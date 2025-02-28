@@ -27,7 +27,7 @@ export default () => {
       // 单点登录
       sso: false,
       // 注意： 最好重新修改，防止破解
-      secret: 'cool-admin-xxxxxx',
+      secret: '2b0b9091-5c1b-4002-a1cf-8b2921ef40ff',
       // token
       token: {
         // 2小时过期，需要用刷新token

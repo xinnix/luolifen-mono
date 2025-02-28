@@ -10,11 +10,11 @@ export default {
     dataSource: {
       default: {
         type: 'mysql',
-        host: '127.0.0.1',
+        host: '182.42.152.101',
         port: 3306,
-        username: 'root',
-        password: '123456',
-        database: 'cool',
+        username: 'lily-dev',
+        password: 'mTXkdjGp4fmSfRwd',
+        database: 'lily-dev',
         // 自动建表 注意：线上部署的时候不要使用，有可能导致数据丢失
         synchronize: true,
         // 打印日志

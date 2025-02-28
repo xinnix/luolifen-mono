@@ -10,7 +10,7 @@ import { availablePort } from '../comm/port';
 
 export default {
   // 确保每个项目唯一，项目首次启动会自动生成
-  keys: 'cool-admin-keys-xxxxxx',
+  keys: 'add5a84f-4d1e-44f2-8100-256f985a6189',
   koa: {
     port: availablePort(8001),
   },
