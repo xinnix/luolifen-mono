@@ -45,12 +45,5 @@ export default {
     initJudge: 'db',
     // 是否自动导入模块菜单
     initMenu: false,
-
-    // redis: {
-    //   host: '182.42.152.101',
-    //   port: 6379,
-    //   db: 1,
-    //   password: 'x12345678',
-    // },
   } as CoolConfig,
 } as MidwayConfig;
