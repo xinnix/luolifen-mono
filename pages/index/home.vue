@@ -9,19 +9,15 @@
 				<text class="name">{{ app.info.name }}</text>
 			</view>
 
-			<view class="desc">{{ t("uniapp快速开发脚手架") }}</view>
+			<view class="desc">{{ t("用户商城") }}</view>
 
 			<view class="container">
 				<view class="group" v-for="(item, index) in list" :key="index">
 					<text class="label">{{ item.label }}</text>
 
 					<view class="list">
-						<view
-							class="item"
-							v-for="(item2, index2) in item.children"
-							:key="index2"
-							@tap="toLink(item2.path)"
-						>
+						<view class="item" v-for="(item2, index2) in item.children" :key="index2"
+							@tap="toLink(item2.path)">
 							<text class="name">{{ item2.label }}</text>
 
 							<cl-icon name="arrow-right" color="info"></cl-icon>
@@ -33,20 +29,11 @@
 
 		<tabbar />
 
-		<cl-popup
-			v-model="i18n.visible"
-			:title="t('选择语言')"
-			direction="bottom"
-			border-radius="32rpx 32rpx 0 0"
-		>
+		<cl-popup v-model="i18n.visible" :title="t('选择语言')" direction="bottom" border-radius="32rpx 32rpx 0 0">
 			<view class="list">
-				<cl-tag
-					v-for="item in i18n.list"
-					:key="item.value"
-					:type="item.value == i18n.active ? 'success' : 'info'"
-					:margin="[0, 20, 20, 0]"
-					@tap="i18n.change(item.value)"
-				>
+				<cl-tag v-for="item in i18n.list" :key="item.value"
+					:type="item.value == i18n.active ? 'success' : 'info'" :margin="[0, 20, 20, 0]"
+					@tap="i18n.change(item.value)">
 					{{ item.label }}
 				</cl-tag>
 			</view>

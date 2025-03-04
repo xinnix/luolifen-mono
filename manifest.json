@@ -1,6 +1,6 @@
 {
-    "name" : "cool-uni",
-    "appid" : "__UNI__0851111",
+    "name" : "luolifen-user",
+    "appid" : "__UNI__A10F89F",
     "description" : "",
     "versionName" : "1.0.0",
     "versionCode" : 100,
@@ -151,7 +151,7 @@
     },
     "quickapp" : {},
     "mp-weixin" : {
-        "appid" : "wxdebc4de0b5584ca4",
+        "appid" : "wxacce6f6c13cad920",
         "setting" : {
             "urlCheck" : true,
             "es6" : false

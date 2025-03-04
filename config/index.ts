@@ -12,9 +12,9 @@ export const config = {
 	// 应用信息
 	app: {
 		// 应用名称
-		name: "COOL-UNI",
+		name: "罗丽芬用户端",
 		// 应用描述
-		desc: "uniapp快速开发脚手架",
+		desc: "用户商城",
 		// 页面配置
 		pages: {
 			login: "/pages/user/login",
