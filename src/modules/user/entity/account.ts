@@ -1,0 +1,18 @@
+import { BaseEntity } from '../../base/entity/base';
+import { Column, Entity, Index } from 'typeorm';
+
+/**
+ * 积分账户
+ */
+@Entity('user_account')
+export class UserAccountEntity extends BaseEntity {
+  @Index({ unique: true })
+  @Column({ comment: '用户ID' })
+  userId: number;
+
+  @Column({ comment: '当前积分', default: 0 })
+  currentPoints: number;
+
+  @Column({ comment: '累计积分', default: 0 })
+  totalPoints: number;
+}
