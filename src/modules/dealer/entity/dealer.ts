@@ -12,7 +12,7 @@ export class DealerDealerEntity extends BaseEntity {
 
   @Column({
     comment: '级别',
-    dict: ['总部', '一级', '二级', '三级'],
+    dict: ['总部', '省级', '门店'],
     default: 0,
   })
   level: number;
@@ -29,7 +29,25 @@ export class DealerDealerEntity extends BaseEntity {
   @Column({ comment: '邮箱', length: 255, nullable: true })
   email: string;
 
+  @Column({ comment: '联系人', nullable: true })
+  contact: string;
+
+  @Column({ comment: '法人', nullable: true })
+  legalPerson: string;
+
+  @Column({ comment: '法人身份证', nullable: true })
+  legalPersonIdCard: string;
+
+  @Column({ comment: '营业执照扫描件', nullable: true })
+  businessLicense: string;
+
+  @Column({ comment: '企业认证码', length: 20, nullable: true })
+  enterpriseCode: string;
+
   @Index()
   @Column({ comment: '上级ID', nullable: true })
   parentId: number;
+
+  @Column({ comment: '代理品牌', nullable: true })
+  brandIds: string;
 }

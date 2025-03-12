@@ -13,7 +13,7 @@ export class ItemCodeCodeEntity extends BaseEntity {
   @Column({ comment: '类型', dict: ['小码', '中码', '大码'], default: 0 })
   type: number;
 
-  @Column({ comment: '状态', dict: ['未使用', '已使用'], default: 0 })
+  @Column({ comment: '状态', dict: ['未使用', '已绑定'], default: 0 })
   status: number;
 
   @Index()
@@ -23,4 +23,8 @@ export class ItemCodeCodeEntity extends BaseEntity {
   @Index()
   @Column({ comment: '关联产品ID' })
   productId: number;
+
+  @Index()
+  @Column({ comment: '关联品牌ID' })
+  brandId: number;
 }

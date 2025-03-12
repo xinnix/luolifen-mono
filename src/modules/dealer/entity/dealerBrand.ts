@@ -4,8 +4,8 @@ import { Column, Entity, Index } from 'typeorm';
 /**
  * 经销商品牌关系
  */
-@Entity('product_dealerBrand')
-export class ProductDealerBrandEntity extends BaseEntity {
+@Entity('dealer_brand')
+export class DealerBrandEntity extends BaseEntity {
   @Index()
   @Column({ comment: '经销商ID' })
   dealerId: number;

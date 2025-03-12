@@ -2,7 +2,6 @@ import { Inject } from '@midwayjs/core';
 import { CoolController, BaseController } from '@cool-midway/core';
 import { EmployeeInfoEntity } from '../../entity/info';
 import { EmployeeInfoService } from '../../service/info';
-import { EmployeeDealerEntity } from '../../entity/dealer';
 import { EmployeeRoleEntity } from '../../entity/role';
 
 /**
@@ -16,12 +15,6 @@ import { EmployeeRoleEntity } from '../../entity/role';
     keyWordLikeFields: ['a.name', 'a.phone'],
     fieldEq: ['a.gender', 'a.dealerId'],
     join: [
-      {
-        entity: EmployeeDealerEntity,
-        alias: 'b',
-        condition: 'a.dealerId = b.id',
-        type: 'leftJoin',
-      },
       {
         entity: EmployeeRoleEntity,
         alias: 'c',
