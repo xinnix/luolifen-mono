@@ -74,8 +74,13 @@ export class UserLoginService extends BaseService {
    * @param encryptedData
    * @param iv
    */
-  async miniPhone(code, encryptedData, iv) {
-    const phone = await this.userWxService.miniPhone(code, encryptedData, iv);
+  async miniPhone(appid, code, encryptedData, iv) {
+    const phone = await this.userWxService.miniPhone(
+      appid,
+      code,
+      encryptedData,
+      iv
+    );
     if (phone) {
       return await this.phone(phone);
     } else {
@@ -123,55 +128,55 @@ export class UserLoginService extends BaseService {
    * 公众号登录
    * @param code
    */
-  async mp(code: string) {
-    let wxUserInfo = await this.userWxService.mpUserInfo(code);
-    if (wxUserInfo) {
-      delete wxUserInfo.privilege;
-      wxUserInfo = await this.saveWxInfo(
-        {
-          openid: wxUserInfo.openid,
-          unionid: wxUserInfo.unionid,
-          avatarUrl: wxUserInfo.headimgurl,
-          nickName: wxUserInfo.nickname,
-          gender: wxUserInfo.sex,
-          city: wxUserInfo.city,
-          province: wxUserInfo.province,
-          country: wxUserInfo.country,
-        },
-        1
-      );
-      return this.wxLoginToken(wxUserInfo);
-    } else {
-      throw new Error('微信登录失败');
-    }
-  }
+  // async mp(code: string) {
+  //   let wxUserInfo = await this.userWxService.mpUserInfo(code);
+  //   if (wxUserInfo) {
+  //     delete wxUserInfo.privilege;
+  //     wxUserInfo = await this.saveWxInfo(
+  //       {
+  //         openid: wxUserInfo.openid,
+  //         unionid: wxUserInfo.unionid,
+  //         avatarUrl: wxUserInfo.headimgurl,
+  //         nickName: wxUserInfo.nickname,
+  //         gender: wxUserInfo.sex,
+  //         city: wxUserInfo.city,
+  //         province: wxUserInfo.province,
+  //         country: wxUserInfo.country,
+  //       },
+  //       1
+  //     );
+  //     return this.wxLoginToken(wxUserInfo);
+  //   } else {
+  //     throw new Error('微信登录失败');
+  //   }
+  // }
 
   /**
    * 微信APP授权登录
    * @param code
    */
-  async wxApp(code: string) {
-    let wxUserInfo = await this.userWxService.appUserInfo(code);
-    if (wxUserInfo) {
-      delete wxUserInfo.privilege;
-      wxUserInfo = await this.saveWxInfo(
-        {
-          openid: wxUserInfo.openid,
-          unionid: wxUserInfo.unionid,
-          avatarUrl: wxUserInfo.headimgurl,
-          nickName: wxUserInfo.nickname,
-          gender: wxUserInfo.sex,
-          city: wxUserInfo.city,
-          province: wxUserInfo.province,
-          country: wxUserInfo.country,
-        },
-        1
-      );
-      return this.wxLoginToken(wxUserInfo);
-    } else {
-      throw new Error('微信登录失败');
-    }
-  }
+  // async wxApp(code: string) {
+  //   let wxUserInfo = await this.userWxService.appUserInfo(code);
+  //   if (wxUserInfo) {
+  //     delete wxUserInfo.privilege;
+  //     wxUserInfo = await this.saveWxInfo(
+  //       {
+  //         openid: wxUserInfo.openid,
+  //         unionid: wxUserInfo.unionid,
+  //         avatarUrl: wxUserInfo.headimgurl,
+  //         nickName: wxUserInfo.nickname,
+  //         gender: wxUserInfo.sex,
+  //         city: wxUserInfo.city,
+  //         province: wxUserInfo.province,
+  //         country: wxUserInfo.country,
+  //       },
+  //       1
+  //     );
+  //     return this.wxLoginToken(wxUserInfo);
+  //   } else {
+  //     throw new Error('微信登录失败');
+  //   }
+  // }
 
   /**
    * 保存微信信息
@@ -180,7 +185,7 @@ export class UserLoginService extends BaseService {
    * @returns
    */
   async saveWxInfo(wxUserInfo, type) {
-    const find: any = { openid: wxUserInfo.openid };
+    const find: any = { openid: wxUserInfo.openid, appid: wxUserInfo.appid };
     let wxInfo: any = await this.userWxEntity.findOneBy(find);
     if (wxInfo) {
       wxUserInfo.id = wxInfo.id;
@@ -197,8 +202,9 @@ export class UserLoginService extends BaseService {
    * @param encryptedData
    * @param iv
    */
-  async mini(code, encryptedData, iv) {
+  async mini(appid, code, encryptedData, iv) {
     let wxUserInfo = await this.userWxService.miniUserInfo(
+      appid,
       code,
       encryptedData,
       iv
@@ -219,17 +225,18 @@ export class UserLoginService extends BaseService {
     const unionid = wxUserInfo.unionid ? wxUserInfo.unionid : wxUserInfo.openid;
     let userInfo: any = await this.userInfoEntity.findOneBy({ unionid });
     if (!userInfo) {
-      const file = await this.pluginService.getInstance('upload');
-      const avatarUrl = await file.downAndUpload(
-        wxUserInfo.avatarUrl,
-        uuid() + '.png'
-      );
+      // const file = await this.pluginService.getInstance('upload');
+      // const avatarUrl = await file.downAndUpload(
+      //   wxUserInfo.avatarUrl,
+      //   uuid() + '.png'
+      // );
       userInfo = {
         unionid,
-        nickName: wxUserInfo.nickName,
-        avatarUrl,
-        gender: wxUserInfo.gender,
-        loginType: wxUserInfo.type,
+                nickName: wxUserInfo.nickName,
+                // avatarUrl,
+                gender: wxUserInfo.gender,
+                // tenantId: userInfo['tenantId'],
+                loginType: wxUserInfo.type,
       };
       await this.userInfoEntity.insert(userInfo);
     }
