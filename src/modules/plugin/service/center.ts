@@ -145,7 +145,19 @@ export class PluginCenterService {
         ...condition,
       };
     }
-    const plugins = await this.pluginInfoEntity.findBy(find);
+    const plugins = await this.pluginInfoEntity.find({
+      where: find,
+      select: [
+        'id',
+        'name',
+        'description',
+        'keyName',
+        'hook',
+        'version',
+        'pluginJson',
+        'config',
+      ],
+    });
     for (const plugin of plugins) {
       const data = await this.pluginService.getData(plugin.keyName);
       if (!data) {
@@ -172,6 +184,18 @@ export class PluginCenterService {
    * @returns
    */
   private getConfig(config: any) {
+    // 处理配置为字符串的情况
+    if (typeof config === 'string') {
+      try {
+        config = JSON.parse(config);
+      } catch (e) {
+        return {};
+      }
+    }
+    // 如果配置为空或非对象类型，则返回空对象
+    if (!config || typeof config !== 'object') {
+      return {};
+    }
     const env = this.app.getEnv();
     let isMulti = false;
     for (const key in config) {
