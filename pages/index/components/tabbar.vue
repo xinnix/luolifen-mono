@@ -1,15 +1,9 @@
 <template>
 	<cl-footer :flex="false" border :z-index="399" :padding="0">
 		<view class="tabbar">
-			<view
-				class="item"
-				v-for="(item, index) in list"
-				:key="index"
-				:class="{
-					'is-active': item.active,
-				}"
-				@tap="toLink(item.pagePath)"
-			>
+			<view class="item" v-for="(item, index) in list" :key="index" :class="{
+				'is-active': item.active,
+			}" @tap="toLink(item.pagePath)">
 				<view class="icon">
 					<image :src="item.icon" mode="aspectFit" />
 				</view>
@@ -68,7 +62,13 @@ function toLink(pagePath: string) {
 			break;
 
 		default:
-			router.push("/" + pagePath);
+			console.log("toLink", pagePath);
+			router.push({
+				path: "/" + pagePath,
+			});
+			// uni.switchTab({
+			// 	url: "/" + pagePath,
+			// });
 			break;
 	}
 }

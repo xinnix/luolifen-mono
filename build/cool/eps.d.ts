@@ -767,11 +767,6 @@ declare namespace Eps {
 		smsCode(data?: any): Promise<any>;
 
 		/**
-		 * 微信APP授权登录
-		 */
-		wxApp(data?: any): Promise<any>;
-
-		/**
 		 * 手机号登录
 		 */
 		phone(data?: any): Promise<any>;
@@ -780,11 +775,6 @@ declare namespace Eps {
 		 * 小程序登录
 		 */
 		mini(data?: any): Promise<any>;
-
-		/**
-		 * 公众号登录
-		 */
-		mp(data?: any): Promise<any>;
 
 		/**
 		 * 权限标识
@@ -796,10 +786,8 @@ declare namespace Eps {
 			password: string;
 			captcha: string;
 			smsCode: string;
-			wxApp: string;
 			phone: string;
 			mini: string;
-			mp: string;
 		};
 
 		/**
@@ -812,10 +800,8 @@ declare namespace Eps {
 			password: boolean;
 			captcha: boolean;
 			smsCode: boolean;
-			wxApp: boolean;
 			phone: boolean;
 			mini: boolean;
-			mp: boolean;
 		};
 
 		request: Service["request"];

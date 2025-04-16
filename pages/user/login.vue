@@ -18,31 +18,14 @@
 
 						<view class="phone">
 							<text>+86</text>
-							<cl-input
-								v-model="phone"
-								type="number"
-								:placeholder="t('请填写手机号码')"
-								:border="false"
-								:maxlength="11"
-								:font-size="30"
-								background-color="transparent"
-							/>
+							<cl-input v-model="phone" type="number" :placeholder="t('请填写手机号码')" :border="false"
+								:maxlength="11" :font-size="30" background-color="transparent" />
 						</view>
 
-						<sms-btn
-							:ref="setRefs('smsBtn')"
-							:phone="phone"
-							@success="phoneLogin(false)"
-						>
+						<sms-btn :ref="setRefs('smsBtn')" :phone="phone" @success="phoneLogin(false)">
 							<template #default="{ disabled, btnText }">
-								<cl-button
-									custom
-									type="primary"
-									:height="90"
-									:font-size="30"
-									:disabled="disabled"
-									@tap="phoneLogin"
-								>
+								<cl-button custom type="primary" :height="90" :font-size="30" :disabled="disabled"
+									@tap="phoneLogin">
 									{{ btnText }}
 								</cl-button>
 							</template>
@@ -51,14 +34,7 @@
 
 					<!-- 微信登录 -->
 					<template v-else-if="mode == 'wx'">
-						<cl-button
-							custom
-							type="primary"
-							:height="90"
-							:font-size="30"
-							:loading="loading"
-							@tap="wxLogin"
-						>
+						<cl-button custom type="primary" :height="90" :font-size="30" :loading="loading" @tap="wxLogin">
 							{{ t("微信一键登录") }}
 						</cl-button>
 					</template>
@@ -77,12 +53,8 @@
 				</cl-divider>
 
 				<view class="platform">
-					<view
-						class="platform__item"
-						v-for="(item, index) in platformsEnv"
-						:key="index"
-						@tap="changeMode(item)"
-					>
+					<view class="platform__item" v-for="(item, index) in platformsEnv" :key="index"
+						@tap="changeMode(item)">
 						<image :src="item.icon" mode="aspectFit" v-if="item.icon" />
 						<text>{{ item.label }}</text>
 					</view>
@@ -91,13 +63,8 @@
 		</view>
 
 		<!-- 用户信息完善 -->
-		<cl-popup
-			v-model="edit.visible"
-			direction="bottom"
-			:border-radius="[32, 32, 0, 0]"
-			show-close-btn
-			@close="edit.onClose"
-		>
+		<cl-popup v-model="edit.visible" direction="bottom" :border-radius="[32, 32, 0, 0]" show-close-btn
+			@close="edit.onClose">
 			<div class="edit-popup">
 				<cl-text block bold :size="32">{{ t("获取你的头像、昵称") }}</cl-text>
 				<cl-text block :margin="[24, 0, 50, 0]" color="info">
@@ -106,28 +73,14 @@
 
 				<cl-list :margin="[0, -12, 60, -12]" :border="false">
 					<cl-list-item :label="t('头像')" :arrow-icon="false">
-						<button
-							class="avatar"
-							open-type="chooseAvatar"
-							@chooseavatar="edit.uploadAvatar"
-						>
-							<cl-avatar
-								round
-								:size="80"
-								:src="edit.form.avatarUrl"
-								:margin="[0, 1, 0, 0]"
-							/>
+						<button class="avatar" open-type="chooseAvatar" @chooseavatar="edit.uploadAvatar">
+							<cl-avatar round :size="80" :src="edit.form.avatarUrl" :margin="[0, 1, 0, 0]" />
 						</button>
 					</cl-list-item>
 
 					<cl-list-item :label="t('昵称')" :arrow-icon="false">
-						<input
-							class="name"
-							v-model="edit.form.nickName"
-							type="nickname"
-							:placeholder="t('请填写昵称、限16个字符或汉字')"
-							maxlength="16"
-						/>
+						<input class="name" v-model="edit.form.nickName" type="nickname"
+							:placeholder="t('请填写昵称、限16个字符或汉字')" maxlength="16" />
 					</cl-list-item>
 				</cl-list>
 
@@ -300,11 +253,12 @@ function wxLogin() {
 
 		// #ifdef MP-WEIXIN
 		loading.value = true;
+		const appid = uni.getAccountInfoSync().miniProgram.appId;
 
 		await wx
 			.miniLogin()
 			.then(async (res) => {
-				await reqLogin("mini", res);
+				await reqLogin("mini", { appid, ...res });
 			})
 			.catch((err) => {
 				ui.showToast(err.message);
