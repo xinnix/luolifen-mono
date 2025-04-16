@@ -30,28 +30,26 @@
 
 <script lang="ts" setup>
 defineOptions({
-	name: "item-code-code",
+	name: "order-order",
 });
 
 import { useCrud, useTable, useUpsert, useSearch } from "@cool-vue/crud";
 import { useCool } from "/@/cool";
 import { useI18n } from "vue-i18n";
 import { reactive } from "vue";
-import BatchSelect from "/$/item-code/components/batch-select.vue";
+import UserSelect from "/$/user/components/user-select.vue";
 
 const { service } = useCool();
 const { t } = useI18n();
 
 // 选项
 const options = reactive({
-	type: [
-		{ label: t("小码"), value: 0 },
-		{ label: t("中码"), value: 1 },
-		{ label: t("大码"), value: 2 },
-	],
-	status: [
-		{ label: t("未使用"), value: 0, type: "danger" },
-		{ label: t("已使用"), value: 1, type: "success" },
+	orderStatus: [
+		{ label: t("待支付"), value: 0 },
+		{ label: t("已支付"), value: 1 },
+		{ label: t("已发货"), value: 2 },
+		{ label: t("已完成"), value: 3 },
+		{ label: t("已取消"), value: 4 },
 	],
 });
 
@@ -59,36 +57,56 @@ const options = reactive({
 const Upsert = useUpsert({
 	items: [
 		{
-			label: t("码值"),
-			prop: "codeValue",
+			label: t("订单号"),
+			prop: "orderNumber",
 			component: { name: "el-input", props: { clearable: true } },
 			span: 12,
 			required: true,
 		},
 		{
-			label: t("类型"),
-			prop: "type",
-			component: { name: "el-radio-group", options: options.type },
-			value: 0,
+			label: t("选择关联用户"),
+			prop: "userId",
+			component: { vm: UserSelect },
 			required: true,
 		},
 		{
-			label: t("状态"),
-			prop: "status",
-			component: { name: "el-radio-group", options: options.status },
-			value: 0,
-			required: true,
-		},
-		{
-			label: t("选择生成批次"),
-			prop: "batchId",
-			component: { vm: BatchSelect },
+			label: t("选择关联商品"),
+			prop: "productId",
+			component: { name: "el-input", props: { clearable: true } },
 			span: 12,
 			required: true,
 		},
 		{
-			label: t("选择关联产品"),
-			prop: "productId",
+			label: t("积分数量"),
+			prop: "scoreCount",
+			hook: "number",
+			component: { name: "el-input-number", props: { min: 0 } },
+			span: 12,
+			required: true,
+		},
+		{
+			label: t("订单状态"),
+			prop: "orderStatus",
+			component: {
+				name: "cl-select",
+				props: { options: options.orderStatus },
+			},
+			value: 0,
+			span: 12,
+			required: true,
+		},
+		{
+			label: t("收货地址"),
+			prop: "address",
+			component: {
+				name: "el-input",
+				props: { type: "textarea", rows: 4 },
+			},
+			required: true,
+		},
+		{
+			label: t("联系方式"),
+			prop: "contactNumber",
 			component: { name: "el-input", props: { clearable: true } },
 			span: 12,
 			required: true,
@@ -100,15 +118,28 @@ const Upsert = useUpsert({
 const Table = useTable({
 	columns: [
 		{ type: "selection" },
-		{ label: t("码值"), prop: "codeValue", minWidth: 140 },
-		{ label: t("类型"), prop: "type", minWidth: 120, dict: options.type },
+		{ label: t("用户名"), prop: "userName", minWidth: 140 },
+		{ label: t("订单号"), prop: "orderNumber", minWidth: 140 },
+		{ label: t("关联商品ID"), prop: "productId", minWidth: 140 },
 		{
-			label: t("状态"),
-			prop: "status",
-			minWidth: 120,
-			dict: options.status,
+			label: t("积分数量"),
+			prop: "scoreCount",
+			minWidth: 140,
+			sortable: "custom",
 		},
-		{ label: t("关联产品ID"), prop: "productId", minWidth: 120 },
+		{
+			label: t("订单状态"),
+			prop: "orderStatus",
+			minWidth: 120,
+			dict: options.orderStatus,
+		},
+		{
+			label: t("收货地址"),
+			prop: "address",
+			showOverflowTooltip: true,
+			minWidth: 200,
+		},
+		{ label: t("联系方式"), prop: "contactNumber", minWidth: 140 },
 		{
 			label: t("创建时间"),
 			prop: "createTime",
@@ -133,7 +164,7 @@ const Search = useSearch();
 // cl-crud
 const Crud = useCrud(
 	{
-		service: service.item - code.code,
+		service: service.order.order,
 	},
 	(app) => {
 		app.refresh();

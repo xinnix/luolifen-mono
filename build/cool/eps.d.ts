@@ -11,6 +11,11 @@ declare namespace Eps {
 		name?: string;
 
 		/**
+		 * 创建者ID
+		 */
+		userId?: number;
+
+		/**
 		 * 上级部门ID
 		 */
 		parentId?: number;
@@ -271,6 +276,11 @@ declare namespace Eps {
 		departmentId?: number;
 
 		/**
+		 * 创建者ID
+		 */
+		userId?: number;
+
+		/**
 		 * 姓名
 		 */
 		name?: string;
@@ -393,6 +403,53 @@ declare namespace Eps {
 		[key: string]: any;
 	}
 
+	interface BrandConfEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 品牌id
+		 */
+		brandId?: number;
+
+		/**
+		 * 小程序 appId
+		 */
+		appid?: string;
+
+		/**
+		 * secret
+		 */
+		secret?: string;
+
+		/**
+		 * 公众号 appId
+		 */
+		mpAppid?: string;
+
+		/**
+		 * 公众号 secret
+		 */
+		mpSecret?: string;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: string;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: string;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
 	interface DealerDealerEntity {
 		/**
 		 * ID
@@ -430,9 +487,39 @@ declare namespace Eps {
 		email?: string;
 
 		/**
+		 * 联系人
+		 */
+		contact?: string;
+
+		/**
+		 * 法人
+		 */
+		legalPerson?: string;
+
+		/**
+		 * 法人身份证
+		 */
+		legalPersonIdCard?: string;
+
+		/**
+		 * 营业执照扫描件
+		 */
+		businessLicense?: string;
+
+		/**
+		 * 企业认证码
+		 */
+		enterpriseCode?: string;
+
+		/**
 		 * 上级ID
 		 */
 		parentId?: number;
+
+		/**
+		 * 代理品牌
+		 */
+		brandIds?: string;
 
 		/**
 		 * 创建时间
@@ -448,6 +535,48 @@ declare namespace Eps {
 		 * 名称
 		 */
 		parentName?: string;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
+	interface DealerBrandEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 经销商ID
+		 */
+		dealerId?: number;
+
+		/**
+		 * 品牌ID
+		 */
+		brandId?: number;
+
+		/**
+		 * 代理级别
+		 */
+		level?: number;
+
+		/**
+		 * 授权书文件
+		 */
+		authorizationFile?: string;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: string;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: string;
 
 		/**
 		 * 任意键值
@@ -606,36 +735,46 @@ declare namespace Eps {
 		[key: string]: any;
 	}
 
-	interface InventoryInboundEntity {
+	interface EmployeeInfoEntity {
 		/**
 		 * ID
 		 */
 		id?: number;
 
 		/**
-		 * 入库单号
+		 * 姓名
 		 */
-		inboundOrderNumber?: string;
+		name?: string;
 
 		/**
-		 * 入库时间
+		 * 性别
 		 */
-		inboundTime?: Date;
+		gender?: number;
 
 		/**
-		 * 操作人ID
+		 * 手机号
 		 */
-		operatorId?: number;
+		phone?: string;
 
 		/**
-		 * 仓库ID
+		 * 邮箱
 		 */
-		warehouseId?: number;
+		email?: string;
 
 		/**
-		 * 备注
+		 * 密码
 		 */
-		remark?: string;
+		password?: string;
+
+		/**
+		 * 所属经销商ID
+		 */
+		dealerId?: number;
+
+		/**
+		 * 角色ID
+		 */
+		roleId?: number;
 
 		/**
 		 * 创建时间
@@ -648,9 +787,9 @@ declare namespace Eps {
 		updateTime?: string;
 
 		/**
-		 * 昵称
+		 * 名称
 		 */
-		nickName?: string;
+		roleName?: string;
 
 		/**
 		 * 任意键值
@@ -658,41 +797,21 @@ declare namespace Eps {
 		[key: string]: any;
 	}
 
-	interface InventoryOutboundEntity {
+	interface EmployeeRoleEntity {
 		/**
 		 * ID
 		 */
 		id?: number;
 
 		/**
-		 * 出库单号
+		 * 名称
 		 */
-		outboundOrderNumber?: string;
+		name?: string;
 
 		/**
-		 * 出库时间
+		 * 权限
 		 */
-		outboundTime?: Date;
-
-		/**
-		 * 操作人ID
-		 */
-		operatorId?: number;
-
-		/**
-		 * 仓库ID
-		 */
-		warehouseId?: number;
-
-		/**
-		 * 领用人ID
-		 */
-		recipientId?: number;
-
-		/**
-		 * 备注
-		 */
-		remark?: string;
+		permissions?: json;
 
 		/**
 		 * 创建时间
@@ -705,14 +824,143 @@ declare namespace Eps {
 		updateTime?: string;
 
 		/**
-		 * 昵称
+		 * 任意键值
 		 */
-		operatorName?: string;
+		[key: string]: any;
+	}
+
+	interface GoodsGoodsInfoEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 名称
+		 */
+		name?: string;
+
+		/**
+		 * 价格
+		 */
+		price?: number;
+
+		/**
+		 * 积分值
+		 */
+		integral?: number;
+
+		/**
+		 * 库存量
+		 */
+		stock?: number;
+
+		/**
+		 * 描述
+		 */
+		description?: string;
+
+		/**
+		 * 主图
+		 */
+		pic?: string;
+
+		/**
+		 * 支付方式
+		 */
+		payType?: json;
+
+		/**
+		 * 启用状态
+		 */
+		status?: number;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: string;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: string;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
+	interface GoodsOrderInfoEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 商品ID
+		 */
+		goodsId?: number;
+
+		/**
+		 * 用户ID
+		 */
+		userId?: number;
+
+		/**
+		 * 支付方式
+		 */
+		payType?: json;
+
+		/**
+		 * 使用积分值
+		 */
+		useIntegral?: number;
+
+		/**
+		 * 实付金额
+		 */
+		realPrice?: number;
+
+		/**
+		 * 订单状态
+		 */
+		orderStatus?: number;
+
+		/**
+		 * 发货时间
+		 */
+		deliveryTime?: string;
+
+		/**
+		 * 收货时间
+		 */
+		receivingTime?: string;
+
+		/**
+		 * 物流单号
+		 */
+		logisticsNumber?: string;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: string;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: string;
+
+		/**
+		 * 名称
+		 */
+		goodsName?: string;
 
 		/**
 		 * 昵称
 		 */
-		recipientName?: string;
+		userName?: string;
 
 		/**
 		 * 任意键值
@@ -732,9 +980,9 @@ declare namespace Eps {
 		productId?: number;
 
 		/**
-		 * 仓库ID
+		 * 经销商ID
 		 */
-		warehouseId?: number;
+		dealerId?: number;
 
 		/**
 		 * 当前库存量
@@ -745,6 +993,103 @@ declare namespace Eps {
 		 * 最低库存预警值
 		 */
 		minimumStockWarningValue?: number;
+
+		/**
+		 * 产品名称
+		 */
+		productName?: string;
+
+		/**
+		 * 产品编号
+		 */
+		productNo?: string;
+
+		/**
+		 * 经销商名称
+		 */
+		dealerName?: string;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: string;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: string;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
+	interface InventoryWarningEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 库存ID
+		 */
+		stockId?: number;
+
+		/**
+		 * 预警阈值
+		 */
+		warningThreshold?: number;
+
+		/**
+		 * 当前库存量
+		 */
+		currentStock?: number;
+
+		/**
+		 * 状态 0-未处理 1-已处理
+		 */
+		status?: number;
+
+		/**
+		 * 触发时间
+		 */
+		triggerTime?: Date;
+
+		/**
+		 * 处理人ID
+		 */
+		handlerId?: number;
+
+		/**
+		 * 处理人名称
+		 */
+		handlerName?: string;
+
+		/**
+		 * 处理时间
+		 */
+		handleTime?: Date;
+
+		/**
+		 * 产品名称
+		 */
+		productName?: string;
+
+		/**
+		 * 产品编号
+		 */
+		productNo?: string;
+
+		/**
+		 * 经销商名称
+		 */
+		dealerName?: string;
+
+		/**
+		 * 仓库名称
+		 */
+		warehouseName?: string;
 
 		/**
 		 * 创建时间
@@ -774,14 +1119,19 @@ declare namespace Eps {
 		brandId?: number;
 
 		/**
-		 * 产品类型ID
+		 * 产品ID
 		 */
-		productTypeId?: number;
+		productId?: number;
 
 		/**
 		 * 生成数量
 		 */
 		generateQuantity?: number;
+
+		/**
+		 * 使用数量
+		 */
+		useCount?: number;
 
 		/**
 		 * 生成时间
@@ -792,6 +1142,16 @@ declare namespace Eps {
 		 * 操作人ID
 		 */
 		operatorId?: number;
+
+		/**
+		 * Excel文件路径
+		 */
+		excelPath?: string;
+
+		/**
+		 * 码类型
+		 */
+		type?: number;
 
 		/**
 		 * 创建时间
@@ -807,6 +1167,11 @@ declare namespace Eps {
 		 * 用户名
 		 */
 		operatorName?: string;
+
+		/**
+		 * 名称
+		 */
+		brandName?: string;
 
 		/**
 		 * 任意键值
@@ -846,6 +1211,41 @@ declare namespace Eps {
 		productId?: number;
 
 		/**
+		 * 关联产品名称
+		 */
+		productName?: string;
+
+		/**
+		 * 关联品牌ID
+		 */
+		brandId?: number;
+
+		/**
+		 * 关联品牌名称
+		 */
+		brandName?: string;
+
+		/**
+		 * 关联箱码
+		 */
+		relatedBoxCode?: string;
+
+		/**
+		 * 箱码是否拆包
+		 */
+		boxCodePackStatus?: string;
+
+		/**
+		 * 所含产品数量
+		 */
+		productQuantity?: number;
+
+		/**
+		 * 元数据
+		 */
+		metadata?: json;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: string;
@@ -859,6 +1259,68 @@ declare namespace Eps {
 		 * 名称
 		 */
 		productName?: string;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
+	interface OrderOrderEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 订单号
+		 */
+		orderNumber?: string;
+
+		/**
+		 * 关联用户ID
+		 */
+		userId?: number;
+
+		/**
+		 * 关联商品ID
+		 */
+		productId?: number;
+
+		/**
+		 * 积分数量
+		 */
+		scoreCount?: number;
+
+		/**
+		 * 订单状态
+		 */
+		orderStatus?: number;
+
+		/**
+		 * 收货地址
+		 */
+		address?: string;
+
+		/**
+		 * 联系方式
+		 */
+		contactNumber?: string;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: string;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: string;
+
+		/**
+		 * 用户名
+		 */
+		userName?: string;
 
 		/**
 		 * 任意键值
@@ -953,234 +1415,41 @@ declare namespace Eps {
 		[key: string]: any;
 	}
 
-	interface ProductBrandEntity {
+	interface PointsActivityEntity {
 		/**
 		 * ID
 		 */
 		id?: number;
 
 		/**
-		 * 名称
+		 * 活动名称
 		 */
-		name?: string;
+		activityName?: string;
 
 		/**
-		 * LOGO
+		 * 开始时间
 		 */
-		logo?: string;
+		startTime?: Date;
 
 		/**
-		 * 描述
+		 * 结束时间
 		 */
-		description?: string;
+		endTime?: Date;
 
 		/**
-		 * 成立年份
+		 * 活动状态
 		 */
-		foundingYear?: number;
+		activityStatus?: number;
 
 		/**
-		 * 所属国家
+		 * 适用经销商ID集合
 		 */
-		country?: string;
+		dealerIds?: json;
 
 		/**
-		 * 创建时间
+		 * 创建人
 		 */
-		createTime?: string;
-
-		/**
-		 * 更新时间
-		 */
-		updateTime?: string;
-
-		/**
-		 * 任意键值
-		 */
-		[key: string]: any;
-	}
-
-	interface ProductDealerBrandEntity {
-		/**
-		 * ID
-		 */
-		id?: number;
-
-		/**
-		 * 经销商ID
-		 */
-		dealerId?: number;
-
-		/**
-		 * 品牌ID
-		 */
-		brandId?: number;
-
-		/**
-		 * 代理级别
-		 */
-		level?: number;
-
-		/**
-		 * 授权书文件
-		 */
-		authorizationFile?: string;
-
-		/**
-		 * 创建时间
-		 */
-		createTime?: string;
-
-		/**
-		 * 更新时间
-		 */
-		updateTime?: string;
-
-		/**
-		 * 任意键值
-		 */
-		[key: string]: any;
-	}
-
-	interface ProductInventoryEntity {
-		/**
-		 * ID
-		 */
-		id?: number;
-
-		/**
-		 * 名称
-		 */
-		name?: string;
-
-		/**
-		 * 规格
-		 */
-		specification?: string;
-
-		/**
-		 * 数量
-		 */
-		quantity?: number;
-
-		/**
-		 * 单位
-		 */
-		unit?: string;
-
-		/**
-		 * 成本价
-		 */
-		costPrice?: number;
-
-		/**
-		 * 销售价
-		 */
-		sellingPrice?: number;
-
-		/**
-		 * 入库日期
-		 */
-		stockInDate?: Date;
-
-		/**
-		 * 供应商
-		 */
-		supplier?: string;
-
-		/**
-		 * 存放位置
-		 */
-		location?: string;
-
-		/**
-		 * 最低库存量
-		 */
-		minStockQuantity?: number;
-
-		/**
-		 * 创建时间
-		 */
-		createTime?: string;
-
-		/**
-		 * 更新时间
-		 */
-		updateTime?: string;
-
-		/**
-		 * 任意键值
-		 */
-		[key: string]: any;
-	}
-
-	interface ProductInventoryAlertEntity {
-		/**
-		 * ID
-		 */
-		id?: number;
-
-		/**
-		 * 商品ID
-		 */
-		inventoryId?: number;
-
-		/**
-		 * 预警数量
-		 */
-		alertQuantity?: number;
-
-		/**
-		 * 创建时间
-		 */
-		createTime?: string;
-
-		/**
-		 * 更新时间
-		 */
-		updateTime?: string;
-
-		/**
-		 * 名称
-		 */
-		productName?: string;
-
-		/**
-		 * 任意键值
-		 */
-		[key: string]: any;
-	}
-
-	interface ProductInventoryLogEntity {
-		/**
-		 * ID
-		 */
-		id?: number;
-
-		/**
-		 * 商品ID
-		 */
-		inventoryId?: number;
-
-		/**
-		 * 类型 0=入库，1=出库
-		 */
-		type?: number;
-
-		/**
-		 * 数量
-		 */
-		quantity?: number;
-
-		/**
-		 * 操作日期
-		 */
-		operateDate?: Date;
-
-		/**
-		 * 经手人ID
-		 */
-		operatorId?: number;
+		creatorId?: number;
 
 		/**
 		 * 备注
@@ -1198,14 +1467,135 @@ declare namespace Eps {
 		updateTime?: string;
 
 		/**
-		 * 名称
+		 * 昵称
 		 */
-		productName?: string;
+		creatorName?: string;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
+	interface PointsProductPointsEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 关联活动ID
+		 */
+		activityId?: number;
+
+		/**
+		 * 产品ID
+		 */
+		productId?: number;
+
+		/**
+		 * 调整后积分值
+		 */
+		pointsValue?: number;
+
+		/**
+		 * 生效状态
+		 */
+		effectStatus?: number;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: string;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: string;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
+	interface PointsRecordEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 用户ID
+		 */
+		userId?: number;
+
+		/**
+		 * 扫码时间
+		 */
+		scanTime?: Date;
+
+		/**
+		 * 积分变动值
+		 */
+		pointsChange?: number;
+
+		/**
+		 * 产品ID
+		 */
+		productId?: number;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: string;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: string;
 
 		/**
 		 * 昵称
 		 */
-		operatorName?: string;
+		userName?: string;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
+	interface PointsRuleEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 产品类型
+		 */
+		productType?: number;
+
+		/**
+		 * 积分值
+		 */
+		pointsValue?: number;
+
+		/**
+		 * 规则说明
+		 */
+		ruleDescription?: string;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: string;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: string;
 
 		/**
 		 * 任意键值
@@ -1240,16 +1630,6 @@ declare namespace Eps {
 		detailImages?: string;
 
 		/**
-		 * 适用肤质 (位运算)
-		 */
-		skinTypes?: number;
-
-		/**
-		 * 库存
-		 */
-		stock?: number;
-
-		/**
 		 * 品牌ID
 		 */
 		brandId?: number;
@@ -1260,9 +1640,14 @@ declare namespace Eps {
 		status?: number;
 
 		/**
-		 * 推荐规格组合
+		 * 规格s
 		 */
-		recommendedSpecs?: json;
+		specs?: json;
+
+		/**
+		 * 产品编号与生产系统关联
+		 */
+		productno?: string;
 
 		/**
 		 * 创建时间
@@ -2222,6 +2607,254 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
+	interface BrandBrand {
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<BrandBrandEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<BrandBrandEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: BrandBrandEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
+	interface BrandConf {
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<BrandConfEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<BrandConfEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: BrandConfEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
+	interface DealerDealer {
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<DealerDealerEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<DealerDealerEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: DealerDealerEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
+	interface DealerDealerBrand {
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<DealerBrandEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<DealerBrandEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: DealerBrandEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
 	interface DemoGoods {
 		/**
 		 * 删除
@@ -2451,6 +3084,654 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
+	interface EmployeeInfo {
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<EmployeeInfoEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<EmployeeInfoEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: EmployeeInfoEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
+	interface EmployeeRole {
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<EmployeeRoleEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<EmployeeRoleEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: EmployeeRoleEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
+	interface GoodsGoods {
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<GoodsGoodsInfoEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<GoodsGoodsInfoEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: GoodsGoodsInfoEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
+	interface GoodsOrder {
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<GoodsOrderInfoEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<GoodsOrderInfoEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: GoodsOrderInfoEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
+	interface InventoryStock {
+		/**
+		 * adjust
+		 */
+		adjust(data?: any): Promise<any>;
+
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<InventoryStockEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<InventoryStockEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: InventoryStockEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			adjust: string;
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			adjust: boolean;
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
+	interface InventoryWarning {
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<InventoryWarningEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<InventoryWarningEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: InventoryWarningEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
+	interface InventoryTransfer {
+		/**
+		 * outBound
+		 */
+		outBound(data?: any): Promise<any>;
+
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<any>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<any[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: any[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			outBound: string;
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			outBound: boolean;
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
+	interface ItemcodeBatch {
+		/**
+		 * download
+		 */
+		download(data?: any): Promise<any>;
+
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<ItemCodeBatchEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<ItemCodeBatchEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: ItemCodeBatchEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			download: string;
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			download: boolean;
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
+	interface ItemcodeCode {
+		/**
+		 * mockProductionData
+		 */
+		mockProductionData(data?: any): Promise<any>;
+
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<ItemCodeCodeEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<ItemCodeCodeEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: ItemCodeCodeEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			mockProductionData: string;
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			mockProductionData: boolean;
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
+	interface OrderOrder {
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: OrderOrderEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<OrderOrderEntity[]>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<OrderOrderEntity>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			update: string;
+			delete: string;
+			page: string;
+			list: string;
+			info: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			update: boolean;
+			delete: boolean;
+			page: boolean;
+			list: boolean;
+			info: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
 	interface PluginInfo {
 		/**
 		 * 安装插件
@@ -2509,6 +3790,378 @@ declare namespace Eps {
 		 */
 		_permission: {
 			install: boolean;
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
+	interface PointsActivity {
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<PointsActivityEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<PointsActivityEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: PointsActivityEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
+	interface PointsProductPoints {
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<PointsProductPointsEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<PointsProductPointsEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: PointsProductPointsEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
+	interface PointsRecord {
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<PointsRecordEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<PointsRecordEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: PointsRecordEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
+	interface PointsRule {
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<PointsRuleEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<PointsRuleEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: PointsRuleEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
+	interface ProductProduct {
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<ProductProductEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<ProductProductEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: ProductProductEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
+	interface ProductSpec {
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<ProductSpecEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<ProductSpecEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: ProductSpecEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
 			delete: boolean;
 			update: boolean;
 			info: boolean;
@@ -2884,874 +4537,6 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
-	interface DealerDealer {
-		/**
-		 * 删除
-		 */
-		delete(data?: any): Promise<any>;
-
-		/**
-		 * 修改
-		 */
-		update(data?: any): Promise<any>;
-
-		/**
-		 * 单个信息
-		 */
-		info(data?: any): Promise<DealerDealerEntity>;
-
-		/**
-		 * 列表查询
-		 */
-		list(data?: any): Promise<DealerDealerEntity[]>;
-
-		/**
-		 * 分页查询
-		 */
-		page(data?: any): Promise<{
-			pagination: { size: number; page: number; total: number; [key: string]: any };
-			list: DealerDealerEntity[];
-			[key: string]: any;
-		}>;
-
-		/**
-		 * 新增
-		 */
-		add(data?: any): Promise<any>;
-
-		/**
-		 * 权限标识
-		 */
-		permission: {
-			delete: string;
-			update: string;
-			info: string;
-			list: string;
-			page: string;
-			add: string;
-		};
-
-		/**
-		 * 权限状态
-		 */
-		_permission: {
-			delete: boolean;
-			update: boolean;
-			info: boolean;
-			list: boolean;
-			page: boolean;
-			add: boolean;
-		};
-
-		request: Service["request"];
-	}
-
-	interface ProductBrand {
-		/**
-		 * 删除
-		 */
-		delete(data?: any): Promise<any>;
-
-		/**
-		 * 修改
-		 */
-		update(data?: any): Promise<any>;
-
-		/**
-		 * 单个信息
-		 */
-		info(data?: any): Promise<ProductBrandEntity>;
-
-		/**
-		 * 列表查询
-		 */
-		list(data?: any): Promise<ProductBrandEntity[]>;
-
-		/**
-		 * 分页查询
-		 */
-		page(data?: any): Promise<{
-			pagination: { size: number; page: number; total: number; [key: string]: any };
-			list: ProductBrandEntity[];
-			[key: string]: any;
-		}>;
-
-		/**
-		 * 新增
-		 */
-		add(data?: any): Promise<any>;
-
-		/**
-		 * 权限标识
-		 */
-		permission: {
-			delete: string;
-			update: string;
-			info: string;
-			list: string;
-			page: string;
-			add: string;
-		};
-
-		/**
-		 * 权限状态
-		 */
-		_permission: {
-			delete: boolean;
-			update: boolean;
-			info: boolean;
-			list: boolean;
-			page: boolean;
-			add: boolean;
-		};
-
-		request: Service["request"];
-	}
-
-	interface ProductDealerBrand {
-		/**
-		 * 删除
-		 */
-		delete(data?: any): Promise<any>;
-
-		/**
-		 * 修改
-		 */
-		update(data?: any): Promise<any>;
-
-		/**
-		 * 单个信息
-		 */
-		info(data?: any): Promise<ProductDealerBrandEntity>;
-
-		/**
-		 * 列表查询
-		 */
-		list(data?: any): Promise<ProductDealerBrandEntity[]>;
-
-		/**
-		 * 分页查询
-		 */
-		page(data?: any): Promise<{
-			pagination: { size: number; page: number; total: number; [key: string]: any };
-			list: ProductDealerBrandEntity[];
-			[key: string]: any;
-		}>;
-
-		/**
-		 * 新增
-		 */
-		add(data?: any): Promise<any>;
-
-		/**
-		 * 权限标识
-		 */
-		permission: {
-			delete: string;
-			update: string;
-			info: string;
-			list: string;
-			page: string;
-			add: string;
-		};
-
-		/**
-		 * 权限状态
-		 */
-		_permission: {
-			delete: boolean;
-			update: boolean;
-			info: boolean;
-			list: boolean;
-			page: boolean;
-			add: boolean;
-		};
-
-		request: Service["request"];
-	}
-
-	interface ProductProduct {
-		/**
-		 * 删除
-		 */
-		delete(data?: any): Promise<any>;
-
-		/**
-		 * 修改
-		 */
-		update(data?: any): Promise<any>;
-
-		/**
-		 * 单个信息
-		 */
-		info(data?: any): Promise<ProductProductEntity>;
-
-		/**
-		 * 列表查询
-		 */
-		list(data?: any): Promise<ProductProductEntity[]>;
-
-		/**
-		 * 分页查询
-		 */
-		page(data?: any): Promise<{
-			pagination: { size: number; page: number; total: number; [key: string]: any };
-			list: ProductProductEntity[];
-			[key: string]: any;
-		}>;
-
-		/**
-		 * 新增
-		 */
-		add(data?: any): Promise<any>;
-
-		/**
-		 * 权限标识
-		 */
-		permission: {
-			delete: string;
-			update: string;
-			info: string;
-			list: string;
-			page: string;
-			add: string;
-		};
-
-		/**
-		 * 权限状态
-		 */
-		_permission: {
-			delete: boolean;
-			update: boolean;
-			info: boolean;
-			list: boolean;
-			page: boolean;
-			add: boolean;
-		};
-
-		request: Service["request"];
-	}
-
-	interface ProductSpec {
-		/**
-		 * 删除
-		 */
-		delete(data?: any): Promise<any>;
-
-		/**
-		 * 修改
-		 */
-		update(data?: any): Promise<any>;
-
-		/**
-		 * 单个信息
-		 */
-		info(data?: any): Promise<ProductSpecEntity>;
-
-		/**
-		 * 列表查询
-		 */
-		list(data?: any): Promise<ProductSpecEntity[]>;
-
-		/**
-		 * 分页查询
-		 */
-		page(data?: any): Promise<{
-			pagination: { size: number; page: number; total: number; [key: string]: any };
-			list: ProductSpecEntity[];
-			[key: string]: any;
-		}>;
-
-		/**
-		 * 新增
-		 */
-		add(data?: any): Promise<any>;
-
-		/**
-		 * 权限标识
-		 */
-		permission: {
-			delete: string;
-			update: string;
-			info: string;
-			list: string;
-			page: string;
-			add: string;
-		};
-
-		/**
-		 * 权限状态
-		 */
-		_permission: {
-			delete: boolean;
-			update: boolean;
-			info: boolean;
-			list: boolean;
-			page: boolean;
-			add: boolean;
-		};
-
-		request: Service["request"];
-	}
-
-	interface ProductInventory {
-		/**
-		 * 删除
-		 */
-		delete(data?: any): Promise<any>;
-
-		/**
-		 * 修改
-		 */
-		update(data?: any): Promise<any>;
-
-		/**
-		 * 单个信息
-		 */
-		info(data?: any): Promise<ProductInventoryEntity>;
-
-		/**
-		 * 列表查询
-		 */
-		list(data?: any): Promise<ProductInventoryEntity[]>;
-
-		/**
-		 * 分页查询
-		 */
-		page(data?: any): Promise<{
-			pagination: { size: number; page: number; total: number; [key: string]: any };
-			list: ProductInventoryEntity[];
-			[key: string]: any;
-		}>;
-
-		/**
-		 * 新增
-		 */
-		add(data?: any): Promise<any>;
-
-		/**
-		 * 权限标识
-		 */
-		permission: {
-			delete: string;
-			update: string;
-			info: string;
-			list: string;
-			page: string;
-			add: string;
-		};
-
-		/**
-		 * 权限状态
-		 */
-		_permission: {
-			delete: boolean;
-			update: boolean;
-			info: boolean;
-			list: boolean;
-			page: boolean;
-			add: boolean;
-		};
-
-		request: Service["request"];
-	}
-
-	interface ProductInventoryAlert {
-		/**
-		 * 删除
-		 */
-		delete(data?: any): Promise<any>;
-
-		/**
-		 * 修改
-		 */
-		update(data?: any): Promise<any>;
-
-		/**
-		 * 单个信息
-		 */
-		info(data?: any): Promise<ProductInventoryAlertEntity>;
-
-		/**
-		 * 列表查询
-		 */
-		list(data?: any): Promise<ProductInventoryAlertEntity[]>;
-
-		/**
-		 * 分页查询
-		 */
-		page(data?: any): Promise<{
-			pagination: { size: number; page: number; total: number; [key: string]: any };
-			list: ProductInventoryAlertEntity[];
-			[key: string]: any;
-		}>;
-
-		/**
-		 * 新增
-		 */
-		add(data?: any): Promise<any>;
-
-		/**
-		 * 权限标识
-		 */
-		permission: {
-			delete: string;
-			update: string;
-			info: string;
-			list: string;
-			page: string;
-			add: string;
-		};
-
-		/**
-		 * 权限状态
-		 */
-		_permission: {
-			delete: boolean;
-			update: boolean;
-			info: boolean;
-			list: boolean;
-			page: boolean;
-			add: boolean;
-		};
-
-		request: Service["request"];
-	}
-
-	interface ProductInventoryLog {
-		/**
-		 * 删除
-		 */
-		delete(data?: any): Promise<any>;
-
-		/**
-		 * 修改
-		 */
-		update(data?: any): Promise<any>;
-
-		/**
-		 * 单个信息
-		 */
-		info(data?: any): Promise<ProductInventoryLogEntity>;
-
-		/**
-		 * 列表查询
-		 */
-		list(data?: any): Promise<ProductInventoryLogEntity[]>;
-
-		/**
-		 * 分页查询
-		 */
-		page(data?: any): Promise<{
-			pagination: { size: number; page: number; total: number; [key: string]: any };
-			list: ProductInventoryLogEntity[];
-			[key: string]: any;
-		}>;
-
-		/**
-		 * 新增
-		 */
-		add(data?: any): Promise<any>;
-
-		/**
-		 * 权限标识
-		 */
-		permission: {
-			delete: string;
-			update: string;
-			info: string;
-			list: string;
-			page: string;
-			add: string;
-		};
-
-		/**
-		 * 权限状态
-		 */
-		_permission: {
-			delete: boolean;
-			update: boolean;
-			info: boolean;
-			list: boolean;
-			page: boolean;
-			add: boolean;
-		};
-
-		request: Service["request"];
-	}
-
-	interface BrandBrand {
-		/**
-		 * 删除
-		 */
-		delete(data?: any): Promise<any>;
-
-		/**
-		 * 修改
-		 */
-		update(data?: any): Promise<any>;
-
-		/**
-		 * 单个信息
-		 */
-		info(data?: any): Promise<BrandBrandEntity>;
-
-		/**
-		 * 列表查询
-		 */
-		list(data?: any): Promise<BrandBrandEntity[]>;
-
-		/**
-		 * 分页查询
-		 */
-		page(data?: any): Promise<{
-			pagination: { size: number; page: number; total: number; [key: string]: any };
-			list: BrandBrandEntity[];
-			[key: string]: any;
-		}>;
-
-		/**
-		 * 新增
-		 */
-		add(data?: any): Promise<any>;
-
-		/**
-		 * 权限标识
-		 */
-		permission: {
-			delete: string;
-			update: string;
-			info: string;
-			list: string;
-			page: string;
-			add: string;
-		};
-
-		/**
-		 * 权限状态
-		 */
-		_permission: {
-			delete: boolean;
-			update: boolean;
-			info: boolean;
-			list: boolean;
-			page: boolean;
-			add: boolean;
-		};
-
-		request: Service["request"];
-	}
-
-	interface ItemCodeBatch {
-		/**
-		 * 删除
-		 */
-		delete(data?: any): Promise<any>;
-
-		/**
-		 * 修改
-		 */
-		update(data?: any): Promise<any>;
-
-		/**
-		 * 单个信息
-		 */
-		info(data?: any): Promise<ItemCodeBatchEntity>;
-
-		/**
-		 * 列表查询
-		 */
-		list(data?: any): Promise<ItemCodeBatchEntity[]>;
-
-		/**
-		 * 分页查询
-		 */
-		page(data?: any): Promise<{
-			pagination: { size: number; page: number; total: number; [key: string]: any };
-			list: ItemCodeBatchEntity[];
-			[key: string]: any;
-		}>;
-
-		/**
-		 * 新增
-		 */
-		add(data?: any): Promise<any>;
-
-		/**
-		 * 权限标识
-		 */
-		permission: {
-			delete: string;
-			update: string;
-			info: string;
-			list: string;
-			page: string;
-			add: string;
-		};
-
-		/**
-		 * 权限状态
-		 */
-		_permission: {
-			delete: boolean;
-			update: boolean;
-			info: boolean;
-			list: boolean;
-			page: boolean;
-			add: boolean;
-		};
-
-		request: Service["request"];
-	}
-
-	interface ItemCodeCode {
-		/**
-		 * 删除
-		 */
-		delete(data?: any): Promise<any>;
-
-		/**
-		 * 修改
-		 */
-		update(data?: any): Promise<any>;
-
-		/**
-		 * 单个信息
-		 */
-		info(data?: any): Promise<ItemCodeCodeEntity>;
-
-		/**
-		 * 列表查询
-		 */
-		list(data?: any): Promise<ItemCodeCodeEntity[]>;
-
-		/**
-		 * 分页查询
-		 */
-		page(data?: any): Promise<{
-			pagination: { size: number; page: number; total: number; [key: string]: any };
-			list: ItemCodeCodeEntity[];
-			[key: string]: any;
-		}>;
-
-		/**
-		 * 新增
-		 */
-		add(data?: any): Promise<any>;
-
-		/**
-		 * 权限标识
-		 */
-		permission: {
-			delete: string;
-			update: string;
-			info: string;
-			list: string;
-			page: string;
-			add: string;
-		};
-
-		/**
-		 * 权限状态
-		 */
-		_permission: {
-			delete: boolean;
-			update: boolean;
-			info: boolean;
-			list: boolean;
-			page: boolean;
-			add: boolean;
-		};
-
-		request: Service["request"];
-	}
-
-	interface InventoryInbound {
-		/**
-		 * 删除
-		 */
-		delete(data?: any): Promise<any>;
-
-		/**
-		 * 修改
-		 */
-		update(data?: any): Promise<any>;
-
-		/**
-		 * 单个信息
-		 */
-		info(data?: any): Promise<InventoryInboundEntity>;
-
-		/**
-		 * 列表查询
-		 */
-		list(data?: any): Promise<InventoryInboundEntity[]>;
-
-		/**
-		 * 分页查询
-		 */
-		page(data?: any): Promise<{
-			pagination: { size: number; page: number; total: number; [key: string]: any };
-			list: InventoryInboundEntity[];
-			[key: string]: any;
-		}>;
-
-		/**
-		 * 新增
-		 */
-		add(data?: any): Promise<any>;
-
-		/**
-		 * 权限标识
-		 */
-		permission: {
-			delete: string;
-			update: string;
-			info: string;
-			list: string;
-			page: string;
-			add: string;
-		};
-
-		/**
-		 * 权限状态
-		 */
-		_permission: {
-			delete: boolean;
-			update: boolean;
-			info: boolean;
-			list: boolean;
-			page: boolean;
-			add: boolean;
-		};
-
-		request: Service["request"];
-	}
-
-	interface InventoryOutbound {
-		/**
-		 * 删除
-		 */
-		delete(data?: any): Promise<any>;
-
-		/**
-		 * 修改
-		 */
-		update(data?: any): Promise<any>;
-
-		/**
-		 * 单个信息
-		 */
-		info(data?: any): Promise<InventoryOutboundEntity>;
-
-		/**
-		 * 列表查询
-		 */
-		list(data?: any): Promise<InventoryOutboundEntity[]>;
-
-		/**
-		 * 分页查询
-		 */
-		page(data?: any): Promise<{
-			pagination: { size: number; page: number; total: number; [key: string]: any };
-			list: InventoryOutboundEntity[];
-			[key: string]: any;
-		}>;
-
-		/**
-		 * 新增
-		 */
-		add(data?: any): Promise<any>;
-
-		/**
-		 * 权限标识
-		 */
-		permission: {
-			delete: string;
-			update: string;
-			info: string;
-			list: string;
-			page: string;
-			add: string;
-		};
-
-		/**
-		 * 权限状态
-		 */
-		_permission: {
-			delete: boolean;
-			update: boolean;
-			info: boolean;
-			list: boolean;
-			page: boolean;
-			add: boolean;
-		};
-
-		request: Service["request"];
-	}
-
-	interface InventoryStock {
-		/**
-		 * 删除
-		 */
-		delete(data?: any): Promise<any>;
-
-		/**
-		 * 修改
-		 */
-		update(data?: any): Promise<any>;
-
-		/**
-		 * 单个信息
-		 */
-		info(data?: any): Promise<InventoryStockEntity>;
-
-		/**
-		 * 列表查询
-		 */
-		list(data?: any): Promise<InventoryStockEntity[]>;
-
-		/**
-		 * 分页查询
-		 */
-		page(data?: any): Promise<{
-			pagination: { size: number; page: number; total: number; [key: string]: any };
-			list: InventoryStockEntity[];
-			[key: string]: any;
-		}>;
-
-		/**
-		 * 新增
-		 */
-		add(data?: any): Promise<any>;
-
-		/**
-		 * 权限标识
-		 */
-		permission: {
-			delete: string;
-			update: string;
-			info: string;
-			list: string;
-			page: string;
-			add: string;
-		};
-
-		/**
-		 * 权限状态
-		 */
-		_permission: {
-			delete: boolean;
-			update: boolean;
-			info: boolean;
-			list: boolean;
-			page: boolean;
-			add: boolean;
-		};
-
-		request: Service["request"];
-	}
-
 	type Service = {
 		/**
 		 * 基础请求
@@ -3783,30 +4568,31 @@ declare namespace Eps {
 				user: BaseSysUser;
 			};
 		};
+		brand: { brand: BrandBrand; conf: BrandConf };
+		dealer: { dealer: DealerDealer; dealerBrand: DealerDealerBrand };
 		demo: { goods: DemoGoods; tenant: DemoTenant };
 		dict: { info: DictInfo; type: DictType };
+		employee: { info: EmployeeInfo; role: EmployeeRole };
+		goods: { goods: GoodsGoods; order: GoodsOrder };
+		inventory: {
+			stock: InventoryStock;
+			warning: InventoryWarning;
+			transfer: InventoryTransfer;
+		};
+		itemcode: { batch: ItemcodeBatch; code: ItemcodeCode };
+		order: { order: OrderOrder };
 		plugin: { info: PluginInfo };
+		points: {
+			activity: PointsActivity;
+			productPoints: PointsProductPoints;
+			record: PointsRecord;
+			rule: PointsRule;
+		};
+		product: { product: ProductProduct; spec: ProductSpec };
 		recycle: { data: RecycleData };
 		space: { info: SpaceInfo; type: SpaceType };
 		task: { info: TaskInfo };
 		user: { address: UserAddress; info: UserInfo };
-		dealer: { dealer: DealerDealer };
-		product: {
-			brand: ProductBrand;
-			dealerBrand: ProductDealerBrand;
-			product: ProductProduct;
-			spec: ProductSpec;
-			inventory: ProductInventory;
-			inventoryAlert: ProductInventoryAlert;
-			inventoryLog: ProductInventoryLog;
-		};
-		brand: { brand: BrandBrand };
-		itemCode: { batch: ItemCodeBatch; code: ItemCodeCode };
-		inventory: {
-			inbound: InventoryInbound;
-			outbound: InventoryOutbound;
-			stock: InventoryStock;
-		};
 	};
 
 	type DictKey = "brand" | "occupation";

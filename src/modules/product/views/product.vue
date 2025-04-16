@@ -24,7 +24,41 @@
 		</cl-row>
 
 		<!-- 新增、编辑 -->
-		<cl-upsert ref="Upsert" />
+		<cl-upsert ref="Upsert">
+			<!-- 自定义规格插槽 -->
+			<template #slot-specs>
+				<div class="specs-container">
+					<div class="add-spec-row">
+						<el-input v-model="newSpecName" :placeholder="t('输入规格名称')"
+							style="width: 200px; margin-right: 10px;" />
+						<el-button type="primary" @click="addSpec">{{ t('添加规格') }}</el-button>
+					</div>
+
+					<el-card v-for="(spec, index) in specList" :key="index" class="spec-card" shadow="hover">
+						<template #header>
+							<div class="spec-header">
+								<span>{{ spec.name }}</span>
+								<el-button type="danger" link @click="removeSpec(index)">{{ t('删除') }}</el-button>
+							</div>
+						</template>
+
+						<div class="spec-values">
+							<el-tag v-for="(value, valueIndex) in spec.values" :key="valueIndex" closable
+								@close="removeSpecValue(spec, valueIndex)"
+								style="margin-right: 8px; margin-bottom: 8px;">
+								{{ value }}
+							</el-tag>
+						</div>
+
+						<div class="add-value-row">
+							<el-input v-model="newSpecValue" :placeholder="t('输入规格值')"
+								style="width: 200px; margin-right: 10px;" />
+							<el-button @click="addSpecValue(spec)">{{ t('添加值') }}</el-button>
+						</div>
+					</el-card>
+				</div>
+			</template>
+		</cl-upsert>
 	</cl-crud>
 </template>
 
@@ -36,8 +70,8 @@ defineOptions({
 import { useCrud, useTable, useUpsert, useSearch } from "@cool-vue/crud";
 import { useCool } from "/@/cool";
 import { useI18n } from "vue-i18n";
-import { reactive } from "vue";
-import BrandSelect from "/$/product/components/brand-select.vue";
+import { reactive, ref } from "vue";
+import { ElMessage } from "element-plus";
 
 const { service } = useCool();
 const { t } = useI18n();
@@ -50,101 +84,222 @@ const options = reactive({
 	],
 });
 
+// 规格相关
+interface SpecItem {
+	name: string;
+	values: string[];
+}
+
+const specList = ref<SpecItem[]>([]); // 存储规格列表
+const newSpecName = ref(''); // 新规格名称
+const newSpecValue = ref(''); // 新规格值
+
+// 添加规格
+function addSpec() {
+	if (!newSpecName.value) {
+		ElMessage.warning(t('请输入规格名称'));
+		return;
+	}
+
+	specList.value.push({
+		name: newSpecName.value,
+		values: []
+	});
+
+	newSpecName.value = '';
+}
+
+// 添加规格值
+function addSpecValue(spec: SpecItem) {
+	if (!newSpecValue.value) {
+		ElMessage.warning(t('请输入规格值'));
+		return;
+	}
+
+	spec.values.push(newSpecValue.value);
+	newSpecValue.value = '';
+}
+
+// 删除规格
+function removeSpec(index: number) {
+	specList.value.splice(index, 1);
+}
+
+// 删除规格值
+function removeSpecValue(spec: SpecItem, valueIndex: number) {
+	spec.values.splice(valueIndex, 1);
+}
+
+// 在表单初始化时解析规格数据
+function initSpecsData(specsData: string | undefined) {
+	try {
+		if (specsData) {
+			specList.value = JSON.parse(specsData);
+		} else {
+			specList.value = [];
+		}
+	} catch (e) {
+		specList.value = [];
+		console.error('解析规格数据失败', e);
+	}
+}
+
 // cl-upsert
 const Upsert = useUpsert({
 	items: [
 		{
 			label: t("名称"),
 			prop: "name",
-			component: { name: "el-input", props: { clearable: true } },
+			component: {
+				name: "el-input",
+				props: {
+					clearable: true,
+					placeholder: t("请输入产品名称")
+				}
+			},
 			span: 12,
 			required: true,
 		},
 		{
 			label: t("价格"),
 			prop: "price",
-			hook: "number",
-			component: { name: "el-input-number", props: { min: 0 } },
+			component: {
+				name: "el-input-number",
+				props: {
+					min: 0,
+					precision: 2,
+					placeholder: t("请输入产品价格")
+				}
+			},
 			span: 12,
 			required: true,
 		},
 		{
 			label: t("主图"),
 			prop: "mainImage",
-			component: { name: "cl-upload" },
+			component: {
+				name: "cl-upload",
+				props: {
+					limit: 1,
+					accept: "image/*",
+					multiple: false,
+					listType: "picture-card"
+				}
+			},
+			span: 24,
 		},
 		{
 			label: t("详情图"),
 			prop: "detailImages",
-			component: { name: "cl-upload", props: { multiple: true } },
-		},
-		{
-			label: t("适用肤质"),
-			prop: "skinTypes",
-			component: { name: "el-input", props: { clearable: true } },
-			span: 12,
-			required: true,
-		},
-		{
-			label: t("库存"),
-			prop: "stock",
-			hook: "number",
-			component: { name: "el-input-number", props: { min: 0 } },
-			span: 12,
-			required: true,
+			component: {
+				name: "cl-upload",
+				props: {
+					limit: 5,
+					accept: "image/*",
+					multiple: true,
+					listType: "picture-card"
+				}
+			},
+			span: 24,
 		},
 		{
 			label: t("选择品牌"),
 			prop: "brandId",
-			component: { vm: BrandSelect },
+			component: {
+				name: "el-select",
+				props: {
+					clearable: true,
+					placeholder: t("请选择品牌"),
+					filterable: true,
+					remote: true,
+					remoteMethod: (keyword: string) => {
+						service.brand.brand.page({
+							page: 1,
+							size: 10,
+							...(keyword ? { name: keyword } : {})
+						}).then((res: any) => {
+							if (res?.list) {
+								Upsert.value?.setOptions("brandId", res.list.map((item: any) => ({
+									label: item.name,
+									value: item.id
+								})));
+							}
+						});
+					}
+				},
+				options: []
+			},
 			span: 12,
 			required: true,
 		},
 		{
 			label: t("状态"),
 			prop: "status",
-			component: { name: "el-radio-group", options: options.status },
+			component: {
+				name: "el-radio-group",
+				options: options.status
+			},
 			value: 1,
 			required: true,
 		},
 		{
-			label: t("推荐规格组合"),
-			prop: "recommendedSpecs",
-			component: { name: "el-input", props: { clearable: true } },
-			span: 12,
-		},
+			label: t("产品规格"),
+			prop: "specs",
+			component: {
+				name: "slot-specs"
+			},
+			span: 24,
+		}
 	],
+
+	onOpened(data) {
+		// 打开表单时初始化规格数据
+		initSpecsData(data.specs);
+	},
+
+	onSubmit(data, { next, done }) {
+		// 将规格数据转换为JSON字符串
+		data.specs = JSON.stringify(specList.value);
+		next(data);
+	}
 });
 
 // cl-table
 const Table = useTable({
 	columns: [
 		{ type: "selection" },
-		{ label: t("名称"), prop: "brandName", minWidth: 140 },
-		{ label: t("名称"), prop: "name", minWidth: 140 },
-		{ label: t("价格"), prop: "price", minWidth: 140, sortable: "custom" },
+		{ label: t("名称"), prop: "name", minWidth: 120 },
+		{ label: t("价格"), prop: "price", minWidth: 120 },
+		{ label: t("主图"), prop: "mainImage", minWidth: 120, component: { name: "cl-image", props: { size: 50 } } },
 		{
-			label: t("主图"),
-			prop: "mainImage",
-			minWidth: 100,
-			component: { name: "cl-image", props: { size: 60 } },
+			label: t("详情图"), prop: "detailImages", minWidth: 120, component: {
+				name: "cl-image-group",
+				props: { size: 50 }
+			}
 		},
+		{ label: t("品牌"), prop: "brandName", minWidth: 120 },
 		{
-			label: t("详情图"),
-			prop: "detailImages",
-			minWidth: 100,
-			component: { name: "cl-image", props: { size: 60 } },
+			label: t("规格"),
+			prop: "specs",
+			minWidth: 200,
+			formatter(row) {
+				if (!row.specs) return '-';
+				try {
+					const specs = JSON.parse(row.specs);
+					return specs.map((spec) => {
+						return `${spec.name}: ${spec.values.join('/')}`;
+					}).join('; ');
+				} catch (e) {
+					return '-';
+				}
+			}
 		},
-		{ label: t("适用肤质"), prop: "skinTypes", minWidth: 120 },
-		{ label: t("库存"), prop: "stock", minWidth: 140, sortable: "custom" },
 		{
 			label: t("状态"),
 			prop: "status",
-			minWidth: 100,
-			component: { name: "cl-switch" },
+			minWidth: 120,
 			dict: options.status,
 		},
-		{ label: t("推荐规格组合"), prop: "recommendedSpecs", minWidth: 120 },
 		{
 			label: t("创建时间"),
 			prop: "createTime",
@@ -181,3 +336,34 @@ function refresh(params?: any) {
 	Crud.value?.refresh(params);
 }
 </script>
+
+<style lang="scss" scoped>
+.specs-container {
+	padding: 10px 0;
+
+	.add-spec-row {
+		display: flex;
+		align-items: center;
+		margin-bottom: 15px;
+	}
+
+	.spec-card {
+		margin-bottom: 15px;
+
+		.spec-header {
+			display: flex;
+			justify-content: space-between;
+			align-items: center;
+		}
+
+		.spec-values {
+			margin-bottom: 15px;
+		}
+
+		.add-value-row {
+			display: flex;
+			align-items: center;
+		}
+	}
+}
+</style>

@@ -40,9 +40,9 @@ const { t } = useI18n();
 const options = reactive({
 	level: [
 		{ label: t("总部"), value: 0 },
-		{ label: t("一级"), value: 1 },
-		{ label: t("二级"), value: 2 },
-		{ label: t("三级"), value: 3 },
+		{ label: t("省级"), value: 1 },
+		{ label: t("门店"), value: 2 },
+		// { label: t("三级"), value: 3 },
 	],
 	status: [
 		{ label: t("禁用"), value: 0, type: "danger" },
@@ -98,6 +98,49 @@ const Upsert = useUpsert({
 			span: 12,
 		},
 		{
+			label: t("联系人"),
+			prop: "contact",
+			component: { name: "el-input", props: { clearable: true } },
+			span: 12,
+		},
+		{
+			label: t("法人"),
+			prop: "legalPerson",
+			component: { name: "el-input", props: { clearable: true } },
+			span: 12,
+		},
+		{
+			label: t("法人身份证"),
+			prop: "legalPersonIdCard",
+			component: { name: "el-input", props: { clearable: true } },
+			span: 12,
+		},
+		{
+			label: t("营业执照"),
+			prop: "businessLicense",
+			component: {
+				name: "cl-upload",
+				props: {
+					limit: 1,
+					listType: "picture-card"
+				}
+			},
+			span: 12,
+		},
+		{
+			label: t("企业认证码"),
+			prop: "enterpriseCode",
+			component: {
+				name: "el-input",
+				props: {
+					clearable: true,
+					maxlength: 20,
+					showWordLimit: true
+				}
+			},
+			span: 12,
+		},
+		{
 			label: t("选择上级"),
 			prop: "parentId",
 			component: {
@@ -112,7 +155,29 @@ const Upsert = useUpsert({
 			},
 			span: 12,
 		},
+		{
+			label: t("代理品牌"),
+			prop: "brandIds",
+			component: {
+				name: "el-select",
+				props: {
+					multiple: true,
+					clearable: true,
+				},
+				options: [],
+				// options: {
+				// 	label: "name",
+				// 	value: "id"
+				// }
+			},
+			span: 12,
+		}
 	],
+	async onOpened(data) {
+		//从后端拿到 brands
+		const brands = await service.brand.brand.list({ pageSize: 1000 });
+		Upsert.value.setOptions("brandIds", brands.map((x) => ({ label: x.name, value: x.id })));
+	},
 });
 
 // cl-table
@@ -120,17 +185,39 @@ const Table = useTable({
 	columns: [
 		{ type: "selection" },
 		{ label: t("名称"), prop: "name", minWidth: 140, align: "left" },
-		{ label: t("名称"), prop: "parentName", minWidth: 140 },
-		{ label: t("级别"), prop: "level", minWidth: 140, dict: options.level },
+		// { label: t("上级"), prop: "parentName", minWidth: 140 },
+		{ label: t("级别"), prop: "level", minWidth: 100, dict: options.level },
+		{ label: t("联系人"), prop: "contact", minWidth: 100 },
 		{
 			label: t("状态"),
 			prop: "status",
-			minWidth: 120,
+			minWidth: 80,
 			dict: options.status,
 		},
-		{ label: t("地址"), prop: "address", minWidth: 140 },
-		{ label: t("电话"), prop: "phone", minWidth: 140 },
-		{ label: t("邮箱"), prop: "email", minWidth: 140 },
+		{
+			label: t("营业执照"),
+			prop: "businessLicense",
+			minWidth: 100,
+			component: {
+				name: "cl-image",
+				props: {
+					preview: true,
+					size: 50
+				}
+			}
+		},
+		{ label: t("企业认证码"), prop: "enterpriseCode", minWidth: 120 },
+		{
+			label: t("代理品牌"),
+			prop: "brands",
+			minWidth: 150,
+			component: {
+				name: "cl-tags",
+				props: {
+					ellipsis: true,
+				}
+			}
+		},
 		{
 			label: t("创建时间"),
 			prop: "createTime",
