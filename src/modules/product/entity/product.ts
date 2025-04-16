@@ -10,7 +10,7 @@ export class ProductProductEntity extends BaseEntity {
   @Column({ comment: '名称', length: 255 })
   name: string;
 
-  @Column({ comment: '价格', type: 'decimal', precision: 10, scale: 2 })
+  @Column({ comment: '价格' })
   price: number;
 
   @Column({ comment: '主图', nullable: true })
@@ -19,12 +19,6 @@ export class ProductProductEntity extends BaseEntity {
   @Column({ comment: '详情图', type: 'text', nullable: true })
   detailImages: string;
 
-  @Column({ comment: '适用肤质 (位运算)', default: 0 })
-  skinTypes: number;
-
-  @Column({ comment: '库存', default: 0 })
-  stock: number;
-
   @Index()
   @Column({ comment: '品牌ID' })
   brandId: number;
@@ -32,6 +26,9 @@ export class ProductProductEntity extends BaseEntity {
   @Column({ comment: '状态', dict: ['下架', '上架'], default: 1 })
   status: number;
 
-  @Column({ comment: '推荐规格组合', type: 'json', nullable: true })
-  recommendedSpecs: number[];
+  @Column({ comment: '规格s', type: 'json', nullable: true })
+  specs: [];
+
+  @Column({ comment: '产品编号与生产系统关联', nullable: true })
+  productno: string;
 }

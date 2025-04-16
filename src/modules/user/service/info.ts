@@ -7,7 +7,7 @@ import { v1 as uuid } from 'uuid';
 import { PluginService } from '../../plugin/service/info';
 import { UserInfoEntity } from '../entity/info';
 import { UserSmsService } from './sms';
-import { UserWxService } from './wx';
+import { UserWxService } from './wx.bak';
 
 /**
  * 用户信息

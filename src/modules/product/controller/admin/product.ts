@@ -2,7 +2,7 @@ import { Inject } from '@midwayjs/core';
 import { CoolController, BaseController } from '@cool-midway/core';
 import { ProductProductEntity } from '../../entity/product';
 import { ProductProductService } from '../../service/product';
-import { ProductBrandEntity } from '../../entity/brand';
+import { BrandBrandEntity } from '../../../brand/entity/brand';
 
 /**
  * 产品信息
@@ -16,7 +16,7 @@ import { ProductBrandEntity } from '../../entity/brand';
     fieldEq: ['a.brandId', 'a.status'],
     join: [
       {
-        entity: ProductBrandEntity,
+        entity: BrandBrandEntity,
         alias: 'b',
         condition: 'a.brandId = b.id',
         type: 'leftJoin',

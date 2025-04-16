@@ -24,21 +24,23 @@ export class AppUserLoginController extends BaseController {
   @CoolTag(TagTypes.IGNORE_TOKEN)
   @Post('/mini', { summary: '小程序登录' })
   async mini(@Body() body) {
-    const { code, encryptedData, iv } = body;
-    return this.ok(await this.userLoginService.mini(code, encryptedData, iv));
+    const { appid, code, encryptedData, iv } = body;
+    return this.ok(
+      await this.userLoginService.mini(appid, code, encryptedData, iv)
+    );
   }
 
-  @CoolTag(TagTypes.IGNORE_TOKEN)
-  @Post('/mp', { summary: '公众号登录' })
-  async mp(@Body('code') code: string) {
-    return this.ok(await this.userLoginService.mp(code));
-  }
+  // @CoolTag(TagTypes.IGNORE_TOKEN)
+  // @Post('/mp', { summary: '公众号登录' })
+  // async mp(@Body('code') code: string) {
+  //   return this.ok(await this.userLoginService.mp(code));
+  // }
 
-  @CoolTag(TagTypes.IGNORE_TOKEN)
-  @Post('/wxApp', { summary: '微信APP授权登录' })
-  async app(@Body('code') code: string) {
-    return this.ok(await this.userLoginService.wxApp(code));
-  }
+  // @CoolTag(TagTypes.IGNORE_TOKEN)
+  // @Post('/wxApp', { summary: '微信APP授权登录' })
+  // async app(@Body('code') code: string) {
+  //   return this.ok(await this.userLoginService.wxApp(code));
+  // }
 
   @CoolTag(TagTypes.IGNORE_TOKEN)
   @Post('/phone', { summary: '手机号登录' })
@@ -61,9 +63,9 @@ export class AppUserLoginController extends BaseController {
   @CoolTag(TagTypes.IGNORE_TOKEN)
   @Post('/miniPhone', { summary: '绑定小程序手机号' })
   async miniPhone(@Body() body) {
-    const { code, encryptedData, iv } = body;
+    const { appid, code, encryptedData, iv } = body;
     return this.ok(
-      await this.userLoginService.miniPhone(code, encryptedData, iv)
+      await this.userLoginService.miniPhone(appid, code, encryptedData, iv)
     );
   }
 

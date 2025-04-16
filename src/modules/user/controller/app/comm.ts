@@ -6,7 +6,7 @@ import {
   CoolTag,
 } from '@cool-midway/core';
 import { Body, Inject, Post } from '@midwayjs/core';
-import { UserWxService } from '../../service/wx';
+import { UserWxService } from '../../service/wx.bak';
 
 /**
  * 通用

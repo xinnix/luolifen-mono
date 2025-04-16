@@ -6,6 +6,9 @@ import { Column, Entity, Index } from 'typeorm';
  */
 @Entity('user_wx')
 export class UserWxEntity extends BaseEntity {
+  @Column({ comment: '小程序 appId', nullable: true })
+  appid: string;
+
   @Index()
   @Column({ comment: '微信unionid', nullable: true })
   unionid: string;

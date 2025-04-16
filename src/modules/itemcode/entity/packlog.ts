@@ -1,0 +1,62 @@
+import { BaseEntity } from '@cool-midway/core';
+import { Column, Entity, Index } from 'typeorm';
+
+/**
+ * 封箱日志
+ */
+@Entity('item_code_pack_log')
+export class ItemCodePackLogEntity extends BaseEntity {
+  @Column({ comment: '仓库号' })
+  warehouseNo: string;
+
+  @Column({ comment: '批次号' })
+  storageNo: string;
+
+  @Column({ comment: '产品编号' })
+  productNo: string;
+
+  @Index()
+  @Column({ comment: '箱码' })
+  boxCode: string;
+
+  @Column({ comment: '产品ID', nullable: true })
+  productId: number;
+
+  @Column({ comment: '品牌ID', nullable: true })
+  brandId: number;
+
+  @Column({
+    type: 'simple-array',
+    comment: '产品码列表',
+  })
+  productCodes: string[];
+
+  @Column({ comment: '产品数量' })
+  productQuantity: number;
+
+  @Column({ comment: '封箱时间' })
+  packTime: Date;
+
+  @Column({ comment: '状态 0-待确认 1-已确认 2-已取消', default: 0 })
+  status: number;
+
+  @Column({ comment: '确认人ID', nullable: true })
+  confirmerId: number;
+
+  @Column({ comment: '确认人名称', nullable: true })
+  confirmerName: string;
+
+  @Column({ comment: '确认时间', nullable: true })
+  confirmTime: Date;
+
+  @Column({ comment: '备注', nullable: true })
+  remark: string;
+
+  @Column({
+    type: 'json',
+    comment: '元数据',
+    nullable: true,
+    default: () => 'null',
+  })
+  metadata: Record<string, any>;
+}
