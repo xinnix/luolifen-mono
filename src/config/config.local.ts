@@ -39,11 +39,11 @@ export default {
     initJudge: 'db',
     // 是否自动导入模块菜单
     initMenu: true,
-    // redis: {
-    //   host: '127.0.0.1',
-    //   port: 6379,
-    //   db: 1,
-    //   password: '',
-    // },
+    redis: {
+      host: '127.0.0.1',
+      port: 6379,
+      db: 1,
+      password: '',
+    },
   } as CoolConfig,
 } as MidwayConfig;

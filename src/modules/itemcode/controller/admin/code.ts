@@ -81,11 +81,11 @@ export class AdminItemCodeCodeController extends BaseController {
   itemCodeCodeService: ItemCodeCodeService;
 
   /**
-   * 模拟产线数据
-   * @param param
+   * 获取码信息
+   * @param code
    */
-  @Post('/mockProductionData')
-  async mockProductionData(@Body() param: MockProductionDataDTO) {
-    return this.ok(await this.itemCodeCodeService.mockProductionData(param));
+  @Post('/getInfoByCode')
+  async getInfoByCode(@Body('code') code: string) {
+    return this.ok(await this.itemCodeCodeService.getInfoByCode(code));
   }
 }

@@ -11,6 +11,7 @@ dist/
 run/
 build/
 .DS_Store
+.env
 launch.json
 *.sw*
 *.un~

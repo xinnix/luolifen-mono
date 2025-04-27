@@ -195,7 +195,7 @@ export class ItemCodeBatchService extends BaseService {
       generateQuantity: param.generateQuantity,
       generateTime: new Date(),
       operatorId: user.id,
-      type: param.type || 0,
+      type: param.type,
     });
 
     // 批量生成码
@@ -203,8 +203,8 @@ export class ItemCodeBatchService extends BaseService {
     const codeValues = []; // 用于生成Excel文件
 
     // 确定码类型和前缀
-    if (param.type === 0) {
-      // 产品码 - 新格式：品牌(1) + 日期周数(4) + 序列号(8) + 校验码(1)
+    if (param.type === 'product') {
+      // 产品码 - 新格式：品牌(1) + 日期周数(4) + 序列号(6) + 校验码(1)
 
       // 1. 获取品牌前缀，使用A-Z表示不同品牌
       // 将brandId映射到A-Z，超过26个品牌时循环使用
@@ -224,7 +224,7 @@ export class ItemCodeBatchService extends BaseService {
       for (let i = 0; i < param.generateQuantity; i++) {
         // 序列号从最大值+1开始，确保递增且不重复
         const sequenceNumber = maxSequenceNumber + i + 1;
-        const sequenceStr = sequenceNumber.toString().padStart(8, '0');
+        const sequenceStr = sequenceNumber.toString().padStart(6, '0');
 
         // 组合品牌+周数+序列号部分
         const codeWithoutCheck = `${brandPrefix}${weekCode}${sequenceStr}`;
@@ -246,7 +246,7 @@ export class ItemCodeBatchService extends BaseService {
 
         codeValues.push(codeValue);
       }
-    } else if (param.type === 1) {
+    } else if (param.type === 'kit') {
       // 二级包装码
       const prefix = '1K-';
 
@@ -265,13 +265,15 @@ export class ItemCodeBatchService extends BaseService {
 
         codeValues.push(codeValue);
       }
-    } else if (param.type === 2) {
-      // 三级包装码
-      const prefix = '3K-';
+    } else if (param.type === 'box') {
+      // 三级包装码 - 新格式：X + 年月日(6位) + 字母(2位) + 序列号(4位)
+      const prefix = 'X';
+      const date = moment().format('YYMMDD'); // 当前日期，如241210
+      const letters = 'AC'; // 固定使用'AC'作为标识
 
       for (let i = 0; i < param.generateQuantity; i++) {
         const sequenceNum = (i + 1).toString().padStart(4, '0');
-        const codeValue = `${prefix}${sequenceNum}`;
+        const codeValue = `${prefix}${date}${letters}${sequenceNum}`;
 
         codes.push({
           codeValue,

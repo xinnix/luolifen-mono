@@ -22,8 +22,14 @@ export class ItemCodePackLogEntity extends BaseEntity {
   @Column({ comment: '产品ID', nullable: true })
   productId: number;
 
+  @Column({ comment: '产品名称', nullable: true })
+  productName: string;
+
   @Column({ comment: '品牌ID', nullable: true })
   brandId: number;
+
+  @Column({ comment: '品牌名称', nullable: true })
+  brandName: string;
 
   @Column({
     type: 'simple-array',

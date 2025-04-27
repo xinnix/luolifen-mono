@@ -1,9 +1,4 @@
-import {
-  CoolConfig,
-  CoolFileConfig,
-  MODETYPE,
-  OSSConfig,
-} from '@cool-midway/core';
+import { CoolConfig } from '@cool-midway/core';
 import { MidwayConfig } from '@midwayjs/core';
 import { entities } from '../entities';
 import { TenantSubscriber } from '../modules/base/db/tenant';
@@ -16,11 +11,11 @@ export default {
     dataSource: {
       default: {
         type: 'mysql',
-        host: '182.42.152.101',
-        port: 3306,
-        username: 'lily-dev',
-        password: 'mTXkdjGp4fmSfRwd',
-        database: 'lily-dev',
+        host: process.env.MYSQL_HOST,
+        port: process.env.MYSQL_PORT,
+        username: process.env.MYSQL_USERNAME,
+        password: process.env.MYSQL_PASSWORD,
+        database: process.env.MYSQL_DATABASE,
         // 自动建表 注意：线上部署的时候不要使用，有可能导致数据丢失
         synchronize: false,
         // 打印日志
@@ -45,5 +40,11 @@ export default {
     initJudge: 'db',
     // 是否自动导入模块菜单
     initMenu: false,
+    redis: {
+      host: process.env.REDIS_HOST || '127.0.0.1',
+      port: process.env.REDIS_PORT || 6379,
+      db: process.env.REDIS_DB || 1,
+      password: process.env.REDIS_PASSWORD || '',
+    },
   } as CoolConfig,
-} as MidwayConfig;
+} as unknown as MidwayConfig;

@@ -2,6 +2,8 @@ import { Body, Inject, Post, Provide } from '@midwayjs/core';
 import { CoolController, BaseController } from '@cool-midway/core';
 import { InventoryStockEntity } from '../../entity/stock';
 import { InventoryStockService } from '../../service/stock';
+import { ProductProductEntity } from '../../../product/entity/product';
+import { DealerDealerEntity } from '../../../dealer/entity/dealer';
 
 /**
  * 库存管理
@@ -12,9 +14,7 @@ import { InventoryStockService } from '../../service/stock';
   entity: InventoryStockEntity,
   service: InventoryStockService,
   pageQueryOp: {
-    fieldEq: ['dealerId', 'productId', 'warehouseId'],
-    select: ['a.*'],
-    join: [],
+    fieldEq: ['dealerId', 'productId'],
   },
 })
 export class AdminInventoryStockController extends BaseController {
@@ -28,4 +28,12 @@ export class AdminInventoryStockController extends BaseController {
   async adjust(@Body() params) {
     return this.ok(await this.inventoryStockService.adjust(params));
   }
+
+  /**
+   * 获取库存调整记录
+   */
+  // @Post('/logs')
+  // async logs(@Body() params) {
+  //   return this.ok(await this.inventoryStockService.getLogs(params));
+  // }
 }

@@ -23,6 +23,9 @@ export class ProductProductEntity extends BaseEntity {
   @Column({ comment: '品牌ID' })
   brandId: number;
 
+  @Column({ comment: '品牌名称', nullable: true })
+  brandName: string;
+
   @Column({ comment: '状态', dict: ['下架', '上架'], default: 1 })
   status: number;
 

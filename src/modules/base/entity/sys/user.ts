@@ -55,4 +55,7 @@ export class BaseSysUserEntity extends BaseEntity {
 
   @Column({ comment: 'socketId', nullable: true })
   socketId: string;
+
+  @Column({ comment: '所属经销商ID', default: 1 })
+  dealerId: number;
 }

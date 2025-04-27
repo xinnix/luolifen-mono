@@ -54,10 +54,10 @@ export class InventoryTransferEntity extends BaseEntity {
   senderName: string;
 
   @Column({ comment: '确认人ID', nullable: true })
-  confirmerId: number;
+  receiverId: number;
 
   @Column({ comment: '确认人名称', nullable: true })
-  confirmerName: string;
+  receiverName: string;
 
   @Column({ comment: '物流单号', nullable: true })
   logisticsNo: string;
@@ -65,9 +65,15 @@ export class InventoryTransferEntity extends BaseEntity {
   @Column({ comment: '物流公司', nullable: true })
   logisticsCompany: string;
 
-  @Column({ comment: '产品明细', type: 'json', nullable: true })
-  productMetadata: any;
+  @Column({ comment: '扫码明细', type: 'json', nullable: true })
+  scannedMetadata: any;
 
-  @Column({ comment: '打包明细', type: 'json', nullable: true })
-  packedMetadata: any;
+  @Column({ comment: '箱码', type: 'simple-array', nullable: true })
+  boxCodes: string[];
+
+  @Column({ comment: '产品码', type: 'simple-array', nullable: true })
+  productCodes: string[];
+
+  @Column({ comment: '产品数据统计', type: 'json', nullable: true })
+  productStats: any;
 }

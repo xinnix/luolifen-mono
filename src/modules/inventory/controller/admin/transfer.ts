@@ -6,19 +6,20 @@ import {
 } from '@cool-midway/core';
 import { InventoryTransferService } from '../../service/transfer';
 import { CoolEventManager } from '@cool-midway/core';
-
+import { InventoryTransferEntity } from '../../entity/transfer';
 /**
  * 库存流转
  */
 @Provide()
 @CoolController({
   api: ['add', 'delete', 'update', 'info', 'list', 'page'],
-  entity: 'inventory.transfer',
+  entity: InventoryTransferEntity,
+  service: InventoryTransferService,
   pageQueryOp: {
     fieldEq: ['status', 'transferType', 'fromDealerId', 'toDealerId'],
   },
 })
-export class InventoryTransferController extends BaseController {
+export class AdminInventoryTransferController extends BaseController {
   @Inject()
   inventoryTransferService: InventoryTransferService;
 
@@ -33,33 +34,52 @@ export class InventoryTransferController extends BaseController {
    */
   @Post('/outBound')
   async outBound(@Body() body: any) {
-    const {
-      fromDealerId,
-      toDealerId,
-      boxCodes = [],
-      productCodes = [],
-      remark,
-      logisticsNo,
-      logisticsCompany,
-    } = body;
-    const senderId = this.ctx.user.id;
+    const { toDealerId, scannedItems, remark, logisticsNo, logisticsCompany } =
+      body;
+    const senderId = this.ctx.admin.userId;
 
     // 验证必要参数
-    if (!fromDealerId || !toDealerId) {
+    if (!toDealerId) {
       throw new CoolCommException('缺少必要参数');
     }
 
     const transfer = await this.inventoryTransferService.outBound({
-      fromDealerId,
-      toDealerId,
-      boxCodes,
-      productCodes,
-      remark,
       senderId,
+      toDealerId,
+      scannedItems,
+      remark,
       logisticsNo,
       logisticsCompany,
     });
 
     return transfer;
+  }
+
+  /**
+   * 确认流转出库记录
+   */
+  @Post('/confirmTransfer')
+  async confirmTransfer(@Body() body: any) {
+    const { id } = body;
+    const userId = this.ctx.admin.userId;
+    const name = this.ctx.admin.name;
+    const confirmTransfer = await this.inventoryTransferService.confirmInbound({
+      id,
+      receiverId: userId,
+      receiverName: name,
+    });
+    return this.ok(confirmTransfer);
+  }
+
+  /**
+   * 查询流转信息
+   */
+  @Post('/getTraceInfo')
+  async getTraceInfo(@Body() body: any) {
+    const { code } = body;
+    const traceInfo = await this.inventoryTransferService.getTraceInfo({
+      code,
+    });
+    return this.ok(traceInfo);
   }
 }

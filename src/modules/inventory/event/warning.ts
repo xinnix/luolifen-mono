@@ -1,7 +1,7 @@
 import { Logger } from '@midwayjs/core';
 import { CoolEvent, Event } from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
-import { Repository } from 'typeorm';
+import { LessThan, Repository } from 'typeorm';
 import { InventoryStockEntity } from '../entity/stock';
 import { InventoryTransferEntity } from '../entity/transfer';
 import { ILogger } from '@midwayjs/logger';
@@ -20,7 +20,5 @@ export class InventoryWarningEvent {
   logger: ILogger;
 
   @Event('inventory.stock.outBound')
-  async handleStockOutBound() {
-    console.log('库存流转创建');
-  }
+  async handleStockOutBound() {}
 }

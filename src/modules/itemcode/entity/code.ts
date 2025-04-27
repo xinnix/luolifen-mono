@@ -12,10 +12,10 @@ export class ItemCodeCodeEntity extends BaseEntity {
 
   @Column({
     comment: '类型',
-    dict: ['产品码', '二级包装', '三级包装'],
-    default: 0,
+    dict: ['product', 'kit', 'box'],
+    default: 'product',
   })
-  type: number;
+  type: string;
 
   @Column({ comment: '状态', dict: ['未使用', '已绑定'], default: 0 })
   status: number;
@@ -41,14 +41,6 @@ export class ItemCodeCodeEntity extends BaseEntity {
   relatedBoxCode: string;
 
   @Column({
-    comment: '箱码是否拆包',
-    nullable: true,
-    length: 255,
-    default: null,
-  })
-  boxCodePackStatus: string;
-
-  @Column({
     comment: '所含产品数量',
     default: 1,
   })
@@ -61,4 +53,16 @@ export class ItemCodeCodeEntity extends BaseEntity {
     default: () => 'null',
   })
   metadata: Record<string, any>;
+
+  @Column({ comment: '所在经销商ID', nullable: true })
+  currentDealerId: number;
+
+  @Column({ comment: '所在经销商名称', nullable: true })
+  currentDealerName: string;
+
+  @Column({ comment: '流转状态0在仓库 1在途', default: 0 })
+  transferStatus: number;
+
+  @Column({ comment: '打包状态0未打包 1已打包 2已拆包', default: 0 })
+  packStatus: number;
 }

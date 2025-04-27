@@ -3,7 +3,8 @@ import { BaseService } from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
 import { Repository } from 'typeorm';
 import { InventoryStockEntity } from '../entity/stock';
-
+import { ProductProductEntity } from '../../product/entity/product';
+import { DealerDealerEntity } from '../../dealer/entity/dealer';
 import { InventoryWarningEntity } from '../entity/warning';
 import { CoolEventManager } from '@cool-midway/core';
 
@@ -17,6 +18,12 @@ export class InventoryStockService extends BaseService {
 
   @InjectEntityModel(InventoryWarningEntity)
   inventoryWarningEntity: Repository<InventoryWarningEntity>;
+
+  @InjectEntityModel(ProductProductEntity)
+  productProdectEntity: Repository<ProductProductEntity>;
+
+  @InjectEntityModel(DealerDealerEntity)
+  dealerDealerEntity: Repository<DealerDealerEntity>;
 
   @Inject()
   eventManager: CoolEventManager;
@@ -47,11 +54,20 @@ export class InventoryStockService extends BaseService {
 
     // 如果库存记录不存在，创建新的库存记录
     if (!stock) {
+      const product = await this.productProdectEntity.findOne({
+        where: { id: productId },
+      });
+      const dealer = await this.dealerDealerEntity.findOne({
+        where: { id: dealerId },
+      });
       stock = new InventoryStockEntity();
       stock.productId = productId;
       stock.dealerId = dealerId; // 总部经销商ID
       stock.currentStockQuantity = 0;
       stock.minimumStockWarningValue = 0;
+      stock.productName = product.name;
+      stock.productNo = product.productno;
+      stock.dealerName = dealer.name;
       stock = await queryRunner.manager.save(stock);
     }
 
@@ -65,7 +81,11 @@ export class InventoryStockService extends BaseService {
     );
 
     // 记录库存更新
-    this.logger.info(`产品ID ${productId} 库存已更新，增加 ${count} 个`);
+    this.logger.info(
+      `产品ID ${productId} 库存已更新，${
+        count > 0 ? '增加' : '减少'
+      } ${Math.abs(count)} 个`
+    );
 
     // 发送库存更新事件
     await this.coolEventManager.globalEmit('inventory.stock.update', false, {

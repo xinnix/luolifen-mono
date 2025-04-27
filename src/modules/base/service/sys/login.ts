@@ -193,6 +193,7 @@ export class BaseSysLoginService extends BaseService {
       isRefresh: false,
       roleIds,
       username: user.username,
+      name: user.name,
       userId: user.id,
       passwordVersion: user.passwordV,
       tenantId: user['tenantId'],

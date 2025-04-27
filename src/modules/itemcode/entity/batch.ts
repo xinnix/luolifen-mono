@@ -34,6 +34,10 @@ export class ItemCodeBatchEntity extends BaseEntity {
   @Column({ comment: 'Excel文件路径', nullable: true, length: 500 })
   excelPath: string;
 
-  @Column({ comment: '码类型', type: 'int', default: 0 })
-  type: number;
+  @Column({
+    comment: '码类型',
+    dict: ['product', 'kit', 'box'],
+    default: 'product',
+  })
+  type: string;
 }

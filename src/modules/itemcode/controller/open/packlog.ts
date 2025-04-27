@@ -6,7 +6,7 @@ import {
   CoolTag,
   TagTypes,
 } from '@cool-midway/core';
-import { ItemCodeOpenService } from '../../service/open/code';
+import { ItemCodePackLogOpenService } from '../../service/open/packlog';
 import {
   CodeRelationRequestDTO,
   CodeRelationResponseDTO,
@@ -18,9 +18,9 @@ import {
 @CoolController({
   description: '码信息 - 开放API',
 })
-export class OpenItemCodeController extends BaseController {
+export class OpenItemCodePackLogController extends BaseController {
   @Inject()
-  itemCodeOpenService: ItemCodeOpenService;
+  itemCodePackLogOpenService: ItemCodePackLogOpenService;
 
   /**
    * 接收生产线上回传的箱码和产品码绑定数据
@@ -31,6 +31,6 @@ export class OpenItemCodeController extends BaseController {
   async relation(
     @Body() params: CodeRelationRequestDTO
   ): Promise<CodeRelationResponseDTO> {
-    return await this.itemCodeOpenService.relation(params);
+    return await this.itemCodePackLogOpenService.relation(params);
   }
 }

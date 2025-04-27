@@ -12,17 +12,8 @@ import { BrandBrandEntity } from '../../../brand/entity/brand';
   entity: ProductProductEntity,
   service: ProductProductService,
   pageQueryOp: {
-    keyWordLikeFields: ['a.name'],
-    fieldEq: ['a.brandId', 'a.status'],
-    join: [
-      {
-        entity: BrandBrandEntity,
-        alias: 'b',
-        condition: 'a.brandId = b.id',
-        type: 'leftJoin',
-      },
-    ],
-    select: ['a.*', 'b.name as brandName'],
+    keyWordLikeFields: ['name'],
+    fieldEq: ['brandId', 'status'],
   },
 })
 export class AdminProductInfoController extends BaseController {
