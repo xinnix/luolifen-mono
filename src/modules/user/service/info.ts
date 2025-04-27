@@ -7,7 +7,7 @@ import { v1 as uuid } from 'uuid';
 import { PluginService } from '../../plugin/service/info';
 import { UserInfoEntity } from '../entity/info';
 import { UserSmsService } from './sms';
-import { UserWxService } from './wx.bak';
+import { UserWxService } from './wx';
 
 /**
  * 用户信息
@@ -33,8 +33,8 @@ export class UserInfoService extends BaseService {
    * @param encryptedData
    * @param iv
    */
-  async miniPhone(userId: number, code: any, encryptedData: any, iv: any) {
-    const phone = await this.userWxService.miniPhone(code, encryptedData, iv);
+  async miniPhone(userId: number, appId: string, code: any, encryptedData: any, iv: any) {
+    const phone = await this.userWxService.miniPhone(appId, code, encryptedData, iv);
     await this.userInfoEntity.update({ id: Equal(userId) }, { phone });
     return phone;
   }

@@ -52,10 +52,11 @@ export class AppUserInfoController extends BaseController {
 
   @Post('/miniPhone', { summary: '绑定小程序手机号' })
   async miniPhone(@Body() body) {
-    const { code, encryptedData, iv } = body;
+    const { appid, code, encryptedData, iv } = body;
     return this.ok(
       await this.userInfoService.miniPhone(
         this.ctx.user.id,
+        appid,
         code,
         encryptedData,
         iv

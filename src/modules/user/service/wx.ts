@@ -56,6 +56,7 @@ export class UserWxService extends BaseService {
         params: {
           access_token: token.access_token,
           type: 'jsapi',
+          url: url,
         },
       }
     );
