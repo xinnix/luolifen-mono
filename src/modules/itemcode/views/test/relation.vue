@@ -100,7 +100,7 @@ const form = reactive({
 	productNo: '',
 	boxCount: 2,
 	count: 10,
-	apiUrl: `http://localhost:8001/open/itemcode/code/relation`,
+	apiUrl: `http://localhost:8001/open/itemcode/packlog/relation`,
 	sendRequest: false
 });
 
@@ -171,7 +171,7 @@ async function onSubmit() {
 
 	try {
 		// 调用模拟数据生成接口
-		const res = await service.itemcode.code.mockProductionData({
+		const res = await service.itemcode.packlog.mockProductionData({
 			warehouseNo: form.warehouseNo,
 			storageNo: form.storageNo,
 			productNo: form.productNo,

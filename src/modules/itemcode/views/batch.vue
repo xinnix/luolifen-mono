@@ -5,8 +5,10 @@
 			<cl-refresh-btn />
 			<!-- 新增按钮 -->
 			<cl-add-btn />
-			<!-- 批次不允许删除，移除删除按钮 -->
+			<!-- 删除按钮 -->
+			<cl-multi-delete-btn />
 			<cl-flex1 />
+
 			<!-- 条件搜索 -->
 			<cl-search ref="Search" />
 		</cl-row>
@@ -84,17 +86,17 @@ const Upsert = useUpsert({
 			label: t("码类型"),
 			prop: "type",
 			component: {
-				name: "el-radio-group", // 改为单选框组
+				name: "el-radio-group",
 				props: {
-					onChange(val: number) {
+					onChange(val: string) {
 						// 根据选择的类型更新示意文本
 						let description = "";
-						if (val === 0) {
-							description = "产品码示例：A2410000000019 (品牌1位+年周4位+序列号8位+校验码1位)";
-						} else if (val === 1) {
-							description = "二级包装码示例：1K-XXXX系列编码";
-						} else if (val === 2) {
-							description = "三级包装码示例：3K-XXXX系列编码";
+						if (val === 'product') {
+							description = "产品码示例：A2410000000019 (品牌1位+年周4位+序列号6位+校验码1位)";
+						} else if (val === 'kit') {
+							description = "套盒码示例：1K-XXXX系列编码";
+						} else if (val === 'box') {
+							description = "箱码示例：X241210AC0125 (X+年月日6位+字母2位+序列号4位)";
 						}
 
 						// 更新示意文本字段
@@ -102,12 +104,12 @@ const Upsert = useUpsert({
 					}
 				},
 				options: [
-					{ label: t("产品码（默认）"), value: 0 },
-					{ label: t("二级包装码"), value: 1 },
-					{ label: t("三级包装码"), value: 2 },
+					{ label: t("产品码"), value: 'product' },
+					{ label: t("套盒码"), value: 'kit' },
+					{ label: t("箱码"), value: 'box' },
 				]
 			},
-			value: 0, // 默认选择产品码
+			value: 'product', // 默认选择产品码
 			required: true,
 		},
 		{
@@ -179,10 +181,11 @@ const Upsert = useUpsert({
 		generating.value = false;
 		generateProgress.value = 0;
 	},
-	onSubmit({ form, mode }) {
+	onSubmit(data, { done, next }) {
+		console.log(data);
 		// 拦截默认表单提交
 		return new Promise((resolve, reject) => {
-			if (form.generateQuantity > 10000) {
+			if (data.generateQuantity > 10000) {
 				ElMessage.warning("生码数量不能超过10000");
 				reject("生码数量不能超过10000");
 				return;
@@ -190,7 +193,7 @@ const Upsert = useUpsert({
 
 			// 弹出确认框
 			ElMessageBox.confirm(
-				`确定要生成${form.generateQuantity}个码吗？生成后批次数据不可更改。`,
+				`确定要生成${data.generateQuantity}个码吗？生成后批次数据不可更改。`,
 				'确认生成',
 				{
 					confirmButtonText: '确认生成',
@@ -218,7 +221,7 @@ const Upsert = useUpsert({
 					}, 1000);
 
 					// 调用服务
-					service.itemcode.batch.add(form).then(res => {
+					service.itemcode.batch.add(data).then(res => {
 						// 清除进度更新
 						clearInterval(intervalId);
 						generateProgress.value = 100;
@@ -233,6 +236,7 @@ const Upsert = useUpsert({
 							Upsert.value?.close();
 							refresh();
 						}, 500);
+
 					}).catch(err => {
 						clearInterval(intervalId);
 						generateProgress.value = 0;
@@ -246,6 +250,7 @@ const Upsert = useUpsert({
 					reject("用户取消操作");
 				});
 		});
+
 	}
 });
 

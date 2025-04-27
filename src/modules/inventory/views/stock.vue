@@ -70,14 +70,10 @@
 </template>
 
 <script lang="ts" setup>
-defineOptions({
-	name: "inventory-stock",
-});
-
 import { useCrud, useTable, useAdvSearch } from "@cool-vue/crud";
 import { useCool } from "/@/cool";
 import { useI18n } from "vue-i18n";
-import { computed, ref, reactive } from "vue";
+import { computed, ref, reactive, h } from "vue";
 import { ElMessage } from "element-plus";
 
 const { service } = useCool();
@@ -111,73 +107,61 @@ const Table = useTable({
 			sortable: "custom"
 		},
 		{
+			label: t("品牌名"),
+			prop: "brandName",
+			minWidth: 120,
+			sortable: "custom"
+		},
+		{
 			label: t("产品名称"),
 			prop: "productName",
 			minWidth: 140,
 			sortable: "custom"
 		},
-		{
-			label: t("产品编号"),
-			prop: "productNo",
-			minWidth: 120
-		},
-		{
-			label: t("仓库"),
-			prop: "warehouseName",
-			minWidth: 120
-		},
+		// {
+		// 	label: t("产品编号"),
+		// 	prop: "productNo",
+		// 	minWidth: 120
+		// },
 		{
 			label: t("库存状态"),
 			prop: "warningStatus",
 			minWidth: 100,
 			sortable: "custom",
-			formatter(row, column, cellValue) {
-				const status = computed(() => {
-					return row.currentStockQuantity <= row.minimumStockWarningValue;
-				});
-				return status.value ? "库存不足" : "库存正常";
+			formatter(row) {
+				const status = row.currentStockQuantity <= row.minimumStockWarningValue;
+				return h(
+					'el-tag',
+					{
+						type: status ? 'danger' : 'success',
+					},
+					status ? '库存不足' : '库存正常'
+				);
 			},
-			component: {
-				name: "cl-tag",
-				// props: ({ row }) => {
-				// 	return {
-				// 		type: row.currentStockQuantity <= row.minimumStockWarningValue ? "danger" : "success",
-				// 		effect: "plain"
-				// 	};
-				// }
-			}
 		},
 		{
 			label: t("当前库存量"),
 			prop: "currentStockQuantity",
 			minWidth: 100,
 			sortable: "custom",
-			align: "right",
-			// component: {
-			// 	name: "cl-tag",
-			// 	props: ({ scope }) => {
-			// 		return {
-			// 			type: scope.row.currentStockQuantity <= scope.row.minimumStockWarningValue ? "danger" : "",
-			// 			effect: "plain"
-			// 		};
-			// 	}
-			// }
+
 		},
 		{
 			label: t("最低库存预警值"),
 			prop: "minimumStockWarningValue",
-			minWidth: 120,
-			align: "right"
+			minWidth: 100,
+
 		},
 		{
 			label: t("更新时间"),
 			prop: "updateTime",
-			minWidth: 170,
+			minWidth: 140,
 			sortable: "custom",
 			component: { name: "cl-date-text" },
 		},
 		{
 			type: "op",
+			width: 280,
 			buttons: [
 				{
 					label: "调整库存",

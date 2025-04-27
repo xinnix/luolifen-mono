@@ -75,7 +75,7 @@ import { ElMessage } from "element-plus";
 
 const { service } = useCool();
 const { t } = useI18n();
-
+const brandList = ref([]);
 // 选项
 const options = reactive({
 	status: [
@@ -219,6 +219,7 @@ const Upsert = useUpsert({
 							...(keyword ? { name: keyword } : {})
 						}).then((res: any) => {
 							if (res?.list) {
+								brandList.value = res.list;
 								Upsert.value?.setOptions("brandId", res.list.map((item: any) => ({
 									label: item.name,
 									value: item.id
@@ -260,6 +261,7 @@ const Upsert = useUpsert({
 	onSubmit(data, { next, done }) {
 		// 将规格数据转换为JSON字符串
 		data.specs = JSON.stringify(specList.value);
+		data.brandName = brandList.value.find(item => item?.id === data.brandId)?.name;
 		next(data);
 	}
 });

@@ -336,6 +336,11 @@ declare namespace Eps {
 		socketId?: string;
 
 		/**
+		 * 所属经销商ID
+		 */
+		dealerId?: number;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: string;
@@ -1025,6 +1030,123 @@ declare namespace Eps {
 		[key: string]: any;
 	}
 
+	interface InventoryTransferEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 流转单号
+		 */
+		transferOrderNumber?: string;
+
+		/**
+		 * 来源经销商ID
+		 */
+		fromDealerId?: number;
+
+		/**
+		 * 来源经销商名称
+		 */
+		fromDealerName?: string;
+
+		/**
+		 * 目标经销商ID
+		 */
+		toDealerId?: number;
+
+		/**
+		 * 目标经销商名称
+		 */
+		toDealerName?: string;
+
+		/**
+		 * 流转开始时间
+		 */
+		transferStartTime?: Date;
+
+		/**
+		 * 流转确认时间
+		 */
+		transferConfirmTime?: Date;
+
+		/**
+		 * 备注
+		 */
+		remark?: string;
+
+		/**
+		 * 状态 0-流转中 1-已确认 2-已取消
+		 */
+		status?: number;
+
+		/**
+		 * 发货人ID
+		 */
+		senderId?: number;
+
+		/**
+		 * 发货人名称
+		 */
+		senderName?: string;
+
+		/**
+		 * 确认人ID
+		 */
+		receiverId?: number;
+
+		/**
+		 * 确认人名称
+		 */
+		receiverName?: string;
+
+		/**
+		 * 物流单号
+		 */
+		logisticsNo?: string;
+
+		/**
+		 * 物流公司
+		 */
+		logisticsCompany?: string;
+
+		/**
+		 * 扫码明细
+		 */
+		scannedMetadata?: json;
+
+		/**
+		 * 箱码
+		 */
+		boxCodes?: string[];
+
+		/**
+		 * 产品码
+		 */
+		productCodes?: string[];
+
+		/**
+		 * 产品数据统计
+		 */
+		productStats?: json;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: Date;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: Date;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
 	interface InventoryWarningEntity {
 		/**
 		 * ID
@@ -1151,7 +1273,7 @@ declare namespace Eps {
 		/**
 		 * 码类型
 		 */
-		type?: number;
+		type?: string;
 
 		/**
 		 * 创建时间
@@ -1193,7 +1315,7 @@ declare namespace Eps {
 		/**
 		 * 类型
 		 */
-		type?: number;
+		type?: string;
 
 		/**
 		 * 状态
@@ -1231,11 +1353,6 @@ declare namespace Eps {
 		relatedBoxCode?: string;
 
 		/**
-		 * 箱码是否拆包
-		 */
-		boxCodePackStatus?: string;
-
-		/**
 		 * 所含产品数量
 		 */
 		productQuantity?: number;
@@ -1244,6 +1361,26 @@ declare namespace Eps {
 		 * 元数据
 		 */
 		metadata?: json;
+
+		/**
+		 * 所在经销商ID
+		 */
+		currentDealerId?: number;
+
+		/**
+		 * 所在经销商名称
+		 */
+		currentDealerName?: string;
+
+		/**
+		 * 流转状态0在仓库 1在途
+		 */
+		transferStatus?: number;
+
+		/**
+		 * 打包状态0未打包 1已打包 2已拆包
+		 */
+		packStatus?: number;
 
 		/**
 		 * 创建时间
@@ -1259,6 +1396,113 @@ declare namespace Eps {
 		 * 名称
 		 */
 		productName?: string;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
+	interface ItemCodePackLogEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 仓库号
+		 */
+		warehouseNo?: string;
+
+		/**
+		 * 批次号
+		 */
+		storageNo?: string;
+
+		/**
+		 * 产品编号
+		 */
+		productNo?: string;
+
+		/**
+		 * 箱码
+		 */
+		boxCode?: string;
+
+		/**
+		 * 产品ID
+		 */
+		productId?: number;
+
+		/**
+		 * 产品名称
+		 */
+		productName?: string;
+
+		/**
+		 * 品牌ID
+		 */
+		brandId?: number;
+
+		/**
+		 * 品牌名称
+		 */
+		brandName?: string;
+
+		/**
+		 * 产品码列表
+		 */
+		productCodes?: string[];
+
+		/**
+		 * 产品数量
+		 */
+		productQuantity?: number;
+
+		/**
+		 * 封箱时间
+		 */
+		packTime?: Date;
+
+		/**
+		 * 状态 0-待确认 1-已确认 2-已取消
+		 */
+		status?: number;
+
+		/**
+		 * 确认人ID
+		 */
+		confirmerId?: number;
+
+		/**
+		 * 确认人名称
+		 */
+		confirmerName?: string;
+
+		/**
+		 * 确认时间
+		 */
+		confirmTime?: Date;
+
+		/**
+		 * 备注
+		 */
+		remark?: string;
+
+		/**
+		 * 元数据
+		 */
+		metadata?: json;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: Date;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: Date;
 
 		/**
 		 * 任意键值
@@ -1635,6 +1879,11 @@ declare namespace Eps {
 		brandId?: number;
 
 		/**
+		 * 品牌名称
+		 */
+		brandName?: string;
+
+		/**
 		 * 状态
 		 */
 		status?: number;
@@ -1658,11 +1907,6 @@ declare namespace Eps {
 		 * 更新时间
 		 */
 		updateTime?: string;
-
-		/**
-		 * 名称
-		 */
-		brandName?: string;
 
 		/**
 		 * 任意键值
@@ -3401,6 +3645,89 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
+	interface InventoryTransfer {
+		/**
+		 * confirmTransfer
+		 */
+		confirmTransfer(data?: any): Promise<any>;
+
+		/**
+		 * getTraceInfo
+		 */
+		getTraceInfo(data?: any): Promise<any>;
+
+		/**
+		 * outBound
+		 */
+		outBound(data?: any): Promise<any>;
+
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<InventoryTransferEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<InventoryTransferEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: InventoryTransferEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			confirmTransfer: string;
+			getTraceInfo: string;
+			outBound: string;
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			confirmTransfer: boolean;
+			getTraceInfo: boolean;
+			outBound: boolean;
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
 	interface InventoryWarning {
 		/**
 		 * 删除
@@ -3452,75 +3779,6 @@ declare namespace Eps {
 		 * 权限状态
 		 */
 		_permission: {
-			delete: boolean;
-			update: boolean;
-			info: boolean;
-			list: boolean;
-			page: boolean;
-			add: boolean;
-		};
-
-		request: Service["request"];
-	}
-
-	interface InventoryTransfer {
-		/**
-		 * outBound
-		 */
-		outBound(data?: any): Promise<any>;
-
-		/**
-		 * 删除
-		 */
-		delete(data?: any): Promise<any>;
-
-		/**
-		 * 修改
-		 */
-		update(data?: any): Promise<any>;
-
-		/**
-		 * 单个信息
-		 */
-		info(data?: any): Promise<any>;
-
-		/**
-		 * 列表查询
-		 */
-		list(data?: any): Promise<any[]>;
-
-		/**
-		 * 分页查询
-		 */
-		page(data?: any): Promise<{
-			pagination: { size: number; page: number; total: number; [key: string]: any };
-			list: any[];
-			[key: string]: any;
-		}>;
-
-		/**
-		 * 新增
-		 */
-		add(data?: any): Promise<any>;
-
-		/**
-		 * 权限标识
-		 */
-		permission: {
-			outBound: string;
-			delete: string;
-			update: string;
-			info: string;
-			list: string;
-			page: string;
-			add: string;
-		};
-
-		/**
-		 * 权限状态
-		 */
-		_permission: {
-			outBound: boolean;
 			delete: boolean;
 			update: boolean;
 			info: boolean;
@@ -3603,9 +3861,9 @@ declare namespace Eps {
 
 	interface ItemcodeCode {
 		/**
-		 * mockProductionData
+		 * getInfoByCode
 		 */
-		mockProductionData(data?: any): Promise<any>;
+		getInfoByCode(data?: any): Promise<any>;
 
 		/**
 		 * 删除
@@ -3645,7 +3903,88 @@ declare namespace Eps {
 		 * 权限标识
 		 */
 		permission: {
+			getInfoByCode: string;
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			getInfoByCode: boolean;
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
+	interface ItemcodePacklog {
+		/**
+		 * mockProductionData
+		 */
+		mockProductionData(data?: any): Promise<any>;
+
+		/**
+		 * getInfoByBoxCode
+		 */
+		getInfoByBoxCode(data?: any): Promise<any>;
+
+		/**
+		 * confirmPackLog
+		 */
+		confirmPackLog(data?: any): Promise<any>;
+
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<ItemCodePackLogEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<ItemCodePackLogEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: ItemCodePackLogEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
 			mockProductionData: string;
+			getInfoByBoxCode: string;
+			confirmPackLog: string;
 			delete: string;
 			update: string;
 			info: string;
@@ -3659,6 +3998,8 @@ declare namespace Eps {
 		 */
 		_permission: {
 			mockProductionData: boolean;
+			getInfoByBoxCode: boolean;
+			confirmPackLog: boolean;
 			delete: boolean;
 			update: boolean;
 			info: boolean;
@@ -4576,10 +4917,10 @@ declare namespace Eps {
 		goods: { goods: GoodsGoods; order: GoodsOrder };
 		inventory: {
 			stock: InventoryStock;
-			warning: InventoryWarning;
 			transfer: InventoryTransfer;
+			warning: InventoryWarning;
 		};
-		itemcode: { batch: ItemcodeBatch; code: ItemcodeCode };
+		itemcode: { batch: ItemcodeBatch; code: ItemcodeCode; packlog: ItemcodePacklog };
 		order: { order: OrderOrder };
 		plugin: { info: PluginInfo };
 		points: {
