@@ -5,7 +5,6 @@ import { Repository } from 'typeorm';
 import { InventoryStockEntity } from '../entity/stock';
 import { ProductProductEntity } from '../../product/entity/product';
 import { DealerDealerEntity } from '../../dealer/entity/dealer';
-import { InventoryWarningEntity } from '../entity/warning';
 import { CoolEventManager } from '@cool-midway/core';
 
 /**
@@ -15,9 +14,6 @@ import { CoolEventManager } from '@cool-midway/core';
 export class InventoryStockService extends BaseService {
   @InjectEntityModel(InventoryStockEntity)
   inventoryStockEntity: Repository<InventoryStockEntity>;
-
-  @InjectEntityModel(InventoryWarningEntity)
-  inventoryWarningEntity: Repository<InventoryWarningEntity>;
 
   @InjectEntityModel(ProductProductEntity)
   productProdectEntity: Repository<ProductProductEntity>;
@@ -143,15 +139,10 @@ export class InventoryStockService extends BaseService {
 
     // 如果当前库存低于预警值，创建预警记录
     if (stock.currentStockQuantity <= stock.minimumStockWarningValue) {
-      await this.inventoryWarningEntity.save({
+      // 出发预警事件
+      await this.eventManager.emit('warning', {
         stockId,
-        warningThreshold: stock.minimumStockWarningValue,
-        currentStock: stock.currentStockQuantity,
-        status: 0,
-        triggerTime: new Date(),
-        productName: stock.productName,
-        productNo: stock.productNo,
-        dealerName: stock.dealerName,
+        warningType: 'STOCK_LOW',
       });
     }
   }

@@ -6,9 +6,11 @@ import { Column, Entity, Index } from 'typeorm';
  */
 @Entity('user_account')
 export class UserAccountEntity extends BaseEntity {
-  @Index({ unique: true })
   @Column({ comment: '用户ID' })
   userId: number;
+
+  @Column({ comment: '小程序 appId' })
+  appId: string;
 
   @Column({ comment: '当前积分', default: 0 })
   currentPoints: number;

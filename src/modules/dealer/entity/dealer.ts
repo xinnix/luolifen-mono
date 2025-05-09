@@ -50,4 +50,7 @@ export class DealerDealerEntity extends BaseEntity {
 
   @Column({ comment: '代理品牌', nullable: true })
   brandIds: string;
+
+  @Column({ comment: '是否是门店 0:否 1:是', default: 0 })
+  isStore: number;
 }

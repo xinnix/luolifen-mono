@@ -7,7 +7,7 @@ import { Column, Entity, Index } from 'typeorm';
 @Entity('user_wx')
 export class UserWxEntity extends BaseEntity {
   @Column({ comment: '小程序 appId', nullable: true })
-  appid: string;
+  appId: string;
 
   @Index()
   @Column({ comment: '微信unionid', nullable: true })
@@ -40,4 +40,10 @@ export class UserWxEntity extends BaseEntity {
 
   @Column({ comment: '类型 0-小程序 1-公众号 2-H5 3-APP', default: 0 })
   type: number;
+
+  @Column({ comment: '所属经销商ID', nullable: true })
+  dealerId: number;
+
+  @Column({ comment: '所属经销商名称', nullable: true })
+  dealerName: string;
 }

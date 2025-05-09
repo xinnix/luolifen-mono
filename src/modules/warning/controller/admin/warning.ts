@@ -1,7 +1,7 @@
 import { Provide, Inject } from '@midwayjs/core';
 import { CoolController, BaseController } from '@cool-midway/core';
-import { InventoryWarningEntity } from '../../entity/warning';
-import { InventoryWarningService } from '../../service/warning';
+import { WarningWarningEntity } from '../../entity/warning';
+import { WarningWarningService } from '../../service/warning';
 import { BaseSysUserEntity } from '../../../base/entity/sys/user';
 import { ProductProductEntity } from '../../../product/entity/product';
 
@@ -11,15 +11,15 @@ import { ProductProductEntity } from '../../../product/entity/product';
 @Provide()
 @CoolController({
   api: ['add', 'delete', 'update', 'info', 'list', 'page'],
-  entity: InventoryWarningEntity,
-  service: InventoryWarningService,
+  entity: WarningWarningEntity,
+  service: WarningWarningService,
   pageQueryOp: {
-    fieldEq: ['stockId', 'status', 'handlerId'],
+    fieldEq: ['dealerId', 'status', 'handlerId'],
     select: ['a.*'],
     join: [],
   },
 })
-export class AdminInventoryWarningController extends BaseController {
+export class AdminWarningWarningController extends BaseController {
   @Inject()
-  inventoryWarningService: InventoryWarningService;
+  warningWarningService: WarningWarningService;
 }

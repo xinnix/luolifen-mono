@@ -8,29 +8,66 @@ import { Column, Entity, Index } from 'typeorm';
 export class OrderOrderEntity extends BaseEntity {
   @Index()
   @Column({ comment: '订单号', length: 50 })
-  orderNumber: string;
+  orderNum: string;
+
+  @Column({ comment: '名称', length: 50 })
+  name: string;
+  @Column({ comment: '描述', length: 50 })
+  desc: string;
 
   @Index()
   @Column({ comment: '关联用户ID' })
   userId: number;
 
-  @Index()
-  @Column({ comment: '关联商品ID' })
-  productId: number;
+  @Column({ comment: '积分数量', type: 'int', default: 0 })
+  points: number;
 
-  @Column({ comment: '积分数量', type: 'int' })
-  scoreCount: number;
+  @Column({ comment: '现金数量', type: 'int', default: 0 })
+  cash: number;
 
   @Column({
     comment: '订单状态',
     dict: ['待支付', '已支付', '已发货', '已完成', '已取消'],
     default: 0,
   })
-  orderStatus: number;
+  status: number;
 
-  @Column({ comment: '收货地址', length: 200 })
-  address: string;
+  @Column({ comment: '负责兑换的经销商', nullable: true })
+  dealerId: number;
 
-  @Column({ comment: '联系方式', length: 20 })
-  contactNumber: string;
+  @Column({ comment: '负责兑换的经销商名称', nullable: true })
+  dealerName: string;
+
+  @Column({ comment: '领取的方式 到店 邮寄', dict: ['self', 'mail'] })
+  pickupType: string;
+
+  @Column({ comment: '支付方式', dict: ['points', 'wechat'] })
+  payType: string;
+
+  @Column({ comment: '领取的地址', nullable: true })
+  receiveAddress: string;
+
+  @Column({ comment: '领取的联系方式', nullable: true })
+  receiveContact: string;
+
+  @Column({ comment: '物流单号', nullable: true })
+  logisticsNumber: string;
+
+  @Column({ comment: '物流公司', nullable: true })
+  logisticsCompany: string;
+
+  @Column({ comment: '核销码', nullable: true })
+  verificationCode: string;
+
+  @Column({ comment: '核销时间', nullable: true })
+  verificationTime: Date;
+
+  @Column({ comment: '核销人', nullable: true })
+  verificationPerson: string;
+
+  @Column({ comment: 'AppId' })
+  appId: string;
+
+  @Column({ comment: '品牌ID' })
+  brandId: number;
 }

@@ -8,7 +8,8 @@ import { PluginService } from '../../plugin/service/info';
 import { UserInfoEntity } from '../entity/info';
 import { UserSmsService } from './sms';
 import { UserWxService } from './wx';
-
+import { UserWxEntity } from '../entity/wx';
+import { UserAccountEntity } from '../entity/account';
 /**
  * 用户信息
  */
@@ -16,6 +17,12 @@ import { UserWxService } from './wx';
 export class UserInfoService extends BaseService {
   @InjectEntityModel(UserInfoEntity)
   userInfoEntity: Repository<UserInfoEntity>;
+
+  @InjectEntityModel(UserWxEntity)
+  userWxEntity: Repository<UserWxEntity>;
+
+  @InjectEntityModel(UserAccountEntity)
+  userAccountEntity: Repository<UserAccountEntity>;
 
   @Inject()
   pluginService: PluginService;
@@ -33,8 +40,19 @@ export class UserInfoService extends BaseService {
    * @param encryptedData
    * @param iv
    */
-  async miniPhone(userId: number, appId: string, code: any, encryptedData: any, iv: any) {
-    const phone = await this.userWxService.miniPhone(appId, code, encryptedData, iv);
+  async miniPhone(
+    userId: number,
+    appId: string,
+    code: any,
+    encryptedData: any,
+    iv: any
+  ) {
+    const phone = await this.userWxService.miniPhone(
+      appId,
+      code,
+      encryptedData,
+      iv
+    );
     await this.userInfoEntity.update({ id: Equal(userId) }, { phone });
     return phone;
   }
@@ -44,10 +62,32 @@ export class UserInfoService extends BaseService {
    * @param id
    * @returns
    */
-  async person(id) {
+  async person(id, appId?: string) {
     const info = await this.userInfoEntity.findOneBy({ id: Equal(id) });
+    let wx = null;
+    let account = null;
+    if (appId) {
+      wx = await this.userWxEntity.findOneBy({
+        appId,
+        unionid: info.unionid,
+      });
+    }
+
+    if (appId) {
+      account = await this.userAccountEntity.findOneBy({
+        userId: id,
+        appId,
+      });
+    }
+
     delete info.password;
-    return info;
+    return {
+      ...info,
+      dealerId: wx?.dealerId,
+      dealerName: wx?.dealerName,
+      currentPoints: account?.currentPoints,
+      totalPoints: account?.totalPoints,
+    };
   }
 
   /**

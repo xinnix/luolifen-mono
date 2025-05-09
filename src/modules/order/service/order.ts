@@ -1,9 +1,12 @@
 import { Inject, Provide } from '@midwayjs/core';
-import { BaseService } from '@cool-midway/core';
+import { BaseService, CoolCommException } from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
 import { Repository } from 'typeorm';
 import { OrderOrderEntity } from '../entity/order';
-
+import { OrderGoodsEntity } from '../entity/goods';
+import { GoodsGoodsEntity } from '../../goods/entity/goods';
+import { UserAccountService } from '../../user/service/account';
+import { BrandConfEntity } from '../../brand/entity/conf';
 /**
  * 订单
  */
@@ -11,4 +14,94 @@ import { OrderOrderEntity } from '../entity/order';
 export class OrderOrderService extends BaseService {
   @InjectEntityModel(OrderOrderEntity)
   orderOrderEntity: Repository<OrderOrderEntity>;
+  @InjectEntityModel(OrderGoodsEntity)
+  orderGoodsEntity: Repository<OrderGoodsEntity>;
+  @InjectEntityModel(GoodsGoodsEntity)
+  goodsGoodsEntity: Repository<GoodsGoodsEntity>;
+  @InjectEntityModel(BrandConfEntity)
+  brandConfEntity: Repository<BrandConfEntity>;
+
+  @Inject()
+  userAccountService: UserAccountService;
+
+  async submitOrder(
+    userId: number,
+    appId: string,
+    goodsInfo: any[],
+    payType: string,
+    pickupType: string,
+    dealerId: number,
+    receiveAddress: string,
+    receiveContact: string
+  ) {
+    // 通过 appid 找到品牌
+    const brandConf = await this.brandConfEntity.findOne({
+      where: {
+        appId,
+      },
+    });
+    const order = new OrderOrderEntity();
+    order.userId = userId;
+    order.appId = appId;
+    order.brandId = brandConf.brandId;
+    order.pickupType = pickupType;
+    order.orderNum = `ORDER-${Date.now()}`;
+    order.name = goodsInfo[0].name + '等';
+    order.desc = goodsInfo[0].name + '等' + goodsInfo.length + '件商品';
+    order.payType = payType;
+    order.dealerId = dealerId;
+    order.receiveAddress = receiveAddress;
+    order.receiveContact = receiveContact;
+    order.status = 0; // 未支付
+    await this.orderOrderEntity.save(order);
+
+    let totalPoints = 0;
+    let totalCash = 0;
+
+    //找到商品信息
+    for (const item of goodsInfo) {
+      const goods = await this.goodsGoodsEntity.findOne({
+        where: {
+          id: item.id,
+        },
+      });
+
+      // 创建订单商品
+      const orderGoods = new OrderGoodsEntity();
+      orderGoods.orderId = order.id;
+      orderGoods.goodsId = goods.id;
+      orderGoods.goodsName = goods.name;
+      orderGoods.goodsCount = item.count;
+      orderGoods.goodsPrice = goods.price;
+      orderGoods.goodsTotalPrice = goods.price * item.count;
+      orderGoods.goodsImage = goods.mainPic;
+      orderGoods.goodsDescription = goods.description;
+      orderGoods.goodsSnapshot = JSON.stringify(goods);
+      await this.orderGoodsEntity.save(orderGoods);
+      totalPoints += goods.costPoints * item.count;
+      totalCash += goods.price * item.count;
+    }
+    order.points = totalPoints;
+    order.cash = totalCash;
+
+    // 判断支付方式
+    if (payType === 'points') {
+      try {
+        // 扣减用户积分
+        await this.userAccountService.updateUserPoints(
+          userId,
+          appId,
+          -totalPoints
+        );
+        // 积分支付
+        order.status = 1; // 已支付
+        await this.orderOrderEntity.save(order);
+      } catch (error) {
+        throw new CoolCommException(error.message);
+      }
+    } else {
+      // 现金支付
+    }
+    return order;
+  }
 }

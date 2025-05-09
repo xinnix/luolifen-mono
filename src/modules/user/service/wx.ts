@@ -88,10 +88,10 @@ export class UserWxService extends BaseService {
    * @param secret
    */
   @CoolCache(7000)
-  public async getUserWxToken(appid, type = 'mp') {
+  public async getUserWxToken(appId, type = 'mp') {
     //从 brandconf 里找到相应的 appid 和 secret
     const conf = await this.brandConfEntity.findOneBy({
-      appid,
+      appId,
     });
     if (!conf) {
       throw new CoolCommException('微信配置错误');
@@ -99,7 +99,7 @@ export class UserWxService extends BaseService {
     const result = await axios.get('https://api.weixin.qq.com/cgi-bin/token', {
       params: {
         grant_type: 'client_credential',
-        appid: conf.appid,
+        appid: conf.appId,
         secret: conf.secret,
       },
     });
@@ -111,10 +111,10 @@ export class UserWxService extends BaseService {
    * @param code 微信code
    * @param conf 配置
    */
-  async miniSession(appid, code) {
+  async miniSession(appId, code) {
     //从 brandconf 里找到相应的 appid 和 secret
     const res = await this.brandConfEntity.findOneBy({
-      appid,
+      appId,
     });
     const secret = res.secret;
     if (!secret) {
@@ -124,7 +124,7 @@ export class UserWxService extends BaseService {
       'https://api.weixin.qq.com/sns/jscode2session',
       {
         params: {
-          appid,
+          appid: appId,
           secret,
           js_code: code,
           grant_type: 'authorization_code',
@@ -141,8 +141,8 @@ export class UserWxService extends BaseService {
    * @param encryptedData
    * @param iv
    */
-  async miniUserInfo(appid, code, encryptedData, iv) {
-    const session = await this.miniSession(appid, code);
+  async miniUserInfo(appId, code, encryptedData, iv) {
+    const session = await this.miniSession(appId, code);
     if (session.errcode) {
       throw new CoolCommException('登录失败，请重试');
     }
@@ -155,7 +155,7 @@ export class UserWxService extends BaseService {
       delete info['watermark'];
       return {
         ...info,
-        appid,
+        appId,
         openid: session['openid'],
         unionid: session['unionid'],
       };

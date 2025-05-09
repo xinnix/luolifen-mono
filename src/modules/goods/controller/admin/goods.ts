@@ -1,15 +1,15 @@
 import { Inject } from '@midwayjs/core';
 import { CoolController, BaseController } from '@cool-midway/core';
-import { GoodsGoodsInfoEntity } from '../../entity/goods_info';
-import { GoodsGoodsInfoService } from '../../service/goods_info';
+import { GoodsGoodsEntity } from '../../entity/goods';
+import { GoodsGoodsService } from '../../service/goods';
 
 /**
  * 商品信息
  */
 @CoolController({
   api: ['add', 'delete', 'update', 'info', 'list', 'page'],
-  entity: GoodsGoodsInfoEntity,
-  service: GoodsGoodsInfoService,
+  entity: GoodsGoodsEntity,
+  service: GoodsGoodsService,
   pageQueryOp: {
     keyWordLikeFields: ['a.name'],
     fieldEq: ['a.status'],
@@ -18,5 +18,5 @@ import { GoodsGoodsInfoService } from '../../service/goods_info';
 })
 export class AdminGoodsGoodsController extends BaseController {
   @Inject()
-  goodsGoodsInfoService: GoodsGoodsInfoService;
+  goodsGoodsService: GoodsGoodsService;
 }

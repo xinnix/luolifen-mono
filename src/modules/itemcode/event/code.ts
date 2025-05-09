@@ -6,7 +6,7 @@ import { In, Repository } from 'typeorm';
 import { ILogger } from '@midwayjs/logger';
 import { ItemCodeCodeEntity } from '../entity/code';
 import { InventoryTransferEntity } from '../../inventory/entity/transfer';
-
+import { DealerDealerEntity } from '../../dealer/entity/dealer';
 /**
  * 库存事件处理服务
  */
@@ -14,6 +14,8 @@ import { InventoryTransferEntity } from '../../inventory/entity/transfer';
 export class ItemCodeEvent {
   @InjectEntityModel(ItemCodeCodeEntity)
   itemcodeCodeEntity: Repository<ItemCodeCodeEntity>;
+  @InjectEntityModel(DealerDealerEntity)
+  dealerDealerEntity: Repository<DealerDealerEntity>;
   @Logger()
   logger: ILogger;
   @Event('inventory.transfer.inbound')
@@ -25,6 +27,11 @@ export class ItemCodeEvent {
       fromDealerId: transfer.fromDealerId,
       toDealerId: transfer.toDealerId,
       createTime: new Date(),
+    });
+
+    // todealer
+    const toDealer = await this.dealerDealerEntity.findOne({
+      where: { id: transfer.toDealerId },
     });
     //处理产品入库后产品码改变所在经销商的逻辑，入库时间等
     const scannedMetadata = transfer.scannedMetadata;
@@ -45,6 +52,7 @@ export class ItemCodeEvent {
       {
         currentDealerId: transfer.toDealerId,
         currentDealerName: transfer.toDealerName,
+        isInStore: toDealer.isStore, // 在仓库
         transferStatus: 0, // 在仓库
       }
     );

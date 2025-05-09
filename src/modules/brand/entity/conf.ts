@@ -10,16 +10,26 @@ export class BrandConfEntity extends BaseEntity {
   brandId: number;
 
   @Column({ comment: '小程序 appId', nullable: true })
-  appid: string;
+  appId: string;
 
   @Column({ comment: 'secret', nullable: true })
   secret: string;
 
   @Column({ comment: '公众号 appId', nullable: true })
-  mpAppid: string;
+  mpAppId: string;
 
   @Column({ comment: '公众号 secret', nullable: true })
   mpSecret: string;
 
-  // todo 需要增加微信支付的配置内容
+  @Column({ comment: '商户 id', nullable: true })
+  mchid: string;
+
+  @Column({ comment: '商户 publicKey', nullable: true })
+  publicKey: string;
+
+  @Column({ comment: '商户 privateKey', nullable: true })
+  privateKey: string;
+
+  @Column({ comment: 'apiV3Key', nullable: true })
+  apiV3Key: string;
 }

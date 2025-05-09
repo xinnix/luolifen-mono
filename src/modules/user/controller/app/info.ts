@@ -1,5 +1,5 @@
 import { CoolController, BaseController } from '@cool-midway/core';
-import { Body, Get, Inject, Post } from '@midwayjs/core';
+import { Body, Get, Inject, Post, Query } from '@midwayjs/core';
 import { UserInfoService } from '../../service/info';
 import { UserInfoEntity } from '../../entity/info';
 
@@ -18,8 +18,8 @@ export class AppUserInfoController extends BaseController {
   userInfoService: UserInfoService;
 
   @Get('/person', { summary: '获取用户信息' })
-  async person() {
-    return this.ok(await this.userInfoService.person(this.ctx.user.id));
+  async person(@Query('appid') appid: string) {
+    return this.ok(await this.userInfoService.person(this.ctx.user.id, appid));
   }
 
   @Post('/updatePerson', { summary: '更新用户信息' })
@@ -52,11 +52,11 @@ export class AppUserInfoController extends BaseController {
 
   @Post('/miniPhone', { summary: '绑定小程序手机号' })
   async miniPhone(@Body() body) {
-    const { appid, code, encryptedData, iv } = body;
+    const { appId, code, encryptedData, iv } = body;
     return this.ok(
       await this.userInfoService.miniPhone(
         this.ctx.user.id,
-        appid,
+        appId,
         code,
         encryptedData,
         iv

@@ -1,0 +1,38 @@
+import { BaseEntity } from '../../base/entity/base';
+import { Column, Entity, Index } from 'typeorm';
+
+/**
+ * 库存预警
+ */
+@Entity('warning_warning')
+export class WarningWarningEntity extends BaseEntity {
+  @Index()
+  @Column({ comment: '经销商 id' })
+  dealerId: number;
+
+  @Column({ comment: '经销商名称', nullable: true })
+  dealerName: string;
+
+  @Column({
+    comment:
+      '报警类型 STOCK_LOW 库存低报警 STOCK_HIGH 库存高报警  SELL_BEYOND_AREA 窜货预警 ',
+    type: 'varchar',
+  })
+  warningType: string;
+
+  @Column({ comment: '状态 0-未处理 1-已处理', default: 0 })
+  status: number;
+
+  @Column({ comment: '触发时间', type: 'datetime' })
+  triggerTime: Date;
+
+  @Index()
+  @Column({ comment: '处理人ID', nullable: true })
+  handlerId: number;
+
+  @Column({ comment: '处理人名称', nullable: true })
+  handlerName: string;
+
+  @Column({ comment: '处理时间', type: 'datetime', nullable: true })
+  handleTime: Date;
+}

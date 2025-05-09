@@ -16,7 +16,6 @@ export class UserInfoEntity extends BaseEntity {
   @Column({ comment: '昵称', nullable: true })
   nickName: string;
 
-  @Index({ unique: true })
   @Column({ comment: '手机号', nullable: true })
   phone: string;
 

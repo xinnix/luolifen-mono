@@ -185,7 +185,7 @@ export class UserLoginService extends BaseService {
    * @returns
    */
   async saveWxInfo(wxUserInfo, type) {
-    const find: any = { openid: wxUserInfo.openid, appid: wxUserInfo.appid };
+    const find: any = { openid: wxUserInfo.openid, appId: wxUserInfo.appId };
     let wxInfo: any = await this.userWxEntity.findOneBy(find);
     if (wxInfo) {
       wxUserInfo.id = wxInfo.id;
@@ -202,9 +202,9 @@ export class UserLoginService extends BaseService {
    * @param encryptedData
    * @param iv
    */
-  async mini(appid, code, encryptedData, iv) {
+  async mini(appId, code, encryptedData, iv) {
     let wxUserInfo = await this.userWxService.miniUserInfo(
-      appid,
+      appId,
       code,
       encryptedData,
       iv
@@ -232,11 +232,11 @@ export class UserLoginService extends BaseService {
       // );
       userInfo = {
         unionid,
-                nickName: wxUserInfo.nickName,
-                // avatarUrl,
-                gender: wxUserInfo.gender,
-                // tenantId: userInfo['tenantId'],
-                loginType: wxUserInfo.type,
+        nickName: wxUserInfo.nickName,
+        // avatarUrl,
+        gender: wxUserInfo.gender,
+        // tenantId: userInfo['tenantId'],
+        loginType: wxUserInfo.type,
       };
       await this.userInfoEntity.insert(userInfo);
     }

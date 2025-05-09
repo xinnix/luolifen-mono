@@ -126,40 +126,83 @@ export class UserWxmpService extends BaseService {
       });
   }
 
-  async setMenu() {
-    const token = await this.getMpToken();
-    const params = {
-      button: [
-        {
-          name: '申报无忧',
-          sub_button: [
-            {
-              type: 'miniprogram',
-              name: '申报无忧v1.0',
-              url: 'http://yunling.ltd',
-              appid: 'wx1862f0911ca5668b',
-              pagepath: 'pages/index/home',
-            },
-            {
-              type: 'miniprogram',
-              name: '申报无忧v2.0',
-              url: 'http://yunling.ltd',
-              appid: 'wxbd9bdd0bc1f154fb',
-              pagepath: 'pages/index/home',
-            },
-          ],
-        },
-      ],
-    };
+  // async setMenu() {
+  //   const token = await this.getMpToken();
+  //   const params = {
+  //     button: [
+  //       {
+  //         name: '申报无忧',
+  //         sub_button: [
+  //           {
+  //             type: 'miniprogram',
+  //             name: '申报无忧v1.0',
+  //             url: 'http://yunling.ltd',
+  //             appid: 'wx1862f0911ca5668b',
+  //             pagepath: 'pages/index/home',
+  //           },
+  //           {
+  //             type: 'miniprogram',
+  //             name: '申报无忧v2.0',
+  //             url: 'http://yunling.ltd',
+  //             appid: 'wxbd9bdd0bc1f154fb',
+  //             pagepath: 'pages/index/home',
+  //           },
+  //         ],
+  //       },
+  //     ],
+  //   };
 
-    return await axios
-      .post(
-        ' https://api.weixin.qq.com/cgi-bin/menu/create?access_token=' +
-          token.access_token,
-        params
-      )
-      .then(res => {
-        return res.data;
-      });
+  //   return await axios
+  //     .post(
+  //       ' https://api.weixin.qq.com/cgi-bin/menu/create?access_token=' +
+  //         token.access_token,
+  //       params
+  //     )
+  //     .then(res => {
+  //       return res.data;
+  //     });
+  // }
+
+  /**
+   * 获取 jsapi_ticket
+   */
+  async getJsApiTicket() {
+    const token = await this.getMpToken();
+    const result = await axios.get(
+      'https://api.weixin.qq.com/cgi-bin/ticket/getticket',
+      {
+        params: {
+          access_token: token.access_token,
+          type: 'jsapi',
+        },
+      }
+    );
+    return result.data;
+  }
+
+  /**
+   * 获取前端 JSSDK 配置参数
+   * @param url 前端当前页面的完整URL（不包含#后内容）
+   */
+  async getJssdkConfig(url: string) {
+    const conf = this.config.wx.mp;
+    const ticketData = await this.getJsApiTicket();
+    const jsapi_ticket = ticketData.ticket;
+
+    const nonceStr = Math.random().toString(36).slice(2, 17);
+    const timestamp = Math.floor(Date.now() / 1000);
+
+    // 生成 signature
+    const str = `jsapi_ticket=${jsapi_ticket}&noncestr=${nonceStr}&timestamp=${timestamp}&url=${url}`;
+    const sha1 = crypto.createHash('sha1');
+    sha1.update(str);
+    const signature = sha1.digest('hex');
+
+    return {
+      appId: conf.appid,
+      timestamp,
+      nonceStr,
+      signature,
+    };
   }
 }

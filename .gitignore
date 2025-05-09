@@ -20,3 +20,4 @@ launch.json
 data/*
 pnpm-lock.yaml
 public/uploads/*
+src/modules/order/certificate/*
