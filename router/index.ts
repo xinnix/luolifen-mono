@@ -12,6 +12,9 @@ const ignoreToken = [
 
 router.beforeEach((to, next) => {
 	const { user } = useStore();
+	console.log("beforeEach");
+	console.log(to.path);
+	console.log(user.token);
 
 	if (ignoreToken.includes(to.path) || to.path.startsWith("/pages/demo")) {
 		next();

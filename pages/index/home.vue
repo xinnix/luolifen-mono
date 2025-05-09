@@ -1,51 +1,88 @@
 <template>
-	<cl-page>
-		<view class="page-home">
-			<view class="logo">
-				<view class="icon">
-					<image src="/static/logo.png" mode="aspectFit" />
-				</view>
-
-				<text class="name">{{ app.info.name }}</text>
+	<view class="home-page">
+		<!-- 顶部栏 -->
+		<view class="home-header">
+			<view class="header-left" @click="sidebarVisible = true">
+				<cl-icon name="app" size="28" class="menu-btn" />
 			</view>
+			<image class="logo-img" src="/static/logo.png" mode="widthFix" />
+			<view class="header-right"></view>
+		</view>
 
-			<view class="desc">{{ t("用户商城") }}</view>
-
-			<view class="container">
-				<view class="group" v-for="(item, index) in list" :key="index">
-					<text class="label">{{ item.label }}</text>
-
-					<view class="list">
-						<view class="item" v-for="(item2, index2) in item.children" :key="index2"
-							@tap="toLink(item2.path)">
-							<text class="name">{{ item2.label }}</text>
-
-							<cl-icon name="arrow-right" color="info"></cl-icon>
-						</view>
+		<!-- 侧边栏 -->
+		<cl-popup v-model="sidebarVisible" direction="left" :show-close="false">
+			<view class="sidebar" @click.stop>
+				<view class="sidebar-list">
+					<view class="sidebar-item">
+						<uni-icons type="qrcode" size="22" />
+						<text>会员码</text>
+					</view>
+					<view class="sidebar-item">
+						<uni-icons type="car" size="22" />
+						<text>我的门店</text>
+					</view>
+					<view class="sidebar-item">
+						<uni-icons type="gift" size="22" />
+						<text>产品专家</text>
 					</view>
 				</view>
 			</view>
+		</cl-popup>
+
+		<!-- Banner大图 -->
+		<view class="banner-section">
+			<image class="banner-img" src="/static/home-big.png" mode="aspectFill" />
+
+			<view class="banner-btn" @click="goMall" :style="{ opacity: bannerOpacity, transition: 'opacity 0.3s' }">
+				积分商城</view>
+			<image src="/static/arrow-down.png" mode="widthFix" style="width: 40rpx;height: auto;" class="arrow-down" />
+
 		</view>
 
-		<tabbar />
+		<!-- 精选礼遇产品 横向滑动 -->
+		<view class="section-title">精选礼遇</view>
+		<view class="section-divider">
+			<image src="/static/section-divider.png" mode="widthFix" style="width: 250rpx;height: auto;" />
+		</view>
+		<scroll-view class="product-scroll" scroll-x>
+			<view class="product-list">
+				<view class="product-card" v-for="item in goodsList" :key="item.id" @click="goProduct(item.id)">
+					<image class="product-img" :src="item.mainPic" mode="aspectFill" />
+					<view class="product-name">{{ item.name }}</view>
+					<view class="product-info">
+						<!-- <text class="product-price">￥{{ item.price }}</text> -->
+						<text class="product-score">{{ item.costPoints }} 积分</text>
 
-		<cl-popup v-model="i18n.visible" :title="t('选择语言')" direction="bottom" border-radius="32rpx 32rpx 0 0">
-			<view class="list">
-				<cl-tag v-for="item in i18n.list" :key="item.value"
-					:type="item.value == i18n.active ? 'success' : 'info'" :margin="[0, 20, 20, 0]"
-					@tap="i18n.change(item.value)">
-					{{ item.label }}
-				</cl-tag>
+
+					</view>
+				</view>
 			</view>
-		</cl-popup>
-	</cl-page>
+		</scroll-view>
+
+		<!-- 品牌特色 -->
+		<view class="section-title">品牌特色</view>
+		<view class="section-divider">
+			<image src="/static/section-divider.png" mode="widthFix" style="width: 250rpx;height: auto;" />
+		</view>
+		<view class="news-swiper-section">
+			<swiper class="news-swiper" :indicator-dots="true" :autoplay="true" interval="4000">
+				<swiper-item v-for="item in newsList" :key="item.id">
+					<image class="news-img" :src="item.img" mode="aspectFill" @click="goNews(item)" />
+				</swiper-item>
+			</swiper>
+		</view>
+
+		<view class="home-bottom">
+			<image class="logo-img" src="/static/logo.png" mode="widthFix" />
+		</view>
+	</view>
 </template>
 
 <script lang="ts" setup>
 import { useApp, useCool, module, useStore } from "/@/cool";
 import { useUi } from "/$/cool-ui";
-import { onReady } from "@dcloudio/uni-app";
-import { reactive, ref } from "vue";
+import { onReady, onPageScroll } from "@dcloudio/uni-app";
+import { onMounted, reactive, ref } from "vue";
 import { isEmpty } from "lodash-es";
 import { setLocale } from "/@/locale";
 import Tabbar from "./components/tabbar.vue";
@@ -57,192 +94,331 @@ const app = useApp();
 const { dict } = useStore();
 const { t } = useI18n();
 
-const list = ref([
-	{
-		label: "v8.x",
-		value: "v8",
-		children: [
-			{
-				label: "多语言",
-				path: "i18n",
-			},
-		] as any[],
-	},
-	{
-		label: "基础组件",
-		value: "basic",
-		children: [],
-	},
-	{
-		label: "表单组件",
-		value: "form",
-		children: [],
-	},
-
-	{
-		label: "视图组件",
-		value: "view",
-		children: [],
-	},
-
-	{
-		label: "高级组件",
-		value: "extend",
-		children: [],
-	},
+const sidebarVisible = ref(false);
+const goodsList = ref<Eps.GoodsGoodsEntity[] | null>(null);
+const newsList = ref([
+	{ id: 1, img: '/static/news1.png', url: '/pages/news/detail?id=1' },
 ]);
 
-const i18n = reactive({
-	active: "zh-Hans",
-	visible: false,
+const bannerOpacity = ref(1);
 
-	list: [
-		{
-			label: "简体中文",
-			value: "zh-Hans",
-		},
-		{
-			label: "繁体中文",
-			value: "zh-Hant",
-		},
-		{
-			label: "English",
-			value: "en",
-		},
-		{
-			label: "Spanish",
-			value: "es",
-		},
-	],
-
-	open() {
-		i18n.active = uni.getLocale();
-		this.visible = true;
-	},
-
-	close() {
-		this.visible = false;
-	},
-
-	change(value: string) {
-		setLocale(value);
-		i18n.close();
-	},
+onPageScroll((e) => {
+	const max = 200;
+	bannerOpacity.value = Math.max(0, 1 - (e.scrollTop / max));
 });
 
-function toLink(path: string) {
-	if (path == "i18n") {
-		i18n.open();
+function goProduct(id: number) {
+	uni.navigateTo({ url: `/pages/goods/detail?id=${id}` });
+}
+function goNews(item: any) {
+	if (item.url) {
+		uni.navigateTo({ url: item.url });
 	} else {
-		router.push({
-			path,
-			isGuard: false,
-		});
+		// 跳转公众号
+		uni.showToast({ title: '跳转公众号', icon: 'none' });
 	}
 }
+function goMall() {
+	router.push({ path: '/pages/goods/index' });
+}
+onMounted(async () => {
+	const res = await service.goods.goods.list({
+		isRecommend: true,
+		status: 1,
+	})
+	goodsList.value = res;
+});
 
 onReady(() => {
 	// cool-ui 示例
-	router.routes.forEach((e) => {
-		if (e.path.includes("pages/demo")) {
-			const [, , key] = e.path.split("/");
+	// router.routes.forEach((e) => {
+	// 	if (e.path.includes("pages/demo")) {
+	// 		const [, , key] = e.path.split("/");
 
-			const item = list.value.find((e) => e.value == key);
+	// 		const item = list.value.find((e) => e.value == key);
 
-			if (item) {
-				item.children.push({
-					label: e.style.navigationBarTitleText,
-					path: "/" + e.path,
-				});
-			}
-		}
-	});
+	// 		if (item) {
+	// 			item.children.push({
+	// 				label: e.style.navigationBarTitleText,
+	// 				path: "/" + e.path,
+	// 			});
+	// 		}
+	// 	}
+	// });
 
 	// 插件示例
-	const children = module.list.filter((e) => e.demo).map((e) => e.demo!);
+	// const children = module.list.filter((e) => e.demo).map((e) => e.demo!);
 
-	if (!isEmpty(children)) {
-		list.value.unshift({
-			label: t("插件 / 模块"),
-			value: "plugin",
-			children,
-		});
-	}
+	// if (!isEmpty(children)) {
+	// 	products.value.unshift({
+	// 		id: 0,
+	// 		name: t("插件 / 模块"),
+	// 		img: "",
+	// 		score: 0,
+	// 		price: 0,
+	// 	});
+	// }
 });
 </script>
 
 <style lang="scss" scoped>
-.page-home {
-	.logo {
-		padding: 80rpx 0 32rpx 0;
+.home-page {
+	min-height: 100vh;
+	background: #fff;
+	padding-bottom: 32rpx;
+}
+
+.home-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+
+	padding: 0rpx 24rpx;
+	padding-top: 80rpx;
+
+	.menu-btn {
+		margin-right: 16rpx;
+	}
+
+	.logo-img {
+		width: 120rpx;
+		height: 120rpx;
+	}
+
+	.header-right {
 		display: flex;
 		align-items: center;
-		justify-content: center;
-		user-select: none;
+		gap: 16rpx;
+	}
+}
 
-		.icon {
-			border-radius: 16rpx;
-			padding: 10rpx;
-			margin-right: 20rpx;
-			background-color: #2c3142;
+.home-bottom {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 100%;
+	box-sizing: border-box;
+	padding: 32rpx 24rpx;
 
-			image {
-				display: block;
-				height: 66rpx;
-				width: 66rpx;
-			}
-		}
+	.logo-img {
+		width: 120rpx;
+		height: 120rpx;
+	}
+}
 
-		text {
-			font-size: 60rpx;
-			font-weight: bold;
-			letter-spacing: 3rpx;
-		}
+.sidebar-mask {
+	position: fixed;
+	left: 0;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	background: rgba(0, 0, 0, 0.15);
+	z-index: 1000;
+	display: flex;
+	justify-content: flex-start;
+	align-items: flex-start;
+}
+
+.sidebar {
+	width: 260rpx;
+	height: 600rpx;
+	background: #fff;
+	border-radius: 60rpx;
+	margin: 60rpx 0 0 32rpx;
+
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	padding-top: 60rpx;
+}
+
+.sidebar-list {
+	width: 100%;
+}
+
+.sidebar-item {
+	display: flex;
+	align-items: center;
+	font-size: 28rpx;
+	color: #222;
+	padding: 32rpx 40rpx;
+	gap: 24rpx;
+}
+
+.banner-section {
+	position: relative;
+	height: 90vh;
+
+	.banner-img {
+		width: 100vw;
+		display: block;
+		height: 100%;
 	}
 
-	.desc {
+	.banner-btn {
+		border: 2rpx solid #222;
+		color: #222;
 		font-size: 28rpx;
-		text-align: center;
-		margin-bottom: 50rpx;
-		letter-spacing: 2rpx;
-		height: 80rpx;
-		padding: 0 50rpx;
+		border-radius: 8rpx;
+		padding: 18rpx 126rpx;
+		position: absolute;
+		bottom: 200rpx;
+		left: 50%;
+		transform: translateX(-50%);
 	}
 
-	.container {
-		border-radius: 32rpx 32rpx 0 0;
-		background-color: #fff;
+	.arrow-down {
+		position: absolute;
+		bottom: 150rpx;
+		left: 50%;
+		transform: translateX(-50%);
+		animation: arrowDownFade 1.5s infinite;
+		will-change: transform, opacity;
 	}
 
-	.group {
-		padding: 30rpx;
-
-		.label {
-			display: block;
-			margin-left: 10rpx;
-			font-size: 26rpx;
-			color: #999;
-			height: 50rpx;
+	@keyframes arrowDownFade {
+		0% {
+			opacity: 0;
+			transform: translateX(-50%) translateY(0);
 		}
 
-		.list {
-			.item {
-				display: flex;
-				align-items: center;
-				height: 80rpx;
-				padding: 0 30rpx;
-				margin-bottom: 25rpx;
-				background-color: #fff;
-				border-radius: 20rpx;
-				border: 1rpx solid #ddd;
-
-				.name {
-					flex: 1;
-					font-size: 28rpx;
-					font-weight: bold;
-				}
-			}
+		50% {
+			opacity: 1;
+			transform: translateX(-50%) translateY(40rpx);
 		}
+
+		100% {
+			opacity: 0;
+			transform: translateX(-50%) translateY(60rpx);
+		}
+	}
+}
+
+.section-title {
+	font-size: 36rpx;
+	font-weight: 350;
+	margin: 48rpx 0;
+	margin-bottom: 24rpx;
+	position: relative;
+	text-align: center;
+}
+
+.section-divider {
+	width: 100vw;
+	display: flex;
+	justify-content: center;
+	align-items: center;
+	margin-bottom: 24rpx;
+}
+
+.product-scroll {
+	width: 100vw;
+	overflow-x: scroll;
+}
+
+.product-list {
+	display: flex;
+	flex-direction: row;
+	gap: 32rpx;
+	padding: 0 32rpx 0 32rpx;
+}
+
+.product-card {
+	// background: #fafafa;
+	border-radius: 16rpx;
+	// box-shadow: 0 2rpx 12rpx #eee;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	padding: 24rpx 0 16rpx 0;
+}
+
+.product-img {
+	width: 500rpx;
+	height: 670rpx;
+	object-fit: cover;
+	margin-bottom: 16rpx;
+}
+
+.product-name {
+	font-size: 28rpx;
+	font-weight: 500;
+	margin-bottom: 8rpx;
+}
+
+.product-info {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	font-size: 26rpx;
+	color: #e6b76a;
+}
+
+.product-score {
+	font-weight: bold;
+
+}
+
+.product-price {
+	color: #888;
+}
+
+.brand-feature {
+	margin: 32rpx 0 0 0;
+	position: relative;
+
+	.feature-img {
+		width: 100vw;
+		display: block;
+		border-radius: 12rpx;
+	}
+
+	.feature-content {
+		position: absolute;
+		top: 0;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+
+		.feature-logo {
+			width: 180rpx;
+			margin-bottom: 16rpx;
+		}
+
+		.feature-title {
+			font-size: 32rpx;
+			font-weight: bold;
+			margin-bottom: 16rpx;
+		}
+
+		.feature-btn {
+			border: 2rpx solid #222;
+			background: #fff;
+			color: #222;
+			font-size: 28rpx;
+			border-radius: 8rpx;
+			padding: 8rpx 40rpx;
+		}
+	}
+}
+
+.news-swiper-section {
+	margin: 48rpx 0 0 0;
+
+	.news-swiper {
+		width: 100%;
+		height: 370rpx;
+		overflow: hidden;
+	}
+
+	.news-img {
+		width: 100%;
+		height: 370rpx;
+		object-fit: cover;
 	}
 }
 </style>

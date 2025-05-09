@@ -4,7 +4,6 @@ import { deepMerge, storage } from "../utils";
 import { router } from "../router";
 import { service } from "../service";
 import type { User } from "../types";
-
 // 本地缓存
 const data = storage.info();
 
@@ -66,8 +65,9 @@ const useUserStore = defineStore("user", function () {
 
 	// 获取用户信息
 	async function get() {
+		const appid = uni.getAccountInfoSync().miniProgram.appId;
 		return service.user.info
-			.person()
+			.person({ appid })
 			.then((res) => {
 				if (res) {
 					set(res);
