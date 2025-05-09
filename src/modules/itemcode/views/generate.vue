@@ -12,7 +12,7 @@
 							</el-radio-group>
 						</el-form-item>
 					</el-col>
-					
+
 					<el-col :span="8">
 						<el-form-item label="码类型" required>
 							<el-radio-group v-model="form.codeType">
@@ -49,7 +49,7 @@
 							<h3>包装码示意图：</h3>
 							<div class="preview-content">
 								<div class="box-outer">
-									<img src="box-icon.png" alt="外包装" />
+									<!-- <img src="box-icon.png" alt="外包装" /> -->
 									<el-form-item label="外包装码比例">
 										<el-input v-model="form.outerRatio" />
 									</el-form-item>
@@ -59,7 +59,7 @@
 								</div>
 
 								<div class="box-inner" v-if="form.codeType === 2">
-									<img src="box-icon.png" alt="内包装" />
+									<!-- <img src="box-icon.png" alt="内包装" /> -->
 									<el-form-item label="内包装码比例">
 										<el-input v-model="form.innerRatio" />
 									</el-form-item>

@@ -74,7 +74,7 @@ const Upsert = useUpsert({
 		},
 		{
 			label: t("积分值"),
-			prop: "integral",
+			prop: "costPoints",
 			hook: "number",
 			component: { name: "el-input-number", props: { min: 0 } },
 			span: 12,
@@ -96,7 +96,9 @@ const Upsert = useUpsert({
 				props: { type: "textarea", rows: 4 },
 			},
 		},
-		{ label: t("主图"), prop: "pic", component: { name: "cl-upload" } },
+		{ label: t("主图"), prop: "mainPic", component: { name: "cl-upload" } },
+		{ label: t("方图"), prop: "squarePic", component: { name: "cl-upload" } },
+		{ label: t("详情图"), prop: "detailPic", component: { name: "cl-upload" } },
 		{
 			label: t("支付方式"),
 			prop: "payType",
@@ -121,7 +123,7 @@ const Table = useTable({
 		{ label: t("价格"), prop: "price", minWidth: 140, sortable: "custom" },
 		{
 			label: t("积分值"),
-			prop: "integral",
+			prop: "costPoints",
 			minWidth: 140,
 			sortable: "custom",
 		},
@@ -139,7 +141,7 @@ const Table = useTable({
 		},
 		{
 			label: t("主图"),
-			prop: "pic",
+			prop: "mainPic",
 			minWidth: 100,
 			component: { name: "cl-image", props: { size: 60 } },
 		},
@@ -154,6 +156,12 @@ const Table = useTable({
 			prop: "status",
 			minWidth: 120,
 			dict: options.status,
+		},
+		{
+			label: t("是否精选"),
+			prop: "isRecommend",
+			minWidth: 120,
+			component: { name: "cl-switch" },
 		},
 		{
 			label: t("创建时间"),

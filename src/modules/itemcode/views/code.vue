@@ -37,7 +37,7 @@ import { useCrud, useTable, useUpsert, useSearch } from "@cool-vue/crud";
 import { useCool } from "/@/cool";
 import { useI18n } from "vue-i18n";
 import { reactive } from "vue";
-import BatchSelect from "/$/item-code/components/batch-select.vue";
+import BatchSelect from "/@/modules/itemcode/components/batch-select.vue";
 
 const { service } = useCool();
 const { t } = useI18n();
