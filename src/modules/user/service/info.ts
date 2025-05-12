@@ -85,6 +85,7 @@ export class UserInfoService extends BaseService {
       ...info,
       dealerId: wx?.dealerId,
       dealerName: wx?.dealerName,
+      identity: wx?.identity,
       currentPoints: account?.currentPoints,
       totalPoints: account?.totalPoints,
     };

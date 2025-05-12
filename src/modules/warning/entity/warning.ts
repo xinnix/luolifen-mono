@@ -15,7 +15,7 @@ export class WarningWarningEntity extends BaseEntity {
 
   @Column({
     comment:
-      '报警类型 STOCK_LOW 库存低报警 STOCK_HIGH 库存高报警  SELL_BEYOND_AREA 窜货预警 ',
+      '报警类型 STOCK_LOW 库存低报警 STOCK_HIGH 库存高报警  CROSS_AREA 窜货预警 ',
     type: 'varchar',
   })
   warningType: string;
@@ -35,4 +35,7 @@ export class WarningWarningEntity extends BaseEntity {
 
   @Column({ comment: '处理时间', type: 'datetime', nullable: true })
   handleTime: Date;
+
+  @Column({ comment: '备注', nullable: true })
+  remark: string;
 }

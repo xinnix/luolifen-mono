@@ -1,0 +1,38 @@
+import { BaseEntity } from '../../base/entity/base';
+import { Column, Entity, Index } from 'typeorm';
+
+/**
+ * 积分账户
+ */
+@Entity('user_account_record')
+export class UserAccountRecordEntity extends BaseEntity {
+  @Column({ comment: '用户id' })
+  userId: number;
+
+  @Column({ comment: '小程序 appId' })
+  appId: string;
+
+  @Column({ comment: '积分账户id' })
+  accountId: number;
+
+  @Column({ comment: '积分', default: 0 })
+  points: number;
+
+  @Column({ comment: '类型 0增加 1减少', default: 0 })
+  type: number;
+
+  @Column({ comment: '来源 0用户扫码 1销售推荐 2兑换产品', default: 0 })
+  source: string;
+
+  @Column({ comment: '备注', default: '' })
+  remark: string;
+
+  @Column({ comment: '订单ID', nullable: true })
+  orderId: number;
+
+  @Column({ comment: 'code', nullable: true })
+  code: string;
+
+  @Column({ comment: '状态 0未到账 1已到账 2已失效', default: 0 })
+  status: number;
+}

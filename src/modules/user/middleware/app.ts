@@ -43,7 +43,8 @@ export class UserMiddleware implements IMiddleware<Context, NextFunction> {
           ctx.user = jwt.verify(token, this.jwtConfig.secret);
 
           if (ctx.user.isRefresh) {
-            throw new CoolCommException('登录失效~');
+            ctx.status = 401;
+            throw new CoolCommException('登录失效~', ctx.status);
           }
         } catch (error) {}
         // 使用matchUrl方法来检查URL是否应该被忽略
@@ -56,7 +57,7 @@ export class UserMiddleware implements IMiddleware<Context, NextFunction> {
         } else {
           if (!ctx.user) {
             ctx.status = 401;
-            throw new CoolCommException('登录失效~');
+            throw new CoolCommException('登录失效~', ctx.status);
           }
         }
       }

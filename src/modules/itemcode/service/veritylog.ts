@@ -43,7 +43,8 @@ export class ItemcodeVerifyLogService extends BaseService {
       // 发出窜货预警事件
       await this.coolEventManager.emit('warning.create', {
         dealerId: codeInfo.currentDealerId,
-        warningType: 'cross',
+        warningType: 'CROSS_AREA',
+        remark: `验证码：${code}，在门店外验证`,
       });
     }
 

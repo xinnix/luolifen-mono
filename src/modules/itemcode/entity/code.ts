@@ -68,4 +68,12 @@ export class ItemCodeCodeEntity extends BaseEntity {
 
   @Column({ comment: '是否在门店', default: 0 })
   isInStore: number;
+
+  //推荐人ID
+  @Column({ comment: '推荐人ID', default: 0 })
+  recommenderId: number;
+
+  //是否已售出
+  @Column({ comment: '是否已售出', default: 0 })
+  isSold: number;
 }

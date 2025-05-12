@@ -3,6 +3,10 @@ import { BaseService, CoolCommException } from '@cool-midway/core';
 import { Equal, Repository } from 'typeorm';
 import { InjectEntityModel } from '@midwayjs/typeorm';
 import { UserAccountEntity } from '../entity/account';
+import { UserAccountRecordEntity } from '../entity/accountRecord';
+import { ItemCodeCodeEntity } from '../../itemcode/entity/code';
+import { ProductProductEntity } from '../../product/entity/product';
+import { ProductPointEntity } from '../../product/entity/point';
 /**
  * 地址
  */
@@ -10,6 +14,14 @@ import { UserAccountEntity } from '../entity/account';
 export class UserAccountService extends BaseService {
   @InjectEntityModel(UserAccountEntity)
   userAccountEntity: Repository<UserAccountEntity>;
+  @InjectEntityModel(UserAccountRecordEntity)
+  userAccountRecordEntity: Repository<UserAccountRecordEntity>;
+  @InjectEntityModel(ItemCodeCodeEntity)
+  itemCodeCodeEntity: Repository<ItemCodeCodeEntity>;
+  @InjectEntityModel(ProductProductEntity)
+  productProductEntity: Repository<ProductProductEntity>;
+  @InjectEntityModel(ProductPointEntity)
+  productPointEntity: Repository<ProductPointEntity>;
 
   @Inject()
   ctx;
@@ -20,30 +32,164 @@ export class UserAccountService extends BaseService {
       appId: appId,
     });
     if (!res) {
-      await this.userAccountEntity.save({
+      return await this.userAccountEntity.save({
         userId,
         appId,
         currentPoints: 0,
         totalPoints: 0,
       });
+    } else {
+      return res;
     }
-    return (
-      res || {
-        currentPoints: 0,
-        totalPoints: 0,
-      }
-    );
   }
-  async updateUserPoints(userId: number, appId: string, points: number) {
-    const account = await this.getAccountInfoByUserId(userId, appId);
 
+  async updateUserPoints({
+    userId,
+    appId,
+    points,
+  }: {
+    userId: number;
+    appId: string;
+    points: number;
+  }) {
+    const account = await this.getAccountInfoByUserId(userId, appId);
     account.currentPoints += points;
     if (account.currentPoints < 0) {
       throw new CoolCommException('积分不足');
     }
     if (points > 0) {
       account.totalPoints += points;
+      this.coolEventManager.emit('msg.create', {
+        userId,
+        appId,
+        type: 'ADD_POINT',
+        value: points,
+      });
     }
     await this.userAccountEntity.save(account);
+  }
+
+  async addUserPointsByCode(userId: number, appId: string, code: string) {
+    // 先判断code是否存在切是否已经售卖
+    const itemCode = await this.itemCodeCodeEntity.findOneBy({
+      codeValue: code,
+    });
+    if (!itemCode || itemCode.isSold) {
+      throw new CoolCommException('无效的积分码');
+    }
+    // 判断当前code是否在门店
+    if (!itemCode.isInStore) {
+      // 生成窜货预警
+      this.coolEventManager.emit('warning.create', {
+        dealerId: itemCode.currentDealerId,
+        warningType: 'CROSS_AREA',
+        remark: `产品：${code}，在门店外售卖`,
+      });
+    }
+    // 找到code背后的产品
+    const productPoint = await this.productPointEntity.findOneBy({
+      productId: itemCode.productId,
+    });
+    if (!productPoint) {
+      throw new CoolCommException('无效的积分码');
+    }
+
+    // 实际加积分
+    await this.updateUserPoints({
+      userId,
+      appId,
+      points: productPoint.point,
+    });
+
+    // 创建积分记录
+    this.coolEventManager.emit('useraccount.record.create', {
+      userId,
+      appId,
+      points: productPoint.point,
+      source: 'BUY_PRODUCT',
+      code: code,
+      status: 1,
+    });
+
+    //找到与之相关的销售积分记录
+    const salerPoints = await this.userAccountRecordEntity.find({
+      where: {
+        code: code,
+        source: 'SALE_RECOMMEND',
+        status: 0,
+      },
+      order: {
+        id: 'DESC',
+      },
+    });
+    if (salerPoints.length > 0) {
+      const salerPoint = salerPoints[0];
+      // 将最近的销售积分记录增加积分并设置为已到账
+      await this.updateUserPoints({
+        userId: salerPoint.userId,
+        appId,
+        points: salerPoint.points,
+      });
+      salerPoint.status = 1; // 已到账
+      await this.userAccountRecordEntity.save(salerPoint);
+      // 将其余销售积分记录设置为已过期
+      await this.userAccountRecordEntity.update(
+        {
+          code: code,
+          source: 'SALE_RECOMMEND',
+          status: 0,
+        },
+        {
+          status: 2,
+        }
+      );
+      itemCode.recommenderId = salerPoint.userId; // 设置推荐人ID
+    }
+    itemCode.isSold = 1; // 已售卖
+
+    await this.itemCodeCodeEntity.save(itemCode);
+    return {
+      code: itemCode.codeValue,
+      points: productPoint.point,
+    };
+  }
+
+  async addSalerPointsByCode(userId: number, appId: string, code: string) {
+    // 先判断code是否存在切是否已经售卖
+    const itemCode = await this.itemCodeCodeEntity.findOneBy({
+      codeValue: code,
+    });
+    if (!itemCode || itemCode.isSold) {
+      throw new CoolCommException('无效的积分码');
+    }
+    // 判断当前code是否在门店
+    if (!itemCode.isInStore) {
+      // 生成窜货预警
+      this.coolEventManager.emit('warning.create', {
+        dealerId: itemCode.currentDealerId,
+        warningType: 'CROSS_AREA',
+        remark: `产品：${code}，在门店外售卖`,
+      });
+    }
+    // 找到code背后的产品
+    const productPoint = await this.productPointEntity.findOneBy({
+      productId: itemCode.productId,
+    });
+    if (!productPoint) {
+      throw new CoolCommException('无效的积分码');
+    }
+    // 生成一条未到账的积分记录
+    this.coolEventManager.emit('useraccount.record.create', {
+      userId,
+      appId,
+      points: productPoint.salePoint,
+      source: 'SALE_RECOMMEND',
+      code: code,
+      status: 0,
+    });
+    return {
+      code: itemCode.codeValue,
+      points: productPoint.salePoint,
+    };
   }
 }

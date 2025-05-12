@@ -7,6 +7,7 @@ import { OrderGoodsEntity } from '../entity/goods';
 import { GoodsGoodsEntity } from '../../goods/entity/goods';
 import { UserAccountService } from '../../user/service/account';
 import { BrandConfEntity } from '../../brand/entity/conf';
+import { UserAccountRecordEntity } from '../../user/entity/accountRecord';
 /**
  * 订单
  */
@@ -20,6 +21,8 @@ export class OrderOrderService extends BaseService {
   goodsGoodsEntity: Repository<GoodsGoodsEntity>;
   @InjectEntityModel(BrandConfEntity)
   brandConfEntity: Repository<BrandConfEntity>;
+  @InjectEntityModel(UserAccountRecordEntity)
+  userAccountRecordEntity: Repository<UserAccountRecordEntity>;
 
   @Inject()
   userAccountService: UserAccountService;
@@ -88,11 +91,20 @@ export class OrderOrderService extends BaseService {
     if (payType === 'points') {
       try {
         // 扣减用户积分
-        await this.userAccountService.updateUserPoints(
+        await this.userAccountService.updateUserPoints({
           userId,
           appId,
-          -totalPoints
-        );
+          points: -totalPoints,
+        });
+        //增加积分变动记录
+        this.coolEventManager.emit('useraccount.record.create', {
+          userId,
+          appId,
+          points: -totalPoints,
+          source: 'EXCHANGE_GIFT',
+          status: 1,
+          orderId: order.id,
+        });
         // 积分支付
         order.status = 1; // 已支付
         await this.orderOrderEntity.save(order);
