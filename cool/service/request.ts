@@ -51,7 +51,15 @@ export default function request(options: any) {
 						if (router.info()?.path == router.pages.login) {
 							return reject({ message });
 						} else {
-							user.logout();
+							const reLaunch = router.info()?.path == router.pages.home;
+							console.log(
+								"router.info()?.path",
+								router.info()?.path,
+								router.pages.home,
+								reLaunch,
+							);
+
+							user.logout(reLaunch);
 						}
 					}
 

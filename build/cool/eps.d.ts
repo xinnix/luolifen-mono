@@ -307,6 +307,63 @@ declare namespace Eps {
 		[key: string]: any;
 	}
 
+	interface MsgMsgEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 标题
+		 */
+		title?: string;
+
+		/**
+		 * 描述
+		 */
+		description?: string;
+
+		/**
+		 * 类型 积分
+		 */
+		type?: string;
+
+		/**
+		 * 用户id
+		 */
+		userId?: number;
+
+		/**
+		 * appId
+		 */
+		appId?: string;
+
+		/**
+		 * 状态 0未读 1已读
+		 */
+		status?: number;
+
+		/**
+		 * 数值
+		 */
+		value?: number;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: string;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: string;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
 	interface NewsNewsEntity {
 		/**
 		 * ID
@@ -486,56 +543,103 @@ declare namespace Eps {
 		[key: string]: any;
 	}
 
-	interface UserInfoEntity {
+	interface UserAccountEntity {
 		/**
 		 * ID
 		 */
 		id?: number;
 
 		/**
-		 * 登录唯一ID
+		 * 用户ID
 		 */
-		unionid?: string;
+		userId?: number;
 
 		/**
-		 * 头像
+		 * 小程序 appId
 		 */
-		avatarUrl?: string;
+		appId?: string;
 
 		/**
-		 * 昵称
+		 * 当前积分
 		 */
-		nickName?: string;
+		currentPoints?: number;
 
 		/**
-		 * 手机号
+		 * 累计积分
 		 */
-		phone?: string;
+		totalPoints?: number;
 
 		/**
-		 * 性别
+		 * 创建时间
 		 */
-		gender?: number;
+		createTime?: string;
 
 		/**
-		 * 状态
+		 * 更新时间
+		 */
+		updateTime?: string;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
+	interface UserAccountRecordEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 用户id
+		 */
+		userId?: number;
+
+		/**
+		 * 小程序 appId
+		 */
+		appId?: string;
+
+		/**
+		 * 积分账户id
+		 */
+		accountId?: number;
+
+		/**
+		 * 积分
+		 */
+		points?: number;
+
+		/**
+		 * 类型 0增加 1减少
+		 */
+		type?: number;
+
+		/**
+		 * 来源 0用户扫码 1销售推荐 2兑换产品
+		 */
+		source?: string;
+
+		/**
+		 * 备注
+		 */
+		remark?: string;
+
+		/**
+		 * 订单ID
+		 */
+		orderId?: number;
+
+		/**
+		 * code
+		 */
+		code?: string;
+
+		/**
+		 * 状态 0未到账 1已到账 2已失效
 		 */
 		status?: number;
-
-		/**
-		 * 登录方式
-		 */
-		loginType?: number;
-
-		/**
-		 * 密码
-		 */
-		password?: string;
-
-		/**
-		 * 介绍
-		 */
-		description?: string;
 
 		/**
 		 * 创建时间
@@ -598,6 +702,73 @@ declare namespace Eps {
 		 * 是否默认
 		 */
 		isDefault?: boolean;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: string;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: string;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
+	interface UserInfoEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 登录唯一ID
+		 */
+		unionid?: string;
+
+		/**
+		 * 头像
+		 */
+		avatarUrl?: string;
+
+		/**
+		 * 昵称
+		 */
+		nickName?: string;
+
+		/**
+		 * 手机号
+		 */
+		phone?: string;
+
+		/**
+		 * 性别
+		 */
+		gender?: number;
+
+		/**
+		 * 状态
+		 */
+		status?: number;
+
+		/**
+		 * 登录方式
+		 */
+		loginType?: number;
+
+		/**
+		 * 密码
+		 */
+		password?: string;
+
+		/**
+		 * 介绍
+		 */
+		description?: string;
 
 		/**
 		 * 创建时间
@@ -1138,6 +1309,137 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
+	interface ItemcodeVerify {
+		/**
+		 * verifyCode
+		 */
+		verifyCode(data?: any): Promise<any>;
+
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<ItemCodeVerifyLogEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<ItemCodeVerifyLogEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: ItemCodeVerifyLogEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			verifyCode: string;
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			verifyCode: boolean;
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
+	interface MsgMsg {
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<MsgMsgEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<MsgMsgEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: MsgMsgEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
 	interface NewsNews {
 		/**
 		 * 删除
@@ -1295,6 +1597,16 @@ declare namespace Eps {
 		getAccountInfoByUserId(data?: any): Promise<any>;
 
 		/**
+		 * addSalerPointsByCode
+		 */
+		addSalerPointsByCode(data?: any): Promise<any>;
+
+		/**
+		 * addUserPointsByCode
+		 */
+		addUserPointsByCode(data?: any): Promise<any>;
+
+		/**
 		 * 删除
 		 */
 		delete(data?: any): Promise<any>;
@@ -1307,19 +1619,19 @@ declare namespace Eps {
 		/**
 		 * 单个信息
 		 */
-		info(data?: any): Promise<UserInfoEntity>;
+		info(data?: any): Promise<UserAccountEntity>;
 
 		/**
 		 * 列表查询
 		 */
-		list(data?: any): Promise<UserInfoEntity[]>;
+		list(data?: any): Promise<UserAccountEntity[]>;
 
 		/**
 		 * 分页查询
 		 */
 		page(data?: any): Promise<{
 			pagination: { size: number; page: number; total: number; [key: string]: any };
-			list: UserInfoEntity[];
+			list: UserAccountEntity[];
 			[key: string]: any;
 		}>;
 
@@ -1333,6 +1645,8 @@ declare namespace Eps {
 		 */
 		permission: {
 			getAccountInfoByUserId: string;
+			addSalerPointsByCode: string;
+			addUserPointsByCode: string;
 			delete: string;
 			update: string;
 			info: string;
@@ -1346,6 +1660,70 @@ declare namespace Eps {
 		 */
 		_permission: {
 			getAccountInfoByUserId: boolean;
+			addSalerPointsByCode: boolean;
+			addUserPointsByCode: boolean;
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
+	interface UserAccountRecord {
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<UserAccountRecordEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<UserAccountRecordEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: UserAccountRecordEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
 			delete: boolean;
 			update: boolean;
 			info: boolean;
@@ -1575,75 +1953,6 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
-	interface ItemcodeVerify {
-		/**
-		 * verifyCode
-		 */
-		verifyCode(data?: any): Promise<any>;
-
-		/**
-		 * 删除
-		 */
-		delete(data?: any): Promise<any>;
-
-		/**
-		 * 修改
-		 */
-		update(data?: any): Promise<any>;
-
-		/**
-		 * 单个信息
-		 */
-		info(data?: any): Promise<ItemCodeVerifyLogEntity>;
-
-		/**
-		 * 列表查询
-		 */
-		list(data?: any): Promise<ItemCodeVerifyLogEntity[]>;
-
-		/**
-		 * 分页查询
-		 */
-		page(data?: any): Promise<{
-			pagination: { size: number; page: number; total: number; [key: string]: any };
-			list: ItemCodeVerifyLogEntity[];
-			[key: string]: any;
-		}>;
-
-		/**
-		 * 新增
-		 */
-		add(data?: any): Promise<any>;
-
-		/**
-		 * 权限标识
-		 */
-		permission: {
-			verifyCode: string;
-			delete: string;
-			update: string;
-			info: string;
-			list: string;
-			page: string;
-			add: string;
-		};
-
-		/**
-		 * 权限状态
-		 */
-		_permission: {
-			verifyCode: boolean;
-			delete: boolean;
-			update: boolean;
-			info: boolean;
-			list: boolean;
-			page: boolean;
-			add: boolean;
-		};
-
-		request: Service["request"];
-	}
-
 	type Service = {
 		/**
 		 * 基础请求
@@ -1681,17 +1990,19 @@ declare namespace Eps {
 		};
 		dict: { info: DictInfo };
 		goods: { goods: GoodsGoods };
+		itemcode: { verify: ItemcodeVerify };
+		msg: { msg: MsgMsg };
 		news: { news: NewsNews };
 		order: { order: OrderOrder };
 		swagger: Swagger;
 		user: {
 			account: UserAccount;
+			accountRecord: UserAccountRecord;
 			address: UserAddress;
 			comm: UserComm;
 			info: UserInfo;
 			login: UserLogin;
 		};
-		itemcode: { verify: ItemcodeVerify };
 	};
 
 	type DictKey = "brand" | "occupation";

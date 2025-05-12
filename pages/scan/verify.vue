@@ -14,7 +14,7 @@
         </view>
 
         <!-- 中间卡片 -->
-        <view class="result-card">
+        <view class="result-card" v-if="isCommonUser && verifyResult">
             <image class="stamp" src="/static/verify-stamp.png" mode="widthFix" />
             <view class="result-row">
                 您所查询的是：<text class="result-value">{{ verifyResult.productName }}</text>
@@ -24,7 +24,11 @@
             <view class="result-row">首次查询时间：{{ verifyResult.verifyTime }}</view>
             <view class="result-row">首次查询地址：{{ verifyResult.verifyAddr }}</view>
             <view class="result-row">查询结果：<text class="result-value">{{ verifyResult.verifyResult }}</text></view>
-            <button class="score-btn">领取积分</button>
+            <button class="score-btn" @click="handleGetPoints">领取积分</button>
+        </view>
+        <view class="result-card" v-else>
+            你是产品专家，请领取积分，当此产品被售出时，你将获得积分奖励。
+            <button class="score-btn" @click="handleGetSalerPoints">领取积分</button>
         </view>
 
         <!-- 底部logo和文案 -->
@@ -36,26 +40,59 @@
 </template>
 
 <script setup lang="ts">
-import { onLoad } from '@dcloudio/uni-app';
+import { onLoad, onShow } from '@dcloudio/uni-app';
 import { ref } from 'vue';
 import { useUserStore } from '/@/cool/store/user';
 import { service } from '/@/cool';
+import { router } from '/@/cool/router';
 const user = useUserStore();
 const verifyResult = ref();
-
+const isCommonUser = ref(true);
+const code = ref('');
 function goBack() {
     uni.navigateBack();
 }
+onShow(async () => {
+    // 拿到 code 后，调用接口查询结果
+    const res = await service.itemcode.verify.verifyCode({ code: code.value });
+    verifyResult.value = res;
+    if (user.info?.identity === 1) {
+        isCommonUser.value = false;
+    } else {
+        isCommonUser.value = true;
+    }
+});
 
+
+function handleGetPoints() {
+    const appId = uni.getAccountInfoSync().miniProgram.appId;
+    service.user.account.addUserPointsByCode({ code: code.value, appId: appId });
+    router.push({
+        path: '/pages/goods/index',
+        mode: 'reLaunch',
+    })
+}
+
+function handleGetSalerPoints() {
+    const appId = uni.getAccountInfoSync().miniProgram.appId;
+    service.user.account.addSalerPointsByCode({ code: code.value, appId: appId });
+    router.push({
+        path: '/pages/goods/index',
+        mode: 'reLaunch',
+    })
+}
 
 onLoad(async (options) => {
     const q = decodeURIComponent(options?.q) // 获取到二维码原始链接内容
     const scancode_time = parseInt(options?.scancode_time) // 获取用户扫码时间 UNIX 时间戳
     // 获取 q 中最后的参数q的形式如下 https://lily.classmaster.cn/verify/123456
-    const code = q.split('/').pop();
+    code.value = q.split('/').pop();
     // 拿到 code 后，调用接口查询结果
-    const res = await service.itemcode.verify.verifyCode({ code });
-    verifyResult.value = res;
+    // const res = await service.itemcode.verify.verifyCode({ code: code.value });
+    // console.log('res', res);
+    // verifyResult.value = res;
+
+
 });
 </script>
 

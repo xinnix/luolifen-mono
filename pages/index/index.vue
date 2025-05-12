@@ -82,14 +82,24 @@
                 </view>
             </view>
         </view>
+
+        <cl-dialog v-model="showMsgDialog" title="消息通知" :close-on-click-modal="false" :showCloseBtn="false" width="80%">
+            <view style="min-height: 80rpx; text-align: center; padding: 32rpx 0;">
+                {{ currentMsgContent }}
+            </view>
+            <template #footer>
+                <button class="msg-dialog-btn" @click="onMsgDialogConfirm">确定</button>
+            </template>
+        </cl-dialog>
     </view>
 </template>
 
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import { router, useCool, usePager } from '/@/cool';
-import { onReady } from '@dcloudio/uni-app';
+import { onReady, onShow } from '@dcloudio/uni-app';
 import { useUserStore } from '/@/cool/store/user';
+import ClDialog from '@/uni_modules/cool-ui/components/cl-dialog/cl-dialog.vue';
 
 const score = ref(404);
 
@@ -106,57 +116,68 @@ function refresh(params?: any) {
     next(service.goods.goods.page(data));
 }
 
-onReady(() => {
+//拿到 msg。用弹窗连续展现 未读 msg 的消息
+const msg = ref<any[]>([]);
+const showMsgDialog = ref(false);
+const currentMsgIndex = ref(0);
+const currentMsgContent = ref('');
+
+function showNextMsg() {
+
+    if (msg.value && msg.value.length > 0 && currentMsgIndex.value < msg.value.length) {
+        console.log('showNextMsg', msg.value, currentMsgIndex.value);
+        const m = msg.value[currentMsgIndex.value];
+        currentMsgContent.value = m.description || m.title || '新消息';
+        console.log('currentMsgContent', currentMsgContent.value);
+        showMsgDialog.value = true;
+    } else {
+        showMsgDialog.value = false;
+    }
+}
+
+async function onMsgDialogConfirm() {
+    showMsgDialog.value = false;
+    await service.msg.msg.update({
+        id: msg.value[currentMsgIndex.value].id,
+        status: 1,
+    })
+    currentMsgIndex.value++;
+    console.log('onMsgDialogConfirm', currentMsgIndex.value, msg.value.length);
+    if (currentMsgIndex.value < msg.value.length) {
+        showNextMsg();
+    } else {
+        showMsgDialog.value = false;
+    }
+}
+
+onShow(async () => {
+    const res = await service.msg.msg.list({
+        status: 0,
+        userId: user.info?.id,
+        appId: uni.getAccountInfoSync().miniProgram.appId,
+    })
+    msg.value = res || [];
+    currentMsgIndex.value = 0;
+    if (msg.value && msg.value.length > 0) {
+        showNextMsg();
+    }
+
+    const appId = uni.getAccountInfoSync().miniProgram.appId;
+
+    userAccount.value = await service.user.account.getAccountInfoByUserId({
+        userId: user.info?.id,
+        appId
+    })
     refresh();
-});
+})
 
 defineExpose({
     refresh,
 });
-const userAccount = ref({
-    points: 404,
+const userAccount = ref<{ currentPoints: number; cash: number }>({
+    currentPoints: 404,
     cash: 0,
 });
-const goodsList = ref(
-    [
-        // {
-        //     id: 1,
-        //     name: '葛林若出水芙蓉霜',
-        //     img: '/static/goods1.png',
-        //     price: 1000,
-        //     score: 365424,
-        //     scoreValue: 399.0,
-        //     exchanged: false,
-        // },
-        // {
-        //     id: 2,
-        //     name: '葛林若出水芙蓉霜',
-        //     img: '/static/goods2.png',
-        //     price: 1000,
-        //     score: 365424,
-        //     scoreValue: 399.0,
-        //     exchanged: true,
-        // },
-        // {
-        //     id: 3,
-        //     name: '葛林若出水芙蓉霜',
-        //     img: '/static/goods3.png',
-        //     price: 1000,
-        //     score: 365424,
-        //     scoreValue: 399.0,
-        //     exchanged: false,
-        // },
-        // {
-        //     id: 4,
-        //     name: '葛林若出水芙蓉霜',
-        //     img: '/static/goods4.png',
-        //     price: 1000,
-        //     score: 365424,
-        //     scoreValue: 399.0,
-        //     exchanged: false,
-        // },
-    ]
-);
 
 // 心愿单信息
 const wishInfo = ref({
@@ -170,7 +191,9 @@ const wishInfo = ref({
 function goBack() {
     uni.navigateBack();
 }
-function goDetail() { }
+function goDetail() {
+    router.push('/pages/index/pointRecords');
+}
 function goExchange() {
     router.push('/pages/goods/orderList');
 }
@@ -194,7 +217,6 @@ function exchange(item: any) {
 }
 
 function toggleScoreSort() {
-
     sortOrder.value = sortOrder.value === 'DESC' ? 'ASC' : 'DESC';
     // 排序逻辑示例
     refresh({
@@ -209,22 +231,6 @@ function goGoodsDetail(item: any) {
         url: `/pages/goods/detail?id=${item.id}`
     });
 }
-
-onMounted(async () => {
-    const res = await service.goods.goods.page({
-        isRecommend: true,
-        status: 1,
-    })
-    goodsList.value = res;
-
-    const appId = uni.getAccountInfoSync().miniProgram.appId;
-
-    userAccount.value = await service.user.account.getAccountInfoByUserId({
-        userId: user.info?.id,
-        appId
-    })
-
-})
 </script>
 
 <style lang="scss" scoped>
@@ -298,8 +304,6 @@ onMounted(async () => {
             z-index: 1;
         }
 
-
-
         .score-info,
         .score-links {
             position: relative;
@@ -348,8 +352,6 @@ onMounted(async () => {
                 font-size: 28rpx;
             }
 
-
-
             &.active {
                 display: flex;
                 justify-content: space-between;
@@ -389,7 +391,6 @@ onMounted(async () => {
                 }
             }
         }
-
 
         .wish-bg {
             position: absolute;

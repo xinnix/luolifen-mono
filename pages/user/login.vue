@@ -65,6 +65,7 @@ async function wxLogin() {
 		.miniLogin()
 		.then(async (res) => {
 			await reqLogin("mini", { appId, ...res });
+			// nextLogin();
 		})
 		.catch((err) => {
 			ui.showToast(err.message);
@@ -72,10 +73,12 @@ async function wxLogin() {
 
 	loading.value = false;
 	// #endif
-	uni.showToast({ title: '微信小程序登录', icon: 'none' });
+
 }
 // 登录跳转
 function nextLogin() {
+	console.log("nextLogin");
+	console.log(type.value);
 	router.nextLogin(type.value);
 }
 async function reqLogin(key: LoginType, data: any) {

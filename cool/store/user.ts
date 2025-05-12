@@ -58,9 +58,9 @@ const useUserStore = defineStore("user", function () {
 	}
 
 	// 退出
-	function logout() {
+	function logout(reLaunch: boolean = false) {
 		clear();
-		router.login({ reLaunch: true });
+		router.login({ reLaunch });
 	}
 
 	// 获取用户信息
