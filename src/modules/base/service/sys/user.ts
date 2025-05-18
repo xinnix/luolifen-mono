@@ -31,6 +31,9 @@ export class BaseSysUserService extends BaseService {
   @Inject()
   baseSysPermsService: BaseSysPermsService;
 
+  @InjectEntityModel(BaseSysRoleEntity)
+  baseSysRoleEntity: Repository<BaseSysRoleEntity>;
+
   @Inject()
   ctx;
 
@@ -138,9 +141,15 @@ export class BaseSysUserService extends BaseService {
       throw new CoolCommException('用户名已经存在~');
     }
     param.password = md5(param.password);
-    await super.add(param);
-    await this.updateUserRole(param);
-    return param.id;
+    const user = new BaseSysUserEntity();
+    user.username = param.username;
+    user.password = param.password;
+    user.name = param.name;
+    user.status = param.status;
+    user.departmentId = param.departmentId;
+    await this.baseSysUserEntity.save(user);
+    await this.updateUserRole(user);
+    return user.id;
   }
 
   /**
@@ -156,12 +165,16 @@ export class BaseSysUserService extends BaseService {
     const department = await this.baseSysDepartmentEntity.findOneBy({
       id: info.departmentId,
     });
+    const roles = await this.baseSysRoleEntity.find({});
     if (info) {
       delete info.password;
       if (userRoles) {
         info.roleIdList = userRoles.map(e => {
           return parseInt(e.roleId);
         });
+        info.roleLabels = roles
+          .filter(e => info.roleIdList.includes(e.id))
+          .map(e => e.label);
       }
     }
     delete info.password;
@@ -233,5 +246,9 @@ export class BaseSysUserService extends BaseService {
    */
   async forbidden(userId) {
     await this.midwayCache.del(`admin:token:${userId}`);
+  }
+
+  async getInfoByPhone(phone: string) {
+    return await this.baseSysUserEntity.findOneBy({ phone });
   }
 }

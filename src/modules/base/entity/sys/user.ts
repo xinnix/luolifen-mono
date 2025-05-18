@@ -53,9 +53,14 @@ export class BaseSysUserEntity extends BaseEntity {
   // 角色ID列表
   roleIdList: number[];
 
+  roleLabels: string[];
+
   @Column({ comment: 'socketId', nullable: true })
   socketId: string;
 
   @Column({ comment: '所属经销商ID', default: 1 })
   dealerId: number;
+
+  @Column({ comment: '所属经销商名称', nullable: true })
+  dealerName: string;
 }

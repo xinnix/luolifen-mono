@@ -1,4 +1,4 @@
-import { Inject } from '@midwayjs/core';
+import { Get, Inject, Query } from '@midwayjs/core';
 import { CoolController, BaseController } from '@cool-midway/core';
 import { DealerDealerEntity } from '../../entity/dealer';
 import { DealerDealerService } from '../../service/dealer';
@@ -10,7 +10,7 @@ import { DealerDealerService } from '../../service/dealer';
   api: ['add', 'delete', 'update', 'info', 'list', 'page'],
   entity: DealerDealerEntity,
   service: DealerDealerService,
-  pageQueryOp: {
+  listQueryOp: {
     keyWordLikeFields: ['a.name', 'a.address'],
     fieldEq: ['a.level', 'a.status', 'a.phone', 'a.email', 'a.parentId'],
     join: [
@@ -27,4 +27,15 @@ import { DealerDealerService } from '../../service/dealer';
 export class AdminDealerDealerController extends BaseController {
   @Inject()
   dealerDealerService: DealerDealerService;
+
+  /**
+   * 获取经销商的所有子孙经销商
+   * @param dealerId 经销商ID
+   * @returns 子孙经销商列表
+   */
+  @Get('/getChildrenDealers')
+  async getChildrenDealers(@Query('dealerId') dealerId: number) {
+    const dealers = await this.dealerDealerService.getChildrenDealers(dealerId);
+    return this.ok(dealers);
+  }
 }

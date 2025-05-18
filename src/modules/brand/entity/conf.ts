@@ -32,4 +32,7 @@ export class BrandConfEntity extends BaseEntity {
 
   @Column({ comment: 'apiV3Key', nullable: true })
   apiV3Key: string;
+
+  @Column({ comment: '开屏图', nullable: true })
+  splashScreen: string;
 }

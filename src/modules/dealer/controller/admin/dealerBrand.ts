@@ -10,8 +10,8 @@ import { DealerBrandService } from '../../service/dealerBrand';
   api: ['add', 'delete', 'update', 'info', 'list', 'page'],
   entity: DealerBrandEntity,
   service: DealerBrandService,
-  pageQueryOp: {
-    fieldEq: ['a.dealerId', 'a.level'],
+  listQueryOp: {
+    fieldEq: ['dealerId', 'level'],
   },
 })
 export class AdminProductDealerBrandController extends BaseController {

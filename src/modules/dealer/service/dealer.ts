@@ -1,8 +1,14 @@
 import { Inject, Provide } from '@midwayjs/core';
-import { BaseService } from '@cool-midway/core';
+import {
+  BaseService,
+  CoolCommException,
+  CoolTransaction,
+} from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
-import { Repository } from 'typeorm';
+import { Repository, DataSource, QueryRunner } from 'typeorm';
 import { DealerDealerEntity } from '../entity/dealer';
+import { BaseSysUserService } from '../../base/service/sys/user';
+import { BaseSysRoleService } from '../../base/service/sys/role';
 
 /**
  * 经销商
@@ -11,4 +17,81 @@ import { DealerDealerEntity } from '../entity/dealer';
 export class DealerDealerService extends BaseService {
   @InjectEntityModel(DealerDealerEntity)
   dealerDealerEntity: Repository<DealerDealerEntity>;
+
+  @Inject()
+  baseSysUserService: BaseSysUserService;
+
+  @Inject()
+  baseSysRoleService: BaseSysRoleService;
+
+  /**
+   * 重写新增逻辑
+   */
+  @CoolTransaction({ isolation: 'SERIALIZABLE' })
+  async add(param: any, queryRunner?: QueryRunner): Promise<Object> {
+    // 1. 创建用户
+    const userId = await this.baseSysUserService.add({
+      username: param.phone,
+      password: param.phone.substring(5),
+      name: param.contact,
+      nickName: param.contact,
+      phone: param.phone,
+      departmentId: 1,
+      status: 1,
+    });
+
+    // 2. 创建经销商
+    const dealer = new DealerDealerEntity();
+    dealer.name = param.name;
+    dealer.level = param.level;
+    dealer.status = param.status;
+    dealer.address = param.address;
+    dealer.contact = param.contact;
+    dealer.phone = param.phone;
+    dealer.parentId = param.parentId;
+    dealer.brandIds = param.brandIds;
+    dealer.isStore = param.level === 2 ? 1 : 0;
+    const dealerInfo = await queryRunner.manager.save(
+      DealerDealerEntity,
+      dealer
+    );
+
+    // 3. 更新用户信息
+    await this.baseSysUserService.update({
+      id: userId,
+      dealerId: dealerInfo.id,
+      dealerName: dealerInfo.name,
+    });
+
+    // 4. 获取角色并分配
+    const role = await this.baseSysRoleService.getRoleByLabel('dealer_op');
+    await this.baseSysUserService.updateUserRole({
+      id: userId,
+      roleIdList: [role.id],
+    });
+
+    // 提交事务
+    // await queryRunner.commitTransaction();
+    return { success: true, dealerId: dealerInfo.id };
+  }
+  /**
+   * 获取经销商的所有子孙经销商
+   * @param dealerId 经销商ID
+   * @returns 子孙经销商列表
+   */
+  async getChildrenDealers(dealerId: number) {
+    const dealers = await this.dealerDealerEntity.find({
+      where: { parentId: dealerId },
+    });
+
+    const result = [...dealers];
+
+    // 递归获取每个子经销商的子孙
+    for (const dealer of dealers) {
+      const children = await this.getChildrenDealers(dealer.id);
+      result.push(...children);
+    }
+
+    return result;
+  }
 }

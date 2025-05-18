@@ -3,6 +3,7 @@ import { BaseService } from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
 import { Repository } from 'typeorm';
 import { BrandBrandEntity } from '../entity/brand';
+import { BrandConfEntity } from '../entity/conf';
 
 /**
  * 品牌
@@ -11,4 +12,26 @@ import { BrandBrandEntity } from '../entity/brand';
 export class BrandBrandService extends BaseService {
   @InjectEntityModel(BrandBrandEntity)
   brandBrandEntity: Repository<BrandBrandEntity>;
+
+  @InjectEntityModel(BrandConfEntity)
+  brandConfEntity: Repository<BrandConfEntity>;
+
+  /**
+   * 新增品牌并自动创建品牌配置
+   */
+  async add(data: any) {
+    // 1. 新增品牌
+    const brand = await this.brandBrandEntity.save(data);
+    // 2. 新增品牌配置，brandId 绑定新建品牌
+    const conf = new BrandConfEntity();
+    conf.brandId = brand.id;
+    await this.brandConfEntity.save(conf);
+    return brand;
+  }
+
+  //删除
+  async delete(id: number) {
+    await this.brandBrandEntity.delete(id);
+    await this.brandConfEntity.delete({ brandId: id });
+  }
 }

@@ -133,4 +133,12 @@ export class BaseSysRoleService extends BaseService {
       )
       .getMany();
   }
+  /*
+   * 根据角色标签获取角色信息
+   */
+  async getRoleByLabel(label: string) {
+    return await this.baseSysRoleEntity.findOne({
+      where: { label },
+    });
+  }
 }
