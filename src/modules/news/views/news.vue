@@ -30,7 +30,7 @@
 
 <script lang="ts" setup>
 defineOptions({
-	name: "product-brand",
+	name: "news-news",
 });
 
 import { useCrud, useTable, useUpsert, useSearch } from "@cool-vue/crud";
@@ -44,33 +44,49 @@ const { t } = useI18n();
 const Upsert = useUpsert({
 	items: [
 		{
-			label: t("名称"),
-			prop: "name",
+			label: t("标题"),
+			prop: "title",
 			component: { name: "el-input", props: { clearable: true } },
 			span: 12,
 			required: true,
 		},
-		{ label: t("LOGO"), prop: "logo", component: { name: "cl-upload" } },
 		{
-			label: t("描述"),
-			prop: "description",
-			component: {
-				name: "el-input",
-				props: { type: "textarea", rows: 4 },
-			},
-		},
-		{
-			label: t("成立年份"),
-			prop: "foundingYear",
-			hook: "number",
-			component: { name: "el-input-number", props: { min: 0 } },
-			span: 12,
-		},
-		{
-			label: t("所属国家"),
-			prop: "country",
+			label: t("媒体类型"),
+			prop: "type",
 			component: { name: "el-input", props: { clearable: true } },
 			span: 12,
+		},
+		{
+			label: t("展示方式"),
+			prop: "showType",
+			component: { name: "el-input", props: { clearable: true } },
+			span: 12,
+		},
+		{
+			label: t("主图"),
+			prop: "mainPic",
+			component: { name: "el-input", props: { clearable: true } },
+			span: 12,
+		},
+		{
+			label: t("跳转链接"),
+			prop: "link",
+			component: { name: "el-input", props: { clearable: true } },
+			span: 12,
+		},
+		{
+			label: t("排序"),
+			prop: "sort",
+			component: { name: "el-input", props: { clearable: true } },
+			span: 12,
+			required: true,
+		},
+		{
+			label: t("是否启用"),
+			prop: "status",
+			component: { name: "el-input", props: { clearable: true } },
+			span: 12,
+			required: true,
 		},
 	],
 });
@@ -79,26 +95,13 @@ const Upsert = useUpsert({
 const Table = useTable({
 	columns: [
 		{ type: "selection" },
-		{ label: t("名称"), prop: "name", minWidth: 140 },
-		{
-			label: t("LOGO"),
-			prop: "logo",
-			minWidth: 100,
-			component: { name: "cl-image", props: { size: 60 } },
-		},
-		{
-			label: t("描述"),
-			prop: "description",
-			showOverflowTooltip: true,
-			minWidth: 200,
-		},
-		{
-			label: t("成立年份"),
-			prop: "foundingYear",
-			minWidth: 140,
-			sortable: "custom",
-		},
-		{ label: t("所属国家"), prop: "country", minWidth: 120 },
+		{ label: t("标题"), prop: "title", minWidth: 120 },
+		{ label: t("媒体类型"), prop: "type", minWidth: 120 },
+		{ label: t("展示方式"), prop: "showType", minWidth: 120 },
+		{ label: t("主图"), prop: "mainPic", minWidth: 120 },
+		{ label: t("跳转链接"), prop: "link", minWidth: 120 },
+		{ label: t("排序"), prop: "sort", minWidth: 120 },
+		{ label: t("是否启用"), prop: "status", minWidth: 120 },
 		{
 			label: t("创建时间"),
 			prop: "createTime",
@@ -123,7 +126,7 @@ const Search = useSearch();
 // cl-crud
 const Crud = useCrud(
 	{
-		service: service.product.brand,
+		service: service.news.news,
 	},
 	(app) => {
 		app.refresh();

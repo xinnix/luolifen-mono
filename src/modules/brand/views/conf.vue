@@ -4,9 +4,9 @@
 			<!-- 刷新按钮 -->
 			<cl-refresh-btn />
 			<!-- 新增按钮 -->
-			<cl-add-btn />
+			<!-- <cl-add-btn /> -->
 			<!-- 删除按钮 -->
-			<cl-multi-delete-btn />
+			<!-- <cl-multi-delete-btn /> -->
 			<cl-flex1 />
 			<!-- 条件搜索 -->
 			<cl-search ref="Search" />
@@ -36,9 +36,11 @@ defineOptions({
 import { useCrud, useTable, useUpsert, useSearch } from "@cool-vue/crud";
 import { useCool } from "/@/cool";
 import { useI18n } from "vue-i18n";
+import { onMounted, ref } from "vue";
 
 const { service } = useCool();
 const { t } = useI18n();
+const brandList = ref([]);
 
 // cl-upsert
 const Upsert = useUpsert({
@@ -46,32 +48,55 @@ const Upsert = useUpsert({
 		{
 			label: t("选择品牌"),
 			prop: "brandId",
-			component: { name: "el-input", props: { clearable: true } },
-			span: 12,
-			required: true,
+			component: {
+				name: "el-select",
+				options: [],
+				props: {
+					disabled: true,
+				}
+			},
 		},
 		{
 			label: t("小程序appid"),
-			prop: "appid",
+			prop: "appId",
 			component: { name: "el-input", props: { clearable: true } },
-			span: 12,
 		},
 		{
 			label: t("小程序secret"),
 			prop: "secret",
 			component: { name: "el-input", props: { clearable: true } },
-			span: 12,
+
 		},
+		{
+			label: t("开屏图"),
+			prop: "splashScreen",
+			component: { name: "cl-upload", props: { clearable: true } },
+
+		},
+
 	],
+	onOpen() {
+		Upsert.value?.setOptions("brandId", brandList.value.map((item: any) => ({
+			label: item.name,
+			value: item.id
+		})));
+	},
+
 });
 
 // cl-table
 const Table = useTable({
 	columns: [
-		{ type: "selection" },
-		{ label: t("品牌id"), prop: "brandId", minWidth: 120 },
-		{ label: t("小程序appid"), prop: "appid", minWidth: 120 },
+		{
+			label: t("品牌名称"), prop: "brandName", minWidth: 120, formatter: (row: any) => {
+				return brandList.value.find((item: any) => item.id === row.brandId)?.name || '';
+			}
+		},
+		{ label: t("小程序appid"), prop: "appId", minWidth: 120 },
 		{ label: t("小程序secret"), prop: "secret", minWidth: 120 },
+		{
+			label: t("开屏图"), prop: "splashScreen", component: { name: "cl-image", props: { clearable: true } },
+		},
 		{
 			label: t("创建时间"),
 			prop: "createTime",
@@ -86,7 +111,7 @@ const Table = useTable({
 			sortable: "custom",
 			component: { name: "cl-date-text" },
 		},
-		{ type: "op", buttons: ["edit", "delete"] },
+		{ type: "op", buttons: ["edit"] },
 	],
 });
 
@@ -103,8 +128,11 @@ const Crud = useCrud(
 	},
 );
 
-// 刷新
-function refresh(params?: any) {
-	Crud.value?.refresh(params);
-}
+
+onMounted(() => {
+	service.brand.brand.list().then((res: any) => {
+		brandList.value = res;
+		console.log(brandList.value);
+	});
+});
 </script>

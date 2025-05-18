@@ -70,9 +70,9 @@ defineOptions({
 import { useCrud, useTable, useUpsert, useSearch } from "@cool-vue/crud";
 import { useCool } from "/@/cool";
 import { useI18n } from "vue-i18n";
-import { reactive, ref } from "vue";
+import { onMounted, reactive, ref } from "vue";
 import { ElMessage } from "element-plus";
-
+import { Plugins } from "/#/crud";
 const { service } = useCool();
 const { t } = useI18n();
 const brandList = ref([]);
@@ -134,7 +134,7 @@ function removeSpecValue(spec: SpecItem, valueIndex: number) {
 function initSpecsData(specsData: string | undefined) {
 	try {
 		if (specsData) {
-			specList.value = JSON.parse(specsData);
+			specList.value = specsData;
 		} else {
 			specList.value = [];
 		}
@@ -161,47 +161,33 @@ const Upsert = useUpsert({
 			required: true,
 		},
 		{
-			label: t("价格"),
+			label: t("售价"),
 			prop: "price",
 			component: {
 				name: "el-input-number",
 				props: {
 					min: 0,
-					precision: 2,
 					placeholder: t("请输入产品价格")
 				}
 			},
 			span: 12,
 			required: true,
 		},
-		{
-			label: t("主图"),
-			prop: "mainImage",
-			component: {
-				name: "cl-upload",
-				props: {
-					limit: 1,
-					accept: "image/*",
-					multiple: false,
-					listType: "picture-card"
-				}
-			},
-			span: 24,
-		},
-		{
-			label: t("详情图"),
-			prop: "detailImages",
-			component: {
-				name: "cl-upload",
-				props: {
-					limit: 5,
-					accept: "image/*",
-					multiple: true,
-					listType: "picture-card"
-				}
-			},
-			span: 24,
-		},
+		// {
+		// 	label: t("主图"),
+		// 	prop: "mainImage",
+		// 	component: {
+		// 		name: "cl-upload",
+		// 		props: {
+		// 			limit: 1,
+		// 			accept: "image/*",
+		// 			multiple: false,
+		// 			listType: "picture-card"
+		// 		}
+		// 	},
+		// 	span: 24,
+		// },
+
 		{
 			label: t("选择品牌"),
 			prop: "brandId",
@@ -211,24 +197,10 @@ const Upsert = useUpsert({
 					clearable: true,
 					placeholder: t("请选择品牌"),
 					filterable: true,
-					remote: true,
-					remoteMethod: (keyword: string) => {
-						service.brand.brand.page({
-							page: 1,
-							size: 10,
-							...(keyword ? { name: keyword } : {})
-						}).then((res: any) => {
-							if (res?.list) {
-								brandList.value = res.list;
-								Upsert.value?.setOptions("brandId", res.list.map((item: any) => ({
-									label: item.name,
-									value: item.id
-								})));
-							}
-						});
-					}
+
 				},
-				options: []
+				options: [],
+
 			},
 			span: 12,
 			required: true,
@@ -253,9 +225,15 @@ const Upsert = useUpsert({
 		}
 	],
 
-	onOpened(data) {
+	async onOpened(data) {
 		// 打开表单时初始化规格数据
 		initSpecsData(data.specs);
+		Upsert.value?.setOptions("brandId", brandList.value.map((item: any) => {
+			return {
+				label: item.name,
+				value: item.id
+			}
+		}));
 	},
 
 	onSubmit(data, { next, done }) {
@@ -271,14 +249,7 @@ const Table = useTable({
 	columns: [
 		{ type: "selection" },
 		{ label: t("名称"), prop: "name", minWidth: 120 },
-		{ label: t("价格"), prop: "price", minWidth: 120 },
-		{ label: t("主图"), prop: "mainImage", minWidth: 120, component: { name: "cl-image", props: { size: 50 } } },
-		{
-			label: t("详情图"), prop: "detailImages", minWidth: 120, component: {
-				name: "cl-image-group",
-				props: { size: 50 }
-			}
-		},
+		{ label: t("售价"), prop: "price", minWidth: 120 },
 		{ label: t("品牌"), prop: "brandName", minWidth: 120 },
 		{
 			label: t("规格"),
@@ -321,7 +292,81 @@ const Table = useTable({
 });
 
 // cl-search
-const Search = useSearch();
+const Search = useSearch({
+	items: [
+		{
+			label: t("选择品牌"),
+			prop: "brandId",
+			component: {
+				name: "el-select",
+				props: {
+					clearable: true,
+					placeholder: t("请选择品牌"),
+					filterable: true,
+					onChange(value) {
+						console.log(value);
+						Crud.value?.refresh({ brandId: value, page: 1 });
+					},
+				},
+
+			},
+			options: []
+		},
+		{
+			label: t("产品名称"),
+			prop: "name",
+			component: {
+				name: "el-input", props: {
+					clearable: true, placeholder: t("请输入产品名称"),
+					onChange(value) {
+						Crud.value?.refresh({ keyWord: value, page: 1 });
+					}
+				}
+			},
+		}
+	],
+	plugins: [
+		// Plugins.Search.setAuto({
+		// 	customComponent(field) {
+		// 		if (field.propertyName == "brandId") {
+		// 			return {
+		// 				name: "cl-select",
+		// 				props: {
+		// 					clearable: true,
+		// 					placeholder: t("请选择品牌"),
+		// 					filterable: true,
+		// 					options: [{
+		// 						label: t("全部"),
+		// 						value: ""
+		// 					}, ...brandList.value.map((item: any) => {
+		// 						return {
+		// 							label: item.name,
+		// 							value: item.id
+		// 						}
+		// 					})]
+		// 				}
+		// 			}
+		// 		}
+		// 	}
+		// })
+	],
+	async onLoad(data) {
+		brandList.value = await service.brand.brand.list()
+		Search.value?.setOptions("brandId", brandList.value.map((item: any) => {
+			return {
+				label: item.name,
+				value: item.id
+			}
+		}));
+	},
+	async onSearch(data) {
+		Crud.value?.refresh({
+			brandId: data.brandId,
+			keyWord: data.name,
+			page: 1
+		});
+	}
+});
 
 // cl-crud
 const Crud = useCrud(
@@ -337,6 +382,10 @@ const Crud = useCrud(
 function refresh(params?: any) {
 	Crud.value?.refresh(params);
 }
+onMounted(async () => {
+
+
+});
 </script>
 
 <style lang="scss" scoped>

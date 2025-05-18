@@ -15,12 +15,8 @@
 					<!-- 批量删除按钮 -->
 					<cl-multi-delete-btn />
 					<!-- 用户转移 -->
-					<el-button
-						v-permission="service.base.sys.user.permission.move"
-						type="success"
-						:disabled="Table?.selection.length == 0"
-						@click="toMove()"
-					>
+					<el-button v-permission="service.base.sys.user.permission.move" type="success"
+						:disabled="Table?.selection.length == 0" @click="toMove()">
 						{{ $t('转移') }}
 					</el-button>
 					<cl-flex1 />
@@ -31,11 +27,8 @@
 					<cl-table ref="Table">
 						<!-- 单个转移 -->
 						<template #slot-btn="{ scope }">
-							<el-button
-								v-permission="service.base.sys.user.permission.move"
-								text
-								@click="toMove(scope.row)"
-							>
+							<el-button v-permission="service.base.sys.user.permission.move" text
+								@click="toMove(scope.row)">
 								{{ $t('转移') }}
 							</el-button>
 						</template>

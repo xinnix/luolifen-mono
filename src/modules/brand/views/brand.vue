@@ -70,12 +70,6 @@ const Upsert = useUpsert({
 			span: 12,
 		},
 		{
-			label: t("官网链接"),
-			prop: "websiteLink",
-			component: { name: "el-input", props: { clearable: true } },
-			span: 12,
-		},
-		{
 			label: t("描述"),
 			prop: "description",
 			component: {
@@ -114,7 +108,6 @@ const Table = useTable({
 				props: { format: "YYYY-MM-DD" },
 			},
 		},
-		{ label: t("官网链接"), prop: "websiteLink", minWidth: 140 },
 		{
 			label: t("描述"),
 			prop: "description",

@@ -1,22 +1,22 @@
 <template>
-	<div
-		class="app-slider"
-		:class="{
-			'is-collapse': app.isFold
-		}"
-	>
+	<div class="app-slider" :class="{
+		'is-collapse': app.isFold
+	}">
 		<div class="app-slider__logo">
 			<img src="/logo.png" />
 			<span v-if="!app.isFold || browser.isMini">{{ app.info.name }}</span>
+
+		</div>
+		<div class="dealer-tag" :class="{ 'is-headquarters': !user.info?.dealerName }">
+			<el-icon>
+				<Shop />
+			</el-icon>
+			<span>{{ user.info?.dealerName || "总部" }}</span>
 		</div>
 
+
 		<div class="app-slider__search">
-			<el-input
-				v-model="keyWord"
-				:placeholder="$t('搜索关键字')"
-				clearable
-				@focus="app.fold(false)"
-			>
+			<el-input v-model="keyWord" :placeholder="$t('搜索关键字')" clearable @focus="app.fold(false)">
 				<template #prefix>
 					<cl-svg name="search" :size="16" />
 				</template>
@@ -40,7 +40,8 @@ import { useBase } from '/$/base';
 import { useBrowser } from '/@/cool';
 import BMenu from './bmenu';
 import { ref } from 'vue';
-
+import { useUserStore } from '../../../store/user';
+const user = useUserStore();
 const { browser } = useBrowser();
 const { app } = useBase();
 
@@ -56,6 +57,47 @@ const keyWord = ref('');
 	height: 100%;
 	background-color: var(--slider-bg-color);
 	border-right: 1px solid var(--el-border-color-extra-light);
+
+	.dealer-tag {
+		display: flex;
+		align-items: center;
+		height: 32px;
+		padding: 0 12px;
+		color: #fff;
+		font-size: 15px;
+		font-weight: 500;
+		white-space: nowrap;
+		letter-spacing: 0.5px;
+		margin-left: 12px;
+		border-radius: 6px;
+		background-color: rgba(255, 255, 255, 0.15);
+		backdrop-filter: blur(4px);
+		box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+		transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+
+		margin: 10px 10px;
+
+		&:hover {
+			background-color: rgba(255, 255, 255, 0.25);
+			transform: translateY(-1px);
+			box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+		}
+
+		&.is-headquarters {
+			background-color: rgba(255, 255, 255, 0.3);
+			box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+		}
+
+		.cl-svg {
+			margin-right: 6px;
+			opacity: 0.9;
+			transition: opacity 0.3s;
+		}
+
+		&:hover .cl-svg {
+			opacity: 1;
+		}
+	}
 
 	&__logo {
 		display: flex;

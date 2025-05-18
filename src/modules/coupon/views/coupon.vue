@@ -30,89 +30,92 @@
 
 <script lang="ts" setup>
 defineOptions({
-	name: "product-inventory",
+	name: "coupon-coupon",
 });
 
 import { useCrud, useTable, useUpsert, useSearch } from "@cool-vue/crud";
 import { useCool } from "/@/cool";
 import { useI18n } from "vue-i18n";
+import { reactive } from "vue";
 
 const { service } = useCool();
 const { t } = useI18n();
+
+// 选项
+const options = reactive({
+	scopeType: [
+		{ label: t("全部"), value: 0 },
+		{ label: t("指定商品"), value: 1 },
+		{ label: t("指定分类"), value: 2 },
+	],
+	status: [
+		{ label: t("禁用"), value: 0, type: "danger" },
+		{ label: t("启用"), value: 1, type: "success" },
+	],
+});
 
 // cl-upsert
 const Upsert = useUpsert({
 	items: [
 		{
-			label: t("名称"),
+			label: t("优惠券名称"),
 			prop: "name",
 			component: { name: "el-input", props: { clearable: true } },
 			span: 12,
 			required: true,
 		},
 		{
-			label: t("规格"),
-			prop: "specification",
+			label: t("描述"),
+			prop: "description",
 			component: { name: "el-input", props: { clearable: true } },
 			span: 12,
 		},
 		{
-			label: t("数量"),
-			prop: "quantity",
-			hook: "number",
-			component: { name: "el-input-number", props: { min: 0 } },
+			label: t("面值"),
+			prop: "amount",
+			component: { name: "el-input", props: { clearable: true } },
 			span: 12,
 			required: true,
 		},
 		{
-			label: t("单位"),
-			prop: "unit",
+			label: t("有效期开始"),
+			prop: "validFrom",
 			component: { name: "el-input", props: { clearable: true } },
-			span: 12,
-		},
-		{
-			label: t("成本价"),
-			prop: "costPrice",
-			hook: "number",
-			component: { name: "el-input-number", props: { min: 0 } },
 			span: 12,
 			required: true,
 		},
 		{
-			label: t("销售价"),
-			prop: "sellingPrice",
-			hook: "number",
-			component: { name: "el-input-number", props: { min: 0 } },
+			label: t("有效期结束"),
+			prop: "validTo",
+			component: { name: "el-input", props: { clearable: true } },
 			span: 12,
 			required: true,
 		},
 		{
-			label: t("入库日期"),
-			prop: "stockInDate",
-			component: {
-				name: "el-date-picker",
-				props: { type: "date", valueFormat: "YYYY-MM-DD" },
-			},
-			span: 12,
+			label: t("适用类型"),
+			prop: "scopeType",
+			component: { name: "el-radio-group", options: options.scopeType },
+			value: 0,
+			required: true,
 		},
 		{
-			label: t("供应商"),
-			prop: "supplier",
+			label: t("适用范围"),
+			prop: "scopeValue",
 			component: { name: "el-input", props: { clearable: true } },
 			span: 12,
 		},
 		{
-			label: t("存放位置"),
-			prop: "location",
+			label: t("是否虚拟物品兑换发放"),
+			prop: "isVirtualExchange",
 			component: { name: "el-input", props: { clearable: true } },
 			span: 12,
+			required: true,
 		},
 		{
-			label: t("最低库存量"),
-			prop: "minStockQuantity",
-			hook: "number",
-			component: { name: "el-input-number", props: { min: 0 } },
-			span: 12,
+			label: t("状态"),
+			prop: "status",
+			component: { name: "el-radio-group", options: options.status },
+			value: 1,
 			required: true,
 		},
 	],
@@ -122,44 +125,28 @@ const Upsert = useUpsert({
 const Table = useTable({
 	columns: [
 		{ type: "selection" },
-		{ label: t("名称"), prop: "name", minWidth: 140 },
-		{ label: t("规格"), prop: "specification", minWidth: 140 },
+		{ label: t("优惠券名称"), prop: "name", minWidth: 120 },
+		{ label: t("描述"), prop: "description", minWidth: 120 },
+		{ label: t("面值"), prop: "amount", minWidth: 120 },
+		{ label: t("有效期开始"), prop: "validFrom", minWidth: 120 },
+		{ label: t("有效期结束"), prop: "validTo", minWidth: 120 },
 		{
-			label: t("数量"),
-			prop: "quantity",
-			minWidth: 140,
-			sortable: "custom",
+			label: t("适用类型"),
+			prop: "scopeType",
+			minWidth: 120,
+			dict: options.scopeType,
 		},
-		{ label: t("单位"), prop: "unit", minWidth: 140 },
+		{ label: t("适用范围"), prop: "scopeValue", minWidth: 120 },
 		{
-			label: t("成本价"),
-			prop: "costPrice",
-			minWidth: 140,
-			sortable: "custom",
-		},
-		{
-			label: t("销售价"),
-			prop: "sellingPrice",
-			minWidth: 140,
-			sortable: "custom",
+			label: t("是否虚拟物品兑换发放"),
+			prop: "isVirtualExchange",
+			minWidth: 120,
 		},
 		{
-			label: t("入库日期"),
-			prop: "stockInDate",
-			minWidth: 140,
-			sortable: "custom",
-			component: {
-				name: "cl-date-text",
-				props: { format: "YYYY-MM-DD" },
-			},
-		},
-		{ label: t("供应商"), prop: "supplier", minWidth: 140 },
-		{ label: t("存放位置"), prop: "location", minWidth: 140 },
-		{
-			label: t("最低库存量"),
-			prop: "minStockQuantity",
-			minWidth: 140,
-			sortable: "custom",
+			label: t("状态"),
+			prop: "status",
+			minWidth: 120,
+			dict: options.status,
 		},
 		{
 			label: t("创建时间"),
@@ -185,7 +172,7 @@ const Search = useSearch();
 // cl-crud
 const Crud = useCrud(
 	{
-		service: service.product.inventory,
+		service: service.coupon.coupon,
 	},
 	(app) => {
 		app.refresh();

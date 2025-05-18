@@ -14,7 +14,15 @@
 
 		<cl-row>
 			<!-- 数据表格 -->
-			<cl-table ref="Table" />
+			<cl-table ref="Table">
+				<template #column-brandIds="{ scope }">
+					<div class="flex gap-1">
+						<el-tag v-for="brand in scope.row.brandIds" :key="brand" size="small" effect="light">
+							{{brandList.find(x => x.id === Number(brand))?.name}}
+						</el-tag>
+					</div>
+				</template>
+			</cl-table>
 		</cl-row>
 
 		<!-- 新增、编辑 -->
@@ -31,16 +39,18 @@ import { useCrud, useTable, useUpsert, useSearch } from "@cool-vue/crud";
 import { useCool } from "/@/cool";
 import { useI18n } from "vue-i18n";
 import { Plugins } from "/#/crud";
-import { reactive } from "vue";
-
+import { onMounted, reactive, ref } from "vue";
+import { useUserStore } from "/@/modules/base/store/user";
 const { service } = useCool();
 const { t } = useI18n();
-
+const brandList = ref([]);
+const curUserDealer = ref();
+const user = useUserStore();
 // 选项
 const options = reactive({
 	level: [
 		{ label: t("总部"), value: 0 },
-		{ label: t("省级"), value: 1 },
+		{ label: t("地区"), value: 1 },
 		{ label: t("门店"), value: 2 },
 		// { label: t("三级"), value: 3 },
 	],
@@ -66,8 +76,8 @@ const Upsert = useUpsert({
 			hook: "number",
 			component: {
 				name: "el-radio-group",
-				props: { min: 0 },
-				options: options.level,
+				props: { min: 1 },
+				options: options.level.filter((x) => x.value !== 0),
 			},
 			value: 0,
 			required: true,
@@ -85,18 +95,13 @@ const Upsert = useUpsert({
 			component: { name: "el-input", props: { clearable: true } },
 			span: 12,
 		},
-		{
-			label: t("电话"),
-			prop: "phone",
-			component: { name: "el-input", props: { clearable: true } },
-			span: 12,
-		},
-		{
-			label: t("邮箱"),
-			prop: "email",
-			component: { name: "el-input", props: { clearable: true } },
-			span: 12,
-		},
+
+		// {
+		// 	label: t("邮箱"),
+		// 	prop: "email",
+		// 	component: { name: "el-input", props: { clearable: true } },
+		// 	span: 12,
+		// },
 		{
 			label: t("联系人"),
 			prop: "contact",
@@ -104,57 +109,39 @@ const Upsert = useUpsert({
 			span: 12,
 		},
 		{
-			label: t("法人"),
-			prop: "legalPerson",
+			label: t("电话"),
+			prop: "phone",
 			component: { name: "el-input", props: { clearable: true } },
 			span: 12,
 		},
-		{
-			label: t("法人身份证"),
-			prop: "legalPersonIdCard",
-			component: { name: "el-input", props: { clearable: true } },
-			span: 12,
-		},
-		{
-			label: t("营业执照"),
-			prop: "businessLicense",
-			component: {
-				name: "cl-upload",
-				props: {
-					limit: 1,
-					listType: "picture-card"
-				}
-			},
-			span: 12,
-		},
-		{
-			label: t("企业认证码"),
-			prop: "enterpriseCode",
-			component: {
-				name: "el-input",
-				props: {
-					clearable: true,
-					maxlength: 20,
-					showWordLimit: true
-				}
-			},
-			span: 12,
-		},
-		{
-			label: t("选择上级"),
-			prop: "parentId",
-			component: {
-				name: "cl-select",
-				props: {
-					tree: true,
-					current: true,
-					labelKey: "name",
-					valueKey: "id",
-					checkStrictly: true,
-				},
-			},
-			span: 12,
-		},
+
+		// {
+		// 	label: t("营业执照"),
+		// 	prop: "businessLicense",
+		// 	component: {
+		// 		name: "cl-upload",
+		// 		props: {
+		// 			limit: 1,
+		// 			listType: "picture-card"
+		// 		}
+		// 	},
+		// 	span: 12,
+		// },
+
+		// {
+		// 	label: t("选择上级"),
+		// 	prop: "parentId",
+		// 	component: {
+		// 		name: "cl-select",
+		// 		props: {
+		// 			tree: true,
+		// 			labelKey: "name",
+		// 			valueKey: "id",
+		// 			checkStrictly: true,
+		// 		}
+		// 	},
+		// 	span: 12,
+		// },
 		{
 			label: t("代理品牌"),
 			prop: "brandIds",
@@ -165,18 +152,21 @@ const Upsert = useUpsert({
 					clearable: true,
 				},
 				options: [],
-				// options: {
-				// 	label: "name",
-				// 	value: "id"
-				// }
+
 			},
 			span: 12,
 		}
 	],
 	async onOpened(data) {
 		//从后端拿到 brands
-		const brands = await service.brand.brand.list({ pageSize: 1000 });
-		Upsert.value.setOptions("brandIds", brands.map((x) => ({ label: x.name, value: x.id })));
+		brandList.value = await service.brand.brand.list({
+			status: 1
+		});
+		console.log(curUserDealer.value.brandIds);
+		Upsert.value.setOptions("brandIds", curUserDealer.value.brandIds.map(x => {
+			console.log(x);
+			return { label: brandList.value.find(y => y.id + '' === x)?.name, value: x }
+		}));
 	},
 });
 
@@ -184,39 +174,24 @@ const Upsert = useUpsert({
 const Table = useTable({
 	columns: [
 		{ type: "selection" },
-		{ label: t("名称"), prop: "name", minWidth: 140, align: "left" },
+		{ label: t("名称"), prop: "name", minWidth: 240, align: "left" },
 		// { label: t("上级"), prop: "parentName", minWidth: 140 },
 		{ label: t("级别"), prop: "level", minWidth: 100, dict: options.level },
 		{ label: t("联系人"), prop: "contact", minWidth: 100 },
-		{
-			label: t("状态"),
-			prop: "status",
-			minWidth: 80,
-			dict: options.status,
-		},
-		{
-			label: t("营业执照"),
-			prop: "businessLicense",
-			minWidth: 100,
-			component: {
-				name: "cl-image",
-				props: {
-					preview: true,
-					size: 50
-				}
-			}
-		},
-		{ label: t("企业认证码"), prop: "enterpriseCode", minWidth: 120 },
+		{ label: t("电话"), prop: "phone", minWidth: 100 },
+		{ label: t("状态"), prop: "status", minWidth: 80, dict: options.status },
 		{
 			label: t("代理品牌"),
-			prop: "brands",
+			prop: "brandIds",
 			minWidth: 150,
-			component: {
-				name: "cl-tags",
-				props: {
-					ellipsis: true,
-				}
-			}
+			// formatter(row) {
+			// 	if (row.brandIds) {
+			// 		const brandIds = row.brandIds.split(",");
+			// 		return brandList.value.filter((x: any) => brandIds.includes(x.id + "")).map((x: any) => x.name).join(",");
+			// 	}
+			// 	return "";
+			// },
+
 		},
 		{
 			label: t("创建时间"),
@@ -249,7 +224,15 @@ const Table = useTable({
 			],
 		},
 	],
-	plugins: [Plugins.Table.toTree()],
+	plugins: [Plugins.Table.toTree({
+		lazy: true,
+		onRefresh: async (params) => {
+			return await service.dealer.dealer.getChildrenDealers({
+				dealerId: user.info?.dealerId,
+
+			});
+		}
+	})],
 });
 
 // cl-search
@@ -261,9 +244,18 @@ const Crud = useCrud(
 		service: service.dealer.dealer,
 	},
 	(app) => {
-		app.refresh();
+		app.refresh({});
 	},
 );
+onMounted(async () => {
+	console.log('mounted');
+	brandList.value = await service.brand.brand.list();
+	curUserDealer.value = await service.dealer.dealer.info({
+		id: user.info?.dealerId
+	});
+	console.log(curUserDealer.value);
+
+});
 
 // 刷新
 function refresh(params?: any) {
