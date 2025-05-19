@@ -16,13 +16,14 @@
                 <template v-if="tracingResult">
                     <el-descriptions :title="tracingResult.isBoxCode ? '箱码信息' : '产品信息'" :column="2" border class="mb-4">
                         <el-descriptions-item label="查询码">{{ tracingResult.code }}</el-descriptions-item>
+                        <el-descriptions-item label="品牌名称">{{ brandName }}</el-descriptions-item>
                         <el-descriptions-item label="产品名称">{{ productName }}</el-descriptions-item>
                         <el-descriptions-item label="当前状态" :span="2">
                             <el-tag :type="currentStatusTagType">{{ currentStatusDescription }}</el-tag>
                         </el-descriptions-item>
                     </el-descriptions>
 
-                    <el-card shadow="never">
+                    <el-card>
                         <template #header>
                             <div class="card-header">
                                 <span>流转历史</span>
@@ -159,6 +160,16 @@ const productName = computed(() => {
     }
 });
 
+// 品牌名称
+const brandName = computed(() => {
+    if (!tracingResult.value) return '未知';
+    if (tracingResult.value.isBoxCode) {
+        return tracingResult.value.packlog?.brandName || '未知';
+    } else {
+        return tracingResult.value.itemcode?.brandName || '未知';
+    }
+});
+
 // 计算当前状态描述
 const currentStatusDescription = computed(() => {
     if (!tracingResult.value?.transfers || tracingResult.value.transfers.length === 0) {
@@ -277,5 +288,19 @@ const timelineEvents = computed(() => {
     .el-timeline-item__icon {
         font-size: 16px; // 调整图标大小
     }
+}
+
+// 添加以下样式
+:deep(.el-card__body) {
+    overflow-y: auto;
+    max-height: calc(100vh - 200px); // 设置最大高度，留出顶部空间
+}
+
+:deep(.el-timeline) {
+    margin-top: 20px;
+}
+
+:deep(.el-empty) {
+    margin: 40px 0;
 }
 </style>

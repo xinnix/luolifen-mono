@@ -4,7 +4,7 @@
 			<!-- 刷新按钮 -->
 			<cl-refresh-btn />
 			<!-- 新增按钮 -->
-			<cl-add-btn />
+			<!-- <cl-add-btn /> -->
 			<!-- 批量确认按钮 -->
 			<el-button type="success" @click="confirmSelected" :disabled="!Table?.selection.length">
 				批量确认入库
@@ -293,9 +293,9 @@ const Table = useTable({
 	columns: [
 		{ type: "selection" },
 		{ label: t("仓库号"), prop: "warehouseNo", minWidth: 100 },
-		{ label: t("批次号"), prop: "storageNo", minWidth: 100 },
+		{ label: t("批次号"), prop: "storageNo", minWidth: 140 },
 		{ label: t("产品编号"), prop: "productNo", minWidth: 100 },
-		{ label: t("箱码"), prop: "boxCode", minWidth: 120 },
+		{ label: t("箱码"), prop: "boxCode", minWidth: 140 },
 		{
 			label: t("产品名称"),
 			prop: "productName",

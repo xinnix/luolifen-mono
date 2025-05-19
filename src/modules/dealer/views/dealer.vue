@@ -41,6 +41,7 @@ import { useI18n } from "vue-i18n";
 import { Plugins } from "/#/crud";
 import { onMounted, reactive, ref } from "vue";
 import { useUserStore } from "/@/modules/base/store/user";
+import { ElMessage, ElMessageBox } from "element-plus";
 const { service } = useCool();
 const { t } = useI18n();
 const brandList = ref([]);
@@ -71,30 +72,21 @@ const Upsert = useUpsert({
 			required: true,
 		},
 		{
-			label: t("级别"),
-			prop: "level",
-			hook: "number",
-			component: {
-				name: "el-radio-group",
-				props: { min: 1 },
-				options: options.level.filter((x) => x.value !== 0),
-			},
-			value: 0,
-			required: true,
-		},
-		{
-			label: t("状态"),
-			prop: "status",
-			component: { name: "el-radio-group", options: options.status },
-			value: 1,
-			required: true,
-		},
-		{
 			label: t("地址"),
 			prop: "address",
 			component: { name: "el-input", props: { clearable: true } },
 			span: 12,
+			required: true,
 		},
+
+		// {
+		// 	label: t("状态"),
+		// 	prop: "status",
+		// 	component: { name: "el-radio-group", options: options.status },
+		// 	value: 1,
+		// 	required: true,
+		// },
+
 
 		// {
 		// 	label: t("邮箱"),
@@ -105,12 +97,14 @@ const Upsert = useUpsert({
 		{
 			label: t("联系人"),
 			prop: "contact",
+			required: true,
 			component: { name: "el-input", props: { clearable: true } },
 			span: 12,
 		},
 		{
 			label: t("电话"),
 			prop: "phone",
+			required: true,
 			component: { name: "el-input", props: { clearable: true } },
 			span: 12,
 		},
@@ -143,6 +137,19 @@ const Upsert = useUpsert({
 		// 	span: 12,
 		// },
 		{
+			label: t("级别"),
+			prop: "level",
+			hook: "number",
+			component: {
+				name: "el-radio-group",
+				props: { min: 1 },
+				options: [],
+			},
+			span: 12,
+			value: 0,
+			required: true,
+		},
+		{
 			label: t("代理品牌"),
 			prop: "brandIds",
 			component: {
@@ -154,6 +161,7 @@ const Upsert = useUpsert({
 				options: [],
 
 			},
+			required: true,
 			span: 12,
 		}
 	],
@@ -162,11 +170,45 @@ const Upsert = useUpsert({
 		brandList.value = await service.brand.brand.list({
 			status: 1
 		});
+
+
+		curUserDealer.value = await service.dealer.dealer.info({
+			id: user.info?.dealerId
+		});
 		console.log(curUserDealer.value.brandIds);
 		Upsert.value.setOptions("brandIds", curUserDealer.value.brandIds.map(x => {
-			console.log(x);
 			return { label: brandList.value.find(y => y.id + '' === x)?.name, value: x }
 		}));
+		Upsert.value.setOptions("level", options.level.filter((x) => x.value > curUserDealer.value.level));
+	},
+	async onSubmit(data, { next, close, done }) {
+		if (data.id) {
+			next(data);
+		} else {
+			//弹窗提示
+			ElMessageBox.confirm('创建后，代理商初始账号为提供的手机号，密码为手机号后六位', '提示', {
+				confirmButtonText: '确定',
+				cancelButtonText: '取消',
+				type: 'warning',
+			}).then(async (res) => {
+				if (res === 'confirm') {
+					try {
+						data.brandIds = data.brandIds.join(',');
+						data.status = 1;
+						data.parentId = curUserDealer.value.id;
+						await service.dealer.dealer.add(data);
+						ElMessage.success('创建成功');
+						close();
+					} catch (e) {
+						ElMessage.error(e.message);
+						done()
+					}
+					Crud.value?.refresh();
+					done();
+				}
+			});
+		}
+
 	},
 });
 
@@ -174,16 +216,20 @@ const Upsert = useUpsert({
 const Table = useTable({
 	columns: [
 		{ type: "selection" },
-		{ label: t("名称"), prop: "name", minWidth: 240, align: "left" },
+		{ label: t("名称"), prop: "name", minWidth: 120, align: "left" },
 		// { label: t("上级"), prop: "parentName", minWidth: 140 },
 		{ label: t("级别"), prop: "level", minWidth: 100, dict: options.level },
 		{ label: t("联系人"), prop: "contact", minWidth: 100 },
-		{ label: t("电话"), prop: "phone", minWidth: 100 },
-		{ label: t("状态"), prop: "status", minWidth: 80, dict: options.status },
+		{ label: t("电话"), prop: "phone", minWidth: 140 },
 		{
+			label: t("状态"),
+			prop: "status",
+			minWidth: 80,
+			component: { name: "cl-switch", props: { activeValue: 1, inactiveValue: 0 } },
+		}, {
 			label: t("代理品牌"),
 			prop: "brandIds",
-			minWidth: 150,
+			minWidth: 200,
 			// formatter(row) {
 			// 	if (row.brandIds) {
 			// 		const brandIds = row.brandIds.split(",");
@@ -193,6 +239,8 @@ const Table = useTable({
 			// },
 
 		},
+		// 状态
+
 		{
 			label: t("创建时间"),
 			prop: "createTime",
@@ -211,14 +259,14 @@ const Table = useTable({
 			type: "op",
 			width: 250,
 			buttons: [
-				{
-					label: t("新增"),
-					hidden: !service.dealer.dealer._permission?.add,
-					type: "success",
-					onClick: ({ scope }) => {
-						Crud.value?.rowAppend({ parentId: scope.row.id });
-					},
-				},
+				// {
+				// 	label: t("新增"),
+				// 	hidden: !service.dealer.dealer._permission?.add,
+				// 	type: "success",
+				// 	onClick: ({ scope }) => {
+				// 		Crud.value?.rowAppend({ parentId: scope.row.id });
+				// 	},
+				// },
 				"edit",
 				"delete",
 			],
@@ -229,7 +277,6 @@ const Table = useTable({
 		onRefresh: async (params) => {
 			return await service.dealer.dealer.getChildrenDealers({
 				dealerId: user.info?.dealerId,
-
 			});
 		}
 	})],
@@ -250,10 +297,8 @@ const Crud = useCrud(
 onMounted(async () => {
 	console.log('mounted');
 	brandList.value = await service.brand.brand.list();
-	curUserDealer.value = await service.dealer.dealer.info({
-		id: user.info?.dealerId
-	});
-	console.log(curUserDealer.value);
+
+
 
 });
 

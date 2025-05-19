@@ -1257,11 +1257,6 @@ declare namespace Eps {
 		updateTime?: string;
 
 		/**
-		 * 名称
-		 */
-		productName?: string;
-
-		/**
 		 * 任意键值
 		 */
 		[key: string]: any;

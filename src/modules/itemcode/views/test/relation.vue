@@ -28,11 +28,11 @@
 					</el-select>
 				</el-form-item>
 
-				<el-form-item label="箱码数量">
+				<el-form-item label="收箱数量">
 					<el-input-number v-model="form.boxCount" :min="1" :max="10" />
 				</el-form-item>
 
-				<el-form-item label="产品码数量">
+				<el-form-item label="装箱总产品数">
 					<el-input-number v-model="form.count" :min="1" :max="100" />
 				</el-form-item>
 

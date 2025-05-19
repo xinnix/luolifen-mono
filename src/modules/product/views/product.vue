@@ -173,6 +173,18 @@ const Upsert = useUpsert({
 			span: 12,
 			required: true,
 		},
+		{
+			label: t("产品编码"),
+			prop: "productno",
+			component: {
+				name: "el-input",
+				props: {
+					placeholder: t("与收包时产品编码对应")
+				}
+			},
+			span: 12,
+			required: true,
+		},
 		// {
 		// 	label: t("主图"),
 		// 	prop: "mainImage",
@@ -251,6 +263,12 @@ const Table = useTable({
 		{ label: t("名称"), prop: "name", minWidth: 120 },
 		{ label: t("售价"), prop: "price", minWidth: 120 },
 		{ label: t("品牌"), prop: "brandName", minWidth: 120 },
+		{
+			label: t("产品编码"),
+			prop: "productno",
+			minWidth: 100,
+
+		},
 		{
 			label: t("规格"),
 			prop: "specs",
