@@ -87,10 +87,10 @@ export class DealerDealerService extends BaseService {
     const result = [...dealers];
 
     // 递归获取每个子经销商的子孙
-    for (const dealer of dealers) {
-      const children = await this.getChildrenDealers(dealer.id);
-      result.push(...children);
-    }
+    // for (const dealer of dealers) {
+    //   const children = await this.getChildrenDealers(dealer.id);
+    //   result.push(...children);
+    // }
 
     return result;
   }

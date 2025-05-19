@@ -237,22 +237,4 @@ export class ItemCodeMockService extends BaseService {
 
     return codes;
   }
-
-  /**
-   * 获取未使用的码
-   * @param count 需要的数量
-   * @param type 码类型 product-产品码 box-箱码
-   */
-  private async getUnusedCodes(count: number, type: string): Promise<string[]> {
-    const codes = await this.itemCodeCodeEntity.find({
-      where: {
-        type,
-        status: 0, // 未使用状态
-      },
-      select: ['codeValue'],
-      take: count,
-    });
-
-    return codes.map(code => code.codeValue);
-  }
 }

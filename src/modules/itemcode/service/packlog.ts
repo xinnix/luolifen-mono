@@ -97,9 +97,12 @@ export class ItemCodePackLogService extends BaseService {
             status: 1, // 已打包
             productId: packlog.productId,
             relatedBoxCode: packlog.boxCode,
-            inboundDealerId: 1,
-            inboundDealerName: '总部',
-            inboundTime: new Date(),
+            currentDealerId: 1,
+            currentDealerName: '总部',
+            productName: packlog.productName,
+            brandName: packlog.brandName,
+            packStatus: 1, // 已封箱
+            // inboundTime: new Date(),
             metadata: JSON.stringify({
               // 直接使用 JSON 字符串
               warehouseNo: packlog.warehouseNo,

@@ -138,7 +138,7 @@ export class BaseSysUserService extends BaseService {
       username: param.username,
     });
     if (!_.isEmpty(exists)) {
-      throw new CoolCommException('用户名已经存在~');
+      throw new CoolCommException('账号已经存在~');
     }
     param.password = md5(param.password);
     const user = new BaseSysUserEntity();

@@ -53,27 +53,6 @@ export class MockProductionDataDTO {
   service: ItemCodeCodeService,
   pageQueryOp: {
     fieldEq: ['productId', 'batchId'],
-    fieldLike: [],
-    where: async ctx => {
-      const { type, status } = ctx.request.body;
-      const where = [];
-      if (type) {
-        where.push(['a.type IN (:type)', { type }]);
-      }
-      if (status) {
-        where.push(['a.status IN (:status)', { status }]);
-      }
-      return where;
-    },
-    join: [
-      {
-        entity: ProductProductEntity,
-        alias: 'b',
-        condition: 'a.productId = b.id',
-        type: 'leftJoin',
-      },
-    ],
-    select: ['a.*', 'b.name as productName'],
   },
 })
 export class AdminItemCodeCodeController extends BaseController {
