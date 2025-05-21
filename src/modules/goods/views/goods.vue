@@ -6,7 +6,7 @@
 			<!-- 新增按钮 -->
 			<cl-add-btn />
 			<!-- 删除按钮 -->
-			<cl-multi-delete-btn />
+			<!-- <cl-multi-delete-btn /> -->
 			<cl-flex1 />
 			<!-- 条件搜索 -->
 			<cl-search ref="Search" />
@@ -36,17 +36,20 @@ defineOptions({
 import { useCrud, useTable, useUpsert, useSearch } from "@cool-vue/crud";
 import { useCool } from "/@/cool";
 import { useI18n } from "vue-i18n";
-import { reactive } from "vue";
+import { onMounted, reactive, ref } from "vue";
 
 const { service } = useCool();
 const { t } = useI18n();
+const brandOptions = ref([]);
+const selectedBrandId = ref(1);
+const selectedStatus = ref(1);
 
 // 选项
 const options = reactive({
 	payType: [
 		{ label: t("积分兑换"), value: 0 },
-		{ label: t("现金购买"), value: 1 },
-		{ label: t("混合支付"), value: 2 },
+		// { label: t("现金购买"), value: 1 },
+		// { label: t("混合支付"), value: 2 },
 	],
 	status: [
 		{ label: t("禁用"), value: 0, type: "danger" },
@@ -65,7 +68,7 @@ const Upsert = useUpsert({
 			required: true,
 		},
 		{
-			label: t("价格"),
+			label: t("展示价格"),
 			prop: "price",
 			hook: "number",
 			component: { name: "el-input-number", props: { min: 0 } },
@@ -73,12 +76,34 @@ const Upsert = useUpsert({
 			required: true,
 		},
 		{
-			label: t("积分值"),
+			label: t("兑换积分"),
 			prop: "costPoints",
 			hook: "number",
 			component: { name: "el-input-number", props: { min: 0 } },
 			span: 12,
+			hidden({ scope }) {
+				return scope.payType !== 0;
+			},
+		},
+		{
+			label: t("品牌"),
+			prop: "brandId",
+			component: {
+				name: "el-select",
+				options: [],
+			},
+			value: 0,
 			required: true,
+		},
+		{
+			label: t("兑换现金"),
+			prop: "costCash",
+			hook: "number",
+			component: { name: "el-input-number", props: { min: 0 } },
+			span: 12,
+			hidden({ scope }) {
+				return scope.payType !== 1;
+			},
 		},
 		{
 			label: t("库存量"),
@@ -102,17 +127,25 @@ const Upsert = useUpsert({
 		{
 			label: t("支付方式"),
 			prop: "payType",
-			component: { name: "el-checkbox-group", options: options.payType },
+			component: {
+				name: "el-radio-group",
+				options: options.payType,
+			},
+			value: 0,
 			required: true,
 		},
-		{
-			label: t("启用状态"),
-			prop: "status",
-			component: { name: "el-radio-group", options: options.status },
-			value: 1,
-			required: true,
-		},
+
 	],
+	onOpen() {
+
+		service.brand.brand.list().then((res) => {
+
+			Upsert.value.setOptions("brandId", res.map((item) => ({
+				label: item.name,
+				value: item.id,
+			})));
+		});
+	},
 });
 
 // cl-table
@@ -120,9 +153,16 @@ const Table = useTable({
 	columns: [
 		{ type: "selection" },
 		{ label: t("名称"), prop: "name", minWidth: 140 },
-		{ label: t("价格"), prop: "price", minWidth: 140, sortable: "custom" },
 		{
-			label: t("积分值"),
+			label: t("描述"),
+			prop: "description",
+			showOverflowTooltip: true,
+			minWidth: 200,
+		},
+		{ label: t("所属品牌"), prop: "brandName", minWidth: 140 },
+		{ label: t("展示价格"), prop: "price", minWidth: 140, sortable: "custom" },
+		{
+			label: t("兑换积分"),
 			prop: "costPoints",
 			minWidth: 140,
 			sortable: "custom",
@@ -133,12 +173,7 @@ const Table = useTable({
 			minWidth: 140,
 			sortable: "custom",
 		},
-		{
-			label: t("描述"),
-			prop: "description",
-			showOverflowTooltip: true,
-			minWidth: 200,
-		},
+
 		{
 			label: t("主图"),
 			prop: "mainPic",
@@ -155,14 +190,14 @@ const Table = useTable({
 			label: t("启用状态"),
 			prop: "status",
 			minWidth: 120,
-			dict: options.status,
-		},
-		{
-			label: t("是否精选"),
-			prop: "isRecommend",
-			minWidth: 120,
 			component: { name: "cl-switch" },
 		},
+		// {
+		// 	label: t("是否精选"),
+		// 	prop: "isRecommend",
+		// 	minWidth: 120,
+		// 	component: { name: "cl-switch" },
+		// },
 		{
 			label: t("创建时间"),
 			prop: "createTime",
@@ -177,12 +212,44 @@ const Table = useTable({
 			sortable: "custom",
 			component: { name: "cl-date-text" },
 		},
-		{ type: "op", buttons: ["edit", "delete"] },
+		{ type: "op", buttons: ["edit"] },
 	],
 });
 
 // cl-search
-const Search = useSearch();
+const Search = useSearch({
+	//品牌筛选
+	items: [
+		{
+			label: t("品牌"),
+			prop: "brandId",
+			value: selectedBrandId,
+			component: {
+				name: "el-select", options: brandOptions.value, clearable: true, props: {
+					onChange(val) {
+						selectedBrandId.value = val
+						refresh({ brandId: val });
+					}
+				}
+			},
+		},
+		{
+			label: t("状态"),
+			prop: "status",
+			value: selectedStatus,
+			component: {
+				name: "el-select", options: options.status, clearable: true, props: {
+					onChange(val) {
+						selectedStatus.value = val
+						refresh({ status: val });
+					}
+				},
+
+			},
+		},
+	],
+
+});
 
 // cl-crud
 const Crud = useCrud(
@@ -190,7 +257,10 @@ const Crud = useCrud(
 		service: service.goods.goods,
 	},
 	(app) => {
-		app.refresh();
+		app.refresh({
+			brandId: selectedBrandId.value,
+			status: selectedStatus.value,
+		});
 	},
 );
 
@@ -198,4 +268,14 @@ const Crud = useCrud(
 function refresh(params?: any) {
 	Crud.value?.refresh(params);
 }
+
+onMounted(() => {
+	service.brand.brand.list().then((res) => {
+		brandOptions.value = res.map((item) => ({
+			label: item.name,
+			value: item.id,
+		}));
+		Search.value.setOptions("brandId", brandOptions.value);
+	});
+});
 </script>

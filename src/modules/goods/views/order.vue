@@ -4,9 +4,9 @@
 			<!-- 刷新按钮 -->
 			<cl-refresh-btn />
 			<!-- 新增按钮 -->
-			<cl-add-btn />
+			<!-- <cl-add-btn /> -->
 			<!-- 删除按钮 -->
-			<cl-multi-delete-btn />
+			<!-- <cl-multi-delete-btn /> -->
 			<cl-flex1 />
 			<!-- 条件搜索 -->
 			<cl-search ref="Search" />
@@ -25,6 +25,69 @@
 
 		<!-- 新增、编辑 -->
 		<cl-upsert ref="Upsert" />
+
+		<!-- 标记发货弹窗 -->
+		<el-dialog v-model="shipDialogVisible" title="发货" width="500px" :close-on-click-modal="false">
+			<el-form :model="shipForm" label-width="100px">
+				<el-form-item label="物流单号">
+					<el-input v-model="shipForm.logisticsNo" placeholder="请输入物流单号（选填）" />
+				</el-form-item>
+				<el-form-item label="物流公司">
+					<el-input v-model="shipForm.logisticsCompany" placeholder="请输入物流公司（选填）" />
+				</el-form-item>
+			</el-form>
+			<template #footer>
+				<span class="dialog-footer">
+					<el-button @click="shipDialogVisible = false">取消</el-button>
+					<el-button type="primary" @click="confirmShip">确认发货</el-button>
+				</span>
+			</template>
+		</el-dialog>
+
+		<!-- 订单详情弹窗 -->
+		<el-dialog v-model="detailDialogVisible" title="订单详情" width="800px" :close-on-click-modal="false">
+			<el-descriptions :column="2" border>
+				<el-descriptions-item label="订单编号">{{ detailData.orderNum }}</el-descriptions-item>
+				<el-descriptions-item label="订单状态">
+					<el-tag :type="getStatusType(detailData.status)">
+						{{ getStatusLabel(detailData.status) }}
+					</el-tag>
+				</el-descriptions-item>
+				<el-descriptions-item label="支付方式">{{ getPayTypeLabel(detailData.payType) }}</el-descriptions-item>
+				<el-descriptions-item label="实付金额">¥{{ detailData.cash }}</el-descriptions-item>
+				<el-descriptions-item label="使用积分">{{ detailData.points }}</el-descriptions-item>
+				<el-descriptions-item label="领取方式">{{ getPickupTypeLabel(detailData.pickupType)
+				}}</el-descriptions-item>
+				<el-descriptions-item label="自取门店">{{ detailData.dealerName }}</el-descriptions-item>
+				<el-descriptions-item label="收货地址" :span="2">{{ detailData.address }}</el-descriptions-item>
+				<el-descriptions-item label="联系方式">{{ detailData.contact }}</el-descriptions-item>
+				<el-descriptions-item label="联系电话">{{ detailData.phone }}</el-descriptions-item>
+			</el-descriptions>
+
+			<div class="mt-4">
+				<h3>商品清单</h3>
+				<el-table :data="detailData.goods" border style="width: 100%">
+					<el-table-column prop="goodsName" label="商品名称" min-width="180" />
+					<el-table-column prop="goodsPrice" label="单价" width="120">
+						<template #default="{ row }">
+							¥{{ row.goodsPrice }}
+						</template>
+					</el-table-column>
+					<el-table-column prop="goodsCount" label="数量" width="100" />
+					<el-table-column label="小计" width="120">
+						<template #default="{ row }">
+							¥{{ (row.goodsPrice * row.goodsCount).toFixed(2) }}
+						</template>
+					</el-table-column>
+				</el-table>
+			</div>
+
+			<template #footer>
+				<span class="dialog-footer">
+					<el-button @click="detailDialogVisible = false">关闭</el-button>
+				</span>
+			</template>
+		</el-dialog>
 	</cl-crud>
 </template>
 
@@ -36,12 +99,36 @@ defineOptions({
 import { useCrud, useTable, useUpsert, useSearch } from "@cool-vue/crud";
 import { useCool } from "/@/cool";
 import { useI18n } from "vue-i18n";
-import { reactive } from "vue";
-import GoodsSelect from "/$/goods/components/goods-select.vue";
-import UserSelect from "/$/user/components/user-select.vue";
+import { reactive, ref } from "vue";
+import { ElMessage } from "element-plus";
 
 const { service } = useCool();
 const { t } = useI18n();
+const selectedStatus = ref(1);
+
+// 标记发货相关
+const shipDialogVisible = ref(false);
+const shipForm = reactive({
+	id: null as number | null,
+	logisticsNo: '',
+	logisticsCompany: ''
+});
+
+// 订单详情相关
+const detailDialogVisible = ref(false);
+const detailData = reactive({
+	orderNum: '',
+	status: 0,
+	payType: 0,
+	cash: 0,
+	points: 0,
+	pickupType: 0,
+	address: '',
+	contact: '',
+	phone: '',
+	goods: [] as any[],
+	dealerName: ''
+});
 
 // 选项
 const options = reactive({
@@ -57,90 +144,18 @@ const options = reactive({
 		{ label: t("已完成"), value: 3 },
 		{ label: t("已取消"), value: 4 },
 	],
-});
-
-// cl-upsert
-const Upsert = useUpsert({
-	items: [
-		{
-			label: t("选择商品"),
-			prop: "goodsId",
-			component: { vm: GoodsSelect },
-			span: 12,
-			required: true,
-		},
-		{
-			label: t("选择用户"),
-			prop: "userId",
-			component: { vm: UserSelect },
-			required: true,
-		},
-		{
-			label: t("支付方式"),
-			prop: "payType",
-			component: { name: "el-checkbox-group", options: options.payType },
-			required: true,
-		},
-		{
-			label: t("使用积分值"),
-			prop: "useIntegral",
-			hook: "number",
-			component: { name: "el-input-number", props: { min: 0 } },
-			span: 12,
-			required: true,
-		},
-		{
-			label: t("实付金额"),
-			prop: "realPrice",
-			hook: "number",
-			component: { name: "el-input-number", props: { min: 0 } },
-			span: 12,
-			required: true,
-		},
-		{
-			label: t("订单状态"),
-			prop: "orderStatus",
-			component: {
-				name: "cl-select",
-				props: { options: options.orderStatus },
-			},
-			value: 0,
-			span: 12,
-			required: true,
-		},
-		{
-			label: t("发货时间"),
-			prop: "deliveryTime",
-			component: {
-				name: "el-date-picker",
-				props: { type: "datetime", valueFormat: "YYYY-MM-DD HH:mm:ss" },
-			},
-			span: 12,
-		},
-		{
-			label: t("收货时间"),
-			prop: "receivingTime",
-			component: {
-				name: "el-date-picker",
-				props: { type: "datetime", valueFormat: "YYYY-MM-DD HH:mm:ss" },
-			},
-			span: 12,
-		},
-		{
-			label: t("物流单号"),
-			prop: "logisticsNumber",
-			component: { name: "el-input", props: { clearable: true } },
-			span: 12,
-		},
+	pickupType: [
+		{ label: t("到店"), value: 0 },
+		{ label: t("邮寄"), value: 1 },
 	],
 });
 
 // cl-table
 const Table = useTable({
 	columns: [
-		{ type: "selection" },
-		{ label: t("昵称"), prop: "userName", minWidth: 140 },
-		{ label: t("名称"), prop: "goodsName", minWidth: 140 },
+		{ label: t("订单编号"), prop: "orderNum", minWidth: 140 },
+		{ label: t("名称"), prop: "name", minWidth: 140 },
+		{ label: t("描述"), prop: "description", minWidth: 140 },
 		{
 			label: t("支付方式"),
 			prop: "payType",
@@ -149,37 +164,40 @@ const Table = useTable({
 		},
 		{
 			label: t("使用积分值"),
-			prop: "useIntegral",
+			prop: "points",
 			minWidth: 140,
 			sortable: "custom",
 		},
 		{
 			label: t("实付金额"),
-			prop: "realPrice",
+			prop: "cash",
 			minWidth: 140,
 			sortable: "custom",
 		},
 		{
 			label: t("订单状态"),
-			prop: "orderStatus",
+			prop: "status",
 			minWidth: 120,
 			dict: options.orderStatus,
 		},
 		{
-			label: t("发货时间"),
-			prop: "deliveryTime",
+			label: t("领取方式"),
+			prop: "pickupType",
 			minWidth: 170,
-			sortable: "custom",
-			component: { name: "cl-date-text" },
+			dict: options.pickupType,
 		},
 		{
-			label: t("收货时间"),
-			prop: "receivingTime",
+			label: t("自取门店"),
+			prop: "dealerName",
 			minWidth: 170,
-			sortable: "custom",
-			component: { name: "cl-date-text" },
 		},
-		{ label: t("物流单号"), prop: "logisticsNumber", minWidth: 140 },
+		{
+			label: t("收货地址"),
+			prop: "address",
+			minWidth: 170,
+		},
+		{ label: t("联系方式"), prop: "contact", minWidth: 140 },
+		{ label: t("联系电话"), prop: "phone", minWidth: 140 },
 		{
 			label: t("创建时间"),
 			prop: "createTime",
@@ -194,20 +212,130 @@ const Table = useTable({
 			sortable: "custom",
 			component: { name: "cl-date-text" },
 		},
-		{ type: "op", buttons: ["edit", "delete"] },
+		{
+			type: "op",
+			buttons: [
+				{
+					label: "详情",
+					type: "primary",
+					onClick({ scope }) {
+						openOrderDetail(scope.row);
+					}
+				},
+				{
+					label: "发货",
+					type: "success",
+					onClick({ scope }) {
+						openShipDialog(scope.row);
+					},
+					show: ({ scope }) => scope.row.status === 1,
+				},
+			],
+		},
 	],
 });
 
+// 打开标记发货弹窗
+function openShipDialog(row: any) {
+	shipForm.id = row.id;
+	shipForm.logisticsNo = row.logisticsNo || '';
+	shipForm.logisticsCompany = row.logisticsCompany || '';
+	shipDialogVisible.value = true;
+}
+
+// 确认发货
+async function confirmShip() {
+	if (!shipForm.id) {
+		ElMessage.error("订单ID不能为空");
+		return;
+	}
+
+	try {
+		await service.order.order.update({
+			id: shipForm.id,
+			status: 2, // 更新为已发货状态
+			logisticsNo: shipForm.logisticsNo,
+			logisticsCompany: shipForm.logisticsCompany
+		});
+
+		ElMessage.success("标记发货成功");
+		shipDialogVisible.value = false;
+		refresh(); // 刷新列表
+	} catch (error: any) {
+		console.error("标记发货失败:", error);
+		ElMessage.error(`标记发货失败: ${error.message || '请稍后重试'}`);
+	}
+}
+
+// 获取状态标签
+function getStatusLabel(status: number) {
+	return options.orderStatus.find(e => e.value === status)?.label || '';
+}
+
+// 获取状态类型
+function getStatusType(status: number) {
+	const types = ['info', 'warning', 'success', 'success', 'danger'];
+	return types[status] || 'info';
+}
+
+// 获取支付方式标签
+function getPayTypeLabel(type: number) {
+	return options.payType.find(e => e.value === type)?.label || '';
+}
+
+// 获取领取方式标签
+function getPickupTypeLabel(type: number) {
+	return options.pickupType.find(e => e.value === type)?.label || '';
+}
+
+// 打开订单详情
+async function openOrderDetail(row: any) {
+	try {
+		// 获取订单商品详情
+		const res = await service.order.goods.list({
+			orderId: row.id
+		});
+
+		// 更新详情数据
+		Object.assign(detailData, row);
+		detailData.goods = res || [];
+
+		// 显示弹窗
+		detailDialogVisible.value = true;
+	} catch (error: any) {
+		console.error("获取订单详情失败:", error);
+		ElMessage.error(`获取订单详情失败: ${error.message || '请稍后重试'}`);
+	}
+}
+
 // cl-search
-const Search = useSearch();
+const Search = useSearch({
+	items: [
+		{
+			label: t("订单状态"),
+			prop: "status",
+			component: {
+				name: "el-select", options: options.orderStatus, clearable: true, props: {
+					onChange(val) {
+						selectedStatus.value = val
+						refresh({ status: val });
+					}
+				}
+			},
+			value: selectedStatus,
+		},
+	],
+});
 
 // cl-crud
 const Crud = useCrud(
 	{
-		service: service.goods.order,
+		service: service.order.order,
 	},
 	(app) => {
-		app.refresh();
+		app.refresh({
+			status: selectedStatus.value,
+		});
 	},
 );
 
@@ -216,3 +344,9 @@ function refresh(params?: any) {
 	Crud.value?.refresh(params);
 }
 </script>
+
+<style scoped>
+.mt-4 {
+	margin-top: 16px;
+}
+</style>

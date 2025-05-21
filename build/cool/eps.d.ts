@@ -874,9 +874,9 @@ declare namespace Eps {
 		status?: number;
 
 		/**
-		 * 支付方式
+		 * 支付方式 0积分兑换 1现金购买 2混合支付
 		 */
-		payType?: string[];
+		payType?: number;
 
 		/**
 		 * 是否精选
@@ -884,9 +884,96 @@ declare namespace Eps {
 		isRecommend?: boolean;
 
 		/**
+		 * 所属品牌
+		 */
+		brandId?: number;
+
+		/**
+		 * 领取方式
+		 */
+		pickupType?: number;
+
+		/**
 		 * 是否可积分兑换
 		 */
 		pointsEnabled?: number;
+
+		/**
+		 * 是否可现金购买
+		 */
+		cashEnabled?: number;
+
+		/**
+		 * 是否可混合支付
+		 */
+		mixedEnabled?: number;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: string;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: string;
+
+		/**
+		 * 名称
+		 */
+		brandName?: string;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
+	interface InventoryAdjustEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 产品ID
+		 */
+		productId?: number;
+
+		/**
+		 * 经销商ID
+		 */
+		dealerId?: number;
+
+		/**
+		 * 调整数量
+		 */
+		adjustQuantity?: number;
+
+		/**
+		 * 调整原因
+		 */
+		reason?: string;
+
+		/**
+		 * 调整前库存量
+		 */
+		beforeStockQuantity?: number;
+
+		/**
+		 * 调整后库存量
+		 */
+		afterStockQuantity?: number;
+
+		/**
+		 * 操作人
+		 */
+		operatorId?: number;
+
+		/**
+		 * 操作人名称
+		 */
+		operatorName?: string;
 
 		/**
 		 * 创建时间
@@ -954,6 +1041,11 @@ declare namespace Eps {
 		 * 更新时间
 		 */
 		updateTime?: string;
+
+		/**
+		 * 品牌名称
+		 */
+		brandName?: string;
 
 		/**
 		 * 任意键值
@@ -1061,6 +1153,11 @@ declare namespace Eps {
 		 * 产品数据统计
 		 */
 		productStats?: json;
+
+		/**
+		 * 类型 0-流转 1-退货
+		 */
+		type?: number;
 
 		/**
 		 * 创建时间
@@ -1512,7 +1609,7 @@ declare namespace Eps {
 		/**
 		 * 描述
 		 */
-		desc?: string;
+		description?: string;
 
 		/**
 		 * 关联用户ID
@@ -1547,22 +1644,27 @@ declare namespace Eps {
 		/**
 		 * 领取的方式 到店 邮寄
 		 */
-		pickupType?: string;
+		pickupType?: number;
 
 		/**
 		 * 支付方式
 		 */
-		payType?: string;
+		payType?: number;
 
 		/**
 		 * 领取的地址
 		 */
-		receiveAddress?: string;
+		address?: string;
 
 		/**
-		 * 领取的联系方式
+		 * 联系方式
 		 */
-		receiveContact?: string;
+		contact?: string;
+
+		/**
+		 * 联系电话
+		 */
+		phone?: string;
 
 		/**
 		 * 物流单号
@@ -1608,11 +1710,6 @@ declare namespace Eps {
 		 * 更新时间
 		 */
 		updateTime?: string;
-
-		/**
-		 * 用户名
-		 */
-		userName?: string;
 
 		/**
 		 * 任意键值
@@ -3611,6 +3708,75 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
+	interface InventoryAdjust {
+		/**
+		 * adjust
+		 */
+		adjust(data?: any): Promise<any>;
+
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<InventoryAdjustEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<InventoryAdjustEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: InventoryAdjustEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			adjust: string;
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			adjust: boolean;
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
 	interface ItemcodeBatch {
 		/**
 		 * download
@@ -4736,7 +4902,7 @@ declare namespace Eps {
 		demo: { goods: DemoGoods; tenant: DemoTenant };
 		dict: { info: DictInfo; type: DictType };
 		goods: { goods: GoodsGoods };
-		inventory: { stock: InventoryStock; transfer: InventoryTransfer };
+		inventory: { stock: InventoryStock; transfer: InventoryTransfer; adjust: InventoryAdjust };
 		itemcode: { batch: ItemcodeBatch; code: ItemcodeCode; packlog: ItemcodePacklog };
 		news: { news: NewsNews };
 		order: { goods: OrderGoods; order: OrderOrder };
