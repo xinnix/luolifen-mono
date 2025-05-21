@@ -17,6 +17,7 @@ import { InventoryTransferEntity } from '../../entity/transfer';
   service: InventoryTransferService,
   pageQueryOp: {
     fieldEq: ['status', 'transferType', 'fromDealerId', 'toDealerId'],
+    fieldLike: [{ column: 'a.toDealerName', requestParam: 'toDealerName' }],
   },
 })
 export class AdminInventoryTransferController extends BaseController {

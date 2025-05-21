@@ -1,5 +1,5 @@
 import { Provide, Inject, Logger, ILogger } from '@midwayjs/core';
-import { BaseService } from '@cool-midway/core';
+import { BaseService, CoolCommException } from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
 import { Repository } from 'typeorm';
 import { InventoryStockEntity } from '../entity/stock';
@@ -83,13 +83,8 @@ export class InventoryStockService extends BaseService {
       } ${Math.abs(count)} 个`
     );
 
-    // 发送库存更新事件
-    await this.coolEventManager.globalEmit('inventory.stock.update', false, {
-      stockId: stock.id,
-      productId,
-      quantity: count,
-      type: 'production',
-    });
+    // 检查是否需要触发库存预警
+    await this.checkWarning(stock.id);
 
     return stock;
   }

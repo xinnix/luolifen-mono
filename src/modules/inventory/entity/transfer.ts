@@ -76,4 +76,7 @@ export class InventoryTransferEntity extends BaseEntity {
 
   @Column({ comment: '产品数据统计', type: 'json', nullable: true })
   productStats: any;
+
+  @Column({ comment: '类型 0-流转 1-退货', default: 0 })
+  type: number;
 }

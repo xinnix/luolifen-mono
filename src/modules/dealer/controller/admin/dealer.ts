@@ -10,9 +10,20 @@ import { DealerDealerService } from '../../service/dealer';
   api: ['add', 'delete', 'update', 'info', 'list', 'page'],
   entity: DealerDealerEntity,
   service: DealerDealerService,
+  pageQueryOp: {
+    keyWordLikeFields: ['name as dealerName'],
+    fieldEq: [
+      { column: 'a.id', requestParam: 'id' },
+      { column: 'a.parentId', requestParam: 'parentId' },
+    ],
+  },
   listQueryOp: {
-    keyWordLikeFields: ['a.name', 'a.address'],
-    fieldEq: ['a.level', 'a.status', 'a.phone', 'a.email', 'a.parentId'],
+    keyWordLikeFields: ['a.name as dealerName', 'a.address'],
+    fieldEq: [
+      { column: 'a.id', requestParam: 'id' },
+      { column: 'a.parentId', requestParam: 'parentId' },
+    ],
+
     join: [
       {
         entity: DealerDealerEntity,

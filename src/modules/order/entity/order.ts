@@ -13,7 +13,7 @@ export class OrderOrderEntity extends BaseEntity {
   @Column({ comment: '名称', length: 50 })
   name: string;
   @Column({ comment: '描述', length: 50 })
-  desc: string;
+  description: string;
 
   @Index()
   @Column({ comment: '关联用户ID' })
@@ -38,17 +38,24 @@ export class OrderOrderEntity extends BaseEntity {
   @Column({ comment: '负责兑换的经销商名称', nullable: true })
   dealerName: string;
 
-  @Column({ comment: '领取的方式 到店 邮寄', dict: ['self', 'mail'] })
-  pickupType: string;
+  @Column({
+    comment: '领取的方式 到店 邮寄',
+    dict: ['到店', '邮寄'],
+    default: 0,
+  })
+  pickupType: number;
 
-  @Column({ comment: '支付方式', dict: ['points', 'wechat'] })
-  payType: string;
+  @Column({ comment: '支付方式', dict: ['积分', '现金'], default: 0 })
+  payType: number;
 
   @Column({ comment: '领取的地址', nullable: true })
-  receiveAddress: string;
+  address: string;
 
-  @Column({ comment: '领取的联系方式', nullable: true })
-  receiveContact: string;
+  @Column({ comment: '联系方式', nullable: true })
+  contact: string;
+
+  @Column({ comment: '联系电话', nullable: true })
+  phone: string;
 
   @Column({ comment: '物流单号', nullable: true })
   logisticsNumber: string;

@@ -8,6 +8,7 @@ import { GoodsGoodsEntity } from '../../goods/entity/goods';
 import { UserAccountService } from '../../user/service/account';
 import { BrandConfEntity } from '../../brand/entity/conf';
 import { UserAccountRecordEntity } from '../../user/entity/accountRecord';
+import { DealerDealerEntity } from '../../dealer/entity/dealer';
 /**
  * 订单
  */
@@ -23,7 +24,8 @@ export class OrderOrderService extends BaseService {
   brandConfEntity: Repository<BrandConfEntity>;
   @InjectEntityModel(UserAccountRecordEntity)
   userAccountRecordEntity: Repository<UserAccountRecordEntity>;
-
+  @InjectEntityModel(DealerDealerEntity)
+  dealerDealerEntity: Repository<DealerDealerEntity>;
   @Inject()
   userAccountService: UserAccountService;
 
@@ -31,16 +33,22 @@ export class OrderOrderService extends BaseService {
     userId: number,
     appId: string,
     goodsInfo: any[],
-    payType: string,
-    pickupType: string,
+    payType: number,
+    pickupType: number,
     dealerId: number,
     receiveAddress: string,
-    receiveContact: string
+    receiveContact: string,
+    receivePhone: string
   ) {
     // 通过 appid 找到品牌
     const brandConf = await this.brandConfEntity.findOne({
       where: {
         appId,
+      },
+    });
+    const dealer = await this.dealerDealerEntity.findOne({
+      where: {
+        id: dealerId,
       },
     });
     const order = new OrderOrderEntity();
@@ -50,11 +58,19 @@ export class OrderOrderService extends BaseService {
     order.pickupType = pickupType;
     order.orderNum = `ORDER-${Date.now()}`;
     order.name = goodsInfo[0].name + '等';
-    order.desc = goodsInfo[0].name + '等' + goodsInfo.length + '件商品';
+    order.description = goodsInfo[0].name + '等' + goodsInfo.length + '件商品';
     order.payType = payType;
     order.dealerId = dealerId;
-    order.receiveAddress = receiveAddress;
-    order.receiveContact = receiveContact;
+    order.dealerName = dealer.name;
+    if (pickupType === 0) {
+      order.address = dealer.address;
+      order.contact = dealer.contact;
+      order.phone = dealer.phone;
+    } else {
+      order.address = receiveAddress;
+      order.contact = receiveContact;
+      order.phone = receivePhone;
+    }
     order.status = 0; // 未支付
     await this.orderOrderEntity.save(order);
 
@@ -88,7 +104,7 @@ export class OrderOrderService extends BaseService {
     order.cash = totalCash;
 
     // 判断支付方式
-    if (payType === 'points') {
+    if (payType === 0) {
       try {
         // 扣减用户积分
         await this.userAccountService.updateUserPoints({

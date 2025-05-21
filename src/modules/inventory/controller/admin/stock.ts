@@ -15,6 +15,18 @@ import { DealerDealerEntity } from '../../../dealer/entity/dealer';
   service: InventoryStockService,
   pageQueryOp: {
     fieldEq: ['dealerId', 'productId'],
+    keyWordLikeFields: ['productName', 'dealerName'],
+    select: ['a.*', 'b.brandName'],
+    join: [
+      {
+        entity: ProductProductEntity,
+        alias: 'b',
+        condition: 'a.productId = b.id',
+      },
+    ],
+    addOrderBy: {
+      dealerId: 'ASC',
+    },
   },
 })
 export class AdminInventoryStockController extends BaseController {

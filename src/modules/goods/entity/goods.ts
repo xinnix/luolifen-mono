@@ -1,3 +1,4 @@
+import { StringLiteral } from 'typescript';
 import { BaseEntity } from '../../base/entity/base';
 import { Column, Entity, Index } from 'typeorm';
 
@@ -40,13 +41,27 @@ export class GoodsGoodsEntity extends BaseEntity {
   @Column({ comment: '启用状态', dict: ['禁用', '启用'], default: 1 })
   status: number;
 
-  @Column({ comment: '支付方式', type: 'simple-array' })
-  payType: string[];
+  @Column({ comment: '支付方式 0积分兑换 1现金购买 2混合支付', default: 0 })
+  payType: number;
 
   @Column({ comment: '是否精选', default: false })
   isRecommend: boolean;
 
+  @Column({ comment: '所属品牌', nullable: true })
+  brandId: number;
+
+  appId: string;
+
+  @Column({ comment: '领取方式', dict: ['到店', '邮寄'], default: 0 })
+  pickupType: number;
+
   // 是否可积分兑换
   @Column({ comment: '是否可积分兑换', default: 0 })
   pointsEnabled: number;
+
+  @Column({ comment: '是否可现金购买', default: 0 })
+  cashEnabled: number;
+
+  @Column({ comment: '是否可混合支付', default: 0 })
+  mixedEnabled: number;
 }

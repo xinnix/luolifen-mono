@@ -8,5 +8,8 @@ import { OrderGoodsEntity } from '../../entity/goods';
 @CoolController({
   api: ['add', 'delete', 'update', 'info', 'list', 'page'],
   entity: OrderGoodsEntity,
+  listQueryOp: {
+    fieldEq: ['orderId'],
+  },
 })
 export class AdminOrderGoodsController extends BaseController {}

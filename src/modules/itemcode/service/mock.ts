@@ -9,6 +9,8 @@ import { MockProductionDataDTO } from '../controller/admin/code';
 import { CodeRelationItemDTO, CodeRelationRequestDTO } from '../dto/code';
 import * as moment from 'moment';
 import { ItemCodeCodeService } from './code';
+import { Like } from 'typeorm';
+import { ItemCodePackLogEntity } from '../entity/packlog';
 /**
  * 码信息
  */
@@ -22,6 +24,9 @@ export class ItemCodeMockService extends BaseService {
 
   @Inject()
   itemCodeCodeService: ItemCodeCodeService;
+
+  @InjectEntityModel(ItemCodePackLogEntity)
+  itemCodePackLogEntity: Repository<ItemCodePackLogEntity>;
 
   /**
    * 生成模拟的生产线上传数据
@@ -106,7 +111,7 @@ export class ItemCodeMockService extends BaseService {
     count: number
   ): Promise<CodeRelationRequestDTO[]> {
     // 1. 生成箱码和获取未使用的产品码
-    const boxCodes = this.generateBoxCodes(boxCount, storageNo);
+    const boxCodes = await this.generateBoxCodes(boxCount, storageNo);
     const productCodes = await this.itemCodeCodeService.getUnusedCodes(
       count,
       'product'
@@ -211,7 +216,10 @@ export class ItemCodeMockService extends BaseService {
    * @param count 需要生成的数量
    * @param storageNo 批次号
    */
-  private generateBoxCodes(count: number, storageNo: string): string[] {
+  private async generateBoxCodes(
+    count: number,
+    storageNo: string
+  ): Promise<string[]> {
     const codes: string[] = [];
     const prefix = 'X';
     const date = moment().format('YYMMDD'); // 当前日期，如241210
@@ -228,11 +236,27 @@ export class ItemCodeMockService extends BaseService {
     // C 表示生产线标识
     const lineIdentifier = 'C';
 
-    for (let i = 0; i < count; i++) {
-      const sequenceNum = (i + 1).toString().padStart(4, '0');
-      // 生成格式：X + 年月日(6位) + 时间段标识(1位) + 生产线标识(1位) + 序列号(4位)
-      const codeValue = `${prefix}${date}${timeIdentifier}${lineIdentifier}${sequenceNum}`;
-      codes.push(codeValue);
+    // 查询当天已存在的箱码
+    const existingCodes = await this.itemCodePackLogEntity.find({
+      where: {
+        boxCode: Like(`${prefix}${date}%`),
+      },
+      select: ['boxCode'],
+    });
+
+    // 将已存在的箱码转换为 Set 以便快速查找
+    const existingCodeSet = new Set(existingCodes.map(log => log.boxCode));
+
+    let sequenceNum = 1;
+    while (codes.length < count) {
+      const paddedSequence = sequenceNum.toString().padStart(4, '0');
+      const codeValue = `${prefix}${date}${timeIdentifier}${lineIdentifier}${paddedSequence}`;
+
+      // 检查是否已存在
+      if (!existingCodeSet.has(codeValue)) {
+        codes.push(codeValue);
+      }
+      sequenceNum++;
     }
 
     return codes;
