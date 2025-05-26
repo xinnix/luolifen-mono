@@ -592,17 +592,22 @@ declare namespace Eps {
 		/**
 		 * 核销码
 		 */
-		verificationCode?: string;
+		verifyCode?: string;
 
 		/**
 		 * 核销时间
 		 */
-		verificationTime?: Date;
+		verifyTime?: Date;
 
 		/**
-		 * 核销人
+		 * 核销人Id
 		 */
-		verificationPerson?: string;
+		verifyUserId?: number;
+
+		/**
+		 * 核销人名称
+		 */
+		verifyUserName?: string;
 
 		/**
 		 * AppId
@@ -1937,6 +1942,11 @@ declare namespace Eps {
 		submitOrder(data?: any): Promise<any>;
 
 		/**
+		 * 核销订单
+		 */
+		verifyOrder(data?: any): Promise<any>;
+
+		/**
 		 * 删除
 		 */
 		delete(data?: any): Promise<any>;
@@ -1976,6 +1986,7 @@ declare namespace Eps {
 		permission: {
 			unExchangeOrderCount: string;
 			submitOrder: string;
+			verifyOrder: string;
 			delete: string;
 			update: string;
 			info: string;
@@ -1990,6 +2001,7 @@ declare namespace Eps {
 		_permission: {
 			unExchangeOrderCount: boolean;
 			submitOrder: boolean;
+			verifyOrder: boolean;
 			delete: boolean;
 			update: boolean;
 			info: boolean;

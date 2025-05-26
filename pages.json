@@ -168,6 +168,12 @@
 					"style": {
 						"navigationBarTitleText": "激活销售积分"
 					}
+				},
+				{
+					"path": "verifyOrder",
+					"style": {
+						"navigationBarTitleText": "核销券码"
+					}
 				}
 			]
 		}

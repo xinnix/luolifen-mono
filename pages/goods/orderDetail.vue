@@ -27,9 +27,9 @@
 
 
         <!-- 二维码区 -->
-        <view class="qrcode-section">
+        <view class="qrcode-section" v-if="order.status === 1">
             <image class="qrcode-img" :src="order.qrCode || qrcodePlaceholder" mode="aspectFit" />
-            <view class="qrcode-code">{{ order.verificationCode }}</view>
+            <view class="qrcode-code">{{ order.verifyCode }}</view>
         </view>
 
         <!-- 门店信息 -->
@@ -110,11 +110,11 @@
         <!-- <view class="order-info-row">
             <view>发货时间</view>
             <view class="meta-value">{{ order.sendTime }}</view>
-        </view>
-        <view class="order-info-row">
-            <view>签收时间</view>
-            <view class="meta-value">{{ order.receiveTime }}</view>
         </view> -->
+        <view class="order-info-row">
+            <view>核销时间</view>
+            <view class="meta-value">{{ order.verifyTime }}</view>
+        </view>
     </view>
 </template>
 

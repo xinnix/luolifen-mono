@@ -287,7 +287,7 @@ const defaultImg = '/static/default-goods.png';
     padding: 0 18rpx;
     height: 40rpx;
     line-height: 40rpx;
-    border-radius: 20rpx;
+    border-radius: 8rpx;
     font-size: 24rpx;
     font-weight: bold;
     background: #f5f5f5;
