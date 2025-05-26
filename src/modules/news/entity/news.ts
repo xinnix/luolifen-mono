@@ -29,4 +29,10 @@ export class NewsNewsEntity extends BaseEntity {
 
   @Column({ comment: '是否启用', default: 1 })
   status: number;
+
+  @Column({ comment: '品牌', nullable: true })
+  brandId: number;
+
+  @Column({ comment: 'appId', nullable: true })
+  appId: string;
 }

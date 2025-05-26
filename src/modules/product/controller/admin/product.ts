@@ -15,6 +15,10 @@ import { BrandBrandEntity } from '../../../brand/entity/brand';
     keyWordLikeFields: ['name'],
     fieldEq: ['brandId', 'status'],
   },
+  listQueryOp: {
+    keyWordLikeFields: ['name'],
+    fieldEq: ['brandId', 'status'],
+  },
 })
 export class AdminProductInfoController extends BaseController {
   @Inject()

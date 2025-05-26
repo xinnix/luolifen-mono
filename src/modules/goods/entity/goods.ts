@@ -14,8 +14,11 @@ export class GoodsGoodsEntity extends BaseEntity {
   @Column({ comment: '描述', type: 'text', nullable: true })
   description: string;
 
-  @Column({ comment: '类型0实物1虚拟', default: 0 })
+  @Column({ comment: '类型0实物 1虚拟', default: 0 })
   type: number;
+
+  @Column({ comment: '关联卡卷', nullable: true })
+  couponId: number;
 
   @Column({ comment: '主图 w255 h312', nullable: true })
   mainPic: string;

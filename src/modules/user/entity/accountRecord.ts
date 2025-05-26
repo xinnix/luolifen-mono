@@ -15,6 +15,9 @@ export class UserAccountRecordEntity extends BaseEntity {
   @Column({ comment: '积分账户id' })
   accountId: number;
 
+  @Column({ comment: '描述', nullable: true })
+  description: string;
+
   @Column({ comment: '积分', default: 0 })
   points: number;
 

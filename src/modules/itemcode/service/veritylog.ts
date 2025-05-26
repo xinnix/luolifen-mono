@@ -4,6 +4,7 @@ import { InjectEntityModel } from '@midwayjs/typeorm';
 import { Repository } from 'typeorm';
 import { ItemCodeVerifyLogEntity } from '../entity/verifylog';
 import { ItemCodeCodeEntity } from '../entity/code';
+import { ProductProductEntity } from '../../product/entity/product';
 /**
  * 描述
  */
@@ -15,13 +16,16 @@ export class ItemcodeVerifyLogService extends BaseService {
   @InjectEntityModel(ItemCodeCodeEntity)
   itemCodeCodeEntity: Repository<ItemCodeCodeEntity>;
 
+  @InjectEntityModel(ProductProductEntity)
+  productProductEntity: Repository<ProductProductEntity>;
+
   @Inject()
   coolEventManager: CoolEventManager;
 
   /**
    * 描述
    */
-  async verifyCode(code: string, userId: number) {
+  async verifyCode(code: string, userId?: number) {
     // 先找到码信息
     const codeInfo = await this.itemCodeCodeEntity.findOne({
       where: { codeValue: code },
@@ -30,14 +34,21 @@ export class ItemcodeVerifyLogService extends BaseService {
     // 验证时需要检查窜货逻辑
 
     if (!codeInfo) {
-      // 插入一条验证失败的log
+      //插入一条验证失败的log;
       await this.itemCodeVerifyLogEntity.insert({
         code,
         verifyResult: 0,
         verifyCount: 1,
-        verifyUserIds: [userId.toString()],
+        verifyUserIds: userId ? [userId.toString()] : [],
         verifyTime: new Date(),
       });
+      // 直接生成一条告警
+      // await this.coolEventManager.emit('warning.create', {
+      //   dealerId: 0,
+      //   warningType: 'VERIFY_CODE',
+      //   remark: `验证了一条无效的验证码：${code}`,
+      //   userId: userId,
+      // });
     }
     if (codeInfo && codeInfo.isInStore === 0) {
       // 发出窜货预警事件
@@ -51,6 +62,9 @@ export class ItemcodeVerifyLogService extends BaseService {
     const codeVerifyLog = await this.itemCodeVerifyLogEntity.findOne({
       where: { code },
     });
+    const productInfo = await this.productProductEntity.findOne({
+      where: { id: codeInfo.productId },
+    });
 
     if (!codeVerifyLog) {
       // 第一次验证，插入验证的成功的 log
@@ -62,14 +76,16 @@ export class ItemcodeVerifyLogService extends BaseService {
         brandName: codeInfo.brandName,
         verifyResult: 1,
         verifyCount: 1,
-        verifyUserIds: [userId.toString()],
+        verifyUserIds: userId ? [userId.toString()] : [],
         verifyTime: new Date(),
       });
     } else {
       // 更新验证次数
       await this.itemCodeVerifyLogEntity.update(codeVerifyLog.id, {
         verifyCount: codeVerifyLog.verifyCount + 1,
-        verifyUserIds: [...codeVerifyLog.verifyUserIds, userId.toString()],
+        verifyUserIds: userId
+          ? [...codeVerifyLog.verifyUserIds, userId.toString()]
+          : codeVerifyLog.verifyUserIds,
       });
     }
 
@@ -78,6 +94,9 @@ export class ItemcodeVerifyLogService extends BaseService {
     });
 
     //返回更新后的结果
-    return result;
+    return {
+      ...result,
+      price: productInfo.price,
+    };
   }
 }

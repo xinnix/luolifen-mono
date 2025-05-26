@@ -21,10 +21,10 @@ import { GoodsGoodsService } from '../../service/goods';
   service: GoodsGoodsService,
   pageQueryOp: {
     keyWordLikeFields: ['name'],
-    fieldEq: ['status', 'isRecommend'],
+    fieldEq: ['status', 'brandId'],
   },
   listQueryOp: {
-    fieldEq: ['status', 'isRecommend'],
+    fieldEq: ['status', 'brandId'],
   },
 })
 export class AppGoodsGoodsController extends BaseController {

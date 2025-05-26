@@ -2,7 +2,7 @@ import { CoolController, BaseController } from '@cool-midway/core';
 import { OrderOrderEntity } from '../../entity/order';
 import { Body, Inject, Post } from '@midwayjs/core';
 import { OrderOrderService } from '../../service/order';
-import * as dayjs from 'dayjs';
+
 /**
  * 用户信息
  */
@@ -10,19 +10,7 @@ import * as dayjs from 'dayjs';
   api: ['add', 'delete', 'update', 'info', 'list', 'page'],
   entity: OrderOrderEntity,
   pageQueryOp: {
-    fieldEq: ['userId', 'status', 'agentId', 'salerId', 'payType'],
-    where: async ctx => {
-      const { selectedDate, keyWord } = ctx.request.body;
-      const startOfMonth = dayjs(selectedDate).startOf('month').toDate();
-      const endOfMonth = dayjs(selectedDate).endOf('month').toDate();
-      return [
-        // 价格大于90
-        ['a.status IN (:status) ', { status: [0, 1, 3] }],
-        ['a.createTime<=:time', { time: endOfMonth }, selectedDate],
-        ['a.createTime>=:time', { time: startOfMonth }, selectedDate],
-        ['a.`desc` LIKE :keyWord ', { keyWord: '%' + keyWord + '%' }, keyWord],
-      ];
-    },
+    fieldEq: ['userId', 'status', 'brandId'],
   },
 })
 export class AppOrderOrderController extends BaseController {
@@ -30,6 +18,14 @@ export class AppOrderOrderController extends BaseController {
   orderService: OrderOrderService;
   @Inject()
   ctx;
+
+  @Post('/unExchangeOrderCount', { summary: '未兑换订单数量' })
+  async unExchangeOrderCount(@Body() body) {
+    const { userId, brandId } = body;
+    return this.ok(
+      await this.orderService.unExchangeOrderCount(userId, brandId)
+    );
+  }
 
   @Post('/submitOrder', { summary: '提交订单' })
   async submitOrder(@Body() body) {

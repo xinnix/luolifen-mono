@@ -9,6 +9,7 @@ import { UserAccountService } from '../../user/service/account';
 import { BrandConfEntity } from '../../brand/entity/conf';
 import { UserAccountRecordEntity } from '../../user/entity/accountRecord';
 import { DealerDealerEntity } from '../../dealer/entity/dealer';
+const QRCode = require('qrcode');
 /**
  * 订单
  */
@@ -29,6 +30,15 @@ export class OrderOrderService extends BaseService {
   @Inject()
   userAccountService: UserAccountService;
 
+  async unExchangeOrderCount(userId: number, brandId: number) {
+    return this.orderOrderEntity.count({
+      where: {
+        userId,
+        brandId,
+        status: 1,
+      },
+    });
+  }
   async submitOrder(
     userId: number,
     appId: string,
@@ -40,96 +50,117 @@ export class OrderOrderService extends BaseService {
     receiveContact: string,
     receivePhone: string
   ) {
-    // 通过 appid 找到品牌
-    const brandConf = await this.brandConfEntity.findOne({
-      where: {
-        appId,
-      },
-    });
-    const dealer = await this.dealerDealerEntity.findOne({
-      where: {
-        id: dealerId,
-      },
-    });
-    const order = new OrderOrderEntity();
-    order.userId = userId;
-    order.appId = appId;
-    order.brandId = brandConf.brandId;
-    order.pickupType = pickupType;
-    order.orderNum = `ORDER-${Date.now()}`;
-    order.name = goodsInfo[0].name + '等';
-    order.description = goodsInfo[0].name + '等' + goodsInfo.length + '件商品';
-    order.payType = payType;
-    order.dealerId = dealerId;
-    order.dealerName = dealer.name;
-    if (pickupType === 0) {
-      order.address = dealer.address;
-      order.contact = dealer.contact;
-      order.phone = dealer.phone;
-    } else {
-      order.address = receiveAddress;
-      order.contact = receiveContact;
-      order.phone = receivePhone;
-    }
-    order.status = 0; // 未支付
-    await this.orderOrderEntity.save(order);
-
-    let totalPoints = 0;
-    let totalCash = 0;
-
-    //找到商品信息
-    for (const item of goodsInfo) {
-      const goods = await this.goodsGoodsEntity.findOne({
+    try {
+      // 通过 appid 找到品牌
+      const brandConf = await this.brandConfEntity.findOne({
         where: {
-          id: item.id,
+          appId,
         },
       });
-
-      // 创建订单商品
-      const orderGoods = new OrderGoodsEntity();
-      orderGoods.orderId = order.id;
-      orderGoods.goodsId = goods.id;
-      orderGoods.goodsName = goods.name;
-      orderGoods.goodsCount = item.count;
-      orderGoods.goodsPrice = goods.price;
-      orderGoods.goodsTotalPrice = goods.price * item.count;
-      orderGoods.goodsImage = goods.mainPic;
-      orderGoods.goodsDescription = goods.description;
-      orderGoods.goodsSnapshot = JSON.stringify(goods);
-      await this.orderGoodsEntity.save(orderGoods);
-      totalPoints += goods.costPoints * item.count;
-      totalCash += goods.price * item.count;
-    }
-    order.points = totalPoints;
-    order.cash = totalCash;
-
-    // 判断支付方式
-    if (payType === 0) {
-      try {
-        // 扣减用户积分
-        await this.userAccountService.updateUserPoints({
-          userId,
-          appId,
-          points: -totalPoints,
-        });
-        //增加积分变动记录
-        this.coolEventManager.emit('useraccount.record.create', {
-          userId,
-          appId,
-          points: -totalPoints,
-          source: 'EXCHANGE_GIFT',
-          status: 1,
-          orderId: order.id,
-        });
-        // 积分支付
-        order.status = 1; // 已支付
-        await this.orderOrderEntity.save(order);
-      } catch (error) {
-        throw new CoolCommException(error.message);
+      const dealer = await this.dealerDealerEntity.findOne({
+        where: {
+          id: dealerId,
+        },
+      });
+      const order = new OrderOrderEntity();
+      order.userId = userId;
+      order.appId = appId;
+      order.brandId = brandConf.brandId;
+      order.pickupType = pickupType;
+      order.orderNum = `O${Date.now()}`;
+      order.name = goodsInfo[0].name + '等';
+      order.description =
+        goodsInfo[0].name + '等' + goodsInfo.length + '件商品';
+      order.goodsType = goodsInfo[0].type;
+      order.payType = payType;
+      order.dealerId = dealerId;
+      order.dealerName = dealer.name;
+      order.goodsInfo = [];
+      if (pickupType === 0) {
+        order.address = dealer.address;
+        order.contact = dealer.contact;
+        order.phone = dealer.phone;
+      } else {
+        order.address = receiveAddress;
+        order.contact = receiveContact;
+        order.phone = receivePhone;
       }
-    } else {
-      // 现金支付
+      order.verificationCode = `V${Date.now()}`;
+      order.qrCode = await QRCode.toDataURL(order.verificationCode);
+      order.status = 0; // 未支付
+      await this.orderOrderEntity.save(order);
+
+      let totalPoints = 0;
+      let totalCash = 0;
+
+      //找到商品信息
+      for (const item of goodsInfo) {
+        const goods = await this.goodsGoodsEntity.findOne({
+          where: {
+            id: item.id,
+          },
+        });
+
+        // 创建订单商品
+        const orderGoods = new OrderGoodsEntity();
+        orderGoods.orderId = order.id;
+        orderGoods.goodsId = goods.id;
+        orderGoods.goodsName = goods.name;
+        orderGoods.goodsCount = item.count;
+        orderGoods.goodsPrice = goods.price;
+        orderGoods.goodsTotalPrice = goods.price * item.count;
+        orderGoods.goodsImage = goods.squarePic;
+        orderGoods.goodsDescription = goods.description;
+        orderGoods.goodsSnapshot = JSON.stringify(goods);
+        await this.orderGoodsEntity.save(orderGoods);
+        totalPoints += goods.costPoints * item.count;
+        totalCash += goods.price * item.count;
+        order.goodsInfo.push({
+          id: goods.id,
+          name: goods.name,
+          image: goods.squarePic,
+          type: goods.type,
+          count: item.count,
+          costPoints: goods.costPoints * item.count,
+          price: goods.price,
+        });
+      }
+
+      // 判断支付方式
+      if (payType === 0) {
+        order.points = totalPoints;
+        order.cash = 0;
+        order.price = totalCash;
+        order.discount = totalCash;
+        try {
+          // 扣减用户积分
+          await this.userAccountService.updateUserPoints({
+            userId,
+            appId,
+            points: -totalPoints,
+          });
+          //增加积分变动记录
+          this.coolEventManager.emit('useraccount.record.create', {
+            userId,
+            appId,
+            points: -totalPoints,
+            source: 'EXCHANGE_GIFT',
+            description: order.name,
+            status: 1,
+            orderId: order.id,
+          });
+          // 积分支付
+          order.status = 1; // 已支付
+          await this.orderOrderEntity.save(order);
+        } catch (error) {
+          throw new CoolCommException(error.message);
+        }
+      } else {
+        // 现金支付
+      }
+      return order;
+    } catch (error) {
+      throw new CoolCommException(error.message);
     }
-    return order;
   }
 }

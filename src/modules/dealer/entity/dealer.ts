@@ -36,4 +36,7 @@ export class DealerDealerEntity extends BaseEntity {
 
   @Column({ comment: '是否是门店 0:否 1:是', default: 0 })
   isStore: number;
+
+  @Column({ comment: '注册码', nullable: true })
+  registerCode: string;
 }

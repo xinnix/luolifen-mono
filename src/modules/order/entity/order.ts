@@ -19,6 +19,12 @@ export class OrderOrderEntity extends BaseEntity {
   @Column({ comment: '关联用户ID' })
   userId: number;
 
+  @Column({ comment: '原价', type: 'int', default: 0 })
+  price: number;
+
+  @Column({ comment: '优惠金额', type: 'int', default: 0 })
+  discount: number;
+
   @Column({ comment: '积分数量', type: 'int', default: 0 })
   points: number;
 
@@ -37,6 +43,9 @@ export class OrderOrderEntity extends BaseEntity {
 
   @Column({ comment: '负责兑换的经销商名称', nullable: true })
   dealerName: string;
+
+  @Column({ comment: '商品类型', dict: ['实物', '虚拟'], default: 0 })
+  goodsType: number;
 
   @Column({
     comment: '领取的方式 到店 邮寄',
@@ -77,4 +86,19 @@ export class OrderOrderEntity extends BaseEntity {
 
   @Column({ comment: '品牌ID' })
   brandId: number;
+
+  @Column({ comment: '二维码', nullable: true, type: 'text' })
+  qrCode: string;
+
+  //礼品详情
+  @Column({ comment: '礼品详情', type: 'simple-json' })
+  goodsInfo: {
+    id: number;
+    name: string;
+    image: string;
+    type: number;
+    count: number;
+    costPoints: number;
+    price: number;
+  }[];
 }

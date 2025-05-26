@@ -12,6 +12,9 @@ export class UserAccountEntity extends BaseEntity {
   @Column({ comment: '小程序 appId' })
   appId: string;
 
+  @Column({ comment: '品牌ID', nullable: true })
+  brandId: number;
+
   @Column({ comment: '当前积分', default: 0 })
   currentPoints: number;
 

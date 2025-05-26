@@ -16,11 +16,20 @@ export class UserEvent {
   userAccountEntity: Repository<UserAccountEntity>;
 
   /**
-   * 处理出库事件
+   * 处理积分记录
    */
   @Event('useraccount.record.create')
   async handleUserAccountRecordCreate(params: any) {
-    const { appId, userId, source, points, status, code, orderId } = params;
+    const {
+      appId,
+      userId,
+      source,
+      points,
+      status,
+      code,
+      orderId,
+      description,
+    } = params;
     const userAccount = await this.userAccountEntity.findOne({
       where: {
         appId,
@@ -35,7 +44,8 @@ export class UserEvent {
     userAccountRecord.userId = userId;
     userAccountRecord.source = source;
     userAccountRecord.points = points;
-    userAccountRecord.status = status || 1;
+    userAccountRecord.status = status;
+    userAccountRecord.description = description;
     userAccountRecord.accountId = userAccount.id;
     userAccountRecord.createTime = new Date();
     userAccountRecord.code = code;

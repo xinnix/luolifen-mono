@@ -7,6 +7,7 @@ import { UserAccountRecordEntity } from '../entity/accountRecord';
 import { ItemCodeCodeEntity } from '../../itemcode/entity/code';
 import { ProductProductEntity } from '../../product/entity/product';
 import { ProductPointEntity } from '../../product/entity/point';
+import { BrandConfEntity } from '../../brand/entity/conf';
 /**
  * 地址
  */
@@ -22,6 +23,8 @@ export class UserAccountService extends BaseService {
   productProductEntity: Repository<ProductProductEntity>;
   @InjectEntityModel(ProductPointEntity)
   productPointEntity: Repository<ProductPointEntity>;
+  @InjectEntityModel(BrandConfEntity)
+  brandConfEntity: Repository<BrandConfEntity>;
 
   @Inject()
   ctx;
@@ -31,10 +34,14 @@ export class UserAccountService extends BaseService {
       userId: userId,
       appId: appId,
     });
+    const brand = await this.brandConfEntity.findOneBy({
+      appId: appId,
+    });
     if (!res) {
       return await this.userAccountEntity.save({
         userId,
         appId,
+        brandId: brand.id,
         currentPoints: 0,
         totalPoints: 0,
       });
@@ -90,6 +97,9 @@ export class UserAccountService extends BaseService {
     const productPoint = await this.productPointEntity.findOneBy({
       productId: itemCode.productId,
     });
+    const product = await this.productProductEntity.findOneBy({
+      id: productPoint.productId,
+    });
     if (!productPoint) {
       throw new CoolCommException('无效的积分码');
     }
@@ -107,6 +117,7 @@ export class UserAccountService extends BaseService {
       appId,
       points: productPoint.point,
       source: 'BUY_PRODUCT',
+      description: product.name,
       code: code,
       status: 1,
     });
@@ -175,6 +186,9 @@ export class UserAccountService extends BaseService {
     const productPoint = await this.productPointEntity.findOneBy({
       productId: itemCode.productId,
     });
+    const product = await this.productProductEntity.findOneBy({
+      id: productPoint.productId,
+    });
     if (!productPoint) {
       throw new CoolCommException('无效的积分码');
     }
@@ -184,6 +198,7 @@ export class UserAccountService extends BaseService {
       appId,
       points: productPoint.salePoint,
       source: 'SALE_RECOMMEND',
+      description: '推荐购买' + product.name,
       code: code,
       status: 0,
     });

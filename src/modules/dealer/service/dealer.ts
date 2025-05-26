@@ -51,6 +51,7 @@ export class DealerDealerService extends BaseService {
     dealer.parentId = param.parentId;
     dealer.brandIds = param.brandIds;
     dealer.isStore = param.level === 2 ? 1 : 0;
+    dealer.registerCode = await this.generateUniqueRegisterCode();
     const dealerInfo = await queryRunner.manager.save(
       DealerDealerEntity,
       dealer
@@ -74,6 +75,34 @@ export class DealerDealerService extends BaseService {
     // await queryRunner.commitTransaction();
     return { success: true, dealerId: dealerInfo.id };
   }
+
+  /**
+   * 生成唯一的6位注册码（数字+字母）
+   */
+  async generateUniqueRegisterCode(): Promise<string> {
+    const characters = 'ABCDEFGHIJKLMNPQRSTUVWXYZ123456789'; // 排除易混淆的字符O, 0, I, L
+    let registerCode: string;
+    let isUnique = false;
+
+    do {
+      registerCode = '';
+      for (let i = 0; i < 4; i++) {
+        registerCode += characters.charAt(
+          Math.floor(Math.random() * characters.length)
+        );
+      }
+
+      // 检查是否已存在
+      const existingDealer = await this.dealerDealerEntity.findOne({
+        where: { registerCode },
+      });
+
+      isUnique = !existingDealer;
+    } while (!isUnique);
+
+    return registerCode;
+  }
+
   /**
    * 获取经销商的所有子孙经销商
    * @param dealerId 经销商ID
