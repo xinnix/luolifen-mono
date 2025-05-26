@@ -4,7 +4,7 @@
 			<!-- 刷新按钮 -->
 			<cl-refresh-btn />
 			<!-- 删除按钮 -->
-			<cl-multi-delete-btn />
+			<!-- <cl-multi-delete-btn /> -->
 			<cl-flex1 />
 
 			<!-- 搜索 -->
@@ -125,9 +125,13 @@ const Table = useTable({
 			minWidth: 120
 		},
 		{
-			label: t('登录方式'),
-			prop: 'loginType',
-			dict: options.loginType,
+			label: t('当前积分'),
+			prop: 'currentPoints',
+			minWidth: 120
+		},
+		{
+			label: t('累计积分'),
+			prop: 'totalPoints',
 			minWidth: 120
 		},
 		{
@@ -142,9 +146,9 @@ const Table = useTable({
 			sortable: 'desc',
 			minWidth: 170
 		},
-		{
-			type: 'op'
-		}
+		// {
+		// 	type: 'op'
+		// }
 	]
 });
 

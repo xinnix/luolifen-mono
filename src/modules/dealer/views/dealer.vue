@@ -239,6 +239,11 @@ const Table = useTable({
 			// },
 
 		},
+		{
+			label: t("邀请码"),
+			prop: "registerCode",
+			minWidth: 100,
+		},
 		// 状态
 
 		{

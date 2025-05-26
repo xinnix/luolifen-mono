@@ -71,53 +71,19 @@ const Upsert = useUpsert({
 			span: 12,
 		},
 		{
-			label: t("面值"),
-			prop: "amount",
+			label: t("成本"),
+			prop: "price",
 			component: { name: "el-input", props: { clearable: true } },
 			span: 12,
 			required: true,
 		},
 		{
-			label: t("有效期开始"),
-			prop: "validFrom",
+			label: t("有效期天数"),
+			prop: "validDays",
 			component: { name: "el-input", props: { clearable: true } },
 			span: 12,
 			required: true,
-		},
-		{
-			label: t("有效期结束"),
-			prop: "validTo",
-			component: { name: "el-input", props: { clearable: true } },
-			span: 12,
-			required: true,
-		},
-		{
-			label: t("适用类型"),
-			prop: "scopeType",
-			component: { name: "el-radio-group", options: options.scopeType },
-			value: 0,
-			required: true,
-		},
-		{
-			label: t("适用范围"),
-			prop: "scopeValue",
-			component: { name: "el-input", props: { clearable: true } },
-			span: 12,
-		},
-		{
-			label: t("是否虚拟物品兑换发放"),
-			prop: "isVirtualExchange",
-			component: { name: "el-input", props: { clearable: true } },
-			span: 12,
-			required: true,
-		},
-		{
-			label: t("状态"),
-			prop: "status",
-			component: { name: "el-radio-group", options: options.status },
-			value: 1,
-			required: true,
-		},
+		}
 	],
 });
 
@@ -127,26 +93,13 @@ const Table = useTable({
 		{ type: "selection" },
 		{ label: t("优惠券名称"), prop: "name", minWidth: 120 },
 		{ label: t("描述"), prop: "description", minWidth: 120 },
-		{ label: t("面值"), prop: "amount", minWidth: 120 },
-		{ label: t("有效期开始"), prop: "validFrom", minWidth: 120 },
-		{ label: t("有效期结束"), prop: "validTo", minWidth: 120 },
+		{ label: t("成本"), prop: "price", minWidth: 120 },
+		{ label: t("有效期天数"), prop: "validDays", minWidth: 120 },
 		{
-			label: t("适用类型"),
-			prop: "scopeType",
-			minWidth: 120,
-			dict: options.scopeType,
-		},
-		{ label: t("适用范围"), prop: "scopeValue", minWidth: 120 },
-		{
-			label: t("是否虚拟物品兑换发放"),
-			prop: "isVirtualExchange",
-			minWidth: 120,
-		},
-		{
-			label: t("状态"),
+			label: t("激活"),
 			prop: "status",
 			minWidth: 120,
-			dict: options.status,
+			component: { name: "cl-switch", props: { activeValue: 1, inactiveValue: 0 } },
 		},
 		{
 			label: t("创建时间"),
@@ -167,7 +120,25 @@ const Table = useTable({
 });
 
 // cl-search
-const Search = useSearch();
+const Search = useSearch({
+	items: [
+		{
+			label: t("状态"),
+			prop: "status",
+			component: {
+				name: "el-select", props: {
+					clearable: true, onChange: (value: any) => {
+						refresh({ status: value });
+					}
+				}
+			},
+
+		},
+	],
+	onLoad() {
+		Search.value?.setOptions("status", options.status);
+	}
+});
 
 // cl-crud
 const Crud = useCrud(

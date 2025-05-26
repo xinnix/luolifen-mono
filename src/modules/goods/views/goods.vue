@@ -68,6 +68,15 @@ const Upsert = useUpsert({
 			required: true,
 		},
 		{
+			label: t("所属品牌"),
+			prop: "brandId",
+			component: {
+				name: "el-select",
+				options: [],
+			},
+			required: true,
+		},
+		{
 			label: t("展示价格"),
 			prop: "price",
 			hook: "number",
@@ -86,16 +95,6 @@ const Upsert = useUpsert({
 			},
 		},
 		{
-			label: t("品牌"),
-			prop: "brandId",
-			component: {
-				name: "el-select",
-				options: [],
-			},
-			value: 0,
-			required: true,
-		},
-		{
 			label: t("兑换现金"),
 			prop: "costCash",
 			hook: "number",
@@ -106,13 +105,33 @@ const Upsert = useUpsert({
 			},
 		},
 		{
-			label: t("库存量"),
-			prop: "stock",
-			hook: "number",
-			component: { name: "el-input-number", props: { min: 0 } },
-			span: 12,
-			required: true,
+			label: t("派发类型"),
+			prop: "sendType",
+			component: {
+				name: "el-select",
+				options: [
+					{ label: t("自提"), value: 0 },
+					{ label: t("邮寄"), value: 1 },
+				],
+			},
+			value: 0,
 		},
+		{
+			label: t("核销卡卷"),
+			prop: "couponId",
+			component: {
+				name: "el-select",
+				options: [],
+			},
+		},
+		// {
+		// 	label: t("库存量"),
+		// 	prop: "stock",
+		// 	hook: "number",
+		// 	component: { name: "el-input-number", props: { min: 0 } },
+		// 	span: 12,
+		// 	required: true,
+		// },
 		{
 			label: t("描述"),
 			prop: "description",
@@ -141,6 +160,12 @@ const Upsert = useUpsert({
 		service.brand.brand.list().then((res) => {
 
 			Upsert.value.setOptions("brandId", res.map((item) => ({
+				label: item.name,
+				value: item.id,
+			})));
+		});
+		service.coupon.coupon.list().then((res) => {
+			Upsert.value.setOptions("couponId", res.map((item) => ({
 				label: item.name,
 				value: item.id,
 			})));

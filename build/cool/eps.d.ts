@@ -504,32 +504,12 @@ declare namespace Eps {
 		/**
 		 * 面值
 		 */
-		amount?: number;
+		price?: number;
 
 		/**
-		 * 有效期开始
+		 * 有效期天数
 		 */
-		validFrom?: Date;
-
-		/**
-		 * 有效期结束
-		 */
-		validTo?: Date;
-
-		/**
-		 * 适用类型
-		 */
-		scopeType?: number;
-
-		/**
-		 * 适用范围
-		 */
-		scopeValue?: string;
-
-		/**
-		 * 是否虚拟物品兑换发放
-		 */
-		isVirtualExchange?: boolean;
+		validDays?: number;
 
 		/**
 		 * 状态
@@ -602,6 +582,11 @@ declare namespace Eps {
 		 * 是否是门店 0:否 1:是
 		 */
 		isStore?: number;
+
+		/**
+		 * 注册码
+		 */
+		registerCode?: string;
 
 		/**
 		 * 创建时间
@@ -829,9 +814,14 @@ declare namespace Eps {
 		description?: string;
 
 		/**
-		 * 类型0实物1虚拟
+		 * 类型0实物 1虚拟
 		 */
 		type?: number;
+
+		/**
+		 * 关联卡卷
+		 */
+		couponId?: number;
 
 		/**
 		 * 主图 w255 h312
@@ -1508,6 +1498,16 @@ declare namespace Eps {
 		status?: number;
 
 		/**
+		 * 品牌
+		 */
+		brandId?: number;
+
+		/**
+		 * appId
+		 */
+		appId?: string;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: string;
@@ -1516,6 +1516,11 @@ declare namespace Eps {
 		 * 更新时间
 		 */
 		updateTime?: string;
+
+		/**
+		 * 名称
+		 */
+		brandName?: string;
 
 		/**
 		 * 任意键值
@@ -1617,6 +1622,16 @@ declare namespace Eps {
 		userId?: number;
 
 		/**
+		 * 原价
+		 */
+		price?: number;
+
+		/**
+		 * 优惠金额
+		 */
+		discount?: number;
+
+		/**
 		 * 积分数量
 		 */
 		points?: number;
@@ -1640,6 +1655,11 @@ declare namespace Eps {
 		 * 负责兑换的经销商名称
 		 */
 		dealerName?: string;
+
+		/**
+		 * 商品类型
+		 */
+		goodsType?: number;
 
 		/**
 		 * 领取的方式 到店 邮寄
@@ -1700,6 +1720,16 @@ declare namespace Eps {
 		 * 品牌ID
 		 */
 		brandId?: number;
+
+		/**
+		 * 二维码
+		 */
+		qrCode?: string;
+
+		/**
+		 * 礼品详情
+		 */
+		goodsInfo?: string;
 
 		/**
 		 * 创建时间
@@ -1804,6 +1834,150 @@ declare namespace Eps {
 		[key: string]: any;
 	}
 
+	interface PosterPosterEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 标题
+		 */
+		title?: string;
+
+		/**
+		 * 媒体类型 1:图文 2:视频 3:公众号
+		 */
+		type?: number;
+
+		/**
+		 * 展示方式 1 弹窗 2 首页大图轮播 3首页底部横幅
+		 */
+		showType?: number;
+
+		/**
+		 * 主图
+		 */
+		mainPic?: string;
+
+		/**
+		 * 跳转链接
+		 */
+		link?: string;
+
+		/**
+		 * 排序
+		 */
+		sort?: number;
+
+		/**
+		 * 是否启用
+		 */
+		status?: number;
+
+		/**
+		 * 品牌
+		 */
+		brandId?: number;
+
+		/**
+		 * appId
+		 */
+		appId?: string;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: string;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: string;
+
+		/**
+		 * 名称
+		 */
+		brandName?: string;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
+	interface ProductPointEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 产品ID
+		 */
+		productId?: number;
+
+		/**
+		 * 品牌ID
+		 */
+		brandId?: number;
+
+		/**
+		 * 积分值
+		 */
+		point?: number;
+
+		/**
+		 * 销售积分
+		 */
+		salePoint?: number;
+
+		/**
+		 * 状态
+		 */
+		status?: number;
+
+		/**
+		 * 是否活动
+		 */
+		isActivity?: number;
+
+		/**
+		 * 开始时间
+		 */
+		startTime?: Date;
+
+		/**
+		 * 结束时间
+		 */
+		endTime?: Date;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: string;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: string;
+
+		/**
+		 * 名称
+		 */
+		productName?: string;
+
+		/**
+		 * 名称
+		 */
+		brandName?: string;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
 	interface ProductProductEntity {
 		/**
 		 * ID
@@ -1856,6 +2030,16 @@ declare namespace Eps {
 		productno?: string;
 
 		/**
+		 * 标签
+		 */
+		tags?: string[];
+
+		/**
+		 * 产品手册
+		 */
+		manual?: string;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: string;
@@ -1864,6 +2048,43 @@ declare namespace Eps {
 		 * 更新时间
 		 */
 		updateTime?: string;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
+	interface ProductTagEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 标签名称
+		 */
+		name?: string;
+
+		/**
+		 * 热度
+		 */
+		heat?: number;
+
+		/**
+		 * 状态 0:禁用 1:启用
+		 */
+		status?: number;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: Date;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: Date;
 
 		/**
 		 * 任意键值
@@ -2345,6 +2566,16 @@ declare namespace Eps {
 		 * 更新时间
 		 */
 		updateTime?: string;
+
+		/**
+		 * 当前积分
+		 */
+		currentPoints?: number;
+
+		/**
+		 * 累计积分
+		 */
+		totalPoints?: number;
 
 		/**
 		 * 任意键值
@@ -3556,6 +3787,75 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
+	interface InventoryAdjust {
+		/**
+		 * adjust
+		 */
+		adjust(data?: any): Promise<any>;
+
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<InventoryAdjustEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<InventoryAdjustEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: InventoryAdjustEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			adjust: string;
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			adjust: boolean;
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
 	interface InventoryStock {
 		/**
 		 * adjust
@@ -3697,75 +3997,6 @@ declare namespace Eps {
 			confirmTransfer: boolean;
 			getTraceInfo: boolean;
 			outBound: boolean;
-			delete: boolean;
-			update: boolean;
-			info: boolean;
-			list: boolean;
-			page: boolean;
-			add: boolean;
-		};
-
-		request: Service["request"];
-	}
-
-	interface InventoryAdjust {
-		/**
-		 * adjust
-		 */
-		adjust(data?: any): Promise<any>;
-
-		/**
-		 * 删除
-		 */
-		delete(data?: any): Promise<any>;
-
-		/**
-		 * 修改
-		 */
-		update(data?: any): Promise<any>;
-
-		/**
-		 * 单个信息
-		 */
-		info(data?: any): Promise<InventoryAdjustEntity>;
-
-		/**
-		 * 列表查询
-		 */
-		list(data?: any): Promise<InventoryAdjustEntity[]>;
-
-		/**
-		 * 分页查询
-		 */
-		page(data?: any): Promise<{
-			pagination: { size: number; page: number; total: number; [key: string]: any };
-			list: InventoryAdjustEntity[];
-			[key: string]: any;
-		}>;
-
-		/**
-		 * 新增
-		 */
-		add(data?: any): Promise<any>;
-
-		/**
-		 * 权限标识
-		 */
-		permission: {
-			adjust: string;
-			delete: string;
-			update: string;
-			info: string;
-			list: string;
-			page: string;
-			add: string;
-		};
-
-		/**
-		 * 权限状态
-		 */
-		_permission: {
-			adjust: boolean;
 			delete: boolean;
 			update: boolean;
 			info: boolean;
@@ -4253,6 +4484,130 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
+	interface PosterPoster {
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<PosterPosterEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<PosterPosterEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: PosterPosterEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
+	interface ProductPoint {
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<ProductPointEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<ProductPointEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: ProductPointEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
 	interface ProductProduct {
 		/**
 		 * 删除
@@ -4304,6 +4659,82 @@ declare namespace Eps {
 		 * 权限状态
 		 */
 		_permission: {
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
+	interface ProductProductTag {
+		/**
+		 * increaseHeat
+		 */
+		increaseHeat(data?: any): Promise<any>;
+
+		/**
+		 * getByIds
+		 */
+		getByIds(data?: any): Promise<any>;
+
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<ProductTagEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<ProductTagEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: ProductTagEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			increaseHeat: string;
+			getByIds: string;
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			increaseHeat: boolean;
+			getByIds: boolean;
 			delete: boolean;
 			update: boolean;
 			info: boolean;
@@ -4902,12 +5333,18 @@ declare namespace Eps {
 		demo: { goods: DemoGoods; tenant: DemoTenant };
 		dict: { info: DictInfo; type: DictType };
 		goods: { goods: GoodsGoods };
-		inventory: { stock: InventoryStock; transfer: InventoryTransfer; adjust: InventoryAdjust };
+		inventory: { adjust: InventoryAdjust; stock: InventoryStock; transfer: InventoryTransfer };
 		itemcode: { batch: ItemcodeBatch; code: ItemcodeCode; packlog: ItemcodePacklog };
 		news: { news: NewsNews };
 		order: { goods: OrderGoods; order: OrderOrder };
 		plugin: { info: PluginInfo };
-		product: { product: ProductProduct; spec: ProductSpec };
+		poster: { poster: PosterPoster };
+		product: {
+			point: ProductPoint;
+			product: ProductProduct;
+			productTag: ProductProductTag;
+			spec: ProductSpec;
+		};
 		recycle: { data: RecycleData };
 		space: { info: SpaceInfo; type: SpaceType };
 		task: { info: TaskInfo };
