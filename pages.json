@@ -3,7 +3,7 @@
 		{
 			"path": "pages/index/index",
 			"style": {
-				"navigationBarTitleText": "积分商城"
+				"navigationStyle": "custom"
 			}
 		},
 		{
@@ -56,7 +56,7 @@
 				{
 					"path": "edit",
 					"style": {
-						"navigationBarTitleText": "%page.编辑%"
+						"navigationBarTitleText": "编辑个人信息"
 					}
 				},
 				{
@@ -89,6 +89,18 @@
 					}
 				},
 				{
+					"path": "shopSelect",
+					"style": {
+						"navigationBarTitleText": "选择门店"
+					}
+				},
+				{
+					"path": "orderDetail",
+					"style": {
+						"navigationBarTitleText": "订单详情"
+					}
+				},
+				{
 					"path": "confirmOrder",
 					"style": {
 						"navigationBarTitleText": "确认订单"
@@ -115,12 +127,46 @@
 			]
 		},
 		{
+			"root": "pages/expert",
+			"pages": [
+				{
+					"path": "index",
+					"style": {
+						"navigationBarTitleText": "产品专家"
+					}
+				},
+				{
+					"path": "reg",
+					"style": {
+						"navigationBarTitleText": "产品专家注册"
+					}
+				}
+			]
+		},
+		{
+			"root": "pages/coupon",
+			"pages": [
+				{
+					"path": "index",
+					"style": {
+						"navigationBarTitleText": "卡券中心"
+					}
+				}
+			]
+		},
+		{
 			"root": "pages/scan",
 			"pages": [
 				{
 					"path": "verify",
 					"style": {
-						"navigationBarTitleText": "正品验证"
+						"navigationStyle": "custom"
+					}
+				},
+				{
+					"path": "activeSalerPoint",
+					"style": {
+						"navigationBarTitleText": "激活销售积分"
 					}
 				}
 			]

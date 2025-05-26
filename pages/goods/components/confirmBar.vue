@@ -1,15 +1,18 @@
 <template>
     <view class="confirm-bar">
-        <view class="total-info">
-            <text class="pay-desc"> 合计：{{ points }}积分</text>
-            <text class="pay-available">(可用积分{{ availablePoints }})</text>
+        <view class="score-info">
+            <uni-icons fontFamily="CustomFont" size="24" color="#DD8560">{{ '\ue70c' }}</uni-icons>
+            <text class="score-value">{{ points }}</text>
+            <text class="current-score" v-if="isInsufficient">可用积分{{ availablePoints }}</text>
         </view>
-        <view class="pay-btn" @click="onConfirm">{{ btnText }}</view>
+        <view class="pay-btn" :class="{ 'disabled': isInsufficient }" @click="onConfirm">
+            {{ isInsufficient ? '积分不足' : btnText }}
+        </view>
     </view>
 </template>
 
 <script setup lang="ts">
-import { defineProps, defineEmits } from 'vue';
+import { defineProps, defineEmits, computed } from 'vue';
 
 const props = defineProps({
     points: {
@@ -22,60 +25,94 @@ const props = defineProps({
     },
     btnText: {
         type: String,
-        default: '立即支付'
+        default: '立即兑换'
     }
 });
 
 const emit = defineEmits(['confirm']);
 
+const isInsufficient = computed(() => {
+    return Number(props.availablePoints) < Number(props.points);
+});
+
 function onConfirm() {
-    emit('confirm');
+    if (!isInsufficient.value) {
+        emit('confirm');
+    }
 }
 </script>
 
 <style lang="scss" scoped>
 .confirm-bar {
-    width: 720rpx;
-    height: 112rpx;
-    border-radius: 12rpx;
+    width: 750rpx;
+    height: 180rpx;
     margin: 0 auto;
-    background: #000;
-    color: #fff;
+    background: #fff;
+    color: #333;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0 40rpx;
+    padding: 36rpx 42rpx 56rpx 42rpx;
     box-sizing: border-box;
-
+    z-index: 100;
+    box-shadow: 0 -2rpx 12rpx rgba(0, 0, 0, 0.08);
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
     z-index: 100;
 }
 
-.total-info {
-    font-size: 18rpx;
-    font-weight: 500;
+.score-info {
+    font-size: 28rpx;
+    font-weight: bold;
     display: flex;
-    align-items: flex-start;
-    flex-direction: column;
-    justify-content: space-between;
+    align-items: center;
+    color: #DD8560;
 
-    .pay-desc {
+    .score-icon {
+        margin-right: 8rpx;
         font-size: 24rpx;
-        font-weight: 500;
     }
 
-    .pay-available {
-        font-size: 24rpx;
+    .score-value {
+        font-family: Alimama Agile VF;
+        font-size: 36rpx;
+        font-weight: bold;
+        line-height: 48rpx;
+        text-align: center;
+        display: flex;
+        align-items: center;
+        letter-spacing: normal;
+        /* 提示色 */
+        /* 样式描述：icon */
+        color: #DD8560;
+    }
+
+    .current-score {
+        font-size: 22rpx;
+        font-weight: normal;
+        margin-left: 16rpx;
+        color: #999;
     }
 }
 
-
 .pay-btn {
+    background: #000;
     color: #fff;
-    font-size: 36rpx;
+    border-radius: 8rpx;
+    font-size: 32rpx;
     font-weight: bold;
-    padding: 0 40rpx;
+    padding: 16rpx 32rpx;
+    width: 240rpx;
+    height: 88rpx;
+    display: flex;
+    align-items: center;
+    justify-content: center;
 
-    border-radius: 12rpx;
-
+    &.disabled {
+        background: #E5E5E5;
+        color: #999;
+    }
 }
 </style>

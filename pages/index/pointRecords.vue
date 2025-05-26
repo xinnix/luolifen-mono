@@ -1,26 +1,51 @@
 <template>
   <view class="point-records">
-    <view class="header">
-      <text class="back" @click="goBack"></text>
-      <text class="title">积分明细</text>
-    </view>
-    <!-- <view class="tabs">
-      <text v-for="(tab, idx) in tabs" :key="tab.value" :class="['tab', { active: currentTab === idx }]"
-        @click="currentTab = idx">
-        {{ tab.label }}
-      </text>
-    </view> -->
-    <view class="list">
-      <view v-for="item in list" :key="item.id" class="record">
-        <view class="row">
-          <text class="source">{{dict.find(e => e.value == item.source)?.label}}</text>
-          <text :class="[item.points > 0 ? 'plus' : 'minus', 'value']">
-            {{ item.points > 0 ? '+' + item.points : item.points }}
-          </text>
-        </view>
-        <view class="time">{{ item.createTime }}</view>
+    <!-- 可用积分区域 -->
+    <view class="points-header">
+      <view class="available-points">
+        <text class="points-label">可用积分</text>
+        <text class="points-value">{{ userPoints || 404 }}</text>
       </view>
-      <view v-if="list.length === 0" class="empty">暂无记录</view>
+    </view>
+
+    <!-- 筛选标签 -->
+    <view class="filter-tabs">
+      <view class="tab" :class="{ active: currentTab === index }" v-for="(tab, index) in tabs" :key="index"
+        @click="switchTab(index)">
+        {{ tab.label }}
+      </view>
+    </view>
+
+    <!-- 积分记录列表 -->
+    <view class="records-list">
+      <view v-for="item in filteredList" :key="item.id" class="record-item">
+        <view class="record-content">
+          <view class="record-left">
+            <image class="record-icon" :src="getRecordIcon(item)" mode="aspectFill" />
+            <view class="record-info">
+              <text class="record-title">{{ getRecordTitle(item) }}</text>
+              <text class="record-desc">{{ item.description || getRecordDesc(item) }}</text>
+              <text class="record-time">{{ formatTime(item.createTime) }}</text>
+            </view>
+          </view>
+          <view class="record-right">
+            <view class="points-info">
+              <text class="record-points" :class="{
+                'positive': item.points > 0,
+                'negative': item.points < 0,
+                'pending': item.status === 0
+              }">
+                {{ item.points > 0 ? '+' + item.points : item.points }}
+              </text>
+              <text v-if="item.status === 0" class="status-text">未到账</text>
+            </view>
+          </view>
+        </view>
+      </view>
+
+      <view v-if="filteredList.length === 0" class="empty-state">
+        <text class="empty-text">暂无记录</text>
+      </view>
     </view>
   </view>
 </template>
@@ -29,24 +54,78 @@
 import { ref, computed, onMounted } from 'vue';
 import { usePager, service } from "/@/cool";
 import { useUserStore } from '/@/cool/store/user';
-const { onRefresh, onData, list } = usePager();
+
+const { onRefresh, list } = usePager();
 const user = useUserStore();
 
-// 示例数据，实际请用接口获取
+// 当前选中的标签
+const currentTab = ref(0);
+
+// 用户积分
+const userPoints = ref(404);
+
+// 筛选标签
+const tabs = [
+  { label: '全部', value: 'all' },
+  { label: '已获得', value: 'earned' },
+  { label: '已消耗', value: 'consumed' }
+];
+
+// 积分来源字典
 const dict = ref([
-  {
-    label: '购买商品',
-    value: 'BUY_PRODUCT'
-  },
-  {
-    label: '兑换礼物',
-    value: 'EXCHANGE_GIFT'
-  },
-  {
-    label: '推荐奖励',
-    value: 'SALE_RECOMMEND'
-  }
+  { label: '购买正品扫码', value: 'BUY_PRODUCT' },
+  { label: '积分商城兑换', value: 'EXCHANGE_GIFT' },
+  { label: '推荐购买', value: 'SALE_RECOMMEND' }
 ]);
+
+// 过滤后的列表
+const filteredList = computed(() => {
+  const filterList = list.value.filter(item => item.status !== 2);
+  if (currentTab.value === 0) return filterList; // 全部
+  if (currentTab.value === 1) return filterList.filter(item => item.points > 0); // 已获得
+  if (currentTab.value === 2) return filterList.filter(item => item.points < 0); // 已消耗
+  return filterList;
+});
+
+// 切换标签
+function switchTab(index: number) {
+  currentTab.value = index;
+}
+
+// 获取记录图标
+function getRecordIcon(item: any) {
+  // 根据积分类型返回对应图标
+  return '/static/goods-placeholder.png'; // 默认图标
+}
+
+// 获取记录标题
+function getRecordTitle(item: any) {
+  const dictItem = dict.value.find(e => e.value === item.source);
+  return dictItem?.label || '未知来源';
+}
+
+// 获取记录描述
+function getRecordDesc(item: any) {
+  if (item.points > 0) {
+    return '买产品返积分';
+  } else {
+    return '积分商城兑换';
+  }
+}
+
+// 格式化时间
+function formatTime(time: string) {
+  if (!time) return '';
+  // 将时间格式化为 YYYY-MM-DD HH:mm
+  const date = new Date(time);
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  const hour = String(date.getHours()).padStart(2, '0');
+  const minute = String(date.getMinutes()).padStart(2, '0');
+  return `${year}-${month}-${day} ${hour}:${minute}`;
+}
+
 function goBack() {
   uni.navigateBack();
 }
@@ -56,110 +135,176 @@ function refresh(params?: any) {
   next(service.user.accountRecord.page({
     ...data,
     userId: user.info?.id,
-    status: 1
+    appId: uni.getAccountInfoSync().miniProgram.appId
   }));
 }
 
-
-// onMounted 里可以请求接口获取数据
+// 页面加载时获取数据
 onMounted(() => {
   refresh();
+  // 获取用户当前积分
+  userPoints.value = user.info?.currentPoints || 404;
 });
 </script>
 
-<style scoped>
+<style lang="scss" scoped>
 .point-records {
-  background: #fff;
+  background: #F8F8F8;
   min-height: 100vh;
-  padding-bottom: 40rpx;
 }
 
-.header {
-  display: flex;
-  align-items: center;
-  height: 88rpx;
-  padding: 0 32rpx;
-  font-size: 32rpx;
-  font-weight: bold;
-  border-bottom: 1px solid #f0f0f0;
-}
-
-.back {
-  font-size: 40rpx;
-  margin-right: 24rpx;
-  cursor: pointer;
-}
-
-.title {
-  flex: 1;
+.points-header {
+  background: #fff;
+  padding: 60rpx 32rpx 40rpx 32rpx;
   text-align: center;
 }
 
-.tabs {
+.available-points {
   display: flex;
-  justify-content: flex-start;
-  padding: 24rpx 32rpx 0 32rpx;
+  flex-direction: column;
+  align-items: center;
+  gap: 16rpx;
+}
+
+.points-label {
+  font-size: 28rpx;
+  color: #666;
+}
+
+.points-value {
+  font-size: 80rpx;
+  font-weight: bold;
+  color: #333;
+  font-family: 'PingFang SC', sans-serif;
+}
+
+.filter-tabs {
   background: #fff;
+  display: flex;
+  padding: 0 32rpx;
+  border-bottom: 1rpx solid #F0F0F0;
 }
 
 .tab {
-  margin-right: 40rpx;
-  font-size: 30rpx;
-  color: #888;
-  padding-bottom: 8rpx;
-  border-bottom: 4rpx solid transparent;
+  padding: 24rpx 0;
+  margin-right: 48rpx;
+  font-size: 28rpx;
+  color: #999;
+  position: relative;
+
+  &.active {
+    color: #333;
+    font-weight: 500;
+
+    &::after {
+      content: '';
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 4rpx;
+      background: #333;
+    }
+  }
 }
 
-.tab.active {
-  color: #000;
-  border-bottom: 4rpx solid #000;
-  font-weight: bold;
+.records-list {
+  padding: 20rpx 32rpx;
 }
 
-.list {
-  padding: 24rpx 32rpx;
+.record-item {
+  background: #fff;
+  border-radius: 12rpx;
+  margin-bottom: 20rpx;
+  overflow: hidden;
 }
 
-.record {
-  margin-bottom: 32rpx;
-  border-bottom: 1px solid #f5f5f5;
-  padding-bottom: 16rpx;
-}
-
-.row {
+.record-content {
   display: flex;
+  align-items: center;
   justify-content: space-between;
+  padding: 32rpx 24rpx;
+}
+
+.record-left {
+  display: flex;
+  align-items: center;
+  flex: 1;
+}
+
+.record-icon {
+  width: 80rpx;
+  height: 80rpx;
+  border-radius: 8rpx;
+  margin-right: 24rpx;
+  background: #F0F0F0;
+}
+
+.record-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.record-title {
+  font-size: 32rpx;
+  color: #333;
+  font-weight: 500;
+}
+
+.record-desc {
+  font-size: 24rpx;
+  color: #999;
+}
+
+.record-time {
+  font-size: 24rpx;
+  color: #C4C4C4;
+}
+
+.record-right {
+  display: flex;
   align-items: center;
 }
 
-.type {
-  font-size: 28rpx;
-  color: #222;
+.points-info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4rpx;
 }
 
-.value {
-  font-size: 28rpx;
+.record-points {
+  font-size: 32rpx;
   font-weight: bold;
+
+  &.positive {
+    color: #FF6B35;
+  }
+
+  &.negative {
+    color: #FF6B35;
+  }
+
+  &.pending {
+    opacity: 0.4;
+  }
 }
 
-.value.plus {
-  color: green;
+.status-text {
+  font-size: 20rpx;
+  color: #C4C4C4;
+  opacity: 0.8;
 }
 
-.value.minus {
-  color: red;
-}
-
-.time {
-  font-size: 24rpx;
-  color: #888;
-  margin-top: 8rpx;
-}
-
-.empty {
+.empty-state {
+  padding: 120rpx 0;
   text-align: center;
-  color: #bbb;
-  margin-top: 80rpx;
+}
+
+.empty-text {
   font-size: 28rpx;
+  color: #C4C4C4;
 }
 </style>

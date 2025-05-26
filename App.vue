@@ -28,4 +28,9 @@ onHide(() => {
 <style lang="scss">
 @import "/$/cool-ui/index.scss";
 @import "/@/static/css/index.scss";
+
+@font-face {
+	font-family: CustomFont;
+	src: url('/static/iconfont.ttf') format('truetype');
+}
 </style>

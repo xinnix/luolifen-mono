@@ -10,23 +10,31 @@
 		<!-- 产品信息 -->
 		<view class="product-info">
 			<view class="product-title">{{ product.name }}</view>
-			<view class="product-price">
-				<text class="old-price">CNY {{ product.price }}</text>
-			</view>
-			<view class="product-score">
-				<text class="score">{{ product.costPoints }}积分</text>
+			<view class="product-subtitle-box">
+				<view class="product-price">
+					¥<text class="old-price"> {{ product.price }}</text>
+				</view>
+				<view class="product-score">
+					<uni-icons fontFamily="CustomFont" size="14" color="#DD8560">{{ '\ue70c' }}</uni-icons>
+					<text class="score">{{ product.costPoints }}</text>
+				</view>
 			</view>
 		</view>
 
 		<!-- 产品长图介绍 -->
+
+
+
 		<view class="product-long-img-box">
+			<view class="product-long-img-box-title">商品详情</view>
 			<image class="long-img" :src="product.detailPic" mode="widthFix" />
 
 		</view>
 
 		<!-- 使用 confirmBar 组件 -->
 		<view class="confirm-bar-container">
-			<ConfirmBar :score="product.score" :money="product.scoreValue" btnText="立即兑换" @confirm="goConfirmOrder" />
+			<ConfirmBar :points="product.costPoints" :availablePoints="userPoints" btnText="立即兑换"
+				@confirm="goConfirmOrder" />
 		</view>
 	</view>
 </template>
@@ -36,7 +44,10 @@ import { ref } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
 import ConfirmBar from './components/confirmBar.vue';
 import { service } from '/@/cool';
+import { useUserStore } from '/@/cool/store/user';
 const product = ref<Eps.GoodsGoodsEntity>();
+const user = useUserStore();
+const userPoints = user.info?.currentPoints;
 
 function goBack() {
 	uni.navigateBack();
@@ -93,8 +104,8 @@ onLoad(async (options) => {
 		align-items: center;
 
 		.main-img {
-			width: 688rpx;
-			height: 688rpx;
+			width: 750rpx;
+			height: 750rpx;
 			object-fit: cover;
 		}
 
@@ -102,7 +113,7 @@ onLoad(async (options) => {
 			position: absolute;
 			top: 24rpx;
 			right: 32rpx;
-			color: #e6b76a;
+			color: #dd8560;
 			background: #fff;
 			border-radius: 50%;
 			padding: 8rpx;
@@ -112,20 +123,29 @@ onLoad(async (options) => {
 
 	.product-info {
 		background: #fff;
-		margin: 0 0 24rpx 0;
-		padding: 32rpx 32rpx 0 32rpx;
-		border-radius: 0 0 24rpx 24rpx;
+		padding: 42rpx;
+		box-sizing: border-box;
 
 		.product-title {
-			font-size: 32rpx;
+			font-family: Source Han Sans;
+			font-size: 36rpx;
 			font-weight: bold;
-			margin-bottom: 8rpx;
+			line-height: 48rpx;
+			color: #252525;
+		}
+
+		.product-subtitle-box {
+			display: flex;
+			align-items: flex-end;
+			justify-content: space-between;
+			margin-top: 14rpx;
 		}
 
 		.product-price {
-			color: #888;
-			font-size: 24rpx;
+			color: #555;
+			font-size: 28rpx;
 			margin-bottom: 8rpx;
+			font-weight: 350;
 
 			.old-price {
 				text-decoration: line-through;
@@ -133,10 +153,11 @@ onLoad(async (options) => {
 		}
 
 		.product-score {
-			color: #e6b76a;
-			font-size: 24rpx;
+			color: #dd8560;
+			font-size: 28rpx;
 			display: flex;
 			align-items: center;
+			font-weight: bold;
 
 			.score-icon {
 				margin-right: 8rpx;
@@ -148,19 +169,32 @@ onLoad(async (options) => {
 			}
 
 			.score-value {
-				color: #e6b76a;
+				color: #dd8560;
 			}
 		}
 	}
 
+
+
 	.product-long-img-box {
-		margin: 0 0 24rpx 0;
+		margin-top: 28rpx;
 		padding-bottom: 250rpx;
 
+		.product-long-img-box-title {
+			font-size: 36rpx;
+			font-weight: bold;
+			color: #DD8560;
+			line-height: 48rpx;
+			padding: 0 42rpx;
+		}
+
 		.long-img {
-			width: 688rpx;
+
 			display: block;
-			margin: 0 auto;
+			margin-top: 56rpx;
+			width: 100%;
+			padding: 0 42rpx;
+			box-sizing: border-box;
 		}
 
 		.exchange-bar {
@@ -204,8 +238,9 @@ onLoad(async (options) => {
 
 .confirm-bar-container {
 	position: fixed;
-	left: 0;
-	right: 0;
-	bottom: 20rpx;
+	left: 24rpx;
+	right: 24rpx;
+	bottom: 48rpx;
+	z-index: 100;
 }
 </style>

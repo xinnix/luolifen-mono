@@ -1,116 +1,144 @@
 <template>
-    <view class="confirm-order-page">
-
-
-        <!-- 店铺与地址信息 -->
-        <view class="receiver-info">
-            <view class="shop-section">
-                <view class="shop-row">
-                    <text class="shop-name">{{ user.info?.dealerName }}</text>
-                    <uni-icons type="right" size="18" class="shop-arrow" />
+    <cl-page>
+        <view class="confirm-order-page">
+            <!-- 店铺与地址信息 -->
+            <view class="shop-info-card">
+                <view class="shop-header">
+                    <view class="shop-left">
+                        <uni-icons type="map" size="20" color="#555" class="location-icon" />
+                        <view class="shop-name-row">
+                            <text class="shop-name">{{ currentStore?.name || '西安万象城店' }}</text>
+                            <uni-icons type="right" size="16" color="#999"
+                                @click="router.push('/pages/goods/shopSelect')" v-if="!user.info?.dealerId" />
+                        </view>
+                    </view>
+                    <text class="distance-text">距您235m</text>
                 </view>
                 <view class="shop-address-row">
-                    <text class="shop-address">{{ currentStore?.address }}</text>
+                    <uni-icons type="location-filled" size="16" color="#555" class="address-icon" />
+                    <text class="shop-address">{{ currentStore?.address || '西安市雁塔区电视塔南路100m' }}</text>
+                    <view class="action-icons">
+                        <uni-icons type="phone-filled" size="20" color="#555" />
+                        <uni-icons type="navigate-filled" size="20" color="#555" />
+                    </view>
                 </view>
             </view>
-            <view class="switch-pill">
-                <view class="switch-option" :class="{ active: pickupType === 'self' }" @click="pickupType = 'self'">
-                    自提</view>
-                <view class="switch-option" :class="{ active: pickupType === 'mail' }">
-                    邮寄</view>
+
+            <!-- 商品卡片 -->
+            <view class="goods-card">
+                <image class="goods-img" :src="goods?.squarePic" mode="aspectFill" />
+                <view class="goods-info">
+                    <view class="goods-title">{{ goods?.name }}</view>
+                    <view class="goods-price">¥ {{ goods?.price }}</view>
+                    <view class="goods-quantity">x1</view>
+                    <view class="goods-score">
+                        <uni-icons fontFamily="CustomFont" size="16" color="#DD8560">{{ '\ue70c' }}</uni-icons>
+                        <text class="score-value">{{ goods?.costPoints }}</text>
+                    </view>
+                </view>
             </view>
-        </view>
 
+            <!-- 支付方式选择 -->
+            <view class="payment-section">
+                <view class="payment-item" @click="selectPay('points')">
+                    <view class="payment-left">
+                        <uni-icons type="wallet" size="20" color="#333" class="payment-icon" />
+                        <text class="payment-label">积分支付</text>
+                        <text class="payment-desc">(可用积分{{ user.info?.currentPoints }})</text>
+                    </view>
+                    <view class="payment-check" v-if="payType === 'points'">
+                        <uni-icons type="checkbox-filled" size="20" color="#000" />
+                    </view>
+                </view>
+            </view>
 
+            <!-- 底部确认按钮 -->
+            <view class="bottom-action">
+                <button class="confirm-btn" @click="showConfirmDialog">确认兑换</button>
+            </view>
 
-        <!-- 商品卡片 -->
-        <view class="goods-card">
-            <image class="goods-img" :src="goods?.squarePic" mode="aspectFill" />
-            <view class="goods-info">
-                <view class="goods-title">{{ goods?.name }}</view>
-                <view class="goods-price">CNY {{ goods?.price }}</view>
-                <view class="goods-qty">x1</view>
-                <view class="goods-score">
-                    <text class="score-value">{{ goods?.costPoints }}</text>
+            <!-- 确认兑换弹窗 -->
+            <view class="confirm-dialog-overlay" v-if="showDialog" @click="hideConfirmDialog">
+                <view class="confirm-dialog" @click.stop>
+                    <view class="dialog-header">
+                        <view class="warning-icon">
+                            <uni-icons fontFamily="CustomFont" size="24" color="#DD8560">{{ '\ue710' }}</uni-icons>
+                        </view>
+                        <text class="dialog-title">兑换提醒</text>
+                        <text class="dialog-subtitle">兑换积分不可逆，你仍想要兑换吗？</text>
+                    </view>
+
+                    <view class="dialog-content">
+                        <view class="info-row">
+                            <text class="info-label">使用门店</text>
+                            <text class="info-value">{{ currentStore?.name || '西安电视塔店' }}</text>
+                        </view>
+                        <view class="info-row">
+                            <text class="info-label">商品名称</text>
+                            <text class="info-value">{{ goods?.name || '意林苋出水芙蓉霜' }}</text>
+                        </view>
+                        <view class="info-row">
+                            <text class="info-label">可用积分</text>
+                            <text class="info-value">{{ user.info?.currentPoints || 28000 }}</text>
+                        </view>
+                        <view class="info-row">
+                            <text class="info-label">消耗积分</text>
+                            <text class="info-value negative">-{{ goods?.costPoints || 5000 }}</text>
+                        </view>
+                    </view>
+
+                    <view class="dialog-actions">
+                        <button class="cancel-btn" @click="hideConfirmDialog">取消</button>
+                        <button class="confirm-submit-btn" @click="confirmSubmitOrder">确认</button>
+                    </view>
                 </view>
             </view>
         </view>
-
-        <!-- 支付方式选择 -->
-        <view class="pay-section">
-            <view class="pay-item" @click="selectPay('score')">
-                <uni-icons type="wallet" size="22" class="pay-icon" />
-                <text class="pay-label">积分支付</text>
-                <text class="pay-desc">(可用积分{{ availableScore }})</text>
-                <uni-icons type="checkbox-filled" size="22" color="#000" v-if="payType === 'score'" class="pay-check" />
-            </view>
-            <view class="pay-item" @click="selectPay('wechat')">
-                <uni-icons type="weixin" size="22" class="pay-icon" />
-                <text class="pay-label">微信支付</text>
-                <cl-icon type="checkbox-filled" size="22" color="#000" v-if="payType === 'wechat'" class="pay-check" />
-            </view>
-        </view>
-
-        <!-- 使用 confirmBar 组件 -->
-        <view class="confirm-bar-container">
-            <ConfirmBar :score="totalScore" :money="totalMoney" btnText="立即支付" @confirm="submitOrder" />
-        </view>
-    </view>
+    </cl-page>
 </template>
 
 <script setup lang="ts">
 import { ref } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
-import ConfirmBar from './components/confirmBar.vue';
 import { useUserStore } from '/@/cool/store/user';
 import { router, useCool } from '/@/cool';
-import { Server } from 'http';
+import { useUi } from '/@/uni_modules/cool-ui';
 
-const payType = ref<'points' | 'wechat'>('points');
-const availableScore = ref(11533167);
-const totalScore = ref(365424);
-const totalMoney = ref(24);
+const payType = ref<string>('points');
+const pickupType = ref<number>(0);
+const showDialog = ref(false);
+
 const user = useUserStore();
 const { service } = useCool();
 const userAccount = ref<Eps.UserAccount | null>(null);
 const goods = ref<Eps.GoodsGoodsEntity | null>(null);
-const pickupType = ref<'self' | 'mail'>('self');
 const currentStore = ref<Eps.DealerDealerEntity | null>(null);
-function togglePickup() {
-    pickupType.value = pickupType.value === 'self' ? 'mail' : 'self';
-}
+const ui = useUi();
 async function getMyStore() {
-    //先判断用户是否已经被绑定门店了。如果绑定了直接拿门店id和门店信息
     if (user.info?.dealerId) {
         currentStore.value = await service.dealer.dealer.info({
             id: user.info?.dealerId
         })
-    } else {
-        // 根据距离去查询附近的门店
-        // 获取当前位置
-        const res = await uni.getLocation({
-            type: 'wgs84'
-        })
-
     }
-
-}
-//计算距离
-function calculateDistance(lat1: number, lng1: number, lat2: number, lng2: number) {
-    const R = 6371; // 地球半径，单位为公里
-    const dLat = (lat2 - lat1) * Math.PI / 180;
-    const dLng = (lng2 - lng1) * Math.PI / 180;
-    const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-        Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
-        Math.sin(dLng / 2) * Math.sin(dLng / 2);
-    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    const distance = R * c; // 距离，单位为公里
-    return distance;
 }
 
 function selectPay(type: 'points' | 'wechat') {
     payType.value = type;
 }
+
+function showConfirmDialog() {
+    showDialog.value = true;
+}
+
+function hideConfirmDialog() {
+    showDialog.value = false;
+}
+
+async function confirmSubmitOrder() {
+    await submitOrder();
+    hideConfirmDialog();
+}
+
 onLoad(async (options: any) => {
     const { id } = options;
     const appId = uni.getAccountInfoSync().miniProgram.appId;
@@ -123,283 +151,367 @@ onLoad(async (options: any) => {
     })
     await getMyStore();
 })
+
 async function submitOrder() {
     const appId = uni.getAccountInfoSync().miniProgram.appId;
-    // TODO: 提交订单逻辑
     try {
+        ui.showLoading()
         const res = await service.order.order.submitOrder({
             appId,
             dealerId: currentStore.value?.id,
             pickupType: pickupType.value,
-            payType: payType.value,
+            payType: payType.value === 'points' ? 0 : 1,
             receiveAddress: currentStore.value?.address,
             receiveContact: currentStore.value?.contact,
+            receivePhone: currentStore.value?.phone,
             goodsInfo: [{
                 id: goods.value?.id,
                 name: goods.value?.name,
-                price: goods.value?.price,
-                costPoints: goods.value?.costPoints,
                 count: 1
             }],
         })
         if (res.status === 1) {
-            router.push('/pages/goods/paySuccess');
+            router.push('/pages/goods/paySuccess?id=' + res.id);
         } else {
-            //进入微信支付的流程
-            // service.order.pay.wxMiniPay({
-            //     orderId: res.id,
-            //     appId
-            // })
+            // 进入微信支付的流程
         }
     } catch (error) {
         router.push('/pages/goods/payFail');
+    } finally {
+        ui.hideLoading()
     }
 }
 </script>
 
-<style scoped>
+<style lang="scss" scoped>
 .confirm-order-page {
     min-height: 100vh;
-    background: #fff;
-    display: flex;
-    flex-direction: column;
-    padding-bottom: 140rpx;
+    padding-bottom: 10rpx;
 }
 
-.header {
+.shop-info-card {
+    background: rgba(196, 196, 196, 0.1);
+    margin: 30rpx 30rpx;
+    padding: 36rpx;
+    box-sizing: border-box;
+}
+
+.shop-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    height: 56rpx;
-    padding: 0 32rpx;
-    margin-top: 32rpx;
+    margin-bottom: 16rpx;
 }
 
-.title {
-    font-size: 36rpx;
-    font-weight: bold;
-}
-
-.header-right {
+.shop-left {
     display: flex;
     align-items: center;
-    gap: 16rpx;
+    flex: 1;
 }
 
-.shop-section {
-    background: #fff;
-    margin: 32rpx 0 0 0;
-
-    border-radius: 20rpx;
-    box-shadow: 0 4rpx 24rpx rgba(0, 0, 0, 0.04);
-    border-bottom: none;
+.location-icon {
+    margin-right: 12rpx;
 }
 
-.shop-row {
+.shop-name-row {
     display: flex;
     align-items: center;
-    font-size: 32rpx;
-    font-weight: bold;
-    color: #222;
-    margin-bottom: 8rpx;
+    gap: 8rpx;
 }
 
 .shop-name {
-    flex: 1;
-    font-weight: bold;
-    color: #222;
     font-size: 32rpx;
+    font-weight: bold;
+    color: #333;
 }
 
-.shop-arrow {
-    color: #bbb;
-    margin-left: 8rpx;
+.distance-text {
+    font-size: 24rpx;
+    color: #DD8560;
+    font-weight: 350;
 }
 
 .shop-address-row {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    margin-top: 4rpx;
+    gap: 12rpx;
+}
+
+.address-icon {
+    flex-shrink: 0;
 }
 
 .shop-address {
-    color: #888;
     font-size: 24rpx;
+    color: #666;
     flex: 1;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    line-height: 1.4;
 }
 
-.switch-pill {
+.action-icons {
     display: flex;
+
+    justify-content: space-between;
     align-items: center;
-    background: #e5e5e5;
-    border-radius: 32rpx;
-    overflow: hidden;
-    width: 180rpx;
-    height: 48rpx;
-    position: relative;
-    margin-left: 24rpx;
-}
-
-.switch-option {
-    flex: 1;
-    text-align: center;
-    font-size: 28rpx;
-    font-weight: 500;
-    color: #888;
-    line-height: 48rpx;
-    background: transparent;
-    transition: all 0.2s;
-    position: relative;
-    z-index: 1;
-    cursor: pointer;
-}
-
-.switch-option.active {
-    background: #222;
-    color: #fff;
-    box-shadow: 0 2rpx 8rpx rgba(34, 34, 34, 0.04);
-    z-index: 2;
+    gap: 36rpx;
 }
 
 .goods-card {
-    display: flex;
-    background: #fafafa;
+    background: #fff;
     margin: 32rpx;
-    justify-content: space-between;
-
+    display: flex;
     align-items: center;
+
 }
 
 .goods-img {
     width: 200rpx;
     height: 200rpx;
     margin-right: 24rpx;
-    background: #eee;
+    background: #f0f0f0;
 }
 
 .goods-info {
     flex: 1;
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
     gap: 12rpx;
 }
 
 .goods-title {
-    font-size: 30rpx;
+    font-size: 32rpx;
     font-weight: 500;
+    color: #333;
+    line-height: 1.4;
 }
 
 .goods-price {
-    color: #888;
     font-size: 24rpx;
+    color: #999;
+    text-decoration: line-through;
 }
 
-.goods-qty {
+.goods-quantity {
     font-size: 24rpx;
-    color: #888;
+    color: #666;
 }
 
 .goods-score {
     display: flex;
     align-items: center;
-    font-size: 24rpx;
-    color: #E6B76A;
+    gap: 8rpx;
+    font-family: Alimama Agile VF;
+    font-size: 28rpx;
+    font-weight: bold;
+    line-height: 48rpx;
+    letter-spacing: normal;
+    /* 提示色 */
+    /* 样式描述：icon */
+    color: #DD8560;
 }
 
 .score-value {
-
+    font-size: 28rpx;
     font-weight: bold;
+    color: #DD8560;
 }
 
-.pay-section {
-    margin: 32rpx 0 0 0;
-    border-top: 1rpx solid #eee;
-    border-bottom: 1rpx solid #eee;
+.payment-section {
     background: #fff;
+    margin: 32rpx;
+
+    border-bottom: 1rpx solid #eee;
+    border-top: 1rpx solid #eee;
+    margin-top: 72rpx;
 }
 
-.pay-item {
+.payment-item {
     display: flex;
     align-items: center;
-    padding: 40rpx 32rpx;
-    position: relative;
+    justify-content: space-between;
+    padding: 32rpx 24rpx;
 }
 
-.pay-icon {
-    margin-right: 24rpx;
+.payment-left {
+    display: flex;
+    align-items: center;
+    flex: 1;
 }
 
-.pay-label {
-    font-size: 32rpx;
-    font-weight: 500;
+.payment-icon {
+    margin-right: 16rpx;
 }
 
-.pay-desc {
+.payment-label {
+    font-size: 28rpx;
+    color: #333;
+    margin-right: 12rpx;
+}
+
+.payment-desc {
     font-size: 24rpx;
-    color: #888;
-    margin-left: 16rpx;
+    color: #999;
 }
 
-.pay-check {
-    position: absolute;
-    right: 32rpx;
+.payment-check {
+    display: flex;
+    align-items: center;
 }
 
-.footer-bar {
+.bottom-action {
     position: fixed;
     left: 0;
     right: 0;
     bottom: 0;
+    background: #fff;
+    padding: 32rpx 24rpx;
+    padding-bottom: calc(32rpx + env(safe-area-inset-bottom));
+    box-shadow: 0 -2rpx 12rpx rgba(0, 0, 0, 0.08);
+}
+
+.confirm-btn {
+    width: 100%;
+    height: 96rpx;
     background: #000;
     color: #fff;
+    border: none;
+    border-radius: 8rpx;
+    font-size: 32rpx;
+    font-weight: bold;
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    padding: 0 40rpx;
-    height: 120rpx;
-    z-index: 10;
+    justify-content: center;
 }
 
-.total-info {
-    font-size: 32rpx;
-    font-weight: 500;
-}
-
-.score {
-    font-weight: bold;
-    font-size: 36rpx;
-}
-
-.pay-btn {
-    background: none;
+.confirm-btn::after {
     border: none;
-    color: #fff;
-    font-size: 36rpx;
-    font-weight: bold;
-    padding: 0 40rpx;
-    height: 80rpx;
-    border-radius: 12rpx;
 }
 
-.confirm-bar-container {
+/* 确认弹窗样式 */
+.confirm-dialog-overlay {
     position: fixed;
+    top: 0;
     left: 0;
     right: 0;
-    bottom: 20rpx;
-}
-
-.receiver-info {
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.5);
     display: flex;
     align-items: center;
-    flex-direction: row;
+    justify-content: center;
+    z-index: 9999;
+}
+
+.confirm-dialog {
+    width: 600rpx;
+    background: #fff;
+    border-radius: 16rpx;
+    overflow: hidden;
+}
+
+.dialog-header {
+    padding: 48rpx 40rpx 32rpx 40rpx;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+}
+
+.warning-icon {
+    width: 80rpx;
+    height: 80rpx;
+    background: #F8F8F8;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 24rpx;
+}
+
+.dialog-title {
+    font-size: 36rpx;
+    font-weight: bold;
+    color: #333;
+    margin-bottom: 16rpx;
+}
+
+.dialog-subtitle {
+    font-size: 28rpx;
+    color: #c4c4c4;
+    line-height: 1.4;
+}
+
+.dialog-content {
+    padding: 0 40rpx;
+    border-top: 1rpx solid #F0F0F0;
+    border-bottom: 1rpx solid #F0F0F0;
+}
+
+.info-row {
+    display: flex;
+    align-items: center;
     justify-content: space-between;
-    padding: 0 32rpx;
-    padding-bottom: 24rpx;
-    border-bottom: 1rpx solid #eee;
+    padding: 18rpx 0;
+    border-bottom: 1rpx solid #F8F8F8;
+
+    &:last-child {
+        border-bottom: none;
+    }
+}
+
+.info-label {
+    font-size: 28rpx;
+    color: #666;
+}
+
+.info-value {
+    font-size: 28rpx;
+    color: #333;
+    font-weight: 500;
+
+    &.negative {
+        color: #FF4444;
+    }
+}
+
+.dialog-actions {
+    display: flex;
+    padding: 32rpx 40rpx;
+    gap: 24rpx;
+}
+
+.cancel-btn {
+    flex: 1;
+    height: 88rpx;
+    background: #F8F8F8;
+    color: #666;
+    border: none;
+    border-radius: 8rpx;
+    font-size: 28rpx;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.cancel-btn::after {
+    border: none;
+}
+
+.confirm-submit-btn {
+    flex: 1;
+    height: 88rpx;
+    background: #333;
+    color: #fff;
+    border: none;
+    border-radius: 8rpx;
+    font-size: 28rpx;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.confirm-submit-btn::after {
+    border: none;
 }
 </style>

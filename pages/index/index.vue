@@ -1,105 +1,152 @@
 <template>
-    <view class="gift-page">
-        <!-- 顶部栏 -->
-        <!-- <view class="header">
-            <uni-icons type="back" size="24" @click="goBack" />
-            <text class="title">积分商城</text>
-            <view class="header-right">
-                <uni-icons type="more-filled" size="22" />
-                <uni-icons type="scan" size="22" />
-            </view>
-        </view> -->
+    <view class="member-page">
+        <!-- 顶部导航 -->
+        <view class="header">
+            <text class="title">会员中心</text>
+
+        </view>
 
         <!-- 积分卡片 -->
-        <view class="score-card">
-            <view class="score-info">
-                <text class="score-label">我的积分</text>
-                <text class="score-value">{{ userAccount.currentPoints }}</text>
+        <view class="member-card">
+            <view class="member-card-bg">
+                <image src="/static/member-bar.png" mode="widthFix" style="width:688rpx;height:336rpx;" />
             </view>
-            <view class="score-links">
-                <text @click="goDetail">积分明细</text>
-                <text>|</text>
-                <text @click="goExchange">兑换记录</text>
-                <text>|</text>
-                <text @click="goRule">积分规则</text>
-            </view>
-            <image class="score-bg" src="/static/score-bg.png" mode="aspectFill" />
-        </view>
+            <view class="member-header">
+                <view class="member-name">
+                    <view class="member-name-text">
+                        <text>{{ user.info?.nickName || '爱美丽的小姐姐' }}</text>
+                        <uni-icons type="compose" size="20" color="#EFE0B9" @click="goEdit" />
 
-        <!-- 心愿单 -->
-        <view class="wish-card">
-            <view class="wish-content" v-if="!wishInfo.joined">
-                <view>
-                    <text class="wish-title">心愿单</text>
-                    <text class="wish-desc">非凡挚友，共启新生</text>
-                </view>
-                <button class="wish-btn" @click="goWish">即刻参与&gt;</button>
-            </view>
-
-            <!-- 已参与状态 -->
-            <view class="wish-content active" v-else>
-                <view class="wish-left">
-                    <view>
-                        <text class="wish-title">心愿单</text>
-                        <text class="wish-desc">{{ wishInfo.title }}</text>
                     </view>
-                    <view class="wish-progress">
-                        <text>已邀请 {{ wishInfo.invitedCount }}/3 名好友</text>
-                        <progress :percent="(wishInfo.invitedCount / 3) * 100" stroke-width="4" activeColor="#E6B76A"
-                            backgroundColor="#F5F5F5" />
+                    <view class="member-subtitle">编辑个人信息</view>
+
+                </view>
+                <view class="member-qr" @click="showMemberQR">
+                    <cl-icon name="qrcode" :size="50" color="#EFE0B9" />
+                </view>
+            </view>
+
+            <view class="member-bottom">
+                <view class="member-points">
+                    <uni-icons fontFamily="CustomFont" size="32" color="#EFE0B9">{{ '\ue70c' }}</uni-icons>
+                    <text class="points-value">{{ userAccount.currentPoints }}</text>
+                </view>
+                <view class="member-action">
+                    <text @click="goExpertReg" v-if="user.info?.identity === 0">注册产品专家 ></text>
+                    <text @click="goExpert" v-else>产品专家 ></text>
+                </view>
+            </view>
+        </view>
+
+        <!-- 功能按钮区 -->
+        <view class="function-buttons">
+            <view class="function-item" @click="goOrders">
+                <view class="function-icon">
+                    <uni-icons type="shop" size="30" color="#EFE0B9" />
+                    <view class="badge" v-if="orderBadgeCount > 0">{{ orderBadgeCount }}</view>
+                </view>
+                <text class="function-text">订单中心</text>
+            </view>
+            <view class="function-item" @click="goCoupons">
+                <view class="function-icon">
+                    <uni-icons type="wallet" size="30" color="#EFE0B9" />
+                    <view class="badge" v-if="couponBadgeCount > 0">{{ couponBadgeCount }}</view>
+                </view>
+                <text class="function-text">卡券中心</text>
+            </view>
+            <view class="function-item" @click="goScoreDetail">
+                <view class="function-icon">
+                    <uni-icons fontFamily="CustomFont" size="30" color="#EFE0B9">{{ '\ue70c' }}</uni-icons>
+                    <view class="badge" v-if="pointBadgeCount > 0">{{ pointBadgeCount }}</view>
+                </view>
+                <text class="function-text">积分明细</text>
+            </view>
+            <view class="function-item" @click="goService">
+                <view class="function-icon">
+                    <uni-icons type="headphones" size="30" color="#EFE0B9" />
+                    <view class="badge" v-if="serviceBadgeCount > 0">{{ serviceBadgeCount }}</view>
+                </view>
+                <text class="function-text">专属客服</text>
+            </view>
+        </view>
+
+        <!-- 积分商城区域 -->
+        <view class="mall-section">
+            <view class="mall-header">
+                <text class="mall-title">积分商城</text>
+                <view class="mall-actions">
+                    <text class="mall-update">每日更新</text>
+
+                </view>
+
+            </view>
+            <view class="sort-button-container">
+                <view class="sort-button" @click="toggleScoreSort">
+                    <text :class="{ active: sortType === 'score' }">积分</text>
+                    <view class="score-sort-icons">
+                        <cl-icon name="caret-top" :size="24" :color="sortOrder === 'ASC' ? '#DD8560' : '#ccc'" />
+                        <cl-icon name="caret-bottom" :size="24" :color="sortOrder === 'DESC' ? '#DD8560' : '#ccc'" />
                     </view>
                 </view>
-                <view class="wish-right">
-                    <image class="wish-product" :src="wishInfo.productImage" mode="aspectFill" />
-                    <text class="wish-value">¥{{ wishInfo.value }}</text>
-                </view>
-            </view>
-            <image class="wish-bg" src="/static/wish-bg.png" mode="aspectFill" />
-        </view>
 
-        <!-- 筛选栏 -->
-        <view class="filter-bar">
-            <view class="filter-item filter-item-score" @click="toggleScoreSort">
-                <text :class="{ active: sortType === 'score' }">积分</text>
-                <view class="score-sort-icons">
-                    <cl-icon name="caret-top" :size="32" :color="'#E6B76A'" v-if="sortOrder === 'ASC'" />
-                    <cl-icon name="caret-bottom" :size="32" :color="'#E6B76A'" v-if="sortOrder === 'DESC'" />
-                </view>
             </view>
-        </view>
 
-        <!-- 商品列表 -->
-        <view class="goods-list">
-            <view class="goods-item" v-for="(item, idx) in list" :key="item.id" @click="goGoodsDetail(item)">
-                <image :src="item.squarePic" class="goods-img" mode="aspectFill" />
-                <view class="goods-title">{{ item.name }}</view>
-                <view class="goods-old-price">CNY{{ item.price }}</view>
-                <view class="goods-bottom">
-                    <view class="goods-score">
-                        <uni-icons type="star-filled" size="16" color="#E6B76A" />
-                        <text>{{ item.costPoints }}</text>
+
+            <!-- 商品列表 -->
+            <view class="goods-grid">
+                <view class="goods-item" v-for="(item, idx) in list" :key="item.id" @click="goGoodsDetail(item)">
+                    <image :src="item.squarePic" class="goods-img" mode="aspectFill" />
+                    <view class="goods-info">
+                        <view class="goods-title">{{ item.name }}</view>
+                        <view class="goods-price-row">
+                            <text class="goods-price">¥<text class="goods-price-value">{{ item.price }}</text></text>
+                            <view class="goods-points">
+                                <uni-icons fontFamily="CustomFont" size="14" color="#DD8560">{{ '\ue70c' }}</uni-icons>
+                                <text>{{ item.costPoints }}</text>
+                            </view>
+                        </view>
                     </view>
                 </view>
             </view>
         </view>
 
-        <cl-dialog v-model="showMsgDialog" title="消息通知" :close-on-click-modal="false" :showCloseBtn="false" width="80%">
-            <view style="min-height: 80rpx; text-align: center; padding: 32rpx 0;">
-                {{ currentMsgContent }}
+        <ScoreDialog :show="showScoreDialog" icon="gift" iconType="uni" :title="currentMsg.title"
+            :desc="currentMsg.description" :amount="currentMsg.value" buttonText="我知道了" @confirm="onMsgDialogConfirm" />
+
+        <!-- 会员码弹窗 -->
+        <view class="member-qr-modal" v-if="showMemberModal" @click="hideMemberQR">
+            <view class="member-qr-content" @click.stop>
+                <view class="member-qr-close" @click="hideMemberQR">
+                    <uni-icons type="close" size="28" color="#999" />
+                </view>
+
+                <view class="member-avatar">
+                    <image class="avatar-img" :src="user.info?.avatar || '/static/default-avatar.png'"
+                        mode="aspectFill" />
+                </view>
+
+                <view class="member-info">
+                    <text class="member-name-modal">{{ user.info?.nickName || '余天昊' }}</text>
+                    <text class="member-type">品牌会员</text>
+                </view>
+
+                <view class="qr-code-area">
+                    <image class="member-qr-code" :src="userQRCode || '/static/member-qr-placeholder.png'"
+                        mode="aspectFit" />
+                </view>
+
+                <text class="qr-tip">请向店员出示此会员码</text>
             </view>
-            <template #footer>
-                <button class="msg-dialog-btn" @click="onMsgDialogConfirm">确定</button>
-            </template>
-        </cl-dialog>
+        </view>
     </view>
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { onMounted, reactive, ref } from 'vue';
 import { router, useCool, usePager } from '/@/cool';
 import { onReady, onShow } from '@dcloudio/uni-app';
 import { useUserStore } from '/@/cool/store/user';
-import ClDialog from '@/uni_modules/cool-ui/components/cl-dialog/cl-dialog.vue';
+import ScoreDialog from './components/ScoreDialog.vue';
 
 const score = ref(404);
 
@@ -110,7 +157,9 @@ const sortOrder = ref<'ASC' | 'DESC'>('DESC');
 const { service } = useCool();
 const { onRefresh, list } = usePager();
 const user = useUserStore();
-
+const showScoreDialog = ref(false);
+const showMemberModal = ref(false);
+const userQRCode = ref('');
 function refresh(params?: any) {
     const { data, next } = onRefresh(params);
     next(service.goods.goods.page(data));
@@ -118,25 +167,26 @@ function refresh(params?: any) {
 
 //拿到 msg。用弹窗连续展现 未读 msg 的消息
 const msg = ref<any[]>([]);
-const showMsgDialog = ref(false);
 const currentMsgIndex = ref(0);
-const currentMsgContent = ref('');
+const currentMsg = reactive<any>({});
 
 function showNextMsg() {
 
     if (msg.value && msg.value.length > 0 && currentMsgIndex.value < msg.value.length) {
         console.log('showNextMsg', msg.value, currentMsgIndex.value);
         const m = msg.value[currentMsgIndex.value];
-        currentMsgContent.value = m.description || m.title || '新消息';
-        console.log('currentMsgContent', currentMsgContent.value);
-        showMsgDialog.value = true;
+        currentMsg.title = m.title || '新消息';
+        currentMsg.description = m.description;
+        currentMsg.value = m.value;
+        currentMsg.id = m.id;
+        showScoreDialog.value = true;
     } else {
-        showMsgDialog.value = false;
+        showScoreDialog.value = false;
     }
 }
 
 async function onMsgDialogConfirm() {
-    showMsgDialog.value = false;
+    showScoreDialog.value = false;
     await service.msg.msg.update({
         id: msg.value[currentMsgIndex.value].id,
         status: 1,
@@ -146,11 +196,12 @@ async function onMsgDialogConfirm() {
     if (currentMsgIndex.value < msg.value.length) {
         showNextMsg();
     } else {
-        showMsgDialog.value = false;
+        showScoreDialog.value = false;
     }
 }
 
 onShow(async () => {
+    user.get();
     const res = await service.msg.msg.list({
         status: 0,
         userId: user.info?.id,
@@ -161,6 +212,12 @@ onShow(async () => {
     if (msg.value && msg.value.length > 0) {
         showNextMsg();
     }
+    // 获取未兑换的订单数量
+    const unExchangeOrderCount = await service.order.order.unExchangeOrderCount({
+        userId: user.info?.id,
+        brandId: user.info?.brandId,
+    })
+    orderBadgeCount.value = unExchangeOrderCount;
 
     const appId = uni.getAccountInfoSync().miniProgram.appId;
 
@@ -168,7 +225,10 @@ onShow(async () => {
         userId: user.info?.id,
         appId
     })
-    refresh();
+
+    refresh({
+        brandId: user.info?.brandId,
+    });
 })
 
 defineExpose({
@@ -188,33 +248,25 @@ const wishInfo = ref({
     value: 897,
 });
 
+// 角标数量
+const orderBadgeCount = ref(5);
+const couponBadgeCount = ref(0); // 示例：卡券中心显示5
+const pointBadgeCount = ref(0);
+const serviceBadgeCount = ref(0);
+
 function goBack() {
     uni.navigateBack();
 }
-function goDetail() {
+function goExpertReg() {
+    router.push('/pages/expert/reg');
+}
+function goExpert() {
+    router.push('/pages/expert/index');
+}
+function goScoreDetail() {
     router.push('/pages/index/pointRecords');
 }
-function goExchange() {
-    router.push('/pages/goods/orderList');
-}
-function goRule() { }
-function goWish() {
-    if (!wishInfo.value.joined) {
-        wishInfo.value.joined = true;
-        // 这里可以添加实际的参与逻辑
-    } else {
-        // 已参与则跳转到心愿单详情页
-        uni.navigateTo({
-            url: '/pages/wish/detail'
-        });
-    }
-}
-function exchange(item: any) {
-    if (!item.exchanged) {
-        // 兑换逻辑
-        item.exchanged = true;
-    }
-}
+
 
 function toggleScoreSort() {
     sortOrder.value = sortOrder.value === 'DESC' ? 'ASC' : 'DESC';
@@ -231,276 +283,413 @@ function goGoodsDetail(item: any) {
         url: `/pages/goods/detail?id=${item.id}`
     });
 }
+
+function goOrders() {
+    router.push('/pages/goods/orderList');
+}
+
+function goCoupons() {
+    // 跳转到卡券中心
+    uni.navigateTo({
+        url: '/pages/coupon/index'
+    });
+}
+
+function goService() {
+    // 跳转到客服页面或打开客服
+    uni.navigateTo({
+        url: '/pages/service/index'
+    });
+}
+
+function goEdit() {
+    router.push('/pages/user/edit');
+}
+
+function showMemberQR() {
+    showMemberModal.value = true;
+}
+
+function hideMemberQR() {
+    showMemberModal.value = false;
+}
+
 </script>
 
 <style lang="scss" scoped>
-.gift-page {
-    background: #fafbfc;
+.member-page {
+    background: #fff;
     min-height: 100vh;
+}
 
-    .header {
+.header {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 120rpx 0 20rpx 0;
+    background: #fff;
+
+    .title {
+        font-size: 32rpx;
+        font-weight: bold;
+        color: #222;
+    }
+
+    .header-right {
         display: flex;
         align-items: center;
-        justify-content: space-between;
-        padding: 16rpx 24rpx 0 24rpx;
+        gap: 16rpx;
+    }
+}
 
-        .title {
-            font-size: 36rpx;
-            font-weight: bold;
-        }
+.member-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: space-between;
+    width: 688rpx;
+    height: 336rpx;
+    position: relative;
+    // background: linear-gradient(135deg, #1a1a1a 0%, #978b8b 50%, #1a1a1a 100%);
+    margin: 32rpx 32rpx;
+    border-radius: 16rpx;
+    padding: 40rpx 48rpx;
+    color: #EFE0B9;
+    overflow: hidden;
+    box-sizing: border-box;
 
-        .header-right {
-            display: flex;
-            align-items: center;
-            gap: 16rpx;
-        }
+    .member-card-bg {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        z-index: 0;
     }
 
-    .score-card {
-        position: relative;
-        background: #fff;
-        margin: 24rpx 0;
+    .member-header {
         display: flex;
-        flex-direction: column;
-        justify-content: center;
+        flex-direction: row;
         align-items: flex-start;
-        padding: 0rpx 32rpx;
-        width: 750rpx;
-        height: 360rpx;
-        overflow: hidden;
-        box-sizing: border-box;
+        justify-content: space-between;
+        margin-bottom: 16rpx;
+        width: 100%;
+        z-index: 1;
 
-        .score-info {
-            font-size: 28rpx;
-
-            .score-label {
-                color: #2E261B;
-            }
-
-            .score-value {
-                display: block;
-                font-size: 64rpx;
-                font-weight: bold;
-                color: #222;
-                margin-top: 8rpx;
-            }
-        }
-
-        .score-links {
-            margin-top: 12rpx;
-            color: #aaa;
-            font-size: 22rpx;
-            display: flex;
-            gap: 16rpx;
-        }
-
-        .score-bg {
-            position: absolute;
-            right: 0;
-            top: 0;
-            width: 750rpx;
-            height: 360rpx;
-            opacity: 1;
-            z-index: 1;
-        }
-
-        .score-info,
-        .score-links {
-            position: relative;
-            z-index: 3;
-        }
-    }
-
-    .wish-card {
-        position: relative;
-        margin: 24rpx 32rpx;
-        width: 688rpx;
-        height: 236rpx;
-        background: #fff;
-        border-radius: 8rpx;
-        overflow: hidden;
-
-        .wish-content {
-            position: relative;
-            z-index: 2;
+        .member-name {
             display: flex;
             flex-direction: column;
-            justify-content: space-between;
             align-items: flex-start;
-            padding: 32rpx;
-            box-sizing: border-box;
-
-            .wish-title {
-                font-size: 32rpx;
-                font-weight: bold;
-                color: #7a5c3e;
-            }
-
-            .wish-desc {
-                display: block;
-                color: #888;
-                font-size: 24rpx;
-                margin-top: 8rpx;
-            }
-
-            .wish-btn {
-                background: #222;
-                color: #fff;
-                border-radius: 8rpx;
-                margin: 0;
-                margin-top: 16rpx;
-                font-size: 28rpx;
-            }
-
-            &.active {
-                display: flex;
-                justify-content: space-between;
-                padding: 24rpx;
-
-                .wish-left {
-                    flex: 1;
-                    margin-right: 24rpx;
-
-                    .wish-progress {
-                        margin-top: 24rpx;
-                        font-size: 24rpx;
-                        color: #888;
-
-                        progress {
-                            margin-top: 12rpx;
-                        }
-                    }
-                }
-
-                .wish-right {
-                    display: flex;
-                    flex-direction: column;
-                    align-items: center;
-
-                    .wish-product {
-                        width: 120rpx;
-                        height: 120rpx;
-                        border-radius: 8rpx;
-                        margin-bottom: 8rpx;
-                    }
-
-                    .wish-value {
-                        font-size: 24rpx;
-                        color: #E6B76A;
-                    }
-                }
-            }
-        }
-
-        .wish-bg {
-            position: absolute;
-            right: 0;
-            top: 0;
-            width: 100%;
-            height: 100%;
-            opacity: 1;
-            z-index: 1;
+            gap: 8rpx;
+            font-size: 32rpx;
+            font-weight: bold;
+            flex: 1;
         }
     }
 
-    .filter-bar {
-        display: flex;
-        align-items: center;
-        margin-bottom: 16rpx;
-        justify-content: flex-end;
-        padding: 0 32rpx;
-        box-sizing: border-box;
-        width: 750rpx;
+    .member-subtitle {
+        font-size: 24rpx;
+        color: #ccc;
+        margin-bottom: 40rpx;
+        z-index: 1;
+    }
 
-        .filter-item-score {
+    .member-bottom {
+        display: flex;
+        width: 100%;
+        flex-direction: row;
+        align-items: flex-end;
+        justify-content: space-between;
+        z-index: 1;
+
+        .member-points {
             display: flex;
             align-items: center;
-            font-size: 28rpx;
-            color: #E6B76A;
-            cursor: pointer;
+            gap: 12rpx;
+
+            .points-value {
+                font-family: Alimama Agile VF;
+                font-size: 60rpx;
+                font-weight: bold;
+                line-height: 60rpx;
+                color: #EFE0B9;
+            }
+        }
+
+        .member-action {
+            font-size: 24rpx;
+            color: #EFE0B9;
+        }
+    }
+}
+
+.function-buttons {
+    display: flex;
+    justify-content: space-around;
+    padding: 32rpx;
+    color: #EFE0B9;
+
+    margin-top: 1rpx;
+
+    .function-item {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 16rpx;
+
+        .function-icon {
+            width: 96rpx;
+            height: 96rpx;
+            border-radius: 24rpx;
+            opacity: 0.9;
+            /* 渐变黑 */
+            background: linear-gradient(317deg, #3F3F3F 1%, #222222 81%);
+            border-radius: 24rpx;
+            color: #EFE0B9;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+
+            .badge {
+                position: absolute;
+                top: -8rpx;
+                right: -8rpx;
+                background: #ff4444;
+                color: #fff;
+                border-radius: 50%;
+                width: 32rpx;
+                height: 32rpx;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                font-size: 20rpx;
+                font-weight: bold;
+                line-height: 1;
+                min-width: 32rpx;
+                box-sizing: border-box;
+            }
+        }
+
+        .function-text {
+            font-size: 24rpx;
+            color: #666;
+        }
+    }
+}
+
+.mall-section {
+    margin-top: 12rpx;
+    background: #fff;
+    padding: 0 32rpx 32rpx 32rpx;
+
+    .sort-button-container {
+        display: flex;
+        flex-direction: row;
+        width: 100%;
+
+        justify-content: flex-end;
+        align-items: center;
+        margin-bottom: 24rpx;
+
+
+        .sort-button {
+            display: flex;
+            align-items: center;
+            font-size: 26rpx;
+            color: #DD8560;
 
             .score-sort-icons {
                 display: flex;
                 flex-direction: column;
-                margin-left: 8rpx;
-            }
 
-            &.active {
-                color: #e6b76a;
             }
         }
     }
 
-    .goods-list {
+    .mall-header {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        padding: 32rpx 0 24rpx 0;
+        border-bottom: 2rpx solid #383838;
+        margin-bottom: 12rpx;
+
+        .mall-title {
+            font-size: 36rpx;
+            font-weight: bold;
+            color: #222;
+            line-height: 1.2;
+        }
+
+        .mall-actions {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 8rpx;
+
+            .mall-update {
+                font-size: 20rpx;
+                color: #252525;
+            }
+
+
+
+
+        }
+    }
+
+    .goods-grid {
         display: flex;
         flex-wrap: wrap;
-        margin: 0 32rpx;
         justify-content: space-between;
 
         .goods-item {
-            width: calc(50% - 12rpx);
+            width: 330rpx;
             background: #fff;
-            border-radius: 16rpx;
+            overflow: hidden;
             margin-bottom: 24rpx;
-            // padding: 24rpx;
-            box-sizing: border-box;
 
             .goods-img {
-                width: 330rpx;
+                width: 100%;
                 height: 330rpx;
-                border-radius: 12rpx;
                 object-fit: cover;
-                margin-bottom: 16rpx;
             }
 
-            .goods-title {
-                font-size: 28rpx;
-                font-weight: bold;
-                margin-bottom: 8rpx;
-            }
+            .goods-info {
+                padding: 16rpx;
 
-            .goods-old-price {
-                color: #888;
-                font-size: 24rpx;
-                margin-bottom: 8rpx;
-                text-decoration: line-through;
-            }
-
-            .goods-bottom {
-                display: flex;
-                align-items: center;
-                justify-content: space-between;
-
-                .goods-score {
-                    display: flex;
-                    align-items: center;
-                    color: #e6b76a;
-                    font-size: 24rpx;
-
-                    .goods-divider {
-                        color: #ccc;
-                        margin: 0 8rpx;
-                    }
-
-                    .goods-score-value {
-                        color: #e6b76a;
-                    }
+                .goods-title {
+                    font-size: 28rpx;
+                    font-weight: bold;
+                    color: #222;
+                    margin-bottom: 12rpx;
+                    line-height: 1.4;
+                    overflow: hidden;
+                    text-overflow: ellipsis;
+                    display: -webkit-box;
+                    -webkit-line-clamp: 2;
+                    -webkit-box-orient: vertical;
                 }
 
-                .exchange-btn {
-                    background: #222;
-                    color: #fff;
-                    border-radius: 8rpx;
-                    padding: 8rpx 24rpx;
-                    font-size: 24rpx;
+                .goods-price-row {
+                    display: flex;
+                    align-items: center;
+                    justify-content: space-between;
 
-                    &.disabled {
-                        background: #eee;
-                        color: #aaa;
+                    .goods-price {
+                        font-size: 24rpx;
+                        color: #555;
+
+                    }
+
+                    .goods-price-value {
+                        text-decoration: line-through;
+                    }
+
+                    .goods-points {
+                        display: flex;
+                        align-items: center;
+                        gap: 4rpx;
+                        color: #DD8560;
+                        font-size: 26rpx;
+                        font-weight: bold;
                     }
                 }
             }
         }
     }
+}
+
+/* 会员码弹窗样式 */
+.member-qr-modal {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.5);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 9999;
+}
+
+.member-qr-content {
+    width: 560rpx;
+    background: #fff;
+    border-radius: 16rpx;
+    padding: 48rpx 40rpx;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    position: relative;
+}
+
+.member-qr-close {
+    position: absolute;
+    top: 24rpx;
+    right: 24rpx;
+    padding: 8rpx;
+}
+
+.member-avatar {
+    width: 120rpx;
+    height: 120rpx;
+    border-radius: 50%;
+    overflow: hidden;
+    margin-bottom: 24rpx;
+    background: #f0f0f0;
+}
+
+.avatar-img {
+    width: 100%;
+    height: 100%;
+}
+
+.member-info {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin-bottom: 32rpx;
+}
+
+.member-name-modal {
+    font-size: 32rpx;
+    font-weight: bold;
+    color: #333;
+    margin-bottom: 8rpx;
+}
+
+.member-type {
+    font-size: 24rpx;
+    color: #DD8560;
+    background: rgba(221, 133, 96, 0.1);
+    padding: 8rpx 16rpx;
+    border-radius: 20rpx;
+}
+
+.qr-code-area {
+    width: 240rpx;
+    height: 240rpx;
+    background: #f8f8f8;
+    border-radius: 12rpx;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 32rpx;
+    overflow: hidden;
+}
+
+.member-qr-code {
+    width: 200rpx;
+    height: 200rpx;
+}
+
+.qr-tip {
+    font-size: 24rpx;
+    color: #999;
+    text-align: center;
+    line-height: 1.4;
 }
 </style>
