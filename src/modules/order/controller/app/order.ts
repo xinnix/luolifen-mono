@@ -12,6 +12,9 @@ import { OrderOrderService } from '../../service/order';
   pageQueryOp: {
     fieldEq: ['userId', 'status', 'brandId'],
   },
+  listQueryOp: {
+    fieldEq: ['userId', 'status', 'brandId'],
+  },
 })
 export class AppOrderOrderController extends BaseController {
   @Inject()
@@ -54,5 +57,12 @@ export class AppOrderOrderController extends BaseController {
         receivePhone
       )
     );
+  }
+
+  @Post('/verifyOrder', { summary: '核销订单' })
+  async verifyOrder(@Body() body) {
+    const { ids } = body;
+    const userId = this.ctx.user.id;
+    return this.ok(await this.orderService.verifyOrder(ids, userId));
   }
 }

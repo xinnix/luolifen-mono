@@ -73,13 +73,16 @@ export class OrderOrderEntity extends BaseEntity {
   logisticsCompany: string;
 
   @Column({ comment: '核销码', nullable: true })
-  verificationCode: string;
+  verifyCode: string;
 
   @Column({ comment: '核销时间', nullable: true })
-  verificationTime: Date;
+  verifyTime: Date;
 
-  @Column({ comment: '核销人', nullable: true })
-  verificationPerson: string;
+  @Column({ comment: '核销人Id', nullable: true })
+  verifyUserId: number;
+
+  @Column({ comment: '核销人名称', nullable: true })
+  verifyUserName: string;
 
   @Column({ comment: 'AppId' })
   appId: string;

@@ -9,6 +9,7 @@ import { UserAccountService } from '../../user/service/account';
 import { BrandConfEntity } from '../../brand/entity/conf';
 import { UserAccountRecordEntity } from '../../user/entity/accountRecord';
 import { DealerDealerEntity } from '../../dealer/entity/dealer';
+import { UserInfoEntity } from '../../user/entity/info';
 const QRCode = require('qrcode');
 /**
  * 订单
@@ -29,7 +30,8 @@ export class OrderOrderService extends BaseService {
   dealerDealerEntity: Repository<DealerDealerEntity>;
   @Inject()
   userAccountService: UserAccountService;
-
+  @InjectEntityModel(UserInfoEntity)
+  userInfoEntity: Repository<UserInfoEntity>;
   async unExchangeOrderCount(userId: number, brandId: number) {
     return this.orderOrderEntity.count({
       where: {
@@ -68,7 +70,7 @@ export class OrderOrderService extends BaseService {
       order.brandId = brandConf.brandId;
       order.pickupType = pickupType;
       order.orderNum = `O${Date.now()}`;
-      order.name = goodsInfo[0].name + '等';
+      order.name = goodsInfo[0].name;
       order.description =
         goodsInfo[0].name + '等' + goodsInfo.length + '件商品';
       order.goodsType = goodsInfo[0].type;
@@ -85,8 +87,8 @@ export class OrderOrderService extends BaseService {
         order.contact = receiveContact;
         order.phone = receivePhone;
       }
-      order.verificationCode = `V${Date.now()}`;
-      order.qrCode = await QRCode.toDataURL(order.verificationCode);
+      order.verifyCode = `V${Date.now()}`;
+      order.qrCode = await QRCode.toDataURL(order.verifyCode);
       order.status = 0; // 未支付
       await this.orderOrderEntity.save(order);
 
@@ -159,6 +161,24 @@ export class OrderOrderService extends BaseService {
         // 现金支付
       }
       return order;
+    } catch (error) {
+      throw new CoolCommException(error.message);
+    }
+  }
+  async verifyOrder(ids: number[], userId: number) {
+    try {
+      const user = await this.userInfoEntity.findOne({
+        where: {
+          id: userId,
+        },
+      });
+      await this.orderOrderEntity.update(ids, {
+        status: 3,
+        verifyTime: new Date(),
+        verifyUserId: userId,
+        verifyUserName: user.nickName,
+      });
+      return true;
     } catch (error) {
       throw new CoolCommException(error.message);
     }
