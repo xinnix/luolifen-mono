@@ -1,29 +1,32 @@
 <template>
 	<view class="edit-profile-page">
 		<!-- 顶部导航 -->
-
+		<view class="header">
+			<view class="header-left" @click="goBack">
+				<uni-icons type="arrowleft" size="24" color="#222" />
+			</view>
+			<text class="title">编辑资料</text>
+			<view class="header-right"></view>
+		</view>
 
 		<!-- 表单内容 -->
 		<view class="form-container">
 
 			<!-- 头像 -->
-			<view class="form-item">
-				<view class="form-label">头像</view>
-				<view class="form-select">
-					<button class="avatar-select-btn" open-type="chooseAvatar" @chooseavatar="onChooseAvatar">
-						<image class="avatar-image" :src="form.avatar || '/static/default-avatar.png'"
-							mode="aspectFill" />
-						<view class="avatar-mask">
-							<uni-icons type="camera" size="24" color="#fff" />
-							<text class="avatar-tip">点击更换</text>
-						</view>
-					</button>
-				</view>
+			<view class="avatar-section">
+				<button class="avatar-select-btn" open-type="chooseAvatar" @chooseavatar="onChooseAvatar">
+					<image class="avatar-image" :src="form.avatarUrl || '/static/default-avatar.png'"
+						mode="aspectFill" />
+					<view class="avatar-mask">
+						<uni-icons type="camera" size="24" color="#fff" />
+					</view>
+				</button>
+				<text class="avatar-tip">选择头像</text>
 			</view>
 			<!-- 姓名 -->
 			<view class="form-item">
 				<view class="form-label">姓名</view>
-				<input class="form-input" v-model="form.realName" type="nickname" placeholder="请输入您的姓名"
+				<input class="form-input" v-model="form.nickName" type="nickname" placeholder="请输入您的姓名"
 					placeholder-class="input-placeholder" @input="onNicknameInput" @confirm="onNicknameConfirm" />
 			</view>
 
@@ -36,13 +39,6 @@
 					</text>
 					<uni-icons type="right" size="16" color="#ccc" />
 				</view>
-			</view>
-
-			<!-- 手机号 -->
-			<view class="form-item">
-				<view class="form-label">手机号</view>
-				<input class="form-input" v-model="form.phone" placeholder="请输入正确手机号"
-					placeholder-class="input-placeholder" type="number" />
 			</view>
 
 			<!-- 生日 -->
@@ -70,7 +66,7 @@
 					<text class="picker-title">选择性别</text>
 					<text @click="confirmGender">确定</text>
 				</view>
-				<picker-view class="picker-view" :value="genderIndex" @change="onGenderChange">
+				<picker-view class="picker-view" :value="[genderIndex]" @change="onGenderChange">
 					<picker-view-column>
 						<view class="picker-item" v-for="(item, index) in genderOptions" :key="index">
 							{{ item }}
@@ -106,7 +102,7 @@
 
 <script lang="ts" setup>
 import { reactive, ref, computed } from "vue";
-import { useCool, useStore } from "/@/cool";
+import { useCool, useStore, useUpload } from "/@/cool";
 import { useUi } from "/$/cool-ui";
 import { onReady } from "@dcloudio/uni-app";
 import { useI18n } from "vue-i18n";
@@ -115,13 +111,13 @@ const { router } = useCool();
 const { user } = useStore();
 const ui = useUi();
 const { t } = useI18n();
-
+const { upload } = useUpload();
 const loading = ref(false);
 const genderPopup = ref();
 const datePopup = ref();
 
 const form = reactive({
-	avatar: "",
+	avatarUrl: "",
 	nickName: "",
 	realName: "",
 	gender: "",
@@ -132,7 +128,7 @@ const form = reactive({
 // 性别选项
 const genderOptions = ['女', '男'];
 const genderIndex = ref(0);
-const tempGenderIndex = ref(0);
+const originalGenderIndex = ref(0);
 
 // 日期选项
 const currentYear = new Date().getFullYear();
@@ -150,33 +146,34 @@ const tempDateIndex = ref([0, 0, 0]);
 
 
 function onNicknameInput(e: any) {
-	form.realName = e.detail.value;
+	form.nickName = e.detail.value;
 }
 
 function onNicknameConfirm(e: any) {
-	form.realName = e.detail.value;
+	form.nickName = e.detail.value;
 }
 
 function showGenderPicker() {
-	console.log(form.gender);
-	genderIndex.value = form.gender ? genderOptions.indexOf(form.gender) : 0;
-	tempGenderIndex.value = genderIndex.value;
+	// 保存当前选择，用于取消时恢复
+	const currentIndex = form.gender ? genderOptions.indexOf(form.gender) : 0;
+	genderIndex.value = currentIndex >= 0 ? currentIndex : 0;
+	originalGenderIndex.value = genderIndex.value;
 	genderPopup.value.open();
 }
 
 function onGenderChange(e: any) {
-	tempGenderIndex.value = e.detail.value[0];
-	console.log(tempGenderIndex.value);
+	console.log('onGenderChange', e);
+	genderIndex.value = e.detail.value[0];
 }
 
 function confirmGender() {
-	genderIndex.value = tempGenderIndex.value;
 	form.gender = genderOptions[genderIndex.value];
-	console.log(form.gender);
 	genderPopup.value.close();
 }
 
 function cancelGender() {
+	// 恢复原来的选择
+	genderIndex.value = originalGenderIndex.value;
 	genderPopup.value.close();
 }
 
@@ -187,6 +184,7 @@ function showDatePicker() {
 	// 	return;
 	// }
 	datePopup.value.open();
+
 }
 
 function onDateChange(e: any) {
@@ -206,28 +204,36 @@ function cancelDate() {
 	datePopup.value.close();
 }
 
+function goBack() {
+	router.back();
+}
+
+
+
 // 头像选择处理函数
 async function onChooseAvatar(e: any) {
+	console.log('e', e);
 	const { avatarUrl } = e.detail;
+	console.log('avatarUrl', avatarUrl);
 	if (avatarUrl) {
 		try {
 			ui.showLoading('上传中...');
 
 			// 先更新本地显示
-			form.avatar = avatarUrl;
+			form.avatarUrl = avatarUrl;
 
 			// TODO: 实际项目中需要上传到服务器
 			// 这里可以调用项目的文件上传服务
-			const { service } = useCool();
-			const uploadResult = await service.base.comm.upload({
-				filePath: avatarUrl,
-				type: 'avatar'
-			});
-			form.avatar = uploadResult.url;
+			const uploadResult = await upload(
+				{ path: avatarUrl }
+			);
+			console.log('uploadResult', uploadResult);
+			form.avatarUrl = uploadResult;
 
 			ui.hideLoading();
 			ui.showToast('头像选择成功');
 		} catch (error) {
+			console.log('error', error);
 			ui.hideLoading();
 			ui.showToast('头像处理失败，请重试');
 			console.error('头像处理失败:', error);
@@ -269,11 +275,13 @@ async function save() {
 onReady(() => {
 	form.nickName = user.info?.nickName || "";
 	form.realName = user.info?.realName || "";
+	form.phone = user.info?.phone || "";
+
 	// 转换数字性别为字符串：0-女，1-男
 	form.gender = user.info?.gender === 1 ? '男' : user.info?.gender === 0 ? '女' : "";
-	form.phone = user.info?.phone || "";
+
 	form.birthday = user.info?.birthday || "";
-	form.avatar = user.info?.avatar || "";
+	form.avatarUrl = user.info?.avatarUrl || user.info?.avatar || "";
 });
 </script>
 
@@ -350,53 +358,65 @@ onReady(() => {
 				color: #ccc;
 			}
 		}
+	}
+}
 
-		.avatar-select-btn {
-			position: relative;
-			padding: 0;
-			margin: 0;
-			background: transparent;
-			border: none;
-			border-radius: 50%;
-			overflow: hidden;
+/* 头像选择区域 */
+.avatar-section {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	padding: 48rpx 0;
+	background: #fff;
+	margin-top: 1rpx;
 
-			&::after {
-				border: none;
-			}
+	.avatar-select-btn {
+		position: relative;
+		padding: 0 !important;
+		margin: 0;
+		background: transparent !important;
+		border: none !important;
+		border-radius: 50% !important;
+		overflow: hidden;
+		margin-bottom: 24rpx;
+		width: 160rpx;
+		height: 160rpx;
 
-			.avatar-image {
-				width: 120rpx;
-				height: 120rpx;
-				border-radius: 50%;
-				background: #f0f0f0;
-			}
-
-			.avatar-mask {
-				position: absolute;
-				top: 0;
-				left: 0;
-				right: 0;
-				bottom: 0;
-				background: rgba(0, 0, 0, 0.5);
-				border-radius: 50%;
-				display: flex;
-				flex-direction: column;
-				align-items: center;
-				justify-content: center;
-				opacity: 0;
-				transition: opacity 0.3s;
-
-				.avatar-tip {
-					font-size: 20rpx;
-					color: #fff;
-					margin-top: 8rpx;
-				}
-			}
-
-			&:active .avatar-mask {
-				opacity: 1;
-			}
+		&::after {
+			border: none !important;
 		}
+
+		.avatar-image {
+			width: 160rpx !important;
+			height: 160rpx !important;
+			border-radius: 50% !important;
+			background: #f0f0f0;
+			display: block;
+		}
+
+		.avatar-mask {
+			position: absolute;
+			top: 0;
+			left: 0;
+			right: 0;
+			bottom: 0;
+			background: rgba(0, 0, 0, 0.5);
+			border-radius: 50%;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			opacity: 0;
+			transition: opacity 0.3s;
+		}
+
+		&:active .avatar-mask {
+			opacity: 1;
+		}
+	}
+
+	.avatar-tip {
+		font-size: 26rpx;
+		color: #666;
 	}
 }
 

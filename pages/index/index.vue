@@ -14,7 +14,7 @@
             <view class="member-header">
                 <view class="member-name">
                     <view class="member-name-text">
-                        <text>{{ user.info?.nickName || '爱美丽的小姐姐' }}</text>
+                        <text>{{ user.info?.nickName || '爱美小姐姐' }}</text>
                         <uni-icons type="compose" size="20" color="#EFE0B9" @click="goEdit" />
 
                     </view>
@@ -84,10 +84,14 @@
             </view>
             <view class="sort-button-container">
                 <view class="sort-button" @click="toggleScoreSort">
-                    <text :class="{ active: sortType === 'score' }">积分</text>
+                    <view :class="{ active: sortType === 'score' }">积分</view>
                     <view class="score-sort-icons">
-                        <cl-icon name="caret-top" :size="24" :color="sortOrder === 'ASC' ? '#DD8560' : '#ccc'" />
-                        <cl-icon name="caret-bottom" :size="24" :color="sortOrder === 'DESC' ? '#DD8560' : '#ccc'" />
+                        <uni-icons fontFamily="CustomFont" size="14"
+                            :color="sortOrder === 'ASC' ? '#DD8560' : '#ccc'">{{
+                                '\ue643' }}</uni-icons>
+                        <uni-icons fontFamily="CustomFont" size="14"
+                            :color="sortOrder === 'DESC' ? '#DD8560' : '#ccc'">{{
+                                '\ue644' }}</uni-icons>
                     </view>
                 </view>
 
@@ -150,7 +154,7 @@
                 </view>
 
                 <view class="member-avatar">
-                    <image class="avatar-img" :src="user.info?.avatar || '/static/default-avatar.png'"
+                    <image class="avatar-img" :src="user.info?.avatarUrl || '/static/default-avatar.png'"
                         mode="aspectFill" />
                 </view>
 
@@ -173,7 +177,7 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue';
 import { router, useCool, usePager } from '/@/cool';
-import { onReady, onShow } from '@dcloudio/uni-app';
+import { onLoad, onReady, onShow } from '@dcloudio/uni-app';
 import { useUserStore } from '/@/cool/store/user';
 import ScoreDialog from './components/ScoreDialog.vue';
 
@@ -262,6 +266,9 @@ onShow(async () => {
         brandId: user.info?.brandId,
     });
 
+
+})
+onLoad(async () => {
     // 加载营销海报
     loadPosters();
 })
@@ -567,6 +574,7 @@ function handlePosterClick(poster: any) {
         display: flex;
         flex-direction: row;
         width: 100%;
+        height: 32rpx;
 
         justify-content: flex-end;
         align-items: center;
@@ -576,12 +584,21 @@ function handlePosterClick(poster: any) {
         .sort-button {
             display: flex;
             align-items: center;
+            justify-content: center;
+            flex-direction: row;
             font-size: 26rpx;
+            line-height: 32rpx;
             color: #DD8560;
 
             .score-sort-icons {
                 display: flex;
                 flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                margin-left: 10rpx;
+                font-size: 14rpx;
+                line-height: 14rpx;
+
 
             }
         }

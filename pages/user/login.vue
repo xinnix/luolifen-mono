@@ -8,10 +8,29 @@
 		<view class="login-content">
 			<image class="logo-img" src="/static/logo.png" mode="widthFix" />
 			<view class="slogan">开启罗丽芬的美丽之旅</view>
-			<button class="login-btn" @click="wxLogin">使用手机号快捷登录</button>
-			<view class="agree-row">
+
+			<!-- 第一步：微信登录 -->
+			<button v-if="loginStep === 1" class="login-btn" @click="wxLogin" :disabled="loading">
+				{{ loading ? '登录中...' : '微信授权登录' }}
+			</button>
+
+			<!-- 第二步：获取手机号 -->
+			<button v-if="loginStep === 2" class="login-btn" open-type="getPhoneNumber"
+				@getphonenumber="getPhoneNumber">
+				手机授权登录
+			</button>
+
+			<view class="agree-row" v-if="loginStep === 1">
 				<cl-checkbox v-model="agree" color="#000">
-					同意并阅读《用户协议》和《隐私协议》</cl-checkbox>
+					已阅读并同意<text class="agree-text"
+						@tap="router.push('/pages/user/doc?key=userAgreement')">《用户协议》</text>和<text class="agree-text"
+						@tap="router.push('/pages/user/doc?key=privacyPolicy')">《隐私协议》</text>
+				</cl-checkbox>
+			</view>
+
+			<!-- 登录步骤提示 -->
+			<view class="step-tips" v-if="loginStep === 2">
+				<text class="step-text">微信授权成功，请获取手机号完成登录</text>
 			</view>
 		</view>
 	</view>
@@ -45,7 +64,14 @@ const type = ref<LoginType>("");
 // 登录方式
 const mode = ref();
 
+// 同意协议
 const agree = ref(false);
+
+// 登录步骤 1-微信登录 2-获取手机号
+const loginStep = ref(1);
+
+// 微信登录返回的临时数据
+const wxLoginData = ref<any>(null);
 type LoginType = "mini" | "mp" | "uniPhone" | "";
 function goBack() {
 	uni.navigateBack();
@@ -61,19 +87,48 @@ async function wxLogin() {
 	// 拿到小程序 appid
 	const appId = uni.getAccountInfoSync().miniProgram.appId;
 
-	await wx
-		.miniLogin()
-		.then(async (res) => {
-			await reqLogin("mini", { appId, ...res });
-			// nextLogin();
-		})
-		.catch((err) => {
-			ui.showToast(err.message);
-		});
+	try {
+		const res = await wx.miniLogin();
+		// 保存微信登录数据，等待获取手机号后一起提交
+		wxLoginData.value = { appId, ...res };
+		// 进入第二步：获取手机号
+		loginStep.value = 2;
+		ui.showToast('微信授权成功');
+	} catch (err: any) {
+		ui.showToast(err.message);
+	}
 
 	loading.value = false;
 	// #endif
+}
 
+// 获取手机号
+async function getPhoneNumber(e: any) {
+	const { detail } = e;
+
+	if (detail.errMsg !== 'getPhoneNumber:ok') {
+		ui.showToast('获取手机号失败，请重试');
+		return;
+	}
+	await wxLogin()
+
+	loading.value = true;
+
+	try {
+		// 将微信登录数据和手机号数据一起发送
+		const loginData = {
+			...wxLoginData.value,
+			phoneCode: detail.code,
+			encryptedData: detail.encryptedData,
+			iv: detail.iv
+		};
+
+		await reqLogin("mini", loginData);
+	} catch (err: any) {
+		ui.showToast(err.message);
+	}
+
+	loading.value = false;
 }
 // 登录跳转
 function nextLogin() {
@@ -84,21 +139,22 @@ function nextLogin() {
 async function reqLogin(key: LoginType, data: any) {
 	type.value = key;
 
-	service.user.login[key](data)
-		.then(async (res) => {
-			// 设置token
-			user.setToken(res);
+	try {
+		// 只处理mini登录
+		const res = await service.user.login.mini(data);
 
-			// 获取用户信息
-			await user.get();
+		// 设置token
+		user.setToken(res);
 
-			// 检测是否需要编辑
-			edit.check();
-		})
-		.catch((err) => {
-			ui.showTips(err.message);
-			wx.getCode();
-		});
+		// 获取用户信息
+		await user.get();
+
+		// 检测是否需要编辑
+		edit.check();
+	} catch (err: any) {
+		ui.showTips(err.message);
+		wx.getCode();
+	}
 }
 // 信息完善
 // - 微信小程序登录后
@@ -197,7 +253,7 @@ const edit = reactive({
 .login-content {
 	position: relative;
 	z-index: 2;
-	margin: 120rpx 24rpx 0 24rpx;
+	margin: 320rpx 24rpx 0 24rpx;
 	background: transparent;
 	display: flex;
 	flex-direction: column;
@@ -219,7 +275,7 @@ const edit = reactive({
 }
 
 .login-btn {
-	width: 100%;
+	width: 600rpx;
 	height: 80rpx;
 	background: #000;
 	color: #fff;
@@ -240,5 +296,23 @@ const edit = reactive({
 	font-size: 24rpx;
 	color: #888;
 	margin-left: 8rpx;
+}
+
+.step-tips {
+	margin-top: 32rpx;
+	padding: 24rpx;
+	// background: rgba(221, 133, 96, 0.1);
+	// border-radius: 12rpx;
+	// border-left: 4rpx solid #DD8560;
+}
+
+.step-text {
+	font-size: 26rpx;
+	color: #DD8560;
+	line-height: 1.4;
+}
+
+.phone-btn {
+	background: #DD8560 !important;
 }
 </style>
