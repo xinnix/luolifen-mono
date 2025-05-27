@@ -35,4 +35,19 @@ export class BrandConfEntity extends BaseEntity {
 
   @Column({ comment: '开屏图', nullable: true })
   splashScreen: string;
+
+  @Column({ comment: '主背景图', nullable: true })
+  mainBg: string;
+
+  @Column({ comment: 'logo图', nullable: true })
+  logo: string;
+
+  @Column({ comment: '域名', nullable: true })
+  domain: string;
+
+  @Column({ comment: '客服电话', nullable: true })
+  servicePhone: string;
+
+  @Column({ comment: '客服邮箱', nullable: true })
+  serviceEmail: string;
 }
