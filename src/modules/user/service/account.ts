@@ -8,6 +8,8 @@ import { ItemCodeCodeEntity } from '../../itemcode/entity/code';
 import { ProductProductEntity } from '../../product/entity/product';
 import { ProductPointEntity } from '../../product/entity/point';
 import { BrandConfEntity } from '../../brand/entity/conf';
+import { UserWxEntity } from '../entity/wx';
+import { UserInfoEntity } from '../entity/info';
 /**
  * 地址
  */
@@ -25,6 +27,10 @@ export class UserAccountService extends BaseService {
   productPointEntity: Repository<ProductPointEntity>;
   @InjectEntityModel(BrandConfEntity)
   brandConfEntity: Repository<BrandConfEntity>;
+  @InjectEntityModel(UserWxEntity)
+  userWxEntity: Repository<UserWxEntity>;
+  @InjectEntityModel(UserInfoEntity)
+  userInfoEntity: Repository<UserInfoEntity>;
 
   @Inject()
   ctx;
@@ -81,8 +87,10 @@ export class UserAccountService extends BaseService {
     const itemCode = await this.itemCodeCodeEntity.findOneBy({
       codeValue: code,
     });
-    if (!itemCode || itemCode.isSold) {
+    if (!itemCode) {
       throw new CoolCommException('无效的积分码');
+    } else if (itemCode.isSold) {
+      throw new CoolCommException('该产品积分已被领取');
     }
     // 判断当前code是否在门店
     if (!itemCode.isInStore) {
@@ -101,7 +109,22 @@ export class UserAccountService extends BaseService {
       id: productPoint.productId,
     });
     if (!productPoint) {
-      throw new CoolCommException('无效的积分码');
+      throw new CoolCommException('该产品无积分');
+    }
+    //找到用户看看是否有归属的门店,没有就赋予扫码产品的门店
+    const user = await this.userInfoEntity.findOneBy({
+      id: userId,
+    });
+    const userWx = await this.userWxEntity.findOneBy({
+      unionid: user.unionid,
+    });
+    if (!userWx) {
+      throw new CoolCommException('用户不存在');
+    }
+    if (!userWx.dealerId) {
+      userWx.dealerId = itemCode.currentDealerId;
+      userWx.dealerName = itemCode.currentDealerName;
+      await this.userWxEntity.save(userWx);
     }
 
     // 实际加积分
@@ -170,8 +193,10 @@ export class UserAccountService extends BaseService {
     const itemCode = await this.itemCodeCodeEntity.findOneBy({
       codeValue: code,
     });
-    if (!itemCode || itemCode.isSold) {
+    if (!itemCode) {
       throw new CoolCommException('无效的积分码');
+    } else if (itemCode.isSold) {
+      throw new CoolCommException('该产品已售出，积分已被领取');
     }
     // 判断当前code是否在门店
     if (!itemCode.isInStore) {
@@ -190,7 +215,7 @@ export class UserAccountService extends BaseService {
       id: productPoint.productId,
     });
     if (!productPoint) {
-      throw new CoolCommException('无效的积分码');
+      throw new CoolCommException('该产品无积分');
     }
     // 生成一条未到账的积分记录
     this.coolEventManager.emit('useraccount.record.create', {

@@ -24,8 +24,8 @@ export class UserWxService extends BaseService {
   @InjectEntityModel(BrandConfEntity)
   brandConfEntity: Repository<BrandConfEntity>;
 
-  async getPhoneNumber(code) {
-    const { access_token } = await this.getUserWxToken('mini');
+  async getPhoneNumber(appId, code) {
+    const { access_token } = await this.getUserWxToken(appId, 'mini');
     const params = {
       code: code,
     };
@@ -49,7 +49,7 @@ export class UserWxService extends BaseService {
    * @param url 当前网页的URL，不包含#及其后面部分(必须是调用JS接口页面的完整URL)
    */
   public async getWxMpConfig(appid, url: string) {
-    const token = await this.getUserWxToken(appid);
+    const token = await this.getUserWxToken(appid, 'mini');
     const ticket = await axios.get(
       'https://api.weixin.qq.com/cgi-bin/ticket/getticket',
       {
@@ -88,7 +88,7 @@ export class UserWxService extends BaseService {
    * @param secret
    */
   @CoolCache(7000)
-  public async getUserWxToken(appId, type = 'mp') {
+  public async getUserWxToken(appId, type = 'mini') {
     //从 brandconf 里找到相应的 appid 和 secret
     const conf = await this.brandConfEntity.findOneBy({
       appId,
@@ -141,11 +141,16 @@ export class UserWxService extends BaseService {
    * @param encryptedData
    * @param iv
    */
-  async miniUserInfo(appId, code, encryptedData, iv) {
+  async miniUserInfo(appId, code, encryptedData, iv, phoneCode, signature) {
     const session = await this.miniSession(appId, code);
+    let phoneInfo = null;
     if (session.errcode) {
       throw new CoolCommException('登录失败，请重试');
     }
+    if (phoneCode) {
+      phoneInfo = await this.getPhoneNumber(appId, phoneCode);
+    }
+
     const info: any = await this.miniDecryptData(
       encryptedData,
       iv,
@@ -156,6 +161,7 @@ export class UserWxService extends BaseService {
       return {
         ...info,
         appId,
+        phone: phoneInfo?.phoneNumber,
         openid: session['openid'],
         unionid: session['unionid'],
       };
@@ -208,9 +214,9 @@ export class UserWxService extends BaseService {
    * 获取带参数的小程序码
    * @returns object
    */
-  async getWxCode(param) {
+  async getWxCode(appId, param) {
     const { scene, page } = param;
-    const token = await this.getUserWxToken('mini');
+    const token = await this.getUserWxToken(appId, 'mini');
     const data = {
       scene,
       page,
@@ -230,7 +236,7 @@ export class UserWxService extends BaseService {
     if (res.data.errcode) {
       if (res.data.errcode === 40001) {
         // await this.cacheManager.del('staffmini');
-        return await this.getWxCode(param);
+        return await this.getWxCode(appId, param);
       }
 
       throw new CoolCommException(res.data.errmsg);

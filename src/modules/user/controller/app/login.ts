@@ -8,6 +8,7 @@ import {
 import { Body, Get, Inject, Post, Query } from '@midwayjs/core';
 import { UserLoginService } from '../../service/login';
 import { BaseSysLoginService } from '../../../base/service/sys/login';
+import { SignatureKind } from 'typescript';
 
 /**
  * 登录
@@ -24,9 +25,16 @@ export class AppUserLoginController extends BaseController {
   @CoolTag(TagTypes.IGNORE_TOKEN)
   @Post('/mini', { summary: '小程序登录' })
   async mini(@Body() body) {
-    const { appId, code, encryptedData, iv } = body;
+    const { appId, code, encryptedData, iv, phoneCode, signature } = body;
     return this.ok(
-      await this.userLoginService.mini(appId, code, encryptedData, iv)
+      await this.userLoginService.mini(
+        appId,
+        code,
+        encryptedData,
+        iv,
+        phoneCode,
+        signature
+      )
     );
   }
 

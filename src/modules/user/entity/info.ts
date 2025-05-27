@@ -33,4 +33,10 @@ export class UserInfoEntity extends BaseEntity {
 
   @Column({ comment: '介绍', type: 'text', nullable: true })
   description: string;
+
+  @Column({ comment: '真实姓名', nullable: true })
+  realName: string;
+
+  @Column({ comment: '生日', nullable: true })
+  birthday: string;
 }

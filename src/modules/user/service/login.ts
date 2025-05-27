@@ -202,12 +202,14 @@ export class UserLoginService extends BaseService {
    * @param encryptedData
    * @param iv
    */
-  async mini(appId, code, encryptedData, iv) {
+  async mini(appId, code, encryptedData, iv, phoneCode, signature) {
     let wxUserInfo = await this.userWxService.miniUserInfo(
       appId,
       code,
       encryptedData,
-      iv
+      iv,
+      phoneCode,
+      signature
     );
     if (wxUserInfo) {
       // 保存
@@ -235,6 +237,7 @@ export class UserLoginService extends BaseService {
         nickName: wxUserInfo.nickName,
         // avatarUrl,
         gender: wxUserInfo.gender,
+        phone: wxUserInfo.phone,
         // tenantId: userInfo['tenantId'],
         loginType: wxUserInfo.type,
       };
