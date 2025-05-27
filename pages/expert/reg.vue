@@ -6,8 +6,8 @@
             <!-- 标题区域 -->
             <view class="title-section">
                 <view class="main-title">产品专家</view>
-                <view class="sub-title">精研配漆，至美献升</view>
-                <button class="join-btn">即刻加入，解锁专家奖金</button>
+                <view class="sub-title"></view>
+                <button class="join-btn">即刻加入，解锁推荐积分</button>
             </view>
 
             <!-- 注册表单 -->
@@ -16,11 +16,11 @@
 
                 <view class="form-container">
                     <!-- 姓名 -->
-                    <!-- <view class="form-item">
-                    <view class="form-label">姓名</view>
-                    <input class="form-input" v-model="form.realName" type="nickname" placeholder="请输入您的姓名"
-                        placeholder-class="input-placeholder" />
-                </view> -->
+                    <view class="form-item">
+                        <view class="form-label">姓名</view>
+                        <input class="form-input" v-model="form.realName" type="nickname" placeholder="请输入您的姓名"
+                            placeholder-class="input-placeholder" />
+                    </view>
 
                     <!-- 手机号 -->
                     <!-- <view class="form-item">
@@ -32,7 +32,7 @@
                     <!-- 推荐码 -->
                     <view class="form-item">
                         <view class="form-label">邀请码</view>
-                        <input class="form-input" v-model="form.registerCode" placeholder="请输入推荐码"
+                        <input class="form-input" v-model="form.registerCode" placeholder="邀请码从店长处获得"
                             placeholder-class="input-placeholder" />
                     </view>
                 </view>
@@ -79,7 +79,7 @@ const { t } = useI18n();
 const loading = ref(false);
 
 const form = reactive({
-
+    realName: "",
     registerCode: ""
 });
 
@@ -100,7 +100,8 @@ async function register() {
         // 调用专家注册接口
         await service.user.expert.register({
             appId: appId,
-            registerCode: form.registerCode
+            registerCode: form.registerCode,
+            realName: form.realName
         });
         ui.hideLoading();
         ui.showConfirm({

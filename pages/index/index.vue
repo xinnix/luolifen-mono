@@ -32,11 +32,13 @@
                     <text class="points-value">{{ userAccount.currentPoints }}</text>
                 </view>
                 <view class="member-action">
-                    <text @click="goExpertReg" v-if="user.info?.identity === 0">注册产品专家 ></text>
+                    <text @click="goExpertReg" v-if="user.info?.identity === 0">成为产品专家 ></text>
                     <text @click="goExpert" v-else>产品专家 ></text>
                 </view>
             </view>
         </view>
+
+
 
         <!-- 功能按钮区 -->
         <view class="function-buttons">
@@ -113,6 +115,33 @@
         <ScoreDialog :show="showScoreDialog" icon="gift" iconType="uni" :title="currentMsg.title"
             :desc="currentMsg.description" :amount="currentMsg.value" buttonText="我知道了" @confirm="onMsgDialogConfirm" />
 
+        <!-- 营销海报遮罩弹窗 -->
+        <view class="poster-modal" v-if="showPosterModal" @click="closePosterModal">
+            <view class="poster-modal-content" @click.stop>
+
+
+                <swiper class="poster-swiper" :indicator-dots="false" :autoplay="false" :duration="300"
+                    :previous-margin="60" :next-margin="60" @change="onPosterChange">
+                    <swiper-item v-for="(poster, index) in posterList" :key="poster.id">
+                        <view class="poster-card" :class="{ 'poster-card-active': index === currentPosterIndex }"
+                            @click="handlePosterClick(poster)">
+                            <image class="poster-image" :src="poster.mainPic" mode="widthFix"
+                                style="width: 100%; height: 100%;" />
+                        </view>
+                    </swiper-item>
+                </swiper>
+
+                <!-- 关闭按钮 -->
+                <view class="poster-close-btn" @click="closePosterModal">
+                    <view class="close-btn-bg">
+                        <uni-icons type="close" size="44" color="#fff" />
+                    </view>
+                </view>
+            </view>
+        </view>
+
+
+
         <!-- 会员码弹窗 -->
         <view class="member-qr-modal" v-if="showMemberModal" @click="hideMemberQR">
             <view class="member-qr-content" @click.stop>
@@ -159,7 +188,10 @@ const { onRefresh, list } = usePager();
 const user = useUserStore();
 const showScoreDialog = ref(false);
 const showMemberModal = ref(false);
+const showPosterModal = ref(false);
 const userQRCode = ref('');
+const posterList = ref<any[]>([]);
+const currentPosterIndex = ref(0);
 function refresh(params?: any) {
     const { data, next } = onRefresh(params);
     next(service.goods.goods.page(data));
@@ -229,6 +261,9 @@ onShow(async () => {
     refresh({
         brandId: user.info?.brandId,
     });
+
+    // 加载营销海报
+    loadPosters();
 })
 
 defineExpose({
@@ -312,6 +347,51 @@ function showMemberQR() {
 
 function hideMemberQR() {
     showMemberModal.value = false;
+}
+
+// 海报相关方法
+async function loadPosters() {
+    try {
+        const res = await service.poster.poster.list({
+            brandId: user.info?.brandId,
+            status: 1,
+        });
+        posterList.value = res || [];
+
+        // 如果有海报且首次进入，显示弹窗
+        if (posterList.value.length > 0) {
+            showPosterModal.value = true;
+        }
+    } catch (error) {
+        console.error('加载海报失败:', error);
+    }
+}
+
+function onPosterChange(e: any) {
+    currentPosterIndex.value = e.detail.current;
+}
+
+function closePosterModal() {
+    showPosterModal.value = false;
+}
+
+function handlePosterClick(poster: any) {
+    if (poster?.link) {
+        // 根据链接类型判断跳转方式
+        if (poster.link.startsWith('http')) {
+            // 外部链接，使用web-view打开
+            uni.navigateTo({
+                url: `/pages/webview/index?url=${encodeURIComponent(poster.link)}`
+            });
+        } else {
+            // 内部页面跳转
+            uni.navigateTo({
+                url: poster.link
+            });
+        }
+    }
+    // 点击后关闭弹窗
+    closePosterModal();
 }
 
 </script>
@@ -599,6 +679,82 @@ function hideMemberQR() {
             }
         }
     }
+}
+
+/* 营销海报遮罩弹窗样式 */
+.poster-modal {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.8);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 10000;
+}
+
+.poster-modal-content {
+    width: 100%;
+    height: 100%;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.poster-swiper {
+    width: 100%;
+    height: 870rpx;
+    display: flex;
+    align-items: center;
+}
+
+.poster-card {
+    margin: 0 auto;
+    // border-radius: 16rpx;
+    overflow: hidden;
+    // background: #fff;
+    // box-shadow: 0 8rpx 32rpx rgba(0, 0, 0, 0.3);
+    /* 默认两边海报尺寸 */
+    // width: 565.52rpx;
+    // height: 820rpx;
+    transition: all 0.3s ease;
+    transform: scale(0.94);
+}
+
+.poster-card-active {
+    /* 中间激活海报尺寸 */
+    // width: 600rpx;
+    // height: 870rpx;
+    transform: scale(1);
+    box-shadow: 0 12rpx 48rpx rgba(0, 0, 0, 0.4);
+}
+
+.poster-image {
+    width: 100%;
+    height: 100%;
+    // border-radius: 16rpx;
+}
+
+.poster-close-btn {
+    position: absolute;
+    bottom: 180rpx;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10001;
+}
+
+.close-btn-bg {
+    width: 80rpx;
+    height: 80rpx;
+    border-radius: 50%;
+    // background: rgba(0, 0, 0, 0.6);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    backdrop-filter: blur(10rpx);
 }
 
 /* 会员码弹窗样式 */
