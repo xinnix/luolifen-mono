@@ -30,121 +30,162 @@
 
 <script lang="ts" setup>
 defineOptions({
-	name: "news-news",
+	name: "poster-poster",
 });
 
 import { useCrud, useTable, useUpsert, useSearch } from "@cool-vue/crud";
 import { useCool } from "/@/cool";
 import { useI18n } from "vue-i18n";
+import { ElMessage } from "element-plus";
 import { onMounted, ref } from "vue";
-
-const brandOptions = ref([]);
 
 const { service } = useCool();
 const { t } = useI18n();
+const brandOptions = ref([]);
 
+// 选项配置
 const options = {
-	type: [
-		{ label: t("图文"), value: 1 },
-		{ label: t("视频号"), value: 2 },
-		{ label: t("公众号"), value: 3 }
+	mediaType: [
+		{ label: t("图片"), value: "image" },
+		{ label: t("视频"), value: "video" },
+		{ label: t("轮播图"), value: "carousel" },
 	],
 	showType: [
-		{ label: t("首页大图轮播"), value: 2 },
+		{ label: t("横幅"), value: "banner" },
+		{ label: t("弹窗"), value: "popup" },
+		{ label: t("内嵌"), value: "embed" },
+		{ label: t("浮动"), value: "float" },
+	],
+	status: [
+		{ label: t("启用"), value: 1 },
+		{ label: t("禁用"), value: 0 },
 	],
 };
+
 // cl-upsert
 const Upsert = useUpsert({
 	items: [
 		{
 			label: t("标题"),
 			prop: "title",
-			component: { name: "el-input", props: { clearable: true } },
-			span: 12,
-			required: true,
-		},
-		{
-			label: t("品牌"),
-			prop: "brandId",
 			component: {
-				name: "el-select",
+				name: "el-input",
 				props: {
 					clearable: true,
-					options: []
+					placeholder: t("请输入海报标题"),
+					maxlength: 100,
+					showWordLimit: true
 				}
 			},
-			span: 12,
+			span: 24,
+			required: true,
 		},
-		{
-			label: t("媒体类型"),
-			prop: "type",
-			component: {
-				name: "el-select",
-				options: [
-					// { label: t("图文"), value: 1 },
-					{ label: t("视频号"), value: 2 },
-					{ label: t("公众号"), value: 3 }
-				],
-				props: { clearable: true }
-			},
-			span: 12,
-		},
-		{
-			label: t("展示方式"),
-			prop: "showType",
-			component: {
-				name: "el-select",
-				options: [
-					// { label: t("弹窗"), value: 1 },
-					{ label: t("首页大图轮播"), value: 2 },
-					// { label: t("首页底部横幅"), value: 3 }
-				],
-				props: { clearable: true }
-			},
-			span: 12,
-		},
+		// {
+		// 	label: t("媒体类型"),
+		// 	prop: "type",
+		// 	component: {
+		// 		name: "el-select",
+		// 		props: {
+		// 			clearable: true,
+		// 			placeholder: t("请选择媒体类型")
+		// 		},
+		// 		options: options.mediaType
+		// 	},
+		// 	span: 12,
+		// 	required: true,
+		// },
+		// {
+		// 	label: t("展示方式"),
+		// 	prop: "showType",
+		// 	component: {
+		// 		name: "el-select",
+		// 		props: {
+		// 			clearable: true,
+		// 			placeholder: t("请选择展示方式")
+		// 		},
+		// 		options: options.showType
+		// 	},
+		// 	span: 12,
+		// 	required: true,
+		// },
 		{
 			label: t("主图"),
 			prop: "mainPic",
-			component: { name: "cl-upload", props: { limit: 1 } },
+			component: {
+				name: "cl-upload",
+				props: {
+					accept: "image/*",
+					limit: 1,
+					size: [400, 300],
+					tips: t("建议尺寸：400x300px，支持jpg、png格式")
+				}
+			},
 			span: 24,
+			required: true,
 		},
 		{
 			label: t("跳转链接"),
 			prop: "link",
-			component: { name: "el-input", props: { clearable: true } },
+			component: {
+				name: "el-input",
+				props: {
+					clearable: true,
+					placeholder: t("请输入跳转链接，如：https://example.com"),
+					type: "url"
+				}
+			},
 			span: 24,
+			rules: [
+				{
+					pattern: /^(https?:\/\/)?([\da-z\.-]+)\.([a-z\.]{2,6})([\/\w \.-]*)*\/?$/,
+					message: t("请输入正确的链接格式"),
+					trigger: "blur"
+				}
+			]
 		},
 		{
 			label: t("排序"),
 			prop: "sort",
-			component: { name: "el-input-number", props: { min: 0, max: 999 } },
+			component: {
+				name: "el-input-number",
+				props: {
+					min: 0,
+					max: 9999,
+					placeholder: t("数字越小排序越靠前")
+				}
+			},
 			span: 12,
 			value: 0,
+			required: true,
 		},
 		{
 			label: t("是否启用"),
 			prop: "status",
 			component: {
-				name: "el-switch",
-				props: {
-					activeValue: 1,
-					inactiveValue: 0
-				}
+				name: "el-radio-group",
+				options: options.status
 			},
 			span: 12,
 			value: 1,
+			required: true,
 		},
+		{
+			label: t("选择品牌"),
+			prop: "brandId",
+			component: {
+				name: "el-select",
+				props: {
+					clearable: true,
+					placeholder: t("请选择品牌")
+				}
 
-
+			},
+			options: [],
+			span: 12,
+		},
 	],
-	async onOpen() {
-		const res = await service.brand.brand.list();
-		brandOptions.value = res.map((e: any) => ({
-			label: e.name,
-			value: e.id
-		}));
-		Upsert.value.setOptions('brandId', brandOptions.value);
+	onOpen: async () => {
+		Upsert.value?.setOptions("brandId", brandOptions.value);
 	},
 });
 
@@ -152,14 +193,64 @@ const Upsert = useUpsert({
 const Table = useTable({
 	columns: [
 		{ type: "selection" },
-		{ label: t("标题"), prop: "title", minWidth: 120 },
-		{ label: t("品牌"), prop: "brandName" },
-		{ label: t("媒体类型"), prop: "type", minWidth: 120, dict: options.type },
-		{ label: t("展示方式"), prop: "showType", minWidth: 120, dict: options.showType },
-		{ label: t("主图"), prop: "mainPic", minWidth: 120, component: { name: "cl-image" } },
-		// { label: t("跳转链接"), prop: "link", minWidth: 120 },
-		{ label: t("排序"), prop: "sort", minWidth: 120 },
-		{ label: t("是否启用"), prop: "status", minWidth: 120, component: { name: "cl-switch" } },
+		{
+			label: t("标题"),
+			prop: "title",
+			minWidth: 200,
+		},
+		{
+			label: t("主图"),
+			prop: "mainPic",
+			minWidth: 120,
+			component: {
+				name: "cl-image",
+				props: {
+					size: 60,
+					preview: true,
+					fit: "cover"
+				}
+			}
+		},
+
+		{
+			label: t("排序"),
+			prop: "sort",
+			minWidth: 80,
+			sortable: "custom",
+		},
+		{
+			label: t("状态"),
+			prop: "status",
+			minWidth: 100,
+			component: {
+				name: "cl-switch"
+			}
+		},
+		{
+			label: t("品牌"),
+			prop: "brandName",
+			minWidth: 120,
+
+		},
+		{
+			label: t("跳转链接"),
+			prop: "link",
+			minWidth: 180,
+			formatter: (row) => {
+				if (!row.link) return "-";
+				return row.link.length > 30 ?
+					row.link.substring(0, 30) + "..." :
+					row.link;
+			},
+			component: {
+				name: "el-link",
+				props: {
+					type: "primary",
+					href: (scope) => scope.row.link,
+					target: "_blank"
+				}
+			}
+		},
 		{
 			label: t("创建时间"),
 			prop: "createTime",
@@ -174,7 +265,25 @@ const Table = useTable({
 			sortable: "custom",
 			component: { name: "cl-date-text" },
 		},
-		{ type: "op", buttons: ["edit", "delete"] },
+		{
+			type: "op",
+			width: 240,
+			buttons: [
+				"edit",
+				"delete",
+				{
+					label: t("预览"),
+					type: "primary",
+					onClick: ({ scope }) => {
+						if (scope.row.link) {
+							window.open(scope.row.link, '_blank');
+						} else {
+							ElMessage.warning(t("该海报未设置跳转链接"));
+						}
+					}
+				}
+			]
+		},
 	],
 });
 
@@ -182,42 +291,38 @@ const Table = useTable({
 const Search = useSearch({
 	items: [
 		{
-			label: t("品牌"),
-			prop: "brandId",
+			label: t("标题"),
+			prop: "title",
 			component: {
-				name: "el-select", props: {
+				name: "el-input",
+				props: {
 					clearable: true,
-					onChange(val) {
-						refresh({ brandId: val });
-					}
+					placeholder: t("请输入海报标题")
 				}
-			},
-		},
+			}
+		}
 	],
-
 });
 
 // cl-crud
 const Crud = useCrud(
 	{
-		service: service.news.news,
+		service: service.poster.poster,
 	},
 	(app) => {
 		app.refresh();
 	},
 );
-onMounted(() => {
-	service.brand.brand.list().then((res: any) => {
-		brandOptions.value = res.map((e: any) => ({
-			label: e.name,
-			value: e.id
-		}));
-		Search.value.setOptions("brandId", brandOptions.value);
 
-	});
-});
 // 刷新
 function refresh(params?: any) {
 	Crud.value?.refresh(params);
 }
+onMounted(async () => {
+	const res = await service.brand.brand.list();
+	brandOptions.value = res.map((item) => ({
+		label: item.name,
+		value: item.id,
+	}));
+});
 </script>

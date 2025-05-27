@@ -1,36 +1,30 @@
 <template>
-	<cl-view-group ref="ViewGroup">
-		<template #left>
-			<!-- 部门列表 -->
-			<dept-list @refresh="refresh" @user-add="onUserAdd" />
-		</template>
 
-		<template #right>
-			<cl-crud ref="Crud">
-				<cl-row>
-					<!-- 刷新按钮 -->
-					<cl-refresh-btn />
-					<!-- 新增按钮 -->
-					<cl-add-btn />
-					<!-- 批量删除按钮 -->
-					<cl-multi-delete-btn />
-					<!-- 用户转移 -->
-					<el-button
+	<cl-crud ref="Crud">
+		<cl-row>
+			<!-- 刷新按钮 -->
+			<cl-refresh-btn />
+			<!-- 新增按钮 -->
+			<cl-add-btn />
+			<!-- 批量删除按钮 -->
+			<cl-multi-delete-btn />
+			<!-- 用户转移 -->
+			<!-- <el-button
 						v-permission="service.base.sys.user.permission.move"
 						type="success"
 						:disabled="Table?.selection.length == 0"
 						@click="toMove()"
 					>
 						{{ $t('转移') }}
-					</el-button>
-					<cl-flex1 />
-					<cl-search-key :placeholder="$t('搜索用户名、姓名')" />
-				</cl-row>
+					</el-button> -->
+			<cl-flex1 />
+			<cl-search-key :placeholder="$t('搜索用户名、姓名')" />
+		</cl-row>
 
-				<cl-row>
-					<cl-table ref="Table">
-						<!-- 单个转移 -->
-						<template #slot-btn="{ scope }">
+		<cl-row>
+			<cl-table ref="Table">
+				<!-- 单个转移 -->
+				<!-- <template #slot-btn="{ scope }">
 							<el-button
 								v-permission="service.base.sys.user.permission.move"
 								text
@@ -38,23 +32,23 @@
 							>
 								{{ $t('转移') }}
 							</el-button>
-						</template>
-					</cl-table>
-				</cl-row>
+						</template> -->
+			</cl-table>
+		</cl-row>
 
-				<cl-row>
-					<cl-flex1 />
-					<cl-pagination />
-				</cl-row>
+		<cl-row>
+			<cl-flex1 />
+			<cl-pagination />
+		</cl-row>
 
-				<!-- 新增、编辑 -->
-				<cl-upsert ref="Upsert" />
+		<!-- 新增、编辑 -->
+		<cl-upsert ref="Upsert" />
 
-				<!-- 移动 -->
-				<user-move :ref="setRefs('userMove')" />
-			</cl-crud>
-		</template>
-	</cl-view-group>
+		<!-- 移动 -->
+		<!-- <user-move :ref="setRefs('userMove')" /> -->
+	</cl-crud>
+
+
 </template>
 
 <script lang="ts" setup>
@@ -73,14 +67,19 @@ import { Plugins } from '/#/crud';
 const { service, refs, setRefs } = useCool();
 const { t } = useI18n();
 
-const { ViewGroup } = useViewGroup({
-	title: t('用户列表')
-});
+// const { ViewGroup } = useViewGroup({
+// 	title: t('用户列表')
+// });
 
 // cl-crud
-const Crud = useCrud({
-	service: service.base.sys.user
-});
+const Crud = useCrud(
+	{
+		service: service.base.sys.user,
+	},
+	(app) => {
+		app.refresh();
+	}
+);
 
 // cl-table
 const Table = useTable({
@@ -156,7 +155,7 @@ const Table = useTable({
 		},
 		{
 			type: 'op',
-			buttons: ['slot-btn', 'edit', 'delete'],
+			buttons: ['edit', 'delete'],
 			width: 270
 		}
 	]
@@ -292,7 +291,7 @@ const Upsert = useUpsert({
 
 	onSubmit(data, { next }) {
 		next({
-			departmentId: ViewGroup.value?.selected?.id,
+			// departmentId: ViewGroup.value?.selected?.id,
 			...data
 		});
 	},
@@ -321,22 +320,22 @@ function refresh(params?: any) {
 }
 
 // 新增成员
-function onUserAdd({ id }: Eps.BaseSysDepartmentEntity) {
-	Crud.value?.rowAppend({
-		departmentId: id
-	});
-}
+// function onUserAdd({ id }: Eps.BaseSysDepartmentEntity) {
+// 	Crud.value?.rowAppend({
+// 		departmentId: id
+// 	});
+// }
 
 // 移动成员
-async function toMove(item?: Eps.BaseSysDepartmentEntity) {
-	let ids: number[] = [];
+// async function toMove(item?: Eps.BaseSysDepartmentEntity) {
+// 	let ids: number[] = [];
 
-	if (item) {
-		ids = [item.id!];
-	} else {
-		ids = Table.value?.selection.map(e => e.id) || [];
-	}
+// 	if (item) {
+// 		ids = [item.id!];
+// 	} else {
+// 		ids = Table.value?.selection.map(e => e.id) || [];
+// 	}
 
-	refs.userMove.open(ids);
-}
+// 	refs.userMove.open(ids);
+// }
 </script>

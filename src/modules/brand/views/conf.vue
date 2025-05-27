@@ -73,7 +73,27 @@ const Upsert = useUpsert({
 			component: { name: "cl-upload", props: { clearable: true } },
 
 		},
+		{
+			label: t("主背景图"),
+			prop: "mainBg",
+			component: { name: "cl-upload", props: { clearable: true } },
+		},
+		{
+			label: t("logo图"),
+			prop: "logo",
+			component: { name: "cl-upload", props: { clearable: true } },
+		},
+		{
+			label: t("域名"),
+			prop: "domain",
+			component: { name: "el-input", props: { clearable: true } },
 
+		},
+		{
+			label: t("客服电话"),
+			prop: "servicePhone",
+			component: { name: "el-input", props: { clearable: true } },
+		},
 	],
 	onOpen() {
 		Upsert.value?.setOptions("brandId", brandList.value.map((item: any) => ({
@@ -95,8 +115,29 @@ const Table = useTable({
 		{ label: t("小程序appid"), prop: "appId", minWidth: 120 },
 		{ label: t("小程序secret"), prop: "secret", minWidth: 120 },
 		{
-			label: t("开屏图"), prop: "splashScreen", component: { name: "cl-image", props: { clearable: true } },
+			label: t("开屏图"), prop: "splashScreen", component: { name: "cl-image" },
 		},
+		{
+			label: t("主背景图"),
+			prop: "mainBg",
+			component: { name: "cl-image" },
+		},
+		{
+			label: t("logo图"),
+			prop: "logo",
+			component: { name: "cl-image" },
+		},
+		{
+			label: t("客服电话"),
+			prop: "servicePhone",
+
+		},
+		{
+			label: t("域名"),
+			prop: "domain",
+
+		},
+
 		{
 			label: t("创建时间"),
 			prop: "createTime",

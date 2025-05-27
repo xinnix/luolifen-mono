@@ -470,6 +470,31 @@ declare namespace Eps {
 		splashScreen?: string;
 
 		/**
+		 * 主背景图
+		 */
+		mainBg?: string;
+
+		/**
+		 * logo图
+		 */
+		logo?: string;
+
+		/**
+		 * 域名
+		 */
+		domain?: string;
+
+		/**
+		 * 客服电话
+		 */
+		servicePhone?: string;
+
+		/**
+		 * 客服邮箱
+		 */
+		serviceEmail?: string;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: string;
@@ -1699,17 +1724,22 @@ declare namespace Eps {
 		/**
 		 * 核销码
 		 */
-		verificationCode?: string;
+		verifyCode?: string;
 
 		/**
 		 * 核销时间
 		 */
-		verificationTime?: Date;
+		verifyTime?: Date;
 
 		/**
-		 * 核销人
+		 * 核销人Id
 		 */
-		verificationPerson?: string;
+		verifyUserId?: number;
+
+		/**
+		 * 核销人名称
+		 */
+		verifyUserName?: string;
 
 		/**
 		 * AppId
