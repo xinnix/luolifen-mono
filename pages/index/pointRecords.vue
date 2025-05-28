@@ -4,7 +4,7 @@
     <view class="points-header">
       <view class="available-points">
         <text class="points-label">可用积分</text>
-        <text class="points-value">{{ userPoints || 404 }}</text>
+        <text class="points-value">{{ userPoints || 0 }}</text>
       </view>
     </view>
 
@@ -62,7 +62,7 @@ const user = useUserStore();
 const currentTab = ref(0);
 
 // 用户积分
-const userPoints = ref(404);
+const userPoints = ref(0);
 
 // 筛选标签
 const tabs = [
@@ -143,7 +143,7 @@ function refresh(params?: any) {
 onMounted(() => {
   refresh();
   // 获取用户当前积分
-  userPoints.value = user.info?.currentPoints || 404;
+  userPoints.value = user.info?.currentPoints || 0;
 });
 </script>
 

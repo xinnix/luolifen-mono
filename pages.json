@@ -146,6 +146,12 @@
 					"style": {
 						"navigationBarTitleText": "产品专家注册"
 					}
+				},
+				{
+					"path": "manuel",
+					"style": {
+						"navigationBarTitleText": "产品手册"
+					}
 				}
 			]
 		},

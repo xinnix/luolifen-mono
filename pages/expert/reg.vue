@@ -68,14 +68,14 @@
 
 <script setup lang="ts">
 import { reactive, ref } from "vue";
-import { useCool } from "/@/cool";
+import { useCool, useStore } from "/@/cool";
 import { useUi } from "/$/cool-ui";
 import { useI18n } from "vue-i18n";
 
 const { router, service } = useCool();
 const ui = useUi();
 const { t } = useI18n();
-
+const { user } = useStore();
 const loading = ref(false);
 
 const form = reactive({
@@ -110,6 +110,7 @@ async function register() {
             showCancelButton: false,
             callback(action) {
                 if (action === 'confirm') {
+                    user.get();
                     router.back();
                 }
             }

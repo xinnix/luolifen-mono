@@ -1,133 +1,163 @@
 <template>
     <view class="expert-page">
-        <!-- 筛选器 -->
-        <view class="filter-section">
-            <view class="filter-dropdown" @click="showCategoryPicker">
-                <text>{{ selectedCategory }}</text>
-                <uni-icons type="down" size="16" color="#999" />
+        <!-- 顶部区域 -->
+        <view class="header-section">
+            <!-- 标题区域 -->
+            <view class="page-header">
+                <text class="page-title">产品手册</text>
+                <text class="page-subtitle">专业产品使用教程</text>
             </view>
-            <view class="search-input">
-                <input v-model="searchKeyword" placeholder="快速搜索" placeholder-class="search-placeholder"
-                    @input="onSearch" />
-                <uni-icons type="search" size="20" color="#ccc" />
+
+            <!-- 搜索区域 -->
+            <view class="search-section">
+                <view class="search-box">
+                    <uni-icons type="search" size="20" color="#999" />
+                    <input v-model="searchKeyword" placeholder="搜索产品名称、功效..." placeholder-class="search-placeholder"
+                        @input="search" />
+                </view>
+            </view>
+
+            <!-- 标签筛选区域 -->
+            <view class="tags-filter-section">
+                <scroll-view class="tags-scroll" scroll-x="true" :show-scrollbar="false">
+                    <view class="tags-container">
+                        <view class="tag-chip" v-for="(tag, index) in tagsOptions" :key="index"
+                            :class="{ 'tag-chip-active': selectedTagIndex === index }" @click="selectTag(index)">
+                            {{ tag }}
+                        </view>
+                    </view>
+                </scroll-view>
             </view>
         </view>
 
-        <!-- 产品网格 -->
-        <view class="products-grid">
-            <view class="product-item" v-for="(item, index) in productList" :key="index">
-                <!-- 热度图标 -->
-                <view class="hot-icon">
-                    <uni-icons type="fire" size="20" color="#ff6b35" />
-                </view>
+        <!-- 产品网格区域 -->
+        <view class="products-container">
+            <view class="products-grid">
+                <view class="product-card" v-for="(item, index) in list" :key="index">
+                    <!-- 产品图片区域 -->
+                    <view class="product-image-container">
+                        <image :src="item.mainImage" class="product-image" mode="widthFix" />
+                        <view class="image-overlay">
+                            <view class="quick-actions">
+                                <view class="quick-action" @click="shareProduct(item)">
+                                    <uni-icons type="redo" size="18" color="#fff" />
+                                </view>
+                            </view>
+                        </view>
+                    </view>
 
-                <!-- 产品图片 -->
-                <image :src="item.image" class="product-image" mode="aspectFill" />
+                    <!-- 产品信息区域 -->
+                    <view class="product-content">
+                        <view class="product-name">{{ item.name }}</view>
 
-                <!-- 产品名称 -->
-                <view class="product-name">{{ item.name }}</view>
+                        <!-- 产品标签 -->
+                        <view class="product-tags" v-if="item.tags">
+                            <view class="product-tag" v-for="(tag, index) in item.tags.split(',')" :key="index">
+                                {{ tag }}
+                            </view>
+                        </view>
 
-                <!-- 操作按钮 -->
-                <view class="product-actions">
-                    <button class="action-btn share-btn" @click="shareProduct(item)">热文分享</button>
-                    <button class="action-btn detail-btn" @click="viewDetail(item)">查看详情</button>
+                        <!-- 操作按钮 -->
+                        <view class="product-actions">
+                            <button class="action-btn primary-btn" @click="viewDetail(item)">
+                                <uni-icons type="list" size="16" color="#fff" style="margin-right: 8rpx;" />
+                                查看手册
+                            </button>
+                        </view>
+                    </view>
                 </view>
             </view>
         </view>
 
         <!-- 底部功能区 -->
-        <view class="bottom-actions">
-            <view class="action-item" @click="goScan">
-                <view class="action-icon">
-                    <uni-icons type="scan" size="32" color="#666" />
+        <view class="bottom-toolbar">
+            <view class="toolbar-item" @click="goScan">
+                <view class="toolbar-icon scan-icon">
+                    <uni-icons type="scan" size="28" color="#fff" />
                 </view>
-                <text class="action-text">扫码</text>
+                <text class="toolbar-text">扫码识别</text>
             </view>
-            <view class="action-item" @click="goRecommendRecord">
-                <view class="action-icon">
-                    <uni-icons type="list" size="32" color="#666" />
+            <view class="toolbar-item" @click="goRecommendRecord">
+                <view class="toolbar-icon record-icon">
+                    <uni-icons type="list" size="28" color="#fff" />
                 </view>
-                <text class="action-text">推荐记录</text>
+                <text class="toolbar-text">推荐记录</text>
             </view>
         </view>
-
-        <!-- 分类选择器 -->
-        <cl-popup ref="categoryPopup" direction="bottom">
-            <view class="picker-container">
-                <view class="picker-header">
-                    <text @click="cancelCategory">取消</text>
-                    <text class="picker-title">选择分类</text>
-                    <text @click="confirmCategory">确定</text>
-                </view>
-                <picker-view class="picker-view" :value="categoryIndex" @change="onCategoryChange">
-                    <picker-view-column>
-                        <view class="picker-item" v-for="(category, index) in categories" :key="index">
-                            {{ category }}
-                        </view>
-                    </picker-view-column>
-                </picker-view>
-            </view>
-        </cl-popup>
     </view>
 </template>
 
 <script setup lang="ts">
 import { reactive, ref, onMounted } from "vue";
-import { useCool } from "/@/cool";
+import { useCool, usePager } from "/@/cool";
 import { useUi } from "/$/cool-ui";
-
+import { onLoad } from "@dcloudio/uni-app";
+const { onRefresh, list } = usePager();
 const { router, service } = useCool();
 const ui = useUi();
 
-const categoryPopup = ref();
 const searchKeyword = ref("");
-const selectedCategory = ref("全部产品");
-const categoryIndex = ref([0]);
-const tempCategoryIndex = ref([0]);
+const selectedTagIndex = ref(0);
 
-const categories = ["全部产品", "面部护理", "身体护理", "彩妆", "香氛"];
+// 功效标签配置
+const tagsOptions = ref<any[]>(['全部']);
+
+function refresh(params?: any) {
+    const { data, next } = onRefresh(params);
+    next(service.product.product.page(data));
+}
+
+defineExpose({
+    refresh
+})
+
+function search(e: any) {
+    refresh({
+        keyWord: e.detail.value
+    });
+}
 
 const productList = ref([
     {
         id: 1,
         name: "营林若出水芙蓉霜",
         image: "/static/product1.png",
-        category: "面部护理",
+        effects: ["美白", "补水"],
         hot: true
     },
     {
         id: 2,
-        name: "营林若出水芙蓉霜",
+        name: "营林若精华液",
         image: "/static/product1.png",
-        category: "面部护理",
+        effects: ["抗衰", "紧致"],
         hot: true
     },
     {
         id: 3,
-        name: "营林若出水芙蓉霜",
+        name: "营林若防晒霜",
         image: "/static/product1.png",
-        category: "面部护理",
+        effects: ["防晒", "保湿"],
         hot: true
     },
     {
         id: 4,
-        name: "营林若出水芙蓉霜",
+        name: "营林若修护面膜",
         image: "/static/product1.png",
-        category: "面部护理",
+        effects: ["修护", "舒缓"],
         hot: true
     },
     {
         id: 5,
-        name: "营林若出水芙蓉霜",
+        name: "营林若控油洁面",
         image: "/static/product1.png",
-        category: "面部护理",
+        effects: ["控油", "清洁"],
         hot: true
     },
     {
         id: 6,
-        name: "营林若出水芙蓉霜",
+        name: "营林若保湿乳液",
         image: "/static/product1.png",
-        category: "面部护理",
+        effects: ["保湿", "补水"],
         hot: true
     }
 ]);
@@ -148,28 +178,13 @@ function goRecommendRecord() {
     });
 }
 
-function showCategoryPicker() {
-    tempCategoryIndex.value = [...categoryIndex.value];
-    categoryPopup.value.open();
-}
 
-function onCategoryChange(e: any) {
-    tempCategoryIndex.value = e.detail.value;
-}
-
-function confirmCategory() {
-    categoryIndex.value = [...tempCategoryIndex.value];
-    selectedCategory.value = categories[categoryIndex.value[0]];
-    categoryPopup.value.close();
-    loadProducts();
-}
-
-function cancelCategory() {
-    categoryPopup.value.close();
-}
-
-function onSearch() {
-    loadProducts();
+// 选择标签
+function selectTag(index: number) {
+    selectedTagIndex.value = index;
+    refresh({
+        tags: tagsOptions.value[selectedTagIndex.value] === '全部' ? '' : tagsOptions.value[selectedTagIndex.value],
+    });
 }
 
 function shareProduct(product: any) {
@@ -192,247 +207,390 @@ function shareProduct(product: any) {
 
 function viewDetail(product: any) {
     uni.navigateTo({
-        url: `/pages/expert/productDetail?id=${product.id}`
+        url: `/pages/expert/manuel?id=${product.id}`
     });
 }
 
-async function loadProducts() {
-    try {
-        const params = {
-            category: selectedCategory.value === '全部产品' ? '' : selectedCategory.value,
-            keyword: searchKeyword.value
-        };
 
-        const res = await service.request({
-            url: '/app/expert/products',
-            method: 'GET',
-            params
-        });
 
-        productList.value = res.data || [];
-    } catch (err: any) {
-        console.error('加载产品失败:', err);
-    }
-}
+onLoad(async (options) => {
+    const tags = await service.product.tag.list();
+    tagsOptions.value = ['全部', ...tags.map((item: any) =>
+        item.name
+    )];
+    refresh();
 
-onMounted(() => {
-    loadProducts();
 });
 </script>
 
 <style lang="scss" scoped>
 .expert-page {
-    background: #f5f5f5;
+    background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
     min-height: 100vh;
-    padding-bottom: 120rpx;
+    padding-bottom: 160rpx;
 }
 
-.header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 32rpx 32rpx 0 32rpx;
-    background: #fff;
+/* 顶部区域样式 */
+.header-section {
+    background: linear-gradient(135deg, #fff 0%, #f8f9fa 100%);
+    border-radius: 0 0 32rpx 32rpx;
+    box-shadow: 0 8rpx 32rpx rgba(0, 0, 0, 0.06);
+    margin-bottom: 24rpx;
+}
 
-    .title {
-        font-size: 32rpx;
+.page-header {
+    padding: 48rpx 32rpx 24rpx 32rpx;
+    text-align: center;
+
+    .page-title {
+        display: block;
+        font-size: 40rpx;
         font-weight: bold;
-        color: #222;
+        color: #1a1a1a;
+        margin-bottom: 8rpx;
     }
 
-    .header-right {
-        display: flex;
-        align-items: center;
-        gap: 16rpx;
+    .page-subtitle {
+        display: block;
+        font-size: 24rpx;
+        color: #666;
+        opacity: 0.8;
     }
 }
 
-.filter-section {
-    background: #fff;
-    padding: 24rpx 32rpx;
-    display: flex;
-    align-items: center;
-    gap: 24rpx;
-    border-bottom: 1rpx solid #f0f0f0;
+.search-section {
+    padding: 0 32rpx 32rpx 32rpx;
 
-    .filter-dropdown {
+    .search-box {
         display: flex;
         align-items: center;
-        gap: 8rpx;
-        background: #f8f8f8;
-        padding: 16rpx 24rpx;
-        border-radius: 8rpx;
-        font-size: 28rpx;
-        color: #666;
-        min-width: 160rpx;
-    }
+        background: #fff;
+        border-radius: 24rpx;
+        padding: 20rpx 24rpx;
+        box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.08);
+        border: 2rpx solid transparent;
+        transition: all 0.3s ease;
 
-    .search-input {
-        flex: 1;
-        position: relative;
-
-        input {
-            width: 100%;
-            height: 64rpx;
-            background: #f8f8f8;
-            border-radius: 8rpx;
-            padding: 0 48rpx 0 24rpx;
-            font-size: 28rpx;
-            color: #222;
-            box-sizing: border-box;
-
-            .search-placeholder {
-                color: #ccc;
-            }
+        &:focus-within {
+            border-color: #DD8560;
+            box-shadow: 0 4rpx 20rpx rgba(221, 133, 96, 0.2);
         }
 
         .uni-icons {
-            position: absolute;
-            right: 16rpx;
-            top: 50%;
-            transform: translateY(-50%);
-        }
-    }
-}
-
-.products-grid {
-    padding: 24rpx 32rpx;
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-
-    .product-item {
-        width: 330rpx;
-        background: #fff;
-        border-radius: 12rpx;
-        margin-bottom: 24rpx;
-        overflow: hidden;
-        position: relative;
-
-        .hot-icon {
-            position: absolute;
-            top: 16rpx;
-            right: 16rpx;
-            z-index: 10;
-            background: rgba(255, 255, 255, 0.9);
-            border-radius: 50%;
-            width: 48rpx;
-            height: 48rpx;
-            display: flex;
-            align-items: center;
-            justify-content: center;
+            margin-right: 16rpx;
         }
 
-        .product-image {
-            width: 100%;
-            height: 250rpx;
-            object-fit: cover;
-        }
-
-        .product-name {
-            padding: 20rpx 24rpx 16rpx 24rpx;
+        input {
+            flex: 1;
             font-size: 28rpx;
-            font-weight: bold;
-            color: #222;
-            line-height: 1.4;
-        }
+            color: #333;
+            border: none;
+            background: transparent;
 
-        .product-actions {
-            padding: 0 24rpx 24rpx 24rpx;
-            display: flex;
-            gap: 16rpx;
-
-            .action-btn {
-                flex: 1;
-                height: 56rpx;
-                border-radius: 8rpx;
-                font-size: 24rpx;
-                border: none;
-                line-height: 56rpx;
-
-                &.share-btn {
-                    background: #fff;
-                    color: #ff6b35;
-                    border: 1rpx solid #ff6b35;
-                }
-
-                &.detail-btn {
-                    background: #ff6b35;
-                    color: #fff;
-                }
+            .search-placeholder {
+                color: #999;
             }
         }
     }
 }
 
-.bottom-actions {
+/* 标签筛选区域样式 */
+.tags-filter-section {
+    padding: 0 0 32rpx 0;
+}
+
+.tags-scroll {
+    white-space: nowrap;
+}
+
+.tags-container {
+    display: flex;
+    padding: 5rpx 32rpx;
+    gap: 16rpx;
+}
+
+.tag-chip {
+    flex-shrink: 0;
+    padding: 16rpx 28rpx;
+    background: rgba(255, 255, 255, 0.8);
+    border-radius: 32rpx;
+    font-size: 26rpx;
+    color: #666;
+    border: 2rpx solid rgba(221, 133, 96, 0.2);
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    backdrop-filter: blur(10rpx);
+
+    &.tag-chip-active {
+        background: linear-gradient(135deg, #DD8560 0%, #E39A73 100%);
+        color: #fff;
+        border-color: #DD8560;
+        transform: translateY(-4rpx);
+        // box-shadow: 0 8rpx 24rpx rgba(221, 133, 96, 0.4);
+    }
+
+    &:active {
+        transform: scale(0.95) translateY(-2rpx);
+    }
+}
+
+/* 产品网格区域 */
+.products-container {
+    padding: 0 24rpx;
+    padding-bottom: 100rpx;
+}
+
+.products-grid {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 14rpx;
+}
+
+.product-card {
+    width: calc(50% - 12rpx);
+    background: #fff;
+    border-radius: 8rpx;
+    overflow: hidden;
+    box-shadow: 0 8rpx 32rpx rgba(0, 0, 0, 0.08);
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+
+    &:hover {
+        transform: translateY(-8rpx);
+        box-shadow: 0 16rpx 48rpx rgba(0, 0, 0, 0.12);
+    }
+}
+
+.product-image-container {
+    position: relative;
+    width: 100%;
+    height: 300rpx;
+    overflow: hidden;
+
+    .product-image {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        transition: transform 0.3s ease;
+    }
+
+    .image-overlay {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: linear-gradient(135deg,
+                rgba(0, 0, 0, 0) 0%,
+                rgba(0, 0, 0, 0.1) 50%,
+                rgba(0, 0, 0, 0.3) 100%);
+        opacity: 0;
+        transition: opacity 0.3s ease;
+    }
+
+    .quick-actions {
+        position: absolute;
+        top: 16rpx;
+        right: 16rpx;
+        display: flex;
+        gap: 12rpx;
+    }
+
+    .quick-action {
+        width: 56rpx;
+        height: 56rpx;
+        background: rgba(0, 0, 0, 0.6);
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        backdrop-filter: blur(10rpx);
+        transition: all 0.3s ease;
+
+        &:active {
+            transform: scale(0.9);
+            background: rgba(0, 0, 0, 0.8);
+        }
+    }
+
+    &:hover {
+        .product-image {
+            transform: scale(1.05);
+        }
+
+        .image-overlay {
+            opacity: 1;
+        }
+    }
+}
+
+.product-content {
+    padding: 24rpx 20rpx 20rpx 20rpx;
+
+    .product-name {
+        font-size: 28rpx;
+        font-weight: 600;
+        color: #1a1a1a;
+        margin-bottom: 16rpx;
+        line-height: 1.4;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+    }
+}
+
+.product-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8rpx;
+    margin-bottom: 20rpx;
+    height: 40rpx;
+
+    .product-tag {
+        padding: 6rpx 16rpx;
+        background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
+        border-radius: 20rpx;
+        font-size: 22rpx;
+        color: #666;
+        border: 1rpx solid rgba(221, 133, 96, 0.2);
+        white-space: nowrap;
+    }
+}
+
+.product-actions {
+    .action-btn {
+        width: 100%;
+        height: 64rpx;
+        border-radius: 8rpx;
+        font-size: 26rpx;
+        font-weight: 600;
+        border: none;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: all 0.3s ease;
+
+        &.primary-btn {
+            background: linear-gradient(135deg, #DD8560 0%, #E39A73 100%);
+            color: #fff;
+            // box-shadow: 0 4rpx 16rpx rgba(221, 133, 96, 0.3);
+
+            &:active {
+                transform: scale(0.98);
+                box-shadow: 0 2rpx 8rpx rgba(221, 133, 96, 0.4);
+            }
+        }
+    }
+}
+
+/* 底部工具栏 */
+.bottom-toolbar {
     position: fixed;
     bottom: 0;
     left: 0;
     right: 0;
+    color: #252525;
     background: #fff;
     padding: 24rpx 32rpx;
-    border-top: 1rpx solid #f0f0f0;
     display: flex;
     justify-content: space-around;
+    // border-radius: 32rpx 32rpx 0 0;
+    box-shadow: 0 -8rpx 32rpx rgba(0, 0, 0, 0.1);
+    backdrop-filter: blur(20rpx);
+    padding-bottom: calc(env(safe-area-inset-bottom) + 14rpx);
+    z-index: 100;
 
-    .action-item {
+    .toolbar-item {
         display: flex;
         flex-direction: column;
         align-items: center;
         gap: 12rpx;
+        flex: 1;
+        transition: all 0.3s ease;
 
-        .action-icon {
-            width: 80rpx;
-            height: 80rpx;
-            background: #f0f0f0;
-            border-radius: 50%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-
-        .action-text {
-            font-size: 24rpx;
-            color: #666;
-        }
-    }
-}
-
-.picker-container {
-    background: #fff;
-    border-radius: 24rpx 24rpx 0 0;
-
-    .picker-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: 32rpx;
-        border-bottom: 1rpx solid #f0f0f0;
-
-        .picker-title {
-            font-size: 32rpx;
-            font-weight: bold;
-            color: #222;
-        }
-
-        text {
-            font-size: 28rpx;
-            color: #007AFF;
+        &:active {
+            transform: scale(0.95);
         }
     }
 
-    .picker-view {
-        height: 400rpx;
-    }
-
-    .picker-item {
+    .toolbar-icon {
+        width: 80rpx;
+        height: 80rpx;
+        border-radius: 24rpx;
         display: flex;
         align-items: center;
         justify-content: center;
-        height: 80rpx;
-        font-size: 28rpx;
-        color: #222;
+        transition: all 0.3s ease;
+
+        &.scan-icon {
+            background: linear-gradient(135deg, #DD8560 0%, #E39A73 100%);
+            box-shadow: 0 4rpx 16rpx rgba(221, 133, 96, 0.4);
+        }
+
+        &.record-icon {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            box-shadow: 0 4rpx 16rpx rgba(102, 126, 234, 0.4);
+        }
+    }
+
+    .toolbar-text {
+        font-size: 24rpx;
+        color: #252525;
+        font-weight: 500;
+    }
+}
+
+/* 动画效果 */
+@keyframes slideInUp {
+    from {
+        opacity: 0;
+        transform: translateY(30rpx);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.product-card {
+    animation: slideInUp 0.6s ease-out;
+    animation-fill-mode: both;
+}
+
+.product-card:nth-child(1) {
+    animation-delay: 0.1s;
+}
+
+.product-card:nth-child(2) {
+    animation-delay: 0.2s;
+}
+
+.product-card:nth-child(3) {
+    animation-delay: 0.3s;
+}
+
+.product-card:nth-child(4) {
+    animation-delay: 0.4s;
+}
+
+.product-card:nth-child(5) {
+    animation-delay: 0.5s;
+}
+
+.product-card:nth-child(6) {
+    animation-delay: 0.6s;
+}
+
+/* 响应式适配 */
+@media (max-width: 375px) {
+    .product-card {
+        width: 100%;
+    }
+
+    .products-grid {
+        flex-direction: column;
     }
 }
 </style>

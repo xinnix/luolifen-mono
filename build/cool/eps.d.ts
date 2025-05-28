@@ -881,6 +881,120 @@ declare namespace Eps {
 		[key: string]: any;
 	}
 
+	interface ProductProductEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 名称
+		 */
+		name?: string;
+
+		/**
+		 * 价格
+		 */
+		price?: number;
+
+		/**
+		 * 主图
+		 */
+		mainImage?: string;
+
+		/**
+		 * 详情图
+		 */
+		detailImages?: string;
+
+		/**
+		 * 品牌ID
+		 */
+		brandId?: number;
+
+		/**
+		 * 品牌名称
+		 */
+		brandName?: string;
+
+		/**
+		 * 状态
+		 */
+		status?: number;
+
+		/**
+		 * 规格s
+		 */
+		specs?: json;
+
+		/**
+		 * 产品编号与生产系统关联
+		 */
+		productno?: string;
+
+		/**
+		 * 标签
+		 */
+		tags?: string[];
+
+		/**
+		 * 产品手册
+		 */
+		manual?: string;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: string;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: string;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
+	interface ProductTagEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 标签名称
+		 */
+		name?: string;
+
+		/**
+		 * 热度
+		 */
+		heat?: number;
+
+		/**
+		 * 状态 0:禁用 1:启用
+		 */
+		status?: number;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: Date;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: Date;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
 	interface StaffStaffEntity {
 		/**
 		 * ID
@@ -2311,6 +2425,137 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
+	interface ProductProduct {
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<ProductProductEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<ProductProductEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: ProductProductEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
+	interface ProductTag {
+		/**
+		 * getByIds
+		 */
+		getByIds(data?: any): Promise<any>;
+
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<ProductTagEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<ProductTagEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: ProductTagEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			getByIds: string;
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			getByIds: boolean;
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
 	interface StaffInfo {
 		/**
 		 * 更新用户信息
@@ -2893,7 +3138,7 @@ declare namespace Eps {
 		news: { news: NewsNews };
 		order: { order: OrderOrder };
 		poster: { poster: PosterPoster };
-		product: { point: ProductPoint };
+		product: { point: ProductPoint; product: ProductProduct; tag: ProductTag };
 		staff: { info: StaffInfo; login: StaffLogin };
 		swagger: Swagger;
 		user: {

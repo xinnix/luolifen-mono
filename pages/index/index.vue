@@ -77,25 +77,26 @@
             <view class="mall-header">
                 <text class="mall-title">积分商城</text>
                 <view class="mall-actions">
-                    <text class="mall-update">每日更新</text>
+                    <!-- <text class="mall-update">每日更新</text> -->
 
                 </view>
-
-            </view>
-            <view class="sort-button-container">
-                <view class="sort-button" @click="toggleScoreSort">
-                    <view :class="{ active: sortType === 'score' }">积分</view>
-                    <view class="score-sort-icons">
-                        <uni-icons fontFamily="CustomFont" size="14"
-                            :color="sortOrder === 'ASC' ? '#DD8560' : '#ccc'">{{
-                                '\ue643' }}</uni-icons>
-                        <uni-icons fontFamily="CustomFont" size="14"
-                            :color="sortOrder === 'DESC' ? '#DD8560' : '#ccc'">{{
-                                '\ue644' }}</uni-icons>
+                <view class="sort-button-container">
+                    <view class="sort-button" @click="toggleScoreSort">
+                        <view :class="{ active: sortType === 'score' }">积分</view>
+                        <view class="score-sort-icons">
+                            <uni-icons fontFamily="CustomFont" size="14"
+                                :color="sortOrder === 'ASC' ? '#DD8560' : '#ccc'">{{
+                                    '\ue643' }}</uni-icons>
+                            <uni-icons fontFamily="CustomFont" size="14"
+                                :color="sortOrder === 'DESC' ? '#DD8560' : '#ccc'">{{
+                                    '\ue644' }}</uni-icons>
+                        </view>
                     </view>
+
                 </view>
 
             </view>
+
 
 
             <!-- 商品列表 -->
@@ -587,47 +588,16 @@ function handlePosterClick(poster: any) {
     background: #fff;
     padding: 0 32rpx 32rpx 32rpx;
 
-    .sort-button-container {
-        display: flex;
-        flex-direction: row;
-        width: 100%;
-        height: 32rpx;
 
-        justify-content: flex-end;
-        align-items: center;
-        margin-bottom: 24rpx;
-
-
-        .sort-button {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            flex-direction: row;
-            font-size: 26rpx;
-            line-height: 32rpx;
-            color: #DD8560;
-
-            .score-sort-icons {
-                display: flex;
-                flex-direction: column;
-                align-items: center;
-                justify-content: center;
-                margin-left: 10rpx;
-                font-size: 14rpx;
-                line-height: 14rpx;
-
-
-            }
-        }
-    }
 
     .mall-header {
         display: flex;
-        align-items: flex-end;
+        flex-direction: row;
+        align-items: center;
         justify-content: space-between;
-        padding: 32rpx 0 24rpx 0;
-        border-bottom: 2rpx solid #383838;
-        margin-bottom: 12rpx;
+        padding: 22rpx 0 12rpx 0;
+        border-bottom: 2rpx solid #ccc;
+        margin-bottom: 22rpx;
 
         .mall-title {
             font-size: 36rpx;
@@ -650,6 +620,38 @@ function handlePosterClick(poster: any) {
 
 
 
+        }
+
+        .sort-button-container {
+            display: flex;
+            flex-direction: row;
+            height: 40rpx;
+            justify-content: flex-end;
+            align-items: flex-end;
+            margin: 22rpx 0;
+
+
+            .sort-button {
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                flex-direction: row;
+                font-size: 26rpx;
+                line-height: 32rpx;
+                color: #DD8560;
+
+                .score-sort-icons {
+                    display: flex;
+                    flex-direction: column;
+                    align-items: center;
+                    justify-content: center;
+                    margin-left: 10rpx;
+                    font-size: 14rpx;
+                    line-height: 14rpx;
+
+
+                }
+            }
         }
     }
 
