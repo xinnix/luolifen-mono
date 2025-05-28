@@ -1,4 +1,101 @@
 declare namespace Eps {
+	interface BrandConfEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 品牌id
+		 */
+		brandId?: number;
+
+		/**
+		 * 小程序 appId
+		 */
+		appId?: string;
+
+		/**
+		 * secret
+		 */
+		secret?: string;
+
+		/**
+		 * 公众号 appId
+		 */
+		mpAppId?: string;
+
+		/**
+		 * 公众号 secret
+		 */
+		mpSecret?: string;
+
+		/**
+		 * 商户 id
+		 */
+		mchid?: string;
+
+		/**
+		 * 商户 publicKey
+		 */
+		publicKey?: string;
+
+		/**
+		 * 商户 privateKey
+		 */
+		privateKey?: string;
+
+		/**
+		 * apiV3Key
+		 */
+		apiV3Key?: string;
+
+		/**
+		 * 开屏图
+		 */
+		splashScreen?: string;
+
+		/**
+		 * 主背景图
+		 */
+		mainBg?: string;
+
+		/**
+		 * logo图
+		 */
+		logo?: string;
+
+		/**
+		 * 域名
+		 */
+		domain?: string;
+
+		/**
+		 * 客服电话
+		 */
+		servicePhone?: string;
+
+		/**
+		 * 客服邮箱
+		 */
+		serviceEmail?: string;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: string;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: string;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
 	interface CouponCouponEntity {
 		/**
 		 * ID
@@ -1166,6 +1263,11 @@ declare namespace Eps {
 		birthday?: string;
 
 		/**
+		 * 会员码
+		 */
+		memberCode?: string;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: string;
@@ -1232,6 +1334,68 @@ declare namespace Eps {
 		 * 权限状态
 		 */
 		_permission: { getAdminInfo: boolean };
+
+		request: Service["request"];
+	}
+
+	interface BrandConf {
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<BrandConfEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<BrandConfEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: BrandConfEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
 
 		request: Service["request"];
 	}
@@ -2704,6 +2868,7 @@ declare namespace Eps {
 		}): Promise<any>;
 
 		base: { comm: BaseComm; user: BaseUser };
+		brand: { conf: BrandConf };
 		coupon: { coupon: CouponCoupon };
 		dealer: { dealer: DealerDealer };
 		open: {

@@ -120,15 +120,17 @@
             :desc="currentMsg.description" :amount="currentMsg.value" buttonText="我知道了" @confirm="onMsgDialogConfirm" />
 
         <!-- 营销海报遮罩弹窗 -->
-        <view class="poster-modal" v-if="showPosterModal" @click="closePosterModal">
-            <view class="poster-modal-content" @click.stop>
-
+        <view class="poster-modal" v-if="showPosterModal" :class="{ 'poster-modal-show': isModalVisible }"
+            @click="closePosterModal">
+            <view class="poster-modal-content" :class="{ 'poster-content-show': isModalVisible }" @click.stop>
 
                 <swiper class="poster-swiper" :indicator-dots="false" :autoplay="false" :duration="300"
                     :previous-margin="60" :next-margin="60" @change="onPosterChange">
                     <swiper-item v-for="(poster, index) in posterList" :key="poster.id">
-                        <view class="poster-card" :class="{ 'poster-card-active': index === currentPosterIndex }"
-                            @click="handlePosterClick(poster)">
+                        <view class="poster-card" :class="{
+                            'poster-card-active': index === currentPosterIndex,
+                            'poster-card-animate': isModalVisible
+                        }" :style="{ 'animation-delay': (index * 0.1) + 's' }" @click="handlePosterClick(poster)">
                             <image class="poster-image" :src="poster.mainPic" mode="widthFix"
                                 style="width: 100%; height: 100%;" />
                         </view>
@@ -136,7 +138,7 @@
                 </swiper>
 
                 <!-- 关闭按钮 -->
-                <view class="poster-close-btn" @click="closePosterModal">
+                <view class="poster-close-btn" :class="{ 'close-btn-show': isModalVisible }" @click="closePosterModal">
                     <view class="close-btn-bg">
                         <uni-icons type="close" size="44" color="#fff" />
                     </view>
@@ -180,6 +182,7 @@ import { router, useCool, usePager } from '/@/cool';
 import { onLoad, onReady, onShow } from '@dcloudio/uni-app';
 import { useUserStore } from '/@/cool/store/user';
 import ScoreDialog from './components/ScoreDialog.vue';
+import { useConfStore } from '/@/cool/store/conf';
 
 const score = ref(404);
 
@@ -193,6 +196,7 @@ const user = useUserStore();
 const showScoreDialog = ref(false);
 const showMemberModal = ref(false);
 const showPosterModal = ref(false);
+const isModalVisible = ref(false);
 const userQRCode = ref('');
 const posterList = ref<any[]>([]);
 const currentPosterIndex = ref(0);
@@ -205,6 +209,7 @@ function refresh(params?: any) {
 const msg = ref<any[]>([]);
 const currentMsgIndex = ref(0);
 const currentMsg = reactive<any>({});
+const conf = useConfStore();
 
 function showNextMsg() {
 
@@ -270,6 +275,7 @@ onShow(async () => {
 })
 onLoad(async () => {
     // 加载营销海报
+    await conf.getConf();
     loadPosters();
 })
 
@@ -281,14 +287,6 @@ const userAccount = ref<{ currentPoints: number; cash: number }>({
     cash: 0,
 });
 
-// 心愿单信息
-const wishInfo = ref({
-    joined: false,
-    title: '葛林若出水芙蓉霜',
-    invitedCount: 1,
-    productImage: '/static/goods1.png',
-    value: 897,
-});
 
 // 角标数量
 const orderBadgeCount = ref(5);
@@ -368,6 +366,10 @@ async function loadPosters() {
         // 如果有海报且首次进入，显示弹窗
         if (posterList.value.length > 0) {
             showPosterModal.value = true;
+            // 延迟启动动画，确保DOM渲染完成
+            setTimeout(() => {
+                isModalVisible.value = true;
+            }, 50);
         }
     } catch (error) {
         console.error('加载海报失败:', error);
@@ -379,7 +381,11 @@ function onPosterChange(e: any) {
 }
 
 function closePosterModal() {
-    showPosterModal.value = false;
+    isModalVisible.value = false;
+    // 等待动画完成后隐藏弹窗
+    setTimeout(() => {
+        showPosterModal.value = false;
+    }, 400);
 }
 
 function handlePosterClick(poster: any) {
@@ -705,11 +711,18 @@ function handlePosterClick(poster: any) {
     left: 0;
     right: 0;
     bottom: 0;
-    background: rgba(0, 0, 0, 0.8);
+    background: rgba(0, 0, 0, 0);
     display: flex;
     align-items: center;
     justify-content: center;
     z-index: 10000;
+    transition: background-color 0.4s ease;
+    backdrop-filter: blur(0px);
+
+    &.poster-modal-show {
+        background: rgba(0, 0, 0, 0.8);
+        backdrop-filter: blur(8rpx);
+    }
 }
 
 .poster-modal-content {
@@ -719,6 +732,14 @@ function handlePosterClick(poster: any) {
     display: flex;
     align-items: center;
     justify-content: center;
+    opacity: 0;
+    transform: scale(0.8);
+    transition: all 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+
+    &.poster-content-show {
+        opacity: 1;
+        transform: scale(1);
+    }
 }
 
 .poster-swiper {
@@ -730,48 +751,109 @@ function handlePosterClick(poster: any) {
 
 .poster-card {
     margin: 0 auto;
-    // border-radius: 16rpx;
     overflow: hidden;
-    // background: #fff;
-    // box-shadow: 0 8rpx 32rpx rgba(0, 0, 0, 0.3);
-    /* 默认两边海报尺寸 */
-    // width: 565.52rpx;
-    // height: 820rpx;
     transition: all 0.3s ease;
-    transform: scale(0.94);
-}
+    transform: scale(0.94) translateY(60rpx);
+    opacity: 0;
 
-.poster-card-active {
-    /* 中间激活海报尺寸 */
-    // width: 600rpx;
-    // height: 870rpx;
-    transform: scale(1);
-    box-shadow: 0 12rpx 48rpx rgba(0, 0, 0, 0.4);
+    &.poster-card-animate {
+        animation: posterSlideIn 0.6s ease-out forwards;
+    }
+
+    &.poster-card-active {
+        transform: scale(1) translateY(0);
+        box-shadow: 0 12rpx 48rpx rgba(0, 0, 0, 0.4);
+
+        &.poster-card-animate {
+            animation: posterSlideInActive 0.6s ease-out forwards;
+        }
+    }
 }
 
 .poster-image {
     width: 100%;
     height: 100%;
-    // border-radius: 16rpx;
+    transition: transform 0.3s ease;
 }
 
 .poster-close-btn {
     position: absolute;
     bottom: 180rpx;
     left: 50%;
-    transform: translateX(-50%);
+    transform: translateX(-50%) translateY(60rpx);
     z-index: 10001;
+    opacity: 0;
+    transition: all 0.4s ease;
+
+    &.close-btn-show {
+        opacity: 1;
+        transform: translateX(-50%) translateY(0);
+        animation: bounceIn 0.6s ease-out 0.3s forwards;
+    }
 }
 
 .close-btn-bg {
     width: 80rpx;
     height: 80rpx;
     border-radius: 50%;
-    // background: rgba(0, 0, 0, 0.6);
     display: flex;
     align-items: center;
     justify-content: center;
     backdrop-filter: blur(10rpx);
+    background: rgba(0, 0, 0, 0.4);
+    transition: all 0.3s ease;
+
+    &:active {
+        transform: scale(0.9) rotate(90deg);
+        background: rgba(0, 0, 0, 0.6);
+    }
+}
+
+/* 海报动画关键帧 */
+@keyframes posterSlideIn {
+    0% {
+        transform: scale(0.94) translateY(60rpx);
+        opacity: 0;
+    }
+
+    100% {
+        transform: scale(0.94) translateY(0);
+        opacity: 1;
+    }
+}
+
+@keyframes posterSlideInActive {
+    0% {
+        transform: scale(0.8) translateY(60rpx);
+        opacity: 0;
+    }
+
+    50% {
+        transform: scale(1.05) translateY(-10rpx);
+        opacity: 0.8;
+    }
+
+    100% {
+        transform: scale(1) translateY(0);
+        opacity: 1;
+    }
+}
+
+@keyframes bounceIn {
+    0% {
+        transform: translateX(-50%) translateY(60rpx) scale(0.3);
+        opacity: 0;
+    }
+
+    50% {
+        transform: translateX(-50%) translateY(-10rpx) scale(1.1);
+        opacity: 0.8;
+    }
+
+    100% {
+        transform: translateX(-50%) translateY(0) scale(1);
+        opacity: 1;
+    }
 }
 
 /* 会员码弹窗样式 */

@@ -87,7 +87,10 @@ const goods = ref<any>({});
 const dealer = ref<any>({});
 
 function goHome() {
-    router.home();
+    router.push({
+        path: '/pages/index/index',
+        mode: 'redirectTo'
+    });
 }
 
 onLoad(async (params: any) => {

@@ -1,7 +1,7 @@
 <template>
 	<view class="login-page">
 		<!-- 背景大图 -->
-		<image class="bg-img" src="/static/verify-bg.png" mode="widthFix" />
+		<image class="bg-img" :src="conf.mainBg" mode="widthFix" />
 
 
 		<!-- 内容区 -->
@@ -45,6 +45,7 @@ import { useUi } from "/$/cool-ui";
 import { config } from "/@/config";
 import { cloneDeep, isEmpty } from "lodash-es";
 import { useI18n } from "vue-i18n";
+import { useConfStore } from "/@/cool/store/conf";
 
 const { service, router, refs, setRefs, storage, upload } = useCool();
 const { user } = useStore();
@@ -52,6 +53,7 @@ const app = useApp();
 const ui = useUi();
 const wx = useWx();
 const { t } = useI18n();
+const { conf } = useConfStore();
 // 登录中
 const loading = ref(false);
 
