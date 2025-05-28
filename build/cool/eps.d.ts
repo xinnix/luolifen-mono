@@ -2588,6 +2588,21 @@ declare namespace Eps {
 		description?: string;
 
 		/**
+		 * 真实姓名
+		 */
+		realName?: string;
+
+		/**
+		 * 生日
+		 */
+		birthday?: string;
+
+		/**
+		 * 会员码
+		 */
+		memberCode?: string;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: string;

@@ -25,66 +25,8 @@
 
 		<!-- 新增、编辑 -->
 		<cl-upsert ref="Upsert">
-			<!-- 自定义规格插槽 -->
-			<template #slot-specs>
-				<div class="specs-container">
-					<div class="add-spec-row">
-						<el-input v-model="newSpecName" :placeholder="t('输入规格名称')"
-							style="width: 200px; margin-right: 10px;" />
-						<el-button type="primary" @click="addSpec">{{ t('添加规格') }}</el-button>
-					</div>
-
-					<el-card v-for="(spec, index) in specList" :key="index" class="spec-card" shadow="hover">
-						<template #header>
-							<div class="spec-header">
-								<span>{{ spec.name }}</span>
-								<el-button type="danger" link @click="removeSpec(index)">{{ t('删除') }}</el-button>
-							</div>
-						</template>
-
-						<div class="spec-values">
-							<el-tag v-for="(value, valueIndex) in spec.values" :key="valueIndex" closable
-								@close="removeSpecValue(spec, valueIndex)"
-								style="margin-right: 8px; margin-bottom: 8px;">
-								{{ value }}
-							</el-tag>
-						</div>
-
-						<div class="add-value-row">
-							<el-input v-model="newSpecValue" :placeholder="t('输入规格值')"
-								style="width: 200px; margin-right: 10px;" />
-							<el-button @click="addSpecValue(spec)">{{ t('添加值') }}</el-button>
-						</div>
-					</el-card>
-				</div>
-			</template>
-
-			<!-- 自定义标签插槽 -->
-			<template #slot-tags>
-				<div class="tags-container">
-					<div class="selected-tags">
-						<el-tag v-for="tag in selectedTags" :key="tag.id" closable @close="removeSelectedTag(tag)"
-							style="margin-right: 8px; margin-bottom: 8px;" type="success">
-							{{ tag.name }}
-						</el-tag>
-					</div>
-
-					<div class="available-tags">
-						<div class="tag-header">
-							<span>{{ t('可选标签') }}：</span>
-						</div>
-						<div class="tag-list">
-							<el-tag v-for="tag in availableTags" :key="tag.id" @click="selectTag(tag)"
-								style="margin-right: 8px; margin-bottom: 8px; cursor: pointer;"
-								:type="isTagSelected(tag) ? 'success' : 'info'">
-								{{ tag.name }} <span class="tag-heat">({{ tag.heat }})</span>
-							</el-tag>
-						</div>
-					</div>
 
 
-				</div>
-			</template>
 		</cl-upsert>
 	</cl-crud>
 </template>
@@ -123,78 +65,43 @@ const newSpecName = ref(''); // 新规格名称
 const newSpecValue = ref(''); // 新规格值
 
 // 标签相关
-interface TagItem {
-	id?: number;
-	name: string;
-	heat: number;
-}
-
-const selectedTags = ref<TagItem[]>([]); // 已选择的标签
-const availableTags = ref<TagItem[]>([]); // 可选择的标签
-const newTagName = ref(''); // 新标签名称
+const availableTags = ref([]); // 可选择的标签
 
 // 添加规格
-function addSpec() {
-	if (!newSpecName.value) {
-		ElMessage.warning(t('请输入规格名称'));
-		return;
-	}
+// function addSpec() {
+// 	if (!newSpecName.value) {
+// 		ElMessage.warning(t('请输入规格名称'));
+// 		return;
+// 	}
 
-	specList.value.push({
-		name: newSpecName.value,
-		values: []
-	});
+// 	specList.value.push({
+// 		name: newSpecName.value,
+// 		values: []
+// 	});
 
-	newSpecName.value = '';
-}
+// 	newSpecName.value = '';
+// }
 
-// 添加规格值
-function addSpecValue(spec: SpecItem) {
-	if (!newSpecValue.value) {
-		ElMessage.warning(t('请输入规格值'));
-		return;
-	}
+// // 添加规格值
+// function addSpecValue(spec: SpecItem) {
+// 	if (!newSpecValue.value) {
+// 		ElMessage.warning(t('请输入规格值'));
+// 		return;
+// 	}
 
-	spec.values.push(newSpecValue.value);
-	newSpecValue.value = '';
-}
-
-// 删除规格
-function removeSpec(index: number) {
-	specList.value.splice(index, 1);
-}
-
-// 删除规格值
-function removeSpecValue(spec: SpecItem, valueIndex: number) {
-	spec.values.splice(valueIndex, 1);
-}
-
-// 选择标签
-function selectTag(tag: TagItem) {
-	if (!isTagSelected(tag)) {
-		selectedTags.value.push({ ...tag });
-	}
-}
-
-// 移除已选择的标签
-function removeSelectedTag(tag: TagItem) {
-	const index = selectedTags.value.findIndex(t => t.id === tag.id);
-	if (index > -1) {
-		selectedTags.value.splice(index, 1);
-	}
-}
-
-// 检查标签是否已选择
-function isTagSelected(tag: TagItem): boolean {
-	return selectedTags.value.some(t => t.id === tag.id);
-}
+// 	spec.values.push(newSpecValue.value);
+// 	newSpecValue.value = '';
+// }
 
 // 加载标签列表
 async function loadTags() {
 	try {
 		// 临时类型断言，避免TypeScript错误
-		const tags = await (service.product as any).productTag.list();
-		availableTags.value = tags;
+		const tags = await service.product.productTag.list();
+		availableTags.value = tags.map((item: any) => ({
+			id: item.id,
+			name: item.name,
+		}));
 	} catch (error) {
 		console.error('加载标签列表失败', error);
 		// 如果service不存在，使用模拟数据
@@ -206,82 +113,9 @@ async function loadTags() {
 	}
 }
 
-// 添加新标签
-async function addNewTag() {
-	if (!newTagName.value.trim()) {
-		ElMessage.warning(t('请输入标签名称'));
-		return;
-	}
 
-	// 检查是否已存在
-	const existingTag = availableTags.value.find(tag => tag.name === newTagName.value.trim());
-	if (existingTag) {
-		ElMessage.warning(t('标签已存在'));
-		return;
-	}
 
-	try {
-		// 临时类型断言，避免TypeScript错误
-		const newTag = await (service.product as any).productTag.add({
-			name: newTagName.value.trim(),
-			heat: 0
-		});
 
-		const tagItem = {
-			id: newTag.id,
-			name: newTagName.value.trim(),
-			heat: 0
-		};
-
-		availableTags.value.push(tagItem);
-		selectedTags.value.push({ ...tagItem });
-		newTagName.value = '';
-
-		ElMessage.success(t('标签添加成功'));
-	} catch (error) {
-		ElMessage.error(t('标签添加失败'));
-		// 如果service调用失败，使用模拟数据
-		const tagItem = {
-			id: Date.now(),
-			name: newTagName.value.trim(),
-			heat: 0
-		};
-
-		availableTags.value.push(tagItem);
-		selectedTags.value.push({ ...tagItem });
-		newTagName.value = '';
-
-		ElMessage.success(t('标签添加成功'));
-	}
-}
-
-// 在表单初始化时解析规格数据
-function initSpecsData(specsData: string | any[] | undefined) {
-	try {
-		if (specsData) {
-			// 如果是字符串，解析JSON；如果是数组，直接使用
-			specList.value = typeof specsData === 'string' ? JSON.parse(specsData) : specsData;
-		} else {
-			specList.value = [];
-		}
-	} catch (e) {
-		specList.value = [];
-		console.error('解析规格数据失败', e);
-	}
-}
-
-// 初始化标签数据
-function initTagsData(tagsData: string) {
-	if (tagsData && Array.isArray(tagsData.split(','))) {
-		selectedTags.value = tagsData.split(',').map((tag: any) => ({
-			id: tag.id,
-			name: tag,
-			heat: 0
-		}));
-	} else {
-		selectedTags.value = [];
-	}
-}
 
 // cl-upsert
 const Upsert = useUpsert({
@@ -342,6 +176,21 @@ const Upsert = useUpsert({
 			required: true,
 		},
 		{
+			label: t("主图"),
+			prop: "mainImage",
+			component: {
+				name: "cl-upload",
+				props: {
+					limit: 1,
+					accept: "image/*",
+					multiple: false,
+					listType: "picture-card",
+					placeholder: t("上传主图")
+				}
+			},
+			span: 24,
+		},
+		{
 			label: t("产品手册"),
 			prop: "manual",
 			component: {
@@ -356,39 +205,31 @@ const Upsert = useUpsert({
 			},
 			span: 24,
 		},
-		{
-			label: t("状态"),
-			prop: "status",
-			component: {
-				name: "el-radio-group",
-				options: options.status
-			},
-			value: 1,
-			required: true,
-		},
-		{
-			label: t("产品规格"),
-			prop: "specs",
-			component: {
-				name: "slot-specs"
-			},
-			span: 24,
-		},
+
+		// {
+		// 	label: t("产品规格"),
+		// 	prop: "specs",
+		// 	component: {
+		// 		name: "slot-specs"
+		// 	},
+		// 	span: 24,
+		// },
 		{
 			label: t("产品标签"),
 			prop: "tags",
 			component: {
-				name: "slot-tags"
+				name: "el-select",
+				props: {
+					multiple: true,
+					placeholder: t("请选择产品标签")
+				},
+				options: []
 			},
 			span: 24,
 		}
 	],
 
 	async onOpened(data: any) {
-		// 打开表单时初始化规格数据
-		initSpecsData(data.specs);
-		// 初始化标签数据
-		initTagsData(data.tags);
 		// 加载标签列表
 		await loadTags();
 
@@ -398,25 +239,31 @@ const Upsert = useUpsert({
 				value: item.id
 			}
 		}));
+		Upsert.value?.setOptions("tags", availableTags.value.map((item: any) => {
+			return {
+				label: item.name,
+				value: item.name
+			}
+		}));
 	},
 
 	async onSubmit(data: any, { next, done }: any) {
 		// 将规格数据转换为JSON字符串
-		data.specs = JSON.stringify(specList.value);
+		// data.specs = JSON.stringify(specList.value);
 		data.brandName = brandList.value.find((item: any) => item?.id === data.brandId)?.name;
 
 		// 处理标签数据，包含标签ID数组
-		data.tagIds = selectedTags.value.map(tag => tag.id).filter(id => id);
+		// data.tagIds = selectedTags.value.map(tag => tag.id).filter(id => id);
 
 		// 调用后端更新标签热度
-		try {
-			if (data.tagIds.length > 0) {
-				// 使用类型断言调用标签热度更新
-				await (service.product as any).productTag.increaseHeat({ tagIds: data.tagIds });
-			}
-		} catch (error) {
-			console.error('更新标签热度失败', error);
-		}
+		// try {
+		// 	if (data.tagIds.length > 0) {
+		// 		// 使用类型断言调用标签热度更新
+		// 		await (service.product as any).productTag.increaseHeat({ tagIds: data.tagIds });
+		// 	}
+		// } catch (error) {
+		// 	console.error('更新标签热度失败', error);
+		// }
 
 		next(data);
 	}
@@ -436,6 +283,18 @@ const Table = useTable({
 
 		},
 		{
+			label: t("主图"),
+			prop: "mainImage",
+			minWidth: 120,
+			component: {
+				name: "cl-image",
+				props: {
+					size: 40,
+					preview: true
+				}
+			}
+		},
+		{
 			label: t("产品手册"),
 			prop: "manual",
 			minWidth: 120,
@@ -447,22 +306,22 @@ const Table = useTable({
 				}
 			}
 		},
-		{
-			label: t("规格"),
-			prop: "specs",
-			minWidth: 200,
-			formatter(row) {
-				if (!row.specs) return '-';
-				try {
-					const specs = JSON.parse(row.specs);
-					return specs.map((spec) => {
-						return `${spec.name}: ${spec.values.join('/')}`;
-					}).join('; ');
-				} catch (e) {
-					return '-';
-				}
-			}
-		},
+		// {
+		// 	label: t("规格"),
+		// 	prop: "specs",
+		// 	minWidth: 200,
+		// 	formatter(row) {
+		// 		if (!row.specs) return '-';
+		// 		try {
+		// 			const specs = JSON.parse(row.specs);
+		// 			return specs.map((spec) => {
+		// 				return `${spec.name}: ${spec.values.join('/')}`;
+		// 			}).join('; ');
+		// 		} catch (e) {
+		// 			return '-';
+		// 		}
+		// 	}
+		// },
 		{
 			label: t("标签"),
 			prop: "tags",
