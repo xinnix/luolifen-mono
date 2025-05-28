@@ -42,4 +42,7 @@ export class UserInfoEntity extends BaseEntity {
 
   @Column({ comment: '会员码', nullable: true, type: 'text' })
   memberCode: string;
+
+  @Column({ comment: '宣言', nullable: true })
+  slogan: string;
 }
