@@ -26,7 +26,6 @@ function onImageLoad() {
 
 // 执行跳转
 function navigateToHome() {
-    isExiting.value = true;
     // 等待淡出动画完成后跳转
     setTimeout(() => {
         router.push({
@@ -41,10 +40,12 @@ onLoad(async () => {
 })
 
 onShow(() => {
+    isExiting.value = false;
     // 2秒后开始跳转（包含淡入动画时间）
     timer = setTimeout(() => {
+        isExiting.value = true;
         navigateToHome();
-    }, 2000);
+    }, 1500);
 });
 
 onUnmounted(() => {

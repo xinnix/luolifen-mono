@@ -149,28 +149,30 @@
 
 
         <!-- 会员码弹窗 -->
-        <view class="member-qr-modal" v-if="showMemberModal" @click="hideMemberQR">
-            <view class="member-qr-content" @click.stop>
-                <view class="member-qr-close" @click="hideMemberQR">
+        <view class="member-qr-modal" v-if="showMemberModal" :class="{ 'member-modal-show': isMemberModalVisible }"
+            @click="hideMemberQR">
+            <view class="member-qr-content" :class="{ 'member-content-show': isMemberModalVisible }" @click.stop>
+                <view class="member-qr-close" :class="{ 'member-close-show': isMemberModalVisible }"
+                    @click="hideMemberQR">
                     <uni-icons type="close" size="28" color="#999" />
                 </view>
 
-                <view class="member-avatar">
+                <view class="member-avatar" :class="{ 'member-avatar-show': isMemberModalVisible }">
                     <image class="avatar-img" :src="user.info?.avatarUrl || '/static/default-avatar.png'"
                         mode="aspectFill" />
                 </view>
 
-                <view class="member-info">
-                    <text class="member-name-modal">{{ user.info?.nickName || '余天昊' }}</text>
+                <view class="member-info" :class="{ 'member-info-show': isMemberModalVisible }">
+                    <text class="member-name-modal">{{ user.info?.nickName || '爱美小姐姐' }}</text>
                     <text class="member-type">品牌会员</text>
                 </view>
 
-                <view class="qr-code-area">
-                    <image class="member-qr-code" :src="userQRCode || '/static/member-qr-placeholder.png'"
+                <view class="qr-code-area" :class="{ 'qr-code-show': isMemberModalVisible }">
+                    <image class="member-qr-code" :src="user.info?.memberCode || '/static/member-qr-placeholder.png'"
                         mode="aspectFit" />
                 </view>
 
-                <text class="qr-tip">请向店员出示此会员码</text>
+                <text class="qr-tip" :class="{ 'qr-tip-show': isMemberModalVisible }">请向店员出示此会员码</text>
             </view>
         </view>
     </view>
@@ -197,6 +199,7 @@ const showScoreDialog = ref(false);
 const showMemberModal = ref(false);
 const showPosterModal = ref(false);
 const isModalVisible = ref(false);
+const isMemberModalVisible = ref(false);
 const userQRCode = ref('');
 const posterList = ref<any[]>([]);
 const currentPosterIndex = ref(0);
@@ -242,7 +245,7 @@ async function onMsgDialogConfirm() {
 }
 
 onShow(async () => {
-    user.get();
+    await user.get();
     const res = await service.msg.msg.list({
         status: 0,
         userId: user.info?.id,
@@ -348,10 +351,18 @@ function goEdit() {
 
 function showMemberQR() {
     showMemberModal.value = true;
+    // 延迟启动动画，确保DOM渲染完成
+    setTimeout(() => {
+        isMemberModalVisible.value = true;
+    }, 50);
 }
 
 function hideMemberQR() {
-    showMemberModal.value = false;
+    isMemberModalVisible.value = false;
+    // 等待动画完成后隐藏弹窗
+    setTimeout(() => {
+        showMemberModal.value = false;
+    }, 350);
 }
 
 // 海报相关方法
@@ -863,11 +874,18 @@ function handlePosterClick(poster: any) {
     left: 0;
     right: 0;
     bottom: 0;
-    background: rgba(0, 0, 0, 0.5);
+    background: rgba(0, 0, 0, 0);
     display: flex;
     align-items: center;
     justify-content: center;
     z-index: 9999;
+    transition: background-color 0.3s ease;
+    backdrop-filter: blur(0px);
+
+    &.member-modal-show {
+        background: rgba(0, 0, 0, 0.5);
+        backdrop-filter: blur(4rpx);
+    }
 }
 
 .member-qr-content {
@@ -879,6 +897,14 @@ function handlePosterClick(poster: any) {
     flex-direction: column;
     align-items: center;
     position: relative;
+    opacity: 0;
+    transform: scale(0.8) translateY(40rpx);
+    transition: all 0.35s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+
+    &.member-content-show {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+    }
 }
 
 .member-qr-close {
@@ -886,6 +912,19 @@ function handlePosterClick(poster: any) {
     top: 24rpx;
     right: 24rpx;
     padding: 8rpx;
+    opacity: 0;
+    transform: translateX(20rpx) rotate(-90deg);
+    transition: all 0.3s ease;
+
+    &.member-close-show {
+        opacity: 1;
+        transform: translateX(0) rotate(0deg);
+        animation: memberCloseIn 0.4s ease-out 0.15s forwards;
+    }
+
+    &:active {
+        transform: scale(0.9) rotate(90deg);
+    }
 }
 
 .member-avatar {
@@ -895,11 +934,21 @@ function handlePosterClick(poster: any) {
     overflow: hidden;
     margin-bottom: 24rpx;
     background: #f0f0f0;
+    opacity: 0;
+    transform: scale(0.6) translateY(30rpx);
+    transition: all 0.4s ease;
+
+    &.member-avatar-show {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+        animation: memberAvatarBounce 0.6s ease-out 0.1s forwards;
+    }
 }
 
 .avatar-img {
     width: 100%;
     height: 100%;
+    transition: transform 0.3s ease;
 }
 
 .member-info {
@@ -907,6 +956,15 @@ function handlePosterClick(poster: any) {
     flex-direction: column;
     align-items: center;
     margin-bottom: 32rpx;
+    opacity: 0;
+    transform: translateY(20rpx);
+    transition: all 0.3s ease;
+
+    &.member-info-show {
+        opacity: 1;
+        transform: translateY(0);
+        animation: memberInfoSlideIn 0.5s ease-out 0.2s forwards;
+    }
 }
 
 .member-name-modal {
@@ -914,6 +972,13 @@ function handlePosterClick(poster: any) {
     font-weight: bold;
     color: #333;
     margin-bottom: 8rpx;
+    opacity: 0;
+    transform: translateX(-20rpx);
+    animation: none;
+
+    .member-info-show & {
+        animation: memberTextSlideIn 0.4s ease-out 0.25s forwards;
+    }
 }
 
 .member-type {
@@ -922,6 +987,13 @@ function handlePosterClick(poster: any) {
     background: rgba(221, 133, 96, 0.1);
     padding: 8rpx 16rpx;
     border-radius: 20rpx;
+    opacity: 0;
+    transform: translateX(20rpx);
+    animation: none;
+
+    .member-info-show & {
+        animation: memberTextSlideIn 0.4s ease-out 0.35s forwards;
+    }
 }
 
 .qr-code-area {
@@ -934,11 +1006,21 @@ function handlePosterClick(poster: any) {
     justify-content: center;
     margin-bottom: 32rpx;
     overflow: hidden;
+    opacity: 0;
+    transform: scale(0.7) rotateY(180deg);
+    transition: all 0.4s ease;
+
+    &.qr-code-show {
+        opacity: 1;
+        transform: scale(1) rotateY(0deg);
+        animation: memberQRFlip 0.7s ease-out 0.3s forwards;
+    }
 }
 
 .member-qr-code {
     width: 200rpx;
     height: 200rpx;
+    transition: transform 0.3s ease;
 }
 
 .qr-tip {
@@ -946,5 +1028,105 @@ function handlePosterClick(poster: any) {
     color: #999;
     text-align: center;
     line-height: 1.4;
+    opacity: 0;
+    transform: translateY(20rpx);
+    transition: all 0.3s ease;
+
+    &.qr-tip-show {
+        opacity: 1;
+        transform: translateY(0);
+        animation: memberTipFadeIn 0.4s ease-out 0.5s forwards;
+    }
+}
+
+/* 会员码弹窗动画关键帧 */
+@keyframes memberCloseIn {
+    0% {
+        opacity: 0;
+        transform: translateX(20rpx) rotate(-90deg) scale(0.5);
+    }
+
+    50% {
+        transform: translateX(-5rpx) rotate(45deg) scale(1.1);
+    }
+
+    100% {
+        opacity: 1;
+        transform: translateX(0) rotate(0deg) scale(1);
+    }
+}
+
+@keyframes memberAvatarBounce {
+    0% {
+        opacity: 0;
+        transform: scale(0.6) translateY(30rpx);
+    }
+
+    50% {
+        opacity: 0.8;
+        transform: scale(1.1) translateY(-10rpx);
+    }
+
+    70% {
+        transform: scale(0.95) translateY(5rpx);
+    }
+
+    100% {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+    }
+}
+
+@keyframes memberInfoSlideIn {
+    0% {
+        opacity: 0;
+        transform: translateY(20rpx);
+    }
+
+    100% {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes memberTextSlideIn {
+    0% {
+        opacity: 0;
+        transform: translateX(-20rpx);
+    }
+
+    100% {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+
+@keyframes memberQRFlip {
+    0% {
+        opacity: 0;
+        transform: scale(0.7) rotateY(180deg);
+    }
+
+    50% {
+        opacity: 0.6;
+        transform: scale(1.05) rotateY(90deg);
+    }
+
+    100% {
+        opacity: 1;
+        transform: scale(1) rotateY(0deg);
+    }
+}
+
+@keyframes memberTipFadeIn {
+    0% {
+        opacity: 0;
+        transform: translateY(20rpx);
+    }
+
+    100% {
+        opacity: 1;
+        transform: translateY(0);
+    }
 }
 </style>

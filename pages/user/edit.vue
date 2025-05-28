@@ -1,103 +1,105 @@
 <template>
-	<view class="edit-profile-page">
-		<!-- 顶部导航 -->
-		<view class="header">
-			<view class="header-left" @click="goBack">
-				<uni-icons type="arrowleft" size="24" color="#222" />
-			</view>
-			<text class="title">编辑资料</text>
-			<view class="header-right"></view>
-		</view>
-
-		<!-- 表单内容 -->
-		<view class="form-container">
-
-			<!-- 头像 -->
-			<view class="avatar-section">
-				<button class="avatar-select-btn" open-type="chooseAvatar" @chooseavatar="onChooseAvatar">
-					<image class="avatar-image" :src="form.avatarUrl || '/static/default-avatar.png'"
-						mode="aspectFill" />
-					<view class="avatar-mask">
-						<uni-icons type="camera" size="24" color="#fff" />
-					</view>
-				</button>
-				<text class="avatar-tip">选择头像</text>
-			</view>
-			<!-- 姓名 -->
-			<view class="form-item">
-				<view class="form-label">姓名</view>
-				<input class="form-input" v-model="form.nickName" type="nickname" placeholder="请输入您的姓名"
-					placeholder-class="input-placeholder" @input="onNicknameInput" @confirm="onNicknameConfirm" />
-			</view>
-
-			<!-- 性别 -->
-			<view class="form-item" @click="showGenderPicker">
-				<view class="form-label">性别</view>
-				<view class="form-select">
-					<text class="select-text" :class="{ placeholder: !form.gender }">
-						{{ form.gender || '请选择性别' }}
-					</text>
-					<uni-icons type="right" size="16" color="#ccc" />
+	<cl-page>
+		<view class="edit-profile-page">
+			<!-- 顶部导航 -->
+			<view class="header">
+				<view class="header-left" @click="goBack">
+					<uni-icons type="arrowleft" size="24" color="#222" />
 				</view>
+				<text class="title">编辑资料</text>
+				<view class="header-right"></view>
 			</view>
 
-			<!-- 生日 -->
-			<view class="form-item" @click="showDatePicker">
-				<view class="form-label">生日</view>
-				<view class="form-select">
-					<text class="select-text" :class="{ placeholder: !form.birthday }">
-						{{ form.birthday || '填写完不可修改' }}
-					</text>
-					<uni-icons type="right" size="16" color="#ccc" />
-				</view>
-			</view>
-		</view>
+			<!-- 表单内容 -->
+			<view class="form-container">
 
-		<!-- 底部保存按钮 -->
-		<view class="footer">
-			<button class="save-btn" :loading="loading" @click="save">保存</button>
-		</view>
-
-		<!-- 性别选择器 -->
-		<cl-popup ref="genderPopup" direction="bottom">
-			<view class="picker-container">
-				<view class="picker-header">
-					<text @click="cancelGender">取消</text>
-					<text class="picker-title">选择性别</text>
-					<text @click="confirmGender">确定</text>
-				</view>
-				<picker-view class="picker-view" :value="[genderIndex]" @change="onGenderChange">
-					<picker-view-column>
-						<view class="picker-item" v-for="(item, index) in genderOptions" :key="index">
-							{{ item }}
+				<!-- 头像 -->
+				<view class="avatar-section">
+					<button class="avatar-select-btn" open-type="chooseAvatar" @chooseavatar="onChooseAvatar">
+						<image class="avatar-image" :src="form.avatarUrl || '/static/default-avatar.png'"
+							mode="aspectFill" />
+						<view class="avatar-mask">
+							<uni-icons type="camera" size="24" color="#fff" />
 						</view>
-					</picker-view-column>
-				</picker-view>
-			</view>
-		</cl-popup>
-
-		<!-- 日期选择器 -->
-		<cl-popup ref="datePopup" direction="bottom">
-			<view class="picker-container">
-				<view class="picker-header">
-					<text @click="cancelDate">取消</text>
-					<text class="picker-title">选择生日</text>
-					<text @click="confirmDate">确定</text>
+					</button>
+					<text class="avatar-tip">选择头像</text>
 				</view>
-				<picker-view class="picker-view" :value="dateIndex" @change="onDateChange">
-					<picker-view-column>
-						<view class="picker-item" v-for="year in years" :key="year">{{ year }}年</view>
-					</picker-view-column>
-					<picker-view-column>
-						<view class="picker-item" v-for="month in months" :key="month">{{ month }}月</view>
-					</picker-view-column>
-					<picker-view-column>
-						<view class="picker-item" v-for="day in days" :key="day">{{ day }}日</view>
-					</picker-view-column>
-				</picker-view>
+				<!-- 姓名 -->
+				<view class="form-item">
+					<view class="form-label">姓名</view>
+					<input class="form-input" v-model="form.nickName" type="nickname" placeholder="请输入您的姓名"
+						placeholder-class="input-placeholder" @input="onNicknameInput" @confirm="onNicknameConfirm" />
+				</view>
+
+				<!-- 性别 -->
+				<view class="form-item" @click="showGenderPicker">
+					<view class="form-label">性别</view>
+					<view class="form-select">
+						<text class="select-text" :class="{ placeholder: !form.gender }">
+							{{ form.gender || '请选择性别' }}
+						</text>
+						<uni-icons type="right" size="16" color="#ccc" />
+					</view>
+				</view>
+
+				<!-- 生日 -->
+				<view class="form-item" @click="showDatePicker">
+					<view class="form-label">生日</view>
+					<view class="form-select">
+						<text class="select-text" :class="{ placeholder: !form.birthday }">
+							{{ form.birthday || '填写完不可修改' }}
+						</text>
+						<uni-icons type="right" size="16" color="#ccc" />
+					</view>
+				</view>
 			</view>
-		</cl-popup>
-	</view>
+
+			<!-- 底部保存按钮 -->
+			<view class="footer">
+				<button class="save-btn" :loading="loading" @click="save">保存</button>
+			</view>
+
+			<!-- 性别选择器 -->
+			<cl-popup ref="genderPopup" direction="bottom">
+				<view class="picker-container">
+					<view class="picker-header">
+						<text @click="cancelGender">取消</text>
+						<text class="picker-title">选择性别</text>
+						<text @click="confirmGender">确定</text>
+					</view>
+					<picker-view class="picker-view" :value="[genderIndex]" @change="onGenderChange">
+						<picker-view-column>
+							<view class="picker-item" v-for="(item, index) in genderOptions" :key="index">
+								{{ item }}
+							</view>
+						</picker-view-column>
+					</picker-view>
+				</view>
+			</cl-popup>
+
+			<!-- 日期选择器 -->
+			<cl-popup ref="datePopup" direction="bottom">
+				<view class="picker-container">
+					<view class="picker-header">
+						<text @click="cancelDate">取消</text>
+						<text class="picker-title">选择生日</text>
+						<text @click="confirmDate">确定</text>
+					</view>
+					<picker-view class="picker-view" :value="dateIndex" @change="onDateChange">
+						<picker-view-column>
+							<view class="picker-item" v-for="year in years" :key="year">{{ year }}年</view>
+						</picker-view-column>
+						<picker-view-column>
+							<view class="picker-item" v-for="month in months" :key="month">{{ month }}月</view>
+						</picker-view-column>
+						<picker-view-column>
+							<view class="picker-item" v-for="day in days" :key="day">{{ day }}日</view>
+						</picker-view-column>
+					</picker-view>
+				</view>
+			</cl-popup>
+		</view>
+	</cl-page>
 </template>
 
 <script lang="ts" setup>
@@ -242,7 +244,8 @@ async function onChooseAvatar(e: any) {
 }
 
 async function save() {
-	if (!form.realName) {
+	console.log('save', form);
+	if (!form.nickName) {
 		ui.showToast('请输入姓名');
 		return;
 	}
@@ -250,10 +253,7 @@ async function save() {
 		ui.showToast('请选择性别');
 		return;
 	}
-	if (!form.phone) {
-		ui.showToast('请输入手机号');
-		return;
-	}
+
 
 	ui.showLoading(t("保存中..."));
 
