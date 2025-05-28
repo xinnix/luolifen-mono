@@ -52,6 +52,11 @@
 						<uni-icons type="right" size="16" color="#ccc" />
 					</view>
 				</view>
+				<view class="form-item">
+					<view class="form-label">宣言</view>
+					<input class="form-input" v-model="form.slogan" type="slogan" placeholder="请输入您的美丽宣言"
+						placeholder-class="input-placeholder" />
+				</view>
 			</view>
 
 			<!-- 底部保存按钮 -->
@@ -124,7 +129,8 @@ const form = reactive({
 	realName: "",
 	gender: "",
 	phone: "",
-	birthday: ""
+	birthday: "",
+	slogan: ""
 });
 
 // 性别选项
@@ -276,7 +282,7 @@ onReady(() => {
 	form.nickName = user.info?.nickName || "";
 	form.realName = user.info?.realName || "";
 	form.phone = user.info?.phone || "";
-
+	form.slogan = user.info?.slogan || "";
 	// 转换数字性别为字符串：0-女，1-男
 	form.gender = user.info?.gender === 1 ? '男' : user.info?.gender === 0 ? '女' : "";
 

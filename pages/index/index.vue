@@ -18,7 +18,8 @@
                         <uni-icons type="compose" size="20" color="#EFE0B9" @click="goEdit" />
 
                     </view>
-                    <view class="member-subtitle">编辑个人信息</view>
+                    <view class="member-subtitle">{{ user.info?.slogan || '决心美丽' }}
+                    </view>
 
                 </view>
                 <view class="member-qr" @click="showMemberQR">
