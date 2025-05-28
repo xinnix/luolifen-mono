@@ -15,12 +15,13 @@ export class ExpertController extends BaseController {
 
   @Post('/register')
   async register(@Body() body: any) {
-    const { appId, registerCode } = body;
+    const { appId, registerCode, realName } = body;
     const userId = this.ctx.user.id;
     const expert = await this.userExpertService.register(
       userId,
       appId,
-      registerCode
+      registerCode,
+      realName
     );
     return this.ok(expert);
   }

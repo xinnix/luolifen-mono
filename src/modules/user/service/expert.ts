@@ -23,7 +23,12 @@ export class UserExpertService extends BaseService {
   /**
    * 描述
    */
-  async register(userId: number, appId: string, registerCode: string) {
+  async register(
+    userId: number,
+    appId: string,
+    registerCode: string,
+    realName: string
+  ) {
     //找到这个邀请码的经销商
     const dealer = await this.dealerDealerEntity.findOne({
       where: {
@@ -41,6 +46,8 @@ export class UserExpertService extends BaseService {
     if (!user) {
       throw new CoolCommException('用户不存在');
     }
+    user.realName = realName;
+    await this.userInfoEntity.save(user);
 
     const userWx = await this.userWxEntity.findOne({
       where: {
