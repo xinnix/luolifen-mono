@@ -11,7 +11,7 @@ import { UserSmsService } from './sms';
 import { v1 as uuid } from 'uuid';
 import * as md5 from 'md5';
 import { PluginService } from '../../plugin/service/info';
-
+const QRCode = require('qrcode');
 /**
  * 登录
  */
@@ -240,6 +240,7 @@ export class UserLoginService extends BaseService {
         phone: wxUserInfo.phone,
         // tenantId: userInfo['tenantId'],
         loginType: wxUserInfo.type,
+        memberCode: await QRCode.toDataURL(unionid),
       };
       await this.userInfoEntity.insert(userInfo);
     }

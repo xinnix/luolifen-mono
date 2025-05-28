@@ -40,6 +40,6 @@ export class UserInfoEntity extends BaseEntity {
   @Column({ comment: '生日', nullable: true })
   birthday: string;
 
-  @Column({ comment: '会员码', nullable: true })
+  @Column({ comment: '会员码', nullable: true, type: 'text' })
   memberCode: string;
 }
