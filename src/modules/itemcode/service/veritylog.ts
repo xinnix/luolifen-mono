@@ -1,10 +1,15 @@
 import { Init, Inject, Provide } from '@midwayjs/core';
-import { BaseService, CoolEventManager } from '@cool-midway/core';
+import {
+  BaseService,
+  CoolCommException,
+  CoolEventManager,
+} from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
 import { Repository } from 'typeorm';
 import { ItemCodeVerifyLogEntity } from '../entity/verifylog';
 import { ItemCodeCodeEntity } from '../entity/code';
 import { ProductProductEntity } from '../../product/entity/product';
+import { ItemCodeBatchService } from './batch';
 /**
  * 描述
  */
@@ -20,15 +25,21 @@ export class ItemcodeVerifyLogService extends BaseService {
   productProductEntity: Repository<ProductProductEntity>;
 
   @Inject()
+  itemCodeBatchService: ItemCodeBatchService;
+
+  @Inject()
   coolEventManager: CoolEventManager;
 
   /**
    * 描述
    */
   async verifyCode(code: string, userId?: number) {
+    // 对 code 进行解密
+    const decryptedCode = this.itemCodeBatchService.decryptCode(code);
+
     // 先找到码信息
     const codeInfo = await this.itemCodeCodeEntity.findOne({
-      where: { codeValue: code },
+      where: { codeValue: decryptedCode },
     });
 
     // 验证时需要检查窜货逻辑
@@ -49,6 +60,14 @@ export class ItemcodeVerifyLogService extends BaseService {
       //   remark: `验证了一条无效的验证码：${code}`,
       //   userId: userId,
       // });
+    }
+    if (codeInfo.status == 0) {
+      await this.coolEventManager.emit('warning.create', {
+        dealerId: codeInfo.currentDealerId,
+        warningType: 'CROSS_AREA',
+        remark: `验证码：${decryptedCode}，并未打包出售`,
+      });
+      throw new CoolCommException('该码已失效');
     }
     if (codeInfo && codeInfo.isInStore === 0) {
       // 发出窜货预警事件

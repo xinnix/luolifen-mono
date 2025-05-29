@@ -13,6 +13,8 @@ import * as ExcelJS from 'exceljs';
 import * as moment from 'moment';
 import { PluginService } from '../../plugin/service/info';
 import { BrandBrandEntity } from '../../brand/entity/brand';
+import { BrandConfEntity } from '../../brand/entity/conf';
+import * as crypto from 'crypto';
 
 /**
  * 码批次
@@ -27,6 +29,9 @@ export class ItemCodeBatchService extends BaseService {
 
   @InjectEntityModel(BrandBrandEntity)
   brandBrandEntity: Repository<BrandBrandEntity>;
+
+  @InjectEntityModel(BrandConfEntity)
+  brandConfEntity: Repository<BrandConfEntity>;
 
   @Inject()
   baseSysUserService: BaseSysUserService;
@@ -338,11 +343,13 @@ export class ItemCodeBatchService extends BaseService {
     const worksheet = workbook.addWorksheet('Codes');
     // 拿到所有品牌列表
     const brandList = await this.brandBrandEntity.find();
+    const brandConf = await this.brandConfEntity.find();
 
     // 设置列
     worksheet.columns = [
       { header: '序号', key: 'index', width: 10 },
-      { header: '码值', key: 'code', width: 50 },
+      { header: '条码值', key: 'code', width: 50 },
+      { header: '二维码值', key: 'qrcode', width: 50 },
       { header: '品牌名称', key: 'brandName', width: 15 },
       { header: '批次ID', key: 'batchId', width: 15 },
       { header: '生成时间', key: 'createTime', width: 20 },
@@ -354,6 +361,9 @@ export class ItemCodeBatchService extends BaseService {
       worksheet.addRow({
         index: index + 1,
         code: code,
+        qrcode: `https://${
+          brandConf.find(item => item.brandId === brandId)?.domain
+        }/verify/${this.encryptCode(code)}`,
         brandName: brandList.find(item => item.id === brandId)?.name,
         batchId: batchId,
         createTime: now,
@@ -374,6 +384,40 @@ export class ItemCodeBatchService extends BaseService {
     );
     // 返回相对路径
     return res;
+  }
+
+  //对 code 进行加密并加 base64
+  encryptCode(code: string) {
+    const base64ToBase64URL = base64 => {
+      return base64
+        .replace(/\+/g, '-') // 替换 + 为 -
+        .replace(/\//g, '_') // 替换 / 为 _
+        .replace(/=+$/, ''); // 移除末尾的等号
+    };
+    const key = '1234567890123456';
+    const iv = '1234567890123456';
+    const cipher = crypto.createCipheriv('aes-128-cbc', key, iv);
+    let encrypted = cipher.update(code, 'utf8', 'base64');
+    encrypted += cipher.final('base64');
+    return base64ToBase64URL(encrypted);
+  }
+
+  //对 code 进行解密
+  decryptCode(code: string) {
+    const base64URLToBase64 = base64url => {
+      let base64 = base64url.replace(/-/g, '+').replace(/_/g, '/');
+      // 补足等号使长度满足 4 的倍数
+      const padLength = 4 - (base64.length % 4);
+      if (padLength !== 4) base64 += '='.repeat(padLength);
+      return base64;
+    };
+    const base64Code = base64URLToBase64(code);
+    const key = '1234567890123456';
+    const iv = '1234567890123456';
+    const decipher = crypto.createDecipheriv('aes-128-cbc', key, iv);
+    let decrypted = decipher.update(base64Code, 'base64', 'utf8');
+    decrypted += decipher.final('utf8');
+    return decrypted;
   }
 
   /**

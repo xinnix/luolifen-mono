@@ -10,6 +10,7 @@ import { ProductPointEntity } from '../../product/entity/point';
 import { BrandConfEntity } from '../../brand/entity/conf';
 import { UserWxEntity } from '../entity/wx';
 import { UserInfoEntity } from '../entity/info';
+import { ItemCodeBatchService } from '../../itemcode/service/batch';
 /**
  * 地址
  */
@@ -31,6 +32,8 @@ export class UserAccountService extends BaseService {
   userWxEntity: Repository<UserWxEntity>;
   @InjectEntityModel(UserInfoEntity)
   userInfoEntity: Repository<UserInfoEntity>;
+  @Inject()
+  itemCodeBatchService: ItemCodeBatchService;
 
   @Inject()
   ctx;
@@ -48,8 +51,8 @@ export class UserAccountService extends BaseService {
         userId,
         appId,
         brandId: brand.id,
-        currentPoints: 0,
-        totalPoints: 0,
+        currentPoints: 10000, // 临时改成初始积分
+        totalPoints: 10000, // 临时改成初始积分
       });
     } else {
       return res;
@@ -82,7 +85,12 @@ export class UserAccountService extends BaseService {
     await this.userAccountEntity.save(account);
   }
 
-  async addUserPointsByCode(userId: number, appId: string, code: string) {
+  async addUserPointsByCode(
+    userId: number,
+    appId: string,
+    EncryptedCode: string
+  ) {
+    const code = this.itemCodeBatchService.decryptCode(EncryptedCode);
     // 先判断code是否存在切是否已经售卖
     const itemCode = await this.itemCodeCodeEntity.findOneBy({
       codeValue: code,
@@ -188,7 +196,12 @@ export class UserAccountService extends BaseService {
     };
   }
 
-  async addSalerPointsByCode(userId: number, appId: string, code: string) {
+  async addSalerPointsByCode(
+    userId: number,
+    appId: string,
+    EncryptedCode: string
+  ) {
+    const code = this.itemCodeBatchService.decryptCode(EncryptedCode);
     // 先判断code是否存在切是否已经售卖
     const itemCode = await this.itemCodeCodeEntity.findOneBy({
       codeValue: code,

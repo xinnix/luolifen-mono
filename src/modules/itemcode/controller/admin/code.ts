@@ -52,7 +52,7 @@ export class MockProductionDataDTO {
   entity: ItemCodeCodeEntity,
   service: ItemCodeCodeService,
   pageQueryOp: {
-    fieldEq: ['productId', 'batchId'],
+    fieldEq: ['productId', 'batchId', 'codeValue'],
   },
 })
 export class AdminItemCodeCodeController extends BaseController {
