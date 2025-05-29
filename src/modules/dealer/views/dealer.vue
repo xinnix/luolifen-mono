@@ -142,11 +142,10 @@ const Upsert = useUpsert({
 			hook: "number",
 			component: {
 				name: "el-radio-group",
-				props: { min: 1 },
 				options: [],
 			},
 			span: 12,
-			value: 0,
+			value: 2,// 只能创建门店
 			required: true,
 		},
 		{
@@ -240,7 +239,7 @@ const Table = useTable({
 
 		},
 		{
-			label: t("专家邀请码"),
+			label: t("邀请码"),
 			prop: "registerCode",
 			minWidth: 100,
 		},

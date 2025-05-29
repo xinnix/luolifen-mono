@@ -1115,7 +1115,7 @@ declare namespace Eps {
 		remark?: string;
 
 		/**
-		 * 状态 0-流转中 1-已确认 2-已取消
+		 * 状态 0-流转中 1-已确认 2-已取消 3-异常
 		 */
 		status?: number;
 
@@ -2601,6 +2601,11 @@ declare namespace Eps {
 		 * 会员码
 		 */
 		memberCode?: string;
+
+		/**
+		 * 宣言
+		 */
+		slogan?: string;
 
 		/**
 		 * 创建时间

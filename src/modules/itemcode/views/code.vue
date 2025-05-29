@@ -44,8 +44,8 @@ const { t } = useI18n();
 // 选项
 const options = reactive({
 	type: [
-		{ label: t("产品"), value: 0 },
-		{ label: t("套盒"), value: 1 },
+		{ label: t("产品"), value: 'product' },
+		{ label: t("套盒"), value: 'kit' },
 	],
 	status: [
 		{ label: t("未使用"), value: 0, type: "danger" },
@@ -247,7 +247,26 @@ const Table = useTable({
 
 
 // cl-search
-const Search = useSearch();
+const Search = useSearch({
+	items: [
+		{
+			label: t("码值"),
+			prop: "codeValue",
+			component: {
+				name: "el-input", props: {
+					placeholder: t("请输入或扫码查询"),
+					clearable: true, onChange(value) {
+						if (value == '') {
+							Crud.value?.refresh({
+								codeValue: null,
+							});
+						}
+					},
+				},
+			},
+		},
+	],
+});
 
 // cl-crud
 const Crud = useCrud(

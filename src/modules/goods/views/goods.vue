@@ -116,14 +116,14 @@ const Upsert = useUpsert({
 			},
 			value: 0,
 		},
-		{
-			label: t("核销卡卷"),
-			prop: "couponId",
-			component: {
-				name: "el-select",
-				options: [],
-			},
-		},
+		// {
+		// 	label: t("核销卡卷"),
+		// 	prop: "couponId",
+		// 	component: {
+		// 		name: "el-select",
+		// 		options: [],
+		// 	},
+		// },
 		// {
 		// 	label: t("库存量"),
 		// 	prop: "stock",
@@ -141,7 +141,7 @@ const Upsert = useUpsert({
 			},
 		},
 		{ label: t("主图"), prop: "mainPic", component: { name: "cl-upload" } },
-		{ label: t("方图"), prop: "squarePic", component: { name: "cl-upload" } },
+		// { label: t("方图"), prop: "squarePic", component: { name: "cl-upload" } },
 		{ label: t("详情图"), prop: "detailPic", component: { name: "cl-upload" } },
 		{
 			label: t("支付方式"),

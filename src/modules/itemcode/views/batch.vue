@@ -106,7 +106,7 @@ const Upsert = useUpsert({
 				options: [
 					{ label: t("产品码"), value: 'product' },
 					{ label: t("套盒码"), value: 'kit' },
-					{ label: t("箱码"), value: 'box' },
+					// { label: t("箱码"), value: 'box' },
 				]
 			},
 			value: 'product', // 默认选择产品码
@@ -264,7 +264,7 @@ const Table = useTable({
 			label: t("码类型"),
 			prop: "type",
 			minWidth: 120,
-			dict: [{ label: t("产品码"), value: 0 }, { label: t("二级包装码"), value: 1 }, { label: t("三级包装码"), value: 2 }]
+			dict: [{ label: t("产品码"), value: "product" }, { label: t("套盒"), value: "kit" }, { label: t("箱码"), value: "box" }]
 		},
 		{ label: t("生成数量"), prop: "generateQuantity", minWidth: 120 },
 		{ label: t("未使用数"), prop: "unusedCount", minWidth: 120 },
