@@ -1382,6 +1382,11 @@ declare namespace Eps {
 		memberCode?: string;
 
 		/**
+		 * 宣言
+		 */
+		slogan?: string;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: string;

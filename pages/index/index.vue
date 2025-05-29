@@ -130,9 +130,8 @@
                     :previous-margin="60" :next-margin="60" @change="onPosterChange">
                     <swiper-item v-for="(poster, index) in posterList" :key="poster.id">
                         <view class="poster-card" :class="{
-                            'poster-card-active': index === currentPosterIndex,
-                            'poster-card-animate': isModalVisible
-                        }" :style="{ 'animation-delay': (index * 0.1) + 's' }" @click="handlePosterClick(poster)">
+                            'poster-card-active': index === currentPosterIndex
+                        }" @click="handlePosterClick(poster)">
                             <image class="poster-image" :src="poster.mainPic" mode="widthFix"
                                 style="width: 100%; height: 100%;" />
                         </view>
@@ -767,20 +766,14 @@ function handlePosterClick(poster: any) {
     margin: 0 auto;
     overflow: hidden;
     transition: all 0.3s ease;
-    transform: scale(0.94) translateY(60rpx);
-    opacity: 0;
-
-    &.poster-card-animate {
-        animation: posterSlideIn 0.6s ease-out forwards;
-    }
+    transform: scale(0.9);
+    opacity: 0.7;
+    border-radius: 16rpx;
 
     &.poster-card-active {
-        transform: scale(1) translateY(0);
-        box-shadow: 0 12rpx 48rpx rgba(0, 0, 0, 0.4);
-
-        &.poster-card-animate {
-            animation: posterSlideInActive 0.6s ease-out forwards;
-        }
+        transform: scale(1);
+        opacity: 1;
+        box-shadow: 0 8rpx 32rpx rgba(0, 0, 0, 0.3);
     }
 }
 
@@ -788,6 +781,7 @@ function handlePosterClick(poster: any) {
     width: 100%;
     height: 100%;
     transition: transform 0.3s ease;
+    border-radius: 16rpx;
 }
 
 .poster-close-btn {
@@ -814,49 +808,20 @@ function handlePosterClick(poster: any) {
     align-items: center;
     justify-content: center;
     backdrop-filter: blur(10rpx);
-    background: rgba(0, 0, 0, 0.4);
+    // background: rgba(0, 0, 0, 0.4);
     transition: all 0.3s ease;
 
     &:active {
         transform: scale(0.9) rotate(90deg);
-        background: rgba(0, 0, 0, 0.6);
+        // background: rgba(0, 0, 0, 0.6);
     }
 }
 
 /* 海报动画关键帧 */
-@keyframes posterSlideIn {
-    0% {
-        transform: scale(0.94) translateY(60rpx);
-        opacity: 0;
-    }
-
-    100% {
-        transform: scale(0.94) translateY(0);
-        opacity: 1;
-    }
-}
-
-@keyframes posterSlideInActive {
-    0% {
-        transform: scale(0.8) translateY(60rpx);
-        opacity: 0;
-    }
-
-    50% {
-        transform: scale(1.05) translateY(-10rpx);
-        opacity: 0.8;
-    }
-
-    100% {
-        transform: scale(1) translateY(0);
-        opacity: 1;
-    }
-}
-
 @keyframes bounceIn {
     0% {
-        transform: translateX(-50%) translateY(60rpx) scale(0.3);
-        opacity: 0;
+        transform: translateX(-50%) translateY(60rpx) scale(0.6);
+        opacity: 0.5;
     }
 
     50% {

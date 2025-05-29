@@ -86,8 +86,13 @@ function goBack() {
 }
 onShow(async () => {
     // 拿到 code 后，调用接口查询结果
-    const res = await service.itemcode.verify.verifyCode({ code: code.value });
-    verifyResult.value = res;
+    try {
+        verifyResult.value = await service.itemcode.verify.verifyCode({ code: code.value });
+    } catch (e: any) {
+        ui.showToast(e.message || '验证失败');
+    }
+
+
     if (user.info?.identity === 1) {
         isCommonUser.value = false;
     } else {
@@ -144,6 +149,7 @@ onLoad(async (options) => {
     const scancode_time = parseInt(options?.scancode_time) // 获取用户扫码时间 UNIX 时间戳
     // 获取 q 中最后的参数q的形式如下 https://lily.classmaster.cn/verify/123456
     code.value = q.split('/').pop() || '';
+    console.log('code', code.value);
     // 拿到 code 后，调用接口查询结果
     // const res = await service.itemcode.verify.verifyCode({ code: code.value });
     // console.log('res', res);
