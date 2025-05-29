@@ -270,27 +270,6 @@ export class ItemCodeBatchService extends BaseService {
 
         codeValues.push(codeValue);
       }
-    } else if (param.type === 'box') {
-      // 三级包装码 - 新格式：X + 年月日(6位) + 字母(2位) + 序列号(4位)
-      const prefix = 'X';
-      const date = moment().format('YYMMDD'); // 当前日期，如241210
-      const letters = 'AC'; // 固定使用'AC'作为标识
-
-      for (let i = 0; i < param.generateQuantity; i++) {
-        const sequenceNum = (i + 1).toString().padStart(4, '0');
-        const codeValue = `${prefix}${date}${letters}${sequenceNum}`;
-
-        codes.push({
-          codeValue,
-          batchId: batch.id,
-          brandId: param.brandId,
-          productId: param.productId,
-          status: 0, // 0-未使用
-          type: param.type,
-        });
-
-        codeValues.push(codeValue);
-      }
     }
 
     // 批量保存码
@@ -301,8 +280,7 @@ export class ItemCodeBatchService extends BaseService {
       const excelFilePath = await this.generateExcel(
         batch.id,
         codeValues,
-        param.brandId,
-        param.productId
+        param.brandId
       );
 
       // 更新批次，保存Excel文件路径
@@ -323,7 +301,7 @@ export class ItemCodeBatchService extends BaseService {
   /**
    * 生成Excel文件
    */
-  async generateExcel(batchId, codeValues, brandId, productId) {
+  async generateExcel(batchId, codeValues, brandId) {
     // 创建文件夹
     const uploadDir = path.join(
       this.appConfig?.staticPath || 'public',
@@ -376,14 +354,13 @@ export class ItemCodeBatchService extends BaseService {
     // 保存Excel文件
     await workbook.xlsx.writeFile(filePath);
     // 用上传插件把文件上传至阿里云
-    const res = await this.pluginService.invoke(
+    const url = await this.pluginService.invoke(
       'upload',
       'uploadWithKey',
       filePath,
       filePath
     );
-    // 返回相对路径
-    return res;
+    return url.replace('http', 'https'); //返回阿里云图片url 并替换为https
   }
 
   //对 code 进行加密并加 base64
@@ -441,8 +418,7 @@ export class ItemCodeBatchService extends BaseService {
       const excelFilePath = await this.generateExcel(
         id,
         codeValues,
-        batch.brandId,
-        batch.productId
+        batch.brandId
       );
 
       // 更新批次
