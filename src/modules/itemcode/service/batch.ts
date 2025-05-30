@@ -15,7 +15,8 @@ import { PluginService } from '../../plugin/service/info';
 import { BrandBrandEntity } from '../../brand/entity/brand';
 import { BrandConfEntity } from '../../brand/entity/conf';
 import * as crypto from 'crypto';
-
+const archiver = require('archiver');
+const zipEncrypted = require('archiver-zip-encrypted');
 /**
  * 码批次
  */
@@ -100,75 +101,6 @@ export class ItemCodeBatchService extends BaseService {
   }
 
   /**
-   * 生成校验码
-   * @param code 需要生成校验码的字符串
-   * @returns 校验码（1位数字）
-   */
-  generateCheckDigit(code: string): string {
-    // 采用加权和模11的方法
-    const weights = [3, 5, 7, 9, 11, 13];
-    let sum = 0;
-
-    // 对每个字符进行加权
-    for (let i = 0; i < code.length; i++) {
-      // 将字符转为数字，对于字母使用ASCII码值减55（A=10, B=11...）
-      let charValue = 0;
-      const char = code.charAt(i);
-      if (/[0-9]/.test(char)) {
-        charValue = parseInt(char);
-      } else if (/[A-Z]/.test(char)) {
-        charValue = char.charCodeAt(0) - 55;
-      }
-
-      // 加权求和
-      sum += charValue * weights[i % weights.length];
-    }
-
-    // 计算校验位
-    const checkDigit = (sum % 10).toString();
-    return checkDigit;
-  }
-
-  /**
-   * 获取当前周在当年中的周数，例如：2024年第10周返回2410
-   */
-  getCurrentWeekCode(): string {
-    const now = moment();
-    const year = now.format('YY'); // 年份，如24
-    const week = now.isoWeek().toString().padStart(2, '0'); // 周数，如01、10
-    return year + week;
-  }
-
-  /**
-   * 获取当前周内最大的序列号
-   * @param brandPrefix 品牌前缀
-   * @param weekCode 周代码
-   */
-  async getMaxSequenceNumber(
-    brandPrefix: string,
-    weekCode: string
-  ): Promise<number> {
-    // 构建前缀匹配模式
-    const codePrefix = `${brandPrefix}${weekCode}`;
-
-    // 查询当前周内最大序列号
-    const result = await this.itemCodeEntity
-      .createQueryBuilder('code')
-      .where('code.codeValue LIKE :prefix', { prefix: `${codePrefix}%` })
-      .orderBy('code.codeValue', 'DESC')
-      .limit(1)
-      .getOne();
-
-    if (!result) {
-      return 0; // 如果没有找到，返回0作为起始序列号
-    }
-
-    // 从完整码中提取序列号部分（第6-13位）
-    const sequencePart = result.codeValue.substring(5, 13);
-    return parseInt(sequencePart);
-  }
-
-  /**
    * 添加码包并生成码
    */
   async add(param) {
@@ -201,101 +133,11 @@ export class ItemCodeBatchService extends BaseService {
       generateTime: new Date(),
       operatorId: user.id,
       type: param.type,
+      status: 0, // 待生成状态
     });
 
-    // 批量生成码
-    const codes = [];
-    const codeValues = []; // 用于生成Excel文件
-
-    // 确定码类型和前缀
-    if (param.type === 'product') {
-      // 产品码 - 新格式：品牌(1) + 日期周数(4) + 序列号(6) + 校验码(1)
-
-      // 1. 获取品牌前缀，使用A-Z表示不同品牌
-      // 将brandId映射到A-Z，超过26个品牌时循环使用
-      const brandIndex = (param.brandId - 1) % 26;
-      const brandPrefix = String.fromCharCode(65 + brandIndex); // A=65, B=66...
-
-      // 2. 获取当前年周数，如2410表示2024年第10周
-      const weekCode = this.getCurrentWeekCode();
-
-      // 3. 获取当前周内最大序列号
-      const maxSequenceNumber = await this.getMaxSequenceNumber(
-        brandPrefix,
-        weekCode
-      );
-
-      // 4. 生成新的序列号并创建码
-      for (let i = 0; i < param.generateQuantity; i++) {
-        // 序列号从最大值+1开始，确保递增且不重复
-        const sequenceNumber = maxSequenceNumber + i + 1;
-        const sequenceStr = sequenceNumber.toString().padStart(6, '0');
-
-        // 组合品牌+周数+序列号部分
-        const codeWithoutCheck = `${brandPrefix}${weekCode}${sequenceStr}`;
-
-        // 生成校验码
-        const checkDigit = this.generateCheckDigit(codeWithoutCheck);
-
-        // 最终码值：品牌(1) + 日期周数(4) + 序列号(8) + 校验码(1)
-        const codeValue = `${codeWithoutCheck}${checkDigit}`;
-
-        codes.push({
-          codeValue,
-          batchId: batch.id,
-          brandId: param.brandId,
-          productId: param.productId,
-          status: 0, // 0-未使用
-          type: param.type,
-        });
-
-        codeValues.push(codeValue);
-      }
-    } else if (param.type === 'kit') {
-      // 二级包装码
-      const prefix = '1K-';
-
-      for (let i = 0; i < param.generateQuantity; i++) {
-        const sequenceNum = (i + 1).toString().padStart(4, '0');
-        const codeValue = `${prefix}${sequenceNum}`;
-
-        codes.push({
-          codeValue,
-          batchId: batch.id,
-          brandId: param.brandId,
-          productId: param.productId,
-          status: 0, // 0-未使用
-          type: param.type,
-        });
-
-        codeValues.push(codeValue);
-      }
-    }
-
-    // 批量保存码
-    await this.itemCodeEntity.save(codes);
-
-    try {
-      // 生成Excel文件
-      const excelFilePath = await this.generateExcel(
-        batch.id,
-        codeValues,
-        param.brandId
-      );
-
-      // 更新批次，保存Excel文件路径
-      await this.itemCodeBatchEntity.update(batch.id, {
-        excelPath: excelFilePath,
-      });
-
-      return {
-        ...batch,
-        excelPath: excelFilePath,
-      };
-    } catch (error) {
-      console.error('生成Excel文件失败', error);
-      return batch;
-    }
+    this.coolEventManager.emit('batch.create', batch);
+    return batch;
   }
 
   /**
@@ -315,6 +157,8 @@ export class ItemCodeBatchService extends BaseService {
     const timestamp = moment().format('YYYYMMDDHHmmss');
     const fileName = `batch_${batchId}_${timestamp}.xlsx`;
     const filePath = path.join(uploadDir, fileName);
+    const zipFileName = `batch_${batchId}_${timestamp}.zip`;
+    const zipFilePath = path.join(uploadDir, zipFileName);
 
     // 创建Excel工作簿和工作表
     const workbook = new ExcelJS.Workbook();
@@ -353,13 +197,44 @@ export class ItemCodeBatchService extends BaseService {
 
     // 保存Excel文件
     await workbook.xlsx.writeFile(filePath);
-    // 用上传插件把文件上传至阿里云
+
+    // 创建加密的zip文件
+    const output = fs.createWriteStream(zipFilePath);
+    if (!archiver.isRegisteredFormat('zip-encrypted')) {
+      archiver.registerFormat('zip-encrypted', zipEncrypted);
+    }
+    const archive = archiver('zip-encrypted', {
+      zlib: { level: 9 },
+      forceLocalTime: true,
+      encryptionMethod: 'zip20',
+      password: '123456',
+    });
+
+    // 监听所有archive数据都已经写入底层流
+    const zipPromise = new Promise((resolve, reject) => {
+      output.on('close', () => resolve(true));
+      archive.on('error', err => reject(err));
+    });
+
+    archive.pipe(output);
+    archive.file(filePath, { name: fileName });
+    await archive.finalize();
+    await zipPromise;
+
+    // 删除原始的Excel文件
+    fs.unlinkSync(filePath);
+
+    // 用上传插件把zip文件上传至阿里云
     const url = await this.pluginService.invoke(
       'upload',
       'uploadWithKey',
-      filePath,
-      filePath
+      zipFilePath,
+      zipFilePath
     );
+
+    // 删除本地zip文件
+    fs.unlinkSync(zipFilePath);
+
     return url.replace('http', 'https'); //返回阿里云图片url 并替换为https
   }
 

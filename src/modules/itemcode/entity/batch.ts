@@ -40,4 +40,10 @@ export class ItemCodeBatchEntity extends BaseEntity {
     default: 'product',
   })
   type: string;
+
+  @Column({
+    comment: '状态0:待生成 1:生成完成 2:生成失败',
+    default: 0,
+  })
+  status: number;
 }
