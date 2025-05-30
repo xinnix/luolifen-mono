@@ -807,7 +807,7 @@ function handlePosterClick(poster: any) {
     display: flex;
     align-items: center;
     justify-content: center;
-    backdrop-filter: blur(10rpx);
+    // backdrop-filter: blur(10rpx);
     // background: rgba(0, 0, 0, 0.4);
     transition: all 0.3s ease;
 

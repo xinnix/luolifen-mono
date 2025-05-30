@@ -7,16 +7,16 @@
                     <view class="shop-left">
                         <uni-icons type="map" size="20" color="#555" class="location-icon" />
                         <view class="shop-name-row">
-                            <text class="shop-name">{{ currentStore?.name || '西安万象城店' }}</text>
-                            <uni-icons type="right" size="16" color="#999"
-                                @click="router.push('/pages/goods/shopSelect')" v-if="!user.info?.dealerId" />
+                            <text class="shop-name">{{ currentShop?.name || '西安万象城店' }}</text>
+                            <uni-icons type="right" size="16" color="#999" @click="goShopSelect"
+                                v-if="!user.info?.dealerId" />
                         </view>
                     </view>
                     <text class="distance-text">距您235m</text>
                 </view>
                 <view class="shop-address-row">
                     <uni-icons type="location-filled" size="16" color="#555" class="address-icon" />
-                    <text class="shop-address">{{ currentStore?.address || '西安市雁塔区电视塔南路100m' }}</text>
+                    <text class="shop-address">{{ currentShop?.address || '西安市雁塔区电视塔南路100m' }}</text>
                     <view class="action-icons">
                         <uni-icons type="phone-filled" size="20" color="#555" />
                         <uni-icons type="navigate-filled" size="20" color="#555" />
@@ -70,8 +70,8 @@
 
                     <view class="dialog-content">
                         <view class="info-row">
-                            <text class="info-label">使用门店</text>
-                            <text class="info-value">{{ currentStore?.name || '西安电视塔店' }}</text>
+                            <text class="info-label">自提门店</text>
+                            <text class="info-value">{{ currentShop?.name || '西安电视塔店' }}</text>
                         </view>
                         <view class="info-row">
                             <text class="info-label">商品名称</text>
@@ -112,14 +112,22 @@ const user = useUserStore();
 const { service } = useCool();
 const userAccount = ref<Eps.UserAccount | null>(null);
 const goods = ref<Eps.GoodsGoodsEntity | null>(null);
-const currentStore = ref<Eps.DealerDealerEntity | null>(null);
+const currentShop = ref<Eps.DealerDealerEntity | null>(null);
 const ui = useUi();
 async function getMyStore() {
     if (user.info?.dealerId) {
-        currentStore.value = await service.dealer.dealer.info({
+        currentShop.value = await service.dealer.dealer.info({
             id: user.info?.dealerId
         })
+    } else {
+        const res = await service.dealer.dealer.list({})
+        currentShop.value = res[0];
     }
+}
+function goShopSelect() {
+    router.push({
+        path: '/pages/goods/shopSelect',
+    });
 }
 
 function selectPay(type: 'points' | 'wechat') {
@@ -150,6 +158,9 @@ onLoad(async (options: any) => {
         id: id
     })
     await getMyStore();
+    uni.$on('onShopSelected', (shop: Eps.DealerDealerEntity) => {
+        currentShop.value = shop;
+    })
 })
 
 async function submitOrder() {
@@ -158,12 +169,12 @@ async function submitOrder() {
         ui.showLoading()
         const res = await service.order.order.submitOrder({
             appId,
-            dealerId: currentStore.value?.id,
+            dealerId: currentShop.value?.id,
             pickupType: pickupType.value,
             payType: payType.value === 'points' ? 0 : 1,
-            receiveAddress: currentStore.value?.address,
-            receiveContact: currentStore.value?.contact,
-            receivePhone: currentStore.value?.phone,
+            receiveAddress: currentShop.value?.address,
+            receiveContact: currentShop.value?.contact,
+            receivePhone: currentShop.value?.phone,
             goodsInfo: [{
                 id: goods.value?.id,
                 name: goods.value?.name,

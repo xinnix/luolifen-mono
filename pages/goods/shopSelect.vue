@@ -2,10 +2,6 @@
     <view class="shop-select-page">
         <!-- 顶部搜索区域 -->
         <view class="search-section">
-            <view class="city-selector">
-                <text class="city-text">西安市</text>
-                <uni-icons type="down" size="16" color="#333" />
-            </view>
             <view class="search-box">
                 <uni-icons type="search" size="18" color="#999" />
                 <input class="search-input" placeholder="搜索门店" placeholder-class="search-placeholder" />
@@ -45,7 +41,8 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
-import { service } from '/@/cool';
+import { service, router, proxy } from '/@/cool';
+
 
 // 选中的门店ID
 const selectedShopId = ref<string>('');
@@ -90,19 +87,25 @@ function confirmSelection() {
     const prevPage = pages[pages.length - 2];
 
     if (prevPage && selectedShop) {
+        console.log('prevPage1', prevPage);
         // 将选中的门店信息传递给上一页
-        prevPage.$vm.onShopSelected && prevPage.$vm.onShopSelected(selectedShop);
+        console.log('selectedShop1', selectedShop);
+        console.log('prevPage.$vm', prevPage.$vm);
+        uni.$emit('onShopSelected', selectedShop);
     }
 
-    uni.navigateBack();
+    router.back();
 }
 
 // 页面加载时获取门店列表
 onLoad(async (options) => {
     try {
+
         // TODO: 调用实际的门店列表API
-        // const shops = await service.dealer.dealer.list();
-        // shopList.value = shops;
+        const shops = await service.dealer.dealer.list({
+            isStore: 1
+        });
+        shopList.value = shops;
 
         // 默认选中第一个门店
         if (shopList.value.length > 0) {
