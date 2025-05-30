@@ -202,46 +202,14 @@ const Upsert = useUpsert({
 				}
 			)
 				.then(() => {
-					// 显示进度条
-					generating.value = true;
-					generateProgress.value = 10;
-
-					// 创建loading实例
-					const loading = ElLoading.service({
-						lock: true,
-						text: '正在生成码包，请稍候...',
-						background: 'rgba(0, 0, 0, 0.7)',
-					});
-
-					// 模拟进度更新
-					const intervalId = setInterval(() => {
-						if (generateProgress.value < 90) {
-							generateProgress.value += Math.floor(Math.random() * 10);
-						}
-					}, 1000);
-
-					// 调用服务
+					// 调用服务创建批次
 					service.itemcode.batch.add(data).then(res => {
-						// 清除进度更新
-						clearInterval(intervalId);
-						generateProgress.value = 100;
-
-						setTimeout(() => {
-							// 关闭加载状态
-							loading.close();
-							generating.value = false;
-
-							// 关闭表单并刷新列表
-							resolve(res);
-							Upsert.value?.close();
-							refresh();
-						}, 500);
-
+						ElMessage.success("批次创建成功，系统将在后台生成码包");
+						// 关闭表单并刷新列表
+						resolve(res);
+						Upsert.value?.close();
+						refresh();
 					}).catch(err => {
-						clearInterval(intervalId);
-						generateProgress.value = 0;
-						generating.value = false;
-						loading.close();
 						reject(err);
 					});
 				})
@@ -250,7 +218,6 @@ const Upsert = useUpsert({
 					reject("用户取消操作");
 				});
 		});
-
 	}
 });
 
@@ -269,6 +236,16 @@ const Table = useTable({
 		{ label: t("生成数量"), prop: "generateQuantity", minWidth: 120 },
 		{ label: t("未使用数"), prop: "unusedCount", minWidth: 120 },
 		{ label: t("已使用数"), prop: "usedCount", minWidth: 120 },
+		{
+			label: t("状态"),
+			prop: "status",
+			minWidth: 100,
+			dict: [
+				{ label: t("生成中"), value: 0, type: "warning" },
+				{ label: t("已完成"), value: 1, type: "success" },
+				{ label: t("生成失败"), value: 2, type: "danger" }
+			]
+		},
 		{
 			label: t("使用率"),
 			prop: "useRate",
@@ -289,14 +266,22 @@ const Table = useTable({
 			component: { name: "cl-date-text" },
 		},
 		{
-			type: "op", buttons: [{
-				label: t("下载码包"),
-				type: "primary",
-				onClick({ scope }) {
-					downloadCodeBatch(scope.row.id);
-				}
-			}]
-		},
+			type: "op",
+			buttons({ scope }) {
+				return [
+					{
+						label: t("下载码包"),
+						type: "primary",
+						props: {
+							disabled: scope.row.status !== 1,
+						},
+						onClick({ scope }) {
+							downloadCodeBatch(scope.row.id);
+						}
+					}
+				]
+			},
+		}
 	],
 });
 
@@ -309,7 +294,6 @@ const Crud = useCrud(
 		service: service.itemcode.batch,
 		permission: {
 			update: false, // 禁用更新权限
-			delete: false, // 禁用删除权限
 		}
 	},
 	(app) => {

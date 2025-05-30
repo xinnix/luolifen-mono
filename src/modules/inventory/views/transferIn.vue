@@ -32,10 +32,12 @@
 			<!-- 步骤1：选择目标经销商 -->
 			<el-form label-width="120px" class="mb-4">
 				<el-form-item label="目标经销商" required>
-					<el-select v-model="selectedDealerId" filterable remote :remote-method="remoteDealerSearch"
+					<el-select
+v-model="selectedDealerId" filterable remote :remote-method="remoteDealerSearch"
 						:loading="dealerSearchLoading" placeholder="请输入经销商名称搜索" clearable style="width: 100%;"
 						@change="handleDealerSelectChange">
-						<el-option v-for="dealer in dealerOptions" :key="dealer.id" :label="dealer.name"
+						<el-option
+v-for="dealer in dealerOptions" :key="dealer.id" :label="dealer.name"
 							:value="dealer.id" />
 					</el-select>
 				</el-form-item>
@@ -48,34 +50,41 @@
 				<!-- 左侧：扫码列表 -->
 				<el-col :span="14">
 					<div class="scan-input mb-[10px]">
-						<el-input v-model="scanInput" placeholder="请扫描或输入箱码/产品码" clearable @keyup.enter="handleScan"
+						<el-input
+v-model="scanInput" placeholder="请扫描或输入箱码/产品码" clearable @keyup.enter="handleScan"
 							:disabled="!selectedDealerId">
 							<template #append>
 								<el-button @click="handleScan" :disabled="!selectedDealerId">添加</el-button>
 							</template>
 						</el-input>
 					</div>
-					<div class="scanned-list"
+					<div
+class="scanned-list"
 						style="height: 45vh; overflow-y: auto; border: 1px solid #eee; padding: 10px;">
 						<el-collapse v-model="activeCollapseItems">
 							<div v-for="(item, index) in scannedItems" :key="item.code" class="scanned-item">
-								<el-collapse-item v-if="item.type === 'box'"
+								<el-collapse-item
+v-if="item.type === 'box'"
 									:title="`箱码${item.code}: ${item.productName} (${item.productCodes.length}件) ${item.status === 1 ? '整包' : '拆包'}`"
 									:name="item.code">
 									<div class="box-actions" style="margin-bottom: 5px;">
-										<el-button type="danger" size="small"
+										<el-button
+type="danger" size="small"
 											@click="removeItem(index)">移除此箱</el-button>
 									</div>
 									<ul style="padding-left: 20px; margin: 0;">
-										<li v-for="(code, pIndex) in item.productCodes" :key="code"
+										<li
+v-for="(code, pIndex) in item.productCodes" :key="code"
 											style="display: flex; justify-content: space-between; align-items: center; padding: 2px 0;">
 											<span>产品码: {{ code }} </span>
-											<el-button type="danger" link size="small"
+											<el-button
+type="danger" link size="small"
 												@click="removeProductFromBox(index, pIndex)">删除</el-button>
 										</li>
 									</ul>
 								</el-collapse-item>
-								<div v-else class="single-product-item"
+								<div
+v-else class="single-product-item"
 									style="display: flex; justify-content: space-between; align-items: center; padding: 10px; border-bottom: 1px solid #f0f0f0;">
 									<span>产品码: {{ item.code }} ({{ item.name || '未知产品' }})</span>
 									<el-button type="danger" link size="small" @click="removeItem(index)">删除</el-button>
@@ -111,7 +120,8 @@
 			<template #footer>
 				<span class="dialog-footer">
 					<el-button @click="outboundDialogVisible = false">取消</el-button>
-					<el-button type="primary" @click="confirmOutbound"
+					<el-button
+type="primary" @click="confirmOutbound"
 						:disabled="!selectedDealerId || scannedItems.length === 0">确认出库</el-button>
 				</span>
 			</template>
@@ -791,7 +801,13 @@ const Table = useTable({
 					onClick({ scope }) {
 						openConfirmDialog(scope.row);
 					}
-				} : '']
+				} : '', {
+					label: "异常",
+					type: "primary",
+					onClick({ scope }) {
+						openExceptionDialog(scope.row);
+					}
+				}]
 			}
 		},
 	],
@@ -956,5 +972,8 @@ async function confirmTransfer() {
 		console.error("确认入库失败:", error);
 		ElMessage.error(`确认入库失败: ${error.message || '请稍后重试'}`);
 	}
+}
+function openExceptionDialog(row: any) {
+	console.log('打开异常报错的窗口', row);
 }
 </script>

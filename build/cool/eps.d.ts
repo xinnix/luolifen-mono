@@ -1237,6 +1237,11 @@ declare namespace Eps {
 		type?: string;
 
 		/**
+		 * 状态0:待生成 1:生成完成 2:生成失败
+		 */
+		status?: number;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: string;
