@@ -12,7 +12,11 @@ import { DealerDealerService } from '../../service/dealer';
   service: DealerDealerService,
   pageQueryOp: {
     keyWordLikeFields: ['name', 'address'],
-    fieldEq: ['level', 'status', 'phone', 'email', 'parentId'],
+    fieldEq: ['level', 'status', 'phone', 'email', 'parentId', 'isStore'],
+  },
+  listQueryOp: {
+    keyWordLikeFields: ['name', 'address'],
+    fieldEq: ['level', 'status', 'phone', 'email', 'parentId', 'isStore'],
   },
 })
 export class AppDealerDealerController extends BaseController {
