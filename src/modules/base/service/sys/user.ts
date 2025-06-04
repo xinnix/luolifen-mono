@@ -10,6 +10,7 @@ import * as md5 from 'md5';
 import { BaseSysDepartmentEntity } from '../../entity/sys/department';
 import { CachingFactory, MidwayCache } from '@midwayjs/cache-manager';
 import { BaseSysRoleEntity } from '../../entity/sys/role';
+import { DealerDealerEntity } from '../../../dealer/entity/dealer';
 
 /**
  * 系统用户
@@ -34,6 +35,9 @@ export class BaseSysUserService extends BaseService {
   @InjectEntityModel(BaseSysRoleEntity)
   baseSysRoleEntity: Repository<BaseSysRoleEntity>;
 
+  @InjectEntityModel(DealerDealerEntity)
+  dealerDealerEntity: Repository<DealerDealerEntity>;
+
   @Inject()
   ctx;
 
@@ -42,14 +46,14 @@ export class BaseSysUserService extends BaseService {
    * @param query
    */
   async page(query) {
-    const { keyWord, status, departmentIds = [] } = query;
+    const { keyWord, status, departmentIds = [], dealerId } = query;
     const userId = this.ctx.admin.userId;
     const permsDepartmentArr = await this.baseSysPermsService.departmentIds(
       userId
     ); // 部门权限
     const sql = `
         SELECT
-            a.id,a.name,a.nickName,a.headImg,a.email,a.remark,a.status,a.createTime,a.updateTime,a.username,a.phone,a.departmentId,
+            a.id,a.name,a.nickName,a.headImg,a.email,a.remark,a.status,a.createTime,a.updateTime,a.username,a.phone,a.departmentId,a.dealerName,
             b.name as "departmentName"
         FROM
             base_sys_user a
@@ -60,17 +64,18 @@ export class BaseSysUserService extends BaseService {
               'and a.departmentId in (?)',
               [departmentIds]
             )}
+            ${this.setSql(dealerId, 'and a.dealerId = ?', [dealerId])}
             ${this.setSql(status, 'and a.status = ?', [status])}
             ${this.setSql(keyWord, 'and (a.name LIKE ? or a.username LIKE ?)', [
               `%${keyWord}%`,
               `%${keyWord}%`,
             ])}
-            ${this.setSql(true, 'and a.username != ?', ['admin'])}
-            ${this.setSql(
-              this.ctx.admin.username !== 'admin',
-              `and (a.departmentId in (?) or a.userId = ${userId})`,
-              [!_.isEmpty(permsDepartmentArr) ? permsDepartmentArr : [null]]
-            )} `;
+            ${this.setSql(true, 'and a.username != ?', ['admin'])}`;
+    // ${this.setSql(
+    //   this.ctx.admin.username !== 'admin',
+    //   `and (a.departmentId in (?) or a.userId = ${userId})`,
+    //   [!_.isEmpty(permsDepartmentArr) ? permsDepartmentArr : [null]]
+    // )} ;
     const result = await this.sqlRenderPage(sql, query);
     // 匹配角色
     if (!_.isEmpty(result.list)) {
@@ -105,8 +110,14 @@ export class BaseSysUserService extends BaseService {
     const info = await this.baseSysUserEntity.findOneBy({
       id: Equal(userId),
     });
+    const dealer = await this.dealerDealerEntity.findOneBy({
+      id: info.dealerId,
+    });
     delete info?.password;
-    return info;
+    return {
+      ...info,
+      dealer,
+    };
   }
 
   /**
@@ -147,6 +158,15 @@ export class BaseSysUserService extends BaseService {
     user.name = param.name;
     user.status = param.status;
     user.departmentId = param.departmentId;
+    user.dealerId = param.dealerId;
+    user.dealerName = param.dealerName;
+    user.brandIds = param.brandIds;
+    user.phone = param.phone;
+    user.email = param.email;
+    user.remark = param.remark;
+    user.nickName = param.nickName;
+    user.headImg = param.headImg;
+    user.roleIdList = param.roleIdList;
     await this.baseSysUserEntity.save(user);
     await this.updateUserRole(user);
     return user.id;

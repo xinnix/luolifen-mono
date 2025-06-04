@@ -34,5 +34,8 @@ import { BaseSysRoleService } from '../../../service/sys/role';
       ];
     },
   },
+  listQueryOp: {
+    fieldEq: ['level'],
+  },
 })
 export class BaseSysRoleController extends BaseController {}

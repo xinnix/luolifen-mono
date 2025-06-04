@@ -9,6 +9,9 @@ export class BaseSysRoleEntity extends BaseEntity {
   @Column({ comment: '用户ID' })
   userId: string;
 
+  @Column({ comment: 'level', default: 0 }) // 0: 总部 1: 地区 2: 门店
+  level: number;
+
   @Index({ unique: true })
   @Column({ comment: '名称' })
   name: string;

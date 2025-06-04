@@ -116,23 +116,23 @@ export class BaseSysRoleService extends BaseService {
     return {};
   }
 
-  async list() {
-    return this.baseSysRoleEntity
-      .createQueryBuilder('a')
-      .where(
-        new Brackets(qb => {
-          qb.where('a.id !=:id', { id: 1 }); // 超级管理员的角色不展示
-          // 如果不是超管，只能看到自己新建的或者自己有的角色
-          if (this.ctx.admin.username !== 'admin') {
-            qb.andWhere('(a.userId=:userId or a.id in (:...roleId))', {
-              userId: this.ctx.admin.userId,
-              roleId: this.ctx.admin.roleIds,
-            });
-          }
-        })
-      )
-      .getMany();
-  }
+  // async list() {
+  //   return this.baseSysRoleEntity
+  //     .createQueryBuilder('a')
+  //     .where(
+  //       new Brackets(qb => {
+  //         qb.where('a.id !=:id', { id: 1 }); // 超级管理员的角色不展示
+  //         // 如果不是超管，只能看到自己新建的或者自己有的角色
+  //         if (this.ctx.admin.username !== 'admin') {
+  //           qb.andWhere('(a.userId=:userId or a.id in (:...roleId))', {
+  //             userId: this.ctx.admin.userId,
+  //             roleId: this.ctx.admin.roleIds,
+  //           });
+  //         }
+  //       })
+  //     )
+  //     .getMany();
+  // }
   /*
    * 根据角色标签获取角色信息
    */

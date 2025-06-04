@@ -63,4 +63,7 @@ export class BaseSysUserEntity extends BaseEntity {
 
   @Column({ comment: '所属经销商名称', nullable: true })
   dealerName: string;
+
+  @Column({ comment: '代理品牌ids', nullable: true, type: 'simple-array' })
+  brandIds: string[];
 }
