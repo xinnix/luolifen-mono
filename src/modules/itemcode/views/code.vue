@@ -197,6 +197,13 @@ const Upsert = useUpsert({
 
 // cl-table
 const Table = useTable({
+	contextMenu: {
+		buttons: [
+			{
+				label: t("下载码包"),
+			}
+		]
+	},
 	columns: [
 		// { type: "selection" },
 		{ label: t("码值"), prop: "codeValue", minWidth: 120 },

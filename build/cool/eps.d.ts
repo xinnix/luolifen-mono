@@ -219,6 +219,11 @@ declare namespace Eps {
 		userId?: string;
 
 		/**
+		 * level
+		 */
+		level?: number;
+
+		/**
 		 * 名称
 		 */
 		name?: string;
@@ -346,6 +351,11 @@ declare namespace Eps {
 		dealerName?: string;
 
 		/**
+		 * 代理品牌ids
+		 */
+		brandIds?: string[];
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: string;
@@ -396,6 +406,11 @@ declare namespace Eps {
 		 * 状态
 		 */
 		status?: number;
+
+		/**
+		 * 码值前缀
+		 */
+		codePrefix?: string;
 
 		/**
 		 * 创建时间
@@ -1240,6 +1255,11 @@ declare namespace Eps {
 		 * 状态0:待生成 1:生成完成 2:生成失败
 		 */
 		status?: number;
+
+		/**
+		 * 密码
+		 */
+		password?: string;
 
 		/**
 		 * 创建时间

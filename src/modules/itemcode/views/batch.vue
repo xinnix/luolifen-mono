@@ -267,6 +267,7 @@ const Table = useTable({
 		},
 		{
 			type: "op",
+			width: 220,
 			buttons({ scope }) {
 				return [
 					{
@@ -277,6 +278,17 @@ const Table = useTable({
 						},
 						onClick({ scope }) {
 							downloadCodeBatch(scope.row.id);
+						}
+					},
+					{
+						label: t("复制密码"),
+						type: "primary",
+						props: {
+							disabled: scope.row.status !== 1,
+						},
+						onClick({ scope }) {
+							navigator.clipboard.writeText(scope.row.password);
+							ElMessage.success(t("复制密码成功"));
 						}
 					}
 				]

@@ -78,6 +78,26 @@ const Upsert = useUpsert({
 			},
 		},
 		{
+			label: t("码值前缀"),
+			prop: "codePrefix",
+			component: {
+				name: "el-input",
+				props: {
+					maxlength: 1,
+					uppercase: true,
+					onInput: (val) => {
+						// 只允许输入大写字母
+						return val.replace(/[^A-Z]/g, '');
+					}
+				}
+			},
+			rules: {
+				required: true,
+				message: "请输入一个英文大写字母",
+				pattern: /^[A-Z]$/
+			}
+		},
+		{
 			label: t("状态"),
 			prop: "status",
 			component: { name: "el-radio-group", options: options.status },
@@ -113,6 +133,11 @@ const Table = useTable({
 			prop: "description",
 			showOverflowTooltip: true,
 			minWidth: 200,
+		},
+		{
+			label: t("码值前缀"),
+			prop: "codePrefix",
+			minWidth: 80,
 		},
 		{
 			label: t("状态"),

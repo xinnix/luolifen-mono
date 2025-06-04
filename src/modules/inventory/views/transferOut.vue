@@ -125,47 +125,114 @@
 	</cl-crud>
 
 	<!-- 添加侧边栏组件 -->
-	<el-drawer v-model="detailDrawerVisible" title="流转单明细" size="30%" :destroy-on-close="true">
+	<el-drawer v-model="detailDrawerVisible" title="流转单明细" size="60%" :destroy-on-close="true">
 		<template #default>
 			<div class="p-4">
-				<div class="mb-4">
-					<h4 class="mb-2">基本信息</h4>
-					<el-descriptions :column="1" border>
-						<el-descriptions-item label="流转单号">
-							{{ currentTransfer?.transferOrderNumber }}
-						</el-descriptions-item>
-						<el-descriptions-item label="发货经销商">
-							{{ currentTransfer?.fromDealerName }}
-						</el-descriptions-item>
-						<el-descriptions-item label="目标经销商">
-							{{ currentTransfer?.toDealerName }}
-						</el-descriptions-item>
-						<el-descriptions-item label="发货时间">
-							{{ currentTransfer?.transferStartTime }}
-						</el-descriptions-item>
-					</el-descriptions>
-				</div>
-
-				<div class="product-details">
-					<h4 class="mb-2">产品明细</h4>
-					<template v-if="productDetails.length > 0">
-						<div v-for="(product, index) in productDetails" :key="index" class="mb-3">
-							<el-card shadow="never" class="box-card">
-								<template #header>
-									<div class="flex justify-between items-center">
-										<span>{{ product.productName }}</span>
-									</div>
-								</template>
-								<div class="text-sm">
-									<p>整箱数量: {{ product.packedBoxCount }} 箱</p>
-									<p>散件数量: {{ product.unpackedProductCount }} 件</p>
-									<p>产品总数: {{ product.totalProductCount }} 件</p>
-								</div>
-							</el-card>
+				<el-row :gutter="20">
+					<!-- 左侧：基本信息和产品明细 -->
+					<el-col :span="12">
+						<div class="mb-4">
+							<h4 class="mb-2">基本信息</h4>
+							<el-descriptions :column="1" border>
+								<el-descriptions-item label="流转单号">
+									{{ currentTransfer?.transferOrderNumber }}
+								</el-descriptions-item>
+								<el-descriptions-item label="发货经销商">
+									{{ currentTransfer?.fromDealerName }}
+								</el-descriptions-item>
+								<el-descriptions-item label="目标经销商">
+									{{ currentTransfer?.toDealerName }}
+								</el-descriptions-item>
+								<el-descriptions-item label="发货时间">
+									{{ currentTransfer?.transferStartTime }}
+								</el-descriptions-item>
+							</el-descriptions>
 						</div>
-					</template>
-					<el-empty v-else description="暂无产品明细数据" :image-size="60"></el-empty>
-				</div>
+
+						<div class="product-details">
+							<h4 class="mb-2">产品明细</h4>
+							<template v-if="productDetails.length > 0">
+								<div v-for="(product, index) in productDetails" :key="index" class="mb-3">
+									<el-card shadow="never" class="box-card">
+										<template #header>
+											<div class="flex justify-between items-center">
+												<span>{{ product.productName }}</span>
+											</div>
+										</template>
+										<div class="text-sm">
+											<p>整箱数量: {{ product.packedBoxCount }} 箱</p>
+											<p>散件数量: {{ product.unpackedProductCount }} 件</p>
+											<p>产品总数: {{ product.totalProductCount }} 件</p>
+										</div>
+									</el-card>
+								</div>
+							</template>
+							<el-empty v-else description="暂无产品明细数据" :image-size="60"></el-empty>
+						</div>
+					</el-col>
+
+					<!-- 右侧：一物一码明细 -->
+					<el-col :span="12">
+						<div class="code-details">
+							<h4 class="mb-2">一物一码明细</h4>
+							<div class="mb-3">
+								<el-input v-model="codeSearchQuery" placeholder="输入箱码或产品码搜索" clearable
+									@input="handleCodeSearch">
+									<template #prefix>
+										<el-icon>
+											<search />
+										</el-icon>
+									</template>
+								</el-input>
+							</div>
+
+							<div class="code-list" style="height: calc(100vh - 250px); overflow-y: auto;">
+								<el-collapse v-model="activeCodeItems">
+									<template v-if="filteredCodes.length > 0">
+										<template v-for="item in filteredCodes" :key="item.code">
+											<!-- 箱码使用折叠面板 -->
+											<el-collapse-item v-if="item.type === 'box'"
+												:title="`箱码: ${item.code} (${item.productName})${item.status === 1 ? ' - 整包' : ' - 拆包'}`"
+												:name="item.code">
+												<div class="code-item-details">
+													<p>产品名称: {{ item.productName }}</p>
+													<p>箱状态: {{ item.status === 1 ? '整包' : '拆包' }}</p>
+													<p>箱内产品数量: {{ item.productCodes?.length || 0 }}</p>
+													<div v-if="item.productCodes?.length" class="mt-2">
+														<p class="font-bold">箱内产品码:</p>
+														<ul class="list-disc pl-4">
+															<li v-for="code in item.productCodes" :key="code"
+																class="text-sm">
+																<span
+																	v-if="codeSearchQuery && code.toLowerCase().includes(codeSearchQuery.toLowerCase())"
+																	class="bg-yellow-200 px-1 rounded">{{ code }}</span>
+																<span v-else>{{ code }}</span>
+															</li>
+														</ul>
+													</div>
+												</div>
+											</el-collapse-item>
+											<!-- 产品码直接显示 -->
+											<div v-else class="single-product-item p-3 border-b border-gray-200">
+												<div class="flex justify-between items-center">
+													<div class="text-sm">
+														<span class="font-medium">产品码: </span>
+														<span
+															v-if="codeSearchQuery && item.code.toLowerCase().includes(codeSearchQuery.toLowerCase())"
+															class="bg-yellow-200 px-1 rounded">{{ item.code }}</span>
+														<span v-else>{{ item.code }}</span>
+														<span class="ml-2 text-gray-500">({{ item.productName }})</span>
+													</div>
+												</div>
+											</div>
+										</template>
+									</template>
+									<el-empty v-else description="未找到相关码值" :image-size="60"></el-empty>
+								</el-collapse>
+							</div>
+						</div>
+					</el-col>
+				</el-row>
 			</div>
 		</template>
 	</el-drawer>
@@ -911,10 +978,29 @@ async function showDetail(row: any) {
 		} else {
 			productDetails.value = [];
 		}
+
+		// 获取码值数据
+		if (row.scannedMetadata) {
+			const metadata = row.scannedMetadata;
+			allCodes.value = metadata.map((item: any) => ({
+				code: item.code,
+				type: item.type,
+				productName: item.productName,
+				status: item.status,
+				productCodes: item.productCodes || [],
+				productId: item.productId
+			}));
+			filteredCodes.value = allCodes.value;
+		} else {
+			allCodes.value = [];
+			filteredCodes.value = [];
+		}
 	} catch (error) {
-		console.error("解析产品明细失败:", error);
-		ElMessage.error("解析产品明细数据失败");
+		console.error("解析明细数据失败:", error);
+		ElMessage.error("解析明细数据失败");
 		productDetails.value = [];
+		allCodes.value = [];
+		filteredCodes.value = [];
 	}
 }
 
@@ -1029,5 +1115,25 @@ onMounted(async () => {
 		id: user.info?.dealerId
 	});
 });
+
+// 在 script 部分添加相关变量和方法
+const codeSearchQuery = ref('');
+const activeCodeItems = ref<string[]>([]);
+const allCodes = ref<any[]>([]);
+const filteredCodes = ref<any[]>([]);
+
+// 处理码值搜索
+function handleCodeSearch() {
+	if (!codeSearchQuery.value) {
+		filteredCodes.value = allCodes.value;
+		return;
+	}
+
+	const query = codeSearchQuery.value.toLowerCase();
+	filteredCodes.value = allCodes.value.filter(item =>
+		item.code.toLowerCase().includes(query) ||
+		(item.productCodes && item.productCodes.some((code: string) => code.toLowerCase().includes(query)))
+	);
+}
 
 </script>
