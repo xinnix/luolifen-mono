@@ -52,6 +52,7 @@
 </template>
 
 <script lang="ts" setup>
+
 defineOptions({
 	name: 'sys-user'
 });
@@ -63,9 +64,13 @@ import UserMove from '../components/user-move.vue';
 import { useViewGroup } from '/@/plugins/view';
 import { useI18n } from 'vue-i18n';
 import { Plugins } from '/#/crud';
+import { useUserStore } from '../../base/store/user';
+import { debounce } from 'lodash-es'; // 或自行实现防抖
 
 const { service, refs, setRefs } = useCool();
 const { t } = useI18n();
+
+const user = useUserStore();
 
 // const { ViewGroup } = useViewGroup({
 // 	title: t('用户列表')
@@ -77,7 +82,9 @@ const Crud = useCrud(
 		service: service.base.sys.user,
 	},
 	(app) => {
-		app.refresh();
+		app.refresh({
+			dealerId: user.info?.dealerId,
+		});
 	}
 );
 
@@ -113,9 +120,14 @@ const Table = useTable({
 			label: t('昵称'),
 			minWidth: 120
 		},
+		// {
+		// 	prop: 'departmentName',
+		// 	label: t('部门名称'),
+		// 	minWidth: 120
+		// },
 		{
-			prop: 'departmentName',
-			label: t('部门名称'),
+			prop: 'dealerName',
+			label: t('经销商'),
 			minWidth: 120
 		},
 		{
@@ -199,11 +211,30 @@ const Upsert = useUpsert({
 		{
 			prop: 'username',
 			label: t('用户名'),
-			required: true,
+			// required: true,
 			span: 12,
 			component: {
-				name: 'el-input'
-			}
+				name: 'el-input',
+				props: {
+					clearable: true,
+
+				}
+			},
+
+			rules: [
+				{
+					required: true,
+					message: t('请输入用户名')
+				},
+				{
+					pattern: /^[a-zA-Z0-9_]{3,20}$/,
+					message: t('用户名由3-20位字母、数字、下划线组成')
+				},
+				{
+					validator: validateUsername, // 添加500ms防抖
+					trigger: 'blur' // 触发时机：失去焦点 + 输入时变化（可添加'change'）
+				}
+			]
 		},
 		() => {
 			return {
@@ -239,6 +270,19 @@ const Upsert = useUpsert({
 				props: {
 					multiple: true,
 					'multiple-limit': 3
+				}
+			}
+		},
+		{
+			prop: 'brandIds',
+			label: t('服务品牌'),
+			span: 12,
+			component: {
+				name: 'el-select',
+				options: [],
+				props: {
+					multiple: true,
+					placeholder: t('客服请选择服务品牌，其他角色可忽略')
 				}
 			}
 		},
@@ -292,13 +336,38 @@ const Upsert = useUpsert({
 	onSubmit(data, { next }) {
 		next({
 			// departmentId: ViewGroup.value?.selected?.id,
+			dealerId: user.info?.dealerId,
+			dealerName: user.info?.dealerName,
 			...data
 		});
 	},
 
 	async onOpen() {
+		const res = await service.brand.brand.list()
+		const brandOptions = res.filter(item => {
+			return user.info?.dealer.brandIds.includes(item.id?.toString() || '')
+		})
+
+
+		Upsert.value?.setOptions(
+			'brandIds',
+			brandOptions.map(e => {
+				return {
+					label: e.name || '',
+					value: e.id
+				};
+			})
+		);
+
+		if (Upsert.value?.mode == 'add') {
+			Upsert.value?.setForm('brandIds', brandOptions.map(e => e.id))
+		}
+
+
 		// 设置权限列表
-		service.base.sys.role.list().then(res => {
+		service.base.sys.role.list({
+			level: user.info?.dealer?.level,
+		}).then(res => {
 			Upsert.value?.setOptions(
 				'roleIdList',
 				res.map(e => {
@@ -318,6 +387,31 @@ const Upsert = useUpsert({
 function refresh(params?: any) {
 	Crud.value?.refresh(params);
 }
+
+async function validateUsername(rule, value, callback) {
+	if (!value) {
+		return callback(new Error('用户名不能为空'));
+	}
+
+	try {
+		// 实际替换为你的API请求
+		const res = await service.base.sys.user.page({
+			keyWord: value,
+			page: 1,
+			size: 1
+		});
+		const existsUser = res.list.find(user => user.username === value);
+
+		if (!existsUser) {
+			callback();
+		} else {
+			callback(new Error('用户名已被占用'));
+		}
+	} catch (error) {
+		console.error('验证失败:', error);
+		callback(new Error('验证服务异常，请稍后重试'));
+	}
+};
 
 // 新增成员
 // function onUserAdd({ id }: Eps.BaseSysDepartmentEntity) {
