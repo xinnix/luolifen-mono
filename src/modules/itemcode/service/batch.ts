@@ -203,11 +203,12 @@ export class ItemCodeBatchService extends BaseService {
     if (!archiver.isRegisteredFormat('zip-encrypted')) {
       archiver.registerFormat('zip-encrypted', zipEncrypted);
     }
+    const password = Math.random().toString(36).substring(2, 8); // 随机生成 6 位数密码
     const archive = archiver('zip-encrypted', {
       zlib: { level: 9 },
       forceLocalTime: true,
       encryptionMethod: 'zip20',
-      password: '123456',
+      password: password,
     });
 
     // 监听所有archive数据都已经写入底层流
@@ -235,7 +236,10 @@ export class ItemCodeBatchService extends BaseService {
     // 删除本地zip文件
     fs.unlinkSync(zipFilePath);
 
-    return url.replace('http', 'https'); //返回阿里云图片url 并替换为https
+    return {
+      excelPath: url.replace('http', 'https'),
+      password,
+    };
   }
 
   //对 code 进行加密并加 base64
@@ -290,16 +294,19 @@ export class ItemCodeBatchService extends BaseService {
       }
 
       const codeValues = codes.map(item => item.codeValue);
-      const excelFilePath = await this.generateExcel(
+      const { excelPath, password } = await this.generateExcel(
         id,
         codeValues,
         batch.brandId
       );
 
       // 更新批次
-      await this.itemCodeBatchEntity.update(id, { excelPath: excelFilePath });
+      await this.itemCodeBatchEntity.update(id, {
+        excelPath,
+        password,
+      });
 
-      return excelFilePath;
+      return excelPath;
     }
 
     return batch.excelPath;

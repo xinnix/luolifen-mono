@@ -46,4 +46,7 @@ export class ItemCodeBatchEntity extends BaseEntity {
     default: 0,
   })
   status: number;
+
+  @Column({ comment: '密码', nullable: true })
+  password: string;
 }

@@ -9,6 +9,7 @@ import { DealerDealerEntity } from '../../dealer/entity/dealer';
 import { ItemCodeBatchEntity } from '../entity/batch';
 import { ItemCodeBatchService } from '../service/batch';
 import * as moment from 'moment';
+import { BrandBrandEntity } from '../../brand/entity/brand';
 /**
  * 库存事件处理服务
  */
@@ -20,6 +21,8 @@ export class ItemCodeEvent {
   dealerDealerEntity: Repository<DealerDealerEntity>;
   @InjectEntityModel(ItemCodeBatchEntity)
   itemcodeBatchEntity: Repository<ItemCodeBatchEntity>;
+  @InjectEntityModel(BrandBrandEntity)
+  brandBrandEntity: Repository<BrandBrandEntity>;
   @Inject()
   itemcodeBatchService: ItemCodeBatchService;
   @Logger()
@@ -40,9 +43,10 @@ export class ItemCodeEvent {
       // 产品码 - 新格式：品牌(1) + 日期周数(4) + 序列号(6) + 校验码(1)
 
       // 1. 获取品牌前缀，使用A-Z表示不同品牌
-      // 将brandId映射到A-Z，超过26个品牌时循环使用
-      const brandIndex = (batch.brandId - 1) % 26;
-      const brandPrefix = String.fromCharCode(65 + brandIndex); // A=65, B=66...
+      const brand = await this.brandBrandEntity.findOne({
+        where: { id: batch.brandId },
+      });
+      const brandPrefix = brand.codePrefix;
 
       // 2. 获取当前年周数，如2410表示2024年第10周
       const weekCode = this.getCurrentWeekCode();
@@ -103,14 +107,19 @@ export class ItemCodeEvent {
     await this.itemcodeCodeEntity.save(codes);
 
     // 生成Excel文件
-    const excelPath = await this.itemcodeBatchService.generateExcel(
-      batch.id,
-      codeValues,
-      batch.brandId
-    );
+    const { excelPath, password } =
+      await this.itemcodeBatchService.generateExcel(
+        batch.id,
+        codeValues,
+        batch.brandId
+      );
 
     // 更新批次状态
-    await this.itemcodeBatchEntity.update(batch.id, { status: 1, excelPath });
+    await this.itemcodeBatchEntity.update(batch.id, {
+      status: 1,
+      excelPath,
+      password,
+    });
     this.logger.info('产品码批次创建事件处理完成', {
       batchId: batch.id,
       excelPath,
@@ -180,8 +189,8 @@ export class ItemCodeEvent {
       return 0; // 如果没有找到，返回0作为起始序列号
     }
 
-    // 从完整码中提取序列号部分（第6-13位）
-    const sequencePart = result.codeValue.substring(5, 13);
+    // 从完整码中提取序列号部分 序列号部分为 6 位长度
+    const sequencePart = result.codeValue.substring(5, 11);
     return parseInt(sequencePart);
   }
 }
