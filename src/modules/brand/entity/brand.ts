@@ -24,4 +24,7 @@ export class BrandBrandEntity extends BaseEntity {
 
   @Column({ comment: '状态', dict: ['禁用', '启用'], default: 1 })
   status: number;
+
+  @Column({ comment: '码值前缀', default: 'A' })
+  codePrefix: string;
 }
