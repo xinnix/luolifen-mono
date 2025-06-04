@@ -147,12 +147,12 @@ const Upsert = useUpsert({
 			required: true,
 		},
 		{
-			label: t("产品编码"),
+			label: t("商品信息条码"),
 			prop: "productno",
 			component: {
 				name: "el-input",
 				props: {
-					placeholder: t("与收包时产品编码对应")
+					placeholder: t("和产线商品信息条码保持一致")
 				}
 			},
 			span: 12,
