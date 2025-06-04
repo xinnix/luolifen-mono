@@ -96,6 +96,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
+import { service } from '/@/cool'
 
 // 卡券类型定义
 interface CouponItem {
@@ -117,7 +118,7 @@ interface TabItem {
 // 响应式数据
 const currentTab = ref(0)
 const selectedCoupon = ref<CouponItem | null>(null)
-const coupons = ref<CouponItem[]>([])
+const coupons = ref<Eps.UserCouponEntity[]>([])
 
 // 标签配置
 const tabs: TabItem[] = [
@@ -218,7 +219,7 @@ const loadCoupons = async () => {
         // coupons.value = res.data
 
         // 暂时使用模拟数据
-        coupons.value = mockCoupons
+        coupons.value = await service.user.coupon.list()
     } catch (error) {
         console.error('加载卡券失败:', error)
         uni.showToast({
@@ -346,8 +347,8 @@ const getStatusText = (status: string) => {
 }
 
 .tabs-container {
-    position: fixed;
-    top: 88rpx;
+    // position: fixed;
+    // top: 88rpx;
     left: 0;
     right: 0;
     background-color: #fff;
@@ -378,7 +379,7 @@ const getStatusText = (status: string) => {
                     transform: translateX(-50%);
                     width: 40rpx;
                     height: 4rpx;
-                    background-color: #ff6600;
+                    background-color: #e6b76a;
                     border-radius: 2rpx;
                 }
             }

@@ -30,17 +30,15 @@
 					<input class="form-input" v-model="form.nickName" type="nickname" placeholder="请输入您的姓名"
 						placeholder-class="input-placeholder" @input="onNicknameInput" @confirm="onNicknameConfirm" />
 				</view>
-
-				<!-- 性别 -->
-				<view class="form-item" @click="showGenderPicker">
+				<view class="form-item">
 					<view class="form-label">性别</view>
 					<view class="form-select">
-						<text class="select-text" :class="{ placeholder: !form.gender }">
-							{{ form.gender || '请选择性别' }}
-						</text>
-						<uni-icons type="right" size="16" color="#ccc" />
+						<cl-select v-model="form.gender" :options="genderOptions"></cl-select>
 					</view>
+
 				</view>
+
+				<!-- 性别 -->
 
 				<!-- 生日 -->
 				<view class="form-item" @click="showDatePicker">
@@ -134,7 +132,13 @@ const form = reactive({
 });
 
 // 性别选项
-const genderOptions = ['女', '男'];
+const genderOptions = [{
+	label: '男',
+	value: 1
+}, {
+	label: '女',
+	value: 0
+}];
 const genderIndex = ref(0);
 const originalGenderIndex = ref(0);
 
@@ -355,6 +359,7 @@ onReady(() => {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
+		width: 100%;
 
 		.select-text {
 			font-size: 28rpx;
@@ -483,5 +488,10 @@ onReady(() => {
 		font-size: 28rpx;
 		color: #222;
 	}
+}
+
+:deep(.cl-select-inner) {
+	border: none !important;
+	width: 100% !important;
 }
 </style>
