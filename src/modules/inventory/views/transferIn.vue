@@ -11,6 +11,7 @@
 			<cl-flex1 />
 			<!-- 条件搜索 -->
 			<cl-search ref="Search" />
+			<!-- 关键字搜索 -->
 		</cl-row>
 
 		<cl-row>
@@ -363,6 +364,11 @@ async function remoteDealerSearch(query: string) {
 		try {
 			const res = await service.dealer.dealer.page({ dealerName: query, page: 1, size: 50 });
 			dealerOptions.value = res.list.map((d: any) => ({ id: d.id, name: d.name }));
+			// 设置搜索组件的经销商选项
+			Search.value?.setOptions('fromDealerId', dealerOptions.value.map(x => ({
+				label: x.name,
+				value: x.id
+			})));
 		} catch (error) {
 			console.error("搜索经销商失败:", error);
 			dealerOptions.value = [];
@@ -372,6 +378,7 @@ async function remoteDealerSearch(query: string) {
 		}
 	} else {
 		dealerOptions.value = [];
+		Search.value?.setOptions('fromDealerId', []);
 	}
 }
 
@@ -870,6 +877,11 @@ const Table = useTable({
 	],
 });
 
+// 筛选相关响应式变量
+const selectedType = ref<number>();
+const dateRange = ref<[string, string] | null>(null);
+const selectedFromDealer = ref<number>();
+
 // cl-search
 const Search = useSearch({
 	items: [
@@ -887,18 +899,76 @@ const Search = useSearch({
 							status: selectedStatus.value
 						});
 					}
-				}, options: [{
+				},
+				options: [{
 					label: "流转中",
 					value: 0,
 				}, {
 					label: "已完成",
 					value: 1,
 				}]
-
 			},
-
+		},
+		{
+			label: t("发货时间"),
+			prop: "dateRange",
+			value: dateRange,
+			component: {
+				name: "el-date-picker",
+				props: {
+					type: "datetimerange",
+					rangeSeparator: "至",
+					startPlaceholder: "开始时间",
+					endPlaceholder: "结束时间",
+					valueFormat: "YYYY-MM-DD",
+					clearable: true,
+					onChange(val: [string, string] | null) {
+						dateRange.value = val;
+						Crud.value?.refresh({
+							startTime: val ? val[0] : null,
+							endTime: val ? val[1] : null
+						});
+					}
+				}
+			}
+		},
+		{
+			label: t("发货经销商"),
+			prop: "fromDealerId",
+			value: selectedFromDealer,
+			component: {
+				name: "el-select",
+				props: {
+					filterable: true,
+					remote: true,
+					remoteMethod: remoteDealerSearch,
+					loading: dealerSearchLoading,
+					placeholder: "请输入经销商名称搜索",
+					clearable: true,
+					onChange(val: number) {
+						selectedFromDealer.value = val;
+						Crud.value?.refresh({
+							fromDealerId: selectedFromDealer.value
+						});
+					}
+				},
+				options: []
+			}
 		}
-	]
+	],
+	onSearch(data, { next }) {
+		// 处理搜索逻辑
+		const params = { ...data };
+
+		// 处理时间范围
+		if (params.dateRange && Array.isArray(params.dateRange)) {
+			params.startTime = params.dateRange[0];
+			params.endTime = params.dateRange[1];
+		}
+		delete params.dateRange;
+
+		next(params);
+	}
 });
 
 // cl-crud
