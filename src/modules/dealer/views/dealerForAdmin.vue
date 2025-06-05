@@ -4,9 +4,9 @@
 			<!-- 刷新按钮 -->
 			<cl-refresh-btn />
 			<!-- 新增按钮 -->
-			<cl-add-btn />
+			<!-- <cl-add-btn /> -->
 			<!-- 删除按钮 -->
-			<cl-multi-delete-btn />
+			<!-- <cl-multi-delete-btn /> -->
 			<cl-flex1 />
 			<!-- 条件搜索 -->
 			<cl-search ref="Search" />
@@ -17,8 +17,9 @@
 			<cl-table ref="Table">
 				<template #column-brandIds="{ scope }">
 					<div class="flex gap-1">
-						<el-tag v-for="brand in scope.row.brandIds.split(',')" :key="brand" size="small" effect="light">
-							{{brandList.find(x => x.id === Number(brand))?.name}}
+						<el-tag v-for="brand in getBrandIds(scope.row.brandIds)" :key="brand" size="small"
+							effect="light">
+							{{ getBrandName(brand) }}
 						</el-tag>
 					</div>
 				</template>
@@ -43,7 +44,7 @@ import { onMounted, reactive, ref } from "vue";
 import { useUserStore } from "/@/modules/base/store/user";
 const { service } = useCool();
 const { t } = useI18n();
-const brandList = ref([]);
+const brandList = ref<any[]>([]);
 const curUserDealer = ref();
 const user = useUserStore();
 // 选项
@@ -178,12 +179,16 @@ const Table = useTable({
 		// { label: t("上级"), prop: "parentName", minWidth: 140 },
 		{ label: t("级别"), prop: "level", minWidth: 100, dict: options.level },
 		{ label: t("联系人"), prop: "contact", minWidth: 100 },
-		{ label: t("电话"), prop: "phone", minWidth: 100 },
-		{ label: t("状态"), prop: "status", minWidth: 80, dict: options.status },
+		{ label: t("电话"), prop: "phone", minWidth: 120 },
+		{
+			label: t("状态"), prop: "status", minWidth: 80, component: {
+				name: "cl-switch"
+			}
+		},
 		{
 			label: t("代理品牌"),
 			prop: "brandIds",
-			minWidth: 150,
+			minWidth: 220,
 			// formatter(row) {
 			// 	if (row.brandIds) {
 			// 		const brandIds = row.brandIds.split(",");
@@ -207,45 +212,213 @@ const Table = useTable({
 			sortable: "custom",
 			component: { name: "cl-date-text" },
 		},
-		{
-			type: "op",
-			width: 250,
-			buttons: [
-				{
-					label: t("新增"),
-					hidden: !service.dealer.dealer._permission?.add,
-					type: "success",
-					onClick: ({ scope }) => {
-						Crud.value?.rowAppend({ parentId: scope.row.id });
-					},
-				},
-				"edit",
-				"delete",
-			],
-		},
+		// {
+		// 	type: "op",
+		// 	width: 250,
+		// 	buttons: [
+		// 		{
+		// 			label: t("新增"),
+		// 			hidden: !service.dealer.dealer._permission?.add,
+		// 			type: "success",
+		// 			onClick: ({ scope }) => {
+		// 				Crud.value?.rowAppend({ parentId: scope.row.id });
+		// 			},
+		// 		},
+		// 		"edit",
+		// 		"delete",
+		// 	],
+		// },
 	],
 	plugins: [Plugins.Table.toTree()],
 });
 
 // cl-search
-const Search = useSearch();
+const Search = useSearch({
+	items: [
+
+		{
+			label: t('级别'),
+			prop: 'level',
+			component: {
+				name: 'el-select',
+				props: {
+					placeholder: t('请选择级别'),
+					clearable: true,
+					onChange: (value) => {
+						Crud.value?.refresh({ level: value });
+					}
+				},
+				options: options.level
+			}
+		},
+		{
+			label: t('状态'),
+			prop: 'status',
+			component: {
+				name: 'el-select',
+				props: {
+					placeholder: t('请选择状态'),
+					clearable: true,
+					onChange: (value) => {
+						Crud.value?.refresh({ status: value });
+					}
+				},
+				options: options.status
+			}
+		},
+		{
+			label: t('代理品牌'),
+			prop: 'brandId',
+			component: {
+				name: 'el-select',
+				props: {
+					placeholder: t('请选择品牌'),
+					clearable: false, // 不允许清空
+					onChange: (value) => {
+						// 如果选择"全部品牌"（空值），则不传筛选参数
+						if (value === '' || value === null || value === undefined) {
+							Crud.value?.refresh({ brandIds: null });
+						} else {
+							// 选择具体品牌时进行筛选
+							Crud.value?.refresh({ brandIds: [value] });
+						}
+					}
+				},
+				options: []
+			}
+		},
+		{
+			label: t('名称'),
+			prop: 'keyWord',
+			component: {
+				name: 'el-input',
+				props: {
+					placeholder: t('请输入经销商名称'),
+					clearable: true
+				}
+			}
+		},
+	],
+	onSearch(data, { next }) {
+		// 处理品牌筛选逻辑
+		const params = { ...data };
+
+		// 品牌筛选条件
+		if (params.brandId && params.brandId !== '') {
+			// 选择了具体品牌
+			params.brandIds = [params.brandId];
+		}
+		// 如果选择"全部品牌"（空值）或没有选择，则不添加 brandIds 参数
+
+		// 清理参数
+		delete params.brandId;
+
+		next(params);
+	}
+});
 
 // cl-crud
 const Crud = useCrud(
 	{
 		service: service.dealer.dealer,
+
+		// 在刷新时处理品牌筛选
+		// async onRefresh(params, { next }) {
+		// 	const result = await next(params);
+
+		// 	// 如果有品牌筛选条件，进行前端过滤
+		// 	if (params.brandIdFilter && result?.list) {
+		// 		result.list = result.list.filter(dealer => {
+		// 			// 检查经销商的brandIds是否包含指定品牌
+		// 			if (dealer.brandIds && Array.isArray(dealer.brandIds)) {
+		// 				return dealer.brandIds.includes(params.brandIdFilter.toString());
+		// 			} else if (dealer.brandIds && typeof dealer.brandIds === 'string') {
+		// 				// 如果brandIds是字符串格式（逗号分隔）
+		// 				return dealer.brandIds.split(',').includes(params.brandIdFilter.toString());
+		// 			}
+		// 			return false;
+		// 		});
+
+		// 		// 更新分页信息
+		// 		if (result.pagination) {
+		// 			result.pagination.total = result.list.length;
+		// 		}
+		// 	}
+
+		// 	return result;
+		// }
 	},
 	(app) => {
 		app.refresh({});
 	},
 );
 onMounted(async () => {
+	// 加载品牌列表
 	brandList.value = await service.brand.brand.list();
 
+	// 设置搜索组件的品牌选项
+	let brandOptions = brandList.value.map(x => ({
+		label: x.name,
+		value: x.id
+	}));
+
+	// 根据用户自身的品牌权限，来设置品牌选项
+	const userBrandIds = user.info?.brandIds;
+	if (userBrandIds && userBrandIds.length > 0) {
+		brandOptions = brandOptions.filter(x => userBrandIds.includes(x.value + ''));
+	}
+
+	// 判断用户是否有权限访问所有品牌
+	const hasAllBrandsAccess = !userBrandIds || userBrandIds.length === brandList.value.length;
+
+	// 如果用户有权限访问所有品牌，添加"全部品牌"选项
+	if (hasAllBrandsAccess) {
+		brandOptions.unshift({ label: t('全部品牌'), value: null });
+	}
+
+	// 设置品牌选项
+	Search.value?.setOptions('brandId', brandOptions);
+
+	// 设置默认选择和触发筛选
+	if (brandOptions.length > 0) {
+		let defaultValue;
+		let refreshParams = {};
+
+		if (hasAllBrandsAccess) {
+			// 有全部品牌权限时，默认选择"全部品牌"
+			defaultValue = '';
+			refreshParams = {}; // 不传 brandIds 参数，显示所有数据
+		} else {
+			// 只有部分品牌权限时，选择第一个可用品牌
+			defaultValue = brandOptions[0].value;
+			refreshParams = { brandIds: [defaultValue] };
+			console.log(refreshParams);
+		}
+
+		// 设置搜索表单的默认值
+		Search.value?.setForm('brandId', defaultValue);
+		// 立即触发筛选
+		Crud.value?.refresh(refreshParams);
+	}
 });
 
 // 刷新
 function refresh(params?: any) {
 	Crud.value?.refresh(params);
+}
+
+// 获取品牌ID数组
+function getBrandIds(brandIds: string | string[]) {
+	if (!brandIds) return [];
+	if (Array.isArray(brandIds)) {
+		return brandIds;
+	}
+	return brandIds.split(',').filter(id => id.trim());
+}
+
+// 根据品牌ID获取品牌名称
+function getBrandName(brandId: string | number) {
+	const brand = brandList.value.find(x => x.id === Number(brandId));
+	return brand?.name || brandId;
 }
 </script>

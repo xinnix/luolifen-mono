@@ -255,7 +255,7 @@
 				<h4 class="mb-2">物流轨迹</h4>
 				<el-timeline>
 					<el-timeline-item v-for="(track, index) in logisticsTracking" :key="index" :timestamp="track.time"
-						:type="index === 0 ? 'primary' : ''">
+						:type="index === 0 ? 'primary' : undefined">
 						{{ track.content }}
 					</el-timeline-item>
 				</el-timeline>
@@ -867,6 +867,9 @@ const Table = useTable({
 	],
 });
 
+// 添加时间范围筛选的响应式变量
+const dateRange = ref<[string, string] | null>(null);
+
 // cl-search
 const Search = useSearch({
 	items: [
@@ -918,6 +921,36 @@ const Search = useSearch({
 				}]
 
 			},
+		},
+		{
+			label: t("出库时间"),
+			prop: "dateRange",
+			component: {
+				name: "el-date-picker",
+				props: {
+					type: "datetimerange",
+					rangeSeparator: "至",
+					startPlaceholder: "开始时间",
+					endPlaceholder: "结束时间",
+					valueFormat: "YYYY-MM-DD",
+					clearable: true,
+					onChange(val: [string, string] | null) {
+						dateRange.value = val;
+						if (val && val.length === 2) {
+							Crud.value?.refresh({
+								startTime: val[0],
+								endTime: val[1]
+							});
+						} else {
+							// 清空时间筛选
+							Crud.value?.refresh({
+								startTime: null,
+								endTime: null
+							});
+						}
+					}
+				}
+			}
 		},
 		{
 			label: t("目标经销商"),

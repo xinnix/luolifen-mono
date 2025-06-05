@@ -302,8 +302,6 @@ onMounted(async () => {
 	console.log('mounted');
 	brandList.value = await service.brand.brand.list();
 
-
-
 });
 
 // 刷新

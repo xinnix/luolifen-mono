@@ -23,6 +23,20 @@
 
 		<cl-row>
 			<cl-table ref="Table">
+				<!-- 服务品牌列自定义显示 -->
+				<template #column-brandIds="{ scope }">
+					<div class="flex flex-wrap gap-1">
+						<el-tag v-for="brand in getUserBrands(scope.row.brandIds)" :key="brand.id" size="small"
+							effect="light" type="primary">
+							{{ brand.name }}
+						</el-tag>
+						<span v-if="!scope.row.brandIds || getUserBrands(scope.row.brandIds).length === 0"
+							class="text-gray-400">
+							{{ t('未分配') }}
+						</span>
+					</div>
+				</template>
+
 				<!-- 单个转移 -->
 				<!-- <template #slot-btn="{ scope }">
 							<el-button
@@ -66,11 +80,13 @@ import { useI18n } from 'vue-i18n';
 import { Plugins } from '/#/crud';
 import { useUserStore } from '../../base/store/user';
 import { debounce } from 'lodash-es'; // 或自行实现防抖
+import { onMounted, ref } from 'vue';
 
 const { service, refs, setRefs } = useCool();
 const { t } = useI18n();
 
 const user = useUserStore();
+const brandList = ref<any[]>([]);
 
 // const { ViewGroup } = useViewGroup({
 // 	title: t('用户列表')
@@ -154,6 +170,11 @@ const Table = useTable({
 			minWidth: 120
 		},
 		{
+			prop: 'brandIds',
+			label: t('服务品牌'),
+			minWidth: 200
+		},
+		{
 			prop: 'remark',
 			label: t('备注'),
 			minWidth: 200,
@@ -208,33 +229,36 @@ const Upsert = useUpsert({
 				name: 'el-input'
 			}
 		},
-		{
-			prop: 'username',
-			label: t('用户名'),
-			// required: true,
-			span: 12,
-			component: {
-				name: 'el-input',
-				props: {
-					clearable: true,
+		() => {
+			return {
+				prop: 'username',
+				label: t('用户名'),
+				// required: true,
+				span: 12,
+				component: {
+					name: 'el-input',
+					props: {
+						clearable: true,
 
-				}
-			},
+					}
+				},
 
-			rules: [
-				{
-					required: true,
-					message: t('请输入用户名')
-				},
-				{
-					pattern: /^[a-zA-Z0-9_]{3,20}$/,
-					message: t('用户名由3-20位字母、数字、下划线组成')
-				},
-				{
-					validator: validateUsername, // 添加500ms防抖
-					trigger: 'blur' // 触发时机：失去焦点 + 输入时变化（可添加'change'）
-				}
-			]
+
+				rules: [
+					{
+						required: true,
+						message: t('请输入用户名')
+					},
+					{
+						pattern: /^[a-zA-Z0-9_]{3,20}$/,
+						message: t('用户名由3-20位字母、数字、下划线组成')
+					},
+					Upsert.value?.mode == 'add' ? {
+						validator: validateUsername, // 添加500ms防抖
+						trigger: 'blur' // 触发时机：失去焦点 + 输入时变化（可添加'change'）
+					} : {}
+				]
+			}
 		},
 		() => {
 			return {
@@ -277,6 +301,9 @@ const Upsert = useUpsert({
 			prop: 'brandIds',
 			label: t('服务品牌'),
 			span: 12,
+			hook: {
+				bind: ['split', 'number'], // 通道流程，分割 -> 转成number -> 绑定值
+			},
 			component: {
 				name: 'el-select',
 				options: [],
@@ -383,9 +410,32 @@ const Upsert = useUpsert({
 	plugins: [Plugins.Form.setFocus('name')]
 });
 
+// 挂载时加载品牌数据
+onMounted(async () => {
+	try {
+		brandList.value = await service.brand.brand.list();
+	} catch (error) {
+		console.error('加载品牌列表失败:', error);
+	}
+});
+
 // 刷新列表
 function refresh(params?: any) {
 	Crud.value?.refresh(params);
+}
+
+// 获取用户的服务品牌
+function getUserBrands(brandIds: any) {
+	if (!brandIds || !brandList.value.length) return [];
+
+	const userBrandIds = Array.isArray(brandIds)
+		? brandIds
+		: brandIds.toString().split(',').filter((id: string) => id.trim());
+
+	return userBrandIds.map((brandId: any) => {
+		const brand = brandList.value.find(b => b.id === Number(brandId));
+		return brand || { id: brandId, name: brandId };
+	}).filter(brand => brand.name);
 }
 
 async function validateUsername(rule, value, callback) {
