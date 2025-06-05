@@ -10,29 +10,23 @@ import { DealerDealerService } from '../../service/dealer';
   api: ['add', 'delete', 'update', 'info', 'list', 'page'],
   entity: DealerDealerEntity,
   service: DealerDealerService,
-  pageQueryOp: {
-    keyWordLikeFields: ['name as dealerName'],
-    fieldEq: [
-      { column: 'a.id', requestParam: 'id' },
-      { column: 'a.parentId', requestParam: 'parentId' },
-    ],
-  },
   listQueryOp: {
-    keyWordLikeFields: ['a.name as dealerName', 'a.address'],
-    fieldEq: [
-      { column: 'a.id', requestParam: 'id' },
-      { column: 'a.parentId', requestParam: 'parentId' },
-    ],
+    keyWordLikeFields: ['name'],
+    fieldEq: ['status', 'level'],
+    fieldLike: ['brandIds'],
+    addOrderBy: {
+      id: 'asc',
+    },
 
-    join: [
-      {
-        entity: DealerDealerEntity,
-        alias: 'b',
-        condition: 'a.parentId = b.id',
-        type: 'leftJoin',
-      },
-    ],
-    select: ['a.*', 'b.name as parentName'],
+    // join: [
+    //   {
+    //     entity: DealerDealerEntity,
+    //     alias: 'b',
+    //     condition: 'a.parentId = b.id',
+    //     type: 'leftJoin',
+    //   },
+    // ],
+    // select: ['a.*', 'b.name as parentName'],
   },
 })
 export class AdminDealerDealerController extends BaseController {

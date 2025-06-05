@@ -18,6 +18,15 @@ import { InventoryTransferEntity } from '../../entity/transfer';
   pageQueryOp: {
     fieldEq: ['status', 'transferType', 'fromDealerId', 'toDealerId'],
     fieldLike: [{ column: 'a.toDealerName', requestParam: 'toDealerName' }],
+    where: async ctx => {
+      // 获取body参数
+      const { startTime, endTime } = ctx.request.body;
+      return [
+        // 满足条件才会执行
+        ['a.createTime >= :startTime', { startTime }, startTime && endTime],
+        ['a.createTime <= :endTime', { endTime }, startTime && endTime],
+      ];
+    },
   },
 })
 export class AdminInventoryTransferController extends BaseController {
