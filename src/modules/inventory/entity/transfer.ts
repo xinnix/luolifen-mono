@@ -6,7 +6,7 @@ import { Column, Entity, Index } from 'typeorm';
  */
 @Entity('inventory_transfer')
 export class InventoryTransferEntity extends BaseEntity {
-  @Column({ comment: '流转单号' })
+  @Column({ comment: '流转单号', nullable: true })
   transferOrderNumber: string;
 
   @Index()
@@ -35,7 +35,7 @@ export class InventoryTransferEntity extends BaseEntity {
   // @Column({ comment: '目标仓库名称' })
   // targetWarehouseName: string;
 
-  @Column({ comment: '流转开始时间' })
+  @Column({ comment: '流转开始时间', nullable: true })
   transferStartTime: Date;
 
   @Column({ comment: '流转确认时间', nullable: true })
@@ -47,10 +47,10 @@ export class InventoryTransferEntity extends BaseEntity {
   @Column({ comment: '状态 0-流转中 1-已确认 2-已取消 3-异常', default: 0 })
   status: number;
 
-  @Column({ comment: '发货人ID' })
+  @Column({ comment: '发货人ID', nullable: true })
   senderId: number;
 
-  @Column({ comment: '发货人名称' })
+  @Column({ comment: '发货人名称', nullable: true })
   senderName: string;
 
   @Column({ comment: '确认人ID', nullable: true })
@@ -77,6 +77,6 @@ export class InventoryTransferEntity extends BaseEntity {
   @Column({ comment: '产品数据统计', type: 'json', nullable: true })
   productStats: any;
 
-  @Column({ comment: '类型 0-流转 1-退货', default: 0 })
+  @Column({ comment: '类型 0-流转 1-退货 2-暂存', default: 0 })
   type: number;
 }

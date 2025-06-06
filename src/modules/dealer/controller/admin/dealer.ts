@@ -12,7 +12,7 @@ import { DealerDealerService } from '../../service/dealer';
   service: DealerDealerService,
   listQueryOp: {
     keyWordLikeFields: ['name'],
-    fieldEq: ['status', 'level'],
+    fieldEq: ['status', 'level', 'parentId'],
     fieldLike: ['brandIds'],
     addOrderBy: {
       id: 'asc',
