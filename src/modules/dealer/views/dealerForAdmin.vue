@@ -42,6 +42,7 @@ import { useI18n } from "vue-i18n";
 import { Plugins } from "/#/crud";
 import { onMounted, reactive, ref } from "vue";
 import { useUserStore } from "/@/modules/base/store/user";
+import { ElMessage, ElMessageBox } from 'element-plus';
 const { service } = useCool();
 const { t } = useI18n();
 const brandList = ref<any[]>([]);
@@ -212,22 +213,19 @@ const Table = useTable({
 			sortable: "custom",
 			component: { name: "cl-date-text" },
 		},
-		// {
-		// 	type: "op",
-		// 	width: 250,
-		// 	buttons: [
-		// 		{
-		// 			label: t("新增"),
-		// 			hidden: !service.dealer.dealer._permission?.add,
-		// 			type: "success",
-		// 			onClick: ({ scope }) => {
-		// 				Crud.value?.rowAppend({ parentId: scope.row.id });
-		// 			},
-		// 		},
-		// 		"edit",
-		// 		"delete",
-		// 	],
-		// },
+		{
+			type: "op",
+			width: 150,
+			buttons: [
+				{
+					label: "重置密码",
+					type: "warning",
+					onClick: ({ scope }) => {
+						resetDealerPassword(scope.row);
+					},
+				},
+			],
+		},
 	],
 	plugins: [Plugins.Table.toTree()],
 });
@@ -420,5 +418,68 @@ function getBrandIds(brandIds: string | string[]) {
 function getBrandName(brandId: string | number) {
 	const brand = brandList.value.find(x => x.id === Number(brandId));
 	return brand?.name || brandId;
+}
+
+// 重置经销商密码
+async function resetDealerPassword(dealer: any) {
+	if (!dealer.phone) {
+		ElMessage.warning('该经销商未设置联系人手机号，无法重置密码');
+		return;
+	}
+
+	// 验证手机号格式
+	const phonePattern = /^1[3-9]\d{9}$/;
+	if (!phonePattern.test(dealer.phone)) {
+		ElMessage.warning('联系人手机号格式不正确，无法重置密码');
+		return;
+	}
+
+	// 获取手机号后六位作为新密码
+	const newPassword = dealer.phone.slice(-6);
+
+	try {
+		await ElMessageBox.confirm(
+			`确定要重置经销商 "${dealer.name}" 的密码吗？\n新密码将设置为联系人手机号后六位：${newPassword}`,
+			'确认重置密码',
+			{
+				confirmButtonText: '确定重置',
+				cancelButtonText: '取消',
+				type: 'warning',
+			}
+		);
+
+		ElMessage.info('正在重置密码...');
+
+		// 先通过手机号查找对应的用户
+		const users = await service.base.sys.user.page({
+			phone: dealer.phone,
+			keyWord: dealer.phone
+		});
+
+		if (!users.list || users.list.length === 0) {
+			throw new Error('未找到该手机号对应的用户账号');
+		}
+
+		// 找到经销商关联的用户账号
+		const targetUser = users.list.find((user: any) =>
+			user.phone === dealer.phone || user.dealerId === dealer.id
+		) || users.list[0]; // 如果没找到精确匹配，使用第一个
+
+		// 调用更新用户密码的接口
+		await service.base.sys.user.update({
+			id: targetUser.id,
+			password: newPassword
+		});
+
+		ElMessage.success(`经销商 "${dealer.name}" 的密码重置成功！新密码为：${newPassword}`);
+
+	} catch (error: any) {
+		if (error === 'cancel') {
+			ElMessage.info('已取消重置密码');
+		} else {
+			console.error('重置密码失败:', error);
+			ElMessage.error(`重置密码失败: ${error.message || '请稍后重试'}`);
+		}
+	}
 }
 </script>
