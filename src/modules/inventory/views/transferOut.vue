@@ -29,7 +29,8 @@
 		<cl-upsert ref="Upsert" />
 
 		<!-- 出库弹窗 -->
-		<el-dialog v-model="outboundDialogVisible" title="出库操作" width="70%" :close-on-click-modal="false">
+		<el-dialog v-model="outboundDialogVisible" :title="isEditingDraft ? '编辑暂存出库' : '出库操作'" width="70%"
+			:close-on-click-modal="false" :before-close="handleDialogClose">
 			<!-- 步骤1：选择目标经销商 -->
 			<el-form label-width="120px" class="mb-4">
 				<el-form-item label="出库类型" required>
@@ -116,7 +117,9 @@
 
 			<template #footer>
 				<span class="dialog-footer">
-					<el-button @click="outboundDialogVisible = false">取消</el-button>
+					<el-button @click="handleDialogClose">关闭</el-button>
+					<el-button type="info" @click="() => saveDraft()"
+						:disabled="!selectedDealerId || scannedItems.length === 0">暂存</el-button>
 					<el-button type="primary" @click="confirmOutbound"
 						:disabled="!selectedDealerId || scannedItems.length === 0">确认出库</el-button>
 				</span>
@@ -305,7 +308,6 @@ const scanInput = ref("");
 const scannedItems = ref<any[]>([]);
 const activeCollapseItems = ref<string[]>([]);
 const selectedDealerId = ref<number | undefined>(undefined);
-const selectedDealerName = ref<string | null>(null);
 const dealerSearchLoading = ref(false);
 const dealerOptions = ref<{ id: number, name: string }[]>([]);
 
@@ -314,15 +316,11 @@ const currentDealer = ref<Eps.DealerDealerEntity | null>(null);
 
 // 打开出库弹窗
 function openOutboundDialog() {
-	scannedItems.value = [];
-	scanInput.value = "";
-	activeCollapseItems.value = [];
-	selectedDealerId.value = undefined;
-	selectedDealerName.value = null;
-	dealerOptions.value = [];
+	resetForm();
 	dealerSearchLoading.value = false;
 	outboundDialogVisible.value = true;
 	handleTypeSelectChange(0);
+
 }
 
 const typeOptions = ref<{ id: number, name: string }[]>([{ id: 0, name: '正常出库' }, { id: 1, name: '退货' }]);
@@ -332,7 +330,7 @@ const selectedType = ref<number>(0);
 async function handleTypeSelectChange(typeId: number) {
 	// 清空已选择的经销商
 	selectedDealerId.value = undefined;
-	selectedDealerName.value = null;
+
 	dealerOptions.value = [];
 
 	// 根据类型设置不同的搜索逻辑
@@ -380,18 +378,20 @@ function handleDealerSelectChange(selectedId: number | undefined) {
 		const selectedDealer = dealerOptions.value.find(d => d.id === selectedId);
 		console.log("selectedDealer", selectedDealer);
 		if (selectedDealer) {
-			selectedDealerName.value = selectedDealer.name;
 		} else {
-			selectedDealerName.value = null;
+
 		}
 		scannedItems.value = [];
 		activeCollapseItems.value = [];
 	} else {
-		selectedDealerName.value = null;
+
 		scannedItems.value = [];
 		activeCollapseItems.value = [];
 	}
 }
+const selectedDealerName = computed(() => {
+	return dealerOptions.value.find(d => d.id === selectedDealerId.value)?.name || null;
+});
 
 // 生成校验码
 function generateCheckDigit(code: string): string {
@@ -666,14 +666,26 @@ async function confirmOutbound() {
 		}
 	).then(async () => {
 		const outboundData = {
+			id: isEditingDraft.value ? currentDraftId.value : undefined, // 如果是编辑模式，传入ID
 			toDealerId: selectedDealerId.value,
 			toDealerName: selectedDealerName.value,
-			scannedItems: scannedItems.value
+			scannedItems: scannedItems.value,
+			status: 0 // 设置为正常出库状态
 		};
 		ElMessage.info("正在提交出库请求...");
 		try {
-			await service.inventory.transfer.outBound(outboundData);
+			if (isEditingDraft.value && currentDraftId.value) {
+				// 更新暂存单为正式出库
+				await service.inventory.transfer.update({
+					...outboundData,
+					status: 0 // 修改状态为流转中
+				});
+			} else {
+				// 新建出库单
+				await service.inventory.transfer.outBound(outboundData);
+			}
 			ElMessage.success("出库成功!");
+			resetForm();
 			outboundDialogVisible.value = false;
 			Crud.value?.refresh();
 		} catch (error: any) {
@@ -817,6 +829,10 @@ const Table = useTable({
 				label: "已完成",
 				value: 1,
 				color: "#009900"
+			}, {
+				label: "暂存",
+				value: 2,
+				color: "#909399"
 			}]
 		},
 
@@ -849,20 +865,50 @@ const Table = useTable({
 		},
 		{
 			type: "op",
-			width: 220,
-			buttons: [{
-				label: "货物明细",
-				type: "primary",
-				onClick({ scope }) {
-					showDetail(scope.row);
+			width: 280,
+			buttons({ scope }) {
+				const baseButtons = [
+
+				];
+
+				// 根据状态动态添加按钮
+				if (scope.row.status === 2) {
+					// 暂存状态：显示继续编辑和删除按钮
+					baseButtons.push(
+						{
+							label: "继续编辑",
+							type: "success",
+							onClick() {
+								editDraft(scope.row);
+							}
+						},
+						{
+							label: "删除",
+							type: "danger",
+							onClick() {
+								deleteDraft(scope.row);
+							}
+						}
+					);
+				} else {
+					// 非暂存状态：显示物流信息按钮
+					baseButtons.push({
+						label: "货物明细",
+						type: "primary",
+						onClick() {
+							showDetail(scope.row);
+						}
+					}, {
+						label: "物流信息",
+						type: "warning",
+						onClick() {
+							openLogisticsDialog(scope.row);
+						}
+					});
 				}
-			}, {
-				label: "物流信息",
-				type: "warning",
-				onClick({ scope }) {
-					openLogisticsDialog(scope.row);
-				}
-			}]
+
+				return baseButtons;
+			}
 		},
 	],
 });
@@ -893,6 +939,9 @@ const Search = useSearch({
 				}, {
 					label: "已完成",
 					value: 1,
+				}, {
+					label: "暂存",
+					value: 2,
 				}]
 
 			},
@@ -1140,6 +1189,61 @@ async function submitLogisticsInfo() {
 	}
 }
 
+// 编辑暂存单
+async function editDraft(row: any) {
+	try {
+		// 设置编辑模式
+		isEditingDraft.value = true;
+		currentDraftId.value = row.id;
+
+		// 恢复数据到表单
+		selectedType.value = row.type || 0;
+		selectedDealerId.value = row.toDealerId;
+
+		// 恢复扫描的商品数据
+		if (row.scannedMetadata) {
+			scannedItems.value = row.scannedMetadata
+		} else {
+			scannedItems.value = [];
+		}
+
+		// 加载对应的经销商选项
+		await handleTypeSelectChange(selectedType.value);
+
+		// 打开编辑弹窗
+		outboundDialogVisible.value = true;
+
+		ElMessage.success("暂存数据已加载，可以继续编辑");
+	} catch (error: any) {
+		console.error("加载暂存数据失败:", error);
+		ElMessage.error(`加载暂存数据失败: ${error.message || '请稍后重试'}`);
+	}
+}
+
+// 删除暂存单
+function deleteDraft(row: any) {
+	ElMessageBox.confirm(
+		`确定要删除这个暂存的出库单吗？删除后无法恢复。`,
+		'确认删除',
+		{
+			confirmButtonText: '确定删除',
+			cancelButtonText: '取消',
+			type: 'warning',
+		}
+	).then(async () => {
+		try {
+			await service.inventory.transfer.delete({ ids: [row.id] });
+			ElMessage.success("暂存单删除成功");
+			Crud.value?.refresh();
+		} catch (error: any) {
+			console.error("删除失败:", error);
+			ElMessage.error(`删除失败: ${error.message || '请稍后重试'}`);
+		}
+	}).catch(() => {
+		ElMessage.info('已取消删除');
+	});
+}
+
 // 在 setup 中初始化
 onMounted(async () => {
 	// 默认设置为正常出库的搜索逻辑
@@ -1167,6 +1271,105 @@ function handleCodeSearch() {
 		item.code.toLowerCase().includes(query) ||
 		(item.productCodes && item.productCodes.some((code: string) => code.toLowerCase().includes(query)))
 	);
+}
+
+// 添加暂存相关状态
+const isEditingDraft = ref(false);  // 是否正在编辑暂存单
+const currentDraftId = ref<number | null>(null);  // 当前编辑的暂存单ID
+
+// 处理弹窗关闭
+function handleDialogClose() {
+	// 检查是否有数据需要暂存
+	const hasData = selectedDealerId.value && scannedItems.value.length > 0;
+
+	if (hasData && !isEditingDraft.value) {
+		// 有数据且不是编辑模式，询问是否暂存
+		ElMessageBox.confirm(
+			'当前有未保存的出库数据，是否要暂存？',
+			'确认关闭',
+			{
+				confirmButtonText: '暂存并关闭',
+				cancelButtonText: '直接关闭',
+				distinguishCancelAndClose: true,
+				type: 'warning',
+			}
+		).then(() => {
+			// 用户选择暂存并关闭
+			saveDraft(true);
+		}).catch((action: string) => {
+			if (action === 'cancel') {
+				// 用户选择直接关闭
+				resetForm();
+				outboundDialogVisible.value = false;
+			}
+			// 如果是点击x或按ESC，不做任何操作，保持弹窗打开
+		});
+	} else {
+		// 没有数据或正在编辑暂存单，直接关闭
+		resetForm();
+		outboundDialogVisible.value = false;
+	}
+}
+
+// 重置表单数据
+function resetForm() {
+	scannedItems.value = [];
+	scanInput.value = "";
+	activeCollapseItems.value = [];
+	selectedDealerId.value = undefined;
+
+	dealerOptions.value = [];
+	selectedType.value = 0;
+	isEditingDraft.value = false;
+	currentDraftId.value = null;
+}
+
+// 暂存功能
+async function saveDraft(autoClose = false) {
+	if (!selectedDealerId.value || scannedItems.value.length === 0) {
+		ElMessage.warning("请先选择目标经销商并添加产品");
+		return;
+	}
+
+	const draftData = {
+		id: currentDraftId.value, // 如果是编辑模式，传入ID
+		type: selectedType.value,
+		fromDealerId: user.info?.dealerId,
+		fromDealerName: user.info?.dealerName,
+		toDealerId: selectedDealerId.value,
+		toDealerName: selectedDealerName.value,
+		scannedMetadata: scannedItems.value,
+		status: 2 // 暂存状态
+	};
+	console.log('draftData', draftData);
+
+	try {
+		ElMessage.info("正在保存暂存数据...");
+
+		if (isEditingDraft.value && currentDraftId.value) {
+			// 更新暂存单
+			await service.inventory.transfer.update(draftData);
+			ElMessage.success("暂存数据更新成功");
+		} else {
+			// 创建新的暂存单 - 使用现有的 outBound API 但设置为暂存状态
+			const result = await service.inventory.transfer.add(draftData);
+			if (result && result.id) {
+				currentDraftId.value = result.id;
+			}
+			ElMessage.success("数据暂存成功");
+		}
+
+		// 刷新列表以显示暂存的数据
+		Crud.value?.refresh();
+
+		if (autoClose) {
+			resetForm();
+			outboundDialogVisible.value = false;
+		}
+	} catch (error: any) {
+		console.error("暂存失败:", error);
+		ElMessage.error(`暂存失败: ${error.message || '请稍后重试'}`);
+	}
 }
 
 </script>

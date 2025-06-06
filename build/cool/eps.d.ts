@@ -1185,7 +1185,7 @@ declare namespace Eps {
 		productStats?: json;
 
 		/**
-		 * 类型 0-流转 1-退货
+		 * 类型 0-流转 1-退货 2-暂存
 		 */
 		type?: number;
 
