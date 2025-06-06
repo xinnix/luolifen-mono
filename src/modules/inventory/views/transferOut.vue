@@ -393,6 +393,110 @@ const selectedDealerName = computed(() => {
 	return dealerOptions.value.find(d => d.id === selectedDealerId.value)?.name || null;
 });
 
+// 音效提示功能
+const successAudio = new Audio();
+const errorAudio = new Audio();
+
+// 初始化音效（使用Web Audio API生成简单的提示音）
+function initAudioEffects() {
+	// 创建成功提示音（高音调）
+	const successAudioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
+	const successBuffer = successAudioContext.createBuffer(1, 22050, 22050);
+	const successData = successBuffer.getChannelData(0);
+
+	for (let i = 0; i < 22050; i++) {
+		successData[i] = Math.sin(2 * Math.PI * 800 * i / 22050) * 0.3 * Math.exp(-i / 5000);
+	}
+
+	const successBlob = bufferToWave(successBuffer, 22050);
+	successAudio.src = URL.createObjectURL(successBlob);
+
+	// 创建错误提示音（低音调）
+	const errorAudioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
+	const errorBuffer = errorAudioContext.createBuffer(1, 22050, 22050);
+	const errorData = errorBuffer.getChannelData(0);
+
+	for (let i = 0; i < 22050; i++) {
+		errorData[i] = Math.sin(2 * Math.PI * 300 * i / 22050) * 0.3 * Math.exp(-i / 3000);
+	}
+
+	const errorBlob = bufferToWave(errorBuffer, 22050);
+	errorAudio.src = URL.createObjectURL(errorBlob);
+}
+
+// 将AudioBuffer转换为WAV格式
+function bufferToWave(abuffer: AudioBuffer, len: number) {
+	const numOfChan = abuffer.numberOfChannels;
+	const length = len * numOfChan * 2 + 44;
+	const buffer = new ArrayBuffer(length);
+	const view = new DataView(buffer);
+	const channels = [];
+	let sample;
+	let offset = 0;
+	let pos = 0;
+
+	// write WAVE header
+	setUint32(0x46464952); // "RIFF"
+	setUint32(length - 8); // file length - 8
+	setUint32(0x45564157); // "WAVE"
+	setUint32(0x20746d66); // "fmt " chunk
+	setUint32(16); // length = 16
+	setUint16(1); // PCM (uncompressed)
+	setUint16(numOfChan);
+	setUint32(abuffer.sampleRate);
+	setUint32(abuffer.sampleRate * 2 * numOfChan); // avg. bytes/sec
+	setUint16(numOfChan * 2); // block-align
+	setUint16(16); // 16-bit (hardcoded in this demo)
+	setUint32(0x61746164); // "data" - chunk
+	setUint32(length - pos - 4); // chunk length
+
+	// write interleaved data
+	for (let i = 0; i < abuffer.numberOfChannels; i++)
+		channels.push(abuffer.getChannelData(i));
+
+	while (pos < length) {
+		for (let i = 0; i < numOfChan; i++) {
+			sample = Math.max(-1, Math.min(1, channels[i][offset])); // clamp
+			sample = (0.5 + sample < 0 ? sample * 32768 : sample * 32767) | 0; // scale to 16-bit signed int
+			view.setInt16(pos, sample, true); // write 16-bit sample
+			pos += 2;
+		}
+		offset++; // next source sample
+	}
+
+	function setUint16(data: number) {
+		view.setUint16(pos, data, true);
+		pos += 2;
+	}
+
+	function setUint32(data: number) {
+		view.setUint32(pos, data, true);
+		pos += 4;
+	}
+
+	return new Blob([buffer], { type: 'audio/wav' });
+}
+
+// 播放成功音效
+function playSuccessSound() {
+	try {
+		successAudio.currentTime = 0;
+		successAudio.play().catch(e => console.log('播放成功音效失败:', e));
+	} catch (error) {
+		console.log('播放成功音效失败:', error);
+	}
+}
+
+// 播放错误音效
+function playErrorSound() {
+	try {
+		errorAudio.currentTime = 0;
+		errorAudio.play().catch(e => console.log('播放错误音效失败:', e));
+	} catch (error) {
+		console.log('播放错误音效失败:', error);
+	}
+}
+
 // 生成校验码
 function generateCheckDigit(code: string): string {
 	// 采用加权和模11的方法
@@ -435,6 +539,7 @@ async function handleScan() {
 	// 检查是否已扫描过
 	if (scannedItems.value.some(item => item.code === code)) {
 		ElMessage.warning(`码 ${code} 已扫描`);
+		playErrorSound(); // 播放错误音效
 		scanInput.value = "";
 		return;
 	}
@@ -450,6 +555,7 @@ async function handleScan() {
 
 	if (isInBox) {
 		ElMessage.warning(`码 ${code} 已在箱内`);
+		playErrorSound(); // 播放错误音效
 		scanInput.value = "";
 		return;
 	}
@@ -469,6 +575,7 @@ async function handleScan() {
 
 		if (providedCheck !== calculatedCheck) {
 			ElMessage.warning(`产品码 ${code} 校验失败，请检查输入是否正确`);
+			playErrorSound(); // 播放错误音效
 			scanInput.value = "";
 			return;
 		}
@@ -489,6 +596,7 @@ async function handleScan() {
 			date.getMonth() !== parseInt(month) - 1 ||
 			date.getDate() !== parseInt(day)) {
 			ElMessage.warning(`箱码 ${code} 中的日期无效`);
+			playErrorSound(); // 播放错误音效
 			scanInput.value = "";
 			return;
 		}
@@ -499,6 +607,7 @@ async function handleScan() {
 
 	if (!isValidFormat) {
 		ElMessage.warning("无效的码格式，产品码格式为：字母(1位)+数字(13位)，箱码格式为：X+年月日(6位)+字母(2位)+序列号(4位)，如：X241210AC0125");
+		playErrorSound(); // 播放错误音效
 		scanInput.value = "";
 		return;
 	}
@@ -543,9 +652,11 @@ async function handleScan() {
 			throw new Error('无效的码类型');
 		}
 		ElMessage.success(`码 ${code} 添加成功`);
+		playSuccessSound(); // 播放成功音效
 	} catch (error: any) {
 		console.error("扫码处理失败:", error);
 		ElMessage.error(`处理码 ${code} 失败: ${error.message || '请稍后重试'}`);
+		playErrorSound(); // 播放错误音效
 	} finally {
 		scanInput.value = "";
 	}
@@ -1251,6 +1362,13 @@ onMounted(async () => {
 	currentDealer.value = await service.dealer.dealer.info({
 		id: user.info?.dealerId
 	});
+
+	// 初始化音效
+	try {
+		initAudioEffects();
+	} catch (error) {
+		console.log('初始化音效失败:', error);
+	}
 });
 
 // 在 script 部分添加相关变量和方法
