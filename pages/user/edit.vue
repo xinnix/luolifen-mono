@@ -30,15 +30,15 @@
 					<input class="form-input" v-model="form.nickName" type="nickname" placeholder="请输入您的姓名"
 						placeholder-class="input-placeholder" @input="onNicknameInput" @confirm="onNicknameConfirm" />
 				</view>
-				<view class="form-item">
+				<view class="form-item" @click="showGenderPicker">
 					<view class="form-label">性别</view>
 					<view class="form-select">
-						<cl-select v-model="form.gender" :options="genderOptions"></cl-select>
+						<text class="select-text" :class="{ placeholder: !form.gender }">
+							{{ getGenderText(form.gender) || '请选择性别' }}
+						</text>
+						<uni-icons type="right" size="16" color="#ccc" />
 					</view>
-
 				</view>
-
-				<!-- 性别 -->
 
 				<!-- 生日 -->
 				<view class="form-item" @click="showDatePicker">
@@ -73,7 +73,7 @@
 					<picker-view class="picker-view" :value="[genderIndex]" @change="onGenderChange">
 						<picker-view-column>
 							<view class="picker-item" v-for="(item, index) in genderOptions" :key="index">
-								{{ item }}
+								{{ item.label }}
 							</view>
 						</picker-view-column>
 					</picker-view>
@@ -124,23 +124,30 @@ const datePopup = ref();
 const form = reactive({
 	avatarUrl: "",
 	nickName: "",
-	realName: "",
-	gender: "",
-	phone: "",
+	gender: 0,
 	birthday: "",
 	slogan: ""
 });
 
-// 性别选项
+// 性别选项 - 统一使用整数
 const genderOptions = [{
 	label: '男',
 	value: 1
 }, {
 	label: '女',
-	value: 0
+	value: 2
+}, {
+	label: '未知',
+	value: 3
 }];
 const genderIndex = ref(0);
 const originalGenderIndex = ref(0);
+
+// 性别数字转文字的函数
+function getGenderText(genderValue: number): string {
+	const option = genderOptions.find(item => item.value === genderValue);
+	return option ? option.label : '';
+}
 
 // 日期选项
 const currentYear = new Date().getFullYear();
@@ -167,25 +174,30 @@ function onNicknameConfirm(e: any) {
 
 function showGenderPicker() {
 	// 保存当前选择，用于取消时恢复
-	const currentIndex = form.gender ? genderOptions.indexOf(form.gender) : 0;
-	genderIndex.value = currentIndex >= 0 ? currentIndex : 0;
+	const currentOption = genderOptions.find(item => item.value === form.gender);
+	genderIndex.value = currentOption ? genderOptions.indexOf(currentOption) : 0;
 	originalGenderIndex.value = genderIndex.value;
+	console.log('showGenderPicker - 当前性别:', getGenderText(form.gender), '索引:', genderIndex.value);
 	genderPopup.value.open();
 }
 
 function onGenderChange(e: any) {
 	console.log('onGenderChange', e);
 	genderIndex.value = e.detail.value[0];
+	console.log('onGenderChange - 新索引:', genderIndex.value, '对应选项:', genderOptions[genderIndex.value]);
 }
 
 function confirmGender() {
-	form.gender = genderOptions[genderIndex.value];
+	const selectedOption = genderOptions[genderIndex.value];
+	form.gender = selectedOption.value;
+	console.log('confirmGender - 确认选择:', selectedOption, '更新后的form.gender:', form.gender);
 	genderPopup.value.close();
 }
 
 function cancelGender() {
 	// 恢复原来的选择
 	genderIndex.value = originalGenderIndex.value;
+	console.log('cancelGender - 恢复到原始索引:', originalGenderIndex.value);
 	genderPopup.value.close();
 }
 
@@ -219,8 +231,6 @@ function cancelDate() {
 function goBack() {
 	router.back();
 }
-
-
 
 // 头像选择处理函数
 async function onChooseAvatar(e: any) {
@@ -264,14 +274,31 @@ async function save() {
 		return;
 	}
 
-
 	ui.showLoading(t("保存中..."));
+	const appId = uni.getAccountInfoSync().miniProgram.appId;
 
-	// 转换性别为数字类型：0-女，1-男
+	// 转换前端性别值到后端格式：前端 1-男，2-女 => 后端 1-男，0-女
+	let backendGender;
+	if (form.gender === 1) {
+		backendGender = 1; // 男
+	} else if (form.gender === 2) {
+		backendGender = 0; // 女
+	} else {
+		backendGender = undefined; // 未选择
+	}
+
 	const updateData = {
+		appId,
 		...form,
-		gender: form.gender === '男' ? 1 : 0
+		gender: backendGender
 	};
+
+	console.log('保存数据:', {
+		前端性别值: form.gender,
+		前端性别文字: getGenderText(form.gender),
+		后端性别值: backendGender,
+		完整数据: updateData
+	});
 
 	await user.update(updateData).catch((err) => {
 		ui.showToast(err.message);
@@ -279,19 +306,30 @@ async function save() {
 
 	ui.hideLoading();
 	router.back();
-
 }
 
 onReady(() => {
 	form.nickName = user.info?.nickName || "";
-	form.realName = user.info?.realName || "";
 	form.phone = user.info?.phone || "";
 	form.slogan = user.info?.slogan || "";
-	// 转换数字性别为字符串：0-女，1-男
-	form.gender = user.info?.gender === 1 ? '男' : user.info?.gender === 0 ? '女' : "";
+	// 转换后端性别值到新的数字格式：后端 0-女，1-男 => 前端 1-男，2-女
+	if (user.info?.gender === 1) {
+		form.gender = 1; // 男
+	} else if (user.info?.gender === 0) {
+		form.gender = 2; // 女
+	} else {
+		form.gender = 0; // 未选择
+	}
 
 	form.birthday = user.info?.birthday || "";
 	form.avatarUrl = user.info?.avatarUrl || user.info?.avatar || "";
+
+	console.log('onReady - 初始化用户信息:', {
+		原始性别值: user.info?.gender,
+		转换后性别数字: form.gender,
+		转换后性别文字: getGenderText(form.gender),
+		完整form: form
+	});
 });
 </script>
 
@@ -488,10 +526,5 @@ onReady(() => {
 		font-size: 28rpx;
 		color: #222;
 	}
-}
-
-:deep(.cl-select-inner) {
-	border: none !important;
-	width: 100% !important;
 }
 </style>

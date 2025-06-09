@@ -943,6 +943,11 @@ declare namespace Eps {
 		manual?: string;
 
 		/**
+		 * 货号
+		 */
+		catNumber?: string;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: string;
@@ -1087,6 +1092,11 @@ declare namespace Eps {
 		 * 用户ID
 		 */
 		userId?: number;
+
+		/**
+		 * 用户微信ID
+		 */
+		userWxId?: number;
 
 		/**
 		 * 小程序 appId
