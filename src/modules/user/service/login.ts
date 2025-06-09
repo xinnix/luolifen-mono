@@ -11,6 +11,7 @@ import { UserSmsService } from './sms';
 import { v1 as uuid } from 'uuid';
 import * as md5 from 'md5';
 import { PluginService } from '../../plugin/service/info';
+import { BrandBrandService } from '../../brand/service/brand';
 const QRCode = require('qrcode');
 /**
  * 登录
@@ -37,6 +38,9 @@ export class UserLoginService extends BaseService {
 
   @Inject()
   userSmsService: UserSmsService;
+
+  @Inject()
+  brandBrandService: BrandBrandService;
 
   /**
    * 发送手机验证码
@@ -185,6 +189,8 @@ export class UserLoginService extends BaseService {
    * @returns
    */
   async saveWxInfo(wxUserInfo, type) {
+    //知道该小程序对应的品牌 id
+    const brandId = await this.brandBrandService.getBrandId(wxUserInfo.appId);
     const find: any = { openid: wxUserInfo.openid, appId: wxUserInfo.appId };
     let wxInfo: any = await this.userWxEntity.findOneBy(find);
     if (wxInfo) {
@@ -192,6 +198,7 @@ export class UserLoginService extends BaseService {
     }
     return this.userWxEntity.save({
       ...wxUserInfo,
+      brandId,
       type,
     });
   }

@@ -50,6 +50,18 @@ export class UserWxEntity extends BaseEntity {
   @Column({ comment: '身份 0-普通用户 1-产品专家 2-美容顾问', default: 0 })
   identity: number;
 
+  @Column({ comment: '品牌ID', nullable: true })
+  brandId: number;
+
   @Column({ comment: '手机号', nullable: true })
   phone: string;
+
+  @Column({ comment: '宣言', nullable: true })
+  slogan: string;
+
+  @Column({ comment: '会员码', nullable: true })
+  memberCode: string;
+
+  @Column({ comment: '生日', nullable: true })
+  birthday: string;
 }

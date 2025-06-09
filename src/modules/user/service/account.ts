@@ -46,11 +46,20 @@ export class UserAccountService extends BaseService {
     const brand = await this.brandConfEntity.findOneBy({
       appId: appId,
     });
+    const user = await this.userInfoEntity.findOneBy({
+      id: userId,
+    });
+    const userWx = await this.userWxEntity.findOneBy({
+      unionid: user.unionid,
+      appId: appId,
+    });
     if (!res) {
       return await this.userAccountEntity.save({
         userId,
         appId,
         brandId: brand.id,
+        userWxId: userWx.id,
+        phone: userWx.phone,
         currentPoints: 10000, // 临时改成初始积分
         totalPoints: 10000, // 临时改成初始积分
       });

@@ -40,4 +40,7 @@ export class ProductProductEntity extends BaseEntity {
 
   @Column({ comment: '产品手册', nullable: true })
   manual: string;
+
+  @Column({ comment: '货号', nullable: true })
+  catNumber: string;
 }

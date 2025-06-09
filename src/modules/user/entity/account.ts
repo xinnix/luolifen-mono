@@ -9,8 +9,14 @@ export class UserAccountEntity extends BaseEntity {
   @Column({ comment: '用户ID' })
   userId: number;
 
+  @Column({ comment: '用户微信ID', nullable: true })
+  userWxId: number;
+
   @Column({ comment: '小程序 appId' })
   appId: string;
+
+  @Column({ comment: '手机号', nullable: true })
+  phone: string;
 
   @Column({ comment: '品牌ID', nullable: true })
   brandId: number;

@@ -81,11 +81,24 @@ export class UserInfoService extends BaseService {
     }
 
     delete info.password;
+    delete info.phone;
+    delete info.nickName;
+    delete info.avatarUrl;
+    delete info.slogan;
+    delete info.memberCode;
+    delete info.birthday;
+    delete info.description;
     return {
       ...info,
       dealerId: wx?.dealerId,
       dealerName: wx?.dealerName,
       identity: wx?.identity,
+      phone: wx?.phone,
+      nickName: wx?.nickName,
+      avatarUrl: wx?.avatarUrl,
+      slogan: wx?.slogan,
+      memberCode: wx?.memberCode,
+      birthday: wx?.birthday,
       brandId: account?.brandId,
       currentPoints: account?.currentPoints,
       totalPoints: account?.totalPoints,
@@ -118,18 +131,23 @@ export class UserInfoService extends BaseService {
   async updatePerson(id, param) {
     const info = await this.person(id);
     if (!info) throw new CoolCommException('用户不存在');
+    const userWx = await this.userWxEntity.findOneBy({
+      appId: param.appId,
+      unionid: info.unionid,
+    });
     try {
       // 修改了头像要重新处理
-      if (param.avatarUrl && info.avatarUrl != param.avatarUrl) {
-        const file = await this.pluginService.getInstance('upload');
-        param.avatarUrl = await file.downAndUpload(
-          param.avatarUrl,
-          uuid() + '.png'
-        );
-      }
+      // if (param.avatarUrl && info.avatarUrl != param.avatarUrl) {
+      //   const file = await this.pluginService.getInstance('upload');
+      //   param.avatarUrl = await file.downAndUpload(
+      //     param.avatarUrl,
+      //     uuid() + '.png'
+      //   );
+      // }
     } catch (err) {}
     try {
-      return await this.userInfoEntity.update({ id }, param);
+      return await this.userWxEntity.update({ id: userWx.id }, param);
+      // return await this.userInfoEntity.update({ id }, param);
     } catch (err) {
       throw new CoolCommException('更新失败，参数错误或者手机号已存在');
     }
