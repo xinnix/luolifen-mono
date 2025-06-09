@@ -134,6 +134,19 @@ const Upsert = useUpsert({
 			required: true,
 		},
 		{
+			label: t("货号"),
+			prop: "catNumber",
+			component: {
+				name: "el-input",
+				props: {
+					clearable: true,
+					placeholder: t("请输入货号")
+				}
+			},
+			span: 12,
+			required: true,
+		},
+		{
 			label: t("售价"),
 			prop: "price",
 			component: {

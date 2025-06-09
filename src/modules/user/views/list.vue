@@ -35,10 +35,15 @@ defineOptions({
 import { useCrud, useSearch, useTable, useUpsert } from '@cool-vue/crud';
 import { useI18n } from 'vue-i18n';
 import { useCool } from '/@/cool';
-import { reactive } from 'vue';
+import { reactive, ref, onMounted } from 'vue';
+import { useUserStore } from '/@/modules/base/store/user';
 
 const { t } = useI18n();
 const { service } = useCool();
+const user = useUserStore();
+
+// 品牌列表
+const brandList = ref<any[]>([]);
 
 const options = reactive({
 	loginType: [
@@ -55,6 +60,18 @@ const options = reactive({
 		{
 			label: t('H5'),
 			value: 2
+		}
+	],
+	identity: [
+		{
+			label: t('普通用户'),
+			value: 0,
+			type: 'primary'
+		},
+		{
+			label: t('产品专家'),
+			value: 1,
+			type: 'success'
 		}
 	],
 	gender: [
@@ -103,7 +120,10 @@ const Table = useTable({
 		{
 			label: t('昵称'),
 			prop: 'nickName',
-			minWidth: 150
+			minWidth: 150,
+			formatter: (row: any) => {
+				return row.nickName || '微信用户';
+			}
 		},
 		{
 			label: t('头像'),
@@ -125,6 +145,14 @@ const Table = useTable({
 			minWidth: 120
 		},
 		{
+			label: t('品牌'),
+			prop: 'brandName',
+			minWidth: 120,
+			formatter: (row: any) => {
+				return brandList.value.find(x => x.id === row.brandId)?.name || '';
+			}
+		},
+		{
 			label: t('当前积分'),
 			prop: 'currentPoints',
 			minWidth: 120
@@ -132,6 +160,12 @@ const Table = useTable({
 		{
 			label: t('累计积分'),
 			prop: 'totalPoints',
+			minWidth: 120
+		},
+		{
+			label: t('身份'),
+			prop: 'identity',
+			dict: options.identity,
 			minWidth: 120
 		},
 		{
@@ -198,15 +232,137 @@ const Upsert = useUpsert({
 });
 
 // cl-search
-const Search = useSearch();
+const Search = useSearch({
+	items: [
+
+
+		{
+			prop: 'brandId',
+			label: t('服务品牌'),
+			component: {
+				name: 'el-select',
+				props: {
+					clearable: false,
+					onChange: (value: any) => {
+						Crud.value?.refresh({
+							brandId: value
+						});
+					}
+				}
+			}
+		},
+		{
+			prop: 'identity',
+			label: t('身份'),
+			component: {
+				name: 'el-select',
+				options: options.identity,
+				props: {
+					clearable: false,
+					onChange: (value: any) => {
+						Crud.value?.refresh({
+							identity: value
+						});
+					}
+				}
+			},
+
+		},
+		{
+			prop: 'phone',
+			label: t('手机号'),
+			component: { name: 'el-input' }
+		},
+		// {
+		// 	prop: 'status',
+		// 	label: t('状态'),
+		// 	component: {
+		// 		name: 'el-select',
+		// 		options: options.status,
+		// 		props: {
+		// 			clearable: true
+		// 		}
+		// 	}
+		// }
+	],
+	onSearch: (form: any) => {
+		Crud.value?.refresh({
+			brandId: form.brandId,
+			identity: form.identity,
+			keyWord: form.phone
+		});
+	}
+});
 
 // cl-crud
 const Crud = useCrud(
 	{
-		service: service.user.info
+		service: service.user.wx
 	},
 	app => {
-		app.refresh();
+		// 初始刷新时使用用户自身的品牌权限
+		app.refresh({
+			identity: 0
+		});
 	}
 );
+
+// 刷新处理
+function onRefresh(params?: any) {
+	Crud.value?.refresh(params);
+}
+
+// 组件挂载时加载品牌列表
+onMounted(async () => {
+	try {
+		// 加载品牌列表
+		brandList.value = await service.brand.brand.list();
+
+		// 设置搜索组件的品牌选项
+		let brandOptions = brandList.value.map(x => ({
+			label: x.name,
+			value: x.id
+		}));
+
+		// 根据用户自身的品牌权限，来设置品牌选项
+		const userBrandIds = user.info?.brandIds;
+		if (userBrandIds && userBrandIds.length > 0) {
+			brandOptions = brandOptions.filter(x => userBrandIds.includes(x.value + ''));
+		}
+
+		// 判断用户是否有权限访问所有品牌
+		const hasAllBrandsAccess = !userBrandIds || userBrandIds.length === brandList.value.length;
+
+		// 如果用户有权限访问所有品牌，添加"全部品牌"选项
+		if (hasAllBrandsAccess) {
+			brandOptions.unshift({ label: t('全部品牌'), value: null });
+		}
+
+		// 设置品牌选项
+		Search.value?.setOptions('brandId', brandOptions);
+
+		// 设置默认选择和触发筛选
+		if (brandOptions.length > 0) {
+			let defaultValue;
+			let refreshParams = {};
+
+			if (hasAllBrandsAccess) {
+				// 有全部品牌权限时，默认选择"全部品牌"
+				defaultValue = '';
+				refreshParams = {}; // 不传 brandId 参数，显示所有数据
+			} else {
+				// 只有部分品牌权限时，选择第一个可用品牌
+				defaultValue = brandOptions[0].value;
+				refreshParams = { brandId: defaultValue };
+			}
+
+			// 设置搜索表单的默认值
+			Search.value?.setForm('brandId', defaultValue);
+			// 立即触发筛选
+			Crud.value?.refresh(refreshParams);
+		}
+	} catch (error) {
+		console.error('加载品牌列表失败:', error);
+	}
+});
 </script>

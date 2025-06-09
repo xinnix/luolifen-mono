@@ -1384,6 +1384,11 @@ declare namespace Eps {
 		isSold?: number;
 
 		/**
+		 * 购买人ID
+		 */
+		buyerId?: number;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: string;
@@ -2095,6 +2100,11 @@ declare namespace Eps {
 		manual?: string;
 
 		/**
+		 * 货号
+		 */
+		catNumber?: string;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: string;
@@ -2447,6 +2457,165 @@ declare namespace Eps {
 		[key: string]: any;
 	}
 
+	interface UserAccountEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 用户ID
+		 */
+		userId?: number;
+
+		/**
+		 * 用户微信ID
+		 */
+		userWxId?: number;
+
+		/**
+		 * 小程序 appId
+		 */
+		appId?: string;
+
+		/**
+		 * 手机号
+		 */
+		phone?: string;
+
+		/**
+		 * 品牌ID
+		 */
+		brandId?: number;
+
+		/**
+		 * 当前积分
+		 */
+		currentPoints?: number;
+
+		/**
+		 * 累计积分
+		 */
+		totalPoints?: number;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: string;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: string;
+
+		/**
+		 * 手机号
+		 */
+		phone?: string;
+
+		/**
+		 * 昵称
+		 */
+		nickName?: string;
+
+		/**
+		 * 头像
+		 */
+		avatarUrl?: string;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
+	interface UserAccountRecordEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 用户id
+		 */
+		userId?: number;
+
+		/**
+		 * 小程序 appId
+		 */
+		appId?: string;
+
+		/**
+		 * 积分账户id
+		 */
+		accountId?: number;
+
+		/**
+		 * 描述
+		 */
+		description?: string;
+
+		/**
+		 * 积分
+		 */
+		points?: number;
+
+		/**
+		 * 类型 0增加 1减少
+		 */
+		type?: number;
+
+		/**
+		 * 来源 0用户扫码 1销售推荐 2兑换产品
+		 */
+		source?: string;
+
+		/**
+		 * 备注
+		 */
+		remark?: string;
+
+		/**
+		 * 订单ID
+		 */
+		orderId?: number;
+
+		/**
+		 * code
+		 */
+		code?: string;
+
+		/**
+		 * 状态 0未到账 1已到账 2已失效
+		 */
+		status?: number;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: string;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: string;
+
+		/**
+		 * 手机号
+		 */
+		phone?: string;
+
+		/**
+		 * 名称
+		 */
+		brandName?: string;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
 	interface UserAddressEntity {
 		/**
 		 * ID
@@ -2631,6 +2800,133 @@ declare namespace Eps {
 		 * 宣言
 		 */
 		slogan?: string;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: string;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: string;
+
+		/**
+		 * 当前积分
+		 */
+		currentPoints?: number;
+
+		/**
+		 * 累计积分
+		 */
+		totalPoints?: number;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
+	interface UserWxEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 小程序 appId
+		 */
+		appId?: string;
+
+		/**
+		 * 微信unionid
+		 */
+		unionid?: string;
+
+		/**
+		 * 微信openid
+		 */
+		openid?: string;
+
+		/**
+		 * 头像
+		 */
+		avatarUrl?: string;
+
+		/**
+		 * 昵称
+		 */
+		nickName?: string;
+
+		/**
+		 * 性别 0-未知 1-男 2-女
+		 */
+		gender?: number;
+
+		/**
+		 * 语言
+		 */
+		language?: string;
+
+		/**
+		 * 城市
+		 */
+		city?: string;
+
+		/**
+		 * 省份
+		 */
+		province?: string;
+
+		/**
+		 * 国家
+		 */
+		country?: string;
+
+		/**
+		 * 类型 0-小程序 1-公众号 2-H5 3-APP
+		 */
+		type?: number;
+
+		/**
+		 * 所属经销商ID
+		 */
+		dealerId?: number;
+
+		/**
+		 * 所属经销商名称
+		 */
+		dealerName?: string;
+
+		/**
+		 * 身份 0-普通用户 1-产品专家 2-美容顾问
+		 */
+		identity?: number;
+
+		/**
+		 * 品牌ID
+		 */
+		brandId?: number;
+
+		/**
+		 * 手机号
+		 */
+		phone?: string;
+
+		/**
+		 * 宣言
+		 */
+		slogan?: string;
+
+		/**
+		 * 会员码
+		 */
+		memberCode?: string;
+
+		/**
+		 * 生日
+		 */
+		birthday?: string;
 
 		/**
 		 * 创建时间
@@ -5309,6 +5605,192 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
+	interface UserWx {
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<UserWxEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<UserWxEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: UserWxEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
+	interface UserAccount {
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<UserAccountEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<UserAccountEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: UserAccountEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
+	interface UserAccountRecord {
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<UserAccountRecordEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<UserAccountRecordEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: UserAccountRecordEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
 	interface WarningWarning {
 		/**
 		 * 删除
@@ -5423,7 +5905,14 @@ declare namespace Eps {
 		recycle: { data: RecycleData };
 		space: { info: SpaceInfo; type: SpaceType };
 		task: { info: TaskInfo };
-		user: { address: UserAddress; coupon: UserCoupon; info: UserInfo };
+		user: {
+			address: UserAddress;
+			coupon: UserCoupon;
+			info: UserInfo;
+			wx: UserWx;
+			account: UserAccount;
+			accountRecord: UserAccountRecord;
+		};
 		warning: { warning: WarningWarning };
 	};
 

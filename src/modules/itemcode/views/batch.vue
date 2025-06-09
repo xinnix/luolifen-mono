@@ -15,7 +15,18 @@
 
 		<cl-row>
 			<!-- 数据表格 -->
-			<cl-table ref="Table" />
+			<cl-table ref="Table">
+				<!-- 自定义下载列 -->
+				<template #column-excelPath="{ scope }">
+					<a v-if="scope.row.status === 1 && scope.row.excelPath" :href="scope.row.excelPath" target="_blank"
+						download style="color: #409EFF; text-decoration: none;">
+						📦 下载码包
+					</a>
+					<span v-else-if="scope.row.status === 0" style="color: #E6A23C;">生成中...</span>
+					<span v-else-if="scope.row.status === 2" style="color: #F56C6C;">生成失败</span>
+					<span v-else style="color: #909399;">暂无文件</span>
+				</template>
+			</cl-table>
 		</cl-row>
 
 		<cl-row>
@@ -223,6 +234,7 @@ const Upsert = useUpsert({
 
 // cl-table
 const Table = useTable({
+	contextMenu: [],
 	columns: [
 		{ type: "selection" },
 		{ label: t("操作人"), prop: "operatorName", minWidth: 120 },
@@ -266,20 +278,15 @@ const Table = useTable({
 			component: { name: "cl-date-text" },
 		},
 		{
+			label: t("下载码包"),
+			prop: "excelPath",
+			minWidth: 120
+		},
+		{
 			type: "op",
 			width: 220,
 			buttons({ scope }) {
 				return [
-					{
-						label: t("下载码包"),
-						type: "primary",
-						props: {
-							disabled: scope.row.status !== 1,
-						},
-						onClick({ scope }) {
-							downloadCodeBatch(scope.row.id);
-						}
-					},
 					{
 						label: t("复制密码"),
 						type: "primary",
@@ -316,17 +323,5 @@ const Crud = useCrud(
 // 刷新
 function refresh(params?: any) {
 	Crud.value?.refresh(params);
-}
-// 下载码包
-async function downloadCodeBatch(id) {
-	try {
-		// 获取下载链接
-		const downloadUrl = await service.itemcode.batch.download({ id });
-		// 打开下载链接
-		window.open(downloadUrl, '_blank');
-
-	} catch (e: any) {
-		ElMessage.error(e.message || t("下载失败"));
-	}
 }
 </script>
