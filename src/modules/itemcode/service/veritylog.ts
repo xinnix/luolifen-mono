@@ -47,7 +47,7 @@ export class ItemcodeVerifyLogService extends BaseService {
     if (!codeInfo) {
       //插入一条验证失败的log;
       await this.itemCodeVerifyLogEntity.insert({
-        code,
+        code: decryptedCode,
         verifyResult: 0,
         verifyCount: 1,
         verifyUserIds: userId ? [userId.toString()] : [],
@@ -74,12 +74,12 @@ export class ItemcodeVerifyLogService extends BaseService {
       await this.coolEventManager.emit('warning.create', {
         dealerId: codeInfo.currentDealerId,
         warningType: 'CROSS_AREA',
-        remark: `验证码：${code}，在门店外验证`,
+        remark: `验证码：${decryptedCode}，在门店外验证`,
       });
     }
 
     const codeVerifyLog = await this.itemCodeVerifyLogEntity.findOne({
-      where: { code },
+      where: { code: decryptedCode },
     });
     const productInfo = await this.productProductEntity.findOne({
       where: { id: codeInfo.productId },
@@ -88,7 +88,7 @@ export class ItemcodeVerifyLogService extends BaseService {
     if (!codeVerifyLog) {
       // 第一次验证，插入验证的成功的 log
       await this.itemCodeVerifyLogEntity.insert({
-        code,
+        code: decryptedCode,
         productId: codeInfo.productId,
         productName: codeInfo.productName,
         brandId: codeInfo.brandId,
@@ -109,7 +109,7 @@ export class ItemcodeVerifyLogService extends BaseService {
     }
 
     const result = await this.itemCodeVerifyLogEntity.findOne({
-      where: { code },
+      where: { code: decryptedCode },
     });
 
     //返回更新后的结果

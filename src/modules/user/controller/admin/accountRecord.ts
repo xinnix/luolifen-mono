@@ -24,6 +24,7 @@ import { BrandBrandEntity } from '../../../brand/entity/brand';
         column: 'b.phone',
       },
     ],
+    keyWordLikeFields: ['b.phone', 'a.code'],
     select: ['a.*', 'b.phone', 'c.name as brandName'],
     join: [
       {

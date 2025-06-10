@@ -134,6 +134,7 @@ export class UserAccountService extends BaseService {
     });
     const userWx = await this.userWxEntity.findOneBy({
       unionid: user.unionid,
+      appId: appId,
     });
     if (!userWx) {
       throw new CoolCommException('用户不存在');
@@ -196,7 +197,9 @@ export class UserAccountService extends BaseService {
       );
       itemCode.recommenderId = salerPoint.userId; // 设置推荐人ID
     }
+    itemCode.soldTime = new Date();
     itemCode.isSold = 1; // 已售卖
+    itemCode.buyerId = userId; // 设置购买人ID
 
     await this.itemCodeCodeEntity.save(itemCode);
     return {

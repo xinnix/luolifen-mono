@@ -77,6 +77,10 @@ export class ItemCodeCodeEntity extends BaseEntity {
   @Column({ comment: '是否已售出', default: 0 })
   isSold: number;
 
+  //售出时间
+  @Column({ comment: '售出时间', nullable: true })
+  soldTime: Date;
+
   //购买人 id
   @Column({ comment: '购买人ID', default: 0 })
   buyerId: number;

@@ -75,7 +75,7 @@ export class AdminInventoryTransferController extends BaseController {
       logisticsCompany,
     });
 
-    return transfer;
+    return this.ok(transfer);
   }
 
   /**

@@ -9,6 +9,7 @@ import { InventoryStockEntity } from '../entity/stock';
 import { DealerDealerEntity } from '../../dealer/entity/dealer';
 import { BaseSysUserEntity } from '../../base/entity/sys/user';
 import { ItemCodePackLogEntity } from '../../itemcode/entity/packlog';
+import { UserInfoEntity } from '../../user/entity/info';
 // import { InventoryTransferDetailEntity } from '../entity/transferDetail';
 
 /**
@@ -36,6 +37,9 @@ export class InventoryTransferService extends BaseService {
 
   @InjectEntityModel(ItemCodePackLogEntity)
   itemCodePacklogEntity: Repository<ItemCodePackLogEntity>;
+
+  @InjectEntityModel(UserInfoEntity)
+  userInfoEntity: Repository<UserInfoEntity>;
 
   @Inject()
   coolEventManager: CoolEventManager;
@@ -94,8 +98,6 @@ export class InventoryTransferService extends BaseService {
     const unpackedBox = scannedItems.filter(
       item => item.type === 'box' && item.status === 2
     );
-    const unpackedBoxCodes = unpackedBox.map(item => item.code);
-
     const productCodes = scannedItems
       .filter(item => item.type === 'product')
       .map(item => item.code);
@@ -302,7 +304,9 @@ export class InventoryTransferService extends BaseService {
     const boxCodePattern = /^X\d{6}[A-Z]{2}\d{4}$/; // 箱码：X + 年月日(6位) + 字母(2位) + 序列号(4位)
     let transfers: InventoryTransferEntity[] = [];
     let itemcode: ItemCodeCodeEntity | null = null;
-    let packelog: ItemCodePackLogEntity | null = null;
+    let packlog: ItemCodePackLogEntity | null = null;
+    let buyer: UserInfoEntity | null = null;
+    let recommender: UserInfoEntity | null = null;
 
     if (productCodePattern.test(code)) {
       // 产品码
@@ -315,24 +319,47 @@ export class InventoryTransferService extends BaseService {
       if (!itemcode) {
         throw new CoolCommException('产品码不存在');
       }
-      // 如果未拆包，则查询该产品码对应的箱码的流转情况
-      if (itemcode.packStatus === 1) {
-        transfers = await this.transferEntity.find({
+      if (itemcode.isSold) {
+        buyer = await this.userInfoEntity.findOne({
           where: {
-            boxCodes: Like(`%${itemcode.relatedBoxCode}%`),
+            id: itemcode.buyerId,
           },
         });
-      } else {
-        // 如果已拆包，则查询该产品码的流转情况
-        transfers = await this.transferEntity.find({
-          where: {
-            productCodes: Like(`%${code}%`),
-          },
-        });
+        if (itemcode.recommenderId) {
+          recommender = await this.userInfoEntity.findOne({
+            where: {
+              id: itemcode.recommenderId,
+            },
+          });
+        }
       }
+      // 找到该产品码对应的箱码
+      const boxCode = itemcode.relatedBoxCode;
+      // 找到打包信息
+      packlog = await this.itemCodePacklogEntity.findOne({
+        where: {
+          boxCode: boxCode,
+        },
+      });
+
+      // 如果未拆包，则查询该产品码对应的箱码的流转情况
+
+      const packedTransfers = await this.transferEntity.find({
+        where: {
+          boxCodes: Like(`%${itemcode.relatedBoxCode}%`),
+        },
+      });
+
+      // 如果已拆包，则查询该产品码的流转情况
+      const unpackedTransfers = await this.transferEntity.find({
+        where: {
+          productCodes: Like(`%${code}%`),
+        },
+      });
+      transfers = [...packedTransfers, ...unpackedTransfers];
     } else if (boxCodePattern.test(code)) {
       // 找到箱码对应的条目
-      packelog = await this.itemCodePacklogEntity.findOne({
+      packlog = await this.itemCodePacklogEntity.findOne({
         where: {
           boxCode: code,
         },
@@ -349,7 +376,9 @@ export class InventoryTransferService extends BaseService {
       isBoxCode: boxCodePattern.test(code),
       transfers,
       itemcode,
-      packelog,
+      packlog,
+      buyer,
+      recommender,
     };
   }
 }
