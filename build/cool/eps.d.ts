@@ -1384,6 +1384,11 @@ declare namespace Eps {
 		isSold?: number;
 
 		/**
+		 * 售出时间
+		 */
+		soldTime?: Date;
+
+		/**
 		 * 购买人ID
 		 */
 		buyerId?: number;
@@ -1494,6 +1499,73 @@ declare namespace Eps {
 		 * 元数据
 		 */
 		metadata?: json;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: Date;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: Date;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
+	interface ItemCodeVerifyLogEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 一物一码
+		 */
+		code?: string;
+
+		/**
+		 * 产品ID
+		 */
+		productId?: number;
+
+		/**
+		 * 产品名称
+		 */
+		productName?: string;
+
+		/**
+		 * 品牌ID
+		 */
+		brandId?: number;
+
+		/**
+		 * 品牌名称
+		 */
+		brandName?: string;
+
+		/**
+		 * 验真时间
+		 */
+		verifyTime?: Date;
+
+		/**
+		 * 验真结果0-假1-真
+		 */
+		verifyResult?: number;
+
+		/**
+		 * 验真次数
+		 */
+		verifyCount?: number;
+
+		/**
+		 * 验证用户ids
+		 */
+		verifyUserIds?: string[];
 
 		/**
 		 * 创建时间
@@ -2450,78 +2522,6 @@ declare namespace Eps {
 		 * 更新时间
 		 */
 		updateTime?: string;
-
-		/**
-		 * 任意键值
-		 */
-		[key: string]: any;
-	}
-
-	interface UserAccountEntity {
-		/**
-		 * ID
-		 */
-		id?: number;
-
-		/**
-		 * 用户ID
-		 */
-		userId?: number;
-
-		/**
-		 * 用户微信ID
-		 */
-		userWxId?: number;
-
-		/**
-		 * 小程序 appId
-		 */
-		appId?: string;
-
-		/**
-		 * 手机号
-		 */
-		phone?: string;
-
-		/**
-		 * 品牌ID
-		 */
-		brandId?: number;
-
-		/**
-		 * 当前积分
-		 */
-		currentPoints?: number;
-
-		/**
-		 * 累计积分
-		 */
-		totalPoints?: number;
-
-		/**
-		 * 创建时间
-		 */
-		createTime?: string;
-
-		/**
-		 * 更新时间
-		 */
-		updateTime?: string;
-
-		/**
-		 * 手机号
-		 */
-		phone?: string;
-
-		/**
-		 * 昵称
-		 */
-		nickName?: string;
-
-		/**
-		 * 头像
-		 */
-		avatarUrl?: string;
 
 		/**
 		 * 任意键值
@@ -4600,6 +4600,68 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
+	interface ItemcodeVerifylog {
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<ItemCodeVerifyLogEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<ItemCodeVerifyLogEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: ItemCodeVerifyLogEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
 	interface NewsNews {
 		/**
 		 * 删除
@@ -5667,68 +5729,6 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
-	interface UserAccount {
-		/**
-		 * 删除
-		 */
-		delete(data?: any): Promise<any>;
-
-		/**
-		 * 修改
-		 */
-		update(data?: any): Promise<any>;
-
-		/**
-		 * 单个信息
-		 */
-		info(data?: any): Promise<UserAccountEntity>;
-
-		/**
-		 * 列表查询
-		 */
-		list(data?: any): Promise<UserAccountEntity[]>;
-
-		/**
-		 * 分页查询
-		 */
-		page(data?: any): Promise<{
-			pagination: { size: number; page: number; total: number; [key: string]: any };
-			list: UserAccountEntity[];
-			[key: string]: any;
-		}>;
-
-		/**
-		 * 新增
-		 */
-		add(data?: any): Promise<any>;
-
-		/**
-		 * 权限标识
-		 */
-		permission: {
-			delete: string;
-			update: string;
-			info: string;
-			list: string;
-			page: string;
-			add: string;
-		};
-
-		/**
-		 * 权限状态
-		 */
-		_permission: {
-			delete: boolean;
-			update: boolean;
-			info: boolean;
-			list: boolean;
-			page: boolean;
-			add: boolean;
-		};
-
-		request: Service["request"];
-	}
-
 	interface UserAccountRecord {
 		/**
 		 * 删除
@@ -5891,7 +5891,12 @@ declare namespace Eps {
 		dict: { info: DictInfo; type: DictType };
 		goods: { goods: GoodsGoods };
 		inventory: { adjust: InventoryAdjust; stock: InventoryStock; transfer: InventoryTransfer };
-		itemcode: { batch: ItemcodeBatch; code: ItemcodeCode; packlog: ItemcodePacklog };
+		itemcode: {
+			batch: ItemcodeBatch;
+			code: ItemcodeCode;
+			packlog: ItemcodePacklog;
+			verifylog: ItemcodeVerifylog;
+		};
 		news: { news: NewsNews };
 		order: { goods: OrderGoods; order: OrderOrder };
 		plugin: { info: PluginInfo };
@@ -5910,7 +5915,6 @@ declare namespace Eps {
 			coupon: UserCoupon;
 			info: UserInfo;
 			wx: UserWx;
-			account: UserAccount;
 			accountRecord: UserAccountRecord;
 		};
 		warning: { warning: WarningWarning };

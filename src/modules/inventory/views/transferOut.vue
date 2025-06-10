@@ -118,8 +118,6 @@
 			<template #footer>
 				<span class="dialog-footer">
 					<el-button @click="handleDialogClose">关闭</el-button>
-					<el-button type="info" @click="() => saveDraft()"
-						:disabled="!selectedDealerId || scannedItems.length === 0">暂存</el-button>
 					<el-button type="primary" @click="confirmOutbound"
 						:disabled="!selectedDealerId || scannedItems.length === 0">确认出库</el-button>
 				</span>
@@ -547,8 +545,10 @@ async function handleScan() {
 	// 检查是否在已扫描的箱子中
 	const isInBox = scannedItems.value.some(item => {
 		// 如果是箱码，检查其下的产品码
-		if (item.type === 'box' && item.products) {
-			return item.products.some(product => product.code === code);
+		if (item.type === 'box' && item.productCodes) {
+			console.log("item.productCodes", item.productCodes);
+			console.log("code", code);
+			return item.productCodes.some(product => product === code);
 		}
 		return false;
 	});
@@ -626,6 +626,8 @@ async function handleScan() {
 				throw new Error('该箱码已拆包,无法整箱添加');
 			}
 
+			// todo 有可能添加的箱码中包含之前添加的散件。尽管这个可能性比较小，但是还是需要处理一下
+
 			scannedItems.value.push({
 				code: code,
 				type: 'box',
@@ -641,6 +643,16 @@ async function handleScan() {
 			if (!codeInfo) {
 				throw new Error('未找到该码信息');
 			}
+			if (codeInfo.isSold) {
+				throw new Error('该产品码已售出，无法添加');
+			}
+			if (codeInfo.transferStatus === 1) {
+				throw new Error('该产品码在流转中，无法添加');
+			}
+			if (codeInfo.currentDealerId !== user.info?.dealerId) {
+				throw new Error('该产品码不在本经销商，无法添加');
+			}
+
 			// 如果是产品码，直接添加产品信息
 			scannedItems.value.push({
 				code: code,

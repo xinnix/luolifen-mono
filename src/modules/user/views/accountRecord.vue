@@ -3,6 +3,7 @@
 		<cl-row>
 			<!-- 刷新按钮 -->
 			<cl-refresh-btn />
+			<cl-export-btn :columns="Table?.columns" :data="onExportData" type="success" />
 			<!-- 新增按钮 -->
 			<!-- <cl-add-btn /> -->
 			<!-- 删除按钮 -->
@@ -46,7 +47,13 @@ const user = useUserStore();
 
 // 品牌列表
 const brandList = ref<any[]>([]);
-
+function onExportData() {
+	return service.user.accountRecord.list({
+		brandId: Crud.value?.params?.brandId,
+		type: Crud.value?.params?.type,
+		keyWord: Crud.value?.params?.keyWord
+	});
+}
 // 加载品牌列表
 async function loadBrandList() {
 	try {
@@ -101,13 +108,13 @@ const Upsert = useUpsert({
 			span: 12,
 			required: true,
 		},
-		{
-			label: t("类型"),
-			prop: "type",
-			component: { name: "el-input", props: { clearable: true } },
-			span: 12,
-			required: true,
-		},
+		// {
+		// 	label: t("类型"),
+		// 	prop: "type",
+		// 	component: { name: "el-input", props: { clearable: true } },
+		// 	span: 12,
+		// 	required: true,
+		// },
 		{
 			label: t("来源"),
 			prop: "source",
@@ -224,34 +231,34 @@ const Search = useSearch({
 				}
 			}
 		},
-		{
-			prop: 'type',
-			label: t('类型'),
-			component: {
-				name: 'el-select',
-				props: {
-					clearable: true,
-					onChange: (value: any) => {
-						Crud.value?.refresh({
-							type: value
-						});
-					}
+		// {
+		// 	prop: 'type',
+		// 	label: t('类型'),
+		// 	component: {
+		// 		name: 'el-select',
+		// 		props: {
+		// 			clearable: true,
+		// 			onChange: (value: any) => {
+		// 				Crud.value?.refresh({
+		// 					type: value
+		// 				});
+		// 			}
 
-				},
-				options: [
-					{ label: t('收入'), value: 1 },
-					{ label: t('支出'), value: 0 }
-				]
-			}
-		},
+		// 		},
+		// 		options: [
+		// 			{ label: t('收入'), value: 1 },
+		// 			{ label: t('支出'), value: 0 }
+		// 		]
+		// 	}
+		// },
 		{
-			prop: 'phone',
-			label: t('手机号'),
+			prop: 'keyWord',
+			label: t('搜索'),
 			component: {
 				name: 'el-input',
 				props: {
 					clearable: true,
-					placeholder: t('请输入用户手机号')
+					placeholder: t('请输入用户手机号或产品码')
 				}
 			}
 		}
@@ -260,7 +267,7 @@ const Search = useSearch({
 		Crud.value?.refresh({
 			brandId: form.brandId,
 			type: form.type,
-			phone: form.phone
+			keyWord: form.keyWord
 		});
 	},
 	onLoad: (form: any) => {

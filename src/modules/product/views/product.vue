@@ -14,7 +14,20 @@
 
 		<cl-row>
 			<!-- 数据表格 -->
-			<cl-table ref="Table" />
+			<cl-table ref="Table">
+				<!-- 标签插槽 -->
+				<template #column-tags="{ scope }">
+					<div class="tags-display">
+						<template v-if="scope.row.tags">
+							<el-tag v-for="(tag, index) in getTagsArray(scope.row.tags)" :key="index" type="primary"
+								size="small" :style="{ marginRight: '4px', marginBottom: '4px' }">
+								{{ tag }}
+							</el-tag>
+						</template>
+						<span v-else class="no-tags">{{ t('无标签') }}</span>
+					</div>
+				</template>
+			</cl-table>
 		</cl-row>
 
 		<cl-row>
@@ -65,33 +78,23 @@ const newSpecName = ref(''); // 新规格名称
 const newSpecValue = ref(''); // 新规格值
 
 // 标签相关
-const availableTags = ref([]); // 可选择的标签
+const availableTags = ref<any[]>([]); // 可选择的标签
 
-// 添加规格
-// function addSpec() {
-// 	if (!newSpecName.value) {
-// 		ElMessage.warning(t('请输入规格名称'));
-// 		return;
-// 	}
+// 处理标签数据格式，支持字符串和数组
+function getTagsArray(tags: string | string[]): string[] {
+	if (!tags) return [];
 
-// 	specList.value.push({
-// 		name: newSpecName.value,
-// 		values: []
-// 	});
+	if (Array.isArray(tags)) {
+		return tags;
+	}
 
-// 	newSpecName.value = '';
-// }
+	if (typeof tags === 'string') {
+		// 支持逗号、分号、空格分隔
+		return tags.split(/[,;，；\s]+/).filter(tag => tag.trim() !== '');
+	}
 
-// // 添加规格值
-// function addSpecValue(spec: SpecItem) {
-// 	if (!newSpecValue.value) {
-// 		ElMessage.warning(t('请输入规格值'));
-// 		return;
-// 	}
-
-// 	spec.values.push(newSpecValue.value);
-// 	newSpecValue.value = '';
-// }
+	return [];
+}
 
 // 加载标签列表
 async function loadTags() {
@@ -286,13 +289,20 @@ const Upsert = useUpsert({
 const Table = useTable({
 	columns: [
 		{ type: "selection" },
+		{ label: t("品牌"), prop: "brandName", minWidth: 120 },
 		{ label: t("名称"), prop: "name", minWidth: 120 },
 		{ label: t("售价"), prop: "price", minWidth: 120 },
-		{ label: t("品牌"), prop: "brandName", minWidth: 120 },
+
 		{
-			label: t("产品编码"),
-			prop: "productno",
+			label: t("货号"),
+			prop: "catNumber",
 			minWidth: 100,
+
+		},
+		{
+			label: t("商品信息条码"),
+			prop: "productno",
+			minWidth: 200,
 
 		},
 		{
@@ -338,12 +348,7 @@ const Table = useTable({
 		{
 			label: t("标签"),
 			prop: "tags",
-			minWidth: 200,
-			formatter(row) {
-				console.log(row);
-				if (!row.tags) return '-';
-				return row.tags;
-			}
+			minWidth: 200
 		},
 		{
 			label: t("状态"),
@@ -467,6 +472,19 @@ onMounted(async () => {
 </script>
 
 <style lang="scss" scoped>
+.tags-display {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px;
+
+	.no-tags {
+		color: #909399;
+		font-size: 12px;
+		font-style: italic;
+	}
+}
+
 .specs-container {
 	padding: 10px 0;
 

@@ -21,6 +21,20 @@
                         <el-descriptions-item label="当前状态" :span="2">
                             <el-tag :type="currentStatusTagType">{{ currentStatusDescription }}</el-tag>
                         </el-descriptions-item>
+                        <!-- 销售信息展示 -->
+                        <template v-if="tracingResult.itemcode?.soldTime">
+                            <el-descriptions-item label="售出时间">{{ tracingResult.itemcode.soldTime
+                            }}</el-descriptions-item>
+                            <el-descriptions-item label="购买人">{{ tracingResult.buyer?.nickname || '微信用户'
+                            }}</el-descriptions-item>
+                            <el-descriptions-item label="购买人电话" v-if="tracingResult.buyer?.phone">{{
+                                tracingResult.buyer?.phone }}</el-descriptions-item>
+                            <el-descriptions-item label="推荐人" v-if="tracingResult.recommender">
+                                {{ tracingResult.recommender?.name }}
+                                <span v-if="tracingResult.recommender?.phone"> ({{
+                                    tracingResult.recommender?.phone }})</span>
+                            </el-descriptions-item>
+                        </template>
                     </el-descriptions>
 
                     <el-card>
@@ -54,7 +68,7 @@
 import { ref, reactive, computed } from 'vue';
 import { ElMessage } from 'element-plus';
 import { useCool } from '/@/cool';
-import { ArrowUpBold, ArrowDownBold, Box, Goods } from '@element-plus/icons-vue'; // 引入图标
+import { ArrowUpBold, ArrowDownBold, Box, Goods, ShoppingCart, User } from '@element-plus/icons-vue'; // 引入图标
 
 defineOptions({
     name: "itemcode-tracing"
@@ -73,8 +87,8 @@ interface Transfer {
     status: number; // 0: 流转中, 1: 已完成
     senderId: number;
     senderName: string;
-    confirmerId: number | null;
-    confirmerName: string | null;
+    receiverId: number | null;
+    receiverName: string | null;
     logisticsNo: string | null;
     logisticsCompany: string | null;
     productCodes: string | null; // JSON string or comma-separated
@@ -92,6 +106,11 @@ interface ItemCode {
     batchId: number;
     packStatus: number; // 1: 已打包, 0: 未打包
     relatedBoxCode: string | null;
+    soldTime?: string; // 售出时间
+    buyerName?: string; // 购买人姓名
+    buyerPhone?: string; // 购买人电话
+    recommenderName?: string; // 推荐人姓名
+    recommenderPhone?: string; // 推荐人电话
     // ... 其他字段
 }
 
@@ -103,6 +122,8 @@ interface PackLog {
     brandName?: string; // 假设存在
     productCodes: string[]; // 产品码列表
     status: number; // 1: 整包, 2: 已拆包
+    packTime?: string; // 打包时间
+    packOperator?: string; // 打包操作员
     // ... 其他字段
 }
 
@@ -112,6 +133,8 @@ interface TracingResult {
     transfers: Transfer[];
     itemcode: ItemCode | null;
     packlog: PackLog | null;
+    buyer: any | null;
+    recommender: any | null;
 }
 
 const { service } = useCool();
@@ -172,6 +195,13 @@ const brandName = computed(() => {
 
 // 计算当前状态描述
 const currentStatusDescription = computed(() => {
+    if (!tracingResult.value) return '未知状态';
+
+    // 优先检查是否已售出
+    if (tracingResult.value.itemcode?.soldTime) {
+        return `已售出`;
+    }
+
     if (!tracingResult.value?.transfers || tracingResult.value.transfers.length === 0) {
         // 如果没有流转记录，可能需要根据 itemcode 或 packlog 的初始状态判断
         if (tracingResult.value?.isBoxCode) {
@@ -199,8 +229,6 @@ const currentStatusDescription = computed(() => {
     } else {
         if (tracingResult.value.itemcode?.packStatus === 1) {
             desc += `, 位于箱码 [${tracingResult.value.itemcode.relatedBoxCode || '未知'}] 内`;
-            // 这里无法直接判断关联的箱子是否已拆包，除非后端提供或再次查询
-            // desc += ' (包装状态需查询箱码)';
         } else {
             desc += ', 散件';
         }
@@ -211,6 +239,13 @@ const currentStatusDescription = computed(() => {
 
 // 当前状态标签类型
 const currentStatusTagType = computed(() => {
+    if (!tracingResult.value) return 'info';
+
+    // 优先检查是否已售出
+    if (tracingResult.value.itemcode?.soldTime) {
+        return 'success'; // 已售出
+    }
+
     if (!tracingResult.value?.transfers || tracingResult.value.transfers.length === 0) {
         return 'info';
     }
@@ -225,43 +260,70 @@ const currentStatusTagType = computed(() => {
 
 // 生成时间线事件
 const timelineEvents = computed(() => {
-    if (!tracingResult.value?.transfers) return [];
+    if (!tracingResult.value) return [];
 
     const events: any[] = [];
 
-    tracingResult.value.transfers.forEach(transfer => {
-        // 出库事件
+    // 1. 最后阶段：添加销售事件（如果已售出）
+    if (tracingResult.value.itemcode?.soldTime) {
         events.push({
-            timestamp: transfer.transferStartTime,
-            title: `从 [${transfer.fromDealerName}] 出库`,
-            content: `发往 [${transfer.toDealerName}]`, // 修正：content 应该是事件描述
-            operator: transfer.senderName,
-            remark: transfer.logisticsNo ? `物流单号: ${transfer.logisticsNo} (${transfer.logisticsCompany || '未知物流'})` : (transfer.remark || ''),
-            type: 'primary',
-            icon: ArrowUpBold
+            timestamp: tracingResult.value.itemcode.soldTime,
+            title: '已售出',
+            content: `购买人: ${tracingResult.value.buyer?.nickname || '微信用户'}${tracingResult.value.buyer?.phone ? ` (${tracingResult.value.buyer?.phone})` : ''}`,
+            operator: tracingResult.value.recommender ? `推荐人: ${tracingResult.value.recommender?.name}` : '',
+            remark: tracingResult.value.recommender ? `推荐人电话: ${tracingResult.value.recommender?.phone}` : '',
+            type: 'success',
+            icon: ShoppingCart
         });
+    }
 
-        // 入库事件 (如果已完成)
-        if (transfer.status === 1 && transfer.transferConfirmTime) {
+    // 2. 中间阶段：添加流转事件
+    if (tracingResult.value.transfers) {
+
+        tracingResult.value.transfers.forEach(transfer => {
+            let transferStatus = '';
+            if (transfer.productCodes) {
+                const isInProductCodes = transfer.productCodes.indexOf(tracingResult.value?.code || '') > -1;
+                transferStatus = isInProductCodes ? '(散货)' : '(装箱)';
+            }
+            // 出库事件
             events.push({
-                timestamp: transfer.transferConfirmTime,
-                title: `抵达 [${transfer.toDealerName}]`,
-                content: `由经销商确认入库`, // 修正：content 应该是事件描述
-                operator: transfer.confirmerName || '系统',
-                remark: transfer.remark || '',
-                type: 'success',
-                icon: ArrowDownBold
+                timestamp: transfer.transferStartTime,
+                title: `从 [${transfer.fromDealerName}] 出库${transferStatus}`,
+                content: `发往 [${transfer.toDealerName}]`,
+                operator: transfer.senderName,
+                remark: transfer.logisticsNo ? `物流单号: ${transfer.logisticsNo} (${transfer.logisticsCompany || '未知物流'})` : (transfer.remark || ''),
+                type: 'primary',
+                icon: ArrowUpBold
             });
-        }
-    });
 
-    // 考虑添加生产/打包事件（如果后端能提供）
-    // if (tracingResult.value.itemcode) {
-    //     events.unshift({...}); // 添加到开头
-    // }
-    // if (tracingResult.value.packlog) {
-    //     events.unshift({...}); // 添加到开头
-    // }
+            // 入库事件 (如果已完成)
+            if (transfer.status === 1 && transfer.transferConfirmTime) {
+                events.push({
+                    timestamp: transfer.transferConfirmTime,
+                    title: `抵达 [${transfer.toDealerName}]${transferStatus}`,
+                    content: `由经销商确认入库`,
+                    operator: transfer.receiverName || '系统',
+                    remark: transfer.remark || '',
+                    type: 'success',
+                    icon: ArrowDownBold
+                });
+            }
+        });
+    }
+
+    // 3. 最初阶段：添加打包事件（如果存在打包信息）
+    if (tracingResult.value.packlog?.packTime) {
+        events.push({
+            timestamp: tracingResult.value.packlog.packTime,
+            title: '商品打包',
+            content: `箱码: ${tracingResult.value.packlog.boxCode}`,
+            operator: tracingResult.value.packlog.packOperator || '系统',
+            remark: `包含 ${tracingResult.value.packlog.productCodes?.length || 0} 个产品码`,
+            type: 'info',
+            icon: Box
+        });
+    }
 
     // 按时间戳排序，最新的在最上面
     events.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
