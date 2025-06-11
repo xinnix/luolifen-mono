@@ -44,12 +44,13 @@ const { t } = useI18n();
 // 选项
 const options = reactive({
 	type: [
-		{ label: t("产品"), value: 'product' },
-		{ label: t("套盒"), value: 'kit' },
+		{ label: t("产品"), value: 'product', type: "success" },
+		{ label: t("套盒"), value: 'kit', type: "warning" },
 	],
 	status: [
-		{ label: t("未使用"), value: 0, type: "danger" },
-		{ label: t("已绑定"), value: 1, type: "success" },
+		{ label: t("未收包"), value: 0, type: "danger" },
+		{ label: t("已收包"), value: 1, type: "success" },
+		{ label: t("已装盒"), value: 2, type: "warning" },
 	],
 	transferStatus: [
 		{ label: t("在仓库"), value: 0, type: "success" },
@@ -192,18 +193,13 @@ const Upsert = useUpsert({
 			span: 12,
 			required: true,
 		},
+
 	],
 });
 
 // cl-table
 const Table = useTable({
-	contextMenu: {
-		buttons: [
-			{
-				label: t("下载码包"),
-			}
-		]
-	},
+
 	columns: [
 		// { type: "selection" },
 		{ label: t("码值"), prop: "codeValue", minWidth: 120 },
@@ -222,6 +218,8 @@ const Table = useTable({
 
 		{ label: t("收包箱码"), prop: "relatedBoxCode", minWidth: 120 },
 		{ label: t("含产品数量"), prop: "productQuantity", minWidth: 120 },
+		{ label: t("挂载套盒"), prop: "parentCodeValue", minWidth: 120 },
+		{ label: t("包含产品码"), prop: "attachmentCodeValues", minWidth: 120 },
 		// { label: t("元数据"), prop: "metadata", minWidth: 120 },
 		// { label: t("所在经销商ID"), prop: "currentDealerId", minWidth: 120 },
 		{

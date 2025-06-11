@@ -1287,6 +1287,58 @@ declare namespace Eps {
 		[key: string]: any;
 	}
 
+	interface ItemCodeBindLogEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 操作人ID
+		 */
+		operatorId?: number;
+
+		/**
+		 * 操作人名称
+		 */
+		operatorName?: string;
+
+		/**
+		 * 操作时间
+		 */
+		operatorTime?: Date;
+
+		/**
+		 * 绑定数据详情
+		 */
+		bindDatas?: json;
+
+		/**
+		 * 绑定状态 0:失败 1:成功 2:暂存
+		 */
+		status?: number;
+
+		/**
+		 * 备注
+		 */
+		remark?: string;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: string;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: string;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
 	interface ItemCodeCodeEntity {
 		/**
 		 * ID
@@ -1392,6 +1444,16 @@ declare namespace Eps {
 		 * 购买人ID
 		 */
 		buyerId?: number;
+
+		/**
+		 * 父级码值
+		 */
+		parentCodeValue?: string;
+
+		/**
+		 * 附件码值
+		 */
+		attachmentCodeValues?: string[];
 
 		/**
 		 * 创建时间
@@ -4662,6 +4724,89 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
+	interface ItemcodeBindlog {
+		/**
+		 * getBindDetail
+		 */
+		getBindDetail(data?: any): Promise<any>;
+
+		/**
+		 * getCodeInfo
+		 */
+		getCodeInfo(data?: any): Promise<any>;
+
+		/**
+		 * bindCodes
+		 */
+		bindCodes(data?: any): Promise<any>;
+
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<ItemCodeBindLogEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<ItemCodeBindLogEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: ItemCodeBindLogEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			getBindDetail: string;
+			getCodeInfo: string;
+			bindCodes: string;
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			getBindDetail: boolean;
+			getCodeInfo: boolean;
+			bindCodes: boolean;
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
 	interface NewsNews {
 		/**
 		 * 删除
@@ -5896,6 +6041,7 @@ declare namespace Eps {
 			code: ItemcodeCode;
 			packlog: ItemcodePacklog;
 			verifylog: ItemcodeVerifylog;
+			bindlog: ItemcodeBindlog;
 		};
 		news: { news: NewsNews };
 		order: { goods: OrderGoods; order: OrderOrder };
