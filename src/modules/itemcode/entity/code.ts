@@ -17,7 +17,7 @@ export class ItemCodeCodeEntity extends BaseEntity {
   })
   type: string;
 
-  @Column({ comment: '状态', dict: ['未使用', '已绑定'], default: 0 })
+  @Column({ comment: '状态', dict: ['未使用', '已绑定', '套盒里'], default: 0 })
   status: number;
 
   @Index()
@@ -84,4 +84,10 @@ export class ItemCodeCodeEntity extends BaseEntity {
   //购买人 id
   @Column({ comment: '购买人ID', default: 0 })
   buyerId: number;
+
+  @Column({ comment: '父级码值', nullable: true })
+  parentCodeValue: string;
+
+  @Column({ comment: '附件码值', nullable: true, type: 'simple-array' })
+  attachmentCodeValues: string[];
 }
