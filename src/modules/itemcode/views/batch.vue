@@ -16,16 +16,7 @@
 		<cl-row>
 			<!-- 数据表格 -->
 			<cl-table ref="Table">
-				<!-- 自定义下载列 -->
-				<template #column-excelPath="{ scope }">
-					<a v-if="scope.row.status === 1 && scope.row.excelPath" :href="scope.row.excelPath" target="_blank"
-						download style="color: #409EFF; text-decoration: none;">
-						📦 下载码包
-					</a>
-					<span v-else-if="scope.row.status === 0" style="color: #E6A23C;">生成中...</span>
-					<span v-else-if="scope.row.status === 2" style="color: #F56C6C;">生成失败</span>
-					<span v-else style="color: #909399;">暂无文件</span>
-				</template>
+				<!-- 移除自定义下载列，因为我们要隐藏直接下载链接 -->
 			</cl-table>
 		</cl-row>
 
@@ -37,6 +28,40 @@
 
 		<!-- 新增、编辑 -->
 		<cl-upsert ref="Upsert" />
+
+		<!-- 下载弹窗 -->
+		<el-dialog v-model="downloadDialogVisible" title="下载码包" width="500px" :destroy-on-close="true">
+			<div class="download-content">
+				<div class="download-info">
+					<el-descriptions :column="1" border>
+						<el-descriptions-item label="批次ID">{{ currentDownload?.id }}</el-descriptions-item>
+						<el-descriptions-item label="品牌">{{ currentDownload?.brandName }}</el-descriptions-item>
+						<el-descriptions-item label="生成数量">{{ currentDownload?.generateQuantity
+						}}</el-descriptions-item>
+						<el-descriptions-item label="文件密码">
+							<div class="password-section">
+								<el-input :value="currentDownload?.password || ''" readonly>
+									<template #append>
+										<el-button @click="copyPassword" type="primary">复制密码</el-button>
+									</template>
+								</el-input>
+							</div>
+						</el-descriptions-item>
+					</el-descriptions>
+				</div>
+
+				<div class="download-actions">
+					<el-alert title="下载提示" type="info" :closable="false" description="请先复制密码，然后点击下载按钮。下载的压缩包需要使用密码解压。"
+						show-icon>
+					</el-alert>
+					<div class="download-buttons">
+						<a class="download-button" :href="currentDownload.excelPath" target="_blank" download>
+							📦 下载码包
+						</a>
+					</div>
+				</div>
+			</div>
+		</el-dialog>
 	</cl-crud>
 </template>
 
@@ -50,6 +75,7 @@ import { useCool } from "/@/cool";
 import { useI18n } from "vue-i18n";
 import { ElMessage, ElLoading, ElMessageBox } from "element-plus";
 import { ref } from "vue";
+import dayjs from "dayjs";
 
 const { service } = useCool();
 const { t } = useI18n();
@@ -57,6 +83,11 @@ const { t } = useI18n();
 // 添加进度状态变量
 const generating = ref(false);
 const generateProgress = ref(0);
+
+// 下载相关状态变量
+const downloadDialogVisible = ref(false);
+const downloading = ref(false);
+const currentDownload = ref<any>(null);
 
 // cl-upsert
 const Upsert = useUpsert({
@@ -93,36 +124,32 @@ const Upsert = useUpsert({
 			required: true,
 			rules: [{ required: true, message: t("请选择关联品牌"), trigger: "change" }]
 		},
-		{
-			label: t("码类型"),
-			prop: "type",
-			component: {
-				name: "el-radio-group",
-				props: {
-					onChange(val: string) {
-						// 根据选择的类型更新示意文本
-						let description = "";
-						if (val === 'product') {
-							description = "产品码示例：A2410000000019 (品牌1位+年周4位+序列号6位+校验码1位)";
-						} else if (val === 'kit') {
-							description = "套盒码示例：1K-XXXX系列编码";
-						} else if (val === 'box') {
-							description = "箱码示例：X241210AC0125 (X+年月日6位+字母2位+序列号4位)";
-						}
-
-						// 更新示意文本字段
-						Upsert.value?.setForm("typeDescription", description);
-					}
-				},
-				options: [
-					{ label: t("产品码"), value: 'product' },
-					{ label: t("套盒码"), value: 'kit' },
-					// { label: t("箱码"), value: 'box' },
-				]
-			},
-			value: 'product', // 默认选择产品码
-			required: true,
-		},
+		// {
+		// 	label: t("码类型"),
+		// 	prop: "type",
+		// 	component: {
+		// 		name: "el-radio-group",
+		// 		props: {
+		// 			onChange(val: string) {
+		// 				// 根据选择的类型更新示意文本
+		// 				let description = "";
+		// 				if (val === 'product') {
+		// 					description = "产品码示例：A2410000000019 (品牌1位+年周4位+序列号6位+校验码1位)";
+		// 				}
+		// 				// 更新示意文本字段
+		// 				Upsert.value?.setForm("typeDescription", description);
+		// 			}
+		// 		},
+		// 		options: [
+		// 			{ label: t("产品码"), value: 'product' },
+		// 			// { label: t("套盒码"), value: 'kit' },
+		// 			// { label: t("箱码"), value: 'box' },
+		// 		],
+		// 		value: 'product'
+		// 	},
+		// 	value: 'product', // 默认选择产品码
+		// 	required: true,
+		// },
 		{
 			label: t("生码数量"),
 			prop: "generateQuantity",
@@ -148,26 +175,10 @@ const Upsert = useUpsert({
 					type: "textarea",
 					rows: 3,
 					readonly: true,
-					placeholder: ""
+					placeholder: "示例：G24100000019 (品牌1位+年周4位+序列号6位+校验码1位)"
 				}
 			},
-			hidden({ scope }) {
-				return false;
-			},
-			value: "产品码示例：A2410000000019 (品牌1位+年周4位+序列号8位+校验码1位)", // 默认值
-			hook: {
-				bind(value, { form }) {
-					// 根据码类型显示不同的示意文本
-					if (form.type === 0) {
-						return "产品码示例：A2410000000019 (品牌1位+年周4位+序列号8位+校验码1位)";
-					} else if (form.type === 1) {
-						return "二级包装码示例：1K-XXXX系列编码";
-					} else if (form.type === 2) {
-						return "三级包装码示例：3K-XXXX系列编码";
-					}
-					return "";
-				}
-			}
+			value: "示例：G24100000019 (品牌1位+年周4位+序列号6位+校验码1位)", // 默认值
 		},
 		// 添加进度条组件（仅在生成过程中显示）
 		{
@@ -239,15 +250,16 @@ const Table = useTable({
 		{ type: "selection" },
 		{ label: t("操作人"), prop: "operatorName", minWidth: 120 },
 		{ label: t("品牌"), prop: "brandName", minWidth: 120 },
-		{
-			label: t("码类型"),
-			prop: "type",
-			minWidth: 120,
-			dict: [{ label: t("产品码"), value: "product" }, { label: t("套盒"), value: "kit" }, { label: t("箱码"), value: "box" }]
-		},
+		// {
+		// 	label: t("码类型"),
+		// 	prop: "type",
+		// 	minWidth: 120,
+		// 	dict: [{ label: t("产品码"), value: "product" }, { label: t("套盒"), value: "kit" }, { label: t("箱码"), value: "box" }]
+		// },
 		{ label: t("生成数量"), prop: "generateQuantity", minWidth: 120 },
-		{ label: t("未使用数"), prop: "unusedCount", minWidth: 120 },
-		{ label: t("已使用数"), prop: "usedCount", minWidth: 120 },
+		{ label: t("未收包数"), prop: "unusedCount", minWidth: 120 },
+		{ label: t("已装套盒"), prop: "attachedCount", minWidth: 120 },
+		{ label: t("已收包数"), prop: "usedCount", minWidth: 120 },
 		{
 			label: t("状态"),
 			prop: "status",
@@ -278,9 +290,13 @@ const Table = useTable({
 			component: { name: "cl-date-text" },
 		},
 		{
-			label: t("下载码包"),
-			prop: "excelPath",
-			minWidth: 120
+			label: t("最近下载"),
+			prop: "downloadTime",
+			minWidth: 170,
+
+			formatter(row) {
+				return row.downloadTime ? dayjs(row.downloadTime).format("YYYY-MM-DD HH:mm:ss") : "未下载";
+			}
 		},
 		{
 			type: "op",
@@ -288,16 +304,26 @@ const Table = useTable({
 			buttons({ scope }) {
 				return [
 					{
-						label: t("复制密码"),
+						label: t("下载码包"),
 						type: "primary",
 						props: {
 							disabled: scope.row.status !== 1,
 						},
 						onClick({ scope }) {
-							navigator.clipboard.writeText(scope.row.password);
-							ElMessage.success(t("复制密码成功"));
+							openDownloadDialog(scope.row);
 						}
 					}
+					// {
+					// 	label: t("复制密码"),
+					// 	type: "primary",
+					// 	props: {
+					// 		disabled: scope.row.status !== 1,
+					// 	},
+					// 	onClick({ scope }) {
+					// 		navigator.clipboard.writeText(scope.row.password);
+					// 		ElMessage.success(t("复制密码成功"));
+					// 	}
+					// }
 				]
 			},
 		}
@@ -324,4 +350,94 @@ const Crud = useCrud(
 function refresh(params?: any) {
 	Crud.value?.refresh(params);
 }
+
+// 复制密码
+const copyPassword = () => {
+	if (currentDownload.value?.password) {
+		navigator.clipboard.writeText(currentDownload.value.password);
+		ElMessage.success("密码复制成功");
+	}
+};
+
+// 打开下载弹窗
+const openDownloadDialog = async (row: any) => {
+	try {
+		// 调用后端记录下载行为
+		await service.itemcode.batch.download({
+			id: row.id,
+		});
+
+		// 设置当前下载信息
+		currentDownload.value = row;
+
+		// 显示下载弹窗
+		downloadDialogVisible.value = true;
+
+		ElMessage.success("下载记录已保存");
+	} catch (error: any) {
+		ElMessage.error(error.message || "记录下载失败");
+	}
+};
+
+// 实际下载文件
+const actualDownload = () => {
+	if (currentDownload.value?.excelUrl) {
+		downloading.value = true;
+
+		// 创建下载链接
+		const link = document.createElement('a');
+		link.href = currentDownload.value.excelUrl;
+		link.download = `码包_${currentDownload.value.brandName}_${currentDownload.value.id}.zip`;
+		link.target = '_blank';
+
+		// 触发下载
+		document.body.appendChild(link);
+		link.click();
+		document.body.removeChild(link);
+
+		// 延迟重置下载状态
+		setTimeout(() => {
+			downloading.value = false;
+			downloadDialogVisible.value = false;
+		}, 1000);
+
+		ElMessage.success("下载已开始");
+	}
+};
 </script>
+
+<style lang="scss" scoped>
+.download-content {
+	.download-info {
+		margin-bottom: 20px;
+	}
+
+	.password-section {
+		.el-input {
+			font-family: 'Courier New', monospace;
+		}
+	}
+
+	.download-actions {
+		.el-alert {
+			margin-bottom: 20px;
+		}
+
+		.download-buttons {
+			text-align: center;
+
+			.download-button {
+				color: #409EFF;
+				text-decoration: none;
+				font-size: 16px;
+				font-weight: bold;
+				cursor: pointer;
+
+				&:hover {
+					color: #366EFF;
+				}
+			}
+		}
+	}
+}
+</style>

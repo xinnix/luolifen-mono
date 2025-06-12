@@ -1262,6 +1262,16 @@ declare namespace Eps {
 		password?: string;
 
 		/**
+		 * 下载用户
+		 */
+		downloadUserIds?: string[];
+
+		/**
+		 * 下载时间
+		 */
+		downloadTime?: Date;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: string;
