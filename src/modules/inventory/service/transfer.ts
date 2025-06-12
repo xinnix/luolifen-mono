@@ -319,6 +319,14 @@ export class InventoryTransferService extends BaseService {
       if (!itemcode) {
         throw new CoolCommException('产品码不存在');
       }
+      if (itemcode.parentCodeValue) {
+        const parentItemcode = await this.itemCodeCodeEntity.findOne({
+          where: {
+            codeValue: itemcode.parentCodeValue,
+          },
+        });
+        itemcode = parentItemcode;
+      }
       if (itemcode.isSold) {
         buyer = await this.userInfoEntity.findOne({
           where: {

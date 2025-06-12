@@ -59,9 +59,10 @@ export class AdminItemCodeBatchController extends BaseController {
     if (!id) {
       return this.fail('批次ID不能为空');
     }
+    const userId = this.ctx.admin.userId;
 
     try {
-      const excelPath = await this.itemCodeBatchService.download(id);
+      const excelPath = await this.itemCodeBatchService.download(id, userId);
       return this.ok(excelPath);
     } catch (error) {
       return this.fail(error.message || '下载失败');

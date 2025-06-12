@@ -83,8 +83,10 @@ export class ItemCodeBatchService extends BaseService {
         // status: 0-未使用, 1-已使用
         if (item.status === 0) {
           batchStats[item.batchId].unusedCount = parseInt(item.count);
-        } else if (item.status === 1) {
+        } else if (item.status == 1) {
           batchStats[item.batchId].usedCount = parseInt(item.count);
+        } else if (item.status == 2) {
+          batchStats[item.batchId].attachedCount = parseInt(item.count);
         }
       });
 
@@ -93,6 +95,7 @@ export class ItemCodeBatchService extends BaseService {
         const stats = batchStats[item.id] || { usedCount: 0, unusedCount: 0 };
         item.usedCount = stats.usedCount;
         item.unusedCount = stats.unusedCount;
+        item.attachedCount = stats.attachedCount || 0;
         item.totalCount = stats.usedCount + stats.unusedCount;
       });
     }
@@ -279,36 +282,17 @@ export class ItemCodeBatchService extends BaseService {
   /**
    * 下载码包
    */
-  async download(id) {
+  async download(id, userId) {
     const batch = await this.itemCodeBatchEntity.findOne({ where: { id } });
     if (!batch) {
       throw new CoolCommException('批次不存在');
     }
-
-    if (!batch.excelPath) {
-      // 如果没有Excel文件，重新生成
-      const codes = await this.itemCodeEntity.find({ where: { batchId: id } });
-
-      if (codes.length === 0) {
-        throw new CoolCommException('该批次没有生成码');
-      }
-
-      const codeValues = codes.map(item => item.codeValue);
-      const { excelPath, password } = await this.generateExcel(
-        id,
-        codeValues,
-        batch.brandId
-      );
-
-      // 更新批次
-      await this.itemCodeBatchEntity.update(id, {
-        excelPath,
-        password,
-      });
-
-      return excelPath;
-    }
-
+    await this.itemCodeBatchEntity.update(id, {
+      downloadUserIds: batch.downloadUserIds
+        ? [...batch.downloadUserIds, userId]
+        : [userId],
+      downloadTime: new Date(),
+    });
     return batch.excelPath;
   }
 }

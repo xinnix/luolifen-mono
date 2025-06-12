@@ -114,7 +114,7 @@ export class ItemCodeMockService extends BaseService {
     const boxCodes = await this.generateBoxCodes(boxCount, storageNo);
     const productCodes = await this.itemCodeCodeService.getUnusedCodes(
       count,
-      'product'
+      productNo
     ); // type=0 表示产品码
 
     if (productCodes.length < count) {

@@ -69,13 +69,14 @@ export class ItemCodeEvent {
         // 生成校验码
         const checkDigit = this.generateCheckDigit(codeWithoutCheck);
 
-        // 最终码值：品牌(1) + 日期周数(4) + 序列号(8) + 校验码(1)
+        // 最终码值：品牌(1) + 日期周数(4) + 序列号(6) + 校验码(1)
         const codeValue = `${codeWithoutCheck}${checkDigit}`;
 
         codes.push({
           codeValue,
           batchId: batch.id,
           brandId: batch.brandId,
+          brandName: brand.name,
           productId: batch.productId,
           status: 0, // 0-未使用
           type: batch.type,
@@ -85,22 +86,20 @@ export class ItemCodeEvent {
       }
     } else if (batch.type === 'kit') {
       // 二级包装码
-      const prefix = '1K-';
-
-      for (let i = 0; i < batch.generateQuantity; i++) {
-        const sequenceNum = (i + 1).toString().padStart(4, '0');
-        const codeValue = `${prefix}${sequenceNum}`;
-        codes.push({
-          codeValue,
-          batchId: batch.id,
-          brandId: batch.brandId,
-          productId: batch.productId,
-          status: 0, // 0-未使用
-          type: batch.type,
-        });
-
-        codeValues.push(codeValue);
-      }
+      // const prefix = '1K-';
+      // for (let i = 0; i < batch.generateQuantity; i++) {
+      //   const sequenceNum = (i + 1).toString().padStart(4, '0');
+      //   const codeValue = `${prefix}${sequenceNum}`;
+      //   codes.push({
+      //     codeValue,
+      //     batchId: batch.id,
+      //     brandId: batch.brandId,
+      //     productId: batch.productId,
+      //     status: 0, // 0-未使用
+      //     type: batch.type,
+      //   });
+      //   codeValues.push(codeValue);
+      // }
     }
 
     // 批量保存码

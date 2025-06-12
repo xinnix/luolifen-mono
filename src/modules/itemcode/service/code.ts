@@ -53,10 +53,23 @@ export class ItemCodeCodeService extends BaseService {
    * @param count 需要的数量
    * @param type 码类型 product-产品码 box-箱码
    */
-  public async getUnusedCodes(count: number, type: string): Promise<string[]> {
+  public async getUnusedCodes(
+    count: number,
+    productNo: string
+  ): Promise<string[]> {
+    // 先找到产品码
+    const product = await this.productProductEntity.findOne({
+      where: {
+        productno: productNo,
+      },
+    });
+    if (!product) {
+      throw new CoolCommException('未找到该产品');
+    }
+
     const codes = await this.itemCodeCodeEntity.find({
       where: {
-        type,
+        brandId: product.brandId,
         status: 0, // 未使用状态
       },
       select: ['codeValue'],

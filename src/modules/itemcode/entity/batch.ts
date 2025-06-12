@@ -49,4 +49,10 @@ export class ItemCodeBatchEntity extends BaseEntity {
 
   @Column({ comment: '密码', nullable: true })
   password: string;
+
+  @Column({ comment: '下载用户', type: 'simple-array', nullable: true })
+  downloadUserIds: number[];
+
+  @Column({ comment: '下载时间', type: 'datetime', nullable: true })
+  downloadTime: Date;
 }
