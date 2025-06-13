@@ -79,6 +79,27 @@ export class AdminInventoryTransferController extends BaseController {
   }
 
   /**
+   * 撤销流转出库记录
+   */
+  @Post('/cancelOutBound')
+  async cancelOutBound(@Body() body: any) {
+    const { transferId } = body;
+    const cancelId = this.ctx.admin.userId;
+
+    // 验证必要参数
+    if (!transferId) {
+      throw new CoolCommException('缺少必要参数');
+    }
+
+    const transfer = await this.inventoryTransferService.cancelOutBound({
+      transferId,
+      cancelId,
+    });
+
+    return this.ok(transfer);
+  }
+
+  /**
    * 确认流转出库记录
    */
   @Post('/confirmTransfer')

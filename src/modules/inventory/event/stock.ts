@@ -47,6 +47,27 @@ export class InventoryStockEvent {
       );
     }
   }
+  @Event('inventory.transfer.reset')
+  async handleTransferReset(transfer: InventoryTransferEntity) {
+    this.logger.info('撤销出库事件处理:更新产品库存', {
+      transferId: transfer.id,
+      orderNumber: transfer.transferOrderNumber,
+      transferType: '出库',
+      fromDealerId: transfer.fromDealerId,
+      toDealerId: transfer.toDealerId,
+      createTime: new Date(),
+    });
+
+    // 出库的库存更新逻辑
+    const productStats = transfer.productStats;
+    for (const productIdStr in productStats) {
+      await this.handleStockDecrease(
+        transfer.fromDealerId,
+        parseInt(productIdStr, 10),
+        productStats[productIdStr].totalProductCount
+      );
+    }
+  }
   /**
    * 处理库存流转确认事件
    */

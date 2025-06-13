@@ -7,13 +7,22 @@ import { Column, Entity, Index } from 'typeorm';
 @Entity('item_code_bind_log')
 export class ItemCodeBindLogEntity extends BaseEntity {
   @Column({ comment: '操作人ID' })
-  operatorId: number;
+  binderId: number;
 
-  @Column({ comment: '操作人名称' })
-  operatorName: string;
+  @Column({ comment: '操作人名称', nullable: true })
+  binderName: string;
 
-  @Column({ comment: '操作时间', type: 'datetime' })
-  operatorTime: Date;
+  @Column({ comment: '操作时间', nullable: true })
+  bindTime: Date;
+
+  @Column({ comment: '解绑人ID', nullable: true })
+  unbinderId: number;
+
+  @Column({ comment: '解绑人名称', nullable: true })
+  unbinderName: string;
+
+  @Column({ comment: '解绑时间', nullable: true })
+  unbindTime: Date;
 
   @Column({
     type: 'json',
@@ -21,9 +30,12 @@ export class ItemCodeBindLogEntity extends BaseEntity {
     nullable: true,
     default: () => 'null',
   })
-  bindDatas: Record<string, any>;
+  bindDatas: {
+    mainCode: string;
+    boundCodes: string[];
+  }[];
 
-  @Column({ comment: '绑定状态 0:失败 1:成功 2:暂存', default: 1 })
+  @Column({ comment: '绑定状态 0:失败 1:成功 2:解绑', default: 1 })
   status: number;
 
   @Column({ comment: '备注', nullable: true })

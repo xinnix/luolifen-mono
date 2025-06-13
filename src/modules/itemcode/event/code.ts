@@ -68,7 +68,7 @@ export class ItemCodeEvent {
       toDealerId: transfer.toDealerId,
       createTime: new Date(),
     });
-    //处理产品入库后产品码改变所在经销商的逻辑，入库时间等
+    //处理产品出库后的标签状态
     const scannedMetadata = transfer.scannedMetadata;
     // 先要组装标签数组，包括产品码，箱码
     const itemCodes = [];
@@ -79,13 +79,44 @@ export class ItemCodeEvent {
         itemCodes.push(metadata.code);
       }
     }
-    // 获取入库的标签
+    // 获取出库的标签
     await this.itemcodeCodeEntity.update(
       {
         codeValue: In(itemCodes),
       },
       {
         transferStatus: 1, // 在途
+      }
+    );
+  }
+  @Event('inventory.transfer.reset')
+  async handleReset(transfer: InventoryTransferEntity) {
+    this.logger.info('撤销出库处理:更新产品码状态', {
+      transferId: transfer.id,
+      transferOrderNumber: transfer.transferOrderNumber,
+      transferType: '撤销出库',
+      fromDealerId: transfer.fromDealerId,
+      toDealerId: transfer.toDealerId,
+      createTime: new Date(),
+    });
+    //处理产品出库后的标签状态
+    const scannedMetadata = transfer.scannedMetadata;
+    // 先要组装标签数组，包括产品码，箱码
+    const itemCodes = [];
+    for (const metadata of scannedMetadata) {
+      if (metadata.type === 'box') {
+        itemCodes.push(...metadata.productCodes);
+      } else if (metadata.type === 'product') {
+        itemCodes.push(metadata.code);
+      }
+    }
+    // 获取出库的标签
+    await this.itemcodeCodeEntity.update(
+      {
+        codeValue: In(itemCodes),
+      },
+      {
+        transferStatus: 0, // 在库
       }
     );
   }

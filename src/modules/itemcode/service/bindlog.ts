@@ -110,9 +110,9 @@ export class ItemcodeBindLogService extends BaseService {
 
       // 5. 记录绑定日志
       const bindLog = new ItemCodeBindLogEntity();
-      bindLog.operatorId = userId;
-      bindLog.operatorName = operatorInfo.name;
-      bindLog.operatorTime = new Date();
+      bindLog.binderId = userId;
+      bindLog.binderName = operatorInfo.name;
+      bindLog.bindTime = new Date();
       bindLog.bindDatas = bindDatas;
       bindLog.status = 1;
       bindLog.remark = remark;
@@ -132,6 +132,69 @@ export class ItemcodeBindLogService extends BaseService {
       throw error;
     } finally {
       // 释放查询运行器
+      await queryRunner.release();
+    }
+  }
+  // 解绑码
+  async unbindCodes(userId: number, bindLogId: number) {
+    // 开启事务
+    const queryRunner = this.dataSource.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+
+    try {
+      const bindLog = await this.itemCodeBindLogEntity.findOne({
+        where: { id: bindLogId },
+      });
+      if (!bindLog) {
+        throw new CoolCommException('绑定记录不存在');
+      }
+
+      const operatorInfo = await this.baseSysUserEntity.findOne({
+        where: { id: userId },
+      });
+
+      // 将 bindDatas 转换为数组
+
+      for (const bindData of bindLog.bindDatas) {
+        const { mainCode, boundCodes } = bindData;
+
+        // 1. 主码的类型还原，附件还原
+        await queryRunner.manager.update(
+          ItemCodeCodeEntity,
+          { codeValue: mainCode },
+          {
+            type: 'product',
+            attachmentCodeValues: [],
+          }
+        );
+
+        // 2. 被绑定码的父级信息还原
+        await queryRunner.manager.update(
+          ItemCodeCodeEntity,
+          { codeValue: In(boundCodes) },
+          {
+            parentCodeValue: null,
+            status: 0,
+          }
+        );
+      }
+      await queryRunner.manager.update(
+        ItemCodeBindLogEntity,
+        { id: bindLogId },
+        {
+          status: 2,
+          unbinderId: userId,
+          unbinderName: operatorInfo.name,
+          unbindTime: new Date(),
+        }
+      );
+      await queryRunner.commitTransaction();
+      return { success: true };
+    } catch (error) {
+      await queryRunner.rollbackTransaction();
+      throw error;
+    } finally {
       await queryRunner.release();
     }
   }

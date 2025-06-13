@@ -113,22 +113,11 @@ export class InventoryTransferService extends BaseService {
         packStatus: 1,
       },
     });
-    // 拆包产品码
-    const unpackProductCodes = unpackProduct.map(item => item.codeValue);
+
     // 找到产品对应的箱码
-    const unpackProductBoxCodes = unpackProduct.map(
-      item => item.relatedBoxCode
-    );
-    // 更新该箱码的拆包状态
-    await this.itemCodePacklogEntity.update(
-      { boxCode: In(unpackProductBoxCodes) },
-      { status: 2 }
-    );
-    // 更新产品的拆包状态
-    await this.itemCodeCodeEntity.update(
-      { codeValue: In(unpackProductCodes) },
-      { packStatus: 2 }
-    );
+    const unpackProductBoxCodes = [
+      ...new Set(unpackProduct.map(item => item.relatedBoxCode)),
+    ];
 
     //统计数据应该按照产品进行分类。 每一种产品，有几个整箱，有多少散货，一共多少件
     // 初始化统计对象
@@ -208,6 +197,7 @@ export class InventoryTransferService extends BaseService {
       transfer.productStats = productStats;
       transfer.boxCodes = packedBoxCodes;
       transfer.productCodes = productCodes;
+      transfer.unpackedBoxCodes = unpackProductBoxCodes; // 此次发货导致的箱码拆包的情况，用于后续的撤销发货
       transfer.logisticsNo = logisticsNo;
       transfer.logisticsCompany = logisticsCompany;
       transfer.senderId = senderId;
@@ -226,6 +216,26 @@ export class InventoryTransferService extends BaseService {
     // 触发流转创建事件
 
     return transfer;
+  }
+
+  async cancelOutBound(params: { transferId: number; cancelId: number }) {
+    const { transferId, cancelId } = params;
+    const transfer = await this.transferEntity.findOne({
+      where: { id: transferId },
+    });
+    if (!transfer) {
+      throw new Error('流转记录不存在');
+    }
+
+    if (transfer.status !== 0) {
+      throw new Error('当前状态不可撤销');
+    }
+
+    // 重置此次出库的流转带来产品流转状态、装箱状态、拆包状态的变化
+    this.coolEventManager.emit('inventory.transfer.reset', transfer);
+    // 更新流转状态
+    await this.transferEntity.update(transferId, { status: 2 });
+    return true;
   }
 
   /**

@@ -74,6 +74,22 @@ export class InventoryTransferEntity extends BaseEntity {
   @Column({ comment: '产品码', type: 'simple-array', nullable: true })
   productCodes: string[];
 
+  @Column({
+    comment: '此次发货导致的箱码拆包的情况',
+    type: 'simple-array',
+    nullable: true,
+  })
+  unpackedBoxCodes: string[];
+
+  @Column({ comment: '撤销人ID', nullable: true })
+  cancelId: number;
+
+  @Column({ comment: '撤销人名称', nullable: true })
+  cancelName: string;
+
+  @Column({ comment: '撤销时间', nullable: true })
+  cancelTime: Date;
+
   @Column({ comment: '产品数据统计', type: 'json', nullable: true })
   productStats: any;
 

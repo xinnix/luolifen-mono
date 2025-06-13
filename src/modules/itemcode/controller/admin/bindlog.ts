@@ -43,6 +43,18 @@ export class AdminItemCodeBindlogController extends BaseController {
   }
 
   /**
+   * 解绑码
+   */
+  @Post('/unbindCodes')
+  async unbindCodes(@Body() body: any) {
+    const { bindLogId } = body;
+    const userId = this.ctx.admin.userId;
+    return this.ok(
+      await this.itemcodeBindLogService.unbindCodes(userId, bindLogId)
+    );
+  }
+
+  /**
    * 获取绑定详情
    */
   @Post('/getBindDetail')
