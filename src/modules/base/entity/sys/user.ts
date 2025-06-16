@@ -55,6 +55,9 @@ export class BaseSysUserEntity extends BaseEntity {
 
   roleLabels: string[];
 
+  // 角色名称
+  roleName: string;
+
   @Column({ comment: 'socketId', nullable: true })
   socketId: string;
 

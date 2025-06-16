@@ -113,6 +113,27 @@ export class BaseSysUserService extends BaseService {
     const dealer = await this.dealerDealerEntity.findOneBy({
       id: info.dealerId,
     });
+
+    // 获取用户角色信息
+    const userRoles = await this.nativeQuery(
+      'select a.roleId from base_sys_user_role a where a.userId = ?',
+      [userId]
+    );
+    const roles = await this.baseSysRoleEntity.find({});
+
+    if (userRoles && userRoles.length > 0) {
+      info.roleIdList = userRoles.map(e => {
+        return parseInt(e.roleId);
+      });
+      info.roleLabels = roles
+        .filter(e => info.roleIdList.includes(e.id))
+        .map(e => e.label);
+      info.roleName = roles
+        .filter(e => info.roleIdList.includes(e.id))
+        .map(e => e.name)
+        .join(',');
+    }
+
     delete info?.password;
     return {
       ...info,
