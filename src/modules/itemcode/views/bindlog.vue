@@ -160,7 +160,7 @@
                             </el-tag>
                         </el-descriptions-item>
                         <el-descriptions-item label="套盒数量">{{ bindDetail.bindDatas?.length || 0
-                        }}</el-descriptions-item>
+                            }}</el-descriptions-item>
                         <el-descriptions-item label="备注">{{ bindDetail.remark || '无' }}</el-descriptions-item>
                     </el-descriptions>
                 </div>
@@ -177,7 +177,7 @@
                                         <el-tag type="primary" size="small">套盒 {{ index + 1 }}</el-tag>
                                         <span class="main-code-value">{{ bindData.mainCode }}</span>
                                         <el-tag size="small" type="info">{{ bindData.boundCodes?.length || 0
-                                            }}个绑定码</el-tag>
+                                        }}个绑定码</el-tag>
                                     </div>
                                 </template>
                                 <div class="bound-codes-content">
@@ -622,7 +622,8 @@ const Upsert = useUpsert({
                 },
                 options: [
                     { label: "绑定失败", value: 0 },
-                    { label: "绑定成功", value: 1 }
+                    { label: "绑定成功", value: 1 },
+                    { label: "解绑成功", value: 2 }
                 ]
             },
             span: 12,
@@ -647,14 +648,16 @@ const Upsert = useUpsert({
 const Table = useTable({
     columns: [
         { type: "selection" },
-        { label: t("操作人"), prop: "operatorName", minWidth: 100 },
+        { label: t("绑定人"), prop: "binderName", minWidth: 100 },
         {
-            label: t("操作时间"),
-            prop: "operatorTime",
+            label: t("绑定时间"),
+            prop: "bindTime",
             minWidth: 170,
             sortable: "custom",
             component: { name: "cl-date-text" },
         },
+        { label: t("解绑人"), prop: "unbinderName", minWidth: 100 },
+        { label: t("解绑时间"), prop: "unbindTime", minWidth: 170, sortable: "custom", component: { name: "cl-date-text" } },
         { label: t("绑定数量"), prop: "boundCount", minWidth: 80, align: "center", formatter: (row: any) => row.bindDatas.length },
         {
             label: t("状态"),
@@ -662,8 +665,9 @@ const Table = useTable({
             minWidth: 80,
             align: "center",
             dict: [
-                { label: "绑定失败", value: 0, type: "danger" },
-                { label: "绑定成功", value: 1, type: "success" }
+                { label: "绑定失败", value: 0, type: "info" },
+                { label: "绑定成功", value: 1, type: "success" },
+                { label: "解绑成功", value: 2, type: "danger" }
             ]
         },
         {
@@ -684,7 +688,7 @@ const Table = useTable({
                 {
                     label: "撤销",
                     type: "button",
-                    onClick: ({ scope }) => revokeBind(scope.row)
+                    onClick: ({ scope }) => unBindCodes(scope.row)
                 },
             ]
         },
@@ -705,8 +709,23 @@ const Crud = useCrud(
 );
 
 // 撤销绑定
-const revokeBind = async (row: any) => {
-    console.log(row);
+const unBindCodes = async (row: any) => {
+    ElMessageBox.confirm(
+        `确认撤销绑定？`,
+        '撤销确认',
+        {
+            confirmButtonText: '确认',
+            cancelButtonText: '取消',
+            type: 'warning',
+        }
+    ).then(async () => {
+
+        await service.itemcode.bindlog.unbindCodes({ bindLogId: row.id });
+        ElMessage.success('撤销成功');
+        Crud.value?.refresh();
+    }).catch(() => {
+        // 用户取消撤销
+    });
 };
 
 // 刷新
