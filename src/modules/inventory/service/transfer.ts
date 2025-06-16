@@ -55,6 +55,7 @@ export class InventoryTransferService extends BaseService {
       senderId,
       logisticsNo,
       logisticsCompany,
+      transferOrderNumber,
     } = params;
     //从 senderId 获取出库方
     const sender = await this.baseSysUserEntity.findOne({
@@ -84,9 +85,9 @@ export class InventoryTransferService extends BaseService {
     }
 
     // 生成流转单号
-    const transferOrderNumber = `TR${Date.now()}${Math.floor(
-      Math.random() * 1000
-    )}`;
+    // const transferOrderNumber = `TR${Date.now()}${Math.floor(
+    //   Math.random() * 1000
+    // )}`;
     // 箱码数组里应该包含的是一个对象的结构 { 箱码1: [产品码1, 产品码2, ...], 箱码2: [...] }
     // 打包情况应该是扫描的箱码和单独扫的产品码组合起来的便于以后查找
     const scannedMetadata = scannedItems;
@@ -218,8 +219,8 @@ export class InventoryTransferService extends BaseService {
     return transfer;
   }
 
-  async cancelOutBound(params: { transferId: number; cancelId: number }) {
-    const { transferId, cancelId } = params;
+  async revokeOutBound(params: { transferId: number; revokeId: number }) {
+    const { transferId, revokeId } = params;
     const transfer = await this.transferEntity.findOne({
       where: { id: transferId },
     });
@@ -234,7 +235,7 @@ export class InventoryTransferService extends BaseService {
     // 重置此次出库的流转带来产品流转状态、装箱状态、拆包状态的变化
     this.coolEventManager.emit('inventory.transfer.reset', transfer);
     // 更新流转状态
-    await this.transferEntity.update(transferId, { status: 2 });
+    await this.transferEntity.update(transferId, { status: 2, revokeId });
     return true;
   }
 

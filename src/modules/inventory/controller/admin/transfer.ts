@@ -57,8 +57,14 @@ export class AdminInventoryTransferController extends BaseController {
    */
   @Post('/outBound')
   async outBound(@Body() body: any) {
-    const { toDealerId, scannedItems, remark, logisticsNo, logisticsCompany } =
-      body;
+    const {
+      toDealerId,
+      scannedItems,
+      remark,
+      logisticsNo,
+      logisticsCompany,
+      transferOrderNumber,
+    } = body;
     const senderId = this.ctx.admin.userId;
 
     // 验证必要参数
@@ -73,6 +79,7 @@ export class AdminInventoryTransferController extends BaseController {
       remark,
       logisticsNo,
       logisticsCompany,
+      transferOrderNumber,
     });
 
     return this.ok(transfer);
@@ -81,19 +88,19 @@ export class AdminInventoryTransferController extends BaseController {
   /**
    * 撤销流转出库记录
    */
-  @Post('/cancelOutBound')
-  async cancelOutBound(@Body() body: any) {
+  @Post('/revokeOutBound')
+  async revokeOutBound(@Body() body: any) {
     const { transferId } = body;
-    const cancelId = this.ctx.admin.userId;
+    const revokeId = this.ctx.admin.userId;
 
     // 验证必要参数
     if (!transferId) {
       throw new CoolCommException('缺少必要参数');
     }
 
-    const transfer = await this.inventoryTransferService.cancelOutBound({
+    const transfer = await this.inventoryTransferService.revokeOutBound({
       transferId,
-      cancelId,
+      revokeId,
     });
 
     return this.ok(transfer);

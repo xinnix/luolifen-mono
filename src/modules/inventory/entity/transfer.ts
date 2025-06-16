@@ -82,13 +82,13 @@ export class InventoryTransferEntity extends BaseEntity {
   unpackedBoxCodes: string[];
 
   @Column({ comment: '撤销人ID', nullable: true })
-  cancelId: number;
+  revokeId: number;
 
   @Column({ comment: '撤销人名称', nullable: true })
-  cancelName: string;
+  revokeName: string;
 
   @Column({ comment: '撤销时间', nullable: true })
-  cancelTime: Date;
+  revokeTime: Date;
 
   @Column({ comment: '产品数据统计', type: 'json', nullable: true })
   productStats: any;
