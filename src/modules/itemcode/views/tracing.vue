@@ -351,9 +351,9 @@ const currentStatusDescription = computed(() => {
 
     if (!tracingResult.value?.transfers || tracingResult.value.transfers.length === 0) {
         if (tracingResult.value?.isBoxCode) {
-            return tracingResult.value.packlog ? '已打包入库 (无流转记录)' : '未知箱码状态';
+            return tracingResult.value.packlog ? '已收包入库 (无流转记录)' : '未知箱码状态';
         } else {
-            return tracingResult.value?.itemcode ? '已生产 (无流转记录)' : '未知产品码状态';
+            return tracingResult.value?.itemcode ? '未收包 (无流转记录)' : '未知产品码状态';
         }
     }
 
@@ -369,10 +369,10 @@ const currentStatusDescription = computed(() => {
     }
 
     if (tracingResult.value.isBoxCode) {
-        desc += `, 箱码状态: ${tracingResult.value.packlog?.status === 2 ? '已拆包' : '整包'}`;
+        desc += `, 箱码状态: ${tracingResult.value.packlog?.packStatus === 2 ? '已拆包' : '整包'}`;
     } else {
-        if (tracingResult.value.itemcode?.packStatus === 1) {
-            desc += `, 位于箱码 [${tracingResult.value.itemcode.relatedBoxCode || '未知'}] 内`;
+        if (tracingResult.value.packlog?.packStatus === 1) {
+            desc += `, 位于箱码 [${tracingResult.value.itemcode?.relatedBoxCode || '未知'}] 内`;
         } else {
             desc += ', 散件';
         }
@@ -650,7 +650,7 @@ const timelineEvents = computed(() => {
                 .timeline-content {
                     flex: 1;
                     overflow-y: auto;
-                    padding: 20px 0;
+                    padding: 20px;
 
                     .custom-timeline {
                         .timeline-item {

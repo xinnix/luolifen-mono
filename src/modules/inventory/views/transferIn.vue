@@ -345,6 +345,9 @@ const selectedDealerName = ref<string | null>(null);
 const dealerSearchLoading = ref(false);
 const dealerOptions = ref<{ id: number, name: string }[]>([]);
 const selectedStatus = ref<number>(0);
+
+// 搜索关键词
+const keyword = ref<string>("");
 // 打开出库弹窗
 function openOutboundDialog() {
 	scannedItems.value = [];
@@ -880,7 +883,6 @@ const Table = useTable({
 // 筛选相关响应式变量
 const selectedType = ref<number>();
 const dateRange = ref<[string, string] | null>(null);
-const selectedFromDealer = ref<number>();
 
 // cl-search
 const Search = useSearch({
@@ -933,26 +935,25 @@ const Search = useSearch({
 			}
 		},
 		{
-			label: t("发货经销商"),
-			prop: "fromDealerId",
-			value: selectedFromDealer,
+			label: t("关键字"),
+			prop: "keyword",
+			value: keyword,
 			component: {
-				name: "el-select",
+				name: "el-input",
 				props: {
-					filterable: true,
-					remote: true,
-					remoteMethod: remoteDealerSearch,
-					loading: dealerSearchLoading,
-					placeholder: "请输入经销商名称搜索",
 					clearable: true,
-					onChange(val: number) {
-						selectedFromDealer.value = val;
-						Crud.value?.refresh({
-							fromDealerId: selectedFromDealer.value
-						});
+					placeholder: "经销商名称/流转单号",
+					onChange(val: string) {
+						keyword.value = val;
+						if (val) {
+							Crud.value?.refresh({
+								keyWord: val
+							});
+						} else {
+							Crud.value?.refresh({ keyWord: null });
+						}
 					}
-				},
-				options: []
+				}
 			}
 		}
 	],

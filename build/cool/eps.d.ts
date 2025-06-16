@@ -1180,6 +1180,26 @@ declare namespace Eps {
 		productCodes?: string[];
 
 		/**
+		 * 此次发货导致的箱码拆包的情况
+		 */
+		unpackedBoxCodes?: string[];
+
+		/**
+		 * 撤销人ID
+		 */
+		revokeId?: number;
+
+		/**
+		 * 撤销人名称
+		 */
+		revokeName?: string;
+
+		/**
+		 * 撤销时间
+		 */
+		revokeTime?: Date;
+
+		/**
 		 * 产品数据统计
 		 */
 		productStats?: json;
@@ -1306,17 +1326,32 @@ declare namespace Eps {
 		/**
 		 * 操作人ID
 		 */
-		operatorId?: number;
+		binderId?: number;
 
 		/**
 		 * 操作人名称
 		 */
-		operatorName?: string;
+		binderName?: string;
 
 		/**
 		 * 操作时间
 		 */
-		operatorTime?: Date;
+		bindTime?: Date;
+
+		/**
+		 * 解绑人ID
+		 */
+		unbinderId?: number;
+
+		/**
+		 * 解绑人名称
+		 */
+		unbinderName?: string;
+
+		/**
+		 * 解绑时间
+		 */
+		unbindTime?: Date;
 
 		/**
 		 * 绑定数据详情
@@ -1324,7 +1359,7 @@ declare namespace Eps {
 		bindDatas?: json;
 
 		/**
-		 * 绑定状态 0:失败 1:成功 2:暂存
+		 * 绑定状态 0:失败 1:成功 2:解绑
 		 */
 		status?: number;
 
@@ -1424,11 +1459,6 @@ declare namespace Eps {
 		 * 流转状态0在仓库 1在途
 		 */
 		transferStatus?: number;
-
-		/**
-		 * 打包状态0未打包 1已打包 2已拆包
-		 */
-		packStatus?: number;
 
 		/**
 		 * 是否在门店
@@ -1571,6 +1601,41 @@ declare namespace Eps {
 		 * 元数据
 		 */
 		metadata?: json;
+
+		/**
+		 * 当前所处经销商
+		 */
+		currentDealerId?: number;
+
+		/**
+		 * 当前所处经销商名称
+		 */
+		currentDealerName?: string;
+
+		/**
+		 * 转运状态
+		 */
+		transferStatus?: number;
+
+		/**
+		 * 打包状态0未打包 1已打包 2已拆包
+		 */
+		packStatus?: number;
+
+		/**
+		 * 拆包时间
+		 */
+		unpackTime?: Date;
+
+		/**
+		 * 拆包人ID
+		 */
+		unpackOperatorId?: number;
+
+		/**
+		 * 拆包人名称
+		 */
+		unpackOperatorName?: string;
 
 		/**
 		 * 创建时间
@@ -4375,6 +4440,11 @@ declare namespace Eps {
 		confirmTransfer(data?: any): Promise<any>;
 
 		/**
+		 * revokeOutBound
+		 */
+		revokeOutBound(data?: any): Promise<any>;
+
+		/**
 		 * getTraceInfo
 		 */
 		getTraceInfo(data?: any): Promise<any>;
@@ -4423,6 +4493,7 @@ declare namespace Eps {
 		 */
 		permission: {
 			confirmTransfer: string;
+			revokeOutBound: string;
 			getTraceInfo: string;
 			outBound: string;
 			delete: string;
@@ -4438,6 +4509,7 @@ declare namespace Eps {
 		 */
 		_permission: {
 			confirmTransfer: boolean;
+			revokeOutBound: boolean;
 			getTraceInfo: boolean;
 			outBound: boolean;
 			delete: boolean;
@@ -4509,6 +4581,96 @@ declare namespace Eps {
 		 */
 		_permission: {
 			download: boolean;
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
+	interface ItemcodeBindlog {
+		/**
+		 * getBindDetail
+		 */
+		getBindDetail(data?: any): Promise<any>;
+
+		/**
+		 * getCodeInfo
+		 */
+		getCodeInfo(data?: any): Promise<any>;
+
+		/**
+		 * unbindCodes
+		 */
+		unbindCodes(data?: any): Promise<any>;
+
+		/**
+		 * bindCodes
+		 */
+		bindCodes(data?: any): Promise<any>;
+
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<ItemCodeBindLogEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<ItemCodeBindLogEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: ItemCodeBindLogEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			getBindDetail: string;
+			getCodeInfo: string;
+			unbindCodes: string;
+			bindCodes: string;
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			getBindDetail: boolean;
+			getCodeInfo: boolean;
+			unbindCodes: boolean;
+			bindCodes: boolean;
 			delete: boolean;
 			update: boolean;
 			info: boolean;
@@ -4723,89 +4885,6 @@ declare namespace Eps {
 		 * 权限状态
 		 */
 		_permission: {
-			delete: boolean;
-			update: boolean;
-			info: boolean;
-			list: boolean;
-			page: boolean;
-			add: boolean;
-		};
-
-		request: Service["request"];
-	}
-
-	interface ItemcodeBindlog {
-		/**
-		 * getBindDetail
-		 */
-		getBindDetail(data?: any): Promise<any>;
-
-		/**
-		 * getCodeInfo
-		 */
-		getCodeInfo(data?: any): Promise<any>;
-
-		/**
-		 * bindCodes
-		 */
-		bindCodes(data?: any): Promise<any>;
-
-		/**
-		 * 删除
-		 */
-		delete(data?: any): Promise<any>;
-
-		/**
-		 * 修改
-		 */
-		update(data?: any): Promise<any>;
-
-		/**
-		 * 单个信息
-		 */
-		info(data?: any): Promise<ItemCodeBindLogEntity>;
-
-		/**
-		 * 列表查询
-		 */
-		list(data?: any): Promise<ItemCodeBindLogEntity[]>;
-
-		/**
-		 * 分页查询
-		 */
-		page(data?: any): Promise<{
-			pagination: { size: number; page: number; total: number; [key: string]: any };
-			list: ItemCodeBindLogEntity[];
-			[key: string]: any;
-		}>;
-
-		/**
-		 * 新增
-		 */
-		add(data?: any): Promise<any>;
-
-		/**
-		 * 权限标识
-		 */
-		permission: {
-			getBindDetail: string;
-			getCodeInfo: string;
-			bindCodes: string;
-			delete: string;
-			update: string;
-			info: string;
-			list: string;
-			page: string;
-			add: string;
-		};
-
-		/**
-		 * 权限状态
-		 */
-		_permission: {
-			getBindDetail: boolean;
-			getCodeInfo: boolean;
-			bindCodes: boolean;
 			delete: boolean;
 			update: boolean;
 			info: boolean;
@@ -5636,6 +5715,68 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
+	interface UserAccountRecord {
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<UserAccountRecordEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<UserAccountRecordEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: UserAccountRecordEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
 	interface UserAddress {
 		/**
 		 * 删除
@@ -5884,68 +6025,6 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
-	interface UserAccountRecord {
-		/**
-		 * 删除
-		 */
-		delete(data?: any): Promise<any>;
-
-		/**
-		 * 修改
-		 */
-		update(data?: any): Promise<any>;
-
-		/**
-		 * 单个信息
-		 */
-		info(data?: any): Promise<UserAccountRecordEntity>;
-
-		/**
-		 * 列表查询
-		 */
-		list(data?: any): Promise<UserAccountRecordEntity[]>;
-
-		/**
-		 * 分页查询
-		 */
-		page(data?: any): Promise<{
-			pagination: { size: number; page: number; total: number; [key: string]: any };
-			list: UserAccountRecordEntity[];
-			[key: string]: any;
-		}>;
-
-		/**
-		 * 新增
-		 */
-		add(data?: any): Promise<any>;
-
-		/**
-		 * 权限标识
-		 */
-		permission: {
-			delete: string;
-			update: string;
-			info: string;
-			list: string;
-			page: string;
-			add: string;
-		};
-
-		/**
-		 * 权限状态
-		 */
-		_permission: {
-			delete: boolean;
-			update: boolean;
-			info: boolean;
-			list: boolean;
-			page: boolean;
-			add: boolean;
-		};
-
-		request: Service["request"];
-	}
-
 	interface WarningWarning {
 		/**
 		 * 删除
@@ -6048,10 +6127,10 @@ declare namespace Eps {
 		inventory: { adjust: InventoryAdjust; stock: InventoryStock; transfer: InventoryTransfer };
 		itemcode: {
 			batch: ItemcodeBatch;
+			bindlog: ItemcodeBindlog;
 			code: ItemcodeCode;
 			packlog: ItemcodePacklog;
 			verifylog: ItemcodeVerifylog;
-			bindlog: ItemcodeBindlog;
 		};
 		news: { news: NewsNews };
 		order: { goods: OrderGoods; order: OrderOrder };
@@ -6067,11 +6146,11 @@ declare namespace Eps {
 		space: { info: SpaceInfo; type: SpaceType };
 		task: { info: TaskInfo };
 		user: {
+			accountRecord: UserAccountRecord;
 			address: UserAddress;
 			coupon: UserCoupon;
 			info: UserInfo;
 			wx: UserWx;
-			accountRecord: UserAccountRecord;
 		};
 		warning: { warning: WarningWarning };
 	};

@@ -5,15 +5,46 @@
 		<div class="app-slider__logo">
 			<img src="/logo.png" />
 			<span v-if="!app.isFold || browser.isMini">{{ app.info.name }}</span>
-
-		</div>
-		<div class="dealer-tag" :class="{ 'is-headquarters': !user.info?.dealerName }">
-			<el-icon>
-				<Shop />
-			</el-icon>
-			<span>{{ user.info?.dealerName || "总部" }}</span>
 		</div>
 
+		<!-- 用户信息卡片 -->
+		<div class="user-info-card" v-if="!app.isFold">
+			<div class="user-info-card__header">
+				<div class="user-avatar">
+					<el-icon>
+						<avatar />
+					</el-icon>
+				</div>
+				<div class="user-details">
+					<div class="user-name">{{ user.info?.name || '用户' }}</div>
+				</div>
+			</div>
+
+			<div class="user-info-card__tags">
+				<div class="info-tag dealer-tag" :class="{ 'is-headquarters': !user.info?.dealerName }">
+					<el-icon>
+						<shop />
+					</el-icon>
+					<span>{{ user.info?.dealerName || "总部" }}</span>
+				</div>
+
+				<div class="info-tag role-tag" v-if="user.info?.roleName">
+					<el-icon>
+						<user />
+					</el-icon>
+					<span>{{ user.info.roleName }}</span>
+				</div>
+			</div>
+		</div>
+
+		<!-- 折叠状态下的简化显示 -->
+		<div class="user-info-mini" v-else>
+			<div class="mini-avatar">
+				<el-icon>
+					<avatar />
+				</el-icon>
+			</div>
+		</div>
 
 		<div class="app-slider__search">
 			<el-input v-model="keyWord" :placeholder="$t('搜索关键字')" clearable @focus="app.fold(false)">
@@ -41,6 +72,8 @@ import { useBrowser } from '/@/cool';
 import BMenu from './bmenu';
 import { ref } from 'vue';
 import { useUserStore } from '../../../store/user';
+import { User, Shop, Avatar } from '@element-plus/icons-vue';
+
 const user = useUserStore();
 const { browser } = useBrowser();
 const { app } = useBase();
@@ -58,45 +91,133 @@ const keyWord = ref('');
 	background-color: var(--slider-bg-color);
 	border-right: 1px solid var(--el-border-color-extra-light);
 
-	.dealer-tag {
-		display: flex;
-		align-items: center;
-		height: 32px;
-		padding: 0 12px;
-		color: #fff;
-		font-size: 15px;
-		font-weight: 500;
-		white-space: nowrap;
-		letter-spacing: 0.5px;
-		margin-left: 12px;
+	// 用户信息卡片
+	.user-info-card {
+		margin: 8px 12px;
+		padding: 10px;
+		background: rgba(255, 255, 255, 0.03);
 		border-radius: 6px;
-		background-color: rgba(255, 255, 255, 0.15);
-		backdrop-filter: blur(4px);
-		box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
-		transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-
-		margin: 10px 10px;
+		border: 1px solid rgba(255, 255, 255, 0.05);
+		transition: background-color 0.2s;
 
 		&:hover {
-			background-color: rgba(255, 255, 255, 0.25);
-			transform: translateY(-1px);
-			box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+			background: rgba(255, 255, 255, 0.05);
 		}
 
+		&__header {
+			display: flex;
+			align-items: center;
+			margin-bottom: 8px;
+
+			.user-avatar {
+				width: 28px;
+				height: 28px;
+				border-radius: 50%;
+				background: rgba(255, 255, 255, 0.1);
+				display: flex;
+				align-items: center;
+				justify-content: center;
+				margin-right: 8px;
+
+				.el-icon {
+					font-size: 14px;
+					color: rgba(255, 255, 255, 0.7);
+				}
+			}
+
+			.user-details {
+				flex: 1;
+				min-width: 0;
+
+				.user-name {
+					color: rgba(255, 255, 255, 0.8);
+					font-size: 13px;
+					font-weight: 400;
+					line-height: 1.2;
+					white-space: nowrap;
+					overflow: hidden;
+					text-overflow: ellipsis;
+				}
+			}
+		}
+
+		&__tags {
+			display: flex;
+			flex-direction: column;
+			gap: 4px;
+		}
+	}
+
+	// 折叠状态下的用户信息
+	.user-info-mini {
+		display: flex;
+		justify-content: center;
+		margin: 8px 0;
+
+		.mini-avatar {
+			width: 28px;
+			height: 28px;
+			border-radius: 50%;
+			background: rgba(255, 255, 255, 0.1);
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			transition: background-color 0.2s;
+
+			&:hover {
+				background: rgba(255, 255, 255, 0.15);
+			}
+
+			.el-icon {
+				font-size: 14px;
+				color: rgba(255, 255, 255, 0.7);
+			}
+		}
+	}
+
+	// 信息标签通用样式
+	.info-tag {
+		display: flex;
+		align-items: center;
+		height: 24px;
+		padding: 0 8px;
+		color: rgba(255, 255, 255, 0.7);
+		font-size: 11px;
+		font-weight: 400;
+		white-space: nowrap;
+		border-radius: 4px;
+		background: rgba(255, 255, 255, 0.05);
+		transition: all 0.2s;
+
+		&:hover {
+			background: rgba(255, 255, 255, 0.08);
+			color: rgba(255, 255, 255, 0.85);
+		}
+
+		.el-icon {
+			margin-right: 4px;
+			font-size: 11px;
+			opacity: 0.7;
+		}
+
+		span {
+			flex: 1;
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+	}
+
+	// 经销商标签
+	.dealer-tag {
 		&.is-headquarters {
-			background-color: rgba(255, 255, 255, 0.3);
-			box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+			background: rgba(255, 255, 255, 0.08);
 		}
+	}
 
-		.cl-svg {
-			margin-right: 6px;
-			opacity: 0.9;
-			transition: opacity 0.3s;
-		}
-
-		&:hover .cl-svg {
-			opacity: 1;
-		}
+	// 角色标签
+	.role-tag {
+		// 保持默认样式
 	}
 
 	&__logo {
@@ -122,24 +243,41 @@ const keyWord = ref('');
 	}
 
 	&__search {
-		margin: 0 10px 10px 10px;
+		margin: 0 12px 12px 12px;
 		overflow: hidden;
-		border-radius: 6px;
+		border-radius: 8px;
 
 		.el-input__wrapper {
-			background-color: rgba(200, 200, 200, 0.1);
+			background-color: rgba(255, 255, 255, 0.08);
+			border: 1px solid rgba(255, 255, 255, 0.1);
 			box-shadow: none;
-			height: 36px;
-			padding: 0 14px;
+			height: 40px;
+			padding: 0 16px;
+			transition: all 0.3s;
+
+			&:hover {
+				background-color: rgba(255, 255, 255, 0.12);
+				border-color: rgba(255, 255, 255, 0.2);
+			}
+
+			&.is-focus {
+				background-color: rgba(255, 255, 255, 0.15);
+				border-color: var(--el-color-primary);
+				box-shadow: 0 0 0 2px rgba(64, 158, 255, 0.2);
+			}
 
 			.el-input__inner {
 				color: var(--slider-text-color);
+
+				&::placeholder {
+					color: rgba(229, 234, 243, 0.6);
+				}
 			}
 		}
 	}
 
 	&__container {
-		height: calc(100% - 112px);
+		height: calc(100% - 160px);
 	}
 
 	&__menu {
@@ -216,6 +354,10 @@ const keyWord = ref('');
 			.el-input__inner {
 				opacity: 0;
 			}
+		}
+
+		.app-slider__container {
+			height: calc(100% - 120px);
 		}
 
 		.app-slider__menu {

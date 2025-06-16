@@ -695,6 +695,9 @@ const scanMode = ref<'normal' | 'undo'>('normal');  // 扫码模式：normal-正
 const user = useUserStore();
 const currentDealer = ref<Eps.DealerDealerEntity | null>(null);
 
+// 搜索关键词
+const keyword = ref<string>("");
+
 // 最近扫码项
 const lastScannedItem = ref<any>(null);
 
@@ -1727,20 +1730,22 @@ const Search = useSearch({
 			}
 		},
 		{
-			label: t("目标经销商"),
-			prop: "toDealerName",
-			value: selectedDealerName,
+			label: t("关键字"),
+			prop: "keyword",
+			value: keyword,
 			component: {
 				name: "el-input",
 				props: {
 					clearable: true,
+					placeholder: "经销商名称/流转单号",
 					onChange(val: string) {
+						keyword.value = val;
 						if (val) {
 							Crud.value?.refresh({
-								toDealerName: val
+								keyWord: val
 							});
 						} else {
-							Crud.value?.refresh({ toDealerName: null });
+							Crud.value?.refresh({ keyWord: null });
 						}
 					}
 				}
