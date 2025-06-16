@@ -61,7 +61,7 @@ export class InventoryStockEvent {
     // 出库的库存更新逻辑
     const productStats = transfer.productStats;
     for (const productIdStr in productStats) {
-      await this.handleStockDecrease(
+      await this.handleStockIncrease(
         transfer.fromDealerId,
         parseInt(productIdStr, 10),
         productStats[productIdStr].totalProductCount

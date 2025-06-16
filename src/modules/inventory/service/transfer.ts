@@ -111,7 +111,6 @@ export class InventoryTransferService extends BaseService {
     const unpackProduct = await this.itemCodeCodeEntity.find({
       where: {
         codeValue: In(productCodes),
-        packStatus: 1,
       },
     });
 

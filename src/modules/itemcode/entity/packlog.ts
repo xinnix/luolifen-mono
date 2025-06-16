@@ -66,12 +66,15 @@ export class ItemCodePackLogEntity extends BaseEntity {
   })
   metadata: Record<string, any>;
 
+  @Column({ comment: '当前所处经销商', nullable: true })
+  currentDealerId: number;
+
+  @Column({ comment: '当前所处经销商名称', nullable: true })
+  currentDealerName: string;
+
   @Column({ comment: '转运状态', default: 0 })
   transferStatus: number;
 
-  @Column({ comment: '当前所处经销商', nullable: true })
-  curDealerId: number;
-
-  @Column({ comment: '当前所处经销商名称', nullable: true })
-  curDealerName: string;
+  @Column({ comment: '打包状态0未打包 1已打包 2已拆包', default: 0 })
+  packStatus: number;
 }

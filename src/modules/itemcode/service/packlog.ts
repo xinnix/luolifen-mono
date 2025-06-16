@@ -12,6 +12,7 @@ import { InventoryStockService } from '../../inventory/service/stock';
 import { Application } from '@midwayjs/koa';
 import { BrandBrandEntity } from '../../brand/entity/brand';
 import { ProductProductEntity } from '../../product/entity/product';
+import { DealerDealerEntity } from '../../dealer/entity/dealer';
 /**
  * 包装记录服务
  */
@@ -25,6 +26,9 @@ export class ItemCodePackLogService extends BaseService {
 
   @InjectEntityModel(ProductProductEntity)
   productProductEntity: Repository<ProductProductEntity>;
+
+  @InjectEntityModel(DealerDealerEntity)
+  dealerDealerEntity: Repository<DealerDealerEntity>;
 
   @Inject()
   inventoryStockService: InventoryStockService;
@@ -60,6 +64,10 @@ export class ItemCodePackLogService extends BaseService {
 
     // 收集库存更新信息
     const stockUpdates = new Map<number, number>();
+    const dealerId = 1;
+    const dealer = await this.dealerDealerEntity.findOne({
+      where: { id: dealerId },
+    });
 
     for (const packlog of packlogList) {
       // 1. 创建或更新箱码
@@ -97,8 +105,8 @@ export class ItemCodePackLogService extends BaseService {
             status: 1, // 已打包
             productId: packlog.productId,
             relatedBoxCode: packlog.boxCode,
-            currentDealerId: 1,
-            currentDealerName: '总部',
+            currentDealerId: dealer.id,
+            currentDealerName: dealer.name,
             productName: packlog.productName,
             brandName: packlog.brandName,
             packStatus: 1, // 已封箱
@@ -134,6 +142,9 @@ export class ItemCodePackLogService extends BaseService {
           confirmerId,
           confirmerName,
           confirmTime: new Date(),
+          currentDealerId: dealer.id,
+          currentDealerName: dealer.name,
+          packStatus: 1,
         }
       );
     }
