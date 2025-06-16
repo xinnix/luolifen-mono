@@ -17,22 +17,19 @@
 				</div>
 				<div class="user-details">
 					<div class="user-name">{{ user.info?.name || '用户' }}</div>
+					<div class="user-role" v-if="user.info?.roleName">
+
+						<span>{{ user.info.roleName }}</span>
+					</div>
 				</div>
 			</div>
 
-			<div class="user-info-card__tags">
-				<div class="info-tag dealer-tag" :class="{ 'is-headquarters': !user.info?.dealerName }">
+			<div class="user-info-card__company" v-if="user.info?.dealerName || !user.info?.dealerName">
+				<div class="company-info" :class="{ 'is-headquarters': !user.info?.dealerName }">
 					<el-icon>
 						<shop />
 					</el-icon>
 					<span>{{ user.info?.dealerName || "总部" }}</span>
-				</div>
-
-				<div class="info-tag role-tag" v-if="user.info?.roleName">
-					<el-icon>
-						<user />
-					</el-icon>
-					<span>{{ user.info.roleName }}</span>
 				</div>
 			</div>
 		</div>
@@ -72,7 +69,7 @@ import { useBrowser } from '/@/cool';
 import BMenu from './bmenu';
 import { ref } from 'vue';
 import { useUserStore } from '../../../store/user';
-import { User, Shop, Avatar } from '@element-plus/icons-vue';
+import { Connection, Shop, Avatar } from '@element-plus/icons-vue';
 
 const user = useUserStore();
 const { browser } = useBrowser();
@@ -106,7 +103,7 @@ const keyWord = ref('');
 
 		&__header {
 			display: flex;
-			align-items: center;
+			align-items: flex-start;
 			margin-bottom: 8px;
 
 			.user-avatar {
@@ -118,6 +115,7 @@ const keyWord = ref('');
 				align-items: center;
 				justify-content: center;
 				margin-right: 8px;
+				flex-shrink: 0;
 
 				.el-icon {
 					font-size: 14px;
@@ -130,21 +128,77 @@ const keyWord = ref('');
 				min-width: 0;
 
 				.user-name {
-					color: rgba(255, 255, 255, 0.8);
+					color: rgba(255, 255, 255, 0.9);
 					font-size: 13px;
+					font-weight: 500;
+					line-height: 1.2;
+					margin-bottom: 3px;
+					white-space: nowrap;
+					overflow: hidden;
+					text-overflow: ellipsis;
+				}
+
+				.user-role {
+					display: flex;
+					align-items: center;
+					color: rgba(255, 255, 255, 0.6);
+					font-size: 11px;
 					font-weight: 400;
 					line-height: 1.2;
+
+					.el-icon {
+						font-size: 10px;
+						margin-right: 3px;
+						opacity: 0.7;
+					}
+
+					span {
+						white-space: nowrap;
+						overflow: hidden;
+						text-overflow: ellipsis;
+					}
+				}
+			}
+		}
+
+		&__company {
+			border-top: 1px solid rgba(255, 255, 255, 0.05);
+			padding-top: 6px;
+			margin-top: 2px;
+
+			.company-info {
+				display: flex;
+				align-items: center;
+				padding: 4px 6px;
+				background: rgba(255, 255, 255, 0.03);
+				border-radius: 4px;
+				// border-left: 2px solid rgba(64, 158, 255, 0.5);
+				transition: all 0.2s;
+
+				&.is-headquarters {
+					border-left-color: rgba(255, 193, 7, 0.6);
+					background: rgba(255, 193, 7, 0.05);
+				}
+
+				&:hover {
+					background: rgba(255, 255, 255, 0.06);
+				}
+
+				.el-icon {
+					font-size: 11px;
+					margin-right: 5px;
+					color: rgba(255, 255, 255, 0.6);
+				}
+
+				span {
+					color: rgba(255, 255, 255, 0.7);
+					font-size: 12px;
+					font-weight: 400;
 					white-space: nowrap;
 					overflow: hidden;
 					text-overflow: ellipsis;
 				}
 			}
-		}
-
-		&__tags {
-			display: flex;
-			flex-direction: column;
-			gap: 4px;
 		}
 	}
 
@@ -173,51 +227,6 @@ const keyWord = ref('');
 				color: rgba(255, 255, 255, 0.7);
 			}
 		}
-	}
-
-	// 信息标签通用样式
-	.info-tag {
-		display: flex;
-		align-items: center;
-		height: 24px;
-		padding: 0 8px;
-		color: rgba(255, 255, 255, 0.7);
-		font-size: 11px;
-		font-weight: 400;
-		white-space: nowrap;
-		border-radius: 4px;
-		background: rgba(255, 255, 255, 0.05);
-		transition: all 0.2s;
-
-		&:hover {
-			background: rgba(255, 255, 255, 0.08);
-			color: rgba(255, 255, 255, 0.85);
-		}
-
-		.el-icon {
-			margin-right: 4px;
-			font-size: 11px;
-			opacity: 0.7;
-		}
-
-		span {
-			flex: 1;
-			min-width: 0;
-			overflow: hidden;
-			text-overflow: ellipsis;
-		}
-	}
-
-	// 经销商标签
-	.dealer-tag {
-		&.is-headquarters {
-			background: rgba(255, 255, 255, 0.08);
-		}
-	}
-
-	// 角色标签
-	.role-tag {
-		// 保持默认样式
 	}
 
 	&__logo {
