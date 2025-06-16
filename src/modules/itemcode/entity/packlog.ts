@@ -77,4 +77,13 @@ export class ItemCodePackLogEntity extends BaseEntity {
 
   @Column({ comment: '打包状态0未打包 1已打包 2已拆包', default: 0 })
   packStatus: number;
+
+  @Column({ comment: '拆包时间', nullable: true })
+  unpackTime: Date;
+
+  @Column({ comment: '拆包人ID', nullable: true })
+  unpackOperatorId: number;
+
+  @Column({ comment: '拆包人名称', nullable: true })
+  unpackOperatorName: string;
 }

@@ -36,7 +36,12 @@ export class ItemCodePacklogEvent {
     const unpackedBoxCodes = transfer.unpackedBoxCodes;
     await this.itemcodePacklogEntity.update(
       { boxCode: In(unpackedBoxCodes) },
-      { packStatus: 2 } // 已拆包
+      {
+        packStatus: 2,
+        unpackTime: new Date(),
+        unpackOperatorId: transfer.senderId,
+        unpackOperatorName: transfer.senderName,
+      } // 已拆包
     );
     const boxCodes = transfer.boxCodes;
     await this.itemcodePacklogEntity.update(
@@ -68,6 +73,9 @@ export class ItemCodePacklogEvent {
       },
       {
         packStatus: 1, // 恢复打包状态
+        unpackTime: null,
+        unpackOperatorId: null,
+        unpackOperatorName: null,
       }
     );
     const boxCodes = transfer.boxCodes;
