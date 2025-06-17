@@ -53,6 +53,9 @@ export class InventoryTransferEntity extends BaseEntity {
   @Column({ comment: '发货人名称', nullable: true })
   senderName: string;
 
+  @Column({ comment: '发货人手机号', nullable: true })
+  senderPhone: string;
+
   @Column({ comment: '确认人ID', nullable: true })
   receiverId: number;
 

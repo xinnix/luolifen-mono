@@ -107,6 +107,57 @@ export class InventoryTransferService extends BaseService {
       productCodes.push(...item.productCodes);
     });
 
+    // 拿到所有箱码和产品码的实体信息，判断其在途状态和是否在当前经销商
+    const boxCodesEntity = await this.itemCodeCodeEntity.find({
+      where: {
+        codeValue: In(packedBoxCodes),
+      },
+    });
+    const productCodesEntity = await this.itemCodeCodeEntity.find({
+      where: {
+        codeValue: In(productCodes),
+      },
+    });
+    //在途状态判断，如果箱码在途状态为1，则不能出库
+    const boxCodesInTransit = boxCodesEntity.filter(
+      item => item.transferStatus === 1
+    );
+    if (boxCodesInTransit.length > 0) {
+      throw new CoolCommException(
+        `箱码${boxCodesInTransit
+          .map(item => item.codeValue)
+          .join(',')}已在运输状态，不能出库`
+      );
+    }
+    //产品码在途状态判断，如果产品码在途状态为1，则不能出库
+    const productCodesInTransit = productCodesEntity.filter(
+      item => item.transferStatus === 1
+    );
+    if (productCodesInTransit.length > 0) {
+      throw new CoolCommException(
+        `产品码${productCodesInTransit
+          .map(item => item.codeValue)
+          .join(',')}已在运输状态，不能出库`
+      );
+    }
+
+    // 判断箱码和产品码是否在当前经销商
+    const boxCodesNotInDealer = boxCodesEntity.filter(
+      item => item.currentDealerId !== fromDealerId
+    );
+    const productCodesNotInDealer = productCodesEntity.filter(
+      item => item.currentDealerId !== fromDealerId
+    );
+
+    if (boxCodesNotInDealer.length > 0 || productCodesNotInDealer.length > 0) {
+      throw new CoolCommException(
+        `箱码${boxCodesNotInDealer
+          .map(item => item.codeValue)
+          .join(',')}或产品码${productCodesNotInDealer
+          .map(item => item.codeValue)
+          .join(',')}不在当前经销商`
+      );
+    }
     // 更新拆包的状态
     const unpackProduct = await this.itemCodeCodeEntity.find({
       where: {
