@@ -253,6 +253,7 @@ export class InventoryTransferService extends BaseService {
       transfer.logisticsCompany = logisticsCompany;
       transfer.senderId = senderId;
       transfer.senderName = senderName;
+      transfer.senderPhone = sender.phone;
       transfer.remark = remark;
       transfer.scannedMetadata = scannedMetadata;
       transfer.productStats = productStats;
