@@ -1037,9 +1037,19 @@ async function handleScan() {
 				throw new Error('该箱码未关联任何产品');
 			}
 			if (packlog.status === 0) {
-				throw new Error('该箱码未未确认入库');
+				throw new Error('该箱码未确认入库');
 			} else if (packlog.status === 2) {
 				throw new Error('该箱码已拆包,无法整箱添加');
+			}
+
+			// 检查在途状态
+			if (packlog.transferStatus === 1) {
+				throw new Error('该箱码正在流转中，无法重复出库');
+			}
+
+			// 检查箱码当前的经销商是否是发货经销商
+			if (packlog.currentDealerId !== user.info?.dealerId) {
+				throw new Error('该箱码不在本经销商，无法添加');
 			}
 
 			// 检查箱内产品码是否已作为散件扫描

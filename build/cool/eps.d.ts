@@ -1145,6 +1145,11 @@ declare namespace Eps {
 		senderName?: string;
 
 		/**
+		 * 发货人手机号
+		 */
+		senderPhone?: string;
+
+		/**
 		 * 确认人ID
 		 */
 		receiverId?: number;
