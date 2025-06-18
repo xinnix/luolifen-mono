@@ -49,6 +49,7 @@ export class InventoryTransferService extends BaseService {
    */
   async outBound(params: any) {
     const {
+      id,
       toDealerId,
       scannedItems,
       remark,
@@ -232,11 +233,17 @@ export class InventoryTransferService extends BaseService {
       }
     });
 
-    let transfer;
+    let transfer: InventoryTransferEntity;
 
     try {
       // 创建流转记录
-      const transfer = new InventoryTransferEntity();
+      if (id) {
+        transfer = await this.transferEntity.findOne({
+          where: { id },
+        });
+      } else {
+        transfer = new InventoryTransferEntity();
+      }
       transfer.transferOrderNumber = transferOrderNumber;
       transfer.fromDealerId = fromDealerId;
       transfer.fromDealerName = fromDealer.name;
@@ -282,11 +289,22 @@ export class InventoryTransferService extends BaseService {
     if (transfer.status !== 0) {
       throw new Error('当前状态不可撤销');
     }
+    const revoke = await this.baseSysUserEntity.findOne({
+      where: { id: revokeId },
+    });
+    if (revoke.dealerId !== transfer.fromDealerId) {
+      throw new Error('当前状态不可撤销');
+    }
 
     // 重置此次出库的流转带来产品流转状态、装箱状态、拆包状态的变化
     this.coolEventManager.emit('inventory.transfer.reset', transfer);
     // 更新流转状态
-    await this.transferEntity.update(transferId, { status: 2, revokeId });
+    await this.transferEntity.update(transferId, {
+      status: 3,
+      revokeId,
+      revokeName: revoke.name,
+      revokeTime: new Date(),
+    });
     return true;
   }
 

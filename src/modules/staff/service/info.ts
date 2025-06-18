@@ -49,8 +49,15 @@ export class StaffStaffService extends BaseService {
    */
   async person(id) {
     const info = await this.staffStaffEntity.findOneBy({ id: Equal(id) });
+    let admin = null;
+    if (info.adminId) {
+      admin = await this.baseSysUserService.person(info.adminId);
+    }
 
-    return info;
+    return {
+      ...info,
+      admin,
+    };
   }
 
   /**
