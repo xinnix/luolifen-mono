@@ -675,7 +675,7 @@ import { useCool } from "/@/cool";
 import { useI18n } from "vue-i18n";
 import { ref, reactive, computed } from "vue";
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { Search as SearchIcon, Plus, Minus, Check, Delete, Close, Box, DataLine, Camera, ArrowRight, QuestionFilled, Document, Tickets, User } from '@element-plus/icons-vue';
+import { Search as SearchIcon, Plus, Minus, Delete, Close, Box, DataLine, Camera, ArrowRight, QuestionFilled, Document, Tickets, User } from '@element-plus/icons-vue';
 import { useUserStore } from "../../base/store/user";
 
 const { service } = useCool();
@@ -1384,20 +1384,12 @@ async function confirmOutbound() {
 			toDealerId: selectedDealerId.value,
 			toDealerName: selectedDealerName.value,
 			scannedItems: scannedItems.value,
-			status: 0 // 设置为正常出库状态
 		};
 		ElMessage.info("正在提交出库请求...");
 		try {
-			if (isEditingDraft.value && currentDraftId.value) {
-				// 更新暂存单为正式出库
-				await service.inventory.transfer.update({
-					...outboundData,
-					status: 0 // 修改状态为流转中
-				});
-			} else {
-				// 新建出库单
-				await service.inventory.transfer.outBound(outboundData);
-			}
+
+			await service.inventory.transfer.outBound(outboundData);
+
 			ElMessage.success("出库成功!");
 			resetForm();
 			outboundDialogVisible.value = false;
@@ -1547,7 +1539,12 @@ const Table = useTable({
 				label: "暂存",
 				value: 2,
 				color: "#909399"
-			}]
+			}, {
+				label: "已撤销",
+				value: 3,
+				color: "#909399"
+			}
+			]
 		},
 
 
@@ -1680,6 +1677,9 @@ const Search = useSearch({
 				}, {
 					label: "暂存",
 					value: 2,
+				}, {
+					label: "已撤销",
+					value: 3,
 				}]
 
 			},
