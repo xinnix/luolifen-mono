@@ -137,6 +137,8 @@ export class StaffLoginService extends BaseService {
       isRefresh,
       ...info,
       tenantId: user?.tenantId,
+      adminId: user?.adminId,
+      adminName: user?.adminName,
     };
     return jwt.sign(tokenInfo, secret, {
       expiresIn: isRefresh ? refreshExpire : expire,

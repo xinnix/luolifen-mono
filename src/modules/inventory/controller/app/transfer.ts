@@ -110,8 +110,8 @@ export class AppInventoryTransferController extends BaseController {
   @Post('/confirmTransfer')
   async confirmTransfer(@Body() body: any) {
     const { id } = body;
-    const userId = this.ctx.admin.userId;
-    const name = this.ctx.admin.name;
+    const userId = this.ctx.staff.adminId;
+    const name = this.ctx.staff.adminName;
     const confirmTransfer = await this.inventoryTransferService.confirmInbound({
       id,
       receiverId: userId,
