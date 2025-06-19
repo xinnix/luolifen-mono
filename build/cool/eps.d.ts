@@ -1130,7 +1130,7 @@ declare namespace Eps {
 		remark?: string;
 
 		/**
-		 * 状态 0-流转中 1-已确认 2-已取消 3-异常
+		 * 状态 0-流转中 1-已完成 2-暂存 3-已撤销
 		 */
 		status?: number;
 

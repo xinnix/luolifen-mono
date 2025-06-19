@@ -163,12 +163,12 @@ const Upsert = useUpsert({
 			required: true,
 		},
 		{
-			label: t("商品信息条码"),
+			label: t("正品码"),
 			prop: "productno",
 			component: {
 				name: "el-input",
 				props: {
-					placeholder: t("和产线商品信息条码保持一致")
+					placeholder: t("和产线正品码保持一致")
 				}
 			},
 			span: 12,
@@ -300,7 +300,7 @@ const Table = useTable({
 
 		},
 		{
-			label: t("商品信息条码"),
+			label: t("正品码"),
 			prop: "productno",
 			minWidth: 200,
 

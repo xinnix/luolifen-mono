@@ -1039,7 +1039,11 @@ async function handleScan() {
 			if (packlog.status === 0) {
 				throw new Error('该箱码未确认入库');
 			} else if (packlog.status === 2) {
-				throw new Error('该箱码已拆包,无法整箱添加');
+				throw new Error('该箱码取消了入库，不能添加');
+			}
+
+			if (packlog.packStatus === 2) {
+				throw new Error('该箱码已拆箱，不能整箱扫码');
 			}
 
 			// 检查在途状态
