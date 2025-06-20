@@ -1,7 +1,19 @@
 {
 	"pages": [
 		{
+			"path": "pages/index/work",
+			"style": {
+				"navigationStyle": "custom"
+			}
+		},
+		{
 			"path": "pages/index/home",
+			"style": {
+				"navigationStyle": "custom"
+			}
+		},
+		{
+			"path": "pages/datapanel/index",
 			"style": {
 				"navigationStyle": "custom"
 			}
@@ -11,9 +23,57 @@
 			"style": {
 				"navigationStyle": "custom"
 			}
+		},
+		{
+			"path": "pages/index/website",
+			"style": {
+				"navigationStyle": "custom"
+			}
+		},
+		{
+			"path": "pages/index/admin",
+			"style": {
+				"navigationStyle": "custom"
+			}
 		}
 	],
 	"subPackages": [
+		{
+			"root": "pages/transfer",
+			"pages": [
+				{
+					"path": "detail",
+					"style": {
+						"navigationBarTitleText": "流转单详情"
+					}
+				},
+				{
+					"path": "outBound",
+					"style": {
+						"navigationBarTitleText": "出库发货"
+					}
+				},
+				{
+					"path": "codeDetail",
+					"style": {
+						"navigationBarTitleText": "物码详情"
+					}
+				},
+				{
+					"path": "check",
+					"style": {
+						"navigationBarTitleText": ""
+					}
+				},
+				{
+					"path": "scan",
+					"style": {
+						"navigationBarTitleText": "扫码"
+					}
+				}
+			]
+		},
+
 		{
 			"root": "pages/user",
 			"pages": [
@@ -378,20 +438,27 @@
 	"tabBar": {
 		"backgroundColor": "#ffffff",
 		"borderStyle": "white",
-		"height": 0,
 		"list": [
 			{
-				"pagePath": "pages/index/home",
+				"pagePath": "pages/index/work",
 				"iconPath": "static/icon/tabbar/home.png",
 				"selectedIconPath": "static/icon/tabbar/home2.png",
-				"text": "%演示%",
+				"text": "工作台",
+				"visible": false
+			},
+
+			{
+				"pagePath": "pages/datapanel/index",
+				"iconPath": "static/icon/tabbar/admin.png",
+				"selectedIconPath": "static/icon/tabbar/admin2.png",
+				"text": "数据",
 				"visible": false
 			},
 			{
 				"pagePath": "pages/index/my",
 				"iconPath": "static/icon/tabbar/my.png",
 				"selectedIconPath": "static/icon/tabbar/my2.png",
-				"text": "%我的%",
+				"text": "我的",
 				"visible": false
 			}
 		]

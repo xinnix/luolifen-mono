@@ -14,12 +14,12 @@ export default function request(options: any) {
 	const { user } = useStore();
 
 	// 标识
-	let Authorization = user.token || "";
+	let AuthorizationStaff = user.token || "";
 
 	// 忽略标识
 	config.ignore.token.forEach((e) => {
 		if (options.url.includes(e)) {
-			Authorization = "";
+			AuthorizationStaff = "";
 		}
 	});
 
@@ -34,7 +34,7 @@ export default function request(options: any) {
 				...options,
 
 				header: {
-					Authorization,
+					AuthorizationStaff,
 					language: getLocale(),
 					...options.header,
 				},
@@ -91,7 +91,7 @@ export default function request(options: any) {
 
 		// 刷新token处理
 		if (!options.url.includes("refreshToken")) {
-			if (Authorization) {
+			if (AuthorizationStaff) {
 				// 判断 token 是否过期
 				if (storage.isExpired("token")) {
 					// 判断 refreshToken 是否过期
@@ -119,7 +119,7 @@ export default function request(options: any) {
 						// 继续请求
 						requests.push((token: string) => {
 							// 重新设置 token
-							Authorization = token;
+							AuthorizationStaff = token;
 							next();
 							resolve();
 						});

@@ -46,7 +46,7 @@ const useUserStore = defineStore("user", function () {
 	// 更新用户信息
 	async function update(data: User.Info & { [key: string]: any }) {
 		set(deepMerge(info.value, data));
-		return service.user.info.updatePerson(data);
+		return service.staff.info.updatePerson(data);
 	}
 
 	// 清除用户
@@ -66,7 +66,7 @@ const useUserStore = defineStore("user", function () {
 
 	// 获取用户信息
 	async function get() {
-		return service.user.info
+		return service.staff.info
 			.person()
 			.then((res) => {
 				if (res) {

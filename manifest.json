@@ -1,6 +1,6 @@
 {
-    "name" : "cool-uni",
-    "appid" : "__UNI__0851111",
+    "name" : "luolifen-staff-tools",
+    "appid" : "__UNI__42DB10A",
     "description" : "",
     "versionName" : "1.0.0",
     "versionCode" : 100,
@@ -151,10 +151,11 @@
     },
     "quickapp" : {},
     "mp-weixin" : {
-        "appid" : "wxdebc4de0b5584ca4",
+        "appid" : "wx31816c67663cec0e",
         "setting" : {
             "urlCheck" : true,
-            "es6" : false
+            "es6" : false,
+            "minified" : true
         },
         "usingComponents" : true
     },
