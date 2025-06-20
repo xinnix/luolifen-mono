@@ -24,8 +24,16 @@ export class AppStaffLoginController extends BaseController {
   @CoolTag(TagTypes.IGNORE_TOKEN)
   @Post('/mini', { summary: '小程序登录' })
   async mini(@Body() body) {
-    const { code, encryptedData, iv } = body;
-    return this.ok(await this.staffLoginService.mini(code, encryptedData, iv));
+    const { code, encryptedData, iv, phoneCode, signature } = body;
+    return this.ok(
+      await this.staffLoginService.mini(
+        code,
+        encryptedData,
+        iv,
+        phoneCode,
+        signature
+      )
+    );
   }
 
   @CoolTag(TagTypes.IGNORE_TOKEN)

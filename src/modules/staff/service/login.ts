@@ -53,13 +53,17 @@ export class StaffLoginService extends BaseService {
    * @param encryptedData
    * @param iv
    */
-  async mini(code, encryptedData, iv) {
+  async mini(code, encryptedData, iv, phoneCode, signature) {
     let wxUserInfo = await this.staffWxService.miniUserInfo(
       code,
       encryptedData,
-      iv
+      iv,
+      phoneCode,
+      signature
     );
     if (wxUserInfo) {
+      // 保存
+      wxUserInfo = await this.saveWxInfo(wxUserInfo);
       return await this.wxLoginToken(wxUserInfo);
     }
   }

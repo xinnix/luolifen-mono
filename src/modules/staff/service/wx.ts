@@ -94,11 +94,16 @@ export class StaffWxService extends BaseService {
    * @param encryptedData
    * @param iv
    */
-  async miniUserInfo(code, encryptedData, iv) {
+  async miniUserInfo(code, encryptedData, iv, phoneCode, signature) {
     const session = await this.miniSession(code);
+    let phoneInfo = null;
     if (session.errcode) {
       throw new CoolCommException('登录失败，请重试');
     }
+    if (phoneCode) {
+      phoneInfo = await this.getPhoneNumber(phoneCode);
+    }
+
     const info: any = await this.miniDecryptData(
       encryptedData,
       iv,
@@ -108,13 +113,14 @@ export class StaffWxService extends BaseService {
       delete info['watermark'];
       return {
         ...info,
+
+        phone: phoneInfo?.phoneNumber,
         openid: session['openid'],
         unionid: session['unionid'],
       };
     }
     return null;
   }
-
   async getPhoneNumber(code) {
     const { access_token } = await this.getWxToken('mini');
     const params = {
