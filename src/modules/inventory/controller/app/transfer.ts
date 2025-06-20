@@ -63,7 +63,7 @@ export class AppInventoryTransferController extends BaseController {
       logisticsCompany,
       transferOrderNumber,
     } = body;
-    const senderId = this.ctx.admin.userId;
+    const senderId = this.ctx.staff.adminId;
 
     // 验证必要参数
     if (!toDealerId) {
@@ -89,7 +89,7 @@ export class AppInventoryTransferController extends BaseController {
   @Post('/revokeOutBound')
   async revokeOutBound(@Body() body: any) {
     const { transferId } = body;
-    const revokeId = this.ctx.admin.userId;
+    const revokeId = this.ctx.staff.adminId;
 
     // 验证必要参数
     if (!transferId) {
