@@ -6,13 +6,14 @@ const proxy = {
 	},
 
 	"/prod/": {
-		target: "https://show.cool-admin.com",
+		target: "https://lily.classmaster.cn",
 		changeOrigin: true,
 		rewrite: (path: string) => path.replace(/^\/prod/, "/api"),
 	},
 };
 
-const value = "dev";
+const value = process.env.NODE_ENV === "production" ? "prod" : "dev";
+// const value = "dev";
 const host = proxy[`/${value}/`]?.target;
 
 export { proxy, host, value };

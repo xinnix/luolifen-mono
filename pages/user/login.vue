@@ -11,19 +11,64 @@
 
 		<!-- 底部操作区域 -->
 		<view class="bottom-section">
-			<!-- 登录按钮 -->
-			<button class="login-btn" @click="wxLogin" :loading="loading">
-				登录
+			<!-- 第一步：微信登录 -->
+			<button v-if="loginStep === 1" class="login-btn" @click="wxLogin" :disabled="loading">
+				{{ loading ? '登录中...' : '微信授权登录' }}
+			</button>
+
+			<!-- 第二步：获取手机号 -->
+			<button v-if="loginStep === 2" class="login-btn phone-btn" open-type="getPhoneNumber"
+				@getphonenumber="getPhoneNumber">
+				手机授权登录
+			</button>
+
+			<!-- 第三步：关联管理员账号 -->
+			<button v-if="loginStep === 3" class="login-btn admin-btn" @click="bindAdmin" :disabled="bindingAdmin">
+				{{ bindingAdmin ? '关联中...' : '关联管理员账号' }}
+			</button>
+
+			<!-- 跳过关联按钮 -->
+			<button v-if="loginStep === 3" class="skip-btn" @click="skipBind">
+				跳过，稍后关联
 			</button>
 
 			<!-- 协议勾选 -->
-			<view class="agreement-section">
+			<view class="agreement-section" v-if="loginStep === 1">
 				<cl-checkbox v-model="agree" color="#FF4757" size="small">
 					<text class="agreement-text">已阅读并同意 </text>
 					<text class="link-text">《服务协议》《隐私政策》</text>
 				</cl-checkbox>
 			</view>
+
+			<!-- 登录步骤提示 -->
+			<view class="step-tips" v-if="loginStep === 2">
+				<text class="step-text">微信授权成功，请获取手机号完成登录</text>
+			</view>
+
+			<view class="step-tips" v-if="loginStep === 3">
+				<text class="step-text">登录成功！关联管理员账号后可使用更多功能</text>
+			</view>
 		</view>
+
+		<!-- 信息完善弹窗 -->
+		<cl-dialog v-model="edit.visible" title="完善信息" @close="edit.onClose">
+			<view class="edit-form">
+				<view class="form-item">
+					<text class="form-label">头像</text>
+					<button class="avatar-btn" open-type="chooseAvatar" @chooseavatar="edit.uploadAvatar">
+						<image v-if="edit.form.avatarUrl" :src="edit.form.avatarUrl" mode="aspectFill" />
+						<text v-else>选择头像</text>
+					</button>
+				</view>
+
+				<view class="form-item">
+					<text class="form-label">昵称</text>
+					<input v-model="edit.form.nickName" type="nickname" placeholder="请输入昵称" />
+				</view>
+
+				<button class="save-btn" @click="edit.save">保存</button>
+			</view>
+		</cl-dialog>
 	</view>
 </template>
 
@@ -43,8 +88,11 @@ const app = useApp();
 const ui = useUi();
 const wx = useWx();
 const { t } = useI18n();
+
 // 登录中
 const loading = ref(false);
+// 关联管理员账号中
+const bindingAdmin = ref(false);
 
 // 手机号
 const phone = ref(storage.get("phone") || "");
@@ -55,12 +103,22 @@ const type = ref<LoginType>("");
 // 登录方式
 const mode = ref();
 
+// 同意协议
 const agree = ref(false);
+
+// 登录步骤 1-微信登录 2-获取手机号 3-关联管理员账号
+const loginStep = ref(1);
+
+// 微信登录返回的临时数据
+const wxLoginData = ref<any>(null);
+
 type LoginType = "mini" | "mp" | "uniPhone" | "";
+
 function goBack() {
 	uni.navigateBack();
 }
 
+// 微信登录
 async function wxLogin() {
 	if (!agree.value) {
 		uni.showToast({ title: '请先同意协议', icon: 'none' });
@@ -71,47 +129,105 @@ async function wxLogin() {
 	// 拿到小程序 appid
 	const appId = uni.getAccountInfoSync().miniProgram.appId;
 
-	await wx
-		.miniLogin()
-		.then(async (res) => {
-			await reqLogin("mini", { appId, ...res });
-			// nextLogin();
-		})
-		.catch((err) => {
-			ui.showToast(err.message);
-		});
+	try {
+		const res = await wx.miniLogin();
+		// 保存微信登录数据，等待获取手机号后一起提交
+		wxLoginData.value = { appId, ...res };
+		// 进入第二步：获取手机号
+		loginStep.value = 2;
+		ui.showToast('微信授权成功');
+	} catch (err: any) {
+		ui.showToast(err.message);
+	}
 
 	loading.value = false;
 	// #endif
-
 }
+
+// 获取手机号
+async function getPhoneNumber(e: any) {
+	const { detail } = e;
+
+	if (detail.errMsg !== 'getPhoneNumber:ok') {
+		ui.showToast('获取手机号失败，请重试');
+		return;
+	}
+
+	loading.value = true;
+
+	try {
+		// 将微信登录数据和手机号数据一起发送
+		const loginData = {
+			...wxLoginData.value,
+			phoneCode: detail.code,
+			encryptedData: detail.encryptedData,
+			iv: detail.iv
+		};
+
+		await reqLogin("mini", loginData);
+	} catch (err: any) {
+		ui.showToast(err.message);
+	}
+
+	loading.value = false;
+}
+
+// 关联管理员账号
+async function bindAdmin() {
+	bindingAdmin.value = true;
+
+	try {
+		const res = await service.staff.info.bindAdmin({});
+
+		if (res) {
+			ui.showToast('关联管理员账号成功');
+			// 重新获取用户信息
+			await user.get();
+		}
+
+		// 完成登录流程
+		nextLogin();
+	} catch (err: any) {
+		ui.showToast(err.message || '关联管理员账号失败');
+	}
+
+	bindingAdmin.value = false;
+}
+
+// 跳过关联
+function skipBind() {
+	nextLogin();
+}
+
 // 登录跳转
 function nextLogin() {
 	console.log("nextLogin");
 	console.log(type.value);
 	router.nextLogin(type.value);
 }
+
 async function reqLogin(key: LoginType, data: any) {
 	type.value = key;
 
 	if (!key) return;
 
-	(service.staff.login as any)[key](data)
-		.then(async (res: any) => {
-			// 设置token
-			user.setToken(res);
+	try {
+		const res = await (service.staff.login as any)[key](data);
 
-			// 获取用户信息
-			await user.get();
+		// 设置token
+		user.setToken(res);
 
-			// 检测是否需要编辑
-			edit.check();
-		})
-		.catch((err: any) => {
-			ui.showTips(err.message);
-			wx.getCode();
-		});
+		// 获取用户信息
+		await user.get();
+
+		// 检测是否需要编辑
+		edit.check();
+	} catch (err: any) {
+		ui.showTips(err.message);
+		wx.getCode();
+	}
 }
+
 // 信息完善
 // - 微信小程序登录后
 const edit = reactive({
@@ -126,7 +242,8 @@ const edit = reactive({
 		if (type.value == "mini" && user.info?.nickName == "微信用户") {
 			edit.open();
 		} else {
-			nextLogin();
+			// 检查是否需要关联管理员账号
+			checkAdminBinding();
 		}
 	},
 
@@ -139,7 +256,8 @@ const edit = reactive({
 	},
 
 	onClose() {
-		nextLogin();
+		// 检查是否需要关联管理员账号
+		checkAdminBinding();
 	},
 
 	uploadAvatar(e: { detail: { avatarUrl: string } }) {
@@ -165,6 +283,17 @@ const edit = reactive({
 		edit.close();
 	},
 });
+
+// 检查是否需要关联管理员账号
+function checkAdminBinding() {
+	// 如果用户还没有关联管理员账号，进入第三步
+	if (!user.info?.adminId) {
+		loginStep.value = 3;
+	} else {
+		// 已经关联了管理员账号，直接完成登录
+		nextLogin();
+	}
+}
 </script>
 
 <style lang="scss" scoped>
@@ -233,6 +362,41 @@ const edit = reactive({
 	&[loading] {
 		opacity: 0.8;
 	}
+
+	&.phone-btn {
+		background: linear-gradient(135deg, #10B981 0%, #059669 100%);
+		box-shadow: 0 8rpx 24rpx rgba(16, 185, 129, 0.25);
+
+		&:active {
+			box-shadow: 0 4rpx 12rpx rgba(16, 185, 129, 0.3);
+		}
+	}
+
+	&.admin-btn {
+		background: linear-gradient(135deg, #3B82F6 0%, #1D4ED8 100%);
+		box-shadow: 0 8rpx 24rpx rgba(59, 130, 246, 0.25);
+
+		&:active {
+			box-shadow: 0 4rpx 12rpx rgba(59, 130, 246, 0.3);
+		}
+	}
+}
+
+.skip-btn {
+	width: 100%;
+	height: 80rpx;
+	background: transparent;
+	color: #FF4757;
+	font-size: 32rpx;
+	font-weight: 500;
+	border: 2rpx solid #FF4757;
+	border-radius: 40rpx;
+	margin-bottom: 40rpx;
+	transition: all 0.2s ease;
+
+	&:active {
+		background: rgba(255, 71, 87, 0.1);
+	}
 }
 
 .agreement-section {
@@ -254,11 +418,83 @@ const edit = reactive({
 	}
 }
 
+.step-tips {
+	margin-top: 32rpx;
+	padding: 24rpx;
+	background: rgba(255, 71, 87, 0.1);
+	border-radius: 12rpx;
+	border-left: 4rpx solid #FF4757;
+	margin-bottom: 40rpx;
+}
+
+.step-text {
+	font-size: 26rpx;
+	color: #FF4757;
+	line-height: 1.4;
+}
+
 .home-indicator {
 	width: 280rpx;
 	height: 8rpx;
 	background: #333;
 	border-radius: 4rpx;
 	margin: 0 auto 40rpx;
+}
+
+// 信息完善弹窗样式
+.edit-form {
+	padding: 32rpx;
+
+	.form-item {
+		margin-bottom: 32rpx;
+
+		.form-label {
+			display: block;
+			font-size: 28rpx;
+			color: #333;
+			margin-bottom: 16rpx;
+			font-weight: 500;
+		}
+
+		.avatar-btn {
+			width: 120rpx;
+			height: 120rpx;
+			border-radius: 60rpx;
+			border: 2rpx dashed #ddd;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			background: #f5f5f5;
+			font-size: 24rpx;
+			color: #999;
+
+			image {
+				width: 100%;
+				height: 100%;
+				border-radius: 60rpx;
+			}
+		}
+
+		input {
+			width: 100%;
+			height: 80rpx;
+			padding: 0 24rpx;
+			border: 1rpx solid #ddd;
+			border-radius: 12rpx;
+			font-size: 28rpx;
+			background: #fff;
+		}
+	}
+
+	.save-btn {
+		width: 100%;
+		height: 80rpx;
+		background: #FF4757;
+		color: #fff;
+		font-size: 32rpx;
+		font-weight: bold;
+		border-radius: 12rpx;
+		border: none;
+	}
 }
 </style>

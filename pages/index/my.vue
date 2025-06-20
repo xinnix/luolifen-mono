@@ -7,7 +7,7 @@
 		<!-- #endif -->
 
 		<view class="page-my">
-			<view class="header">
+			<!-- <view class="header">
 				<view class="icon" @tap="toEdit">
 					<text class="cl-icon-edit"></text>
 				</view>
@@ -19,22 +19,101 @@
 				<view class="icon" @tap="toMsg">
 					<text class="cl-icon-msg"></text>
 				</view>
-			</view>
+			</view> -->
 
-			<view class="user" @tap="toEdit">
-				<cl-avatar :src="user.info?.avatarUrl" :size="100" />
+			<!-- 工作台头部信息 -->
+			<view class="workspace-header">
+				<view class="user-section" @tap="toEdit">
+					<cl-avatar :src="user.info?.avatarUrl" :size="100" />
 
-				<view class="det">
-					<cl-text :size="32" block :margin="[0, 0, 8, 0]">{{
-						user.info?.nickName || t("未登录")
-					}}</cl-text>
-					<cl-text :size="24" color="info">{{
-						t("写签名会更容易获得别人的关注哦～")
-					}}</cl-text>
+					<view class="user-info">
+						<view class="user-name">
+							<cl-text :size="32" bold color="#1F2937">{{
+								user.info?.admin?.name || t("未登录")
+							}}</cl-text>
+							<view class="status-badge online" v-if="user.token">
+								<text class="status-text">在线</text>
+							</view>
+						</view>
+
+						<view class="user-details">
+							<view class="detail-item">
+								<cl-icon name="phone" :size="20" color="#6B7280" />
+								<cl-text :size="24" color="#6B7280" :margin="[8, 0, 0, 0]">
+									{{ user.info?.phone || '未绑定手机' }}
+								</cl-text>
+							</view>
+
+							<view class="detail-item" v-if="user.info?.dealerName">
+								<cl-icon name="shop" :size="20" color="#6B7280" />
+								<cl-text :size="24" color="#6B7280" :margin="[8, 0, 0, 0]">
+									{{ user.info?.dealerName }}
+								</cl-text>
+							</view>
+
+							<view class="detail-item" v-if="user.info?.adminId">
+								<cl-icon name="user" :size="20" color="#10B981" />
+								<cl-text :size="24" color="#10B981" :margin="[8, 0, 0, 0]">
+									已关联管理员账号
+								</cl-text>
+							</view>
+							<view class="detail-item" v-else>
+								<cl-icon name="warning" :size="20" color="#F59E0B" />
+								<cl-text :size="24" color="#F59E0B" :margin="[8, 0, 0, 0]">
+									未关联管理员账号
+								</cl-text>
+							</view>
+						</view>
+					</view>
+
+					<view class="edit-icon">
+						<cl-icon name="edit" :size="24" color="#9CA3AF" />
+					</view>
+				</view>
+
+				<!-- 工作统计卡片 -->
+				<view class="stats-section">
+					<view class="stats-card">
+						<view class="stat-item">
+							<view class="stat-value">
+								<cl-text :size="36" bold color="#3B82F6">{{ workStats.todayTasks }}</cl-text>
+							</view>
+							<view class="stat-label">
+								<cl-text :size="22" color="#6B7280">今日任务</cl-text>
+							</view>
+						</view>
+
+						<view class="stat-item">
+							<view class="stat-value">
+								<cl-text :size="36" bold color="#10B981">{{ workStats.completedTasks }}</cl-text>
+							</view>
+							<view class="stat-label">
+								<cl-text :size="22" color="#6B7280">已完成</cl-text>
+							</view>
+						</view>
+
+						<view class="stat-item">
+							<view class="stat-value">
+								<cl-text :size="36" bold color="#F59E0B">{{ workStats.pendingTasks }}</cl-text>
+							</view>
+							<view class="stat-label">
+								<cl-text :size="22" color="#6B7280">待处理</cl-text>
+							</view>
+						</view>
+
+						<view class="stat-item">
+							<view class="stat-value">
+								<cl-text :size="36" bold color="#8B5CF6">{{ workStats.monthlyTasks }}</cl-text>
+							</view>
+							<view class="stat-label">
+								<cl-text :size="22" color="#6B7280">本月累计</cl-text>
+							</view>
+						</view>
+					</view>
 				</view>
 			</view>
 
-			<view class="count">
+			<!-- <view class="count">
 				<view class="item">
 					<text>171</text>
 					<text>{{ t("总点击") }}</text>
@@ -54,9 +133,9 @@
 					<text>653</text>
 					<text>{{ t("粉丝") }}</text>
 				</view>
-			</view>
+			</view> -->
 
-			<view class="switch">
+			<!-- <view class="switch">
 				<view class="item">
 					<cl-text :size="28" bold block :margin="[0, 0, 10, 0]">{{
 						t("接单模式")
@@ -78,35 +157,30 @@
 						<cl-switch />
 					</view>
 				</view>
-			</view>
+			</view> -->
 
-			<view class="status">
+			<!-- <view class="status">
 				<cl-text block :size="30" bold>{{ t("我的订单") }}</cl-text>
 
 				<view class="list">
-					<view
-						class="item"
-						v-for="(item, index) in order.list"
-						:key="index"
-						@tap="order.toLink(item.value)"
-					>
+					<view class="item" v-for="(item, index) in order.list" :key="index" @tap="order.toLink(item.value)">
 						<cl-icon :name="item.icon" :size="50" />
 						<cl-text :margin="[18, 0, 0, 0]" :size="24" color="info">
 							{{ t(item.label) }}
 						</cl-text>
 					</view>
 				</view>
-			</view>
+			</view> -->
 
 			<view class="menu">
 				<cl-list :radius="24" :border="false">
-					<cl-list-item :label="t('我的账单')" @tap="toBill">
+					<cl-list-item :label="t('门店管理')" @tap="toBill">
 						<template #icon>
 							<cl-icon name="bill" :size="40" />
 						</template>
 					</cl-list-item>
 
-					<cl-list-item :label="t('观看历史')">
+					<cl-list-item :label="t('产品专家')">
 						<template #icon>
 							<cl-icon name="time" :size="40" />
 						</template>
@@ -152,11 +226,34 @@ const { user } = useStore();
 const ui = useUi();
 const { t } = useI18n();
 
+// 工作统计数据
+const workStats = reactive({
+	todayTasks: 12,
+	completedTasks: 8,
+	pendingTasks: 4,
+	monthlyTasks: 156
+});
+
 async function refresh() {
 	if (user.token) {
 		await user.get();
+		// 这里可以调用API获取实际的工作统计数据
+		// await loadWorkStats();
 	} else {
 		user.logout();
+	}
+}
+
+// 加载工作统计数据（示例函数）
+async function loadWorkStats() {
+	try {
+		// const stats = await service.staff.stats.getWorkStats();
+		// workStats.todayTasks = stats.todayTasks;
+		// workStats.completedTasks = stats.completedTasks;
+		// workStats.pendingTasks = stats.pendingTasks;
+		// workStats.monthlyTasks = stats.monthlyTasks;
+	} catch (error) {
+		console.error('加载工作统计失败:', error);
 	}
 }
 
@@ -242,6 +339,104 @@ $gap: 24rpx;
 			&:last-child {
 				margin-left: auto;
 				margin-right: 0;
+			}
+		}
+	}
+
+	// 工作台头部样式
+	.workspace-header {
+		background: #FFFFFF;
+		border-radius: 24rpx;
+		padding: 32rpx;
+		margin-bottom: 32rpx;
+		box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.08);
+
+		.user-section {
+			display: flex;
+			align-items: flex-start;
+			position: relative;
+			margin-bottom: 32rpx;
+
+			.user-info {
+				flex: 1;
+				margin-left: 24rpx;
+
+				.user-name {
+					display: flex;
+					align-items: center;
+					margin-bottom: 16rpx;
+
+					.status-badge {
+						margin-left: 16rpx;
+						padding: 4rpx 12rpx;
+						border-radius: 12rpx;
+						background: #10B981;
+
+						&.online {
+							background: #10B981;
+						}
+
+						.status-text {
+							font-size: 20rpx;
+							color: #FFFFFF;
+							font-weight: 500;
+						}
+					}
+				}
+
+				.user-details {
+					.detail-item {
+						display: flex;
+						align-items: center;
+						margin-bottom: 12rpx;
+
+						&:last-child {
+							margin-bottom: 0;
+						}
+					}
+				}
+			}
+
+			.edit-icon {
+				position: absolute;
+				top: 0;
+				right: 0;
+				padding: 8rpx;
+			}
+		}
+
+		.stats-section {
+			.stats-card {
+				display: flex;
+				background: #F8FAFC;
+				border-radius: 20rpx;
+				padding: 24rpx 16rpx;
+				border: 1px solid #E5E7EB;
+
+				.stat-item {
+					flex: 1;
+					text-align: center;
+					position: relative;
+
+					&:not(:last-child)::after {
+						content: '';
+						position: absolute;
+						right: 0;
+						top: 50%;
+						transform: translateY(-50%);
+						width: 1px;
+						height: 60%;
+						background: #E5E7EB;
+					}
+
+					.stat-value {
+						margin-bottom: 8rpx;
+					}
+
+					.stat-label {
+						opacity: 0.8;
+					}
+				}
 			}
 		}
 	}

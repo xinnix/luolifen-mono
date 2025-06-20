@@ -112,6 +112,12 @@
 					"style": {
 						"navigationBarTitleText": "%page.关于我们%"
 					}
+				},
+				{
+					"path": "noPerm",
+					"style": {
+						"navigationStyle": "custom"
+					}
 				}
 			]
 		},

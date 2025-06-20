@@ -20,7 +20,7 @@
                         <text class="role-text">{{ user.info?.admin?.roleName || user.info?.roleName || '未知角色' }}</text>
                         <text class="separator">·</text>
                         <text class="dealer-text">{{ user.info?.admin?.dealerName || user.info?.dealerName || '未知经销商'
-                            }}</text> <text class="separator">·</text><text class="dealer-text">邀请码：{{
+                        }}</text> <text class="separator">·</text><text class="dealer-text">邀请码：{{
                                 user.info?.admin?.dealer?.registerCode || user.info?.dealerCode || '未知注册码'
                             }}</text>
                     </view>
@@ -170,7 +170,7 @@ import { usePager, service } from "/@/cool";
 import { useUserStore } from '/@/cool/store/user';
 import Tabbar from "./components/tabbar.vue";
 import { clamp } from 'lodash-es';
-import { onShow } from '@dcloudio/uni-app';
+import { onLoad, onShow } from '@dcloudio/uni-app';
 const { onRefresh, list } = usePager();
 const user = useUserStore();
 
@@ -356,6 +356,15 @@ onShow(() => {
     // 页面初始化
     console.log('工作台页面加载');
     refresh();
+});
+
+onLoad(() => {
+    //若用户没有绑定管理员账号，则跳转到登录页面
+    if (!user.info?.adminId) {
+        uni.navigateTo({
+            url: '/pages/user/noPerm'
+        });
+    }
 });
 </script>
 
