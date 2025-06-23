@@ -1,4 +1,4 @@
-import { Get, Inject, Query } from '@midwayjs/core';
+import { Body, Get, Inject, Post, Query } from '@midwayjs/core';
 import { CoolController, BaseController } from '@cool-midway/core';
 import { DealerDealerEntity } from '../../entity/dealer';
 import { DealerDealerService } from '../../service/dealer';
@@ -42,5 +42,9 @@ export class AdminDealerDealerController extends BaseController {
   async getChildrenDealers(@Query('dealerId') dealerId: number) {
     const dealers = await this.dealerDealerService.getChildrenDealers(dealerId);
     return this.ok(dealers);
+  }
+  @Post('/import')
+  async import(@Body() data: any) {
+    return this.ok(await this.dealerDealerService.import(data));
   }
 }

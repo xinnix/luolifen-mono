@@ -5,7 +5,7 @@ import {
   CoolTransaction,
 } from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
-import { Repository, DataSource, QueryRunner } from 'typeorm';
+import { Repository, DataSource, QueryRunner, Like } from 'typeorm';
 import { DealerDealerEntity } from '../entity/dealer';
 import { BaseSysUserService } from '../../base/service/sys/user';
 import { BaseSysRoleService } from '../../base/service/sys/role';
@@ -49,6 +49,7 @@ export class DealerDealerService extends BaseService {
     dealer.province = param.province;
     dealer.city = param.city;
     dealer.district = param.district;
+    dealer.address = param.address;
     dealer.detailAddress = param.address;
     dealer.coordinates = param.coordinates;
     dealer.phone = param.phone;
@@ -126,5 +127,27 @@ export class DealerDealerService extends BaseService {
     // }
 
     return result;
+  }
+  async import(param: any) {
+    const { data, type } = param;
+    if (type === 'dealer') {
+      await this.dealerDealerEntity.save(data);
+    } else if (type === 'store') {
+      for (const item of data) {
+        //先根据parentName查询出parentId
+        const parent = await this.dealerDealerEntity.findOne({
+          where: {
+            name: Like(
+              `%${item.parentName.substring(0, item.parentName.length - 5)}%`
+            ),
+          },
+        });
+        if (!parent) {
+          throw new CoolCommException('上级经销商不存在');
+        }
+        item.parentId = parent.id;
+        await this.dealerDealerEntity.save(item);
+      }
+    }
   }
 }
