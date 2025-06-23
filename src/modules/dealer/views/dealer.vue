@@ -42,11 +42,75 @@ import { Plugins } from "/#/crud";
 import { onMounted, reactive, ref } from "vue";
 import { useUserStore } from "/@/modules/base/store/user";
 import { ElMessage, ElMessageBox } from "element-plus";
+import MapPicker from '../components/map-picker.vue';
 const { service } = useCool();
 const { t } = useI18n();
-const brandList = ref([]);
+const brandList = ref<any[]>([]);
 const curUserDealer = ref();
 const user = useUserStore();
+
+// 地址搜索API函数
+async function searchAddressApi(queryString: string): Promise<any[]> {
+	return new Promise((resolve, reject) => {
+		// 确保高德地图API已加载
+		if (typeof (window as any).AMap === 'undefined') {
+			// 如果未加载，先加载高德地图API
+			loadAmapForSearch(() => {
+				performSearch(queryString, resolve, reject);
+			});
+		} else {
+			performSearch(queryString, resolve, reject);
+		}
+	});
+}
+
+// 加载高德地图API（用于地址搜索）
+function loadAmapForSearch(callback: () => void) {
+	// 检查是否已有脚本标签
+	if (document.querySelector('script[src*="webapi.amap.com"]')) {
+		callback();
+		return;
+	}
+
+	const script = document.createElement('script');
+	script.src = 'https://webapi.amap.com/maps?v=2.0&key=11f5efb9906e839302e9ad457933bc88';
+	script.onload = callback;
+	script.onerror = () => {
+		console.error('高德地图API加载失败');
+	};
+	document.head.appendChild(script);
+}
+
+// 执行搜索
+function performSearch(queryString: string, resolve: (value: any[]) => void, reject: (reason?: any) => void) {
+	(window as any).AMap.plugin('AMap.PlaceSearch', () => {
+		const placeSearch = new (window as any).AMap.PlaceSearch({
+			pageSize: 10,
+			pageIndex: 1,
+			city: '全国', // 全国范围搜索
+			extensions: 'all' // 返回详细信息
+		});
+
+		placeSearch.search(queryString, (status: string, result: any) => {
+			if (status === 'complete' && result.poiList && result.poiList.pois) {
+				const suggestions = result.poiList.pois.map((poi: any) => ({
+					value: poi.name,
+					label: poi.name,
+					location: [poi.location.lng, poi.location.lat],
+					address: (poi.pname || '') + (poi.cityname || '') + (poi.adname || '') + (poi.address || ''),
+					district: (poi.pname || '') + (poi.cityname || '') + (poi.adname || ''),
+					name: poi.name,
+					type: poi.type,
+					tel: poi.tel || ''
+				}));
+				resolve(suggestions);
+			} else {
+				console.warn('地址搜索失败或无结果:', status, result);
+				resolve([]);
+			}
+		});
+	});
+}
 // 选项
 const options = reactive({
 	level: [
@@ -72,11 +136,130 @@ const Upsert = useUpsert({
 			required: true,
 		},
 		{
-			label: t("地址"),
-			prop: "address",
-			component: { name: "el-input", props: { clearable: true } },
+			label: t("省市区"),
+			prop: "cityPicker",
+			component: {
+				name: "cl-distpicker",
+				props: {
+					clearable: true
+				}
+			},
+			hook: {
+				bind(value, { form }) {
+					// 将省市区信息合并到数组中，用于级联选择器显示
+					return [form.province, form.city, form.district];
+				},
+				submit(value, { form, prop }) {
+					// 提交时将数组分解为单独的字段
+					console.log(value, 'value');
+					const [province, city, district] = value || [];
+					form.province = province;
+					form.city = city;
+					form.district = district;
+					// 删除原始prop值
+					form[prop] = undefined;
+				}
+			},
 			span: 12,
 			required: true,
+		},
+		// {
+		// 	label: t("详细地址"),
+		// 	prop: "address",
+		// 	component: {
+		// 		name: "el-autocomplete",
+		// 		props: {
+		// 			clearable: true,
+		// 			placeholder: "请输入详细地址进行搜索",
+		// 			valueKey: "value",
+		// 			fetchSuggestions: async (queryString: string, callback: (suggestions: any[]) => void) => {
+		// 				if (!queryString || queryString.length < 2) {
+		// 					callback([]);
+		// 					return;
+		// 				}
+
+		// 				try {
+		// 					const suggestions = await searchAddressApi(queryString);
+		// 					callback(suggestions);
+		// 				} catch (error) {
+		// 					console.error('地址搜索失败:', error);
+		// 					callback([]);
+		// 				}
+		// 			},
+		// 			onSelect: (item: any) => {
+		// 				// 当选择地址时，通知地图组件更新
+		// 				if (item.location) {
+		// 					const [lng, lat] = item.location;
+		// 					const locationData = {
+		// 						lng: parseFloat(lng.toFixed(6)),
+		// 						lat: parseFloat(lat.toFixed(6)),
+		// 						address: item.address || item.value
+		// 					};
+		// 					// 更新地图选择器的值
+		// 					Upsert.value?.setForm('location', locationData);
+		// 					// 同时更新地址字段为完整地址
+		// 					Upsert.value?.setForm('address', item.address || item.value);
+		// 				}
+		// 			}
+		// 		},
+		// 		// 自定义建议项模板
+		// 		slots: {
+		// 			default: ({ item }: { item: any }) => {
+		// 				return `
+		// 					<div class="search-suggestion-item">
+		// 						<div class="suggestion-name">${item.name || item.value}</div>
+		// 						<div class="suggestion-address">${item.district || item.address || ''}</div>
+		// 					</div>
+		// 				`;
+		// 			}
+		// 		}
+		// 	},
+		// 	span: 12,
+		// 	required: true,
+		// },
+		{
+			label: t("详细选址"),
+			prop: "detailAddress",
+			required: true,
+			component: {
+				vm: MapPicker,
+				props: {
+					placeholder: "点击选择位置",
+					height: "300px",
+					// 传递详细地址给地图组件
+					externalAddress: () => Upsert.value?.form?.detailAddress || ''
+				}
+			},
+			hook: {
+				bind(value, { form }) {
+					// 如果有经纬度信息，返回地图组件需要的格式
+					if (form.coordinates) {
+						return {
+							lng: parseFloat(form.coordinates[0]),
+							lat: parseFloat(form.coordinates[1]),
+							mapAddress: form.detailAddress
+						};
+					}
+					return null;
+				},
+				submit(value, { form, prop }) {
+					// 提交时将地图选择的信息分解为经纬度字段
+					if (value && value.lng && value.lat) {
+						form.longitude = value.lng.toString();
+						form.latitude = value.lat.toString();
+						form.address = value.address || '';
+						form.coordinates = [value.lng, value.lat];
+
+						// 同步更新详细地址字段
+						if (value.address && !form.address) {
+							form.address = value.address;
+						}
+					}
+					// 删除原始prop值
+					form[prop] = undefined;
+				}
+			},
+			span: 24,
 		},
 
 		// {
@@ -192,13 +375,33 @@ const Upsert = useUpsert({
 			}).then(async (res) => {
 				if (res === 'confirm') {
 					try {
-						data.brandIds = data.brandIds.join(',');
+						// 处理品牌ID
+						if (Array.isArray(data.brandIds)) {
+							data.brandIds = data.brandIds.join(',');
+						}
+
+						// 设置基本信息
 						data.status = 1;
 						data.parentId = curUserDealer.value.id;
+						console.log(data);
+
+						// 地理位置信息已经通过hook处理，确保数据完整性
+						if (!data.province || !data.city || !data.district) {
+							ElMessage.warning('请选择完整的省市区信息');
+							done();
+							return;
+						}
+
+						if (!data.address) {
+							ElMessage.warning('请填写详细地址');
+							done();
+							return;
+						}
+
 						await service.dealer.dealer.add(data);
 						ElMessage.success('创建成功');
 						close();
-					} catch (e) {
+					} catch (e: any) {
 						ElMessage.error(e.message);
 						done()
 					}
@@ -218,6 +421,30 @@ const Table = useTable({
 		{ label: t("名称"), prop: "name", minWidth: 120, align: "left" },
 		// { label: t("上级"), prop: "parentName", minWidth: 140 },
 		{ label: t("级别"), prop: "level", minWidth: 100, dict: options.level },
+		{
+			label: t("所在地区"),
+			prop: "location",
+			minWidth: 150,
+			formatter(row) {
+				const parts = [];
+				if (row.province) parts.push(row.province);
+				if (row.city) parts.push(row.city);
+				if (row.district) parts.push(row.district);
+				return parts.join(' ');
+			}
+		},
+		{ label: t("详细地址"), prop: "detailAddress", minWidth: 200, showOverflowTooltip: true },
+		{
+			label: t("坐标信息"),
+			prop: "coordinates",
+			minWidth: 150,
+			formatter(row) {
+				if (row.coordinates) {
+					return `${parseFloat(row.coordinates[0]).toFixed(4)}, ${parseFloat(row.coordinates[1]).toFixed(4)}`;
+				}
+				return '-';
+			}
+		},
 		{ label: t("联系人"), prop: "contact", minWidth: 100 },
 		{ label: t("电话"), prop: "phone", minWidth: 140 },
 		{
