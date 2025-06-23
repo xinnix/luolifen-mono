@@ -129,6 +129,13 @@ watch(() => props.externalAddress, (newVal) => {
     }
 });
 
+// 监听modelValue变化，同步搜索框
+watch(() => props.modelValue, (newVal) => {
+    if (newVal && newVal.address && newVal.address !== searchKeyword.value) {
+        searchKeyword.value = newVal.address;
+    }
+}, { immediate: true, deep: true });
+
 // 初始化地图
 onMounted(async () => {
     await nextTick();

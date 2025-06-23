@@ -219,40 +219,51 @@ const Upsert = useUpsert({
 		// },
 		{
 			label: t("详细选址"),
-			prop: "detailAddress",
+			prop: "mapLocation",
 			required: true,
 			component: {
 				vm: MapPicker,
 				props: {
 					placeholder: "点击选择位置",
-					height: "300px",
-					// 传递详细地址给地图组件
-					externalAddress: () => Upsert.value?.form?.detailAddress || ''
+					height: "300px"
 				}
 			},
 			hook: {
 				bind(value, { form }) {
-					// 如果有经纬度信息，返回地图组件需要的格式
-					if (form.coordinates) {
-						return {
-							lng: parseFloat(form.coordinates[0]),
-							lat: parseFloat(form.coordinates[1]),
-							mapAddress: form.detailAddress
+					// 编辑模式下，从数据库数据构造地图组件需要的格式
+					let locationData: any = null;
+
+					// 优先使用经纬度信息
+					if (form.longitude && form.latitude) {
+						locationData = {
+							lng: parseFloat(form.longitude),
+							lat: parseFloat(form.latitude),
+							address: form.address || form.detailAddress || ''
 						};
 					}
-					return null;
+					// 兼容 coordinates 数组格式
+					else if (form.coordinates && Array.isArray(form.coordinates) && form.coordinates.length >= 2) {
+						locationData = {
+							lng: parseFloat(form.coordinates[0]),
+							lat: parseFloat(form.coordinates[1]),
+							address: form.address || form.detailAddress || ''
+						};
+					}
+
+					console.log('编辑模式地图数据绑定:', { form, locationData });
+					return locationData;
 				},
 				submit(value, { form, prop }) {
-					// 提交时将地图选择的信息分解为经纬度字段
+					// 提交时将地图选择的信息分解为各个字段
 					if (value && value.lng && value.lat) {
 						form.longitude = value.lng.toString();
 						form.latitude = value.lat.toString();
-						form.address = value.address || '';
 						form.coordinates = [value.lng, value.lat];
 
-						// 同步更新详细地址字段
-						if (value.address && !form.address) {
+						// 更新地址信息
+						if (value.address) {
 							form.address = value.address;
+							form.detailAddress = value.address;
 						}
 					}
 					// 删除原始prop值
@@ -348,11 +359,12 @@ const Upsert = useUpsert({
 		}
 	],
 	async onOpened(data) {
+		console.log('表单打开，接收到的数据:', data);
+
 		//从后端拿到 brands
 		brandList.value = await service.brand.brand.list({
 			status: 1
 		});
-
 
 		curUserDealer.value = await service.dealer.dealer.info({
 			id: user.info?.dealerId
@@ -362,6 +374,17 @@ const Upsert = useUpsert({
 			return { label: brandList.value.find(y => y.id + '' === x)?.name, value: x }
 		}));
 		Upsert.value.setOptions("level", options.level.filter((x) => x.value > curUserDealer.value.level));
+
+		// 调试：打印编辑模式下的表单数据
+		if (data && data.id) {
+			console.log('编辑模式 - 表单数据详情:', {
+				coordinates: data.coordinates,
+				address: data.address,
+				detailAddress: data.detailAddress,
+				longitude: data.longitude,
+				latitude: data.latitude
+			});
+		}
 	},
 	async onSubmit(data, { next, close, done }) {
 		if (data.id) {
@@ -425,15 +448,15 @@ const Table = useTable({
 			label: t("所在地区"),
 			prop: "location",
 			minWidth: 150,
-			formatter(row) {
-				const parts = [];
+			formatter(row: any) {
+				const parts: string[] = [];
 				if (row.province) parts.push(row.province);
 				if (row.city) parts.push(row.city);
 				if (row.district) parts.push(row.district);
 				return parts.join(' ');
 			}
 		},
-		{ label: t("详细地址"), prop: "detailAddress", minWidth: 200, showOverflowTooltip: true },
+		{ label: t("详细地址"), prop: "address", minWidth: 200, showOverflowTooltip: true },
 		{
 			label: t("坐标信息"),
 			prop: "coordinates",

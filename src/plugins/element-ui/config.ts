@@ -1,6 +1,7 @@
 import { type ModuleConfig } from '/@/cool';
 import { config } from '/@/config';
 import ElementPlus from 'element-plus';
+
 import 'element-plus/theme-chalk/display.css';
 import zhCn from 'element-plus/es/locale/lang/zh-cn';
 import en from 'element-plus/es/locale/lang/en';

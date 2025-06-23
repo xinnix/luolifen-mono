@@ -659,6 +659,11 @@ declare namespace Eps {
 		registerCode?: string;
 
 		/**
+		 * 经销商编号
+		 */
+		dealerCode?: string;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: string;
@@ -3915,6 +3920,11 @@ declare namespace Eps {
 		getChildrenDealers(data?: any): Promise<any>;
 
 		/**
+		 * import
+		 */
+		import(data?: any): Promise<any>;
+
+		/**
 		 * 删除
 		 */
 		delete(data?: any): Promise<any>;
@@ -3953,6 +3963,7 @@ declare namespace Eps {
 		 */
 		permission: {
 			getChildrenDealers: string;
+			import: string;
 			delete: string;
 			update: string;
 			info: string;
@@ -3966,6 +3977,7 @@ declare namespace Eps {
 		 */
 		_permission: {
 			getChildrenDealers: boolean;
+			import: boolean;
 			delete: boolean;
 			update: boolean;
 			info: boolean;

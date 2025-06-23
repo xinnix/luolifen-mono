@@ -7,6 +7,24 @@
 			<!-- <cl-add-btn /> -->
 			<!-- 删除按钮 -->
 			<!-- <cl-multi-delete-btn /> -->
+
+			<!-- 导入按钮 -->
+			<el-dropdown @command="handleImportCommand">
+				<el-button type="primary">
+					{{ t('导入数据') }}
+					<el-icon class="el-icon--right"><arrow-down /></el-icon>
+				</el-button>
+				<template #dropdown>
+					<el-dropdown-menu>
+						<el-dropdown-item command="dealer">{{ t('导入经销商') }}</el-dropdown-item>
+						<el-dropdown-item command="store">{{ t('导入门店') }}</el-dropdown-item>
+					</el-dropdown-menu>
+				</template>
+			</el-dropdown>
+
+			<!-- 导出按钮 -->
+			<cl-export-btn :columns="exportColumns" :data="onExportData" />
+
 			<cl-flex1 />
 			<!-- 条件搜索 -->
 			<cl-search ref="Search" />
@@ -28,6 +46,17 @@
 
 		<!-- 新增、编辑 -->
 		<cl-upsert ref="Upsert" />
+		<view v-show="false">
+
+			<!-- 经销商导入组件 -->
+			<cl-import-btn ref="dealerImportRef" template="/经销商导入模板.xlsx" :on-config="onDealerImportConfig"
+				:on-submit="onDealerImport" />
+
+			<!-- 门店导入组件 -->
+			<cl-import-btn ref="storeImportRef" template="/门店导入模板.xlsx" :on-config="onDealerImportConfig"
+				:on-submit="onStoreImport" />
+		</view>
+
 	</cl-crud>
 </template>
 
@@ -40,14 +69,19 @@ import { useCrud, useTable, useUpsert, useSearch } from "@cool-vue/crud";
 import { useCool } from "/@/cool";
 import { useI18n } from "vue-i18n";
 import { Plugins } from "/#/crud";
-import { onMounted, reactive, ref } from "vue";
+import { computed, onMounted, reactive, ref } from "vue";
 import { useUserStore } from "/@/modules/base/store/user";
 import { ElMessage, ElMessageBox } from 'element-plus';
+import { ArrowDown } from '@element-plus/icons-vue';
 const { service } = useCool();
 const { t } = useI18n();
 const brandList = ref<any[]>([]);
 const curUserDealer = ref();
 const user = useUserStore();
+
+// 导入相关
+const dealerImportRef = ref();
+const storeImportRef = ref();
 // 选项
 const options = reactive({
 	level: [
@@ -62,6 +96,42 @@ const options = reactive({
 	],
 });
 
+const exportColumns = computed(() => {
+	return [...(Table.value?.columns || []), {
+		label: t('上级'),
+		prop: 'parentId',
+		minWidth: 140,
+	}]
+})
+
+async function onExportData(data: any) {
+	return await service.dealer.dealer.list({
+		brandIds: Crud.value?.params?.brandId,
+		level: Crud.value?.params?.level,
+		status: Crud.value?.params?.status,
+		keyWord: Crud.value?.params?.keyWord,
+	})
+}
+
+function onDealerImportConfig(Form: ClForm.Ref) {
+	return [
+		{
+			label: "选择品牌",
+			prop: "brandId",
+			required: true,
+			component: {
+				name: "el-select",
+				options: brandList.value.map((item: any) => {
+					return {
+						label: item.name,
+						value: item.id
+					}
+				})
+			},
+		},
+	]
+
+}
 // cl-upsert
 const Upsert = useUpsert({
 	items: [
@@ -418,6 +488,128 @@ function getBrandIds(brandIds: string | string[]) {
 function getBrandName(brandId: string | number) {
 	const brand = brandList.value.find(x => x.id === Number(brandId));
 	return brand?.name || brandId;
+}
+
+// 处理导入命令
+function handleImportCommand(command: string) {
+	if (command === 'dealer') {
+		dealerImportRef.value?.open();
+	} else if (command === 'store') {
+		storeImportRef.value?.open();
+	}
+}
+
+// 经销商导入成功回调
+async function onDealerImport(data: any, { done, close }) {
+	console.log('经销商导入数据:', data);
+
+	// 数据验证和处理
+	const processedData = data.list.map((item, index) => {
+		const processed = {
+			name: item['经销商名称'].trim(),
+			level: 1, // 经销商级别设为1（地区）
+			status: parseInt(item['帐号状态'] == '正常' ? '1' : '0'),
+			address: item.address || item['详细地址'].trim() || '',
+			contact: item.contact || item['负责人'].trim() || '',
+			phone: item.phone || item['电话'].trim() || '',
+			dealerCode: item['经销商编号'].trim() || '',
+			parentId: 1, // 总部
+			brandIds: data.brandId || '',
+		};
+
+		// 数据验证
+		if (!processed.name) {
+			throw new Error(`第${index + 1}行：经销商名称不能为空`);
+		}
+
+		// 处理品牌ID
+		if (processed.brandIds && typeof processed.brandIds === 'string') {
+			processed.brandIds = processed.brandIds.split(',').map(id => id.trim()).filter(id => id);
+		}
+
+		return processed;
+	});
+
+	// 批量导入
+	try {
+		await importBatchData(processedData, 'dealer');
+		done();
+		close();
+	} catch (error: any) {
+		ElMessage.error(error.message);
+		done();
+	}
+}
+
+// 门店导入成功回调
+async function onStoreImport(data: any, { done, close }) {
+	console.log('门店导入数据:', data);
+
+	// 数据验证和处理
+	const processedData = data.list.map((item, index) => {
+		const processed = {
+			name: item['门店名称'].trim(),
+			level: 2, // 门店级别设为2
+			status: parseInt(item['帐号状态'] == '正常' ? '1' : '0'),
+			address: item.address || item['详细地址'].trim() || '',
+			contact: item.contact || item['负责人'].trim() || '',
+			coordinates: item.coordinates || item['经纬度'].trim() || '',
+			dealerCode: item['门店编号'].trim() || '',
+			province: item.province || item['省'].trim() || '',
+			city: item.city || item['市'].trim() || '',
+			district: item.district || item['区'].trim() || '',
+			phone: item.phone || item['联系手机'].trim() || '',
+			brandIds: data.brandId || '',
+			parentName: item['所属上级1'].trim() || '',
+		};
+
+		// 数据验证
+		if (!processed.name) {
+			throw new Error(`第${index + 1}行：门店名称不能为空`);
+		}
+
+
+
+		// 处理品牌ID
+		if (processed.brandIds && typeof processed.brandIds === 'string') {
+			processed.brandIds = processed.brandIds.split(',').map(id => id.trim()).filter(id => id);
+		}
+
+		return processed;
+	});
+
+	// 批量导入
+	try {
+		await importBatchData(processedData, 'store');
+		done();
+		close();
+	} catch (error: any) {
+		ElMessage.error(error.message);
+		done();
+
+	}
+}
+
+// 批量导入数据
+async function importBatchData(data: any[], type: string) {
+	try {
+		if (!data || data.length === 0) {
+			ElMessage.warning(`没有要导入的${type}数据`);
+			return;
+		}
+
+		ElMessage.info(`正在导入${data.length}条${type}数据...`);
+		await service.dealer.dealer.import({
+			data: data,
+			type: type
+		});
+		// 刷新列表
+		refresh();
+
+	} catch (error: any) {
+		console.error(`批量导入${type}失败:`, error);
+		ElMessage.error(`数据验证失败: ${error.message || '请检查数据格式'}`);
+	}
 }
 
 // 重置经销商密码
