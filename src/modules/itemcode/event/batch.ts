@@ -14,7 +14,7 @@ import { BrandBrandEntity } from '../../brand/entity/brand';
  * 库存事件处理服务
  */
 @CoolEvent()
-export class ItemCodeEvent {
+export class ItemCodeBatchEvent {
   @InjectEntityModel(ItemCodeCodeEntity)
   itemcodeCodeEntity: Repository<ItemCodeCodeEntity>;
   @InjectEntityModel(DealerDealerEntity)
