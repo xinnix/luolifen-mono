@@ -22,6 +22,24 @@ export class DealerDealerEntity extends BaseEntity {
   @Column({ comment: '地址', length: 255, nullable: true })
   address: string;
 
+  @Column({ comment: '省', length: 255, nullable: true })
+  province: string;
+
+  @Column({ comment: '市', length: 255, nullable: true })
+  city: string;
+
+  @Column({ comment: '区', length: 255, nullable: true })
+  district: string;
+
+  @Column({ comment: '详细地址', length: 255, nullable: true })
+  detailAddress: string;
+
+  @Column({ comment: '销售区域', nullable: true })
+  salesArea: string;
+
+  @Column({ comment: '坐标', type: 'simple-array', nullable: true })
+  coordinates: string[];
+
   @Column({ comment: '联系人', nullable: true })
   contact: string;
   @Column({ comment: '电话', length: 20, nullable: true })
@@ -39,4 +57,7 @@ export class DealerDealerEntity extends BaseEntity {
 
   @Column({ comment: '注册码', nullable: true })
   registerCode: string;
+
+  @Column({ comment: '经销商编号', nullable: true, unique: true })
+  dealerCode: string;
 }

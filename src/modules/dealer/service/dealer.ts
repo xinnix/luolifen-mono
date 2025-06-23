@@ -45,8 +45,12 @@ export class DealerDealerService extends BaseService {
     dealer.name = param.name;
     dealer.level = param.level;
     dealer.status = param.status;
-    dealer.address = param.address;
     dealer.contact = param.contact;
+    dealer.province = param.province;
+    dealer.city = param.city;
+    dealer.district = param.district;
+    dealer.detailAddress = param.address;
+    dealer.coordinates = param.coordinates;
     dealer.phone = param.phone;
     dealer.parentId = param.parentId;
     dealer.brandIds = param.brandIds;
