@@ -7,8 +7,12 @@
 			<cl-add-btn />
 			<!-- 删除按钮 -->
 			<cl-multi-delete-btn />
+
+
 			<cl-flex1 />
 			<!-- 条件搜索 -->
+			<cl-import-btn :on-submit="onSubmit" :on-config="onConfig" />
+			<cl-export-btn :columns="Table?.columns" :data="onExportData" />
 			<cl-search ref="Search" />
 		</cl-row>
 
@@ -58,6 +62,49 @@ import { Plugins } from "/#/crud";
 const { service } = useCool();
 const { t } = useI18n();
 const brandList = ref<any[]>([]);
+// 提交事件，根据自己的情况设置格式和接口
+function onSubmit(data: any, { done, close }) {
+	console.log(data);
+	service.product.product
+		.import({ list: data.list, brandId: data.brandId, brandName: brandList.value.find((item: any) => item?.id === data.brandId)?.name })
+		.then(() => {
+			ElMessage.success("导入成功" + data.list.length + "条数据");
+			Crud.value?.refresh();
+			done();
+			close();
+		})
+		.catch((err) => {
+			ElMessage.error(err.message);
+			done();
+		});
+}
+
+function onConfig(Form: ClForm.Ref) {
+	return [
+		{
+			label: "选择品牌",
+			prop: "brandId",
+			required: true,
+			component: {
+				name: "el-select",
+				options: brandList.value.map((item: any) => {
+					return {
+						label: item.name,
+						value: item.id
+					}
+				})
+			},
+		},
+	]
+
+}
+
+function onExportData() {
+	return service.product.product.list({
+		brandId: Crud.value?.params?.brandId,
+		keyWord: Crud.value?.params?.keyWord
+	});
+}
 
 // 选项
 const options = reactive({
@@ -289,7 +336,11 @@ const Upsert = useUpsert({
 const Table = useTable({
 	columns: [
 		{ type: "selection" },
-		{ label: t("品牌"), prop: "brandName", minWidth: 120 },
+		{
+			label: t("品牌"), prop: "brandName", minWidth: 120, formatter(row) {
+				return row.brandName;
+			}
+		},
 		{ label: t("名称"), prop: "name", minWidth: 120 },
 		{ label: t("售价"), prop: "price", minWidth: 120 },
 

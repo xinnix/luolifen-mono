@@ -599,6 +599,36 @@ declare namespace Eps {
 		address?: string;
 
 		/**
+		 * 省
+		 */
+		province?: string;
+
+		/**
+		 * 市
+		 */
+		city?: string;
+
+		/**
+		 * 区
+		 */
+		district?: string;
+
+		/**
+		 * 详细地址
+		 */
+		detailAddress?: string;
+
+		/**
+		 * 销售区域
+		 */
+		salesArea?: string;
+
+		/**
+		 * 坐标
+		 */
+		coordinates?: string[];
+
+		/**
 		 * 联系人
 		 */
 		contact?: string;
@@ -2299,7 +2329,7 @@ declare namespace Eps {
 		specs?: json;
 
 		/**
-		 * 产品编号与生产系统关联
+		 * 正品码与产线关联
 		 */
 		productno?: string;
 
@@ -5282,6 +5312,11 @@ declare namespace Eps {
 
 	interface ProductProduct {
 		/**
+		 * import
+		 */
+		import(data?: any): Promise<any>;
+
+		/**
 		 * 删除
 		 */
 		delete(data?: any): Promise<any>;
@@ -5319,6 +5354,7 @@ declare namespace Eps {
 		 * 权限标识
 		 */
 		permission: {
+			import: string;
 			delete: string;
 			update: string;
 			info: string;
@@ -5331,6 +5367,7 @@ declare namespace Eps {
 		 * 权限状态
 		 */
 		_permission: {
+			import: boolean;
 			delete: boolean;
 			update: boolean;
 			info: boolean;
