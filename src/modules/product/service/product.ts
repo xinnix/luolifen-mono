@@ -1,5 +1,5 @@
 import { Inject, Provide } from '@midwayjs/core';
-import { BaseService } from '@cool-midway/core';
+import { BaseService, CoolCommException } from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
 import { Repository } from 'typeorm';
 import { ProductProductEntity } from '../entity/product';
@@ -51,5 +51,24 @@ export class ProductProductService extends BaseService {
     }
 
     return product;
+  }
+
+  async import(data: any) {
+    const products = data.list.map((item: any) => {
+      return {
+        name: item['产品名称'],
+        price: item['售价'],
+        catNumber: item['商品编码'],
+        productno: item['产品条码'],
+        status: 1,
+        brandId: data.brandId,
+        brandName: data.brandName,
+      };
+    });
+    try {
+      return await this.productProductEntity.save(products);
+    } catch (e) {
+      throw new CoolCommException('导入失败，有商品编码已存在');
+    }
   }
 }

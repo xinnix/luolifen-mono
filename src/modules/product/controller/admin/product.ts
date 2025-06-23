@@ -1,4 +1,4 @@
-import { Inject } from '@midwayjs/core';
+import { Body, Inject, Post } from '@midwayjs/core';
 import { CoolController, BaseController } from '@cool-midway/core';
 import { ProductProductEntity } from '../../entity/product';
 import { ProductProductService } from '../../service/product';
@@ -22,5 +22,10 @@ import { BrandBrandEntity } from '../../../brand/entity/brand';
 })
 export class AdminProductInfoController extends BaseController {
   @Inject()
-  productInfoService: ProductProductService;
+  productProductService: ProductProductService;
+
+  @Post('/import')
+  async import(@Body() data: any) {
+    return this.ok(await this.productProductService.import(data));
+  }
 }

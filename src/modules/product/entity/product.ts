@@ -32,7 +32,7 @@ export class ProductProductEntity extends BaseEntity {
   @Column({ comment: '规格s', type: 'json', nullable: true })
   specs: [];
 
-  @Column({ comment: '产品编号与生产系统关联', nullable: true })
+  @Column({ comment: '正品码与产线关联', nullable: true })
   productno: string;
 
   @Column({ comment: '标签', type: 'simple-array', nullable: true })
@@ -41,6 +41,7 @@ export class ProductProductEntity extends BaseEntity {
   @Column({ comment: '产品手册', nullable: true })
   manual: string;
 
+  @Index({ unique: true })
   @Column({ comment: '货号', nullable: true })
   catNumber: string;
 }
