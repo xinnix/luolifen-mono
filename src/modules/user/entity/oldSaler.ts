@@ -1,0 +1,56 @@
+import { BaseEntity } from '../../base/entity/base';
+import { Column, Entity, Index } from 'typeorm';
+
+/**
+ * 用户信息
+ */
+@Entity('old_saler')
+export class OldSalerEntity extends BaseEntity {
+  @Column({ comment: 'openid', nullable: true })
+  openid: string;
+
+  @Column({ comment: '编号', nullable: true })
+  salerCode: string;
+
+  @Column({ comment: '姓名', nullable: true })
+  name: string;
+
+  @Column({ comment: '微信昵称', nullable: true })
+  nickName: string;
+
+  @Column({ comment: '手机号', nullable: true })
+  phone: string;
+
+  @Column({ comment: '地区', nullable: true })
+  area: string;
+
+  @Column({ comment: '详细地址', nullable: true })
+  address: string;
+
+  @Column({ comment: '所属经销商', nullable: true })
+  dealerName: string;
+
+  @Column({ comment: '所属门店', nullable: true })
+  storeName: string;
+
+  @Column({ comment: '帐号状态', nullable: true })
+  status: string;
+
+  @Column({ comment: '申请时间', nullable: true })
+  applyTime: string;
+
+  @Column({ comment: '审核时间', nullable: true })
+  auditTime: string;
+
+  @Column({ comment: '积分', nullable: true })
+  points: number;
+
+  @Column({ comment: '零钱余额', nullable: true })
+  money: number;
+
+  @Column({ comment: '创建方式', nullable: true })
+  createType: string;
+
+  @Column({ comment: '创建人', nullable: true })
+  createBy: string;
+}

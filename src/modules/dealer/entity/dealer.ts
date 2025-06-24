@@ -60,4 +60,7 @@ export class DealerDealerEntity extends BaseEntity {
 
   @Column({ comment: '经销商编号', nullable: true, unique: true })
   dealerCode: string;
+
+  @Column({ comment: '是否是导入', default: 0 })
+  isImport: number;
 }

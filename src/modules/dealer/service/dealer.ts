@@ -36,7 +36,9 @@ export class DealerDealerService extends BaseService {
       name: param.contact,
       nickName: param.contact,
       phone: param.phone,
+      isImport: param.isImport || 0,
       departmentId: 1,
+      brandIds: param.brandIds,
       status: 1,
     });
 
@@ -56,6 +58,7 @@ export class DealerDealerService extends BaseService {
     dealer.parentId = param.parentId;
     dealer.brandIds = param.brandIds;
     dealer.isStore = param.level === 2 ? 1 : 0;
+    dealer.isImport = param.isImport || 0;
     dealer.registerCode = await this.generateUniqueRegisterCode();
     const dealerInfo = await queryRunner.manager.save(
       DealerDealerEntity,
@@ -129,11 +132,18 @@ export class DealerDealerService extends BaseService {
     return result;
   }
   async import(param: any) {
+    let result = [];
     const { data, type } = param;
     if (type === 'dealer') {
-      await this.dealerDealerEntity.save(data);
+      //循环 add
+      for (const item of data) {
+        item.isImport = 1;
+        const res = await this.add(item);
+        result.push(res);
+      }
     } else if (type === 'store') {
       for (const item of data) {
+        item.isImport = 1;
         //先根据parentName查询出parentId
         const parent = await this.dealerDealerEntity.findOne({
           where: {
@@ -146,8 +156,10 @@ export class DealerDealerService extends BaseService {
           throw new CoolCommException('上级经销商不存在');
         }
         item.parentId = parent.id;
-        await this.dealerDealerEntity.save(item);
+        const res = await this.add(item);
+        result.push(res);
       }
     }
+    return { success: true, message: '导入成功', list: result };
   }
 }

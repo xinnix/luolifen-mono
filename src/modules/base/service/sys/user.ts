@@ -188,6 +188,8 @@ export class BaseSysUserService extends BaseService {
     user.nickName = param.nickName;
     user.headImg = param.headImg;
     user.roleIdList = param.roleIdList;
+    user.isImport = param.isImport || 0;
+    user.brandIds = param.brandIds;
     await this.baseSysUserEntity.save(user);
     await this.updateUserRole(user);
     return user.id;

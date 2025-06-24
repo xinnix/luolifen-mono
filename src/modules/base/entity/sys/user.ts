@@ -69,4 +69,7 @@ export class BaseSysUserEntity extends BaseEntity {
 
   @Column({ comment: '代理品牌ids', nullable: true, type: 'simple-array' })
   brandIds: string[];
+
+  @Column({ comment: '是否是导入', default: 0 })
+  isImport: number;
 }
