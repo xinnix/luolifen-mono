@@ -489,7 +489,7 @@ const Table = useTable({
 
 		},
 		{
-			label: t("邀请码"),
+			label: t("导购邀请码"),
 			prop: "registerCode",
 			minWidth: 100,
 		},

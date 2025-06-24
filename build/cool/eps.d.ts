@@ -356,6 +356,11 @@ declare namespace Eps {
 		brandIds?: string[];
 
 		/**
+		 * 是否是导入
+		 */
+		isImport?: number;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: string;
@@ -662,6 +667,11 @@ declare namespace Eps {
 		 * 经销商编号
 		 */
 		dealerCode?: string;
+
+		/**
+		 * 是否是导入
+		 */
+		isImport?: number;
 
 		/**
 		 * 创建时间
@@ -2997,6 +3007,108 @@ declare namespace Eps {
 		 * 累计积分
 		 */
 		totalPoints?: number;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
+	interface OldSalerEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * openid
+		 */
+		openid?: string;
+
+		/**
+		 * 编号
+		 */
+		salerCode?: string;
+
+		/**
+		 * 姓名
+		 */
+		name?: string;
+
+		/**
+		 * 微信昵称
+		 */
+		nickName?: string;
+
+		/**
+		 * 手机号
+		 */
+		phone?: string;
+
+		/**
+		 * 地区
+		 */
+		area?: string;
+
+		/**
+		 * 详细地址
+		 */
+		address?: string;
+
+		/**
+		 * 所属经销商
+		 */
+		dealerName?: string;
+
+		/**
+		 * 所属门店
+		 */
+		storeName?: string;
+
+		/**
+		 * 帐号状态
+		 */
+		status?: string;
+
+		/**
+		 * 申请时间
+		 */
+		applyTime?: string;
+
+		/**
+		 * 审核时间
+		 */
+		auditTime?: string;
+
+		/**
+		 * 积分
+		 */
+		points?: number;
+
+		/**
+		 * 零钱余额
+		 */
+		money?: number;
+
+		/**
+		 * 创建方式
+		 */
+		createType?: string;
+
+		/**
+		 * 创建人
+		 */
+		createBy?: string;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: string;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: string;
 
 		/**
 		 * 任意键值
@@ -6079,6 +6191,68 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
+	interface UserOldSaler {
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<OldSalerEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<OldSalerEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: OldSalerEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
 	interface WarningWarning {
 		/**
 		 * 删除
@@ -6205,6 +6379,7 @@ declare namespace Eps {
 			coupon: UserCoupon;
 			info: UserInfo;
 			wx: UserWx;
+			oldSaler: UserOldSaler;
 		};
 		warning: { warning: WarningWarning };
 	};

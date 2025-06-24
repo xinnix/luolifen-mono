@@ -85,9 +85,9 @@ const storeImportRef = ref();
 // 选项
 const options = reactive({
 	level: [
-		{ label: t("总部"), value: 0 },
-		{ label: t("地区"), value: 1 },
-		{ label: t("门店"), value: 2 },
+		{ label: t("总部"), value: 0, type: "success" },
+		{ label: t("地区"), value: 1, type: "primary" },
+		{ label: t("门店"), value: 2, type: "warning" },
 		// { label: t("三级"), value: 3 },
 	],
 	status: [
@@ -99,17 +99,33 @@ const options = reactive({
 const exportColumns = computed(() => {
 	return [...(Table.value?.columns || []), {
 		label: t('上级'),
-		prop: 'parentId',
+		prop: 'parentName',
+		minWidth: 140,
+	},
+	{
+		label: t('代理品牌'),
+		prop: 'brandNames',
 		minWidth: 140,
 	}]
 })
 
 async function onExportData(data: any) {
-	return await service.dealer.dealer.list({
+	const res = await service.dealer.dealer.list({
 		brandIds: Crud.value?.params?.brandId,
 		level: Crud.value?.params?.level,
 		status: Crud.value?.params?.status,
 		keyWord: Crud.value?.params?.keyWord,
+	})
+	return res.map((item: any) => {
+		return {
+			...item,
+			level: item.level === 1 ? t('总部') : item.level === 2 ? t('地区') : t('门店'),
+			status: item.status === 1 ? t('启用') : t('禁用'),
+			brandNames: item.brandIds.split(',').map((brandId: string) => {
+				return brandList.value.find((brand: any) => brand.id === Number(brandId))?.name
+			}).join(','),
+			parentName: res.find((t: any) => t.id === item.parentId)?.name
+		}
 	})
 }
 
@@ -285,16 +301,8 @@ const Table = useTable({
 		},
 		{
 			type: "op",
-			width: 150,
-			buttons: [
-				{
-					label: "重置密码",
-					type: "warning",
-					onClick: ({ scope }) => {
-						resetDealerPassword(scope.row);
-					},
-				},
-			],
+			width: 100,
+			buttons: ["edit"],
 		},
 	],
 	plugins: [Plugins.Table.toTree()],
@@ -508,11 +516,14 @@ async function onDealerImport(data: any, { done, close }) {
 		const processed = {
 			name: item['经销商名称'].trim(),
 			level: 1, // 经销商级别设为1（地区）
-			status: parseInt(item['帐号状态'] == '正常' ? '1' : '0'),
+			status: item['帐号状态'] == '正常' ? 1 : 0,
 			address: item.address || item['详细地址'].trim() || '',
 			contact: item.contact || item['负责人'].trim() || '',
-			phone: item.phone || item['电话'].trim() || '',
+			phone: item.phone || item['手机号'].trim() || '',
 			dealerCode: item['经销商编号'].trim() || '',
+			province: item['经销商地址'].split(' ')[0] || '',
+			city: item['经销商地址'].split(' ')[1] || '',
+			district: item['经销商地址'].split(' ')[2] || '',
 			parentId: 1, // 总部
 			brandIds: data.brandId || '',
 		};
@@ -550,7 +561,7 @@ async function onStoreImport(data: any, { done, close }) {
 		const processed = {
 			name: item['门店名称'].trim(),
 			level: 2, // 门店级别设为2
-			status: parseInt(item['帐号状态'] == '正常' ? '1' : '0'),
+			status: item['帐号状态'] == '启用' ? 1 : 0,
 			address: item.address || item['详细地址'].trim() || '',
 			contact: item.contact || item['负责人'].trim() || '',
 			coordinates: item.coordinates || item['经纬度'].trim() || '',
@@ -612,66 +623,5 @@ async function importBatchData(data: any[], type: string) {
 	}
 }
 
-// 重置经销商密码
-async function resetDealerPassword(dealer: any) {
-	if (!dealer.phone) {
-		ElMessage.warning('该经销商未设置联系人手机号，无法重置密码');
-		return;
-	}
 
-	// 验证手机号格式
-	const phonePattern = /^1[3-9]\d{9}$/;
-	if (!phonePattern.test(dealer.phone)) {
-		ElMessage.warning('联系人手机号格式不正确，无法重置密码');
-		return;
-	}
-
-	// 获取手机号后六位作为新密码
-	const newPassword = dealer.phone.slice(-6);
-
-	try {
-		await ElMessageBox.confirm(
-			`确定要重置经销商 "${dealer.name}" 的密码吗？\n新密码将设置为联系人手机号后六位：${newPassword}`,
-			'确认重置密码',
-			{
-				confirmButtonText: '确定重置',
-				cancelButtonText: '取消',
-				type: 'warning',
-			}
-		);
-
-		ElMessage.info('正在重置密码...');
-
-		// 先通过手机号查找对应的用户
-		const users = await service.base.sys.user.page({
-			phone: dealer.phone,
-			keyWord: dealer.phone
-		});
-
-		if (!users.list || users.list.length === 0) {
-			throw new Error('未找到该手机号对应的用户账号');
-		}
-
-		// 找到经销商关联的用户账号
-		const targetUser = users.list.find((user: any) =>
-			user.phone === dealer.phone || user.dealerId === dealer.id
-		) || users.list[0]; // 如果没找到精确匹配，使用第一个
-
-		// 调用更新用户密码的接口
-		await service.base.sys.user.update({
-			id: targetUser.id,
-			password: newPassword
-		});
-
-		ElMessage.success(`经销商 "${dealer.name}" 的密码重置成功！新密码为：${newPassword}`);
-
-	} catch (error: any) {
-		if (error === 'cancel') {
-			ElMessage.info('已取消重置密码');
-		} else {
-			console.error('重置密码失败:', error);
-			ElMessage.error(`重置密码失败: ${error.message || '请稍后重试'}`);
-		}
-	}
-}
 </script>

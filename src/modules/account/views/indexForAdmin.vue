@@ -63,6 +63,7 @@ import UserMove from '../components/user-move.vue';
 import { useViewGroup } from '/@/plugins/view';
 import { useI18n } from 'vue-i18n';
 import { Plugins } from '/#/crud';
+import { ElMessage, ElMessageBox } from 'element-plus';
 
 const { service, refs, setRefs } = useCool();
 const { t } = useI18n();
@@ -160,8 +161,17 @@ const Table = useTable({
 		},
 		{
 			type: 'op',
-			buttons: ['edit', 'delete'],
-			width: 270
+			buttons: [
+				'edit',
+				{
+					label: '重置密码',
+					type: 'warning',
+					onClick: ({ scope }) => {
+						resetUserPassword(scope.row);
+					},
+				}
+			],
+			width: 300
 		}
 	]
 });
@@ -367,4 +377,52 @@ function refresh(params?: any) {
 
 // 	refs.userMove.open(ids);
 // }
+
+// 重置用户密码
+async function resetUserPassword(user: any) {
+	if (!user.phone) {
+		ElMessage.warning('该用户未设置手机号，无法重置密码');
+		return;
+	}
+
+	// 验证手机号格式
+	const phonePattern = /^1[3-9]\d{9}$/;
+	if (!phonePattern.test(user.phone)) {
+		ElMessage.warning('手机号格式不正确，无法重置密码');
+		return;
+	}
+
+	// 获取手机号后六位作为新密码
+	const newPassword = user.phone.slice(-6);
+
+	try {
+		await ElMessageBox.confirm(
+			`确定要重置用户 "${user.name}" 的密码吗？\n新密码将设置为手机号后六位：${newPassword}`,
+			'确认重置密码',
+			{
+				confirmButtonText: '确定重置',
+				cancelButtonText: '取消',
+				type: 'warning',
+			}
+		);
+
+		ElMessage.info('正在重置密码...');
+
+		// 调用更新用户密码的接口
+		await service.base.sys.user.update({
+			id: user.id,
+			password: newPassword
+		});
+
+		ElMessage.success(`用户 "${user.name}" 的密码重置成功！新密码为：${newPassword}`);
+
+	} catch (error: any) {
+		if (error === 'cancel') {
+			ElMessage.info('已取消重置密码');
+		} else {
+			console.error('重置密码失败:', error);
+			ElMessage.error(`重置密码失败: ${error.message || '请稍后重试'}`);
+		}
+	}
+}
 </script>
