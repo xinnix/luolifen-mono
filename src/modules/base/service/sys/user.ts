@@ -53,7 +53,7 @@ export class BaseSysUserService extends BaseService {
     ); // 部门权限
     const sql = `
         SELECT
-            a.id,a.name,a.nickName,a.headImg,a.email,a.remark,a.status,a.createTime,a.updateTime,a.username,a.phone,a.departmentId,a.dealerName,a.brandIds,
+            a.id,a.name,a.nickName,a.headImg,a.email,a.remark,a.status,a.createTime,a.updateTime,a.username,a.phone,a.departmentId,a.dealerName,a.brandIds,a.isImport,
             b.name as "departmentName"
         FROM
             base_sys_user a

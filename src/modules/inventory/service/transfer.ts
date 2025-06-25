@@ -52,6 +52,7 @@ export class InventoryTransferService extends BaseService {
       id,
       toDealerId,
       scannedItems,
+      type,
       remark,
       senderId,
       logisticsNo,
@@ -249,6 +250,7 @@ export class InventoryTransferService extends BaseService {
       transfer.fromDealerName = fromDealer.name;
       transfer.toDealerId = toDealerId;
       transfer.toDealerName = toDealer.name;
+      transfer.type = type;
       transfer.status = 0; // 流转中
       transfer.senderId = senderId;
       transfer.scannedMetadata = scannedMetadata;
