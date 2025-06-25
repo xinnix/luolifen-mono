@@ -11,7 +11,7 @@ import { DealerDealerService } from '../../service/dealer';
   entity: DealerDealerEntity,
   service: DealerDealerService,
   listQueryOp: {
-    keyWordLikeFields: ['name'],
+    keyWordLikeFields: ['name', 'dealerCode'],
     fieldEq: ['status', 'level', 'parentId'],
     fieldLike: ['brandIds'],
     addOrderBy: {
