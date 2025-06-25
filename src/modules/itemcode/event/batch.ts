@@ -40,37 +40,54 @@ export class ItemCodeBatchEvent {
 
     // 确定码类型和前缀
     if (batch.type === 'product') {
-      // 产品码 - 新格式：品牌(1) + 日期周数(4) + 序列号(6) + 校验码(1)
+      // 产品码 - 新格式：品牌码(1位) + 序列号(6位) + 校验码(1位) = 8位总长度
+      // 序列号和校验码支持字母数字混合编码
 
-      // 1. 获取品牌前缀，使用A-Z表示不同品牌
+      // 1. 获取品牌前缀
       const brand = await this.brandBrandEntity.findOne({
         where: { id: batch.brandId },
       });
-      const brandPrefix = brand.codePrefix;
+      const brandPrefix = brand.codePrefix; // 品牌码，1位
 
-      // 2. 获取当前年周数，如2410表示2024年第10周
-      const weekCode = this.getCurrentWeekCode();
+      // 2. 获取当前品牌的最大序列号
+      const maxSequenceNumber = await this.getMaxSequenceNumber(batch.brandId);
 
-      // 3. 获取当前周内最大序列号
-      const maxSequenceNumber = await this.getMaxSequenceNumber(
-        brandPrefix,
-        weekCode
+      // 3. 生成新的序列号并创建码
+      this.logger.info(
+        `开始生成产品码，品牌: ${brandPrefix}, 起始序列号: ${
+          maxSequenceNumber + 1
+        }, 数量: ${batch.generateQuantity}`
       );
 
-      // 4. 生成新的序列号并创建码
       for (let i = 0; i < batch.generateQuantity; i++) {
         // 序列号从最大值+1开始，确保递增且不重复
         const sequenceNumber = maxSequenceNumber + i + 1;
-        const sequenceStr = sequenceNumber.toString().padStart(6, '0');
 
-        // 组合品牌+周数+序列号部分
-        const codeWithoutCheck = `${brandPrefix}${weekCode}${sequenceStr}`;
+        // 将序列号转换为6位字母数字混合编码
+        const sequenceStr = this.numberToAlphanumeric(sequenceNumber, 6);
 
-        // 生成校验码
+        // 组合品牌码+序列号部分（7位）
+        const codeWithoutCheck = `${brandPrefix}${sequenceStr}`;
+
+        // 生成校验码（1位，支持字母数字）
         const checkDigit = this.generateCheckDigit(codeWithoutCheck);
 
-        // 最终码值：品牌(1) + 日期周数(4) + 序列号(6) + 校验码(1)
+        // 最终码值：品牌码(1) + 序列号(6) + 校验码(1) = 8位
         const codeValue = `${codeWithoutCheck}${checkDigit}`;
+
+        // 检查是否存在重复的产品码
+        const existingCode = await this.itemcodeCodeEntity.findOne({
+          where: { codeValue },
+        });
+
+        if (existingCode) {
+          this.logger.error(
+            `发现重复产品码: ${codeValue}, 序列号: ${sequenceNumber}`
+          );
+          throw new CoolCommException(
+            `生成的产品码 ${codeValue} 已存在，请检查序列号计算逻辑`
+          );
+        }
 
         codes.push({
           codeValue,
@@ -83,23 +100,14 @@ export class ItemCodeBatchEvent {
         });
 
         codeValues.push(codeValue);
+
+        // 记录每10个码的进度
+        if ((i + 1) % 10 === 0 || i === batch.generateQuantity - 1) {
+          this.logger.info(
+            `已生成 ${i + 1}/${batch.generateQuantity} 个产品码`
+          );
+        }
       }
-    } else if (batch.type === 'kit') {
-      // 二级包装码
-      // const prefix = '1K-';
-      // for (let i = 0; i < batch.generateQuantity; i++) {
-      //   const sequenceNum = (i + 1).toString().padStart(4, '0');
-      //   const codeValue = `${prefix}${sequenceNum}`;
-      //   codes.push({
-      //     codeValue,
-      //     batchId: batch.id,
-      //     brandId: batch.brandId,
-      //     productId: batch.productId,
-      //     status: 0, // 0-未使用
-      //     type: batch.type,
-      //   });
-      //   codeValues.push(codeValue);
-      // }
     }
 
     // 批量保存码
@@ -118,6 +126,7 @@ export class ItemCodeBatchEvent {
       status: 1,
       excelPath,
       password,
+      endSequenceNumber: codeValues[codeValues.length - 1],
     });
     this.logger.info('产品码批次创建事件处理完成', {
       batchId: batch.id,
@@ -125,71 +134,135 @@ export class ItemCodeBatchEvent {
     });
   }
   /**
+   * 将数字转换为字母数字混合编码
+   * @param number 要转换的数字
+   * @param length 目标长度
+   * @returns 字母数字混合编码字符串
+   */
+  numberToAlphanumeric(number: number, length: number): string {
+    // 使用36进制编码（0-9, A-Z），提供更大的编码空间
+    const base36 = number.toString(36).toUpperCase();
+
+    // 如果长度不足，前面补0
+    return base36.padStart(length, '0');
+  }
+
+  /**
+   * 将字母数字混合编码转换为数字
+   * @param alphanumeric 字母数字编码字符串
+   * @returns 对应的数字
+   */
+  alphanumericToNumber(alphanumeric: string): number {
+    return parseInt(alphanumeric, 36);
+  }
+
+  /**
    * 生成校验码
-   * @param code 需要生成校验码的字符串
-   * @returns 校验码（1位数字）
+   * @param code 需要生成校验码的字符串（7位：品牌码+序列号）
+   * @returns 校验码（1位字母或数字）
    */
   generateCheckDigit(code: string): string {
-    // 采用加权和模11的方法
-    const weights = [3, 5, 7, 9, 11, 13];
+    // 采用加权和模36的方法，结果可以是0-9或A-Z
+    const weights = [3, 5, 7, 9, 11, 13, 17]; // 7个权重对应7位码
     let sum = 0;
 
     // 对每个字符进行加权
     for (let i = 0; i < code.length; i++) {
-      // 将字符转为数字，对于字母使用ASCII码值减55（A=10, B=11...）
+      // 将字符转为数字值
       let charValue = 0;
       const char = code.charAt(i);
       if (/[0-9]/.test(char)) {
-        charValue = parseInt(char);
+        charValue = parseInt(char); // 0-9 -> 0-9
       } else if (/[A-Z]/.test(char)) {
-        charValue = char.charCodeAt(0) - 55;
+        charValue = char.charCodeAt(0) - 55; // A-Z -> 10-35
       }
 
       // 加权求和
       sum += charValue * weights[i % weights.length];
     }
 
-    // 计算校验位
-    const checkDigit = (sum % 10).toString();
-    return checkDigit;
+    // 计算校验位（模36，结果可以是0-35）
+    const checkValue = sum % 36;
+
+    // 将校验值转换为字符（0-9或A-Z）
+    if (checkValue < 10) {
+      return checkValue.toString(); // 0-9
+    } else {
+      return String.fromCharCode(checkValue + 55); // A-Z
+    }
   }
 
   /**
-   * 获取当前周在当年中的周数，例如：2024年第10周返回2410
+   * 验证产品码格式和校验码
+   * @param code 8位产品码
+   * @returns 验证结果
    */
-  getCurrentWeekCode(): string {
-    const now = moment();
-    const year = now.format('YY'); // 年份，如24
-    const week = now.isoWeek().toString().padStart(2, '0'); // 周数，如01、10
-    return year + week;
-  }
-
-  /**
-   * 获取当前周内最大的序列号
-   * @param brandPrefix 品牌前缀
-   * @param weekCode 周代码
-   */
-  async getMaxSequenceNumber(
-    brandPrefix: string,
-    weekCode: string
-  ): Promise<number> {
-    // 构建前缀匹配模式
-    const codePrefix = `${brandPrefix}${weekCode}`;
-
-    // 查询当前周内最大序列号
-    const result = await this.itemcodeCodeEntity
-      .createQueryBuilder('code')
-      .where('code.codeValue LIKE :prefix', { prefix: `${codePrefix}%` })
-      .orderBy('code.codeValue', 'DESC')
-      .limit(1)
-      .getOne();
-
-    if (!result) {
-      return 0; // 如果没有找到，返回0作为起始序列号
+  validateProductCode(code: string): { valid: boolean; error?: string } {
+    // 检查长度
+    if (code.length !== 8) {
+      return { valid: false, error: '产品码长度必须为8位' };
     }
 
-    // 从完整码中提取序列号部分 序列号部分为 6 位长度
-    const sequencePart = result.codeValue.substring(5, 11);
-    return parseInt(sequencePart);
+    // 检查字符格式（只允许0-9和A-Z）
+    if (!/^[0-9A-Z]{8}$/.test(code)) {
+      return { valid: false, error: '产品码只能包含数字和大写字母' };
+    }
+
+    // 提取各部分
+    const brandCode = code.substring(0, 1); // 品牌码
+    const sequenceCode = code.substring(1, 7); // 序列号
+    const providedCheckDigit = code.substring(7, 8); // 校验码
+
+    // 重新计算校验码
+    const codeWithoutCheck = brandCode + sequenceCode;
+    const calculatedCheckDigit = this.generateCheckDigit(codeWithoutCheck);
+
+    // 验证校验码
+    if (providedCheckDigit !== calculatedCheckDigit) {
+      return {
+        valid: false,
+        error: `校验码错误，期望: ${calculatedCheckDigit}，实际: ${providedCheckDigit}`,
+      };
+    }
+
+    return { valid: true };
+  }
+
+  /**
+   * 获取当前品牌的最大序列号
+   * @param brandId 品牌ID
+   * @returns 最大序列号（数字）
+   */
+  async getMaxSequenceNumber(brandId: number): Promise<number> {
+    // 查询该品牌下所有产品码中的最大序列号
+    // 通过直接查询 item_code_code 表获取该品牌的最新产品码
+    const latestCode = await this.itemcodeCodeEntity
+      .createQueryBuilder('code')
+      .where('code.brandId = :brandId', { brandId })
+      .andWhere('code.type = :type', { type: 'product' })
+      .orderBy('code.id', 'DESC')
+      .getOne();
+
+    if (!latestCode || !latestCode.codeValue) {
+      // 如果没有找到产品码，从0开始
+      this.logger.info(`品牌 ${brandId} 没有找到现有产品码，从序列号1开始`);
+      return 0;
+    }
+
+    // 从最后一个产品码中提取序列号部分
+    const lastCodeValue = latestCode.codeValue;
+    if (lastCodeValue.length >= 7) {
+      // 提取序列号部分（第2-7位，6位字符）
+      const sequenceStr = lastCodeValue.substring(1, 7);
+      // 将字母数字编码转换为数字
+      const maxSequence = this.alphanumericToNumber(sequenceStr);
+      this.logger.info(
+        `品牌 ${brandId} 最大序列号: ${maxSequence} (来自产品码: ${lastCodeValue})`
+      );
+      return maxSequence;
+    }
+
+    this.logger.warn(`品牌 ${brandId} 产品码格式异常: ${lastCodeValue}`);
+    return 0;
   }
 }

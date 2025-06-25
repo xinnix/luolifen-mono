@@ -59,27 +59,27 @@ export class ItemCodeMockService extends BaseService {
 
       // 2. 如果需要发送请求
       let apiResponse = null;
-      if (sendRequest && apiUrl) {
-        try {
-          const response = await axios.post(apiUrl, requestDataList, {
-            headers: {
-              'Content-Type': 'application/json',
-            },
-          });
-          apiResponse = response.data;
-        } catch (error) {
-          console.error('API请求失败:', error);
-          return {
-            success: false,
-            message: `API请求失败: ${error.message || '未知错误'}`,
-            requestData: null,
-            apiResponse: null,
-          };
-        }
-      }
+      // if (sendRequest && apiUrl) {
+      //   try {
+      //     const response = await axios.post(apiUrl, requestDataList, {
+      //       headers: {
+      //         'Content-Type': 'application/json',
+      //       },
+      //     });
+      //     apiResponse = response.data;
+      //   } catch (error) {
+      //     console.error('API请求失败:', error);
+      //     return {
+      //       success: false,
+      //       message: `API请求失败: ${error.message || '未知错误'}`,
+      //       requestData: null,
+      //       apiResponse: null,
+      //     };
+      //   }
+      // }
 
       // 3. 模拟发送关联请求
-      await this.mockRelationRequest(requestDataList, apiUrl);
+      apiResponse = await this.mockRelationRequest(requestDataList, apiUrl);
 
       return {
         success: true,

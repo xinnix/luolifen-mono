@@ -55,4 +55,7 @@ export class ItemCodeBatchEntity extends BaseEntity {
 
   @Column({ comment: '下载时间', type: 'datetime', nullable: true })
   downloadTime: Date;
+
+  @Column({ comment: '结束序列号', nullable: true })
+  endSequenceNumber: string;
 }
