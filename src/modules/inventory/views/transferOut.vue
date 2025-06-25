@@ -905,10 +905,10 @@ function playErrorSound() {
 	}
 }
 
-// 生成校验码
+// 生成校验码（新格式：8位产品码）
 function generateCheckDigit(code: string): string {
-	// 采用加权和模11的方法
-	const weights = [3, 5, 7, 9, 11, 13];
+	// 采用加权和模36的方法
+	const weights = [3, 5, 7, 9, 11, 13, 17];
 	let sum = 0;
 
 	// 对每个字符进行加权
@@ -926,9 +926,9 @@ function generateCheckDigit(code: string): string {
 		sum += charValue * weights[i % weights.length];
 	}
 
-	// 计算校验位
-	const checkDigit = (sum % 10).toString();
-	return checkDigit;
+	// 计算校验位（模36）
+	const checkValue = sum % 36;
+	return checkValue < 10 ? checkValue.toString() : String.fromCharCode(checkValue + 55);
 }
 
 // 模拟扫码处理
@@ -977,15 +977,15 @@ async function handleScan() {
 	}
 
 	// 检查码格式
-	const productCodePattern = /^[A-Z]\d{11}$/;  // 产品码：1位字母 + 11位数字
+	const productCodePattern = /^[A-Z][0-9A-Z]{7}$/;  // 产品码：1位字母 + 7位字母数字混合（序列号6位+校验码1位）
 	const boxCodePattern = /^X\d{6}[A-Z]{2}\d{4}$/;  // 箱码：X + 年月日(6位) + 字母(2位) + 序列号(4位)
 
 	let isValidFormat = false;
 	let codeType = '';
 
 	if (productCodePattern.test(code)) {
-		// 产品码校验
-		const codeWithoutCheck = code.slice(0, -1);  // 去掉最后一位校验码
+		// 产品码校验（新格式：8位总长度）
+		const codeWithoutCheck = code.slice(0, -1);  // 去掉最后一位校验码（前7位）
 		const providedCheck = code.slice(-1);        // 最后一位校验码
 		const calculatedCheck = generateCheckDigit(codeWithoutCheck);
 
@@ -1022,7 +1022,7 @@ async function handleScan() {
 	}
 
 	if (!isValidFormat) {
-		ElMessage.warning("无效的码格式，产品码格式为：字母(1位)+数字(13位)，箱码格式为：X+年月日(6位)+字母(2位)+序列号(4位)，如：X241210AC0125");
+		ElMessage.warning("无效的码格式，产品码格式为：字母(1位)+字母数字(7位)，如：A000001K，箱码格式为：X+年月日(6位)+字母(2位)+序列号(4位)，如：X241210AC0125");
 		playErrorSound(); // 播放错误音效
 		scanInput.value = "";
 		return;

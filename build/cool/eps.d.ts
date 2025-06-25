@@ -1342,6 +1342,11 @@ declare namespace Eps {
 		downloadTime?: Date;
 
 		/**
+		 * 结束序列号
+		 */
+		endSequenceNumber?: string;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: string;

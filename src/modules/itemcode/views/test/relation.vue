@@ -125,12 +125,12 @@ async function loadProducts() {
 	try {
 		const res = await service.product.product.page({
 			page: 1,
-			size: 100
+			size: 100,
 		});
 
 		if (res?.list) {
 			options.products = res.list.map((item: any) => ({
-				label: item.name,
+				label: item.brandName + '-' + item.name,
 				value: item.productno
 			}));
 		}
