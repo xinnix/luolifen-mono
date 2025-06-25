@@ -59,6 +59,7 @@ export class DealerDealerService extends BaseService {
     dealer.brandIds = param.brandIds;
     dealer.isStore = param.level === 2 ? 1 : 0;
     dealer.isImport = param.isImport || 0;
+    dealer.dealerCode = param.dealerCode;
     dealer.registerCode = await this.generateUniqueRegisterCode();
     const dealerInfo = await queryRunner.manager.save(
       DealerDealerEntity,
