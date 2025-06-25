@@ -104,9 +104,15 @@ const Table = useTable({
 			label: t('用户名'),
 			minWidth: 150
 		},
+
 		{
 			prop: 'name',
 			label: t('姓名'),
+			minWidth: 120
+		},
+		{
+			prop: 'phone',
+			label: t('手机号码'),
 			minWidth: 120
 		},
 		{
@@ -121,7 +127,7 @@ const Table = useTable({
 		// },
 		{
 			prop: 'dealerName',
-			label: t('经销商'),
+			label: t('所属经销商'),
 			minWidth: 120
 		},
 		{
@@ -142,16 +148,21 @@ const Table = useTable({
 				name: 'cl-switch'
 			}
 		},
-		{
-			prop: 'phone',
-			label: t('手机号码'),
-			minWidth: 120
-		},
+
 		{
 			prop: 'remark',
 			label: t('备注'),
 			minWidth: 200,
 			showOverflowTooltip: true
+		},
+		{
+			prop: 'isImport',
+			label: t('录入方式'),
+			minWidth: 100,
+			dict: [
+				{ label: t('手动'), value: 0, type: "success" },
+				{ label: t('导入'), value: 1, type: "danger" },
+			]
 		},
 		{
 			prop: 'createTime',

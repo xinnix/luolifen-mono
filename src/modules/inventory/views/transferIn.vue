@@ -988,6 +988,13 @@ const Table = useTable({
 	columns: [
 		{ type: "selection" },
 		{ label: t("流转单号"), prop: "transferOrderNumber", minWidth: 120 },
+		{
+			label: t("流转类型"), prop: "type", minWidth: 120, dict: [{
+				label: t("正常出库"), value: 0, type: "success"
+			}, {
+				label: t("退货"), value: 1, type: "danger"
+			}]
+		},
 		{ label: t("发货经销商"), prop: "fromDealerName", minWidth: 120 },
 		{ label: t("目标经销商"), prop: "toDealerName", minWidth: 120 },
 		{

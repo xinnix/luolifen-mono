@@ -1388,6 +1388,7 @@ async function confirmOutbound() {
 			toDealerId: selectedDealerId.value,
 			toDealerName: selectedDealerName.value,
 			scannedItems: scannedItems.value,
+			type: selectedType.value,
 		};
 		ElMessage.info("正在提交出库请求...");
 		try {
@@ -1521,6 +1522,13 @@ const Table = useTable({
 	columns: [
 		// { type: "selection" },
 		{ label: t("流转单号"), prop: "transferOrderNumber", minWidth: 120 },
+		{
+			label: t("流转类型"), prop: "type", minWidth: 120, dict: [{
+				label: t("正常出库"), value: 0, type: "success"
+			}, {
+				label: t("退货"), value: 1, type: "danger"
+			}]
+		},
 		{ label: t("发货经销商"), prop: "fromDealerName", minWidth: 120 },
 		{ label: t("发货人"), prop: "senderName", minWidth: 120 },
 		{
