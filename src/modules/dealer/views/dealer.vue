@@ -129,6 +129,14 @@ const options = reactive({
 const Upsert = useUpsert({
 	items: [
 		{
+			label: t("编号"),
+			prop: "dealerCode",
+			component: { name: "el-input", props: { clearable: true, placeholder: t("最多20个字符，只能包含英文、数字、英文符号“.”，不能与已存在经销商编号重复"), } },
+			span: 24,
+
+			required: true,
+		},
+		{
 			label: t("名称"),
 			prop: "name",
 			component: { name: "el-input", props: { clearable: true } },
@@ -441,6 +449,7 @@ const Upsert = useUpsert({
 const Table = useTable({
 	columns: [
 		{ type: "selection" },
+		{ label: t("编号"), prop: "dealerCode", minWidth: 120, align: "left" },
 		{ label: t("名称"), prop: "name", minWidth: 120, align: "left" },
 		// { label: t("上级"), prop: "parentName", minWidth: 140 },
 		{ label: t("级别"), prop: "level", minWidth: 100, dict: options.level },

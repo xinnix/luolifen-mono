@@ -263,6 +263,7 @@ const Table = useTable({
 	columns: [
 		{ type: "selection" },
 		{ label: t("名称"), prop: "name", minWidth: 240, align: "left" },
+		{ label: t("编号"), prop: "dealerCode", minWidth: 240, align: "left" },
 		// { label: t("上级"), prop: "parentName", minWidth: 140 },
 		{ label: t("级别"), prop: "level", minWidth: 100, dict: options.level },
 		{ label: t("联系人"), prop: "contact", minWidth: 100 },
@@ -284,6 +285,12 @@ const Table = useTable({
 			// 	return "";
 			// },
 
+		},
+		{
+			label: t("录入方式"), prop: "isImport", minWidth: 80, dict: [
+				{ label: t("手动"), value: 0, type: "success" },
+				{ label: t("导入"), value: 1, type: "danger" },
+			]
 		},
 		{
 			label: t("创建时间"),
@@ -369,7 +376,7 @@ const Search = useSearch({
 			component: {
 				name: 'el-input',
 				props: {
-					placeholder: t('请输入经销商名称'),
+					placeholder: t('请输入经销商名称或编号'),
 					clearable: true
 				}
 			}
@@ -516,7 +523,7 @@ async function onDealerImport(data: any, { done, close }) {
 		const processed = {
 			name: item['经销商名称'].trim(),
 			level: 1, // 经销商级别设为1（地区）
-			status: item['帐号状态'] == '正常' ? 1 : 0,
+			status: item['帐号状态'].trim() == '正常' ? 1 : 0,
 			address: item.address || item['详细地址'].trim() || '',
 			contact: item.contact || item['负责人'].trim() || '',
 			phone: item.phone || item['手机号'].trim() || '',
@@ -561,7 +568,7 @@ async function onStoreImport(data: any, { done, close }) {
 		const processed = {
 			name: item['门店名称'].trim(),
 			level: 2, // 门店级别设为2
-			status: item['帐号状态'] == '启用' ? 1 : 0,
+			status: item['帐号状态'].trim() == '启用' ? 1 : 0,
 			address: item.address || item['详细地址'].trim() || '',
 			contact: item.contact || item['负责人'].trim() || '',
 			coordinates: item.coordinates || item['经纬度'].trim() || '',
