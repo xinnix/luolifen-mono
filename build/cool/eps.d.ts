@@ -170,6 +170,36 @@ declare namespace Eps {
 		address?: string;
 
 		/**
+		 * 省
+		 */
+		province?: string;
+
+		/**
+		 * 市
+		 */
+		city?: string;
+
+		/**
+		 * 区
+		 */
+		district?: string;
+
+		/**
+		 * 详细地址
+		 */
+		detailAddress?: string;
+
+		/**
+		 * 销售区域
+		 */
+		salesArea?: string;
+
+		/**
+		 * 坐标
+		 */
+		coordinates?: string[];
+
+		/**
 		 * 联系人
 		 */
 		contact?: string;
@@ -198,6 +228,16 @@ declare namespace Eps {
 		 * 注册码
 		 */
 		registerCode?: string;
+
+		/**
+		 * 经销商编号
+		 */
+		dealerCode?: string;
+
+		/**
+		 * 是否是导入
+		 */
+		isImport?: number;
 
 		/**
 		 * 创建时间
@@ -1344,7 +1384,7 @@ declare namespace Eps {
 		specs?: json;
 
 		/**
-		 * 产品编号与生产系统关联
+		 * 正品码与产线关联
 		 */
 		productno?: string;
 
