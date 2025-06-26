@@ -37,6 +37,20 @@ export class UserMiddleware implements IMiddleware<Context, NextFunction> {
 
   resolve() {
     return async (ctx: Context, next: NextFunction) => {
+      // const requestData = {
+      //   method: ctx.method,
+      //   url: ctx.url,
+      //   headers: { ...ctx.headers },
+      //   body: ctx.request.body,
+      //   rawBody: ctx.request.rawBody, // 需要配置 bodyParser 保留原始数据
+      //   query: ctx.query,
+      //   ip: ctx.ip,
+      // };
+
+      // // 2. 打印完整请求数据
+      // console.log('===== 完整 HTTP 请求 =====');
+      // console.log(JSON.stringify(requestData, null, 2));
+      // console.log('=========================');
       let { url } = ctx;
       url = url.replace(this.prefix, '').split('?')[0];
       if (_.startsWith(url, '/app/')) {

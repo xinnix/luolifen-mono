@@ -28,9 +28,7 @@ export class OpenItemCodePackLogController extends BaseController {
    */
   @CoolTag(TagTypes.IGNORE_TOKEN)
   @Post('/relation')
-  async relation(
-    @Body() params: CodeRelationRequestDTO
-  ): Promise<CodeRelationResponseDTO> {
+  async relation(@Body() params): Promise<CodeRelationResponseDTO> {
     return await this.itemCodePackLogOpenService.relation(params);
   }
 }

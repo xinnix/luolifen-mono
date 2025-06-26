@@ -6,7 +6,7 @@ import { ItemCodeCodeEntity } from '../entity/code';
 import axios from 'axios';
 import { ProductProductEntity } from '../../product/entity/product';
 import { MockProductionDataDTO } from '../controller/admin/code';
-import { CodeRelationItemDTO, CodeRelationRequestDTO } from '../dto/code';
+import { CodeRelationRequestDTO } from '../dto/code';
 import * as moment from 'moment';
 
 /**

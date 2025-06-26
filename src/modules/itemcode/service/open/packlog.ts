@@ -46,11 +46,12 @@ export class ItemCodePackLogOpenService extends BaseService {
     params: CodeRelationRequestDTO
   ): Promise<CodeRelationResponseDTO> {
     try {
-      const { warehouseno, storageno, productno, coderelation = [] } = params;
+      const { warehouseno, storageno, productno, coderelation } = params;
+      const coderelationData = JSON.parse(coderelation);
 
       // 记录操作信息
       this.logger.info(
-        `接收到封箱信息，仓库号: ${warehouseno}, 批次号: ${storageno}, 产品号: ${productno}, 数据条数: ${coderelation.length}`
+        `接收到封箱信息，仓库号: ${warehouseno}, 批次号: ${storageno}, 产品号: ${productno}, 数据条数: ${coderelationData.length}`
       );
 
       // 查找产品信息
@@ -79,8 +80,10 @@ export class ItemCodePackLogOpenService extends BaseService {
 
       try {
         // 获取箱码和产品码
-        const boxCode = coderelation[0]?.bigserialnumber;
-        const productCodes = coderelation.map(item => item.smallserialnumber);
+        const boxCode = coderelationData[0]?.bigserialnumber;
+        const productCodes = coderelationData.map(
+          item => item.smallserialnumber
+        );
 
         // 创建封箱信息记录
         const packlog = new ItemCodePackLogEntity();

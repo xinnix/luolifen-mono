@@ -158,7 +158,7 @@ export class ItemCodeMockService extends BaseService {
         warehouseno: warehouseNo,
         storageno: storageNo,
         productno: productNo,
-        coderelation: coderelation,
+        coderelation: JSON.stringify(coderelation),
       };
 
       requestDataList.push(boxRequestData);
@@ -175,12 +175,14 @@ export class ItemCodeMockService extends BaseService {
     apiUrl?: string
   ): Promise<void> {
     for (const requestData of requestDataList) {
+      const coderelationData = JSON.parse(requestData.coderelation);
+
       try {
         // 添加延迟模拟真实网络请求间隔
         await new Promise(resolve => setTimeout(resolve, 500));
 
         console.log(
-          `开始处理箱码 ${requestData.coderelation[0].bigserialnumber} 的数据，包含 ${requestData.coderelation.length} 个产品码`
+          `开始处理箱码 ${coderelationData[0].bigserialnumber} 的数据，包含 ${coderelationData.length} 个产品码`
         );
 
         if (apiUrl) {
@@ -192,7 +194,7 @@ export class ItemCodeMockService extends BaseService {
           });
 
           console.log(
-            `箱码 ${requestData.coderelation[0].bigserialnumber} 请求成功:`,
+            `箱码 ${coderelationData.bigserialnumber} 请求成功:`,
             response.data
           );
         }
@@ -203,7 +205,7 @@ export class ItemCodeMockService extends BaseService {
         // 3. 记录关联关系
       } catch (error) {
         console.error(
-          `处理箱码 ${requestData.coderelation[0].bigserialnumber} 失败:`,
+          `处理箱码 ${coderelationData.bigserialnumber} 失败:`,
           error
         );
         throw error;
