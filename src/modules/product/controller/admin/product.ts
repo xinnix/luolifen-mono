@@ -12,7 +12,7 @@ import { BrandBrandEntity } from '../../../brand/entity/brand';
   entity: ProductProductEntity,
   service: ProductProductService,
   pageQueryOp: {
-    keyWordLikeFields: ['name'],
+    keyWordLikeFields: ['name', 'productno', 'catNumber'],
     fieldEq: ['brandId', 'status'],
   },
   listQueryOp: {
