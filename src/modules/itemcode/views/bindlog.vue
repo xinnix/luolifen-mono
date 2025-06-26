@@ -4,12 +4,12 @@
             <!-- 刷新按钮 -->
             <cl-refresh-btn />
             <!-- 绑定按钮 -->
-            <el-button type="primary" @click="openBindDialog">
+            <!-- <el-button type="primary" @click="openBindDialog">
                 <el-icon>
                     <plus />
                 </el-icon>
                 绑定套盒
-            </el-button>
+            </el-button> -->
             <!-- 删除按钮 -->
             <cl-multi-delete-btn />
             <cl-flex1 />
@@ -160,7 +160,7 @@
                             </el-tag>
                         </el-descriptions-item>
                         <el-descriptions-item label="套盒数量">{{ bindDetail.bindDatas?.length || 0
-                            }}</el-descriptions-item>
+                        }}</el-descriptions-item>
                         <el-descriptions-item label="备注">{{ bindDetail.remark || '无' }}</el-descriptions-item>
                     </el-descriptions>
                 </div>
@@ -177,7 +177,7 @@
                                         <el-tag type="primary" size="small">套盒 {{ index + 1 }}</el-tag>
                                         <span class="main-code-value">{{ bindData.mainCode }}</span>
                                         <el-tag size="small" type="info">{{ bindData.boundCodes?.length || 0
-                                        }}个绑定码</el-tag>
+                                            }}个绑定码</el-tag>
                                     </div>
                                 </template>
                                 <div class="bound-codes-content">
@@ -586,19 +586,19 @@ const Upsert = useUpsert({
         },
         {
             label: t("主码产品名称"),
-            prop: "mainProductName",
+            prop: "productName",
             component: { name: "el-input", props: { clearable: true, readonly: true } },
             span: 12,
         },
         {
             label: t("操作人"),
-            prop: "operatorName",
+            prop: "binderName",
             component: { name: "el-input", props: { clearable: true, readonly: true } },
             span: 12,
         },
         {
             label: t("操作时间"),
-            prop: "operatorTime",
+            prop: "bindTime",
             component: {
                 name: "el-date-picker",
                 props: { type: "datetime", valueFormat: "YYYY-MM-DD HH:mm:ss", readonly: true },
@@ -648,28 +648,33 @@ const Upsert = useUpsert({
 const Table = useTable({
     columns: [
         { type: "selection" },
-        { label: t("绑定人"), prop: "binderName", minWidth: 100 },
-        {
-            label: t("绑定时间"),
-            prop: "bindTime",
-            minWidth: 170,
-            sortable: "custom",
-            component: { name: "cl-date-text" },
-        },
-        { label: t("解绑人"), prop: "unbinderName", minWidth: 100 },
-        { label: t("解绑时间"), prop: "unbindTime", minWidth: 170, sortable: "custom", component: { name: "cl-date-text" } },
-        { label: t("绑定数量"), prop: "boundCount", minWidth: 80, align: "center", formatter: (row: any) => row.bindDatas.length },
+
+        { label: t("品牌名称"), prop: "brandName", minWidth: 80, align: "center" },
+        { label: t("商品名称"), prop: "productName", minWidth: 80, align: "center" },
+        { label: t("正品码"), prop: "productno", minWidth: 80, align: "center" },
+        { label: t("主码"), prop: "mainCode", minWidth: 80, align: "center" },
+        { label: t("绑定码"), prop: "bindCodes", minWidth: 80, align: "center" },
         {
             label: t("状态"),
             prop: "status",
             minWidth: 80,
             align: "center",
             dict: [
-                { label: "绑定失败", value: 0, type: "info" },
+                { label: "待确认", value: 0, type: "info" },
                 { label: "绑定成功", value: 1, type: "success" },
-                { label: "解绑成功", value: 2, type: "danger" }
+                { label: "解绑成功", value: 2, type: "danger" },
+                { label: "解绑失败", value: 3, type: "danger" }
             ]
         },
+        { label: t("绑定人"), prop: "binderName", minWidth: 100 },
+        {
+            label: t("绑定时间"),
+            prop: "bindTime",
+            minWidth: 170,
+
+        },
+        { label: t("解绑人"), prop: "unbinderName", minWidth: 100 },
+        { label: t("解绑时间"), prop: "unbindTime", minWidth: 170, sortable: "custom", component: { name: "cl-date-text" } },
         {
             label: t("创建时间"),
             prop: "createTime",

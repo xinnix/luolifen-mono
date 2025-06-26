@@ -451,7 +451,7 @@ const Search = useSearch({
 			prop: "name",
 			component: {
 				name: "el-input", props: {
-					clearable: true, placeholder: t("请输入产品名称"),
+					clearable: true, placeholder: t("请输入产品名称、货号或正品码"),
 					onChange(value) {
 						Crud.value?.refresh({ keyWord: value, page: 1 });
 					}
