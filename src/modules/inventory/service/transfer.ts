@@ -382,7 +382,7 @@ export class InventoryTransferService extends BaseService {
     const { code } = params;
     // 先通过模式判断是箱码还是产品码
     // 检查码格式
-    const productCodePattern = /^[A-Z]\d{11}$/; // 产品码：1位字母 + 11位数字
+    const productCodePattern = /^[A-Z][0-9A-Z]{7}$/; // 产品码：1位字母 + 11位数字
     const boxCodePattern = /^X\d{6}[A-Z]{2}\d{4}$/; // 箱码：X + 年月日(6位) + 字母(2位) + 序列号(4位)
     let transfers: InventoryTransferEntity[] = [];
     let itemcode: ItemCodeCodeEntity | null = null;

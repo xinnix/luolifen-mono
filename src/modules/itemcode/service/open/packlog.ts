@@ -93,6 +93,7 @@ export class ItemCodePackLogOpenService extends BaseService {
         packlog.boxCode = boxCode;
         packlog.productId = product.id;
         packlog.productName = product.name;
+        packlog.catNumber = product.catNumber;
         packlog.brandId = product.brandId;
         packlog.brandName = product.brandName;
         packlog.productCodes = productCodes;

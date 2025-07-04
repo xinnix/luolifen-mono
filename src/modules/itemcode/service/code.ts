@@ -1,14 +1,15 @@
-import { Inject, Provide } from '@midwayjs/core';
+import { Provide } from '@midwayjs/core';
 import { BaseService, CoolCommException } from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { ItemCodeCodeEntity } from '../entity/code';
-import axios from 'axios';
 import { ProductProductEntity } from '../../product/entity/product';
-import { MockProductionDataDTO } from '../controller/admin/code';
-import { CodeRelationRequestDTO } from '../dto/code';
-import * as moment from 'moment';
-
+import {
+  BatchCheckRequestDTO,
+  BatchCheckResponseDTO,
+  BatchCheckResultItemDTO,
+} from '../dto/code';
+import { ItemCodePackLogEntity } from '../entity/packlog';
 /**
  * 码信息
  */
@@ -19,6 +20,9 @@ export class ItemCodeCodeService extends BaseService {
 
   @InjectEntityModel(ProductProductEntity)
   productProductEntity: Repository<ProductProductEntity>;
+
+  @InjectEntityModel(ItemCodePackLogEntity)
+  itemCodePacklogEntity: Repository<ItemCodePackLogEntity>;
 
   async getInfoByCode(code: string) {
     if (code) {
@@ -42,6 +46,7 @@ export class ItemCodeCodeService extends BaseService {
         ...codeInfo,
         codeType: codeInfo.type,
         productName: productInfo?.name,
+        catNumber: productInfo?.catNumber,
         spec: productInfo?.spec,
         batchNo: productInfo?.batchNo,
       };
@@ -77,5 +82,110 @@ export class ItemCodeCodeService extends BaseService {
     });
 
     return codes.map(code => code.codeValue);
+  }
+
+  /**
+   * 批量校验码的有效性和补全信息
+   * @param params 批量校验请求参数
+   */
+  async batchCheckCodes(
+    params: BatchCheckRequestDTO
+  ): Promise<BatchCheckResponseDTO> {
+    const { codes } = params;
+    if (!codes || !Array.isArray(codes) || codes.length === 0) {
+      return { validCodes: [], invalidCodes: [] };
+    }
+
+    // 去重
+    const uniqueCodes = Array.from(
+      new Set(codes.map(c => c.trim()).filter(Boolean))
+    );
+
+    const validCodes: BatchCheckResultItemDTO[] = [];
+    const invalidCodes: BatchCheckResultItemDTO[] = [];
+
+    // 分离箱码和产品码
+    const boxCodes = uniqueCodes.filter(code => code.startsWith('X'));
+    const productCodes = uniqueCodes.filter(code => !code.startsWith('X'));
+
+    // 查询箱码信息
+    if (boxCodes.length > 0) {
+      const boxEntities = await this.itemCodePacklogEntity.find({
+        where: { boxCode: In(boxCodes) },
+      });
+      const boxMap = new Map(boxEntities.map(e => [e.boxCode, e]));
+
+      for (const code of boxCodes) {
+        const entity = boxMap.get(code);
+        if (!entity) {
+          invalidCodes.push({ code, reason: '箱码不存在' });
+          continue;
+        }
+
+        // 箱码状态校验
+        if (entity.status === 0) {
+          invalidCodes.push({ code, reason: '该箱码未确认入库' });
+          continue;
+        }
+        if (entity.status === 2) {
+          invalidCodes.push({ code, reason: '该箱码已取消入库' });
+          continue;
+        }
+        if (entity.packStatus === 2) {
+          invalidCodes.push({ code, reason: '该箱码已拆箱' });
+          continue;
+        }
+        if (entity.transferStatus === 1) {
+          invalidCodes.push({ code, reason: '该箱码正在流转中' });
+          continue;
+        }
+
+        validCodes.push({
+          code: entity.boxCode,
+          type: 'box',
+          productName: entity.productName,
+          status: entity.packStatus,
+          productCodes: entity.productCodes,
+          productQuantity: entity.productQuantity,
+          brandName: entity.brandName,
+          currentDealerName: entity.currentDealerName,
+        });
+      }
+    }
+
+    // 查询产品码信息
+    if (productCodes.length > 0) {
+      const codeEntities = await this.itemCodeCodeEntity.find({
+        where: { codeValue: In(productCodes) },
+      });
+      const codeMap = new Map(codeEntities.map(e => [e.codeValue, e]));
+
+      for (const code of productCodes) {
+        const entity = codeMap.get(code);
+        if (!entity) {
+          invalidCodes.push({ code, reason: '产品码不存在' });
+          continue;
+        }
+
+        // 产品码状态校验
+        if (entity.isSold) {
+          invalidCodes.push({ code, reason: '已售出' });
+          continue;
+        }
+        if (entity.transferStatus === 1) {
+          invalidCodes.push({ code, reason: '流转中' });
+          continue;
+        }
+
+        validCodes.push({
+          code: entity.codeValue,
+          type: 'product',
+          productName: entity.productName,
+          status: entity.status,
+        });
+      }
+    }
+
+    return { validCodes, invalidCodes };
   }
 }

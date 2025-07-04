@@ -30,6 +30,9 @@ export class ItemCodeCodeEntity extends BaseEntity {
   @Column({ comment: '关联产品名称', nullable: true })
   productName: string;
 
+  @Column({ comment: '关联产品货号', nullable: true })
+  catNumber: string;
+
   @Index()
   @Column({ comment: '关联品牌ID' })
   brandId: number;

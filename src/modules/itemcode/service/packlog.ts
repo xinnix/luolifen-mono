@@ -109,6 +109,7 @@ export class ItemCodePackLogService extends BaseService {
             currentDealerName: dealer.name,
             productName: packlog.productName,
             brandName: packlog.brandName,
+            catNumber: packlog.catNumber,
             // inboundTime: new Date(),
             metadata: JSON.stringify({
               // 直接使用 JSON 字符串
@@ -193,8 +194,9 @@ export class ItemCodePackLogService extends BaseService {
 
     return {
       ...boxCodeEntity,
-      brandName: brand.name,
-      productName: product.name,
+      brandName: brand?.name,
+      productName: product?.name,
+      catNumber: product?.catNumber,
     };
   }
 }
