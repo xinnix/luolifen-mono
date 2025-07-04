@@ -1379,19 +1379,34 @@ declare namespace Eps {
 		id?: number;
 
 		/**
-		 * 操作人ID
-		 */
-		binderId?: number;
-
-		/**
 		 * 操作人名称
 		 */
 		binderName?: string;
 
 		/**
+		 * 商品名称
+		 */
+		productName?: string;
+
+		/**
+		 * 正品码
+		 */
+		productno?: string;
+
+		/**
+		 * 品牌名称
+		 */
+		brandName?: string;
+
+		/**
 		 * 操作时间
 		 */
 		bindTime?: Date;
+
+		/**
+		 * 主码
+		 */
+		mainCode?: string;
 
 		/**
 		 * 解绑人ID
@@ -1411,10 +1426,10 @@ declare namespace Eps {
 		/**
 		 * 绑定数据详情
 		 */
-		bindDatas?: json;
+		bindCodes?: string[];
 
 		/**
-		 * 绑定状态 0:失败 1:成功 2:解绑
+		 * 绑定状态 0:待确认 1:成功 2:失败 3:解绑
 		 */
 		status?: number;
 
@@ -4853,6 +4868,11 @@ declare namespace Eps {
 		getInfoByCode(data?: any): Promise<any>;
 
 		/**
+		 * batchCheck
+		 */
+		batchCheck(data?: any): Promise<any>;
+
+		/**
 		 * 删除
 		 */
 		delete(data?: any): Promise<any>;
@@ -4891,6 +4911,7 @@ declare namespace Eps {
 		 */
 		permission: {
 			getInfoByCode: string;
+			batchCheck: string;
 			delete: string;
 			update: string;
 			info: string;
@@ -4904,6 +4925,7 @@ declare namespace Eps {
 		 */
 		_permission: {
 			getInfoByCode: boolean;
+			batchCheck: boolean;
 			delete: boolean;
 			update: boolean;
 			info: boolean;
@@ -6134,7 +6156,7 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
-	interface UserWx {
+	interface UserOldSaler {
 		/**
 		 * 删除
 		 */
@@ -6148,19 +6170,19 @@ declare namespace Eps {
 		/**
 		 * 单个信息
 		 */
-		info(data?: any): Promise<UserWxEntity>;
+		info(data?: any): Promise<OldSalerEntity>;
 
 		/**
 		 * 列表查询
 		 */
-		list(data?: any): Promise<UserWxEntity[]>;
+		list(data?: any): Promise<OldSalerEntity[]>;
 
 		/**
 		 * 分页查询
 		 */
 		page(data?: any): Promise<{
 			pagination: { size: number; page: number; total: number; [key: string]: any };
-			list: UserWxEntity[];
+			list: OldSalerEntity[];
 			[key: string]: any;
 		}>;
 
@@ -6196,7 +6218,7 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
-	interface UserOldSaler {
+	interface UserWx {
 		/**
 		 * 删除
 		 */
@@ -6210,19 +6232,19 @@ declare namespace Eps {
 		/**
 		 * 单个信息
 		 */
-		info(data?: any): Promise<OldSalerEntity>;
+		info(data?: any): Promise<UserWxEntity>;
 
 		/**
 		 * 列表查询
 		 */
-		list(data?: any): Promise<OldSalerEntity[]>;
+		list(data?: any): Promise<UserWxEntity[]>;
 
 		/**
 		 * 分页查询
 		 */
 		page(data?: any): Promise<{
 			pagination: { size: number; page: number; total: number; [key: string]: any };
-			list: OldSalerEntity[];
+			list: UserWxEntity[];
 			[key: string]: any;
 		}>;
 
@@ -6383,8 +6405,8 @@ declare namespace Eps {
 			address: UserAddress;
 			coupon: UserCoupon;
 			info: UserInfo;
-			wx: UserWx;
 			oldSaler: UserOldSaler;
+			wx: UserWx;
 		};
 		warning: { warning: WarningWarning };
 	};
