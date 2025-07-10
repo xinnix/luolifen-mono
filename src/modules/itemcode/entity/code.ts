@@ -17,7 +17,7 @@ export class ItemCodeCodeEntity extends BaseEntity {
   })
   type: string;
 
-  @Column({ comment: '状态', dict: ['未使用', '已绑定', '套盒里'], default: 0 })
+  @Column({ comment: '状态', dict: ['未使用', '已绑定'], default: 0 })
   status: number;
 
   @Index()
@@ -87,6 +87,18 @@ export class ItemCodeCodeEntity extends BaseEntity {
   //购买人 id
   @Column({ comment: '购买人ID', default: 0 })
   buyerId: number;
+
+  //是否已售出
+  @Column({ comment: '是否已销毁', default: 0 })
+  isDestroyed: number;
+
+  //销毁时间
+  @Column({ comment: '销毁时间', nullable: true })
+  destroyedTime: Date;
+
+  //销毁人ID
+  @Column({ comment: '销毁人ID', default: 0 })
+  destroyerId: number;
 
   @Column({ comment: '父级码值', nullable: true })
   parentCodeValue: string;

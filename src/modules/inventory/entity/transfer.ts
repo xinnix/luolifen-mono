@@ -44,7 +44,7 @@ export class InventoryTransferEntity extends BaseEntity {
   @Column({ comment: '备注', nullable: true })
   remark: string;
 
-  @Column({ comment: '状态 0-流转中 1-已完成 2-暂存 3-已撤销', default: 0 })
+  @Column({ comment: '状态 0-流转中 1-已完成 2-暂存中 3-已撤销', default: 0 })
   status: number;
 
   @Column({ comment: '发货人ID', nullable: true })
@@ -96,6 +96,6 @@ export class InventoryTransferEntity extends BaseEntity {
   @Column({ comment: '产品数据统计', type: 'json', nullable: true })
   productStats: any;
 
-  @Column({ comment: '类型 0-流转 1-退货 2-暂存', default: 0 })
+  @Column({ comment: '类型 0-正常 1-退货 2-调拨', default: 0 })
   type: number;
 }
