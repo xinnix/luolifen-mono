@@ -1175,7 +1175,7 @@ declare namespace Eps {
 		remark?: string;
 
 		/**
-		 * 状态 0-流转中 1-已完成 2-暂存 3-已撤销
+		 * 状态 0-流转中 1-已完成 2-暂存中 3-已撤销
 		 */
 		status?: number;
 
@@ -1255,7 +1255,7 @@ declare namespace Eps {
 		productStats?: json;
 
 		/**
-		 * 类型 0-流转 1-退货 2-暂存
+		 * 类型 0-正常 1-退货 2-调拨
 		 */
 		type?: number;
 
@@ -1491,6 +1491,11 @@ declare namespace Eps {
 		productName?: string;
 
 		/**
+		 * 关联产品货号
+		 */
+		catNumber?: string;
+
+		/**
 		 * 关联品牌ID
 		 */
 		brandId?: number;
@@ -1556,6 +1561,21 @@ declare namespace Eps {
 		buyerId?: number;
 
 		/**
+		 * 是否已销毁
+		 */
+		isDestroyed?: number;
+
+		/**
+		 * 销毁时间
+		 */
+		destroyedTime?: Date;
+
+		/**
+		 * 销毁人ID
+		 */
+		destroyerId?: number;
+
+		/**
 		 * 父级码值
 		 */
 		parentCodeValue?: string;
@@ -1616,6 +1636,11 @@ declare namespace Eps {
 		 * 产品名称
 		 */
 		productName?: string;
+
+		/**
+		 * 产品货号
+		 */
+		catNumber?: string;
 
 		/**
 		 * 品牌ID

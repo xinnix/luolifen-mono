@@ -705,19 +705,38 @@ const Upsert = useUpsert({
 const Table = useTable({
 	columns: [
 		{ type: "selection" },
-		{ label: t("流转单号"), prop: "transferOrderNumber", minWidth: 120 },
-		{ label: t("发货经销商"), prop: "fromDealerName", minWidth: 120 },
-		{ label: t("目标经销商"), prop: "toDealerName", minWidth: 120 },
+		{ label: t("流转单号"), prop: "transferOrderNumber", minWidth: 120, showOverflowTooltip: true, formatter: (row: any) => row.transferOrderNumber || '-' },
+		{ label: t("发货经销商"), prop: "fromDealerName", minWidth: 120, showOverflowTooltip: true, formatter: (row: any) => row.fromDealerName || '-' },
+		{ label: t("目标经销商"), prop: "toDealerName", minWidth: 120, showOverflowTooltip: true, formatter: (row: any) => row.toDealerName || '-' },
+		{
+			label: t("类型"), prop: "type", minWidth: 120, dict: [{
+				label: "普通",
+				value: 0,
+				type: "success"
+			}, {
+				label: "退货",
+				value: 1,
+				type: "danger"
+			}, {
+				label: "调拨",
+				value: 2,
+				type: "primary"
+			}],
+			showOverflowTooltip: true,
+			formatter: (row: any) => {
+				const dict = ["普通", "退货", "调拨"];
+				return dict[row.type] ?? '-';
+			}
+		},
 		{
 			label: t("出库时间"),
 			prop: "transferStartTime",
 			minWidth: 170,
-			sortable: "custom",
+			showOverflowTooltip: true,
+			formatter: (row: any) => row.transferStartTime || '-',
 			component: { name: "cl-date-text" },
 		},
-
-		{ label: t("发货人"), prop: "senderName", minWidth: 120 },
-
+		{ label: t("发货人"), prop: "senderName", minWidth: 120, showOverflowTooltip: true, formatter: (row: any) => row.senderName || '-' },
 		{
 			label: t("状态"), prop: "status", minWidth: 120, dict: [{
 				label: "流转中",
@@ -725,31 +744,45 @@ const Table = useTable({
 			}, {
 				label: "已完成",
 				value: 1,
-			}]
+			}, {
+				label: "已撤销",
+				value: 3,
+			}, {
+				label: "暂存中",
+				value: 2,
+			}],
+			showOverflowTooltip: true,
+			formatter: (row: any) => {
+				const dict = ["流转中", "已完成", "暂存中", "已撤销"];
+				return dict[row.status] ?? '-';
+			}
 		},
 		{
 			label: t("入库时间"),
 			prop: "transferConfirmTime",
 			minWidth: 170,
-			sortable: "custom",
+			showOverflowTooltip: true,
+			formatter: (row: any) => row.transferConfirmTime || '-',
 			component: { name: "cl-date-text" },
 		},
-		{ label: t("收货人"), prop: "receiverName", minWidth: 120 },
-		{ label: t("物流单号"), prop: "logisticsNo", minWidth: 120 },
-		{ label: t("物流公司"), prop: "logisticsCompany", minWidth: 120 },
-		{ label: t("备注"), prop: "remark", minWidth: 120 },
+		{ label: t("收货人"), prop: "receiverName", minWidth: 120, showOverflowTooltip: true, formatter: (row: any) => row.receiverName || '-' },
+		{ label: t("物流单号"), prop: "logisticsNo", minWidth: 120, showOverflowTooltip: true, formatter: (row: any) => row.logisticsNo || '-' },
+		{ label: t("物流公司"), prop: "logisticsCompany", minWidth: 120, showOverflowTooltip: true, formatter: (row: any) => row.logisticsCompany || '-' },
+		{ label: t("备注"), prop: "remark", minWidth: 120, showOverflowTooltip: true, formatter: (row: any) => row.remark || '-' },
 		{
 			label: t("创建时间"),
 			prop: "createTime",
 			minWidth: 170,
-			sortable: "desc",
+			showOverflowTooltip: true,
+			formatter: (row: any) => row.createTime || '-',
 			component: { name: "cl-date-text" },
 		},
 		{
 			label: t("更新时间"),
 			prop: "updateTime",
 			minWidth: 170,
-			sortable: "custom",
+			showOverflowTooltip: true,
+			formatter: (row: any) => row.updateTime || '-',
 			component: { name: "cl-date-text" },
 		},
 		{

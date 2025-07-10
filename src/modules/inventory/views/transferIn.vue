@@ -287,20 +287,20 @@
 											<el-table-column prop="productId" label="货号" width="90"
 												show-overflow-tooltip>
 												<template #default="{ row }">
-													<span class="product-id">{{ row.productId }}</span>
+													<span class="product-id">{{ row.productId || '-' }}</span>
 												</template>
 											</el-table-column>
 											<el-table-column prop="productName" label="产品名" min-width="140"
 												show-overflow-tooltip>
 												<template #default="{ row }">
-													<span class="product-name">{{ row.productName }}</span>
+													<span class="product-name">{{ row.productName || '-' }}</span>
 												</template>
 											</el-table-column>
 											<el-table-column prop="packedBoxCount" label="整箱数" width="90"
 												align="center">
 												<template #default="{ row }">
 													<el-tag type="success" size="small" effect="light">
-														{{ row.packedBoxCount }}
+														{{ row.packedBoxCount ?? '-' }}
 													</el-tag>
 												</template>
 											</el-table-column>
@@ -308,7 +308,7 @@
 												align="center">
 												<template #default="{ row }">
 													<el-tag type="info" size="small" effect="light">
-														{{ row.unpackedProductCount }}
+														{{ row.unpackedProductCount ?? '-' }}
 													</el-tag>
 												</template>
 											</el-table-column>
@@ -316,7 +316,7 @@
 												align="center">
 												<template #default="{ row }">
 													<el-tag type="warning" size="small" effect="light">
-														{{ row.totalProductCount }}
+														{{ row.totalProductCount ?? '-' }}
 													</el-tag>
 												</template>
 											</el-table-column>
@@ -345,6 +345,13 @@
 								<el-tag v-if="filteredCodes.length > 0" type="info" size="small" class="count-tag">
 									{{ filteredCodes.length }} 个码值
 								</el-tag>
+								<el-button v-if="filteredCodes.length > 0" type="danger" size="small"
+									style="margin-left: 16px;" @click="exportTransferDetailExcel">
+									<el-icon style="margin-right: 4px;">
+										<download />
+									</el-icon>
+									导出明细
+								</el-button>
 							</div>
 							<div class="card-content">
 								<!-- 搜索框 -->
@@ -517,8 +524,9 @@ import { useCool } from "/@/cool";
 import { useI18n } from "vue-i18n";
 import { ref, reactive, computed } from "vue";
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { Search as SearchIcon, Document, Box, Tickets, DataLine, Camera, Close, Check, Warning } from '@element-plus/icons-vue';
+import { Search as SearchIcon, Document, Box, Tickets, DataLine, Camera, Close, Check, Warning, Download } from '@element-plus/icons-vue';
 import { useUserStore } from "../../base/store/user";
+import * as XLSX from 'xlsx';
 
 const { service } = useCool();
 const { t } = useI18n();
@@ -1700,6 +1708,60 @@ async function confirmReceipt() {
 			ElMessage.error(`确认收货失败: ${error.message || '请稍后重试'}`);
 		}
 	}
+}
+
+function exportTransferDetailExcel() {
+	// 整理导出数据
+	const rows: any[] = [];
+	// 获取流转单基本信息
+	const transferInfo = {
+		流转单号: currentTransfer.value?.transferOrderNumber || '',
+		原经销商: currentTransfer.value?.fromDealerName || '',
+		目标经销商: currentTransfer.value?.toDealerName || '',
+	};
+	// 导出箱码和单独的产品码
+	filteredCodes.value.forEach(item => {
+		if (item.type === 'box') {
+			// 箱码
+			let productCount = 0;
+			if (item.status === 1) { // 整包
+				productCount = (item.productCodes?.length || 0);
+			} else {
+				productCount = (item.productCodes?.length || 0);
+			}
+			rows.push({
+				...transferInfo,
+				类型: '箱码',
+				码值: item.code,
+				产品名称: item.productName,
+				箱状态: item.status === 1 ? '整包' : '拆包',
+				产品数量: productCount,
+			});
+		} else {
+			// 单独的产品码
+			rows.push({
+				...transferInfo,
+				类型: '产品码',
+				码值: item.code,
+				产品名称: item.productName,
+				箱状态: '',
+				产品数量: 1,
+			});
+		}
+	});
+	if (rows.length === 0) {
+		ElMessage.warning('没有可导出的扫码明细');
+		return;
+	}
+	// 生成 worksheet
+	const ws = XLSX.utils.json_to_sheet(rows);
+	// 生成 workbook
+	const wb = XLSX.utils.book_new();
+	XLSX.utils.book_append_sheet(wb, ws, '扫码明细');
+	// 文件名
+	const fileName = `流转单扫码明细_${currentTransfer.value?.transferOrderNumber || ''}_${new Date().toLocaleDateString()}.xlsx`;
+	XLSX.writeFile(wb, fileName);
+	ElMessage.success('扫码明细已导出');
 }
 </script>
 

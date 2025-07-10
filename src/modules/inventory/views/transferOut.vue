@@ -34,7 +34,8 @@
 
 			<!-- 基础信息卡片 -->
 			<div class="info-card">
-				<div class="card-header" :class="selectedType === 1 ? 'return-mode' : 'normal-mode'">
+				<div class="card-header"
+					:class="selectedType === 1 ? 'return-mode' : selectedType === 2 ? 'transfer-mode' : 'normal-mode'">
 					<el-icon class="header-icon">
 						<document />
 					</el-icon>
@@ -53,11 +54,14 @@
 							</span>
 						</div>
 
-						<el-tag v-if="selectedType === 1" type="warning" size="small" class="mode-tag">
+						<el-tag v-if="selectedType === 1" type="danger" size="small" class="mode-tag">
 							退货模式
 						</el-tag>
+						<el-tag v-else-if="selectedType === 2" type="primary" size="small" class="mode-tag">
+							调拨模式
+						</el-tag>
 						<el-tag v-else type="success" size="small" class="mode-tag">
-							正常出库
+							普通模式
 						</el-tag>
 					</div>
 				</div>
@@ -85,8 +89,8 @@
 						<el-col :span="8">
 							<el-form-item label="目标经销商" required>
 								<el-select v-model="selectedDealerId"
-									:placeholder="selectedType === 0 ? '请选择下级经销商' : '请选择上级经销商'" clearable
-									style="width: 100%;" @change="handleDealerSelectChange" filterable>
+									:placeholder="selectedType === 0 ? '请选择下级经销商' : (selectedType === 1 ? '请选择上级经销商' : '请选择同级经销商')"
+									clearable style="width: 100%;" @change="handleDealerSelectChange" filterable>
 									<template #prefix>
 										<el-icon>
 											<user />
@@ -115,7 +119,7 @@
 								<el-icon style="margin-right: 4px;">
 									<plus />
 								</el-icon>
-								正常模式
+								录入模式
 							</el-radio-button>
 							<el-radio-button label="undo">
 								<el-icon style="margin-right: 4px;">
@@ -131,7 +135,7 @@
 
 					<!-- 扫码输入区 -->
 					<el-row :gutter="10" class="mb-4">
-						<el-col :span="16">
+						<el-col :span="16" flex="1">
 							<el-input v-model="scanInput"
 								:placeholder="scanMode === 'normal' ? '请扫描或输入箱码/产品码' : '请扫描要撤销的箱码/产品码'" clearable
 								@keyup.enter="handleScan" :disabled="!selectedDealerId" size="default">
@@ -145,11 +149,12 @@
 						<el-col :span="8" style="display: flex; align-items: center; gap: 10px;">
 							<el-button :type="scanMode === 'normal' ? 'primary' : 'danger'" @click="handleScan"
 								:disabled="!selectedDealerId || (scanMode === 'undo' && scannedItems.length === 0)"
-								size="default" style="width: 48%; margin-right: 4px;">
-								<el-icon>
-									<component :is="scanMode === 'normal' ? 'Plus' : 'Minus'" />
+								size="default">
+								<el-icon style=" margin-right: 4px;">
+									<plus v-if="scanMode === 'normal'" />
+									<minus v-else />
 								</el-icon>
-								{{ scanMode === 'normal' ? '添加' : '撤销' }}{{ selectedType === 1 ? '退货' : '' }}商品
+								{{ scanMode === 'normal' ? '添加' : '撤销' }}商品
 							</el-button>
 							<el-upload :show-file-list="false" accept=".xlsx,.xls" :before-upload="beforeImportExcel">
 								<el-button type="primary" size="default" style="width: 100%;">
@@ -221,7 +226,7 @@
 						<div class="scanned-list-header"
 							style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
 							<span style="font-weight: 500; color: #374151;">已扫描{{ selectedType === 1 ? '退货'
-								: ''
+								: (selectedType === 2 ? '调拨' : '')
 							}}商品列表</span>
 							<el-button v-if="scannedItems.length > 0" type="danger" size="small" link
 								@click="clearAllScanned">
@@ -365,7 +370,8 @@
 									</div>
 								</div>
 							</template>
-							<el-empty v-else :description="`请选择目标经销商后开始扫码${selectedType === 1 ? '退货' : ''}商品`"
+							<el-empty v-else
+								:description="`请选择目标经销商后开始扫码${selectedType === 1 ? '退货' : (selectedType === 2 ? '调拨' : '')}商品`"
 								:image-size="60">
 								<template #image>
 									<el-icon size="60" style="color: #d1d5db;">
@@ -382,27 +388,29 @@
 					<div class="stats-panel"
 						style="border: 1px solid #e5e7eb; border-radius: 6px; background: #fafafa; height: calc(45vh + 85px); display: flex; flex-direction: column; overflow: hidden;">
 						<!-- 基本信息 -->
-						<div class="stats-header"
+						<!-- <div class="stats-header"
 							style="background: #f8fafc; padding: 12px; border-radius: 6px 6px 0 0; border-bottom: 1px solid #e5e7eb; flex-shrink: 0;">
 							<h3 style="margin: 0; font-size: 14px; color: #374151;">{{ selectedType === 1 ?
-								'退货' : '出库'
+								'退货' : (selectedType === 2 ? '调拨' : '出库')
 							}}统计</h3>
-							<div style="margin-top: 6px; font-size: 12px; color: #6b7280; line-height: 1.4;">
+							<div style="margin-top: 6px; font-size: 12px; line-height: 1.4;">
 								<div style="margin-bottom: 3px; display: flex; justify-content: space-between;">
 									<span>目标经销商：</span>
 									<span
-										style="color: #059669; font-weight: 500; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
+										style="font-weight: 500; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
 										:title="selectedDealerName || '未选择'">{{ selectedDealerName || '未选择'
 										}}</span>
 								</div>
 								<div style="display: flex; justify-content: space-between; align-items: center;">
 									<span>操作类型：</span>
-									<el-tag :type="selectedType === 1 ? 'warning' : 'success'" size="small">
-										{{ selectedType === 1 ? '退货' : '正常出库' }}
+									<el-tag
+										:type="selectedType === 1 ? 'warning' : (selectedType === 2 ? 'info' : 'success')"
+										size="small">
+										{{ selectedType === 1 ? '退货' : (selectedType === 2 ? '调拨' : '普通') }}
 									</el-tag>
 								</div>
 							</div>
-						</div>
+						</div> -->
 
 						<!-- 数量统计 -->
 						<!-- <div class="stats-summary"
@@ -431,8 +439,8 @@
 						<div class="stats-details"
 							style="padding: 16px; flex: 1; overflow: hidden; display: flex; flex-direction: column;">
 							<div style="display: flex; justify-content: space-between; align-items: center;">
-								<h4 style="margin: 0 0 12px 0; font-size: 14px; color: #374151;">产品明细：</h4>
-								<span style="font-weight: 500; color: #0ea5e9;">总{{ statistics.totalProducts
+								<h4>产品明细：</h4>
+								<span style="font-weight: 500; ">总{{ statistics.totalProducts
 								}}件</span>
 							</div>
 							<div style="flex: 1; overflow: hidden;">
@@ -440,29 +448,33 @@
 									<el-table :data="statistics.products" size="small"
 										style="width: 100%; font-size: 12px;" :height="'100%'">
 										<el-table-column prop="catNumber" label="货号" width="80" show-overflow-tooltip>
+											<template #default="{ row }">
+												<span>{{ row.catNumber || '-' }}</span>
+											</template>
 										</el-table-column>
 										<el-table-column prop="productName" label="产品名" min-width="100"
 											show-overflow-tooltip>
+											<template #default="{ row }">
+												<span>{{ row.productName || '-' }}</span>
+											</template>
 										</el-table-column>
 										<el-table-column prop="packedBoxCount" label="整箱数" width="60" align="center">
 											<template #default="{ row }">
-												<span style="color: #059669; font-weight: 500;">{{
-													row.packedBoxCount
-												}}</span>
+												<span style="color: #059669; font-weight: 500;">{{ row.packedBoxCount ??
+													'-' }}</span>
 											</template>
 										</el-table-column>
 										<el-table-column prop="unpackedProductCount" label="散件数" width="60"
 											align="center">
 											<template #default="{ row }">
 												<span style="color: #0ea5e9; font-weight: 500;">{{
-													row.unpackedProductCount }}</span>
+													row.unpackedProductCount ?? '-' }}</span>
 											</template>
 										</el-table-column>
 										<el-table-column prop="totalProductCount" label="产品数" width="70" align="center">
 											<template #default="{ row }">
-												<span style="color: #dc2626; font-weight: 600;">{{
-													row.totalProductCount
-												}}</span>
+												<span style="color: #dc2626; font-weight: 600;">{{ row.totalProductCount
+													?? '-' }}</span>
 											</template>
 										</el-table-column>
 									</el-table>
@@ -815,28 +827,28 @@ function openOutboundDialog() {
 	startAutoSave();
 }
 
-const typeOptions = ref<{ id: number, name: string }[]>([{ id: 0, name: '正常出库' }, { id: 1, name: '退货' }]);
+const typeOptions = ref<{ id: number, name: string }[]>([
+	{ id: 0, name: '普通' },
+	{ id: 1, name: '退货' },
+	{ id: 2, name: '调拨' }
+]);
 const selectedType = ref<number>(0);
 
 // 处理出库类型选择变化
 async function handleTypeSelectChange(typeId: number) {
 	// 清空已选择的经销商
 	selectedDealerId.value = undefined;
-
 	dealerOptions.value = [];
 
-	// 根据类型设置不同的搜索逻辑
 	if (typeId === 0) { // 正常出库
-		// 使用现有的搜索逻辑,只搜索下级经销商
-		console.log("正常出库");
+		// 只获取下级代理商
 		dealerSearchLoading.value = true;
 		try {
 			const res = await service.dealer.dealer.list({
-				parentId: user.info?.dealerId // 只获取下级代理商
+				parentId: user.info?.dealerId
 			});
-			selectedDealerId.value = res[0].id!;
+			selectedDealerId.value = res[0]?.id;
 			dealerOptions.value = res.map((d: any) => ({ id: d.id, name: d.name }));
-			console.log("dealerOptions", dealerOptions.value);
 		} catch (error) {
 			console.error("搜索经销商失败:", error);
 			dealerOptions.value = [];
@@ -844,18 +856,36 @@ async function handleTypeSelectChange(typeId: number) {
 		} finally {
 			dealerSearchLoading.value = false;
 		}
-	} else { // 退货
-		// 修改搜索逻辑,只搜索上级经销商
+	} else if (typeId === 1) { // 退货
+		// 只获取上级经销商
 		try {
 			const res = await service.dealer.dealer.list({
 				id: currentDealer.value?.parentId
 			});
-			selectedDealerId.value = res[0].id!;
+			selectedDealerId.value = res[0]?.id;
 			dealerOptions.value = res.map((d: any) => ({ id: d.id, name: d.name }));
 		} catch (error) {
 			console.error("搜索经销商失败:", error);
 			dealerOptions.value = [];
-			ElMessage.error("搜索经销商失败");
+			ElMessage.error("搜索上级经销商失败");
+		} finally {
+			dealerSearchLoading.value = false;
+		}
+	} else if (typeId === 2) { // 调拨
+		// 获取同级经销商（同 parentId，排除自己）
+		dealerSearchLoading.value = true;
+		try {
+			const parentId = currentDealer.value?.parentId;
+			if (!parentId) throw new Error('未获取到当前经销商的上级');
+			const res = await service.dealer.dealer.list({ parentId });
+			// 排除自己
+			const filtered = res.filter((d: any) => d.id !== user.info?.dealerId);
+			selectedDealerId.value = filtered[0]?.id;
+			dealerOptions.value = filtered.map((d: any) => ({ id: d.id, name: d.name }));
+		} catch (error) {
+			console.error("搜索同级经销商失败:", error);
+			dealerOptions.value = [];
+			ElMessage.error("搜索同级经销商失败");
 		} finally {
 			dealerSearchLoading.value = false;
 		}
@@ -1516,7 +1546,7 @@ async function confirmOutbound() {
 
 	// 添加类型检查
 	if (selectedType.value === 0 && !dealerOptions.value.some(d => d.id === selectedDealerId.value)) {
-		ElMessage.warning("正常出库只能选择下级经销商");
+		ElMessage.warning("普通出库只能选择下级经销商");
 		return;
 	}
 	if (selectedType.value === 1 && !dealerOptions.value.some(d => d.id === selectedDealerId.value)) {
@@ -1696,9 +1726,11 @@ const Table = useTable({
 		{ label: t("流转单号"), prop: "transferOrderNumber", minWidth: 120 },
 		{
 			label: t("流转类型"), prop: "type", minWidth: 120, dict: [{
-				label: t("正常出库"), value: 0, type: "success"
+				label: t("普通"), value: 0, type: "success"
 			}, {
 				label: t("退货"), value: 1, type: "danger"
+			}, {
+				label: t("调拨"), value: 2, type: "info"
 			}]
 		},
 		{ label: t("发货经销商"), prop: "fromDealerName", minWidth: 120 },
@@ -1720,30 +1752,30 @@ const Table = useTable({
 				value: 1,
 				color: "#009900"
 			}, {
-				label: "暂存",
-				value: 2,
-				color: "#909399"
-			}, {
 				label: "已撤销",
 				value: 3,
 				color: "#909399"
-			}
+			},
+			{
+				label: "暂存中",
+				value: 2,
+				color: "#909399"
+			},
 			]
 		},
 
 
-		{ label: t("目标经销商"), prop: "toDealerName", minWidth: 120 },
+		{ label: t("目标经销商"), prop: "toDealerName", minWidth: 120, formatter: (row: any) => row.toDealerName || '-' },
 
-		{ label: t("收货人"), prop: "receiverName", minWidth: 120 },
+		{ label: t("收货人"), prop: "receiverName", minWidth: 120, formatter: (row: any) => row.receiverName || '-' },
 		{
 			label: t("入库时间"),
 			prop: "transferConfirmTime",
 			minWidth: 170,
-			sortable: "custom",
-			component: { name: "cl-date-text" },
+			formatter: (row: any) => row.transferConfirmTime || '-'
 		},
 
-		{ label: t("备注"), prop: "remark", minWidth: 120 },
+		{ label: t("备注"), prop: "remark", minWidth: 120, formatter: (row: any) => row.remark || '-' },
 		{
 			label: t("创建时间"),
 			prop: "createTime",
@@ -1859,12 +1891,12 @@ const Search = useSearch({
 					label: "已完成",
 					value: 1,
 				}, {
-					label: "暂存",
-					value: 2,
-				}, {
 					label: "已撤销",
 					value: 3,
-				}]
+				}, {
+					label: "暂存中",
+					value: 2,
+				},]
 
 			},
 
@@ -1884,11 +1916,14 @@ const Search = useSearch({
 						});
 					}
 				}, options: [{
-					label: "正常出库",
+					label: "普通",
 					value: 0,
 				}, {
 					label: "退货",
 					value: 1,
+				}, {
+					label: "调拨",
+					value: 2,
 				}]
 
 			},
@@ -2784,12 +2819,18 @@ function beforeImportExcel(file: File) {
 
 /* 正常出库模式 - 蓝色 */
 .card-header.normal-mode {
-	background-color: #3b82f6;
+	background-color: #22c55e
 }
 
-/* 退货模式 - 橙色 */
+/* 退货模式 - 红色*/
 .card-header.return-mode {
-	background-color: #f59e0b;
+	background-color: #F56C6C;
+}
+
+/* 调拨模式 - 绿色 */
+.card-header.transfer-mode {
+	background-color: #3b82f6;
+	;
 }
 
 .header-icon {
