@@ -1601,6 +1601,58 @@ declare namespace Eps {
 		[key: string]: any;
 	}
 
+	interface ItemCodeDestoryLogEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 销毁人
+		 */
+		destoryUserId?: number;
+
+		/**
+		 * 销毁人名称
+		 */
+		destoryUserName?: string;
+
+		/**
+		 * 销毁时间
+		 */
+		destoryTime?: Date;
+
+		/**
+		 * 销毁原因
+		 */
+		destoryReason?: string;
+
+		/**
+		 * 包含的码值
+		 */
+		destoryCodes?: string[];
+
+		/**
+		 * 销毁状态
+		 */
+		status?: number;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: Date;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: Date;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
 	interface ItemCodePackLogEntity {
 		/**
 		 * ID
@@ -5107,6 +5159,75 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
+	interface ItemcodeDestorylog {
+		/**
+		 * batchDestory
+		 */
+		batchDestory(data?: any): Promise<any>;
+
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<ItemCodeDestoryLogEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<ItemCodeDestoryLogEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: ItemCodeDestoryLogEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			batchDestory: string;
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			batchDestory: boolean;
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
 	interface NewsNews {
 		/**
 		 * 删除
@@ -6411,6 +6532,7 @@ declare namespace Eps {
 			code: ItemcodeCode;
 			packlog: ItemcodePacklog;
 			verifylog: ItemcodeVerifylog;
+			destorylog: ItemcodeDestorylog;
 		};
 		news: { news: NewsNews };
 		order: { goods: OrderGoods; order: OrderOrder };
