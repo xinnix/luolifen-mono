@@ -23,4 +23,12 @@ export class AdminItemCodeDestoryLogController extends BaseController {
       await this.itemCodeDestoryLogService.batchDestory(user, params)
     );
   }
+  @Post('/revertDestory')
+  async revertDestory(@Body() params: any) {
+    const user = await this.ctx.admin.userId;
+    const { destoryLogId } = params;
+    return this.ok(
+      await this.itemCodeDestoryLogService.revertDestory(user, destoryLogId)
+    );
+  }
 }

@@ -18,9 +18,18 @@ export class ItemCodeDestoryLogEntity extends BaseEntity {
   @Column({ comment: '销毁原因' })
   destoryReason: string;
 
+  @Column({ comment: '撤销人', nullable: true })
+  revertUserId: number;
+
+  @Column({ comment: '撤销人名称', nullable: true })
+  revertUserName: string;
+
+  @Column({ comment: '撤销时间', nullable: true })
+  revertTime: Date;
+
   @Column({ comment: '包含的码值', type: 'simple-array' })
   destoryCodes: string[];
 
-  @Column({ comment: '销毁状态' })
+  @Column({ comment: '销毁状态 0:未销毁 1:已销毁 2:已撤销' })
   status: number;
 }
