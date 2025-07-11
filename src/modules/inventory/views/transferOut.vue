@@ -827,11 +827,23 @@ function openOutboundDialog() {
 	startAutoSave();
 }
 
-const typeOptions = ref<{ id: number, name: string }[]>([
-	{ id: 0, name: '普通' },
-	{ id: 1, name: '退货' },
-	{ id: 2, name: '调拨' }
-]);
+const isHeadDealer = computed(() => {
+	return user.info?.dealerId == 1;
+});
+
+const typeOptions = computed(() => {
+	if (isHeadDealer.value) {
+		// 总部身份，只显示普通
+		return [{ id: 0, name: '普通' }];
+	} else {
+		// 其它身份，显示全部
+		return [
+			{ id: 0, name: '普通' },
+			{ id: 1, name: '退货' },
+			{ id: 2, name: '调拨' }
+		];
+	}
+});
 const selectedType = ref<number>(0);
 
 // 处理出库类型选择变化

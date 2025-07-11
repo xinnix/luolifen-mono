@@ -15,7 +15,12 @@
 
 		<cl-row>
 			<!-- 数据表格 -->
-			<cl-table ref="Table" />
+			<cl-table ref="Table">
+				<template #slot-revert="{ scope }">
+					<el-button v-if="scope.row.status == 1" type="danger" size="small"
+						@click="revertDestory(scope.row.id)">撤销</el-button>
+				</template>
+			</cl-table>
 		</cl-row>
 
 		<cl-row>
@@ -170,8 +175,8 @@ const Upsert = useUpsert({
 const Table = useTable({
 	columns: [
 		{ type: "selection" },
-		{ label: t("销毁人"), prop: "destoryUserId", minWidth: 120 },
-		{ label: t("销毁人名称"), prop: "destoryUserName", minWidth: 120 },
+		{ label: t("ID"), prop: "id", minWidth: 120 },
+		{ label: t("销毁人"), prop: "destoryUserName", minWidth: 120 },
 		{
 			label: t("销毁时间"),
 			prop: "destoryTime",
@@ -181,7 +186,16 @@ const Table = useTable({
 		},
 		{ label: t("销毁原因"), prop: "destoryReason", minWidth: 120 },
 		{ label: t("包含的码值"), prop: "destoryCodes", minWidth: 120 },
-		{ label: t("销毁状态"), prop: "status", minWidth: 120 },
+		{
+			label: t("销毁状态"), prop: "status", minWidth: 120, dict: [
+				{ label: t("未销毁"), value: 0, type: "success" },
+				{ label: t("已销毁"), value: 1, type: "danger" },
+				{ label: t("已撤销"), value: 2, type: "warning" },
+			]
+		},
+
+		{ label: t("撤销人"), prop: "revertUserName", minWidth: 120, formatter: (row: any) => row.revertUserName || '-' },
+		{ label: t("撤销时间"), prop: "revertTime", minWidth: 120, formatter: (row: any) => row.revertTime || '-' },
 		{
 			label: t("创建时间"),
 			prop: "createTime",
@@ -196,7 +210,7 @@ const Table = useTable({
 			sortable: "custom",
 			component: { name: "cl-date-text" },
 		},
-		{ type: "op", buttons: ["edit", "delete"] },
+		{ type: "op", buttons: ["slot-revert"] },
 	],
 });
 
@@ -352,6 +366,20 @@ function confirmBatchDestory() {
 		cancelButtonText: '取消',
 	}).then(() => {
 		handleBatchDestory();
+	});
+}
+
+// 撤销销毁
+async function revertDestory(destoryLogId: number) {
+	// 增加确认框
+	ElMessageBox.confirm('确定要撤销吗？撤销后产品码将恢复为正常状态', '提示', {
+		type: 'warning',
+		confirmButtonText: '确认撤销',
+		cancelButtonText: '取消',
+	}).then(async () => {
+		await service.itemcode.destorylog.revertDestory({ destoryLogId });
+		ElMessage.success('撤销销毁成功');
+		refresh();
 	});
 }
 </script>
