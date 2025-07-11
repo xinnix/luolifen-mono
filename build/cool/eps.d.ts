@@ -577,6 +577,465 @@ declare namespace Eps {
 		[key: string]: any;
 	}
 
+	interface DatapanelDealerDailyReportEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 经销商ID
+		 */
+		dealerId?: number;
+
+		/**
+		 * 经销商名称
+		 */
+		dealerName?: string;
+
+		/**
+		 * 报告日期(YYYY-MM-DD)
+		 */
+		reportDate?: Date;
+
+		/**
+		 * SKU总数
+		 */
+		totalSku?: number;
+
+		/**
+		 * 库存总量
+		 */
+		totalInventory?: number;
+
+		/**
+		 * 库存总值
+		 */
+		totalInventoryValue?: number;
+
+		/**
+		 * 正常库存SKU数
+		 */
+		normalStockSku?: number;
+
+		/**
+		 * 低库存SKU数
+		 */
+		lowStockSku?: number;
+
+		/**
+		 * 缺货SKU数
+		 */
+		outOfStockSku?: number;
+
+		/**
+		 * 当日入库数量
+		 */
+		dailyInbound?: number;
+
+		/**
+		 * 当日出库数量
+		 */
+		dailyOutbound?: number;
+
+		/**
+		 * 本月累计入库
+		 */
+		monthlyInbound?: number;
+
+		/**
+		 * 本月累计出库
+		 */
+		monthlyOutbound?: number;
+
+		/**
+		 * 入库占比(%)
+		 */
+		inboundRatio?: number;
+
+		/**
+		 * 出库占比(%)
+		 */
+		outboundRatio?: number;
+
+		/**
+		 * 当日销量
+		 */
+		dailySales?: number;
+
+		/**
+		 * 当日营收
+		 */
+		dailyRevenue?: number;
+
+		/**
+		 * 动销率(%)
+		 */
+		turnoverRate?: number;
+
+		/**
+		 * 畅销产品数
+		 */
+		hotProducts?: number;
+
+		/**
+		 * 正常销售产品数
+		 */
+		normalProducts?: number;
+
+		/**
+		 * 滞销产品数
+		 */
+		slowProducts?: number;
+
+		/**
+		 * 运输中订单数
+		 */
+		transferInTransit?: number;
+
+		/**
+		 * 当日完成转运数
+		 */
+		transferCompleted?: number;
+
+		/**
+		 * 平均转运时长(天)
+		 */
+		avgTransferTime?: number;
+
+		/**
+		 * 待发货订单数
+		 */
+		pendingShipment?: number;
+
+		/**
+		 * 已到达订单数
+		 */
+		arrivedOrders?: number;
+
+		/**
+		 * 延迟订单数
+		 */
+		delayedOrders?: number;
+
+		/**
+		 * 紧急预警数
+		 */
+		urgentWarnings?: number;
+
+		/**
+		 * 重要预警数
+		 */
+		highWarnings?: number;
+
+		/**
+		 * 一般预警数
+		 */
+		normalWarnings?: number;
+
+		/**
+		 * 缺货预警数
+		 */
+		outOfStockWarnings?: number;
+
+		/**
+		 * 低库存预警数
+		 */
+		lowStockWarnings?: number;
+
+		/**
+		 * 滞销预警数
+		 */
+		slowMovingWarnings?: number;
+
+		/**
+		 * 产品分类统计
+		 */
+		categoryStats?: json;
+
+		/**
+		 * SKU增长率(%)
+		 */
+		skuGrowthRate?: number;
+
+		/**
+		 * 库存变化率(%)
+		 */
+		inventoryChangeRate?: number;
+
+		/**
+		 * 销量增长率(%)
+		 */
+		salesGrowthRate?: number;
+
+		/**
+		 * 营收增长率(%)
+		 */
+		revenueGrowthRate?: number;
+
+		/**
+		 * 动销率变化(%)
+		 */
+		turnoverRateChange?: number;
+
+		/**
+		 * 数据状态: pending-待处理, processing-计算中, completed-已完成, failed-失败
+		 */
+		status?: string;
+
+		/**
+		 * 备注/错误信息
+		 */
+		remark?: string;
+
+		/**
+		 * 数据生成时间
+		 */
+		generatedAt?: Date;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: string;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: string;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
+	interface DatapanelPlatformDailyReportEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 报告日期(YYYY-MM-DD)
+		 */
+		reportDate?: Date;
+
+		/**
+		 * 总产品数
+		 */
+		totalProducts?: number;
+
+		/**
+		 * 产品代码总数
+		 */
+		totalProductCodes?: number;
+
+		/**
+		 * 当日生产量
+		 */
+		dailyProduction?: number;
+
+		/**
+		 * 本月累计生产
+		 */
+		monthlyProduction?: number;
+
+		/**
+		 * 生产增长率(%)
+		 */
+		productionGrowthRate?: number;
+
+		/**
+		 * 产能利用率(%)
+		 */
+		capacityUtilization?: number;
+
+		/**
+		 * 流转中产品数
+		 */
+		productsInCirculation?: number;
+
+		/**
+		 * 当日转运总数
+		 */
+		dailyTransfers?: number;
+
+		/**
+		 * 本月累计转运
+		 */
+		monthlyTransfers?: number;
+
+		/**
+		 * 平均流转速度(天)
+		 */
+		avgFlowSpeed?: number;
+
+		/**
+		 * 流转效率(%)
+		 */
+		flowEfficiency?: number;
+
+		/**
+		 * 总经销商数
+		 */
+		totalDealers?: number;
+
+		/**
+		 * 活跃经销商数
+		 */
+		activeDealers?: number;
+
+		/**
+		 * 经销商总库存量
+		 */
+		totalDealerInventory?: number;
+
+		/**
+		 * 经销商库存总值
+		 */
+		totalInventoryValue?: number;
+
+		/**
+		 * 平均库存水平
+		 */
+		avgInventoryLevel?: number;
+
+		/**
+		 * 库存周转率(%)
+		 */
+		inventoryTurnoverRate?: number;
+
+		/**
+		 * 紧急预警总数
+		 */
+		urgentWarnings?: number;
+
+		/**
+		 * 重要预警总数
+		 */
+		highWarnings?: number;
+
+		/**
+		 * 一般预警总数
+		 */
+		normalWarnings?: number;
+
+		/**
+		 * 库存不足预警数
+		 */
+		lowStockWarnings?: number;
+
+		/**
+		 * 滞销预警数
+		 */
+		slowMovingWarnings?: number;
+
+		/**
+		 * 积压预警数
+		 */
+		overstockWarnings?: number;
+
+		/**
+		 * 平台总销量
+		 */
+		totalSales?: number;
+
+		/**
+		 * 平台总营收
+		 */
+		totalRevenue?: number;
+
+		/**
+		 * 活跃产品数
+		 */
+		activeProducts?: number;
+
+		/**
+		 * 整体动销率(%)
+		 */
+		overallTurnoverRate?: number;
+
+		/**
+		 * 品牌流转统计
+		 */
+		brandFlowStats?: json;
+
+		/**
+		 * 区域分布统计
+		 */
+		regionDistribution?: json;
+
+		/**
+		 * 热销产品Top10
+		 */
+		topSellingProducts?: json;
+
+		/**
+		 * 滞销产品列表
+		 */
+		slowMovingProducts?: json;
+
+		/**
+		 * 生产量增长率(%)
+		 */
+		productionTrend?: number;
+
+		/**
+		 * 流转量增长率(%)
+		 */
+		circulationTrend?: number;
+
+		/**
+		 * 库存变化率(%)
+		 */
+		inventoryTrend?: number;
+
+		/**
+		 * 销量增长率(%)
+		 */
+		salesTrend?: number;
+
+		/**
+		 * 预警数量变化率(%)
+		 */
+		warningTrend?: number;
+
+		/**
+		 * 数据完整度(%)
+		 */
+		dataCompleteness?: number;
+
+		/**
+		 * 数据状态: pending-待处理, processing-计算中, completed-已完成, failed-失败
+		 */
+		status?: string;
+
+		/**
+		 * 备注/错误信息
+		 */
+		remark?: string;
+
+		/**
+		 * 数据生成时间
+		 */
+		generatedAt?: Date;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: string;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: string;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
 	interface DealerDealerEntity {
 		/**
 		 * ID
@@ -1628,12 +2087,27 @@ declare namespace Eps {
 		destoryReason?: string;
 
 		/**
+		 * 撤销人
+		 */
+		revertUserId?: number;
+
+		/**
+		 * 撤销人名称
+		 */
+		revertUserName?: string;
+
+		/**
+		 * 撤销时间
+		 */
+		revertTime?: Date;
+
+		/**
 		 * 包含的码值
 		 */
 		destoryCodes?: string[];
 
 		/**
-		 * 销毁状态
+		 * 销毁状态 0:未销毁 1:已销毁 2:已撤销
 		 */
 		status?: number;
 
@@ -5014,6 +5488,82 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
+	interface ItemcodeDestorylog {
+		/**
+		 * revertDestory
+		 */
+		revertDestory(data?: any): Promise<any>;
+
+		/**
+		 * batchDestory
+		 */
+		batchDestory(data?: any): Promise<any>;
+
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<ItemCodeDestoryLogEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<ItemCodeDestoryLogEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: ItemCodeDestoryLogEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			revertDestory: string;
+			batchDestory: string;
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			revertDestory: boolean;
+			batchDestory: boolean;
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
 	interface ItemcodePacklog {
 		/**
 		 * mockProductionData
@@ -5148,75 +5698,6 @@ declare namespace Eps {
 		 * 权限状态
 		 */
 		_permission: {
-			delete: boolean;
-			update: boolean;
-			info: boolean;
-			list: boolean;
-			page: boolean;
-			add: boolean;
-		};
-
-		request: Service["request"];
-	}
-
-	interface ItemcodeDestorylog {
-		/**
-		 * batchDestory
-		 */
-		batchDestory(data?: any): Promise<any>;
-
-		/**
-		 * 删除
-		 */
-		delete(data?: any): Promise<any>;
-
-		/**
-		 * 修改
-		 */
-		update(data?: any): Promise<any>;
-
-		/**
-		 * 单个信息
-		 */
-		info(data?: any): Promise<ItemCodeDestoryLogEntity>;
-
-		/**
-		 * 列表查询
-		 */
-		list(data?: any): Promise<ItemCodeDestoryLogEntity[]>;
-
-		/**
-		 * 分页查询
-		 */
-		page(data?: any): Promise<{
-			pagination: { size: number; page: number; total: number; [key: string]: any };
-			list: ItemCodeDestoryLogEntity[];
-			[key: string]: any;
-		}>;
-
-		/**
-		 * 新增
-		 */
-		add(data?: any): Promise<any>;
-
-		/**
-		 * 权限标识
-		 */
-		permission: {
-			batchDestory: string;
-			delete: string;
-			update: string;
-			info: string;
-			list: string;
-			page: string;
-			add: string;
-		};
-
-		/**
-		 * 权限状态
-		 */
-		_permission: {
-			batchDestory: boolean;
 			delete: boolean;
 			update: boolean;
 			info: boolean;
@@ -6488,6 +6969,284 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
+	interface DatapanelDealerDashboard {
+		/**
+		 * productsalesanalysis
+		 */
+		productsalesanalysis(data?: any): Promise<any>;
+
+		/**
+		 * categorydistribution
+		 */
+		categorydistribution(data?: any): Promise<any>;
+
+		/**
+		 * transfermonitoring
+		 */
+		transfermonitoring(data?: any): Promise<any>;
+
+		/**
+		 * salesperformance
+		 */
+		salesperformance(data?: any): Promise<any>;
+
+		/**
+		 * inventoryalerts
+		 */
+		inventoryalerts(data?: any): Promise<any>;
+
+		/**
+		 * flowstatistics
+		 */
+		flowstatistics(data?: any): Promise<any>;
+
+		/**
+		 * transferstatus
+		 */
+		transferstatus(data?: any): Promise<any>;
+
+		/**
+		 * inventorytrend
+		 */
+		inventorytrend(data?: any): Promise<any>;
+
+		/**
+		 * handlealert
+		 */
+		handlealert(data?: any): Promise<any>;
+
+		/**
+		 * overview
+		 */
+		overview(data?: any): Promise<any>;
+
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<DatapanelDealerDailyReportEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<DatapanelDealerDailyReportEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: DatapanelDealerDailyReportEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			productsalesanalysis: string;
+			categorydistribution: string;
+			transfermonitoring: string;
+			salesperformance: string;
+			inventoryalerts: string;
+			flowstatistics: string;
+			transferstatus: string;
+			inventorytrend: string;
+			handlealert: string;
+			overview: string;
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			productsalesanalysis: boolean;
+			categorydistribution: boolean;
+			transfermonitoring: boolean;
+			salesperformance: boolean;
+			inventoryalerts: boolean;
+			flowstatistics: boolean;
+			transferstatus: boolean;
+			inventorytrend: boolean;
+			handlealert: boolean;
+			overview: boolean;
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
+	interface DatapanelPlatformDashboard {
+		/**
+		 * dealerproductdistribution
+		 */
+		dealerproductdistribution(data?: any): Promise<any>;
+
+		/**
+		 * brandcirculationchart
+		 */
+		brandcirculationchart(data?: any): Promise<any>;
+
+		/**
+		 * inventorywarningpanel
+		 */
+		inventorywarningpanel(data?: any): Promise<any>;
+
+		/**
+		 * dealerinventorystats
+		 */
+		dealerinventorystats(data?: any): Promise<any>;
+
+		/**
+		 * turnoverrateanalysis
+		 */
+		turnoverrateanalysis(data?: any): Promise<any>;
+
+		/**
+		 * productflowranking
+		 */
+		productflowranking(data?: any): Promise<any>;
+
+		/**
+		 * regiondistribution
+		 */
+		regiondistribution(data?: any): Promise<any>;
+
+		/**
+		 * circulationstats
+		 */
+		circulationstats(data?: any): Promise<any>;
+
+		/**
+		 * platformoverview
+		 */
+		platformoverview(data?: any): Promise<any>;
+
+		/**
+		 * productionstats
+		 */
+		productionstats(data?: any): Promise<any>;
+
+		/**
+		 * brandcomparison
+		 */
+		brandcomparison(data?: any): Promise<any>;
+
+		/**
+		 * warningstats
+		 */
+		warningstats(data?: any): Promise<any>;
+
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<DatapanelPlatformDailyReportEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<DatapanelPlatformDailyReportEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: DatapanelPlatformDailyReportEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			dealerproductdistribution: string;
+			brandcirculationchart: string;
+			inventorywarningpanel: string;
+			dealerinventorystats: string;
+			turnoverrateanalysis: string;
+			productflowranking: string;
+			regiondistribution: string;
+			circulationstats: string;
+			platformoverview: string;
+			productionstats: string;
+			brandcomparison: string;
+			warningstats: string;
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			dealerproductdistribution: boolean;
+			brandcirculationchart: boolean;
+			inventorywarningpanel: boolean;
+			dealerinventorystats: boolean;
+			turnoverrateanalysis: boolean;
+			productflowranking: boolean;
+			regiondistribution: boolean;
+			circulationstats: boolean;
+			platformoverview: boolean;
+			productionstats: boolean;
+			brandcomparison: boolean;
+			warningstats: boolean;
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
 	type Service = {
 		/**
 		 * 基础请求
@@ -6530,9 +7289,9 @@ declare namespace Eps {
 			batch: ItemcodeBatch;
 			bindlog: ItemcodeBindlog;
 			code: ItemcodeCode;
+			destorylog: ItemcodeDestorylog;
 			packlog: ItemcodePacklog;
 			verifylog: ItemcodeVerifylog;
-			destorylog: ItemcodeDestorylog;
 		};
 		news: { news: NewsNews };
 		order: { goods: OrderGoods; order: OrderOrder };
@@ -6556,6 +7315,10 @@ declare namespace Eps {
 			wx: UserWx;
 		};
 		warning: { warning: WarningWarning };
+		datapanel: {
+			dealerDashboard: DatapanelDealerDashboard;
+			platformDashboard: DatapanelPlatformDashboard;
+		};
 	};
 
 	type DictKey = "brand" | "occupation";
