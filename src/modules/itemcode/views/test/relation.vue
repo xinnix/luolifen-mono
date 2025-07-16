@@ -21,19 +21,27 @@
 				</el-form-item>
 
 				<el-form-item label="打包产品">
-					<el-select v-model="form.productNo" prop="productNo" placeholder="请选择产品编号" clearable>
-						<el-option v-for="item in options.products" :key="item.value" :label="item.label"
-							:value="item.value" />
-
+					<el-select
+						v-model="form.productNo"
+						prop="productNo"
+						placeholder="请选择产品编号"
+						clearable
+					>
+						<el-option
+							v-for="item in options.products"
+							:key="item.value"
+							:label="item.label"
+							:value="item.value"
+						/>
 					</el-select>
 				</el-form-item>
 
 				<el-form-item label="收箱数量">
-					<el-input-number v-model="form.boxCount" :min="1" :max="10" />
+					<el-input-number v-model="form.boxCount" :min="1" :max="300" />
 				</el-form-item>
 
 				<el-form-item label="装箱总产品数">
-					<el-input-number v-model="form.count" :min="1" :max="100" />
+					<el-input-number v-model="form.count" :min="1" :max="20000" />
 				</el-form-item>
 
 				<el-form-item label="API地址">
@@ -44,8 +52,17 @@
 					<el-switch v-model="form.sendRequest" />
 				</el-form-item>
 
+				<el-form-item label="混入错误数据">
+					<el-switch v-model="form.includeErrorData" />
+					<div class="form-tip">
+						开启后将混入已存在的箱码、已使用的产品码、不存在的产品编号等错误数据用于测试
+					</div>
+				</el-form-item>
+
 				<el-form-item>
-					<el-button type="primary" @click="onSubmit" :loading="loading">生成测试数据</el-button>
+					<el-button type="primary" @click="onSubmit" :loading="loading"
+						>生成测试数据</el-button
+					>
 				</el-form-item>
 			</el-form>
 
@@ -100,13 +117,14 @@ const form = reactive({
 	productNo: '',
 	boxCount: 2,
 	count: 10,
-	apiUrl: `http://localhost:8001/open/itemcode/packlog/relation`,
-	sendRequest: false
+	apiUrl: `http://localhost:8001/open/itemcode/packlog/bind`,
+	sendRequest: false,
+	includeErrorData: false
 });
 
 // 选项
 const options = reactive({
-	products: [] as Array<{ label: string, value: string }>
+	products: [] as Array<{ label: string; value: string }>
 });
 
 // 加载状态
@@ -125,7 +143,7 @@ async function loadProducts() {
 	try {
 		const res = await service.product.product.page({
 			page: 1,
-			size: 100,
+			size: 100
 		});
 
 		if (res?.list) {
@@ -142,12 +160,14 @@ async function loadProducts() {
 // 生成时间戳
 function generateTimestamp() {
 	const now = new Date();
-	return now.getFullYear().toString() +
+	return (
+		now.getFullYear().toString() +
 		padZero(now.getMonth() + 1) +
 		padZero(now.getDate()) +
 		padZero(now.getHours()) +
 		padZero(now.getMinutes()) +
-		padZero(now.getSeconds());
+		padZero(now.getSeconds())
+	);
 }
 
 // 生成时间戳按钮事件
@@ -178,7 +198,8 @@ async function onSubmit() {
 			boxCount: form.boxCount,
 			count: form.count,
 			sendRequest: form.sendRequest,
-			apiUrl: form.sendRequest ? form.apiUrl : ''
+			apiUrl: form.sendRequest ? form.apiUrl : '',
+			includeErrorData: form.includeErrorData
 		});
 
 		result.value = res as TestResult;
@@ -230,6 +251,13 @@ function handleCollapseChange(activeNames: CollapseModelValue) {
 
 	.form-container {
 		max-width: 800px;
+	}
+
+	.form-tip {
+		font-size: 12px;
+		color: #909399;
+		margin-top: 4px;
+		line-height: 1.4;
 	}
 
 	.result-section {
