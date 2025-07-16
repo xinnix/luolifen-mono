@@ -16,7 +16,7 @@ export class InventoryStockService extends BaseService {
   inventoryStockEntity: Repository<InventoryStockEntity>;
 
   @InjectEntityModel(ProductProductEntity)
-  productProdectEntity: Repository<ProductProductEntity>;
+  productProductEntity: Repository<ProductProductEntity>;
 
   @InjectEntityModel(DealerDealerEntity)
   dealerDealerEntity: Repository<DealerDealerEntity>;
@@ -30,18 +30,15 @@ export class InventoryStockService extends BaseService {
   /**
    * 更新库存
    */
-  async updateProductStock(
-    queryRunner,
-    params: {
-      dealerId: number;
-      productId: number;
-      count: number;
-    }
-  ) {
+  async updateProductStock(params: {
+    dealerId: number;
+    productId: number;
+    count: number;
+  }) {
     const { dealerId, productId, count } = params;
 
     // 查找总部库存记录
-    let stock = await queryRunner.manager.findOne(InventoryStockEntity, {
+    let stock = await this.inventoryStockEntity.findOne({
       where: {
         productId,
         dealerId,
@@ -50,7 +47,7 @@ export class InventoryStockService extends BaseService {
 
     // 如果库存记录不存在，创建新的库存记录
     if (!stock) {
-      const product = await this.productProdectEntity.findOne({
+      const product = await this.productProductEntity.findOne({
         where: { id: productId },
       });
       const dealer = await this.dealerDealerEntity.findOne({
@@ -64,17 +61,13 @@ export class InventoryStockService extends BaseService {
       stock.productName = product.name;
       stock.productNo = product.productno;
       stock.dealerName = dealer.name;
-      stock = await queryRunner.manager.save(stock);
+      stock = await this.inventoryStockEntity.save(stock);
     }
 
     // 更新库存数量
-    await queryRunner.manager.update(
-      InventoryStockEntity,
-      { id: stock.id },
-      {
-        currentStockQuantity: stock.currentStockQuantity + count,
-      }
-    );
+    await this.inventoryStockEntity.update(stock.id, {
+      currentStockQuantity: stock.currentStockQuantity + count,
+    });
 
     // 记录库存更新
     this.logger.info(

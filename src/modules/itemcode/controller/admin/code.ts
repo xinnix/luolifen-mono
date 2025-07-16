@@ -43,6 +43,11 @@ export class MockProductionDataDTO {
    * API地址
    */
   apiUrl?: string;
+
+  /**
+   * 是否混入错误数据
+   */
+  includeErrorData?: boolean;
 }
 
 /**

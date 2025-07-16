@@ -21,6 +21,9 @@ export class ItemCodePackLogService extends BaseService {
   @InjectEntityModel(ItemCodePackLogEntity)
   itemCodePackLogEntity: Repository<ItemCodePackLogEntity>;
 
+  @InjectEntityModel(ItemCodeCodeEntity)
+  itemCodeCodeEntity: Repository<ItemCodeCodeEntity>;
+
   @InjectEntityModel(BrandBrandEntity)
   brandBrandEntity: Repository<BrandBrandEntity>;
 
@@ -151,7 +154,7 @@ export class ItemCodePackLogService extends BaseService {
 
     // 5. 批量更新库存 (移到循环外，确保所有产品码更新完再更新库存)
     for (const [productId, quantity] of stockUpdates.entries()) {
-      await this.inventoryStockService.updateProductStock(queryRunner, {
+      await this.inventoryStockService.updateProductStock({
         dealerId: 1, // 总部经销商ID
         productId,
         count: quantity,

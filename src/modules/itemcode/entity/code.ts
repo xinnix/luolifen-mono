@@ -50,12 +50,11 @@ export class ItemCodeCodeEntity extends BaseEntity {
   productQuantity: number;
 
   @Column({
-    type: 'json',
+    type: 'simple-json',
     comment: '元数据',
     nullable: true,
-    default: () => 'null',
   })
-  metadata: Record<string, any>;
+  metadata: string;
 
   @Column({ comment: '所在经销商ID', nullable: true })
   currentDealerId: number;
