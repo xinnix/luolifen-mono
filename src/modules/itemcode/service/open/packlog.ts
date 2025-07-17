@@ -67,75 +67,27 @@ export class ItemCodePackLogOpenService extends BaseService {
       `接收到封箱信息，仓库号: ${warehouseno}, 批次号: ${storageno}, 产品号: ${productno}, 数据条数: ${coderelationData.length}`
     );
 
-    // 查找产品信息
-    const product = await this.productProductEntity.findOne({
-      where: { productno },
-    });
-
-    if (!product) {
-      this.logger.error(`未找到产品信息: ${productno}`);
-      throw new Error('未找到对应产品信息');
-    }
-
     // 获取箱码和产品码
     const boxCode = coderelationData[0]?.bigserialnumber;
     const productCodes = coderelationData.map(item => item.smallserialnumber);
 
-    // 检查该箱码是否已经存在
-    const existingPackLog = await this.itemCodePackLogEntity.findOne({
-      where: { boxCode },
-    });
-    if (existingPackLog && existingPackLog.status !== 3) {
-      this.logger.error(`箱码${boxCode}已存在`);
-      throw new Error('箱码已存在');
-    } else if (existingPackLog && existingPackLog.status === 3) {
-      existingPackLog.warehouseNo = warehouseno;
-      existingPackLog.storageNo = storageno;
-      existingPackLog.productNo = productno;
-      existingPackLog.productId = product.id;
-      existingPackLog.productName = product.name;
-      existingPackLog.catNumber = product.catNumber;
-      existingPackLog.brandId = product.brandId;
-      existingPackLog.brandName = product.brandName;
-      existingPackLog.productCodes = productCodes;
-      existingPackLog.productQuantity = productCodes.length;
-      existingPackLog.packTime = new Date();
-      existingPackLog.status = 0; // 待确认状态
-      existingPackLog.retryCount += 1;
-      try {
-        // 保存封箱信息
-        await this.itemCodePackLogEntity.save(existingPackLog);
-        return existingPackLog;
-      } catch (error) {
-        this.logger.error('保存封箱信息失败', error);
-        throw new Error('保存封箱信息失败');
-      }
-    } else {
-      const packlog = new ItemCodePackLogEntity();
-      packlog.warehouseNo = warehouseno;
-      packlog.storageNo = storageno;
-      packlog.productNo = productno;
-      packlog.boxCode = boxCode;
-      packlog.productId = product.id;
-      packlog.productName = product.name;
-      packlog.catNumber = product.catNumber;
-      packlog.brandId = product.brandId;
-      packlog.brandName = product.brandName;
-      packlog.productCodes = productCodes;
-      packlog.productQuantity = productCodes.length;
-      packlog.packTime = new Date();
-      packlog.status = 0; // 待确认状态
-      try {
-        // 保存封箱信息
-        const savedPacklog = await this.itemCodePackLogEntity.save(packlog);
-        return savedPacklog;
-      } catch (error) {
-        this.logger.error('保存封箱信息失败', error);
-        throw new Error('保存封箱信息失败');
-      }
+    const packlog = new ItemCodePackLogEntity();
+    packlog.warehouseNo = warehouseno;
+    packlog.storageNo = storageno;
+    packlog.productNo = productno;
+    packlog.boxCode = boxCode;
+    packlog.productCodes = productCodes;
+    packlog.productQuantity = productCodes.length;
+    packlog.packTime = new Date();
+    packlog.status = 0; // 待确认状态
+    try {
+      // 保存封箱信息
+      await this.itemCodePackLogEntity.save(packlog);
+      return packlog;
+    } catch (error) {
+      this.logger.error('保存封箱信息失败', error);
+      throw new Error('保存封箱信息失败');
     }
-
-    // 创建封箱信息记录
   }
 
   /**
@@ -152,6 +104,36 @@ export class ItemCodePackLogOpenService extends BaseService {
       this.logger.info(
         `开始处理封箱确认，封箱ID: ${packLog.id}, 产品码数量: ${packLog.productCodes.length}`
       );
+
+      // 查看是否已经有相同箱码收箱的记录
+      const existingPackLog = await this.itemCodePackLogEntity.findOne({
+        where: { boxCode: packLog.boxCode, status: 1 },
+      });
+      if (existingPackLog) {
+        this.logger.error(
+          `箱码${packLog.boxCode}已存在，且已成功打包，请勿重复打包`
+        );
+        throw new Error(
+          `箱码${packLog.boxCode}已存在，且已成功打包，请勿重复打包`
+        );
+      }
+
+      //查找产品信息
+      const product = await this.productProductEntity.findOne({
+        where: { productno: packLog.productNo },
+      });
+
+      if (!product) {
+        this.logger.error(`未找到产品信息: ${packLog.productNo}`);
+        throw new Error('未找到对应产品信息');
+      }
+
+      packLog.productId = product.id;
+      packLog.productName = product.name;
+      packLog.catNumber = product.catNumber;
+      packLog.brandId = product.brandId;
+      packLog.brandName = product.brandName;
+      await this.itemCodePackLogEntity.save(packLog);
 
       // 收集库存更新信息
       const dealerId = 1;
@@ -236,11 +218,14 @@ export class ItemCodePackLogOpenService extends BaseService {
       // 更新库存数量
       const oldQuantity = stock.currentStockQuantity;
       const newQuantity = oldQuantity + packLog.productQuantity;
+      const totalProductionQuantity =
+        stock.totalProductionQuantity + packLog.productQuantity;
       await queryRunner.manager.update(InventoryStockEntity, stock.id, {
         currentStockQuantity: newQuantity,
+        totalProductionQuantity,
       });
       this.logger.info(
-        `库存更新完成: ${oldQuantity} -> ${newQuantity} (增加 ${packLog.productQuantity})`
+        `库存更新完成: ${oldQuantity} -> ${newQuantity} (增加 ${packLog.productQuantity})，累计产量更新完成: ${totalProductionQuantity}`
       );
 
       // 4. 更新封箱信息状态

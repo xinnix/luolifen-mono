@@ -17,7 +17,10 @@ export class InventoryStockEntity extends BaseEntity {
   // @Column({ comment: '仓库ID',nullable: })
   // warehouseId: number;
 
-  @Column({ comment: '当前库存量', type: 'int' })
+  @Column({ comment: '累计产量', type: 'int', default: 0 })
+  totalProductionQuantity: number;
+
+  @Column({ comment: '当前库存量', type: 'int', default: 0 })
   currentStockQuantity: number;
 
   @Column({ comment: '最低库存预警值', type: 'int' })

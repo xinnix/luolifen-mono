@@ -65,12 +65,11 @@ export class ItemCodePackLogEntity extends BaseEntity {
   remark: string;
 
   @Column({
-    type: 'json',
+    type: 'simple-json',
     comment: '元数据',
     nullable: true,
-    default: () => 'null',
   })
-  metadata: Record<string, any>;
+  metadata: string;
 
   @Column({ comment: '当前所处经销商', nullable: true })
   currentDealerId: number;
@@ -92,7 +91,4 @@ export class ItemCodePackLogEntity extends BaseEntity {
 
   @Column({ comment: '拆包人名称', nullable: true })
   unpackOperatorName: string;
-
-  @Column({ comment: '重试次数', default: 0 })
-  retryCount: number;
 }
