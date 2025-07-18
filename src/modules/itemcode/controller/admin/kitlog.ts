@@ -1,6 +1,6 @@
 import { CoolController, BaseController } from '@cool-midway/core';
 import { ItemCodeKitLogEntity } from '../../entity/kitlog';
-import { ItemcodeBindLogService } from '../../service/kitlog';
+import { ItemcodeKitLogService } from '../../service/kitlog';
 import { Inject, Post, Body } from '@midwayjs/core';
 import { BaseSysUserService } from '../../../base/service/sys/user';
 import { MockKitBindDataDTO } from '../../dto/kit';
@@ -12,11 +12,11 @@ import { ItemCodeMockService } from '../../service/mock';
 @CoolController({
   api: ['add', 'delete', 'update', 'info', 'list', 'page'],
   entity: ItemCodeKitLogEntity,
-  service: ItemcodeBindLogService,
+  service: ItemcodeKitLogService,
 })
 export class AdminItemCodeKitlogController extends BaseController {
   @Inject()
-  itemcodeBindLogService: ItemcodeBindLogService;
+  itemcodeKitLogService: ItemcodeKitLogService;
 
   @Inject()
   baseSysUserService: BaseSysUserService;
@@ -32,7 +32,7 @@ export class AdminItemCodeKitlogController extends BaseController {
    */
   @Post('/getCodeInfo')
   async getCodeInfo(@Body('code') code: string) {
-    return this.ok(await this.itemcodeBindLogService.getCodeInfo(code));
+    return this.ok(await this.itemcodeKitLogService.getCodeInfo(code));
   }
 
   /**
@@ -64,7 +64,7 @@ export class AdminItemCodeKitlogController extends BaseController {
     const { bindLogId } = body;
     const userId = this.ctx.admin.userId;
     return this.ok(
-      await this.itemcodeBindLogService.revertKitLog(userId, bindLogId)
+      await this.itemcodeKitLogService.revertKitLog(userId, bindLogId)
     );
   }
 
@@ -73,6 +73,6 @@ export class AdminItemCodeKitlogController extends BaseController {
    */
   @Post('/getKitLogDetail')
   async getKitLogDetail(@Body('id') id: number) {
-    return this.ok(await this.itemcodeBindLogService.getKitLogDetail(id));
+    return this.ok(await this.itemcodeKitLogService.getKitLogDetail(id));
   }
 }

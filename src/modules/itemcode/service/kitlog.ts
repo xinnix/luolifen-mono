@@ -16,7 +16,7 @@ import { BaseSysUserEntity } from '../../base/entity/sys/user';
  * 绑定码服务
  */
 @Provide()
-export class ItemcodeBindLogService extends BaseService {
+export class ItemcodeKitLogService extends BaseService {
   @InjectEntityModel(ItemCodeKitLogEntity)
   itemCodeKitLogEntity: Repository<ItemCodeKitLogEntity>;
 

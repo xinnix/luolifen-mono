@@ -13,7 +13,7 @@ import { InjectDataSource } from '@midwayjs/typeorm';
 import { InventoryStockEntity } from '../../../inventory/entity/stock';
 import { KitBindRequestDTO, KitBindResponseDTO } from '../../dto/kit';
 import { ItemCodeKitLogEntity } from '../../entity/kitlog';
-import { ItemcodeBindLogService } from '../kitlog';
+import { ItemcodeKitLogService } from '../kitlog';
 import { DealerDealerEntity } from '../../../dealer/entity/dealer';
 
 /**
@@ -37,7 +37,7 @@ export class ItemCodeKitOpenService extends BaseService {
   dealerDealerEntity: Repository<DealerDealerEntity>;
 
   @Inject()
-  itemcodeBindLogService: ItemcodeBindLogService;
+  itemcodeKitLogService: ItemcodeKitLogService;
 
   @InjectDataSource()
   dataSource: DataSource;
