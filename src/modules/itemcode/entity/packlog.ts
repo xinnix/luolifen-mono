@@ -46,7 +46,10 @@ export class ItemCodePackLogEntity extends BaseEntity {
   @Column({ comment: '封箱时间' })
   packTime: Date;
 
-  @Column({ comment: '状态 0-待确认 1-已确认 2-已取消 ', default: 0 })
+  @Column({
+    comment: '状态 0-待确认 1-已确认 2-已撤销 3-绑定失败 ',
+    default: 0,
+  })
   status: number;
 
   @Column({ comment: '错误信息', nullable: true })
@@ -91,4 +94,13 @@ export class ItemCodePackLogEntity extends BaseEntity {
 
   @Column({ comment: '拆包人名称', nullable: true })
   unpackOperatorName: string;
+
+  @Column({ comment: '撤销时间', nullable: true })
+  revertTime: Date;
+
+  @Column({ comment: '撤销人ID', nullable: true })
+  revertOperatorId: number;
+
+  @Column({ comment: '撤销人名称', nullable: true })
+  revertOperatorName: string;
 }

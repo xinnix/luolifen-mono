@@ -154,6 +154,7 @@ export class ItemCodePackLogOpenService extends BaseService {
         {
           codeValue: In(packLog.productCodes),
           type: 'product',
+          status: 0,
         },
         {
           status: 1, // 已打包

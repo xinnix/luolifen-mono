@@ -2,8 +2,6 @@ import { Inject, Post, Body } from '@midwayjs/core';
 import { CoolController, BaseController } from '@cool-midway/core';
 import { ItemCodePackLogEntity } from '../../entity/packlog';
 import { ItemCodePackLogService } from '../../service/packlog';
-import { BrandBrandEntity } from '../../../brand/entity/brand';
-import { ProductProductEntity } from '../../../product/entity/product';
 import { MockProductionDataDTO } from './code';
 import { ItemCodeMockService } from '../../service/mock';
 /**
@@ -20,6 +18,9 @@ export class AdminItemCodePacklogController extends BaseController {
 
   @Inject()
   itemCodeMockService: ItemCodeMockService;
+
+  @Inject()
+  ctx;
 
   /**
    * 模拟产线数据
@@ -44,5 +45,22 @@ export class AdminItemCodePacklogController extends BaseController {
   @Post('/getInfoByBoxCode')
   async getInfoByBoxCode(@Body() params: any) {
     return this.itemCodePackLogService.getInfoByBoxCode(params);
+  }
+
+  /**
+   * 撤销收包操作
+   */
+  @Post('/revertPackLog')
+  async revertPackLog(@Body() params: any) {
+    const { packLogId } = params;
+    const operatorId = this.ctx.admin.userId;
+    const operatorName = this.ctx.admin.username;
+    return this.ok(
+      await this.itemCodePackLogService.revertPackLog(
+        packLogId,
+        operatorId,
+        operatorName
+      )
+    );
   }
 }
