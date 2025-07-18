@@ -7,12 +7,20 @@
 			<cl-refresh-btn />
 			<cl-flex1 />
 			<!-- 高级搜索按钮 -->
-			<el-tree-select v-model="selectedDealerId" :data="dealerTreeData" :props="{
-				label: 'name',
-				children: 'children',
-				value: 'id'
-			}" placeholder="按经销商筛选" clearable style="width: 300px; margin-right: 10px;" @change="handleDealerChange"
-				:check-strictly="true" />
+			<el-tree-select
+				v-model="selectedDealerId"
+				:data="dealerTreeData"
+				:props="{
+					label: 'name',
+					children: 'children',
+					value: 'id'
+				}"
+				placeholder="按经销商筛选"
+				clearable
+				style="width: 300px; margin-right: 10px"
+				@change="handleDealerChange"
+				:check-strictly="true"
+			/>
 		</cl-row>
 
 		<cl-row>
@@ -26,19 +34,17 @@
 			<cl-pagination />
 		</cl-row>
 
-
-
 		<!-- 高级搜索 -->
 		<cl-adv-search ref="AdvSearch" />
 	</cl-crud>
 </template>
 
 <script lang="ts" setup>
-import { useCrud, useTable, useAdvSearch } from "@cool-vue/crud";
-import { useCool } from "/@/cool";
-import { useI18n } from "vue-i18n";
-import { computed, ref, reactive, h, onMounted } from "vue";
-import { ElMessage } from "element-plus";
+import { useCrud, useTable, useAdvSearch } from '@cool-vue/crud';
+import { useCool } from '/@/cool';
+import { useI18n } from 'vue-i18n';
+import { computed, ref, reactive, h, onMounted } from 'vue';
+import { ElMessage } from 'element-plus';
 
 const { service } = useCool();
 const { t } = useI18n();
@@ -95,7 +101,7 @@ const getDealerTreeData = async () => {
 };
 
 // 处理经销商选择变化
-const handleDealerChange = (value) => {
+const handleDealerChange = value => {
 	if (value) {
 		refresh({ dealerId: value });
 	} else {
@@ -116,13 +122,13 @@ const adjustData = reactive({
 	id: null,
 	currentStockQuantity: 0,
 	adjustQuantity: 0,
-	reason: ""
+	reason: ''
 });
 
 // 调整记录数据
 const logVisible = ref(false);
 const logData = reactive({
-	productName: "",
+	productName: '',
 	records: []
 });
 
@@ -132,22 +138,22 @@ const Table = useTable({
 
 	columns: [
 		{
-			label: t("经销商"),
-			prop: "dealerName",
+			label: t('经销商'),
+			prop: 'dealerName',
 			minWidth: 120,
-			sortable: "custom"
+			sortable: 'custom'
 		},
 		{
-			label: t("品牌名"),
-			prop: "brandName",
+			label: t('品牌名'),
+			prop: 'brandName',
 			minWidth: 120,
-			sortable: "custom"
+			sortable: 'custom'
 		},
 		{
-			label: t("产品名称"),
-			prop: "productName",
+			label: t('产品名称'),
+			prop: 'productName',
 			minWidth: 140,
-			sortable: "custom"
+			sortable: 'custom'
 		},
 		// {
 		// 	label: t("产品编号"),
@@ -155,10 +161,10 @@ const Table = useTable({
 		// 	minWidth: 120
 		// },
 		{
-			label: t("库存状态"),
-			prop: "warningStatus",
+			label: t('库存状态'),
+			prop: 'warningStatus',
 			minWidth: 100,
-			sortable: "custom",
+			sortable: 'custom',
 			formatter(row) {
 				const status = row.currentStockQuantity <= row.minimumStockWarningValue;
 				return h(
@@ -173,49 +179,44 @@ const Table = useTable({
 					},
 					status ? '库存不足' : '库存正常'
 				);
-			},
+			}
 		},
 		{
-			label: t("当前库存量"),
-			prop: "currentStockQuantity",
+			label: t('累计产量'),
+			prop: 'totalProductionQuantity',
 			minWidth: 100,
-			sortable: "custom",
-
+			sortable: 'custom'
 		},
 		{
-			label: t("最低库存预警值"),
-			prop: "minimumStockWarningValue",
+			label: t('当前库存量'),
+			prop: 'currentStockQuantity',
 			minWidth: 100,
-
+			sortable: 'custom'
 		},
 		{
-			label: t("更新时间"),
-			prop: "updateTime",
+			label: t('最低库存预警值'),
+			prop: 'minimumStockWarningValue',
+			minWidth: 100
+		},
+		{
+			label: t('更新时间'),
+			prop: 'updateTime',
 			minWidth: 140,
-			sortable: "custom",
-			component: { name: "cl-date-text" },
-		},
-
-	],
+			sortable: 'custom',
+			component: { name: 'cl-date-text' }
+		}
+	]
 });
-
 
 // cl-crud
 const Crud = useCrud(
 	{
-		service: service.inventory.stock,
+		service: service.inventory.stock
 	},
-	(app) => {
-		app.refresh({
-
-
-		});
-	},
+	app => {
+		app.refresh({});
+	}
 );
-
-
-
-
 
 // 刷新
 function refresh(params?: any) {

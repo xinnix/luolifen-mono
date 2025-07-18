@@ -6,7 +6,6 @@
 			<!-- 新增按钮 -->
 			<cl-add-btn />
 			<!-- 删除按钮 -->
-			<cl-multi-delete-btn />
 			<cl-flex1 />
 
 			<!-- 条件搜索 -->
@@ -30,19 +29,31 @@
 		<cl-upsert ref="Upsert" />
 
 		<!-- 下载弹窗 -->
-		<el-dialog v-model="downloadDialogVisible" title="下载码包" width="500px" :destroy-on-close="true">
+		<el-dialog
+			v-model="downloadDialogVisible"
+			title="下载码包"
+			width="500px"
+			:destroy-on-close="true"
+		>
 			<div class="download-content">
 				<div class="download-info">
 					<el-descriptions :column="1" border>
-						<el-descriptions-item label="批次ID">{{ currentDownload?.id }}</el-descriptions-item>
-						<el-descriptions-item label="品牌">{{ currentDownload?.brandName }}</el-descriptions-item>
-						<el-descriptions-item label="生成数量">{{ currentDownload?.generateQuantity
+						<el-descriptions-item label="批次ID">{{
+							currentDownload?.id
+						}}</el-descriptions-item>
+						<el-descriptions-item label="品牌">{{
+							currentDownload?.brandName
+						}}</el-descriptions-item>
+						<el-descriptions-item label="生成数量">{{
+							currentDownload?.generateQuantity
 						}}</el-descriptions-item>
 						<el-descriptions-item label="文件密码">
 							<div class="password-section">
 								<el-input :value="currentDownload?.password || ''" readonly>
 									<template #append>
-										<el-button @click="copyPassword" type="primary">复制密码</el-button>
+										<el-button @click="copyPassword" type="primary"
+											>复制密码</el-button
+										>
 									</template>
 								</el-input>
 							</div>
@@ -51,11 +62,21 @@
 				</div>
 
 				<div class="download-actions">
-					<el-alert title="下载提示" type="info" :closable="false" description="请先复制密码，然后点击下载按钮。下载的压缩包需要使用密码解压。"
-						show-icon>
+					<el-alert
+						title="下载提示"
+						type="info"
+						:closable="false"
+						description="请先复制密码，然后点击下载按钮。下载的压缩包需要使用密码解压。"
+						show-icon
+					>
 					</el-alert>
 					<div class="download-buttons">
-						<a class="download-button" :href="currentDownload.excelPath" target="_blank" download>
+						<a
+							class="download-button"
+							:href="currentDownload.excelPath"
+							target="_blank"
+							download
+						>
 							📦 下载码包
 						</a>
 					</div>
@@ -67,15 +88,15 @@
 
 <script lang="ts" setup>
 defineOptions({
-	name: "item-code-batch",
+	name: 'item-code-batch'
 });
 
-import { useCrud, useTable, useUpsert, useSearch } from "@cool-vue/crud";
-import { useCool } from "/@/cool";
-import { useI18n } from "vue-i18n";
-import { ElMessage, ElLoading, ElMessageBox } from "element-plus";
-import { ref } from "vue";
-import dayjs from "dayjs";
+import { useCrud, useTable, useUpsert, useSearch } from '@cool-vue/crud';
+import { useCool } from '/@/cool';
+import { useI18n } from 'vue-i18n';
+import { ElMessage, ElLoading, ElMessageBox } from 'element-plus';
+import { ref } from 'vue';
+import dayjs from 'dayjs';
 
 const { service } = useCool();
 const { t } = useI18n();
@@ -93,36 +114,41 @@ const currentDownload = ref<any>(null);
 const Upsert = useUpsert({
 	items: [
 		{
-			label: t("关联品牌"),
-			prop: "brandId",
+			label: t('关联品牌'),
+			prop: 'brandId',
 			component: {
-				name: "el-select",
+				name: 'el-select',
 				props: {
 					clearable: true,
-					placeholder: t("请选择品牌"),
+					placeholder: t('请选择品牌'),
 					filterable: true,
 					remote: true,
 					remoteMethod: (keyword: string) => {
 						// 远程搜索方法
-						service.brand.brand.page({
-							page: 1,
-							size: 10,
-							...(keyword ? { name: keyword } : {})
-						}).then((res: any) => {
-							// 设置选项
-							if (res?.list) {
-								Upsert.value?.setOptions("brandId", res.list.map((item: any) => ({
-									label: item.name,
-									value: item.id
-								})));
-							}
-						});
+						service.brand.brand
+							.page({
+								page: 1,
+								size: 10,
+								...(keyword ? { name: keyword } : {})
+							})
+							.then((res: any) => {
+								// 设置选项
+								if (res?.list) {
+									Upsert.value?.setOptions(
+										'brandId',
+										res.list.map((item: any) => ({
+											label: item.name,
+											value: item.id
+										}))
+									);
+								}
+							});
 					}
 				},
 				options: []
 			},
 			required: true,
-			rules: [{ required: true, message: t("请选择关联品牌"), trigger: "change" }]
+			rules: [{ required: true, message: t('请选择关联品牌'), trigger: 'change' }]
 		},
 		// {
 		// 	label: t("码类型"),
@@ -151,41 +177,41 @@ const Upsert = useUpsert({
 		// 	required: true,
 		// },
 		{
-			label: t("生码数量"),
-			prop: "generateQuantity",
+			label: t('生码数量'),
+			prop: 'generateQuantity',
 			component: {
-				name: "el-input-number",
+				name: 'el-input-number',
 				props: {
 					min: 1,
 					max: 10000,
 					step: 100,
 					stepStrictly: false,
-					placeholder: t("请输入生码数量(1-10000)"),
+					placeholder: t('请输入生码数量(1-10000)')
 				}
 			},
 			value: 100, // 设置默认值
-			required: true,
+			required: true
 		},
 		{
-			label: t("示意文本"),
-			prop: "typeDescription",
+			label: t('示意文本'),
+			prop: 'typeDescription',
 			component: {
-				name: "el-input",
+				name: 'el-input',
 				props: {
-					type: "textarea",
+					type: 'textarea',
 					rows: 3,
 					readonly: true,
-					placeholder: "示例：G000001K (品牌1位+序列号6位+校验码1位)"
+					placeholder: '示例：G000001K (品牌1位+序列号6位+校验码1位)'
 				}
 			},
-			value: "示例：G000001K (品牌1位+序列号6位+校验码1位)", // 默认值
+			value: '示例：G000001K (品牌1位+序列号6位+校验码1位)' // 默认值
 		},
 		// 添加进度条组件（仅在生成过程中显示）
 		{
-			label: t("生成进度"),
-			prop: "progress",
+			label: t('生成进度'),
+			prop: 'progress',
 			component: {
-				name: "el-progress",
+				name: 'el-progress',
 				props: {
 					percentage: generateProgress,
 					striped: true,
@@ -208,8 +234,8 @@ const Upsert = useUpsert({
 		// 拦截默认表单提交
 		return new Promise((resolve, reject) => {
 			if (data.generateQuantity > 10000) {
-				ElMessage.warning("生码数量不能超过10000");
-				reject("生码数量不能超过10000");
+				ElMessage.warning('生码数量不能超过10000');
+				reject('生码数量不能超过10000');
 				return;
 			}
 
@@ -220,24 +246,27 @@ const Upsert = useUpsert({
 				{
 					confirmButtonText: '确认生成',
 					cancelButtonText: '取消',
-					type: 'warning',
+					type: 'warning'
 				}
 			)
 				.then(() => {
 					// 调用服务创建批次
-					service.itemcode.batch.add(data).then(res => {
-						ElMessage.success("批次创建成功，系统将在后台生成码包");
-						// 关闭表单并刷新列表
-						resolve(res);
-						Upsert.value?.close();
-						refresh();
-					}).catch(err => {
-						reject(err);
-					});
+					service.itemcode.batch
+						.add(data)
+						.then(res => {
+							ElMessage.success('批次创建成功，系统将在后台生成码包');
+							// 关闭表单并刷新列表
+							resolve(res);
+							Upsert.value?.close();
+							refresh();
+						})
+						.catch(err => {
+							reject(err);
+						});
 				})
 				.catch(() => {
 					// 用户取消操作
-					reject("用户取消操作");
+					reject('用户取消操作');
 				});
 		});
 	}
@@ -247,67 +276,69 @@ const Upsert = useUpsert({
 const Table = useTable({
 	contextMenu: [],
 	columns: [
-		{ type: "selection" },
-		{ label: t("操作人"), prop: "operatorName", minWidth: 120 },
-		{ label: t("品牌"), prop: "brandName", minWidth: 120 },
+		{ type: 'selection' },
+		{ label: t('操作人'), prop: 'operatorName', minWidth: 120 },
+		{ label: t('品牌'), prop: 'brandName', minWidth: 120 },
 		// {
 		// 	label: t("码类型"),
 		// 	prop: "type",
 		// 	minWidth: 120,
 		// 	dict: [{ label: t("产品码"), value: "product" }, { label: t("套盒"), value: "kit" }, { label: t("箱码"), value: "box" }]
 		// },
-		{ label: t("生成数量"), prop: "generateQuantity", minWidth: 120 },
-		{ label: t("未收包数"), prop: "unusedCount", minWidth: 120 },
-		{ label: t("已装套盒"), prop: "attachedCount", minWidth: 120 },
-		{ label: t("已收包数"), prop: "usedCount", minWidth: 120 },
+		{ label: t('生成数量'), prop: 'generateQuantity', minWidth: 120 },
+		{ label: t('未收包数'), prop: 'unusedCount', minWidth: 120 },
+		{ label: t('已装套盒'), prop: 'attachedCount', minWidth: 120 },
+		{ label: t('已收包数'), prop: 'usedCount', minWidth: 120 },
 		{
-			label: t("状态"),
-			prop: "status",
+			label: t('状态'),
+			prop: 'status',
 			minWidth: 100,
 			dict: [
-				{ label: t("生成中"), value: 0, type: "warning" },
-				{ label: t("已完成"), value: 1, type: "success" },
-				{ label: t("生成失败"), value: 2, type: "danger" }
+				{ label: t('生成中'), value: 0, type: 'warning' },
+				{ label: t('已完成'), value: 1, type: 'success' },
+				{ label: t('生成失败'), value: 2, type: 'danger' }
 			]
 		},
 		{
-			label: t("使用率"),
-			prop: "useRate",
+			label: t('使用率'),
+			prop: 'useRate',
 			minWidth: 120,
 			formatter(row) {
 				if (row.generateQuantity > 0) {
-					const rate = (row.usedCount / row.generateQuantity * 100).toFixed(2);
+					const rate = ((row.usedCount / row.generateQuantity) * 100).toFixed(2);
 					return `${rate}%`;
 				}
-				return "0%";
+				return '0%';
 			}
 		},
 		{
-			label: t("生成时间"),
-			prop: "generateTime",
+			label: t('生成时间'),
+			prop: 'generateTime',
 			minWidth: 170,
-			sortable: "custom",
-			component: { name: "cl-date-text" },
+			sortable: 'custom',
+			component: { name: 'cl-date-text' }
 		},
 		{
-			label: t("最近下载"),
-			prop: "downloadTime",
+			label: t('最近下载'),
+			prop: 'downloadTime',
 			minWidth: 170,
 
 			formatter(row) {
-				return row.downloadTime ? dayjs(row.downloadTime).format("YYYY-MM-DD HH:mm:ss") : "未下载";
+				return row.downloadTime
+					? dayjs(row.downloadTime).format('YYYY-MM-DD HH:mm:ss')
+					: '未下载';
 			}
 		},
 		{
-			type: "op",
+			type: 'op',
 			width: 220,
 			buttons({ scope }) {
 				return [
 					{
-						label: t("下载码包"),
-						type: "primary",
+						label: t('下载码包'),
+						type: 'primary',
 						props: {
-							disabled: scope.row.status !== 1,
+							disabled: scope.row.status !== 1
 						},
 						onClick({ scope }) {
 							openDownloadDialog(scope.row);
@@ -324,10 +355,10 @@ const Table = useTable({
 					// 		ElMessage.success(t("复制密码成功"));
 					// 	}
 					// }
-				]
-			},
+				];
+			}
 		}
-	],
+	]
 });
 
 // cl-search
@@ -338,12 +369,17 @@ const Crud = useCrud(
 	{
 		service: service.itemcode.batch,
 		permission: {
-			update: false, // 禁用更新权限
+			update: false // 禁用更新权限
+		},
+		dict: {
+			label: {
+				add: '生码'
+			}
 		}
 	},
-	(app) => {
+	app => {
 		app.refresh();
-	},
+	}
 );
 
 // 刷新
@@ -355,7 +391,7 @@ function refresh(params?: any) {
 const copyPassword = () => {
 	if (currentDownload.value?.password) {
 		navigator.clipboard.writeText(currentDownload.value.password);
-		ElMessage.success("密码复制成功");
+		ElMessage.success('密码复制成功');
 	}
 };
 
@@ -364,7 +400,7 @@ const openDownloadDialog = async (row: any) => {
 	try {
 		// 调用后端记录下载行为
 		await service.itemcode.batch.download({
-			id: row.id,
+			id: row.id
 		});
 
 		// 设置当前下载信息
@@ -373,9 +409,9 @@ const openDownloadDialog = async (row: any) => {
 		// 显示下载弹窗
 		downloadDialogVisible.value = true;
 
-		ElMessage.success("下载记录已保存");
+		ElMessage.success('下载记录已保存');
 	} catch (error: any) {
-		ElMessage.error(error.message || "记录下载失败");
+		ElMessage.error(error.message || '记录下载失败');
 	}
 };
 
@@ -401,7 +437,7 @@ const actualDownload = () => {
 			downloadDialogVisible.value = false;
 		}, 1000);
 
-		ElMessage.success("下载已开始");
+		ElMessage.success('下载已开始');
 	}
 };
 </script>
@@ -427,14 +463,14 @@ const actualDownload = () => {
 			text-align: center;
 
 			.download-button {
-				color: #409EFF;
+				color: #409eff;
 				text-decoration: none;
 				font-size: 16px;
 				font-weight: bold;
 				cursor: pointer;
 
 				&:hover {
-					color: #366EFF;
+					color: #366eff;
 				}
 			}
 		}

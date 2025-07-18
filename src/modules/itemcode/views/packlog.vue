@@ -6,9 +6,9 @@
 			<!-- 新增按钮 -->
 			<!-- <cl-add-btn /> -->
 			<!-- 批量确认按钮 -->
-			<el-button type="success" @click="confirmSelected" :disabled="!Table?.selection.length">
+			<!-- <el-button type="success" @click="confirmSelected" :disabled="!Table?.selection.length">
 				批量确认入库
-			</el-button>
+			</el-button> -->
 			<cl-flex1 />
 			<!-- 条件搜索 -->
 			<cl-search ref="Search" />
@@ -31,10 +31,15 @@
 		<!-- 查看产品码列表对话框 -->
 		<el-dialog v-model="productCodesVisible" title="产品码列表" width="50%">
 			<el-descriptions :column="1" border>
-				<el-descriptions-item label="箱码">{{ currentBoxInfo?.boxCode }}</el-descriptions-item>
-				<el-descriptions-item label="产品">{{ currentBoxInfo?.productName || `产品 ${currentBoxInfo?.productId}`
+				<el-descriptions-item label="箱码">{{
+					currentBoxInfo?.boxCode
 				}}</el-descriptions-item>
-				<el-descriptions-item label="数量">{{ currentBoxInfo?.productQuantity }}</el-descriptions-item>
+				<el-descriptions-item label="产品">{{
+					currentBoxInfo?.productName || `产品 ${currentBoxInfo?.productId}`
+				}}</el-descriptions-item>
+				<el-descriptions-item label="数量">{{
+					currentBoxInfo?.productQuantity
+				}}</el-descriptions-item>
 				<el-descriptions-item label="封箱时间">
 					<cl-date-text :date="currentBoxInfo?.packTime" />
 				</el-descriptions-item>
@@ -59,14 +64,14 @@
 
 <script lang="ts" setup>
 defineOptions({
-	name: "itemcode-packlog",
+	name: 'itemcode-packlog'
 });
 
-import { useCrud, useTable, useUpsert, useSearch } from "@cool-vue/crud";
-import { useCool } from "/@/cool";
-import { useI18n } from "vue-i18n";
-import { ref, computed, h } from "vue";
-import { ElMessage, ElMessageBox } from "element-plus";
+import { useCrud, useTable, useUpsert, useSearch } from '@cool-vue/crud';
+import { useCool } from '/@/cool';
+import { useI18n } from 'vue-i18n';
+import { ref, computed, h } from 'vue';
+import { ElMessage, ElMessageBox } from 'element-plus';
 
 const { service } = useCool();
 const { t } = useI18n();
@@ -79,16 +84,15 @@ const currentBoxInfo = ref<any>(null);
 // 查看产品码列表
 function viewProductCodes(row) {
 	if (!row.productCodes) {
-		ElMessage.warning("产品码列表为空");
+		ElMessage.warning('产品码列表为空');
 		return;
 	}
 
-	const codeArray = typeof row.productCodes === 'string'
-		? row.productCodes.split(',').filter(Boolean)
-		: [];
+	const codeArray =
+		typeof row.productCodes === 'string' ? row.productCodes.split(',').filter(Boolean) : [];
 
 	if (codeArray.length === 0) {
-		ElMessage.warning("产品码列表为空");
+		ElMessage.warning('产品码列表为空');
 		return;
 	}
 
@@ -103,27 +107,30 @@ function viewProductCodes(row) {
 // 确认选中的记录
 async function confirmSelected() {
 	if (!Table.value?.selection.length) {
-		ElMessage.warning("请选择需要确认的记录");
+		ElMessage.warning('请选择需要确认的记录');
 		return;
 	}
 
 	try {
-		await ElMessageBox.confirm(`确认要入库这 ${Table.value.selection.length} 条记录吗？`, "确认提示");
+		await ElMessageBox.confirm(
+			`确认要入库这 ${Table.value.selection.length} 条记录吗？`,
+			'确认提示'
+		);
 
 		const ids = Table.value.selection.map(item => item.id);
 		const params = {
 			ids,
 			confirmerId: 0, // 这里可以从登录用户中获取
-			confirmerName: "管理员" // 这里可以从登录用户中获取
+			confirmerName: '管理员' // 这里可以从登录用户中获取
 		};
 
 		await service.itemcode.packlog.confirmPackLog(params);
-		ElMessage.success("确认入库成功");
+		ElMessage.success('确认入库成功');
 		refresh();
 	} catch (error: any) {
 		console.error(error);
-		if (error !== "cancel") {
-			ElMessage.error("操作失败：" + (error.message || "未知错误"));
+		if (error !== 'cancel') {
+			ElMessage.error('操作失败：' + (error.message || '未知错误'));
 		}
 	}
 }
@@ -131,21 +138,21 @@ async function confirmSelected() {
 // 确认单个记录
 async function confirmOne(row) {
 	try {
-		await ElMessageBox.confirm(`确认要入库「${row.boxCode}」吗？`, "确认提示");
+		await ElMessageBox.confirm(`确认要入库「${row.boxCode}」吗？`, '确认提示');
 
 		const params = {
 			ids: [row.id],
 			confirmerId: 0, // 这里可以从登录用户中获取
-			confirmerName: "管理员" // 这里可以从登录用户中获取
+			confirmerName: '管理员' // 这里可以从登录用户中获取
 		};
 
 		await service.itemcode.packlog.confirmPackLog(params);
-		ElMessage.success("确认入库成功");
+		ElMessage.success('确认入库成功');
 		refresh();
 	} catch (error: any) {
 		console.error(error);
-		if (error !== "cancel") {
-			ElMessage.error("操作失败：" + (error.message || "未知错误"));
+		if (error !== 'cancel') {
+			ElMessage.error('操作失败：' + (error.message || '未知错误'));
 		}
 	}
 }
@@ -153,7 +160,7 @@ async function confirmOne(row) {
 // 添加退回功能
 async function rejectOne(row) {
 	try {
-		await ElMessageBox.confirm(`确认要退回「${row.boxCode}」吗？`, "确认提示", {
+		await ElMessageBox.confirm(`确认要退回「${row.boxCode}」吗？`, '确认提示', {
 			type: 'warning',
 			confirmButtonText: '确认退回',
 			confirmButtonClass: 'el-button--danger'
@@ -164,11 +171,40 @@ async function rejectOne(row) {
 			status: 2 // 设置为已取消状态
 		});
 
-		ElMessage.success("退回成功");
+		ElMessage.success('退回成功');
 		refresh();
 	} catch (error: any) {
-		if (error !== "cancel") {
-			ElMessage.error("操作失败：" + (error.message || "未知错误"));
+		if (error !== 'cancel') {
+			ElMessage.error('操作失败：' + (error.message || '未知错误'));
+		}
+	}
+}
+
+// 撤销收包功能
+async function revertPackLog(row) {
+	try {
+		await ElMessageBox.confirm(
+			`确认要撤销「${row.boxCode}」的收包操作吗？撤销后将重置产品码状态并回退库存增量。`,
+			'确认撤销',
+			{
+				type: 'warning',
+				confirmButtonText: '确认撤销',
+				confirmButtonClass: 'el-button--danger'
+			}
+		);
+
+		const params = {
+			packLogId: row.id,
+			operatorId: 0, // 这里可以从登录用户中获取
+			operatorName: '管理员' // 这里可以从登录用户中获取
+		};
+
+		await service.itemcode.packlog.revertPackLog(params);
+		ElMessage.success('撤销收包成功');
+		refresh();
+	} catch (error: any) {
+		if (error !== 'cancel') {
+			ElMessage.error('操作失败：' + (error.message || '未知错误'));
 		}
 	}
 }
@@ -177,149 +213,150 @@ async function rejectOne(row) {
 const Upsert = useUpsert({
 	items: [
 		{
-			label: t("仓库号"),
-			prop: "warehouseNo",
-			component: { name: "el-input", props: { clearable: true } },
+			label: t('仓库号'),
+			prop: 'warehouseNo',
+			component: { name: 'el-input', props: { clearable: true } },
 			span: 12,
-			required: true,
+			required: true
 		},
 		{
-			label: t("批次号"),
-			prop: "storageNo",
-			component: { name: "el-input", props: { clearable: true } },
+			label: t('批次号'),
+			prop: 'storageNo',
+			component: { name: 'el-input', props: { clearable: true } },
 			span: 12,
-			required: true,
+			required: true
 		},
 		{
-			label: t("产品编号"),
-			prop: "productNo",
-			component: { name: "el-input", props: { clearable: true } },
+			label: t('产品编号'),
+			prop: 'productNo',
+			component: { name: 'el-input', props: { clearable: true } },
 			span: 12,
-			required: true,
+			required: true
 		},
 		{
-			label: t("箱码"),
-			prop: "boxCode",
-			component: { name: "el-input", props: { clearable: true } },
+			label: t('箱码'),
+			prop: 'boxCode',
+			component: { name: 'el-input', props: { clearable: true } },
 			span: 12,
-			required: true,
+			required: true
 		},
 		{
-			label: t("选择产品"),
-			prop: "productId",
+			label: t('选择产品'),
+			prop: 'productId',
 			component: {
-				name: "cl-select-table",
+				name: 'cl-select-table',
 				props: {
 					service: service.base.sys.department,
 					columns: [
-						{ label: "产品名称", prop: "name" },
-						{ label: "产品编号", prop: "departmentName" }
+						{ label: '产品名称', prop: 'name' },
+						{ label: '产品编号', prop: 'departmentName' }
 					]
 				}
 			},
-			span: 12,
+			span: 12
 		},
 		{
-			label: t("选择品牌"),
-			prop: "brandId",
+			label: t('选择品牌'),
+			prop: 'brandId',
 			component: {
-				name: "cl-select-table",
+				name: 'cl-select-table',
 				props: {
 					service: service.base.sys.department,
 					columns: [
-						{ label: "品牌名称", prop: "name" },
-						{ label: "品牌编号", prop: "departmentName" }
+						{ label: '品牌名称', prop: 'name' },
+						{ label: '品牌编号', prop: 'departmentName' }
 					]
 				}
 			},
-			span: 12,
+			span: 12
 		},
 		{
-			label: t("产品码列表"),
-			prop: "productCodes",
+			label: t('产品码列表'),
+			prop: 'productCodes',
 			component: {
-				name: "el-input",
+				name: 'el-input',
 				props: {
-					type: "textarea",
+					type: 'textarea',
 					rows: 5,
-					placeholder: "请输入产品码，多个产品码用逗号分隔"
+					placeholder: '请输入产品码，多个产品码用逗号分隔'
 				}
 			},
 			span: 24,
-			required: true,
+			required: true
 		},
 		{
-			label: t("产品数量"),
-			prop: "productQuantity",
-			component: { name: "el-input-number", props: { min: 1 } },
+			label: t('产品数量'),
+			prop: 'productQuantity',
+			component: { name: 'el-input-number', props: { min: 1 } },
 			span: 12,
-			required: true,
+			required: true
 		},
 		{
-			label: t("封箱时间"),
-			prop: "packTime",
+			label: t('封箱时间'),
+			prop: 'packTime',
 			component: {
-				name: "el-date-picker",
-				props: { type: "datetime", valueFormat: "YYYY-MM-DD HH:mm:ss" },
+				name: 'el-date-picker',
+				props: { type: 'datetime', valueFormat: 'YYYY-MM-DD HH:mm:ss' }
 			},
 			span: 12,
-			required: true,
+			required: true
 		},
 		{
-			label: t("状态"),
-			prop: "status",
+			label: t('状态'),
+			prop: 'status',
 			component: {
-				name: "el-select",
+				name: 'el-select',
 				options: [
-					{ label: "待确认", value: 0 },
-					{ label: "已确认", value: 1 },
-					{ label: "已取消", value: 2 }
+					{ label: '待确认', value: 0 },
+					{ label: '已确认', value: 1 },
+					{ label: '已取消', value: 2 }
 				]
 			},
 			span: 12,
-			required: true,
+			required: true
 		},
 		{
-			label: t("备注"),
-			prop: "remark",
-			component: { name: "el-input", props: { type: "textarea", rows: 3 } },
-			span: 24,
-		},
-	],
+			label: t('备注'),
+			prop: 'remark',
+			component: { name: 'el-input', props: { type: 'textarea', rows: 3 } },
+			span: 24
+		}
+	]
 });
 
 // cl-table
 const Table = useTable({
 	columns: [
-		{ type: "selection" },
-		{ label: t("仓库号"), prop: "warehouseNo", minWidth: 100 },
-		{ label: t("批次号"), prop: "storageNo", minWidth: 140 },
-		{ label: t("产品编号"), prop: "productNo", minWidth: 100 },
-		{ label: t("箱码"), prop: "boxCode", minWidth: 140 },
+		{ type: 'selection' },
+		{ label: t('仓库号'), prop: 'warehouseNo', minWidth: 100 },
+		{ label: t('批次号'), prop: 'storageNo', minWidth: 140 },
+		{ label: t('产品编号'), prop: 'productNo', minWidth: 100 },
+		{ label: t('箱码'), prop: 'boxCode', minWidth: 140 },
 		{
-			label: t("产品名称"),
-			prop: "productName",
+			label: t('产品名称'),
+			prop: 'productName',
 			minWidth: 120,
 			// 实际应该从后端返回产品名称，这里暂时用产品ID代替
 			formatter(row) {
-				return row.productName || `产品 ${row.productId}`;
+				return row.productName || `--`;
 			}
 		},
 		{
-			label: t("品牌名称"),
-			prop: "brandName",
+			label: t('品牌名称'),
+			prop: 'brandName',
 			minWidth: 120,
 			// 实际应该从后端返回品牌名称，这里暂时用品牌ID代替
 			formatter(row) {
-				return row.brandName || `品牌 ${row.brandId}`;
+				return row.brandName || `--`;
 			}
 		},
 		{
-			label: t("产品码"),
-			prop: "productCodes",
+			label: t('产品码'),
+			prop: 'productCodes',
 			minWidth: 120,
 			formatter(row) {
-				return h('el-button',
+				return h(
+					'el-button',
 					{
 						type: 'primary',
 						size: 'small',
@@ -333,89 +370,103 @@ const Table = useTable({
 						onClick: () => viewProductCodes(row)
 					},
 					'详情'
-				)
+				);
 			}
 		},
-		{ label: t("产品数量"), prop: "productQuantity", minWidth: 100 },
+		{ label: t('产品数量'), prop: 'productQuantity', minWidth: 100 },
 		{
-			label: t("封箱时间"),
-			prop: "packTime",
+			label: t('封箱时间'),
+			prop: 'packTime',
 			minWidth: 170,
-			sortable: "custom",
-			component: { name: "cl-date-text" },
+			sortable: 'custom',
+			component: { name: 'cl-date-text' }
 		},
 		{
-			label: t("状态"),
-			prop: "status",
+			label: t('状态'),
+			prop: 'status',
 			minWidth: 100,
 			dict: [
-				{ label: "待确认", value: 0, type: "warning" },
-				{ label: "已确认", value: 1, type: "success" },
-				{ label: "已取消", value: 2, type: "danger" }
+				{ label: '待确认', value: 0, type: 'warning' },
+				{ label: '已收包', value: 1, type: 'success' },
+				{ label: '已撤销', value: 2, type: 'info' },
+				{ label: '收包错误', value: 3, type: 'danger' }
 			]
 		},
 		{
-			label: t("创建时间"),
-			prop: "createTime",
-			minWidth: 170,
-			sortable: "desc",
-			component: { name: "cl-date-text" },
+			label: t('错误原因'),
+			prop: 'errorMessage',
+			minWidth: 100,
+			showOverflowTooltip: true,
+			formatter(row) {
+				return row.errorMessage || '--';
+			}
 		},
 		{
-			type: "op",
+			label: t('创建时间'),
+			prop: 'createTime',
+			minWidth: 170,
+			sortable: 'desc',
+			component: { name: 'cl-date-text' }
+		},
+		{
+			type: 'op',
 			width: 200,
 			buttons({ scope }) {
 				if (scope?.row?.status === 0) {
 					return [
 						{
-							label: "确认入库",
-							type: "success",
+							label: '确认入库',
+							type: 'success',
 							onClick: ({ scope }) => {
 								confirmOne(scope.row);
 							}
-						},
+						}
+					];
+				} else if (scope?.row?.status === 1) {
+					return [
 						{
-							label: "退回",
-							type: "danger",
+							label: '撤销',
+							type: 'danger',
 							onClick: ({ scope }) => {
-								rejectOne(scope.row);
+								revertPackLog(scope.row);
 							}
 						}
 					];
+				} else {
+					return [];
 				}
-				return [];
 			}
-		},
-	],
+		}
+	]
 });
 
 // cl-search
 const Search = useSearch({
 	items: [
 		{
-			label: t("仓库号"),
-			prop: "warehouseNo",
-			component: { name: "el-input" }
+			label: t('仓库号'),
+			prop: 'warehouseNo',
+			component: { name: 'el-input' }
 		},
 		{
-			label: t("批次号"),
-			prop: "storageNo",
-			component: { name: "el-input" }
+			label: t('批次号'),
+			prop: 'storageNo',
+			component: { name: 'el-input' }
 		},
 		{
-			label: t("箱码"),
-			prop: "boxCode",
-			component: { name: "el-input" }
+			label: t('箱码'),
+			prop: 'boxCode',
+			component: { name: 'el-input' }
 		},
 		{
-			label: t("状态"),
-			prop: "status",
+			label: t('状态'),
+			prop: 'status',
 			component: {
-				name: "el-select",
+				name: 'el-select',
 				options: [
-					{ label: "待确认", value: 0 },
-					{ label: "已确认", value: 1 },
-					{ label: "已取消", value: 2 }
+					{ label: '待确认', value: 0 },
+					{ label: '已确认', value: 1 },
+					{ label: '已取消', value: 2 }
 				]
 			}
 		}
@@ -425,11 +476,11 @@ const Search = useSearch({
 // cl-crud
 const Crud = useCrud(
 	{
-		service: service.itemcode.packlog,
+		service: service.itemcode.packlog
 	},
-	(app) => {
+	app => {
 		app.refresh();
-	},
+	}
 );
 
 // 刷新
