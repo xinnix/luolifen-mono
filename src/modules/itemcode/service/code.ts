@@ -1,7 +1,7 @@
 import { Provide } from '@midwayjs/core';
 import { BaseService, CoolCommException } from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { In, Not, Repository } from 'typeorm';
 import { ItemCodeCodeEntity } from '../entity/code';
 import { ProductProductEntity } from '../../product/entity/product';
 import {
@@ -60,7 +60,8 @@ export class ItemCodeCodeService extends BaseService {
    */
   public async getUnusedCodes(
     count: number,
-    productNo: string
+    productNo: string,
+    excludeCodes?: string[]
   ): Promise<string[]> {
     // 先找到产品码
     const product = await this.productProductEntity.findOne({
@@ -76,6 +77,7 @@ export class ItemCodeCodeService extends BaseService {
       where: {
         brandId: product.brandId,
         status: 0, // 未使用状态
+        codeValue: Not(In(excludeCodes || [])),
       },
       select: ['codeValue'],
       take: count,

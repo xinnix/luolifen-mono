@@ -2,9 +2,7 @@ import { Inject, Post, Body } from '@midwayjs/core';
 import { CoolController, BaseController } from '@cool-midway/core';
 import { ItemCodeCodeEntity } from '../../entity/code';
 import { ItemCodeCodeService } from '../../service/code';
-import { ProductProductEntity } from '../../../product/entity/product';
 import { BatchCheckRequestDTO, BatchCheckResponseDTO } from '../../dto/code';
-import { ItemCodeKitOpenService } from '../../service/open/kit';
 /**
  * 模拟产线测试数据DTO
  */

@@ -39,3 +39,14 @@ export interface KitBindResponseDTO {
   code: number;
   data: KitBindErrorDTO[];
 }
+
+export interface MockKitBindDataDTO {
+  mainProductNo: string;
+  subProductNo: string;
+  kitCount: number;
+  childrenCount: number;
+  line: string;
+  sendRequest: boolean;
+  apiUrl?: string;
+  includeErrorData?: boolean;
+}

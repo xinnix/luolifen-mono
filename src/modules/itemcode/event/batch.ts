@@ -102,11 +102,11 @@ export class ItemCodeBatchEvent {
         codeValues.push(codeValue);
 
         // 记录每10个码的进度
-        if ((i + 1) % 10 === 0 || i === batch.generateQuantity - 1) {
-          this.logger.info(
-            `已生成 ${i + 1}/${batch.generateQuantity} 个产品码`
-          );
-        }
+        // if ((i + 1) % 10 === 0 || i === batch.generateQuantity - 1) {
+        //   this.logger.info(
+        //     `已生成 ${i + 1}/${batch.generateQuantity} 个产品码`
+        //   );
+        // }
       }
     }
 

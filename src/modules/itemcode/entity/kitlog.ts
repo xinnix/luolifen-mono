@@ -4,8 +4,8 @@ import { Column, Entity, Index } from 'typeorm';
 /**
  * 绑定日志
  */
-@Entity('item_code_bind_log')
-export class ItemCodeBindLogEntity extends BaseEntity {
+@Entity('item_code_kit_log')
+export class ItemCodeKitLogEntity extends BaseEntity {
   @Column({ comment: '操作人名称', nullable: true })
   binderName: string;
 
@@ -24,15 +24,6 @@ export class ItemCodeBindLogEntity extends BaseEntity {
   @Column({ comment: '主码', nullable: true })
   mainCode: string;
 
-  @Column({ comment: '解绑人ID', nullable: true })
-  unbinderId: number;
-
-  @Column({ comment: '解绑人名称', nullable: true })
-  unbinderName: string;
-
-  @Column({ comment: '解绑时间', nullable: true })
-  unbindTime: Date;
-
   @Column({
     type: 'simple-array',
     comment: '绑定数据详情',
@@ -40,8 +31,23 @@ export class ItemCodeBindLogEntity extends BaseEntity {
   })
   bindCodes: string[];
 
-  @Column({ comment: '绑定状态 0:待确认 1:成功 2:失败 3:解绑', default: 0 })
+  @Column({ comment: '撤销人ID', nullable: true })
+  revertOperatorId: number;
+
+  @Column({ comment: '撤销人名称', nullable: true })
+  revertOperatorName: string;
+
+  @Column({ comment: '撤销时间', nullable: true })
+  revertTime: Date;
+
+  @Column({
+    comment: '绑定状态  0-待确认 1-已确认 2-已撤销 3-绑定失败',
+    default: 0,
+  })
   status: number;
+
+  @Column({ comment: '错误信息', nullable: true })
+  errorMessage: string;
 
   @Column({ comment: '备注', nullable: true })
   remark: string;
