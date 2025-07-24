@@ -176,14 +176,26 @@ export class ItemCodePackLogService extends BaseService {
    */
   async getInfoByBoxCode(params: { boxCode: string }) {
     const { boxCode } = params;
-    const boxCodeEntity = await this.itemCodePackLogEntity.findOne({
+    let boxCodeEntity = await this.itemCodePackLogEntity.findOne({
       where: {
         boxCode,
       },
     });
 
     if (!boxCodeEntity) {
-      return null;
+      boxCodeEntity = await this.itemCodePackLogEntity.save({
+        boxCode,
+        status: 1,
+        packStatus: 0,
+        productCodes: [],
+        productQuantity: 0,
+      });
+      return {
+        ...boxCodeEntity,
+        brandName: null,
+        productName: null,
+        catNumber: null,
+      };
     }
 
     // 获取该箱码对应的品牌和产品

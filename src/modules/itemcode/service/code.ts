@@ -24,14 +24,29 @@ export class ItemCodeCodeService extends BaseService {
   @InjectEntityModel(ItemCodePackLogEntity)
   itemCodePacklogEntity: Repository<ItemCodePackLogEntity>;
 
-  async getInfoByCode(code: string) {
+  async getInfoByCode(code: string, codeType?: string) {
     if (code) {
-      const codeInfo = await this.itemCodeCodeEntity.findOne({
+      let codeInfo = await this.itemCodeCodeEntity.findOne({
         where: { codeValue: code },
       });
 
       if (!codeInfo) {
-        throw new CoolCommException('未找到该码信息');
+        if (codeType === 'miduo') {
+          codeInfo = await this.itemCodeCodeEntity.save({
+            codeValue: code,
+            type: 'miduo',
+            status: 1,
+            productId: null,
+            batchId: null,
+            transferStatus: 0,
+            currentDealerId: null,
+            currentDealerName: null,
+            brandId: null,
+          });
+          return codeInfo;
+        } else {
+          throw new CoolCommException('未找到该码信息');
+        }
       }
 
       // 获取关联的产品信息

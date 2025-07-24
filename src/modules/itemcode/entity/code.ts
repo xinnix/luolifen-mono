@@ -12,7 +12,7 @@ export class ItemCodeCodeEntity extends BaseEntity {
 
   @Column({
     comment: '类型',
-    dict: ['product', 'kit', 'box'],
+    dict: ['product', 'kit', 'box', 'miduo'],
     default: 'product',
   })
   type: string;
@@ -21,7 +21,7 @@ export class ItemCodeCodeEntity extends BaseEntity {
   status: number;
 
   @Index()
-  @Column({ comment: '生成批次ID' })
+  @Column({ comment: '生成批次ID', nullable: true })
   batchId: number;
 
   @Column({ comment: '关联产品ID', nullable: true })
@@ -34,7 +34,7 @@ export class ItemCodeCodeEntity extends BaseEntity {
   catNumber: string;
 
   @Index()
-  @Column({ comment: '关联品牌ID' })
+  @Column({ comment: '关联品牌ID', nullable: true })
   brandId: number;
 
   @Column({ comment: '关联品牌名称', nullable: true })
@@ -72,7 +72,7 @@ export class ItemCodeCodeEntity extends BaseEntity {
   isInStore: number;
 
   //推荐人ID
-  @Column({ comment: '推荐人ID', default: 0 })
+  @Column({ comment: '推荐人ID', nullable: true })
   recommenderId: number;
 
   //是否已售出
@@ -84,7 +84,7 @@ export class ItemCodeCodeEntity extends BaseEntity {
   soldTime: Date;
 
   //购买人 id
-  @Column({ comment: '购买人ID', default: 0 })
+  @Column({ comment: '购买人ID', nullable: true })
   buyerId: number;
 
   //是否已售出
@@ -96,7 +96,7 @@ export class ItemCodeCodeEntity extends BaseEntity {
   destroyedTime: Date;
 
   //销毁人ID
-  @Column({ comment: '销毁人ID', default: 0 })
+  @Column({ comment: '销毁人ID', nullable: true })
   destroyerId: number;
 
   @Column({ comment: '父级码值', nullable: true })

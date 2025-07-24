@@ -68,8 +68,13 @@ export class AdminItemCodeCodeController extends BaseController {
    * @param code
    */
   @Post('/getInfoByCode')
-  async getInfoByCode(@Body('code') code: string) {
-    return this.ok(await this.itemCodeCodeService.getInfoByCode(code));
+  async getInfoByCode(
+    @Body('code') code: string,
+    @Body('codeType') codeType: string
+  ) {
+    return this.ok(
+      await this.itemCodeCodeService.getInfoByCode(code, codeType)
+    );
   }
 
   @Post('/batchCheck')
