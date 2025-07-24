@@ -5782,6 +5782,96 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
+	interface ItemcodeKitlog {
+		/**
+		 * mockKitBindData
+		 */
+		mockKitBindData(data?: any): Promise<any>;
+
+		/**
+		 * getKitLogDetail
+		 */
+		getKitLogDetail(data?: any): Promise<any>;
+
+		/**
+		 * revertKitLog
+		 */
+		revertKitLog(data?: any): Promise<any>;
+
+		/**
+		 * getCodeInfo
+		 */
+		getCodeInfo(data?: any): Promise<any>;
+
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<ItemCodeKitLogEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<ItemCodeKitLogEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: ItemCodeKitLogEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			mockKitBindData: string;
+			getKitLogDetail: string;
+			revertKitLog: string;
+			getCodeInfo: string;
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			mockKitBindData: boolean;
+			getKitLogDetail: boolean;
+			revertKitLog: boolean;
+			getCodeInfo: boolean;
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
 	interface ItemcodePacklog {
 		/**
 		 * mockProductionData
@@ -5923,96 +6013,6 @@ declare namespace Eps {
 		 * 权限状态
 		 */
 		_permission: {
-			delete: boolean;
-			update: boolean;
-			info: boolean;
-			list: boolean;
-			page: boolean;
-			add: boolean;
-		};
-
-		request: Service["request"];
-	}
-
-	interface ItemcodeKitlog {
-		/**
-		 * mockKitBindData
-		 */
-		mockKitBindData(data?: any): Promise<any>;
-
-		/**
-		 * getKitLogDetail
-		 */
-		getKitLogDetail(data?: any): Promise<any>;
-
-		/**
-		 * revertKitLog
-		 */
-		revertKitLog(data?: any): Promise<any>;
-
-		/**
-		 * getCodeInfo
-		 */
-		getCodeInfo(data?: any): Promise<any>;
-
-		/**
-		 * 删除
-		 */
-		delete(data?: any): Promise<any>;
-
-		/**
-		 * 修改
-		 */
-		update(data?: any): Promise<any>;
-
-		/**
-		 * 单个信息
-		 */
-		info(data?: any): Promise<ItemCodeKitLogEntity>;
-
-		/**
-		 * 列表查询
-		 */
-		list(data?: any): Promise<ItemCodeKitLogEntity[]>;
-
-		/**
-		 * 分页查询
-		 */
-		page(data?: any): Promise<{
-			pagination: { size: number; page: number; total: number; [key: string]: any };
-			list: ItemCodeKitLogEntity[];
-			[key: string]: any;
-		}>;
-
-		/**
-		 * 新增
-		 */
-		add(data?: any): Promise<any>;
-
-		/**
-		 * 权限标识
-		 */
-		permission: {
-			mockKitBindData: string;
-			getKitLogDetail: string;
-			revertKitLog: string;
-			getCodeInfo: string;
-			delete: string;
-			update: string;
-			info: string;
-			list: string;
-			page: string;
-			add: string;
-		};
-
-		/**
-		 * 权限状态
-		 */
-		_permission: {
-			mockKitBindData: boolean;
-			getKitLogDetail: boolean;
-			revertKitLog: boolean;
-			getCodeInfo: boolean;
 			delete: boolean;
 			update: boolean;
 			info: boolean;
@@ -7330,9 +7330,9 @@ declare namespace Eps {
 			batch: ItemcodeBatch;
 			code: ItemcodeCode;
 			destorylog: ItemcodeDestorylog;
+			kitlog: ItemcodeKitlog;
 			packlog: ItemcodePacklog;
 			verifylog: ItemcodeVerifylog;
-			kitlog: ItemcodeKitlog;
 		};
 		news: { news: NewsNews };
 		order: { goods: OrderGoods; order: OrderOrder };
