@@ -139,6 +139,58 @@ export class ItemCodeKitOpenService extends BaseService {
       if (bindCodes.includes(mainCode)) {
         throw new Error('主码和下挂码不能相同');
       }
+      // 兼容米多码逻辑。先检查并创建所有米多码，再进行绑定
+      // 先对主码和下挂码进行格式校验
+      const allCodes = [mainCode, ...bindCodes];
+      const miduoCodes = allCodes.filter(code => /^[0-9]{8}$/.test(code));
+      if (miduoCodes.length > 0) {
+        this.logger.info(`发现 ${miduoCodes.length} 个米多码，开始检查并创建`);
+
+        // 先查询已存在的米多码
+        const existingMiduoCodes = await queryRunner.manager.find(
+          ItemCodeCodeEntity,
+          {
+            where: {
+              codeValue: In(miduoCodes),
+              type: 'miduo',
+            },
+            select: ['codeValue'],
+          }
+        );
+
+        const existingCodeValues = existingMiduoCodes.map(
+          entity => entity.codeValue
+        );
+        const newMiduoCodes = miduoCodes.filter(
+          code => !existingCodeValues.includes(code)
+        );
+
+        if (newMiduoCodes.length > 0) {
+          this.logger.info(`需要创建 ${newMiduoCodes.length} 个新的米多码`);
+          // 创建新的米多码
+          const miduoCodeEntities = [];
+          newMiduoCodes.forEach(code => {
+            const miduoCodeEntity = new ItemCodeCodeEntity();
+            miduoCodeEntity.codeValue = code;
+            miduoCodeEntity.type = 'miduo';
+            miduoCodeEntity.status = 0;
+            // 注意：套盒绑定中可能没有brandId，需要从主码或下挂码中获取
+            miduoCodeEntities.push(miduoCodeEntity);
+          });
+          await queryRunner.manager.save(miduoCodeEntities);
+          this.logger.info(`成功创建 ${newMiduoCodes.length} 个米多码`);
+        } else {
+          this.logger.info('所有米多码已存在，无需创建');
+        }
+
+        if (existingCodeValues.length > 0) {
+          this.logger.info(
+            `发现 ${
+              existingCodeValues.length
+            } 个米多码已存在: ${existingCodeValues.join(', ')}`
+          );
+        }
+      }
       // 1. 验证主码是否存在且为套盒类型
       const mainCodeEntity = await queryRunner.manager.findOne(
         ItemCodeCodeEntity,

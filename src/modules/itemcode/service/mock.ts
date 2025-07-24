@@ -295,7 +295,7 @@ export class ItemCodeMockService extends BaseService {
     }
 
     console.log(
-      `最终生成数据：正常箱 ${normalDataList.length} 个，错误箱 ${errorDataList.length} 个，总计 ${allData.length} 个箱`
+      `最终生成数据：正常箱 ${normalDataList.length} 个，错误箱 ${errorDataList.length} 个，总计 ${allData.length} 个箱（米多码已通过 getUnusedCodes 自动混入）`
     );
 
     return allData;
@@ -443,7 +443,7 @@ export class ItemCodeMockService extends BaseService {
     }
 
     console.log(
-      `最终生成数据：正常套 ${normalDataList.length} 个，错误套 ${errorDataList.length} 个，总计 ${allData.length} 个套盒`
+      `最终生成数据：正常套 ${normalDataList.length} 个，错误套 ${errorDataList.length} 个，总计 ${allData.length} 个套盒（米多码已通过 getUnusedCodes 自动混入）`
     );
 
     return allData;

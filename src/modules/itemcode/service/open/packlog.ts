@@ -149,11 +149,62 @@ export class ItemCodePackLogOpenService extends BaseService {
 
       // 2. 逐个更新产品码状态和信息
       this.logger.info(`开始更新 ${packLog.productCodes.length} 个产品码状态`);
+      // 2.1 兼容米多码 如果是米多码则先检查并创建
+      const productCodes = packLog.productCodes;
+      // 通过格式校验米多码 米多码是八位数字
+      const miduoCodes = productCodes.filter(code => /^[0-9]{8}$/.test(code));
+      if (miduoCodes.length > 0) {
+        this.logger.info(`发现 ${miduoCodes.length} 个米多码，开始检查并创建`);
+
+        // 先查询已存在的米多码
+        const existingMiduoCodes = await queryRunner.manager.find(
+          ItemCodeCodeEntity,
+          {
+            where: {
+              codeValue: In(miduoCodes),
+              type: 'miduo',
+            },
+            select: ['codeValue'],
+          }
+        );
+
+        const existingCodeValues = existingMiduoCodes.map(
+          entity => entity.codeValue
+        );
+        const newMiduoCodes = miduoCodes.filter(
+          code => !existingCodeValues.includes(code)
+        );
+
+        if (newMiduoCodes.length > 0) {
+          this.logger.info(`需要创建 ${newMiduoCodes.length} 个新的米多码`);
+          // 创建新的米多码
+          const miduoCodeEntities = [];
+          newMiduoCodes.forEach(code => {
+            const miduoCodeEntity = new ItemCodeCodeEntity();
+            miduoCodeEntity.codeValue = code;
+            miduoCodeEntity.type = 'miduo';
+            miduoCodeEntity.status = 0;
+            miduoCodeEntity.brandId = packLog.brandId; // 设置品牌ID
+            miduoCodeEntities.push(miduoCodeEntity);
+          });
+          await queryRunner.manager.save(miduoCodeEntities);
+          this.logger.info(`成功创建 ${newMiduoCodes.length} 个米多码`);
+        } else {
+          this.logger.info('所有米多码已存在，无需创建');
+        }
+
+        if (existingCodeValues.length > 0) {
+          this.logger.info(
+            `发现 ${
+              existingCodeValues.length
+            } 个米多码已存在: ${existingCodeValues.join(', ')}`
+          );
+        }
+      }
       const updateResult = await queryRunner.manager.update(
         ItemCodeCodeEntity,
         {
           codeValue: In(packLog.productCodes),
-          type: 'product',
           status: 0,
         },
         {
@@ -174,9 +225,13 @@ export class ItemCodePackLogOpenService extends BaseService {
         }
       );
 
-      if (updateResult.affected !== packLog.productCodes.length) {
-        this.logger.warn(`箱码${packLog.boxCode}打包产品码状态更新失败`);
-        throw new Error(`箱码${packLog.boxCode}打包产品码状态更新失败`);
+      if (updateResult.affected < packLog.productCodes.length) {
+        this.logger.warn(
+          `箱码${packLog.boxCode},产品码${packLog.productCodes.length}个,部分产品码状态更新失败`
+        );
+        throw new Error(
+          `箱码${packLog.boxCode},产品码${packLog.productCodes.length}个,部分产品码状态更新失败`
+        );
       }
 
       this.logger.info('产品码状态更新完成');

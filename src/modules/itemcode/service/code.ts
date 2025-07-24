@@ -31,6 +31,7 @@ export class ItemCodeCodeService extends BaseService {
       });
 
       if (!codeInfo) {
+        // 这里已经判断没拿到码的信息，再判断这个码是否是米多码从而去创建
         if (codeType === 'miduo') {
           codeInfo = await this.itemCodeCodeEntity.save({
             codeValue: code,
@@ -69,6 +70,20 @@ export class ItemCodeCodeService extends BaseService {
   }
 
   /**
+   * 生成米多码（8位数字）
+   * @param count 生成数量
+   */
+  private generateMiduoCodes(count: number): string[] {
+    const codes: string[] = [];
+    for (let i = 0; i < count; i++) {
+      // 生成8位随机数字
+      const code = Math.floor(10000000 + Math.random() * 90000000).toString();
+      codes.push(code);
+    }
+    return codes;
+  }
+
+  /**
    * 获取未使用的码
    * @param count 需要的数量
    * @param type 码类型 product-产品码 box-箱码
@@ -98,7 +113,37 @@ export class ItemCodeCodeService extends BaseService {
       take: count,
     });
 
-    return codes.map(code => code.codeValue);
+    let resultCodes = codes.map(code => code.codeValue);
+
+    // 在模拟环境中，混入一些米多码以测试兼容性
+    // 米多码是8位数字，模拟老系统生成的产品码
+    if (
+      process.env.NODE_ENV === 'development' ||
+      process.env.NODE_ENV === 'local'
+    ) {
+      const miduoRatio = 0.2; // 20%的米多码混入比例
+      const miduoCount = Math.floor(count * miduoRatio);
+
+      if (miduoCount > 0) {
+        const miduoCodes = this.generateMiduoCodes(miduoCount);
+        // 将米多码插入到结果中，模拟真实场景中的混合
+        for (let i = 0; i < miduoCount; i++) {
+          const insertIndex = Math.floor(
+            Math.random() * (resultCodes.length + 1)
+          );
+          resultCodes.splice(insertIndex, 0, miduoCodes[i]);
+        }
+
+        // 确保总数不超过请求的数量
+        resultCodes = resultCodes.slice(0, count);
+
+        console.log(
+          `在获取未使用码时混入了 ${miduoCount} 个米多码，总计 ${resultCodes.length} 个码`
+        );
+      }
+    }
+
+    return resultCodes;
   }
 
   /**
