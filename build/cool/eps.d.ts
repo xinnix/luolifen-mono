@@ -1853,6 +1853,11 @@ declare namespace Eps {
 		type?: string;
 
 		/**
+		 * 来源
+		 */
+		source?: string;
+
+		/**
 		 * 状态
 		 */
 		status?: number;
@@ -2232,6 +2237,11 @@ declare namespace Eps {
 		 * 备注
 		 */
 		remark?: string;
+
+		/**
+		 * 来源
+		 */
+		source?: string;
 
 		/**
 		 * 元数据

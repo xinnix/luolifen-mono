@@ -1,5 +1,4 @@
 <template>
-
 	<cl-crud ref="Crud">
 		<cl-row>
 			<!-- 刷新按钮 -->
@@ -8,6 +7,13 @@
 			<cl-add-btn />
 			<!-- 批量删除按钮 -->
 			<cl-multi-delete-btn />
+			<!-- 导出按钮 -->
+			<el-button type="success" @click="exportUserExcel" :loading="exportLoading">
+				<el-icon style="margin-right: 4px">
+					<download />
+				</el-icon>
+				导出账号信息
+			</el-button>
 			<!-- 用户转移 -->
 			<!-- <el-button
 						v-permission="service.base.sys.user.permission.move"
@@ -47,8 +53,6 @@
 		<!-- 移动 -->
 		<!-- <user-move :ref="setRefs('userMove')" /> -->
 	</cl-crud>
-
-
 </template>
 
 <script lang="ts" setup>
@@ -64,9 +68,15 @@ import { useViewGroup } from '/@/plugins/view';
 import { useI18n } from 'vue-i18n';
 import { Plugins } from '/#/crud';
 import { ElMessage, ElMessageBox } from 'element-plus';
+import { Download } from '@element-plus/icons-vue';
+import { ref } from 'vue';
+import * as XLSX from 'xlsx';
 
 const { service, refs, setRefs } = useCool();
 const { t } = useI18n();
+
+// 导出加载状态
+const exportLoading = ref(false);
 
 // const { ViewGroup } = useViewGroup({
 // 	title: t('用户列表')
@@ -75,9 +85,9 @@ const { t } = useI18n();
 // cl-crud
 const Crud = useCrud(
 	{
-		service: service.base.sys.user,
+		service: service.base.sys.user
 	},
-	(app) => {
+	app => {
 		app.refresh();
 	}
 );
@@ -160,8 +170,8 @@ const Table = useTable({
 			label: t('录入方式'),
 			minWidth: 100,
 			dict: [
-				{ label: t('手动'), value: 0, type: "success" },
-				{ label: t('导入'), value: 1, type: "danger" },
+				{ label: t('手动'), value: 0, type: 'success' },
+				{ label: t('导入'), value: 1, type: 'danger' }
 			]
 		},
 		{
@@ -179,7 +189,7 @@ const Table = useTable({
 					type: 'warning',
 					onClick: ({ scope }) => {
 						resetUserPassword(scope.row);
-					},
+					}
 				}
 			],
 			width: 300
@@ -413,7 +423,7 @@ async function resetUserPassword(user: any) {
 			{
 				confirmButtonText: '确定重置',
 				cancelButtonText: '取消',
-				type: 'warning',
+				type: 'warning'
 			}
 		);
 
@@ -426,7 +436,6 @@ async function resetUserPassword(user: any) {
 		});
 
 		ElMessage.success(`用户 "${user.name}" 的密码重置成功！新密码为：${newPassword}`);
-
 	} catch (error: any) {
 		if (error === 'cancel') {
 			ElMessage.info('已取消重置密码');
@@ -434,6 +443,78 @@ async function resetUserPassword(user: any) {
 			console.error('重置密码失败:', error);
 			ElMessage.error(`重置密码失败: ${error.message || '请稍后重试'}`);
 		}
+	}
+}
+
+// 导出用户账号信息
+async function exportUserExcel() {
+	try {
+		exportLoading.value = true;
+		ElMessage.info('正在获取用户数据...');
+
+		// 获取所有用户数据（不分页）
+		const response = await service.base.sys.user.page({
+			page: 1,
+			size: 10000 // 设置一个很大的数字来获取所有数据
+		});
+
+		if (!response.list || response.list.length === 0) {
+			ElMessage.warning('没有可导出的用户数据');
+			return;
+		}
+
+		// 整理导出数据
+		const rows = response.list.map((user: any) => ({
+			姓名: user.name || '',
+			用户名: user.username || '',
+			昵称: user.nickName || '',
+			手机号码: user.phone || '',
+			邮箱: user.email || '',
+			角色: user.roleName || '',
+			所属经销商: user.dealerName || '',
+			服务品牌: user.brandName || '',
+			状态: user.status === 1 ? '启用' : '禁用',
+			录入方式: user.isImport === 1 ? '导入' : '手动',
+			备注: user.remark || '',
+			创建时间: user.createTime || ''
+		}));
+
+		// 生成 worksheet
+		const ws = XLSX.utils.json_to_sheet(rows);
+
+		// 设置列宽
+		const colWidths = [
+			{ wch: 12 }, // 姓名
+			{ wch: 15 }, // 用户名
+			{ wch: 12 }, // 昵称
+			{ wch: 15 }, // 手机号码
+			{ wch: 20 }, // 邮箱
+			{ wch: 20 }, // 角色
+			{ wch: 15 }, // 所属经销商
+			{ wch: 15 }, // 服务品牌
+			{ wch: 8 }, // 状态
+			{ wch: 10 }, // 录入方式
+			{ wch: 30 }, // 备注
+			{ wch: 20 } // 创建时间
+		];
+		ws['!cols'] = colWidths;
+
+		// 生成 workbook
+		const wb = XLSX.utils.book_new();
+		XLSX.utils.book_append_sheet(wb, ws, '用户账号信息');
+
+		// 生成文件名
+		const fileName = `用户账号信息_${new Date().toLocaleDateString()}.xlsx`;
+
+		// 导出文件
+		XLSX.writeFile(wb, fileName);
+
+		ElMessage.success(`成功导出 ${rows.length} 条用户账号信息`);
+	} catch (error: any) {
+		console.error('导出用户账号信息失败:', error);
+		ElMessage.error(`导出失败: ${error.message || '请稍后重试'}`);
+	} finally {
+		exportLoading.value = false;
 	}
 }
 </script>

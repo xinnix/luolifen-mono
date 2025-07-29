@@ -290,7 +290,10 @@
 								}}:
 								{{ lastScannedItem.code }}
 								<span style="color: #64748b; margin-left: 8px"
-									>({{ lastScannedItem.productName || '未知产品' }})</span
+									>({{ lastScannedItem.productName || '未知产品'
+									}}{{
+										lastScannedItem.source === 'miduo' ? ' [米多]' : ''
+									}})</span
 								>
 								<span
 									v-if="lastScannedItem.type === 'box'"
@@ -332,13 +335,6 @@
 									</el-tag>
 									<el-tag type="info" size="small" style="margin-right: 8px">
 										产品码 {{ scanStatistics.productCount }} 个
-									</el-tag>
-									<el-tag
-										type="warning"
-										size="small"
-										v-if="scanStatistics.miduoCount > 0"
-									>
-										米多码 {{ scanStatistics.miduoCount }} 个
 									</el-tag>
 								</span>
 							</div>
@@ -439,7 +435,12 @@
 														>箱码: {{ item.code }}</span
 													>
 													<span style="color: #6b7280; margin-left: 8px"
-														>({{ item.productName }})</span
+														>({{ item.productName || '未知产品'
+														}}{{
+															item.source === 'miduo'
+																? ' [米多]'
+																: ''
+														}})</span
 													>
 													<span
 														style="
@@ -797,7 +798,12 @@
 											show-overflow-tooltip
 										>
 											<template #default="{ row }">
-												<span>{{ row.productName || '-' }}</span>
+												<span
+													>{{ row.productName || '-'
+													}}{{
+														row.source === 'miduo' ? ' [米多]' : ''
+													}}</span
+												>
 											</template>
 										</el-table-column>
 										<el-table-column
@@ -973,9 +979,12 @@
 												show-overflow-tooltip
 											>
 												<template #default="{ row }">
-													<span class="product-name">{{
-														row.productName
-													}}</span>
+													<span class="product-name"
+														>{{ row.productName || '未知产品'
+														}}{{
+															row.source === 'miduo' ? ' [米多]' : ''
+														}}</span
+													>
 												</template>
 											</el-table-column>
 											<el-table-column
@@ -1124,9 +1133,14 @@
 															<span class="code-text">{{
 																item.code
 															}}</span>
-															<span class="product-name-text">{{
-																item.productName
-															}}</span>
+															<span class="product-name-text"
+																>{{ item.productName || '未知产品'
+																}}{{
+																	item.source === 'miduo'
+																		? ' [米多]'
+																		: ''
+																}}</span
+															>
 															<el-tag
 																type="info"
 																size="small"
@@ -1148,7 +1162,14 @@
 																<el-descriptions-item
 																	label="产品名称"
 																>
-																	{{ item.productName }}
+																	{{
+																		item.productName ||
+																		'未知产品'
+																	}}{{
+																		item.source === 'miduo'
+																			? ' [米多]'
+																			: ''
+																	}}
 																</el-descriptions-item>
 																<el-descriptions-item
 																	label="箱状态"
@@ -1231,9 +1252,14 @@
 															<span class="code-text">{{
 																item.code
 															}}</span>
-															<span class="product-name-text">{{
-																item.productName
-															}}</span>
+															<span class="product-name-text"
+																>{{ item.productName || '未知产品'
+																}}{{
+																	item.source === 'miduo'
+																		? ' [米多]'
+																		: ''
+																}}</span
+															>
 														</div>
 													</div>
 												</div>
@@ -1503,12 +1529,10 @@ const selectedDealerName = computed(() => {
 const scanStatistics = computed(() => {
 	const boxCount = scannedItems.value.filter(item => item.type === 'box').length;
 	const productCount = scannedItems.value.filter(item => item.type === 'product').length;
-	const miduoCount = scannedItems.value.filter(item => item.type === 'miduo').length;
 
 	return {
 		boxCount,
-		productCount,
-		miduoCount
+		productCount
 	};
 });
 
@@ -1690,6 +1714,7 @@ function handleScan() {
 	const boxCodePattern = /^X\d{6}[A-Z]{2}\d{4}$/; // 箱码：X + 年月日(6位) + 字母(2位) + 序列号(4位)
 
 	let isValidFormat = false;
+	let source = 'normal';
 	let codeType = '';
 
 	if (productCodePattern.test(code)) {
@@ -1732,7 +1757,8 @@ function handleScan() {
 		codeType = 'box';
 	} else if (miduoCodePattern.test(code)) {
 		isValidFormat = true;
-		codeType = 'miduo';
+		source = 'miduo';
+		codeType = 'product';
 	}
 
 	if (!isValidFormat) {
@@ -1747,6 +1773,7 @@ function handleScan() {
 	// 先立即添加到列表中，显示为加载状态
 	const tempItem = {
 		code: code,
+		source: source,
 		type: codeType,
 		productName: '加载中...',
 		productId: null,
@@ -1770,16 +1797,16 @@ function handleScan() {
 	scanInput.value = '';
 
 	// 异步获取详细信息
-	fetchCodeDetails(code, codeType, scannedItems.value.length - 1);
+	fetchCodeDetails(code, codeType, source, scannedItems.value.length - 1);
 }
 
 // 异步获取码详细信息
-async function fetchCodeDetails(code: string, codeType: string, itemIndex: number) {
+async function fetchCodeDetails(code: string, codeType: string, source: string, itemIndex: number) {
 	try {
 		if (codeType === 'box') {
 			// 获取箱码信息
 			const packlog = await service.itemcode.packlog.getInfoByBoxCode({ boxCode: code });
-			if (!packlog || !packlog.productCodes?.length) {
+			if (!packlog || (packlog.source == 'normal' && !packlog.productCodes?.length)) {
 				throw new Error('该箱码未关联任何产品');
 			}
 			if (packlog.status === 0) {
@@ -1834,16 +1861,17 @@ async function fetchCodeDetails(code: string, codeType: string, itemIndex: numbe
 				type: 'box',
 				packlogId: packlog.id,
 				status: packlog.status,
-				productName: packlog.productName || '未命名箱码',
+				productName: packlog.productName || '未知产品',
 				productId: packlog.productId,
 				productCodes: packlog.productCodes,
 				isExpanded: false,
 				loadError: false,
-				errorMessage: ''
+				errorMessage: '',
+				source: packlog.source || 'normal' // 添加来源字段
 			};
 		} else if (codeType === 'product') {
 			// 获取产品码信息
-			const codeInfo = await service.itemcode.code.getInfoByCode({ code });
+			const codeInfo = await service.itemcode.code.getInfoByCode({ code, source });
 			if (!codeInfo) {
 				throw new Error('未找到该码信息');
 			}
@@ -1864,21 +1892,8 @@ async function fetchCodeDetails(code: string, codeType: string, itemIndex: numbe
 				productName: codeInfo.productName,
 				productId: codeInfo.productId,
 				loadError: false,
-				errorMessage: ''
-			};
-		} else if (codeType === 'miduo') {
-			// 获取米多码信息
-			const codeInfo = await service.itemcode.code.getInfoByCode({ code, codeType: 'miduo' });
-			if (!codeInfo) {
-				throw new Error('未找到该码信息');
-			}
-			scannedItems.value[itemIndex] = {
-				code: code,
-				type: codeType,
-				productName: codeInfo.productName,
-				productId: codeInfo.productId,
-				loadError: false,
-				errorMessage: ''
+				errorMessage: '',
+				source: codeInfo.source || 'normal' // 添加来源字段
 			};
 		}
 
@@ -1920,7 +1935,7 @@ async function retryFetchCodeInfo(itemIndex: number) {
 	};
 
 	// 重新获取信息
-	await fetchCodeDetails(item.code, item.type, itemIndex);
+	await fetchCodeDetails(item.code, item.type, item.source, itemIndex);
 }
 
 // 撤销扫码处理
@@ -2089,7 +2104,8 @@ const statistics = computed(() => {
 		if (item.type === 'box') {
 			// 箱码处理
 			const productId = item.productId?.toString() || 'unknown';
-			const productName = item.productName || '未知产品';
+			const productName =
+				(item.productName || '未知产品') + (item.source === 'miduo' ? ' [米多]' : '');
 			const catNumber = item.catNumber || '未知货号';
 
 			// 初始化该产品的统计数据
@@ -2117,7 +2133,8 @@ const statistics = computed(() => {
 		} else if (item.type === 'product') {
 			// 散货产品处理
 			const productId = item.productId?.toString() || 'unknown';
-			const productName = item.productName || '未知产品';
+			const productName =
+				(item.productName || '未知产品') + (item.source === 'miduo' ? ' [米多]' : '');
 			const catNumber = item.catNumber || '未知货号';
 
 			// 初始化该产品的统计数据
@@ -2132,22 +2149,6 @@ const statistics = computed(() => {
 			}
 
 			// 增加散货计数
-			productStats[productId].unpackedProductCount += 1;
-			productStats[productId].totalProductCount += 1;
-		} else if (item.type === 'miduo') {
-			// 兼容米多码
-			const productId = item.productId?.toString() || 'miduo';
-			const productName = item.productName || '未知产品';
-			const catNumber = item.catNumber || '未知货号';
-			if (!productStats[productId]) {
-				productStats[productId] = {
-					productName,
-					catNumber,
-					packedBoxCount: 0,
-					unpackedProductCount: 0,
-					totalProductCount: 0
-				};
-			}
 			productStats[productId].unpackedProductCount += 1;
 			productStats[productId].totalProductCount += 1;
 		}
@@ -2701,6 +2702,7 @@ async function showDetail(row: any) {
 				type: item.type,
 				productName: item.productName,
 				status: item.status,
+				source: item.source,
 				productCodes: item.productCodes || [],
 				productId: item.productId
 			}));
@@ -3260,18 +3262,10 @@ function exportTransferDetailExcel() {
 				...transferInfo,
 				类型: '箱码',
 				码值: item.code,
-				产品名称: item.productName,
-				箱状态: item.status === 1 ? '整包' : '拆包',
-				产品数量: productCount
-			});
-		} else if (item.type === 'miduo') {
-			rows.push({
-				...transferInfo,
-				类型: '米多产品码',
-				码值: item.code,
 				产品名称: item.productName || '未知产品',
-				箱状态: '',
-				产品数量: 1
+				来源: item.source === 'miduo' ? '米多' : '系统',
+				箱状态: item.status === 1 ? '整包' : '拆包',
+				产品数量: productCount || '未知'
 			});
 		} else {
 			// 单独的产品码
@@ -3279,8 +3273,9 @@ function exportTransferDetailExcel() {
 				...transferInfo,
 				类型: '产品码',
 				码值: item.code,
-				产品名称: item.productName,
-				箱状态: '',
+				产品名称: item.productName || '未知产品',
+				来源: item.source === 'miduo' ? '米多' : '系统',
+				箱状态: '-',
 				产品数量: 1
 			});
 		}
@@ -3362,14 +3357,16 @@ function beforeImportExcel(file: File) {
 				packlogId?: number;
 				isExpanded: boolean;
 				errorMessage?: string;
+				source?: string; // 添加来源字段
 			}
 
 			interface ProductItem {
 				code: string;
-				type: 'product' | 'miduo';
+				type: 'product'; // 现在只有产品码类型
 				productName: string;
 				productId?: number;
 				catNumber?: string;
+				source?: string; // 添加来源字段
 			}
 
 			// 将校验通过的码按类型分类
@@ -3387,17 +3384,23 @@ function beforeImportExcel(file: File) {
 				const validInfo = validCodesMap.get(code);
 				if (!validInfo) return;
 
-				// 自动识别米多码
-				if (/^[0-9]{8}$/.test(code)) {
+				// 处理来源字段
+				const source = row['来源'] || '系统';
+				const isMiduo = source === '米多' || /^[0-9]{8}$/.test(code);
+
+				// 自动识别米多码或根据来源字段判断
+				if (isMiduo) {
 					productList.push({
 						code,
-						type: 'miduo',
-						productName: '未知产品',
+						type: 'product', // 米多码也是产品码类型
+						productName: row['产品名称'] || '未知产品',
 						productId: undefined,
-						catNumber: undefined
+						catNumber: undefined,
+						source: 'miduo' // 标识来源为米多
 					});
 				} else if (row['类型'] === '箱码') {
 					const initialStatus: number = row['箱状态'] === '整包' ? 1 : 2;
+					const source = row['来源'] || '系统';
 					const box: BoxItem & { tempStatus?: number } = {
 						code: row['码值'],
 						type: 'box',
@@ -3408,16 +3411,19 @@ function beforeImportExcel(file: File) {
 						catNumber: validInfo.catNumber,
 						isExpanded: false,
 						tempStatus: initialStatus, // 临时存储初始状态
-						errorMessage: ''
+						errorMessage: '',
+						source: source === '米多' ? 'miduo' : 'normal' // 根据来源字段设置
 					};
 					boxMap[row['码值']] = box;
 				} else if (row['类型'] === '产品码') {
+					const source = row['来源'] || '系统';
 					productList.push({
 						code: row['码值'],
 						type: 'product',
 						productName: validInfo.productName || row['产品名称'] || '',
 						productId: validInfo.productId,
-						catNumber: validInfo.catNumber
+						catNumber: validInfo.catNumber,
+						source: source === '米多' ? 'miduo' : 'normal' // 根据来源字段设置
 					});
 				}
 			});
@@ -3437,6 +3443,7 @@ function beforeImportExcel(file: File) {
 							box.status = box.tempStatus || 1; // 恢复初始状态，默认为1
 							box.packlogId = response.id;
 							box.productId = response.productId;
+							box.source = response.source || 'normal'; // 设置来源
 							delete box.tempStatus; // 删除临时属性
 						} else {
 							boxMap[boxCode].status = 'error';

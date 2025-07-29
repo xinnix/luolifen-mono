@@ -6,7 +6,7 @@
 			<!-- 新增按钮 -->
 			<!-- <cl-add-btn /> -->
 			<!-- 删除按钮 -->
-			<!-- <cl-multi-delete-btn /> -->
+			<cl-multi-delete-btn />
 
 			<!-- 导入按钮 -->
 			<el-dropdown @command="handleImportCommand">
@@ -35,8 +35,12 @@
 			<cl-table ref="Table">
 				<template #column-brandIds="{ scope }">
 					<div class="flex gap-1">
-						<el-tag v-for="brand in getBrandIds(scope.row.brandIds)" :key="brand" size="small"
-							effect="light">
+						<el-tag
+							v-for="brand in getBrandIds(scope.row.brandIds)"
+							:key="brand"
+							size="small"
+							effect="light"
+						>
 							{{ getBrandName(brand) }}
 						</el-tag>
 					</div>
@@ -47,30 +51,36 @@
 		<!-- 新增、编辑 -->
 		<cl-upsert ref="Upsert" />
 		<view v-show="false">
-
 			<!-- 经销商导入组件 -->
-			<cl-import-btn ref="dealerImportRef" template="/经销商导入模板.xlsx" :on-config="onDealerImportConfig"
-				:on-submit="onDealerImport" />
+			<cl-import-btn
+				ref="dealerImportRef"
+				template="/经销商导入模板.xlsx"
+				:on-config="onDealerImportConfig"
+				:on-submit="onDealerImport"
+			/>
 
 			<!-- 门店导入组件 -->
-			<cl-import-btn ref="storeImportRef" template="/门店导入模板.xlsx" :on-config="onDealerImportConfig"
-				:on-submit="onStoreImport" />
+			<cl-import-btn
+				ref="storeImportRef"
+				template="/门店导入模板.xlsx"
+				:on-config="onDealerImportConfig"
+				:on-submit="onStoreImport"
+			/>
 		</view>
-
 	</cl-crud>
 </template>
 
 <script lang="ts" setup>
 defineOptions({
-	name: "dealer-dealer",
+	name: 'dealer-dealer'
 });
 
-import { useCrud, useTable, useUpsert, useSearch } from "@cool-vue/crud";
-import { useCool } from "/@/cool";
-import { useI18n } from "vue-i18n";
-import { Plugins } from "/#/crud";
-import { computed, onMounted, reactive, ref } from "vue";
-import { useUserStore } from "/@/modules/base/store/user";
+import { useCrud, useTable, useUpsert, useSearch } from '@cool-vue/crud';
+import { useCool } from '/@/cool';
+import { useI18n } from 'vue-i18n';
+import { Plugins } from '/#/crud';
+import { computed, onMounted, reactive, ref } from 'vue';
+import { useUserStore } from '/@/modules/base/store/user';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { ArrowDown } from '@element-plus/icons-vue';
 const { service } = useCool();
@@ -85,103 +95,108 @@ const storeImportRef = ref();
 // 选项
 const options = reactive({
 	level: [
-		{ label: t("总部"), value: 0, type: "success" },
-		{ label: t("地区"), value: 1, type: "primary" },
-		{ label: t("门店"), value: 2, type: "warning" },
+		{ label: t('总部'), value: 0, type: 'success' },
+		{ label: t('地区'), value: 1, type: 'primary' },
+		{ label: t('门店'), value: 2, type: 'warning' }
 		// { label: t("三级"), value: 3 },
 	],
 	status: [
-		{ label: t("禁用"), value: 0, type: "danger" },
-		{ label: t("启用"), value: 1, type: "success" },
-	],
+		{ label: t('禁用'), value: 0, type: 'danger' },
+		{ label: t('启用'), value: 1, type: 'success' }
+	]
 });
 
 const exportColumns = computed(() => {
-	return [...(Table.value?.columns || []), {
-		label: t('上级'),
-		prop: 'parentName',
-		minWidth: 140,
-	},
-	{
-		label: t('代理品牌'),
-		prop: 'brandNames',
-		minWidth: 140,
-	}]
-})
+	return [
+		...(Table.value?.columns || []),
+		{
+			label: t('上级'),
+			prop: 'parentName',
+			minWidth: 140
+		},
+		{
+			label: t('代理品牌'),
+			prop: 'brandNames',
+			minWidth: 140
+		}
+	];
+});
 
 async function onExportData(data: any) {
 	const res = await service.dealer.dealer.list({
 		brandIds: Crud.value?.params?.brandId,
 		level: Crud.value?.params?.level,
 		status: Crud.value?.params?.status,
-		keyWord: Crud.value?.params?.keyWord,
-	})
+		keyWord: Crud.value?.params?.keyWord
+	});
 	return res.map((item: any) => {
 		return {
 			...item,
 			level: item.level === 1 ? t('总部') : item.level === 2 ? t('地区') : t('门店'),
 			status: item.status === 1 ? t('启用') : t('禁用'),
-			brandNames: item.brandIds.split(',').map((brandId: string) => {
-				return brandList.value.find((brand: any) => brand.id === Number(brandId))?.name
-			}).join(','),
+			brandNames: item.brandIds
+				.split(',')
+				.map((brandId: string) => {
+					return brandList.value.find((brand: any) => brand.id === Number(brandId))?.name;
+				})
+				.join(','),
 			parentName: res.find((t: any) => t.id === item.parentId)?.name
-		}
-	})
+		};
+	});
 }
 
 function onDealerImportConfig(Form: ClForm.Ref) {
 	return [
 		{
-			label: "选择品牌",
-			prop: "brandId",
+			label: '选择品牌',
+			prop: 'brandId',
 			required: true,
 			component: {
-				name: "el-select",
+				name: 'el-select',
 				options: brandList.value.map((item: any) => {
 					return {
 						label: item.name,
 						value: item.id
-					}
+					};
 				})
-			},
-		},
-	]
-
+			}
+		}
+	];
 }
 // cl-upsert
 const Upsert = useUpsert({
 	items: [
 		{
-			label: t("名称"),
-			prop: "name",
-			component: { name: "el-input", props: { clearable: true } },
+			label: t('名称'),
+			prop: 'name',
+			component: { name: 'el-input', props: { clearable: true } },
 			span: 12,
-			required: true,
+			required: true
 		},
 		{
-			label: t("级别"),
-			prop: "level",
-			hook: "number",
+			label: t('级别'),
+			prop: 'level',
+			hook: 'number',
 			component: {
-				name: "el-radio-group",
+				name: 'el-radio-group',
 				props: { min: 1 },
-				options: options.level.filter((x) => x.value !== 0),
+				options: options.level.filter(x => x.value !== 0)
 			},
 			value: 0,
-			required: true,
+			required: true
 		},
 		{
-			label: t("状态"),
-			prop: "status",
-			component: { name: "el-radio-group", options: options.status },
+			label: t('状态'),
+			prop: 'status',
+			component: { name: 'el-radio-group', options: options.status },
 			value: 1,
-			required: true,
+			required: true
 		},
 		{
-			label: t("地址"),
-			prop: "address",
-			component: { name: "el-input", props: { clearable: true } },
-			span: 12,
+			label: t('地址'),
+			prop: 'address',
+			component: { name: 'el-input', props: { clearable: true } },
+			span: 12
 		},
 
 		// {
@@ -191,16 +206,16 @@ const Upsert = useUpsert({
 		// 	span: 12,
 		// },
 		{
-			label: t("联系人"),
-			prop: "contact",
-			component: { name: "el-input", props: { clearable: true } },
-			span: 12,
+			label: t('联系人'),
+			prop: 'contact',
+			component: { name: 'el-input', props: { clearable: true } },
+			span: 12
 		},
 		{
-			label: t("电话"),
-			prop: "phone",
-			component: { name: "el-input", props: { clearable: true } },
-			span: 12,
+			label: t('电话'),
+			prop: 'phone',
+			component: { name: 'el-input', props: { clearable: true } },
+			span: 12
 		},
 
 		// {
@@ -217,34 +232,32 @@ const Upsert = useUpsert({
 		// },
 
 		{
-			label: t("选择上级"),
-			prop: "parentId",
+			label: t('选择上级'),
+			prop: 'parentId',
 			component: {
-				name: "cl-select",
+				name: 'cl-select',
 				props: {
 					tree: true,
 					current: true,
-					labelKey: "name",
-					valueKey: "id",
-
+					labelKey: 'name',
+					valueKey: 'id'
 				}
 			},
 			span: 12,
 			required: true
 		},
 		{
-			label: t("代理品牌"),
-			prop: "brandIds",
+			label: t('代理品牌'),
+			prop: 'brandIds',
 			component: {
-				name: "el-select",
+				name: 'el-select',
 				props: {
 					multiple: true,
-					clearable: true,
+					clearable: true
 				},
-				options: [],
-
+				options: []
 			},
-			span: 12,
+			span: 12
 		}
 	],
 	async onOpened(data) {
@@ -252,31 +265,37 @@ const Upsert = useUpsert({
 		brandList.value = await service.brand.brand.list({
 			status: 1
 		});
-		Upsert.value.setOptions("brandIds", brandList.value.map(x => {
-			return { label: x.name, value: x.id + '' }
-		}));
-	},
+		Upsert.value.setOptions(
+			'brandIds',
+			brandList.value.map(x => {
+				return { label: x.name, value: x.id + '' };
+			})
+		);
+	}
 });
 
 // cl-table
 const Table = useTable({
 	columns: [
-		{ type: "selection" },
-		{ label: t("名称"), prop: "name", minWidth: 240, align: "left" },
-		{ label: t("编号"), prop: "dealerCode", minWidth: 240, align: "left" },
+		{ type: 'selection' },
+		{ label: t('名称'), prop: 'name', minWidth: 340, align: 'left' },
+		{ label: t('编号'), prop: 'dealerCode', minWidth: 240, align: 'left' },
 		// { label: t("上级"), prop: "parentName", minWidth: 140 },
-		{ label: t("级别"), prop: "level", minWidth: 100, dict: options.level },
-		{ label: t("联系人"), prop: "contact", minWidth: 100 },
-		{ label: t("电话"), prop: "phone", minWidth: 120 },
+		{ label: t('级别'), prop: 'level', minWidth: 100, dict: options.level },
+		{ label: t('联系人'), prop: 'contact', minWidth: 100 },
+		{ label: t('电话'), prop: 'phone', minWidth: 120 },
 		{
-			label: t("状态"), prop: "status", minWidth: 80, component: {
-				name: "cl-switch"
+			label: t('状态'),
+			prop: 'status',
+			minWidth: 80,
+			component: {
+				name: 'cl-switch'
 			}
 		},
 		{
-			label: t("代理品牌"),
-			prop: "brandIds",
-			minWidth: 220,
+			label: t('代理品牌'),
+			prop: 'brandIds',
+			minWidth: 220
 			// formatter(row) {
 			// 	if (row.brandIds) {
 			// 		const brandIds = row.brandIds.split(",");
@@ -284,41 +303,42 @@ const Table = useTable({
 			// 	}
 			// 	return "";
 			// },
-
 		},
 		{
-			label: t("录入方式"), prop: "isImport", minWidth: 80, dict: [
-				{ label: t("手动"), value: 0, type: "success" },
-				{ label: t("导入"), value: 1, type: "danger" },
+			label: t('录入方式'),
+			prop: 'isImport',
+			minWidth: 80,
+			dict: [
+				{ label: t('手动'), value: 0, type: 'success' },
+				{ label: t('导入'), value: 1, type: 'danger' }
 			]
 		},
 		{
-			label: t("创建时间"),
-			prop: "createTime",
+			label: t('创建时间'),
+			prop: 'createTime',
 			minWidth: 170,
-			sortable: "desc",
-			component: { name: "cl-date-text" },
+			sortable: 'desc',
+			component: { name: 'cl-date-text' }
 		},
 		{
-			label: t("更新时间"),
-			prop: "updateTime",
+			label: t('更新时间'),
+			prop: 'updateTime',
 			minWidth: 170,
-			sortable: "custom",
-			component: { name: "cl-date-text" },
+			sortable: 'custom',
+			component: { name: 'cl-date-text' }
 		},
 		{
-			type: "op",
-			width: 100,
-			buttons: ["edit"],
-		},
+			type: 'op',
+			width: 220,
+			buttons: ['edit', 'delete']
+		}
 	],
-	plugins: [Plugins.Table.toTree()],
+	plugins: [Plugins.Table.toTree()]
 });
 
 // cl-search
 const Search = useSearch({
 	items: [
-
 		{
 			label: t('级别'),
 			prop: 'level',
@@ -327,7 +347,7 @@ const Search = useSearch({
 				props: {
 					placeholder: t('请选择级别'),
 					clearable: true,
-					onChange: (value) => {
+					onChange: value => {
 						Crud.value?.refresh({ level: value });
 					}
 				},
@@ -342,7 +362,7 @@ const Search = useSearch({
 				props: {
 					placeholder: t('请选择状态'),
 					clearable: true,
-					onChange: (value) => {
+					onChange: value => {
 						Crud.value?.refresh({ status: value });
 					}
 				},
@@ -357,7 +377,7 @@ const Search = useSearch({
 				props: {
 					placeholder: t('请选择品牌'),
 					clearable: false, // 不允许清空
-					onChange: (value) => {
+					onChange: value => {
 						// 如果选择"全部品牌"（空值），则不传筛选参数
 						if (value === '' || value === null || value === undefined) {
 							Crud.value?.refresh({ brandIds: null });
@@ -380,7 +400,7 @@ const Search = useSearch({
 					clearable: true
 				}
 			}
-		},
+		}
 	],
 	onSearch(data, { next }) {
 		// 处理品牌筛选逻辑
@@ -403,7 +423,7 @@ const Search = useSearch({
 // cl-crud
 const Crud = useCrud(
 	{
-		service: service.dealer.dealer,
+		service: service.dealer.dealer
 
 		// 在刷新时处理品牌筛选
 		// async onRefresh(params, { next }) {
@@ -431,9 +451,9 @@ const Crud = useCrud(
 		// 	return result;
 		// }
 	},
-	(app) => {
+	app => {
 		app.refresh({});
-	},
+	}
 );
 onMounted(async () => {
 	// 加载品牌列表
@@ -532,7 +552,7 @@ async function onDealerImport(data: any, { done, close }) {
 			city: item['经销商地址'].split(' ')[1] || '',
 			district: item['经销商地址'].split(' ')[2] || '',
 			parentId: 1, // 总部
-			brandIds: data.brandId || '',
+			brandIds: data.brandId || ''
 		};
 
 		// 数据验证
@@ -542,7 +562,10 @@ async function onDealerImport(data: any, { done, close }) {
 
 		// 处理品牌ID
 		if (processed.brandIds && typeof processed.brandIds === 'string') {
-			processed.brandIds = processed.brandIds.split(',').map(id => id.trim()).filter(id => id);
+			processed.brandIds = processed.brandIds
+				.split(',')
+				.map(id => id.trim())
+				.filter(id => id);
 		}
 
 		return processed;
@@ -578,7 +601,7 @@ async function onStoreImport(data: any, { done, close }) {
 			district: item.district || item['区'].trim() || '',
 			phone: item.phone || item['联系手机'].trim() || '',
 			brandIds: data.brandId || '',
-			parentName: item['所属上级1'].trim() || '',
+			parentName: item['所属上级1'].trim() || ''
 		};
 
 		// 数据验证
@@ -586,11 +609,12 @@ async function onStoreImport(data: any, { done, close }) {
 			throw new Error(`第${index + 1}行：门店名称不能为空`);
 		}
 
-
-
 		// 处理品牌ID
 		if (processed.brandIds && typeof processed.brandIds === 'string') {
-			processed.brandIds = processed.brandIds.split(',').map(id => id.trim()).filter(id => id);
+			processed.brandIds = processed.brandIds
+				.split(',')
+				.map(id => id.trim())
+				.filter(id => id);
 		}
 
 		return processed;
@@ -604,7 +628,6 @@ async function onStoreImport(data: any, { done, close }) {
 	} catch (error: any) {
 		ElMessage.error(error.message);
 		done();
-
 	}
 }
 
@@ -623,12 +646,9 @@ async function importBatchData(data: any[], type: string) {
 		});
 		// 刷新列表
 		refresh();
-
 	} catch (error: any) {
 		console.error(`批量导入${type}失败:`, error);
 		ElMessage.error(`数据验证失败: ${error.message || '请检查数据格式'}`);
 	}
 }
-
-
 </script>

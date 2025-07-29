@@ -177,16 +177,16 @@ const Upsert = useUpsert({
 		// 	required: true,
 		// },
 		{
-			label: t('生码数量'),
+			label: t('生码数量(1-99999)'),
 			prop: 'generateQuantity',
 			component: {
 				name: 'el-input-number',
 				props: {
 					min: 1,
-					max: 10000,
+					max: 99999,
 					step: 100,
 					stepStrictly: false,
-					placeholder: t('请输入生码数量(1-10000)')
+					placeholder: t('请输入生码数量(1-99999)')
 				}
 			},
 			value: 100, // 设置默认值
@@ -233,9 +233,9 @@ const Upsert = useUpsert({
 		console.log(data);
 		// 拦截默认表单提交
 		return new Promise((resolve, reject) => {
-			if (data.generateQuantity > 10000) {
-				ElMessage.warning('生码数量不能超过10000');
-				reject('生码数量不能超过10000');
+			if (data.generateQuantity > 99999) {
+				ElMessage.warning('为了保证系统稳定，单次生码数量不能超过99999');
+				reject('生码数量不能超过99999');
 				return;
 			}
 

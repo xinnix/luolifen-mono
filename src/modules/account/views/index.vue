@@ -1,5 +1,4 @@
 <template>
-
 	<cl-crud ref="Crud">
 		<cl-row>
 			<!-- 刷新按钮 -->
@@ -26,12 +25,22 @@
 				<!-- 服务品牌列自定义显示 -->
 				<template #column-brandIds="{ scope }">
 					<div class="flex flex-wrap gap-1">
-						<el-tag v-for="brand in getUserBrands(scope.row.brandIds)" :key="brand.id" size="small"
-							effect="light" type="primary">
+						<el-tag
+							v-for="brand in getUserBrands(scope.row.brandIds)"
+							:key="brand.id"
+							size="small"
+							effect="light"
+							type="primary"
+						>
 							{{ brand.name }}
 						</el-tag>
-						<span v-if="!scope.row.brandIds || getUserBrands(scope.row.brandIds).length === 0"
-							class="text-gray-400">
+						<span
+							v-if="
+								!scope.row.brandIds ||
+								getUserBrands(scope.row.brandIds).length === 0
+							"
+							class="text-gray-400"
+						>
 							{{ t('未分配') }}
 						</span>
 					</div>
@@ -61,12 +70,9 @@
 		<!-- 移动 -->
 		<!-- <user-move :ref="setRefs('userMove')" /> -->
 	</cl-crud>
-
-
 </template>
 
 <script lang="ts" setup>
-
 defineOptions({
 	name: 'sys-user'
 });
@@ -95,11 +101,11 @@ const brandList = ref<any[]>([]);
 // cl-crud
 const Crud = useCrud(
 	{
-		service: service.base.sys.user,
+		service: service.base.sys.user
 	},
-	(app) => {
+	app => {
 		app.refresh({
-			dealerId: user.info?.dealerId,
+			dealerId: user.info?.dealerId
 		});
 	}
 );
@@ -238,11 +244,9 @@ const Upsert = useUpsert({
 				component: {
 					name: 'el-input',
 					props: {
-						clearable: true,
-
+						clearable: true
 					}
 				},
-
 
 				rules: [
 					{
@@ -253,12 +257,14 @@ const Upsert = useUpsert({
 						pattern: /^[a-zA-Z0-9_]{3,20}$/,
 						message: t('用户名由3-20位字母、数字、下划线组成')
 					},
-					Upsert.value?.mode == 'add' ? {
-						validator: validateUsername, // 添加500ms防抖
-						trigger: 'blur' // 触发时机：失去焦点 + 输入时变化（可添加'change'）
-					} : {}
+					Upsert.value?.mode == 'add'
+						? {
+								validator: validateUsername, // 添加500ms防抖
+								trigger: 'blur' // 触发时机：失去焦点 + 输入时变化（可添加'change'）
+							}
+						: {}
 				]
-			}
+			};
 		},
 		() => {
 			return {
@@ -302,7 +308,7 @@ const Upsert = useUpsert({
 			label: t('服务品牌'),
 			span: 12,
 			hook: {
-				bind: ['split', 'number'], // 通道流程，分割 -> 转成number -> 绑定值
+				bind: ['split', 'number'] // 通道流程，分割 -> 转成number -> 绑定值
 			},
 			component: {
 				name: 'el-select',
@@ -370,11 +376,10 @@ const Upsert = useUpsert({
 	},
 
 	async onOpen() {
-		const res = await service.brand.brand.list()
+		const res = await service.brand.brand.list();
 		const brandOptions = res.filter(item => {
-			return user.info?.dealer.brandIds.includes(item.id?.toString() || '')
-		})
-
+			return user.info?.dealer.brandIds.includes(item.id?.toString() || '');
+		});
 
 		Upsert.value?.setOptions(
 			'brandIds',
@@ -387,24 +392,28 @@ const Upsert = useUpsert({
 		);
 
 		if (Upsert.value?.mode == 'add') {
-			Upsert.value?.setForm('brandIds', brandOptions.map(e => e.id))
+			Upsert.value?.setForm(
+				'brandIds',
+				brandOptions.map(e => e.id)
+			);
 		}
 
-
 		// 设置权限列表
-		service.base.sys.role.list({
-			level: user.info?.dealer?.level,
-		}).then(res => {
-			Upsert.value?.setOptions(
-				'roleIdList',
-				res.map(e => {
-					return {
-						label: e.name || '',
-						value: e.id
-					};
-				})
-			);
-		});
+		service.base.sys.role
+			.list({
+				level: user.info?.dealer?.level
+			})
+			.then(res => {
+				Upsert.value?.setOptions(
+					'roleIdList',
+					res.map(e => {
+						return {
+							label: e.name || '',
+							value: e.id
+						};
+					})
+				);
+			});
 	},
 
 	plugins: [Plugins.Form.setFocus('name')]
@@ -430,12 +439,17 @@ function getUserBrands(brandIds: any) {
 
 	const userBrandIds = Array.isArray(brandIds)
 		? brandIds
-		: brandIds.toString().split(',').filter((id: string) => id.trim());
+		: brandIds
+				.toString()
+				.split(',')
+				.filter((id: string) => id.trim());
 
-	return userBrandIds.map((brandId: any) => {
-		const brand = brandList.value.find(b => b.id === Number(brandId));
-		return brand || { id: brandId, name: brandId };
-	}).filter(brand => brand.name);
+	return userBrandIds
+		.map((brandId: any) => {
+			const brand = brandList.value.find(b => b.id === Number(brandId));
+			return brand || { id: brandId, name: brandId };
+		})
+		.filter(brand => brand.name);
 }
 
 async function validateUsername(rule, value, callback) {
@@ -461,7 +475,7 @@ async function validateUsername(rule, value, callback) {
 		console.error('验证失败:', error);
 		callback(new Error('验证服务异常，请稍后重试'));
 	}
-};
+}
 
 // 新增成员
 // function onUserAdd({ id }: Eps.BaseSysDepartmentEntity) {
