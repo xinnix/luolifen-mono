@@ -40,6 +40,10 @@ export class InventoryStockEvent {
     // 出库的库存更新逻辑
     const productStats = transfer.productStats;
     for (const productIdStr in productStats) {
+      // productIdStr 可能是 unknown 需要跳过
+      if (productIdStr === 'unknown') {
+        continue;
+      }
       await this.handleStockDecrease(
         transfer.fromDealerId,
         parseInt(productIdStr, 10),
@@ -61,6 +65,9 @@ export class InventoryStockEvent {
     // 出库的库存更新逻辑
     const productStats = transfer.productStats;
     for (const productIdStr in productStats) {
+      if (productIdStr === 'unknown') {
+        continue;
+      }
       await this.handleStockIncrease(
         transfer.fromDealerId,
         parseInt(productIdStr, 10),
@@ -92,6 +99,9 @@ export class InventoryStockEvent {
       }
       // 遍历 productStats 更新库存
       for (const productIdStr in transfer.productStats) {
+        if (productIdStr === 'unknown') {
+          continue;
+        }
         // 确保遍历的是对象自身的属性，而不是原型链上的
         if (
           Object.prototype.hasOwnProperty.call(

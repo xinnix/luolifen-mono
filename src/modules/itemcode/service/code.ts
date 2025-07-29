@@ -10,6 +10,7 @@ import {
   BatchCheckResultItemDTO,
 } from '../dto/code';
 import { ItemCodePackLogEntity } from '../entity/packlog';
+import { BaseSysUserEntity } from '../../base/entity/sys/user';
 /**
  * 码信息
  */
@@ -24,7 +25,10 @@ export class ItemCodeCodeService extends BaseService {
   @InjectEntityModel(ItemCodePackLogEntity)
   itemCodePacklogEntity: Repository<ItemCodePackLogEntity>;
 
-  async getInfoByCode(code: string, codeType?: string) {
+  @InjectEntityModel(BaseSysUserEntity)
+  baseSysUserEntity: Repository<BaseSysUserEntity>;
+
+  async getInfoByCode(code: string, source?: string, operatorId?: number) {
     if (code) {
       let codeInfo = await this.itemCodeCodeEntity.findOne({
         where: { codeValue: code },
@@ -32,10 +36,11 @@ export class ItemCodeCodeService extends BaseService {
 
       if (!codeInfo) {
         // 这里已经判断没拿到码的信息，再判断这个码是否是米多码从而去创建
-        if (codeType === 'miduo') {
+        if (source === 'miduo') {
           codeInfo = await this.itemCodeCodeEntity.save({
             codeValue: code,
-            type: 'miduo',
+            type: 'product',
+            source: 'miduo',
             status: 1,
             productId: null,
             batchId: null,
@@ -44,6 +49,16 @@ export class ItemCodeCodeService extends BaseService {
             currentDealerName: null,
             brandId: null,
           });
+          if (operatorId) {
+            const user = await this.baseSysUserEntity.findOne({
+              where: { id: operatorId },
+            });
+            if (user) {
+              codeInfo.currentDealerId = user.dealerId;
+              codeInfo.currentDealerName = user.dealerName;
+              await this.itemCodeCodeEntity.save(codeInfo);
+            }
+          }
           return codeInfo;
         } else {
           throw new CoolCommException('未找到该码信息');

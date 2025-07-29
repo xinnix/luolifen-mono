@@ -63,6 +63,9 @@ export class AdminItemCodeCodeController extends BaseController {
   @Inject()
   itemCodeCodeService: ItemCodeCodeService;
 
+  @Inject()
+  ctx;
+
   /**
    * 获取码信息
    * @param code
@@ -70,10 +73,11 @@ export class AdminItemCodeCodeController extends BaseController {
   @Post('/getInfoByCode')
   async getInfoByCode(
     @Body('code') code: string,
-    @Body('codeType') codeType: string
+    @Body('source') source: string
   ) {
+    const operatorId = this.ctx.admin.userId;
     return this.ok(
-      await this.itemCodeCodeService.getInfoByCode(code, codeType)
+      await this.itemCodeCodeService.getInfoByCode(code, source, operatorId)
     );
   }
 

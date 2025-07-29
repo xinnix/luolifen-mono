@@ -1,2 +1,135 @@
 // 自动生成的文件，请勿手动修改
-export const entities = [];
+import * as entity0 from './modules/wish/entity/wish';
+import * as entity1 from './modules/wish/entity/help';
+import * as entity2 from './modules/warning/entity/warning';
+import * as entity3 from './modules/user/entity/wx';
+import * as entity4 from './modules/user/entity/oldSaler';
+import * as entity5 from './modules/user/entity/info';
+import * as entity6 from './modules/user/entity/coupon';
+import * as entity7 from './modules/user/entity/address';
+import * as entity8 from './modules/user/entity/accountRecord';
+import * as entity9 from './modules/user/entity/account';
+import * as entity10 from './modules/task/entity/log';
+import * as entity11 from './modules/task/entity/info';
+import * as entity12 from './modules/staff/entity/staff';
+import * as entity13 from './modules/space/entity/type';
+import * as entity14 from './modules/space/entity/info';
+import * as entity15 from './modules/recycle/entity/data';
+import * as entity16 from './modules/product/entity/spec';
+import * as entity17 from './modules/product/entity/productTag';
+import * as entity18 from './modules/product/entity/product';
+import * as entity19 from './modules/product/entity/point';
+import * as entity20 from './modules/product/entity/index';
+import * as entity21 from './modules/poster/entity/poster';
+import * as entity22 from './modules/plugin/entity/info';
+import * as entity23 from './modules/order/entity/order';
+import * as entity24 from './modules/order/entity/goods';
+import * as entity25 from './modules/news/entity/news';
+import * as entity26 from './modules/msg/entity/msg';
+import * as entity27 from './modules/itemcode/entity/verifylog';
+import * as entity28 from './modules/itemcode/entity/packlog';
+import * as entity29 from './modules/itemcode/entity/kitlog';
+import * as entity30 from './modules/itemcode/entity/destorylog';
+import * as entity31 from './modules/itemcode/entity/code';
+import * as entity32 from './modules/itemcode/entity/batch';
+import * as entity33 from './modules/inventory/entity/warehouse';
+import * as entity34 from './modules/inventory/entity/transfer';
+import * as entity35 from './modules/inventory/entity/stock';
+import * as entity36 from './modules/inventory/entity/adjust';
+import * as entity37 from './modules/goods/entity/goods';
+import * as entity38 from './modules/dict/entity/type';
+import * as entity39 from './modules/dict/entity/info';
+import * as entity40 from './modules/demo/entity/goods';
+import * as entity41 from './modules/dealer/entity/dealerBrand';
+import * as entity42 from './modules/dealer/entity/dealer';
+import * as entity43 from './modules/datapanel/entity/productSalesAnalysis';
+import * as entity44 from './modules/datapanel/entity/productFlowRanking';
+import * as entity45 from './modules/datapanel/entity/platformDailyReport';
+import * as entity46 from './modules/datapanel/entity/inventoryAlert';
+import * as entity47 from './modules/datapanel/entity/index';
+import * as entity48 from './modules/datapanel/entity/dealerTrendData';
+import * as entity49 from './modules/datapanel/entity/dealerDistribution';
+import * as entity50 from './modules/datapanel/entity/dealerDailyReport';
+import * as entity51 from './modules/datapanel/entity/brandFlowData';
+import * as entity52 from './modules/coupon/entity/coupon';
+import * as entity53 from './modules/brand/entity/conf';
+import * as entity54 from './modules/brand/entity/brand';
+import * as entity55 from './modules/base/entity/base';
+import * as entity56 from './modules/base/entity/sys/user_role';
+import * as entity57 from './modules/base/entity/sys/user';
+import * as entity58 from './modules/base/entity/sys/role_menu';
+import * as entity59 from './modules/base/entity/sys/role_department';
+import * as entity60 from './modules/base/entity/sys/role';
+import * as entity61 from './modules/base/entity/sys/param';
+import * as entity62 from './modules/base/entity/sys/menu';
+import * as entity63 from './modules/base/entity/sys/log';
+import * as entity64 from './modules/base/entity/sys/department';
+import * as entity65 from './modules/base/entity/sys/conf';
+export const entities = [
+  ...Object.values(entity0),
+  ...Object.values(entity1),
+  ...Object.values(entity2),
+  ...Object.values(entity3),
+  ...Object.values(entity4),
+  ...Object.values(entity5),
+  ...Object.values(entity6),
+  ...Object.values(entity7),
+  ...Object.values(entity8),
+  ...Object.values(entity9),
+  ...Object.values(entity10),
+  ...Object.values(entity11),
+  ...Object.values(entity12),
+  ...Object.values(entity13),
+  ...Object.values(entity14),
+  ...Object.values(entity15),
+  ...Object.values(entity16),
+  ...Object.values(entity17),
+  ...Object.values(entity18),
+  ...Object.values(entity19),
+  ...Object.values(entity20),
+  ...Object.values(entity21),
+  ...Object.values(entity22),
+  ...Object.values(entity23),
+  ...Object.values(entity24),
+  ...Object.values(entity25),
+  ...Object.values(entity26),
+  ...Object.values(entity27),
+  ...Object.values(entity28),
+  ...Object.values(entity29),
+  ...Object.values(entity30),
+  ...Object.values(entity31),
+  ...Object.values(entity32),
+  ...Object.values(entity33),
+  ...Object.values(entity34),
+  ...Object.values(entity35),
+  ...Object.values(entity36),
+  ...Object.values(entity37),
+  ...Object.values(entity38),
+  ...Object.values(entity39),
+  ...Object.values(entity40),
+  ...Object.values(entity41),
+  ...Object.values(entity42),
+  ...Object.values(entity43),
+  ...Object.values(entity44),
+  ...Object.values(entity45),
+  ...Object.values(entity46),
+  ...Object.values(entity47),
+  ...Object.values(entity48),
+  ...Object.values(entity49),
+  ...Object.values(entity50),
+  ...Object.values(entity51),
+  ...Object.values(entity52),
+  ...Object.values(entity53),
+  ...Object.values(entity54),
+  ...Object.values(entity55),
+  ...Object.values(entity56),
+  ...Object.values(entity57),
+  ...Object.values(entity58),
+  ...Object.values(entity59),
+  ...Object.values(entity60),
+  ...Object.values(entity61),
+  ...Object.values(entity62),
+  ...Object.values(entity63),
+  ...Object.values(entity64),
+  ...Object.values(entity65),
+];

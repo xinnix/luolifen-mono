@@ -6,13 +6,13 @@ import { Column, Entity, Index } from 'typeorm';
  */
 @Entity('item_code_pack_log')
 export class ItemCodePackLogEntity extends BaseEntity {
-  @Column({ comment: '仓库号' })
+  @Column({ comment: '仓库号', nullable: true })
   warehouseNo: string;
 
-  @Column({ comment: '批次号' })
+  @Column({ comment: '批次号', nullable: true })
   storageNo: string;
 
-  @Column({ comment: '产品编号' })
+  @Column({ comment: '产品编号', nullable: true })
   productNo: string;
 
   @Index()
@@ -40,10 +40,10 @@ export class ItemCodePackLogEntity extends BaseEntity {
   })
   productCodes: string[];
 
-  @Column({ comment: '产品数量' })
+  @Column({ comment: '产品数量', nullable: true })
   productQuantity: number;
 
-  @Column({ comment: '封箱时间' })
+  @Column({ comment: '封箱时间', nullable: true })
   packTime: Date;
 
   @Column({
@@ -66,6 +66,9 @@ export class ItemCodePackLogEntity extends BaseEntity {
 
   @Column({ comment: '备注', nullable: true })
   remark: string;
+
+  @Column({ comment: '来源', dict: ['normal', 'miduo'], default: 'normal' })
+  source: string;
 
   @Column({
     type: 'simple-json',

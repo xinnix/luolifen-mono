@@ -44,7 +44,8 @@ export class AdminItemCodePacklogController extends BaseController {
    */
   @Post('/getInfoByBoxCode')
   async getInfoByBoxCode(@Body() params: any) {
-    return this.itemCodePackLogService.getInfoByBoxCode(params);
+    const operatorId = this.ctx.admin.userId;
+    return this.itemCodePackLogService.getInfoByBoxCode(params, operatorId);
   }
 
   /**

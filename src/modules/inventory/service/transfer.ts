@@ -110,9 +110,9 @@ export class InventoryTransferService extends BaseService {
     });
 
     // 拿到所有箱码和产品码的实体信息，判断其在途状态和是否在当前经销商
-    const boxCodesEntity = await this.itemCodeCodeEntity.find({
+    const boxCodesEntity = await this.itemCodePacklogEntity.find({
       where: {
-        codeValue: In(packedBoxCodes),
+        boxCode: In(packedBoxCodes),
       },
     });
     const productCodesEntity = await this.itemCodeCodeEntity.find({
@@ -127,7 +127,7 @@ export class InventoryTransferService extends BaseService {
     if (boxCodesInTransit.length > 0) {
       throw new CoolCommException(
         `箱码${boxCodesInTransit
-          .map(item => item.codeValue)
+          .map(item => item.boxCode)
           .join(',')}已在运输状态，不能出库`
       );
     }
@@ -154,7 +154,7 @@ export class InventoryTransferService extends BaseService {
     if (boxCodesNotInDealer.length > 0 || productCodesNotInDealer.length > 0) {
       throw new CoolCommException(
         `箱码${boxCodesNotInDealer
-          .map(item => item.codeValue)
+          .map(item => item.boxCode)
           .join(',')}或产品码${productCodesNotInDealer
           .map(item => item.codeValue)
           .join(',')}不在当前经销商`

@@ -14,6 +14,7 @@ import { BrandBrandEntity } from '../../brand/entity/brand';
 import { ProductProductEntity } from '../../product/entity/product';
 import { DealerDealerEntity } from '../../dealer/entity/dealer';
 import { InventoryStockEntity } from '../../inventory/entity/stock';
+import { BaseSysUserEntity } from '../../base/entity/sys/user';
 /**
  * 包装记录服务
  */
@@ -33,6 +34,9 @@ export class ItemCodePackLogService extends BaseService {
 
   @InjectEntityModel(DealerDealerEntity)
   dealerDealerEntity: Repository<DealerDealerEntity>;
+
+  @InjectEntityModel(BaseSysUserEntity)
+  baseSysUserEntity: Repository<BaseSysUserEntity>;
 
   @Inject()
   inventoryStockService: InventoryStockService;
@@ -174,7 +178,7 @@ export class ItemCodePackLogService extends BaseService {
   /**
    * 根据箱码获取箱内产品列表
    */
-  async getInfoByBoxCode(params: { boxCode: string }) {
+  async getInfoByBoxCode(params: { boxCode: string }, operatorId?: number) {
     const { boxCode } = params;
     let boxCodeEntity = await this.itemCodePackLogEntity.findOne({
       where: {
@@ -186,10 +190,23 @@ export class ItemCodePackLogService extends BaseService {
       boxCodeEntity = await this.itemCodePackLogEntity.save({
         boxCode,
         status: 1,
-        packStatus: 0,
+        packStatus: 1,
+        transferStatus: 0,
         productCodes: [],
         productQuantity: 0,
+        source: 'miduo',
       });
+      if (operatorId) {
+        const operator = await this.baseSysUserEntity.findOne({
+          where: { id: operatorId },
+        });
+        if (operator) {
+          boxCodeEntity.currentDealerId = operator.dealerId;
+          boxCodeEntity.currentDealerName = operator.dealerName;
+          await this.itemCodePackLogEntity.save(boxCodeEntity);
+        }
+      }
+
       return {
         ...boxCodeEntity,
         brandName: null,

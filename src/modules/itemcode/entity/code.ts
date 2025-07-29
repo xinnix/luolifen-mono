@@ -17,6 +17,9 @@ export class ItemCodeCodeEntity extends BaseEntity {
   })
   type: string;
 
+  @Column({ comment: '来源', dict: ['normal', 'miduo'], default: 'normal' })
+  source: string;
+
   @Column({ comment: '状态', dict: ['未使用', '已绑定'], default: 0 })
   status: number;
 
