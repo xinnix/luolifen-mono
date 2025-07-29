@@ -115,9 +115,9 @@ export class ItemCodeBatchService extends BaseService {
     if (
       !param.generateQuantity ||
       param.generateQuantity <= 0 ||
-      param.generateQuantity > 10000
+      param.generateQuantity > 99999
     ) {
-      throw new CoolCommException('生成数量必须在1-10000之间');
+      throw new CoolCommException('生成数量必须在1-99999之间');
     }
 
     // 获取当前用户
