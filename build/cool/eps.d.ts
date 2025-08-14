@@ -481,7 +481,7 @@ declare namespace Eps {
 		remark?: string;
 
 		/**
-		 * 状态 0-流转中 1-已完成 2-暂存 3-已撤销
+		 * 状态 0-流转中 1-已完成 2-暂存中 3-已撤销
 		 */
 		status?: number;
 
@@ -561,7 +561,7 @@ declare namespace Eps {
 		productStats?: json;
 
 		/**
-		 * 类型 0-流转 1-退货 2-暂存
+		 * 类型 0-正常 1-退货 2-调拨
 		 */
 		type?: number;
 
@@ -598,6 +598,11 @@ declare namespace Eps {
 		type?: string;
 
 		/**
+		 * 来源
+		 */
+		source?: string;
+
+		/**
 		 * 状态
 		 */
 		status?: number;
@@ -616,6 +621,11 @@ declare namespace Eps {
 		 * 关联产品名称
 		 */
 		productName?: string;
+
+		/**
+		 * 关联产品货号
+		 */
+		catNumber?: string;
 
 		/**
 		 * 关联品牌ID
@@ -640,7 +650,7 @@ declare namespace Eps {
 		/**
 		 * 元数据
 		 */
-		metadata?: json;
+		metadata?: string;
 
 		/**
 		 * 所在经销商ID
@@ -681,6 +691,21 @@ declare namespace Eps {
 		 * 购买人ID
 		 */
 		buyerId?: number;
+
+		/**
+		 * 是否已销毁
+		 */
+		isDestroyed?: number;
+
+		/**
+		 * 销毁时间
+		 */
+		destroyedTime?: Date;
+
+		/**
+		 * 销毁人ID
+		 */
+		destroyerId?: number;
 
 		/**
 		 * 父级码值
@@ -745,6 +770,11 @@ declare namespace Eps {
 		productName?: string;
 
 		/**
+		 * 产品货号
+		 */
+		catNumber?: string;
+
+		/**
 		 * 品牌ID
 		 */
 		brandId?: number;
@@ -770,9 +800,14 @@ declare namespace Eps {
 		packTime?: Date;
 
 		/**
-		 * 状态 0-待确认 1-已确认 2-已取消
+		 * 状态 0-待确认 1-已确认 2-已撤销 3-绑定失败
 		 */
 		status?: number;
+
+		/**
+		 * 错误信息
+		 */
+		errorMessage?: string;
 
 		/**
 		 * 确认人ID
@@ -795,9 +830,14 @@ declare namespace Eps {
 		remark?: string;
 
 		/**
+		 * 来源
+		 */
+		source?: string;
+
+		/**
 		 * 元数据
 		 */
-		metadata?: json;
+		metadata?: string;
 
 		/**
 		 * 当前所处经销商
@@ -833,6 +873,21 @@ declare namespace Eps {
 		 * 拆包人名称
 		 */
 		unpackOperatorName?: string;
+
+		/**
+		 * 撤销时间
+		 */
+		revertTime?: Date;
+
+		/**
+		 * 撤销人ID
+		 */
+		revertOperatorId?: number;
+
+		/**
+		 * 撤销人名称
+		 */
+		revertOperatorName?: string;
 
 		/**
 		 * 创建时间
@@ -2396,21 +2451,40 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
-	interface OpenItemcodePacklog {
+	interface OpenItemcodeKit {
 		/**
-		 * relation
+		 * bind
 		 */
-		relation(data?: any): Promise<any>;
+		bind(data?: any): Promise<any>;
 
 		/**
 		 * 权限标识
 		 */
-		permission: { relation: string };
+		permission: { bind: string };
 
 		/**
 		 * 权限状态
 		 */
-		_permission: { relation: boolean };
+		_permission: { bind: boolean };
+
+		request: Service["request"];
+	}
+
+	interface OpenItemcodePacklog {
+		/**
+		 * bind
+		 */
+		bind(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: { bind: string };
+
+		/**
+		 * 权限状态
+		 */
+		_permission: { bind: boolean };
 
 		request: Service["request"];
 	}
@@ -3833,7 +3907,7 @@ declare namespace Eps {
 				tenant: OpenDemoTenant;
 				transaction: OpenDemoTransaction;
 			};
-			itemcode: { packlog: OpenItemcodePacklog };
+			itemcode: { kit: OpenItemcodeKit; packlog: OpenItemcodePacklog };
 		};
 		dict: { info: DictInfo };
 		goods: { goods: GoodsGoods };
