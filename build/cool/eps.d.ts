@@ -170,6 +170,36 @@ declare namespace Eps {
 		address?: string;
 
 		/**
+		 * 省
+		 */
+		province?: string;
+
+		/**
+		 * 市
+		 */
+		city?: string;
+
+		/**
+		 * 区
+		 */
+		district?: string;
+
+		/**
+		 * 详细地址
+		 */
+		detailAddress?: string;
+
+		/**
+		 * 销售区域
+		 */
+		salesArea?: string;
+
+		/**
+		 * 坐标
+		 */
+		coordinates?: string[];
+
+		/**
 		 * 联系人
 		 */
 		contact?: string;
@@ -198,6 +228,16 @@ declare namespace Eps {
 		 * 注册码
 		 */
 		registerCode?: string;
+
+		/**
+		 * 经销商编号
+		 */
+		dealerCode?: string;
+
+		/**
+		 * 是否是导入
+		 */
+		isImport?: number;
 
 		/**
 		 * 创建时间
@@ -387,6 +427,477 @@ declare namespace Eps {
 		 * 更新时间
 		 */
 		updateTime?: string;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
+	interface InventoryTransferEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 流转单号
+		 */
+		transferOrderNumber?: string;
+
+		/**
+		 * 来源经销商ID
+		 */
+		fromDealerId?: number;
+
+		/**
+		 * 来源经销商名称
+		 */
+		fromDealerName?: string;
+
+		/**
+		 * 目标经销商ID
+		 */
+		toDealerId?: number;
+
+		/**
+		 * 目标经销商名称
+		 */
+		toDealerName?: string;
+
+		/**
+		 * 流转开始时间
+		 */
+		transferStartTime?: Date;
+
+		/**
+		 * 流转确认时间
+		 */
+		transferConfirmTime?: Date;
+
+		/**
+		 * 备注
+		 */
+		remark?: string;
+
+		/**
+		 * 状态 0-流转中 1-已完成 2-暂存中 3-已撤销
+		 */
+		status?: number;
+
+		/**
+		 * 发货人ID
+		 */
+		senderId?: number;
+
+		/**
+		 * 发货人名称
+		 */
+		senderName?: string;
+
+		/**
+		 * 发货人手机号
+		 */
+		senderPhone?: string;
+
+		/**
+		 * 确认人ID
+		 */
+		receiverId?: number;
+
+		/**
+		 * 确认人名称
+		 */
+		receiverName?: string;
+
+		/**
+		 * 物流单号
+		 */
+		logisticsNo?: string;
+
+		/**
+		 * 物流公司
+		 */
+		logisticsCompany?: string;
+
+		/**
+		 * 扫码明细
+		 */
+		scannedMetadata?: json;
+
+		/**
+		 * 箱码
+		 */
+		boxCodes?: string[];
+
+		/**
+		 * 产品码
+		 */
+		productCodes?: string[];
+
+		/**
+		 * 此次发货导致的箱码拆包的情况
+		 */
+		unpackedBoxCodes?: string[];
+
+		/**
+		 * 撤销人ID
+		 */
+		revokeId?: number;
+
+		/**
+		 * 撤销人名称
+		 */
+		revokeName?: string;
+
+		/**
+		 * 撤销时间
+		 */
+		revokeTime?: Date;
+
+		/**
+		 * 产品数据统计
+		 */
+		productStats?: json;
+
+		/**
+		 * 类型 0-正常 1-退货 2-调拨
+		 */
+		type?: number;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: Date;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: Date;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
+	interface ItemCodeCodeEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 码值
+		 */
+		codeValue?: string;
+
+		/**
+		 * 类型
+		 */
+		type?: string;
+
+		/**
+		 * 来源
+		 */
+		source?: string;
+
+		/**
+		 * 状态
+		 */
+		status?: number;
+
+		/**
+		 * 生成批次ID
+		 */
+		batchId?: number;
+
+		/**
+		 * 关联产品ID
+		 */
+		productId?: number;
+
+		/**
+		 * 关联产品名称
+		 */
+		productName?: string;
+
+		/**
+		 * 关联产品货号
+		 */
+		catNumber?: string;
+
+		/**
+		 * 关联品牌ID
+		 */
+		brandId?: number;
+
+		/**
+		 * 关联品牌名称
+		 */
+		brandName?: string;
+
+		/**
+		 * 关联箱码
+		 */
+		relatedBoxCode?: string;
+
+		/**
+		 * 所含产品数量
+		 */
+		productQuantity?: number;
+
+		/**
+		 * 元数据
+		 */
+		metadata?: string;
+
+		/**
+		 * 所在经销商ID
+		 */
+		currentDealerId?: number;
+
+		/**
+		 * 所在经销商名称
+		 */
+		currentDealerName?: string;
+
+		/**
+		 * 流转状态0在仓库 1在途
+		 */
+		transferStatus?: number;
+
+		/**
+		 * 是否在门店
+		 */
+		isInStore?: number;
+
+		/**
+		 * 推荐人ID
+		 */
+		recommenderId?: number;
+
+		/**
+		 * 是否已售出
+		 */
+		isSold?: number;
+
+		/**
+		 * 售出时间
+		 */
+		soldTime?: Date;
+
+		/**
+		 * 购买人ID
+		 */
+		buyerId?: number;
+
+		/**
+		 * 是否已销毁
+		 */
+		isDestroyed?: number;
+
+		/**
+		 * 销毁时间
+		 */
+		destroyedTime?: Date;
+
+		/**
+		 * 销毁人ID
+		 */
+		destroyerId?: number;
+
+		/**
+		 * 父级码值
+		 */
+		parentCodeValue?: string;
+
+		/**
+		 * 附件码值
+		 */
+		attachmentCodeValues?: string[];
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: string;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: string;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
+	interface ItemCodePackLogEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 仓库号
+		 */
+		warehouseNo?: string;
+
+		/**
+		 * 批次号
+		 */
+		storageNo?: string;
+
+		/**
+		 * 产品编号
+		 */
+		productNo?: string;
+
+		/**
+		 * 箱码
+		 */
+		boxCode?: string;
+
+		/**
+		 * 产品ID
+		 */
+		productId?: number;
+
+		/**
+		 * 产品名称
+		 */
+		productName?: string;
+
+		/**
+		 * 产品货号
+		 */
+		catNumber?: string;
+
+		/**
+		 * 品牌ID
+		 */
+		brandId?: number;
+
+		/**
+		 * 品牌名称
+		 */
+		brandName?: string;
+
+		/**
+		 * 产品码列表
+		 */
+		productCodes?: string[];
+
+		/**
+		 * 产品数量
+		 */
+		productQuantity?: number;
+
+		/**
+		 * 封箱时间
+		 */
+		packTime?: Date;
+
+		/**
+		 * 状态 0-待确认 1-已确认 2-已撤销 3-绑定失败
+		 */
+		status?: number;
+
+		/**
+		 * 错误信息
+		 */
+		errorMessage?: string;
+
+		/**
+		 * 确认人ID
+		 */
+		confirmerId?: number;
+
+		/**
+		 * 确认人名称
+		 */
+		confirmerName?: string;
+
+		/**
+		 * 确认时间
+		 */
+		confirmTime?: Date;
+
+		/**
+		 * 备注
+		 */
+		remark?: string;
+
+		/**
+		 * 来源
+		 */
+		source?: string;
+
+		/**
+		 * 元数据
+		 */
+		metadata?: string;
+
+		/**
+		 * 当前所处经销商
+		 */
+		currentDealerId?: number;
+
+		/**
+		 * 当前所处经销商名称
+		 */
+		currentDealerName?: string;
+
+		/**
+		 * 转运状态
+		 */
+		transferStatus?: number;
+
+		/**
+		 * 打包状态0未打包 1已打包 2已拆包
+		 */
+		packStatus?: number;
+
+		/**
+		 * 拆包时间
+		 */
+		unpackTime?: Date;
+
+		/**
+		 * 拆包人ID
+		 */
+		unpackOperatorId?: number;
+
+		/**
+		 * 拆包人名称
+		 */
+		unpackOperatorName?: string;
+
+		/**
+		 * 撤销时间
+		 */
+		revertTime?: Date;
+
+		/**
+		 * 撤销人ID
+		 */
+		revertOperatorId?: number;
+
+		/**
+		 * 撤销人名称
+		 */
+		revertOperatorName?: string;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: Date;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: Date;
 
 		/**
 		 * 任意键值
@@ -928,7 +1439,7 @@ declare namespace Eps {
 		specs?: json;
 
 		/**
-		 * 产品编号与生产系统关联
+		 * 正品码与产线关联
 		 */
 		productno?: string;
 
@@ -1102,6 +1613,11 @@ declare namespace Eps {
 		 * 小程序 appId
 		 */
 		appId?: string;
+
+		/**
+		 * 手机号
+		 */
+		phone?: string;
 
 		/**
 		 * 品牌ID
@@ -1935,21 +2451,40 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
-	interface OpenItemcodePacklog {
+	interface OpenItemcodeKit {
 		/**
-		 * relation
+		 * bind
 		 */
-		relation(data?: any): Promise<any>;
+		bind(data?: any): Promise<any>;
 
 		/**
 		 * 权限标识
 		 */
-		permission: { relation: string };
+		permission: { bind: string };
 
 		/**
 		 * 权限状态
 		 */
-		_permission: { relation: boolean };
+		_permission: { bind: boolean };
+
+		request: Service["request"];
+	}
+
+	interface OpenItemcodePacklog {
+		/**
+		 * bind
+		 */
+		bind(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: { bind: string };
+
+		/**
+		 * 权限状态
+		 */
+		_permission: { bind: boolean };
 
 		request: Service["request"];
 	}
@@ -2029,6 +2564,234 @@ declare namespace Eps {
 		 * 权限状态
 		 */
 		_permission: {
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
+	interface InventoryTransfer {
+		/**
+		 * confirmTransfer
+		 */
+		confirmTransfer(data?: any): Promise<any>;
+
+		/**
+		 * revokeOutBound
+		 */
+		revokeOutBound(data?: any): Promise<any>;
+
+		/**
+		 * getTraceInfo
+		 */
+		getTraceInfo(data?: any): Promise<any>;
+
+		/**
+		 * outBound
+		 */
+		outBound(data?: any): Promise<any>;
+
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<InventoryTransferEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<InventoryTransferEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: InventoryTransferEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			confirmTransfer: string;
+			revokeOutBound: string;
+			getTraceInfo: string;
+			outBound: string;
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			confirmTransfer: boolean;
+			revokeOutBound: boolean;
+			getTraceInfo: boolean;
+			outBound: boolean;
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
+	interface ItemcodeCode {
+		/**
+		 * getInfoByCode
+		 */
+		getInfoByCode(data?: any): Promise<any>;
+
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<ItemCodeCodeEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<ItemCodeCodeEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: ItemCodeCodeEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			getInfoByCode: string;
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			getInfoByCode: boolean;
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
+	interface ItemcodePacklog {
+		/**
+		 * getInfoByBoxCode
+		 */
+		getInfoByBoxCode(data?: any): Promise<any>;
+
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<ItemCodePackLogEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<ItemCodePackLogEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: ItemCodePackLogEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			getInfoByBoxCode: string;
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			getInfoByBoxCode: boolean;
 			delete: boolean;
 			update: boolean;
 			info: boolean;
@@ -3144,11 +3907,12 @@ declare namespace Eps {
 				tenant: OpenDemoTenant;
 				transaction: OpenDemoTransaction;
 			};
-			itemcode: { packlog: OpenItemcodePacklog };
+			itemcode: { kit: OpenItemcodeKit; packlog: OpenItemcodePacklog };
 		};
 		dict: { info: DictInfo };
 		goods: { goods: GoodsGoods };
-		itemcode: { verify: ItemcodeVerify };
+		inventory: { transfer: InventoryTransfer };
+		itemcode: { code: ItemcodeCode; packlog: ItemcodePacklog; verify: ItemcodeVerify };
 		msg: { msg: MsgMsg };
 		news: { news: NewsNews };
 		order: { order: OrderOrder };
