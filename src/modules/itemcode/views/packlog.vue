@@ -76,6 +76,8 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 const { service } = useCool();
 const { t } = useI18n();
 
+const brandList = ref<any[]>([]);
+
 // 产品码列表展示
 const productCodesVisible = ref(false);
 const currentProductCodes = ref<{ code: string }[]>([]);
@@ -387,9 +389,9 @@ const Table = useTable({
 			minWidth: 100,
 			dict: [
 				{ label: '待确认', value: 0, type: 'warning' },
-				{ label: '已收包', value: 1, type: 'success' },
+				{ label: '已收箱', value: 1, type: 'success' },
 				{ label: '已撤销', value: 2, type: 'info' },
-				{ label: '收包错误', value: 3, type: 'danger' }
+				{ label: '收箱错误', value: 3, type: 'danger' }
 			]
 		},
 		{
@@ -444,33 +446,80 @@ const Table = useTable({
 const Search = useSearch({
 	items: [
 		{
-			label: t('仓库号'),
-			prop: 'warehouseNo',
-			component: { name: 'el-input' }
+			label: t('选择品牌'),
+			prop: 'brandId',
+			component: {
+				name: 'el-select',
+				props: {
+					clearable: true,
+					placeholder: t('请选择品牌'),
+					filterable: true,
+					onChange(value) {
+						console.log(value);
+						Crud.value?.refresh({ brandId: value, page: 1 });
+					}
+				}
+			},
+			options: []
 		},
 		{
-			label: t('批次号'),
-			prop: 'storageNo',
-			component: { name: 'el-input' }
+			label: t('产品名称'),
+			prop: 'productName',
+			component: {
+				name: 'el-input',
+				props: {
+					clearable: true,
+					onChange(value) {
+						Crud.value?.refresh({ productName: value, page: 1 });
+					}
+				}
+			}
 		},
 		{
 			label: t('箱码'),
 			prop: 'boxCode',
-			component: { name: 'el-input' }
+			component: {
+				name: 'el-input',
+				props: {
+					clearable: true,
+					onChange(value) {
+						Crud.value?.refresh({ boxCode: value, page: 1 });
+					}
+				}
+			}
 		},
 		{
 			label: t('状态'),
 			prop: 'status',
 			component: {
 				name: 'el-select',
+				props: {
+					clearable: true,
+					onChange(value) {
+						Crud.value?.refresh({ status: value, page: 1 });
+					}
+				},
 				options: [
 					{ label: '待确认', value: 0 },
-					{ label: '已确认', value: 1 },
-					{ label: '已取消', value: 2 }
+					{ label: '已收箱', value: 1 },
+					{ label: '已撤销', value: 2 },
+					{ label: '收箱错误', value: 3 }
 				]
 			}
 		}
-	]
+	],
+	async onLoad(data) {
+		brandList.value = await service.brand.brand.list();
+		Search.value?.setOptions(
+			'brandId',
+			brandList.value.map((item: any) => {
+				return {
+					label: item.name,
+					value: item.id
+				};
+			})
+		);
+	}
 });
 
 // cl-crud

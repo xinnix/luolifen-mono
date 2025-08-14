@@ -2077,6 +2077,11 @@ declare namespace Eps {
 		productno?: string;
 
 		/**
+		 * 品牌ID
+		 */
+		brandId?: number;
+
+		/**
 		 * 品牌名称
 		 */
 		brandName?: string;

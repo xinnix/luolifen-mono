@@ -292,7 +292,7 @@ import { useI18n } from 'vue-i18n';
 import { ref, reactive, onMounted } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { Plus, Delete, ArrowDown } from '@element-plus/icons-vue';
-
+const brandList = ref<any[]>([]);
 const { service } = useCool();
 const { t } = useI18n();
 
@@ -774,24 +774,99 @@ const Table = useTable({
 		},
 		{
 			type: 'op',
-			buttons: [
-				{
-					label: '详情',
-					type: 'button',
-					onClick: ({ scope }) => viewDetail(scope.row)
-				},
-				{
-					label: '撤销',
-					type: 'button',
-					onClick: ({ scope }) => revertKitLog(scope.row)
-				}
-			]
+			buttons({ scope }) {
+				return [
+					{
+						label: '撤销',
+						type: 'button',
+						hidden: scope.row.status !== 1,
+						onClick: ({ scope }) => revertKitLog(scope.row)
+					}
+				];
+			}
 		}
 	]
 });
 
 // cl-search
-const Search = useSearch();
+const Search = useSearch({
+	items: [
+		{
+			label: t('选择品牌'),
+			prop: 'brandId',
+			component: {
+				name: 'el-select',
+				props: {
+					clearable: true,
+					placeholder: t('请选择品牌'),
+					filterable: true,
+					onChange(value) {
+						console.log(value);
+						Crud.value?.refresh({ brandId: value, page: 1 });
+					}
+				}
+			},
+			options: []
+		},
+		{
+			label: t('套盒名称'),
+			prop: 'productName',
+			component: {
+				name: 'el-input',
+				props: {
+					clearable: true,
+					onChange(value) {
+						Crud.value?.refresh({ productName: value, page: 1 });
+					}
+				}
+			}
+		},
+		{
+			label: t('主码'),
+			prop: 'mainCode',
+			component: {
+				name: 'el-input',
+				props: {
+					clearable: true,
+					onChange(value) {
+						Crud.value?.refresh({ mainCode: value, page: 1 });
+					}
+				}
+			}
+		},
+		{
+			label: t('状态'),
+			prop: 'status',
+			component: {
+				name: 'el-select',
+				props: {
+					clearable: true,
+					onChange(value) {
+						Crud.value?.refresh({ status: value, page: 1 });
+					}
+				},
+				options: [
+					{ label: '待确认', value: 0 },
+					{ label: '已收箱', value: 1 },
+					{ label: '已撤销', value: 2 },
+					{ label: '收箱错误', value: 3 }
+				]
+			}
+		}
+	],
+	async onLoad(data) {
+		brandList.value = await service.brand.brand.list();
+		Search.value?.setOptions(
+			'brandId',
+			brandList.value.map((item: any) => {
+				return {
+					label: item.name,
+					value: item.id
+				};
+			})
+		);
+	}
+});
 
 // cl-crud
 const Crud = useCrud(
@@ -815,8 +890,10 @@ const revertKitLog = async (row: any) => {
 			ElMessage.success('撤销成功');
 			Crud.value?.refresh();
 		})
-		.catch(() => {
+		.catch((error: any) => {
 			// 用户取消撤销
+			ElMessage.info('撤销失败:' + error.message);
+			Crud.value?.refresh();
 		});
 };
 
