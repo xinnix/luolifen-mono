@@ -271,7 +271,6 @@ export class ItemCodePackLogService extends BaseService {
         ItemCodeCodeEntity,
         {
           codeValue: In(packLog.productCodes),
-          type: 'product',
           status: 1, // 已打包状态
           relatedBoxCode: packLog.boxCode, // 确保是同一个箱码
         },

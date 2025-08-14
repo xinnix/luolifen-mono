@@ -11,6 +11,10 @@ import { ItemCodeMockService } from '../../service/mock';
   api: ['add', 'delete', 'update', 'info', 'list', 'page'],
   entity: ItemCodePackLogEntity,
   service: ItemCodePackLogService,
+  pageQueryOp: {
+    fieldEq: ['status', 'brandId'],
+    fieldLike: ['boxCode', 'productName'],
+  },
 })
 export class AdminItemCodePacklogController extends BaseController {
   @Inject()

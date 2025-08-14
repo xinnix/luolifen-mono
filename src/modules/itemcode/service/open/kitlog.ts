@@ -238,6 +238,7 @@ export class ItemCodeKitOpenService extends BaseService {
         ItemCodeKitLogEntity,
         { id: kitLog.id },
         {
+          brandId: product.brandId,
           status: 1, // 已确认状态
         }
       );

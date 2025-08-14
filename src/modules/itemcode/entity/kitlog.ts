@@ -15,6 +15,9 @@ export class ItemCodeKitLogEntity extends BaseEntity {
   @Column({ comment: '正品码', nullable: true })
   productno: string;
 
+  @Column({ comment: '品牌ID', nullable: true })
+  brandId: number;
+
   @Column({ comment: '品牌名称', nullable: true })
   brandName: string;
 

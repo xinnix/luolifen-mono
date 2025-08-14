@@ -13,6 +13,10 @@ import { ItemCodeMockService } from '../../service/mock';
   api: ['add', 'delete', 'update', 'info', 'list', 'page'],
   entity: ItemCodeKitLogEntity,
   service: ItemcodeKitLogService,
+  pageQueryOp: {
+    fieldEq: ['status', 'brandId'],
+    fieldLike: ['productName', 'mainCode'],
+  },
 })
 export class AdminItemCodeKitlogController extends BaseController {
   @Inject()
@@ -61,10 +65,10 @@ export class AdminItemCodeKitlogController extends BaseController {
    */
   @Post('/revertKitLog')
   async revertKitLog(@Body() body: any) {
-    const { bindLogId } = body;
+    const { kitLogId } = body;
     const userId = this.ctx.admin.userId;
     return this.ok(
-      await this.itemcodeKitLogService.revertKitLog(userId, bindLogId)
+      await this.itemcodeKitLogService.revertKitLog(userId, kitLogId)
     );
   }
 

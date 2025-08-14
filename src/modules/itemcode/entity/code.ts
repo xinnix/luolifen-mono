@@ -12,7 +12,7 @@ export class ItemCodeCodeEntity extends BaseEntity {
 
   @Column({
     comment: '类型',
-    dict: ['product', 'kit', 'box', 'miduo'],
+    dict: ['product', 'kit', 'box'],
     default: 'product',
   })
   type: string;

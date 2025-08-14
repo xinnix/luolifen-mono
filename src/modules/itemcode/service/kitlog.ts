@@ -145,6 +145,13 @@ export class ItemcodeKitLogService extends BaseService {
     });
     // 将 bindDatas 转换为数组
     const { mainCode, bindCodes } = kitLog;
+    // 现查看主码是否被收箱，如果已收箱，则不能撤销
+    const mainCodeEntity = await this.itemCodeCodeEntity.findOne({
+      where: { codeValue: mainCode },
+    });
+    if (mainCodeEntity.status === 1) {
+      throw new CoolCommException('主码已被收箱，无法撤销');
+    }
     // 1. 主码的类型还原，附件还原
     await queryRunner.manager.update(
       ItemCodeCodeEntity,

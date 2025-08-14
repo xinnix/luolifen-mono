@@ -116,7 +116,7 @@ export class StaffWxService extends BaseService {
 
         phone: phoneInfo?.phoneNumber,
         openid: session['openid'],
-        unionid: session['unionid'],
+        unionid: session['unionid'] || session['openid'],
       };
     }
     return null;
