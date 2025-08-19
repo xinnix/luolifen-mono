@@ -190,7 +190,20 @@ const Upsert = useUpsert({
 				}
 			},
 			value: 100, // 设置默认值
-			required: true
+			rules: [
+				{
+					validator: (rule: any, value: number, callback: any) => {
+						if (value < 1) {
+							callback(new Error(t('生码数量不能小于1')));
+						} else if (value > 99999) {
+							callback(new Error(t('生码数量不能超过99999')));
+						} else {
+							callback();
+						}
+					},
+					trigger: 'change'
+				}
+			]
 		},
 		{
 			label: t('示意文本'),
@@ -198,7 +211,7 @@ const Upsert = useUpsert({
 			component: {
 				name: 'el-input',
 				props: {
-					type: 'textarea',
+					type: 'text',
 					rows: 3,
 					readonly: true,
 					placeholder: '示例：G000001K (品牌1位+序列号6位+校验码1位)'
@@ -266,6 +279,7 @@ const Upsert = useUpsert({
 				})
 				.catch(() => {
 					// 用户取消操作
+					done();
 					reject('用户取消操作');
 				});
 		});
@@ -285,10 +299,10 @@ const Table = useTable({
 		// 	minWidth: 120,
 		// 	dict: [{ label: t("产品码"), value: "product" }, { label: t("套盒"), value: "kit" }, { label: t("箱码"), value: "box" }]
 		// },
-		{ label: t('生成数量'), prop: 'generateQuantity', minWidth: 120 },
-		{ label: t('未收包数'), prop: 'unusedCount', minWidth: 120 },
-		{ label: t('已装套盒'), prop: 'attachedCount', minWidth: 120 },
-		{ label: t('已收包数'), prop: 'usedCount', minWidth: 120 },
+		{ label: t('生码数量'), prop: 'generateQuantity', minWidth: 120 },
+		{ label: t('未收箱码数'), prop: 'unusedCount', minWidth: 120 },
+		{ label: t('已装套盒码数'), prop: 'attachedCount', minWidth: 120 },
+		{ label: t('已收箱码数'), prop: 'usedCount', minWidth: 120 },
 		{
 			label: t('状态'),
 			prop: 'status',
@@ -305,7 +319,10 @@ const Table = useTable({
 			minWidth: 120,
 			formatter(row) {
 				if (row.generateQuantity > 0) {
-					const rate = ((row.usedCount / row.generateQuantity) * 100).toFixed(2);
+					const rate = (
+						(row.usedCount / (row.generateQuantity - row.attachedCount)) *
+						100
+					).toFixed(2);
 					return `${rate}%`;
 				}
 				return '0%';

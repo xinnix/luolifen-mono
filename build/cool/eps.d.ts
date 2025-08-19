@@ -455,6 +455,11 @@ declare namespace Eps {
 		secret?: string;
 
 		/**
+		 * youzan kdt_id
+		 */
+		youzanKdtId?: string;
+
+		/**
 		 * 公众号 appId
 		 */
 		mpAppId?: string;
@@ -3344,9 +3349,19 @@ declare namespace Eps {
 		userId?: number;
 
 		/**
+		 * 会员电话
+		 */
+		phone?: string;
+
+		/**
 		 * 小程序 appId
 		 */
 		appId?: string;
+
+		/**
+		 * 品牌id
+		 */
+		brandId?: number;
 
 		/**
 		 * 积分账户id
@@ -3603,6 +3618,11 @@ declare namespace Eps {
 		 * 宣言
 		 */
 		slogan?: string;
+
+		/**
+		 * 身份
+		 */
+		identity?: number;
 
 		/**
 		 * 创建时间
@@ -3879,6 +3899,11 @@ declare namespace Eps {
 		 * 报警类型 STOCK_LOW 库存低报警 STOCK_HIGH 库存高报警  CROSS_AREA 窜货预警
 		 */
 		warningType?: string;
+
+		/**
+		 * 报警详情
+		 */
+		detail?: string;
 
 		/**
 		 * 状态 0-未处理 1-已处理

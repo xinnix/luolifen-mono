@@ -56,15 +56,16 @@
 					<el-input v-model="form.apiUrl" placeholder="不填写则只生成数据，不发送请求" />
 				</el-form-item>
 
-				<el-form-item label="请求API">
-					<el-switch v-model="form.sendRequest" />
-				</el-form-item>
-
 				<el-form-item label="混入错误数据">
 					<el-switch v-model="form.includeErrorData" />
 					<div class="form-tip">
 						开启后将混入已存在的套盒码、已使用的产品码、不存在的产品编号等错误数据用于测试
 					</div>
+				</el-form-item>
+
+				<el-form-item label="混入米多码">
+					<el-switch v-model="form.includeMiduoCode" />
+					<div class="form-tip">开启后将混入米多码（已使用的产品码）用于测试</div>
 				</el-form-item>
 
 				<el-form-item>
@@ -126,8 +127,8 @@ const form = reactive({
 	childrenCount: 3,
 	line: 'A',
 	apiUrl: `http://localhost:8001/open/itemcode/kit/bind`,
-	sendRequest: false,
-	includeErrorData: false
+	includeErrorData: false,
+	includeMiduoCode: false
 });
 
 // 选项
@@ -187,9 +188,9 @@ async function onSubmit() {
 			kitCount: form.kitCount,
 			childrenCount: form.childrenCount,
 			line: form.line,
-			sendRequest: form.sendRequest,
-			apiUrl: form.sendRequest ? form.apiUrl : '',
-			includeErrorData: form.includeErrorData
+			apiUrl: form.apiUrl,
+			includeErrorData: form.includeErrorData,
+			includeMiduoCode: form.includeMiduoCode
 		});
 
 		result.value = res as TestResult;

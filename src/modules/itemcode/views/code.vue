@@ -46,21 +46,21 @@ const options = reactive({
 	type: [
 		{ label: t('产品码'), value: 'product', type: 'success' },
 		{ label: t('套盒码'), value: 'kit', type: 'warning' },
-		{ label: t('米多码'), value: 'miduo', type: 'info' }
+		{ label: t('米多码'), value: 'miduo', type: 'primary' }
 	],
 	status: [
-		{ label: t('未收包'), value: 0, type: 'danger' },
-		{ label: t('已收包'), value: 1, type: 'success' },
-		{ label: t('已装盒'), value: 2, type: 'warning' }
+		{ label: t('未收箱'), value: 0, type: 'danger' },
+		{ label: t('已收箱'), value: 1, type: 'success' },
+		{ label: t('已装套盒'), value: 2, type: 'warning' }
 	],
 	transferStatus: [
 		{ label: t('在仓库'), value: 0, type: 'success' },
 		{ label: t('在途'), value: 1, type: 'warning' }
 	],
 	packStatus: [
-		{ label: t('未打包'), value: 0, type: 'danger' },
-		{ label: t('已打包'), value: 1, type: 'success' },
-		{ label: t('已拆包'), value: 2, type: 'warning' }
+		{ label: t('未收箱'), value: 0, type: 'danger' },
+		{ label: t('已收箱'), value: 1, type: 'success' },
+		{ label: t('已拆箱'), value: 2, type: 'warning' }
 	],
 	isInStore: [
 		{ label: t('未到门店'), value: 0, type: 'danger' },
@@ -134,13 +134,13 @@ const Upsert = useUpsert({
 			component: { name: 'el-input', props: { clearable: true } },
 			span: 12
 		},
-		{
-			label: t('所含产品数量'),
-			prop: 'productQuantity',
-			component: { name: 'el-input', props: { clearable: true } },
-			span: 12,
-			required: true
-		},
+		// {
+		// 	label: t('所含产品数量'),
+		// 	prop: 'productQuantity',
+		// 	component: { name: 'el-input', props: { clearable: true } },
+		// 	span: 12,
+		// 	required: true
+		// },
 		{
 			label: t('元数据'),
 			prop: 'metadata',
@@ -209,22 +209,58 @@ const Table = useTable({
 			minWidth: 120,
 			dict: options.status
 		},
-		{ label: t('生成批次ID'), prop: 'batchId', minWidth: 120 },
+		{
+			label: t('生成批次ID'),
+			prop: 'batchId',
+			minWidth: 120,
+			formatter: row => row.batchId || '-'
+		},
 		// { label: t("关联产品ID"), prop: "productId", minWidth: 120 },
-		{ label: t('品牌'), prop: 'brandName', minWidth: 120 },
-		{ label: t('绑定产品'), prop: 'productName', minWidth: 120 },
+		{
+			label: t('品牌'),
+			prop: 'brandName',
+			minWidth: 120,
+			formatter: row => row.brandName || '-'
+		},
+		{
+			label: t('绑定产品'),
+			prop: 'productName',
+			minWidth: 120,
+			formatter: row => row.productName || '-'
+		},
 		// { label: t("关联品牌ID"), prop: "brandId", minWidth: 120 },
 
-		{ label: t('收包箱码'), prop: 'relatedBoxCode', minWidth: 120 },
-		{ label: t('含产品数量'), prop: 'productQuantity', minWidth: 120 },
-		{ label: t('挂载套盒'), prop: 'parentCodeValue', minWidth: 120 },
-		{ label: t('包含产品码'), prop: 'attachmentCodeValues', minWidth: 120 },
+		{
+			label: t('关联箱码'),
+			prop: 'relatedBoxCode',
+			minWidth: 120,
+			formatter: row => row.relatedBoxCode || '-'
+		},
+		// {
+		// 	label: t('含产品数量'),
+		// 	prop: 'productQuantity',
+		// 	minWidth: 120,
+		// 	formatter: row => row.productQuantity || '-'
+		// },
+		{
+			label: t('所属套盒'),
+			prop: 'parentCodeValue',
+			minWidth: 120,
+			formatter: row => row.parentCodeValue || '-'
+		},
+		{
+			label: t('包含产品'),
+			prop: 'attachmentCodeValues',
+			minWidth: 120,
+			formatter: row => row.attachmentCodeValues || '-'
+		},
 		// { label: t("元数据"), prop: "metadata", minWidth: 120 },
 		// { label: t("所在经销商ID"), prop: "currentDealerId", minWidth: 120 },
 		{
 			label: t('当前位置'),
 			prop: 'currentDealerName',
-			minWidth: 120
+			minWidth: 120,
+			formatter: row => row.currentDealerName || '-'
 		},
 		{
 			label: t('流转状态'),
@@ -233,9 +269,9 @@ const Table = useTable({
 			dict: options.transferStatus
 		},
 		{ label: t('打包状态'), prop: 'packStatus', minWidth: 120, dict: options.packStatus },
-		{ label: t('是否在门店'), prop: 'isInStore', minWidth: 120, dict: options.isInStore },
+		{ label: t('是否到店'), prop: 'isInStore', minWidth: 120, dict: options.isInStore },
 		// { label: t("推荐人ID"), prop: "recommenderId", minWidth: 120 },
-		{ label: t('是否已售出'), prop: 'isSold', minWidth: 120, dict: options.isSold },
+		{ label: t('是否售出'), prop: 'isSold', minWidth: 120, dict: options.isSold },
 		{
 			label: t('创建时间'),
 			prop: 'createTime',
@@ -272,6 +308,19 @@ const Search = useSearch({
 							});
 						}
 					}
+				}
+			}
+		},
+		{
+			label: t('码类型'),
+			prop: 'type',
+			component: {
+				name: 'cl-select',
+
+				props: {
+					placeholder: t('请选择码类型'),
+					clearable: true,
+					options: options.type
 				}
 			}
 		}
