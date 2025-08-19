@@ -21,6 +21,11 @@ declare namespace Eps {
 		secret?: string;
 
 		/**
+		 * youzan kdt_id
+		 */
+		youzanKdtId?: string;
+
+		/**
 		 * 公众号 appId
 		 */
 		mpAppId?: string;
@@ -957,6 +962,21 @@ declare namespace Eps {
 		verifyUserIds?: string[];
 
 		/**
+		 * 经度
+		 */
+		longitude?: number;
+
+		/**
+		 * 纬度
+		 */
+		latitude?: number;
+
+		/**
+		 * 位置精度(米)
+		 */
+		accuracy?: number;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: Date;
@@ -1662,9 +1682,19 @@ declare namespace Eps {
 		userId?: number;
 
 		/**
+		 * 会员电话
+		 */
+		phone?: string;
+
+		/**
 		 * 小程序 appId
 		 */
 		appId?: string;
+
+		/**
+		 * 品牌id
+		 */
+		brandId?: number;
 
 		/**
 		 * 积分账户id
@@ -1911,6 +1941,11 @@ declare namespace Eps {
 		 * 宣言
 		 */
 		slogan?: string;
+
+		/**
+		 * 身份
+		 */
+		identity?: number;
 
 		/**
 		 * 创建时间
@@ -3749,19 +3784,14 @@ declare namespace Eps {
 		updatePassword(data?: any): Promise<any>;
 
 		/**
+		 * 绑定手机号
+		 */
+		bindMiniPhone(data?: any): Promise<any>;
+
+		/**
 		 * 更新用户信息
 		 */
 		updatePerson(data?: any): Promise<any>;
-
-		/**
-		 * 绑定手机号
-		 */
-		bindPhone(data?: any): Promise<any>;
-
-		/**
-		 * 绑定小程序手机号
-		 */
-		miniPhone(data?: any): Promise<any>;
 
 		/**
 		 * 获取用户信息
@@ -3778,9 +3808,8 @@ declare namespace Eps {
 		 */
 		permission: {
 			updatePassword: string;
+			bindMiniPhone: string;
 			updatePerson: string;
-			bindPhone: string;
-			miniPhone: string;
 			person: string;
 			logoff: string;
 		};
@@ -3790,9 +3819,8 @@ declare namespace Eps {
 		 */
 		_permission: {
 			updatePassword: boolean;
+			bindMiniPhone: boolean;
 			updatePerson: boolean;
-			bindPhone: boolean;
-			miniPhone: boolean;
 			person: boolean;
 			logoff: boolean;
 		};

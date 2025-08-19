@@ -3,7 +3,6 @@
 		<!-- 背景大图 -->
 		<image class="bg-img" :src="conf.mainBg" mode="widthFix" />
 
-
 		<!-- 内容区 -->
 		<view class="login-content">
 			<image class="logo-img" src="/static/logo.png" mode="widthFix" />
@@ -11,26 +10,44 @@
 
 			<!-- 第一步：微信登录 -->
 			<button v-if="loginStep === 1" class="login-btn" @click="wxLogin" :disabled="loading">
-				{{ loading ? '登录中...' : '微信授权登录' }}
+				{{ loading ? "登录中..." : "微信授权登录" }}
 			</button>
 
-			<!-- 第二步：获取手机号 -->
-			<button v-if="loginStep === 2" class="login-btn" open-type="getPhoneNumber"
-				@getphonenumber="getPhoneNumber">
-				手机授权登录
+			<!-- 第二步：获取手机号（如果需要） -->
+			<button
+				v-if="loginStep === 2 && !userHasPhone"
+				class="login-btn phone-btn"
+				open-type="getPhoneNumber"
+				@getphonenumber="getPhoneNumber"
+			>
+				授权手机号完成登录
 			</button>
+
+			<!-- 第二步：自动处理（如果已有手机号） -->
+			<view v-if="loginStep === 2 && userHasPhone" class="auto-processing">
+				<text class="processing-text">正在自动登录...</text>
+			</view>
 
 			<view class="agree-row" v-if="loginStep === 1">
 				<cl-checkbox v-model="agree" color="#000">
-					已阅读并同意<text class="agree-text"
-						@tap="router.push('/pages/user/doc?key=userAgreement')">《用户协议》</text>和<text class="agree-text"
-						@tap="router.push('/pages/user/doc?key=privacyPolicy')">《隐私协议》</text>
+					已阅读并同意<text
+						class="agree-text"
+						@tap="router.push('/pages/user/doc?key=userAgreement')"
+						>《用户协议》</text
+					>和<text
+						class="agree-text"
+						@tap="router.push('/pages/user/doc?key=privacyPolicy')"
+						>《隐私协议》</text
+					>
 				</cl-checkbox>
 			</view>
 
 			<!-- 登录步骤提示 -->
 			<view class="step-tips" v-if="loginStep === 2">
-				<text class="step-text">微信授权成功，请获取手机号完成登录</text>
+				<text class="step-text" v-if="!userHasPhone">
+					微信授权成功，请授权手机号完成登录
+				</text>
+				<text class="step-text" v-else> 登录中...</text>
 			</view>
 		</view>
 	</view>
@@ -54,110 +71,141 @@ const ui = useUi();
 const wx = useWx();
 const { t } = useI18n();
 const { conf } = useConfStore();
+
 // 登录中
 const loading = ref(false);
-
-// 手机号
-const phone = ref(storage.get("phone") || "");
 
 // 登录类型
 const type = ref<LoginType>("");
 
-// 登录方式
-const mode = ref();
-
 // 同意协议
 const agree = ref(false);
 
-// 登录步骤 1-微信登录 2-获取手机号
+// 登录步骤 1-微信登录 2-处理手机号
 const loginStep = ref(1);
 
-// 微信登录返回的临时数据
-const wxLoginData = ref<any>(null);
+// 用户是否已有手机号
+const userHasPhone = ref(false);
+
 type LoginType = "mini" | "mp" | "uniPhone" | "";
+
 function goBack() {
 	uni.navigateBack();
 }
 
+// 第一步：微信登录，获取身份信息
 async function wxLogin() {
 	if (!agree.value) {
-		uni.showToast({ title: '请先同意协议', icon: 'none' });
+		uni.showToast({ title: "请先同意协议", icon: "none" });
 		return;
 	}
+
 	// #ifdef MP-WEIXIN
 	loading.value = true;
-	// 拿到小程序 appid
-	const appId = uni.getAccountInfoSync().miniProgram.appId;
 
 	try {
-		const res = await wx.miniLogin();
-		// 保存微信登录数据，等待获取手机号后一起提交
-		wxLoginData.value = { appId, ...res };
-		// 进入第二步：获取手机号
-		loginStep.value = 2;
-		ui.showToast('微信授权成功');
-	} catch (err: any) {
-		ui.showToast(err.message);
-	}
+		// 获取微信授权信息
+		const wxAuthData = await wx.miniLogin();
 
-	loading.value = false;
+		// 第一步：发送微信登录请求，获取用户身份信息
+		const loginData = {
+			code: wxAuthData.code,
+			encryptedData: wxAuthData.encryptedData,
+			iv: wxAuthData.iv,
+			signature: wxAuthData.signature,
+		};
+
+		// 调用第一步登录接口
+		const result = await service.user.login.mini(loginData);
+
+		// 设置token
+		user.setToken(result);
+
+		// 获取用户信息
+		await user.get();
+
+		// 检查用户是否已有手机号
+		userHasPhone.value = !!user.info?.phone;
+
+		// 进入第二步
+		loginStep.value = 2;
+
+		if (userHasPhone.value) {
+			ui.showToast("微信授权成功，正在自动登录...");
+			// 如果已有手机号，自动进入下一步
+			setTimeout(() => {
+				completeLogin();
+			}, 1000); // 延迟1秒让用户看到提示
+		} else {
+			ui.showToast("微信授权成功，请授权手机号");
+		}
+	} catch (err: any) {
+		ui.showToast(err.message || "微信登录失败");
+	} finally {
+		loading.value = false;
+	}
 	// #endif
 }
 
-// 获取手机号
+// 第二步：获取手机号并完成登录
 async function getPhoneNumber(e: any) {
 	const { detail } = e;
 
-	if (detail.errMsg !== 'getPhoneNumber:ok') {
-		ui.showToast('获取手机号失败，请重试');
+	if (detail.errMsg !== "getPhoneNumber:ok") {
+		ui.showToast("获取手机号失败，请重试");
 		return;
 	}
-	await wxLogin()
 
 	loading.value = true;
 
 	try {
-		// 将微信登录数据和手机号数据一起发送
-		const loginData = {
-			...wxLoginData.value,
-			phoneCode: detail.code,
+		// 绑定手机号到用户
+		const phoneData = {
+			code: detail.code,
 			encryptedData: detail.encryptedData,
-			iv: detail.iv
+			iv: detail.iv,
 		};
 
-		await reqLogin("mini", loginData);
-	} catch (err: any) {
-		ui.showToast(err.message);
-	}
+		console.log("phoneData", phoneData);
 
-	loading.value = false;
+		// 调用绑定手机号接口
+		if (user.info?.id) {
+			await service.user.info.bindMiniPhone({
+				code: phoneData.code,
+				encryptedData: phoneData.encryptedData,
+				iv: phoneData.iv,
+			});
+		} else {
+			throw new Error("用户信息获取失败");
+		}
+
+		ui.showToast("手机号绑定成功");
+
+		// 重新获取用户信息
+		await user.get();
+
+		// 完成登录
+		completeLogin();
+	} catch (err: any) {
+		ui.showToast(err.message || "手机号绑定失败");
+	} finally {
+		loading.value = false;
+	}
 }
+
+// 完成登录
+function completeLogin() {
+	// 检测是否需要编辑用户信息
+	edit.check();
+}
+
 // 登录跳转
 function nextLogin() {
 	console.log("nextLogin");
 	console.log(type.value);
 	router.nextLogin(type.value);
 }
-async function reqLogin(key: LoginType, data: any) {
-	type.value = key;
 
-	try {
-		// 只处理mini登录
-		const res = await service.user.login.mini(data);
-
-		// 设置token
-		user.setToken(res);
-
-		// 获取用户信息
-		await user.get();
-
-		// 检测是否需要编辑
-		edit.check();
-	} catch (err: any) {
-		ui.showTips(err.message);
-		wx.getCode();
-	}
-}
 // 信息完善
 // - 微信小程序登录后
 const edit = reactive({
@@ -169,7 +217,10 @@ const edit = reactive({
 	},
 
 	check() {
-		if (type.value == "mini" && user.info?.nickName == "微信用户") {
+		// 设置登录类型为 mini
+		type.value = "mini";
+
+		if (user.info?.nickName == "微信用户") {
 			edit.open();
 		} else {
 			nextLogin();
@@ -310,11 +361,24 @@ const edit = reactive({
 
 .step-text {
 	font-size: 26rpx;
-	color: #DD8560;
+	color: #dd8560;
 	line-height: 1.4;
 }
 
 .phone-btn {
-	background: #DD8560 !important;
+	background: #dd8560 !important;
+}
+
+.auto-processing {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 24rpx;
+}
+
+.processing-text {
+	font-size: 26rpx;
+	color: #666;
+	line-height: 1.4;
 }
 </style>

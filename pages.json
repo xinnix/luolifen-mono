@@ -1,6 +1,12 @@
 {
 	"pages": [
 		{
+			"path": "pages/scan/verify",
+			"style": {
+				"navigationStyle": "custom"
+			}
+		},
+		{
 			"path": "pages/index/splash",
 			"style": {
 				"navigationStyle": "custom"
@@ -40,6 +46,18 @@
 			"path": "pages/index/pointRecords",
 			"style": {
 				"navigationBarTitleText": "积分明细"
+			}
+		},
+		{
+			"path": "pages/scan/activeSalerPoint",
+			"style": {
+				"navigationBarTitleText": "激活销售积分"
+			}
+		},
+		{
+			"path": "pages/scan/verifyOrder",
+			"style": {
+				"navigationBarTitleText": "核销券码"
 			}
 		}
 	],
@@ -165,29 +183,6 @@
 					}
 				}
 			]
-		},
-		{
-			"root": "pages/scan",
-			"pages": [
-				{
-					"path": "verify",
-					"style": {
-						"navigationStyle": "custom"
-					}
-				},
-				{
-					"path": "activeSalerPoint",
-					"style": {
-						"navigationBarTitleText": "激活销售积分"
-					}
-				},
-				{
-					"path": "verifyOrder",
-					"style": {
-						"navigationBarTitleText": "核销券码"
-					}
-				}
-			]
 		}
 	],
 	"globalStyle": {
@@ -195,5 +190,6 @@
 		"navigationBarTitleText": "cool-uni",
 		"navigationBarBackgroundColor": "#ffffff",
 		"backgroundColor": "#f6f7fa"
-	}
+	},
+	"requiredPrivateInfos": ["getFuzzyLocation"]
 }

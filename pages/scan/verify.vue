@@ -1,436 +1,1723 @@
 <template>
-    <cl-page>
-        <view class="verify-page">
-            <!-- 背景大图 -->
-            <image class="bg-img" src="/static/verify-bg.png" mode="widthFix" />
+	<cl-page :statusBar="false">
+		<view class="verify-page">
+			<!-- 背景大图 -->
+			<image class="bg-img" src="/static/verify-bg.png" mode="widthFix" />
 
+			<!-- 中间卡片 -->
+			<view class="result-card">
+				<!-- 初始状态 -->
+				<template v-if="pageState === 'initial'">
+					<view class="circle-icon initial">
+						<uni-icons type="scan" size="48" color="var(--text-tertiary)" />
+					</view>
+					<view class="main-title">正品验证</view>
+					<view class="sub-title">扫描防伪码，验证正品并获取专属奖励</view>
+					<view class="initial-tip">
+						<view class="tip-item">
+							<uni-icons type="checkmarkempty" size="20" color="#e06a2b" />
+							<text>验证产品真伪</text>
+						</view>
+						<view class="tip-item">
+							<uni-icons type="gift" size="20" color="#e06a2b" />
+							<text>获取积分奖励</text>
+						</view>
+					</view>
+					<button class="scan-btn" @click="startScan">
+						<uni-icons type="scan" size="20" color="#ffffff" />
+						<text>开始扫码</text>
+					</button>
+				</template>
 
-            <!-- 中间卡片 -->
-            <view class="result-card">
-                <view class="circle-icon">
-                    <uni-icons type="checkmarkempty" size="36" color="#e06a2b" />
-                </view>
-                <view class="main-title">正品认证</view>
-                <view class="sub-title">该商品已通过正品认证检测</view>
-                <view class="info-table">
-                    <view class="info-row">
-                        <view class="info-label">商品名称</view>
-                        <view class="info-value">{{ verifyResult?.productName || '-' }}</view>
-                    </view>
-                    <view class="info-row">
-                        <view class="info-label">建议零售价</view>
-                        <view class="info-value">￥{{ verifyResult?.price || '0.00' }}</view>
-                    </view>
-                    <view class="info-row">
-                        <view class="info-label">认证结果</view>
-                        <view class="info-value result-ok">正品</view>
-                    </view>
-                </view>
-                <button class="score-btn" @click="handleGetPoints" v-if="user.info?.identity === 0">领取积分</button>
-                <button class="score-btn" @click="showSalerConfirmDialog" v-else>激活销售积分</button>
-            </view>
+				<!-- 验证中状态 -->
+				<template v-else-if="pageState === 'verifying'">
+					<view class="circle-icon verifying">
+						<uni-icons type="loop" size="48" color="var(--primary-color)" />
+					</view>
+					<view class="main-title">正在验证</view>
+					<view class="sub-title">正在查询产品信息，请稍候...</view>
+				</template>
 
-            <!-- 底部logo和文案 -->
-            <view class="verify-bottom">
-                <image class="logo-img" src="/static/logo.png" mode="widthFix" />
-                <view class="bottom-desc">开启罗丽芬的美丽之旅</view>
-            </view>
+				<!-- 验证成功状态 -->
+				<template v-else-if="pageState === 'success'">
+					<view class="circle-icon success">
+						<uni-icons type="checkmarkempty" size="48" color="var(--success-color)" />
+					</view>
+					<view class="main-title">正品认证</view>
+					<view class="sub-title">恭喜！该商品已通过官方正品认证</view>
+					<view class="info-table">
+						<view class="info-row">
+							<view class="info-label">品牌</view>
+							<view class="info-value">{{ verifyResult?.brandName || "-" }}</view>
+						</view>
+						<view class="info-row">
+							<view class="info-label">商品名称</view>
+							<view class="info-value">{{ verifyResult?.productName || "-" }}</view>
+						</view>
+						<view class="info-row">
+							<view class="info-label">建议零售价</view>
+							<view class="info-value">￥{{ verifyResult?.price || "0.00" }}</view>
+						</view>
+						<view class="info-row">
+							<view class="info-label">防伪编码</view>
+							<view class="info-value">{{ verifyResult.codeValue || "-" }}</view>
+						</view>
+						<view class="info-row">
+							<view class="info-label">认证时间</view>
+							<view class="info-value">{{ verifyResult?.verifyTime || "-" }}</view>
+						</view>
+						<view class="info-row">
+							<view class="info-label">认证结果</view>
+							<view class="info-value result-ok">正品</view>
+						</view>
+					</view>
+					<button
+						class="score-btn"
+						@click="handleGetPoints"
+						v-if="(user.info as any)?.identity == 0"
+					>
+						<uni-icons type="gift-filled" size="20" color="#ffffff" />
+						<text>领取积分</text>
+					</button>
+					<button class="score-btn" @click="showSalerConfirmDialog" v-else>
+						<uni-icons type="wallet-filled" size="20" color="#ffffff" />
+						<text>激活销售积分</text>
+					</button>
+				</template>
 
-            <!-- 激活销售积分确认弹窗 -->
-            <view class="confirm-dialog-overlay" v-if="showSalerDialog" @click="hideSalerConfirmDialog">
-                <view class="confirm-dialog" @click.stop>
-                    <view class="dialog-header">
-                        <view class="warning-icon">
-                            <uni-icons fontFamily="CustomFont" size="24" color="#DD8560">{{ '\ue710' }}</uni-icons>
-                        </view>
-                        <text class="dialog-title">激活销售积分</text>
-                        <text class="dialog-subtitle">用户扫码领积分后，你的积分才能到账，确认激活吗？</text>
-                    </view>
+				<!-- 验证失败状态 -->
+				<template v-else-if="pageState === 'failed'">
+					<view class="circle-icon failed">
+						<uni-icons type="closeempty" size="48" color="var(--error-color)" />
+					</view>
+					<view class="main-title">验证失败</view>
+					<view class="sub-title">{{
+						errorMessage || "验证过程中遇到问题，请重试"
+					}}</view>
+					<view class="failed-actions">
+						<button class="retry-btn" @click="startScan">
+							<uni-icons type="refreshempty" size="18" color="#ffffff" />
+							<text>重新扫码</text>
+						</button>
+						<button class="contact-btn">
+							<uni-icons type="chat" size="18" color="var(--text-secondary)" />
+							<text>联系客服</text>
+						</button>
+					</view>
+				</template>
+			</view>
 
-                    <view class="dialog-content">
-                        <view class="info-row">
-                            <text class="info-label">商品名称</text>
-                            <text class="info-value">{{ verifyResult?.productName || '意林若出水芙蓉霜' }}</text>
-                        </view>
-                        <view class="info-row">
-                            <text class="info-label">商品货号</text>
-                            <text class="info-value">{{ verifyResult?.code || 'XADA928423211' }}</text>
-                        </view>
-                    </view>
+			<!-- 底部logo和文案 -->
+			<view class="verify-bottom">
+				<image class="logo-img" src="/static/logo.png" mode="widthFix" />
+				<view class="bottom-desc">开启罗丽芬的美丽之旅</view>
+			</view>
 
-                    <view class="dialog-actions">
-                        <button class="cancel-btn" @click="hideSalerConfirmDialog">取消</button>
-                        <button class="confirm-submit-btn" @click="confirmSalerPoints">确认</button>
-                    </view>
-                </view>
-            </view>
-        </view>
-    </cl-page>
+			<!-- 积分领取失败弹窗 -->
+			<view
+				class="confirm-dialog-overlay"
+				v-if="showPointsFailedDialog"
+				@click="hidePointsFailedDialog"
+			>
+				<view class="confirm-dialog points-failed-dialog" @click.stop>
+					<view class="dialog-header">
+						<view class="error-icon">
+							<uni-icons type="closeempty" size="32" color="var(--error-color)" />
+						</view>
+						<text class="dialog-title">积分领取失败</text>
+						<text class="dialog-subtitle">很抱歉，积分领取过程中遇到了问题</text>
+					</view>
+
+					<view class="dialog-content">
+						<view class="error-message">
+							<view class="error-text">{{ failureReason }}</view>
+							<view class="help-tips">
+								<view class="tips-title">
+									<uni-icons
+										type="info-filled"
+										size="16"
+										color="var(--primary-color)"
+									/>
+									<text>常见问题解决方法：</text>
+								</view>
+								<view class="tips-list">
+									<view class="tip-item">• 确认扫描的是正品防伪码</view>
+									<view class="tip-item">• 每个防伪码只能使用一次</view>
+									<view class="tip-item">• 检查网络连接是否正常</view>
+									<view class="tip-item">• 如问题持续存在，请联系客服</view>
+								</view>
+							</view>
+						</view>
+					</view>
+
+					<view class="dialog-actions">
+						<button class="secondary-btn" @click="retryGetPoints">
+							<uni-icons
+								type="refreshempty"
+								size="16"
+								color="var(--text-secondary)"
+							/>
+							<text>重试</text>
+						</button>
+						<button class="primary-btn" @click="contactService">
+							<uni-icons type="chat" size="16" color="#ffffff" />
+							<text>联系客服</text>
+						</button>
+					</view>
+				</view>
+			</view>
+
+			<!-- 积分领取成功弹窗 -->
+			<view
+				class="confirm-dialog-overlay"
+				v-if="showPointsSuccessDialog"
+				@click="hidePointsSuccessDialog"
+			>
+				<view class="confirm-dialog points-success-dialog" @click.stop>
+					<view class="dialog-header">
+						<view class="success-icon">
+							<uni-icons type="gift-filled" size="32" color="var(--success-color)" />
+						</view>
+						<text class="dialog-title">积分领取成功！</text>
+						<text class="dialog-subtitle">恭喜您获得了专属积分奖励</text>
+					</view>
+
+					<view class="dialog-content">
+						<view class="points-display">
+							<view class="points-number">+{{ earnedPoints }}</view>
+							<view class="points-label">积分</view>
+						</view>
+						<view class="success-message">
+							积分已成功存入您的账户，快去商城使用吧！
+						</view>
+					</view>
+
+					<view class="dialog-actions">
+						<button class="secondary-btn" @click="backToHome">
+							<uni-icons type="home" size="16" color="var(--text-secondary)" />
+							<text>返回首页</text>
+						</button>
+						<button class="primary-btn" @click="navigateToMall(verifyResult?.brandId)">
+							<uni-icons type="shop" size="16" color="#ffffff" />
+							<text>前往商城</text>
+						</button>
+					</view>
+				</view>
+			</view>
+
+			<!-- 激活销售积分确认弹窗 -->
+			<view
+				class="confirm-dialog-overlay"
+				v-if="showSalerDialog"
+				@click="hideSalerConfirmDialog"
+			>
+				<view class="confirm-dialog" @click.stop>
+					<view class="dialog-header">
+						<view class="warning-icon">
+							<uni-icons fontFamily="CustomFont" size="24" color="#DD8560">{{
+								"\ue710"
+							}}</uni-icons>
+						</view>
+						<text class="dialog-title">激活销售积分</text>
+						<text class="dialog-subtitle"
+							>用户扫码领积分后，你的积分才能到账，确认激活吗？</text
+						>
+					</view>
+
+					<view class="dialog-content">
+						<view class="info-row">
+							<text class="info-label">商品名称</text>
+							<text class="info-value">{{
+								verifyResult?.productName || "意林若出水芙蓉霜"
+							}}</text>
+						</view>
+						<view class="info-row">
+							<text class="info-label">商品货号</text>
+							<text class="info-value">{{
+								verifyResult?.code || "XADA928423211"
+							}}</text>
+						</view>
+					</view>
+
+					<view class="dialog-actions">
+						<button class="cancel-btn" @click="hideSalerConfirmDialog">
+							<uni-icons type="closeempty" size="16" color="var(--text-secondary)" />
+							<text>取消</text>
+						</button>
+						<button class="confirm-submit-btn" @click="confirmSalerPoints">
+							<uni-icons type="checkmarkempty" size="16" color="#ffffff" />
+							<text>确认</text>
+						</button>
+					</view>
+				</view>
+			</view>
+		</view>
+	</cl-page>
 </template>
 
 <script setup lang="ts">
-import { onLoad, onShow } from '@dcloudio/uni-app';
-import { ref } from 'vue';
-import { useUserStore } from '/@/cool/store/user';
-import { service, useCool } from '/@/cool';
-import { router } from '/@/cool/router';
-import { useUi } from '/@/uni_modules/cool-ui';
+import { onLoad, onShow } from "@dcloudio/uni-app";
+import { ref } from "vue";
+import { useUserStore } from "/@/cool/store/user";
+import { service, useCool } from "/@/cool";
+import { router } from "/@/cool/router";
+import { useUi } from "/@/uni_modules/cool-ui";
 const user = useUserStore();
 const verifyResult = ref();
 const isCommonUser = ref(true);
-const code = ref('');
+const code = ref("");
 const ui = useUi();
 const showSalerDialog = ref(false);
+const showPointsSuccessDialog = ref(false);
+const showPointsFailedDialog = ref(false);
+const earnedPoints = ref(0);
+const failureReason = ref("");
+
+// 位置信息相关状态
+interface LocationInfo {
+	latitude: number;
+	longitude: number;
+	accuracy?: number;
+}
+
+const locationInfo = ref<LocationInfo | null>(null);
+const locationPermissionGranted = ref(false);
+
+// 位置获取工具函数
+// 使用 getFuzzyLocation API 获取模糊位置，保护用户隐私
+// 位置获取是可选的，不会影响产品验真的主要流程
+const locationUtils = {
+	// 获取用户位置（使用fuzzy location）
+	async getFuzzyLocation(): Promise<LocationInfo | null> {
+		return new Promise((resolve) => {
+			uni.getFuzzyLocation({
+				type: "wgs84",
+				success: (res) => {
+					console.log("获取模糊位置成功:", res);
+					const location: LocationInfo = {
+						latitude: res.latitude,
+						longitude: res.longitude,
+						accuracy: (res as any).accuracy || undefined,
+					};
+					locationInfo.value = location;
+					locationPermissionGranted.value = true;
+					resolve(location);
+				},
+				fail: (err) => {
+					console.log("获取模糊位置失败:", err);
+					locationPermissionGranted.value = false;
+					// 不阻塞验真流程，返回null表示未获取到位置
+					resolve(null);
+				},
+			});
+		});
+	},
+
+	// 检查位置权限
+	async checkLocationPermission(): Promise<boolean | null> {
+		return new Promise((resolve) => {
+			uni.getSetting({
+				success: (res) => {
+					const locationAuth = (res.authSetting as any)["scope.userFuzzyLocation"];
+					if (locationAuth === true) {
+						locationPermissionGranted.value = true;
+						resolve(true);
+					} else if (locationAuth === false) {
+						locationPermissionGranted.value = false;
+						resolve(false);
+					} else {
+						// 未授权过，可以请求授权
+						resolve(null);
+					}
+				},
+				fail: () => {
+					resolve(false);
+				},
+			});
+		});
+	},
+
+	// 请求位置授权
+	async requestLocationPermission(): Promise<boolean> {
+		return new Promise((resolve) => {
+			uni.authorize({
+				scope: "scope.userFuzzyLocation",
+				success: () => {
+					locationPermissionGranted.value = true;
+					resolve(true);
+				},
+				fail: () => {
+					locationPermissionGranted.value = false;
+					resolve(false);
+				},
+			});
+		});
+	},
+};
+
+// 震动反馈工具函数
+const vibrationUtils = {
+	// 成功震动 - 轻快的双击
+	success() {
+		uni.vibrateShort({
+			type: "light", // 轻震动
+			success: () => {
+				setTimeout(() => {
+					uni.vibrateShort({ type: "light" });
+				}, 100);
+			},
+		});
+	},
+
+	// 失败震动 - 强烈的三次震动
+	error() {
+		uni.vibrateLong({
+			success: () => {
+				setTimeout(() => {
+					uni.vibrateShort({ type: "heavy" });
+					setTimeout(() => {
+						uni.vibrateShort({ type: "heavy" });
+					}, 150);
+				}, 200);
+			},
+		});
+	},
+
+	// 积分成功震动 - 庆祝模式（多次轻快震动）
+	celebration() {
+		const celebrate = (count: number) => {
+			if (count > 0) {
+				uni.vibrateShort({ type: "medium" });
+				setTimeout(() => celebrate(count - 1), 80);
+			}
+		};
+		celebrate(4); // 连续4次庆祝震动
+	},
+
+	// 警告震动 - 单次中等强度
+	warning() {
+		uni.vibrateShort({ type: "heavy" });
+	},
+};
+
+// 页面状态：initial(初始), verifying(验证中), success(成功), failed(失败)
+const pageState = ref("initial");
+const errorMessage = ref("");
 function goBack() {
-    uni.navigateBack();
+	uni.navigateBack();
 }
 onShow(async () => {
-    // 拿到 code 后，调用接口查询结果
-    try {
-        verifyResult.value = await service.itemcode.verify.verifyCode({ code: code.value });
-    } catch (e: any) {
-        ui.showToast(e.message || '验证失败');
-    }
+	// 检查位置权限状态（不阻塞页面显示）
+	locationUtils
+		.checkLocationPermission()
+		.then((status) => {
+			console.log("位置权限状态:", status);
+		})
+		.catch((err) => {
+			console.log("检查位置权限失败:", err);
+		});
 
+	// 只有当有code时才进行验证
+	if (code.value) {
+		await performVerification();
+	}
 
-    if (user.info?.identity === 1) {
-        isCommonUser.value = false;
-    } else {
-        isCommonUser.value = true;
-    }
+	if ((user.info as any)?.identity === "1") {
+		isCommonUser.value = false;
+	} else {
+		isCommonUser.value = true;
+	}
 });
 
+// 执行验证的函数
+async function performVerification() {
+	pageState.value = "verifying";
+	try {
+		// 尝试获取用户位置（可选，不影响验真流程）
+		// 如果用户授权，将位置信息保存到验真日志中
+		let userLocation: LocationInfo | null = null;
+		try {
+			// 检查位置权限状态
+			const permissionStatus = await locationUtils.checkLocationPermission();
+
+			if (permissionStatus === true) {
+				// 已授权，直接获取位置
+				userLocation = await locationUtils.getFuzzyLocation();
+			} else if (permissionStatus === null) {
+				// 未授权过，尝试请求授权
+				const authResult = await locationUtils.requestLocationPermission();
+				if (authResult) {
+					userLocation = await locationUtils.getFuzzyLocation();
+				}
+			}
+			// permissionStatus === false 表示用户已拒绝，不再请求
+		} catch (locationError) {
+			console.log("位置获取过程中出现错误:", locationError);
+			// 位置获取失败不影响验真流程
+		}
+
+		// 构建验真请求参数
+		const verifyParams: any = {
+			code: code.value,
+		};
+
+		// 如果获取到位置信息，则添加到请求参数中
+		if (userLocation) {
+			verifyParams.location = {
+				latitude: userLocation.latitude,
+				longitude: userLocation.longitude,
+				...(userLocation.accuracy && { accuracy: userLocation.accuracy }),
+			};
+		}
+
+		console.log("验真请求参数:", verifyParams);
+		verifyResult.value = await service.itemcode.verify.verifyCode(verifyParams);
+		pageState.value = "success";
+		// 验证成功震动反馈
+		vibrationUtils.success();
+	} catch (e: any) {
+		pageState.value = "failed";
+		errorMessage.value = e.message || "验证失败，请重试";
+		// 验证失败震动反馈
+		vibrationUtils.error();
+	}
+}
+
+// 开始扫码
+function startScan() {
+	uni.scanCode({
+		success: async (res) => {
+			const scannedUrl = res.result;
+			// 从扫码结果中提取code
+			code.value = scannedUrl.split("/").pop() || "";
+			if (code.value) {
+				await performVerification();
+			} else {
+				pageState.value = "failed";
+				errorMessage.value = "二维码格式不正确，请重试";
+			}
+		},
+		fail: (err) => {
+			console.log("扫码失败:", err);
+			ui.showToast("扫码失败，请重试");
+		},
+	});
+}
 
 async function handleGetPoints() {
-    const appId = uni.getAccountInfoSync().miniProgram.appId;
-    try {
-        await service.user.account.addUserPointsByCode({ code: code.value, appId: appId });
-        router.push({
-            path: '/pages/index/index',
-            mode: 'reLaunch',
-        })
-    } catch (e: any) {
-        ui.showToast(e.message || '领取失败');
-    }
+	// const appId = uni.getAccountInfoSync().miniProgram.appId;
+	try {
+		const result = await service.user.account.addUserPointsByCode({
+			code: code.value,
+			// appId: appId,
+		});
+		// 假设接口返回积分数量，如果没有返回则使用默认值
+		earnedPoints.value = result?.points || result?.earnedPoints || 10;
+		showPointsSuccessDialog.value = true;
+		// 积分成功庆祝震动
+		vibrationUtils.celebration();
+	} catch (e: any) {
+		// 设置失败原因并显示失败弹窗
+		failureReason.value = getFailureMessage(e);
+		showPointsFailedDialog.value = true;
+		// 积分领取失败警告震动
+		vibrationUtils.warning();
+	}
+}
 
+// 根据错误信息获取用户友好的失败原因
+function getFailureMessage(error: any) {
+	const message = error.message || "";
+	const code = error.code || "";
 
+	// 根据不同的错误类型返回不同的提示信息
+	if (
+		message.includes("已领取") ||
+		message.includes("已使用") ||
+		code === "POINTS_ALREADY_CLAIMED"
+	) {
+		return "该产品的积分奖励已经被领取过了，每个防伪码只能领取一次积分。";
+	} else if (message.includes("无效") || message.includes("不存在") || code === "INVALID_CODE") {
+		return "防伪码无效或不存在，请确认扫描的是正品防伪码。";
+	} else if (message.includes("过期") || code === "CODE_EXPIRED") {
+		return "防伪码已过期，无法领取积分奖励。";
+	} else if (message.includes("网络") || code === "NETWORK_ERROR") {
+		return "网络连接异常，请检查网络后重试。";
+	} else if (message.includes("服务器") || code === "SERVER_ERROR") {
+		return "服务器繁忙，请稍后重试。";
+	} else {
+		return message || "积分领取失败，请联系客服获取帮助。";
+	}
 }
 
 function showSalerConfirmDialog() {
-    showSalerDialog.value = true;
+	showSalerDialog.value = true;
 }
 
 function hideSalerConfirmDialog() {
-    showSalerDialog.value = false;
+	showSalerDialog.value = false;
+}
+
+function hidePointsSuccessDialog() {
+	showPointsSuccessDialog.value = false;
+}
+
+function hidePointsFailedDialog() {
+	showPointsFailedDialog.value = false;
+}
+
+// 跳转到商城小程序
+async function navigateToMall(brandId: number) {
+	hidePointsSuccessDialog();
+	const res = await service.brand.conf.list({ brandId });
+	const brandConf = res[0];
+	// 跳转到其他小程序
+	uni.navigateToMiniProgram({
+		appId: brandConf.appId,
+		path: "/pages/index/index",
+		success: () => {
+			console.log("跳转成功");
+		},
+	});
+}
+
+// 关闭弹窗并返回首页
+function backToHome() {
+	hidePointsSuccessDialog();
+	router.push({
+		path: "/pages/index/index",
+		mode: "reLaunch",
+	});
+}
+
+// 联系客服
+function contactService() {
+	hidePointsFailedDialog();
+	// 显示客服联系方式选择
+	uni.showActionSheet({
+		itemList: ["拨打客服电话", "在线客服"],
+		success: (res) => {
+			if (res.tapIndex === 0) {
+				// 拨打客服电话
+				uni.makePhoneCall({
+					phoneNumber: "400-123-4567",
+					fail: () => {
+						ui.showToast("拨打失败，请手动拨打 400-123-4567");
+					},
+				});
+			} else if (res.tapIndex === 1) {
+				// 跳转到在线客服页面或打开客服聊天
+				router.push({
+					path: "/pages/service/contact",
+					mode: "navigateTo",
+				});
+			}
+		},
+	});
+}
+
+// 重试领取积分
+function retryGetPoints() {
+	hidePointsFailedDialog();
+	handleGetPoints();
 }
 
 async function confirmSalerPoints() {
-    const appId = uni.getAccountInfoSync().miniProgram.appId;
-    try {
-        await service.user.account.addSalerPointsByCode({ code: code.value, appId: appId });
-        hideSalerConfirmDialog();
+	const appId = uni.getAccountInfoSync().miniProgram.appId;
+	try {
+		await service.user.account.addSalerPointsByCode({ code: code.value, appId: appId });
+		hideSalerConfirmDialog();
 
-        // 跳转到激活成功页面，传递产品信息和积分信息
-        router.push({
-            path: '/pages/scan/activeSalerPoint',
-            query: {
-                productId: verifyResult.value?.productId || 0,
+		// 销售积分激活成功震动
+		vibrationUtils.success();
 
-            }
-        });
-    } catch (e: any) {
-        ui.showToast(e.message || '激活失败');
-    }
+		// 跳转到激活成功页面，传递产品信息和积分信息
+		router.push({
+			path: "/pages/scan/activeSalerPoint",
+			query: {
+				productId: verifyResult.value?.productId || 0,
+			},
+		});
+	} catch (e: any) {
+		// 激活失败警告震动
+		vibrationUtils.warning();
+		ui.showToast(e.message || "激活失败");
+	}
 }
 
-
 onLoad(async (options) => {
-    const q = decodeURIComponent(options?.q) // 获取到二维码原始链接内容
-    const scancode_time = parseInt(options?.scancode_time) // 获取用户扫码时间 UNIX 时间戳
-    // 获取 q 中最后的参数q的形式如下 https://lily.classmaster.cn/verify/123456
-    code.value = q.split('/').pop() || '';
-    console.log('code', code.value);
-    // 拿到 code 后，调用接口查询结果
-    // const res = await service.itemcode.verify.verifyCode({ code: code.value });
-    // console.log('res', res);
-    // verifyResult.value = res;
-
-
+	if (options?.q) {
+		const q = decodeURIComponent(options.q); // 获取到二维码原始链接内容
+		const scancode_time = parseInt(options?.scancode_time); // 获取用户扫码时间 UNIX 时间戳
+		// 获取 q 中最后的参数q的形式如下 https://lily.classmaster.cn/verify/123456
+		code.value = q.split("/").pop() || "";
+		console.log("code", code.value);
+	} else {
+		// 没有参数时保持初始状态
+		pageState.value = "initial";
+		console.log("没有扫码参数，显示初始状态");
+	}
 });
 </script>
 
 <style lang="scss" scoped>
+// 全局样式重置
+page {
+	height: 100%;
+	background: #f8fafb;
+}
+
+// cl-page 组件样式重置
+::v-deep .cl-page {
+	height: 100%;
+	min-height: 100vh;
+	background: transparent;
+}
+
+// 设计系统变量
+:root {
+	// 主色调 - 基于品牌橙色的专业配色
+	--primary-color: #e5622e;
+	--primary-light: #f2853c;
+	--primary-dark: #cc5528;
+	--primary-bg: #fff7f2;
+
+	// 功能色彩
+	--success-color: #2dbe60;
+	--success-bg: #f0faf3;
+	--error-color: #e74c3c;
+	--error-bg: #fdf2f2;
+	--warning-color: #f39c12;
+	--warning-bg: #fef9e7;
+
+	// 中性色系
+	--text-primary: #1a1a1a;
+	--text-secondary: #4a4a4a;
+	--text-tertiary: #7a7a7a;
+	--text-disabled: #bdbdbd;
+
+	// 背景色系
+	--bg-primary: #ffffff;
+	--bg-secondary: #f8fafb;
+	--bg-tertiary: #f1f3f5;
+	--border-color: #e5e7eb;
+
+	// 阴影系统
+	--shadow-sm: 0 2rpx 8rpx rgba(0, 0, 0, 0.04);
+	--shadow-md: 0 8rpx 24rpx rgba(0, 0, 0, 0.08);
+	--shadow-lg: 0 16rpx 48rpx rgba(0, 0, 0, 0.12);
+
+	// 圆角系统
+	--radius-sm: 8rpx;
+	--radius-md: 16rpx;
+	--radius-lg: 24rpx;
+	--radius-xl: 32rpx;
+}
+
 .verify-page {
-    min-height: 100vh;
-    background: #f6f7fa;
-    position: relative;
-    overflow-x: hidden;
+	min-height: 100vh;
+	height: 100%;
+	background: linear-gradient(180deg, var(--bg-secondary) 0%, var(--bg-primary) 100%);
+	position: relative;
+	overflow-x: hidden;
+	padding-bottom: env(safe-area-inset-bottom);
+
+	// 确保背景始终填满整个屏幕
+	&::before {
+		content: "";
+		position: fixed;
+		top: 0;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		background: linear-gradient(180deg, var(--bg-secondary) 0%, var(--bg-primary) 100%);
+		z-index: -1;
+	}
+
+	// 为了兼容性，确保页面内容区域也有背景
+	&::after {
+		content: "";
+		position: absolute;
+		top: 0;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		background: linear-gradient(180deg, var(--bg-secondary) 0%, var(--bg-primary) 100%);
+		z-index: -2;
+		min-height: 100vh;
+	}
 }
 
 .bg-img {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100vw;
-    height: 340rpx;
-    z-index: 0;
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 100vw;
+	height: 60vh; // 使用视口高度，更好适配不同屏幕
+	min-height: 380rpx; // 保持最小高度
+	max-height: 600rpx; // 限制最大高度
+	z-index: 0;
+	opacity: 0.95;
+	object-fit: cover; // 确保图片覆盖整个区域
 }
 
 .header {
-    position: relative;
-    z-index: 2;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    height: 88rpx;
-    padding: 0 32rpx;
-    background: transparent;
+	position: relative;
+	z-index: 2;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	height: 88rpx;
+	padding: 0 32rpx;
+	background: transparent;
 
-    .title {
-        font-size: 32rpx;
-        font-weight: bold;
-        flex: 1;
-        text-align: center;
-        margin-left: -24rpx; // 让标题居中
-    }
+	.title {
+		font-size: 32rpx;
+		font-weight: bold;
+		flex: 1;
+		text-align: center;
+		margin-left: -24rpx; // 让标题居中
+	}
 
-    .header-right {
-        display: flex;
-        align-items: center;
-        gap: 16rpx;
-    }
+	.header-right {
+		display: flex;
+		align-items: center;
+		gap: 16rpx;
+	}
 }
 
 .result-card {
-    position: relative;
-    z-index: 2;
-    margin: 280rpx 36rpx 0 36rpx;
-    background: #fff;
-    border-radius: 32rpx;
-    box-shadow: 0 8rpx 32rpx rgba(0, 0, 0, 0.08);
-    padding: 56rpx 32rpx 40rpx 32rpx;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    box-sizing: border-box;
+	position: relative;
+	z-index: 2;
+	margin: 220rpx 32rpx 0 32rpx;
+	background: var(--bg-primary);
+	border: 2rpx solid rgba(229, 98, 46, 0.08);
+	border-radius: var(--radius-xl);
+	box-shadow: var(--shadow-lg);
+	padding: 64rpx 40rpx 48rpx 40rpx;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	box-sizing: border-box;
+	backdrop-filter: blur(10rpx);
 }
 
 .circle-icon {
-    width: 96rpx;
-    height: 96rpx;
-    background: #fff6ef;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    margin-bottom: 24rpx;
+	width: 120rpx;
+	height: 120rpx;
+	border-radius: 50%;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	margin-bottom: 32rpx;
+	box-shadow: var(--shadow-md);
+	position: relative;
+
+	&::before {
+		content: "";
+		position: absolute;
+		width: 100%;
+		height: 100%;
+		border-radius: 50%;
+		background: linear-gradient(135deg, transparent 30%, rgba(255, 255, 255, 0.3));
+		top: 0;
+		left: 0;
+	}
+
+	&.initial {
+		background: linear-gradient(135deg, var(--bg-tertiary), var(--bg-secondary));
+		border: 3rpx solid var(--border-color);
+	}
+
+	&.verifying {
+		background: linear-gradient(135deg, var(--primary-bg), var(--primary-light));
+		border: 3rpx solid var(--primary-color);
+		animation:
+			rotate 2s linear infinite,
+			pulse 1.5s ease-in-out infinite;
+	}
+
+	&.success {
+		background: linear-gradient(135deg, var(--success-bg), var(--success-color));
+		border: 3rpx solid var(--success-color);
+		animation: success-pop 0.6s ease-out;
+	}
+
+	&.failed {
+		background: linear-gradient(135deg, var(--error-bg), var(--error-color));
+		border: 3rpx solid var(--error-color);
+		animation: shake 0.5s ease-in-out;
+	}
+}
+
+// 动画系统
+@keyframes rotate {
+	from {
+		transform: rotate(0deg);
+	}
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+@keyframes pulse {
+	0%,
+	100% {
+		transform: scale(1);
+		opacity: 1;
+	}
+	50% {
+		transform: scale(1.05);
+		opacity: 0.8;
+	}
+}
+
+@keyframes success-pop {
+	0% {
+		transform: scale(0.8);
+		opacity: 0;
+	}
+	50% {
+		transform: scale(1.1);
+	}
+	100% {
+		transform: scale(1);
+		opacity: 1;
+	}
+}
+
+@keyframes shake {
+	0%,
+	100% {
+		transform: translateX(0);
+	}
+	25% {
+		transform: translateX(-10rpx);
+	}
+	75% {
+		transform: translateX(10rpx);
+	}
 }
 
 .main-title {
-    font-size: 36rpx;
-    font-weight: bold;
-    color: #222;
-    margin-bottom: 12rpx;
+	font-size: 42rpx;
+	font-weight: 700;
+	color: var(--text-primary);
+	margin-bottom: 16rpx;
+	letter-spacing: 1rpx;
+	line-height: 1.3;
+	text-align: center;
 }
 
 .sub-title {
-    font-size: 28rpx;
-    color: #aaa;
-    margin: 32rpx;
+	font-size: 30rpx;
+	font-weight: 400;
+	color: var(--text-secondary);
+	margin: 24rpx 16rpx;
+	line-height: 1.4;
+	text-align: center;
+	letter-spacing: 0.5rpx;
 }
 
 .info-table {
-    width: 100%;
-    background: #f8f8f8;
-    border-radius: 16rpx;
-    padding: 32rpx;
-    margin: 50rpx;
-    display: flex;
-    flex-direction: column;
-    gap: 24rpx;
-    box-sizing: border-box;
+	width: 100%;
+	background: var(--bg-secondary);
+	border: 1rpx solid var(--border-color);
+	border-radius: var(--radius-md);
+	padding: 32rpx 28rpx;
+	margin: 32rpx 0;
+	display: flex;
+	flex-direction: column;
+	gap: 20rpx;
+	box-sizing: border-box;
+	box-shadow: var(--shadow-sm);
 }
 
 .info-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    font-size: 28rpx;
-    color: #222;
-    margin-bottom: 16rpx;
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	padding: 16rpx 0;
+	border-bottom: 1rpx solid rgba(229, 98, 46, 0.08);
+
+	&:last-child {
+		border-bottom: none;
+	}
 }
 
 .info-label {
-    color: #888;
-    font-size: 28rpx;
+	color: var(--text-tertiary);
+	font-size: 28rpx;
+	font-weight: 500;
+	letter-spacing: 0.5rpx;
 }
 
 .info-value {
-    color: #222;
-    font-weight: bold;
-    font-size: 28rpx;
+	color: var(--text-primary);
+	font-weight: 600;
+	font-size: 30rpx;
+	letter-spacing: 0.5rpx;
 }
 
 .result-ok {
-    color: #e06a2b;
+	color: var(--success-color);
+	font-weight: 700;
+	position: relative;
+
+	&::before {
+		content: "✓";
+		margin-right: 8rpx;
+		font-size: 24rpx;
+	}
 }
 
 .score-btn {
-    width: 100%;
-    height: 88rpx;
-    background: #111;
-    color: #fff;
-    font-size: 32rpx;
-    font-weight: bold;
-    border-radius: 8rpx;
-    margin-top: 16rpx;
-    box-shadow: 0 4rpx 16rpx rgba(224, 106, 43, 0.08);
+	width: 100%;
+	height: 96rpx;
+	background: linear-gradient(135deg, var(--primary-color), var(--primary-light));
+	color: var(--bg-primary);
+	font-size: 32rpx;
+	font-weight: 700;
+	border: none;
+	border-radius: var(--radius-md);
+	margin-top: 32rpx;
+	box-shadow: 0 8rpx 24rpx rgba(229, 98, 46, 0.25);
+	position: relative;
+	overflow: hidden;
+	transition: all 0.3s ease;
+	letter-spacing: 1rpx;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 12rpx;
+
+	&::before {
+		content: "";
+		position: absolute;
+		top: 0;
+		left: -100%;
+		width: 100%;
+		height: 100%;
+		background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+		transition: left 0.5s ease;
+	}
+
+	&:active {
+		transform: translateY(2rpx);
+		box-shadow: 0 4rpx 12rpx rgba(229, 98, 46, 0.3);
+	}
+
+	&:hover::before {
+		left: 100%;
+	}
+
+	.uni-icons {
+		z-index: 1;
+	}
+
+	text {
+		z-index: 1;
+		color: inherit;
+		font-size: inherit;
+		font-weight: inherit;
+	}
 }
 
 .verify-bottom {
-    margin-top: 120rpx;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
+	margin-top: 120rpx;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	padding-bottom: 60rpx;
 
-    .logo-img {
-        width: 120rpx;
-        height: 120rpx;
-        margin-bottom: 16rpx;
-    }
+	.logo-img {
+		width: 96rpx;
+		height: 96rpx;
+		margin-bottom: 20rpx;
+		opacity: 0.8;
+		filter: drop-shadow(0 4rpx 8rpx rgba(0, 0, 0, 0.1));
+	}
 
-    .bottom-desc {
-        font-size: 28rpx;
-        color: #222;
-        letter-spacing: 2rpx;
-    }
+	.bottom-desc {
+		font-size: 26rpx;
+		color: var(--text-tertiary);
+		letter-spacing: 2rpx;
+		font-weight: 500;
+		text-align: center;
+	}
 }
 
 /* 确认弹窗样式 */
 .confirm-dialog-overlay {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    background: rgba(0, 0, 0, 0.5);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 9999;
+	position: fixed;
+	top: 0;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	background: rgba(26, 26, 26, 0.6);
+	backdrop-filter: blur(8rpx);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	z-index: 9999;
+	animation: fadeIn 0.3s ease-out;
+}
+
+@keyframes fadeIn {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
 }
 
 .confirm-dialog {
-    width: 600rpx;
-    background: #fff;
-    border-radius: 16rpx;
-    overflow: hidden;
+	width: 640rpx;
+	max-width: 90vw;
+	background: var(--bg-primary);
+	border-radius: var(--radius-lg);
+	overflow: hidden;
+	box-shadow: 0 24rpx 64rpx rgba(0, 0, 0, 0.15);
+	border: 1rpx solid var(--border-color);
+	animation: slideUp 0.4s ease-out;
+}
+
+@keyframes slideUp {
+	from {
+		transform: translateY(60rpx);
+		opacity: 0;
+	}
+	to {
+		transform: translateY(0);
+		opacity: 1;
+	}
 }
 
 .dialog-header {
-    padding: 48rpx 40rpx 32rpx 40rpx;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    text-align: center;
+	padding: 56rpx 40rpx 40rpx 40rpx;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	text-align: center;
+	background: linear-gradient(135deg, var(--primary-bg), rgba(255, 255, 255, 0.95));
 }
 
 .warning-icon {
-    width: 80rpx;
-    height: 80rpx;
-    background: #F8F8F8;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    margin-bottom: 24rpx;
+	width: 96rpx;
+	height: 96rpx;
+	background: linear-gradient(135deg, var(--warning-bg), var(--warning-color));
+	border: 3rpx solid var(--warning-color);
+	border-radius: 50%;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	margin-bottom: 32rpx;
+	box-shadow: 0 8rpx 24rpx rgba(243, 156, 18, 0.2);
+	position: relative;
+
+	&::before {
+		content: "";
+		position: absolute;
+		width: 100%;
+		height: 100%;
+		border-radius: 50%;
+		background: linear-gradient(135deg, transparent 30%, rgba(255, 255, 255, 0.3));
+		top: 0;
+		left: 0;
+	}
 }
 
 .dialog-title {
-    font-size: 36rpx;
-    font-weight: bold;
-    color: #333;
-    margin-bottom: 16rpx;
+	font-size: 38rpx;
+	font-weight: 700;
+	color: var(--text-primary);
+	margin-bottom: 20rpx;
+	letter-spacing: 1rpx;
+	line-height: 1.3;
 }
 
 .dialog-subtitle {
-    font-size: 28rpx;
-    color: #c4c4c4;
-    line-height: 1.4;
+	font-size: 28rpx;
+	font-weight: 400;
+	color: var(--text-secondary);
+	line-height: 1.5;
+	letter-spacing: 0.5rpx;
+	max-width: 480rpx;
 }
 
 .dialog-content {
-    padding: 0 40rpx;
-    border-top: 1rpx solid #F0F0F0;
-    border-bottom: 1rpx solid #F0F0F0;
+	padding: 32rpx 40rpx;
+	background: var(--bg-primary);
+	border-top: 1rpx solid var(--border-color);
+	border-bottom: 1rpx solid var(--border-color);
 }
 
 .dialog-content .info-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 18rpx 0;
-    border-bottom: 1rpx solid #F8F8F8;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 20rpx 0;
+	border-bottom: 1rpx solid rgba(229, 98, 46, 0.08);
 
-    &:last-child {
-        border-bottom: none;
-    }
+	&:last-child {
+		border-bottom: none;
+	}
 }
 
 .dialog-content .info-label {
-    font-size: 28rpx;
-    color: #666;
+	font-size: 28rpx;
+	font-weight: 500;
+	color: var(--text-tertiary);
+	letter-spacing: 0.5rpx;
 }
 
 .dialog-content .info-value {
-    font-size: 28rpx;
-    color: #333;
-    font-weight: 500;
+	font-size: 30rpx;
+	color: var(--text-primary);
+	font-weight: 600;
+	letter-spacing: 0.5rpx;
 
-    &.positive {
-        color: #DD8560;
-    }
+	&.positive {
+		color: var(--primary-color);
+		font-weight: 700;
+	}
 }
 
 .dialog-actions {
-    display: flex;
-    padding: 32rpx 40rpx;
-    gap: 24rpx;
+	display: flex;
+	padding: 40rpx;
+	gap: 24rpx;
+	background: var(--bg-secondary);
 }
 
 .cancel-btn {
-    flex: 1;
-    height: 88rpx;
-    background: #F8F8F8;
-    color: #666;
-    border: none;
-    border-radius: 8rpx;
-    font-size: 28rpx;
-    font-weight: 500;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+	flex: 1;
+	height: 88rpx;
+	background: var(--bg-primary);
+	color: var(--text-secondary);
+	border: 2rpx solid var(--border-color);
+	border-radius: var(--radius-md);
+	font-size: 28rpx;
+	font-weight: 600;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8rpx;
+	transition: all 0.3s ease;
+	letter-spacing: 0.5rpx;
+
+	&:active {
+		transform: translateY(1rpx);
+		background: var(--bg-tertiary);
+		border-color: var(--text-tertiary);
+	}
+
+	.uni-icons {
+		flex-shrink: 0;
+	}
+
+	text {
+		color: inherit;
+		font-size: inherit;
+		font-weight: inherit;
+	}
 }
 
 .cancel-btn::after {
-    border: none;
+	border: none;
 }
 
 .confirm-submit-btn {
-    flex: 1;
-    height: 88rpx;
-    background: #333;
-    color: #fff;
-    border: none;
-    border-radius: 8rpx;
-    font-size: 28rpx;
-    font-weight: 500;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+	flex: 1;
+	height: 88rpx;
+	background: linear-gradient(135deg, var(--primary-color), var(--primary-light));
+	color: var(--bg-primary);
+	border: none;
+	border-radius: var(--radius-md);
+	font-size: 28rpx;
+	font-weight: 700;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8rpx;
+	box-shadow: 0 4rpx 16rpx rgba(229, 98, 46, 0.25);
+	transition: all 0.3s ease;
+	letter-spacing: 0.5rpx;
+
+	&:active {
+		transform: translateY(2rpx);
+		box-shadow: 0 2rpx 8rpx rgba(229, 98, 46, 0.3);
+	}
+
+	.uni-icons {
+		flex-shrink: 0;
+	}
+
+	text {
+		color: inherit;
+		font-size: inherit;
+		font-weight: inherit;
+	}
 }
 
 .confirm-submit-btn::after {
-    border: none;
+	border: none;
+}
+
+/* 积分失败弹窗样式 */
+.points-failed-dialog {
+	.dialog-header {
+		background: linear-gradient(135deg, var(--error-bg), rgba(255, 255, 255, 0.95));
+	}
+
+	.error-icon {
+		width: 96rpx;
+		height: 96rpx;
+		background: linear-gradient(135deg, var(--error-bg), var(--error-color));
+		border: 3rpx solid var(--error-color);
+		border-radius: 50%;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		margin-bottom: 32rpx;
+		box-shadow: 0 8rpx 24rpx rgba(231, 76, 60, 0.2);
+		position: relative;
+		animation: error-shake 0.5s ease-in-out;
+
+		&::before {
+			content: "";
+			position: absolute;
+			width: 100%;
+			height: 100%;
+			border-radius: 50%;
+			background: linear-gradient(135deg, transparent 30%, rgba(255, 255, 255, 0.3));
+			top: 0;
+			left: 0;
+		}
+	}
+}
+
+@keyframes error-shake {
+	0%,
+	100% {
+		transform: translateX(0);
+	}
+	25% {
+		transform: translateX(-8rpx);
+	}
+	75% {
+		transform: translateX(8rpx);
+	}
+}
+
+.error-message {
+	padding: 16rpx 0;
+}
+
+.error-text {
+	font-size: 30rpx;
+	color: var(--text-primary);
+	line-height: 1.5;
+	margin-bottom: 32rpx;
+	text-align: center;
+	letter-spacing: 0.5rpx;
+	font-weight: 500;
+}
+
+.help-tips {
+	padding: 24rpx;
+	background: var(--bg-secondary);
+	border-radius: var(--radius-md);
+	border: 1rpx solid var(--border-color);
+}
+
+.tips-title {
+	display: flex;
+	align-items: center;
+	gap: 12rpx;
+	margin-bottom: 20rpx;
+
+	.uni-icons {
+		flex-shrink: 0;
+		width: 32rpx;
+		height: 32rpx;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		background: rgba(229, 98, 46, 0.1);
+		border-radius: 50%;
+	}
+
+	text {
+		font-size: 28rpx;
+		font-weight: 600;
+		color: var(--text-primary);
+		letter-spacing: 0.5rpx;
+	}
+}
+
+.tips-list {
+	display: flex;
+	flex-direction: column;
+	gap: 12rpx;
+}
+
+.tip-item {
+	font-size: 26rpx;
+	color: var(--text-secondary);
+	line-height: 1.4;
+	letter-spacing: 0.5rpx;
+	padding-left: 16rpx;
+}
+
+/* 积分成功弹窗样式 */
+.points-success-dialog {
+	.dialog-header {
+		background: linear-gradient(135deg, var(--success-bg), rgba(255, 255, 255, 0.95));
+	}
+
+	.success-icon {
+		width: 96rpx;
+		height: 96rpx;
+		background: linear-gradient(135deg, var(--success-bg), var(--success-color));
+		border: 3rpx solid var(--success-color);
+		border-radius: 50%;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		margin-bottom: 32rpx;
+		box-shadow: 0 8rpx 24rpx rgba(45, 190, 96, 0.2);
+		position: relative;
+		animation: success-bounce 0.6s ease-out;
+
+		&::before {
+			content: "";
+			position: absolute;
+			width: 100%;
+			height: 100%;
+			border-radius: 50%;
+			background: linear-gradient(135deg, transparent 30%, rgba(255, 255, 255, 0.3));
+			top: 0;
+			left: 0;
+		}
+	}
+}
+
+@keyframes success-bounce {
+	0% {
+		transform: scale(0);
+		opacity: 0;
+	}
+	50% {
+		transform: scale(1.2);
+	}
+	100% {
+		transform: scale(1);
+		opacity: 1;
+	}
+}
+
+.points-display {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	padding: 32rpx 0;
+	margin: 16rpx 0;
+	background: linear-gradient(135deg, var(--success-bg), rgba(45, 190, 96, 0.05));
+	border-radius: var(--radius-md);
+	border: 2rpx solid rgba(45, 190, 96, 0.15);
+	position: relative;
+	overflow: hidden;
+
+	&::before {
+		content: "";
+		position: absolute;
+		top: 0;
+		left: -100%;
+		width: 100%;
+		height: 100%;
+		background: linear-gradient(90deg, transparent, rgba(45, 190, 96, 0.1), transparent);
+		animation: shimmer-success 2s infinite;
+	}
+}
+
+@keyframes shimmer-success {
+	0% {
+		left: -100%;
+	}
+	100% {
+		left: 100%;
+	}
+}
+
+.points-number {
+	font-size: 72rpx;
+	font-weight: 800;
+	color: var(--success-color);
+	line-height: 1;
+	margin-bottom: 8rpx;
+	text-shadow: 0 2rpx 8rpx rgba(45, 190, 96, 0.3);
+	animation: count-up 1s ease-out 0.3s both;
+}
+
+@keyframes count-up {
+	from {
+		transform: scale(0.5);
+		opacity: 0;
+	}
+	to {
+		transform: scale(1);
+		opacity: 1;
+	}
+}
+
+.points-label {
+	font-size: 28rpx;
+	font-weight: 600;
+	color: var(--success-color);
+	letter-spacing: 2rpx;
+}
+
+.success-message {
+	text-align: center;
+	font-size: 28rpx;
+	color: var(--text-secondary);
+	line-height: 1.5;
+	margin-top: 24rpx;
+	letter-spacing: 0.5rpx;
+}
+
+.primary-btn {
+	flex: 1;
+	height: 88rpx;
+	background: linear-gradient(135deg, var(--primary-color), var(--primary-light));
+	color: var(--bg-primary);
+	border: none;
+	border-radius: var(--radius-md);
+	font-size: 28rpx;
+	font-weight: 700;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8rpx;
+	box-shadow: 0 4rpx 16rpx rgba(229, 98, 46, 0.25);
+	transition: all 0.3s ease;
+	letter-spacing: 0.5rpx;
+
+	&:active {
+		transform: translateY(2rpx);
+		box-shadow: 0 2rpx 8rpx rgba(229, 98, 46, 0.3);
+	}
+
+	.uni-icons {
+		flex-shrink: 0;
+	}
+
+	text {
+		color: inherit;
+		font-size: inherit;
+		font-weight: inherit;
+	}
+}
+
+.secondary-btn {
+	flex: 1;
+	height: 88rpx;
+	background: var(--bg-primary);
+	color: var(--text-secondary);
+	border: 2rpx solid var(--border-color);
+	border-radius: var(--radius-md);
+	font-size: 28rpx;
+	font-weight: 600;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8rpx;
+	transition: all 0.3s ease;
+	letter-spacing: 0.5rpx;
+
+	&:active {
+		transform: translateY(1rpx);
+		background: var(--bg-tertiary);
+		border-color: var(--text-tertiary);
+	}
+
+	.uni-icons {
+		flex-shrink: 0;
+	}
+
+	text {
+		color: inherit;
+		font-size: inherit;
+		font-weight: inherit;
+	}
+}
+
+/* 初始状态样式 */
+.initial-tip {
+	width: 100%;
+	padding: 24rpx 16rpx;
+	display: flex;
+	flex-direction: column;
+	gap: 24rpx;
+	margin: 32rpx 0;
+	background: linear-gradient(135deg, var(--primary-bg), rgba(255, 255, 255, 0.8));
+	border-radius: var(--radius-md);
+	border: 1rpx solid rgba(229, 98, 46, 0.15);
+}
+
+.tip-item {
+	display: flex;
+	align-items: center;
+	gap: 20rpx;
+	font-size: 28rpx;
+	color: var(--text-secondary);
+	font-weight: 500;
+	padding: 8rpx 0;
+
+	.uni-icons {
+		width: 40rpx;
+		height: 40rpx;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		background: var(--primary-color);
+		border-radius: 50%;
+		color: white !important;
+		font-size: 20rpx;
+	}
+
+	text {
+		letter-spacing: 0.5rpx;
+		line-height: 1.4;
+	}
+}
+
+.scan-btn {
+	width: 100%;
+	height: 96rpx;
+	background: linear-gradient(135deg, var(--primary-color), var(--primary-light));
+	color: var(--bg-primary);
+	font-size: 32rpx;
+	font-weight: 700;
+	border: none;
+	border-radius: var(--radius-md);
+	margin-top: 32rpx;
+	box-shadow: 0 8rpx 24rpx rgba(229, 98, 46, 0.25);
+	position: relative;
+	overflow: hidden;
+	transition: all 0.3s ease;
+	letter-spacing: 1rpx;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 12rpx;
+
+	&::before {
+		content: "";
+		position: absolute;
+		top: 0;
+		left: -100%;
+		width: 100%;
+		height: 100%;
+		background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+		transition: left 0.5s ease;
+	}
+
+	&:active {
+		transform: translateY(2rpx);
+		box-shadow: 0 4rpx 12rpx rgba(229, 98, 46, 0.3);
+	}
+
+	&:hover::before {
+		left: 100%;
+	}
+
+	.uni-icons {
+		z-index: 1;
+	}
+
+	text {
+		z-index: 1;
+		color: inherit;
+		font-size: inherit;
+		font-weight: inherit;
+	}
+}
+
+/* 失败状态样式 */
+.failed-actions {
+	width: 100%;
+	display: flex;
+	gap: 20rpx;
+	margin-top: 40rpx;
+}
+
+.retry-btn {
+	flex: 1;
+	height: 88rpx;
+	background: linear-gradient(135deg, var(--primary-color), var(--primary-light));
+	color: var(--bg-primary);
+	font-size: 28rpx;
+	font-weight: 600;
+	border: none;
+	border-radius: var(--radius-md);
+	box-shadow: 0 4rpx 16rpx rgba(229, 98, 46, 0.2);
+	transition: all 0.3s ease;
+	letter-spacing: 0.5rpx;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8rpx;
+
+	&:active {
+		transform: translateY(2rpx);
+		box-shadow: 0 2rpx 8rpx rgba(229, 98, 46, 0.3);
+	}
+
+	.uni-icons {
+		flex-shrink: 0;
+	}
+
+	text {
+		color: inherit;
+		font-size: inherit;
+		font-weight: inherit;
+	}
+}
+
+.contact-btn {
+	flex: 1;
+	height: 88rpx;
+	background: var(--bg-secondary);
+	color: var(--text-secondary);
+	font-size: 28rpx;
+	font-weight: 600;
+	border: 2rpx solid var(--border-color);
+	border-radius: var(--radius-md);
+	box-shadow: var(--shadow-sm);
+	transition: all 0.3s ease;
+	letter-spacing: 0.5rpx;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8rpx;
+
+	&:active {
+		transform: translateY(1rpx);
+		background: var(--bg-tertiary);
+		border-color: var(--text-tertiary);
+	}
+
+	.uni-icons {
+		flex-shrink: 0;
+	}
+
+	text {
+		color: inherit;
+		font-size: inherit;
+		font-weight: inherit;
+	}
 }
 </style>
