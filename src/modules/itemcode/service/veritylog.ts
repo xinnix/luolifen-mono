@@ -116,6 +116,7 @@ export class ItemcodeVerifyLogService extends BaseService {
     return {
       ...result,
       price: productInfo.price,
+      codeValue: decryptedCode,
     };
   }
 }

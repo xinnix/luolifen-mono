@@ -20,6 +20,12 @@ export class WarningWarningEntity extends BaseEntity {
   })
   warningType: string;
 
+  @Column({
+    comment: '报警详情',
+    nullable: true,
+  })
+  detail: string;
+
   @Column({ comment: '状态 0-未处理 1-已处理', default: 0 })
   status: number;
 

@@ -43,9 +43,9 @@ export class ItemCodeMockService extends BaseService {
       productNo,
       boxCount,
       count,
-      sendRequest,
       apiUrl,
       includeErrorData = false,
+      includeMiduoCode = false,
     } = param;
 
     if (!productNo) {
@@ -60,38 +60,17 @@ export class ItemCodeMockService extends BaseService {
         productNo,
         boxCount,
         count,
-        includeErrorData
+        includeErrorData,
+        includeMiduoCode
       );
 
-      // 2. 如果需要发送请求
+      // 2. 模拟发送请求
       let apiResponse = null;
-      // if (sendRequest && apiUrl) {
-      //   try {
-      //     const response = await axios.post(apiUrl, requestDataList, {
-      //       headers: {
-      //         'Content-Type': 'application/json',
-      //       },
-      //     });
-      //     apiResponse = response.data;
-      //   } catch (error) {
-      //     console.error('API请求失败:', error);
-      //     return {
-      //       success: false,
-      //       message: `API请求失败: ${error.message || '未知错误'}`,
-      //       requestData: null,
-      //       apiResponse: null,
-      //     };
-      //   }
-      // }
-
-      // 3. 模拟发送关联请求
       apiResponse = await this.mockRelationRequest(requestDataList, apiUrl);
 
       return {
         success: true,
-        message: sendRequest
-          ? '测试数据已生成并发送请求成功'
-          : '测试数据已生成',
+        message: '测试数据已生成',
         requestData: requestDataList,
         apiResponse,
       };
@@ -117,9 +96,9 @@ export class ItemCodeMockService extends BaseService {
       kitCount,
       childrenCount,
       line,
-      sendRequest,
       apiUrl,
       includeErrorData = false,
+      includeMiduoCode = false,
     } = param;
 
     if (!mainProductNo || !subProductNo) {
@@ -134,12 +113,13 @@ export class ItemCodeMockService extends BaseService {
         kitCount,
         childrenCount,
         line,
-        includeErrorData
+        includeErrorData,
+        includeMiduoCode
       );
 
       // 2. 如果需要发送请求
       let apiResponse = null;
-      if (sendRequest && apiUrl) {
+      if (apiUrl) {
         try {
           apiResponse = await this.mockKitBindRequest(requestDataList, apiUrl);
         } catch (error) {
@@ -155,9 +135,7 @@ export class ItemCodeMockService extends BaseService {
 
       return {
         success: true,
-        message: sendRequest
-          ? '测试数据已生成并发送请求成功'
-          : '测试数据已生成',
+        message: '测试数据已生成',
         requestData: requestDataList,
         apiResponse,
       };
@@ -181,7 +159,8 @@ export class ItemCodeMockService extends BaseService {
     productNo: string,
     boxCount: number,
     count: number,
-    includeErrorData: boolean
+    includeErrorData: boolean,
+    includeMiduoCode: boolean
   ): Promise<CodeRelationRequestDTO[]> {
     // 1. 计算箱数分配
     let normalBoxCount = boxCount;
@@ -212,14 +191,17 @@ export class ItemCodeMockService extends BaseService {
       const totalNormalProducts =
         productsPerNormalBox * normalBoxCount +
         Math.min(remainingProducts, normalBoxCount);
+
+      // 根据开关决定是否混入米多码，直接通过getUnusedCodes函数控制
       const productCodes = await this.itemCodeCodeService.getUnusedCodes(
         totalNormalProducts,
-        productNo
+        productNo,
+        includeMiduoCode // includeMiduoCode
       );
 
       if (productCodes.length < totalNormalProducts) {
         throw new CoolCommException(
-          `未找到足够的未使用产品码，仅找到 ${productCodes.length} 个，需要 ${totalNormalProducts} 个`
+          `未找到足够的产品码，仅找到 ${productCodes.length} 个，需要 ${totalNormalProducts} 个`
         );
       }
 
@@ -295,7 +277,11 @@ export class ItemCodeMockService extends BaseService {
     }
 
     console.log(
-      `最终生成数据：正常箱 ${normalDataList.length} 个，错误箱 ${errorDataList.length} 个，总计 ${allData.length} 个箱（米多码已通过 getUnusedCodes 自动混入）`
+      `最终生成数据：正常箱 ${normalDataList.length} 个，错误箱 ${
+        errorDataList.length
+      } 个，总计 ${allData.length} 个箱（米多码混入：${
+        includeMiduoCode ? '是' : '否'
+      }）`
     );
 
     return allData;
@@ -310,7 +296,8 @@ export class ItemCodeMockService extends BaseService {
     kitCount: number,
     childrenCount: number,
     line: string,
-    includeErrorData: boolean
+    includeErrorData: boolean,
+    includeMiduoCode: boolean
   ): Promise<any[]> {
     // 1. 计算正常套数和错误套数
     let normalKitCount = kitCount;
@@ -358,17 +345,21 @@ export class ItemCodeMockService extends BaseService {
           `未找到足够的未使用套盒码，仅找到 ${kitCodes.length} 个，需要 ${kitCount} 个`
         );
       }
-      // 获取未使用的下挂产品码
+
+      // 计算需要的下挂产品码总数
       const totalSubProducts = normalKitCount * childrenCount;
+
+      // 根据开关决定是否混入米多码，直接通过getUnusedCodes函数控制
       const subProductCodes = await this.itemCodeCodeService.getUnusedCodes(
         totalSubProducts,
         subProductNo,
-        kitCodes
+        includeMiduoCode,
+        kitCodes // excludeCodes
       );
 
       if (subProductCodes.length < totalSubProducts) {
         throw new CoolCommException(
-          `未找到足够的未使用下挂产品码，仅找到 ${subProductCodes.length} 个，需要 ${totalSubProducts} 个`
+          `未找到足够的下挂产品码，仅找到 ${subProductCodes.length} 个，需要 ${totalSubProducts} 个`
         );
       }
 
@@ -443,7 +434,11 @@ export class ItemCodeMockService extends BaseService {
     }
 
     console.log(
-      `最终生成数据：正常套 ${normalDataList.length} 个，错误套 ${errorDataList.length} 个，总计 ${allData.length} 个套盒（米多码已通过 getUnusedCodes 自动混入）`
+      `最终生成数据：正常套 ${normalDataList.length} 个，错误套 ${
+        errorDataList.length
+      } 个，总计 ${allData.length} 个套盒（米多码混入：${
+        includeMiduoCode ? '是' : '否'
+      }）`
     );
 
     return allData;

@@ -46,6 +46,11 @@ export class MockProductionDataDTO {
    * 是否混入错误数据
    */
   includeErrorData?: boolean;
+
+  /**
+   * 是否混入米多码
+   */
+  includeMiduoCode?: boolean;
 }
 
 /**
@@ -56,7 +61,8 @@ export class MockProductionDataDTO {
   entity: ItemCodeCodeEntity,
   service: ItemCodeCodeService,
   pageQueryOp: {
-    fieldEq: ['productId', 'batchId', 'codeValue'],
+    fieldEq: ['productId', 'batchId', 'type'],
+    fieldLike: ['codeValue'],
   },
 })
 export class AdminItemCodeCodeController extends BaseController {

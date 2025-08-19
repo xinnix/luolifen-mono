@@ -6,7 +6,7 @@ import {
   CoolTag,
 } from '@cool-midway/core';
 import { Body, Inject, Post } from '@midwayjs/core';
-import { UserWxService } from '../../service/wx';
+import { UserWxWithmultiEndService } from '../../service/wxWithmultiEnd';
 
 /**
  * 通用
@@ -15,11 +15,14 @@ import { UserWxService } from '../../service/wx';
 @CoolController()
 export class UserCommController extends BaseController {
   @Inject()
-  userWxService: UserWxService;
+  userWxService: UserWxWithmultiEndService;
 
   @CoolTag(TagTypes.IGNORE_TOKEN)
   @Post('/wxMpConfig', { summary: '获取微信公众号配置' })
-  public async getWxMpConfig(@Body('appid') appid: string, @Body('url') url: string) {
+  public async getWxMpConfig(
+    @Body('appid') appid: string,
+    @Body('url') url: string
+  ) {
     return this.ok(await this.userWxService.getWxMpConfig(appid, url));
   }
 }

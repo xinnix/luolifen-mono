@@ -78,13 +78,8 @@ export class UserLoginService extends BaseService {
    * @param encryptedData
    * @param iv
    */
-  async miniPhone(appid, code, encryptedData, iv) {
-    const phone = await this.userWxService.miniPhone(
-      appid,
-      code,
-      encryptedData,
-      iv
-    );
+  async miniPhone(code, encryptedData, iv) {
+    const phone = await this.userWxService.miniPhone(code);
     if (phone) {
       return await this.phone(phone);
     } else {
@@ -211,12 +206,9 @@ export class UserLoginService extends BaseService {
    */
   async mini(appId, code, encryptedData, iv, phoneCode, signature) {
     let wxUserInfo = await this.userWxService.miniUserInfo(
-      appId,
       code,
       encryptedData,
-      iv,
-      phoneCode,
-      signature
+      iv
     );
     if (wxUserInfo) {
       // 保存

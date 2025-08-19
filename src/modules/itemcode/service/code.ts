@@ -101,14 +101,17 @@ export class ItemCodeCodeService extends BaseService {
   /**
    * 获取未使用的码
    * @param count 需要的数量
-   * @param type 码类型 product-产品码 box-箱码
+   * @param productNo 产品编号
+   * @param excludeCodes 排除的码列表
+   * @param includeMiduoCode 是否混入米多码
    */
   public async getUnusedCodes(
     count: number,
     productNo: string,
+    includeMiduoCode = false,
     excludeCodes?: string[]
   ): Promise<string[]> {
-    // 先找到产品码
+    // 先找到产品
     const product = await this.productProductEntity.findOne({
       where: {
         productno: productNo,
@@ -130,13 +133,9 @@ export class ItemCodeCodeService extends BaseService {
 
     let resultCodes = codes.map(code => code.codeValue);
 
-    // 在模拟环境中，混入一些米多码以测试兼容性
-    // 米多码是8位数字，模拟老系统生成的产品码
-    if (
-      process.env.NODE_ENV === 'development' ||
-      process.env.NODE_ENV === 'local'
-    ) {
-      const miduoRatio = 0.2; // 20%的米多码混入比例
+    // 根据参数控制是否混入米多码
+    if (includeMiduoCode) {
+      const miduoRatio = 0.3; // 30%的米多码混入比例
       const miduoCount = Math.floor(count * miduoRatio);
 
       if (miduoCount > 0) {

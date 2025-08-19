@@ -1,66 +1,118 @@
-import { Config, Inject, Provide, Scope, ScopeEnum } from '@midwayjs/core';
-import { BaseService, CoolCache, CoolCommException } from '@cool-midway/core';
+import { BaseService, CoolCommException } from '@cool-midway/core';
+import { Config, Inject, Provide } from '@midwayjs/core';
+import { InjectEntityModel } from '@midwayjs/typeorm';
 import axios from 'axios';
 import * as crypto from 'crypto';
-import { v1 as uuid } from 'uuid';
 import * as moment from 'moment';
-import { UserFileService } from './file';
-import { BrandConfEntity } from '../../brand/entity/conf';
-import { InjectEntityModel } from '@midwayjs/typeorm';
-import { Repository } from 'typeorm';
-const stream = require('stream');
+import { Equal, Repository } from 'typeorm';
+import { v1 as uuid } from 'uuid';
+import { PluginService } from '../../plugin/service/info';
+import { UserInfoEntity } from '../entity/info';
+import { UserWxEntity } from '../entity/wx';
+
 /**
  * 微信
  */
-@Scope(ScopeEnum.Request, { allowDowngrade: true })
 @Provide()
 export class UserWxService extends BaseService {
   @Config('module.user')
   config;
 
+  @InjectEntityModel(UserInfoEntity)
+  userInfoEntity: Repository<UserInfoEntity>;
+
+  @InjectEntityModel(UserWxEntity)
+  userWxEntity: Repository<UserWxEntity>;
+
   @Inject()
-  userFileService: UserFileService;
+  pluginService: PluginService;
 
-  @InjectEntityModel(BrandConfEntity)
-  brandConfEntity: Repository<BrandConfEntity>;
-
-  async getPhoneNumber(appId, code) {
-    const { access_token } = await this.getUserWxToken(appId, 'mini');
-    const params = {
-      code: code,
-    };
-    const result = await axios.post(
-      `https://api.weixin.qq.com/wxa/business/getuserphonenumber?access_token=${access_token}`,
-      params
-    );
-    if (result?.data.errcode) {
+  /**
+   * 获得插件实例
+   * @returns
+   */
+  async getPlugin() {
+    try {
+      const wxPlugin: any = await this.pluginService.getInstance('wx');
+      return wxPlugin;
+    } catch (error) {
       throw new CoolCommException(
-        '获取手机号失败，请刷新重试' + result.data.errmsg
+        '未配置微信插件，请到插件市场下载安装配置：https://cool-js.com/plugin/70'
       );
     }
-
-    return result.data.phone_info;
   }
 
   /**
-   * 在网页版上获得微信配置
+   * 获得小程序实例
+   * @returns
+   */
+  async getMiniApp() {
+    const wxPlugin: any = await this.getPlugin();
+    return wxPlugin.MiniApp();
+  }
+
+  /**
+   * 获得公众号实例
+   * @returns
+   */
+  async getOfficialAccount() {
+    const wxPlugin: any = await this.getPlugin();
+    return wxPlugin.OfficialAccount();
+  }
+
+  /**
+   * 获得App实例
+   * @returns
+   */
+  async getOpenPlatform() {
+    const wxPlugin: any = await this.getPlugin();
+    return wxPlugin.OpenPlatform();
+  }
+
+  /**
+   * 获得用户的openId
+   * @param userId
+   * @param type 0-小程序 1-公众号 2-App
+   */
+  async getOpenid(userId: number, type = 0) {
+    const user = await this.userInfoEntity.findOneBy({
+      id: Equal(userId),
+      status: 1,
+    });
+    if (!user) {
+      throw new CoolCommException('用户不存在或已被禁用');
+    }
+    const wx = await this.userWxEntity
+      .createQueryBuilder('a')
+      .where('a.type = :type', { type })
+      .andWhere('(a.unionid = :unionid or a.openid =:openid )', {
+        unionid: user.unionid,
+        openid: user.unionid,
+      })
+      .getOne();
+    return wx ? wx.openid : null;
+  }
+
+  /**
+   * 获得微信配置
    * @param appId
    * @param appSecret
    * @param url 当前网页的URL，不包含#及其后面部分(必须是调用JS接口页面的完整URL)
    */
-  public async getWxMpConfig(appid, url: string) {
-    const token = await this.getUserWxToken(appid, 'mini');
+  public async getWxMpConfig(url: string) {
+    const token = await this.getWxToken();
     const ticket = await axios.get(
       'https://api.weixin.qq.com/cgi-bin/ticket/getticket',
       {
         params: {
-          access_token: token.access_token,
+          access_token: token,
           type: 'jsapi',
-          url: url,
         },
       }
     );
 
+    const account = (await this.getOfficialAccount()).getAccount();
+    const appid = account.getAppId();
     // 返回结果集
     const result = {
       timestamp: parseInt(moment().valueOf() / 1000 + ''),
@@ -83,26 +135,77 @@ export class UserWxService extends BaseService {
   }
 
   /**
-   * 获得微信accessToken 不用code
+   * 获得公众号用户信息
+   * @param code
+   */
+  async mpUserInfo(code) {
+    const token = await this.openOrMpToken(code, 'mp');
+    return await this.openOrMpUserInfo(token);
+  }
+
+  /**
+   * 获得app用户信息
+   * @param code
+   */
+  async appUserInfo(code) {
+    const token = await this.openOrMpToken(code, 'open');
+    return await this.openOrMpUserInfo(token);
+  }
+
+  /**
+   * 获得微信token 不用code
    * @param appid
    * @param secret
    */
-  @CoolCache(7000)
-  public async getUserWxToken(appId, type = 'mini') {
-    //从 brandconf 里找到相应的 appid 和 secret
-    const conf = await this.brandConfEntity.findOneBy({
-      appId,
-    });
-    if (!conf) {
-      throw new CoolCommException('微信配置错误');
+  public async getWxToken(type = 'mp') {
+    let app;
+    if (type == 'mp') {
+      app = await this.getOfficialAccount();
+    } else {
+      app = await this.getOpenPlatform();
     }
-    const result = await axios.get('https://api.weixin.qq.com/cgi-bin/token', {
-      params: {
-        grant_type: 'client_credential',
-        appid: conf.appId,
-        secret: conf.secret,
-      },
-    });
+    return await app.getAccessToken().getToken();
+  }
+
+  /**
+   * 获得用户信息
+   * @param token
+   */
+  async openOrMpUserInfo(token) {
+    return await axios
+      .get('https://api.weixin.qq.com/sns/userinfo', {
+        params: {
+          access_token: token.access_token,
+          openid: token.openid,
+          lang: 'zh_CN',
+        },
+      })
+      .then(res => {
+        return res.data;
+      });
+  }
+
+  /**
+   * 获得token嗯
+   * @param code
+   * @param type
+   */
+  async openOrMpToken(code, type = 'mp') {
+    const account =
+      type == 'mp'
+        ? (await this.getOfficialAccount()).getAccount()
+        : (await this.getMiniApp()).getAccount();
+    const result = await axios.get(
+      'https://api.weixin.qq.com/sns/oauth2/access_token',
+      {
+        params: {
+          appid: account.getAppId(),
+          secret: account.getSecret(),
+          code,
+          grant_type: 'authorization_code',
+        },
+      }
+    );
     return result.data;
   }
 
@@ -111,28 +214,11 @@ export class UserWxService extends BaseService {
    * @param code 微信code
    * @param conf 配置
    */
-  async miniSession(appId, code) {
-    //从 brandconf 里找到相应的 appid 和 secret
-    const res = await this.brandConfEntity.findOneBy({
-      appId,
-    });
-    const secret = res.secret;
-    if (!secret) {
-      throw new CoolCommException('小程序配置错误');
-    }
-    const result = await axios.get(
-      'https://api.weixin.qq.com/sns/jscode2session',
-      {
-        params: {
-          appid: appId,
-          secret,
-          js_code: code,
-          grant_type: 'authorization_code',
-        },
-      }
-    );
-
-    return result.data;
+  async miniSession(code) {
+    const app = await this.getMiniApp();
+    const utils = app.getUtils();
+    const result = await utils.codeToSession(code);
+    return result;
   }
 
   /**
@@ -141,16 +227,11 @@ export class UserWxService extends BaseService {
    * @param encryptedData
    * @param iv
    */
-  async miniUserInfo(appId, code, encryptedData, iv, phoneCode, signature) {
-    const session = await this.miniSession(appId, code);
-    let phoneInfo = null;
+  async miniUserInfo(code, encryptedData, iv) {
+    const session = await this.miniSession(code);
     if (session.errcode) {
       throw new CoolCommException('登录失败，请重试');
     }
-    if (phoneCode) {
-      phoneInfo = await this.getPhoneNumber(appId, phoneCode);
-    }
-
     const info: any = await this.miniDecryptData(
       encryptedData,
       iv,
@@ -160,10 +241,8 @@ export class UserWxService extends BaseService {
       delete info['watermark'];
       return {
         ...info,
-        appId,
-        phone: phoneInfo?.phoneNumber,
         openid: session['openid'],
-        unionid: session['unionid'] || session['openid'],
+        unionid: session['unionid'],
       };
     }
     return null;
@@ -175,12 +254,25 @@ export class UserWxService extends BaseService {
    * @param encryptedData
    * @param iv
    */
-  async miniPhone(appid, code, encryptedData, iv) {
-    const session = await this.miniSession(appid, code);
-    if (session.errcode) {
-      throw new CoolCommException('获取手机号失败，请刷新重试');
-    }
-    return await this.miniDecryptData(encryptedData, iv, session.session_key);
+  async miniPhone(code) {
+    // const session = await this.miniSession(code);
+    // if (session.errcode) {
+    //   throw new CoolCommException('获取手机号失败，请刷新重试');
+    // }
+    // const result = await this.miniDecryptData(
+    //   encryptedData,
+    //   iv,
+    //   session.session_key
+    // );
+    const app = await this.getMiniApp();
+    const client = app.getClient();
+    const response = await client.post('/wxa/business/getuserphonenumber', {
+      data: {
+        code,
+      },
+    });
+
+    return response.parsedContent.phone_info.phoneNumber;
   }
 
   /**
@@ -190,120 +282,8 @@ export class UserWxService extends BaseService {
    * @param sessionKey
    */
   async miniDecryptData(encryptedData, iv, sessionKey) {
-    sessionKey = Buffer.from(sessionKey, 'base64');
-    encryptedData = Buffer.from(encryptedData, 'base64');
-    iv = Buffer.from(iv, 'base64');
-    try {
-      // 解密
-      const decipher = crypto.createDecipheriv('aes-128-cbc', sessionKey, iv);
-      // 设置自动 padding 为 true，删除填充补位
-      decipher.setAutoPadding(true);
-      // @ts-ignore
-      let decoded = decipher.update(encryptedData, 'binary', 'utf8');
-      // @ts-ignore
-      decoded += decipher.final('utf8');
-      // @ts-ignore
-      decoded = JSON.parse(decoded);
-      return decoded;
-    } catch (err) {
-      throw new CoolCommException('获得信息失败');
-    }
+    const app = await this.getMiniApp();
+    const utils = app.getUtils();
+    return await utils.decryptSession(sessionKey, iv, encryptedData);
   }
-
-  /**
-   * 获取带参数的小程序码
-   * @returns object
-   */
-  async getWxCode(appId, param) {
-    const { scene, page } = param;
-    const token = await this.getUserWxToken(appId, 'mini');
-    const data = {
-      scene,
-      page,
-      width: 400,
-      env_version: 'release', //release'trial' develop,
-      is_hyaline: true,
-      check_path: false,
-    };
-    const res = await axios.post(
-      `https://api.weixin.qq.com/wxa/getwxacodeunlimit?access_token=${token.access_token}`,
-      data,
-      {
-        responseType: 'arraybuffer',
-      }
-    );
-
-    if (res.data.errcode) {
-      if (res.data.errcode === 40001) {
-        // await this.cacheManager.del('staffmini');
-        return await this.getWxCode(appId, param);
-      }
-
-      throw new CoolCommException(res.data.errmsg);
-    }
-    const imgBuffer = Buffer.from(res.data, 'binary');
-
-    // 创建一个bufferstream
-    let bufferStream = new stream.PassThrough();
-    //将Buffer写入
-    bufferStream.end(imgBuffer);
-
-    // fs.write()
-    // console.log(img64)
-
-    // const imgStaream = await fs.createReadStream(imgBuffer);
-    const res1 = await this.userFileService.uploadFromStream(bufferStream);
-    return res1;
-  }
-  async sendSubscribeMsg(openid, templateId, data, conf?) {
-    const params = {
-      template_id: templateId,
-      data,
-      touser: openid,
-      miniprogram_state: 'formal',
-      lang: 'zh_CN',
-      ...conf,
-    };
-    const token = await this.getUserWxToken('mini');
-    const res = await axios.post(
-      `https://api.weixin.qq.com/cgi-bin/message/subscribe/send?access_token=${token.access_token}`,
-      params
-    );
-    console.log('send subscribe msg res.data', res.data);
-    return res.data;
-  }
-
-  // async genUrlLink(path, query) {
-  //   const params = {
-  //     path,
-  //     query,
-  //     expire_type: 1,
-  //     expire_interval: 30,
-  //     env_version: 'release',
-  //   };
-  //   const token = await this.getUserWxToken('mini');
-  //   const res = await axios.post(
-  //     `https://api.weixin.qq.com/wxa/generate_urllink?access_token=${token.access_token}`,
-  //     params
-  //   );
-  //   if (res?.data.errcode) {
-  //     throw new CoolCommException('获取URLLink失败，请刷新重试');
-  //   }
-  //   return res.data.url_link;
-  // }
-
-  // async printedTextOCR(url) {
-  //   const token = await this.getUserWxToken('mini');
-  //   const res = await axios.post(
-  //     `https://api.weixin.qq.com/cv/ocr/comm?access_token=${token.access_token}&img_url=${url}`
-  //     // {
-  //     //   img_url: url,
-  //     // }
-  //   );
-  //   if (res?.data.errcode) {
-  //     throw new CoolCommException('识别失败，请刷新重试');
-  //   }
-
-  //   return res.data;
-  // }
 }

@@ -15,6 +15,9 @@ export class BrandConfEntity extends BaseEntity {
   @Column({ comment: 'secret', nullable: true })
   secret: string;
 
+  @Column({ comment: 'youzan kdt_id', nullable: true })
+  youzanKdtId: string;
+
   @Column({ comment: '公众号 appId', nullable: true })
   mpAppId: string;
 

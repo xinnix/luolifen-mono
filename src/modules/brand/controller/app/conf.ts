@@ -16,7 +16,7 @@ import { BrandConfEntity } from '../../entity/conf';
   api: ['add', 'delete', 'update', 'info', 'list', 'page'],
   entity: BrandConfEntity,
   listQueryOp: {
-    fieldEq: ['appId'],
+    fieldEq: ['appId', 'brandId'],
     select: ['appId', 'servicePhone', 'logo', 'mainBg', 'splashScreen'],
   },
 })

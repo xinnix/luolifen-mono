@@ -71,9 +71,9 @@ export class AppUserLoginController extends BaseController {
   @CoolTag(TagTypes.IGNORE_TOKEN)
   @Post('/miniPhone', { summary: '绑定小程序手机号' })
   async miniPhone(@Body() body) {
-    const { appid, code, encryptedData, iv } = body;
+    const { code, encryptedData, iv } = body;
     return this.ok(
-      await this.userLoginService.miniPhone(appid, code, encryptedData, iv)
+      await this.userLoginService.miniPhone(code, encryptedData, iv)
     );
   }
 

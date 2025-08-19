@@ -263,20 +263,24 @@ export class ItemCodeBatchService extends BaseService {
 
   //对 code 进行解密
   decryptCode(code: string) {
-    const base64URLToBase64 = base64url => {
-      let base64 = base64url.replace(/-/g, '+').replace(/_/g, '/');
-      // 补足等号使长度满足 4 的倍数
-      const padLength = 4 - (base64.length % 4);
-      if (padLength !== 4) base64 += '='.repeat(padLength);
-      return base64;
-    };
-    const base64Code = base64URLToBase64(code);
-    const key = '1234567890123456';
-    const iv = '1234567890123456';
-    const decipher = crypto.createDecipheriv('aes-128-cbc', key, iv);
-    let decrypted = decipher.update(base64Code, 'base64', 'utf8');
-    decrypted += decipher.final('utf8');
-    return decrypted;
+    try {
+      const base64URLToBase64 = base64url => {
+        let base64 = base64url.replace(/-/g, '+').replace(/_/g, '/');
+        // 补足等号使长度满足 4 的倍数
+        const padLength = 4 - (base64.length % 4);
+        if (padLength !== 4) base64 += '='.repeat(padLength);
+        return base64;
+      };
+      const base64Code = base64URLToBase64(code);
+      const key = '1234567890123456';
+      const iv = '1234567890123456';
+      const decipher = crypto.createDecipheriv('aes-128-cbc', key, iv);
+      let decrypted = decipher.update(base64Code, 'base64', 'utf8');
+      decrypted += decipher.final('utf8');
+      return decrypted;
+    } catch (e) {
+      throw new CoolCommException('解密失败');
+    }
   }
 
   /**

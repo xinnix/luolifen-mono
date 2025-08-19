@@ -9,10 +9,16 @@ export class UserAccountRecordEntity extends BaseEntity {
   @Column({ comment: '用户id' })
   userId: number;
 
-  @Column({ comment: '小程序 appId' })
+  @Column({ comment: '会员电话' })
+  phone: string;
+
+  @Column({ comment: '小程序 appId', nullable: true })
   appId: string;
 
-  @Column({ comment: '积分账户id' })
+  @Column({ comment: '品牌id' })
+  brandId: number;
+
+  @Column({ comment: '积分账户id', nullable: true })
   accountId: number;
 
   @Column({ comment: '描述', nullable: true })

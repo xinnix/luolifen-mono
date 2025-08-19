@@ -33,4 +33,32 @@ export class ItemCodeVerifyLogEntity extends BaseEntity {
   //验证用户ids
   @Column({ comment: '验证用户ids', type: 'simple-array' })
   verifyUserIds: string[];
+
+  // 位置信息
+  @Column({
+    comment: '经度',
+    type: 'decimal',
+    precision: 10,
+    scale: 7,
+    nullable: true,
+  })
+  longitude: number;
+
+  @Column({
+    comment: '纬度',
+    type: 'decimal',
+    precision: 10,
+    scale: 7,
+    nullable: true,
+  })
+  latitude: number;
+
+  @Column({
+    comment: '位置精度(米)',
+    type: 'decimal',
+    precision: 8,
+    scale: 2,
+    nullable: true,
+  })
+  accuracy: number;
 }

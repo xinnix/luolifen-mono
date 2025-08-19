@@ -7,7 +7,7 @@ import { v1 as uuid } from 'uuid';
 import { PluginService } from '../../plugin/service/info';
 import { UserInfoEntity } from '../entity/info';
 import { UserSmsService } from './sms';
-import { UserWxService } from './wx';
+import { UserWxWithmultiEndService } from './wxWithmultiEnd';
 import { UserWxEntity } from '../entity/wx';
 import { UserAccountEntity } from '../entity/account';
 /**
@@ -31,7 +31,7 @@ export class UserInfoService extends BaseService {
   userSmsService: UserSmsService;
 
   @Inject()
-  userWxService: UserWxService;
+  userWxService: UserWxWithmultiEndService;
 
   /**
    * 绑定小程序手机号
@@ -40,48 +40,32 @@ export class UserInfoService extends BaseService {
    * @param encryptedData
    * @param iv
    */
-  async miniPhone(
-    userId: number,
-    appId: string,
-    code: any,
-    encryptedData: any,
-    iv: any
-  ) {
-    const phone = await this.userWxService.miniPhone(
-      appId,
-      code,
-      encryptedData,
-      iv
-    );
-    await this.userInfoEntity.update({ id: Equal(userId) }, { phone });
-    return phone;
-  }
+  // async miniPhone(
+  //   userId: number,
+  //   appId: string,
+  //   code: any,
+  //   encryptedData: any,
+  //   iv: any
+  // ) {
+  //   const phone = await this.userWxService.miniPhone(
+  //     appId,
+  //     code,
+  //     encryptedData,
+  //     iv
+  //   );
+  //   await this.userInfoEntity.update({ id: Equal(userId) }, { phone });
+  //   return phone;
+  // }
 
   /**
    * 获取用户信息
    * @param id
    * @returns
    */
-  async person(id, appId?: string) {
+  async person(id) {
     const info = await this.userInfoEntity.findOneBy({ id: Equal(id) });
-    let wx = null;
-    let account = null;
-    if (appId) {
-      wx = await this.userWxEntity.findOneBy({
-        appId,
-        unionid: info.unionid,
-      });
-    }
-
-    if (appId) {
-      account = await this.userAccountEntity.findOneBy({
-        userId: id,
-        appId,
-      });
-    }
 
     delete info.password;
-    delete info.phone;
     delete info.nickName;
     delete info.avatarUrl;
     delete info.slogan;
@@ -90,18 +74,6 @@ export class UserInfoService extends BaseService {
     delete info.description;
     return {
       ...info,
-      dealerId: wx?.dealerId,
-      dealerName: wx?.dealerName,
-      identity: wx?.identity,
-      phone: wx?.phone,
-      nickName: wx?.nickName,
-      avatarUrl: wx?.avatarUrl,
-      slogan: wx?.slogan,
-      memberCode: wx?.memberCode,
-      birthday: wx?.birthday,
-      brandId: account?.brandId,
-      currentPoints: account?.currentPoints,
-      totalPoints: account?.totalPoints,
     };
   }
 
@@ -174,11 +146,11 @@ export class UserInfoService extends BaseService {
    * @param phone
    * @param code
    */
-  async bindPhone(userId, phone, code) {
-    const check = await this.userSmsService.checkCode(phone, code);
-    if (!check) {
-      throw new CoolCommException('验证码错误');
-    }
+  async bindPhone(userId, phone) {
+    // const check = await this.userSmsService.checkCode(phone, code);
+    // if (!check) {
+    //   throw new CoolCommException('验证码错误');
+    // }
     await this.userInfoEntity.update({ id: userId }, { phone });
   }
 }

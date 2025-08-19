@@ -23,8 +23,8 @@ export default () => {
     wx: {
       // 小程序
       mini: {
-        appid: 'wx31816c67663cec0e', //罗丽芬经销商小程序测试
-        secret: '5345ef0f135bd6edc180095a8aacb38f', //罗丽芬经销商小程序测试
+        appid: 'wx3d594b063b5e7f7f', //罗丽芬经销商助手
+        secret: '1d1e4e0ffa51c6dac0fe49fd86af957b', //罗丽芬经销商助手
       },
       // 公众号正式版
       mp: {

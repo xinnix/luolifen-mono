@@ -138,7 +138,7 @@ export class OrderOrderService extends BaseService {
           // 扣减用户积分
           await this.userAccountService.updateUserPoints({
             userId,
-            appId,
+            brandId: brandConf.brandId,
             points: -totalPoints,
           });
           //增加积分变动记录

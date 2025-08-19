@@ -45,4 +45,7 @@ export class UserInfoEntity extends BaseEntity {
 
   @Column({ comment: '宣言', nullable: true })
   slogan: string;
+
+  @Column({ comment: '身份', default: 0 })
+  identity: number;
 }

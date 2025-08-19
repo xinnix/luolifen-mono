@@ -30,5 +30,24 @@ export default () => {
       // jwt 秘钥
       secret: '59cdcd83-101e-4673-a174-8f2f6a8813d4x',
     },
+    wx: {
+      // 小程序
+      mini: {
+        appid: 'wx09a73131fb812d58', //罗丽芬认证小程序
+        secret: '356fb84f262bb2bf1504f4d87ce1d0f9', //罗丽芬认证小程序
+      },
+      // 公众号正式版
+      mp: {
+        appid: 'wx9bbe29113d175916',
+        secret: 'beb425c28d71ffa7ed04ff2a3c2c633c',
+        token: 'helloworld',
+      },
+    },
+
+    youzan: {
+      client_id: '9b3c0abd1d9efd4116',
+      client_secret: '390714addb6fa723bbfc978795766241',
+      shop_id: 151528232,
+    },
   } as ModuleConfig;
 };

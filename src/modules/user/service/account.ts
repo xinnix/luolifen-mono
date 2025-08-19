@@ -11,6 +11,7 @@ import { BrandConfEntity } from '../../brand/entity/conf';
 import { UserWxEntity } from '../entity/wx';
 import { UserInfoEntity } from '../entity/info';
 import { ItemCodeBatchService } from '../../itemcode/service/batch';
+import { YouzanService } from './youzan';
 /**
  * 地址
  */
@@ -36,32 +37,34 @@ export class UserAccountService extends BaseService {
   itemCodeBatchService: ItemCodeBatchService;
 
   @Inject()
+  youzanService: YouzanService;
+
+  @Inject()
   ctx;
 
-  async getAccountInfoByUserId(userId: number, appId: string) {
+  async getAccountInfoByUserId(userId: number, brandId: number) {
     const res = await this.userAccountEntity.findOneBy({
       userId: userId,
-      appId: appId,
+      brandId: brandId,
     });
     const brand = await this.brandConfEntity.findOneBy({
-      appId: appId,
+      id: brandId,
     });
     const user = await this.userInfoEntity.findOneBy({
       id: userId,
     });
     const userWx = await this.userWxEntity.findOneBy({
       unionid: user.unionid,
-      appId: appId,
+      brandId: brandId,
     });
     if (!res) {
       return await this.userAccountEntity.save({
         userId,
-        appId,
-        brandId: brand.id,
+        brandId: brandId,
         userWxId: userWx.id,
         phone: userWx.phone,
-        currentPoints: 10000, // 临时改成初始积分
-        totalPoints: 10000, // 临时改成初始积分
+        currentPoints: 0, // 临时改成初始积分
+        totalPoints: 0, // 临时改成初始积分
       });
     } else {
       return res;
@@ -70,37 +73,71 @@ export class UserAccountService extends BaseService {
 
   async updateUserPoints({
     userId,
-    appId,
+    brandId,
     points,
   }: {
     userId: number;
-    appId: string;
+    brandId: number;
     points: number;
   }) {
-    const account = await this.getAccountInfoByUserId(userId, appId);
-    account.currentPoints += points;
-    if (account.currentPoints < 0) {
-      throw new CoolCommException('积分不足');
+    // const account = await this.getAccountInfoByUserId(userId, brandId);
+    //找到User
+    const userInfo = await this.userInfoEntity.findOneBy({
+      id: userId,
+    });
+    if (!userInfo) {
+      throw new CoolCommException('用户不存在');
     }
-    if (points > 0) {
-      account.totalPoints += points;
-      this.coolEventManager.emit('msg.create', {
-        userId,
-        appId,
-        type: 'ADD_POINT',
-        value: points,
-      });
+
+    //找到 品牌配置
+    const brandConf = await this.brandConfEntity.findOneBy({
+      brandId: brandId,
+    });
+    if (!brandConf) {
+      throw new CoolCommException('品牌配置不存在');
     }
-    await this.userAccountEntity.save(account);
+
+    const userAccountRecord = new UserAccountRecordEntity();
+    userAccountRecord.brandId = brandId;
+    userAccountRecord.userId = userId;
+    userAccountRecord.phone = userInfo.phone;
+    userAccountRecord.points = points;
+    userAccountRecord.createTime = new Date();
+    await userAccountRecord.save();
+
+    try {
+      const res = await this.youzanService.addPoints(
+        userInfo.phone,
+        points,
+        userAccountRecord.id + '',
+        '积分增加',
+        brandConf.youzanKdtId
+      );
+      console.log('res', res);
+      // update record 的状态
+      userAccountRecord.status = 1;
+      await userAccountRecord.save();
+    } catch (error) {
+      console.error('有赞积分增加失败:', error.message);
+      throw new CoolCommException(`积分增加失败：${error.message}`);
+    }
+
+    // account.currentPoints += points;
+    // if (points > 0) {
+    //   account.totalPoints += points;
+    //   this.coolEventManager.emit('msg.create', {
+    //     userId,
+    //     appId,
+    //     type: 'ADD_POINT',
+    //     value: points,
+    //   });
+    // }
+    // await this.userAccountEntity.save(account);
   }
 
-  async addUserPointsByCode(
-    userId: number,
-    appId: string,
-    EncryptedCode: string
-  ) {
+  async addUserPointsByCode(userId: number, EncryptedCode: string) {
     const code = this.itemCodeBatchService.decryptCode(EncryptedCode);
-    // 先判断code是否存在切是否已经售卖
+    // 先判断code是否存在且是否已经售卖
     const itemCode = await this.itemCodeCodeEntity.findOneBy({
       codeValue: code,
     });
@@ -122,81 +159,72 @@ export class UserAccountService extends BaseService {
     const productPoint = await this.productPointEntity.findOneBy({
       productId: itemCode.productId,
     });
-    const product = await this.productProductEntity.findOneBy({
-      id: productPoint.productId,
-    });
     if (!productPoint) {
       throw new CoolCommException('该产品无积分');
     }
+    const product = await this.productProductEntity.findOneBy({
+      id: productPoint.productId,
+    });
+
     //找到用户看看是否有归属的门店,没有就赋予扫码产品的门店
     const user = await this.userInfoEntity.findOneBy({
       id: userId,
     });
-    const userWx = await this.userWxEntity.findOneBy({
-      unionid: user.unionid,
-      appId: appId,
-    });
-    if (!userWx) {
-      throw new CoolCommException('用户不存在');
-    }
-    if (!userWx.dealerId) {
-      userWx.dealerId = itemCode.currentDealerId;
-      userWx.dealerName = itemCode.currentDealerName;
-      await this.userWxEntity.save(userWx);
-    }
+    // const userWx = await this.userWxEntity.findOneBy({
+    //   unionid: user.unionid,
+    //   brandId: product.brandId,
+    // });
+    // if (!userWx) {
+    //   throw new CoolCommException('用户不存在');
+    // }
+    // if (!userWx.dealerId) {
+    //   userWx.dealerId = itemCode.currentDealerId;
+    //   userWx.dealerName = itemCode.currentDealerName;
+    //   await this.userWxEntity.save(userWx);
+    // }
 
     // 实际加积分
     await this.updateUserPoints({
       userId,
-      appId,
+      brandId: product.brandId,
       points: productPoint.point,
     });
 
-    // 创建积分记录
-    this.coolEventManager.emit('useraccount.record.create', {
-      userId,
-      appId,
-      points: productPoint.point,
-      source: 'BUY_PRODUCT',
-      description: product.name,
-      code: code,
-      status: 1,
-    });
-
-    //找到与之相关的销售积分记录
-    const salerPoints = await this.userAccountRecordEntity.find({
-      where: {
-        code: code,
-        source: 'SALE_RECOMMEND',
-        status: 0,
-      },
-      order: {
-        id: 'DESC',
-      },
-    });
-    if (salerPoints.length > 0) {
-      const salerPoint = salerPoints[0];
-      // 将最近的销售积分记录增加积分并设置为已到账
-      await this.updateUserPoints({
-        userId: salerPoint.userId,
-        appId,
-        points: salerPoint.points,
-      });
-      salerPoint.status = 1; // 已到账
-      await this.userAccountRecordEntity.save(salerPoint);
-      // 将其余销售积分记录设置为已过期
-      await this.userAccountRecordEntity.update(
-        {
-          code: code,
-          source: 'SALE_RECOMMEND',
-          status: 0,
-        },
-        {
-          status: 2,
-        }
-      );
-      itemCode.recommenderId = salerPoint.userId; // 设置推荐人ID
-    }
+    // 临时屏蔽销售的积分逻辑
+    // 找到与之相关的销售积分记录
+    // const salerPoints = await this.userAccountRecordEntity.find({
+    //   where: {
+    //     code: code,
+    //     source: 'SALE_RECOMMEND',
+    //     status: 0,
+    //   },
+    //   order: {
+    //     id: 'DESC',
+    //   },
+    // });
+    // if (salerPoints.length > 0) {
+    //   const salerPoint = salerPoints[0];
+    //   // 将最近的销售积分记录增加积分并设置为已到账
+    //   await this.updateUserPoints({
+    //     userId: salerPoint.userId,
+    //     appId,
+    //     points: salerPoint.points,
+    //   });
+    //   salerPoint.status = 1; // 已到账
+    //   await this.userAccountRecordEntity.save(salerPoint);
+    //   // 将其余销售积分记录设置为已过期
+    //   await this.userAccountRecordEntity.update(
+    //     {
+    //       code: code,
+    //       source: 'SALE_RECOMMEND',
+    //       status: 0,
+    //     },
+    //     {
+    //       status: 2, // 已过期
+    //     }
+    //   );
+    //   itemCode.recommenderId = salerPoint.userId; // 设置推荐人ID
+    // }
     itemCode.soldTime = new Date();
     itemCode.isSold = 1; // 已售卖
     itemCode.buyerId = userId; // 设置购买人ID

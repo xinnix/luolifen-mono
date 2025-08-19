@@ -49,4 +49,5 @@ export interface MockKitBindDataDTO {
   sendRequest: boolean;
   apiUrl?: string;
   includeErrorData?: boolean;
+  includeMiduoCode?: boolean;
 }

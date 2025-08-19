@@ -23,19 +23,19 @@ export class AppUserAccountController extends BaseController {
   @Get('/getAccountInfoByUserId')
   async getAccountInfoByUserId(
     @Query('userId') userId: number,
-    @Query('appId') appId: string
+    @Query('brandId') brandId: number
   ) {
     return this.ok(
-      await this.userAccountService.getAccountInfoByUserId(userId, appId)
+      await this.userAccountService.getAccountInfoByUserId(userId, brandId)
     );
   }
 
   @Post('/addUserPointsByCode')
   async addUserPointsByCode(@Body() body) {
-    const { appId, code } = body;
+    const { code } = body;
     const userId = this.ctx.user.id;
     return this.ok(
-      await this.userAccountService.addUserPointsByCode(userId, appId, code)
+      await this.userAccountService.addUserPointsByCode(userId, code)
     );
   }
 
