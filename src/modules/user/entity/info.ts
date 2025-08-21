@@ -48,4 +48,10 @@ export class UserInfoEntity extends BaseEntity {
 
   @Column({ comment: '身份', default: 0 })
   identity: number;
+
+  @Column({ comment: '有赞openid', nullable: true })
+  yz_open_id: string;
+
+  @Column({ comment: '有赞kdt_id', nullable: true })
+  yz_kdt_id: string;
 }

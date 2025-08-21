@@ -75,10 +75,12 @@ export class UserAccountService extends BaseService {
     userId,
     brandId,
     points,
+    detail,
   }: {
     userId: number;
     brandId: number;
     points: number;
+    detail?: any;
   }) {
     // const account = await this.getAccountInfoByUserId(userId, brandId);
     //找到User
@@ -103,17 +105,49 @@ export class UserAccountService extends BaseService {
     userAccountRecord.phone = userInfo.phone;
     userAccountRecord.points = points;
     userAccountRecord.createTime = new Date();
+    userAccountRecord.code = detail.code || '';
+    userAccountRecord.source = detail.source || '';
+    userAccountRecord.description = detail.description || '';
     await userAccountRecord.save();
 
     try {
+      if (!userInfo.yz_open_id) {
+        const yzUser = await this.youzanService.getCustomerDetailByMobile(
+          userInfo.phone,
+          brandConf.youzanKdtId
+        );
+        if (!yzUser) {
+          //创建有赞客户
+          const yzCustomer = await this.youzanService.createYzCustomer(
+            userInfo.phone,
+            brandConf.youzanKdtId
+          );
+          userInfo.yz_open_id = yzCustomer.yz_open_id;
+          userInfo.yz_kdt_id = brandConf.youzanKdtId;
+          await this.userInfoEntity.save(userInfo);
+          await this.youzanService.createYzCustomerMember(
+            yzCustomer.yz_open_id,
+            brandConf.youzanKdtId
+          );
+        } else {
+          if (!yzUser.is_level_member) {
+            await this.youzanService.createYzCustomerMember(
+              yzUser.yz_open_id,
+              brandConf.youzanKdtId
+            );
+          }
+          userInfo.yz_open_id = yzUser.yz_open_id;
+          userInfo.yz_kdt_id = brandConf.youzanKdtId;
+          await this.userInfoEntity.save(userInfo);
+        }
+      }
+
       const res = await this.youzanService.addPoints(
-        userInfo.phone,
+        userInfo.yz_open_id,
         points,
-        userAccountRecord.id + '',
         '积分增加',
         brandConf.youzanKdtId
       );
-      console.log('res', res);
       // update record 的状态
       userAccountRecord.status = 1;
       await userAccountRecord.save();
@@ -188,6 +222,11 @@ export class UserAccountService extends BaseService {
       userId,
       brandId: product.brandId,
       points: productPoint.point,
+      detail: {
+        code: code,
+        source: 'BUY_PRODUCT',
+        description: product.name,
+      },
     });
 
     // 临时屏蔽销售的积分逻辑
