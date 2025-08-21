@@ -2376,6 +2376,21 @@ declare namespace Eps {
 		verifyUserIds?: string[];
 
 		/**
+		 * 经度
+		 */
+		longitude?: number;
+
+		/**
+		 * 纬度
+		 */
+		latitude?: number;
+
+		/**
+		 * 位置精度(米)
+		 */
+		accuracy?: number;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: Date;
@@ -3419,16 +3434,6 @@ declare namespace Eps {
 		updateTime?: string;
 
 		/**
-		 * 手机号
-		 */
-		phone?: string;
-
-		/**
-		 * 名称
-		 */
-		brandName?: string;
-
-		/**
 		 * 任意键值
 		 */
 		[key: string]: any;
@@ -3623,6 +3628,16 @@ declare namespace Eps {
 		 * 身份
 		 */
 		identity?: number;
+
+		/**
+		 * 有赞openid
+		 */
+		yz_open_id?: string;
+
+		/**
+		 * 有赞kdt_id
+		 */
+		yz_kdt_id?: string;
 
 		/**
 		 * 创建时间
