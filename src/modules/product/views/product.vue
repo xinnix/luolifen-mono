@@ -210,6 +210,32 @@ const Upsert = useUpsert({
 			required: true,
 		},
 		{
+			label: t("购买积分"),
+			prop: "buyPoint",
+			component: {
+				name: "el-input-number",
+				props: {
+					min: 0,
+					placeholder: t("请输入购买积分")
+				}
+			},
+			span: 12,
+			required: true,
+		},
+		{
+			label: t("销售积分"),
+			prop: "salePoint",
+			component: {
+				name: "el-input-number",
+				props: {
+					min: 0,
+					placeholder: t("请输入销售积分")
+				}
+			},
+			span: 12,
+			required: true,
+		},
+		{
 			label: t("正品码"),
 			prop: "productno",
 			component: {
@@ -308,12 +334,14 @@ const Upsert = useUpsert({
 				value: item.name
 			}
 		}));
+		data.price = data.price / 100;
 	},
 
 	async onSubmit(data: any, { next, done }: any) {
 		// 将规格数据转换为JSON字符串
 		// data.specs = JSON.stringify(specList.value);
 		data.brandName = brandList.value.find((item: any) => item?.id === data.brandId)?.name;
+		data.price = data.price * 100;
 
 		// 处理标签数据，包含标签ID数组
 		// data.tagIds = selectedTags.value.map(tag => tag.id).filter(id => id);
@@ -342,8 +370,13 @@ const Table = useTable({
 			}
 		},
 		{ label: t("名称"), prop: "name", minWidth: 120 },
-		{ label: t("售价"), prop: "price", minWidth: 120 },
-
+		{
+			label: t("售价"), prop: "price", minWidth: 120, formatter(row) {
+				return row.price / 100;
+			}
+		},
+		{ label: t("购买积分"), prop: "buyPoint", minWidth: 120 },
+		{ label: t("销售积分"), prop: "salePoint", minWidth: 120 },
 		{
 			label: t("货号"),
 			prop: "catNumber",

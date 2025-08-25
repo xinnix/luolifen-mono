@@ -4,7 +4,7 @@
 			<!-- 刷新按钮 -->
 			<cl-refresh-btn />
 			<!-- 新增按钮 -->
-			<cl-add-btn v-text="t('新增积分活动')" />
+			<cl-add-btn />
 			<!-- 删除按钮 -->
 			<!-- <cl-multi-delete-btn /> -->
 			<cl-flex1 />
@@ -44,7 +44,6 @@ const { t } = useI18n();
 const selectedBrand = ref<any>(null);
 const brandOptions = ref<any[]>([]);
 
-
 onMounted(() => {
 	service.brand.brand.list().then((res) => {
 		brandOptions.value = res.map((item: any) => ({
@@ -54,6 +53,7 @@ onMounted(() => {
 		Search.value?.setOptions('brandId', brandOptions.value);
 	});
 });
+
 // cl-upsert
 const Upsert = useUpsert({
 	items: [
@@ -80,13 +80,13 @@ const Upsert = useUpsert({
 		{
 			label: t("选择产品"),
 			prop: "productId",
-			component: { name: "el-select", props: { clearable: true } },
+			component: { name: "el-select", props: { clearable: true, filterable: true } },
 			span: 24,
 			required: true,
 		},
 		{
-			label: t("用户积分"),
-			prop: "point",
+			label: t("购买积分"),
+			prop: "buyPoint",
 			component: { name: "el-input", props: { clearable: true } },
 			span: 12,
 			required: true,
@@ -97,17 +97,6 @@ const Upsert = useUpsert({
 			component: { name: "el-input", props: { clearable: true } },
 			span: 12,
 			required: true,
-		},
-		{
-			label: t("积分活动"),
-			prop: "isActivity",
-			component: { name: "el-switch", props: { clearable: true, activeValue: 1, inactiveValue: 0 } },
-			span: 12,
-			required: true,
-			hook: {
-				bind: 'booleanNumber',
-			}
-
 		},
 		{
 			label: t("活动时间"),
@@ -123,20 +112,16 @@ const Upsert = useUpsert({
 			span: 12,
 			required: true,
 			hook: "datetimeRange",
-			hidden: ({ scope }) => {
-				return !scope.isActivity;
-			},
 		}
 	],
-	async onInfo(data, { done, next }) {
+	async onOpened(data) {
 		const res = await service.brand.brand.list({});
 		brandOptions.value = res.map((item: any) => ({
 			label: item.name,
 			value: item.id,
 		}));
 		Upsert.value?.setOptions('brandId', brandOptions.value);
-		console.log(Upsert.value?.data);
-		console.log(Upsert.value?.mode);
+
 
 		if (Upsert.value?.mode == 'update') {
 			const productList = await service.product.product.list({
@@ -146,29 +131,7 @@ const Upsert = useUpsert({
 				label: item.name,
 				value: item.id,
 			})));
-			// 把品牌和产品设置为不可编辑
-			Upsert.value?.setProps('brandId', { disabled: true });
-			Upsert.value?.setProps('productId', { disabled: true });
-		} else {
-			Upsert.value?.setProps('brandId', { disabled: false });
-			Upsert.value?.setProps('productId', { disabled: false });
-		}
-		done(data);
 
-
-	},
-	async onOpen() {
-		const res = await service.brand.brand.list({});
-		brandOptions.value = res.map((item: any) => ({
-			label: item.name,
-			value: item.id,
-		}));
-		if (Upsert.value?.mode == 'add') {
-			Upsert.value?.setOptions('brandId', brandOptions.value);
-			Upsert.value?.setForm('isActivity', 1);
-			Upsert.value?.setProps('isActivity', { disabled: true });
-			Upsert.value?.setProps('brandId', { disabled: false });
-			Upsert.value?.setProps('productId', { disabled: false });
 		}
 	},
 });
@@ -179,19 +142,22 @@ const Table = useTable({
 		{ type: "selection" },
 		{ label: t("品牌"), prop: "brandName", minWidth: 120 },
 		{ label: t("产品"), prop: "productName", minWidth: 120 },
-		{ label: t("积分值"), prop: "point", minWidth: 120 },
+		{ label: t("产品编码"), prop: "productCatNumber", minWidth: 120 },
+		{ label: t("购买积分"), prop: "buyPoint", minWidth: 120 },
 		{ label: t("销售积分"), prop: "salePoint", minWidth: 120 },
-		{ label: t("是否启用"), prop: "status", minWidth: 120, component: { name: "cl-switch" } },
-		{ label: t("是否活动"), prop: "isActivity", minWidth: 120, dict: [{ label: t("活动"), value: 1, color: "#409EFF" }, { label: t("常规"), value: 0, color: "#999" }] },
 		{
-			label: t("活动时间"), prop: "time", minWidth: 220, formatter: (row: any) => {
-				if (row.isActivity === 0) {
-					return "";
-				}
+			label: t("活动状态"), prop: "status", minWidth: 120, dict: [
+				{ label: t("未开始"), value: 0, type: "warning" },
+				{ label: t("进行中"), value: 1, type: "success" },
+				{ label: t("已结束"), value: 2, type: "danger" },
+			]
+		},
+		{
+			label: t("进行时间"), prop: "time", minWidth: 220, formatter: (row: any) => {
+
 				return dayjs(row.startTime).format("YYYY-MM-DD") + " - " + dayjs(row.endTime).format("YYYY-MM-DD");
 			}
 		},
-
 		{
 			label: t("创建时间"),
 			prop: "createTime",
@@ -203,7 +169,7 @@ const Table = useTable({
 			prop: "updateTime",
 			minWidth: 170,
 		},
-		{ type: "op", buttons: ["edit"] },
+		{ type: "op", buttons: ["edit", "delete"] },
 	],
 });
 
@@ -224,6 +190,43 @@ const Search = useSearch({
 				}
 			},
 		},
+		{
+			label: t("活动状态"),
+			prop: "status",
+			component: {
+				name: "el-select", props: {
+					clearable: true,
+					placeholder: t("请选择活动状态"),
+					onChange(value) {
+						refresh({
+							status: value,
+						});
+					},
+				},
+				options: [
+					{ label: t("未开始"), value: 0 },
+					{ label: t("进行中"), value: 1 },
+					{ label: t("已结束"), value: 2 },
+				],
+			},
+
+		},
+		{
+			label: t("产品"),
+			prop: "productName",
+			component: {
+				name: "el-input", props: {
+					clearable: true,
+					placeholder: t("请输入产品名称"),
+					onChange(value) {
+						refresh({
+							productName: value,
+						});
+					},
+				}
+			},
+		},
+
 	],
 });
 
