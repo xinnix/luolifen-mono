@@ -1826,7 +1826,7 @@ declare namespace Eps {
 		updateTime?: string;
 
 		/**
-		 * 用户名
+		 * 姓名
 		 */
 		operatorName?: string;
 
@@ -2878,9 +2878,9 @@ declare namespace Eps {
 		brandId?: number;
 
 		/**
-		 * 积分值
+		 * 购买积分
 		 */
-		point?: number;
+		buyPoint?: number;
 
 		/**
 		 * 销售积分
@@ -2926,6 +2926,16 @@ declare namespace Eps {
 		 * 名称
 		 */
 		brandName?: string;
+
+		/**
+		 * 货号
+		 */
+		productCatNumber?: string;
+
+		/**
+		 * 价格
+		 */
+		productPrice?: number;
 
 		/**
 		 * 任意键值
@@ -2998,6 +3008,16 @@ declare namespace Eps {
 		 * 货号
 		 */
 		catNumber?: string;
+
+		/**
+		 * 购买积分
+		 */
+		buyPoint?: number;
+
+		/**
+		 * 销售积分
+		 */
+		salePoint?: number;
 
 		/**
 		 * 创建时间
