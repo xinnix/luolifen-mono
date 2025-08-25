@@ -44,4 +44,10 @@ export class ProductProductEntity extends BaseEntity {
   @Index({ unique: true })
   @Column({ comment: '货号', nullable: true })
   catNumber: string;
+
+  @Column({ comment: '购买积分', default: 100 })
+  buyPoint: number;
+
+  @Column({ comment: '销售积分', default: 100 })
+  salePoint: number;
 }

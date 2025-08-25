@@ -23,8 +23,24 @@ import { BrandBrandEntity } from '../../../brand/entity/brand';
         column: 'a.status',
         requestParam: 'status',
       },
+      {
+        column: 'a.isActivity',
+        requestParam: 'isActivity',
+      },
     ],
-    select: ['a.*', 'b.name as productName', 'c.name as brandName'],
+    fieldLike: [
+      {
+        column: 'b.name',
+        requestParam: 'productName',
+      },
+    ],
+    select: [
+      'a.*',
+      'b.name as productName',
+      'c.name as brandName',
+      'b.catNumber as productCatNumber',
+      'b.price as productPrice',
+    ],
     join: [
       {
         entity: ProductProductEntity,

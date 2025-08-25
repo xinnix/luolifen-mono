@@ -21,16 +21,18 @@ export class ProductProductService extends BaseService {
   productTagService: ProductTagService;
 
   async add(data: any) {
+    data.buyPoint = Math.floor(data.price * 0.01) || 1;
+    data.salePoint = Math.floor(data.price * 0.01) || 1;
     const product = await this.productProductEntity.save(data);
 
-    //创建积分规则
-    await this.productPointEntity.insert({
-      productId: product.id,
-      brandId: product.brandId,
-      point: 0,
-      salePoint: 0,
-      status: 1,
-    });
+    // //创建积分规则
+    // await this.productPointEntity.insert({
+    //   productId: product.id,
+    //   brandId: product.brandId,
+    //   point: Math.floor(product.price * 0.01) || 1,
+    //   salePoint: Math.floor(product.price * 0.01) || 1,
+    //   status: 1,
+    // });
     return product;
   }
 
@@ -57,16 +59,18 @@ export class ProductProductService extends BaseService {
     const products = data.list.map((item: any) => {
       return {
         name: item['产品名称'],
-        price: item['售价'],
+        price: item['售价'] * 100,
         catNumber: item['商品编码'],
         productno: item['产品条码'],
         status: 1,
         brandId: data.brandId,
         brandName: data.brandName,
+        buyPoint: Math.floor(item['售价']) || 1,
+        salePoint: Math.floor(item['售价']) || 1,
       };
     });
     try {
-      return await this.productProductEntity.save(products);
+      await this.productProductEntity.save(products);
     } catch (e) {
       throw new CoolCommException('导入失败，有商品编码已存在');
     }

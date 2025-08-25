@@ -11,8 +11,8 @@ export class ProductPointEntity extends BaseEntity {
   @Column({ comment: '品牌ID' })
   brandId: number;
 
-  @Column({ comment: '积分值' })
-  point: number;
+  @Column({ comment: '购买积分' })
+  buyPoint: number;
 
   @Column({ comment: '销售积分' })
   salePoint: number;

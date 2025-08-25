@@ -192,18 +192,17 @@ export class UserAccountService extends BaseService {
     // 找到code背后的产品
     const productPoint = await this.productPointEntity.findOneBy({
       productId: itemCode.productId,
+      status: 1,
     });
-    if (!productPoint) {
-      throw new CoolCommException('该产品无积分');
-    }
+
     const product = await this.productProductEntity.findOneBy({
-      id: productPoint.productId,
+      id: itemCode.productId,
     });
 
     //找到用户看看是否有归属的门店,没有就赋予扫码产品的门店
-    const user = await this.userInfoEntity.findOneBy({
-      id: userId,
-    });
+    // const user = await this.userInfoEntity.findOneBy({
+    //   id: userId,
+    // });
     // const userWx = await this.userWxEntity.findOneBy({
     //   unionid: user.unionid,
     //   brandId: product.brandId,
@@ -221,7 +220,7 @@ export class UserAccountService extends BaseService {
     await this.updateUserPoints({
       userId,
       brandId: product.brandId,
-      points: productPoint.point,
+      points: productPoint ? productPoint.buyPoint : product.buyPoint,
       detail: {
         code: code,
         source: 'BUY_PRODUCT',
@@ -271,7 +270,7 @@ export class UserAccountService extends BaseService {
     await this.itemCodeCodeEntity.save(itemCode);
     return {
       code: itemCode.codeValue,
-      points: productPoint.point,
+      points: productPoint ? productPoint.salePoint : product.salePoint,
     };
   }
 

@@ -41,7 +41,7 @@ import { Context } from '@midwayjs/koa';
         type: 'leftJoin',
       },
     ],
-    select: ['a.*', 'b.username as operatorName', 'c.name as brandName'],
+    select: ['a.*', 'b.name as operatorName', 'c.name as brandName'],
   },
 })
 export class AdminItemCodeBatchController extends BaseController {
