@@ -1,7 +1,10 @@
 <template>
-	<div class="app-slider" :class="{
-		'is-collapse': app.isFold
-	}">
+	<div
+		class="app-slider"
+		:class="{
+			'is-collapse': app.isFold
+		}"
+	>
 		<div class="app-slider__logo">
 			<img src="/logo.png" />
 			<span v-if="!app.isFold || browser.isMini">{{ app.info.name }}</span>
@@ -18,18 +21,20 @@
 				<div class="user-details">
 					<div class="user-name">{{ user.info?.name || '用户' }}</div>
 					<div class="user-role" v-if="user.info?.roleName">
-
 						<span>{{ user.info.roleName }}</span>
 					</div>
 				</div>
 			</div>
 
-			<div class="user-info-card__company" v-if="user.info?.dealerName || !user.info?.dealerName">
+			<div
+				class="user-info-card__company"
+				v-if="user.info?.dealerName || !user.info?.dealerName"
+			>
 				<div class="company-info" :class="{ 'is-headquarters': !user.info?.dealerName }">
 					<el-icon>
 						<shop />
 					</el-icon>
-					<span>{{ user.info?.dealerName || "总部" }}</span>
+					<span>{{ user.info?.dealerName || '总部' }}</span>
 				</div>
 			</div>
 		</div>
@@ -44,7 +49,12 @@
 		</div>
 
 		<div class="app-slider__search">
-			<el-input v-model="keyWord" :placeholder="$t('搜索关键字')" clearable @focus="app.fold(false)">
+			<el-input
+				v-model="keyWord"
+				:placeholder="$t('搜索关键字')"
+				clearable
+				@focus="app.fold(false)"
+			>
 				<template #prefix>
 					<cl-svg name="search" :size="16" />
 				</template>
@@ -87,6 +97,8 @@ const keyWord = ref('');
 	height: 100%;
 	background-color: var(--slider-bg-color);
 	border-right: 1px solid var(--el-border-color-extra-light);
+	display: flex;
+	flex-direction: column;
 
 	// 用户信息卡片
 	.user-info-card {
@@ -96,6 +108,7 @@ const keyWord = ref('');
 		border-radius: 6px;
 		border: 1px solid rgba(255, 255, 255, 0.05);
 		transition: background-color 0.2s;
+		flex-shrink: 0;
 
 		&:hover {
 			background: rgba(255, 255, 255, 0.05);
@@ -207,6 +220,7 @@ const keyWord = ref('');
 		display: flex;
 		justify-content: center;
 		margin: 8px 0;
+		flex-shrink: 0;
 
 		.mini-avatar {
 			width: 28px;
@@ -235,6 +249,7 @@ const keyWord = ref('');
 		height: 66px;
 		padding: 0 21px;
 		user-select: none;
+		flex-shrink: 0;
 
 		img {
 			height: 24px;
@@ -255,6 +270,7 @@ const keyWord = ref('');
 		margin: 0 12px 12px 12px;
 		overflow: hidden;
 		border-radius: 8px;
+		flex-shrink: 0;
 
 		.el-input__wrapper {
 			background-color: rgba(255, 255, 255, 0.08);
@@ -286,7 +302,9 @@ const keyWord = ref('');
 	}
 
 	&__container {
-		height: calc(100% - 160px);
+		flex: 1;
+		min-height: 0;
+		overflow: hidden;
 	}
 
 	&__menu {
@@ -363,10 +381,6 @@ const keyWord = ref('');
 			.el-input__inner {
 				opacity: 0;
 			}
-		}
-
-		.app-slider__container {
-			height: calc(100% - 120px);
 		}
 
 		.app-slider__menu {

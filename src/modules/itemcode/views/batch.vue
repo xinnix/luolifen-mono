@@ -379,7 +379,75 @@ const Table = useTable({
 });
 
 // cl-search
-const Search = useSearch();
+const Search = useSearch({
+	items: [
+		{
+			label: t('品牌'),
+			prop: 'brandId',
+			component: {
+				name: 'el-select',
+				props: {
+					clearable: true,
+					placeholder: t('请选择品牌'),
+					filterable: true,
+					remote: true,
+					remoteMethod: (keyword: string) => {
+						// 远程搜索品牌
+						service.brand.brand
+							.page({
+								page: 1,
+								size: 20,
+								...(keyword ? { name: keyword } : {})
+							})
+							.then((res: any) => {
+								if (res?.list) {
+									Search.value?.setOptions(
+										'brandId',
+										res.list.map((item: any) => ({
+											label: item.name,
+											value: item.id
+										}))
+									);
+								}
+							});
+					}
+				},
+				options: []
+			}
+		},
+		{
+			label: t('状态'),
+			prop: 'status',
+			component: {
+				name: 'el-select',
+				props: {
+					clearable: true,
+					placeholder: t('请选择状态')
+				},
+				options: [
+					{ label: t('生成中'), value: 0 },
+					{ label: t('已完成'), value: 1 },
+					{ label: t('生成失败'), value: 2 }
+				]
+			}
+		},
+		{
+			label: t('时间'),
+			prop: 'generateTime',
+			component: {
+				name: 'el-date-picker',
+				props: {
+					type: 'daterange',
+					rangeSeparator: '至',
+					startPlaceholder: t('开始日期'),
+					endPlaceholder: t('结束日期'),
+					format: 'YYYY-MM-DD',
+					valueFormat: 'YYYY-MM-DD'
+				}
+			}
+		}
+	]
+});
 
 // cl-crud
 const Crud = useCrud(
@@ -396,6 +464,8 @@ const Crud = useCrud(
 	},
 	app => {
 		app.refresh();
+		// 初始化加载品牌列表
+		loadBrandOptions();
 	}
 );
 
@@ -403,6 +473,28 @@ const Crud = useCrud(
 function refresh(params?: any) {
 	Crud.value?.refresh(params);
 }
+
+// 加载品牌选项
+const loadBrandOptions = async () => {
+	try {
+		const res = await service.brand.brand.page({
+			page: 1,
+			size: 100 // 加载更多品牌选项
+		});
+
+		if (res?.list) {
+			const brandOptions = res.list.map((item: any) => ({
+				label: item.name,
+				value: item.id
+			}));
+
+			// 设置品牌选项到搜索组件
+			Search.value?.setOptions('brandId', brandOptions);
+		}
+	} catch (error) {
+		console.error('加载品牌选项失败:', error);
+	}
+};
 
 // 复制密码
 const copyPassword = () => {
