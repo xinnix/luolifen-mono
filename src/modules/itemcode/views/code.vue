@@ -49,8 +49,8 @@ const options = reactive({
 		{ label: t('米多码'), value: 'miduo', type: 'primary' }
 	],
 	status: [
-		{ label: t('未收箱'), value: 0, type: 'danger' },
-		{ label: t('已收箱'), value: 1, type: 'success' },
+		{ label: t('未使用'), value: 0, type: 'danger' },
+		{ label: t('已绑定'), value: 1, type: 'success' },
 		{ label: t('已装套盒'), value: 2, type: 'warning' }
 	],
 	transferStatus: [
@@ -268,7 +268,6 @@ const Table = useTable({
 			minWidth: 120,
 			dict: options.transferStatus
 		},
-		{ label: t('打包状态'), prop: 'packStatus', minWidth: 120, dict: options.packStatus },
 		{ label: t('是否到店'), prop: 'isInStore', minWidth: 120, dict: options.isInStore },
 		// { label: t("推荐人ID"), prop: "recommenderId", minWidth: 120 },
 		{ label: t('是否售出'), prop: 'isSold', minWidth: 120, dict: options.isSold },
