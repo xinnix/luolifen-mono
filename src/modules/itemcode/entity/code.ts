@@ -68,9 +68,6 @@ export class ItemCodeCodeEntity extends BaseEntity {
   @Column({ comment: '流转状态0在仓库 1在途', default: 0 })
   transferStatus: number;
 
-  // @Column({ comment: '打包状态0未打包 1已打包 2已拆包', default: 0 })
-  // packStatus: number;
-
   @Column({ comment: '是否在门店', default: 0 })
   isInStore: number;
 

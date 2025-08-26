@@ -1,7 +1,11 @@
-import { Provide } from '@midwayjs/core';
-import { BaseService, CoolCommException } from '@cool-midway/core';
+import { Provide, Logger, ILogger } from '@midwayjs/core';
+import {
+  BaseService,
+  CoolCommException,
+  CoolTransaction,
+} from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
-import { In, Not, Repository } from 'typeorm';
+import { In, Not, Repository, QueryRunner } from 'typeorm';
 import { ItemCodeCodeEntity } from '../entity/code';
 import { ProductProductEntity } from '../../product/entity/product';
 import {
@@ -11,6 +15,9 @@ import {
 } from '../dto/code';
 import { ItemCodePackLogEntity } from '../entity/packlog';
 import { BaseSysUserEntity } from '../../base/entity/sys/user';
+import { InventoryStockEntity } from '../../inventory/entity/stock';
+import { InventoryAdjustEntity } from '../../inventory/entity/adjust';
+import { DealerDealerEntity } from '../../dealer/entity/dealer';
 /**
  * 码信息
  */
@@ -27,6 +34,18 @@ export class ItemCodeCodeService extends BaseService {
 
   @InjectEntityModel(BaseSysUserEntity)
   baseSysUserEntity: Repository<BaseSysUserEntity>;
+
+  @InjectEntityModel(InventoryStockEntity)
+  inventoryStockEntity: Repository<InventoryStockEntity>;
+
+  @InjectEntityModel(InventoryAdjustEntity)
+  inventoryAdjustEntity: Repository<InventoryAdjustEntity>;
+
+  @InjectEntityModel(DealerDealerEntity)
+  dealerDealerEntity: Repository<DealerDealerEntity>;
+
+  @Logger()
+  logger: ILogger;
 
   async getInfoByCode(code: string, source?: string, operatorId?: number) {
     if (code) {
@@ -263,5 +282,379 @@ export class ItemCodeCodeService extends BaseService {
     }
 
     return { validCodes, invalidCodes };
+  }
+
+  /**
+   * 快速绑定产品码并增加库存（事务处理）
+   */
+  @CoolTransaction({ isolation: 'SERIALIZABLE' })
+  async bindProductWithStock(
+    params: {
+      code: string;
+      productId: number;
+      productName: string;
+      catNumber: string;
+      source: 'normal' | 'miduo';
+      targetDealerId: number; // 收货经销商（目标经销商）
+      operatorId?: number;
+      operatorName?: string;
+    },
+    queryRunner?: QueryRunner
+  ) {
+    const {
+      code,
+      productId,
+      productName,
+      catNumber,
+      source,
+      targetDealerId,
+      operatorId,
+      operatorName,
+    } = params;
+    let currentUserDealerId = null;
+    let currentUserDealerName = null;
+
+    try {
+      // 获取当前操作用户的经销商信息作为发货方
+      if (operatorId) {
+        const currentUser = await queryRunner.manager.findOne(
+          BaseSysUserEntity,
+          {
+            where: { id: operatorId },
+          }
+        );
+        if (currentUser) {
+          currentUserDealerId = currentUser.dealerId;
+          currentUserDealerName = currentUser.dealerName;
+        }
+      }
+
+      this.logger.info(
+        `开始快速绑定产品码: ${code}, 产品ID: ${productId}, 目标经销商ID: ${targetDealerId}, 发货经销商ID: ${currentUserDealerId}`
+      );
+
+      // 1. 检查码是否存在
+      let codeEntity = await queryRunner.manager.findOne(ItemCodeCodeEntity, {
+        where: { codeValue: code },
+      });
+
+      // 2. 如果码不存在，创建新码（主要针对米多码）
+      if (!codeEntity) {
+        if (source === 'miduo') {
+          this.logger.info(`创建新的米多码: ${code}`);
+          codeEntity = new ItemCodeCodeEntity();
+          codeEntity.codeValue = code;
+          codeEntity.type = 'product';
+          codeEntity.source = 'miduo';
+          codeEntity.status = 1;
+          codeEntity.productId = productId;
+          codeEntity.productName = productName;
+          codeEntity.catNumber = catNumber;
+          codeEntity.transferStatus = 0;
+          codeEntity.currentDealerId = currentUserDealerId; // 设置为当前用户的经销商
+          codeEntity.currentDealerName = currentUserDealerName; // 设置为当前用户的经销商名称
+          codeEntity.isSold = 0;
+
+          codeEntity = await queryRunner.manager.save(
+            ItemCodeCodeEntity,
+            codeEntity
+          );
+          this.logger.info(`米多码创建成功: ${code}, ID: ${codeEntity.id}`);
+        } else {
+          throw new CoolCommException('产品码不存在，无法绑定');
+        }
+      } else {
+        // 3. 检查码的状态是否允许绑定
+        if (codeEntity.isSold) {
+          throw new CoolCommException('该产品码已售出，无法绑定');
+        }
+        if (codeEntity.transferStatus === 1) {
+          throw new CoolCommException('该产品码正在流转中，无法绑定');
+        }
+
+        // 检查码是否已经绑定了产品
+        if (codeEntity.status === 1 && codeEntity.productId) {
+          throw new CoolCommException(
+            `该产品码已绑定产品 "${codeEntity.productName}"，无法重复绑定`
+          );
+        }
+
+        this.logger.info(`更新现有产品码: ${code}, ID: ${codeEntity.id}`);
+        // 4. 更新码信息
+        await queryRunner.manager.update(ItemCodeCodeEntity, codeEntity.id, {
+          productId: productId,
+          productName: productName,
+          catNumber: catNumber,
+          currentDealerId: currentUserDealerId, // 设置为当前用户的经销商
+          currentDealerName: currentUserDealerName, // 设置为当前用户的经销商名称
+          status: 1, // 确保状态为已绑定
+          updateTime: new Date(),
+        });
+      }
+
+      // 5. 查找当前用户经销商信息（发货方）
+      const currentDealer = await queryRunner.manager.findOne(
+        DealerDealerEntity,
+        {
+          where: { id: currentUserDealerId },
+        }
+      );
+
+      if (!currentDealer) {
+        throw new CoolCommException('未找到当前用户的经销商信息');
+      }
+
+      this.logger.info(`发货经销商: ${currentDealer.name}`);
+
+      // 6. 处理库存更新（更新发货经销商的库存）
+      this.logger.info('开始处理发货经销商库存更新');
+      let stock = await queryRunner.manager.findOne(InventoryStockEntity, {
+        where: {
+          productId: productId,
+          dealerId: currentUserDealerId, // 使用当前用户的经销商ID
+        },
+      });
+
+      // 如果库存记录不存在，创建新的库存记录
+      if (!stock) {
+        this.logger.info('库存记录不存在，创建新记录');
+        const product = await queryRunner.manager.findOne(
+          ProductProductEntity,
+          {
+            where: { id: productId },
+          }
+        );
+
+        if (!product) {
+          throw new CoolCommException('未找到产品信息');
+        }
+
+        stock = new InventoryStockEntity();
+        stock.productId = productId;
+        stock.dealerId = currentUserDealerId; // 使用当前用户的经销商ID
+        stock.currentStockQuantity = 0;
+        stock.totalProductionQuantity = 0;
+        stock.minimumStockWarningValue = 0;
+        stock.productName = product.name;
+        stock.productNo = product.productno;
+        stock.dealerName = currentDealer.name; // 使用当前用户的经销商名称
+        stock = await queryRunner.manager.save(InventoryStockEntity, stock);
+        this.logger.info(`创建库存记录成功，ID: ${stock.id}`);
+      }
+
+      // 7. 更新库存数量
+      const oldQuantity = stock.currentStockQuantity;
+      const newQuantity = oldQuantity + 1;
+      const totalProductionQuantity = stock.totalProductionQuantity + 1;
+
+      await queryRunner.manager.update(InventoryStockEntity, stock.id, {
+        currentStockQuantity: newQuantity,
+        totalProductionQuantity: totalProductionQuantity,
+      });
+
+      // 8. 添加库存调整记录
+      await queryRunner.manager.save(InventoryAdjustEntity, {
+        dealerId: currentUserDealerId, // 使用当前用户的经销商ID
+        productId: productId,
+        adjustType: 1, // 入库
+        adjustQuantity: 1,
+        beforeStockQuantity: oldQuantity,
+        afterStockQuantity: newQuantity,
+        reason: `快速绑定产品码: ${code}`,
+        operatorId: operatorId || 0,
+        operatorName: operatorName || '系统',
+        createTime: new Date(),
+      });
+
+      this.logger.info(
+        `库存更新完成: ${oldQuantity} -> ${newQuantity} (增加 1)，产品码: ${code}`
+      );
+
+      return {
+        success: true,
+        codeId: codeEntity.id,
+        message: '绑定成功并增加库存',
+      };
+    } catch (error) {
+      this.logger.error('快速绑定过程中发生错误', {
+        error: error.message,
+        stack: error.stack,
+        code,
+        productId,
+        targetDealerId,
+        currentUserDealerId,
+      });
+
+      // 重新抛出错误，让 @CoolTransaction 装饰器处理回滚
+      throw new CoolCommException(`快速绑定失败: ${error.message}`);
+    }
+  }
+
+  /**
+   * 撤销绑定并减少库存（事务处理）
+   */
+  @CoolTransaction({ isolation: 'SERIALIZABLE' })
+  async unbindProductWithStock(
+    params: {
+      code: string;
+      operatorId?: number;
+      operatorName?: string;
+      reason?: string;
+    },
+    queryRunner?: QueryRunner
+  ) {
+    const { code, operatorId, operatorName, reason } = params;
+    let currentUserDealerId = null;
+
+    try {
+      // 获取当前操作用户的经销商信息
+      if (operatorId) {
+        const currentUser = await queryRunner.manager.findOne(
+          BaseSysUserEntity,
+          {
+            where: { id: operatorId },
+          }
+        );
+        if (currentUser) {
+          currentUserDealerId = currentUser.dealerId;
+        }
+      }
+
+      this.logger.info(
+        `开始撤销绑定产品码: ${code}, 当前用户经销商ID: ${currentUserDealerId}`
+      );
+
+      // 1. 查找码信息
+      const codeEntity = await queryRunner.manager.findOne(ItemCodeCodeEntity, {
+        where: { codeValue: code },
+      });
+
+      if (!codeEntity) {
+        throw new CoolCommException('产品码不存在');
+      }
+
+      if (!codeEntity.productId) {
+        throw new CoolCommException('该码未绑定产品，无需撤销');
+      }
+
+      if (codeEntity.currentDealerId !== currentUserDealerId) {
+        throw new CoolCommException('该码不在当前经销商，无法撤销绑定');
+      }
+
+      const productId = codeEntity.productId;
+      this.logger.info(`找到产品码: ${code}, 产品ID: ${productId}`);
+
+      // 2. 处理库存减少（减少当前用户经销商的库存）
+      this.logger.info('开始处理当前用户经销商库存减少');
+      const stock = await queryRunner.manager.findOne(InventoryStockEntity, {
+        where: {
+          productId: productId,
+          dealerId: currentUserDealerId, // 使用当前用户的经销商ID
+        },
+      });
+
+      if (!stock) {
+        throw new CoolCommException('库存记录不存在');
+      }
+
+      const oldQuantity = stock.currentStockQuantity;
+      const newQuantity = Math.max(0, oldQuantity - 1); // 确保库存不为负数
+
+      // 如果库存不足，记录警告
+      if (oldQuantity < 1) {
+        this.logger.warn('库存不足警告', {
+          dealerId: currentUserDealerId,
+          productId,
+          requestedQuantity: 1,
+          currentQuantity: oldQuantity,
+        });
+      }
+
+      await queryRunner.manager.update(InventoryStockEntity, stock.id, {
+        currentStockQuantity: newQuantity,
+      });
+
+      // 3. 添加库存调整记录
+      await queryRunner.manager.save(InventoryAdjustEntity, {
+        dealerId: currentUserDealerId, // 使用当前用户的经销商ID
+        productId: productId,
+        adjustType: 2, // 出库
+        adjustQuantity: 1,
+        beforeStockQuantity: oldQuantity,
+        afterStockQuantity: newQuantity,
+        reason: reason || `撤销绑定产品码: ${code}`,
+        operatorId: operatorId || 0,
+        operatorName: operatorName || '系统',
+        createTime: new Date(),
+      });
+
+      this.logger.info(
+        `库存减少完成: ${oldQuantity} -> ${newQuantity} (减少 1)，产品码: ${code}`
+      );
+
+      // 4. 处理码信息
+      if (codeEntity.source === 'miduo') {
+        // 米多码直接删除
+        this.logger.info(`删除米多码: ${code}`);
+        await queryRunner.manager.remove(ItemCodeCodeEntity, codeEntity);
+      } else {
+        // 系统码清除绑定信息
+        this.logger.info(`清除系统码绑定信息: ${code}`);
+        await queryRunner.manager.update(ItemCodeCodeEntity, codeEntity.id, {
+          productId: null,
+          productName: null,
+          catNumber: null,
+          status: 0, // 重置为未绑定状态
+          updateTime: new Date(),
+        });
+      }
+
+      return {
+        success: true,
+        message: '撤销绑定成功并减少库存',
+      };
+    } catch (error) {
+      this.logger.error('撤销绑定过程中发生错误', {
+        error: error.message,
+        stack: error.stack,
+        code,
+        currentUserDealerId,
+      });
+
+      // 重新抛出错误，让 @CoolTransaction 装饰器处理回滚
+      throw new CoolCommException(`撤销绑定失败: ${error.message}`);
+    }
+  }
+
+  /**
+   * 搜索产品
+   */
+  async searchProducts(params: { keyword: string; limit?: number }) {
+    const { keyword, limit = 20 } = params;
+
+    if (!keyword || keyword.length < 2) {
+      return [];
+    }
+
+    const products = await this.productProductEntity
+      .createQueryBuilder('product')
+      .where(
+        'product.name LIKE :keyword OR product.productno LIKE :keyword OR product.catNumber LIKE :keyword',
+        {
+          keyword: `%${keyword}%`,
+        }
+      )
+      .andWhere('product.status = :status', { status: 1 }) // 只查询启用的产品
+      .limit(limit)
+      .getMany();
+
+    return products.map(product => ({
+      id: product.id,
+      name: product.name,
+      productno: product.productno,
+      catNumber: product.catNumber,
+      brandId: product.brandId,
+      brandName: product.brandName,
+    }));
   }
 }

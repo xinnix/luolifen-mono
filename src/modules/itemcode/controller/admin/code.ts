@@ -93,4 +93,42 @@ export class AdminItemCodeCodeController extends BaseController {
   ): Promise<BatchCheckResponseDTO> {
     return await this.itemCodeCodeService.batchCheckCodes(params);
   }
+
+  /**
+   * 快速绑定产品码
+   */
+  @Post('/bindWithStock')
+  async bindProductWithStock(@Body() params: any) {
+    return this.ok(
+      await this.itemCodeCodeService.bindProductWithStock({
+        ...params,
+        targetDealerId: params.dealerId, // 重命名为目标经销商ID
+        operatorId: this.ctx.admin?.userId,
+        operatorName: this.ctx.admin?.name,
+      })
+    );
+  }
+
+  /**
+   * 撤销绑定产品码
+   */
+  @Post('/unbindWithStock')
+  async unbindProductWithStock(@Body() params: any) {
+    return this.ok(
+      await this.itemCodeCodeService.unbindProductWithStock({
+        code: params.code,
+        operatorId: this.ctx.admin?.userId,
+        operatorName: this.ctx.admin?.name,
+        reason: params.reason,
+      })
+    );
+  }
+
+  /**
+   * 搜索产品
+   */
+  @Post('/searchProducts')
+  async searchProducts(@Body() params: { keyword: string; limit?: number }) {
+    return this.ok(await this.itemCodeCodeService.searchProducts(params));
+  }
 }
