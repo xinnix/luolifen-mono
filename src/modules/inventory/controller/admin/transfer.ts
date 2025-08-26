@@ -16,26 +16,12 @@ import { InventoryTransferEntity } from '../../entity/transfer';
   entity: InventoryTransferEntity,
   service: InventoryTransferService,
   pageQueryOp: {
-    fieldEq: ['status', 'transferType', 'fromDealerId', 'toDealerId'],
-    fieldLike: [{ column: 'a.toDealerName', requestParam: 'toDealerName' }],
+    fieldEq: ['status', 'type', 'fromDealerId', 'toDealerId'],
     keyWordLikeFields: [
       'transferOrderNumber',
       'toDealerName',
       'fromDealerName',
     ],
-    where: async ctx => {
-      // 获取body参数
-      const { startTime, endTime } = ctx.request.body;
-      return [
-        // 满足条件才会执行
-        ['a.createTime >= :startTime', { startTime }, startTime && endTime],
-        ['a.createTime <= :endTime', { endTime }, startTime && endTime],
-      ];
-    },
-  },
-  listQueryOp: {
-    fieldEq: ['status', 'type', 'fromDealerId', 'toDealerId'],
-    fieldLike: [{ column: 'a.toDealerName', requestParam: 'toDealerName' }],
     where: async ctx => {
       // 获取body参数
       const { startTime, endTime } = ctx.request.body;

@@ -180,6 +180,7 @@ export class InventoryTransferService extends BaseService {
         packedBoxCount: number;
         unpackedProductCount: number;
         totalProductCount: number;
+        catNumber: string;
       };
     } = {};
 
@@ -197,6 +198,7 @@ export class InventoryTransferService extends BaseService {
             packedBoxCount: 0,
             unpackedProductCount: 0,
             totalProductCount: 0,
+            catNumber: item.catNumber,
           };
         }
 
@@ -225,6 +227,7 @@ export class InventoryTransferService extends BaseService {
             packedBoxCount: 0,
             unpackedProductCount: 0,
             totalProductCount: 0,
+            catNumber: item.catNumber,
           };
         }
 
