@@ -14,9 +14,9 @@ import { DealerDealerEntity } from '../../../dealer/entity/dealer';
   entity: InventoryStockEntity,
   service: InventoryStockService,
   pageQueryOp: {
-    fieldEq: ['dealerId', 'productId'],
+    fieldEq: ['dealerId', 'productId', 'b.brandId'],
     keyWordLikeFields: ['productName', 'dealerName'],
-    select: ['a.*', 'b.brandName'],
+    select: ['a.*', 'b.brandName', 'b.brandId'],
     join: [
       {
         entity: ProductProductEntity,

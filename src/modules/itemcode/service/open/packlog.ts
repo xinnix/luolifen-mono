@@ -19,6 +19,7 @@ import {
 import { ItemCodePackLogService } from '../packlog';
 import { DealerDealerEntity } from '../../../dealer/entity/dealer';
 import { InventoryStockService } from '../../../inventory/service/stock';
+import { InventoryAdjustEntity } from '../../../inventory/entity/adjust';
 
 /**
  * 码信息 - 开放API服务
@@ -294,6 +295,18 @@ export class ItemCodePackLogOpenService extends BaseService {
       await queryRunner.manager.update(InventoryStockEntity, stock.id, {
         currentStockQuantity: newQuantity,
         totalProductionQuantity,
+      });
+      // 更新库存记录 增加变动记录
+      await queryRunner.manager.save(InventoryAdjustEntity, {
+        dealerId: 1,
+        productId: packLog.productId,
+        adjustType: 1,
+        adjustQuantity: packLog.productQuantity,
+        beforeStockQuantity: oldQuantity,
+        afterStockQuantity: newQuantity,
+        operatorId: 0,
+        operatorName: '系统',
+        reason: '收箱',
       });
       this.logger.info(
         `库存更新完成: ${oldQuantity} -> ${newQuantity} (增加 ${packLog.productQuantity})，累计产量更新完成: ${totalProductionQuantity}`

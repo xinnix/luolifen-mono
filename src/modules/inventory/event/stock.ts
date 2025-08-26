@@ -7,6 +7,8 @@ import { InventoryTransferEntity } from '../entity/transfer';
 import { ILogger } from '@midwayjs/logger';
 import { ProductProductEntity } from '../../product/entity/product';
 import { DealerDealerEntity } from '../../dealer/entity/dealer';
+import { ItemCodePackLogEntity } from '../../itemcode/entity/packlog';
+import { InventoryAdjustEntity } from '../entity/adjust';
 /**
  * 库存事件处理服务
  */
@@ -20,8 +22,29 @@ export class InventoryStockEvent {
   productProdectEntity: Repository<ProductProductEntity>;
   @InjectEntityModel(DealerDealerEntity)
   dealerDealerEntity: Repository<DealerDealerEntity>;
+  @InjectEntityModel(InventoryAdjustEntity)
+  inventoryAdjustEntity: Repository<InventoryAdjustEntity>;
   @Logger()
   logger: ILogger;
+
+  // @Event('itemcode.packlog.bind')
+  // async handleBind(packLog: ItemCodePackLogEntity) {
+  //   this.logger.info('库存调整事件处理:更新产品库存', {
+  //     adjustId: packLog.id,
+  //     adjustType: '收箱入库',
+  //     productId: packLog.productId,
+  //     productName: packLog.productName,
+  //     productNo: packLog.productNo,
+  //     productQuantity: packLog.productQuantity,
+  //     createTime: new Date(),
+  //   });
+  //   await this.handleStockIncrease(
+  //     1, // 总部经销商ID
+  //     packLog.productId,
+  //     packLog.productQuantity,
+  //     '产线收箱'
+  //   );
+  // }
 
   /**
    * 处理出库事件
@@ -71,7 +94,8 @@ export class InventoryStockEvent {
       await this.handleStockIncrease(
         transfer.fromDealerId,
         parseInt(productIdStr, 10),
-        productStats[productIdStr].totalProductCount
+        productStats[productIdStr].totalProductCount,
+        '撤销流转'
       );
     }
   }
@@ -122,7 +146,8 @@ export class InventoryStockEvent {
             await this.handleStockIncrease(
               transfer.toDealerId, // 入库是针对 toDealerId
               productId,
-              quantity
+              quantity,
+              '收货'
             );
             this.logger.info('单品入库操作完成', {
               transferId: transfer.id,
@@ -172,7 +197,8 @@ export class InventoryStockEvent {
   private async handleStockIncrease(
     dealerId: number,
     productId: number,
-    quantity: number
+    quantity: number,
+    reason?: string
   ) {
     let stock = await this.inventoryStockEntity.findOne({
       where: { dealerId, productId },
@@ -195,8 +221,22 @@ export class InventoryStockEvent {
         minimumStockWarningValue: 0,
       });
     }
+    const beforeStockQuantity = stock.currentStockQuantity;
     stock.currentStockQuantity += quantity;
     await this.inventoryStockEntity.save(stock);
+    // 增加变动记录
+    await this.inventoryAdjustEntity.save({
+      dealerId,
+      productId,
+      adjustType: 1, // 入库
+      adjustQuantity: quantity,
+      beforeStockQuantity,
+      afterStockQuantity: stock.currentStockQuantity,
+      reason,
+      createTime: new Date(),
+      operatorId: 0, // 总部经销商ID
+      operatorName: '系统',
+    });
   }
   /**
    * 处理库存减少
@@ -204,11 +244,13 @@ export class InventoryStockEvent {
   private async handleStockDecrease(
     dealerId: number,
     productId: number,
-    quantity: number
+    quantity: number,
+    reason?: string
   ) {
     const stock = await this.inventoryStockEntity.findOne({
       where: { dealerId, productId },
     });
+    const beforeStockQuantity = stock.currentStockQuantity;
 
     if (!stock) {
       this.logger.error('库存记录不存在', {
@@ -235,5 +277,19 @@ export class InventoryStockEvent {
       stock.currentStockQuantity - quantity
     );
     await this.inventoryStockEntity.save(stock);
+
+    // 增加变动记录
+    await this.inventoryAdjustEntity.save({
+      dealerId,
+      productId,
+      adjustType: 2, // 出库
+      adjustQuantity: quantity,
+      beforeStockQuantity,
+      afterStockQuantity: stock.currentStockQuantity,
+      reason,
+      createTime: new Date(),
+      operatorId: 0, // 总部经销商ID
+      operatorName: '系统',
+    });
   }
 }

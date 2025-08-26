@@ -69,6 +69,7 @@ export class InventoryAdjustService extends BaseService {
       productId: stock.productId,
       dealerId: stock.dealerId,
       adjustQuantity,
+      adjustType: adjustQuantity > 0 ? 1 : 2,
       reason,
       beforeStockQuantity,
       afterStockQuantity,

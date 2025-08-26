@@ -38,10 +38,10 @@ export class AdminItemCodePacklogController extends BaseController {
   /**
    * 确认封箱信息并执行绑定
    */
-  @Post('/confirmPackLog')
-  async confirmPackLog(@Body() params: any) {
-    return this.itemCodePackLogService.confirmPackLog(params);
-  }
+  // @Post('/confirmPackLog')
+  // async confirmPackLog(@Body() params: any) {
+  //   return this.itemCodePackLogService.confirmPackLog(params);
+  // }
 
   /**
    * 根据箱码获取箱内产品列表
