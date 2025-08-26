@@ -236,7 +236,7 @@
 									<plus v-if="scanMode === 'normal'" />
 									<minus v-else />
 								</el-icon>
-								{{ scanMode === 'normal' ? '添加' : '撤销' }}商品
+								{{ scanMode === 'normal' ? '添加' : '撤销' }}
 							</el-button>
 							<el-upload
 								:show-file-list="false"
@@ -247,7 +247,7 @@
 									<el-icon style="margin-right: 4px">
 										<tickets />
 									</el-icon>
-									导入商品
+									导入
 								</el-button>
 							</el-upload>
 						</el-col>
@@ -868,7 +868,7 @@
 						<el-icon style="margin-right: 4px">
 							<check />
 						</el-icon>
-						手动保存
+						保存
 					</el-button>
 					<el-button
 						type="primary"
@@ -961,14 +961,14 @@
 											:height="480"
 										>
 											<el-table-column
-												prop="productId"
+												prop="catNumber"
 												label="货号"
 												width="90"
 												show-overflow-tooltip
 											>
 												<template #default="{ row }">
 													<span class="product-id">{{
-														row.productId
+														row.catNumber
 													}}</span>
 												</template>
 											</el-table-column>
@@ -1863,6 +1863,7 @@ async function fetchCodeDetails(code: string, codeType: string, source: string, 
 				status: packlog.status,
 				productName: packlog.productName || '未知产品',
 				productId: packlog.productId,
+				catNumber: packlog.catNumber,
 				productCodes: packlog.productCodes,
 				isExpanded: false,
 				loadError: false,
@@ -1891,6 +1892,7 @@ async function fetchCodeDetails(code: string, codeType: string, source: string, 
 				type: 'product',
 				productName: codeInfo.productName,
 				productId: codeInfo.productId,
+				catNumber: codeInfo.catNumber,
 				loadError: false,
 				errorMessage: '',
 				source: codeInfo.source || 'normal' // 添加来源字段
@@ -2573,7 +2575,7 @@ const Search = useSearch({
 			}
 		},
 		{
-			label: t('出库类型'),
+			label: t('类型'),
 			prop: 'type',
 			value: selectedType,
 			component: {
@@ -2634,7 +2636,7 @@ const Search = useSearch({
 			}
 		},
 		{
-			label: t('关键字'),
+			label: t(''),
 			prop: 'keyword',
 			value: keyword,
 			component: {
