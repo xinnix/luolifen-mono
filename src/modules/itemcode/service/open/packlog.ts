@@ -60,7 +60,22 @@ export class ItemCodePackLogOpenService extends BaseService {
    */
   async savePackLog(params: CodeRelationRequestDTO) {
     const { warehouseno, storageno, productno, coderelation } = params;
-    const coderelationData = JSON.parse(coderelation);
+
+    // 判断coderelation是对象还是字符串，如果是字符串则需要JSON解析
+    let coderelationData;
+    if (typeof coderelation === 'string') {
+      try {
+        coderelationData = JSON.parse(coderelation);
+      } catch (parseError) {
+        this.logger.error('coderelation JSON解析失败:', parseError);
+        throw new Error('coderelation数据格式错误，无法解析JSON');
+      }
+    } else if (Array.isArray(coderelation)) {
+      coderelationData = coderelation;
+    } else {
+      this.logger.error('coderelation数据类型不正确:', typeof coderelation);
+      throw new Error('coderelation数据类型不正确，应为字符串或数组');
+    }
 
     // 记录操作信息
     this.logger.info(

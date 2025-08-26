@@ -43,6 +43,7 @@ export class ItemCodeMockService extends BaseService {
       productNo,
       boxCount,
       count,
+      sendRequest = false,
       apiUrl,
       includeErrorData = false,
       includeMiduoCode = false,
@@ -64,13 +65,15 @@ export class ItemCodeMockService extends BaseService {
         includeMiduoCode
       );
 
-      // 2. 模拟发送请求
+      // 2. 根据sendRequest参数决定是否发送请求
       let apiResponse = null;
-      apiResponse = await this.mockRelationRequest(requestDataList, apiUrl);
+      if (sendRequest && apiUrl) {
+        apiResponse = await this.mockRelationRequest(requestDataList, apiUrl);
+      }
 
       return {
         success: true,
-        message: '测试数据已生成',
+        message: sendRequest ? '测试数据已生成并发送' : '测试数据已生成',
         requestData: requestDataList,
         apiResponse,
       };
@@ -477,11 +480,6 @@ export class ItemCodeMockService extends BaseService {
           );
           result.push(response.data);
         }
-
-        // TODO: 更新数据库中的码状态等操作...
-        // 1. 更新箱码状态
-        // 2. 更新产品码状态
-        // 3. 记录关联关系
       } catch (error) {
         console.error(
           `处理箱码 ${coderelationData.bigserialnumber} 失败:`,
