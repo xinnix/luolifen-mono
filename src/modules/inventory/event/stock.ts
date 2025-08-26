@@ -70,7 +70,8 @@ export class InventoryStockEvent {
       await this.handleStockDecrease(
         transfer.fromDealerId,
         parseInt(productIdStr, 10),
-        productStats[productIdStr].totalProductCount
+        productStats[productIdStr].totalProductCount,
+        '出库'
       );
     }
   }
@@ -95,7 +96,7 @@ export class InventoryStockEvent {
         transfer.fromDealerId,
         parseInt(productIdStr, 10),
         productStats[productIdStr].totalProductCount,
-        '撤销流转'
+        '撤销出库'
       );
     }
   }
