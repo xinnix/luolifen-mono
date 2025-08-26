@@ -12,12 +12,11 @@
 		<cl-row>
 			<!-- 数据表格 -->
 			<cl-table ref="Table">
-
-
 				<template #column-minimumStockWarningValue="{ scope }">
-
 					<div>{{ scope.row.minimumStockWarningValue }}</div>
-					<el-button text type="primary" @click="openWarningAdjust(scope.row)">设置</el-button>
+					<el-button text type="primary" @click="openWarningAdjust(scope.row)"
+						>设置</el-button
+					>
 				</template>
 			</cl-table>
 		</cl-row>
@@ -40,12 +39,29 @@
 				<el-form-item label="调整后库存">
 					<span>{{ adjustData.currentStockQuantity + adjustData.adjustQuantity }}</span>
 				</el-form-item>
-				<el-form-item label="调整数量" prop="adjustQuantity" :rules="[{ required: true, message: '请输入调整数量' }]">
-					<el-input-number v-model="adjustData.adjustQuantity" :min="-adjustData.currentStockQuantity"
-						controls-position="right" placeholder="正数为入库，负数为出库" />
+				<el-form-item
+					label="调整数量"
+					prop="adjustQuantity"
+					:rules="[{ required: true, message: '请输入调整数量' }]"
+				>
+					<el-input-number
+						v-model="adjustData.adjustQuantity"
+						:min="-adjustData.currentStockQuantity"
+						controls-position="right"
+						placeholder="正数为入库，负数为出库"
+					/>
 				</el-form-item>
-				<el-form-item label="调整原因" prop="reason" :rules="[{ required: true, message: '请输入调整原因' }]">
-					<el-input v-model="adjustData.reason" type="textarea" :rows="3" placeholder="请输入库存调整原因，便于后期追溯" />
+				<el-form-item
+					label="调整原因"
+					prop="reason"
+					:rules="[{ required: true, message: '请输入调整原因' }]"
+				>
+					<el-input
+						v-model="adjustData.reason"
+						type="textarea"
+						:rows="3"
+						placeholder="请输入库存调整原因，便于后期追溯"
+					/>
 				</el-form-item>
 			</el-form>
 			<template #footer>
@@ -63,9 +79,17 @@
 				<el-form-item label="当前预警值">
 					<span>{{ warningAdjustData.currentWarningValue }}</span>
 				</el-form-item>
-				<el-form-item label="新预警值" prop="newWarningValue" :rules="[{ required: true, message: '请输入新的预警值' }]">
-					<el-input-number v-model="warningAdjustData.newWarningValue" :min="0" controls-position="right"
-						placeholder="请输入新的库存预警值" />
+				<el-form-item
+					label="新预警值"
+					prop="newWarningValue"
+					:rules="[{ required: true, message: '请输入新的预警值' }]"
+				>
+					<el-input-number
+						v-model="warningAdjustData.newWarningValue"
+						:min="0"
+						controls-position="right"
+						placeholder="请输入新的库存预警值"
+					/>
 				</el-form-item>
 			</el-form>
 			<template #footer>
@@ -75,13 +99,17 @@
 		</cl-dialog>
 
 		<!-- 调整记录 -->
-		<cl-dialog v-model="logVisible" :title="'库存调整记录 - ' + logData.productName" width="800px">
+		<cl-dialog
+			v-model="logVisible"
+			:title="'库存调整记录 - ' + logData.productName"
+			width="800px"
+		>
 			<el-table :data="logData.records" border>
 				<el-table-column label="调整前" prop="beforeStockQuantity" align="center" />
 				<el-table-column label="调整数量" prop="adjustQuantity" align="center">
 					<template #default="{ row }">
-						<span :style="{ color: row.adjustQuantity > 0 ? '#67C23A' : '#F56C6C' }">
-							{{ row.adjustQuantity > 0 ? '+' : '' }}{{ row.adjustQuantity }}
+						<span :style="{ color: row.adjustType == 1 ? '#67C23A' : '#F56C6C' }">
+							{{ row.adjustType == 1 ? '+' : '-' }}{{ row.adjustQuantity }}
 						</span>
 					</template>
 				</el-table-column>
@@ -89,7 +117,6 @@
 				<el-table-column label="原因" prop="reason" min-width="200" show-overflow-tooltip />
 				<el-table-column label="操作人" prop="operatorName" align="center" />
 				<el-table-column label="时间" prop="createTime" align="center" width="160">
-
 				</el-table-column>
 			</el-table>
 			<template #footer>
@@ -103,16 +130,19 @@
 </template>
 
 <script lang="ts" setup>
-import { useCrud, useTable, useAdvSearch, useSearch } from "@cool-vue/crud";
-import { useCool } from "/@/cool";
-import { useI18n } from "vue-i18n";
-import { computed, ref, reactive, h } from "vue";
-import { ElMessage, FormInstance } from "element-plus";
-import { useUserStore } from "../../base/store/user";
+import { useCrud, useTable, useAdvSearch, useSearch } from '@cool-vue/crud';
+import { useCool } from '/@/cool';
+import { useI18n } from 'vue-i18n';
+import { computed, ref, reactive, h, onMounted } from 'vue';
+import { ElMessage, FormInstance } from 'element-plus';
+import { useUserStore } from '../../base/store/user';
 
 const { service } = useCool();
 const { t } = useI18n();
 const user = useUserStore();
+
+// 品牌列表
+const brandList = ref<any[]>([]);
 // 库存调整数据
 const adjustVisible = ref(false);
 const adjustForm = ref<FormInstance>();
@@ -120,26 +150,28 @@ const adjustData = reactive({
 	id: null,
 	currentStockQuantity: 0,
 	adjustQuantity: 0,
-	reason: "",
+	reason: '',
 	dealerId: user.info?.dealerId,
 	productId: null,
-	productName: "",
-
+	productName: ''
 });
 
 // 库存预警值调整数据
 const warningAdjustVisible = ref(false);
 const warningAdjustData = reactive({
 	id: null,
-	productName: "",
+	productName: '',
 	currentWarningValue: 0,
 	newWarningValue: 0
 });
 
 // 调整记录数据
 const logVisible = ref(false);
-const logData = reactive({
-	productName: "",
+const logData = reactive<{
+	productName: string;
+	records: any[];
+}>({
+	productName: '',
 	records: []
 });
 
@@ -155,16 +187,16 @@ const Table = useTable({
 		// 	sortable: "custom"
 		// },
 		{
-			label: t("品牌名"),
-			prop: "brandName",
+			label: t('品牌名'),
+			prop: 'brandName',
 			minWidth: 120,
-			sortable: "custom"
+			sortable: 'custom'
 		},
 		{
-			label: t("产品名称"),
-			prop: "productName",
+			label: t('产品名称'),
+			prop: 'productName',
 			minWidth: 140,
-			sortable: "custom"
+			sortable: 'custom'
 		},
 		// {
 		// 	label: t("产品编号"),
@@ -172,11 +204,11 @@ const Table = useTable({
 		// 	minWidth: 120
 		// },
 		{
-			label: t("库存状态"),
-			prop: "warningStatus",
+			label: t('库存状态'),
+			prop: 'warningStatus',
 			minWidth: 100,
 
-			sortable: "custom",
+			sortable: 'custom',
 			formatter(row) {
 				const status = row.currentStockQuantity <= row.minimumStockWarningValue;
 				return h(
@@ -191,50 +223,47 @@ const Table = useTable({
 					},
 					status ? '库存不足' : '库存正常'
 				);
-			},
+			}
 		},
 		{
-			label: t("当前库存量"),
-			prop: "currentStockQuantity",
+			label: t('当前库存量'),
+			prop: 'currentStockQuantity',
 			minWidth: 100,
-			sortable: "custom",
-
+			sortable: 'custom'
 		},
 		{
-			label: t("最低库存预警值"),
-			prop: "minimumStockWarningValue",
-			minWidth: 100,
-
-
+			label: t('最低库存预警值'),
+			prop: 'minimumStockWarningValue',
+			minWidth: 100
 		},
 		{
-			label: t("更新时间"),
-			prop: "updateTime",
+			label: t('更新时间'),
+			prop: 'updateTime',
 			minWidth: 140,
-			sortable: "custom",
-			component: { name: "cl-date-text" },
+			sortable: 'custom',
+			component: { name: 'cl-date-text' }
 		},
 		{
-			type: "op",
+			type: 'op',
 			width: 280,
 			buttons: [
 				{
-					label: "调整库存",
+					label: '调整',
 					onClick: ({ scope }) => {
 						openAdjust(scope.row);
 					},
-					type: "primary"
+					type: 'primary'
 				},
 
 				{
-					label: "调整记录",
+					label: '变动记录',
 					onClick: ({ scope }) => {
 						openLog(scope.row);
 					}
 				}
 			]
-		},
-	],
+		}
+	]
 });
 
 // // 高级搜索
@@ -290,49 +319,74 @@ const Table = useTable({
 // 	]
 // });
 
-const Search = useSearch(
-	{
-		items: [
-			{
-				label: "产品名称",
-				prop: "productName",
-				component: {
-					name: "el-input",
-					props: {
-						clearable: true,
-					},
-				},
-			},
-		],
-		onSearch: (params) => {
-			console.log(params);
-			refresh({
-				...params,
-				keyWord: params.productName,
-			});
+const Search = useSearch({
+	items: [
+		{
+			label: '品牌',
+			prop: 'brandId',
+			component: {
+				name: 'el-select',
+				props: {
+					clearable: true,
+					placeholder: '请选择品牌',
+					onChange: (value: any) => {
+						refresh({
+							brandId: value
+						});
+					}
+				}
+			}
 		},
-		onChange: (params) => {
-			if (params.productName == "") {
-				refresh({
-					dealerId: user.info?.dealerId,
-					productName: "",
-					keyWord: "",
-				});
+		{
+			label: '产品名称',
+			prop: 'productName',
+			component: {
+				name: 'el-input',
+				props: {
+					clearable: true
+				}
 			}
 		}
+	],
+	onSearch: params => {
+		console.log(params);
+		const searchParams: any = {
+			dealerId: user.info?.dealerId,
+			...params
+		};
+
+		// 如果有产品名称搜索，设置 keyWord 参数
+		if (params.productName) {
+			searchParams.keyWord = params.productName;
+		}
+
+		// 如果选择了品牌，添加品牌过滤
+		if (params.brandId) {
+			searchParams.brandId = params.brandId;
+		}
+
+		refresh(searchParams);
+	},
+	onChange: params => {
+		// 当搜索条件变化时，如果产品名称为空且品牌为空，则重置搜索
+		if (!params.productName && !params.brandId) {
+			refresh({
+				dealerId: user.info?.dealerId
+			});
+		}
 	}
-)
+});
 
 // cl-crud
 const Crud = useCrud(
 	{
-		service: service.inventory.stock,
+		service: service.inventory.stock
 	},
-	(app) => {
+	app => {
 		app.refresh({
-			dealerId: user.info?.dealerId,
+			dealerId: user.info?.dealerId
 		});
-	},
+	}
 );
 
 // 打开库存调整
@@ -340,7 +394,7 @@ function openAdjust(row) {
 	adjustData.id = row.id;
 	adjustData.currentStockQuantity = row.currentStockQuantity;
 	adjustData.adjustQuantity = 0;
-	adjustData.reason = "";
+	adjustData.reason = '';
 	adjustData.productId = row.productId;
 	adjustData.productName = row.productName;
 	adjustData.dealerId = row.dealerId;
@@ -349,7 +403,7 @@ function openAdjust(row) {
 
 // 提交库存调整
 async function onAdjustSubmit() {
-	adjustForm.value?.validate(async (valid) => {
+	adjustForm.value?.validate(async valid => {
 		if (valid) {
 			try {
 				await service.inventory.adjust.adjust({
@@ -361,13 +415,13 @@ async function onAdjustSubmit() {
 					afterStockQuantity: adjustData.currentStockQuantity + adjustData.adjustQuantity,
 					operatorId: user.info?.id,
 					operatorName: user.info?.name,
-					reason: adjustData.reason,
+					reason: adjustData.reason
 				});
-				ElMessage.success("库存调整成功");
+				ElMessage.success('库存调整成功');
 				adjustVisible.value = false;
 				refresh();
 			} catch (err: any) {
-				ElMessage.error(err.message || "调整失败");
+				ElMessage.error(err.message || '调整失败');
 			}
 		}
 	});
@@ -389,11 +443,11 @@ async function onWarningAdjustSubmit() {
 			id: warningAdjustData.id,
 			minimumStockWarningValue: warningAdjustData.newWarningValue
 		});
-		ElMessage.success("库存预警值调整成功");
+		ElMessage.success('库存预警值调整成功');
 		warningAdjustVisible.value = false;
 		refresh();
 	} catch (err: any) {
-		ElMessage.error(err.message || "调整失败");
+		ElMessage.error(err.message || '调整失败');
 	}
 }
 
@@ -403,11 +457,11 @@ async function openLog(row) {
 		logData.productName = row.productName;
 		logData.records = await service.inventory.adjust.list({
 			productId: row.productId,
-			dealerId: row.dealerId,
+			dealerId: row.dealerId
 		});
 		logVisible.value = true;
 	} catch (err: any) {
-		ElMessage.error(err.message || "获取记录失败");
+		ElMessage.error(err.message || '获取记录失败');
 	}
 }
 
@@ -415,6 +469,39 @@ async function openLog(row) {
 function refresh(params?: any) {
 	Crud.value?.refresh(params);
 }
+
+// 组件挂载时加载品牌列表
+onMounted(async () => {
+	try {
+		// 加载品牌列表
+		brandList.value = await service.brand.brand.list();
+
+		// 设置搜索组件的品牌选项
+		let brandOptions = brandList.value.map(x => ({
+			label: x.name,
+			value: x.id
+		}));
+
+		// 根据用户自身的品牌权限，来设置品牌选项
+		const userBrandIds = user.info?.brandIds;
+		if (userBrandIds && userBrandIds.length > 0) {
+			brandOptions = brandOptions.filter(x => userBrandIds.includes(x.value + ''));
+		}
+
+		// 判断用户是否有权限访问所有品牌
+		const hasAllBrandsAccess = !userBrandIds || userBrandIds.length === brandList.value.length;
+
+		// 如果用户有权限访问所有品牌，添加"全部品牌"选项
+		if (hasAllBrandsAccess) {
+			brandOptions.unshift({ label: t('全部品牌'), value: '' });
+		}
+
+		// 设置品牌选项
+		Search.value?.setOptions('brandId', brandOptions);
+	} catch (error) {
+		console.error('加载品牌列表失败:', error);
+	}
+});
 </script>
 
 <style lang="scss" scoped>
