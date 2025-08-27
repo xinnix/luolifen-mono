@@ -25,7 +25,7 @@
 		<cl-upsert ref="Upsert" />
 
 		<!-- 出库面板组件 -->
-		<OutboundPanel
+		<outbound-panel
 			v-model:visible="outboundDialogVisible"
 			:user-info="user.info"
 			:current-dealer="currentDealer"
