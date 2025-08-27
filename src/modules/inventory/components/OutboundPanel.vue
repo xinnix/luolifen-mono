@@ -166,7 +166,7 @@
 												<el-icon><minus /></el-icon>
 												撤销
 											</el-radio-button>
-											<el-radio-button label="bind">
+											<el-radio-button label="bind" v-if="isHeadDealer">
 												<el-icon><connection /></el-icon>
 												绑定
 											</el-radio-button>
