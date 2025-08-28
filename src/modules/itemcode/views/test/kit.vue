@@ -111,6 +111,18 @@ import { CollapseModelValue } from 'element-plus';
 
 const { service } = useCool();
 
+// 根据环境获取默认API地址
+function getDefaultApiUrl() {
+	const isDev = import.meta.env.DEV;
+	if (isDev) {
+		// 开发环境
+		return 'http://localhost:8001/open/itemcode/kit/bind';
+	} else {
+		// 生产环境
+		return 'https://lily.classmaster.cn/api/open/itemcode/kit/bind';
+	}
+}
+
 // 定义结果类型
 interface TestResult {
 	message?: string;
@@ -126,7 +138,7 @@ const form = reactive({
 	kitCount: 5,
 	childrenCount: 3,
 	line: 'A',
-	apiUrl: `http://localhost:8001/open/itemcode/kit/bind`,
+	apiUrl: getDefaultApiUrl(),
 	includeErrorData: false,
 	includeMiduoCode: false
 });

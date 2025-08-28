@@ -347,8 +347,21 @@ import {
 	View,
 	DocumentChecked
 } from '@element-plus/icons-vue';
+import { config } from '/@/config';
 
 const { service } = useCool();
+
+// 根据环境获取默认API地址
+function getDefaultApiUrl() {
+	const isDev = import.meta.env.DEV;
+	if (isDev) {
+		// 开发环境
+		return 'http://localhost:9000/dev/open/itemcode/packlog/bind';
+	} else {
+		// 生产环境
+		return 'https://lily.classmaster.cn/api/open/itemcode/packlog/bind';
+	}
+}
 
 // 步骤控制
 const currentStep = ref(0);
@@ -364,7 +377,7 @@ const form = reactive({
 	productNo: '',
 	boxCount: 2,
 	count: 10,
-	apiUrl: `http://localhost:9000/dev/open/itemcode/packlog/bind`,
+	apiUrl: getDefaultApiUrl(),
 	includeErrorData: false,
 	includeMiduoCode: false,
 	mode: 'random',
