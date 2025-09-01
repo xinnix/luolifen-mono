@@ -1485,27 +1485,32 @@ declare namespace Eps {
 		dealerId?: number;
 
 		/**
-		 * 调整数量
+		 * 变动数量
 		 */
 		adjustQuantity?: number;
 
 		/**
-		 * 调整原因
+		 * 变动类型 1:入库 2:出库
+		 */
+		adjustType?: number;
+
+		/**
+		 * 变动原因
 		 */
 		reason?: string;
 
 		/**
-		 * 调整前库存量
+		 * 变动前库存量
 		 */
 		beforeStockQuantity?: number;
 
 		/**
-		 * 调整后库存量
+		 * 变动后库存量
 		 */
 		afterStockQuantity?: number;
 
 		/**
-		 * 操作人
+		 * 操作人ID
 		 */
 		operatorId?: number;
 
@@ -1590,6 +1595,11 @@ declare namespace Eps {
 		 * 品牌名称
 		 */
 		brandName?: string;
+
+		/**
+		 * 品牌ID
+		 */
+		brandId?: number;
 
 		/**
 		 * 任意键值
@@ -5707,9 +5717,24 @@ declare namespace Eps {
 
 	interface ItemcodeCode {
 		/**
+		 * unbindWithStock
+		 */
+		unbindWithStock(data?: any): Promise<any>;
+
+		/**
+		 * searchProducts
+		 */
+		searchProducts(data?: any): Promise<any>;
+
+		/**
 		 * getInfoByCode
 		 */
 		getInfoByCode(data?: any): Promise<any>;
+
+		/**
+		 * bindWithStock
+		 */
+		bindWithStock(data?: any): Promise<any>;
 
 		/**
 		 * batchCheck
@@ -5754,7 +5779,10 @@ declare namespace Eps {
 		 * 权限标识
 		 */
 		permission: {
+			unbindWithStock: string;
+			searchProducts: string;
 			getInfoByCode: string;
+			bindWithStock: string;
 			batchCheck: string;
 			delete: string;
 			update: string;
@@ -5768,7 +5796,10 @@ declare namespace Eps {
 		 * 权限状态
 		 */
 		_permission: {
+			unbindWithStock: boolean;
+			searchProducts: boolean;
 			getInfoByCode: boolean;
+			bindWithStock: boolean;
 			batchCheck: boolean;
 			delete: boolean;
 			update: boolean;
@@ -5959,11 +5990,6 @@ declare namespace Eps {
 		getInfoByBoxCode(data?: any): Promise<any>;
 
 		/**
-		 * confirmPackLog
-		 */
-		confirmPackLog(data?: any): Promise<any>;
-
-		/**
 		 * revertPackLog
 		 */
 		revertPackLog(data?: any): Promise<any>;
@@ -6008,7 +6034,6 @@ declare namespace Eps {
 		permission: {
 			mockProductionData: string;
 			getInfoByBoxCode: string;
-			confirmPackLog: string;
 			revertPackLog: string;
 			delete: string;
 			update: string;
@@ -6024,7 +6049,6 @@ declare namespace Eps {
 		_permission: {
 			mockProductionData: boolean;
 			getInfoByBoxCode: boolean;
-			confirmPackLog: boolean;
 			revertPackLog: boolean;
 			delete: boolean;
 			update: boolean;
