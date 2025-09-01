@@ -29,32 +29,15 @@
 		<cl-upsert ref="Upsert" />
 
 		<!-- 出库弹窗 -->
-		<el-dialog
-			v-model="outboundDialogVisible"
-			title="出库操作"
-			width="70%"
-			:close-on-click-modal="false"
-		>
+		<el-dialog v-model="outboundDialogVisible" title="出库操作" width="70%" :close-on-click-modal="false">
 			<!-- 步骤1：选择目标经销商 -->
 			<el-form label-width="120px" class="mb-4">
 				<el-form-item label="目标经销商" required>
-					<el-select
-						v-model="selectedDealerId"
-						filterable
-						remote
-						:remote-method="remoteDealerSearch"
-						:loading="dealerSearchLoading"
-						placeholder="请输入经销商名称搜索"
-						clearable
-						style="width: 100%"
-						@change="handleDealerSelectChange"
-					>
-						<el-option
-							v-for="dealer in dealerOptions"
-							:key="dealer.id"
-							:label="dealer.name"
-							:value="dealer.id"
-						/>
+					<el-select v-model="selectedDealerId" filterable remote :remote-method="remoteDealerSearch"
+						:loading="dealerSearchLoading" placeholder="请输入经销商名称搜索" clearable style="width: 100%"
+						@change="handleDealerSelectChange">
+						<el-option v-for="dealer in dealerOptions" :key="dealer.id" :label="dealer.name"
+							:value="dealer.id" />
 					</el-select>
 				</el-form-item>
 			</el-form>
@@ -66,118 +49,67 @@
 				<!-- 左侧：扫码列表 -->
 				<el-col :span="14">
 					<div class="scan-input mb-[10px]">
-						<el-input
-							v-model="scanInput"
-							placeholder="请扫描或输入箱码/产品码"
-							clearable
-							@keyup.enter="handleScan"
-							:disabled="!selectedDealerId"
-						>
+						<el-input v-model="scanInput" placeholder="请扫描或输入箱码/产品码" clearable @keyup.enter="handleScan"
+							:disabled="!selectedDealerId">
 							<template #append>
-								<el-button @click="handleScan" :disabled="!selectedDealerId"
-									>添加</el-button
-								>
+								<el-button @click="handleScan" :disabled="!selectedDealerId">添加</el-button>
 							</template>
 						</el-input>
 					</div>
-					<div
-						class="scanned-list"
-						style="
+					<div class="scanned-list" style="
 							height: 45vh;
 							overflow-y: auto;
 							border: 1px solid #eee;
 							padding: 10px;
-						"
-					>
+						">
 						<el-collapse v-model="activeCollapseItems">
-							<div
-								v-for="(item, index) in scannedItems"
-								:key="item.code"
-								class="scanned-item"
-							>
-								<el-collapse-item
-									v-if="item.type === 'box'"
+							<div v-for="(item, index) in scannedItems" :key="item.code" class="scanned-item">
+								<el-collapse-item v-if="item.type === 'box'"
 									:title="`箱码${item.code}: ${item.productName || '未知产品'}${item.source === 'miduo' ? ' [米多]' : ''} (${item.productCodes.length}件) ${item.status === 1 ? '整包' : '拆包'}`"
-									:name="item.code"
-								>
+									:name="item.code">
 									<div class="box-actions" style="margin-bottom: 5px">
-										<el-button
-											type="danger"
-											size="small"
-											@click="removeItem(index)"
-											>移除此箱</el-button
-										>
+										<el-button type="danger" size="small"
+											@click="removeItem(index)">移除此箱</el-button>
 									</div>
 									<ul style="padding-left: 20px; margin: 0">
-										<li
-											v-for="(code, pIndex) in item.productCodes"
-											:key="code"
-											style="
+										<li v-for="(code, pIndex) in item.productCodes" :key="code" style="
 												display: flex;
 												justify-content: space-between;
 												align-items: center;
 												padding: 2px 0;
-											"
-										>
+											">
 											<span>产品码: {{ code }} </span>
-											<el-button
-												type="danger"
-												link
-												size="small"
-												@click="removeProductFromBox(index, pIndex)"
-												>删除</el-button
-											>
+											<el-button type="danger" link size="small"
+												@click="removeProductFromBox(index, pIndex)">删除</el-button>
 										</li>
 									</ul>
 								</el-collapse-item>
-								<div
-									v-else
-									class="single-product-item"
-									style="
+								<div v-else class="single-product-item" style="
 										display: flex;
 										justify-content: space-between;
 										align-items: center;
 										padding: 10px;
 										border-bottom: 1px solid #f0f0f0;
-									"
-								>
-									<span
-										>产品码: {{ item.code }} ({{ item.productName || '未知产品'
-										}}{{ item.source === 'miduo' ? ' [米多]' : '' }})</span
-									>
-									<el-button
-										type="danger"
-										link
-										size="small"
-										@click="removeItem(index)"
-										>删除</el-button
-									>
+									">
+									<span>产品码: {{ item.code }} ({{ item.productName || '未知产品'
+									}}{{ item.source === 'miduo' ? ' [米多]' : '' }})</span>
+									<el-button type="danger" link size="small" @click="removeItem(index)">删除</el-button>
 								</div>
 							</div>
 						</el-collapse>
-						<el-empty
-							v-if="scannedItems.length === 0"
-							description="请选择目标经销商后开始扫码"
-						></el-empty>
+						<el-empty v-if="scannedItems.length === 0" description="请选择目标经销商后开始扫码"></el-empty>
 					</div>
 				</el-col>
 
 				<!-- 右侧：统计信息 -->
 				<el-col :span="10">
-					<div
-						class="stats-panel"
-						style="border: 1px solid #eee; padding: 10px; height: calc(45vh + 52px)"
-					>
+					<div class="stats-panel" style="border: 1px solid #eee; padding: 10px; height: calc(45vh + 52px)">
 						<h3>扫码统计</h3>
 						<p>目标经销商: {{ selectedDealerName || '未选择' }}</p>
 						<hr />
 						<h4>按产品统计:</h4>
 						<template v-if="statistics.products.length > 0">
-							<div
-								v-for="product in statistics.products"
-								:key="product.productId"
-								class="product-stats"
-							>
+							<div v-for="product in statistics.products" :key="product.productId" class="product-stats">
 								<h5>{{ product.productName }}</h5>
 								<ul style="list-style: none; padding-left: 10px">
 									<li>整箱数量: {{ product.packedBoxCount }} 箱</li>
@@ -194,12 +126,8 @@
 			<template #footer>
 				<span class="dialog-footer">
 					<el-button @click="outboundDialogVisible = false">取消</el-button>
-					<el-button
-						type="primary"
-						@click="confirmOutbound"
-						:disabled="!selectedDealerId || scannedItems.length === 0"
-						>确认出库</el-button
-					>
+					<el-button type="primary" @click="confirmOutbound"
+						:disabled="!selectedDealerId || scannedItems.length === 0">确认出库</el-button>
 				</span>
 			</template>
 		</el-dialog>
@@ -219,11 +147,7 @@
 							<span class="mode-title">{{
 								isCheckMode ? '核验模式' : '查看模式'
 							}}</span>
-							<el-tag
-								:type="isCheckMode ? 'success' : 'info'"
-								size="small"
-								class="mode-tag"
-							>
+							<el-tag :type="isCheckMode ? 'success' : 'info'" size="small" class="mode-tag">
 								{{ isCheckMode ? '核验中' : '查看中' }}
 							</el-tag>
 						</div>
@@ -256,32 +180,22 @@
 				<div v-if="isCheckMode" class="check-scan-container">
 					<div class="scan-input-section">
 						<div class="scan-input-wrapper">
-							<el-input
-								v-model="scanCodeInput"
-								placeholder="请使用扫码枪扫描或手动输入条码"
-								clearable
-								@keyup.enter="handleScanCode"
-								size="large"
-								class="scan-input"
-							>
+							<el-input v-model="scanCodeInput" placeholder="请使用扫码枪扫描或手动输入条码" clearable
+								@keyup.enter="handleScanCode" size="large" class="scan-input">
 								<template #prefix>
 									<el-icon>
 										<search-icon />
 									</el-icon>
 								</template>
 								<template #append>
-									<el-button type="primary" @click="handleScanCode"
-										>核验</el-button
-									>
+									<el-button type="primary" @click="handleScanCode">核验</el-button>
 								</template>
 							</el-input>
 						</div>
 						<!-- 扫码结果提示 -->
 						<div v-if="lastScanResult" class="scan-result" :class="lastScanResult.type">
 							<el-icon>
-								<component
-									:is="lastScanResult.type === 'success' ? 'Check' : 'Close'"
-								/>
+								<component :is="lastScanResult.type === 'success' ? 'Check' : 'Close'" />
 							</el-icon>
 							<span class="result-text">{{ lastScanResult.message }}</span>
 						</div>
@@ -299,12 +213,8 @@
 							</div>
 						</div>
 						<div class="progress-bar-container">
-							<el-progress
-								:percentage="progressPercentage"
-								:color="progressColor"
-								:stroke-width="8"
-								:show-text="false"
-							/>
+							<el-progress :percentage="progressPercentage" :color="progressColor" :stroke-width="8"
+								:show-text="false" />
 						</div>
 						<div class="stats-grid">
 							<div class="stat-item">
@@ -334,12 +244,8 @@
 								</el-icon>
 								异常上报
 							</el-button>
-							<el-button
-								type="primary"
-								@click="confirmReceipt"
-								:disabled="!isCheckComplete"
-								size="default"
-							>
+							<el-button type="primary" @click="confirmReceipt" :disabled="!isCheckComplete"
+								size="default">
 								<el-icon>
 									<check />
 								</el-icon>
@@ -362,34 +268,22 @@
 							</div>
 							<div class="card-content">
 								<el-descriptions :column="1" border size="default">
-									<el-descriptions-item
-										label="流转单号"
-										label-class-name="desc-label"
-									>
+									<el-descriptions-item label="流转单号" label-class-name="desc-label">
 										<span class="desc-value">{{
 											currentTransfer?.transferOrderNumber
 										}}</span>
 									</el-descriptions-item>
-									<el-descriptions-item
-										label="发货经销商"
-										label-class-name="desc-label"
-									>
+									<el-descriptions-item label="发货经销商" label-class-name="desc-label">
 										<span class="desc-value">{{
 											currentTransfer?.fromDealerName
 										}}</span>
 									</el-descriptions-item>
-									<el-descriptions-item
-										label="目标经销商"
-										label-class-name="desc-label"
-									>
+									<el-descriptions-item label="目标经销商" label-class-name="desc-label">
 										<span class="desc-value">{{
 											currentTransfer?.toDealerName
 										}}</span>
 									</el-descriptions-item>
-									<el-descriptions-item
-										label="发货时间"
-										label-class-name="desc-label"
-									>
+									<el-descriptions-item label="发货时间" label-class-name="desc-label">
 										<span class="desc-value">{{
 											currentTransfer?.transferStartTime
 										}}</span>
@@ -405,100 +299,58 @@
 									<box />
 								</el-icon>
 								<span class="header-title">产品明细</span>
-								<el-tag
-									v-if="productDetails.length > 0"
-									type="info"
-									size="small"
-									class="count-tag"
-								>
+								<el-tag v-if="productDetails.length > 0" type="info" size="small" class="count-tag">
 									{{ productDetails.length }} 种产品
 								</el-tag>
 							</div>
 							<div class="card-content">
 								<div class="table-container">
 									<template v-if="productDetails.length > 0">
-										<el-table
-											:data="productDetails"
-											size="default"
-											stripe
-											style="width: 100%; font-size: 14px"
-											:height="isCheckMode ? 320 : 480"
-										>
-											<el-table-column
-												prop="productId"
-												label="货号"
-												width="90"
-												show-overflow-tooltip
-											>
+										<el-table :data="productDetails" size="default" stripe
+											style="width: 100%; font-size: 14px" :height="isCheckMode ? 320 : 480">
+											<el-table-column prop="productId" label="货号" width="90"
+												show-overflow-tooltip>
 												<template #default="{ row }">
 													<span class="product-id">{{
 														row.productId || '-'
 													}}</span>
 												</template>
 											</el-table-column>
-											<el-table-column
-												prop="productName"
-												label="产品名"
-												min-width="140"
-												show-overflow-tooltip
-											>
+											<el-table-column prop="productName" label="产品名" min-width="140"
+												show-overflow-tooltip>
 												<template #default="{ row }">
 													<span class="product-name">{{
 														row.productName || '未知产品'
 													}}</span>
 												</template>
 											</el-table-column>
-											<el-table-column
-												prop="packedBoxCount"
-												label="整箱数"
-												width="90"
-												align="center"
-											>
+											<el-table-column prop="packedBoxCount" label="整箱数" width="90"
+												align="center">
 												<template #default="{ row }">
-													<el-tag
-														type="success"
-														size="small"
-														effect="light"
-													>
+													<el-tag type="success" size="small" effect="light">
 														{{ row.packedBoxCount ?? '-' }}
 													</el-tag>
 												</template>
 											</el-table-column>
-											<el-table-column
-												prop="unpackedProductCount"
-												label="散件数"
-												width="90"
-												align="center"
-											>
+											<el-table-column prop="unpackedProductCount" label="散件数" width="90"
+												align="center">
 												<template #default="{ row }">
 													<el-tag type="info" size="small" effect="light">
 														{{ row.unpackedProductCount ?? '-' }}
 													</el-tag>
 												</template>
 											</el-table-column>
-											<el-table-column
-												prop="totalProductCount"
-												label="总数量"
-												width="90"
-												align="center"
-											>
+											<el-table-column prop="totalProductCount" label="总数量" width="90"
+												align="center">
 												<template #default="{ row }">
-													<el-tag
-														type="warning"
-														size="small"
-														effect="light"
-													>
+													<el-tag type="warning" size="small" effect="light">
 														{{ row.totalProductCount ?? '-' }}
 													</el-tag>
 												</template>
 											</el-table-column>
 										</el-table>
 									</template>
-									<el-empty
-										v-else
-										description="暂无产品明细数据"
-										:image-size="80"
-									>
+									<el-empty v-else description="暂无产品明细数据" :image-size="80">
 										<template #image>
 											<el-icon size="80" style="color: #d1d5db">
 												<search-icon />
@@ -518,21 +370,11 @@
 									<tickets />
 								</el-icon>
 								<span class="header-title">一物一码明细</span>
-								<el-tag
-									v-if="filteredCodes.length > 0"
-									type="info"
-									size="small"
-									class="count-tag"
-								>
+								<el-tag v-if="filteredCodes.length > 0" type="info" size="small" class="count-tag">
 									{{ filteredCodes.length }} 个码值
 								</el-tag>
-								<el-button
-									v-if="filteredCodes.length > 0"
-									type="danger"
-									size="small"
-									style="margin-left: 16px"
-									@click="exportTransferDetailExcel"
-								>
+								<el-button v-if="filteredCodes.length > 0" type="danger" size="small"
+									style="margin-left: 16px" @click="exportTransferDetailExcel">
 									<el-icon style="margin-right: 4px">
 										<download />
 									</el-icon>
@@ -542,13 +384,8 @@
 							<div class="card-content">
 								<!-- 搜索框 -->
 								<div v-if="!isCheckMode" class="search-container mb-3">
-									<el-input
-										v-model="codeSearchQuery"
-										placeholder="输入箱码或产品码搜索"
-										clearable
-										@input="handleCodeSearch"
-										size="default"
-									>
+									<el-input v-model="codeSearchQuery" placeholder="输入箱码或产品码搜索" clearable
+										@input="handleCodeSearch" size="default">
 										<template #prefix>
 											<el-icon>
 												<search-icon />
@@ -558,97 +395,61 @@
 								</div>
 
 								<!-- 码值列表 -->
-								<div
-									class="code-list-container"
-									:style="{
-										height: isCheckMode ? '320px' : 'calc(100vh - 320px)'
-									}"
-								>
+								<div class="code-list-container" :style="{
+									height: isCheckMode ? '320px' : 'calc(100vh - 320px)'
+								}">
 									<template v-if="filteredCodes.length > 0">
-										<el-collapse
-											v-model="activeCodeItems"
-											class="code-collapse"
-										>
-											<template
-												v-for="item in filteredCodes"
-												:key="item.code"
-											>
+										<el-collapse v-model="activeCodeItems" class="code-collapse">
+											<template v-for="item in filteredCodes" :key="item.code">
 												<!-- 箱码使用折叠面板 -->
-												<el-collapse-item
-													v-if="item.type === 'box'"
-													:name="item.code"
-													class="box-collapse-item"
-													:class="{
+												<el-collapse-item v-if="item.type === 'box'" :name="item.code"
+													class="box-collapse-item" :class="{
 														'verified-item': isCodeScanned(item.code)
-													}"
-												>
+													}">
 													<template #title>
 														<div class="collapse-title">
-															<el-tag
-																:type="
-																	item.status === 1
-																		? 'success'
-																		: 'warning'
-																"
-																size="small"
-																class="status-tag"
-															>
+															<el-tag :type="item.status === 1
+																	? 'success'
+																	: 'warning'
+																" size="small" class="status-tag">
 																整包
 															</el-tag>
-															<span
-																class="code-text"
-																:class="{
-																	'verified-code': isCodeScanned(
-																		item.code
-																	)
-																}"
-															>
+															<span class="code-text" :class="{
+																'verified-code': isCodeScanned(
+																	item.code
+																)
+															}">
 																{{ item.code }}
 															</span>
 															<span class="product-name-text">{{
 																item.productName || '未知产品'
 															}}</span>
-															<span class="count-text"
-																>{{
-																	item.productCodes?.length || 0
-																}}件</span
-															>
-															<el-icon
-																v-if="isCodeScanned(item.code)"
-																class="verified-icon"
-															>
+															<span class="count-text">{{
+																item.productCodes?.length || 0
+															}}件</span>
+															<el-icon v-if="isCodeScanned(item.code)"
+																class="verified-icon">
 																<check />
 															</el-icon>
 														</div>
 													</template>
 													<div class="collapse-content">
 														<div class="product-info mb-3">
-															<el-descriptions
-																:column="2"
-																size="small"
-																border
-															>
-																<el-descriptions-item
-																	label="产品名称"
-																>
+															<el-descriptions :column="2" size="small" border>
+																<el-descriptions-item label="产品名称">
 																	{{
 																		item.productName ||
 																		'未知产品'
 																	}}
 																</el-descriptions-item>
-																<el-descriptions-item
-																	label="箱状态"
-																>
+																<el-descriptions-item label="箱状态">
 																	{{
 																		item.status === 1
 																			? '整包'
 																			: '拆包'
 																	}}
 																</el-descriptions-item>
-																<el-descriptions-item
-																	label="产品数量"
-																	:span="2"
-																>
+																<el-descriptions-item label="产品数量" :span="2">
 																	{{
 																		item.productCodes?.length ||
 																		0
@@ -657,44 +458,27 @@
 																</el-descriptions-item>
 															</el-descriptions>
 														</div>
-														<div
-															v-if="item.productCodes?.length"
-															class="product-codes"
-														>
+														<div v-if="item.productCodes?.length" class="product-codes">
 															<h5 class="codes-title">
 																箱内产品码：
 															</h5>
 															<div class="codes-grid">
-																<div
-																	v-for="code in item.productCodes"
-																	:key="code"
-																	class="code-item"
-																	:class="{
+																<div v-for="code in item.productCodes" :key="code"
+																	class="code-item" :class="{
 																		'verified-code-item':
 																			isCodeScanned(code)
-																	}"
-																>
-																	<span
-																		v-if="
-																			codeSearchQuery &&
-																			code
-																				.toLowerCase()
-																				.includes(
-																					codeSearchQuery.toLowerCase()
-																				)
-																		"
-																		class="highlighted-code"
-																		>{{ code }}</span
-																	>
-																	<span
-																		v-else
-																		class="normal-code"
-																		>{{ code }}</span
-																	>
-																	<el-icon
-																		v-if="isCodeScanned(code)"
-																		class="code-verified-icon"
-																	>
+																	}">
+																	<span v-if="
+																		codeSearchQuery &&
+																		code
+																			.toLowerCase()
+																			.includes(
+																				codeSearchQuery.toLowerCase()
+																			)
+																	" class="highlighted-code">{{ code }}</span>
+																	<span v-else class="normal-code">{{ code }}</span>
+																	<el-icon v-if="isCodeScanned(code)"
+																		class="code-verified-icon">
 																		<check />
 																	</el-icon>
 																</div>
@@ -707,43 +491,27 @@
 
 										<!-- 单独的产品码 -->
 										<div class="single-codes">
-											<template
-												v-for="item in filteredCodes"
-												:key="item.code"
-											>
-												<div
-													v-if="item.type !== 'box'"
-													class="single-code-item"
-													:class="{
-														'verified-item': isCodeScanned(item.code)
-													}"
-												>
+											<template v-for="item in filteredCodes" :key="item.code">
+												<div v-if="item.type !== 'box'" class="single-code-item" :class="{
+													'verified-item': isCodeScanned(item.code)
+												}">
 													<div class="single-code-header">
 														<div class="collapse-title">
-															<el-tag
-																type="primary"
-																size="small"
-																class="status-tag"
-															>
+															<el-tag type="primary" size="small" class="status-tag">
 																散件
 															</el-tag>
-															<span
-																class="code-text"
-																:class="{
-																	'verified-code': isCodeScanned(
-																		item.code
-																	)
-																}"
-															>
+															<span class="code-text" :class="{
+																'verified-code': isCodeScanned(
+																	item.code
+																)
+															}">
 																{{ item.code }}
 															</span>
 															<span class="product-name-text">{{
 																item.productName || '未知产品'
 															}}</span>
-															<el-icon
-																v-if="isCodeScanned(item.code)"
-																class="verified-icon"
-															>
+															<el-icon v-if="isCodeScanned(item.code)"
+																class="verified-icon">
 																<check />
 															</el-icon>
 														</div>
@@ -769,12 +537,7 @@
 	</el-drawer>
 
 	<!-- 添加物流信息弹窗 -->
-	<el-dialog
-		v-model="logisticsDialogVisible"
-		title="物流信息"
-		width="800px"
-		:close-on-click-modal="false"
-	>
+	<el-dialog v-model="logisticsDialogVisible" title="物流信息" width="800px" :close-on-click-modal="false">
 		<template v-if="logisticsForm.logisticsNo">
 			<!-- <div class="logistics-tracking" v-if="logisticsTracking.length > 0">
 				<h4 class="mb-2">物流轨迹</h4>
@@ -790,29 +553,17 @@
 		<template v-else>
 			<el-form :model="logisticsForm" label-width="100px">
 				<el-form-item label="物流单号" required>
-					<el-input
-						v-model="logisticsForm.logisticsNo"
-						placeholder="请输入物流单号"
-					></el-input>
+					<el-input v-model="logisticsForm.logisticsNo" placeholder="请输入物流单号"></el-input>
 				</el-form-item>
 				<el-form-item label="物流公司" required>
-					<el-input
-						v-model="logisticsForm.logisticsCompany"
-						placeholder="系统将自动识别物流公司"
-						disabled
-					></el-input>
+					<el-input v-model="logisticsForm.logisticsCompany" placeholder="系统将自动识别物流公司" disabled></el-input>
 				</el-form-item>
 			</el-form>
 		</template>
 		<template #footer>
 			<span class="dialog-footer">
 				<el-button @click="logisticsDialogVisible = false">关闭</el-button>
-				<el-button
-					v-if="!logisticsForm.logisticsNo"
-					type="primary"
-					@click="submitLogisticsInfo"
-					>确定</el-button
-				>
+				<el-button v-if="!logisticsForm.logisticsNo" type="primary" @click="submitLogisticsInfo">确定</el-button>
 			</span>
 		</template>
 	</el-dialog>
@@ -1454,7 +1205,6 @@ const Search = useSearch({
 			component: {
 				name: 'el-select',
 				props: {
-					clearable: true,
 					onChange(val: number) {
 						selectedStatus.value = val;
 						Crud.value?.refresh({

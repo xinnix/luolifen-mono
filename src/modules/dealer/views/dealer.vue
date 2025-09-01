@@ -115,7 +115,7 @@ function performSearch(queryString: string, resolve: (value: any[]) => void, rej
 const options = reactive({
 	level: [
 		{ label: t("总部"), value: 0 },
-		{ label: t("地区"), value: 1 },
+		{ label: t("经销商"), value: 1 },
 		{ label: t("门店"), value: 2 },
 		// { label: t("三级"), value: 3 },
 	],
@@ -304,13 +304,33 @@ const Upsert = useUpsert({
 			span: 12,
 		},
 		{
-			label: t("电话"),
-			prop: "phone",
-			required: true,
-			component: { name: "el-input", props: { clearable: true } },
+			label: '手机号',
 			span: 12,
+			prop: 'phone',
+			component: {
+				name: 'el-input',
+				props: {
+					maxlength: 11
+				}
+			},
+			// 自定义规则
+			// 基础用法可参考：https://element-plus.gitee.io/zh-CN/component/form.html
+			// 高级用法可参考：https://github.com/yiminghe/async-validator
+			rules: [
+				{
+					required: true,
+					validator: (rule, value, callback) => {
+						if (value === '') {
+							callback(new Error('手机号不能为空'));
+						} else if (!/^1[3456789]\d{9}$/.test(value)) {
+							callback(new Error('手机号格式错误'));
+						} else {
+							callback();
+						}
+					}
+				}
+			]
 		},
-
 		// {
 		// 	label: t("营业执照"),
 		// 	prop: "businessLicense",
@@ -438,7 +458,12 @@ const Upsert = useUpsert({
 					}
 					Crud.value?.refresh();
 					done();
+				} else {
+
 				}
+			}).catch(() => {
+				console.log('取消');
+				done();
 			});
 		}
 

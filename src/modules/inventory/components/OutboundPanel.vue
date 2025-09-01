@@ -1,22 +1,10 @@
 <template>
 	<!-- 出库弹窗 -->
-	<el-dialog
-		v-model="visible"
-		:title="isEditingDraft ? '编辑暂存出库' : '出库操作'"
-		width="95%"
-		:close-on-click-modal="false"
-		:before-close="handleDialogClose"
-		class="outbound-dialog"
-		:lock-scroll="true"
-		destroy-on-close
-		top="2vh"
-	>
+	<el-dialog v-model="visible" :title="isEditingDraft ? '编辑暂存出库' : '出库操作'" width="95%" :close-on-click-modal="false"
+		:before-close="handleDialogClose" class="outbound-dialog" :lock-scroll="true" destroy-on-close top="2vh">
 		<div class="outbound-container">
 			<!-- 区域1：转运信息 -->
-			<div
-				class="section-card transfer-info-section"
-				:class="{ collapsed: isTransferInfoCollapsed }"
-			>
+			<div class="section-card transfer-info-section" :class="{ collapsed: isTransferInfoCollapsed }">
 				<div class="section-header">
 					<div class="section-title">
 						<el-icon class="section-icon">
@@ -26,10 +14,7 @@
 					</div>
 					<div class="section-status">
 						<!-- 自动保存状态 -->
-						<div
-							v-if="selectedDealerId && scannedItems.length > 0"
-							class="auto-save-status"
-						>
+						<div v-if="selectedDealerId && scannedItems.length > 0" class="auto-save-status">
 							<el-icon v-if="isAutoSaving" class="is-spinning" style="color: #f59e0b">
 								<loading />
 							</el-icon>
@@ -39,17 +24,12 @@
 							<span class="save-text">已自动保存</span>
 						</div>
 						<!-- 模式标签 -->
-						<el-tag
-							:type="
-								selectedType === 1
-									? 'danger'
-									: selectedType === 2
-										? 'primary'
-										: 'success'
-							"
-							size="small"
-							class="mode-tag"
-						>
+						<el-tag :type="selectedType === 1
+							? 'danger'
+							: selectedType === 2
+								? 'primary'
+								: 'success'
+							" size="small" class="mode-tag">
 							{{
 								selectedType === 1
 									? '退货模式'
@@ -59,13 +39,8 @@
 							}}
 						</el-tag>
 						<!-- 折叠按钮 -->
-						<el-button
-							@click="toggleTransferInfoCollapse"
-							size="small"
-							type="info"
-							text
-							class="collapse-btn"
-						>
+						<el-button @click="toggleTransferInfoCollapse" size="small" type="info" text
+							class="collapse-btn">
 							<el-icon>
 								<arrow-up v-if="!isTransferInfoCollapsed" />
 								<arrow-down v-else />
@@ -79,62 +54,76 @@
 						<el-row :gutter="24">
 							<el-col :span="8">
 								<el-form-item label="转运单号" required>
-									<el-input
-										v-model="outboundOrderNumber"
-										readonly
-										class="readonly-input"
-									>
+									<el-input v-model="outboundOrderNumber" readonly class="readonly-input">
 										<template #prefix>
-											<el-icon><tickets /></el-icon>
+											<el-icon>
+												<tickets />
+											</el-icon>
 										</template>
 									</el-input>
 								</el-form-item>
 							</el-col>
 							<el-col :span="8">
 								<el-form-item label="出库类型" required>
-									<el-select
-										v-model="selectedType"
-										placeholder="请选择出库类型"
-										style="width: 100%"
-										@change="handleTypeSelectChange"
-									>
-										<el-option
-											v-for="type in typeOptions"
-											:key="type.id"
-											:label="type.name"
-											:value="type.id"
-										/>
+									<el-select v-model="selectedType" placeholder="请选择出库类型" style="width: 100%"
+										@change="handleTypeSelectChange">
+										<el-option v-for="type in typeOptions" :key="type.id" :label="type.name"
+											:value="type.id" />
 									</el-select>
 								</el-form-item>
 							</el-col>
 							<el-col :span="8">
 								<el-form-item label="目标经销商" required>
-									<el-select
-										v-model="selectedDealerId"
-										:placeholder="
-											selectedType === 0
-												? '请选择下级经销商'
-												: selectedType === 1
-													? '请选择上级经销商'
-													: '请选择同级经销商'
-										"
-										clearable
-										filterable
-										style="width: 100%"
-										@change="handleDealerSelectChange"
-										:loading="dealerSearchLoading"
-									>
+									<el-select v-model="selectedDealerId" :placeholder="selectedType === 0
+										? '请选择下级经销商'
+										: selectedType === 1
+											? '请选择上级经销商'
+											: '请选择同级经销商'
+										" clearable filterable style="width: 100%" @change="handleDealerSelectChange" :loading="dealerSearchLoading">
 										<template #prefix>
-											<el-icon><user /></el-icon>
+											<el-icon>
+												<user />
+											</el-icon>
 										</template>
-										<el-option
-											v-for="dealer in dealerOptions"
-											:key="dealer.id"
-											:label="dealer.name"
-											:value="dealer.id"
-										/>
+										<el-option v-for="dealer in dealerOptions" :key="dealer.id" :label="dealer.name"
+											:value="dealer.id" />
 									</el-select>
 								</el-form-item>
+							</el-col>
+						</el-row>
+
+						<!-- 显示选中经销商的代理品牌 -->
+						<el-row v-if="selectedDealerId">
+							<el-col :span="24">
+								<div class="dealer-brands-display"
+									v-if="selectedDealerBrands.length > 0 || brandsLoading">
+									<div class="brands-label">
+										<el-icon>
+											<collection />
+										</el-icon>
+										<span>代理品牌：</span>
+									</div>
+									<div class="brands-content">
+										<!-- 加载状态 -->
+										<div v-if="brandsLoading" class="brands-loading">
+											<el-icon class="is-spinning">
+												<loading />
+											</el-icon>
+											<span>加载中...</span>
+										</div>
+										<!-- 品牌标签 -->
+										<template v-else-if="selectedDealerBrands.length > 0">
+											<el-tag v-for="brand in selectedDealerBrands" :key="brand" type="success"
+												size="small" effect="light" class="brand-tag">
+												{{ brand }}
+											</el-tag>
+										</template>
+										<!-- 无品牌数据 -->
+										<el-tag v-else type="info" size="small" effect="light">
+											暂无品牌信息
+										</el-tag>
+									</div>
+								</div>
 							</el-col>
 						</el-row>
 					</el-form>
@@ -159,15 +148,21 @@
 									<div class="mode-switcher">
 										<el-radio-group v-model="scanMode" size="small">
 											<el-radio-button label="normal">
-												<el-icon><plus /></el-icon>
+												<el-icon>
+													<plus />
+												</el-icon>
 												录入
 											</el-radio-button>
 											<el-radio-button label="undo">
-												<el-icon><minus /></el-icon>
+												<el-icon>
+													<minus />
+												</el-icon>
 												撤销
 											</el-radio-button>
 											<el-radio-button label="bind" v-if="isHeadDealer">
-												<el-icon><connection /></el-icon>
+												<el-icon>
+													<connection />
+												</el-icon>
 												绑定
 											</el-radio-button>
 										</el-radio-group>
@@ -178,36 +173,23 @@
 								<!-- 快速绑定产品选择区域 -->
 								<div v-if="scanMode === 'bind'" class="bind-product-area">
 									<div class="bind-header">
-										<el-icon><box /></el-icon>
+										<el-icon>
+											<box />
+										</el-icon>
 										<span>产品绑定</span>
-										<div
-											v-if="bindingStatistics.totalNewBinding > 0"
-											class="bind-stats"
-										>
+										<div v-if="bindingStatistics.totalNewBinding > 0" class="bind-stats">
 											<el-tag type="success" size="small">
 												{{ bindingStatistics.successfullyReserved }}
 											</el-tag>
 										</div>
 									</div>
 									<div class="bind-content">
-										<el-select
-											v-model="selectedProductForBinding"
-											filterable
-											remote
-											:remote-method="searchProducts"
-											placeholder="搜索产品名称或货号进行绑定"
-											clearable
-											style="width: 100%"
-											@change="handleProductSelect"
-											:loading="productSearchLoading"
-											size="small"
-										>
-											<el-option
-												v-for="product in productOptions"
-												:key="product.id"
-												:label="`${product.name} (${product.catNumber})`"
-												:value="product.id"
-											>
+										<el-select v-model="selectedProductForBinding" filterable remote
+											:remote-method="searchProducts" placeholder="搜索产品名称或货号进行绑定" clearable
+											style="width: 100%" @change="handleProductSelect"
+											:loading="productSearchLoading" size="small">
+											<el-option v-for="product in productOptions" :key="product.id"
+												:label="`${product.name} (${product.catNumber})`" :value="product.id">
 												<div class="product-option">
 													<span class="product-name">{{
 														product.name
@@ -215,6 +197,9 @@
 													<span class="product-code">{{
 														product.catNumber
 													}}</span>
+													<span class="product-brand" v-if="product.brandName">
+														[{{ product.brandName }}]
+													</span>
 												</div>
 											</el-option>
 										</el-select>
@@ -223,27 +208,18 @@
 
 								<!-- 扫码输入区域 -->
 								<div class="scan-input-area">
-									<el-input
-										v-model="scanInput"
-										:placeholder="getScanPlaceholder()"
-										clearable
-										size="large"
-										@keyup.enter="handleScan"
-										:disabled="!selectedDealerId"
-										class="scan-input"
-									>
+									<el-input v-model="scanInput" :placeholder="getScanPlaceholder()" clearable
+										size="large" @keyup.enter="handleScan" :disabled="getScanButtonDisabled()"
+										class="scan-input">
 										<template #prepend>
-											<el-icon><camera /></el-icon>
+											<el-icon>
+												<camera />
+											</el-icon>
 										</template>
 									</el-input>
 									<div class="action-buttons">
-										<el-button
-											:type="getScanButtonType()"
-											size="default"
-											@click="handleScan"
-											:disabled="getScanButtonDisabled()"
-											class="scan-btn"
-										>
+										<el-button :type="getScanButtonType()" size="default" @click="handleScan"
+											:disabled="getScanButtonDisabled()" class="scan-btn">
 											<el-icon>
 												<plus v-if="scanMode === 'normal'" />
 												<minus v-else-if="scanMode === 'undo'" />
@@ -251,14 +227,12 @@
 											</el-icon>
 											{{ getScanButtonText() }}
 										</el-button>
-										<el-upload
-											:show-file-list="false"
-											accept=".xlsx,.xls"
-											:before-upload="beforeImportExcel"
-											v-if="scanMode === 'normal'"
-										>
+										<el-upload :show-file-list="false" accept=".xlsx,.xls"
+											:before-upload="beforeImportExcel" v-if="scanMode === 'normal'">
 											<el-button size="default" class="import-btn">
-												<el-icon><tickets /></el-icon>
+												<el-icon>
+													<tickets />
+												</el-icon>
 												导入
 											</el-button>
 										</el-upload>
@@ -267,13 +241,10 @@
 
 								<!-- 扫码反馈信息 -->
 								<div v-if="lastScannedItem" class="scan-feedback">
-									<div
-										class="feedback-content"
-										:class="{
-											'feedback-undo': lastScannedItem.action === 'undo',
-											'feedback-success': lastScannedItem.action !== 'undo'
-										}"
-									>
+									<div class="feedback-content" :class="{
+										'feedback-undo': lastScannedItem.action === 'undo',
+										'feedback-success': lastScannedItem.action !== 'undo'
+									}">
 										<el-icon class="feedback-icon">
 											<minus v-if="lastScannedItem.action === 'undo'" />
 											<check v-else />
@@ -286,13 +257,8 @@
 
 								<!-- 操作提示 -->
 								<div class="operation-tips">
-									<el-alert
-										:title="getOperationTip()"
-										type="info"
-										:show-icon="false"
-										:closable="false"
-										size="small"
-									/>
+									<el-alert :title="getOperationTip()" type="info" :show-icon="false"
+										:closable="false" size="small" />
 								</div>
 							</div>
 						</div>
@@ -313,27 +279,18 @@
 										<el-tag type="primary" size="small">
 											总计 {{ scannedItems.length }} 项
 										</el-tag>
-										<div
-											v-if="scannedItems.length > 0"
-											class="scan-stats-inline"
-										>
-											<el-tag type="success" size="small"
-												>箱码 {{ scanStatistics.boxCount }}</el-tag
-											>
-											<el-tag type="info" size="small"
-												>产品码 {{ scanStatistics.productCount }}</el-tag
-											>
+										<div v-if="scannedItems.length > 0" class="scan-stats-inline">
+											<el-tag type="success" size="small">箱码 {{ scanStatistics.boxCount
+											}}</el-tag>
+											<el-tag type="info" size="small">产品码 {{ scanStatistics.productCount
+											}}</el-tag>
 										</div>
 									</div>
-									<el-button
-										v-if="scannedItems.length > 0"
-										type="danger"
-										size="small"
-										link
-										@click="clearAllScanned"
-										class="clear-btn"
-									>
-										<el-icon><delete /></el-icon>
+									<el-button v-if="scannedItems.length > 0" type="danger" size="small" link
+										@click="clearAllScanned" class="clear-btn">
+										<el-icon>
+											<delete />
+										</el-icon>
 										清空
 									</el-button>
 								</div>
@@ -341,38 +298,25 @@
 							<div class="section-content">
 								<div class="scan-list" ref="scanListRef">
 									<template v-if="scannedItems.length > 0">
-										<div
-											v-for="(item, index) in [...scannedItems].reverse()"
-											:key="item.code"
-											class="scan-item"
-										>
+										<div v-for="(item, index) in [...scannedItems].reverse()" :key="item.code"
+											class="scan-item">
 											<!-- 箱码项 -->
 											<div v-if="item.type === 'box'" class="box-item">
-												<div
-													class="box-header"
-													@click="
-														toggleBoxExpansion(
-															scannedItems.length - 1 - index
-														)
-													"
-												>
+												<div class="box-header" @click="
+													toggleBoxExpansion(
+														scannedItems.length - 1 - index
+													)
+													">
 													<div class="box-info">
-														<el-icon
-															class="expand-icon"
-															:class="{
-																expanded: item.isExpanded
-															}"
-														>
+														<el-icon class="expand-icon" :class="{
+															expanded: item.isExpanded
+														}">
 															<arrow-right />
 														</el-icon>
-														<el-tag
-															:type="
-																item.status === 1
-																	? 'success'
-																	: 'warning'
-															"
-															size="small"
-														>
+														<el-tag :type="item.status === 1
+															? 'success'
+															: 'warning'
+															" size="small">
 															{{
 																item.status === 1 ? '整包' : '拆包'
 															}}
@@ -388,94 +332,72 @@
 																	: ''
 															}})
 														</span>
-														<span class="count-text"
-															>{{
-																item.productCodes?.length || 0
-															}}件</span
-														>
+														<span class="count-text">{{
+															item.productCodes?.length || 0
+														}}件</span>
 														<!-- 状态指示器 -->
-														<el-icon
-															v-if="item.status === 'loading'"
-															class="is-spinning status-icon"
-														>
+														<el-icon v-if="item.status === 'loading'"
+															class="is-spinning status-icon">
 															<loading />
 														</el-icon>
-														<el-icon
-															v-if="item.loadError"
-															class="error-icon"
-															:title="item.errorMessage"
-														>
+														<el-icon v-if="item.loadError" class="error-icon"
+															:title="item.errorMessage">
 															<close />
 														</el-icon>
 													</div>
 													<div class="box-actions">
-														<el-button
-															v-if="item.loadError"
-															type="warning"
-															size="small"
+														<el-button v-if="item.loadError" type="warning" size="small"
 															@click.stop="
 																handleItemRetry(
 																	item,
 																	scannedItems.length - 1 - index
 																)
-															"
-														>
-															<el-icon><refresh /></el-icon>
+																" :title="'仅适用于网络问题：' + (item.errorMessage || '')">
+															<el-icon>
+																<refresh />
+															</el-icon>
 															{{
 																item.isNewBinding
 																	? '重新绑定'
 																	: '重试'
 															}}
 														</el-button>
-														<el-button
-															type="danger"
-															size="small"
-															link
-															@click.stop="
-																removeItem(
-																	scannedItems.length - 1 - index
-																)
-															"
-														>
-															<el-icon><delete /></el-icon>
+														<el-button type="danger" size="small" link @click.stop="
+															removeItem(
+																scannedItems.length - 1 - index
+															)
+															">
+															<el-icon>
+																<delete />
+															</el-icon>
 															移除
 														</el-button>
 													</div>
 												</div>
 												<!-- 箱内产品码展开区域 -->
-												<div
-													v-if="
-														item.isExpanded &&
-														item.productCodes?.length > 0
-													"
-													class="box-products"
-												>
+												<div v-if="
+													item.isExpanded &&
+													item.productCodes?.length > 0
+												" class="box-products">
 													<div class="products-header">
 														箱内产品码列表：
 													</div>
 													<div class="products-grid">
-														<div
-															v-for="(
+														<div v-for="(
 																code, pIndex
-															) in item.productCodes"
-															:key="code"
-															class="product-code-chip"
-														>
+															) in item.productCodes" :key="code" class="product-code-chip">
 															<span class="code">{{ code }}</span>
-															<el-button
-																type="danger"
-																size="small"
-																link
-																@click="
-																	removeProductFromBox(
-																		scannedItems.length -
-																			1 -
-																			index,
-																		pIndex
-																	)
-																"
-															>
-																<el-icon><close /></el-icon>
+															<el-button type="danger" size="small" link @click="
+																removeProductFromBox(
+																	scannedItems.length -
+																	1 -
+																	index,
+																	pIndex
+																)
+																">
+																<el-icon>
+																	<close />
+																</el-icon>
 															</el-button>
 														</div>
 													</div>
@@ -484,12 +406,8 @@
 											<!-- 单个产品码项 -->
 											<div v-else class="product-item">
 												<div class="product-info">
-													<el-tag
-														:type="
-															item.isNewBinding ? 'warning' : 'info'
-														"
-														size="small"
-													>
+													<el-tag :type="item.isNewBinding ? 'warning' : 'info'
+														" size="small">
 														{{ item.isNewBinding ? '绑定' : '散件' }}
 													</el-tag>
 													<span class="code-text">{{ item.code }}</span>
@@ -504,69 +422,54 @@
 														{{ item.catNumber }}
 													</el-tag> -->
 													<!-- 状态指示器 -->
-													<el-icon
-														v-if="item.status === 'loading'"
-														class="is-spinning status-icon"
-													>
+													<el-icon v-if="item.status === 'loading'"
+														class="is-spinning status-icon">
 														<loading />
 													</el-icon>
-													<el-icon
-														v-if="item.status === 'binding'"
-														class="is-spinning status-icon"
-													>
+													<el-icon v-if="item.status === 'binding'"
+														class="is-spinning status-icon">
 														<loading />
 													</el-icon>
-													<el-icon
-														v-if="item.loadError"
-														class="error-icon"
-														:title="item.errorMessage"
-													>
+													<el-icon v-if="item.loadError" class="error-icon"
+														:title="item.errorMessage">
 														<close />
 													</el-icon>
 												</div>
 												<div class="product-actions">
-													<el-button
-														v-if="item.loadError"
-														type="warning"
-														size="small"
-														@click="
-															handleItemRetry(
-																item,
-																scannedItems.length - 1 - index
-															)
-														"
-													>
-														<el-icon><refresh /></el-icon>
+													<el-button v-if="item.loadError" type="warning" size="small" @click="
+														handleItemRetry(
+															item,
+															scannedItems.length - 1 - index
+														)
+														" :title="'仅适用于网络问题：' + (item.errorMessage || '')">
+														<el-icon>
+															<refresh />
+														</el-icon>
 														{{
 															item.isNewBinding ? '重新绑定' : '重试'
 														}}
 													</el-button>
-													<el-button
-														type="danger"
-														size="small"
-														link
-														@click="
-															handleItemDelete(
-																item,
-																scannedItems.length - 1 - index
-															)
-														"
-													>
-														<el-icon><delete /></el-icon>
+													<el-button type="danger" size="small" link @click="
+														handleItemDelete(
+															item,
+															scannedItems.length - 1 - index
+														)
+														">
+														<el-icon>
+															<delete />
+														</el-icon>
 														{{ item.isNewBinding ? '解绑' : '删除' }}
 													</el-button>
 												</div>
 											</div>
 										</div>
 									</template>
-									<el-empty
-										v-else
-										:description="getEmptyDescription()"
-										:image-size="60"
-										class="scan-empty"
-									>
+									<el-empty v-else :description="getEmptyDescription()" :image-size="60"
+										class="scan-empty">
 										<template #image>
-											<el-icon size="60"><box /></el-icon>
+											<el-icon size="60">
+												<box />
+											</el-icon>
 										</template>
 									</el-empty>
 								</div>
@@ -593,31 +496,18 @@
 							<div class="section-content">
 								<div class="stats-table-container">
 									<template v-if="statistics.products.length > 0">
-										<el-table
-											:data="statistics.products"
-											size="small"
-											stripe
-											height="100%"
-											class="stats-table"
-										>
-											<el-table-column
-												prop="catNumber"
-												label="货号"
-												width="70"
-												show-overflow-tooltip
-											>
+										<el-table :data="statistics.products" size="small" stripe height="100%"
+											class="stats-table">
+											<el-table-column prop="catNumber" label="货号" width="120"
+												show-overflow-tooltip>
 												<template #default="{ row }">
 													<span class="cat-number">{{
 														row.catNumber || '-'
 													}}</span>
 												</template>
 											</el-table-column>
-											<el-table-column
-												prop="productName"
-												label="名称"
-												min-width="80"
-												show-overflow-tooltip
-											>
+											<el-table-column prop="productName" label="名称" min-width="80"
+												show-overflow-tooltip>
 												<template #default="{ row }">
 													<span class="product-name">
 														{{ row.productName || '-'
@@ -627,58 +517,32 @@
 													</span>
 												</template>
 											</el-table-column>
-											<el-table-column
-												prop="packedBoxCount"
-												label="整箱"
-												width="45"
-												align="center"
-											>
+											<el-table-column prop="packedBoxCount" label="整箱" width="45" align="center">
 												<template #default="{ row }">
-													<el-tag
-														type="success"
-														size="small"
-														effect="light"
-													>
+													<el-tag type="success" size="small" effect="light">
 														{{ row.packedBoxCount ?? 0 }}
 													</el-tag>
 												</template>
 											</el-table-column>
-											<el-table-column
-												prop="unpackedProductCount"
-												label="散件"
-												width="45"
-												align="center"
-											>
+											<el-table-column prop="unpackedProductCount" label="散件" width="45"
+												align="center">
 												<template #default="{ row }">
 													<el-tag type="info" size="small" effect="light">
 														{{ row.unpackedProductCount ?? 0 }}
 													</el-tag>
 												</template>
 											</el-table-column>
-											<el-table-column
-												prop="totalProductCount"
-												label="总计"
-												width="45"
-												align="center"
-											>
+											<el-table-column prop="totalProductCount" label="总计" width="45"
+												align="center">
 												<template #default="{ row }">
-													<el-tag
-														type="warning"
-														size="small"
-														effect="light"
-													>
+													<el-tag type="warning" size="small" effect="light">
 														{{ row.totalProductCount ?? 0 }}
 													</el-tag>
 												</template>
 											</el-table-column>
 										</el-table>
 									</template>
-									<el-empty
-										v-else
-										description="暂无数据"
-										:image-size="40"
-										class="stats-empty"
-									>
+									<el-empty v-else description="暂无数据" :image-size="40" class="stats-empty">
 										<template #image>
 											<el-icon size="40"><data-line /></el-icon>
 										</template>
@@ -694,21 +558,15 @@
 		<template #footer>
 			<div class="dialog-footer">
 				<el-button @click="handleDialogClose" size="large">关闭</el-button>
-				<el-button
-					type="warning"
-					@click="manualSave"
-					:disabled="!selectedDealerId || scannedItems.length === 0"
-					size="large"
-				>
-					<el-icon><check /></el-icon>
+				<el-button type="warning" @click="manualSave" :disabled="!selectedDealerId || scannedItems.length === 0"
+					size="large">
+					<el-icon>
+						<check />
+					</el-icon>
 					保存
 				</el-button>
-				<el-button
-					type="primary"
-					@click="confirmOutbound"
-					:disabled="!selectedDealerId || scannedItems.length === 0"
-					size="large"
-				>
+				<el-button type="primary" @click="confirmOutbound"
+					:disabled="!selectedDealerId || scannedItems.length === 0" size="large">
 					确认出库
 				</el-button>
 			</div>
@@ -717,7 +575,7 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, ref, reactive, onMounted, onUnmounted, onBeforeUnmount } from 'vue';
+import { computed, ref, reactive, onMounted, onUnmounted, onBeforeUnmount, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import {
 	Search as SearchIcon,
@@ -740,7 +598,8 @@ import {
 	Refresh,
 	Download,
 	Connection,
-	Link
+	Link,
+	Collection
 } from '@element-plus/icons-vue';
 import * as XLSX from 'xlsx';
 
@@ -775,9 +634,13 @@ const scannedItems = ref<any[]>([]);
 const activeCollapseItems = ref<string[]>([]);
 const selectedDealerId = ref<number | undefined>(undefined);
 const dealerSearchLoading = ref(false);
-const dealerOptions = ref<{ id: number; name: string }[]>([]);
+const dealerOptions = ref<{ id: number; name: string; brandIds?: number[] | string }[]>([]);
 const outboundOrderNumber = ref<string>('');
 const scanMode = ref<'normal' | 'undo' | 'bind'>('normal');
+
+// 品牌数据
+const brandsData = ref<{ id: number; name: string }[]>([]);
+const brandsLoading = ref(false);
 
 // 快速绑定相关状态
 const selectedProductForBinding = ref<number | undefined>(undefined);
@@ -823,6 +686,65 @@ const typeOptions = computed(() => {
 const selectedDealerName = computed(() => {
 	return dealerOptions.value.find(d => d.id === selectedDealerId.value)?.name || null;
 });
+
+const selectedDealerBrands = computed(() => {
+	const selectedDealer = dealerOptions.value.find(d => d.id === selectedDealerId.value);
+	if (!selectedDealer || !selectedDealer.brandIds) {
+		return [];
+	}
+
+	// 处理 brandIds，可能是字符串或数组
+	let brandIdArray: number[] = [];
+	if (typeof selectedDealer.brandIds === 'string') {
+		// 如果是字符串，按逗号分割并转换为数字
+		brandIdArray = selectedDealer.brandIds
+			.split(',')
+			.map(id => parseInt(id.trim()))
+			.filter(id => !isNaN(id));
+	} else if (Array.isArray(selectedDealer.brandIds)) {
+		// 如果已经是数组，直接使用
+		brandIdArray = selectedDealer.brandIds;
+	} else {
+		// 其他情况返回空数组
+		return [];
+	}
+
+	// 根据 brandIds 匹配品牌名称
+	const matchedBrands = brandIdArray
+		.map(brandId => brandsData.value.find(brand => brand.id === brandId)?.name)
+		.filter(name => name) as string[];
+
+	return matchedBrands;
+});
+
+// 检查商品品牌是否在代理商代理的品牌列表中
+function checkBrandMatch(productBrandId: number): boolean {
+	if (!selectedDealerId.value) {
+		return false;
+	}
+
+	const selectedDealer = dealerOptions.value.find(d => d.id === selectedDealerId.value);
+	if (!selectedDealer || !selectedDealer.brandIds) {
+		return false;
+	}
+
+	// 处理 brandIds，可能是字符串或数组
+	let brandIdArray: number[] = [];
+	if (typeof selectedDealer.brandIds === 'string') {
+		// 如果是字符串，按逗号分割并转换为数字
+		brandIdArray = selectedDealer.brandIds
+			.split(',')
+			.map(id => parseInt(id.trim()))
+			.filter(id => !isNaN(id));
+	} else if (Array.isArray(selectedDealer.brandIds)) {
+		// 如果已经是数组，直接使用
+		brandIdArray = selectedDealer.brandIds;
+	} else {
+		return false;
+	}
+
+	return brandIdArray.includes(productBrandId);
+}
 
 // 扫码统计信息
 const scanStatistics = computed(() => {
@@ -1042,10 +964,35 @@ function generateCheckDigit(code: string): string {
 	return checkValue < 10 ? checkValue.toString() : String.fromCharCode(checkValue + 55);
 }
 
+// 获取品牌数据
+async function fetchBrandsData() {
+	if (brandsData.value.length > 0) {
+		return; // 已经获取过了，避免重复请求
+	}
+
+	brandsLoading.value = true;
+	try {
+		const res = await props.service.brand.brand.list();
+		brandsData.value = res.map((brand: any) => ({
+			id: brand.id,
+			name: brand.name
+		}));
+		console.log('品牌数据获取成功:', brandsData.value);
+	} catch (error) {
+		console.error('获取品牌数据失败:', error);
+		ElMessage.error('获取品牌数据失败');
+	} finally {
+		brandsLoading.value = false;
+	}
+}
+
 // 处理出库类型选择变化
 async function handleTypeSelectChange(typeId: number) {
 	selectedDealerId.value = undefined;
 	dealerOptions.value = [];
+
+	// 确保品牌数据已获取
+	await fetchBrandsData();
 
 	if (typeId === 0) {
 		dealerSearchLoading.value = true;
@@ -1054,7 +1001,11 @@ async function handleTypeSelectChange(typeId: number) {
 				parentId: props.userInfo?.dealerId
 			});
 			selectedDealerId.value = res[0]?.id;
-			dealerOptions.value = res.map((d: any) => ({ id: d.id, name: d.name }));
+			dealerOptions.value = res.map((d: any) => ({
+				id: d.id,
+				name: d.name,
+				brandIds: d.brandIds || []
+			}));
 		} catch (error) {
 			console.error('搜索经销商失败:', error);
 			dealerOptions.value = [];
@@ -1068,7 +1019,11 @@ async function handleTypeSelectChange(typeId: number) {
 				id: props.currentDealer?.parentId
 			});
 			selectedDealerId.value = res[0]?.id;
-			dealerOptions.value = res.map((d: any) => ({ id: d.id, name: d.name }));
+			dealerOptions.value = res.map((d: any) => ({
+				id: d.id,
+				name: d.name,
+				brandIds: d.brandIds || []
+			}));
 		} catch (error) {
 			console.error('搜索经销商失败:', error);
 			dealerOptions.value = [];
@@ -1084,7 +1039,11 @@ async function handleTypeSelectChange(typeId: number) {
 			const res = await props.service.dealer.dealer.list({ parentId });
 			const filtered = res.filter((d: any) => d.id !== props.userInfo?.dealerId);
 			selectedDealerId.value = filtered[0]?.id;
-			dealerOptions.value = filtered.map((d: any) => ({ id: d.id, name: d.name }));
+			dealerOptions.value = filtered.map((d: any) => ({
+				id: d.id,
+				name: d.name,
+				brandIds: d.brandIds || []
+			}));
 		} catch (error) {
 			console.error('搜索同级经销商失败:', error);
 			dealerOptions.value = [];
@@ -1116,12 +1075,42 @@ const searchProducts = async (keyword: string) => {
 		return;
 	}
 
+	// 在绑定模式下，需要先选择目标代理商
+	if (scanMode.value === 'bind' && !selectedDealerId.value) {
+		ElMessage.warning('请先选择目标代理商');
+		productOptions.value = [];
+		return;
+	}
+
 	productSearchLoading.value = true;
 	try {
-		const result = await props.service.itemcode.code.searchProducts({
+		// 获取目标代理商的品牌列表
+		let brandIds: number[] = [];
+		if (selectedDealerId.value) {
+			const selectedDealer = dealerOptions.value.find(d => d.id === selectedDealerId.value);
+			if (selectedDealer && selectedDealer.brandIds) {
+				if (typeof selectedDealer.brandIds === 'string') {
+					brandIds = selectedDealer.brandIds
+						.split(',')
+						.map(id => parseInt(id.trim()))
+						.filter(id => !isNaN(id));
+				} else if (Array.isArray(selectedDealer.brandIds)) {
+					brandIds = selectedDealer.brandIds;
+				}
+			}
+		}
+
+		const searchParams: any = {
 			keyword: keyword,
 			limit: 20
-		});
+		};
+
+		// 在绑定模式下，只搜索目标代理商代理品牌下的产品
+		if (scanMode.value === 'bind' && brandIds.length > 0) {
+			searchParams.brandIds = brandIds;
+		}
+
+		const result = await props.service.itemcode.code.searchProducts(searchParams);
 		productOptions.value = result || [];
 	} catch (error) {
 		console.error('搜索产品失败:', error);
@@ -1143,6 +1132,15 @@ const handleProductSelect = (productId: number) => {
 		currentBindingProduct.value = null;
 	}
 };
+
+// 监听经销商选择变化，清空产品选择
+watch(selectedDealerId, (newDealerId) => {
+	if (scanMode.value === 'bind') {
+		selectedProductForBinding.value = undefined;
+		currentBindingProduct.value = null;
+		productOptions.value = [];
+	}
+});
 
 // 扫码处理
 function handleScan() {
@@ -1328,6 +1326,26 @@ async function fetchCodeDetails(code: string, codeType: string, source: string, 
 				);
 			}
 
+			// 检查品牌是否匹配
+			if (packlog.brandId && !checkBrandMatch(packlog.brandId)) {
+				const brandName = brandsData.value.find(brand => brand.id === packlog.brandId)?.name || '未知品牌';
+				const dealerName = selectedDealerName.value || '目标经销商';
+
+				ElMessageBox.alert(
+					`出货品牌不符合代理商！\n\n商品品牌：${brandName}\n目标代理商：${dealerName}\n\n该商品品牌不在代理商 ${dealerName} 的代理品牌列表中，无法出库。`,
+					'品牌不匹配',
+					{
+						confirmButtonText: '确定',
+						type: 'warning',
+						confirmButtonClass: 'el-button--warning'
+					}
+				);
+
+				// 移除已添加的项目
+				scannedItems.value.splice(itemIndex, 1);
+				return;
+			}
+
 			scannedItems.value[itemIndex] = {
 				code: code,
 				type: 'box',
@@ -1337,6 +1355,7 @@ async function fetchCodeDetails(code: string, codeType: string, source: string, 
 				productId: packlog.productId,
 				catNumber: packlog.catNumber,
 				productCodes: packlog.productCodes,
+				brandId: packlog.brandId,
 				isExpanded: false,
 				loadError: false,
 				errorMessage: '',
@@ -1357,12 +1376,33 @@ async function fetchCodeDetails(code: string, codeType: string, source: string, 
 				throw new Error('该产品码不在本经销商，无法添加');
 			}
 
+			// 检查品牌是否匹配
+			if (codeInfo.brandId && !checkBrandMatch(codeInfo.brandId)) {
+				const brandName = brandsData.value.find(brand => brand.id === codeInfo.brandId)?.name || '未知品牌';
+				const dealerName = selectedDealerName.value || '目标经销商';
+
+				ElMessageBox.alert(
+					`出货品牌不符合代理商！\n\n商品品牌：${brandName}\n目标代理商：${dealerName}\n\n该商品品牌不在代理商 ${dealerName} 的代理品牌列表中，无法出库。`,
+					'品牌不匹配',
+					{
+						confirmButtonText: '确定',
+						type: 'warning',
+						confirmButtonClass: 'el-button--warning'
+					}
+				);
+
+				// 移除已添加的项目
+				scannedItems.value.splice(itemIndex, 1);
+				return;
+			}
+
 			scannedItems.value[itemIndex] = {
 				code: code,
 				type: 'product',
 				productName: codeInfo.productName,
 				productId: codeInfo.productId,
 				catNumber: codeInfo.catNumber,
+				brandId: codeInfo.brandId,
 				loadError: false,
 				errorMessage: '',
 				source: codeInfo.source || 'normal'
@@ -1378,15 +1418,59 @@ async function fetchCodeDetails(code: string, codeType: string, source: string, 
 	} catch (error: any) {
 		console.error(`获取码 ${code} 详细信息失败:`, error);
 
-		scannedItems.value[itemIndex] = {
-			...scannedItems.value[itemIndex],
-			productName: '获取失败',
-			loadError: true,
-			errorMessage: error.message || '网络错误，请重试'
-		};
-
-		ElMessage.error(`获取码 ${code} 详细信息失败: ${error.message || '请稍后重试'}`);
+		// 检查是否为网络错误
+		if (isNetworkError(error)) {
+			// 网络错误，允许重试
+			scannedItems.value[itemIndex] = {
+				...scannedItems.value[itemIndex],
+				productName: '获取失败',
+				loadError: true,
+				errorMessage: error.message || '网络错误，请重试'
+			};
+			ElMessage.error(`获取码 ${code} 详细信息失败: ${error.message || '网络错误，请稍后重试'}`);
+		} else {
+			// 其他业务错误，从列表中移除
+			ElMessage.error(`码 ${code} 查询失败: ${error.message || '未知错误'}`);
+			scannedItems.value.splice(itemIndex, 1);
+		}
 	}
+}
+
+// 检查是否有未完全获取或绑定信息的码
+function hasIncompleteItems(): boolean {
+	return scannedItems.value.some(item => {
+		// 检查是否有加载中的项目
+		if (item.status === 'loading' || item.status === 'binding') {
+			return true;
+		}
+		// 检查是否有加载错误的项目
+		if (item.loadError) {
+			return true;
+		}
+		return false;
+	});
+}
+
+// 检查错误是否为网络错误
+function isNetworkError(error: any): boolean {
+	if (!error) return false;
+
+	const errorMessage = error.message || error.toString() || '';
+	const networkErrorKeywords = [
+		'网络错误',
+		'network error',
+		'timeout',
+		'connection',
+		'fetch',
+		'request failed',
+		'服务器连接失败',
+		'连接超时',
+		'请求超时'
+	];
+
+	return networkErrorKeywords.some(keyword =>
+		errorMessage.toLowerCase().includes(keyword.toLowerCase())
+	);
 }
 
 // 重试获取码信息
@@ -1546,6 +1630,25 @@ async function handleBindScan(code: string) {
 		return;
 	}
 
+	// 检查产品品牌是否匹配
+	if (currentBindingProduct.value.brandId && !checkBrandMatch(currentBindingProduct.value.brandId)) {
+		const brandName = brandsData.value.find(brand => brand.id === currentBindingProduct.value.brandId)?.name || '未知品牌';
+		const dealerName = selectedDealerName.value || '目标经销商';
+
+		ElMessageBox.alert(
+			`出货品牌不符合代理商！\n\n产品品牌：${brandName}\n目标代理商：${dealerName}\n\n该产品品牌不在代理商 ${dealerName} 的代理品牌列表中，无法绑定。`,
+			'品牌不匹配',
+			{
+				confirmButtonText: '确定',
+				type: 'warning',
+				confirmButtonClass: 'el-button--warning'
+			}
+		);
+
+		scanInput.value = '';
+		return;
+	}
+
 	const tempItem = {
 		code: code,
 		source: source,
@@ -1553,6 +1656,7 @@ async function handleBindScan(code: string) {
 		productName: currentBindingProduct.value.name,
 		productId: currentBindingProduct.value.id,
 		catNumber: currentBindingProduct.value.catNumber,
+		brandId: currentBindingProduct.value.brandId,
 		status: 'binding',
 		productCodes: null,
 		isExpanded: false,
@@ -1600,13 +1704,20 @@ async function performBinding(code: string, product: any, itemIndex: number) {
 	} catch (error: any) {
 		console.error('绑定操作失败:', error);
 
-		if (scannedItems.value[itemIndex]) {
-			scannedItems.value[itemIndex].status = 'error';
-			scannedItems.value[itemIndex].loadError = true;
-			scannedItems.value[itemIndex].errorMessage = error.message || '绑定失败';
+		// 检查是否为网络错误
+		if (isNetworkError(error)) {
+			// 网络错误，允许重试
+			if (scannedItems.value[itemIndex]) {
+				scannedItems.value[itemIndex].status = 'error';
+				scannedItems.value[itemIndex].loadError = true;
+				scannedItems.value[itemIndex].errorMessage = error.message || '绑定失败';
+			}
+			ElMessage.error(`绑定码 ${code} 失败: ${error.message || '网络错误，请稍后重试'}`);
+		} else {
+			// 其他业务错误，从列表中移除
+			ElMessage.error(`码 ${code} 绑定失败: ${error.message || '未知错误'}`);
+			scannedItems.value.splice(itemIndex, 1);
 		}
-
-		ElMessage.error(`绑定码 ${code} 失败: ${error.message || '请稍后重试'}`);
 		playErrorSound();
 	}
 }
@@ -1694,15 +1805,21 @@ async function confirmOutbound() {
 		return;
 	}
 
-	const failedItems = scannedItems.value.filter(item => item.loadError);
-	if (failedItems.length > 0) {
-		ElMessage.warning(`有 ${failedItems.length} 个项目信息获取失败，请重试或移除后继续`);
-		return;
-	}
+	// 检查是否有未完全获取或绑定信息的码
+	if (hasIncompleteItems()) {
+		const failedItems = scannedItems.value.filter(item => item.loadError);
+		const loadingItems = scannedItems.value.filter(item => item.status === 'loading' || item.status === 'binding');
 
-	const loadingItems = scannedItems.value.filter(item => item.status === 'loading');
-	if (loadingItems.length > 0) {
-		ElMessage.warning(`有 ${loadingItems.length} 个项目正在加载中，请稍后重试`);
+		let message = '无法出库：';
+		if (loadingItems.length > 0) {
+			message += `有 ${loadingItems.length} 个项目正在处理中；`;
+		}
+		if (failedItems.length > 0) {
+			message += `有 ${failedItems.length} 个项目获取信息失败；`;
+		}
+		message += '请等待处理完成或重试网络错误的项目后再出库。';
+
+		ElMessage.warning(message);
 		return;
 	}
 
@@ -2129,6 +2246,11 @@ async function handleItemDelete(item: any, itemIndex: number) {
 
 // 处理商品项的重试操作
 async function handleItemRetry(item: any, itemIndex: number) {
+	// 只有网络错误才允许重试，其他错误应该已经从列表中移除了
+	if (!item.loadError) {
+		return;
+	}
+
 	if (item.isNewBinding) {
 		// 新绑定的商品，重新执行绑定操作
 		if (!selectedProductForBinding.value || !currentBindingProduct.value) {
@@ -2149,11 +2271,18 @@ async function handleItemRetry(item: any, itemIndex: number) {
 			item.status = 'normal';
 			ElMessage.success(`产品码 ${item.code} 重新绑定成功`);
 		} catch (error: any) {
-			// 绑定失败，标记错误
-			item.loadError = true;
-			item.errorMessage = error.message || '重新绑定失败';
-			item.status = 'normal';
-			ElMessage.error(`重新绑定失败: ${error.message}`);
+			// 根据错误类型处理
+			if (isNetworkError(error)) {
+				// 网络错误，允许重试
+				item.loadError = true;
+				item.errorMessage = error.message || '重新绑定失败';
+				item.status = 'normal';
+				ElMessage.error(`重新绑定失败: ${error.message}`);
+			} else {
+				// 其他业务错误，从列表中移除
+				ElMessage.error(`绑定失败: ${error.message || '未知错误'}`);
+				scannedItems.value.splice(itemIndex, 1);
+			}
 		}
 	} else {
 		// 普通商品，重新获取码信息
@@ -2322,10 +2451,55 @@ onMounted(() => {
 	font-weight: 500;
 }
 
+/* 经销商品牌显示区域 */
+.dealer-brands-display {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 12px 16px;
+	background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
+	border: 1px solid #0ea5e9;
+	border-radius: 8px;
+	margin-top: 12px;
+}
+
+.brands-label {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-weight: 600;
+	color: #0369a1;
+	font-size: 14px;
+	flex-shrink: 0;
+}
+
+.brands-content {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	flex: 1;
+}
+
+.brand-tag {
+	font-weight: 500;
+	border: 1px solid #10b981;
+	background: #ecfdf5;
+	color: #059669;
+}
+
+.brands-loading {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	color: #6b7280;
+	font-size: 14px;
+}
+
 /* ===== 主内容区域样式 ===== */
 .main-content-section {
 	flex: 1;
-	min-height: 0; /* 重要：允许flex收缩 */
+	min-height: 0;
+	/* 重要：允许flex收缩 */
 	overflow: hidden;
 }
 
@@ -2402,7 +2576,8 @@ onMounted(() => {
 	border-radius: 8px;
 	padding: 12px;
 	flex-shrink: 0;
-	min-height: 65px; /* 进一步减少高度 */
+	min-height: 65px;
+	/* 进一步减少高度 */
 }
 
 .bind-header {
@@ -2440,6 +2615,13 @@ onMounted(() => {
 	color: #6b7280;
 	font-size: 12px;
 	font-family: monospace;
+}
+
+.product-brand {
+	color: #059669;
+	font-size: 11px;
+	font-weight: 500;
+	margin-left: 4px;
 }
 
 /* 扫码输入区域样式 */
@@ -2569,7 +2751,8 @@ onMounted(() => {
 	flex: 1;
 	background: #fafafa;
 	overflow-y: auto;
-	min-height: 0; /* 重要：允许 flex 收缩 */
+	min-height: 0;
+	/* 重要：允许 flex 收缩 */
 	padding: 8px;
 }
 
@@ -2737,7 +2920,8 @@ onMounted(() => {
 	height: 100%;
 	display: flex;
 	flex-direction: column;
-	min-height: 0; /* 重要：允许flex收缩 */
+	min-height: 0;
+	/* 重要：允许flex收缩 */
 }
 
 .section-summary {
@@ -2751,7 +2935,8 @@ onMounted(() => {
 	border: 1px solid #e5e7eb;
 	border-radius: 8px;
 	overflow: hidden;
-	min-height: 0; /* 重要：允许flex收缩 */
+	min-height: 0;
+	/* 重要：允许flex收缩 */
 }
 
 .stats-table {
@@ -2840,6 +3025,7 @@ onMounted(() => {
 	from {
 		transform: rotate(0deg);
 	}
+
 	to {
 		transform: rotate(360deg);
 	}

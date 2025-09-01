@@ -7,20 +7,27 @@
 			<cl-add-btn />
 			<!-- 删除按钮 -->
 			<cl-multi-delete-btn />
-
-
+			<cl-export-btn :columns="Table?.columns" :data="onExportData" />
+			<cl-import-btn :on-submit="onSubmit" :on-config="onConfig" />
+			<!-- 下载导入模板按钮 -->
+			<el-button type="info" @click="downloadTemplate" text>
+				<el-icon>
+					<download />
+				</el-icon>
+				{{ t('下载导入模板') }}
+			</el-button>
 			<cl-flex1 />
 			<!-- 条件搜索 -->
-			<cl-import-btn :on-submit="onSubmit" :on-config="onConfig" />
-			<cl-export-btn :columns="Table?.columns" :data="onExportData" />
+
+
 			<cl-search ref="Search" />
 		</cl-row>
 
 		<cl-row>
 			<!-- 数据表格 -->
 			<cl-table ref="Table">
-				<!-- 标签插槽 -->
-				<template #column-tags="{ scope }">
+
+				<!-- <template #column-tags="{ scope }">
 					<div class="tags-display">
 						<template v-if="scope.row.tags">
 							<el-tag v-for="(tag, index) in getTagsArray(scope.row.tags)" :key="index" type="primary"
@@ -28,9 +35,9 @@
 								{{ tag }}
 							</el-tag>
 						</template>
-						<span v-else class="no-tags">{{ t('无标签') }}</span>
-					</div>
-				</template>
+<span v-else class="no-tags">{{ t('无标签') }}</span>
+</div>
+</template> -->
 			</cl-table>
 		</cl-row>
 
@@ -58,7 +65,9 @@ import { useCool } from "/@/cool";
 import { useI18n } from "vue-i18n";
 import { onMounted, reactive, ref } from "vue";
 import { ElMessage } from "element-plus";
+import { Download } from "@element-plus/icons-vue";
 import { Plugins } from "/#/crud";
+import * as XLSX from 'xlsx';
 const { service } = useCool();
 const { t } = useI18n();
 const brandList = ref<any[]>([]);
@@ -102,8 +111,60 @@ function onConfig(Form: ClForm.Ref) {
 function onExportData() {
 	return service.product.product.list({
 		brandId: Crud.value?.params?.brandId,
-		keyWord: Crud.value?.params?.keyWord
+		name: Crud.value?.params?.name,
+		catNumber: Crud.value?.params?.catNumber,
+		productno: Crud.value?.params?.productno
 	});
+}
+
+// 下载导入模板
+function downloadTemplate() {
+	try {
+		// 根据后端导入服务的数据结构定义模板列
+		const templateHeaders = [
+			'产品名称',    // name
+			'售价',        // price (注意：后端会 * 100，所以这里输入元为单位)
+			'商品编码',    // catNumber  
+			'产品条码'     // productno
+		];
+
+		// 创建示例数据（可选）
+		const sampleData = [
+			['示例产品名称', 99.99, 'CAT001', 'PRD123456789'],
+			['另一个产品', 159.50, 'CAT002', 'PRD987654321']
+		];
+
+		// 创建工作簿
+		const wb = XLSX.utils.book_new();
+
+		// 创建工作表数据（表头 + 示例数据）
+		const wsData = [templateHeaders, ...sampleData];
+
+		// 创建工作表
+		const ws = XLSX.utils.aoa_to_sheet(wsData);
+
+		// 设置列宽
+		ws['!cols'] = [
+			{ wch: 20 }, // 产品名称
+			{ wch: 10 }, // 售价
+			{ wch: 15 }, // 商品编码
+			{ wch: 20 }  // 产品条码
+		];
+
+		// 添加工作表到工作簿
+		XLSX.utils.book_append_sheet(wb, ws, '产品导入模板');
+
+		// 生成文件名
+		const fileName = `产品导入模板_${new Date().toISOString().split('T')[0]}.xlsx`;
+
+		// 下载文件
+		XLSX.writeFile(wb, fileName);
+
+		ElMessage.success(t('模板下载成功'));
+	} catch (error) {
+		console.error('下载模板失败:', error);
+		ElMessage.error(t('模板下载失败，请稍后重试'));
+	}
 }
 
 // 选项
@@ -279,21 +340,21 @@ const Upsert = useUpsert({
 			},
 			span: 24,
 		},
-		{
-			label: t("产品手册"),
-			prop: "manual",
-			component: {
-				name: "cl-upload",
-				props: {
-					limit: 1,
-					accept: "image/*",
-					multiple: false,
-					listType: "picture-card",
-					placeholder: t("上传产品手册长图")
-				}
-			},
-			span: 24,
-		},
+		// {
+		// 	label: t("产品手册"),
+		// 	prop: "manual",
+		// 	component: {
+		// 		name: "cl-upload",
+		// 		props: {
+		// 			limit: 1,
+		// 			accept: "image/*",
+		// 			multiple: false,
+		// 			listType: "picture-card",
+		// 			placeholder: t("上传产品手册长图")
+		// 		}
+		// 	},
+		// 	span: 24,
+		// },
 
 		// {
 		// 	label: t("产品规格"),
@@ -303,19 +364,19 @@ const Upsert = useUpsert({
 		// 	},
 		// 	span: 24,
 		// },
-		{
-			label: t("产品标签"),
-			prop: "tags",
-			component: {
-				name: "el-select",
-				props: {
-					multiple: true,
-					placeholder: t("请选择产品标签")
-				},
-				options: []
-			},
-			span: 24,
-		}
+		// {
+		// 	label: t("产品标签"),
+		// 	prop: "tags",
+		// 	component: {
+		// 		name: "el-select",
+		// 		props: {
+		// 			multiple: true,
+		// 			placeholder: t("请选择产品标签")
+		// 		},
+		// 		options: []
+		// 	},
+		// 	span: 24,
+		// }
 	],
 
 	async onOpened(data: any) {
@@ -429,16 +490,18 @@ const Table = useTable({
 		// 		}
 		// 	}
 		// },
-		{
-			label: t("标签"),
-			prop: "tags",
-			minWidth: 200
-		},
+		// {
+		// 	label: t("标签"),
+		// 	prop: "tags",
+		// 	minWidth: 200
+		// },
 		{
 			label: t("状态"),
 			prop: "status",
 			minWidth: 120,
-			dict: options.status,
+			component: {
+				name: 'cl-switch'
+			}
 		},
 		{
 			label: t("创建时间"),
@@ -483,10 +546,40 @@ const Search = useSearch({
 			label: t("产品名称"),
 			prop: "name",
 			component: {
-				name: "el-input", props: {
-					clearable: true, placeholder: t("请输入产品名称、货号或正品码"),
+				name: "el-input",
+				props: {
+					clearable: true,
+					placeholder: t("请输入产品名称"),
 					onChange(value) {
-						Crud.value?.refresh({ keyWord: value, page: 1 });
+						Crud.value?.refresh({ name: value, page: 1 });
+					}
+				}
+			},
+		},
+		{
+			label: t("货号"),
+			prop: "catNumber",
+			component: {
+				name: "el-input",
+				props: {
+					clearable: true,
+					placeholder: t("请输入货号"),
+					onChange(value) {
+						Crud.value?.refresh({ catNumber: value, page: 1 });
+					}
+				}
+			},
+		},
+		{
+			label: t("正品码"),
+			prop: "productno",
+			component: {
+				name: "el-input",
+				props: {
+					clearable: true,
+					placeholder: t("请输入正品码"),
+					onChange(value) {
+						Crud.value?.refresh({ productno: value, page: 1 });
 					}
 				}
 			},
@@ -529,7 +622,9 @@ const Search = useSearch({
 	async onSearch(data) {
 		Crud.value?.refresh({
 			brandId: data.brandId,
-			keyWord: data.name,
+			name: data.name,
+			catNumber: data.catNumber,
+			productno: data.productno,
 			page: 1
 		});
 	}
