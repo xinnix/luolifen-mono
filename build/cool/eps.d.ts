@@ -1357,9 +1357,9 @@ declare namespace Eps {
 		brandId?: number;
 
 		/**
-		 * 积分值
+		 * 购买积分
 		 */
-		point?: number;
+		buyPoint?: number;
 
 		/**
 		 * 销售积分
@@ -1477,6 +1477,16 @@ declare namespace Eps {
 		 * 货号
 		 */
 		catNumber?: string;
+
+		/**
+		 * 购买积分
+		 */
+		buyPoint?: number;
+
+		/**
+		 * 销售积分
+		 */
+		salePoint?: number;
 
 		/**
 		 * 创建时间
@@ -1946,6 +1956,16 @@ declare namespace Eps {
 		 * 身份
 		 */
 		identity?: number;
+
+		/**
+		 * 有赞openid
+		 */
+		yz_open_id?: string;
+
+		/**
+		 * 有赞kdt_id
+		 */
+		yz_kdt_id?: string;
 
 		/**
 		 * 创建时间

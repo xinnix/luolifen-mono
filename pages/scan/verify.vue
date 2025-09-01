@@ -11,8 +11,8 @@
 					<view class="circle-icon initial">
 						<uni-icons type="scan" size="48" color="var(--text-tertiary)" />
 					</view>
-					<view class="main-title">正品验证</view>
-					<view class="sub-title">扫描防伪码，验证正品并获取专属奖励</view>
+					<view class="main-title">护肤蜜友</view>
+					<view class="sub-title">放心扫，开心兑</view>
 					<view class="initial-tip">
 						<view class="tip-item">
 							<uni-icons type="checkmarkempty" size="20" color="#e06a2b" />
@@ -71,11 +71,7 @@
 							<view class="info-value result-ok">正品</view>
 						</view>
 					</view>
-					<button
-						class="score-btn"
-						@click="handleGetPoints"
-						v-if="(user.info as any)?.identity == 0"
-					>
+					<button class="score-btn" @click="handleGetPoints" v-if="(user.info as any)?.identity == 0">
 						<uni-icons type="gift-filled" size="20" color="#ffffff" />
 						<text>领取积分</text>
 					</button>
@@ -114,11 +110,7 @@
 			</view>
 
 			<!-- 积分领取失败弹窗 -->
-			<view
-				class="confirm-dialog-overlay"
-				v-if="showPointsFailedDialog"
-				@click="hidePointsFailedDialog"
-			>
+			<view class="confirm-dialog-overlay" v-if="showPointsFailedDialog" @click="hidePointsFailedDialog">
 				<view class="confirm-dialog points-failed-dialog" @click.stop>
 					<view class="dialog-header">
 						<view class="error-icon">
@@ -133,11 +125,7 @@
 							<view class="error-text">{{ failureReason }}</view>
 							<view class="help-tips">
 								<view class="tips-title">
-									<uni-icons
-										type="info-filled"
-										size="16"
-										color="var(--primary-color)"
-									/>
+									<uni-icons type="info-filled" size="16" color="var(--primary-color)" />
 									<text>常见问题解决方法：</text>
 								</view>
 								<view class="tips-list">
@@ -152,11 +140,7 @@
 
 					<view class="dialog-actions">
 						<button class="secondary-btn" @click="retryGetPoints">
-							<uni-icons
-								type="refreshempty"
-								size="16"
-								color="var(--text-secondary)"
-							/>
+							<uni-icons type="refreshempty" size="16" color="var(--text-secondary)" />
 							<text>重试</text>
 						</button>
 						<button class="primary-btn" @click="contactService">
@@ -168,11 +152,7 @@
 			</view>
 
 			<!-- 积分领取成功弹窗 -->
-			<view
-				class="confirm-dialog-overlay"
-				v-if="showPointsSuccessDialog"
-				@click="hidePointsSuccessDialog"
-			>
+			<view class="confirm-dialog-overlay" v-if="showPointsSuccessDialog" @click="hidePointsSuccessDialog">
 				<view class="confirm-dialog points-success-dialog" @click.stop>
 					<view class="dialog-header">
 						<view class="success-icon">
@@ -206,11 +186,7 @@
 			</view>
 
 			<!-- 激活销售积分确认弹窗 -->
-			<view
-				class="confirm-dialog-overlay"
-				v-if="showSalerDialog"
-				@click="hideSalerConfirmDialog"
-			>
+			<view class="confirm-dialog-overlay" v-if="showSalerDialog" @click="hideSalerConfirmDialog">
 				<view class="confirm-dialog" @click.stop>
 					<view class="dialog-header">
 						<view class="warning-icon">
@@ -219,9 +195,7 @@
 							}}</uni-icons>
 						</view>
 						<text class="dialog-title">激活销售积分</text>
-						<text class="dialog-subtitle"
-							>用户扫码领积分后，你的积分才能到账，确认激活吗？</text
-						>
+						<text class="dialog-subtitle">用户扫码领积分后，你的积分才能到账，确认激活吗？</text>
 					</view>
 
 					<view class="dialog-content">
@@ -855,17 +829,20 @@ page {
 	from {
 		transform: rotate(0deg);
 	}
+
 	to {
 		transform: rotate(360deg);
 	}
 }
 
 @keyframes pulse {
+
 	0%,
 	100% {
 		transform: scale(1);
 		opacity: 1;
 	}
+
 	50% {
 		transform: scale(1.05);
 		opacity: 0.8;
@@ -877,9 +854,11 @@ page {
 		transform: scale(0.8);
 		opacity: 0;
 	}
+
 	50% {
 		transform: scale(1.1);
 	}
+
 	100% {
 		transform: scale(1);
 		opacity: 1;
@@ -887,13 +866,16 @@ page {
 }
 
 @keyframes shake {
+
 	0%,
 	100% {
 		transform: translateX(0);
 	}
+
 	25% {
 		transform: translateX(-10rpx);
 	}
+
 	75% {
 		transform: translateX(10rpx);
 	}
@@ -1067,6 +1049,7 @@ page {
 	from {
 		opacity: 0;
 	}
+
 	to {
 		opacity: 1;
 	}
@@ -1088,6 +1071,7 @@ page {
 		transform: translateY(60rpx);
 		opacity: 0;
 	}
+
 	to {
 		transform: translateY(0);
 		opacity: 1;
@@ -1299,13 +1283,16 @@ page {
 }
 
 @keyframes error-shake {
+
 	0%,
 	100% {
 		transform: translateX(0);
 	}
+
 	25% {
 		transform: translateX(-8rpx);
 	}
+
 	75% {
 		transform: translateX(8rpx);
 	}
@@ -1409,9 +1396,11 @@ page {
 		transform: scale(0);
 		opacity: 0;
 	}
+
 	50% {
 		transform: scale(1.2);
 	}
+
 	100% {
 		transform: scale(1);
 		opacity: 1;
@@ -1446,6 +1435,7 @@ page {
 	0% {
 		left: -100%;
 	}
+
 	100% {
 		left: 100%;
 	}
@@ -1466,6 +1456,7 @@ page {
 		transform: scale(0.5);
 		opacity: 0;
 	}
+
 	to {
 		transform: scale(1);
 		opacity: 1;
