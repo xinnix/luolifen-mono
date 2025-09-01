@@ -629,8 +629,12 @@ export class ItemCodeCodeService extends BaseService {
   /**
    * 搜索产品
    */
-  async searchProducts(params: { keyword: string; limit?: number }) {
-    const { keyword, limit = 20 } = params;
+  async searchProducts(params: {
+    keyword: string;
+    limit?: number;
+    brandIds?: number[];
+  }) {
+    const { keyword, limit = 20, brandIds } = params;
 
     if (!keyword || keyword.length < 2) {
       return [];
@@ -645,6 +649,7 @@ export class ItemCodeCodeService extends BaseService {
         }
       )
       .andWhere('product.status = :status', { status: 1 }) // 只查询启用的产品
+      .andWhere('product.brandId IN (:...brandIds)', { brandIds })
       .limit(limit)
       .getMany();
 

@@ -128,7 +128,9 @@ export class AdminItemCodeCodeController extends BaseController {
    * 搜索产品
    */
   @Post('/searchProducts')
-  async searchProducts(@Body() params: { keyword: string; limit?: number }) {
+  async searchProducts(
+    @Body() params: { keyword: string; limit?: number; brandIds?: number[] }
+  ) {
     return this.ok(await this.itemCodeCodeService.searchProducts(params));
   }
 }

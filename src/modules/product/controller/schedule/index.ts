@@ -11,7 +11,7 @@ import {
 } from 'typeorm';
 
 /**
- * 任务执行的demo示例
+ * 产品积分活动的状态变更
  */
 @Provide()
 export class ProductScheduleService extends BaseService {
