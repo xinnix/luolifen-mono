@@ -80,25 +80,14 @@ export class InventoryStockEvent {
     this.logger.info('撤销出库事件处理:更新产品库存', {
       transferId: transfer.id,
       orderNumber: transfer.transferOrderNumber,
-      transferType: '出库',
+      transferType: '撤销出库',
       fromDealerId: transfer.fromDealerId,
       toDealerId: transfer.toDealerId,
       createTime: new Date(),
     });
 
-    // 出库的库存更新逻辑
-    const productStats = transfer.productStats;
-    for (const productIdStr in productStats) {
-      if (productIdStr === 'unknown') {
-        continue;
-      }
-      await this.handleStockIncrease(
-        transfer.fromDealerId,
-        parseInt(productIdStr, 10),
-        productStats[productIdStr].totalProductCount,
-        '撤销出库'
-      );
-    }
+    // 注意：库存状态重置已经在 revokeOutBound 事务中处理，这里只需要记录日志
+    // 如果需要额外的业务逻辑（如通知、统计等），可以在这里处理
   }
   /**
    * 处理库存流转确认事件

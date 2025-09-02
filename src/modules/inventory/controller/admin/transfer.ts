@@ -38,7 +38,7 @@ export class AdminInventoryTransferController extends BaseController {
   inventoryTransferService: InventoryTransferService;
 
   @Inject()
-  eventManager: CoolEventManager;
+  coolEventManager: CoolEventManager;
 
   @Inject()
   ctx;
@@ -77,6 +77,9 @@ export class AdminInventoryTransferController extends BaseController {
       transferOrderNumber,
     });
 
+    // 在事务提交后发送事件
+    await this.coolEventManager.emit('inventory.transfer.outbound', transfer);
+
     return this.ok(transfer);
   }
 
@@ -93,12 +96,15 @@ export class AdminInventoryTransferController extends BaseController {
       throw new CoolCommException('缺少必要参数');
     }
 
-    const transfer = await this.inventoryTransferService.revokeOutBound({
+    const result = await this.inventoryTransferService.revokeOutBound({
       transferId,
       revokeId,
     });
 
-    return this.ok(transfer);
+    // 在事务提交后记录日志
+    // 注意：状态变更已经在事务中处理，不再需要发送事件
+
+    return this.ok(result);
   }
 
   /**
@@ -114,6 +120,13 @@ export class AdminInventoryTransferController extends BaseController {
       receiverId: userId,
       receiverName: name,
     });
+
+    // 在事务提交后发送事件
+    await this.coolEventManager.emit(
+      'inventory.transfer.inbound',
+      confirmTransfer
+    );
+
     return this.ok(confirmTransfer);
   }
 

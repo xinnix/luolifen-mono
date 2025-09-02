@@ -32,27 +32,8 @@ export class ItemCodePacklogEvent {
       toDealerId: transfer.toDealerId,
       createTime: new Date(),
     });
-    //处理产品出库后的包装箱状态
-    const unpackedBoxCodes = transfer.unpackedBoxCodes;
-    await this.itemcodePacklogEntity.update(
-      { boxCode: In(unpackedBoxCodes) },
-      {
-        packStatus: 2,
-        unpackTime: new Date(),
-        unpackOperatorId: transfer.senderId,
-        unpackOperatorName: transfer.senderName,
-      } // 已拆包
-    );
-    const boxCodes = transfer.boxCodes;
-    await this.itemcodePacklogEntity.update(
-      { boxCode: In(boxCodes) },
-      { transferStatus: 1 } // 在途
-    );
-    // 更新产品码状态
-    // await this.itemcodeCodeEntity.update(
-    //   { relatedBoxCode: In(unpackedProductBoxCodes) },
-    //   { packStatus: 2 } // 已拆包
-    // );
+    // 注意：箱码状态更新已经在 outBound 事务中处理，这里只需要记录日志
+    // 如果需要额外的业务逻辑（如通知、统计等），可以在这里处理
   }
   @Event('inventory.transfer.reset')
   async handleReset(transfer: InventoryTransferEntity) {
@@ -64,34 +45,8 @@ export class ItemCodePacklogEvent {
       toDealerId: transfer.toDealerId,
       createTime: new Date(),
     });
-    //处理产品出库后的标签状态
-    const unpackedBoxCodes = transfer.unpackedBoxCodes;
-    // 获取出库的标签
-    await this.itemcodePacklogEntity.update(
-      {
-        boxCode: In(unpackedBoxCodes),
-      },
-      {
-        packStatus: 1, // 恢复打包状态
-        unpackTime: null,
-        unpackOperatorId: null,
-        unpackOperatorName: null,
-      }
-    );
-    const boxCodes = transfer.boxCodes;
-    await this.itemcodePacklogEntity.update(
-      { boxCode: In(boxCodes) },
-      { transferStatus: 0 } // 在库
-    );
-    // 恢复已拆包产品码状态
-    // await this.itemcodeCodeEntity.update(
-    //   {
-    //     relatedBoxCode: In(unpackedBoxCodes),
-    //   },
-    //   {
-    //     packStatus: 1, // 已装箱
-    //   }
-    // );
+    // 注意：箱码状态重置已经在 revokeOutBound 事务中处理，这里只需要记录日志
+    // 如果需要额外的业务逻辑（如通知、统计等），可以在这里处理
   }
 
   @Event('inventory.transfer.inbound')
@@ -104,18 +59,18 @@ export class ItemCodePacklogEvent {
       toDealerId: transfer.toDealerId,
       createTime: new Date(),
     });
-    //处理产品入库后产品码改变所在经销商的逻辑，入库时间等
-    const boxCodes = transfer.boxCodes;
-    // 获取入库的标签
-    await this.itemcodePacklogEntity.update(
-      {
-        boxCode: In(boxCodes),
-      },
-      {
-        currentDealerId: transfer.toDealerId,
-        currentDealerName: transfer.toDealerName,
-        transferStatus: 0, // 在仓库
-      }
-    );
+    // //处理产品入库后产品码改变所在经销商的逻辑，入库时间等
+    // const boxCodes = transfer.boxCodes;
+    // // 获取入库的标签
+    // await this.itemcodePacklogEntity.update(
+    //   {
+    //     boxCode: In(boxCodes),
+    //   },
+    //   {
+    //     currentDealerId: transfer.toDealerId,
+    //     currentDealerName: transfer.toDealerName,
+    //     transferStatus: 0, // 在仓库
+    //   }
+    // );
   }
 }

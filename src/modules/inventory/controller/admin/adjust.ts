@@ -17,9 +17,4 @@ import { InventoryAdjustService } from '../../service/adjust';
 export class AdminInventoryAdjustController extends BaseController {
   @Inject()
   inventoryAdjustService: InventoryAdjustService;
-
-  @Post('/adjust')
-  async adjust(@Body() body: any) {
-    return this.ok(await this.inventoryAdjustService.adjust(body));
-  }
 }

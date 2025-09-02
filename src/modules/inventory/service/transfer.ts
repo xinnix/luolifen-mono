@@ -1,15 +1,23 @@
-import { Inject, Provide } from '@midwayjs/core';
-import { BaseService, CoolCommException } from '@cool-midway/core';
+import { Inject, Provide, Logger } from '@midwayjs/core';
+import {
+  BaseService,
+  CoolCommException,
+  CoolTransaction,
+} from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
-import { In, Like, Repository } from 'typeorm';
+import { In, Like, QueryRunner, Repository } from 'typeorm';
 import { InventoryTransferEntity } from '../entity/transfer';
 import { ItemCodeCodeEntity } from '../../itemcode/entity/code';
 import { CoolEventManager } from '@cool-midway/core';
 import { InventoryStockEntity } from '../entity/stock';
+import { InventoryAdjustEntity } from '../entity/adjust';
 import { DealerDealerEntity } from '../../dealer/entity/dealer';
 import { BaseSysUserEntity } from '../../base/entity/sys/user';
 import { ItemCodePackLogEntity } from '../../itemcode/entity/packlog';
 import { UserInfoEntity } from '../../user/entity/info';
+import { ProductProductEntity } from '../../product/entity/product';
+import { ILogger } from '@midwayjs/logger';
+import { InventoryStockService } from './stock';
 // import { InventoryTransferDetailEntity } from '../entity/transferDetail';
 
 /**
@@ -29,6 +37,9 @@ export class InventoryTransferService extends BaseService {
   @InjectEntityModel(InventoryStockEntity)
   stockEntity: Repository<InventoryStockEntity>;
 
+  @InjectEntityModel(InventoryStockEntity)
+  inventoryStockEntity: Repository<InventoryStockEntity>;
+
   @InjectEntityModel(ItemCodeCodeEntity)
   itemCodeCodeEntity: Repository<ItemCodeCodeEntity>;
 
@@ -41,13 +52,26 @@ export class InventoryTransferService extends BaseService {
   @InjectEntityModel(UserInfoEntity)
   userInfoEntity: Repository<UserInfoEntity>;
 
+  @InjectEntityModel(ProductProductEntity)
+  productProdectEntity: Repository<ProductProductEntity>;
+
+  @InjectEntityModel(InventoryAdjustEntity)
+  inventoryAdjustEntity: Repository<InventoryAdjustEntity>;
+
   @Inject()
   coolEventManager: CoolEventManager;
+
+  @Inject()
+  inventoryStockService: InventoryStockService;
+
+  @Logger()
+  logger: ILogger;
 
   /**
    * 创建出库记录
    */
-  async outBound(params: any) {
+  @CoolTransaction({ isolation: 'SERIALIZABLE' })
+  async outBound(params: any, queryRunner?: QueryRunner) {
     const {
       id,
       toDealerId,
@@ -59,8 +83,13 @@ export class InventoryTransferService extends BaseService {
       logisticsCompany,
       transferOrderNumber,
     } = params;
+
+    const manager = queryRunner
+      ? queryRunner.manager
+      : this.transferEntity.manager;
+
     //从 senderId 获取出库方
-    const sender = await this.baseSysUserEntity.findOne({
+    const sender = await manager.findOne(this.baseSysUserEntity.target, {
       where: { id: senderId },
     });
     const senderName = sender?.name || '未知';
@@ -68,13 +97,13 @@ export class InventoryTransferService extends BaseService {
       throw new CoolCommException('出库方不存在');
     }
     const fromDealerId = sender.dealerId;
-    const fromDealer = await this.dealerDealerEntity.findOne({
+    const fromDealer = await manager.findOne(this.dealerDealerEntity.target, {
       where: { id: fromDealerId },
     });
     if (!fromDealer) {
       throw new CoolCommException('出库方不存在');
     }
-    const toDealer = await this.dealerDealerEntity.findOne({
+    const toDealer = await manager.findOne(this.dealerDealerEntity.target, {
       where: { id: toDealerId },
     });
     if (!toDealer) {
@@ -110,16 +139,22 @@ export class InventoryTransferService extends BaseService {
     });
 
     // 拿到所有箱码和产品码的实体信息，判断其在途状态和是否在当前经销商
-    const boxCodesEntity = await this.itemCodePacklogEntity.find({
-      where: {
-        boxCode: In(packedBoxCodes),
-      },
-    });
-    const productCodesEntity = await this.itemCodeCodeEntity.find({
-      where: {
-        codeValue: In(productCodes),
-      },
-    });
+    const boxCodesEntity = await manager.find(
+      this.itemCodePacklogEntity.target,
+      {
+        where: {
+          boxCode: In(packedBoxCodes),
+        },
+      }
+    );
+    const productCodesEntity = await manager.find(
+      this.itemCodeCodeEntity.target,
+      {
+        where: {
+          codeValue: In(productCodes),
+        },
+      }
+    );
     //在途状态判断，如果箱码在途状态为1，则不能出库
     const boxCodesInTransit = boxCodesEntity.filter(
       item => item.transferStatus === 1
@@ -161,7 +196,7 @@ export class InventoryTransferService extends BaseService {
       );
     }
     // 更新拆包的状态
-    const unpackProduct = await this.itemCodeCodeEntity.find({
+    const unpackProduct = await manager.find(this.itemCodeCodeEntity.target, {
       where: {
         codeValue: In(productCodes),
       },
@@ -239,77 +274,191 @@ export class InventoryTransferService extends BaseService {
 
     let transfer: InventoryTransferEntity;
 
-    try {
-      // 创建流转记录
-      if (id) {
-        transfer = await this.transferEntity.findOne({
-          where: { id },
-        });
-      } else {
-        transfer = new InventoryTransferEntity();
+    // 创建流转记录
+    if (id) {
+      transfer = await manager.findOne(this.transferEntity.target, {
+        where: { id },
+      });
+    } else {
+      transfer = new InventoryTransferEntity();
+    }
+    transfer.transferOrderNumber = transferOrderNumber;
+    transfer.fromDealerId = fromDealerId;
+    transfer.fromDealerName = fromDealer.name;
+    transfer.toDealerId = toDealerId;
+    transfer.toDealerName = toDealer.name;
+    transfer.type = type;
+    transfer.status = 0; // 流转中
+    transfer.senderId = senderId;
+    transfer.scannedMetadata = scannedMetadata;
+    transfer.productStats = productStats;
+    transfer.boxCodes = packedBoxCodes;
+    transfer.productCodes = productCodes;
+    transfer.unpackedBoxCodes = unpackProductBoxCodes; // 此次发货导致的箱码拆包的情况，用于后续的撤销发货
+    transfer.logisticsNo = logisticsNo;
+    transfer.logisticsCompany = logisticsCompany;
+    transfer.senderName = senderName;
+    transfer.senderPhone = sender.phone;
+    transfer.remark = remark;
+    transfer.transferStartTime = new Date();
+    await manager.save(this.transferEntity.target, transfer);
+
+    // 更新码的状态
+    // 先要组装标签数组，包括产品码，箱码
+    const itemCodes = [];
+    for (const metadata of scannedMetadata) {
+      if (metadata.type === 'box') {
+        itemCodes.push(...metadata.productCodes);
+      } else if (metadata.type === 'product') {
+        itemCodes.push(metadata.code);
       }
-      transfer.transferOrderNumber = transferOrderNumber;
-      transfer.fromDealerId = fromDealerId;
-      transfer.fromDealerName = fromDealer.name;
-      transfer.toDealerId = toDealerId;
-      transfer.toDealerName = toDealer.name;
-      transfer.type = type;
-      transfer.status = 0; // 流转中
-      transfer.senderId = senderId;
-      transfer.scannedMetadata = scannedMetadata;
-      transfer.productStats = productStats;
-      transfer.boxCodes = packedBoxCodes;
-      transfer.productCodes = productCodes;
-      transfer.unpackedBoxCodes = unpackProductBoxCodes; // 此次发货导致的箱码拆包的情况，用于后续的撤销发货
-      transfer.logisticsNo = logisticsNo;
-      transfer.logisticsCompany = logisticsCompany;
-      transfer.senderId = senderId;
-      transfer.senderName = senderName;
-      transfer.senderPhone = sender.phone;
-      transfer.remark = remark;
-      transfer.scannedMetadata = scannedMetadata;
-      transfer.productStats = productStats;
-      transfer.transferStartTime = new Date();
-      await this.transferEntity.save(transfer);
-      this.coolEventManager.emit('inventory.transfer.outbound', transfer);
-    } catch (error) {
-      console.log(error);
-      throw new CoolCommException('流转创建失败');
     }
 
-    // 触发流转创建事件
+    // 获取出库的标签
+    if (itemCodes.length > 0) {
+      await manager.update(
+        this.itemCodeCodeEntity.target,
+        {
+          codeValue: In(itemCodes),
+        },
+        {
+          transferStatus: 1, // 在途
+        }
+      );
+    }
+
+    // 更新箱的状态
+    if (unpackProductBoxCodes.length > 0) {
+      await manager.update(
+        this.itemCodePacklogEntity.target,
+        { boxCode: In(unpackProductBoxCodes) },
+        {
+          packStatus: 2,
+          unpackTime: new Date(),
+          unpackOperatorId: transfer.senderId,
+          unpackOperatorName: transfer.senderName,
+        } // 已拆包
+      );
+    }
+
+    if (packedBoxCodes.length > 0) {
+      await manager.update(
+        this.itemCodePacklogEntity.target,
+        { boxCode: In(packedBoxCodes) },
+        { transferStatus: 1 } // 在途
+      );
+    }
 
     return transfer;
   }
 
-  async revokeOutBound(params: { transferId: number; revokeId: number }) {
+  /**
+   * 撤销出库流转
+   */
+  @CoolTransaction({ isolation: 'SERIALIZABLE' })
+  async revokeOutBound(
+    params: { transferId: number; revokeId: number },
+    queryRunner?: QueryRunner
+  ) {
     const { transferId, revokeId } = params;
-    const transfer = await this.transferEntity.findOne({
+
+    const manager = queryRunner
+      ? queryRunner.manager
+      : this.transferEntity.manager;
+
+    const transfer = await manager.findOne(this.transferEntity.target, {
       where: { id: transferId },
     });
     if (!transfer) {
-      throw new Error('流转记录不存在');
+      throw new CoolCommException('流转记录不存在');
     }
 
     if (transfer.status !== 0) {
-      throw new Error('当前状态不可撤销');
+      throw new CoolCommException('当前状态不可撤销');
     }
-    const revoke = await this.baseSysUserEntity.findOne({
+
+    const revoke = await manager.findOne(this.baseSysUserEntity.target, {
       where: { id: revokeId },
     });
-    if (revoke.dealerId !== transfer.fromDealerId) {
-      throw new Error('当前状态不可撤销');
+    if (!revoke || revoke.dealerId !== transfer.fromDealerId) {
+      throw new CoolCommException('当前状态不可撤销');
     }
 
     // 重置此次出库的流转带来产品流转状态、装箱状态、拆包状态的变化
-    this.coolEventManager.emit('inventory.transfer.reset', transfer);
-    // 更新流转状态
-    await this.transferEntity.update(transferId, {
+
+    // 1. 重置产品码状态
+    const scannedMetadata = transfer.scannedMetadata;
+    const itemCodes = [];
+    for (const metadata of scannedMetadata) {
+      if (metadata.type === 'box') {
+        itemCodes.push(...metadata.productCodes);
+      } else if (metadata.type === 'product') {
+        itemCodes.push(metadata.code);
+      }
+    }
+
+    if (itemCodes.length > 0) {
+      await manager.update(
+        this.itemCodeCodeEntity.target,
+        {
+          codeValue: In(itemCodes),
+        },
+        {
+          transferStatus: 0, // 在库
+        }
+      );
+    }
+
+    // 2. 重置箱码状态
+    const unpackedBoxCodes = transfer.unpackedBoxCodes;
+    if (unpackedBoxCodes && unpackedBoxCodes.length > 0) {
+      await manager.update(
+        this.itemCodePacklogEntity.target,
+        {
+          boxCode: In(unpackedBoxCodes),
+        },
+        {
+          packStatus: 1, // 恢复打包状态
+          unpackTime: null,
+          unpackOperatorId: null,
+          unpackOperatorName: null,
+        }
+      );
+    }
+
+    const boxCodes = transfer.boxCodes;
+    if (boxCodes && boxCodes.length > 0) {
+      await manager.update(
+        this.itemCodePacklogEntity.target,
+        { boxCode: In(boxCodes) },
+        { transferStatus: 0 } // 在库
+      );
+    }
+
+    // 3. 重置库存状态（恢复出库前的库存数量）
+    const productStats = transfer.productStats;
+    for (const productIdStr in productStats) {
+      if (productIdStr === 'unknown') {
+        continue;
+      }
+      await this.inventoryStockService.handleStockIncrease(
+        transfer.fromDealerId,
+        parseInt(productIdStr, 10),
+        productStats[productIdStr].totalProductCount,
+        '撤销出库',
+        '系统',
+        queryRunner
+      );
+    }
+
+    // 4. 更新流转状态
+    await manager.update(this.transferEntity.target, transferId, {
       status: 3,
       revokeId,
       revokeName: revoke.name,
       revokeTime: new Date(),
     });
+
     return true;
   }
 
@@ -319,44 +468,109 @@ export class InventoryTransferService extends BaseService {
    * @param receiverId 确认人ID
    * @param receiverName 确认人姓名
    */
-  async confirmInbound(params: {
-    id: number;
-    receiverId: number;
-    receiverName: string;
-  }) {
+  @CoolTransaction({ isolation: 'SERIALIZABLE' })
+  async confirmInbound(
+    params: {
+      id: number;
+      receiverId: number;
+      receiverName: string;
+    },
+    queryRunner?: QueryRunner
+  ) {
     const { id, receiverId, receiverName } = params;
-    const transfer = await this.transferEntity.findOne({ where: { id } });
+
+    // 使用事务查询流转记录
+    const transfer = await queryRunner.manager.findOne(
+      InventoryTransferEntity,
+      {
+        where: { id },
+      }
+    );
 
     if (!transfer) {
-      throw new Error('流转记录不存在');
+      throw new CoolCommException('流转记录不存在');
     }
 
     // 0-待确认 1-已确认 2-已取消
     if (transfer.status !== 0) {
-      throw new Error('当前状态不可确认');
+      throw new CoolCommException('当前状态不可确认');
     }
 
-    try {
-      // 更新流转状态及确认信息
-      await this.transferEntity.update(id, {
-        status: 1, // 更新为已确认
-        receiverId,
-        receiverName,
-        transferConfirmTime: new Date(),
-      });
+    // 获取目标经销商信息
+    const toDealer = await queryRunner.manager.findOne(DealerDealerEntity, {
+      where: { id: transfer.toDealerId },
+    });
 
-      // // 重新获取更新后的流转单信息，确保包含最新数据
-      // transfer = await this.transferEntity.findOne({
-      //   where: { id },
-      // });
-      // 发送流转确认事件，库存更新逻辑在事件监听器中处理
-      await this.coolEventManager.emit('inventory.transfer.inbound', transfer);
-    } catch (error) {
-      console.log(error);
-      throw new CoolCommException('流转确认失败');
+    if (!toDealer) {
+      throw new CoolCommException('目标经销商不存在');
     }
 
-    return transfer;
+    // 处理产品入库后产品码改变所在经销商的逻辑，入库时间等
+    const scannedMetadata = transfer.scannedMetadata;
+
+    // 组装产品码数组，包括产品码和箱码中的产品码
+    const itemCodes = [];
+    for (const metadata of scannedMetadata) {
+      if (metadata.type === 'box') {
+        itemCodes.push(...metadata.productCodes);
+      } else if (metadata.type === 'product') {
+        itemCodes.push(metadata.code);
+      }
+    }
+
+    // 更新产品码状态
+    if (itemCodes.length > 0) {
+      await queryRunner.manager.update(
+        ItemCodeCodeEntity,
+        {
+          codeValue: In(itemCodes),
+        },
+        {
+          currentDealerId: transfer.toDealerId,
+          currentDealerName: transfer.toDealerName,
+          isInStore: toDealer.isStore, // 在仓库
+          transferStatus: 0, // 入库状态
+        }
+      );
+    }
+
+    // 更新箱码状态
+    const boxCodes = transfer.boxCodes;
+    if (boxCodes && boxCodes.length > 0) {
+      await queryRunner.manager.update(
+        ItemCodePackLogEntity,
+        {
+          boxCode: In(boxCodes),
+        },
+        {
+          currentDealerId: transfer.toDealerId,
+          currentDealerName: transfer.toDealerName,
+          transferStatus: 0, // 入库状态
+        }
+      );
+    }
+
+    // 更新流转状态及确认信息
+    await queryRunner.manager.update(InventoryTransferEntity, id, {
+      status: 1, // 更新为已确认
+      receiverId,
+      receiverName,
+      transferConfirmTime: new Date(),
+    });
+
+    // 重新获取更新后的流转单信息，确保包含最新数据
+    const updatedTransfer = await queryRunner.manager.findOne(
+      InventoryTransferEntity,
+      {
+        where: { id },
+      }
+    );
+
+    // 发送流转确认事件，库存更新逻辑在事件监听器中处理
+    // 注意：事件发送不应该在事务内部，应该在事务提交后
+    // 这里我们先返回结果，事件发送在调用方处理
+
+    return updatedTransfer;
   }
 
   /**
@@ -386,6 +600,7 @@ export class InventoryTransferService extends BaseService {
     // 先通过模式判断是箱码还是产品码
     // 检查码格式
     const productCodePattern = /^[A-Z][0-9A-Z]{7}$/; // 产品码：1位字母 + 11位数字
+    const miduoCodePattern = /^[0-9]{8}$/; // 8位数字
     const boxCodePattern = /^X\d{6}[A-Z]{2}\d{4}$/; // 箱码：X + 年月日(6位) + 字母(2位) + 序列号(4位)
     let transfers: InventoryTransferEntity[] = [];
     let itemcode: ItemCodeCodeEntity | null = null;
@@ -393,7 +608,7 @@ export class InventoryTransferService extends BaseService {
     let buyer: UserInfoEntity | null = null;
     let recommender: UserInfoEntity | null = null;
 
-    if (productCodePattern.test(code)) {
+    if (productCodePattern.test(code) || miduoCodePattern.test(code)) {
       // 产品码
       // 找到产品码对应的条目
       itemcode = await this.itemCodeCodeEntity.findOne({
@@ -436,18 +651,21 @@ export class InventoryTransferService extends BaseService {
       });
 
       // 如果未拆包，则查询该产品码对应的箱码的流转情况
-
       const packedTransfers = await this.transferEntity.find({
         where: {
           boxCodes: Like(`%${itemcode.relatedBoxCode}%`),
+          status: In([0, 1]), // 只查询待确认和已确认的流转单，排除取消(2)和撤销(3)
         },
+        order: { createTime: 'ASC' }, // 按创建时间升序排列
       });
 
       // 如果已拆包，则查询该产品码的流转情况
       const unpackedTransfers = await this.transferEntity.find({
         where: {
           productCodes: Like(`%${code}%`),
+          status: In([0, 1]), // 只查询待确认和已确认的流转单，排除取消(2)和撤销(3)
         },
+        order: { createTime: 'ASC' }, // 按创建时间升序排列
       });
       transfers = [...packedTransfers, ...unpackedTransfers];
     } else if (boxCodePattern.test(code)) {
@@ -461,7 +679,9 @@ export class InventoryTransferService extends BaseService {
       transfers = await this.transferEntity.find({
         where: {
           boxCodes: Like(`%${code}%`),
+          status: In([0, 1]), // 只查询待确认和已确认的流转单，排除取消(2)和撤销(3)
         },
+        order: { createTime: 'ASC' }, // 按创建时间升序排列
       });
     }
     return {

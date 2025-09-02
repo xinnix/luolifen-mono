@@ -293,6 +293,8 @@ export class ItemCodeCodeService extends BaseService {
       code: string;
       productId: number;
       productName: string;
+      brandId: number;
+      brandName: string;
       catNumber: string;
       source: 'normal' | 'miduo';
       targetDealerId: number; // 收货经销商（目标经销商）
@@ -305,6 +307,8 @@ export class ItemCodeCodeService extends BaseService {
       code,
       productId,
       productName,
+      brandId,
+      brandName,
       catNumber,
       source,
       targetDealerId,
@@ -349,6 +353,8 @@ export class ItemCodeCodeService extends BaseService {
           codeEntity.status = 1;
           codeEntity.productId = productId;
           codeEntity.productName = productName;
+          codeEntity.brandId = brandId;
+          codeEntity.brandName = brandName;
           codeEntity.catNumber = catNumber;
           codeEntity.transferStatus = 0;
           codeEntity.currentDealerId = currentUserDealerId; // 设置为当前用户的经销商
@@ -384,6 +390,8 @@ export class ItemCodeCodeService extends BaseService {
         await queryRunner.manager.update(ItemCodeCodeEntity, codeEntity.id, {
           productId: productId,
           productName: productName,
+          brandId: brandId,
+          brandName: brandName,
           catNumber: catNumber,
           currentDealerId: currentUserDealerId, // 设置为当前用户的经销商
           currentDealerName: currentUserDealerName, // 设置为当前用户的经销商名称

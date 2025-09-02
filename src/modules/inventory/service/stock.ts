@@ -1,11 +1,12 @@
 import { Provide, Inject, Logger, ILogger } from '@midwayjs/core';
 import { BaseService, CoolCommException } from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
-import { Repository } from 'typeorm';
+import { QueryRunner, Repository } from 'typeorm';
 import { InventoryStockEntity } from '../entity/stock';
 import { ProductProductEntity } from '../../product/entity/product';
 import { DealerDealerEntity } from '../../dealer/entity/dealer';
 import { CoolEventManager } from '@cool-midway/core';
+import { InventoryAdjustEntity } from '../entity/adjust';
 
 /**
  * 库存服务
@@ -18,6 +19,9 @@ export class InventoryStockService extends BaseService {
   @InjectEntityModel(ProductProductEntity)
   productProductEntity: Repository<ProductProductEntity>;
 
+  @InjectEntityModel(InventoryAdjustEntity)
+  inventoryAdjustEntity: Repository<InventoryAdjustEntity>;
+
   @InjectEntityModel(DealerDealerEntity)
   dealerDealerEntity: Repository<DealerDealerEntity>;
 
@@ -28,87 +32,40 @@ export class InventoryStockService extends BaseService {
   logger: ILogger;
 
   /**
-   * 更新库存
-   */
-  async updateProductStock(params: {
-    dealerId: number;
-    productId: number;
-    count: number;
-  }) {
-    const { dealerId, productId, count } = params;
-
-    // 查找总部库存记录
-    let stock = await this.inventoryStockEntity.findOne({
-      where: {
-        productId,
-        dealerId,
-      },
-    });
-
-    // 如果库存记录不存在，创建新的库存记录
-    if (!stock) {
-      const product = await this.productProductEntity.findOne({
-        where: { id: productId },
-      });
-      const dealer = await this.dealerDealerEntity.findOne({
-        where: { id: dealerId },
-      });
-      stock = new InventoryStockEntity();
-      stock.productId = productId;
-      stock.dealerId = dealerId; // 总部经销商ID
-      stock.currentStockQuantity = 0;
-      stock.minimumStockWarningValue = 0;
-      stock.productName = product.name;
-      stock.productNo = product.productno;
-      stock.dealerName = dealer.name;
-      stock = await this.inventoryStockEntity.save(stock);
-    }
-
-    // 更新库存数量
-    await this.inventoryStockEntity.update(stock.id, {
-      currentStockQuantity: stock.currentStockQuantity + count,
-    });
-
-    // 记录库存更新
-    this.logger.info(
-      `产品ID ${productId} 库存已更新，${
-        count > 0 ? '增加' : '减少'
-      } ${Math.abs(count)} 个`
-    );
-
-    // 检查是否需要触发库存预警
-    await this.checkWarning(stock.id);
-
-    return stock;
-  }
-
-  /**
    * 人工库存调整
    */
-  async adjust(params: any) {
+  async adjust(params: any, operatorName: string) {
     const { id, adjustQuantity, reason } = params;
 
     // 查找库存记录
     const stock = await this.inventoryStockEntity.findOne({
       where: { id },
     });
-
     if (!stock) {
-      throw new Error('库存记录不存在');
+      this.logger.error('库存记录不存在', {
+        id,
+        adjustQuantity,
+        reason,
+      });
+      throw new CoolCommException('库存记录不存在');
     }
-
-    const newQuantity = stock.currentStockQuantity + adjustQuantity;
-    if (newQuantity < 0) {
-      throw new Error('调整后库存不能小于0');
+    if (adjustQuantity > 0) {
+      this.handleStockIncrease(
+        stock.dealerId,
+        stock.productId,
+        Math.abs(adjustQuantity),
+        operatorName,
+        reason
+      );
+    } else {
+      this.handleStockDecrease(
+        stock.dealerId,
+        stock.productId,
+        Math.abs(adjustQuantity),
+        operatorName,
+        reason
+      );
     }
-
-    // 更新库存数量
-    await this.inventoryStockEntity.update(id, {
-      currentStockQuantity: newQuantity,
-    });
-
-    // 检查是否需要触发库存预警
-    await this.checkWarning(id);
 
     return true;
   }
@@ -133,5 +90,124 @@ export class InventoryStockService extends BaseService {
         warningType: 'STOCK_LOW',
       });
     }
+  }
+  /**
+   * 处理库存增加
+   */
+  async handleStockIncrease(
+    dealerId: number,
+    productId: number,
+    quantity: number,
+    reason?: string,
+    operatorName?: string,
+    queryRunner?: QueryRunner
+  ) {
+    const manager = queryRunner
+      ? queryRunner.manager
+      : this.inventoryStockEntity.manager;
+
+    let stock = await manager.findOne(this.inventoryStockEntity.target, {
+      where: { dealerId, productId },
+    });
+
+    if (!stock) {
+      // 把产品名称和产品编号包括经销商都写入 stock
+      const product = await manager.findOne(this.productProductEntity.target, {
+        where: { id: productId },
+      });
+      const dealer = await manager.findOne(this.dealerDealerEntity.target, {
+        where: { id: dealerId },
+      });
+
+      stock = this.inventoryStockEntity.create({
+        dealerId,
+        productId,
+        productName: product.name,
+        productNo: product.productno,
+        dealerName: dealer.name,
+        currentStockQuantity: 0,
+        minimumStockWarningValue: 0,
+      });
+    }
+
+    const beforeStockQuantity = stock.currentStockQuantity;
+    stock.currentStockQuantity += quantity;
+    await manager.save(this.inventoryStockEntity.target, stock);
+
+    // 增加变动记录
+    await manager.save(this.inventoryAdjustEntity.target, {
+      dealerId,
+      productId,
+      adjustType: 1, // 入库
+      adjustQuantity: quantity,
+      beforeStockQuantity,
+      afterStockQuantity: stock.currentStockQuantity,
+      reason,
+      createTime: new Date(),
+      operatorId: 0, // 总部经销商ID
+      operatorName: operatorName || '系统',
+    });
+  }
+
+  /**
+   * 处理库存减少
+   */
+  async handleStockDecrease(
+    dealerId: number,
+    productId: number,
+    quantity: number,
+    operatorName?: string,
+    reason?: string,
+    queryRunner?: QueryRunner
+  ) {
+    const manager = queryRunner
+      ? queryRunner.manager
+      : this.inventoryStockEntity.manager;
+
+    const stock = await manager.findOne(this.inventoryStockEntity.target, {
+      where: { dealerId, productId },
+    });
+
+    if (!stock) {
+      this.logger.error('库存记录不存在', {
+        dealerId,
+        productId,
+        requestedQuantity: quantity,
+      });
+      throw new CoolCommException('库存记录不存在');
+    }
+
+    const beforeStockQuantity = stock.currentStockQuantity;
+
+    // 如果库存不足，记录警告日志
+    if (stock.currentStockQuantity < quantity) {
+      this.logger.warn('库存不足警告', {
+        dealerId,
+        productId,
+        requestedQuantity: quantity,
+        currentQuantity: stock.currentStockQuantity,
+      });
+    }
+
+    // 更新库存，如果库存不足则设为0
+    stock.currentStockQuantity = Math.max(
+      0,
+      stock.currentStockQuantity - quantity
+    );
+    await manager.save(this.inventoryStockEntity.target, stock);
+
+    // 增加变动记录
+    await manager.save(this.inventoryAdjustEntity.target, {
+      dealerId,
+      productId,
+      adjustType: 2, // 出库
+      adjustQuantity: quantity,
+      beforeStockQuantity,
+      afterStockQuantity: stock.currentStockQuantity,
+      reason,
+      createTime: new Date(),
+      operatorId: 0, // 总部经销商ID
+      operatorName: operatorName || '系统',
+    });
   }
 }

@@ -33,12 +33,18 @@ export class AdminInventoryStockController extends BaseController {
   @Inject()
   inventoryStockService: InventoryStockService;
 
+  @Inject()
+  ctx;
+
   /**
    * 库存调整
    */
   @Post('/adjust')
   async adjust(@Body() params) {
-    return this.ok(await this.inventoryStockService.adjust(params));
+    const operatorName = await this.ctx.admin.name;
+    return this.ok(
+      await this.inventoryStockService.adjust(params, operatorName)
+    );
   }
 
   /**
