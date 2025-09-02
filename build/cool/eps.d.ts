@@ -5420,11 +5420,6 @@ declare namespace Eps {
 
 	interface InventoryAdjust {
 		/**
-		 * adjust
-		 */
-		adjust(data?: any): Promise<any>;
-
-		/**
 		 * 删除
 		 */
 		delete(data?: any): Promise<any>;
@@ -5462,7 +5457,6 @@ declare namespace Eps {
 		 * 权限标识
 		 */
 		permission: {
-			adjust: string;
 			delete: string;
 			update: string;
 			info: string;
@@ -5475,7 +5469,6 @@ declare namespace Eps {
 		 * 权限状态
 		 */
 		_permission: {
-			adjust: boolean;
 			delete: boolean;
 			update: boolean;
 			info: boolean;

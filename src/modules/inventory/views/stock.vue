@@ -71,6 +71,42 @@
 			</template>
 		</cl-dialog>
 
+		<!-- 一物一码列表 -->
+		<cl-dialog v-model="productCodesVisible" :title="'一物一码列表 - ' + productCodesData.productName" width="800px">
+			<div style="margin-bottom: 16px;">
+				<el-form :inline="true">
+					<el-form-item>
+						<el-input v-model="productCodesFilter.codeValue" @keyup.enter="searchProductCodes"
+							@clear="searchProductCodes" placeholder="输入产品码搜索" clearable style="width: 200px;" />
+					</el-form-item>
+					<el-form-item>
+						<el-button type="primary" @click="searchProductCodes">搜索</el-button>
+						<el-button @click="resetProductCodesFilter">重置</el-button>
+					</el-form-item>
+				</el-form>
+			</div>
+			<el-table :data="productCodesList" border height="400" v-loading="productCodesLoading">
+				<el-table-column label="产品码" prop="codeValue" width="150" />
+				<el-table-column label="类型" prop="type" width="100" align="center">
+					<template #default="{ row }">
+						<el-tag :type="row.type === 'product' ? 'primary' : 'warning'">
+							{{ row.type === 'product' ? '产品码' : row.type === 'kit' ? '套盒码' : row.type }}
+						</el-tag>
+					</template>
+				</el-table-column>
+				<el-table-column label="数量" prop="productQuantity" width="100" align="center" />
+			</el-table>
+			<div style="margin-top: 16px; text-align: right;">
+				<el-pagination v-model:current-page="productCodesPagination.page"
+					v-model:page-size="productCodesPagination.size" :total="productCodesPagination.total"
+					:page-sizes="[20, 50, 100, 200]" layout="total, sizes, prev, pager, next, jumper"
+					@size-change="searchProductCodes" @current-change="searchProductCodes" />
+			</div>
+			<template #footer>
+				<el-button @click="productCodesVisible = false">关闭</el-button>
+			</template>
+		</cl-dialog>
+
 		<!-- 调整记录 -->
 		<cl-dialog v-model="logVisible" :title="'库存调整记录 - ' + logData.productName" width="800px">
 			<el-table :data="logData.records" border>
@@ -134,7 +170,31 @@ const warningAdjustData = reactive({
 	newWarningValue: 0
 });
 
-// 调整记录数据
+// 一物一码列表数据
+const productCodesVisible = ref(false);
+const productCodesLoading = ref(false);
+const productCodesData = reactive<{
+	productName: string;
+	productId: number;
+	dealerId: number;
+}>({
+	productName: '',
+	productId: 0,
+	dealerId: 0
+});
+
+// 搜索条件
+const productCodesFilter = reactive({
+	codeValue: '' // 产品码搜索
+});
+
+// 产品码列表和分页
+const productCodesList = ref<any[]>([]);
+const productCodesPagination = reactive({
+	page: 1,
+	size: 20,
+	total: 0
+});
 const logVisible = ref(false);
 const logData = reactive<{
 	productName: string;
@@ -167,44 +227,70 @@ const Table = useTable({
 			minWidth: 140,
 			sortable: 'custom'
 		},
-		// {
-		// 	label: t("产品编号"),
-		// 	prop: "productNo",
-		// 	minWidth: 120
-		// },
 		{
-			label: t('库存状态'),
-			prop: 'warningStatus',
-			minWidth: 100,
-
-			sortable: 'custom',
-			formatter(row) {
-				const status = row.currentStockQuantity <= row.minimumStockWarningValue;
-				return h(
-					'el-tag',
-					{
-						type: status ? 'danger' : 'success',
-						style: {
-							color: status ? '#F56C6C' : '#67C23A',
-							backgroundColor: status ? '#FEF0F0' : '#F0F9EB',
-							borderColor: status ? '#FBC4C4' : '#E1F3D8'
-						}
-					},
-					status ? '库存不足' : '库存正常'
-				);
-			}
+			label: t("货号"),
+			prop: "catNumber",
+			minWidth: 120
 		},
+		// {
+		// 	label: t('库存状态'),
+		// 	prop: 'warningStatus',
+		// 	minWidth: 100,
+
+		// 	sortable: 'custom',
+		// 	formatter(row) {
+		// 		const status = row.currentStockQuantity <= row.minimumStockWarningValue;
+		// 		return h(
+		// 			'el-tag',
+		// 			{
+		// 				type: status ? 'danger' : 'success',
+		// 				style: {
+		// 					color: status ? '#F56C6C' : '#67C23A',
+		// 					backgroundColor: status ? '#FEF0F0' : '#F0F9EB',
+		// 					borderColor: status ? '#FBC4C4' : '#E1F3D8'
+		// 				}
+		// 			},
+		// 			status ? '库存不足' : '库存正常'
+		// 		);
+		// 	}
+		// },
 		{
 			label: t('当前库存量'),
 			prop: 'currentStockQuantity',
-			minWidth: 100,
-			sortable: 'custom'
+			minWidth: 120,
+			sortable: 'custom',
+			formatter(row) {
+				return h('el-button', {
+					type: 'text',
+					style: { color: '#409EFF', fontWeight: 'bold', padding: '0' },
+					onClick: () => openProductCodes(row)
+				}, row.currentStockQuantity);
+			}
 		},
 		{
-			label: t('最低库存预警值'),
-			prop: 'minimumStockWarningValue',
-			minWidth: 100
+			label: t('单价(元)'),
+			prop: 'price',
+			minWidth: 100,
+			sortable: 'custom',
+			formatter(row) {
+				return row.price.toFixed(2);
+			}
 		},
+		{
+			label: t('库存价值(元)'),
+			prop: 'totalPrice',
+			minWidth: 100,
+			sortable: 'custom',
+			formatter(row) {
+				return (row.currentStockQuantity * row.price).toFixed(2);
+			}
+
+		},
+		// {
+		// 	label: t('最低库存预警值'),
+		// 	prop: 'minimumStockWarningValue',
+		// 	minWidth: 100
+		// },
 		{
 			label: t('更新时间'),
 			prop: 'updateTime',
@@ -312,13 +398,35 @@ const Search = useSearch({
 			component: {
 				name: 'el-input',
 				props: {
-					clearable: true
+					clearable: true,
+					placeholder: '请输入产品名称',
+					onChange: (value: any) => {
+						refresh({
+							productName: value
+						});
+					}
+				}
+			}
+		},
+		{
+			label: '货号',
+			prop: 'catNumber',
+			component: {
+				name: 'el-input',
+				props: {
+					clearable: true,
+					placeholder: '请输入货号',
+					onChange: (value: any) => {
+						refresh({
+							catNumber: value
+						});
+					}
 				}
 			}
 		}
 	],
 	onSearch: params => {
-		console.log(params);
+		console.log('search', params);
 		const searchParams: any = {
 			dealerId: user.info?.dealerId,
 			...params
@@ -334,16 +442,13 @@ const Search = useSearch({
 			searchParams.brandId = params.brandId;
 		}
 
+		// 如果有货号搜索，添加货号过滤
+		if (params.catNumber) {
+			searchParams.catNumber = params.catNumber;
+		}
+
 		refresh(searchParams);
 	},
-	onChange: params => {
-		// 当搜索条件变化时，如果产品名称为空且品牌为空，则重置搜索
-		if (!params.productName && !params.brandId) {
-			refresh({
-				dealerId: user.info?.dealerId
-			});
-		}
-	}
 });
 
 // cl-crud
@@ -417,6 +522,62 @@ async function onWarningAdjustSubmit() {
 		refresh();
 	} catch (err: any) {
 		ElMessage.error(err.message || '调整失败');
+	}
+}
+
+// 打开一物一码列表
+async function openProductCodes(row: any) {
+	productCodesData.productName = row.productName;
+	productCodesData.productId = row.productId;
+	productCodesData.dealerId = row.dealerId;
+	productCodesVisible.value = true;
+
+	// 重置搜索条件和分页
+	resetProductCodesFilter();
+
+	// 搜索产品码
+	await searchProductCodes();
+}
+
+// 搜索产品码列表
+async function searchProductCodes() {
+	try {
+		productCodesLoading.value = true;
+
+		// 构建查询参数
+		const params: any = {
+			productId: productCodesData.productId,
+			currentDealerId: productCodesData.dealerId,
+			page: productCodesPagination.page,
+			size: productCodesPagination.size
+		};
+
+		// 添加码值搜索条件
+		if (productCodesFilter.codeValue) {
+			params.codeValue = productCodesFilter.codeValue;
+		}
+
+		// 调用后端接口
+		const response = await service.itemcode.code.page(params);
+
+		productCodesList.value = response.list || [];
+		productCodesPagination.total = response.pagination?.total || 0;
+	} catch (err: any) {
+		ElMessage.error(err.message || '获取一物一码列表失败');
+	} finally {
+		productCodesLoading.value = false;
+	}
+}
+
+// 重置搜索条件
+function resetProductCodesFilter() {
+	productCodesFilter.codeValue = '';
+	productCodesPagination.page = 1;
+	productCodesPagination.size = 20;
+
+	// 如果面板已打开，则重新搜索
+	if (productCodesVisible.value) {
+		searchProductCodes();
 	}
 }
 
