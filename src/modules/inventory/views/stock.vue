@@ -14,9 +14,7 @@
 			<cl-table ref="Table">
 				<template #column-minimumStockWarningValue="{ scope }">
 					<div>{{ scope.row.minimumStockWarningValue }}</div>
-					<el-button text type="primary" @click="openWarningAdjust(scope.row)"
-						>设置</el-button
-					>
+					<el-button text type="primary" @click="openWarningAdjust(scope.row)">设置</el-button>
 				</template>
 			</cl-table>
 		</cl-row>
@@ -39,29 +37,12 @@
 				<el-form-item label="调整后库存">
 					<span>{{ adjustData.currentStockQuantity + adjustData.adjustQuantity }}</span>
 				</el-form-item>
-				<el-form-item
-					label="调整数量"
-					prop="adjustQuantity"
-					:rules="[{ required: true, message: '请输入调整数量' }]"
-				>
-					<el-input-number
-						v-model="adjustData.adjustQuantity"
-						:min="-adjustData.currentStockQuantity"
-						controls-position="right"
-						placeholder="正数为入库，负数为出库"
-					/>
+				<el-form-item label="调整数量" prop="adjustQuantity" :rules="[{ required: true, message: '请输入调整数量' }]">
+					<el-input-number v-model="adjustData.adjustQuantity" :min="-adjustData.currentStockQuantity"
+						controls-position="right" placeholder="正数为入库，负数为出库" />
 				</el-form-item>
-				<el-form-item
-					label="调整原因"
-					prop="reason"
-					:rules="[{ required: true, message: '请输入调整原因' }]"
-				>
-					<el-input
-						v-model="adjustData.reason"
-						type="textarea"
-						:rows="3"
-						placeholder="请输入库存调整原因，便于后期追溯"
-					/>
+				<el-form-item label="调整原因" prop="reason" :rules="[{ required: true, message: '请输入调整原因' }]">
+					<el-input v-model="adjustData.reason" type="textarea" :rows="3" placeholder="请输入库存调整原因，便于后期追溯" />
 				</el-form-item>
 			</el-form>
 			<template #footer>
@@ -79,17 +60,9 @@
 				<el-form-item label="当前预警值">
 					<span>{{ warningAdjustData.currentWarningValue }}</span>
 				</el-form-item>
-				<el-form-item
-					label="新预警值"
-					prop="newWarningValue"
-					:rules="[{ required: true, message: '请输入新的预警值' }]"
-				>
-					<el-input-number
-						v-model="warningAdjustData.newWarningValue"
-						:min="0"
-						controls-position="right"
-						placeholder="请输入新的库存预警值"
-					/>
+				<el-form-item label="新预警值" prop="newWarningValue" :rules="[{ required: true, message: '请输入新的预警值' }]">
+					<el-input-number v-model="warningAdjustData.newWarningValue" :min="0" controls-position="right"
+						placeholder="请输入新的库存预警值" />
 				</el-form-item>
 			</el-form>
 			<template #footer>
@@ -99,11 +72,7 @@
 		</cl-dialog>
 
 		<!-- 调整记录 -->
-		<cl-dialog
-			v-model="logVisible"
-			:title="'库存调整记录 - ' + logData.productName"
-			width="800px"
-		>
+		<cl-dialog v-model="logVisible" :title="'库存调整记录 - ' + logData.productName" width="800px">
 			<el-table :data="logData.records" border>
 				<el-table-column label="调整前" prop="beforeStockQuantity" align="center" />
 				<el-table-column label="调整数量" prop="adjustQuantity" align="center">
@@ -406,7 +375,7 @@ async function onAdjustSubmit() {
 	adjustForm.value?.validate(async valid => {
 		if (valid) {
 			try {
-				await service.inventory.adjust.adjust({
+				await service.inventory.stock.adjust({
 					id: adjustData.id,
 					adjustQuantity: adjustData.adjustQuantity,
 					productId: adjustData.productId,

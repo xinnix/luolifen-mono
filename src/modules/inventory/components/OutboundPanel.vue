@@ -1690,6 +1690,8 @@ async function performBinding(code: string, product: any, itemIndex: number) {
 			productId: product.id,
 			productName: product.name,
 			catNumber: product.catNumber,
+			brandId: product.brandId,
+			brandName: product.brandName,
 			source: scannedItems.value[itemIndex].source,
 			dealerId: selectedDealerId.value
 		});

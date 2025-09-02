@@ -56,9 +56,9 @@
                             <span class="desc-value">{{ productName }}</span>
                         </el-descriptions-item>
                         <el-descriptions-item label="当前状态" label-class-name="desc-label">
-                            <el-tag :type="currentStatusTagType" size="default" class="status-tag">
-                                {{ currentStatusDescription }}
-                            </el-tag>
+
+                            {{ currentStatusDescription }}
+
                         </el-descriptions-item>
 
                         <!-- 销售信息展示 -->
@@ -111,7 +111,7 @@
                             <el-icon class="timeline-icon">
                                 <clock />
                             </el-icon>
-                            <span class="timeline-title">流转历史</span>
+                            <span class="timeline-title">生命周期</span>
                             <el-tag v-if="timelineEvents.length > 0" type="info" size="small" class="event-count">
                                 共 {{ timelineEvents.length }} 个事件
                             </el-tag>
@@ -261,6 +261,8 @@ interface PackLog {
     productName?: string;
     brandName?: string;
     productCodes: string[];
+    transferStatus: number;
+    packStatus: number;
     status: number; // 1: 整包, 2: 已拆包
     packTime?: string;
     packOperator?: string;
@@ -314,7 +316,7 @@ async function searchTrace() {
 function getEventTypeText(type: string) {
     const typeMap = {
         'success': '已完成',
-        'primary': '进行中',
+        'primary': '已确认',
         'warning': '待处理',
         'info': '信息'
     };
@@ -348,25 +350,31 @@ const currentStatusDescription = computed(() => {
     if (tracingResult.value.itemcode?.soldTime) {
         return `已售出`;
     }
+    let desc = '';
 
     if (!tracingResult.value?.transfers || tracingResult.value.transfers.length === 0) {
         if (tracingResult.value?.isBoxCode) {
-            return tracingResult.value.packlog ? '已收包入库 (无流转记录)' : '未知箱码状态';
+            desc = tracingResult.value.packlog ? '已收包入库 (无有效流转记录)' : '未知箱码状态';
         } else {
-            return tracingResult.value?.itemcode ? '未收包 (无流转记录)' : '未知产品码状态';
+            desc = tracingResult.value?.itemcode ? '已生产入库 (无有效流转记录)' : '未知产品码状态';
         }
     }
 
+    // 由于后端已经过滤了撤销和取消的流转单，这里的transfers只包含有效记录
     const latestTransfer = tracingResult.value.transfers[tracingResult.value.transfers.length - 1];
-    let desc = '';
+    if (latestTransfer) {
+        if (latestTransfer.status === 0) {
+            desc = `正在发往经销商 [${latestTransfer.toDealerName || '未知'}]`;
+        } else if (latestTransfer.status === 1) {
+            desc = `已送达经销商 [${latestTransfer.toDealerName || '未知'}]`;
+        } else {
+            // 理论上不应该出现其他状态，因为后端已过滤
+            desc = '状态异常';
+        }
 
-    if (latestTransfer.status === 0) {
-        desc = `正在发往经销商 [${latestTransfer.toDealerName || '未知'}]`;
-    } else if (latestTransfer.status === 1) {
-        desc = `已送达经销商 [${latestTransfer.toDealerName || '未知'}]`;
-    } else {
-        desc = '状态未知';
     }
+
+
 
     if (tracingResult.value.isBoxCode) {
         desc += `, 箱码状态: ${tracingResult.value.packlog?.packStatus === 2 ? '已拆包' : '整包'}`;
@@ -438,7 +446,7 @@ const timelineEvents = computed(() => {
                 operator: transfer.senderName,
                 remark: transfer.logisticsNo ? `物流单号: ${transfer.logisticsNo} (${transfer.logisticsCompany || '未知物流'})` : (transfer.remark || ''),
                 transferOrderNumber: transfer.transferOrderNumber,
-                type: 'primary',
+                type: transfer.status == 1 ? 'primary' : 'warning',
                 icon: ArrowUpBold,
                 isCurrent: false
             });

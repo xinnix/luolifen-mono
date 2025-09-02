@@ -1253,6 +1253,9 @@ async function fetchCodeDetails(code: string, codeType: string, itemIndex: numbe
 			if (!codeInfo) {
 				throw new Error('未找到该码信息');
 			}
+			if (!codeInfo.productId) {
+				throw new Error('该码未关联任何产品');
+			}
 			if (codeInfo.isSold) {
 				throw new Error('该产品码已售出，无法添加');
 			}
