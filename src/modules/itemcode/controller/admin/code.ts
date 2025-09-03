@@ -61,7 +61,14 @@ export class MockProductionDataDTO {
   entity: ItemCodeCodeEntity,
   service: ItemCodeCodeService,
   pageQueryOp: {
-    fieldEq: ['productId', 'batchId', 'type'],
+    fieldEq: [
+      'productId',
+      'batchId',
+      'type',
+      'currentDealerId',
+      'transferStatus',
+      'status',
+    ],
     fieldLike: ['codeValue'],
   },
 })

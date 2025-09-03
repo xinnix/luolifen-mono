@@ -16,27 +16,70 @@ import { InventoryTransferEntity } from '../../entity/transfer';
   entity: InventoryTransferEntity,
   service: InventoryTransferService,
   pageQueryOp: {
-    fieldEq: ['status', 'transferType', 'fromDealerId', 'toDealerId'],
+    fieldEq: ['status', 'fromDealerId', 'toDealerId'],
+    fieldLike: [
+      { column: 'transferOrderNumber', requestParam: 'keyWord' },
+      { column: 'fromDealerName', requestParam: 'keyWord' },
+    ],
     where: async ctx => {
       // 获取body参数
+      const { startTime, endTime, statusList } = ctx.request.body;
+      const conditions = [];
 
-      return [
-        // 满足条件才会执行
-        ['status <> :status', { status: 2 }],
-      ];
+      // 时间范围查询
+      if (startTime && endTime) {
+        conditions.push(['a.createTime >= :startTime', { startTime }]);
+        conditions.push(['a.createTime <= :endTime', { endTime }]);
+      }
+
+      // 状态列表查询（支持多状态筛选）
+      if (statusList && Array.isArray(statusList) && statusList.length > 0) {
+        // 手动构建IN查询条件，避免TypeORM的IN语法问题
+        const statusPlaceholders = statusList
+          .map((_, index) => `:status${index}`)
+          .join(', ');
+        const statusParams = statusList.reduce((params, status, index) => {
+          params[`status${index}`] = status;
+          return params;
+        }, {});
+        conditions.push([`a.status IN (${statusPlaceholders})`, statusParams]);
+      }
+
+      return conditions;
     },
   },
   listQueryOp: {
     fieldEq: ['status', 'type', 'fromDealerId', 'toDealerId'],
-    fieldLike: [{ column: 'a.toDealerName', requestParam: 'toDealerName' }],
+    fieldLike: [
+      { column: 'a.toDealerName', requestParam: 'toDealerName' },
+      { column: 'a.transferOrderNumber', requestParam: 'keyWord' },
+      { column: 'a.fromDealerName', requestParam: 'keyWord' },
+    ],
     where: async ctx => {
       // 获取body参数
-      const { startTime, endTime } = ctx.request.body;
-      return [
-        // 满足条件才会执行
-        ['a.createTime >= :startTime', { startTime }, startTime && endTime],
-        ['a.createTime <= :endTime', { endTime }, startTime && endTime],
-      ];
+      const { startTime, endTime, statusList } = ctx.request.body;
+      const conditions = [];
+
+      // 时间范围查询
+      if (startTime && endTime) {
+        conditions.push(['a.createTime >= :startTime', { startTime }]);
+        conditions.push(['a.createTime <= :endTime', { endTime }]);
+      }
+
+      // 状态列表查询（支持多状态筛选）
+      if (statusList && Array.isArray(statusList) && statusList.length > 0) {
+        // 手动构建IN查询条件，避免TypeORM的IN语法问题
+        const statusPlaceholders = statusList
+          .map((_, index) => `:status${index}`)
+          .join(', ');
+        const statusParams = statusList.reduce((params, status, index) => {
+          params[`status${index}`] = status;
+          return params;
+        }, {});
+        conditions.push([`a.status IN (${statusPlaceholders})`, statusParams]);
+      }
+
+      return conditions;
     },
   },
 })
