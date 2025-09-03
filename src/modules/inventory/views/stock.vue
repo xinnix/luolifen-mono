@@ -548,6 +548,7 @@ async function searchProductCodes() {
 		const params: any = {
 			productId: productCodesData.productId,
 			currentDealerId: productCodesData.dealerId,
+			transferStatus: 0, // 未流转
 			page: productCodesPagination.page,
 			size: productCodesPagination.size
 		};
