@@ -21,6 +21,11 @@ declare namespace Eps {
 		secret?: string;
 
 		/**
+		 * youzan kdt_id
+		 */
+		youzanKdtId?: string;
+
+		/**
 		 * 公众号 appId
 		 */
 		mpAppId?: string;
@@ -427,6 +432,78 @@ declare namespace Eps {
 		 * 更新时间
 		 */
 		updateTime?: string;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
+	interface InventoryStockEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 产品ID
+		 */
+		productId?: number;
+
+		/**
+		 * 经销商ID
+		 */
+		dealerId?: number;
+
+		/**
+		 * 累计产量
+		 */
+		totalProductionQuantity?: number;
+
+		/**
+		 * 当前库存量
+		 */
+		currentStockQuantity?: number;
+
+		/**
+		 * 最低库存预警值
+		 */
+		minimumStockWarningValue?: number;
+
+		/**
+		 * 产品名称
+		 */
+		productName?: string;
+
+		/**
+		 * 产品编号
+		 */
+		productNo?: string;
+
+		/**
+		 * 经销商名称
+		 */
+		dealerName?: string;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: string;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: string;
+
+		/**
+		 * 品牌名称
+		 */
+		brandName?: string;
+
+		/**
+		 * 品牌ID
+		 */
+		brandId?: number;
 
 		/**
 		 * 任意键值
@@ -957,6 +1034,21 @@ declare namespace Eps {
 		verifyUserIds?: string[];
 
 		/**
+		 * 经度
+		 */
+		longitude?: number;
+
+		/**
+		 * 纬度
+		 */
+		latitude?: number;
+
+		/**
+		 * 位置精度(米)
+		 */
+		accuracy?: number;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: Date;
@@ -1337,9 +1429,9 @@ declare namespace Eps {
 		brandId?: number;
 
 		/**
-		 * 积分值
+		 * 购买积分
 		 */
-		point?: number;
+		buyPoint?: number;
 
 		/**
 		 * 销售积分
@@ -1457,6 +1549,16 @@ declare namespace Eps {
 		 * 货号
 		 */
 		catNumber?: string;
+
+		/**
+		 * 购买积分
+		 */
+		buyPoint?: number;
+
+		/**
+		 * 销售积分
+		 */
+		salePoint?: number;
 
 		/**
 		 * 创建时间
@@ -1662,9 +1764,19 @@ declare namespace Eps {
 		userId?: number;
 
 		/**
+		 * 会员电话
+		 */
+		phone?: string;
+
+		/**
 		 * 小程序 appId
 		 */
 		appId?: string;
+
+		/**
+		 * 品牌id
+		 */
+		brandId?: number;
 
 		/**
 		 * 积分账户id
@@ -1911,6 +2023,21 @@ declare namespace Eps {
 		 * 宣言
 		 */
 		slogan?: string;
+
+		/**
+		 * 身份
+		 */
+		identity?: number;
+
+		/**
+		 * 有赞openid
+		 */
+		yz_open_id?: string;
+
+		/**
+		 * 有赞kdt_id
+		 */
+		yz_kdt_id?: string;
 
 		/**
 		 * 创建时间
@@ -2540,6 +2667,68 @@ declare namespace Eps {
 		page(data?: any): Promise<{
 			pagination: { size: number; page: number; total: number; [key: string]: any };
 			list: GoodsGoodsEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
+	interface InventoryStock {
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<InventoryStockEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<InventoryStockEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: InventoryStockEntity[];
 			[key: string]: any;
 		}>;
 
@@ -3749,19 +3938,14 @@ declare namespace Eps {
 		updatePassword(data?: any): Promise<any>;
 
 		/**
+		 * 绑定手机号
+		 */
+		bindMiniPhone(data?: any): Promise<any>;
+
+		/**
 		 * 更新用户信息
 		 */
 		updatePerson(data?: any): Promise<any>;
-
-		/**
-		 * 绑定手机号
-		 */
-		bindPhone(data?: any): Promise<any>;
-
-		/**
-		 * 绑定小程序手机号
-		 */
-		miniPhone(data?: any): Promise<any>;
 
 		/**
 		 * 获取用户信息
@@ -3778,9 +3962,8 @@ declare namespace Eps {
 		 */
 		permission: {
 			updatePassword: string;
+			bindMiniPhone: string;
 			updatePerson: string;
-			bindPhone: string;
-			miniPhone: string;
 			person: string;
 			logoff: string;
 		};
@@ -3790,9 +3973,8 @@ declare namespace Eps {
 		 */
 		_permission: {
 			updatePassword: boolean;
+			bindMiniPhone: boolean;
 			updatePerson: boolean;
-			bindPhone: boolean;
-			miniPhone: boolean;
 			person: boolean;
 			logoff: boolean;
 		};
@@ -3911,7 +4093,7 @@ declare namespace Eps {
 		};
 		dict: { info: DictInfo };
 		goods: { goods: GoodsGoods };
-		inventory: { transfer: InventoryTransfer };
+		inventory: { stock: InventoryStock; transfer: InventoryTransfer };
 		itemcode: { code: ItemcodeCode; packlog: ItemcodePacklog; verify: ItemcodeVerify };
 		msg: { msg: MsgMsg };
 		news: { news: NewsNews };
