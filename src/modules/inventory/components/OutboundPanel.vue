@@ -2066,15 +2066,46 @@ function beforeImportExcel(file: File) {
 
 			// 收集所有码值进行批量校验
 			const allCodes: string[] = [];
+			console.log('json', json);
 			json.forEach(row => {
 				if (row['码值']) {
-					allCodes.push(row['码值']);
+					const code = row['码值'].toString().trim();
+					if (code && !allCodes.includes(code)) {
+						allCodes.push(code);
+					}
 				}
 			});
 
+			if (allCodes.length === 0) {
+				ElMessage.warning('未找到有效的码值数据');
+				return false;
+			}
+
+			// 过滤掉已经扫描过的码值
+			const newCodes = allCodes.filter(code => {
+				// 检查是否已经在列表中
+				const alreadyScanned = scannedItems.value.some(item => item.code === code);
+				if (alreadyScanned) {
+					return false;
+				}
+				// 检查是否在箱子中
+				const inBox = scannedItems.value.some(item => {
+					if (item.type === 'box' && item.productCodes) {
+						return item.productCodes.includes(code);
+					}
+					return false;
+				});
+				return !inBox;
+			});
+
+			if (newCodes.length === 0) {
+				ElMessage.warning('所有码值都已经扫描过了');
+				return false;
+			}
+
 			// 调用后端批量校验接口
 			ElMessage.info('正在校验码的有效性...');
-			const checkResult = await props.service.itemcode.code.batchCheck({ codes: allCodes });
+			const checkResult = await props.service.itemcode.code.batchCheck({ codes: newCodes });
 
 			if (checkResult.invalidCodes && checkResult.invalidCodes.length > 0) {
 				const errorMessages = checkResult.invalidCodes
@@ -2089,9 +2120,105 @@ function beforeImportExcel(file: File) {
 				return false;
 			}
 
-			// 其余导入逻辑省略...
-			ElMessage.success(`成功导入码值`);
-			performAutoSave();
+			// 批量添加有效码值到扫描列表
+			let successCount = 0;
+			const skipCount = allCodes.length - newCodes.length;
+
+			for (const code of newCodes) {
+				try {
+					// 检查码格式
+					const productCodePattern = /^[A-Z][0-9A-Z]{7}$/;
+					const miduoCodePattern = /^[0-9]{8}$/;
+					const boxCodePattern = /^X\d{6}[A-Z]{2}\d{4}$/;
+
+					let isValidFormat = false;
+					let source = 'normal';
+					let codeType = '';
+
+					if (productCodePattern.test(code)) {
+						// 校验产品码
+						const codeWithoutCheck = code.slice(0, -1);
+						const providedCheck = code.slice(-1);
+						const calculatedCheck = generateCheckDigit(codeWithoutCheck);
+
+						if (providedCheck === calculatedCheck) {
+							isValidFormat = true;
+							codeType = 'product';
+						}
+					} else if (boxCodePattern.test(code)) {
+						// 校验箱码日期
+						const dateStr = code.substring(1, 7);
+						const year = '20' + dateStr.substring(0, 2);
+						const month = dateStr.substring(2, 4);
+						const day = dateStr.substring(4, 6);
+
+						const date = new Date(parseInt(year), parseInt(month) - 1, parseInt(day));
+						if (
+							date.toString() !== 'Invalid Date' &&
+							date.getFullYear() === parseInt(year) &&
+							date.getMonth() === parseInt(month) - 1 &&
+							date.getDate() === parseInt(day)
+						) {
+							isValidFormat = true;
+							codeType = 'box';
+						}
+					} else if (miduoCodePattern.test(code)) {
+						isValidFormat = true;
+						source = 'miduo';
+						codeType = 'product';
+					}
+
+					if (isValidFormat) {
+						// 添加到扫描列表，显示为加载状态
+						const tempItem = {
+							code: code,
+							source: source,
+							type: codeType,
+							productName: '加载中...',
+							productId: null,
+							status: 'loading',
+							productCodes: codeType === 'box' ? [] : null,
+							isExpanded: false,
+							loadError: false,
+							errorMessage: ''
+						};
+
+						scannedItems.value.push(tempItem);
+						successCount++;
+
+						// 异步获取详细信息
+						fetchCodeDetails(code, codeType, source, scannedItems.value.length - 1);
+					} else {
+						console.warn(`跳过无效格式的码: ${code}`);
+					}
+				} catch (error) {
+					console.error(`处理码 ${code} 时出错:`, error);
+				}
+			}
+
+			// 更新最后扫描项
+			if (successCount > 0) {
+				lastScannedItem.value = {
+					code: '批量导入',
+					type: 'import',
+					productName: `${successCount} 个码值`,
+					action: 'add'
+				};
+			}
+
+			// 显示结果消息
+			let message = `成功导入 ${successCount} 个码值`;
+			if (skipCount > 0) {
+				message += `，跳过 ${skipCount} 个重复码值`;
+			}
+			ElMessage.success(message);
+
+			// 播放成功音效
+			if (successCount > 0) {
+				playSuccessSound();
+				// 触发自动保存
+				performAutoSave();
+			}
 		} catch (error) {
 			console.error('导入Excel失败:', error);
 			ElMessage.error('导入失败，请检查文件格式是否正确');
