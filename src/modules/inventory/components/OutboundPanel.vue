@@ -88,42 +88,37 @@
 										<el-option v-for="dealer in dealerOptions" :key="dealer.id" :label="dealer.name"
 											:value="dealer.id" />
 									</el-select>
-								</el-form-item>
-							</el-col>
-						</el-row>
-
-						<!-- 显示选中经销商的代理品牌 -->
-						<el-row v-if="selectedDealerId">
-							<el-col :span="24">
-								<div class="dealer-brands-display"
-									v-if="selectedDealerBrands.length > 0 || brandsLoading">
-									<div class="brands-label">
-										<el-icon>
-											<collection />
-										</el-icon>
-										<span>代理品牌：</span>
-									</div>
-									<div class="brands-content">
-										<!-- 加载状态 -->
-										<div v-if="brandsLoading" class="brands-loading">
-											<el-icon class="is-spinning">
-												<loading />
+									<!-- 显示选中经销商的代理品牌 -->
+									<div v-if="selectedDealerId" class="dealer-brands-display"
+										v-show="selectedDealerBrands.length > 0 || brandsLoading">
+										<div class="brands-label">
+											<el-icon>
+												<collection />
 											</el-icon>
-											<span>加载中...</span>
+											<span>代理品牌：</span>
 										</div>
-										<!-- 品牌标签 -->
-										<template v-else-if="selectedDealerBrands.length > 0">
-											<el-tag v-for="brand in selectedDealerBrands" :key="brand" type="success"
-												size="small" effect="light" class="brand-tag">
-												{{ brand }}
+										<div class="brands-content">
+											<!-- 加载状态 -->
+											<div v-if="brandsLoading" class="brands-loading">
+												<el-icon class="is-spinning">
+													<loading />
+												</el-icon>
+												<span>加载中...</span>
+											</div>
+											<!-- 品牌标签 -->
+											<template v-else-if="selectedDealerBrands.length > 0">
+												<el-tag v-for="brand in selectedDealerBrands" :key="brand"
+													type="success" size="small" effect="light" class="brand-tag">
+													{{ brand }}
+												</el-tag>
+											</template>
+											<!-- 无品牌数据 -->
+											<el-tag v-else type="info" size="small" effect="light">
+												暂无品牌信息
 											</el-tag>
-										</template>
-										<!-- 无品牌数据 -->
-										<el-tag v-else type="info" size="small" effect="light">
-											暂无品牌信息
-										</el-tag>
+										</div>
 									</div>
-								</div>
+								</el-form-item>
 							</el-col>
 						</el-row>
 					</el-form>
@@ -259,6 +254,36 @@
 								<div class="operation-tips">
 									<el-alert :title="getOperationTip()" type="info" :show-icon="false"
 										:closable="false" size="small" />
+								</div>
+
+								<!-- 当前账户可服务品牌列表 -->
+								<div class="user-brands-section">
+									<div class="brands-header">
+										<el-icon>
+											<collection />
+										</el-icon>
+										<span>可出货品牌</span>
+									</div>
+									<div class="brands-content">
+										<!-- 加载状态 -->
+										<div v-if="brandsLoading" class="brands-loading">
+											<el-icon class="is-spinning">
+												<loading />
+											</el-icon>
+											<span>加载中...</span>
+										</div>
+										<!-- 品牌标签 -->
+										<template v-else-if="userServiceableBrands.length > 0">
+											<el-tag v-for="brand in userServiceableBrands" :key="brand.id"
+												type="primary" size="small" effect="light" class="brand-tag">
+												{{ brand.name }}
+											</el-tag>
+										</template>
+										<!-- 无品牌数据 -->
+										<el-tag v-else type="info" size="small" effect="light">
+											暂无品牌信息
+										</el-tag>
+									</div>
 								</div>
 							</div>
 						</div>
@@ -717,6 +742,39 @@ const selectedDealerBrands = computed(() => {
 	return matchedBrands;
 });
 
+// 当前用户可服务的品牌列表
+const userServiceableBrands = computed(() => {
+	if (!props.userInfo?.brandIds || brandsData.value.length === 0) {
+		return [];
+	}
+
+	// 处理用户品牌ID，可能是字符串或数组
+	let userBrandIds: number[] = [];
+	if (typeof props.userInfo.brandIds === 'string') {
+		userBrandIds = props.userInfo.brandIds
+			.split(',')
+			.map(id => parseInt(id.trim()))
+			.filter(id => !isNaN(id));
+	} else if (Array.isArray(props.userInfo.brandIds)) {
+		// 处理数组中的每个元素，确保都是数字类型
+		userBrandIds = props.userInfo.brandIds
+			.map(id => {
+				if (typeof id === 'string') {
+					return parseInt(id.trim());
+				} else if (typeof id === 'number') {
+					return id;
+				}
+				return NaN;
+			})
+			.filter(id => !isNaN(id));
+	}
+
+	// 根据用户品牌ID匹配品牌信息
+	return userBrandIds
+		.map(brandId => brandsData.value.find(brand => brand.id === brandId))
+		.filter(brand => brand) as { id: number; name: string }[];
+});
+
 // 检查商品品牌是否在代理商代理的品牌列表中
 function checkBrandMatch(productBrandId: number): boolean {
 	if (!selectedDealerId.value) {
@@ -744,6 +802,38 @@ function checkBrandMatch(productBrandId: number): boolean {
 	}
 
 	return brandIdArray.includes(productBrandId);
+}
+
+// 检查商品品牌是否在用户可出货品牌列表中
+function checkUserBrandMatch(productBrandId: number): boolean {
+	if (!props.userInfo?.brandIds || !productBrandId) {
+		return false;
+	}
+
+	// 处理用户品牌ID，可能是字符串或数组
+	let userBrandIds: number[] = [];
+	if (typeof props.userInfo.brandIds === 'string') {
+		userBrandIds = props.userInfo.brandIds
+			.split(',')
+			.map(id => parseInt(id.trim()))
+			.filter(id => !isNaN(id));
+	} else if (Array.isArray(props.userInfo.brandIds)) {
+		// 处理数组中的每个元素，确保都是数字类型
+		userBrandIds = props.userInfo.brandIds
+			.map(id => {
+				if (typeof id === 'string') {
+					return parseInt(id.trim());
+				} else if (typeof id === 'number') {
+					return id;
+				}
+				return NaN;
+			})
+			.filter(id => !isNaN(id));
+	} else {
+		return false;
+	}
+
+	return userBrandIds.includes(productBrandId);
 }
 
 // 过滤经销商列表，只保留代理品牌与用户品牌有交集的经销商
@@ -1205,10 +1295,39 @@ const searchProducts = async (keyword: string) => {
 };
 
 // 处理产品选择
-const handleProductSelect = (productId: number) => {
+const handleProductSelect = async (productId: number) => {
 	if (productId) {
 		const product = productOptions.value.find(p => p.id === productId);
 		if (product) {
+			// 检查产品品牌是否在用户可出货品牌列表中
+			if (product.brandId && !checkUserBrandMatch(product.brandId)) {
+				const brandName = brandsData.value.find(brand => brand.id === product.brandId)?.name || '未知品牌';
+
+				// 提示用户但不阻止选择
+				const confirmResult = await ElMessageBox.confirm(
+					`警告：该产品品牌超出您的出货品牌范围！\n\n产品品牌：${brandName}\n\n该产品品牌不在您的可出货品牌列表中，是否确认选择？`,
+					'品牌超出范围',
+					{
+						confirmButtonText: '确认选择',
+						cancelButtonText: '取消选择',
+						type: 'warning',
+						distinguishCancelAndClose: true
+					}
+				).catch((action) => {
+					if (action === 'cancel') {
+						// 用户选择取消
+						return false;
+					}
+				});
+
+				if (confirmResult === false) {
+					// 用户取消选择，清空选择
+					selectedProductForBinding.value = undefined;
+					currentBindingProduct.value = null;
+					return;
+				}
+			}
+
 			currentBindingProduct.value = product;
 			console.log('选择产品:', product);
 		}
@@ -1410,7 +1529,7 @@ async function fetchCodeDetails(code: string, codeType: string, source: string, 
 				);
 			}
 
-			// 检查品牌是否匹配
+			// 检查品牌是否匹配经销商代理品牌
 			if (packlog.brandId && !checkBrandMatch(packlog.brandId)) {
 				const brandName = brandsData.value.find(brand => brand.id === packlog.brandId)?.name || '未知品牌';
 				const dealerName = selectedDealerName.value || '目标经销商';
@@ -1428,6 +1547,28 @@ async function fetchCodeDetails(code: string, codeType: string, source: string, 
 				// 移除已添加的项目
 				scannedItems.value.splice(itemIndex, 1);
 				return;
+			}
+
+			// 检查品牌是否在用户可出货品牌列表中
+			if (packlog.brandId && !checkUserBrandMatch(packlog.brandId)) {
+				const brandName = brandsData.value.find(brand => brand.id === packlog.brandId)?.name || '未知品牌';
+
+				// 提示用户但不阻止添加
+				ElMessageBox.confirm(
+					`警告：该商品品牌超出您的出货品牌范围！\n\n商品品牌：${brandName}\n\n该商品品牌不在您的可出货品牌列表中，是否确认添加？`,
+					'品牌超出范围',
+					{
+						confirmButtonText: '确认添加',
+						cancelButtonText: '取消添加',
+						type: 'warning',
+						distinguishCancelAndClose: true
+					}
+				).catch((action) => {
+					if (action === 'cancel') {
+						// 用户选择取消添加，移除已添加的项目
+						scannedItems.value.splice(itemIndex, 1);
+					}
+				});
 			}
 
 			scannedItems.value[itemIndex] = {
@@ -1460,7 +1601,7 @@ async function fetchCodeDetails(code: string, codeType: string, source: string, 
 				throw new Error('该产品码不在本经销商，无法添加');
 			}
 
-			// 检查品牌是否匹配
+			// 检查品牌是否匹配经销商代理品牌
 			if (codeInfo.brandId && !checkBrandMatch(codeInfo.brandId)) {
 				const brandName = brandsData.value.find(brand => brand.id === codeInfo.brandId)?.name || '未知品牌';
 				const dealerName = selectedDealerName.value || '目标经销商';
@@ -1478,6 +1619,28 @@ async function fetchCodeDetails(code: string, codeType: string, source: string, 
 				// 移除已添加的项目
 				scannedItems.value.splice(itemIndex, 1);
 				return;
+			}
+
+			// 检查品牌是否在用户可出货品牌列表中
+			if (codeInfo.brandId && !checkUserBrandMatch(codeInfo.brandId)) {
+				const brandName = brandsData.value.find(brand => brand.id === codeInfo.brandId)?.name || '未知品牌';
+
+				// 提示用户但不阻止添加
+				ElMessageBox.confirm(
+					`警告：该商品品牌超出您的出货品牌范围！\n\n商品品牌：${brandName}\n\n该商品品牌不在您的可出货品牌列表中，是否确认添加？`,
+					'品牌超出范围',
+					{
+						confirmButtonText: '确认添加',
+						cancelButtonText: '取消添加',
+						type: 'warning',
+						distinguishCancelAndClose: true
+					}
+				).catch((action) => {
+					if (action === 'cancel') {
+						// 用户选择取消添加，移除已添加的项目
+						scannedItems.value.splice(itemIndex, 1);
+					}
+				});
 			}
 
 			scannedItems.value[itemIndex] = {
@@ -1714,7 +1877,7 @@ async function handleBindScan(code: string) {
 		return;
 	}
 
-	// 检查产品品牌是否匹配
+	// 检查产品品牌是否匹配经销商代理品牌
 	if (currentBindingProduct.value.brandId && !checkBrandMatch(currentBindingProduct.value.brandId)) {
 		const brandName = brandsData.value.find(brand => brand.id === currentBindingProduct.value.brandId)?.name || '未知品牌';
 		const dealerName = selectedDealerName.value || '目标经销商';
@@ -1732,6 +1895,8 @@ async function handleBindScan(code: string) {
 		scanInput.value = '';
 		return;
 	}
+
+
 
 	const tempItem = {
 		code: code,
@@ -2669,11 +2834,11 @@ onMounted(() => {
 	display: flex;
 	align-items: center;
 	gap: 12px;
-	padding: 12px 16px;
+	padding: 8px 12px;
 	background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
 	border: 1px solid #0ea5e9;
-	border-radius: 8px;
-	margin-top: 12px;
+	border-radius: 6px;
+	margin-top: 8px;
 }
 
 .brands-label {
@@ -2917,6 +3082,39 @@ onMounted(() => {
 .operation-tips :deep(.el-alert) {
 	border: none;
 	padding: 8px 12px;
+}
+
+/* 用户可服务品牌区域样式 */
+.user-brands-section {
+	flex-shrink: 0;
+	background: #f0f9ff;
+	border: 1px solid #0ea5e9;
+	border-radius: 8px;
+	padding: 12px;
+	margin-top: 12px;
+}
+
+.brands-header {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-weight: 600;
+	color: #0369a1;
+	font-size: 14px;
+	margin-bottom: 8px;
+}
+
+.user-brands-section .brands-content {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.user-brands-section .brand-tag {
+	font-weight: 500;
+	border: 1px solid #3b82f6;
+	background: #dbeafe;
+	color: #1d4ed8;
 }
 
 /* 列表头部统计样式 */
