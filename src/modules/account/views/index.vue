@@ -25,22 +25,14 @@
 				<!-- 服务品牌列自定义显示 -->
 				<template #column-brandIds="{ scope }">
 					<div class="flex flex-wrap gap-1">
-						<el-tag
-							v-for="brand in getUserBrands(scope.row.brandIds)"
-							:key="brand.id"
-							size="small"
-							effect="light"
-							type="primary"
-						>
+						<el-tag v-for="brand in getUserBrands(scope.row.brandIds)" :key="brand.id" size="small"
+							effect="light" type="primary">
 							{{ brand.name }}
 						</el-tag>
-						<span
-							v-if="
-								!scope.row.brandIds ||
-								getUserBrands(scope.row.brandIds).length === 0
-							"
-							class="text-gray-400"
-						>
+						<span v-if="
+							!scope.row.brandIds ||
+							getUserBrands(scope.row.brandIds).length === 0
+						" class="text-gray-400">
 							{{ t('未分配') }}
 						</span>
 					</div>
@@ -259,9 +251,9 @@ const Upsert = useUpsert({
 					},
 					Upsert.value?.mode == 'add'
 						? {
-								validator: validateUsername, // 添加500ms防抖
-								trigger: 'blur' // 触发时机：失去焦点 + 输入时变化（可添加'change'）
-							}
+							validator: validateUsername, // 添加500ms防抖
+							trigger: 'blur' // 触发时机：失去焦点 + 输入时变化（可添加'change'）
+						}
 						: {}
 				]
 			};
@@ -315,7 +307,7 @@ const Upsert = useUpsert({
 				options: [],
 				props: {
 					multiple: true,
-					placeholder: t('客服请选择服务品牌，其他角色可忽略')
+					placeholder: t('客服、库管请选择服务品牌，其他角色可忽略')
 				}
 			}
 		},
@@ -440,9 +432,9 @@ function getUserBrands(brandIds: any) {
 	const userBrandIds = Array.isArray(brandIds)
 		? brandIds
 		: brandIds
-				.toString()
-				.split(',')
-				.filter((id: string) => id.trim());
+			.toString()
+			.split(',')
+			.filter((id: string) => id.trim());
 
 	return userBrandIds
 		.map((brandId: any) => {

@@ -29,6 +29,20 @@
 
 		<cl-row>
 			<cl-table ref="Table">
+				<template #column-brandIds="{ scope }">
+					<div class="flex flex-wrap gap-1">
+						<el-tag v-for="brand in getUserBrands(scope.row.brandIds)" :key="brand.id" size="small"
+							effect="light" type="primary">
+							{{ brand.name }}
+						</el-tag>
+						<span v-if="
+							!scope.row.brandIds ||
+							getUserBrands(scope.row.brandIds).length === 0
+						" class="text-gray-400">
+							{{ t('未分配') }}
+						</span>
+					</div>
+				</template>
 				<!-- 单个转移 -->
 				<!-- <template #slot-btn="{ scope }">
 							<el-button
@@ -69,18 +83,27 @@ import { useI18n } from 'vue-i18n';
 import { Plugins } from '/#/crud';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { Download } from '@element-plus/icons-vue';
-import { ref } from 'vue';
+import { onMounted, ref } from 'vue';
 import * as XLSX from 'xlsx';
 
 const { service, refs, setRefs } = useCool();
 const { t } = useI18n();
-
+const brandList = ref<any[]>([]);
 // 导出加载状态
 const exportLoading = ref(false);
 
 // const { ViewGroup } = useViewGroup({
 // 	title: t('用户列表')
 // });
+
+// 挂载时加载品牌数据
+onMounted(async () => {
+	try {
+		brandList.value = await service.brand.brand.list();
+	} catch (error) {
+		console.error('加载品牌列表失败:', error);
+	}
+});
 
 // cl-crud
 const Crud = useCrud(
@@ -91,6 +114,26 @@ const Crud = useCrud(
 		app.refresh();
 	}
 );
+
+// 获取用户的服务品牌
+function getUserBrands(brandIds: any) {
+	if (!brandIds || !brandList.value.length) return [];
+
+	const userBrandIds = Array.isArray(brandIds)
+		? brandIds
+		: brandIds
+			.toString()
+			.split(',')
+			.filter((id: string) => id.trim());
+
+	return userBrandIds
+		.map((brandId: any) => {
+			const brand = brandList.value.find(b => b.id === Number(brandId));
+			return brand || { id: brandId, name: brandId };
+		})
+		.filter(brand => brand.name);
+}
+
 
 // cl-table
 const Table = useTable({
@@ -149,6 +192,11 @@ const Table = useTable({
 			formatter(row) {
 				return row.roleName?.split(',');
 			}
+		},
+		{
+			prop: 'brandIds',
+			label: t('服务品牌'),
+			minWidth: 200
 		},
 		{
 			prop: 'status',
@@ -279,14 +327,18 @@ const Upsert = useUpsert({
 			}
 		},
 		{
-			prop: 'brandId',
+			prop: 'brandIds',
 			label: t('服务品牌'),
 			span: 12,
+			hook: {
+				bind: ['split', 'number'] // 通道流程，分割 -> 转成number -> 绑定值
+			},
 			component: {
 				name: 'el-select',
 				options: [],
 				props: {
-					placeholder: t('客服请选择服务品牌，其他角色可忽略')
+					multiple: true,
+					placeholder: t('客服、库管请选择服务品牌，其他角色可忽略')
 				}
 			}
 		},
@@ -347,7 +399,7 @@ const Upsert = useUpsert({
 	async onOpen() {
 		service.brand.brand.list().then(res => {
 			Upsert.value?.setOptions(
-				'brandId',
+				'brandIds',
 				res.map(e => {
 					return {
 						label: e.name || '',
