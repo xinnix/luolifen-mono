@@ -279,8 +279,13 @@
 		<!-- 底部确认按钮 -->
 		<view class="bottom-actions">
 			<view class="confirm-btn" :class="{ disabled: !canConfirm }" @click="confirmOutbound">
-				<uni-icons type="checkmarkempty" size="18" color="#fff" />
-				<text class="btn-text">确认发货 ({{ stats.totalQuantity }}件)</text>
+				<view class="btn-content">
+					<uni-icons type="checkmarkempty" size="20" color="#fff" />
+					<view class="btn-text">
+						<text class="btn-title">确认发货</text>
+						<text class="btn-subtitle">{{ stats.totalQuantity }}件商品</text>
+					</view>
+				</view>
 			</view>
 		</view>
 
@@ -1690,18 +1695,17 @@ $spacing-4xl: 48rpx;
 	.confirm-btn {
 		background: linear-gradient(135deg, $success-color 0%, #059669 100%);
 		color: $background-white;
-		padding: $spacing-lg $spacing-2xl;
-		border-radius: $border-radius-lg;
-		font-size: $font-size-base;
+		padding: $spacing-xl $spacing-2xl;
+		border-radius: $border-radius-xl;
+		font-size: $font-size-lg;
 		font-weight: $font-weight-semibold;
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		gap: $spacing-sm;
 		cursor: pointer;
 		transition: all 0.2s ease;
-		box-shadow: $shadow-md;
-		min-height: 72rpx;
+		box-shadow: $shadow-lg;
+		min-height: 96rpx;
 		position: relative;
 		overflow: hidden;
 
@@ -1718,7 +1722,7 @@ $spacing-4xl: 48rpx;
 
 		&:active {
 			transform: scale(0.98);
-			box-shadow: $shadow-sm;
+			box-shadow: $shadow-md;
 
 			&::before {
 				left: 100%;
@@ -1740,11 +1744,29 @@ $spacing-4xl: 48rpx;
 			}
 		}
 
-		.btn-text {
-			font-size: $font-size-base;
-			font-weight: $font-weight-semibold;
+		.btn-content {
+			display: flex;
+			align-items: center;
+			gap: $spacing-md;
 			position: relative;
 			z-index: 1;
+
+			.btn-text {
+				display: flex;
+				flex-direction: column;
+				align-items: flex-start;
+				gap: $spacing-xs;
+
+				.btn-title {
+					font-size: $font-size-lg;
+					font-weight: $font-weight-bold;
+				}
+
+				.btn-subtitle {
+					font-size: $font-size-sm;
+					opacity: 0.9;
+				}
+			}
 		}
 	}
 }
