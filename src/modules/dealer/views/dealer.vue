@@ -579,7 +579,10 @@ const Crud = useCrud(
 		service: service.dealer.dealer,
 	},
 	(app) => {
-		app.refresh({});
+		// 确保第一次加载时也传递dealerId参数
+		app.refresh({
+			dealerId: user.info?.dealerId
+		});
 	},
 );
 onMounted(async () => {
@@ -590,6 +593,11 @@ onMounted(async () => {
 
 // 刷新
 function refresh(params?: any) {
-	Crud.value?.refresh(params);
+	// 确保每次刷新都传递dealerId参数
+	const refreshParams = params || {};
+	if (!refreshParams.dealerId) {
+		refreshParams.dealerId = user.info?.dealerId;
+	}
+	Crud.value?.refresh(refreshParams);
 }
 </script>
