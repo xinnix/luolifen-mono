@@ -31,16 +31,13 @@
 							<cl-text :size="32" bold color="#1F2937">{{
 								user.info?.admin?.name || t("未登录")
 							}}</cl-text>
-							<view class="status-badge online" v-if="user.token">
-								<text class="status-text">在线</text>
-							</view>
 						</view>
 
 						<view class="user-details">
 							<view class="detail-item">
 								<cl-icon name="phone" :size="20" color="#6B7280" />
 								<cl-text :size="24" color="#6B7280" :margin="[8, 0, 0, 0]">
-									{{ user.info?.phone || '未绑定手机' }}
+									{{ user.info?.phone || "未绑定手机" }}
 								</cl-text>
 							</view>
 
@@ -72,7 +69,7 @@
 				</view>
 
 				<!-- 工作统计卡片 -->
-				<view class="stats-section">
+				<!-- <view class="stats-section">
 					<view class="stats-card">
 						<view class="stat-item">
 							<view class="stat-value">
@@ -110,7 +107,7 @@
 							</view>
 						</view>
 					</view>
-				</view>
+				</view> -->
 			</view>
 
 			<!-- <view class="count">
@@ -180,17 +177,17 @@
 						</template>
 					</cl-list-item>
 
-					<cl-list-item :label="t('产品专家')">
+					<cl-list-item :label="t('产品专家')" @tap="toBill">
 						<template #icon>
 							<cl-icon name="time" :size="40" />
 						</template>
 					</cl-list-item>
 
-					<cl-list-item :label="t('数据看板')">
+					<!-- <cl-list-item :label="t('数据看板')">
 						<template #icon>
 							<cl-icon name="chart-bar" :size="40" />
 						</template>
-					</cl-list-item>
+					</cl-list-item> -->
 
 					<cl-list-item :label="t('邀请好友')">
 						<template #icon>
@@ -231,7 +228,7 @@ const workStats = reactive({
 	todayTasks: 12,
 	completedTasks: 8,
 	pendingTasks: 4,
-	monthlyTasks: 156
+	monthlyTasks: 156,
 });
 
 async function refresh() {
@@ -253,7 +250,7 @@ async function loadWorkStats() {
 		// workStats.pendingTasks = stats.pendingTasks;
 		// workStats.monthlyTasks = stats.monthlyTasks;
 	} catch (error) {
-		console.error('加载工作统计失败:', error);
+		console.error("加载工作统计失败:", error);
 	}
 }
 
@@ -287,7 +284,7 @@ const order = reactive({
 });
 
 function toBill() {
-	ui.showToast(t("财务模块不存在，请在插件市场中下载"));
+	ui.showToast(t("敬请期待"));
 }
 
 function toSet() {
@@ -345,7 +342,7 @@ $gap: 24rpx;
 
 	// 工作台头部样式
 	.workspace-header {
-		background: #FFFFFF;
+		background: #ffffff;
 		border-radius: 24rpx;
 		padding: 32rpx;
 		margin-bottom: 32rpx;
@@ -370,15 +367,15 @@ $gap: 24rpx;
 						margin-left: 16rpx;
 						padding: 4rpx 12rpx;
 						border-radius: 12rpx;
-						background: #10B981;
+						background: #10b981;
 
 						&.online {
-							background: #10B981;
+							background: #10b981;
 						}
 
 						.status-text {
 							font-size: 20rpx;
-							color: #FFFFFF;
+							color: #ffffff;
 							font-weight: 500;
 						}
 					}
@@ -408,10 +405,10 @@ $gap: 24rpx;
 		.stats-section {
 			.stats-card {
 				display: flex;
-				background: #F8FAFC;
+				background: #f8fafc;
 				border-radius: 20rpx;
 				padding: 24rpx 16rpx;
-				border: 1px solid #E5E7EB;
+				border: 1px solid #e5e7eb;
 
 				.stat-item {
 					flex: 1;
@@ -419,14 +416,14 @@ $gap: 24rpx;
 					position: relative;
 
 					&:not(:last-child)::after {
-						content: '';
+						content: "";
 						position: absolute;
 						right: 0;
 						top: 50%;
 						transform: translateY(-50%);
 						width: 1px;
 						height: 60%;
-						background: #E5E7EB;
+						background: #e5e7eb;
 					}
 
 					.stat-value {

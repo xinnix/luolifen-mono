@@ -1,7 +1,7 @@
 <template>
-    <view class="scan-page">
-        <!-- 顶部导航栏 -->
-        <!-- <view class="header">
+	<view class="scan-page">
+		<!-- 顶部导航栏 -->
+		<!-- <view class="header">
             <view class="header-left" @click="goBack">
                 <uni-icons type="left" size="18" color="#333"></uni-icons>
             </view>
@@ -13,8 +13,8 @@
             </view>
         </view> -->
 
-        <!-- 基本信息卡片 -->
-        <!-- <view class="info-card">
+		<!-- 基本信息卡片 -->
+		<!-- <view class="info-card">
             <view class="card-header" :class="outboundType === 1 ? 'return-mode' : 'normal-mode'">
                 <text class="header-title">基本信息</text>
                 <view class="mode-tag" :class="outboundType === 1 ? 'return-tag' : 'normal-tag'">
@@ -37,174 +37,230 @@
             </view>
         </view> -->
 
-        <!-- 扫码操作区域 -->
-        <view class="scan-section">
-            <!-- 模式切换 -->
-            <view class="mode-switch">
-                <text class="mode-label">扫码模式：</text>
-                <view class="mode-buttons">
-                    <view class="mode-btn" :class="{ active: scanMode === 'normal' }" @click="setScanMode('normal')">
-                        <uni-icons type="plus" size="14" color="#fff"></uni-icons>
-                        <text>正常模式</text>
-                    </view>
-                    <view class="mode-btn" :class="{ active: scanMode === 'undo' }" @click="setScanMode('undo')">
-                        <uni-icons type="minus" size="14" color="#fff"></uni-icons>
-                        <text>撤销模式</text>
-                    </view>
-                </view>
-            </view>
+		<!-- 扫码操作区域 -->
+		<view class="scan-section">
+			<!-- 模式切换 -->
+			<view class="mode-switch">
+				<text class="mode-label">扫码模式：</text>
+				<view class="mode-buttons">
+					<view
+						class="mode-btn"
+						:class="{ active: scanMode === 'normal' }"
+						@click="setScanMode('normal')"
+					>
+						<uni-icons type="plus" size="14" color="#fff"></uni-icons>
+						<text>正常模式</text>
+					</view>
+					<view
+						class="mode-btn"
+						:class="{ active: scanMode === 'undo' }"
+						@click="setScanMode('undo')"
+					>
+						<uni-icons type="minus" size="14" color="#fff"></uni-icons>
+						<text>撤销模式</text>
+					</view>
+				</view>
+			</view>
 
-            <!-- 摄像头扫码区域 -->
-            <view class="camera-container">
-                <camera device-position="back" mode="scanCode" flash="off" @scancode="handleCameraScan"
-                    @error="handleCameraError" class="camera-view">
-                    <!-- 扫描框覆盖层 -->
-                    <cover-view class="scan-overlay">
-                        <cover-view class="scan-frame">
-                            <cover-view class="scan-corner scan-corner-tl"></cover-view>
-                            <cover-view class="scan-corner scan-corner-tr"></cover-view>
-                            <cover-view class="scan-corner scan-corner-bl"></cover-view>
-                            <cover-view class="scan-corner scan-corner-br"></cover-view>
-                        </cover-view>
-                        <cover-view class="scan-tips">请将条码对准扫描框</cover-view>
-                    </cover-view>
-                </camera>
-            </view>
+			<!-- 摄像头扫码区域 -->
+			<view class="camera-container">
+				<camera
+					device-position="back"
+					mode="scanCode"
+					flash="off"
+					@scancode="handleCameraScan"
+					@error="handleCameraError"
+					class="camera-view"
+				>
+					<!-- 扫描框覆盖层 -->
+					<cover-view class="scan-overlay">
+						<cover-view class="scan-frame">
+							<cover-view class="scan-corner scan-corner-tl"></cover-view>
+							<cover-view class="scan-corner scan-corner-tr"></cover-view>
+							<cover-view class="scan-corner scan-corner-bl"></cover-view>
+							<cover-view class="scan-corner scan-corner-br"></cover-view>
+						</cover-view>
+						<cover-view class="scan-tips">请将条码对准扫描框</cover-view>
+					</cover-view>
+				</camera>
+			</view>
 
-            <!-- 手动输入区域 -->
-            <view class="input-section">
-                <view class="input-wrapper">
-                    <input v-model="manualInput" :placeholder="scanMode === 'normal' ? '手动输入条码进行添加' : '手动输入条码进行撤销'"
-                        class="manual-input" @confirm="handleManualInput" confirm-type="done" />
-                    <view class="input-btn" @click="handleManualInput">
-                        <text>{{ scanMode === 'normal' ? '添加' : '撤销' }}</text>
-                    </view>
-                </view>
-            </view>
+			<!-- 手动输入区域 -->
+			<view class="input-section">
+				<view class="input-wrapper">
+					<input
+						v-model="manualInput"
+						:placeholder="
+							scanMode === 'normal'
+								? '手动输入条码进行添加（支持产品码、米多码、箱码）'
+								: '手动输入条码进行撤销'
+						"
+						class="manual-input"
+						@confirm="handleManualInput"
+						confirm-type="done"
+						type="text"
+					/>
+					<view class="input-btn" @click="handleManualInput">
+						<text>{{ scanMode === "normal" ? "添加" : "撤销" }}</text>
+					</view>
+				</view>
+			</view>
 
-            <!-- 扫码结果提示 -->
-            <view v-if="lastScanResult" class="scan-result" :class="lastScanResult.type">
-                <uni-icons :type="lastScanResult.type === 'success' ? 'checkmarkempty' : 'closeempty'" size="16"
-                    :color="lastScanResult.type === 'success' ? '#059669' : '#DC2626'"></uni-icons>
-                <text class="result-text">{{ lastScanResult.message }}</text>
-            </view>
-        </view>
+			<!-- 扫码结果提示 -->
+			<view v-if="lastScanResult" class="scan-result" :class="lastScanResult.type">
+				<uni-icons
+					:type="lastScanResult.type === 'success' ? 'checkmarkempty' : 'closeempty'"
+					size="16"
+					:color="lastScanResult.type === 'success' ? '#059669' : '#DC2626'"
+				></uni-icons>
+				<text class="result-text">{{ lastScanResult.message }}</text>
+			</view>
+		</view>
 
-        <!-- 统计信息 -->
-        <view class="stats-card">
-            <view class="stats-header">
-                <view class="stats-title">
-                    <uni-icons type="bars" size="16" color="#2563EB"></uni-icons>
-                    <text>扫码统计</text>
-                </view>
-                <view class="stats-summary">
-                    {{ scannedCount }}/{{ totalExpected || '∞' }}
-                </view>
-            </view>
-            <view class="stats-content">
-                <view class="stat-item">
-                    <text class="stat-label">整箱数</text>
-                    <text class="stat-value box-count">{{ statistics.boxCount }}</text>
-                </view>
-                <view class="stat-item">
-                    <text class="stat-label">散件数</text>
-                    <text class="stat-value single-count">{{ statistics.singleCount }}</text>
-                </view>
-                <view class="stat-item">
-                    <text class="stat-label">商品总数</text>
-                    <text class="stat-value total-count">{{ statistics.totalCount }}</text>
-                </view>
-            </view>
-        </view>
+		<!-- 统计信息 -->
+		<view class="stats-card">
+			<view class="stats-header">
+				<view class="stats-title">
+					<uni-icons type="bars" size="16" color="#2563EB"></uni-icons>
+					<text>扫码统计</text>
+				</view>
+				<view class="stats-summary"> {{ scannedCount }} </view>
+			</view>
+			<view class="stats-content">
+				<view class="stat-item">
+					<text class="stat-label">整箱数</text>
+					<text class="stat-value box-count">{{ statistics.boxCount }}</text>
+				</view>
+				<view class="stat-item">
+					<text class="stat-label">散件数</text>
+					<text class="stat-value single-count">{{ statistics.singleCount }}</text>
+				</view>
+				<view class="stat-item">
+					<text class="stat-label">总数</text>
+					<text class="stat-value total-count">{{ statistics.totalCount }}</text>
+				</view>
+			</view>
+		</view>
 
-        <!-- 扫码列表 -->
-        <view class="scanned-list-container">
-            <view class="list-header">
-                <text class="list-title">已扫描商品列表</text>
-                <view v-if="scannedItems.length > 0" class="list-actions">
-                    <text class="clear-btn" @click="clearAllScanned">清空全部</text>
-                </view>
-            </view>
+		<!-- 扫码列表 -->
+		<view class="scanned-list-container">
+			<view class="list-header">
+				<text class="list-title">已扫描商品列表</text>
+				<view v-if="scannedItems.length > 0" class="list-actions">
+					<text class="clear-btn" @click="clearAllScanned">清空全部</text>
+				</view>
+			</view>
 
-            <view class="scanned-list">
-                <template v-if="scannedItems.length > 0">
-                    <view v-for="(item, index) in scannedItems" :key="item.code" class="scanned-item">
-                        <!-- 箱码显示 -->
-                        <view v-if="item.type === 'box'" class="box-item">
-                            <view class="box-header" @click="toggleBoxExpansion(index)">
-                                <view class="box-main-info">
-                                    <view class="status-tag" :class="item.status === 1 ? 'packed' : 'unpacked'">
-                                        {{ item.status === 1 ? '整包' : '拆包' }}
-                                    </view>
-                                    <text class="code-value">{{ item.code }}</text>
-                                    <text class="product-name">{{ item.productName }}</text>
-                                    <text class="product-count">{{ item.productCodes?.length || 0 }}件</text>
-                                </view>
-                                <view class="box-actions">
-                                    <view class="expand-icon" :class="{ 'rotated': item.isExpanded }">
-                                        <uni-icons type="right" size="14" color="#9CA3AF"></uni-icons>
-                                    </view>
-                                    <view class="remove-btn" @click.stop="removeItem(index)">
-                                        <uni-icons type="trash" size="14" color="#DC2626"></uni-icons>
-                                    </view>
-                                </view>
-                            </view>
+			<view class="scanned-list">
+				<template v-if="scannedItems.length > 0">
+					<view
+						v-for="(item, index) in scannedItems"
+						:key="item.code"
+						class="scanned-item"
+					>
+						<!-- 箱码显示 -->
+						<view v-if="item.type === 'box'" class="box-item">
+							<view class="box-header" @click="toggleBoxExpansion(index)">
+								<view class="box-main-info">
+									<view
+										class="status-tag"
+										:class="item.status === 1 ? 'packed' : 'unpacked'"
+									>
+										{{ item.status === 1 ? "整包" : "拆包" }}
+									</view>
+									<text class="code-value">{{ item.code }}</text>
+									<text class="product-name">{{ item.productName }}</text>
+									<text class="product-count"
+										>{{ item.productCodes?.length || 0 }}件</text
+									>
+								</view>
+								<view class="box-actions">
+									<view class="expand-icon" :class="{ rotated: item.isExpanded }">
+										<uni-icons
+											type="right"
+											size="14"
+											color="#9CA3AF"
+										></uni-icons>
+									</view>
+									<view class="remove-btn" @click.stop="removeItem(index)">
+										<uni-icons
+											type="trash"
+											size="14"
+											color="#DC2626"
+										></uni-icons>
+									</view>
+								</view>
+							</view>
 
-                            <!-- 箱内产品码列表 -->
-                            <view v-if="item.isExpanded && item.productCodes?.length" class="box-products">
-                                <view class="products-header">
-                                    <text class="products-title">箱内产品码列表 ({{ item.productCodes.length }}件)</text>
-                                </view>
-                                <view class="products-grid">
-                                    <view v-for="(code, pIndex) in item.productCodes" :key="code"
-                                        class="product-code-item">
-                                        <text class="product-code-text">{{ code }}</text>
-                                    </view>
-                                </view>
-                            </view>
-                        </view>
+							<!-- 箱内产品码列表 -->
+							<view
+								v-if="item.isExpanded && item.productCodes?.length"
+								class="box-products"
+							>
+								<view class="products-header">
+									<text class="products-title"
+										>箱内产品码列表 ({{ item.productCodes.length }}件)</text
+									>
+								</view>
+								<view class="products-grid">
+									<view
+										v-for="(code, pIndex) in item.productCodes"
+										:key="code"
+										class="product-code-item"
+									>
+										<text class="product-code-text">{{ code }}</text>
+									</view>
+								</view>
+							</view>
+						</view>
 
-                        <!-- 单独产品码显示 -->
-                        <view v-else class="single-product-item">
-                            <view class="single-main-info">
-                                <view class="status-tag single">散件</view>
-                                <text class="code-value">{{ item.code }}</text>
-                                <text class="product-name">{{ item.productName || '未知产品' }}</text>
-                            </view>
-                            <view class="remove-btn" @click="removeItem(index)">
-                                <uni-icons type="trash" size="14" color="#DC2626"></uni-icons>
-                            </view>
-                        </view>
-                    </view>
-                </template>
+						<!-- 单独产品码显示 -->
+						<view v-else class="single-product-item">
+							<view class="single-main-info">
+								<view class="status-tag single"> 散件 </view>
+								<text class="code-value">{{ item.code }}</text>
+								<text class="product-name">{{
+									item.productName || "未知产品"
+								}}</text>
+							</view>
+							<view class="remove-btn" @click="removeItem(index)">
+								<uni-icons type="trash" size="14" color="#DC2626"></uni-icons>
+							</view>
+						</view>
+					</view>
+				</template>
 
-                <!-- 空状态 -->
-                <view v-else class="empty-state">
-                    <uni-icons type="scan" size="80" color="#D1D5DB"></uni-icons>
-                    <text class="empty-text">开始扫码添加商品</text>
-                    <text class="empty-desc">使用摄像头扫码或手动输入条码</text>
-                </view>
-            </view>
-        </view>
+				<!-- 空状态 -->
+				<view v-else class="empty-state">
+					<uni-icons type="scan" size="80" color="#D1D5DB"></uni-icons>
+					<text class="empty-text">开始扫码添加商品</text>
+					<text class="empty-desc">使用摄像头扫码或手动输入条码</text>
+				</view>
+			</view>
+		</view>
 
-        <!-- 底部操作按钮 -->
-        <view class="bottom-actions">
-            <view class="action-info">
-                <text class="progress-text">已扫描: {{ scannedItems.length }} 项</text>
-                <text class="total-text">总商品数: {{ statistics.totalCount }} 件</text>
-            </view>
-            <view class="action-buttons">
-                <view class="btn btn-outline" @click="goBack">
-                    <uni-icons type="close" size="16" color="#6B7280"></uni-icons>
-                    <text>取消</text>
-                </view>
-                <view class="btn btn-primary" :class="{ disabled: scannedItems.length === 0 }" @click="confirmScan">
-                    <uni-icons type="checkmarkempty" size="16" color="#fff"></uni-icons>
-                    <text>确认 ({{ scannedItems.length }})</text>
-                </view>
-            </view>
-        </view>
-    </view>
+		<!-- 底部操作按钮 -->
+		<view class="bottom-actions">
+			<view class="action-info">
+				<text class="progress-text">已扫描: {{ scannedItems.length }} 项</text>
+				<text class="total-text">总商品数: {{ statistics.totalCount }} 件</text>
+			</view>
+			<view class="action-buttons">
+				<view class="btn btn-outline" @click="goBack">
+					<uni-icons type="close" size="16" color="#6B7280"></uni-icons>
+					<text>取消</text>
+				</view>
+				<view
+					class="btn btn-primary"
+					:class="{ disabled: scannedItems.length === 0 }"
+					@click="confirmScan"
+				>
+					<uni-icons type="checkmarkempty" size="16" color="#fff"></uni-icons>
+					<text>确认 ({{ scannedItems.length }})</text>
+				</view>
+			</view>
+		</view>
+	</view>
 </template>
 
 <script setup lang="ts">
@@ -213,1339 +269,1542 @@
  * 对接真实后端接口，替换原有的模拟数据逻辑
  * 支持产品码和箱码的格式验证、校验位验证和状态检查
  */
-import { ref, computed, onMounted } from 'vue'
-import { service } from '/@/cool'
+import { ref, computed, onMounted } from "vue";
+import { service } from "/@/cool";
+import { useUserStore } from "/@/cool/store/user";
 
 // 页面参数
 const props = defineProps<{
-    orderNumber?: string
-    dealerName?: string
-    dealerId?: number
-    outboundType?: number
-}>()
+	orderNumber?: string;
+	dealerName?: string;
+	dealerId?: number;
+	outboundType?: number;
+}>();
 
 // 响应式数据
-const scannedItems = ref<any[]>([])
-const manualInput = ref('')
-const scanMode = ref<'normal' | 'undo'>('normal')
-const lastScanResult = ref<{ type: 'success' | 'error', message: string } | null>(null)
-const totalExpected = ref<number | null>(null)
-
+const scannedItems = ref<any[]>([]);
+const manualInput = ref("");
+const scanMode = ref<"normal" | "undo">("normal");
+const lastScanResult = ref<{ type: "success" | "error"; message: string } | null>(null);
+const totalExpected = ref<number | null>(null);
+const user = useUserStore();
 // 页面参数
-const orderNumber = ref('')
-const dealerName = ref('')
-const dealerId = ref<number>()
-const outboundType = ref(0)
+const orderNumber = ref("");
+const dealerName = ref("");
+const dealerId = ref<number>();
+const outboundType = ref(0);
+
+// 获取用户信息
 
 // 扫码数据缓存key
-const getCacheKey = () => `outbound_scan_data_${orderNumber.value}`
+const getCacheKey = () => `outbound_scan_data_${orderNumber.value}`;
 
 // 从缓存恢复扫码数据
 function restoreScanDataFromCache() {
-    if (!orderNumber.value) return
+	if (!orderNumber.value) return;
 
-    try {
-        const cacheDataStr = uni.getStorageSync(getCacheKey())
-        if (cacheDataStr) {
-            const cacheData = JSON.parse(cacheDataStr)
+	try {
+		const cacheDataStr = uni.getStorageSync(getCacheKey());
+		if (cacheDataStr) {
+			const cacheData = JSON.parse(cacheDataStr);
 
-            // 检查数据是否过期（24小时）
-            const isExpired = Date.now() - cacheData.timestamp > 24 * 60 * 60 * 1000
+			// 检查数据是否过期（24小时）
+			const isExpired = Date.now() - cacheData.timestamp > 24 * 60 * 60 * 1000;
 
-            if (!isExpired && cacheData.scannedGoods && cacheData.scannedGoods.length > 0) {
-                // 由于现在使用统一格式，直接恢复数据，确保字段完整性
-                scannedItems.value = cacheData.scannedGoods.map((item: any) => ({
-                    ...item,
-                    isExpanded: false // 确保展开状态重置
-                }))
-                console.log('从缓存恢复扫码数据:', scannedItems.value)
+			if (!isExpired && cacheData.scannedGoods && cacheData.scannedGoods.length > 0) {
+				// 由于现在使用统一格式，直接恢复数据，确保字段完整性
+				scannedItems.value = cacheData.scannedGoods.map((item: any) => ({
+					...item,
+					isExpanded: false, // 确保展开状态重置
+				}));
+				console.log("从缓存恢复扫码数据:", scannedItems.value);
 
-                return true // 返回true表示成功恢复了数据
-            }
-        }
-    } catch (error) {
-        console.error('从缓存恢复扫码数据失败:', error)
-    }
+				return true; // 返回true表示成功恢复了数据
+			}
+		}
+	} catch (error) {
+		console.error("从缓存恢复扫码数据失败:", error);
+	}
 
-    return false // 返回false表示没有恢复到数据
+	return false; // 返回false表示没有恢复到数据
 }
 
 // 计算属性 - 扫码统计
 const statistics = computed(() => {
-    let boxCount = 0
-    let singleCount = 0
-    let totalCount = 0
+	let boxCount = 0;
+	let singleCount = 0;
+	let totalCount = 0;
 
-    scannedItems.value.forEach(item => {
-        if (item.type === 'box') {
-            boxCount++
-            totalCount += item.productCodes?.length || 0
-        } else {
-            singleCount++
-            totalCount++
-        }
-    })
+	scannedItems.value.forEach((item) => {
+		if (item.type === "box") {
+			boxCount++;
+			totalCount += item.productCodes?.length || 0;
+		} else {
+			// 不区分 source，米多码和普通产品码都算作散件
+			singleCount++;
+			totalCount++;
+		}
+	});
 
-    return {
-        boxCount,
-        singleCount,
-        totalCount
-    }
-})
+	return {
+		boxCount,
+		singleCount,
+		totalCount,
+	};
+});
 
-const scannedCount = computed(() => statistics.value.totalCount)
+const scannedCount = computed(() => statistics.value.totalCount);
 
-// 生成校验码（新格式：8位产品码）
+// 生成校验码（新标准）
 function generateCheckDigit(code: string): string {
-    // 采用加权和模36的方法
-    const weights = [3, 5, 7, 9, 11, 13, 17];
-    let sum = 0;
+	const weights = [3, 5, 7, 9, 11, 13, 17];
+	let sum = 0;
 
-    // 对每个字符进行加权
-    for (let i = 0; i < code.length; i++) {
-        // 将字符转为数字，对于字母使用ASCII码值减55（A=10, B=11...）
-        let charValue = 0;
-        const char = code.charAt(i);
-        if (/[0-9]/.test(char)) {
-            charValue = parseInt(char);
-        } else if (/[A-Z]/.test(char)) {
-            charValue = char.charCodeAt(0) - 55;
-        }
+	for (let i = 0; i < code.length; i++) {
+		let charValue = 0;
+		const char = code.charAt(i);
+		if (/[0-9]/.test(char)) {
+			charValue = parseInt(char);
+		} else if (/[A-Z]/.test(char)) {
+			charValue = char.charCodeAt(0) - 55; // A=10, B=11, ..., Z=35
+		}
+		sum += charValue * weights[i % weights.length];
+	}
 
-        // 加权求和
-        sum += charValue * weights[i % weights.length];
-    }
+	const checkValue = sum % 36;
+	return checkValue < 10 ? checkValue.toString() : String.fromCharCode(checkValue + 55);
+}
 
-    // 计算校验位（模36）
-    const checkValue = sum % 36;
-    return checkValue < 10 ? checkValue.toString() : String.fromCharCode(checkValue + 55);
+/**
+ * 验证码格式（新标准）
+ * @param code 要验证的码
+ * @returns 验证结果对象
+ */
+function validateCodeFormat(code: string) {
+	console.log("=== validateCodeFormat 开始验证 ===");
+	console.log("输入码:", code);
+	console.log("码长度:", code.length);
+	console.log("码类型:", typeof code);
+	console.log(
+		"字符编码:",
+		[...code].map((c) => c.charCodeAt(0))
+	);
+
+	// 再次清理输入（防御性编程）
+	const cleanCode = code.trim().replace(/[\s\r\n\t\u00A0\u2000-\u200B\u2028\u2029\uFEFF]/g, "");
+	if (cleanCode !== code) {
+		console.log("在验证函数中发现需要清理的字符，清理后:", cleanCode);
+		code = cleanCode;
+	}
+
+	// 新产品码格式：1位字母 + 7位字母数字组合（包含校验位）
+	const productCodePattern = /^[A-Z][0-9A-Z]{7}$/;
+	// 米多码格式：8位纯数字 - 使用更严格的验证
+	const miduoCodePattern = /^\d{8}$/;
+	// 箱码格式：X + 年月日(6位) + 字母(2位) + 序列号(4位)
+	const boxCodePattern = /^X\d{6}[A-Z]{2}\d{4}$/;
+
+	console.log("=== 正则表达式测试结果 ===");
+	const productTest = productCodePattern.test(code);
+	const miduoTest = miduoCodePattern.test(code);
+	const boxTest = boxCodePattern.test(code);
+
+	console.log("产品码测试:", productTest, "正则:", productCodePattern.toString());
+	console.log("米多码测试:", miduoTest, "正则:", miduoCodePattern.toString());
+	console.log("箱码测试:", boxTest, "正则:", boxCodePattern.toString());
+
+	// 米多码专项验证 - 更详细的调试
+	if (code.length === 8) {
+		console.log("=== 米多码专项验证（长度为8）===");
+		const charAnalysis = [...code].map((char, i) => {
+			const isDigit = /\d/.test(char);
+			const charCode = char.charCodeAt(0);
+			return {
+				index: i,
+				char: char,
+				isDigit: isDigit,
+				charCode: charCode,
+				isValidDigit: charCode >= 48 && charCode <= 57, // ASCII 0-9
+			};
+		});
+
+		console.log("逐字符分析:", charAnalysis);
+
+		const allDigits = charAnalysis.every((c) => c.isValidDigit);
+		console.log("所有字符都是数字:", allDigits);
+
+		// 手动验证米多码
+		const manualMiduoTest = /^[0-9]{8}$/.test(code);
+		const strictMiduoTest = code.length === 8 && allDigits;
+
+		console.log("手动米多码测试 /^[0-9]{8}$/:", manualMiduoTest);
+		console.log("严格米多码测试 (长度+数字):", strictMiduoTest);
+
+		if (strictMiduoTest) {
+			console.log("✓ 米多码验证成功 (严格模式)");
+			return { valid: true, type: "miduo", message: "米多码格式正确" };
+		}
+	}
+
+	if (productTest) {
+		// 产品码校验
+		const codeWithoutCheck = code.slice(0, -1); // 前7位
+		const providedCheck = code.slice(-1); // 最后一位校验码
+		const calculatedCheck = generateCheckDigit(codeWithoutCheck);
+
+		if (providedCheck === calculatedCheck) {
+			console.log("✓ 产品码校验成功");
+			return { valid: true, type: "product", message: "产品码格式正确" };
+		} else {
+			console.log("✗ 产品码校验失败");
+			return {
+				valid: false,
+				type: "unknown",
+				message: `产品码校验失败，计算得出的校验位应为: ${calculatedCheck}`,
+			};
+		}
+	} else if (miduoTest) {
+		// 标准米多码验证
+		console.log("✓ 米多码验证成功 (标准模式)");
+		return { valid: true, type: "miduo", message: "米多码格式正确" };
+	} else if (boxTest) {
+		// 箱码格式校验
+		const dateStr = code.substring(1, 7); // 获取年月日部分
+		const year = "20" + dateStr.substring(0, 2);
+		const month = dateStr.substring(2, 4);
+		const day = dateStr.substring(4, 6);
+
+		// 验证日期是否有效
+		const date = new Date(parseInt(year), parseInt(month) - 1, parseInt(day));
+		if (
+			date.toString() === "Invalid Date" ||
+			date.getFullYear() !== parseInt(year) ||
+			date.getMonth() !== parseInt(month) - 1 ||
+			date.getDate() !== parseInt(day)
+		) {
+			console.log("✗ 箱码日期无效");
+			return { valid: false, type: "unknown", message: "箱码中的日期无效" };
+		}
+
+		console.log("✓ 箱码验证成功");
+		return { valid: true, type: "box", message: "箱码格式正确" };
+	}
+
+	console.log("✗ 所有格式验证均失败");
+	console.log("=== validateCodeFormat 结束 ===");
+	return {
+		valid: false,
+		type: "unknown",
+		message:
+			"无效的码格式。支持的格式：\n" +
+			"• 产品码：1位字母+7位字母数字组合（含校验位），如: A000001K\n" +
+			"• 米多码：8位纯数字，如: 12345678\n" +
+			"• 箱码：X+年月日(6位)+字母(2位)+序列号(4位)，如: X241210AC0125",
+	};
 }
 
 // 播放成功音效
 function playSuccessSound() {
-    try {
-        uni.vibrateShort() // 震动反馈
-        // 注意：音效文件需要放在 static 目录下
-        // 如果需要音效，可以取消下面的注释
-        // if (uni.createInnerAudioContext) {
-        //     const innerAudioContext = uni.createInnerAudioContext()
-        //     innerAudioContext.src = '/static/sounds/success.mp3'
-        //     innerAudioContext.play()
-        // }
-    } catch (error) {
-        console.log('播放成功音效失败:', error)
-    }
+	try {
+		uni.vibrateShort(); // 震动反馈
+		// 注意：音效文件需要放在 static 目录下
+		// 如果需要音效，可以取消下面的注释
+		// if (uni.createInnerAudioContext) {
+		//     const innerAudioContext = uni.createInnerAudioContext()
+		//     innerAudioContext.src = '/static/sounds/success.mp3'
+		//     innerAudioContext.play()
+		// }
+	} catch (error) {
+		console.log("播放成功音效失败:", error);
+	}
 }
 
 // 播放错误音效
 function playErrorSound() {
-    try {
-        uni.vibrateShort() // 震动反馈
-        // 注意：音效文件需要放在 static 目录下
-        // 如果需要音效，可以取消下面的注释
-        // if (uni.createInnerAudioContext) {
-        //     const innerAudioContext = uni.createInnerAudioContext()
-        //     innerAudioContext.src = '/static/sounds/error.mp3'
-        //     innerAudioContext.play()
-        // }
-    } catch (error) {
-        console.log('播放错误音效失败:', error)
-    }
+	try {
+		uni.vibrateShort(); // 震动反馈
+		// 注意：音效文件需要放在 static 目录下
+		// 如果需要音效，可以取消下面的注释
+		// if (uni.createInnerAudioContext) {
+		//     const innerAudioContext = uni.createInnerAudioContext()
+		//     innerAudioContext.src = '/static/sounds/error.mp3'
+		//     innerAudioContext.play()
+		// }
+	} catch (error) {
+		console.log("播放错误音效失败:", error);
+	}
 }
 
 // 页面加载
 onMounted(() => {
-    // 获取页面参数
-    const pages = getCurrentPages()
-    const currentPage = pages[pages.length - 1] as any
-    const options = currentPage.options || {}
+	// 获取用户信息
 
-    console.log('扫码页面接收到的参数:', options)
+	// 获取页面参数
+	const pages = getCurrentPages();
+	const currentPage = pages[pages.length - 1] as any;
+	const options = currentPage.options || {};
 
-    orderNumber.value = options.orderNumber || ''
-    dealerName.value = decodeURIComponent(options.dealerName || '')
-    dealerId.value = options.dealerId ? Number(options.dealerId) : undefined
-    outboundType.value = options.outboundType ? Number(options.outboundType) : 0
+	console.log("扫码页面接收到的参数:", options);
 
-    console.log('解析后的参数:', {
-        orderNumber: orderNumber.value,
-        dealerName: dealerName.value,
-        dealerId: dealerId.value,
-        outboundType: outboundType.value
-    })
+	orderNumber.value = options.orderNumber || "";
+	dealerName.value = decodeURIComponent(options.dealerName || "");
+	dealerId.value = options.dealerId ? Number(options.dealerId) : undefined;
+	outboundType.value = options.outboundType ? Number(options.outboundType) : 0;
 
-    let dataRestored = false
+	console.log("解析后的参数:", {
+		orderNumber: orderNumber.value,
+		dealerName: dealerName.value,
+		dealerId: dealerId.value,
+		outboundType: outboundType.value,
+	});
 
-    // 处理已有的扫码数据（优先从URL参数获取）
-    if (options.existingData) {
-        try {
-            console.log('原始existingData:', options.existingData)
-            const existingItems = JSON.parse(decodeURIComponent(options.existingData))
-            console.log('解析后的existingItems:', existingItems)
+	let dataRestored = false;
 
-            if (existingItems && existingItems.length > 0) {
-                // 由于现在使用统一格式，直接使用数据，只需确保展开状态重置
-                scannedItems.value = existingItems.map((item: any) => ({
-                    ...item,
-                    isExpanded: false // 确保展开状态重置
-                }))
+	// 处理已有的扫码数据（优先从URL参数获取）
+	if (options.existingData) {
+		try {
+			console.log("原始existingData:", options.existingData);
+			const existingItems = JSON.parse(decodeURIComponent(options.existingData));
+			console.log("解析后的existingItems:", existingItems);
 
-                console.log('从URL参数恢复扫码数据:', scannedItems.value)
-                dataRestored = true
+			if (existingItems && existingItems.length > 0) {
+				// 由于现在使用统一格式，直接使用数据，只需确保展开状态重置
+				scannedItems.value = existingItems.map((item: any) => ({
+					...item,
+					isExpanded: false, // 确保展开状态重置
+				}));
 
-                // 显示恢复数据的提示
-                setTimeout(() => {
-                    showScanResult('success', `已恢复 ${existingItems.length} 项扫码记录，可继续扫码`)
-                }, 500)
-            }
-        } catch (error) {
-            console.error('解析URL参数中的扫码数据失败:', error)
-            uni.showToast({
-                title: '恢复扫码数据失败',
-                icon: 'none'
-            })
-        }
-    }
+				console.log("从URL参数恢复扫码数据:", scannedItems.value);
+				dataRestored = true;
 
-    // 如果URL参数中没有数据，尝试从缓存恢复
-    if (!dataRestored) {
-        const cacheRestored = restoreScanDataFromCache()
-        if (cacheRestored) {
-            setTimeout(() => {
-                showScanResult('success', `从缓存恢复 ${scannedItems.value.length} 项扫码记录，可继续扫码`)
-            }, 500)
-        }
-    }
+				// 显示恢复数据的提示
+				setTimeout(() => {
+					showScanResult(
+						"success",
+						`已恢复 ${existingItems.length} 项扫码记录，可继续扫码`
+					);
+				}, 500);
+			}
+		} catch (error) {
+			console.error("解析URL参数中的扫码数据失败:", error);
+			uni.showToast({
+				title: "恢复扫码数据失败",
+				icon: "none",
+			});
+		}
+	}
 
-    // 请求摄像头权限
-    uni.authorize({
-        scope: 'scope.camera',
-        success: () => {
-            console.log('摄像头授权成功')
-        },
-        fail: () => {
-            console.log('摄像头授权失败')
-            uni.showToast({
-                title: '需要摄像头权限才能扫码',
-                icon: 'none'
-            })
-        }
-    })
-})
+	// 如果URL参数中没有数据，尝试从缓存恢复
+	if (!dataRestored) {
+		const cacheRestored = restoreScanDataFromCache();
+		if (cacheRestored) {
+			setTimeout(() => {
+				showScanResult(
+					"success",
+					`从缓存恢复 ${scannedItems.value.length} 项扫码记录，可继续扫码`
+				);
+			}, 500);
+		}
+	}
+
+	// 请求摄像头权限
+	uni.authorize({
+		scope: "scope.camera",
+		success: () => {
+			console.log("摄像头授权成功");
+		},
+		fail: () => {
+			console.log("摄像头授权失败");
+			uni.showToast({
+				title: "需要摄像头权限才能扫码",
+				icon: "none",
+			});
+		},
+	});
+});
 
 // 设置扫码模式
-function setScanMode(mode: 'normal' | 'undo') {
-    scanMode.value = mode
-    manualInput.value = ''
-    lastScanResult.value = null
+function setScanMode(mode: "normal" | "undo") {
+	scanMode.value = mode;
+	manualInput.value = "";
+	lastScanResult.value = null;
 }
 
 // 摄像头扫码处理
 function handleCameraScan(e: any) {
-    console.log('摄像头扫码结果:', e.detail)
-    if (e.detail && e.detail.result) {
-        handleScanResult(e.detail.result)
-    }
+	console.log("摄像头扫码结果:", e.detail);
+	if (e.detail && e.detail.result) {
+		handleScanResult(e.detail.result);
+	}
 }
 
 // 摄像头错误处理
 function handleCameraError(e: any) {
-    console.error('摄像头错误:', e.detail)
-    uni.showToast({
-        title: '摄像头启动失败',
-        icon: 'none'
-    })
+	console.error("摄像头错误:", e.detail);
+	uni.showToast({
+		title: "摄像头启动失败",
+		icon: "none",
+	});
 }
 
 // 手动输入处理
 function handleManualInput() {
-    if (!manualInput.value.trim()) {
-        uni.showToast({
-            title: '请输入条码',
-            icon: 'none'
-        })
-        return
-    }
+	// 深度清理输入值，去除所有可能的干扰字符
+	let cleanedInput = manualInput.value;
 
-    handleScanResult(manualInput.value.trim())
-    manualInput.value = ''
+	// 第一步：基础清理
+	cleanedInput = cleanedInput.trim();
+
+	// 第二步：去除所有空白字符和不可见字符
+	cleanedInput = cleanedInput.replace(/[\s\r\n\t\u00A0\u2000-\u200B\u2028\u2029\uFEFF]/g, "");
+
+	// 第三步：去除可能的BOM标记和其他隐藏字符
+	cleanedInput = cleanedInput.replace(/[\u200B-\u200D\uFEFF]/g, "");
+
+	console.log("输入清理过程:", {
+		original: manualInput.value,
+		originalLength: manualInput.value.length,
+		cleaned: cleanedInput,
+		cleanedLength: cleanedInput.length,
+		originalBytes: [...manualInput.value].map((c) => c.charCodeAt(0)),
+		cleanedBytes: [...cleanedInput].map((c) => c.charCodeAt(0)),
+	});
+
+	if (!cleanedInput) {
+		uni.showToast({
+			title: "请输入条码",
+			icon: "none",
+		});
+		return;
+	}
+
+	console.log("手动输入的码值:", cleanedInput);
+	handleScanResult(cleanedInput);
+	manualInput.value = "";
 }
 
 // 扫码结果处理
 function handleScanResult(code: string) {
-    if (scanMode.value === 'undo') {
-        handleUndoScan(code)
-    } else {
-        handleNormalScan(code)
-    }
+	console.log("扫码结果处理:", code, "模式:", scanMode.value);
+	if (scanMode.value === "undo") {
+		handleUndoScan(code);
+	} else {
+		handleNormalScan(code);
+	}
 }
 
 // 正常扫码处理
 async function handleNormalScan(code: string) {
-    // 检查是否已扫描过
-    if (scannedItems.value.some(item => item.code === code)) {
-        showScanResult('error', `码 ${code} 已扫描`)
-        playErrorSound()
-        return
-    }
+	// 清理输入的码值，去除空格和不可见字符
+	code = code.trim().replace(/[\s\r\n\t]/g, "");
+	console.log("清理后的码值:", code, "长度:", code.length);
 
-    // 检查是否在已扫描的箱子中
-    const isInBox = scannedItems.value.some(item => {
-        if (item.type === 'box' && item.productCodes) {
-            return item.productCodes.some((product: string) => product === code)
-        }
-        return false
-    })
+	// 检查是否已扫描过
+	if (scannedItems.value.some((item) => item.code === code)) {
+		showScanResult("error", `码 ${code} 已扫描`);
+		playErrorSound();
+		return;
+	}
 
-    if (isInBox) {
-        showScanResult('error', `码 ${code} 已在箱内`)
-        playErrorSound()
-        return
-    }
+	// 检查是否在已扫描的箱子中
+	const isInBox = scannedItems.value.some((item) => {
+		if (item.type === "box" && item.productCodes) {
+			return item.productCodes.some((product: string) => product === code);
+		}
+		return false;
+	});
 
-    // 检查码格式
-    const productCodePattern = /^[A-Z][0-9A-Z]{7}$/  // 产品码：1位字母 + 7位字母数字混合（序列号6位+校验码1位）
-    const boxCodePattern = /^X\d{6}[A-Z]{2}\d{4}$/  // 箱码：X + 年月日(6位) + 字母(2位) + 序列号(4位)
+	if (isInBox) {
+		showScanResult("error", `码 ${code} 已在箱内`);
+		playErrorSound();
+		return;
+	}
 
-    let isValidFormat = false
-    let codeType = ''
+	// 验证码格式（使用新的统一验证函数）
+	const validation = validateCodeFormat(code);
 
-    if (productCodePattern.test(code)) {
-        // 产品码校验（新格式：8位总长度）
-        const codeWithoutCheck = code.slice(0, -1)  // 去掉最后一位校验码（前7位）
-        const providedCheck = code.slice(-1)        // 最后一位校验码
-        const calculatedCheck = generateCheckDigit(codeWithoutCheck)
+	if (!validation.valid) {
+		showScanResult("error", validation.message);
+		playErrorSound();
+		return;
+	}
 
-        if (providedCheck !== calculatedCheck) {
-            showScanResult('error', `产品码 ${code} 校验失败，请检查输入是否正确`)
-            playErrorSound()
-            return
-        }
+	const codeType = validation.type;
+	// 根据类型确定source
+	const source = codeType === "miduo" ? "miduo" : "normal";
 
-        isValidFormat = true
-        codeType = 'product'
-    } else if (boxCodePattern.test(code)) {
-        // 箱码格式校验
-        const dateStr = code.substring(1, 7)  // 获取年月日部分
-        const year = '20' + dateStr.substring(0, 2)
-        const month = dateStr.substring(2, 4)
-        const day = dateStr.substring(4, 6)
+	try {
+		// 调用后端接口获取码信息
+		if (codeType === "miduo") {
+			// 处理米多码 - 使用通用的码查询接口
+			const codeInfo = await service.itemcode.code.getInfoByCode({
+				code: code,
+				source: "miduo",
+			});
+			if (!codeInfo) {
+				throw new Error("未找到该米多码信息");
+			}
+			if (codeInfo.isSold) {
+				throw new Error("该米多码已售出，无法添加");
+			}
+			if (codeInfo.transferStatus === 1) {
+				throw new Error("该米多码在流转中，无法添加");
+			}
+			console.log(codeInfo.currentDealerId, user.info?.admin.dealerId);
+			if (codeInfo.currentDealerId !== user.info?.admin.dealerId) {
+				throw new Error("该米多码不在本经销商，无法添加");
+			}
 
-        // 验证日期是否有效
-        const date = new Date(parseInt(year), parseInt(month) - 1, parseInt(day))
-        if (date.toString() === 'Invalid Date' ||
-            date.getFullYear() !== parseInt(year) ||
-            date.getMonth() !== parseInt(month) - 1 ||
-            date.getDate() !== parseInt(day)) {
-            showScanResult('error', `箱码 ${code} 中的日期无效`)
-            playErrorSound()
-            return
-        }
+			// 按照指定格式组织米多码数据
+			scannedItems.value.push({
+				code: code,
+				type: "product", // 米多码的type应该是product
+				productId: codeInfo.productId,
+				productName: codeInfo.productName,
+				catNumber: codeInfo.catNumber, // 添加货号字段
+				source: "miduo", // source字段为miduo
+				isMiduo: true, // 标识为米多码
+			});
 
-        isValidFormat = true
-        codeType = 'box'
-    }
+			showScanResult("success", `米多码 ${code} 添加成功`);
+			playSuccessSound();
+		} else if (codeType === "box") {
+			// 如果是箱码，获取箱内产品列表
+			const packlog = await service.itemcode.packlog.getInfoByBoxCode({ boxCode: code });
+			if (!packlog || !packlog.productCodes?.length) {
+				throw new Error("该箱码未关联任何产品");
+			}
+			if (packlog.status === 0) {
+				throw new Error("该箱码未确认入库");
+			} else if (packlog.status === 2) {
+				throw new Error("该箱码取消了入库，不能添加");
+			}
 
-    if (!isValidFormat) {
-        showScanResult('error', '无效的码格式，产品码格式为：字母(1位)+字母数字(7位)，如：A000001K，箱码格式为：X+年月日(6位)+字母(2位)+序列号(4位)，如：X241210AC0125')
-        playErrorSound()
-        return
-    }
+			if (packlog.packStatus === 2) {
+				throw new Error("该箱码已拆箱，不能整箱扫码");
+			}
 
-    try {
-        // 调用后端接口获取码信息
-        if (codeType === 'box') {
-            // 如果是箱码，获取箱内产品列表
-            const packlog = await service.itemcode.packlog.getInfoByBoxCode({ boxCode: code })
-            if (!packlog || !packlog.productCodes?.length) {
-                throw new Error('该箱码未关联任何产品')
-            }
-            if (packlog.status === 0) {
-                throw new Error('该箱码未确认入库')
-            } else if (packlog.status === 2) {
-                throw new Error('该箱码取消了入库，不能添加')
-            }
+			// 检查在途状态
+			if (packlog.transferStatus === 1) {
+				throw new Error("该箱码正在流转中，无法重复出库");
+			}
 
-            if (packlog.packStatus === 2) {
-                throw new Error('该箱码已拆箱，不能整箱扫码')
-            }
+			// 检查箱内产品码是否已作为散件扫描
+			const conflictProducts: string[] = [];
 
-            // 检查在途状态
-            if (packlog.transferStatus === 1) {
-                throw new Error('该箱码正在流转中，无法重复出库')
-            }
+			packlog.productCodes.forEach((productCode: string) => {
+				// 检查是否已作为散件扫描
+				const existingIndex = scannedItems.value.findIndex(
+					(item) => item.type === "product" && item.code === productCode
+				);
 
-            // 检查箱内产品码是否已作为散件扫描
-            const conflictProducts: string[] = []
+				if (existingIndex !== -1) {
+					conflictProducts.push(productCode);
+					// 移除已扫描的散件
+					scannedItems.value.splice(existingIndex, 1);
+				}
+			});
 
-            packlog.productCodes.forEach((productCode: string) => {
-                // 检查是否已作为散件扫描
-                const existingIndex = scannedItems.value.findIndex(item =>
-                    item.type === 'product' && item.code === productCode
-                )
+			// 如果有冲突的产品码，给出提示
+			if (conflictProducts.length > 0) {
+				showScanResult(
+					"success",
+					`箱码 ${code} 中有 ${conflictProducts.length} 个产品码之前已作为散件扫描，已自动合并到整箱中`
+				);
+			} else {
+				showScanResult(
+					"success",
+					`箱码 ${code} 添加成功，包含 ${packlog.productCodes?.length || 0} 件`
+				);
+			}
 
-                if (existingIndex !== -1) {
-                    conflictProducts.push(productCode)
-                    // 移除已扫描的散件
-                    scannedItems.value.splice(existingIndex, 1)
-                }
-            })
+			// 按照指定格式组织箱码数据
+			scannedItems.value.push({
+				code: code,
+				type: "box",
+				status: packlog.status,
+				packlogId: packlog.id,
+				productId: packlog.productId,
+				productName: packlog.productName || "未命名箱码",
+				catNumber: packlog.catNumber, // 添加货号字段
+				productCodes: packlog.productCodes,
+				isExpanded: false,
+			});
 
-            // 如果有冲突的产品码，给出提示
-            if (conflictProducts.length > 0) {
-                showScanResult('success', `箱码 ${code} 中有 ${conflictProducts.length} 个产品码之前已作为散件扫描，已自动合并到整箱中`)
-            } else {
-                showScanResult('success', `箱码 ${code} 添加成功，包含 ${packlog.productCodes?.length || 0} 件`)
-            }
+			playSuccessSound();
+		} else if (codeType === "product") {
+			const codeInfo = await service.itemcode.code.getInfoByCode({
+				code: code,
+				source: source,
+			});
+			if (!codeInfo) {
+				throw new Error("未找到该码信息");
+			}
+			if (codeInfo.isSold) {
+				throw new Error("该产品码已售出，无法添加");
+			}
+			if (codeInfo.transferStatus === 1) {
+				throw new Error("该产品码在流转中，无法添加");
+			}
+			if (codeInfo.currentDealerId !== user.info?.admin?.dealerId) {
+				throw new Error("该产品码不在本经销商，无法添加");
+			}
 
-            // 按照指定格式组织箱码数据
-            scannedItems.value.push({
-                code: code,
-                type: 'box',
-                status: packlog.status,
-                packlogId: packlog.id,
-                productId: packlog.productId,
-                isExpanded: false,
-                productName: packlog.productName || '未命名箱码',
-                productCodes: packlog.productCodes
-            })
+			// 按照指定格式组织产品码数据
+			scannedItems.value.push({
+				code: code,
+				type: "product",
+				productId: codeInfo.productId,
+				productName: codeInfo.productName,
+				catNumber: codeInfo.catNumber, // 添加货号字段
+				source: codeInfo.source || source,
+			});
 
-            playSuccessSound()
-        } else if (codeType === 'product') {
-            const codeInfo = await service.itemcode.code.getInfoByCode({ code: code })
-            if (!codeInfo) {
-                throw new Error('未找到该码信息')
-            }
-            if (codeInfo.isSold) {
-                throw new Error('该产品码已售出，无法添加')
-            }
-            if (codeInfo.transferStatus === 1) {
-                throw new Error('该产品码在流转中，无法添加')
-            }
-
-            // 按照指定格式组织产品码数据
-            scannedItems.value.push({
-                code: code,
-                type: 'product',
-                productId: codeInfo.productId,
-                productName: codeInfo.productName
-            })
-
-            showScanResult('success', `产品码 ${code} 添加成功`)
-            playSuccessSound()
-        }
-    } catch (error: any) {
-        console.error('扫码处理失败:', error)
-        showScanResult('error', `处理码 ${code} 失败: ${error.message || '请稍后重试'}`)
-        playErrorSound()
-    }
+			showScanResult(
+				"success",
+				`${source === "miduo" ? "米多码" : "产品码"} ${code} 添加成功`
+			);
+			playSuccessSound();
+		}
+	} catch (error: any) {
+		console.error("扫码处理失败:", error);
+		showScanResult("error", `处理码 ${code} 失败: ${error.message || "请稍后重试"}`);
+		playErrorSound();
+	}
 }
 
 // 撤销扫码处理
 function handleUndoScan(code: string) {
-    if (scannedItems.value.length === 0) {
-        showScanResult('error', '没有可撤销的扫码记录')
-        playErrorSound()
-        return
-    }
+	if (scannedItems.value.length === 0) {
+		showScanResult("error", "没有可撤销的扫码记录");
+		playErrorSound();
+		return;
+	}
 
-    // 查找要撤销的项目
-    let foundIndex = -1
-    let foundType = ''
-    let foundInBox = false
-    let boxIndex = -1
-    let productIndex = -1
+	// 查找要撤销的项目
+	let foundIndex = -1;
+	let foundType = "";
+	let foundInBox = false;
+	let boxIndex = -1;
+	let productIndex = -1;
 
-    // 首先检查是否是直接扫描的箱码或产品码
-    foundIndex = scannedItems.value.findIndex(item => item.code === code)
+	// 首先检查是否是直接扫描的箱码或产品码
+	foundIndex = scannedItems.value.findIndex((item) => item.code === code);
 
-    if (foundIndex !== -1) {
-        foundType = scannedItems.value[foundIndex].type
-    } else {
-        // 检查是否是箱内的产品码
-        for (let i = 0; i < scannedItems.value.length; i++) {
-            const item = scannedItems.value[i]
-            if (item.type === 'box' && item.productCodes) {
-                const pIndex = item.productCodes.findIndex((pCode: string) => pCode === code)
-                if (pIndex !== -1) {
-                    foundInBox = true
-                    boxIndex = i
-                    productIndex = pIndex
-                    foundType = 'product-in-box'
-                    break
-                }
-            }
-        }
-    }
+	if (foundIndex !== -1) {
+		foundType = scannedItems.value[foundIndex].type;
+	} else {
+		// 检查是否是箱内的产品码
+		for (let i = 0; i < scannedItems.value.length; i++) {
+			const item = scannedItems.value[i];
+			if (item.type === "box" && item.productCodes) {
+				const pIndex = item.productCodes.findIndex((pCode: string) => pCode === code);
+				if (pIndex !== -1) {
+					foundInBox = true;
+					boxIndex = i;
+					productIndex = pIndex;
+					foundType = "product-in-box";
+					break;
+				}
+			}
+		}
+	}
 
-    if (foundIndex === -1 && !foundInBox) {
-        showScanResult('error', `未找到码 ${code}，无法撤销`)
-        playErrorSound()
-        return
-    }
+	if (foundIndex === -1 && !foundInBox) {
+		showScanResult("error", `未找到码 ${code}，无法撤销`);
+		playErrorSound();
+		return;
+	}
 
-    try {
-        if (foundInBox) {
-            // 从箱内移除单个产品码
-            const boxItem = scannedItems.value[boxIndex]
-            boxItem.productCodes.splice(productIndex, 1)
+	try {
+		if (foundInBox) {
+			// 从箱内移除单个产品码
+			const boxItem = scannedItems.value[boxIndex];
+			boxItem.productCodes.splice(productIndex, 1);
 
-            // 如果箱子变空了，移除整个箱子
-            if (boxItem.productCodes.length === 0) {
-                scannedItems.value.splice(boxIndex, 1)
-                showScanResult('success', `箱码 ${boxItem.code} 已完全撤销（箱内产品码已全部移除）`)
-            } else {
-                // 箱子还有剩余产品，将状态改为拆包状态
-                boxItem.status = 2
-                showScanResult('success', `产品码 ${code} 已从箱码 ${boxItem.code} 中撤销，箱码已变为拆包状态`)
-            }
-        } else {
-            // 直接移除整个项目
-            const removedItem = scannedItems.value[foundIndex]
-            scannedItems.value.splice(foundIndex, 1)
+			// 如果箱子变空了，移除整个箱子
+			if (boxItem.productCodes.length === 0) {
+				scannedItems.value.splice(boxIndex, 1);
+				showScanResult(
+					"success",
+					`箱码 ${boxItem.code} 已完全撤销（箱内产品码已全部移除）`
+				);
+			} else {
+				// 箱子还有剩余产品，将状态改为拆包状态
+				boxItem.status = 2;
+				showScanResult(
+					"success",
+					`产品码 ${code} 已从箱码 ${boxItem.code} 中撤销，箱码已变为拆包状态`
+				);
+			}
+		} else {
+			// 直接移除整个项目
+			const removedItem = scannedItems.value[foundIndex];
+			scannedItems.value.splice(foundIndex, 1);
 
-            if (foundType === 'box') {
-                showScanResult('success', `箱码 ${code} 已撤销（包含 ${removedItem.productCodes?.length || 0} 个产品码）`)
-            } else {
-                showScanResult('success', `产品码 ${code} 已撤销`)
-            }
-        }
+			if (foundType === "box") {
+				showScanResult(
+					"success",
+					`箱码 ${code} 已撤销（包含 ${removedItem.productCodes?.length || 0} 个产品码）`
+				);
+			} else if (removedItem.isMiduo) {
+				// 修改判断条件
+				showScanResult("success", `米多码 ${code} 已撤销`);
+			} else {
+				showScanResult("success", `产品码 ${code} 已撤销`);
+			}
+		}
 
-        playSuccessSound()
-    } catch (error: any) {
-        console.error('撤销扫码失败:', error)
-        showScanResult('error', `撤销码 ${code} 失败: ${error.message || '请稍后重试'}`)
-        playErrorSound()
-    }
+		playSuccessSound();
+	} catch (error: any) {
+		console.error("撤销扫码失败:", error);
+		showScanResult("error", `撤销码 ${code} 失败: ${error.message || "请稍后重试"}`);
+		playErrorSound();
+	}
 }
 
 // 显示扫码结果
-function showScanResult(type: 'success' | 'error', message: string) {
-    lastScanResult.value = { type, message }
+function showScanResult(type: "success" | "error", message: string) {
+	lastScanResult.value = { type, message };
 
-    // 播放提示音
-    if (type === 'success') {
-        uni.vibrateShort()
-    }
+	// 播放提示音
+	if (type === "success") {
+		uni.vibrateShort();
+	}
 
-    // 3秒后自动清除
-    setTimeout(() => {
-        lastScanResult.value = null
-    }, 3000)
+	// 3秒后自动清除
+	setTimeout(() => {
+		lastScanResult.value = null;
+	}, 3000);
 }
 
 // 切换箱码展开状态
 function toggleBoxExpansion(index: number) {
-    const item = scannedItems.value[index]
-    if (item && item.type === 'box') {
-        item.isExpanded = !item.isExpanded
-    }
+	const item = scannedItems.value[index];
+	if (item && item.type === "box") {
+		item.isExpanded = !item.isExpanded;
+	}
 }
 
 // 移除单个项目
 function removeItem(index: number) {
-    scannedItems.value.splice(index, 1)
+	scannedItems.value.splice(index, 1);
 }
 
 // 清空所有扫码项
 function clearAllScanned() {
-    uni.showModal({
-        title: '确认清空',
-        content: '确定要清空所有已扫描的商品吗？',
-        success: (res) => {
-            if (res.confirm) {
-                scannedItems.value = []
-                lastScanResult.value = null
-                uni.showToast({
-                    title: '已清空',
-                    icon: 'success'
-                })
-            }
-        }
-    })
+	uni.showModal({
+		title: "确认清空",
+		content: "确定要清空所有已扫描的商品吗？",
+		success: (res) => {
+			if (res.confirm) {
+				scannedItems.value = [];
+				lastScanResult.value = null;
+				uni.showToast({
+					title: "已清空",
+					icon: "success",
+				});
+			}
+		},
+	});
 }
 
 // 确认扫码
 function confirmScan() {
-    if (scannedItems.value.length === 0) {
-        uni.showToast({
-            title: '请先扫描商品',
-            icon: 'none'
-        })
-        return
-    }
+	if (scannedItems.value.length === 0) {
+		uni.showToast({
+			title: "请先扫描商品",
+			icon: "none",
+		});
+		return;
+	}
 
-    // 将扫码结果传递给上一页面
-    const pages = getCurrentPages()
-    const prevPage = pages[pages.length - 2] as any
+	// 将扫码结果传递给上一页面
+	const pages = getCurrentPages();
+	const prevPage = pages[pages.length - 2] as any;
 
-    if (prevPage) {
-        // 确保能够访问到上一页面的实例
-        const prevPageVm = prevPage.$vm || prevPage
+	if (prevPage) {
+		// 确保能够访问到上一页面的实例
+		const prevPageVm = prevPage.$vm || prevPage;
 
-        // 直接设置数据
-        if (prevPageVm) {
-            prevPageVm.scannedItems = scannedItems.value
-            prevPageVm.statistics = statistics.value
+		// 直接设置数据
+		if (prevPageVm) {
+			prevPageVm.scannedItems = scannedItems.value;
+			prevPageVm.statistics = statistics.value;
 
-            // 触发上一页面的数据更新方法（如果存在）
-            if (typeof prevPageVm.onScanReturn === 'function') {
-                prevPageVm.onScanReturn(scannedItems.value, statistics.value)
-            }
+			// 触发上一页面的数据更新方法（如果存在）
+			if (typeof prevPageVm.onScanReturn === "function") {
+				prevPageVm.onScanReturn(scannedItems.value, statistics.value);
+			}
 
-            console.log('扫码数据已传递给上一页面:', {
-                scannedItems: scannedItems.value,
-                statistics: statistics.value
-            })
-        } else {
-            console.error('无法访问上一页面实例')
-        }
-    } else {
-        console.error('无法获取上一页面')
-    }
+			console.log("扫码数据已传递给上一页面:", {
+				scannedItems: scannedItems.value,
+				statistics: statistics.value,
+			});
+		} else {
+			console.error("无法访问上一页面实例");
+		}
+	} else {
+		console.error("无法获取上一页面");
+	}
 
-    // 显示成功消息
-    uni.showToast({
-        title: `已添加${statistics.value.totalCount}件商品`,
-        icon: 'success'
-    })
+	// 显示成功消息
+	uni.showToast({
+		title: `已添加${statistics.value.totalCount}件商品`,
+		icon: "success",
+	});
 
-    // 延迟返回，让用户看到成功消息
-    setTimeout(() => {
-        uni.navigateBack()
-    }, 1000)
+	// 延迟返回，让用户看到成功消息
+	setTimeout(() => {
+		uni.navigateBack();
+	}, 1000);
 }
 
 // 返回上一页
 function goBack() {
-    if (scannedItems.value.length > 0) {
-        uni.showModal({
-            title: '确认返回',
-            content: '当前有已扫描的商品，确定要返回吗？',
-            success: (res) => {
-                if (res.confirm) {
-                    uni.navigateBack()
-                }
-            }
-        })
-    } else {
-        uni.navigateBack()
-    }
+	if (scannedItems.value.length > 0) {
+		uni.showModal({
+			title: "确认返回",
+			content: "当前有已扫描的商品，确定要返回吗？",
+			success: (res) => {
+				if (res.confirm) {
+					uni.navigateBack();
+				}
+			},
+		});
+	} else {
+		uni.navigateBack();
+	}
 }
 </script>
 
 <style lang="scss" scoped>
 .scan-page {
-    min-height: 100vh;
-    background: #F8FAFC;
-    padding-bottom: 160rpx;
+	min-height: 100vh;
+	background: #f8fafc;
+	padding-bottom: 200rpx;
 }
 
 // 顶部导航栏
 .header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 20rpx 32rpx;
-    background: white;
-    border-bottom: 1px solid #F0F0F0;
-    position: sticky;
-    top: 0;
-    z-index: 100;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 20rpx 32rpx;
+	background: white;
+	border-bottom: 1px solid #f0f0f0;
+	position: sticky;
+	top: 0;
+	z-index: 100;
 
-    .header-left {
-        width: 48rpx;
-        height: 48rpx;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        cursor: pointer;
-    }
+	.header-left {
+		width: 48rpx;
+		height: 48rpx;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		cursor: pointer;
+	}
 
-    .header-title {
-        font-size: 36rpx;
-        font-weight: bold;
-        color: #333;
-    }
+	.header-title {
+		font-size: 36rpx;
+		font-weight: bold;
+		color: #333;
+	}
 
-    .header-right {
-        .header-stats {
-            font-size: 24rpx;
-            color: #2563EB;
-            background: #EFF6FF;
-            padding: 8rpx 16rpx;
-            border-radius: 12rpx;
-            font-weight: 500;
-        }
-    }
+	.header-right {
+		.header-stats {
+			font-size: 24rpx;
+			color: #2563eb;
+			background: #eff6ff;
+			padding: 8rpx 16rpx;
+			border-radius: 12rpx;
+			font-weight: 500;
+		}
+	}
 }
 
 // 基本信息卡片
 .info-card {
-    margin: 24rpx;
-    background: #FFFFFF;
-    border-radius: 12rpx;
-    border: 1px solid #E5E7EB;
-    overflow: hidden;
-    box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.06);
+	margin: 24rpx;
+	background: #ffffff;
+	border-radius: 12rpx;
+	border: 1px solid #e5e7eb;
+	overflow: hidden;
+	box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.06);
 
-    .card-header {
-        padding: 24rpx;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        color: white;
-        font-weight: 600;
+	.card-header {
+		padding: 24rpx;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		color: white;
+		font-weight: 600;
 
-        &.normal-mode {
-            background: linear-gradient(135deg, #3B82F6 0%, #1D4ED8 100%);
-        }
+		&.normal-mode {
+			background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+		}
 
-        &.return-mode {
-            background: linear-gradient(135deg, #F59E0B 0%, #D97706 100%);
-        }
+		&.return-mode {
+			background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+		}
 
-        .header-title {
-            font-size: 28rpx;
-        }
+		.header-title {
+			font-size: 28rpx;
+		}
 
-        .mode-tag {
-            padding: 8rpx 16rpx;
-            border-radius: 12rpx;
-            font-size: 20rpx;
-            font-weight: 500;
+		.mode-tag {
+			padding: 8rpx 16rpx;
+			border-radius: 12rpx;
+			font-size: 20rpx;
+			font-weight: 500;
 
-            &.normal-tag {
-                background: rgba(255, 255, 255, 0.2);
-                color: white;
-            }
+			&.normal-tag {
+				background: rgba(255, 255, 255, 0.2);
+				color: white;
+			}
 
-            &.return-tag {
-                background: rgba(255, 255, 255, 0.2);
-                color: white;
-            }
-        }
-    }
+			&.return-tag {
+				background: rgba(255, 255, 255, 0.2);
+				color: white;
+			}
+		}
+	}
 
-    .card-content {
-        padding: 24rpx;
+	.card-content {
+		padding: 24rpx;
 
-        .info-row {
-            display: flex;
-            align-items: center;
-            margin-bottom: 16rpx;
+		.info-row {
+			display: flex;
+			align-items: center;
+			margin-bottom: 16rpx;
 
-            &:last-child {
-                margin-bottom: 0;
-            }
+			&:last-child {
+				margin-bottom: 0;
+			}
 
-            .info-label {
-                font-size: 24rpx;
-                color: #6B7280;
-                width: 140rpx;
-                flex-shrink: 0;
-            }
+			.info-label {
+				font-size: 24rpx;
+				color: #6b7280;
+				width: 140rpx;
+				flex-shrink: 0;
+			}
 
-            .info-value {
-                font-size: 24rpx;
-                color: #374151;
-                font-weight: 500;
-                flex: 1;
-            }
-        }
-    }
+			.info-value {
+				font-size: 24rpx;
+				color: #374151;
+				font-weight: 500;
+				flex: 1;
+			}
+		}
+	}
 }
 
 // 扫码操作区域
 .scan-section {
-    margin: 0 24rpx 24rpx;
+	margin: 0 24rpx 24rpx;
 
-    .mode-switch {
-        background: #FFFFFF;
-        border-radius: 12rpx;
-        padding: 20rpx;
-        margin-bottom: 16rpx;
-        border: 1px solid #E5E7EB;
-        display: flex;
-        align-items: center;
-        gap: 20rpx;
+	.mode-switch {
+		background: #ffffff;
+		border-radius: 12rpx;
+		padding: 20rpx;
+		margin-bottom: 16rpx;
+		border: 1px solid #e5e7eb;
+		display: flex;
+		align-items: center;
+		gap: 20rpx;
 
-        .mode-label {
-            font-size: 24rpx;
-            color: #374151;
-            font-weight: 500;
-        }
+		.mode-label {
+			font-size: 24rpx;
+			color: #374151;
+			font-weight: 500;
+		}
 
-        .mode-buttons {
-            display: flex;
-            gap: 12rpx;
+		.mode-buttons {
+			display: flex;
+			gap: 12rpx;
 
-            .mode-btn {
-                display: flex;
-                align-items: center;
-                gap: 8rpx;
-                padding: 12rpx 20rpx;
-                border-radius: 8rpx;
-                font-size: 22rpx;
-                font-weight: 500;
-                transition: all 0.2s ease;
+			.mode-btn {
+				display: flex;
+				align-items: center;
+				gap: 8rpx;
+				padding: 12rpx 20rpx;
+				border-radius: 8rpx;
+				font-size: 22rpx;
+				font-weight: 500;
+				transition: all 0.2s ease;
 
-                &:not(.active) {
-                    background: #F3F4F6;
-                    color: #6B7280;
-                }
+				&:not(.active) {
+					background: #f3f4f6;
+					color: #6b7280;
+				}
 
-                &.active {
-                    background: #2563EB;
-                    color: white;
-                }
-            }
-        }
-    }
+				&.active {
+					background: #2563eb;
+					color: white;
+				}
+			}
+		}
+	}
 
-    .camera-container {
-        position: relative;
-        width: 100%;
-        height: 400rpx;
-        background: #000000;
-        border-radius: 12rpx;
-        overflow: hidden;
-        margin-bottom: 16rpx;
+	.camera-container {
+		position: relative;
+		width: 100%;
+		height: 400rpx;
+		background: #000000;
+		border-radius: 12rpx;
+		overflow: hidden;
+		margin-bottom: 16rpx;
 
-        .camera-view {
-            width: 100%;
-            height: 100%;
-        }
+		.camera-view {
+			width: 100%;
+			height: 100%;
+		}
 
-        .scan-overlay {
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
+		.scan-overlay {
+			position: absolute;
+			top: 0;
+			left: 0;
+			width: 100%;
+			height: 100%;
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			justify-content: center;
 
-            .scan-frame {
-                position: relative;
-                width: 400rpx;
-                height: 150rpx;
-                border: 2rpx solid rgba(255, 255, 255, 0.3);
+			.scan-frame {
+				position: relative;
+				width: 400rpx;
+				height: 150rpx;
+				border: 2rpx solid rgba(255, 255, 255, 0.3);
 
-                .scan-corner {
-                    position: absolute;
-                    width: 40rpx;
-                    height: 40rpx;
-                    border: 4rpx solid #2563EB;
+				.scan-corner {
+					position: absolute;
+					width: 40rpx;
+					height: 40rpx;
+					border: 4rpx solid #2563eb;
 
-                    &.scan-corner-tl {
-                        top: -4rpx;
-                        left: -4rpx;
-                        border-right: none;
-                        border-bottom: none;
-                    }
+					&.scan-corner-tl {
+						top: -4rpx;
+						left: -4rpx;
+						border-right: none;
+						border-bottom: none;
+					}
 
-                    &.scan-corner-tr {
-                        top: -4rpx;
-                        right: -4rpx;
-                        border-left: none;
-                        border-bottom: none;
-                    }
+					&.scan-corner-tr {
+						top: -4rpx;
+						right: -4rpx;
+						border-left: none;
+						border-bottom: none;
+					}
 
-                    &.scan-corner-bl {
-                        bottom: -4rpx;
-                        left: -4rpx;
-                        border-right: none;
-                        border-top: none;
-                    }
+					&.scan-corner-bl {
+						bottom: -4rpx;
+						left: -4rpx;
+						border-right: none;
+						border-top: none;
+					}
 
-                    &.scan-corner-br {
-                        bottom: -4rpx;
-                        right: -4rpx;
-                        border-left: none;
-                        border-top: none;
-                    }
-                }
-            }
+					&.scan-corner-br {
+						bottom: -4rpx;
+						right: -4rpx;
+						border-left: none;
+						border-top: none;
+					}
+				}
+			}
 
-            .scan-tips {
-                margin-top: 40rpx;
-                color: #FFFFFF;
-                font-size: 24rpx;
-                text-align: center;
-                background: rgba(0, 0, 0, 0.6);
-                padding: 16rpx 32rpx;
-                border-radius: 12rpx;
-            }
-        }
-    }
+			.scan-tips {
+				margin-top: 40rpx;
+				color: #ffffff;
+				font-size: 24rpx;
+				text-align: center;
+				background: rgba(0, 0, 0, 0.6);
+				padding: 16rpx 32rpx;
+				border-radius: 12rpx;
+			}
+		}
+	}
 
-    .input-section {
-        background: #FFFFFF;
-        border-radius: 12rpx;
-        padding: 20rpx;
-        border: 1px solid #E5E7EB;
-        margin-bottom: 16rpx;
+	.input-section {
+		background: #ffffff;
+		border-radius: 12rpx;
+		padding: 20rpx;
+		border: 1px solid #e5e7eb;
+		margin-bottom: 16rpx;
 
-        .input-wrapper {
-            display: flex;
-            align-items: center;
-            background: #F9FAFB;
-            border-radius: 8rpx;
-            padding: 0 16rpx;
-            height: 80rpx;
-            border: 1px solid #E5E7EB;
+		.input-wrapper {
+			display: flex;
+			align-items: center;
+			background: #f9fafb;
+			border-radius: 8rpx;
+			padding: 0 16rpx;
+			height: 80rpx;
+			border: 1px solid #e5e7eb;
 
-            .manual-input {
-                flex: 1;
-                font-size: 26rpx;
-                color: #374151;
-                background: transparent;
-                border: none;
-                outline: none;
+			.manual-input {
+				flex: 1;
+				font-size: 26rpx;
+				color: #374151;
+				background: transparent;
+				border: none;
+				outline: none;
 
-                &::placeholder {
-                    color: #9CA3AF;
-                }
-            }
+				&::placeholder {
+					color: #9ca3af;
+				}
+			}
 
-            .input-btn {
-                background: #2563EB;
-                color: #FFFFFF;
-                border: none;
-                padding: 16rpx 24rpx;
-                border-radius: 8rpx;
-                font-size: 24rpx;
-                font-weight: 500;
-                margin-left: 16rpx;
-                transition: all 0.2s ease;
+			.input-btn {
+				background: #2563eb;
+				color: #ffffff;
+				border: none;
+				padding: 16rpx 24rpx;
+				border-radius: 8rpx;
+				font-size: 24rpx;
+				font-weight: 500;
+				margin-left: 16rpx;
+				transition: all 0.2s ease;
 
-                &:active {
-                    background: #1D4ED8;
-                    transform: scale(0.95);
-                }
-            }
-        }
-    }
+				&:active {
+					background: #1d4ed8;
+					transform: scale(0.95);
+				}
+			}
+		}
+	}
 
-    .scan-result {
-        background: #F9FAFB;
-        border-radius: 8rpx;
-        padding: 16rpx;
-        display: flex;
-        align-items: center;
-        gap: 12rpx;
-        border: 1px solid #E5E7EB;
+	.format-tips {
+		margin-top: 12rpx;
+		padding: 8rpx 16rpx;
+		background: #fef3c7;
+		border-radius: 6rpx;
+		border: 1px solid #f59e0b;
 
-        .result-text {
-            font-size: 24rpx;
-            color: #374151;
-        }
+		.tips-text {
+			font-size: 20rpx;
+			color: #92400e;
+			line-height: 1.4;
+		}
+	}
 
-        &.success {
-            background: #D1FAE5;
-            border-color: #A7F3D0;
-        }
+	.scan-result {
+		background: #f9fafb;
+		border-radius: 8rpx;
+		padding: 16rpx;
+		display: flex;
+		align-items: center;
+		gap: 12rpx;
+		border: 1px solid #e5e7eb;
 
-        &.error {
-            background: #FEE2E2;
-            border-color: #FECACA;
-        }
-    }
+		.result-text {
+			font-size: 24rpx;
+			color: #374151;
+		}
+
+		&.success {
+			background: #d1fae5;
+			border-color: #a7f3d0;
+		}
+
+		&.error {
+			background: #fee2e2;
+			border-color: #fecaca;
+		}
+	}
 }
 
 // 统计卡片
 .stats-card {
-    margin: 0 24rpx 24rpx;
-    background: #FFFFFF;
-    border-radius: 12rpx;
-    border: 1px solid #E5E7EB;
-    overflow: hidden;
+	margin: 0 24rpx 24rpx;
+	background: #ffffff;
+	border-radius: 12rpx;
+	border: 1px solid #e5e7eb;
+	overflow: hidden;
 
-    .stats-header {
-        padding: 24rpx;
-        border-bottom: 1px solid #F3F4F6;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        background: #FAFBFC;
+	.stats-header {
+		padding: 24rpx;
+		border-bottom: 1px solid #f3f4f6;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		background: #fafbfc;
 
-        .stats-title {
-            display: flex;
-            align-items: center;
-            gap: 8rpx;
-            font-size: 28rpx;
-            font-weight: 600;
-            color: #374151;
-        }
+		.stats-title {
+			display: flex;
+			align-items: center;
+			gap: 8rpx;
+			font-size: 28rpx;
+			font-weight: 600;
+			color: #374151;
+		}
 
-        .stats-summary {
-            font-size: 22rpx;
-            color: #059669;
-            background: #D1FAE5;
-            padding: 8rpx 16rpx;
-            border-radius: 8rpx;
-            font-weight: 600;
-        }
-    }
+		.stats-summary {
+			font-size: 22rpx;
+			color: #059669;
+			background: #d1fae5;
+			padding: 8rpx 16rpx;
+			border-radius: 8rpx;
+			font-weight: 600;
+		}
+	}
 
-    .stats-content {
-        padding: 24rpx;
-        display: flex;
-        justify-content: space-around;
+	.stats-content {
+		padding: 24rpx;
+		display: flex;
+		justify-content: space-around;
 
-        .stat-item {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 8rpx;
+		.stat-item {
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			gap: 8rpx;
 
-            .stat-label {
-                font-size: 22rpx;
-                color: #6B7280;
-            }
+			.stat-label {
+				font-size: 22rpx;
+				color: #6b7280;
+			}
 
-            .stat-value {
-                font-size: 28rpx;
-                font-weight: 600;
+			.stat-value {
+				font-size: 28rpx;
+				font-weight: 600;
 
-                &.single-count {
-                    color: #2563EB;
-                }
+				&.single-count {
+					color: #2563eb;
+				}
 
-                &.box-count {
-                    color: #059669;
-                }
+				&.box-count {
+					color: #059669;
+				}
 
-                &.total-count {
-                    color: #D97706;
-                }
-            }
-        }
-    }
+				&.total-count {
+					color: #dc2626;
+				}
+			}
+		}
+	}
 }
 
 // 扫码列表
 .scanned-list-container {
-    margin: 0 24rpx;
+	margin: 0 24rpx 40rpx;
 
-    .list-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        margin-bottom: 16rpx;
-        padding: 0 8rpx;
+	.list-header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		margin-bottom: 16rpx;
+		padding: 0 8rpx;
 
-        .list-title {
-            font-size: 28rpx;
-            font-weight: 600;
-            color: #374151;
-        }
+		.list-title {
+			font-size: 28rpx;
+			font-weight: 600;
+			color: #374151;
+		}
 
-        .list-actions {
-            .clear-btn {
-                font-size: 24rpx;
-                color: #DC2626;
-                padding: 8rpx 16rpx;
-                border-radius: 6rpx;
-                background: #FEE2E2;
-            }
-        }
-    }
+		.list-actions {
+			.clear-btn {
+				font-size: 24rpx;
+				color: #dc2626;
+				padding: 8rpx 16rpx;
+				border-radius: 6rpx;
+				background: #fee2e2;
+			}
+		}
+	}
 
-    .scanned-list {
-        background: #FFFFFF;
-        border-radius: 12rpx;
-        border: 1px solid #E5E7EB;
-        overflow: hidden;
+	.scanned-list {
+		background: #ffffff;
+		border-radius: 12rpx;
+		border: 1px solid #e5e7eb;
+		overflow: hidden;
+		margin-bottom: 40rpx;
 
-        .scanned-item {
-            border-bottom: 1px solid #F3F4F6;
+		.scanned-item {
+			border-bottom: 1px solid #f3f4f6;
 
-            &:last-child {
-                border-bottom: none;
-            }
-        }
-    }
+			&:last-child {
+				border-bottom: none;
+			}
+		}
+	}
 }
 
 // 箱码项样式
 .box-item {
-    .box-header {
-        padding: 20rpx;
-        background: #FAFBFC;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
+	.box-header {
+		padding: 20rpx;
+		background: #fafbfc;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
 
-        .box-main-info {
-            flex: 1;
-            display: flex;
-            align-items: center;
-            gap: 12rpx;
+		.box-main-info {
+			flex: 1;
+			display: flex;
+			align-items: center;
+			gap: 12rpx;
 
-            .status-tag {
-                padding: 6rpx 12rpx;
-                border-radius: 6rpx;
-                font-size: 20rpx;
-                font-weight: 600;
-                flex-shrink: 0;
+			.status-tag {
+				padding: 6rpx 12rpx;
+				border-radius: 6rpx;
+				font-size: 20rpx;
+				font-weight: 600;
+				flex-shrink: 0;
 
-                &.packed {
-                    background: #D1FAE5;
-                    color: #059669;
-                }
+				&.packed {
+					background: #d1fae5;
+					color: #059669;
+				}
 
-                &.unpacked {
-                    background: #FEF3C7;
-                    color: #D97706;
-                }
-            }
+				&.unpacked {
+					background: #fef3c7;
+					color: #d97706;
+				}
+			}
 
-            .code-value {
-                font-family: monospace;
-                font-size: 22rpx;
-                color: #374151;
-                font-weight: 500;
-                background: #F3F4F6;
-                padding: 6rpx 8rpx;
-                border-radius: 4rpx;
-                flex-shrink: 0;
-            }
+			.code-value {
+				font-family: monospace;
+				font-size: 22rpx;
+				color: #374151;
+				font-weight: 500;
+				background: #f3f4f6;
+				padding: 6rpx 8rpx;
+				border-radius: 4rpx;
+				flex-shrink: 0;
+			}
 
-            .product-name {
-                font-size: 24rpx;
-                color: #374151;
-                flex: 1;
-                overflow: hidden;
-                text-overflow: ellipsis;
-                white-space: nowrap;
-            }
+			.product-name {
+				font-size: 24rpx;
+				color: #374151;
+				flex: 1;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
+			}
 
-            .product-count {
-                font-size: 20rpx;
-                color: #2563EB;
-                background: #EFF6FF;
-                padding: 4rpx 8rpx;
-                border-radius: 4rpx;
-                font-weight: 500;
-                flex-shrink: 0;
-            }
-        }
+			.product-count {
+				font-size: 20rpx;
+				color: #2563eb;
+				background: #eff6ff;
+				padding: 4rpx 8rpx;
+				border-radius: 4rpx;
+				font-weight: 500;
+				flex-shrink: 0;
+			}
+		}
 
-        .box-actions {
-            display: flex;
-            align-items: center;
-            gap: 16rpx;
+		.box-actions {
+			display: flex;
+			align-items: center;
+			gap: 16rpx;
 
-            .expand-icon {
-                width: 32rpx;
-                height: 32rpx;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                transition: transform 0.2s ease;
+			.expand-icon {
+				width: 32rpx;
+				height: 32rpx;
+				display: flex;
+				align-items: center;
+				justify-content: center;
+				transition: transform 0.2s ease;
 
-                &.rotated {
-                    transform: rotate(90deg);
-                }
-            }
+				&.rotated {
+					transform: rotate(90deg);
+				}
+			}
 
-            .remove-btn {
-                width: 32rpx;
-                height: 32rpx;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-            }
-        }
-    }
+			.remove-btn {
+				width: 32rpx;
+				height: 32rpx;
+				display: flex;
+				align-items: center;
+				justify-content: center;
+			}
+		}
+	}
 
-    .box-products {
-        padding: 20rpx;
-        background: #F0FDF4;
+	.box-products {
+		padding: 20rpx;
+		background: #f0fdf4;
 
-        .products-header {
-            margin-bottom: 16rpx;
-            padding-bottom: 12rpx;
-            border-bottom: 1px solid #E5E7EB;
+		.products-header {
+			margin-bottom: 16rpx;
+			padding-bottom: 12rpx;
+			border-bottom: 1px solid #e5e7eb;
 
-            .products-title {
-                font-size: 22rpx;
-                color: #6B7280;
-                font-weight: 500;
-            }
-        }
+			.products-title {
+				font-size: 22rpx;
+				color: #6b7280;
+				font-weight: 500;
+			}
+		}
 
-        .products-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(200rpx, 1fr));
-            gap: 8rpx;
+		.products-grid {
+			display: grid;
+			grid-template-columns: repeat(auto-fill, minmax(200rpx, 1fr));
+			gap: 8rpx;
 
-            .product-code-item {
-                background: #FFFFFF;
-                padding: 12rpx;
-                border-radius: 6rpx;
-                border: 1px solid #E5E7EB;
+			.product-code-item {
+				background: #ffffff;
+				padding: 12rpx;
+				border-radius: 6rpx;
+				border: 1px solid #e5e7eb;
 
-                .product-code-text {
-                    font-family: monospace;
-                    font-size: 20rpx;
-                    color: #374151;
-                    font-weight: 400;
-                }
-            }
-        }
-    }
+				.product-code-text {
+					font-family: monospace;
+					font-size: 20rpx;
+					color: #374151;
+					font-weight: 400;
+				}
+			}
+		}
+	}
 }
 
 // 单独产品码样式
 .single-product-item {
-    padding: 20rpx;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    background: #FAFBFC;
+	padding: 20rpx;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	background: #fafbfc;
 
-    .single-main-info {
-        flex: 1;
-        display: flex;
-        align-items: center;
-        gap: 12rpx;
+	.single-main-info {
+		flex: 1;
+		display: flex;
+		align-items: center;
+		gap: 12rpx;
 
-        .status-tag {
-            padding: 6rpx 12rpx;
-            border-radius: 6rpx;
-            font-size: 20rpx;
-            font-weight: 600;
-            flex-shrink: 0;
+		.status-tag {
+			padding: 6rpx 12rpx;
+			border-radius: 6rpx;
+			font-size: 20rpx;
+			font-weight: 600;
+			flex-shrink: 0;
 
-            &.single {
-                background: #EFF6FF;
-                color: #2563EB;
-            }
-        }
+			&.single {
+				background: #eff6ff;
+				color: #2563eb;
+			}
+		}
 
-        .code-value {
-            font-family: monospace;
-            font-size: 22rpx;
-            color: #374151;
-            font-weight: 500;
-            background: #F3F4F6;
-            padding: 6rpx 8rpx;
-            border-radius: 4rpx;
-            flex-shrink: 0;
-        }
+		.code-value {
+			font-family: monospace;
+			font-size: 22rpx;
+			color: #374151;
+			font-weight: 500;
+			background: #f3f4f6;
+			padding: 6rpx 8rpx;
+			border-radius: 4rpx;
+			flex-shrink: 0;
+		}
 
-        .product-name {
-            font-size: 24rpx;
-            color: #374151;
-            flex: 1;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-        }
-    }
+		.product-name {
+			font-size: 24rpx;
+			color: #374151;
+			flex: 1;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+	}
 
-    .remove-btn {
-        width: 32rpx;
-        height: 32rpx;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-    }
+	.remove-btn {
+		width: 32rpx;
+		height: 32rpx;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
 }
 
 // 空状态
 .empty-state {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    padding: 80rpx 40rpx;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	padding: 80rpx 40rpx;
 
-    .empty-text {
-        font-size: 28rpx;
-        color: #9CA3AF;
-        margin: 20rpx 0 8rpx;
-        font-weight: 500;
-    }
+	.empty-text {
+		font-size: 28rpx;
+		color: #9ca3af;
+		margin: 20rpx 0 8rpx;
+		font-weight: 500;
+	}
 
-    .empty-desc {
-        font-size: 24rpx;
-        color: #D1D5DB;
-    }
+	.empty-desc {
+		font-size: 24rpx;
+		color: #d1d5db;
+	}
 }
 
 // 底部操作按钮
 .bottom-actions {
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    padding: 20rpx 24rpx calc(20rpx + env(safe-area-inset-bottom));
-    background: #FFFFFF;
-    border-top: 1px solid #E5E7EB;
-    box-shadow: 0 -4rpx 12rpx rgba(0, 0, 0, 0.05);
+	position: fixed;
+	bottom: 0;
+	left: 0;
+	right: 0;
+	padding: 20rpx 24rpx calc(20rpx + env(safe-area-inset-bottom));
+	background: #ffffff;
+	border-top: 1px solid #e5e7eb;
+	box-shadow: 0 -4rpx 12rpx rgba(0, 0, 0, 0.05);
 
-    .action-info {
-        margin-bottom: 16rpx;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
+	.action-info {
+		margin-bottom: 16rpx;
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
 
-        .progress-text,
-        .total-text {
-            font-size: 22rpx;
-            color: #374151;
-            font-weight: 500;
-        }
-    }
+		.progress-text,
+		.total-text {
+			font-size: 22rpx;
+			color: #374151;
+			font-weight: 500;
+		}
+	}
 
-    .action-buttons {
-        display: flex;
-        gap: 16rpx;
-    }
+	.action-buttons {
+		display: flex;
+		gap: 16rpx;
+	}
 
-    .btn {
-        flex: 1;
-        height: 80rpx;
-        border: none;
-        border-radius: 8rpx;
-        font-size: 26rpx;
-        font-weight: 500;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 8rpx;
-        transition: all 0.2s ease;
+	.btn {
+		flex: 1;
+		height: 80rpx;
+		border: none;
+		border-radius: 8rpx;
+		font-size: 26rpx;
+		font-weight: 500;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 8rpx;
+		transition: all 0.2s ease;
 
-        &.btn-primary {
-            background: #2563EB;
-            color: #FFFFFF;
+		&.btn-primary {
+			background: #2563eb;
+			color: #ffffff;
 
-            &:active:not(.disabled) {
-                background: #1D4ED8;
-                transform: translateY(2rpx);
-            }
+			&:active:not(.disabled) {
+				background: #1d4ed8;
+				transform: translateY(2rpx);
+			}
 
-            &.disabled {
-                background: #D1D5DB;
-                color: #9CA3AF;
-            }
-        }
+			&.disabled {
+				background: #d1d5db;
+				color: #9ca3af;
+			}
+		}
 
-        &.btn-outline {
-            background: #FFFFFF;
-            color: #6B7280;
-            border: 1px solid #D1D5DB;
+		&.btn-outline {
+			background: #ffffff;
+			color: #6b7280;
+			border: 1px solid #d1d5db;
 
-            &:active {
-                background: #F9FAFB;
-                border-color: #9CA3AF;
-            }
-        }
-    }
+			&:active {
+				background: #f9fafb;
+				border-color: #9ca3af;
+			}
+		}
+	}
 }
 </style>
