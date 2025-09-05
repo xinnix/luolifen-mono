@@ -18,12 +18,21 @@ export class AppItemCodeCodeController extends BaseController {
   @Inject()
   itemCodeCodeService: ItemCodeCodeService;
 
+  @Inject()
+  ctx;
+
   /**
    * 获取码信息
    * @param code
    */
   @Post('/getInfoByCode')
-  async getInfoByCode(@Body('code') code: string) {
-    return this.ok(await this.itemCodeCodeService.getInfoByCode(code));
+  async getInfoByCode(
+    @Body('code') code: string,
+    @Body('source') source: string
+  ) {
+    const operatorId = this.ctx.staff.adminId;
+    return this.ok(
+      await this.itemCodeCodeService.getInfoByCode(code, source, operatorId)
+    );
   }
 }
