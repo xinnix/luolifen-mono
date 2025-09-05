@@ -746,6 +746,84 @@ function checkBrandMatch(productBrandId: number): boolean {
 	return brandIdArray.includes(productBrandId);
 }
 
+// 过滤经销商列表，只保留代理品牌与用户品牌有交集的经销商
+function filterDealersByBrand(dealers: any[]): any[] {
+	if (!dealers || dealers.length === 0) {
+		return dealers;
+	}
+
+	// 如果用户没有品牌信息，返回空数组（不允许出库到任何经销商）
+	if (!props.userInfo?.brandIds) {
+		console.warn('用户没有品牌信息，无法筛选经销商');
+		return [];
+	}
+
+	// 获取用户品牌ID数组
+	let userBrandIds: number[] = [];
+	if (typeof props.userInfo.brandIds === 'string') {
+		userBrandIds = props.userInfo.brandIds
+			.split(',')
+			.map(id => parseInt(id.trim()))
+			.filter(id => !isNaN(id));
+	} else if (Array.isArray(props.userInfo.brandIds)) {
+		// 处理数组中的每个元素，确保都是数字类型
+		userBrandIds = props.userInfo.brandIds
+			.map(id => {
+				if (typeof id === 'string') {
+					return parseInt(id.trim());
+				} else if (typeof id === 'number') {
+					return id;
+				}
+				return NaN;
+			})
+			.filter(id => !isNaN(id));
+	} else {
+		console.warn('用户品牌信息格式不正确:', props.userInfo.brandIds);
+		return [];
+	}
+
+	if (userBrandIds.length === 0) {
+		console.warn('用户品牌ID数组为空，无法筛选经销商');
+		return [];
+	}
+
+	// 过滤经销商
+	const filteredDealers = dealers.filter(dealer => {
+		if (!dealer.brandIds) {
+			return false;
+		}
+
+		// 处理经销商品牌ID数组
+		let dealerBrandIds: number[] = [];
+		if (typeof dealer.brandIds === 'string') {
+			dealerBrandIds = dealer.brandIds
+				.split(',')
+				.map(id => parseInt(id.trim()))
+				.filter(id => !isNaN(id));
+		} else if (Array.isArray(dealer.brandIds)) {
+			// 处理数组中的每个元素，确保都是数字类型
+			dealerBrandIds = dealer.brandIds
+				.map(id => {
+					if (typeof id === 'string') {
+						return parseInt(id.trim());
+					} else if (typeof id === 'number') {
+						return id;
+					}
+					return NaN;
+				})
+				.filter(id => !isNaN(id));
+		} else {
+			return false;
+		}
+
+		// 检查是否有交集
+		return dealerBrandIds.some(brandId => userBrandIds.includes(brandId));
+	});
+
+	console.log(`品牌过滤结果: 原始经销商数量 ${dealers.length}, 过滤后数量 ${filteredDealers.length}`);
+	return filteredDealers;
+}
+
 // 扫码统计信息
 const scanStatistics = computed(() => {
 	const boxCount = scannedItems.value.filter(item => item.type === 'box').length;
@@ -1000,8 +1078,10 @@ async function handleTypeSelectChange(typeId: number) {
 			const res = await props.service.dealer.dealer.list({
 				parentId: props.userInfo?.dealerId
 			});
-			selectedDealerId.value = res[0]?.id;
-			dealerOptions.value = res.map((d: any) => ({
+			// 应用品牌过滤
+			const filteredRes = filterDealersByBrand(res);
+			selectedDealerId.value = filteredRes[0]?.id;
+			dealerOptions.value = filteredRes.map((d: any) => ({
 				id: d.id,
 				name: d.name,
 				brandIds: d.brandIds || []
@@ -1018,8 +1098,10 @@ async function handleTypeSelectChange(typeId: number) {
 			const res = await props.service.dealer.dealer.list({
 				id: props.currentDealer?.parentId
 			});
-			selectedDealerId.value = res[0]?.id;
-			dealerOptions.value = res.map((d: any) => ({
+			// 应用品牌过滤
+			const filteredRes = filterDealersByBrand(res);
+			selectedDealerId.value = filteredRes[0]?.id;
+			dealerOptions.value = filteredRes.map((d: any) => ({
 				id: d.id,
 				name: d.name,
 				brandIds: d.brandIds || []
@@ -1038,8 +1120,10 @@ async function handleTypeSelectChange(typeId: number) {
 			if (!parentId) throw new Error('未获取到当前经销商的上级');
 			const res = await props.service.dealer.dealer.list({ parentId });
 			const filtered = res.filter((d: any) => d.id !== props.userInfo?.dealerId);
-			selectedDealerId.value = filtered[0]?.id;
-			dealerOptions.value = filtered.map((d: any) => ({
+			// 应用品牌过滤
+			const filteredRes = filterDealersByBrand(filtered);
+			selectedDealerId.value = filteredRes[0]?.id;
+			dealerOptions.value = filteredRes.map((d: any) => ({
 				id: d.id,
 				name: d.name,
 				brandIds: d.brandIds || []
