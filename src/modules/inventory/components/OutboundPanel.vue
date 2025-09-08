@@ -321,6 +321,19 @@
 								</div>
 							</div>
 							<div class="section-content">
+								<!-- 多品牌提示 -->
+								<div v-if="hasMultipleBrands" class="multi-brand-alert">
+									<el-alert type="warning" :closable="false" show-icon effect="dark">
+										<template #title>
+											<div class="multi-brand-title">
+												<el-icon>
+													<warning />
+												</el-icon>
+												<span>注意：已扫描列表包含多个品牌的产品</span>
+											</div>
+										</template>
+									</el-alert>
+								</div>
 								<div class="scan-list" ref="scanListRef">
 									<template v-if="scannedItems.length > 0">
 										<div v-for="(item, index) in [...scannedItems].reverse()" :key="item.code"
@@ -919,10 +932,30 @@ const scanStatistics = computed(() => {
 	const boxCount = scannedItems.value.filter(item => item.type === 'box').length;
 	const productCount = scannedItems.value.filter(item => item.type === 'product').length;
 
+	// 统计不同品牌
+	const brandIds = new Set<number>();
+	const brandNames = new Set<string>();
+
+	scannedItems.value.forEach(item => {
+		if (item.brandId) {
+			brandIds.add(item.brandId);
+		}
+		if (item.brandName) {
+			brandNames.add(item.brandName);
+		}
+	});
+
 	return {
 		boxCount,
-		productCount
+		productCount,
+		brandCount: brandIds.size,
+		brandNames: Array.from(brandNames)
 	};
+});
+
+// 检查是否包含多个品牌
+const hasMultipleBrands = computed(() => {
+	return scanStatistics.value.brandCount > 1;
 });
 
 // 绑定统计信息
@@ -948,6 +981,8 @@ const statistics = computed(() => {
 			packedBoxCount: number;
 			unpackedProductCount: number;
 			totalProductCount: number;
+			brandId?: number;
+			brandName?: string;
 		}
 	> = {};
 
@@ -964,7 +999,9 @@ const statistics = computed(() => {
 					catNumber,
 					packedBoxCount: 0,
 					unpackedProductCount: 0,
-					totalProductCount: 0
+					totalProductCount: 0,
+					brandId: item.brandId,
+					brandName: item.brandName
 				};
 			}
 
@@ -988,7 +1025,9 @@ const statistics = computed(() => {
 					catNumber,
 					packedBoxCount: 0,
 					unpackedProductCount: 0,
-					totalProductCount: 0
+					totalProductCount: 0,
+					brandId: item.brandId,
+					brandName: item.brandName
 				};
 			}
 
@@ -1005,7 +1044,8 @@ const statistics = computed(() => {
 	return {
 		products,
 		totalBoxes: scannedItems.value.filter(item => item.type === 'box').length,
-		totalProducts: products.reduce((sum, p) => sum + p.totalProductCount, 0)
+		totalProducts: products.reduce((sum, p) => sum + p.totalProductCount, 0),
+		brandCount: new Set(products.filter(p => p.brandId).map(p => p.brandId)).size
 	};
 });
 
@@ -1034,11 +1074,22 @@ function initAudioEffects() {
 	successAudio.src = URL.createObjectURL(successBlob);
 
 	const errorAudioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
-	const errorBuffer = errorAudioContext.createBuffer(1, 22050, 22050);
+	const errorBuffer = errorAudioContext.createBuffer(1, 44100, 22050);
 	const errorData = errorBuffer.getChannelData(0);
 
-	for (let i = 0; i < 22050; i++) {
-		errorData[i] = Math.sin((2 * Math.PI * 300 * i) / 22050) * 0.3 * Math.exp(-i / 3000);
+	// 创建失败感的音效：低频 + 不和谐音 + 快速衰减
+	for (let i = 0; i < 44100; i++) {
+		const t = i / 22050;
+		// 主音：低频200Hz
+		const mainTone = Math.sin(2 * Math.PI * 200 * t);
+		// 不和谐音：略高频率创造不和谐感
+		const dissonance = Math.sin(2 * Math.PI * 240 * t) * 0.5;
+		// 快速衰减，营造失败的急促感
+		const envelope = Math.exp(-t * 8);
+		// 添加轻微的噪音增加粗糙感
+		const noise = (Math.random() - 0.5) * 0.1;
+		
+		errorData[i] = (mainTone + dissonance + noise) * 0.4 * envelope;
 	}
 
 	const errorBlob = bufferToWave(errorBuffer, 22050);
@@ -1472,7 +1523,7 @@ function handleScan() {
 	};
 
 	ElMessage.success(`码 ${code} 已添加，正在获取详细信息...`);
-	playSuccessSound();
+	// 先不播放提示音，等待详细信息获取后再决定播放哪种提示音
 	scanInput.value = '';
 
 	// 异步获取详细信息
@@ -1481,6 +1532,7 @@ function handleScan() {
 
 // 异步获取码详细信息
 async function fetchCodeDetails(code: string, codeType: string, source: string, itemIndex: number) {
+	let isSuccess = true; // 标记是否成功添加到列表
 	try {
 		if (codeType === 'box') {
 			const packlog = await props.service.itemcode.packlog.getInfoByBoxCode({
@@ -1490,20 +1542,25 @@ async function fetchCodeDetails(code: string, codeType: string, source: string, 
 				throw new Error('该箱码未关联任何产品');
 			}
 			if (packlog.status === 0) {
+				isSuccess = false;
 				throw new Error('该箱码未确认入库');
 			} else if (packlog.status === 2) {
+				isSuccess = false;
 				throw new Error('该箱码取消了入库，不能添加');
 			}
 
 			if (packlog.packStatus === 2) {
+				isSuccess = false;
 				throw new Error('该箱码已拆箱，不能整箱扫码');
 			}
 
 			if (packlog.transferStatus === 1) {
+				isSuccess = false;
 				throw new Error('该箱码正在流转中，无法重复出库');
 			}
 
 			if (packlog.currentDealerId !== props.userInfo?.dealerId) {
+				isSuccess = false;
 				throw new Error('该箱码不在本经销商，无法添加');
 			}
 
@@ -1531,9 +1588,11 @@ async function fetchCodeDetails(code: string, codeType: string, source: string, 
 
 			// 检查品牌是否匹配经销商代理品牌
 			if (packlog.brandId && !checkBrandMatch(packlog.brandId)) {
+				isSuccess = false;
 				const brandName = brandsData.value.find(brand => brand.id === packlog.brandId)?.name || '未知品牌';
 				const dealerName = selectedDealerName.value || '目标经销商';
 
+				playErrorSound();
 				ElMessageBox.alert(
 					`出货品牌不符合代理商！\n\n商品品牌：${brandName}\n目标代理商：${dealerName}\n\n该商品品牌不在代理商 ${dealerName} 的代理品牌列表中，无法出库。`,
 					'品牌不匹配',
@@ -1546,6 +1605,7 @@ async function fetchCodeDetails(code: string, codeType: string, source: string, 
 
 				// 移除已添加的项目
 				scannedItems.value.splice(itemIndex, 1);
+				playErrorSound();
 				return;
 			}
 
@@ -1553,22 +1613,48 @@ async function fetchCodeDetails(code: string, codeType: string, source: string, 
 			if (packlog.brandId && !checkUserBrandMatch(packlog.brandId)) {
 				const brandName = brandsData.value.find(brand => brand.id === packlog.brandId)?.name || '未知品牌';
 
-				// 提示用户但不阻止添加
-				ElMessageBox.confirm(
-					`警告：该商品品牌超出您的出货品牌范围！\n\n商品品牌：${brandName}\n\n该商品品牌不在您的可出货品牌列表中，是否确认添加？`,
-					'品牌超出范围',
-					{
-						confirmButtonText: '确认添加',
-						cancelButtonText: '取消添加',
-						type: 'warning',
-						distinguishCancelAndClose: true
-					}
-				).catch((action) => {
+				// 先移除临时添加的项目
+				scannedItems.value.splice(itemIndex, 1);
+
+				// 提示用户确认是否添加
+				playErrorSound();
+				try {
+					await ElMessageBox.confirm(
+						`警告：该商品品牌超出您的出货品牌范围！\n\n商品品牌：${brandName}\n\n该商品品牌不在您的可出货品牌列表中，是否确认添加？`,
+						'品牌超出范围',
+						{
+							confirmButtonText: '确认添加',
+							cancelButtonText: '取消',
+							type: 'warning',
+							distinguishCancelAndClose: true
+						}
+					);
+					// 用户确认添加，重新添加到列表
+					scannedItems.value.push({
+						code: code,
+						type: 'box',
+						packlogId: packlog.id,
+						status: packlog.status,
+						productName: packlog.productName || '未知产品',
+						productId: packlog.productId,
+						catNumber: packlog.catNumber,
+						productCodes: packlog.productCodes,
+						brandId: packlog.brandId,
+						brandName: packlog.brandName,
+						isExpanded: false,
+						loadError: false,
+						errorMessage: '',
+						source: packlog.source || 'normal'
+					});
+					playSuccessSound();
+					return; // 直接返回，不执行后续的正常添加逻辑
+				} catch (action) {
 					if (action === 'cancel') {
-						// 用户选择取消添加，移除已添加的项目
-						scannedItems.value.splice(itemIndex, 1);
+						// 用户选择取消添加
+						isSuccess = false;
+						return;
 					}
-				});
+				}
 			}
 
 			scannedItems.value[itemIndex] = {
@@ -1592,17 +1678,21 @@ async function fetchCodeDetails(code: string, codeType: string, source: string, 
 				throw new Error('未找到该码信息');
 			}
 			if (codeInfo.isSold) {
+				isSuccess = false;
 				throw new Error('该产品码已售出，无法添加');
 			}
 			if (codeInfo.transferStatus === 1) {
+				isSuccess = false;
 				throw new Error('该产品码在流转中，无法添加');
 			}
 			if (codeInfo.currentDealerId !== props.userInfo?.dealerId) {
+				isSuccess = false;
 				throw new Error('该产品码不在本经销商，无法添加');
 			}
 
 			// 检查品牌是否匹配经销商代理品牌
 			if (codeInfo.brandId && !checkBrandMatch(codeInfo.brandId)) {
+				isSuccess = false;
 				const brandName = brandsData.value.find(brand => brand.id === codeInfo.brandId)?.name || '未知品牌';
 				const dealerName = selectedDealerName.value || '目标经销商';
 
@@ -1618,6 +1708,7 @@ async function fetchCodeDetails(code: string, codeType: string, source: string, 
 
 				// 移除已添加的项目
 				scannedItems.value.splice(itemIndex, 1);
+				playErrorSound();
 				return;
 			}
 
@@ -1625,8 +1716,13 @@ async function fetchCodeDetails(code: string, codeType: string, source: string, 
 			if (codeInfo.brandId && !checkUserBrandMatch(codeInfo.brandId)) {
 				const brandName = brandsData.value.find(brand => brand.id === codeInfo.brandId)?.name || '未知品牌';
 
-				// 提示用户但不阻止添加
-				ElMessageBox.confirm(
+				// 先移除临时添加的项目
+				scannedItems.value.splice(itemIndex, 1);
+
+				// 提示用户确认是否添加
+			playErrorSound();
+			try {
+				await ElMessageBox.confirm(
 					`警告：该商品品牌超出您的出货品牌范围！\n\n商品品牌：${brandName}\n\n该商品品牌不在您的可出货品牌列表中，是否确认添加？`,
 					'品牌超出范围',
 					{
@@ -1635,12 +1731,30 @@ async function fetchCodeDetails(code: string, codeType: string, source: string, 
 						type: 'warning',
 						distinguishCancelAndClose: true
 					}
-				).catch((action) => {
+				);
+					// 用户确认添加，重新添加到列表
+					scannedItems.value.push({
+						code: code,
+						type: 'product',
+						productName: codeInfo.productName,
+						productId: codeInfo.productId,
+						catNumber: codeInfo.catNumber,
+						brandId: codeInfo.brandId,
+						brandName: codeInfo.brandName,
+						loadError: false,
+						errorMessage: '',
+						source: codeInfo.source || 'normal'
+					});
+					playSuccessSound();
+					return; // 直接返回，不执行后续的正常添加逻辑
+				} catch (action) {
 					if (action === 'cancel') {
-						// 用户选择取消添加，移除已添加的项目
-						scannedItems.value.splice(itemIndex, 1);
+						// 用户选择取消添加
+						
+						isSuccess = false;
+						return;
 					}
-				});
+				}
 			}
 
 			scannedItems.value[itemIndex] = {
@@ -1664,6 +1778,7 @@ async function fetchCodeDetails(code: string, codeType: string, source: string, 
 		console.log(`码 ${code} 详细信息获取成功`);
 	} catch (error: any) {
 		console.error(`获取码 ${code} 详细信息失败:`, error);
+		isSuccess = false;
 
 		// 检查是否为网络错误
 		if (isNetworkError(error)) {
@@ -1675,10 +1790,17 @@ async function fetchCodeDetails(code: string, codeType: string, source: string, 
 				errorMessage: error.message || '网络错误，请重试'
 			};
 			ElMessage.error(`获取码 ${code} 详细信息失败: ${error.message || '网络错误，请稍后重试'}`);
+			playErrorSound();
 		} else {
 			// 其他业务错误，从列表中移除
 			ElMessage.error(`码 ${code} 查询失败: ${error.message || '未知错误'}`);
 			scannedItems.value.splice(itemIndex, 1);
+			playErrorSound();
+		}
+	} finally {
+		// 如果成功添加到列表且没有弹出提示框，播放成功提示音
+		if (isSuccess) {
+			playSuccessSound();
 		}
 	}
 }
@@ -1882,6 +2004,7 @@ async function handleBindScan(code: string) {
 		const brandName = brandsData.value.find(brand => brand.id === currentBindingProduct.value.brandId)?.name || '未知品牌';
 		const dealerName = selectedDealerName.value || '目标经销商';
 
+		playErrorSound();
 		ElMessageBox.alert(
 			`出货品牌不符合代理商！\n\n产品品牌：${brandName}\n目标代理商：${dealerName}\n\n该产品品牌不在代理商 ${dealerName} 的代理品牌列表中，无法绑定。`,
 			'品牌不匹配',
@@ -2361,6 +2484,7 @@ function beforeImportExcel(file: File) {
 					.map(item => `${item.code}: ${item.reason}`)
 					.join('\n');
 
+				playErrorSound();
 				ElMessageBox.alert(
 					`以下码校验未通过，请检查后重新导入：\n${errorMessages}`,
 					'导入失败',
