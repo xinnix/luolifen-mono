@@ -186,9 +186,7 @@ export class ItemCodeBatchService extends BaseService {
       worksheet.addRow({
         index: index + 1,
         code: code,
-        qrcode: `https://${
-          brandConf.find(item => item.brandId === brandId)?.domain
-        }/verify/${this.encryptCode(code)}`,
+        qrcode: `https://lily.classmaster.cn/verify/${this.encryptCode(code)}`,
         brandName: brandList.find(item => item.id === brandId)?.name,
         batchId: batchId,
         createTime: now,
