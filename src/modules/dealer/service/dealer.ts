@@ -74,7 +74,11 @@ export class DealerDealerService extends BaseService {
     });
 
     // 4. 获取角色并分配
-    const role = await this.baseSysRoleService.getRoleByLabel('dealer_op');
+    let role = await this.baseSysRoleService.getRoleByLabel('dealer_op');
+    if (dealer.isStore) {
+      role = await this.baseSysRoleService.getRoleByLabel('store_manager');
+    }
+
     await this.baseSysUserService.updateUserRole({
       id: userId,
       roleIdList: [role.id],
