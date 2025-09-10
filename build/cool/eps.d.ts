@@ -439,6 +439,78 @@ declare namespace Eps {
 		[key: string]: any;
 	}
 
+	interface InventoryStockEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 产品ID
+		 */
+		productId?: number;
+
+		/**
+		 * 经销商ID
+		 */
+		dealerId?: number;
+
+		/**
+		 * 累计产量
+		 */
+		totalProductionQuantity?: number;
+
+		/**
+		 * 当前库存量
+		 */
+		currentStockQuantity?: number;
+
+		/**
+		 * 最低库存预警值
+		 */
+		minimumStockWarningValue?: number;
+
+		/**
+		 * 产品名称
+		 */
+		productName?: string;
+
+		/**
+		 * 产品编号
+		 */
+		productNo?: string;
+
+		/**
+		 * 经销商名称
+		 */
+		dealerName?: string;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: string;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: string;
+
+		/**
+		 * 品牌名称
+		 */
+		brandName?: string;
+
+		/**
+		 * 品牌ID
+		 */
+		brandId?: number;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
 	interface InventoryTransferEntity {
 		/**
 		 * ID
@@ -2630,6 +2702,68 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
+	interface InventoryStock {
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<InventoryStockEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<InventoryStockEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: InventoryStockEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
 	interface InventoryTransfer {
 		/**
 		 * confirmTransfer
@@ -3959,7 +4093,7 @@ declare namespace Eps {
 		};
 		dict: { info: DictInfo };
 		goods: { goods: GoodsGoods };
-		inventory: { transfer: InventoryTransfer };
+		inventory: { stock: InventoryStock; transfer: InventoryTransfer };
 		itemcode: { code: ItemcodeCode; packlog: ItemcodePacklog; verify: ItemcodeVerify };
 		msg: { msg: MsgMsg };
 		news: { news: NewsNews };

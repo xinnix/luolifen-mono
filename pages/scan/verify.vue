@@ -559,7 +559,7 @@ async function navigateToMall(brandId: number) {
 function backToHome() {
 	hidePointsSuccessDialog();
 	router.push({
-		path: "/pages/index/index",
+		path: "/pages/scan/verify",
 		mode: "reLaunch",
 	});
 }
