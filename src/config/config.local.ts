@@ -11,7 +11,7 @@ export default {
       default: {
         type: 'mysql',
         host: '127.0.0.1',
-        port: 3307,
+        port: 3306,
         username: 'root',
         password: '123456',
         database: 'lily-dev',
@@ -39,11 +39,5 @@ export default {
     initJudge: 'db',
     // 是否自动导入模块菜单
     initMenu: true,
-    redis: {
-      host: '127.0.0.1',
-      port: 6379,
-      db: 1,
-      password: '',
-    },
   } as CoolConfig,
 } as MidwayConfig;

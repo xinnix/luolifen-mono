@@ -149,6 +149,7 @@ export class DealerDealerService extends BaseService {
     } else if (type === 'store') {
       for (const item of data) {
         item.isImport = 1;
+        item.isStore = 1;
         //先根据parentName查询出parentId
         const parent = await this.dealerDealerEntity.findOne({
           where: {
