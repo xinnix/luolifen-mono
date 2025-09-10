@@ -640,6 +640,7 @@ import {
 	Collection
 } from '@element-plus/icons-vue';
 import * as XLSX from 'xlsx';
+import Crud from '../../demo/views/test/crud.vue';
 
 // 定义props
 interface Props {
@@ -1088,7 +1089,7 @@ function initAudioEffects() {
 		const envelope = Math.exp(-t * 8);
 		// 添加轻微的噪音增加粗糙感
 		const noise = (Math.random() - 0.5) * 0.1;
-		
+
 		errorData[i] = (mainTone + dissonance + noise) * 0.4 * envelope;
 	}
 
@@ -1720,18 +1721,18 @@ async function fetchCodeDetails(code: string, codeType: string, source: string, 
 				scannedItems.value.splice(itemIndex, 1);
 
 				// 提示用户确认是否添加
-			playErrorSound();
-			try {
-				await ElMessageBox.confirm(
-					`警告：该商品品牌超出您的出货品牌范围！\n\n商品品牌：${brandName}\n\n该商品品牌不在您的可出货品牌列表中，是否确认添加？`,
-					'品牌超出范围',
-					{
-						confirmButtonText: '确认添加',
-						cancelButtonText: '取消添加',
-						type: 'warning',
-						distinguishCancelAndClose: true
-					}
-				);
+				playErrorSound();
+				try {
+					await ElMessageBox.confirm(
+						`警告：该商品品牌超出您的出货品牌范围！\n\n商品品牌：${brandName}\n\n该商品品牌不在您的可出货品牌列表中，是否确认添加？`,
+						'品牌超出范围',
+						{
+							confirmButtonText: '确认添加',
+							cancelButtonText: '取消添加',
+							type: 'warning',
+							distinguishCancelAndClose: true
+						}
+					);
 					// 用户确认添加，重新添加到列表
 					scannedItems.value.push({
 						code: code,
@@ -1750,7 +1751,7 @@ async function fetchCodeDetails(code: string, codeType: string, source: string, 
 				} catch (action) {
 					if (action === 'cancel') {
 						// 用户选择取消添加
-						
+
 						isSuccess = false;
 						return;
 					}
@@ -2237,6 +2238,18 @@ async function confirmOutbound() {
 }
 
 // 启动自动保存
+// 防抖保存函数
+let saveDebounceTimer: number | null = null;
+
+function debouncedAutoSave() {
+	if (saveDebounceTimer) {
+		clearTimeout(saveDebounceTimer);
+	}
+	saveDebounceTimer = setTimeout(() => {
+		performAutoSave();
+	}, 1000); // 1秒防抖
+}
+
 function startAutoSave() {
 	stopAutoSave();
 
@@ -2256,15 +2269,38 @@ function stopAutoSave() {
 		autoSaveTimer.value = null;
 		console.log('自动保存已停止');
 	}
+
+	// 清理防抖定时器
+	if (saveDebounceTimer) {
+		clearTimeout(saveDebounceTimer);
+		saveDebounceTimer = null;
+	}
 }
 
 // 执行自动保存
 async function performAutoSave() {
 	if (isAutoSaving.value) {
+		console.log('自动保存正在进行中，跳过本次保存');
 		return;
 	}
 
+	// 检查基本条件
+	if (!selectedDealerId.value || scannedItems.value.length === 0) {
+		console.log('缺少必要条件，跳过自动保存');
+		return;
+	}
+
+	// 防止短时间内重复保存（距离上次保存不足5秒）
+	if (lastAutoSaveTime.value) {
+		const timeDiff = Date.now() - lastAutoSaveTime.value.getTime();
+		if (timeDiff < 5000) {
+			console.log('距离上次保存时间过短，跳过本次保存');
+			return;
+		}
+	}
+
 	isAutoSaving.value = true;
+	console.log('开始执行自动保存...');
 
 	try {
 		const validItems = scannedItems.value.filter(
@@ -2289,8 +2325,10 @@ async function performAutoSave() {
 		};
 
 		if (isEditingDraft.value && currentDraftId.value) {
+			console.log('更新暂存数据:', currentDraftId.value);
 			await props.service.inventory.transfer.update(draftData);
 		} else {
+			console.log('创建新的暂存数据');
 			const result = await props.service.inventory.transfer.add(draftData);
 			if (result && result.id) {
 				currentDraftId.value = result.id;
@@ -2342,6 +2380,11 @@ function handleDialogClose() {
 				}
 			});
 	} else {
+		// 如果列表为空但存在草稿，则删除草稿
+		if (scannedItems.value.length === 0 && isEditingDraft.value && currentDraftId.value) {
+			deleteDraft();
+
+		}
 		resetForm();
 		visible.value = false;
 	}
@@ -2365,6 +2408,25 @@ function resetForm() {
 
 	lastAutoSaveTime.value = null;
 	isAutoSaving.value = false;
+}
+
+// 删除草稿
+async function deleteDraft() {
+	if (!currentDraftId.value) {
+		console.log('没有草稿ID，跳过删除');
+		return;
+	}
+
+	try {
+		await props.service.inventory.transfer.delete({ ids: [currentDraftId.value] });
+		console.log('草稿删除成功:', currentDraftId.value);
+		currentDraftId.value = null;
+		isEditingDraft.value = false;
+		emit('refresh');
+
+	} catch (error: any) {
+		console.error('删除草稿失败:', error);
+	}
 }
 
 // 暂存功能
@@ -2590,7 +2652,7 @@ function beforeImportExcel(file: File) {
 			if (successCount > 0) {
 				playSuccessSound();
 				// 触发自动保存
-				performAutoSave();
+				debouncedAutoSave();
 			}
 		} catch (error) {
 			console.error('导入Excel失败:', error);
@@ -2816,7 +2878,7 @@ onUnmounted(() => {
 // 在页面隐藏时执行一次保存
 onBeforeUnmount(() => {
 	if (selectedDealerId.value && scannedItems.value.length > 0) {
-		performAutoSave();
+		debouncedAutoSave();
 	}
 });
 
@@ -2830,7 +2892,7 @@ onMounted(() => {
 
 	document.addEventListener('visibilitychange', () => {
 		if (document.hidden && selectedDealerId.value && scannedItems.value.length > 0) {
-			performAutoSave();
+			debouncedAutoSave();
 		}
 	});
 });
