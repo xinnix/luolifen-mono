@@ -12,6 +12,7 @@ import { UserWxEntity } from '../entity/wx';
 import { UserInfoEntity } from '../entity/info';
 import { ItemCodeBatchService } from '../../itemcode/service/batch';
 import { YouzanService } from './youzan';
+import { UserYzEntity } from '../entity/yz';
 /**
  * 地址
  */
@@ -31,6 +32,10 @@ export class UserAccountService extends BaseService {
   brandConfEntity: Repository<BrandConfEntity>;
   @InjectEntityModel(UserWxEntity)
   userWxEntity: Repository<UserWxEntity>;
+
+  @InjectEntityModel(UserYzEntity)
+  userYzEntity: Repository<UserYzEntity>;
+
   @InjectEntityModel(UserInfoEntity)
   userInfoEntity: Repository<UserInfoEntity>;
   @Inject()
@@ -110,40 +115,49 @@ export class UserAccountService extends BaseService {
     userAccountRecord.description = detail.description || '';
     await userAccountRecord.save();
 
+    let userYz = await this.userYzEntity.findOneBy({
+      userId,
+      brandId,
+    });
+
     try {
-      if (!userInfo.yz_open_id) {
+      if (!userYz) {
+        let openid = '';
         const yzUser = await this.youzanService.getCustomerDetailByMobile(
           userInfo.phone,
           brandConf.youzanKdtId
         );
+
         if (!yzUser) {
           //创建有赞客户
           const yzCustomer = await this.youzanService.createYzCustomer(
             userInfo.phone,
             brandConf.youzanKdtId
           );
-          userInfo.yz_open_id = yzCustomer.yz_open_id;
-          userInfo.yz_kdt_id = brandConf.youzanKdtId;
-          await this.userInfoEntity.save(userInfo);
           await this.youzanService.createYzCustomerMember(
             yzCustomer.yz_open_id,
             brandConf.youzanKdtId
           );
+
+          openid = yzCustomer.yz_open_id;
         } else {
+          openid = yzUser.yz_open_id;
           if (!yzUser.is_level_member) {
             await this.youzanService.createYzCustomerMember(
               yzUser.yz_open_id,
               brandConf.youzanKdtId
             );
           }
-          userInfo.yz_open_id = yzUser.yz_open_id;
-          userInfo.yz_kdt_id = brandConf.youzanKdtId;
-          await this.userInfoEntity.save(userInfo);
         }
+        userYz = new UserYzEntity();
+        userYz.userId = userInfo.id;
+        userYz.openid = openid;
+        userYz.brandId = brandConf.brandId;
+        await this.userYzEntity.save(userYz);
       }
 
       const res = await this.youzanService.addPoints(
-        userInfo.yz_open_id,
+        userYz.openid,
         points,
         '积分增加',
         brandConf.youzanKdtId
