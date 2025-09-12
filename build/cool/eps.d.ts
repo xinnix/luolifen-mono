@@ -2396,11 +2396,6 @@ declare namespace Eps {
 		latitude?: number;
 
 		/**
-		 * 位置精度(米)
-		 */
-		accuracy?: number;
-
-		/**
 		 * 创建时间
 		 */
 		createTime?: Date;
@@ -3670,6 +3665,16 @@ declare namespace Eps {
 		yz_kdt_id?: string;
 
 		/**
+		 * 经销商id
+		 */
+		dealerId?: number;
+
+		/**
+		 * 经销商名称
+		 */
+		dealerName?: string;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: string;
@@ -3944,6 +3949,11 @@ declare namespace Eps {
 		 * 报警类型 STOCK_LOW 库存低报警 STOCK_HIGH 库存高报警  CROSS_AREA 窜货预警
 		 */
 		warningType?: string;
+
+		/**
+		 * 预警等级 1 2 3
+		 */
+		level?: number;
 
 		/**
 		 * 报警详情
@@ -7316,6 +7326,11 @@ declare namespace Eps {
 
 	interface WarningWarning {
 		/**
+		 * handle
+		 */
+		handle(data?: any): Promise<any>;
+
+		/**
 		 * 删除
 		 */
 		delete(data?: any): Promise<any>;
@@ -7353,6 +7368,7 @@ declare namespace Eps {
 		 * 权限标识
 		 */
 		permission: {
+			handle: string;
 			delete: string;
 			update: string;
 			info: string;
@@ -7365,6 +7381,7 @@ declare namespace Eps {
 		 * 权限状态
 		 */
 		_permission: {
+			handle: boolean;
 			delete: boolean;
 			update: boolean;
 			info: boolean;

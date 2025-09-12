@@ -1686,10 +1686,10 @@ async function fetchCodeDetails(code: string, codeType: string, source: string, 
 				isSuccess = false;
 				throw new Error('该产品码在流转中，无法添加');
 			}
-			if (codeInfo.currentDealerId !== props.userInfo?.dealerId) {
-				isSuccess = false;
-				throw new Error('该产品码不在本经销商，无法添加');
-			}
+			// if (codeInfo.currentDealerId !== props.userInfo?.dealerId) {
+			// 	isSuccess = false;
+			// 	throw new Error('该产品码不在本经销商，无法添加');
+			// }
 
 			// 检查品牌是否匹配经销商代理品牌
 			if (codeInfo.brandId && !checkBrandMatch(codeInfo.brandId)) {

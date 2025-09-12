@@ -125,13 +125,15 @@ function downloadTemplate() {
 			'产品名称',    // name
 			'售价',        // price (注意：后端会 * 100，所以这里输入元为单位)
 			'商品编码',    // catNumber  
-			'产品条码'     // productno
+			'产品条码',     // productno
+			'购买积分',    // buyPoint
+			'销售积分',    // salePoint
 		];
 
 		// 创建示例数据（可选）
 		const sampleData = [
-			['示例产品名称', 99.99, 'CAT001', 'PRD123456789'],
-			['另一个产品', 159.50, 'CAT002', 'PRD987654321']
+			['诺贝尔精度套', 99, 'JKT-016', 'GJT1008', 100, 100],
+			['定制美颜日霜', 159.50, 'JK12-006', 'GJK1207A', 200, 200]
 		];
 
 		// 创建工作簿
@@ -148,7 +150,9 @@ function downloadTemplate() {
 			{ wch: 20 }, // 产品名称
 			{ wch: 10 }, // 售价
 			{ wch: 15 }, // 商品编码
-			{ wch: 20 }  // 产品条码
+			{ wch: 20 }, // 产品条码
+			{ wch: 10 }, // 购买积分
+			{ wch: 10 }, // 销售积分
 		];
 
 		// 添加工作表到工作簿
@@ -245,6 +249,19 @@ const Upsert = useUpsert({
 			required: true,
 		},
 		{
+			label: t("售价"),
+			prop: "price",
+			component: {
+				name: "el-input-number",
+				props: {
+					min: 0,
+					placeholder: t("请输入产品价格")
+				}
+			},
+			span: 12,
+			required: true,
+		},
+		{
 			label: t("货号"),
 			prop: "catNumber",
 			component: {
@@ -258,18 +275,18 @@ const Upsert = useUpsert({
 			required: true,
 		},
 		{
-			label: t("售价"),
-			prop: "price",
+			label: t("正品码"),
+			prop: "productno",
 			component: {
-				name: "el-input-number",
+				name: "el-input",
 				props: {
-					min: 0,
-					placeholder: t("请输入产品价格")
+					placeholder: t("和产线正品码保持一致")
 				}
 			},
 			span: 12,
 			required: true,
 		},
+
 		{
 			label: t("购买积分"),
 			prop: "buyPoint",
@@ -296,18 +313,7 @@ const Upsert = useUpsert({
 			span: 12,
 			required: true,
 		},
-		{
-			label: t("正品码"),
-			prop: "productno",
-			component: {
-				name: "el-input",
-				props: {
-					placeholder: t("和产线正品码保持一致")
-				}
-			},
-			span: 12,
-			required: true,
-		},
+
 		{
 			label: t("选择品牌"),
 			prop: "brandId",
@@ -433,7 +439,7 @@ const Table = useTable({
 		{ label: t("名称"), prop: "name", minWidth: 120 },
 		{
 			label: t("售价"), prop: "price", minWidth: 120, formatter(row) {
-				return row.price / 100;
+				return '¥' + (row.price / 100).toFixed(2);
 			}
 		},
 		{ label: t("购买积分"), prop: "buyPoint", minWidth: 120 },
