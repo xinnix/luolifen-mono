@@ -52,13 +52,4 @@ export class ItemCodeVerifyLogEntity extends BaseEntity {
     nullable: true,
   })
   latitude: number;
-
-  @Column({
-    comment: '位置精度(米)',
-    type: 'decimal',
-    precision: 8,
-    scale: 2,
-    nullable: true,
-  })
-  accuracy: number;
 }

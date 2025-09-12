@@ -21,6 +21,12 @@ export class WarningWarningEntity extends BaseEntity {
   warningType: string;
 
   @Column({
+    comment: '预警等级 1 2 3',
+    default: 3,
+  })
+  level: number;
+
+  @Column({
     comment: '报警详情',
     nullable: true,
   })

@@ -48,59 +48,69 @@ export class ItemCodeCodeService extends BaseService {
   logger: ILogger;
 
   async getInfoByCode(code: string, source?: string, operatorId?: number) {
-    if (code) {
-      let codeInfo = await this.itemCodeCodeEntity.findOne({
-        where: { codeValue: code },
+    let operator = null;
+    if (operatorId) {
+      operator = await this.baseSysUserEntity.findOne({
+        where: { id: operatorId },
       });
-
-      if (!codeInfo) {
-        // 这里已经判断没拿到码的信息，再判断这个码是否是米多码从而去创建
-        if (source === 'miduo') {
-          codeInfo = await this.itemCodeCodeEntity.save({
-            codeValue: code,
-            type: 'product',
-            source: 'miduo',
-            status: 1,
-            productId: null,
-            batchId: null,
-            transferStatus: 0,
-            currentDealerId: null,
-            currentDealerName: null,
-            brandId: null,
-          });
-          if (operatorId) {
-            const user = await this.baseSysUserEntity.findOne({
-              where: { id: operatorId },
-            });
-            if (user) {
-              codeInfo.currentDealerId = user.dealerId;
-              codeInfo.currentDealerName = user.dealerName;
-              await this.itemCodeCodeEntity.save(codeInfo);
-            }
-          }
-          return codeInfo;
-        } else {
-          throw new CoolCommException('未找到该码信息');
-        }
-      }
-
-      // 获取关联的产品信息
-      let productInfo = null;
-      if (codeInfo.productId) {
-        productInfo = await this.productProductEntity.findOne({
-          where: { id: codeInfo.productId },
-        });
-      }
-
-      return {
-        ...codeInfo,
-        codeType: codeInfo.type,
-        productName: productInfo?.name,
-        catNumber: productInfo?.catNumber,
-        spec: productInfo?.spec,
-        batchNo: productInfo?.batchNo,
-      };
     }
+
+    let codeInfo = await this.itemCodeCodeEntity.findOne({
+      where: { codeValue: code },
+    });
+    if (!codeInfo) {
+      // 这里已经判断没拿到码的信息，再判断这个码是否是米多码从而去创建
+      if (source === 'miduo') {
+        codeInfo = await this.itemCodeCodeEntity.save({
+          codeValue: code,
+          type: 'product',
+          source: 'miduo',
+          status: 1,
+          productId: null,
+          batchId: null,
+          transferStatus: 0,
+          currentDealerId: null,
+          currentDealerName: null,
+          brandId: null,
+        });
+
+        if (operator) {
+          codeInfo.currentDealerId = operator.dealerId;
+          codeInfo.currentDealerName = operator.dealerName;
+          await this.itemCodeCodeEntity.save(codeInfo);
+        }
+
+        return codeInfo;
+      } else {
+        throw new CoolCommException('未找到该码信息');
+      }
+    }
+
+    if (codeInfo.currentDealerId !== operator.dealerId) {
+      this.coolEventManager.emit('warning.create', {
+        dealerId: codeInfo.currentDealerId,
+        warningType: 'CROSS_AREA',
+        level: 1,
+        detail: `产品码：${codeInfo.codeValue}，应在${codeInfo.currentDealerName},却在${operator.dealerName}被扫码`,
+      });
+    }
+
+    // 获取关联的产品信息
+    let productInfo = null;
+    if (codeInfo.productId) {
+      productInfo = await this.productProductEntity.findOne({
+        where: { id: codeInfo.productId },
+      });
+    }
+
+    return {
+      ...codeInfo,
+      codeType: codeInfo.type,
+      productName: productInfo?.name,
+      catNumber: productInfo?.catNumber,
+      spec: productInfo?.spec,
+      batchNo: productInfo?.batchNo,
+    };
   }
 
   /**

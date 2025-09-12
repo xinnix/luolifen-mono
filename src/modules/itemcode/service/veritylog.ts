@@ -10,6 +10,7 @@ import { ItemCodeVerifyLogEntity } from '../entity/verifylog';
 import { ItemCodeCodeEntity } from '../entity/code';
 import { ProductProductEntity } from '../../product/entity/product';
 import { ItemCodeBatchService } from './batch';
+import { DealerDealerEntity } from '../../dealer/entity/dealer';
 /**
  * 描述
  */
@@ -24,6 +25,9 @@ export class ItemcodeVerifyLogService extends BaseService {
   @InjectEntityModel(ProductProductEntity)
   productProductEntity: Repository<ProductProductEntity>;
 
+  @InjectEntityModel(DealerDealerEntity)
+  dealerDealerEntity: Repository<DealerDealerEntity>;
+
   @Inject()
   itemCodeBatchService: ItemCodeBatchService;
 
@@ -33,7 +37,14 @@ export class ItemcodeVerifyLogService extends BaseService {
   /**
    * 描述
    */
-  async verifyCode(code: string, userId?: number) {
+  async verifyCode(
+    code: string,
+    location: {
+      latitude: number;
+      longitude: number;
+    },
+    userId?: number
+  ) {
     // 对 code 进行解密
     const decryptedCode = this.itemCodeBatchService.decryptCode(code);
 
@@ -52,29 +63,57 @@ export class ItemcodeVerifyLogService extends BaseService {
         verifyCount: 1,
         verifyUserIds: userId ? [userId.toString()] : [],
         verifyTime: new Date(),
+        latitude: location.latitude,
+        longitude: location.longitude,
       });
-      // 直接生成一条告警
-      // await this.coolEventManager.emit('warning.create', {
-      //   dealerId: 0,
-      //   warningType: 'VERIFY_CODE',
-      //   remark: `验证了一条无效的验证码：${code}`,
-      //   userId: userId,
-      // });
     }
     if (codeInfo.status == 0) {
       await this.coolEventManager.emit('warning.create', {
         dealerId: codeInfo.currentDealerId,
         warningType: 'CROSS_AREA',
-        remark: `验证码：${decryptedCode}，并未打包出售`,
+        detail: `产品码：${decryptedCode}，并未收箱，但被扫码验证`,
       });
       throw new CoolCommException('该码已失效');
     }
-    if (codeInfo && codeInfo.isInStore === 0) {
+    if (codeInfo.isInStore === 0) {
       // 发出窜货预警事件
       await this.coolEventManager.emit('warning.create', {
         dealerId: codeInfo.currentDealerId,
         warningType: 'CROSS_AREA',
-        remark: `验证码：${decryptedCode}，在门店外验证`,
+        level: 1,
+        detail: `产品码：${decryptedCode}，当前所在经销商为${codeInfo.currentDealerName}，还未到达门店，但被扫码验证`,
+      });
+    } else {
+      const store = await this.dealerDealerEntity.findOne({
+        where: { id: codeInfo.currentDealerId },
+      });
+      if (!store) {
+        throw new CoolCommException('门店不存在');
+      }
+      const [latitude, longitude] = store.coordinates;
+      //要判断认证坐标和门店的距离
+      const distance = this.distance(
+        location.latitude,
+        location.longitude,
+        Number(latitude),
+        Number(longitude)
+      );
+      if (distance > 100) {
+        await this.coolEventManager.emit('warning.create', {
+          dealerId: codeInfo.currentDealerId,
+          warningType: 'CROSS_AREA',
+          level: 2,
+          detail: `产品码：${decryptedCode}，归属门店为${codeInfo.currentDealerName},距离门店${distance}公里，被用户扫码验证`,
+        });
+      }
+    }
+    if (codeInfo && codeInfo.transferStatus === 1) {
+      // 发出窜货预警事件
+      await this.coolEventManager.emit('warning.create', {
+        dealerId: codeInfo.currentDealerId,
+        warningType: 'CROSS_AREA',
+        level: 1,
+        detail: `产品码：${decryptedCode}，当前所在经销商为${codeInfo.currentDealerName},正在转运中，但被扫码验证`,
       });
     }
 
@@ -116,7 +155,27 @@ export class ItemcodeVerifyLogService extends BaseService {
     return {
       ...result,
       price: productInfo.price,
+      buyPoint: productInfo.buyPoint,
+      salePoint: productInfo.salePoint,
       codeValue: decryptedCode,
     };
+  }
+
+  distance(lat1: number, lon1: number, lat2: number, lon2: number) {
+    const R = 6371; // 地球半径，单位为公里
+    const dLat = this.toRadians(lat2 - lat1);
+    const dLon = this.toRadians(lon2 - lon1);
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(this.toRadians(lat1)) *
+        Math.cos(this.toRadians(lat2)) *
+        Math.sin(dLon / 2) *
+        Math.sin(dLon / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    const distance = R * c; // 单位为公里
+    return distance;
+  }
+  toRadians(degrees: number) {
+    return degrees * (Math.PI / 180);
   }
 }

@@ -54,4 +54,10 @@ export class UserInfoEntity extends BaseEntity {
 
   @Column({ comment: '有赞kdt_id', nullable: true })
   yz_kdt_id: string;
+
+  @Column({ comment: '经销商id', nullable: true })
+  dealerId: number;
+
+  @Column({ comment: '经销商名称', nullable: true })
+  dealerName: string;
 }

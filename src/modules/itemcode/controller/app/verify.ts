@@ -18,10 +18,10 @@ export class AppItemcodeVerifyController extends BaseController {
 
   @Post('/verifyCode')
   async verifyCode(@Body() body: any) {
-    const { code } = body;
+    const { code, location } = body;
     const userId = this.ctx.user?.id || null;
     return this.ok(
-      await this.itemcodeVerifyLogService.verifyCode(code, userId)
+      await this.itemcodeVerifyLogService.verifyCode(code, location, userId)
     );
   }
 }

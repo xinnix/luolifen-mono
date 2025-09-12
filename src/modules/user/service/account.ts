@@ -194,16 +194,7 @@ export class UserAccountService extends BaseService {
     } else if (itemCode.isSold) {
       throw new CoolCommException('该产品积分已被领取');
     }
-    // 判断当前code是否在门店
-    if (!itemCode.isInStore) {
-      // 生成窜货预警
-      this.coolEventManager.emit('warning.create', {
-        dealerId: itemCode.currentDealerId,
-        warningType: 'CROSS_AREA',
-        remark: `产品：${code}，在门店外售卖`,
-      });
-    }
-    // 找到code背后的产品
+
     const productPoint = await this.productPointEntity.findOneBy({
       productId: itemCode.productId,
       status: 1,
@@ -213,22 +204,27 @@ export class UserAccountService extends BaseService {
       id: itemCode.productId,
     });
 
-    //找到用户看看是否有归属的门店,没有就赋予扫码产品的门店
-    // const user = await this.userInfoEntity.findOneBy({
-    //   id: userId,
-    // });
-    // const userWx = await this.userWxEntity.findOneBy({
-    //   unionid: user.unionid,
-    //   brandId: product.brandId,
-    // });
-    // if (!userWx) {
-    //   throw new CoolCommException('用户不存在');
-    // }
-    // if (!userWx.dealerId) {
-    //   userWx.dealerId = itemCode.currentDealerId;
-    //   userWx.dealerName = itemCode.currentDealerName;
-    //   await this.userWxEntity.save(userWx);
-    // }
+    // 判断当前码的经销商和用户绑定的经销商是否一致
+    const user = await this.userInfoEntity.findOneBy({
+      id: userId,
+    });
+    if (!user) {
+      throw new CoolCommException('用户不存在');
+    }
+    if (!user.dealerId && itemCode.isInStore) {
+      user.dealerId = itemCode.currentDealerId;
+      user.dealerName = itemCode.currentDealerName;
+      await this.userInfoEntity.save(user);
+    } else {
+      if (user.dealerId !== itemCode.currentDealerId) {
+        this.coolEventManager.emit('warning.create', {
+          dealerId: itemCode.currentDealerId,
+          warningType: 'CROSS_AREA',
+          level: 1,
+          detail: `产品码：${itemCode.codeValue}，用户绑定的经销商为${user.dealerName}，购买了归属经销商为${itemCode.currentDealerName}的产品`,
+        });
+      }
+    }
 
     // 实际加积分
     await this.updateUserPoints({
@@ -302,15 +298,6 @@ export class UserAccountService extends BaseService {
       throw new CoolCommException('无效的积分码');
     } else if (itemCode.isSold) {
       throw new CoolCommException('该产品已售出，积分已被领取');
-    }
-    // 判断当前code是否在门店
-    if (!itemCode.isInStore) {
-      // 生成窜货预警
-      this.coolEventManager.emit('warning.create', {
-        dealerId: itemCode.currentDealerId,
-        warningType: 'CROSS_AREA',
-        remark: `产品：${code}，在门店外售卖`,
-      });
     }
     // 找到code背后的产品
     const productPoint = await this.productPointEntity.findOneBy({
