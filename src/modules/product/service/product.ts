@@ -21,8 +21,6 @@ export class ProductProductService extends BaseService {
   productTagService: ProductTagService;
 
   async add(data: any) {
-    data.buyPoint = Math.floor(data.price * 0.01) || 1;
-    data.salePoint = Math.floor(data.price * 0.01) || 1;
     const product = await this.productProductEntity.save(data);
 
     // //创建积分规则
@@ -62,11 +60,11 @@ export class ProductProductService extends BaseService {
         price: item['售价'] * 100,
         catNumber: item['商品编码'],
         productno: item['产品条码'],
+        buyPoint: item['购买积分'] || 0,
+        salePoint: item['销售积分'] || 0,
         status: 1,
         brandId: data.brandId,
         brandName: data.brandName,
-        buyPoint: Math.floor(item['售价']) || 1,
-        salePoint: Math.floor(item['售价']) || 1,
       };
     });
     try {
