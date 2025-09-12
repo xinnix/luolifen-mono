@@ -41,41 +41,40 @@
 					<template #header>
 						<div class="card-header">
 							<span class="header-title">物流信息</span>
-							<el-button v-if="logisticsForm.logisticsNo && !isEditingLogistics" 
-											type="text" @click="startEditLogistics" class="edit-btn">
-											<el-icon><edit /></el-icon> 修改
-										</el-button>
+							<el-button v-if="logisticsForm.logisticsNo && !isEditingLogistics" type="text"
+								@click="startEditLogistics" class="edit-btn">
+								<el-icon>
+									<edit />
+								</el-icon> 修改
+							</el-button>
 						</div>
 					</template>
-					
+
 					<el-form :model="logisticsForm" label-width="100px" @submit.prevent>
 						<el-row :gutter="20">
 							<el-col :span="12">
 								<el-form-item label="物流单号" required>
-									<el-input v-model="logisticsForm.logisticsNo" 
-										placeholder="请输入或扫描物流单号"
-										@keyup.enter="handleLogisticsNoInput" 
-										@input="handleLogisticsNoChange" 
-										:disabled="!isEditingLogistics && !!logisticsForm.logisticsNo"
-										clearable>
-										<template #append v-if="logisticsForm.logisticsNo && !isEditingLogistics">
-											<el-button @click="queryLogisticsTracking" type="primary" :loading="isQuerying">
+									<el-input v-model="logisticsForm.logisticsNo" placeholder="请输入或扫描物流单号"
+										@change="handleLogisticsNoInput" @input="handleLogisticsNoChange"
+										:disabled="!isEditingLogistics && !!logisticsForm.logisticsNo" clearable>
+										<!-- <template #append v-if="logisticsForm.logisticsNo && !isEditingLogistics">
+											<el-button @click="queryLogisticsTracking" type="primary"
+												:loading="isQuerying">
 												<el-icon><search-icon-btn /></el-icon> 查询
 											</el-button>
-										</template>
+										</template> -->
 									</el-input>
 								</el-form-item>
 							</el-col>
 							<el-col :span="12">
 								<el-form-item label="物流公司">
-									<el-input v-model="logisticsForm.logisticsCompany" 
-										placeholder="请输入物流公司名称" 
+									<el-input v-model="logisticsForm.logisticsCompany" placeholder="请输入物流公司名称"
 										:disabled="!isEditingLogistics && !!logisticsForm.logisticsNo"
 										clearable></el-input>
 								</el-form-item>
 							</el-col>
 						</el-row>
-						
+
 						<!-- 操作按钮 -->
 						<div class="form-actions" v-if="isEditingLogistics || !logisticsForm.logisticsNo">
 							<el-button @click="cancelEditLogistics" v-if="isEditingLogistics">取消</el-button>
@@ -86,9 +85,9 @@
 					</el-form>
 				</el-card>
 			</div>
-			
+
 			<!-- 下半部分：物流轨迹 -->
-			<div class="logistics-tracking-section" v-if="logisticsForm.logisticsNo">
+			<div class="logistics-tracking-section" v-if="logisticsForm.logisticsNo && false">
 				<el-card class="tracking-card" shadow="never">
 					<template #header>
 						<div class="card-header">
@@ -98,38 +97,38 @@
 							</el-tag>
 						</div>
 					</template>
-					
+
 					<!-- 物流轨迹内容 -->
 					<div class="tracking-content">
 						<!-- 加载状态 -->
 						<div v-if="isQuerying" class="loading-state">
-							<el-icon class="is-loading"><loading /></el-icon>
+							<el-icon class="is-loading">
+								<loading />
+							</el-icon>
 							<span>正在查询物流信息...</span>
 						</div>
-						
+
 						<!-- 无数据状态 -->
 						<div v-else-if="logisticsTracking.length === 0 && !isQuerying" class="empty-state">
 							<el-empty description="暂无物流轨迹信息">
 								<el-button type="primary" @click="queryLogisticsTracking">查询物流轨迹</el-button>
 							</el-empty>
 						</div>
-						
+
 						<!-- 物流轨迹时间线 -->
 						<el-timeline v-else>
-							<el-timeline-item
-								v-for="(item, index) in logisticsTracking"
-								:key="index"
-								:timestamp="item.time"
-								:type="index === 0 ? 'primary' : 'info'"
-								placement="top">
+							<el-timeline-item v-for="(item, index) in logisticsTracking" :key="index"
+								:timestamp="item.time" :type="index === 0 ? 'primary' : 'info'" placement="top">
 								<div class="tracking-item">
 									<div class="tracking-status" :class="{ 'current': index === 0 }">
 										{{ item.status }}
 									</div>
 									<div class="tracking-location" v-if="item.location">
-												<el-icon><location /></el-icon>
-												{{ item.location }}
-											</div>
+										<el-icon>
+											<location />
+										</el-icon>
+										{{ item.location }}
+									</div>
 									<div class="tracking-desc" v-if="item.description">
 										{{ item.description }}
 									</div>
@@ -140,7 +139,7 @@
 				</el-card>
 			</div>
 		</div>
-		
+
 		<template #footer>
 			<span class="dialog-footer">
 				<el-button @click="logisticsDialogVisible = false">关闭</el-button>
@@ -668,13 +667,13 @@ async function openLogisticsDialog(row: any) {
 	logisticsForm.logisticsNo = row.logisticsNo || '';
 	logisticsForm.logisticsCompany = row.logisticsCompany || '';
 	logisticsTracking.value = [];
-	
+
 	// 重置编辑状态
 	isEditingLogistics.value = !logisticsForm.logisticsNo; // 如果没有物流单号，默认进入编辑状态
 	originalLogisticsForm.value = null;
 	isQuerying.value = false;
 	isSubmitting.value = false;
-	
+
 	logisticsDialogVisible.value = true;
 
 	// 如果已有物流单号，自动查询物流轨迹
@@ -694,12 +693,12 @@ async function queryLogisticsTracking() {
 		ElMessage.warning('请先输入物流单号');
 		return;
 	}
-	
+
 	isQuerying.value = true;
 	try {
 		// 模拟物流查询数据
 		await new Promise(resolve => setTimeout(resolve, 1500));
-		
+
 		// 模拟物流轨迹数据
 		logisticsTracking.value = [
 			{
@@ -733,7 +732,7 @@ async function queryLogisticsTracking() {
 				description: '快件已从发货地发出'
 			}
 		];
-		
+
 		ElMessage.success('物流轨迹查询成功');
 	} catch (error: any) {
 		console.error('查询物流轨迹失败:', error);
@@ -842,13 +841,13 @@ async function submitLogisticsInfo() {
 			logisticsCompany: logisticsForm.logisticsCompany
 		});
 		ElMessage.success('物流信息更新成功');
-		
+
 		// 如果是编辑模式，退出编辑状态
 		if (isEditingLogistics.value) {
 			isEditingLogistics.value = false;
 			originalLogisticsForm.value = null;
 		}
-		
+
 		// 自动查询物流轨迹
 		await queryLogisticsTracking();
 		Crud.value?.refresh(); // 刷新列表
@@ -1078,7 +1077,7 @@ onMounted(async () => {
 	.logistics-container {
 		max-height: 80vh;
 	}
-	
+
 	.tracking-content {
 		max-height: 300px;
 	}

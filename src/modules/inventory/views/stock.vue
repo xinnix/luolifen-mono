@@ -302,13 +302,13 @@ const Table = useTable({
 			type: 'op',
 			width: 280,
 			buttons: [
-				{
-					label: '调整',
-					onClick: ({ scope }) => {
-						openAdjust(scope.row);
-					},
-					type: 'primary'
-				},
+				// {
+				// 	label: '调整',
+				// 	onClick: ({ scope }) => {
+				// 		openAdjust(scope.row);
+				// 	},
+				// 	type: 'primary'
+				// },
 
 				{
 					label: '变动记录',

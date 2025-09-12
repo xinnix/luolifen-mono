@@ -150,24 +150,17 @@
 					</template>
 					<el-form :model="logisticsForm" label-width="100px" @submit.prevent>
 						<el-form-item label="物流单号" required>
-							<el-input 
-								v-model="logisticsForm.logisticsNo" 
-								placeholder="物流单号（入库时不可修改）" 
-								clearable
-								disabled>
+							<el-input v-model="logisticsForm.logisticsNo" placeholder="物流单号" disabled>
 								<template #append>
-									<el-button @click="queryLogisticsTracking" type="primary" :loading="isQuerying">
-										<search-icon-btn class="w-4 h-4" />
-										查询
+									<el-button @click="copyLogisticsNo(logisticsForm.logisticsNo)" type="primary">
+
+										复制
 									</el-button>
 								</template>
 							</el-input>
 						</el-form-item>
 						<el-form-item label="物流公司">
-							<el-input 
-								v-model="logisticsForm.logisticsCompany" 
-								placeholder="系统自动识别物流公司" 
-								clearable
+							<el-input v-model="logisticsForm.logisticsCompany" placeholder="系统自动识别物流公司" clearable
 								disabled>
 							</el-input>
 						</el-form-item>
@@ -176,7 +169,7 @@
 			</div>
 
 			<!-- 下半部分：物流轨迹 -->
-			<div class="logistics-tracking-section" v-if="logisticsForm.logisticsNo">
+			<div class="logistics-tracking-section" v-if="logisticsForm.logisticsNo && false">
 				<el-card class="tracking-card" shadow="never">
 					<template #header>
 						<div class="card-header">
@@ -186,30 +179,26 @@
 							</el-tag>
 						</div>
 					</template>
-					
+
 					<div class="tracking-content">
 						<!-- 加载状态 -->
 						<div v-if="isQuerying" class="loading-state">
 							<loading class="loading-icon" />
 							<span>正在查询物流轨迹...</span>
 						</div>
-						
+
 						<!-- 无数据状态 -->
 						<div v-else-if="logisticsTracking.length === 0 && !isQuerying" class="empty-state">
 							<el-empty description="暂无物流轨迹信息" :image-size="60">
 								<el-button type="primary" @click="queryLogisticsTracking">查询物流轨迹</el-button>
 							</el-empty>
 						</div>
-						
+
 						<!-- 轨迹时间线 -->
 						<el-timeline v-else class="tracking-timeline">
-							<el-timeline-item 
-								v-for="(item, index) in logisticsTracking" 
-								:key="index" 
-								:timestamp="item.time" 
-								:type="index === 0 ? 'primary' : 'info'"
-								:color="index === 0 ? '#409EFF' : '#909399'"
-								:size="index === 0 ? 'large' : 'normal'">
+							<el-timeline-item v-for="(item, index) in logisticsTracking" :key="index"
+								:timestamp="item.time" :type="index === 0 ? 'primary' : 'info'"
+								:color="index === 0 ? '#409EFF' : '#909399'" :size="index === 0 ? 'large' : 'normal'">
 								<template #dot v-if="index === 0">
 									<location class="timeline-icon" />
 								</template>
@@ -287,6 +276,12 @@ function openOutboundDialog() {
 	dealerOptions.value = [];
 	dealerSearchLoading.value = false;
 	outboundDialogVisible.value = true;
+}
+
+function copyLogisticsNo(logisticsNo: string) {
+	navigator.clipboard.writeText(logisticsNo).then(() => {
+		ElMessage.success('复制成功');
+	});
 }
 
 // 远程搜索经销商
@@ -1037,7 +1032,7 @@ function openLogisticsDialog(row: any) {
 	logisticsTracking.value = [];
 	isQuerying.value = false;
 	logisticsDialogVisible.value = true;
-	
+
 	// 如果有物流单号，自动查询物流轨迹
 	if (logisticsForm.logisticsNo) {
 		queryLogisticsTracking();
@@ -1050,12 +1045,12 @@ async function queryLogisticsTracking() {
 		ElMessage.warning('请先输入物流单号');
 		return;
 	}
-	
+
 	try {
 		isQuerying.value = true;
 		// 模拟物流轨迹数据（实际项目中应调用真实的物流查询接口）
 		await new Promise(resolve => setTimeout(resolve, 1500)); // 模拟网络延迟
-		
+
 		logisticsTracking.value = [
 			{
 				time: '2024-01-15 14:30:00',
@@ -1083,7 +1078,7 @@ async function queryLogisticsTracking() {
 				location: '上海市浦东新区营业部'
 			}
 		];
-		
+
 		ElMessage.success('物流轨迹查询成功');
 	} catch (error: any) {
 		console.error('查询物流轨迹失败:', error);
@@ -2278,6 +2273,7 @@ function exportTransferDetailExcel() {
 	from {
 		transform: rotate(0deg);
 	}
+
 	to {
 		transform: rotate(360deg);
 	}
