@@ -1044,11 +1044,6 @@ declare namespace Eps {
 		latitude?: number;
 
 		/**
-		 * 位置精度(米)
-		 */
-		accuracy?: number;
-
-		/**
 		 * 创建时间
 		 */
 		createTime?: Date;

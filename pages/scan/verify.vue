@@ -71,13 +71,21 @@
 							<view class="info-value result-ok">正品</view>
 						</view>
 					</view>
-					<button class="score-btn" @click="handleGetPoints" v-if="(user.info as any)?.identity == 0">
+
+
+					<button class="score-btn" @click="handleGetPoints"
+						v-if="(user.info as any)?.identity == 0 && verifyResult?.buyPoint > 0">
 						<uni-icons type="gift-filled" size="20" color="#ffffff" />
 						<text>领取积分</text>
 					</button>
-					<button class="score-btn" @click="showSalerConfirmDialog" v-else>
+					<button class="score-btn" @click="showSalerConfirmDialog"
+						v-else-if="(user.info as any)?.identity == 1 && verifyResult?.salePoint > 0">
 						<uni-icons type="wallet-filled" size="20" color="#ffffff" />
-						<text>激活销售积分</text>
+						<text>领取积分</text>
+					</button>
+					<button class="score-btn" @click="backToHome" v-else>
+						<uni-icons type="gift-filled" size="20" color="#ffffff" />
+						<text>继续认证</text>
 					</button>
 				</template>
 
@@ -440,7 +448,6 @@ async function performVerification() {
 			verifyParams.location = {
 				latitude: userLocation.latitude,
 				longitude: userLocation.longitude,
-				...(userLocation.accuracy && { accuracy: userLocation.accuracy }),
 			};
 		}
 
