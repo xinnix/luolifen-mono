@@ -379,7 +379,7 @@
 </template>
 
 <script lang="ts" setup>
-import { ref, computed, watch } from 'vue';
+import { ref, computed, watch, onMounted } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { useCool } from '/@/cool';
 import { useUserStore } from '../../base/store/user';
@@ -396,6 +396,7 @@ import {
     Warning
 } from '@element-plus/icons-vue';
 import * as XLSX from 'xlsx';
+import { playSuccessSound, playErrorSound, initAudioEffects } from '/@/utils/audioEffects';
 
 const { service } = useCool();
 const user = useUserStore();
@@ -647,70 +648,6 @@ function handleCodeSearch() {
 
     // 自动展开包含匹配产品码的箱码
     activeCodeItems.value = matchedBoxCodes;
-}
-
-// 音效播放函数
-function playSuccessSound() {
-    try {
-        // 创建音频上下文
-        const audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
-
-        // 成功音效：高音调的双音调
-        const oscillator1 = audioContext.createOscillator();
-        const oscillator2 = audioContext.createOscillator();
-        const gainNode = audioContext.createGain();
-
-        oscillator1.connect(gainNode);
-        oscillator2.connect(gainNode);
-        gainNode.connect(audioContext.destination);
-
-        // 设置频率
-        oscillator1.frequency.setValueAtTime(800, audioContext.currentTime);
-        oscillator1.frequency.setValueAtTime(1000, audioContext.currentTime + 0.1);
-
-        oscillator2.frequency.setValueAtTime(600, audioContext.currentTime);
-        oscillator2.frequency.setValueAtTime(800, audioContext.currentTime + 0.1);
-
-        // 设置音量
-        gainNode.gain.setValueAtTime(0.1, audioContext.currentTime);
-        gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.2);
-
-        // 播放
-        oscillator1.start(audioContext.currentTime);
-        oscillator1.stop(audioContext.currentTime + 0.2);
-        oscillator2.start(audioContext.currentTime);
-        oscillator2.stop(audioContext.currentTime + 0.2);
-    } catch (error) {
-        console.warn('播放成功音效失败:', error);
-    }
-}
-
-function playErrorSound() {
-    try {
-        // 创建音频上下文
-        const audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
-
-        // 错误音效：低音调的单音调
-        const oscillator = audioContext.createOscillator();
-        const gainNode = audioContext.createGain();
-
-        oscillator.connect(gainNode);
-        gainNode.connect(audioContext.destination);
-
-        // 设置频率（低音调）
-        oscillator.frequency.setValueAtTime(300, audioContext.currentTime);
-        oscillator.frequency.setValueAtTime(200, audioContext.currentTime + 0.15);
-
-        // 设置音量
-        gainNode.gain.setValueAtTime(0.1, audioContext.currentTime);
-        gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.3);
-
-        // 播放
-        oscillator.start(audioContext.currentTime);
-        oscillator.stop(audioContext.currentTime + 0.3);
-    } catch (error) {
-        console.warn('播放错误音效失败:', error);
-    }
 }
 
 // 核验模式相关方法
@@ -969,6 +906,11 @@ function exportTransferDetailExcel() {
     XLSX.writeFile(wb, fileName);
     ElMessage.success('扫码明细已导出');
 }
+
+// 初始化音效
+onMounted(() => {
+    initAudioEffects();
+});
 </script>
 
 <style scoped>

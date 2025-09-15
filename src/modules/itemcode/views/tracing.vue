@@ -1,6 +1,6 @@
 <template>
     <div class="tracing-container">
-        <!-- 左右分栏布局 -->
+        <!-- 三列布局 -->
         <div class="tracing-layout">
             <!-- 左侧：搜索和基本信息 -->
             <div class="left-panel">
@@ -103,15 +103,15 @@
                 </el-card>
             </div>
 
-            <!-- 右侧：流转历史 -->
-            <div class="right-panel">
+            <!-- 中间：流转历史 -->
+            <div class="middle-panel">
                 <el-card class="timeline-card" shadow="never">
                     <template #header>
                         <div class="timeline-header">
                             <el-icon class="timeline-icon">
                                 <clock />
                             </el-icon>
-                            <span class="timeline-title">生命周期</span>
+                            <span class="timeline-title">流转历史</span>
                             <el-tag v-if="timelineEvents.length > 0" type="info" size="small" class="event-count">
                                 共 {{ timelineEvents.length }} 个事件
                             </el-tag>
@@ -140,12 +140,12 @@
                                     </div>
 
                                     <div class="event-content">
-                                        <p v-if="item.content" class="event-description">
+                                        <div v-if="item.content" class="event-description">
                                             <el-icon class="content-icon">
                                                 <info-filled />
                                             </el-icon>
-                                            {{ item.content }}
-                                        </p>
+                                            <div class="content-text" v-html="item.content"></div>
+                                        </div>
 
                                         <!-- 转运单号 -->
                                         <p v-if="item.transferOrderNumber" class="transfer-order">
@@ -178,10 +178,83 @@
                             </el-timeline-item>
                         </el-timeline>
 
-                        <el-empty v-else-if="!loading" description="暂无流转历史记录" :image-size="100" class="timeline-empty">
+                        <el-empty v-else-if="!loading" description="暂无流转历史记录" :image-size="120" class="timeline-empty">
                             <template #image>
                                 <el-icon class="empty-icon">
                                     <clock />
+                                </el-icon>
+                            </template>
+                        </el-empty>
+                    </div>
+                </el-card>
+            </div>
+
+            <!-- 右侧：撤销转运单 -->
+            <div class="right-panel">
+                <el-card class="cancelled-card" shadow="never">
+                    <template #header>
+                        <div class="cancelled-header">
+                            <el-icon class="cancelled-icon">
+                                <warning-filled />
+                            </el-icon>
+                            <span class="cancelled-title">撤销记录</span>
+                            <el-tag v-if="cancelledTransfers.length > 0" type="warning" size="small"
+                                class="cancelled-count">
+                                共 {{ cancelledTransfers.length }} 条
+                            </el-tag>
+                        </div>
+                    </template>
+
+                    <div v-loading="loading" class="cancelled-content">
+                        <div v-if="cancelledTransfers.length > 0" class="cancelled-list">
+                            <div v-for="(transfer, index) in cancelledTransfers" :key="index" class="cancelled-item">
+                                <el-card class="cancelled-transfer-card" shadow="hover">
+                                    <div class="cancelled-transfer-header">
+                                        <h4 class="cancelled-transfer-title">
+                                            转运单号：{{ transfer.transferOrderNumber }}
+                                        </h4>
+                                        <el-tag type="danger" size="small" class="cancelled-tag">
+                                            已撤销
+                                        </el-tag>
+                                    </div>
+
+                                    <div class="cancelled-transfer-content">
+                                        <p class="cancelled-route">
+                                            <el-icon class="route-icon">
+                                                <right />
+                                            </el-icon>
+                                            <span>{{ transfer.fromDealerName }} → {{ transfer.toDealerName }}</span>
+                                        </p>
+
+                                        <p class="cancelled-time">
+                                            <el-icon class="time-icon">
+                                                <clock />
+                                            </el-icon>
+                                            <span>创建时间：{{ transfer.createTime }}</span>
+                                        </p>
+
+                                        <p v-if="transfer.remark" class="cancelled-remark">
+                                            <el-icon class="remark-icon">
+                                                <chat-dot-round />
+                                            </el-icon>
+                                            <span>撤销原因：{{ transfer.remark }}</span>
+                                        </p>
+
+                                        <p class="cancelled-operator">
+                                            <el-icon class="operator-icon">
+                                                <user />
+                                            </el-icon>
+                                            <span>操作人：{{ transfer.senderName }}</span>
+                                        </p>
+                                    </div>
+                                </el-card>
+                            </div>
+                        </div>
+
+                        <el-empty v-else-if="!loading" description="暂无撤销记录" :image-size="120" class="cancelled-empty">
+                            <template #image>
+                                <el-icon class="empty-icon">
+                                    <warning-filled />
                                 </el-icon>
                             </template>
                         </el-empty>
@@ -208,7 +281,9 @@ import {
     InfoFilled,
     Document,
     ChatDotRound,
-    LocationFilled
+    LocationFilled,
+    WarningFilled,
+    Right
 } from '@element-plus/icons-vue';
 
 defineOptions({
@@ -236,6 +311,8 @@ interface Transfer {
     boxCodes: string | null; // JSON string or comma-separated
     createTime: string;
     updateTime: string;
+    type: number; // 0-正常 1-退货 2-调拨
+    isQuickReturn: number; // 0-否 1-是
 }
 
 interface ItemCode {
@@ -272,6 +349,7 @@ interface TracingResult {
     code: string;
     isBoxCode: boolean;
     transfers: Transfer[];
+    cancelledTransfers?: Transfer[]; // 撤销的转运单
     itemcode: ItemCode | null;
     packlog: PackLog | null;
     buyer: any | null;
@@ -282,6 +360,11 @@ const { service } = useCool();
 const searchCode = ref('');
 const loading = ref(false);
 const tracingResult = ref<TracingResult | null>(null);
+
+// 撤销的转运单列表
+const cancelledTransfers = computed(() => {
+    return tracingResult.value?.cancelledTransfers || [];
+});
 
 // 查询溯源信息
 async function searchTrace() {
@@ -438,17 +521,60 @@ const timelineEvents = computed(() => {
                 transferStatus = isInProductCodes ? '(散货)' : '(装箱)';
             }
 
+            // 获取转运类型标识和样式
+            const getTransferTypeInfo = (type: number, isQuickReturn: number) => {
+                let typeLabel = '';
+                let typeClass = '';
+                let bgColor = '';
+                
+                switch (type) {
+                    case 1: 
+                        typeLabel = '退货';
+                        typeClass = 'return-type';
+                        bgColor = '#f56c6c';
+                        break;
+                    case 2: 
+                        typeLabel = '调拨';
+                        typeClass = 'transfer-type';
+                        bgColor = '#409eff';
+                        break;
+                    default: 
+                        typeLabel = '正常';
+                        typeClass = 'normal-type';
+                        bgColor = '#67c23a';
+                        break;
+                }
+                
+                const quickReturnInfo = isQuickReturn === 1 ? {
+                    label: '快捷退货',
+                    class: 'quick-return-type',
+                    bgColor: '#e6a23c'
+                } : null;
+                
+                return { typeLabel, typeClass, bgColor, quickReturnInfo };
+            };
+
+            const typeInfo = getTransferTypeInfo(transfer.type, transfer.isQuickReturn);
+            
+            // 构建类型标签HTML
+            let typeTagsHtml = `<span class="transfer-type-tag ${typeInfo.typeClass}" style="background-color: ${typeInfo.bgColor}; color: white; padding: 2px 6px; border-radius: 4px; font-size: 12px; margin-right: 4px;">${typeInfo.typeLabel}</span>`;
+            
+            if (typeInfo.quickReturnInfo) {
+                typeTagsHtml = `<span class="transfer-type-tag ${typeInfo.quickReturnInfo.class}" style="background-color: ${typeInfo.quickReturnInfo.bgColor}; color: white; padding: 2px 6px; border-radius: 4px; font-size: 12px; margin-right: 4px; font-weight: bold;">${typeInfo.quickReturnInfo.label}</span>` + typeTagsHtml;
+            }
+
             // 出库事件
             events.push({
                 timestamp: transfer.transferStartTime,
                 title: `从 [${transfer.fromDealerName}] 出库${transferStatus}`,
-                content: `发往 [${transfer.toDealerName}]`,
+                content: `<div>发往 [${transfer.toDealerName}]</div><div style="margin-top: 4px;">${typeTagsHtml}</div>`,
                 operator: transfer.senderName,
                 remark: transfer.logisticsNo ? `物流单号: ${transfer.logisticsNo} (${transfer.logisticsCompany || '未知物流'})` : (transfer.remark || ''),
                 transferOrderNumber: transfer.transferOrderNumber,
                 type: transfer.status == 1 ? 'primary' : 'warning',
                 icon: ArrowUpBold,
-                isCurrent: false
+                isCurrent: false,
+                sortOrder: 1 // 出库事件排序优先级
             });
 
             // 入库事件 (如果已完成)
@@ -459,13 +585,14 @@ const timelineEvents = computed(() => {
                 events.push({
                     timestamp: transfer.transferConfirmTime,
                     title: `抵达 [${transfer.toDealerName}]${transferStatus}`,
-                    content: `由经销商确认入库`,
+                    content: `<div>由经销商确认入库</div><div style="margin-top: 4px;">${typeTagsHtml}</div>`,
                     operator: transfer.receiverName || '系统',
                     remark: transfer.remark || '',
                     transferOrderNumber: transfer.transferOrderNumber,
                     type: 'success',
                     icon: ArrowDownBold,
-                    isCurrent: isLastTransfer && isNotSold // 最后一个流转且未售出时标记为当前位置
+                    isCurrent: isLastTransfer && isNotSold, // 最后一个流转且未售出时标记为当前位置
+                    sortOrder: 2 // 入库事件排序优先级
                 });
             } else if (transfer.status === 0) {
                 // 流转中的状态，标记为当前位置
@@ -492,7 +619,21 @@ const timelineEvents = computed(() => {
     }
 
     // 按时间戳排序，最新的在最上面
-    events.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+    // 对于相同时间戳的事件，确保出库事件在入库事件之前
+    events.sort((a, b) => {
+        const timeA = new Date(a.timestamp).getTime();
+        const timeB = new Date(b.timestamp).getTime();
+
+        // 首先按时间排序（最新的在前）
+        if (timeA !== timeB) {
+            return timeB - timeA;
+        }
+
+        // 时间相同时，按sortOrder排序（出库事件优先）
+        const orderA = a.sortOrder || 0;
+        const orderB = b.sortOrder || 0;
+        return orderA - orderB;
+    });
 
     return events;
 });
@@ -539,6 +680,21 @@ const timelineEvents = computed(() => {
                         font-size: 16px;
                         font-weight: 600;
                         color: #303133;
+                    }
+                }
+
+                .timeline-empty {
+                    padding: 60px 20px;
+
+                    .empty-icon {
+                        font-size: 80px;
+                        color: #e6a23c;
+                    }
+
+                    :deep(.el-empty__description) {
+                        font-size: 16px;
+                        color: #909399;
+                        margin-top: 16px;
                     }
                 }
             }
@@ -622,9 +778,11 @@ const timelineEvents = computed(() => {
             }
         }
 
-        .right-panel {
+        .middle-panel {
             flex: 1;
             min-width: 0;
+            display: flex;
+            flex-direction: column;
 
             .timeline-card {
                 height: 100%;
@@ -633,10 +791,20 @@ const timelineEvents = computed(() => {
                 display: flex;
                 flex-direction: column;
 
+                :deep(.el-card__body) {
+                    padding: 0;
+                    display: flex;
+                    flex-direction: column;
+                    height: 100%;
+                    overflow: hidden;
+                }
+
                 .timeline-header {
                     display: flex;
                     align-items: center;
                     gap: 12px;
+                    padding: 20px 20px 0 20px;
+                    flex-shrink: 0;
 
                     .timeline-icon {
                         font-size: 18px;
@@ -647,178 +815,159 @@ const timelineEvents = computed(() => {
                         font-size: 16px;
                         font-weight: 600;
                         color: #303133;
-                        flex: 1;
                     }
 
                     .event-count {
+                        margin-left: auto;
+                        font-size: 12px;
+                    }
+                }
+            }
+        }
+
+        .right-panel {
+            width: 400px;
+            flex-shrink: 0;
+            display: flex;
+            flex-direction: column;
+
+            .cancelled-card {
+                height: 100%;
+                border-radius: 12px;
+                box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+                display: flex;
+                flex-direction: column;
+
+                :deep(.el-card__body) {
+                    padding: 0;
+                    display: flex;
+                    flex-direction: column;
+                    height: 100%;
+                    overflow: hidden;
+                }
+
+                .cancelled-header {
+                    display: flex;
+                    align-items: center;
+                    gap: 12px;
+                    padding: 20px 20px 0 20px;
+                    flex-shrink: 0;
+
+                    .cancelled-icon {
+                        font-size: 18px;
+                        color: #e6a23c;
+                    }
+
+                    .cancelled-title {
+                        font-size: 16px;
+                        font-weight: 600;
+                        color: #303133;
+                    }
+
+                    .cancelled-count {
+                        margin-left: auto;
                         font-size: 12px;
                     }
                 }
 
-                .timeline-content {
+                .cancelled-content {
                     flex: 1;
-                    overflow-y: auto;
                     padding: 20px;
+                    overflow-y: auto;
 
-                    .custom-timeline {
-                        .timeline-item {
-                            &.current-node {
-                                :deep(.el-timeline-item__icon) {
-                                    background: #67c23a !important;
-                                    border-color: #67c23a !important;
-                                    color: #fff !important;
-                                    animation: pulse 2s infinite;
-                                    display: flex !important;
-                                    align-items: center !important;
-                                    justify-content: center !important;
-                                }
+                    .cancelled-list {
+                        display: flex;
+                        flex-direction: column;
+                        gap: 16px;
 
-                                :deep(.el-timeline-item__tail) {
-                                    border-left: 2px solid #67c23a;
-                                }
-                            }
-
-                            :deep(.el-timeline-item__icon) {
-                                font-size: 14px !important;
-                                width: 20px !important;
-                                height: 20px !important;
-                                display: flex !important;
-                                align-items: center !important;
-                                justify-content: center !important;
-                                border-radius: 50% !important;
-                                background: #409eff !important;
-                                border: 2px solid #409eff !important;
-                                color: #fff !important;
-
-                                .el-icon {
-                                    font-size: 12px !important;
-                                }
-                            }
-
-                            :deep(.el-timeline-item__timestamp) {
-                                font-size: 13px;
-                                color: #909399;
-                                font-weight: 500;
-                            }
-
-                            .event-card {
+                        .cancelled-item {
+                            .cancelled-transfer-card {
+                                border: 1px solid #f0f0f0;
                                 border-radius: 8px;
-                                border: 1px solid #ebeef5;
                                 transition: all 0.3s ease;
-                                margin-bottom: 16px;
+                                padding: 16px;
 
-                                &.current-event {
-                                    border-color: #67c23a;
-                                    background: linear-gradient(135deg, #f0f9ff 0%, #ecfdf5 100%);
-                                    box-shadow: 0 4px 12px rgba(103, 194, 58, 0.15);
+                                :deep(.el-card__body) {
+                                    padding: 0;
                                 }
 
                                 &:hover {
-                                    border-color: #409eff;
-                                    box-shadow: 0 4px 12px rgba(64, 158, 255, 0.1);
+                                    border-color: #e6a23c;
+                                    box-shadow: 0 4px 12px rgba(230, 162, 60, 0.15);
                                 }
 
-                                .event-header {
+                                .cancelled-transfer-header {
                                     display: flex;
                                     justify-content: space-between;
                                     align-items: flex-start;
-                                    margin-bottom: 12px;
+                                    margin-bottom: 16px;
 
-                                    .event-title {
-                                        font-size: 16px;
+                                    .cancelled-transfer-title {
+                                        font-size: 14px;
                                         font-weight: 600;
                                         color: #303133;
                                         margin: 0;
-                                        display: flex;
-                                        align-items: center;
-                                        gap: 8px;
-                                        flex: 1;
-
-                                        .current-tag {
-                                            font-size: 11px;
-                                            display: flex;
-                                            align-items: center;
-                                            gap: 4px;
-                                        }
+                                        line-height: 1.4;
                                     }
 
-                                    .event-type-tag {
-                                        font-size: 11px;
+                                    .cancelled-tag {
                                         flex-shrink: 0;
                                     }
                                 }
 
-                                .event-content {
+                                .cancelled-transfer-content {
 
-                                    .event-description,
-                                    .transfer-order,
-                                    .event-operator,
-                                    .event-remark {
+                                    .cancelled-route,
+                                    .cancelled-time,
+                                    .cancelled-remark,
+                                    .cancelled-operator {
                                         display: flex;
-                                        align-items: flex-start;
+                                        align-items: center;
                                         gap: 8px;
-                                        margin: 8px 0;
-                                        font-size: 14px;
-                                        line-height: 1.5;
+                                        margin: 0 0 12px 0;
+                                        font-size: 13px;
+                                        color: #606266;
+                                        line-height: 1.6;
 
-                                        .content-icon,
-                                        .order-icon,
-                                        .operator-icon,
-                                        .remark-icon {
+                                        &:last-child {
+                                            margin-bottom: 0;
+                                        }
+
+                                        .route-icon,
+                                        .time-icon,
+                                        .remark-icon,
+                                        .operator-icon {
                                             font-size: 14px;
-                                            margin-top: 2px;
+                                            color: #909399;
                                             flex-shrink: 0;
                                         }
 
-                                        .content-icon {
-                                            color: #409eff;
+                                        span {
+                                            word-break: break-all;
                                         }
+                                    }
 
-                                        .order-icon {
+                                    .cancelled-route {
+                                        .route-icon {
                                             color: #e6a23c;
                                         }
+                                    }
 
+                                    .cancelled-time {
+                                        .time-icon {
+                                            color: #409eff;
+                                        }
+                                    }
+
+                                    .cancelled-remark {
+                                        .remark-icon {
+                                            color: #f56c6c;
+                                        }
+                                    }
+
+                                    .cancelled-operator {
                                         .operator-icon {
                                             color: #67c23a;
-                                        }
-
-                                        .remark-icon {
-                                            color: #909399;
-                                        }
-                                    }
-
-                                    .transfer-order {
-                                        .order-label {
-                                            font-weight: 500;
-                                            color: #606266;
-                                        }
-
-                                        .order-tag {
-                                            font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
-                                            font-size: 12px;
-                                        }
-                                    }
-
-                                    .event-operator {
-                                        .operator-label {
-                                            font-weight: 500;
-                                            color: #606266;
-                                        }
-
-                                        .operator-name {
-                                            color: #303133;
-                                            font-weight: 500;
-                                        }
-                                    }
-
-                                    .event-remark {
-                                        .remark-label {
-                                            font-weight: 500;
-                                            color: #606266;
-                                        }
-
-                                        .remark-text {
-                                            color: #606266;
                                         }
                                     }
                                 }
@@ -826,25 +975,316 @@ const timelineEvents = computed(() => {
                         }
                     }
 
-                    .timeline-empty {
-                        padding: 60px 0;
-                        text-align: center;
+                    .cancelled-empty {
+                        padding: 60px 20px;
 
                         .empty-icon {
-                            font-size: 64px;
-                            color: #c0c4cc;
+                            font-size: 80px;
+                            color: #e6a23c;
                         }
 
                         :deep(.el-empty__description) {
-                            font-size: 14px;
+                            font-size: 16px;
                             color: #909399;
+                            margin-top: 16px;
                         }
                     }
                 }
             }
         }
     }
+
+    // 响应式布局
+    @media (max-width: 1400px) {
+        .tracing-layout {
+            .left-panel {
+                width: 450px;
+            }
+
+            .right-panel {
+                width: 350px;
+            }
+        }
+    }
+
+    @media (max-width: 1200px) {
+        .tracing-layout {
+            flex-direction: column;
+            height: auto;
+
+            .left-panel,
+            .middle-panel,
+            .right-panel {
+                width: 100%;
+                flex-shrink: 1;
+            }
+
+            .middle-panel .timeline-card,
+            .right-panel .cancelled-card {
+                height: 600px;
+            }
+        }
+    }
+
+    @media (max-width: 768px) {
+        padding: 10px;
+
+        .tracing-layout {
+            gap: 10px;
+
+            .left-panel {
+                .search-section {
+
+                    .search-input,
+                    .search-btn {
+                        height: 40px;
+                    }
+                }
+
+                .info-descriptions {
+                    :deep(.el-descriptions__label) {
+                        width: 100px;
+                        font-size: 13px;
+                    }
+                }
+            }
+
+            .middle-panel .timeline-card,
+            .right-panel .cancelled-card {
+                height: 500px;
+            }
+        }
+    }
+
+    // 时间线内容样式
+    .timeline-content {
+        flex: 1;
+        overflow-y: auto;
+        padding: 20px;
+        min-height: 0;
+
+        .custom-timeline {
+            .timeline-item {
+                &.current-node {
+                    :deep(.el-timeline-item__icon) {
+                        background: #67c23a !important;
+                        border-color: #67c23a !important;
+                        color: #fff !important;
+                        animation: pulse 2s infinite;
+                        display: flex !important;
+                        align-items: center !important;
+                        justify-content: center !important;
+                    }
+
+                    :deep(.el-timeline-item__tail) {
+                        border-left: 2px solid #67c23a;
+                    }
+                }
+
+                :deep(.el-timeline-item__icon) {
+                    font-size: 14px !important;
+                    width: 20px !important;
+                    height: 20px !important;
+                    display: flex !important;
+                    align-items: center !important;
+                    justify-content: center !important;
+                    border-radius: 50% !important;
+                    background: #409eff !important;
+                    border: 2px solid #409eff !important;
+                    color: #fff !important;
+
+                    .el-icon {
+                        font-size: 12px !important;
+                    }
+                }
+
+                :deep(.el-timeline-item__timestamp) {
+                    font-size: 13px;
+                    color: #909399;
+                    font-weight: 500;
+                }
+
+                .event-card {
+                    border-radius: 8px;
+                    border: 1px solid #ebeef5;
+                    transition: all 0.3s ease;
+                    margin-bottom: 16px;
+                    padding: 16px;
+
+                    &.current-event {
+                        border-color: #67c23a;
+                        background: linear-gradient(135deg, #f0f9ff 0%, #ecfdf5 100%);
+                        box-shadow: 0 4px 12px rgba(103, 194, 58, 0.15);
+                    }
+
+                    &:hover {
+                        border-color: #409eff;
+                        box-shadow: 0 4px 12px rgba(64, 158, 255, 0.1);
+                    }
+
+                    :deep(.el-card__body) {
+                        padding: 0 !important;
+                    }
+
+                    .event-header {
+                        display: flex;
+                        justify-content: space-between;
+                        align-items: flex-start;
+                        margin-bottom: 16px;
+
+                        .event-title {
+                            font-size: 16px;
+                            font-weight: 600;
+                            color: #303133;
+                            margin: 0;
+                            display: flex;
+                            align-items: center;
+                            gap: 8px;
+                            flex: 1;
+
+                            .current-tag {
+                                font-size: 11px;
+                                display: flex;
+                                align-items: center;
+                                gap: 4px;
+                            }
+                        }
+
+                        .event-type-tag {
+                            font-size: 11px;
+                            flex-shrink: 0;
+                        }
+                    }
+
+                    .event-content {
+
+                        .event-description,
+                        .transfer-order,
+                        .event-operator,
+                        .event-remark {
+                            display: flex;
+                            align-items: flex-start;
+                            gap: 8px;
+                            margin: 0 0 12px 0;
+                            font-size: 14px;
+                            line-height: 1.6;
+
+                            &:last-child {
+                                margin-bottom: 0;
+                            }
+
+                            .content-icon,
+                            .order-icon,
+                            .operator-icon,
+                            .remark-icon {
+                                font-size: 14px;
+                                margin-top: 2px;
+                                flex-shrink: 0;
+                            }
+
+                            .content-icon {
+                                color: #409eff;
+                            }
+
+                            .order-icon {
+                                color: #e6a23c;
+                            }
+
+                            .operator-icon {
+                                color: #67c23a;
+                            }
+
+                            .remark-icon {
+                                color: #909399;
+                            }
+                        }
+
+                        .transfer-order {
+                            .order-label {
+                                font-weight: 500;
+                                color: #606266;
+                            }
+
+                            .order-tag {
+                                font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+                                font-size: 12px;
+                            }
+                        }
+
+                        .event-operator {
+                            .operator-label {
+                                font-weight: 500;
+                                color: #606266;
+                            }
+
+                            .operator-name {
+                                color: #303133;
+                                font-weight: 500;
+                            }
+                        }
+
+                        .event-remark {
+                            .remark-label {
+                                font-weight: 500;
+                                color: #606266;
+                            }
+
+                            .remark-text {
+                                color: #606266;
+                            }
+                        }
+
+                        .event-description {
+                            .content-text {
+                                .transfer-type-tag {
+                                    display: inline-block;
+                                    font-weight: 500;
+                                    border: none;
+                                    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+                                    
+                                    &.quick-return-type {
+                                        animation: pulse 2s infinite;
+                                        font-weight: bold;
+                                        box-shadow: 0 2px 6px rgba(230, 162, 60, 0.3);
+                                    }
+                                    
+                                    &.return-type {
+                                        box-shadow: 0 2px 6px rgba(245, 108, 108, 0.3);
+                                    }
+                                    
+                                    &.transfer-type {
+                                        box-shadow: 0 2px 6px rgba(64, 158, 255, 0.3);
+                                    }
+                                    
+                                    &.normal-type {
+                                        box-shadow: 0 2px 6px rgba(103, 194, 58, 0.3);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        .timeline-empty {
+            padding: 60px 0;
+            text-align: center;
+
+            .empty-icon {
+                font-size: 64px;
+                color: #c0c4cc;
+            }
+
+            :deep(.el-empty__description) {
+                font-size: 14px;
+                color: #909399;
+            }
+        }
+    }
 }
+
+
 
 // 深度样式覆盖
 :deep(.el-card__body) {
@@ -853,8 +1293,33 @@ const timelineEvents = computed(() => {
     height: auto;
 }
 
+// 时间线卡片特殊处理
+.timeline-card :deep(.el-card__body) {
+    padding: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    height: 100% !important;
+    overflow: hidden !important;
+}
+
 :deep(.el-descriptions__body) {
     background: #fafbfc;
+}
+
+// 快捷退货标签脉冲动画
+@keyframes pulse {
+    0% {
+        transform: scale(1);
+        box-shadow: 0 2px 6px rgba(230, 162, 60, 0.3);
+    }
+    50% {
+        transform: scale(1.05);
+        box-shadow: 0 4px 12px rgba(230, 162, 60, 0.5);
+    }
+    100% {
+        transform: scale(1);
+        box-shadow: 0 2px 6px rgba(230, 162, 60, 0.3);
+    }
 }
 
 :deep(.el-descriptions__table) {
@@ -882,63 +1347,6 @@ const timelineEvents = computed(() => {
 
     100% {
         box-shadow: 0 0 0 0 rgba(103, 194, 58, 0);
-    }
-}
-
-// 响应式设计
-@media (max-width: 1400px) {
-    .tracing-container {
-        .tracing-layout {
-            .left-panel {
-                width: 500px; // 中等屏幕稍微减少左侧宽度
-            }
-        }
-    }
-}
-
-@media (max-width: 1200px) {
-    .tracing-container {
-        .tracing-layout {
-            flex-direction: column;
-            height: auto;
-
-            .left-panel {
-                width: 100%;
-                max-width: none;
-            }
-
-            .right-panel {
-                max-width: none;
-
-                .timeline-card {
-                    height: 500px; // 减少高度
-                }
-            }
-        }
-    }
-}
-
-@media (max-width: 768px) {
-    .tracing-container {
-        padding: 16px;
-
-        .tracing-layout {
-            gap: 16px;
-
-            .left-panel {
-                .info-descriptions {
-                    :deep(.el-descriptions__label) {
-                        width: 100px; // 小屏幕减少标签宽度
-                    }
-                }
-            }
-
-            .right-panel {
-                .timeline-card {
-                    height: 400px;
-                }
-            }
-        }
     }
 }
 </style>

@@ -7,7 +7,11 @@
 			<!-- <cl-add-btn /> -->
 			<!-- 删除按钮 -->
 			<!-- <cl-multi-delete-btn /> -->
-			<!-- 出库按钮 -->
+			<!-- 快捷退货入库按钮 -->
+			<el-button type="danger" @click="openReturnInboundPanel">
+				<el-icon><refresh-left /></el-icon>
+				快捷退货入库
+			</el-button>
 			<cl-flex1 />
 			<!-- 条件搜索 -->
 			<cl-search ref="Search" />
@@ -28,114 +32,15 @@
 		<!-- 新增、编辑 -->
 		<cl-upsert ref="Upsert" />
 
-		<!-- 出库弹窗 -->
-		<el-dialog v-model="outboundDialogVisible" title="出库操作" width="70%" :close-on-click-modal="false">
-			<!-- 步骤1：选择目标经销商 -->
-			<el-form label-width="120px" class="mb-4">
-				<el-form-item label="目标经销商" required>
-					<el-select v-model="selectedDealerId" filterable remote :remote-method="remoteDealerSearch"
-						:loading="dealerSearchLoading" placeholder="请输入经销商名称搜索" clearable style="width: 100%"
-						@change="handleDealerSelectChange">
-						<el-option v-for="dealer in dealerOptions" :key="dealer.id" :label="dealer.name"
-							:value="dealer.id" />
-					</el-select>
-				</el-form-item>
-			</el-form>
 
-			<el-divider />
-
-			<!-- 步骤2：扫码出库 -->
-			<el-row :gutter="20">
-				<!-- 左侧：扫码列表 -->
-				<el-col :span="14">
-					<div class="scan-input mb-[10px]">
-						<el-input v-model="scanInput" placeholder="请扫描或输入箱码/产品码" clearable @keyup.enter="handleScan"
-							:disabled="!selectedDealerId">
-							<template #append>
-								<el-button @click="handleScan" :disabled="!selectedDealerId">添加</el-button>
-							</template>
-						</el-input>
-					</div>
-					<div class="scanned-list" style="
-							height: 45vh;
-							overflow-y: auto;
-							border: 1px solid #eee;
-							padding: 10px;
-						">
-						<el-collapse v-model="activeCollapseItems">
-							<div v-for="(item, index) in scannedItems" :key="item.code" class="scanned-item">
-								<el-collapse-item v-if="item.type === 'box'"
-									:title="`箱码${item.code}: ${item.productName || '未知产品'}${item.source === 'miduo' ? ' [米多]' : ''} (${item.productCodes.length}件) ${item.status === 1 ? '整包' : '拆包'}`"
-									:name="item.code">
-									<div class="box-actions" style="margin-bottom: 5px">
-										<el-button type="danger" size="small"
-											@click="removeItem(index)">移除此箱</el-button>
-									</div>
-									<ul style="padding-left: 20px; margin: 0">
-										<li v-for="(code, pIndex) in item.productCodes" :key="code" style="
-												display: flex;
-												justify-content: space-between;
-												align-items: center;
-												padding: 2px 0;
-											">
-											<span>产品码: {{ code }} </span>
-											<el-button type="danger" link size="small"
-												@click="removeProductFromBox(index, pIndex)">删除</el-button>
-										</li>
-									</ul>
-								</el-collapse-item>
-								<div v-else class="single-product-item" style="
-										display: flex;
-										justify-content: space-between;
-										align-items: center;
-										padding: 10px;
-										border-bottom: 1px solid #f0f0f0;
-									">
-									<span>产品码: {{ item.code }} ({{ item.productName || '未知产品'
-									}}{{ item.source === 'miduo' ? ' [米多]' : '' }})</span>
-									<el-button type="danger" link size="small" @click="removeItem(index)">删除</el-button>
-								</div>
-							</div>
-						</el-collapse>
-						<el-empty v-if="scannedItems.length === 0" description="请选择目标经销商后开始扫码"></el-empty>
-					</div>
-				</el-col>
-
-				<!-- 右侧：统计信息 -->
-				<el-col :span="10">
-					<div class="stats-panel" style="border: 1px solid #eee; padding: 10px; height: calc(45vh + 52px)">
-						<h3>扫码统计</h3>
-						<p>目标经销商: {{ selectedDealerName || '未选择' }}</p>
-						<hr />
-						<h4>按产品统计:</h4>
-						<template v-if="statistics.products.length > 0">
-							<div v-for="product in statistics.products" :key="product.productId" class="product-stats">
-								<h5>{{ product.productName }}</h5>
-								<ul style="list-style: none; padding-left: 10px">
-									<li>整箱数量: {{ product.packedBoxCount }} 箱</li>
-									<li>散件数量: {{ product.unpackedProductCount }} 件</li>
-									<li>产品总数: {{ product.totalProductCount }} 件</li>
-								</ul>
-							</div>
-						</template>
-						<el-empty v-else description="无统计数据" :image-size="50"></el-empty>
-					</div>
-				</el-col>
-			</el-row>
-
-			<template #footer>
-				<span class="dialog-footer">
-					<el-button @click="outboundDialogVisible = false">取消</el-button>
-					<el-button type="primary" @click="confirmOutbound"
-						:disabled="!selectedDealerId || scannedItems.length === 0">确认出库</el-button>
-				</span>
-			</template>
-		</el-dialog>
 	</cl-crud>
 
 	<!-- 流转单详情面板组件 -->
 	<transfer-detail-panel v-model:visible="detailDrawerVisible" :transfer-data="currentTransfer" :is-inbound="true"
 		@confirmed="handleConfirmed" />
+
+	<!-- 快捷退货入库面板组件 -->
+	<return-inbound-panel v-model="returnInboundPanelVisible" @success="handleReturnInboundSuccess" />
 
 	<!-- 添加物流信息弹窗 -->
 	<el-dialog v-model="logisticsDialogVisible" title="物流信息" width="900px" :close-on-click-modal="false">
@@ -232,51 +137,39 @@ import { useI18n } from 'vue-i18n';
 import { ref, reactive, computed } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import {
-	Search as SearchIcon,
 	Document,
-	Box,
-	Tickets,
-	DataLine,
-	Camera,
-	Close,
-	Check,
-	Warning,
 	Download,
-	Search as SearchIconBtn,
-	Loading,
-	Location
+	Location,
+	RefreshLeft
 } from '@element-plus/icons-vue';
 import { useUserStore } from '../../base/store/user';
 import * as XLSX from 'xlsx';
 import TransferDetailPanel from '../components/TransferDetailPanel.vue';
+import ReturnInboundPanel from '../components/ReturnInboundPanel.vue';
 
 const { service } = useCool();
 const { t } = useI18n();
 const user = useUserStore();
-// --- 出库弹窗相关状态 ---
-const outboundDialogVisible = ref(false);
-const scanInput = ref('');
-const scannedItems = ref<any[]>([]);
-const activeCollapseItems = ref<string[]>([]);
-const selectedDealerId = ref<number | undefined>(undefined);
-const selectedDealerName = ref<string | null>(null);
-const dealerSearchLoading = ref(false);
-const dealerOptions = ref<{ id: number; name: string }[]>([]);
 const selectedStatus = ref<number>(0);
 
 // 搜索关键词
 const keyword = ref<string>('');
-// 打开出库弹窗
-function openOutboundDialog() {
-	scannedItems.value = [];
-	scanInput.value = '';
-	activeCollapseItems.value = [];
-	selectedDealerId.value = undefined;
-	selectedDealerName.value = null;
-	dealerOptions.value = [];
-	dealerSearchLoading.value = false;
-	outboundDialogVisible.value = true;
+
+// 退货入库面板状态
+const returnInboundPanelVisible = ref(false);
+
+// 打开退货入库面板
+function openReturnInboundPanel() {
+	returnInboundPanelVisible.value = true;
 }
+
+// 处理退货入库成功
+function handleReturnInboundSuccess(data: any) {
+	ElMessage.success('退货入库成功');
+	// 刷新列表
+	Crud.value?.refresh();
+}
+
 
 function copyLogisticsNo(logisticsNo: string) {
 	navigator.clipboard.writeText(logisticsNo).then(() => {
@@ -284,361 +177,12 @@ function copyLogisticsNo(logisticsNo: string) {
 	});
 }
 
-// 远程搜索经销商
-async function remoteDealerSearch(query: string) {
-	if (query) {
-		dealerSearchLoading.value = true;
-		try {
-			const res = await service.dealer.dealer.page({ dealerName: query, page: 1, size: 50 });
-			dealerOptions.value = res.list.map((d: any) => ({ id: d.id, name: d.name }));
-			// 设置搜索组件的经销商选项
-			Search.value?.setOptions(
-				'fromDealerId',
-				dealerOptions.value.map(x => ({
-					label: x.name,
-					value: x.id
-				}))
-			);
-		} catch (error) {
-			console.error('搜索经销商失败:', error);
-			dealerOptions.value = [];
-			ElMessage.error('搜索经销商失败');
-		} finally {
-			dealerSearchLoading.value = false;
-		}
-	} else {
-		dealerOptions.value = [];
-		Search.value?.setOptions('fromDealerId', []);
-	}
-}
 
-// 处理经销商选择变化 (当 el-select 值改变时)
-function handleDealerSelectChange(selectedId: number | undefined) {
-	if (selectedId) {
-		console.log('selectedId', selectedId);
-		const selectedDealer = dealerOptions.value.find(d => d.id === selectedId);
-		console.log('selectedDealer', selectedDealer);
-		if (selectedDealer) {
-			selectedDealerName.value = selectedDealer.name;
-		} else {
-			selectedDealerName.value = null;
-		}
-		scannedItems.value = [];
-		activeCollapseItems.value = [];
-	} else {
-		selectedDealerName.value = null;
-		scannedItems.value = [];
-		activeCollapseItems.value = [];
-	}
-}
 
-// 生成校验码
-function generateCheckDigit(code: string): string {
-	// 采用加权和模11的方法
-	const weights = [3, 5, 7, 9, 11, 13];
-	let sum = 0;
 
-	// 对每个字符进行加权
-	for (let i = 0; i < code.length; i++) {
-		// 将字符转为数字，对于字母使用ASCII码值减55（A=10, B=11...）
-		let charValue = 0;
-		const char = code.charAt(i);
-		if (/[0-9]/.test(char)) {
-			charValue = parseInt(char);
-		} else if (/[A-Z]/.test(char)) {
-			charValue = char.charCodeAt(0) - 55;
-		}
 
-		// 加权求和
-		sum += charValue * weights[i % weights.length];
-	}
 
-	// 计算校验位
-	const checkDigit = (sum % 10).toString();
-	return checkDigit;
-}
 
-// 模拟扫码处理
-async function handleScan() {
-	if (!selectedDealerId.value) {
-		ElMessage.warning('请先选择目标经销商');
-		return;
-	}
-
-	const code = scanInput.value.trim();
-	if (!code) {
-		ElMessage.warning('请输入或扫描码值');
-		return;
-	}
-
-	// 检查是否已扫描过
-	if (scannedItems.value.some(item => item.code === code)) {
-		ElMessage.warning(`码 ${code} 已扫描`);
-		scanInput.value = '';
-		return;
-	}
-
-	// 检查是否在已扫描的箱子中
-	const isInBox = scannedItems.value.some(item => {
-		// 如果是箱码，检查其下的产品码
-		if (item.type === 'box' && item.products) {
-			return item.products.some(product => product.code === code);
-		}
-		return false;
-	});
-
-	if (isInBox) {
-		ElMessage.warning(`码 ${code} 已在箱内`);
-		scanInput.value = '';
-		return;
-	}
-
-	// 检查码格式
-	const productCodePattern = /^[A-Z][0-9A-Z]{7}$/; // 产品码：1位字母 + 7位数字字母
-	const boxCodePattern = /^X\d{6}[A-Z]{2}\d{4}$/; // 箱码：X + 年月日(6位) + 字母(2位) + 序列号(4位)
-	const miduoCodePattern = /^[0-9]{8}$/; // 米多码：8位数字
-
-	let isValidFormat = false;
-	let codeType = '';
-
-	if (productCodePattern.test(code)) {
-		// 产品码校验
-		const codeWithoutCheck = code.slice(0, -1); // 去掉最后一位校验码
-		const providedCheck = code.slice(-1); // 最后一位校验码
-		const calculatedCheck = generateCheckDigit(codeWithoutCheck);
-
-		if (providedCheck !== calculatedCheck) {
-			ElMessage.warning(`产品码 ${code} 校验失败，请检查输入是否正确`);
-			scanInput.value = '';
-			return;
-		}
-
-		isValidFormat = true;
-		codeType = 'product';
-	} else if (boxCodePattern.test(code)) {
-		// 箱码格式校验
-		const dateStr = code.substring(1, 7); // 获取年月日部分
-		const year = '20' + dateStr.substring(0, 2);
-		const month = dateStr.substring(2, 4);
-		const day = dateStr.substring(4, 6);
-
-		// 验证日期是否有效
-		const date = new Date(parseInt(year), parseInt(month) - 1, parseInt(day));
-		if (
-			date.toString() === 'Invalid Date' ||
-			date.getFullYear() !== parseInt(year) ||
-			date.getMonth() !== parseInt(month) - 1 ||
-			date.getDate() !== parseInt(day)
-		) {
-			ElMessage.warning(`箱码 ${code} 中的日期无效`);
-			scanInput.value = '';
-			return;
-		}
-
-		isValidFormat = true;
-		codeType = 'box';
-	} else if (miduoCodePattern.test(code)) {
-		// 米多码格式校验
-		isValidFormat = true;
-		codeType = 'product'; // 米多码作为产品码处理
-	}
-
-	if (!isValidFormat) {
-		ElMessage.warning(
-			'无效的码格式，产品码格式为：字母(1位)+数字字母(7位)，箱码格式为：X+年月日(6位)+字母(2位)+序列号(4位)，米多码格式为：8位数字'
-		);
-		scanInput.value = '';
-		return;
-	}
-
-	try {
-		// 调用后端接口获取码信息
-		if (codeType === 'box') {
-			// 如果是箱码，获取箱内产品列表
-			const packlog = await service.itemcode.packlog.getInfoByBoxCode({ boxCode: code });
-			if (!packlog || !packlog.productCodes?.length) {
-				throw new Error('该箱码未关联任何产品');
-			}
-			if (packlog.status === 0) {
-				throw new Error('该箱码未未确认入库');
-			} else if (packlog.status === 2) {
-				throw new Error('该箱码已拆包');
-			}
-
-			scannedItems.value.push({
-				code: code,
-				type: 'box',
-				packlogId: packlog.id,
-				status: packlog.status,
-				productName: packlog.productName || '未知产品',
-				productId: packlog.productId,
-				productCodes: packlog.productCodes,
-				source: packlog.source || 'normal' // 标识来源
-			});
-			activeCollapseItems.value.push(code);
-		} else if (codeType === 'product') {
-			// 检查是否是米多码
-			if (miduoCodePattern.test(code)) {
-				// 米多码处理
-				scannedItems.value.push({
-					code: code,
-					type: 'product',
-					productName: '未知产品',
-					productId: undefined,
-					source: 'miduo' // 标识来源为米多
-				});
-			} else {
-				// 普通产品码处理
-				const codeInfo = await service.itemcode.code.getInfoByCode({ code });
-				if (!codeInfo) {
-					throw new Error('未找到该码信息');
-				}
-				// 如果是产品码，直接添加产品信息
-				scannedItems.value.push({
-					code: code,
-					type: 'product',
-					productName: codeInfo.productName,
-					productId: codeInfo.productId,
-					source: 'normal' // 标识来源为系统
-				});
-			}
-		} else {
-			throw new Error('无效的码类型');
-		}
-		ElMessage.success(`码 ${code} 添加成功`);
-	} catch (error: any) {
-		console.error('扫码处理失败:', error);
-		ElMessage.error(`处理码 ${code} 失败: ${error.message || '请稍后重试'}`);
-	} finally {
-		scanInput.value = '';
-	}
-}
-
-function removeItem(index: number) {
-	scannedItems.value.splice(index, 1);
-}
-
-function removeProductFromBox(boxIndex: number, productIndex: number) {
-	const box = scannedItems.value[boxIndex];
-	if (box && box.type === 'box' && box.productCodes) {
-		box.productCodes.splice(productIndex, 1);
-		box.status = 2; // 拆包
-	}
-}
-
-const statistics = computed(() => {
-	// 产品统计对象，key 为 productId
-	const productStats: Record<
-		string,
-		{
-			productName: string;
-			packedBoxCount: number;
-			unpackedProductCount: number;
-			totalProductCount: number;
-		}
-	> = {};
-
-	// 遍历所有扫描项
-	scannedItems.value.forEach(item => {
-		if (item.type === 'box') {
-			// 箱码处理
-			const productId = item.productId?.toString() || 'unknown';
-			const productName = item.productName || '未知产品';
-			const isMiduo = item.source === 'miduo';
-
-			// 初始化该产品的统计数据
-			if (!productStats[productId]) {
-				productStats[productId] = {
-					productName: productName + (isMiduo ? ' [米多]' : ''),
-					packedBoxCount: 0,
-					unpackedProductCount: 0,
-					totalProductCount: 0
-				};
-			}
-
-			if (item.status === 1) {
-				// 整箱
-				productStats[productId].packedBoxCount += 1;
-				// 计算总数量
-				const boxProductCount = item.productCodes?.length || 0;
-				productStats[productId].totalProductCount += boxProductCount;
-			} else if (item.status === 2) {
-				// 拆箱 - 这种情况下产品已经计入散货
-				productStats[productId].unpackedProductCount += item.productCodes?.length || 0;
-				productStats[productId].totalProductCount += item.productCodes?.length || 0;
-			}
-		} else if (item.type === 'product') {
-			// 散货产品处理
-			const productId = item.productId?.toString() || 'unknown';
-			const productName = item.productName || '未知产品';
-			const isMiduo = item.source === 'miduo';
-
-			// 初始化该产品的统计数据
-			if (!productStats[productId]) {
-				productStats[productId] = {
-					productName: productName + (isMiduo ? ' [米多]' : ''),
-					packedBoxCount: 0,
-					unpackedProductCount: 0,
-					totalProductCount: 0
-				};
-			}
-
-			// 增加散货计数
-			productStats[productId].unpackedProductCount += 1;
-			productStats[productId].totalProductCount += 1;
-		}
-	});
-
-	// 转换为数组格式返回
-	const products = Object.entries(productStats).map(([productId, stats]) => ({
-		productId,
-		...stats
-	}));
-
-	return {
-		products,
-		// 计算总计数据
-		totalBoxes: products.reduce((sum, p) => sum + p.packedBoxCount, 0),
-		totalProducts: products.reduce((sum, p) => sum + p.totalProductCount, 0)
-	};
-});
-
-async function confirmOutbound() {
-	if (!selectedDealerId.value || !selectedDealerName.value) {
-		ElMessage.warning('请先选择目标经销商');
-		return;
-	}
-	if (scannedItems.value.length === 0) {
-		ElMessage.warning('请先扫描需要出库的产品或箱码');
-		return;
-	}
-
-	ElMessageBox.confirm(`请仔细核对产品信息和出库数量后点击确认`, '确认出库', {
-		confirmButtonText: '确认',
-		cancelButtonText: '取消',
-		type: 'warning'
-	})
-		.then(async () => {
-			const outboundData = {
-				toDealerId: selectedDealerId.value,
-				toDealerName: selectedDealerName.value,
-				scannedItems: scannedItems.value
-			};
-			ElMessage.info('正在提交出库请求...');
-			try {
-				await service.inventory.transfer.outBound(outboundData);
-				ElMessage.success('出库成功!');
-				outboundDialogVisible.value = false;
-				Crud.value?.refresh();
-			} catch (error: any) {
-				console.error('出库失败:', error);
-				ElMessage.error(`出库失败: ${error.message || '请稍后重试'}`);
-			}
-		})
-		.catch(() => {
-			ElMessage.info('已取消出库');
-		});
-}
 
 // cl-upsert
 const Upsert = useUpsert({
@@ -830,9 +374,9 @@ const Table = useTable({
 		},
 		{
 			type: 'op',
-			width: 280,
+			width: 380,
 			buttons({ scope }) {
-				return [
+				const buttons = [
 					{
 						label: '查看详情',
 						type: 'primary',
@@ -848,6 +392,19 @@ const Table = useTable({
 						}
 					}
 				];
+
+				// 只有已完成且为快捷退货的转运单才显示撤销按钮
+				if (scope.row.status === 1 && scope.row.isQuickReturn === 1) {
+					buttons.push({
+						label: '撤销',
+						type: 'danger',
+						onClick({ scope }) {
+							handleRevoke(scope.row);
+						}
+					});
+				}
+
+				return buttons;
 			}
 		}
 	]
@@ -1586,6 +1143,37 @@ function exportTransferDetailExcel() {
 	const fileName = `流转单扫码明细_${currentTransfer.value?.transferOrderNumber || ''}_${new Date().toLocaleDateString()}.xlsx`;
 	XLSX.writeFile(wb, fileName);
 	ElMessage.success('扫码明细已导出');
+}
+
+// 撤销快捷退货转运单
+function handleRevoke(row: any) {
+	ElMessageBox.confirm(
+		`确定要撤销转运单 ${row.transferOrderNumber} 吗？\n\n撤销后：\n• 所有码将返回原经销商\n• 库存状态将回滚\n• 此操作不可逆转`,
+		'撤销确认',
+		{
+			confirmButtonText: '确定撤销',
+			cancelButtonText: '取消',
+			type: 'warning',
+			dangerouslyUseHTMLString: true
+		}
+	)
+		.then(async () => {
+			try {
+				// 调用撤销接口
+				await service.inventory.transfer.revokeQuickReturn({
+					transferId: row.id
+				});
+				
+				ElMessage.success('撤销成功');
+				// 刷新列表
+				refresh();
+			} catch (error: any) {
+				ElMessage.error(error.message || '撤销失败');
+			}
+		})
+		.catch(() => {
+			// 用户取消操作
+		});
 }
 </script>
 

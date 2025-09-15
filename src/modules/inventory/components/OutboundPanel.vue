@@ -641,6 +641,7 @@ import {
 } from '@element-plus/icons-vue';
 import * as XLSX from 'xlsx';
 import Crud from '../../demo/views/test/crud.vue';
+import { playSuccessSound, playErrorSound, initAudioEffects } from '/@/utils/audioEffects';
 
 // 定义props
 interface Props {
@@ -1050,118 +1051,11 @@ const statistics = computed(() => {
 	};
 });
 
-// 音效提示功能
-const successAudio = new Audio();
-const errorAudio = new Audio();
-
 // 生成转运单号
 function generateOutboundOrderNumber(): string {
 	const timestamp = Date.now();
 	const random = Math.floor(Math.random() * 1000);
 	return `TR${timestamp}${random}`;
-}
-
-// 初始化音效
-function initAudioEffects() {
-	const successAudioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
-	const successBuffer = successAudioContext.createBuffer(1, 22050, 22050);
-	const successData = successBuffer.getChannelData(0);
-
-	for (let i = 0; i < 22050; i++) {
-		successData[i] = Math.sin((2 * Math.PI * 800 * i) / 22050) * 0.3 * Math.exp(-i / 5000);
-	}
-
-	const successBlob = bufferToWave(successBuffer, 22050);
-	successAudio.src = URL.createObjectURL(successBlob);
-
-	const errorAudioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
-	const errorBuffer = errorAudioContext.createBuffer(1, 44100, 22050);
-	const errorData = errorBuffer.getChannelData(0);
-
-	// 创建失败感的音效：低频 + 不和谐音 + 快速衰减
-	for (let i = 0; i < 44100; i++) {
-		const t = i / 22050;
-		// 主音：低频200Hz
-		const mainTone = Math.sin(2 * Math.PI * 200 * t);
-		// 不和谐音：略高频率创造不和谐感
-		const dissonance = Math.sin(2 * Math.PI * 240 * t) * 0.5;
-		// 快速衰减，营造失败的急促感
-		const envelope = Math.exp(-t * 8);
-		// 添加轻微的噪音增加粗糙感
-		const noise = (Math.random() - 0.5) * 0.1;
-
-		errorData[i] = (mainTone + dissonance + noise) * 0.4 * envelope;
-	}
-
-	const errorBlob = bufferToWave(errorBuffer, 22050);
-	errorAudio.src = URL.createObjectURL(errorBlob);
-}
-
-function bufferToWave(abuffer: AudioBuffer, len: number) {
-	const numOfChan = abuffer.numberOfChannels;
-	const length = len * numOfChan * 2 + 44;
-	const buffer = new ArrayBuffer(length);
-	const view = new DataView(buffer);
-	const channels: Float32Array[] = [];
-	let sample: number;
-	let offset = 0;
-	let pos = 0;
-
-	setUint32(0x46464952);
-	setUint32(length - 8);
-	setUint32(0x45564157);
-	setUint32(0x20746d66);
-	setUint32(16);
-	setUint16(1);
-	setUint16(numOfChan);
-	setUint32(abuffer.sampleRate);
-	setUint32(abuffer.sampleRate * 2 * numOfChan);
-	setUint16(numOfChan * 2);
-	setUint16(16);
-	setUint32(0x61746164);
-	setUint32(length - pos - 4);
-
-	for (let i = 0; i < abuffer.numberOfChannels; i++) channels.push(abuffer.getChannelData(i));
-
-	while (pos < length) {
-		for (let i = 0; i < numOfChan; i++) {
-			sample = Math.max(-1, Math.min(1, channels[i][offset]));
-			sample = (0.5 + sample < 0 ? sample * 32768 : sample * 32767) | 0;
-			view.setInt16(pos, sample, true);
-			pos += 2;
-		}
-		offset++;
-	}
-
-	function setUint16(data: number) {
-		view.setUint16(pos, data, true);
-		pos += 2;
-	}
-
-	function setUint32(data: number) {
-		view.setUint32(pos, data, true);
-		pos += 4;
-	}
-
-	return new Blob([buffer], { type: 'audio/wav' });
-}
-
-function playSuccessSound() {
-	try {
-		successAudio.currentTime = 0;
-		successAudio.play().catch(e => console.log('播放成功音效失败:', e));
-	} catch (error) {
-		console.log('播放成功音效失败:', error);
-	}
-}
-
-function playErrorSound() {
-	try {
-		errorAudio.currentTime = 0;
-		errorAudio.play().catch(e => console.log('播放错误音效失败:', e));
-	} catch (error) {
-		console.log('播放错误音效失败:', error);
-	}
 }
 
 // 生成校验码
