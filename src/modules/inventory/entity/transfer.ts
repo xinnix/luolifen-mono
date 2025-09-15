@@ -98,4 +98,7 @@ export class InventoryTransferEntity extends BaseEntity {
 
   @Column({ comment: '类型 0-正常 1-退货 2-调拨', default: 0 })
   type: number;
+
+  @Column({ comment: '是否快捷退货 0-否 1-是', default: 0 })
+  isQuickReturn: number;
 }

@@ -108,7 +108,28 @@ export class AdminInventoryTransferController extends BaseController {
   }
 
   /**
-   * 确认流转出库记录
+   * 撤销快捷退货转运单
+   */
+  @Post('/revokeQuickReturn')
+  async revokeQuickReturn(@Body() body: any) {
+    const { transferId } = body;
+    const revokeId = this.ctx.admin.userId;
+
+    // 验证必要参数
+    if (!transferId) {
+      throw new CoolCommException('缺少必要参数');
+    }
+
+    const result = await this.inventoryTransferService.revokeQuickReturn({
+      transferId,
+      revokeId,
+    });
+
+    return this.ok(result);
+  }
+
+  /**
+   * 快捷退货入库确认流转出库记录
    */
   @Post('/confirmTransfer')
   async confirmTransfer(@Body() body: any) {
@@ -128,6 +149,49 @@ export class AdminInventoryTransferController extends BaseController {
     );
 
     return this.ok(confirmTransfer);
+  }
+
+  /**
+   * 快捷退货入库
+   * 从源经销商出库并自动确认收货入库到当前经销商
+   */
+  @Post('/quickReturnInbound')
+  async quickReturnInbound(@Body() body: any) {
+    const {
+      fromDealerId,
+      scannedItems,
+      remark,
+      logisticsNo,
+      logisticsCompany,
+      transferOrderNumber,
+    } = body;
+    const operatorId = this.ctx.admin.userId;
+
+    // 验证必要参数
+    if (!fromDealerId) {
+      throw new CoolCommException('缺少源经销商参数');
+    }
+    if (!scannedItems || scannedItems.length === 0) {
+      throw new CoolCommException('缺少扫码商品数据');
+    }
+
+    const transfer = await this.inventoryTransferService.quickReturnInbound({
+      fromDealerId,
+      scannedItems,
+      remark,
+      operatorId,
+      logisticsNo,
+      logisticsCompany,
+      transferOrderNumber,
+    });
+
+    // 发送快捷退货完成事件
+    await this.coolEventManager.emit(
+      'inventory.transfer.quickReturn',
+      transfer
+    );
+
+    return this.ok(transfer);
   }
 
   /**

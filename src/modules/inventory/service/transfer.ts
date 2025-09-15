@@ -68,6 +68,433 @@ export class InventoryTransferService extends BaseService {
   logger: ILogger;
 
   /**
+   * 快捷退货入库
+   * 从源经销商出库并自动确认收货入库到当前经销商
+   */
+  @CoolTransaction({ isolation: 'SERIALIZABLE' })
+  async quickReturnInbound(params: any, queryRunner?: QueryRunner) {
+    const {
+      fromDealerId,
+      scannedItems,
+      remark,
+      operatorId,
+      logisticsNo,
+      logisticsCompany,
+      transferOrderNumber,
+    } = params;
+
+    const manager = queryRunner
+      ? queryRunner.manager
+      : this.transferEntity.manager;
+
+    // 获取操作员信息
+    const operator = await manager.findOne(this.baseSysUserEntity.target, {
+      where: { id: operatorId },
+    });
+    const operatorName = operator?.name || '未知';
+    if (!operator) {
+      throw new CoolCommException('操作员不存在');
+    }
+    const toDealerId = operator.dealerId; // 当前操作员所在经销商为目标经销商
+
+    // 获取源经销商和目标经销商信息
+    const fromDealer = await manager.findOne(this.dealerDealerEntity.target, {
+      where: { id: fromDealerId },
+    });
+    if (!fromDealer) {
+      throw new CoolCommException('源经销商不存在');
+    }
+    const toDealer = await manager.findOne(this.dealerDealerEntity.target, {
+      where: { id: toDealerId },
+    });
+    if (!toDealer) {
+      throw new CoolCommException('目标经销商不存在');
+    }
+
+    // 验证产品码和箱码至少有一个
+    if (scannedItems.length === 0) {
+      throw new CoolCommException('至少选择一件商品');
+    }
+
+    const scannedMetadata = scannedItems;
+
+    // 分离箱码和产品码
+    const packedBoxCodes = scannedItems
+      .filter(item => item.type === 'box' && item.status === 1)
+      .map(item => item.code);
+    const unpackedBox = scannedItems.filter(
+      item => item.type === 'box' && item.status === 2
+    );
+    const productCodes = scannedItems
+      .filter(item => item.type === 'product')
+      .map(item => item.code);
+
+    unpackedBox.forEach(item => {
+      productCodes.push(...item.productCodes);
+    });
+
+    // 获取箱码和产品码实体信息
+    const boxCodesEntity = await manager.find(
+      this.itemCodePacklogEntity.target,
+      {
+        where: {
+          boxCode: In(packedBoxCodes),
+        },
+      }
+    );
+    const productCodesEntity = await manager.find(
+      this.itemCodeCodeEntity.target,
+      {
+        where: {
+          codeValue: In(productCodes),
+        },
+      }
+    );
+
+    // 在途状态判断
+    const boxCodesInTransit = boxCodesEntity.filter(
+      item => item.transferStatus === 1
+    );
+    if (boxCodesInTransit.length > 0) {
+      throw new CoolCommException(
+        `箱码${boxCodesInTransit
+          .map(item => item.boxCode)
+          .join(',')}已在运输状态，不能退货`
+      );
+    }
+    const productCodesInTransit = productCodesEntity.filter(
+      item => item.transferStatus === 1
+    );
+    if (productCodesInTransit.length > 0) {
+      throw new CoolCommException(
+        `产品码${productCodesInTransit
+          .map(item => item.codeValue)
+          .join(',')}已在运输状态，不能退货`
+      );
+    }
+
+    // 判断箱码和产品码是否在源经销商
+    const boxCodesNotInDealer = boxCodesEntity.filter(
+      item => item.currentDealerId !== fromDealerId
+    );
+    const productCodesNotInDealer = productCodesEntity.filter(
+      item => item.currentDealerId !== fromDealerId
+    );
+
+    if (boxCodesNotInDealer.length > 0 || productCodesNotInDealer.length > 0) {
+      throw new CoolCommException(
+        `箱码${boxCodesNotInDealer
+          .map(item => item.boxCode)
+          .join(',')}或产品码${productCodesNotInDealer
+          .map(item => item.codeValue)
+          .join(',')}不在源经销商`
+      );
+    }
+
+    // 找到产品对应的箱码（用于拆包状态更新）
+    const unpackProduct = await manager.find(this.itemCodeCodeEntity.target, {
+      where: {
+        codeValue: In(productCodes),
+      },
+    });
+    const unpackProductBoxCodes = [
+      ...new Set(unpackProduct.map(item => item.relatedBoxCode)),
+    ];
+
+    // 统计数据按产品分类
+    const productStats: {
+      [productId: string]: {
+        productName: string;
+        packedBoxCount: number;
+        unpackedProductCount: number;
+        totalProductCount: number;
+        catNumber: string;
+      };
+    } = {};
+
+    // 遍历所有扫描项进行统计
+    scannedItems.forEach(item => {
+      if (item.type === 'box') {
+        const productId = item.productId?.toString() || 'unknown';
+        const productName = item.productName || '未知产品';
+
+        if (!productStats[productId]) {
+          productStats[productId] = {
+            productName,
+            packedBoxCount: 0,
+            unpackedProductCount: 0,
+            totalProductCount: 0,
+            catNumber: item.catNumber,
+          };
+        }
+
+        if (item.status === 1) {
+          // 整箱
+          productStats[productId].packedBoxCount += 1;
+          const boxProductCount = item.productCodes?.length || 0;
+          productStats[productId].totalProductCount += boxProductCount;
+        } else if (item.status === 2) {
+          // 拆箱
+          productStats[productId].unpackedProductCount +=
+            item.productCodes?.length || 0;
+          productStats[productId].totalProductCount +=
+            item.productCodes?.length || 0;
+        }
+      } else if (item.type === 'product') {
+        const productId = item.productId?.toString() || 'unknown';
+        const productName = item.productName || '未知产品';
+
+        if (!productStats[productId]) {
+          productStats[productId] = {
+            productName,
+            packedBoxCount: 0,
+            unpackedProductCount: 0,
+            totalProductCount: 0,
+            catNumber: item.catNumber,
+          };
+        }
+
+        productStats[productId].unpackedProductCount += 1;
+        productStats[productId].totalProductCount += 1;
+      }
+    });
+
+    // 创建快捷退货转运记录
+    const transfer = new InventoryTransferEntity();
+    transfer.transferOrderNumber = transferOrderNumber;
+    transfer.fromDealerId = fromDealerId;
+    transfer.fromDealerName = fromDealer.name;
+    transfer.toDealerId = toDealerId;
+    transfer.toDealerName = toDealer.name;
+    transfer.type = 1; // 退货类型
+    transfer.isQuickReturn = 1; // 标记为快捷退货
+    transfer.status = 1; // 直接设置为已完成，因为是自动确认
+    transfer.senderId = operatorId;
+    transfer.scannedMetadata = scannedMetadata;
+    transfer.productStats = productStats;
+    transfer.boxCodes = packedBoxCodes;
+    transfer.productCodes = productCodes;
+    transfer.unpackedBoxCodes = unpackProductBoxCodes;
+    transfer.logisticsNo = logisticsNo;
+    transfer.logisticsCompany = logisticsCompany;
+    transfer.senderName = operatorName;
+    transfer.senderPhone = operator.phone;
+    transfer.receiverId = operatorId; // 同一人操作
+    transfer.receiverName = operatorName;
+    transfer.remark = remark;
+    transfer.transferStartTime = new Date();
+    transfer.transferConfirmTime = new Date(Date.now() + 1000); // 加 1s
+    await manager.save(this.transferEntity.target, transfer);
+
+    // 组装所有需要更新的产品码
+    const itemCodes = [];
+    for (const metadata of scannedMetadata) {
+      if (metadata.type === 'box') {
+        itemCodes.push(...metadata.productCodes);
+      } else if (metadata.type === 'product') {
+        itemCodes.push(metadata.code);
+      }
+    }
+
+    // 更新产品码状态：从源经销商转移到目标经销商
+    if (itemCodes.length > 0) {
+      await manager.update(
+        this.itemCodeCodeEntity.target,
+        {
+          codeValue: In(itemCodes),
+        },
+        {
+          currentDealerId: toDealerId,
+          currentDealerName: toDealer.name,
+          isInStore: toDealer.isStore,
+          transferStatus: 0, // 入库状态
+        }
+      );
+    }
+
+    // 更新拆包箱码状态
+    if (unpackProductBoxCodes.length > 0) {
+      await manager.update(
+        this.itemCodePacklogEntity.target,
+        { boxCode: In(unpackProductBoxCodes) },
+        {
+          packStatus: 2,
+          unpackTime: new Date(),
+          unpackOperatorId: operatorId,
+          unpackOperatorName: operatorName,
+        }
+      );
+    }
+
+    // 更新整箱箱码状态
+    if (packedBoxCodes.length > 0) {
+      await manager.update(
+        this.itemCodePacklogEntity.target,
+        { boxCode: In(packedBoxCodes) },
+        {
+          currentDealerId: toDealerId,
+          currentDealerName: toDealer.name,
+          transferStatus: 0, // 入库状态
+        }
+      );
+    }
+
+    return transfer;
+  }
+
+  /**
+   * 撤销快捷退货转运单
+   * 逆向处理快捷退货的所有操作：产品码位置、库存等
+   */
+  @CoolTransaction({ isolation: 'SERIALIZABLE' })
+  async revokeQuickReturn(
+    params: { transferId: number; revokeId: number },
+    queryRunner?: QueryRunner
+  ) {
+    const { transferId, revokeId } = params;
+
+    const manager = queryRunner
+      ? queryRunner.manager
+      : this.transferEntity.manager;
+
+    // 获取转运记录
+    const transfer = await manager.findOne(this.transferEntity.target, {
+      where: { id: transferId },
+    });
+
+    if (!transfer) {
+      throw new CoolCommException('转运记录不存在');
+    }
+
+    // 验证是否为已完成的快捷退货转运单
+    if (transfer.status !== 1) {
+      throw new CoolCommException('只能撤销已完成的转运单');
+    }
+
+    if (transfer.isQuickReturn !== 1) {
+      throw new CoolCommException('只能撤销快捷退货转运单');
+    }
+
+    // 获取撤销操作员信息
+    const revokeOperator = await manager.findOne(
+      this.baseSysUserEntity.target,
+      {
+        where: { id: revokeId },
+      }
+    );
+    if (!revokeOperator) {
+      throw new CoolCommException('撤销操作员不存在');
+    }
+
+    // 获取源经销商和目标经销商信息
+    const fromDealer = await manager.findOne(this.dealerDealerEntity.target, {
+      where: { id: transfer.fromDealerId },
+    });
+    const toDealer = await manager.findOne(this.dealerDealerEntity.target, {
+      where: { id: transfer.toDealerId },
+    });
+
+    if (!fromDealer || !toDealer) {
+      throw new CoolCommException('经销商信息不存在');
+    }
+
+    // 组装所有需要更新的产品码
+    const itemCodes = [];
+    const scannedMetadata = transfer.scannedMetadata;
+    for (const metadata of scannedMetadata) {
+      if (metadata.type === 'box') {
+        itemCodes.push(...metadata.productCodes);
+      } else if (metadata.type === 'product') {
+        itemCodes.push(metadata.code);
+      }
+    }
+
+    // 1. 将产品码从目标经销商转回源经销商
+    if (itemCodes.length > 0) {
+      await manager.update(
+        this.itemCodeCodeEntity.target,
+        {
+          codeValue: In(itemCodes),
+        },
+        {
+          currentDealerId: transfer.fromDealerId,
+          currentDealerName: transfer.fromDealerName,
+          isInStore: fromDealer.isStore,
+          transferStatus: 0, // 入库状态
+        }
+      );
+    }
+
+    // 2. 恢复箱码状态
+    const packedBoxCodes = transfer.boxCodes || [];
+    const unpackedBoxCodes = transfer.unpackedBoxCodes || [];
+
+    // 恢复整箱箱码状态
+    if (packedBoxCodes.length > 0) {
+      await manager.update(
+        this.itemCodePacklogEntity.target,
+        { boxCode: In(packedBoxCodes) },
+        {
+          currentDealerId: transfer.fromDealerId,
+          currentDealerName: transfer.fromDealerName,
+          transferStatus: 0, // 入库状态
+        }
+      );
+    }
+
+    // 恢复拆包箱码状态（重新打包）
+    if (unpackedBoxCodes.length > 0) {
+      await manager.update(
+        this.itemCodePacklogEntity.target,
+        { boxCode: In(unpackedBoxCodes) },
+        {
+          packStatus: 1, // 重新打包
+          unpackTime: null,
+          unpackOperatorId: null,
+          unpackOperatorName: null,
+          currentDealerId: transfer.fromDealerId,
+          currentDealerName: transfer.fromDealerName,
+          transferStatus: 0,
+        }
+      );
+    }
+
+    // 3. 更新转运记录状态为已撤销
+    await manager.update(
+      this.transferEntity.target,
+      { id: transferId },
+      {
+        status: 3, // 已撤销
+        revokeTime: new Date(),
+        revokeId: revokeId,
+        revokeName: revokeOperator.name,
+      }
+    );
+
+    // 4. 发送撤销事件，用于处理库存回滚
+    const updatedTransfer = await manager.findOne(this.transferEntity.target, {
+      where: { id: transferId },
+    });
+
+    // 发送快捷退货撤销事件
+    await this.coolEventManager.emit(
+      'inventory.transfer.revokeQuickReturn',
+      updatedTransfer
+    );
+
+    this.logger.info('快捷退货转运单撤销完成', {
+      transferId,
+      transferOrderNumber: transfer.transferOrderNumber,
+      fromDealerId: transfer.fromDealerId,
+      toDealerId: transfer.toDealerId,
+      revokeOperatorId: revokeId,
+      revokeTime: new Date(),
+    });
+
+    return updatedTransfer;
+  }
+
+  /**
    * 创建出库记录
    */
   @CoolTransaction({ isolation: 'SERIALIZABLE' })
@@ -603,6 +1030,7 @@ export class InventoryTransferService extends BaseService {
     const miduoCodePattern = /^[0-9]{8}$/; // 8位数字
     const boxCodePattern = /^X\d{6}[A-Z]{2}\d{4}$/; // 箱码：X + 年月日(6位) + 字母(2位) + 序列号(4位)
     let transfers: InventoryTransferEntity[] = [];
+    let cancelledTransfers: InventoryTransferEntity[] = [];
     let itemcode: ItemCodeCodeEntity | null = null;
     let packlog: ItemCodePackLogEntity | null = null;
     let buyer: UserInfoEntity | null = null;
@@ -659,6 +1087,15 @@ export class InventoryTransferService extends BaseService {
         order: { createTime: 'ASC' }, // 按创建时间升序排列
       });
 
+      // 查询撤销的转运单
+      const packedCancelledTransfers = await this.transferEntity.find({
+        where: {
+          boxCodes: Like(`%${itemcode.relatedBoxCode}%`),
+          status: 3, // 只查询撤销状态的转运单
+        },
+        order: { createTime: 'ASC' }, // 按创建时间升序排列
+      });
+
       // 如果已拆包，则查询该产品码的流转情况
       const unpackedTransfers = await this.transferEntity.find({
         where: {
@@ -667,7 +1104,21 @@ export class InventoryTransferService extends BaseService {
         },
         order: { createTime: 'ASC' }, // 按创建时间升序排列
       });
+
+      // 查询撤销的转运单（已拆包）
+      const unpackedCancelledTransfers = await this.transferEntity.find({
+        where: {
+          productCodes: Like(`%${code}%`),
+          status: 3, // 只查询撤销状态的转运单
+        },
+        order: { createTime: 'ASC' }, // 按创建时间升序排列
+      });
+
       transfers = [...packedTransfers, ...unpackedTransfers];
+      cancelledTransfers = [
+        ...packedCancelledTransfers,
+        ...unpackedCancelledTransfers,
+      ];
     } else if (boxCodePattern.test(code)) {
       // 找到箱码对应的条目
       packlog = await this.itemCodePacklogEntity.findOne({
@@ -683,11 +1134,21 @@ export class InventoryTransferService extends BaseService {
         },
         order: { createTime: 'ASC' }, // 按创建时间升序排列
       });
+
+      // 查询撤销的转运单（箱码）
+      cancelledTransfers = await this.transferEntity.find({
+        where: {
+          boxCodes: Like(`%${code}%`),
+          status: 3, // 只查询撤销状态的转运单
+        },
+        order: { createTime: 'ASC' }, // 按创建时间升序排列
+      });
     }
     return {
       code,
       isBoxCode: boxCodePattern.test(code),
       transfers,
+      cancelledTransfers,
       itemcode,
       packlog,
       buyer,

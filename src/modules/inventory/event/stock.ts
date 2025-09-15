@@ -181,6 +181,206 @@ export class InventoryStockEvent {
       cancelTime: new Date(),
     });
   }
+
+  /**
+   * 处理快捷退货事件
+   * 从源经销商减库存，在目标经销商增库存
+   */
+  @Event('inventory.transfer.quickReturn')
+  async handleQuickReturn(transfer: InventoryTransferEntity) {
+    try {
+      this.logger.info('快捷退货事件处理:更新产品库存', {
+        transferId: transfer.id,
+        orderNumber: transfer.transferOrderNumber,
+        transferType: '快捷退货',
+        fromDealerId: transfer.fromDealerId,
+        toDealerId: transfer.toDealerId,
+        createTime: new Date(),
+      });
+
+      // 校验 productStats 是否存在
+      if (!transfer.productStats || typeof transfer.productStats !== 'object') {
+        this.logger.error('无效的 productStats', {
+          transferId: transfer.id,
+          productStats: transfer.productStats,
+        });
+        throw new CoolCommException('无效的 productStats');
+      }
+
+      // 遍历 productStats 更新库存
+      for (const productIdStr in transfer.productStats) {
+        if (productIdStr === 'unknown') {
+          continue;
+        }
+
+        // 确保遍历的是对象自身的属性，而不是原型链上的
+        if (
+          Object.prototype.hasOwnProperty.call(
+            transfer.productStats,
+            productIdStr
+          )
+        ) {
+          const productInfo = transfer.productStats[productIdStr];
+          const productId = parseInt(productIdStr, 10);
+
+          // 确保 productInfo 和 quantity 存在且有效
+          if (
+            productInfo &&
+            typeof productInfo === 'object' &&
+            productInfo.totalProductCount > 0 &&
+            !isNaN(productId)
+          ) {
+            const quantity = productInfo.totalProductCount;
+
+            // 1. 从源经销商减库存
+            await this.handleStockDecrease(
+              transfer.fromDealerId,
+              productId,
+              quantity,
+              '快捷退货出库'
+            );
+
+            // 2. 在目标经销商增库存
+            await this.handleStockIncrease(
+              transfer.toDealerId,
+              productId,
+              quantity,
+              '快捷退货入库'
+            );
+
+            this.logger.info('快捷退货库存操作完成', {
+              transferId: transfer.id,
+              productId,
+              quantity,
+              fromDealerId: transfer.fromDealerId,
+              toDealerId: transfer.toDealerId,
+            });
+          } else {
+            this.logger.warn('无效的产品信息或数量，跳过处理', {
+              transferId: transfer.id,
+              productIdStr,
+              productInfo,
+            });
+          }
+        }
+      }
+
+      this.logger.info('快捷退货库存更新处理完成', {
+        transferId: transfer.id,
+        orderNumber: transfer.transferOrderNumber,
+        processTime: new Date(),
+      });
+    } catch (error) {
+      this.logger.error('快捷退货库存更新处理失败', {
+        transferId: transfer.id,
+        orderNumber: transfer.transferOrderNumber,
+        error: error.message,
+        stack: error.stack,
+      });
+      // 考虑是否需要重新抛出异常，以便进行重试或其他错误处理
+      // throw error;
+    }
+  }
+
+  /**
+   * 处理快捷退货撤销事件
+   * 逆向处理快捷退货的库存变更：从目标经销商减库存，在源经销商增库存
+   */
+  @Event('inventory.transfer.revokeQuickReturn')
+  async handleRevokeQuickReturn(transfer: InventoryTransferEntity) {
+    try {
+      this.logger.info('快捷退货撤销事件处理:逆向更新产品库存', {
+        transferId: transfer.id,
+        orderNumber: transfer.transferOrderNumber,
+        transferType: '快捷退货撤销',
+        fromDealerId: transfer.fromDealerId,
+        toDealerId: transfer.toDealerId,
+        createTime: new Date(),
+      });
+
+      // 校验 productStats 是否存在
+      if (!transfer.productStats || typeof transfer.productStats !== 'object') {
+        this.logger.error('无效的 productStats', {
+          transferId: transfer.id,
+          productStats: transfer.productStats,
+        });
+        throw new CoolCommException('无效的 productStats');
+      }
+
+      // 遍历 productStats 逆向更新库存
+      for (const productIdStr in transfer.productStats) {
+        if (productIdStr === 'unknown') {
+          continue;
+        }
+
+        // 确保遍历的是对象自身的属性，而不是原型链上的
+        if (
+          Object.prototype.hasOwnProperty.call(
+            transfer.productStats,
+            productIdStr
+          )
+        ) {
+          const productInfo = transfer.productStats[productIdStr];
+          const productId = parseInt(productIdStr, 10);
+
+          // 确保 productInfo 和 quantity 存在且有效
+          if (
+            productInfo &&
+            typeof productInfo === 'object' &&
+            productInfo.totalProductCount > 0 &&
+            !isNaN(productId)
+          ) {
+            const quantity = productInfo.totalProductCount;
+
+            // 1. 从目标经销商减库存（撤销时逆向操作）
+            await this.handleStockDecrease(
+              transfer.toDealerId,
+              productId,
+              quantity,
+              '快捷退货撤销出库'
+            );
+
+            // 2. 在源经销商增库存（撤销时逆向操作）
+            await this.handleStockIncrease(
+              transfer.fromDealerId,
+              productId,
+              quantity,
+              '快捷退货撤销入库'
+            );
+
+            this.logger.info('快捷退货撤销库存操作完成', {
+              transferId: transfer.id,
+              productId,
+              quantity,
+              fromDealerId: transfer.fromDealerId,
+              toDealerId: transfer.toDealerId,
+            });
+          } else {
+            this.logger.warn('无效的产品信息或数量，跳过处理', {
+              transferId: transfer.id,
+              productIdStr,
+              productInfo,
+            });
+          }
+        }
+      }
+
+      this.logger.info('快捷退货撤销库存更新处理完成', {
+        transferId: transfer.id,
+        orderNumber: transfer.transferOrderNumber,
+        processTime: new Date(),
+      });
+    } catch (error) {
+      this.logger.error('快捷退货撤销库存更新处理失败', {
+        transferId: transfer.id,
+        orderNumber: transfer.transferOrderNumber,
+        error: error.message,
+        stack: error.stack,
+      });
+      // 考虑是否需要重新抛出异常，以便进行重试或其他错误处理
+      // throw error;
+    }
+  }
   /**
    * 处理库存增加
    */

@@ -179,6 +179,49 @@ export class AppInventoryTransferController extends BaseController {
   }
 
   /**
+   * 快捷退货入库
+   * 从源经销商出库并自动确认收货入库到当前经销商
+   */
+  @Post('/quickReturnInbound')
+  async quickReturnInbound(@Body() body: any) {
+    const {
+      fromDealerId,
+      scannedItems,
+      remark,
+      logisticsNo,
+      logisticsCompany,
+      transferOrderNumber,
+    } = body;
+    const operatorId = this.ctx.staff.adminId;
+
+    // 验证必要参数
+    if (!fromDealerId) {
+      throw new CoolCommException('缺少源经销商参数');
+    }
+    if (!scannedItems || scannedItems.length === 0) {
+      throw new CoolCommException('缺少扫码商品数据');
+    }
+
+    const transfer = await this.inventoryTransferService.quickReturnInbound({
+      fromDealerId,
+      scannedItems,
+      remark,
+      operatorId,
+      logisticsNo,
+      logisticsCompany,
+      transferOrderNumber,
+    });
+
+    // 发送快捷退货完成事件
+    await this.coolEventManager.emit(
+      'inventory.transfer.quickReturn',
+      transfer
+    );
+
+    return this.ok(transfer);
+  }
+
+  /**
    * 查询流转信息
    */
   @Post('/getTraceInfo')
