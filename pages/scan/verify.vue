@@ -73,16 +73,24 @@
 					</view>
 
 
+					<!-- 门店未签收提示 -->
+					<view class="not-in-store-tip" v-if="verifyResult?.isInStore === 0">
+						<uni-icons type="info-filled" size="20" color="var(--warning-color)" />
+						<text>门店未签收，不参与活动抽奖</text>
+					</view>
+					<!-- 普通用户积分领取按钮 -->
 					<button class="score-btn" @click="handleGetPoints"
-						v-if="(user.info as any)?.identity == 0 && verifyResult?.buyPoint > 0">
+						v-else-if="(user.info as any)?.identity == 0 && verifyResult?.buyPoint > 0 && verifyResult?.isInStore === 1">
 						<uni-icons type="gift-filled" size="20" color="#ffffff" />
 						<text>领取积分</text>
 					</button>
+					<!-- 销售人员积分领取按钮 -->
 					<button class="score-btn" @click="showSalerConfirmDialog"
-						v-else-if="(user.info as any)?.identity == 1 && verifyResult?.salePoint > 0">
+						v-else-if="(user.info as any)?.identity == 1 && verifyResult?.salePoint > 0 && verifyResult?.isInStore === 1">
 						<uni-icons type="wallet-filled" size="20" color="#ffffff" />
 						<text>领取积分</text>
 					</button>
+					<!-- 继续认证按钮 -->
 					<button class="score-btn" @click="backToHome" v-else>
 						<uni-icons type="gift-filled" size="20" color="#ffffff" />
 						<text>继续认证</text>
@@ -147,10 +155,10 @@
 					</view>
 
 					<view class="dialog-actions">
-						<button class="secondary-btn" @click="retryGetPoints">
+						<!-- <button class="secondary-btn" @click="retryGetPoints">
 							<uni-icons type="refreshempty" size="16" color="var(--text-secondary)" />
 							<text>重试</text>
-						</button>
+						</button> -->
 						<button class="primary-btn" @click="contactService">
 							<uni-icons type="chat" size="16" color="#ffffff" />
 							<text>联系客服</text>
@@ -553,13 +561,17 @@ async function navigateToMall(brandId: number) {
 	const res = await service.brand.conf.list({ brandId });
 	const brandConf = res[0];
 	// 跳转到其他小程序
-	uni.navigateToMiniProgram({
-		appId: brandConf.appId,
-		path: "/pages/index/index",
-		success: () => {
-			console.log("跳转成功");
-		},
-	});
+	if (brandConf?.appId) {
+		uni.navigateToMiniProgram({
+			appId: brandConf.appId,
+			path: "/pages/index/index",
+			success: () => {
+				console.log("跳转成功");
+			},
+		});
+	} else {
+		ui.showToast("商城配置错误");
+	}
 }
 
 // 关闭弹窗并返回首页
@@ -1641,6 +1653,34 @@ page {
 		color: inherit;
 		font-size: inherit;
 		font-weight: inherit;
+	}
+}
+
+/* 门店未签收提示样式 */
+.not-in-store-tip {
+	width: 100%;
+	background: #fff9e6;
+	border: 1rpx solid #f0ad4e;
+	border-radius: var(--radius-md);
+	padding: 32rpx 28rpx;
+	margin: 32rpx 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 12rpx;
+	box-sizing: border-box;
+	box-shadow: var(--shadow-sm);
+
+	text {
+		color: #d58512;
+		font-size: 30rpx;
+		font-weight: 600;
+		letter-spacing: 0.5rpx;
+	}
+
+	.uni-icons {
+		flex-shrink: 0;
+		color: #d58512;
 	}
 }
 

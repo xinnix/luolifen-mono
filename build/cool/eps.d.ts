@@ -643,6 +643,11 @@ declare namespace Eps {
 		type?: number;
 
 		/**
+		 * 是否快捷退货 0-否 1-是
+		 */
+		isQuickReturn?: number;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: Date;
@@ -2035,6 +2040,16 @@ declare namespace Eps {
 		yz_kdt_id?: string;
 
 		/**
+		 * 经销商id
+		 */
+		dealerId?: number;
+
+		/**
+		 * 经销商名称
+		 */
+		dealerName?: string;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: string;
@@ -2761,6 +2776,11 @@ declare namespace Eps {
 
 	interface InventoryTransfer {
 		/**
+		 * quickReturnInbound
+		 */
+		quickReturnInbound(data?: any): Promise<any>;
+
+		/**
 		 * confirmTransfer
 		 */
 		confirmTransfer(data?: any): Promise<any>;
@@ -2818,6 +2838,7 @@ declare namespace Eps {
 		 * 权限标识
 		 */
 		permission: {
+			quickReturnInbound: string;
 			confirmTransfer: string;
 			revokeOutBound: string;
 			getTraceInfo: string;
@@ -2834,6 +2855,7 @@ declare namespace Eps {
 		 * 权限状态
 		 */
 		_permission: {
+			quickReturnInbound: boolean;
 			confirmTransfer: boolean;
 			revokeOutBound: boolean;
 			getTraceInfo: boolean;
