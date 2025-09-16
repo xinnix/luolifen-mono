@@ -288,7 +288,7 @@ const Upsert = useUpsert({
 		},
 
 		{
-			label: t("购买积分"),
+			label: t("购买积分（用户购买后扫码得到的积分）"),
 			prop: "buyPoint",
 			component: {
 				name: "el-input-number",
@@ -301,7 +301,7 @@ const Upsert = useUpsert({
 			required: true,
 		},
 		{
-			label: t("销售积分"),
+			label: t("销售积分（销售人员扫码推荐用户购买后得到的积分）"),
 			prop: "salePoint",
 			component: {
 				name: "el-input-number",
