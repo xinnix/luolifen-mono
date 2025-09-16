@@ -90,21 +90,23 @@ export class ItemcodeVerifyLogService extends BaseService {
       if (!store) {
         throw new CoolCommException('门店不存在');
       }
-      const [latitude, longitude] = store.coordinates;
-      //要判断认证坐标和门店的距离
-      const distance = this.distance(
-        location.latitude,
-        location.longitude,
-        Number(latitude),
-        Number(longitude)
-      );
-      if (distance > 100) {
-        await this.coolEventManager.emit('warning.create', {
-          dealerId: codeInfo.currentDealerId,
-          warningType: 'CROSS_AREA',
-          level: 2,
-          detail: `产品码：${decryptedCode}，归属门店为${codeInfo.currentDealerName},距离门店${distance}公里，被用户扫码验证`,
-        });
+      if (store.coordinates) {
+        const [latitude, longitude] = store.coordinates;
+        //要判断认证坐标和门店的距离
+        const distance = this.distance(
+          location.latitude,
+          location.longitude,
+          Number(latitude),
+          Number(longitude)
+        );
+        if (distance > 100) {
+          await this.coolEventManager.emit('warning.create', {
+            dealerId: codeInfo.currentDealerId,
+            warningType: 'CROSS_AREA',
+            level: 2,
+            detail: `产品码：${decryptedCode}，归属门店为${codeInfo.currentDealerName},距离门店${distance}公里，被用户扫码验证`,
+          });
+        }
       }
     }
     if (codeInfo && codeInfo.transferStatus === 1) {
@@ -157,6 +159,7 @@ export class ItemcodeVerifyLogService extends BaseService {
       price: productInfo.price,
       buyPoint: productInfo.buyPoint,
       salePoint: productInfo.salePoint,
+      isInStore: codeInfo.isInStore,
       codeValue: decryptedCode,
     };
   }
