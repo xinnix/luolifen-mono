@@ -901,10 +901,11 @@ export class InventoryTransferService extends BaseService {
       id: number;
       receiverId: number;
       receiverName: string;
+      remark?: string;
     },
     queryRunner?: QueryRunner
   ) {
-    const { id, receiverId, receiverName } = params;
+    const { id, receiverId, receiverName, remark } = params;
 
     // 使用事务查询流转记录
     const transfer = await queryRunner.manager.findOne(
@@ -983,6 +984,7 @@ export class InventoryTransferService extends BaseService {
       receiverId,
       receiverName,
       transferConfirmTime: new Date(),
+      remark,
     });
 
     // 重新获取更新后的流转单信息，确保包含最新数据
