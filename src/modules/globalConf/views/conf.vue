@@ -1,0 +1,148 @@
+<template>
+	<div class="global-conf-container">
+		<el-card class="conf-card">
+			<template #header>
+				<div class="card-header">
+					<span>{{ t("全局配置") }}</span>
+					<el-button type="primary" @click="handleSave" :loading="saving">
+						{{ t("保存配置") }}
+					</el-button>
+				</div>
+			</template>
+
+			<el-form ref="formRef" :model="formData" label-width="200px" class="conf-form">
+				<el-form-item :label="t('经销商自动收货时长（天）')" prop="confirmTransferInDays">
+					<el-input-number
+						v-model="formData.confirmTransferInDays"
+						:min="1"
+						:max="365"
+						placeholder="请输入天数"
+						style="width: 200px"
+					/>
+					<span class="form-tip">{{ t("设置经销商自动确认收货的天数，范围1-365天") }}</span>
+				</el-form-item>
+
+				<el-form-item :label="t('销售积分是否用户扫码后获得')" prop="isAddSalerPointAfterUserGet">
+					<el-radio-group v-model="formData.isAddSalerPointAfterUserGet">
+						<el-radio :label="1">{{ t("是") }}</el-radio>
+						<el-radio :label="0">{{ t("否") }}</el-radio>
+					</el-radio-group>
+					<div class="form-tip">{{ t("设置销售积分是否在用户扫码后才获得") }}</div>
+				</el-form-item>
+			</el-form>
+		</el-card>
+	</div>
+</template>
+
+<script lang="ts" setup>
+import { ref, reactive, onMounted } from "vue";
+import { ElMessage } from "element-plus";
+import { useCool } from "/@/cool";
+import { useI18n } from "vue-i18n";
+
+defineOptions({
+	name: "global-conf-conf",
+});
+
+const { service } = useCool();
+const { t } = useI18n();
+
+// 表单引用
+const formRef = ref();
+
+// 保存状态
+const saving = ref(false);
+
+// 表单数据
+const formData = reactive({
+	confirmTransferInDays: 7,
+	isAddSalerPointAfterUserGet: 1,
+	id: null as number | null,
+});
+
+// 加载配置数据
+async function loadConfig() {
+	try {
+		const res = await service.globalConf.conf.list();
+		if (res && res.length > 0) {
+			const config = res[0];
+			formData.confirmTransferInDays = config.confirmTransferInDays || 7;
+			formData.isAddSalerPointAfterUserGet = config.isAddSalerPointAfterUserGet || 1;
+			formData.id = config.id || null;
+		}
+	} catch (error) {
+		console.error("加载配置失败:", error);
+		ElMessage.error("加载配置失败");
+	}
+}
+
+// 保存配置
+async function handleSave() {
+	try {
+		saving.value = true;
+		const data = {
+			confirmTransferInDays: formData.confirmTransferInDays,
+			isAddSalerPointAfterUserGet: formData.isAddSalerPointAfterUserGet,
+		};
+
+		if (formData.id) {
+			// 更新
+			await service.globalConf.conf.update({ ...data, id: formData.id });
+		} else {
+			// 新增
+			const res = await service.globalConf.conf.add(data);
+			formData.id = res.id;
+		}
+
+		ElMessage.success("保存成功");
+	} catch (error) {
+		console.error("保存失败:", error);
+		ElMessage.error("保存失败");
+	} finally {
+		saving.value = false;
+	}
+}
+
+// 组件挂载时加载数据
+onMounted(() => {
+	loadConfig();
+});
+</script>
+
+<style scoped>
+.global-conf-container {
+	padding: 20px;
+}
+
+.conf-card {
+	max-width: 800px;
+	margin: 0 auto;
+}
+
+.card-header {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	font-size: 16px;
+	font-weight: 500;
+}
+
+.conf-form {
+	padding: 20px 0;
+}
+
+.form-tip {
+	color: #909399;
+	font-size: 12px;
+	margin-left: 10px;
+	display: inline-block;
+}
+
+.el-form-item {
+	margin-bottom: 30px;
+}
+
+.el-form-item:last-child {
+	margin-bottom: 0;
+}
+</style>
