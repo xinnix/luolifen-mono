@@ -65,13 +65,18 @@ const options = reactive({
 	identity: [
 		{
 			label: t('普通用户'),
-			value: 0,
+			value: 'user',
 			type: 'primary'
 		},
 		{
 			label: t('产品专家'),
-			value: 1,
+			value: 'expert',
 			type: 'success'
+		},
+		{
+			label: t('美导'),
+			value: 'guide',
+			type: 'warning'
 		}
 	],
 	gender: [
@@ -163,11 +168,18 @@ const Table = useTable({
 			minWidth: 120
 		},
 		{
+			label: t('所属经销商'),
+			prop: 'dealerName1',
+
+			minWidth: 120
+		},
+		{
 			label: t('身份'),
 			prop: 'identity',
 			dict: options.identity,
 			minWidth: 120
 		},
+
 		{
 			label: t('状态'),
 			prop: 'status',
@@ -234,23 +246,6 @@ const Upsert = useUpsert({
 // cl-search
 const Search = useSearch({
 	items: [
-
-
-		{
-			prop: 'brandId',
-			label: t('服务品牌'),
-			component: {
-				name: 'el-select',
-				props: {
-					clearable: false,
-					onChange: (value: any) => {
-						Crud.value?.refresh({
-							brandId: value
-						});
-					}
-				}
-			}
-		},
 		{
 			prop: 'identity',
 			label: t('身份'),
@@ -287,7 +282,7 @@ const Search = useSearch({
 	],
 	onSearch: (form: any) => {
 		Crud.value?.refresh({
-			brandId: form.brandId,
+
 			identity: form.identity,
 			keyWord: form.phone
 		});
@@ -297,12 +292,12 @@ const Search = useSearch({
 // cl-crud
 const Crud = useCrud(
 	{
-		service: service.user.wx
+		service: service.user.info
 	},
 	app => {
 		// 初始刷新时使用用户自身的品牌权限
 		app.refresh({
-			identity: 0
+			identity: 'user'
 		});
 	}
 );
@@ -314,55 +309,6 @@ function onRefresh(params?: any) {
 
 // 组件挂载时加载品牌列表
 onMounted(async () => {
-	try {
-		// 加载品牌列表
-		brandList.value = await service.brand.brand.list();
 
-		// 设置搜索组件的品牌选项
-		let brandOptions = brandList.value.map(x => ({
-			label: x.name,
-			value: x.id
-		}));
-
-		// 根据用户自身的品牌权限，来设置品牌选项
-		const userBrandIds = user.info?.brandIds;
-		if (userBrandIds && userBrandIds.length > 0) {
-			brandOptions = brandOptions.filter(x => userBrandIds.includes(x.value + ''));
-		}
-
-		// 判断用户是否有权限访问所有品牌
-		const hasAllBrandsAccess = !userBrandIds || userBrandIds.length === brandList.value.length;
-
-		// 如果用户有权限访问所有品牌，添加"全部品牌"选项
-		if (hasAllBrandsAccess) {
-			brandOptions.unshift({ label: t('全部品牌'), value: null });
-		}
-
-		// 设置品牌选项
-		Search.value?.setOptions('brandId', brandOptions);
-
-		// 设置默认选择和触发筛选
-		if (brandOptions.length > 0) {
-			let defaultValue;
-			let refreshParams = {};
-
-			if (hasAllBrandsAccess) {
-				// 有全部品牌权限时，默认选择"全部品牌"
-				defaultValue = '';
-				refreshParams = {}; // 不传 brandId 参数，显示所有数据
-			} else {
-				// 只有部分品牌权限时，选择第一个可用品牌
-				defaultValue = brandOptions[0].value;
-				refreshParams = { brandId: defaultValue };
-			}
-
-			// 设置搜索表单的默认值
-			Search.value?.setForm('brandId', defaultValue);
-			// 立即触发筛选
-			Crud.value?.refresh(refreshParams);
-		}
-	} catch (error) {
-		console.error('加载品牌列表失败:', error);
-	}
 });
 </script>
