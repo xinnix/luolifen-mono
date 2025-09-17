@@ -46,9 +46,6 @@ export class UserInfoEntity extends BaseEntity {
   @Column({ comment: '宣言', nullable: true })
   slogan: string;
 
-  @Column({ comment: '身份', default: 0 })
-  identity: number;
-
   @Column({ comment: '有赞openid', nullable: true })
   yz_open_id: string;
 
@@ -60,4 +57,10 @@ export class UserInfoEntity extends BaseEntity {
 
   @Column({ comment: '经销商名称', nullable: true })
   dealerName: string;
+
+  @Column({ comment: '身份类型 user expert guide', default: 'user' })
+  identity: string;
+
+  @Column({ comment: '身份id', nullable: true })
+  identityId: number;
 }

@@ -1,0 +1,32 @@
+import { BaseEntity } from '../../base/entity/base';
+import { Column, Entity, Index } from 'typeorm';
+
+/**
+ * 美导
+ */
+@Entity('user_guide')
+export class UserGuideEntity extends BaseEntity {
+  @Index({ unique: true })
+  @Column({ comment: '业务员编号', nullable: true })
+  guideCode: string;
+
+  @Column({ comment: '业务员姓名', nullable: true })
+  name: string;
+
+  @Column({ comment: '手机号', nullable: true })
+  phone: string;
+
+  @Column({ comment: '所属经销商', nullable: true })
+  dealerName: string;
+  @Column({ comment: '所属经销Id', nullable: true })
+  dealerId: number;
+
+  @Column({ comment: '帐号状态 0禁用 1 启用', nullable: true })
+  status: number;
+
+  @Column({ comment: '创建方式', nullable: true })
+  createType: string;
+
+  @Column({ comment: '创建人', nullable: true })
+  createBy: string;
+}

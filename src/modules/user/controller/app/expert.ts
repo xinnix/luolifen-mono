@@ -1,12 +1,20 @@
 import { CoolController, BaseController } from '@cool-midway/core';
 import { Body, Inject, Post } from '@midwayjs/core';
 import { UserExpertService } from '../../service/expert';
-
+import { UserExpertEntity } from '../../entity/expert';
 /**
  * 描述
  */
-@CoolController()
-export class ExpertController extends BaseController {
+@CoolController({
+  api: ['add', 'delete', 'update', 'info', 'list', 'page'],
+  entity: UserExpertEntity,
+  service: UserExpertService,
+  pageQueryOp: {
+    fieldEq: ['status', 'dealerId'],
+    keyWordLikeFields: ['name', 'phone'],
+  },
+})
+export class AppUserExpertController extends BaseController {
   @Inject()
   ctx;
 

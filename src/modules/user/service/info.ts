@@ -152,5 +152,10 @@ export class UserInfoService extends BaseService {
     //   throw new CoolCommException('验证码错误');
     // }
     await this.userInfoEntity.update({ id: userId }, { phone });
+    // 绑定手机号后，同步用户身份
+    this.coolEventManager.emit('user.login', {
+      userId,
+      phone,
+    });
   }
 }

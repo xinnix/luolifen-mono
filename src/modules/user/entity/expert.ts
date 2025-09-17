@@ -2,13 +2,14 @@ import { BaseEntity } from '../../base/entity/base';
 import { Column, Entity, Index } from 'typeorm';
 
 /**
- * 用户信息
+ * 产品专家
  */
-@Entity('old_saler')
-export class OldSalerEntity extends BaseEntity {
+@Entity('user_expert')
+export class UserExpertEntity extends BaseEntity {
   @Column({ comment: 'openid', nullable: true })
   openid: string;
 
+  @Index({ unique: true })
   @Column({ comment: '编号', nullable: true })
   salerCode: string;
 
@@ -30,11 +31,14 @@ export class OldSalerEntity extends BaseEntity {
   @Column({ comment: '所属经销商', nullable: true })
   dealerName: string;
 
+  @Column({ comment: '所属经销Id', nullable: true })
+  dealerId: number;
+
   @Column({ comment: '所属门店', nullable: true })
   storeName: string;
 
-  @Column({ comment: '帐号状态', nullable: true })
-  status: string;
+  @Column({ comment: '帐号状态0禁用 1 启用', nullable: true })
+  status: number;
 
   @Column({ comment: '申请时间', nullable: true })
   applyTime: string;

@@ -1,6 +1,7 @@
 import { CoolController, BaseController } from '@cool-midway/core';
 import { UserInfoEntity } from '../../entity/info';
 import { UserAccountEntity } from '../../entity/account';
+import { DealerDealerEntity } from '../../../dealer/entity/dealer';
 
 /**
  * 用户信息
@@ -15,12 +16,18 @@ import { UserAccountEntity } from '../../entity/account';
       'a.*',
       'b.currentPoints as currentPoints',
       'b.totalPoints as totalPoints',
+      'c.name as dealerName1',
     ],
     join: [
       {
         entity: UserAccountEntity,
         alias: 'b',
         condition: 'b.userId = a.id',
+      },
+      {
+        entity: DealerDealerEntity,
+        alias: 'c',
+        condition: 'a.dealerId = c.id',
       },
     ],
   },
