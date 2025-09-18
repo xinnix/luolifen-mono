@@ -80,15 +80,21 @@
 					</view>
 					<!-- 普通用户积分领取按钮 -->
 					<button class="score-btn" @click="handleGetPoints"
-						v-else-if="(user.info as any)?.identity == 0 && verifyResult?.buyPoint > 0 && verifyResult?.isInStore === 1">
+						v-else-if="(user.info as any)?.identity == 'user' && verifyResult?.buyPoint > 0 && verifyResult?.isInStore === 1">
 						<uni-icons type="gift-filled" size="20" color="#ffffff" />
 						<text>领取积分</text>
 					</button>
 					<!-- 销售人员积分领取按钮 -->
 					<button class="score-btn" @click="showSalerConfirmDialog"
-						v-else-if="(user.info as any)?.identity == 1 && verifyResult?.salePoint > 0 && verifyResult?.isInStore === 1">
+						v-else-if="(user.info as any)?.identity == 'expert' && verifyResult?.salePoint > 0 && verifyResult?.isInStore === 1">
 						<uni-icons type="wallet-filled" size="20" color="#ffffff" />
-						<text>领取积分</text>
+						<text>领取销售奖励</text>
+					</button>
+					<!-- 销售人员积分领取按钮 -->
+					<button class="score-btn" @click="showGuideConfirmDialog"
+						v-else-if="(user.info as any)?.identity == 'guide' && verifyResult?.isSold === 1">
+						<uni-icons type="wallet-filled" size="20" color="#ffffff" />
+						<text>记录业绩</text>
 					</button>
 					<!-- 继续认证按钮 -->
 					<button class="score-btn" @click="backToHome" v-else>
@@ -210,21 +216,27 @@
 								"\ue710"
 							}}</uni-icons>
 						</view>
-						<text class="dialog-title">激活销售积分</text>
-						<text class="dialog-subtitle">用户扫码领积分后，你的积分才能到账，确认激活吗？</text>
+						<text class="dialog-title">激活销售奖励</text>
+						<text class="dialog-subtitle">确认激活吗？</text>
 					</view>
 
 					<view class="dialog-content">
 						<view class="info-row">
-							<text class="info-label">商品名称</text>
+							<text class="info-label">产品名称</text>
 							<text class="info-value">{{
 								verifyResult?.productName || "意林若出水芙蓉霜"
 							}}</text>
 						</view>
 						<view class="info-row">
-							<text class="info-label">商品货号</text>
+							<text class="info-label">产品编码</text>
 							<text class="info-value">{{
 								verifyResult?.code || "XADA928423211"
+							}}</text>
+						</view>
+						<view class="info-row">
+							<text class="info-label">销售奖励</text>
+							<text class="info-value">{{
+								verifyResult?.salePoint || 1
 							}}</text>
 						</view>
 					</view>
@@ -235,6 +247,47 @@
 							<text>取消</text>
 						</button>
 						<button class="confirm-submit-btn" @click="confirmSalerPoints">
+							<uni-icons type="checkmarkempty" size="16" color="#ffffff" />
+							<text>确认</text>
+						</button>
+					</view>
+				</view>
+			</view>
+
+			<!-- 记录导购业绩弹窗 -->
+			<view class="confirm-dialog-overlay" v-if="showGuideDialog" @click="hideGuideConfirmDialog">
+				<view class="confirm-dialog" @click.stop>
+					<view class="dialog-header">
+						<view class="warning-icon">
+							<uni-icons fontFamily="CustomFont" size="24" color="#DD8560">{{
+								"\ue710"
+							}}</uni-icons>
+						</view>
+						<text class="dialog-title">记录销售业绩</text>
+						<text class="dialog-subtitle">确认记录吗？</text>
+					</view>
+
+					<view class="dialog-content">
+						<view class="info-row">
+							<text class="info-label">产品名称</text>
+							<text class="info-value">{{
+								verifyResult?.productName || "意林若出水芙蓉霜"
+							}}</text>
+						</view>
+						<view class="info-row">
+							<text class="info-label">产品编码</text>
+							<text class="info-value">{{
+								verifyResult?.code || "XADA928423211"
+							}}</text>
+						</view>
+					</view>
+
+					<view class="dialog-actions">
+						<button class="cancel-btn" @click="hideGuideConfirmDialog">
+							<uni-icons type="closeempty" size="16" color="var(--text-secondary)" />
+							<text>取消</text>
+						</button>
+						<button class="confirm-submit-btn" @click="confirmGuidePerformance">
 							<uni-icons type="checkmarkempty" size="16" color="#ffffff" />
 							<text>确认</text>
 						</button>
@@ -258,6 +311,7 @@ const isCommonUser = ref(true);
 const code = ref("");
 const ui = useUi();
 const showSalerDialog = ref(false);
+const showGuideDialog = ref(false);
 const showPointsSuccessDialog = ref(false);
 const showPointsFailedDialog = ref(false);
 const earnedPoints = ref(0);
@@ -514,6 +568,28 @@ async function handleGetPoints() {
 	}
 }
 
+async function confirmGuidePerformance() {
+	try {
+		await service.user.performance.add({
+			userId: user.info?.id,
+			code: verifyResult?.value.code,
+			latitude: verifyResult?.value.location?.latitude,
+			longitude: verifyResult?.value.location?.longitude,
+			productId: verifyResult.value?.productId,
+			productName: verifyResult.value?.productName,
+			brandId: verifyResult.value?.brandId,
+			brandName: verifyResult.value?.brandName,
+		});
+		ui.showToast("记录成功");
+		hideGuideConfirmDialog();
+	} catch (e: any) {
+		console.log(e)
+		ui.showToast(e.message);
+		hideGuideConfirmDialog();
+
+	}
+}
+
 // 根据错误信息获取用户友好的失败原因
 function getFailureMessage(error: any) {
 	const message = error.message || "";
@@ -541,6 +617,14 @@ function getFailureMessage(error: any) {
 
 function showSalerConfirmDialog() {
 	showSalerDialog.value = true;
+}
+
+function showGuideConfirmDialog() {
+	showGuideDialog.value = true;
+}
+
+function hideGuideConfirmDialog() {
+	showGuideDialog.value = false;
 }
 
 function hideSalerConfirmDialog() {
@@ -624,13 +708,22 @@ async function confirmSalerPoints() {
 		// 销售积分激活成功震动
 		vibrationUtils.success();
 
-		// 跳转到激活成功页面，传递产品信息和积分信息
-		router.push({
-			path: "/pages/scan/activeSalerPoint",
-			query: {
-				productId: verifyResult.value?.productId || 0,
-			},
+		// 去商城兑换引导弹窗
+
+		ui.showConfirm({
+			title: "领取成功",
+			message: "去积分商城兑换",
+			callback(action) {
+				if (action === 'confirm') {
+					router.push({
+						path: "/pages/index/index",
+						mode: "navigateTo",
+					});
+				}
+			}
 		});
+		// 跳转到激活成功页面，传递产品信息和积分信息
+
 	} catch (e: any) {
 		// 激活失败警告震动
 		vibrationUtils.warning();

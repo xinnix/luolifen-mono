@@ -322,6 +322,38 @@ declare namespace Eps {
 		[key: string]: any;
 	}
 
+	interface ConfConfEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 经销商自动收货时长（天）
+		 */
+		confirmTransferInDays?: number;
+
+		/**
+		 * 销售积分是否用户扫码后获得
+		 */
+		isAddSalerPointAfterUserGet?: number;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: string;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: string;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
 	interface GoodsGoodsEntity {
 		/**
 		 * ID
@@ -1953,6 +1985,113 @@ declare namespace Eps {
 		[key: string]: any;
 	}
 
+	interface UserExpertEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * openid
+		 */
+		openid?: string;
+
+		/**
+		 * 编号
+		 */
+		salerCode?: string;
+
+		/**
+		 * 姓名
+		 */
+		name?: string;
+
+		/**
+		 * 微信昵称
+		 */
+		nickName?: string;
+
+		/**
+		 * 手机号
+		 */
+		phone?: string;
+
+		/**
+		 * 地区
+		 */
+		area?: string;
+
+		/**
+		 * 详细地址
+		 */
+		address?: string;
+
+		/**
+		 * 所属经销商
+		 */
+		dealerName?: string;
+
+		/**
+		 * 所属经销Id
+		 */
+		dealerId?: number;
+
+		/**
+		 * 所属门店
+		 */
+		storeName?: string;
+
+		/**
+		 * 帐号状态0禁用 1 启用
+		 */
+		status?: number;
+
+		/**
+		 * 申请时间
+		 */
+		applyTime?: string;
+
+		/**
+		 * 审核时间
+		 */
+		auditTime?: string;
+
+		/**
+		 * 积分
+		 */
+		points?: number;
+
+		/**
+		 * 零钱余额
+		 */
+		money?: number;
+
+		/**
+		 * 创建方式
+		 */
+		createType?: string;
+
+		/**
+		 * 创建人
+		 */
+		createBy?: string;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: string;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: string;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
 	interface UserInfoEntity {
 		/**
 		 * ID
@@ -2025,11 +2164,6 @@ declare namespace Eps {
 		slogan?: string;
 
 		/**
-		 * 身份
-		 */
-		identity?: number;
-
-		/**
 		 * 有赞openid
 		 */
 		yz_open_id?: string;
@@ -2048,6 +2182,78 @@ declare namespace Eps {
 		 * 经销商名称
 		 */
 		dealerName?: string;
+
+		/**
+		 * 身份类型 user expert guide
+		 */
+		identity?: string;
+
+		/**
+		 * 身份id
+		 */
+		identityId?: number;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: string;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: string;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
+	interface UserGuidePerformanceRecordEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 用户id
+		 */
+		userId?: number;
+
+		/**
+		 * code
+		 */
+		code?: string;
+
+		/**
+		 * code
+		 */
+		productId?: number;
+
+		/**
+		 * code
+		 */
+		productName?: string;
+
+		/**
+		 * code
+		 */
+		brandId?: number;
+
+		/**
+		 * code
+		 */
+		brandName?: string;
+
+		/**
+		 * 扫码坐标 经度
+		 */
+		longitude?: string;
+
+		/**
+		 * 扫码坐标 纬度
+		 */
+		latitude?: string;
 
 		/**
 		 * 创建时间
@@ -3936,14 +4142,64 @@ declare namespace Eps {
 		register(data?: any): Promise<any>;
 
 		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<UserExpertEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<UserExpertEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: UserExpertEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
 		 * 权限标识
 		 */
-		permission: { register: string };
+		permission: {
+			register: string;
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
 
 		/**
 		 * 权限状态
 		 */
-		_permission: { register: boolean };
+		_permission: {
+			register: boolean;
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
 
 		request: Service["request"];
 	}
@@ -4071,6 +4327,130 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
+	interface UserPerformance {
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<UserGuidePerformanceRecordEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<UserGuidePerformanceRecordEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: UserGuidePerformanceRecordEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
+	interface GlobalConfConf {
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<ConfConfEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<ConfConfEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: ConfConfEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
 	type Service = {
 		/**
 		 * 基础请求
@@ -4128,7 +4508,9 @@ declare namespace Eps {
 			expert: UserExpert;
 			info: UserInfo;
 			login: UserLogin;
+			performance: UserPerformance;
 		};
+		globalConf: { conf: GlobalConfConf };
 	};
 
 	type DictKey = "brand" | "occupation";
