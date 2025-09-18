@@ -317,7 +317,7 @@ export class UserAccountService extends BaseService {
       source: 'SALE_RECOMMEND',
       description: '推荐购买' + product.name,
       code: code,
-      status: 0,
+      status: 1,
     });
     return {
       code: itemCode.codeValue,

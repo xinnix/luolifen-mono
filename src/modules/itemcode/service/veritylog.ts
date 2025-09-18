@@ -160,6 +160,7 @@ export class ItemcodeVerifyLogService extends BaseService {
       buyPoint: productInfo.buyPoint,
       salePoint: productInfo.salePoint,
       isInStore: codeInfo.isInStore,
+      isSold: codeInfo.isSold,
       codeValue: decryptedCode,
     };
   }
