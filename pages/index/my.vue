@@ -177,7 +177,7 @@
 						</template>
 					</cl-list-item>
 
-					<cl-list-item :label="t('产品专家')" @tap="toBill">
+					<cl-list-item :label="t('产品专家')" @tap="toExpert">
 						<template #icon>
 							<cl-icon name="time" :size="40" />
 						</template>
@@ -287,8 +287,8 @@ function toBill() {
 	ui.showToast(t("敬请期待"));
 }
 
-function toSet() {
-	router.push("/pages/user/set");
+function toExpert() {
+	router.push("/pages/user/expert");
 }
 
 function toEdit() {

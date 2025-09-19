@@ -102,6 +102,12 @@
 					}
 				},
 				{
+					"path": "expert",
+					"style": {
+						"navigationBarTitleText": "%page.专家%"
+					}
+				},
+				{
 					"path": "edit",
 					"style": {
 						"navigationBarTitleText": "%page.编辑%"
