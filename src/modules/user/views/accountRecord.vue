@@ -195,7 +195,7 @@ const Table = useTable({
 			prop: 'status',
 			minWidth: 120,
 			dict: [
-				{ label: t('待处理'), value: 0, type: 'warning' },
+				{ label: t('未到账'), value: 0, type: 'warning' },
 				{ label: t('已完成'), value: 1, type: 'success' },
 				{ label: t('已取消'), value: 2, type: 'danger' }
 			]

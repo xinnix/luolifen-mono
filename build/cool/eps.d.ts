@@ -1346,6 +1346,38 @@ declare namespace Eps {
 		[key: string]: any;
 	}
 
+	interface ConfConfEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 经销商自动收货时长（天）
+		 */
+		confirmTransferInDays?: number;
+
+		/**
+		 * 销售积分是否用户扫码后获得
+		 */
+		isAddSalerPointAfterUserGet?: number;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: string;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: string;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
 	interface GoodsGoodsEntity {
 		/**
 		 * ID
@@ -1737,6 +1769,11 @@ declare namespace Eps {
 		 * 类型 0-正常 1-退货 2-调拨
 		 */
 		type?: number;
+
+		/**
+		 * 是否快捷退货 0-否 1-是
+		 */
+		isQuickReturn?: number;
 
 		/**
 		 * 创建时间
@@ -3578,6 +3615,175 @@ declare namespace Eps {
 		[key: string]: any;
 	}
 
+	interface UserExpertEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * openid
+		 */
+		openid?: string;
+
+		/**
+		 * 编号
+		 */
+		salerCode?: string;
+
+		/**
+		 * 姓名
+		 */
+		name?: string;
+
+		/**
+		 * 微信昵称
+		 */
+		nickName?: string;
+
+		/**
+		 * 手机号
+		 */
+		phone?: string;
+
+		/**
+		 * 地区
+		 */
+		area?: string;
+
+		/**
+		 * 详细地址
+		 */
+		address?: string;
+
+		/**
+		 * 所属经销商
+		 */
+		dealerName?: string;
+
+		/**
+		 * 所属经销Id
+		 */
+		dealerId?: number;
+
+		/**
+		 * 所属门店
+		 */
+		storeName?: string;
+
+		/**
+		 * 帐号状态0禁用 1 启用
+		 */
+		status?: number;
+
+		/**
+		 * 申请时间
+		 */
+		applyTime?: string;
+
+		/**
+		 * 审核时间
+		 */
+		auditTime?: string;
+
+		/**
+		 * 积分
+		 */
+		points?: number;
+
+		/**
+		 * 零钱余额
+		 */
+		money?: number;
+
+		/**
+		 * 创建方式
+		 */
+		createType?: string;
+
+		/**
+		 * 创建人
+		 */
+		createBy?: string;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: string;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: string;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
+	interface UserGuideEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 业务员编号
+		 */
+		guideCode?: string;
+
+		/**
+		 * 业务员姓名
+		 */
+		name?: string;
+
+		/**
+		 * 手机号
+		 */
+		phone?: string;
+
+		/**
+		 * 所属经销商
+		 */
+		dealerName?: string;
+
+		/**
+		 * 所属经销Id
+		 */
+		dealerId?: number;
+
+		/**
+		 * 帐号状态 0禁用 1 启用
+		 */
+		status?: number;
+
+		/**
+		 * 创建方式
+		 */
+		createType?: string;
+
+		/**
+		 * 创建人
+		 */
+		createBy?: string;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: string;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: string;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
 	interface UserInfoEntity {
 		/**
 		 * ID
@@ -3650,11 +3856,6 @@ declare namespace Eps {
 		slogan?: string;
 
 		/**
-		 * 身份
-		 */
-		identity?: number;
-
-		/**
 		 * 有赞openid
 		 */
 		yz_open_id?: string;
@@ -3673,6 +3874,16 @@ declare namespace Eps {
 		 * 经销商名称
 		 */
 		dealerName?: string;
+
+		/**
+		 * 身份类型 user expert guide
+		 */
+		identity?: string;
+
+		/**
+		 * 身份id
+		 */
+		identityId?: number;
 
 		/**
 		 * 创建时间
@@ -3695,96 +3906,61 @@ declare namespace Eps {
 		totalPoints?: number;
 
 		/**
+		 * 名称
+		 */
+		dealerName1?: string;
+
+		/**
 		 * 任意键值
 		 */
 		[key: string]: any;
 	}
 
-	interface OldSalerEntity {
+	interface UserGuidePerformanceRecordEntity {
 		/**
 		 * ID
 		 */
 		id?: number;
 
 		/**
-		 * openid
+		 * 美导id
 		 */
-		openid?: string;
+		guideId?: number;
 
 		/**
-		 * 编号
+		 * code
 		 */
-		salerCode?: string;
+		code?: string;
 
 		/**
-		 * 姓名
+		 * code
 		 */
-		name?: string;
+		productId?: number;
 
 		/**
-		 * 微信昵称
+		 * code
 		 */
-		nickName?: string;
+		productName?: string;
 
 		/**
-		 * 手机号
+		 * code
 		 */
-		phone?: string;
+		brandId?: number;
 
 		/**
-		 * 地区
+		 * code
 		 */
-		area?: string;
+		brandName?: string;
 
 		/**
-		 * 详细地址
+		 * 扫码坐标 经度
 		 */
-		address?: string;
+		longitude?: string;
 
 		/**
-		 * 所属经销商
+		 * 扫码坐标 纬度
 		 */
-		dealerName?: string;
-
-		/**
-		 * 所属门店
-		 */
-		storeName?: string;
-
-		/**
-		 * 帐号状态
-		 */
-		status?: string;
-
-		/**
-		 * 申请时间
-		 */
-		applyTime?: string;
-
-		/**
-		 * 审核时间
-		 */
-		auditTime?: string;
-
-		/**
-		 * 积分
-		 */
-		points?: number;
-
-		/**
-		 * 零钱余额
-		 */
-		money?: number;
-
-		/**
-		 * 创建方式
-		 */
-		createType?: string;
-
-		/**
-		 * 创建人
-		 */
-		createBy?: string;
+		latitude?: string;
 
 		/**
 		 * 创建时间
@@ -3795,6 +3971,21 @@ declare namespace Eps {
 		 * 更新时间
 		 */
 		updateTime?: string;
+
+		/**
+		 * 业务员姓名
+		 */
+		guideName?: string;
+
+		/**
+		 * 所属经销商
+		 */
+		dealerName?: string;
+
+		/**
+		 * 业务员编号
+		 */
+		guideCode?: string;
 
 		/**
 		 * 任意键值
@@ -5366,6 +5557,68 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
+	interface GlobalConfConf {
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<ConfConfEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<ConfConfEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: ConfConfEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
 	interface GoodsGoods {
 		/**
 		 * 删除
@@ -5561,6 +5814,16 @@ declare namespace Eps {
 
 	interface InventoryTransfer {
 		/**
+		 * quickReturnInbound
+		 */
+		quickReturnInbound(data?: any): Promise<any>;
+
+		/**
+		 * revokeQuickReturn
+		 */
+		revokeQuickReturn(data?: any): Promise<any>;
+
+		/**
 		 * confirmTransfer
 		 */
 		confirmTransfer(data?: any): Promise<any>;
@@ -5618,6 +5881,8 @@ declare namespace Eps {
 		 * 权限标识
 		 */
 		permission: {
+			quickReturnInbound: string;
+			revokeQuickReturn: string;
 			confirmTransfer: string;
 			revokeOutBound: string;
 			getTraceInfo: string;
@@ -5634,6 +5899,8 @@ declare namespace Eps {
 		 * 权限状态
 		 */
 		_permission: {
+			quickReturnInbound: boolean;
+			revokeQuickReturn: boolean;
 			confirmTransfer: boolean;
 			revokeOutBound: boolean;
 			getTraceInfo: boolean;
@@ -7138,6 +7405,144 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
+	interface UserExpert {
+		/**
+		 * syncDealerId
+		 */
+		syncDealerId(data?: any): Promise<any>;
+
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<UserExpertEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<UserExpertEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: UserExpertEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			syncDealerId: string;
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			syncDealerId: boolean;
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
+	interface UserGuide {
+		/**
+		 * syncDealerId
+		 */
+		syncDealerId(data?: any): Promise<any>;
+
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<UserGuideEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<UserGuideEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: UserGuideEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			syncDealerId: string;
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			syncDealerId: boolean;
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
 	interface UserInfo {
 		/**
 		 * 删除
@@ -7200,7 +7605,7 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
-	interface UserOldSaler {
+	interface UserWx {
 		/**
 		 * 删除
 		 */
@@ -7214,19 +7619,19 @@ declare namespace Eps {
 		/**
 		 * 单个信息
 		 */
-		info(data?: any): Promise<OldSalerEntity>;
+		info(data?: any): Promise<UserWxEntity>;
 
 		/**
 		 * 列表查询
 		 */
-		list(data?: any): Promise<OldSalerEntity[]>;
+		list(data?: any): Promise<UserWxEntity[]>;
 
 		/**
 		 * 分页查询
 		 */
 		page(data?: any): Promise<{
 			pagination: { size: number; page: number; total: number; [key: string]: any };
-			list: OldSalerEntity[];
+			list: UserWxEntity[];
 			[key: string]: any;
 		}>;
 
@@ -7262,7 +7667,7 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
-	interface UserWx {
+	interface UserPerformance {
 		/**
 		 * 删除
 		 */
@@ -7276,19 +7681,19 @@ declare namespace Eps {
 		/**
 		 * 单个信息
 		 */
-		info(data?: any): Promise<UserWxEntity>;
+		info(data?: any): Promise<UserGuidePerformanceRecordEntity>;
 
 		/**
 		 * 列表查询
 		 */
-		list(data?: any): Promise<UserWxEntity[]>;
+		list(data?: any): Promise<UserGuidePerformanceRecordEntity[]>;
 
 		/**
 		 * 分页查询
 		 */
 		page(data?: any): Promise<{
 			pagination: { size: number; page: number; total: number; [key: string]: any };
-			list: UserWxEntity[];
+			list: UserGuidePerformanceRecordEntity[];
 			[key: string]: any;
 		}>;
 
@@ -7433,6 +7838,7 @@ declare namespace Eps {
 		dealer: { dealer: DealerDealer; dealerBrand: DealerDealerBrand };
 		demo: { goods: DemoGoods; tenant: DemoTenant };
 		dict: { info: DictInfo; type: DictType };
+		globalConf: { conf: GlobalConfConf };
 		goods: { goods: GoodsGoods };
 		inventory: { adjust: InventoryAdjust; stock: InventoryStock; transfer: InventoryTransfer };
 		itemcode: {
@@ -7460,9 +7866,11 @@ declare namespace Eps {
 			accountRecord: UserAccountRecord;
 			address: UserAddress;
 			coupon: UserCoupon;
+			expert: UserExpert;
+			guide: UserGuide;
 			info: UserInfo;
-			oldSaler: UserOldSaler;
 			wx: UserWx;
+			performance: UserPerformance;
 		};
 		warning: { warning: WarningWarning };
 	};
