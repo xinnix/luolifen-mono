@@ -27,44 +27,6 @@ export class UserEvent {
   @InjectEntityModel(UserGuideEntity)
   userGuideEntity: Repository<UserGuideEntity>;
 
-  /**
-   * 处理积分记录
-   */
-  @Event('useraccount.record.create')
-  async handleUserAccountRecordCreate(params: any) {
-    const {
-      appId,
-      userId,
-      source,
-      points,
-      status,
-      code,
-      orderId,
-      description,
-    } = params;
-    const userAccount = await this.userAccountEntity.findOne({
-      where: {
-        appId,
-        userId,
-      },
-    });
-    if (!userAccount) {
-      throw new CoolCommException('用户不存在');
-    }
-    const userAccountRecord = new UserAccountRecordEntity();
-    userAccountRecord.appId = appId;
-    userAccountRecord.userId = userId;
-    userAccountRecord.source = source;
-    userAccountRecord.points = points;
-    userAccountRecord.status = status;
-    userAccountRecord.description = description;
-    userAccountRecord.accountId = userAccount.id;
-    userAccountRecord.createTime = new Date();
-    userAccountRecord.code = code;
-    userAccountRecord.orderId = orderId;
-    await userAccountRecord.save();
-  }
-
   @Event('user.login')
   async bindIdentity(params: any) {
     //处理用户注册后，在 expert 和 guide中查找匹配的手机号，如果一致，则同步身份给用户

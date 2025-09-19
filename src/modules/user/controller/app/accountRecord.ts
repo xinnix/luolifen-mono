@@ -8,7 +8,7 @@ import { UserAccountRecordEntity } from '../../entity/accountRecord';
   api: ['add', 'delete', 'update', 'info', 'list', 'page'],
   entity: UserAccountRecordEntity,
   pageQueryOp: {
-    fieldEq: ['status', 'userId', 'appId'],
+    fieldEq: ['status', 'userId'],
   },
 })
 export class AppUserAccountRecordController extends BaseController {}

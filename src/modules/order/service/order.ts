@@ -136,20 +136,15 @@ export class OrderOrderService extends BaseService {
         order.discount = totalCash;
         try {
           // 扣减用户积分
-          await this.userAccountService.updateUserPoints({
+          await this.userAccountService.updateUserPointsLocal({
             userId,
-            brandId: brandConf.brandId,
-            points: -totalPoints,
-          });
-          //增加积分变动记录
-          this.coolEventManager.emit('useraccount.record.create', {
-            userId,
-            appId,
-            points: -totalPoints,
-            source: 'EXCHANGE_GIFT',
-            description: order.name,
-            status: 1,
-            orderId: order.id,
+            brandId: order.brandId,
+            points: totalPoints,
+            detail: {
+              code: order.orderNum,
+              source: 'EXCHANGE_GIFT',
+              description: order.name,
+            },
           });
           // 积分支付
           order.status = 1; // 已支付

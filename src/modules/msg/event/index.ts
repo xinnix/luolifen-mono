@@ -20,7 +20,6 @@ export class MsgEvent {
     const { appId, userId, type, value } = params;
     const msg = new MsgMsgEntity();
     msg.userId = userId;
-    msg.appId = appId;
     msg.type = type;
     msg.value = value;
     if (type === 'ADD_POINT') {

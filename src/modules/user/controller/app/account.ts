@@ -21,12 +21,9 @@ export class AppUserAccountController extends BaseController {
   userAccountService: UserAccountService;
 
   @Get('/getAccountInfoByUserId')
-  async getAccountInfoByUserId(
-    @Query('userId') userId: number,
-    @Query('brandId') brandId: number
-  ) {
+  async getAccountInfoByUserId(@Query('userId') userId: number) {
     return this.ok(
-      await this.userAccountService.getAccountInfoByUserId(userId, brandId)
+      await this.userAccountService.getAccountInfoByUserId(userId)
     );
   }
 
@@ -44,7 +41,7 @@ export class AppUserAccountController extends BaseController {
     const { appId, code } = body;
     const userId = this.ctx.user.id;
     return this.ok(
-      await this.userAccountService.addSalerPointsByCode(userId, appId, code)
+      await this.userAccountService.addSalerPointsByCode(userId, code)
     );
   }
 }
