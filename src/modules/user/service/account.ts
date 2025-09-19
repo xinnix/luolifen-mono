@@ -222,15 +222,17 @@ export class UserAccountService extends BaseService {
     } else if (itemCode.isSold) {
       throw new CoolCommException('该产品积分已被领取');
     }
-
+    const product = await this.productProductEntity.findOneBy({
+      id: itemCode.productId,
+    });
+    let buyPoint = product.buyPoint;
     const productPoint = await this.productPointEntity.findOneBy({
       productId: itemCode.productId,
       status: 1,
     });
-
-    const product = await this.productProductEntity.findOneBy({
-      id: itemCode.productId,
-    });
+    if (productPoint) {
+      buyPoint = productPoint.buyPoint;
+    }
 
     // 判断当前码的经销商和用户绑定的经销商是否一致
     const user = await this.userInfoEntity.findOneBy({
@@ -258,7 +260,7 @@ export class UserAccountService extends BaseService {
     await this.updateUserPointsInYz({
       userId,
       brandId: product.brandId,
-      points: productPoint ? productPoint.buyPoint : product.buyPoint,
+      points: buyPoint,
       detail: {
         code: code,
         source: 'BUY_PRODUCT',
