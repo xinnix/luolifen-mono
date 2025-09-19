@@ -135,15 +135,17 @@ function refresh(params?: any) {
   next(service.user.accountRecord.page({
     ...data,
     userId: user.info?.id,
-    appId: uni.getAccountInfoSync().miniProgram.appId
   }));
 }
 
 // 页面加载时获取数据
-onMounted(() => {
+onMounted(async () => {
   refresh();
   // 获取用户当前积分
-  userPoints.value = user.info?.currentPoints || 0;
+  const userAccount = await service.user.account.getAccountInfoByUserId({
+    userId: user.info?.id,
+  })
+  userPoints.value = userAccount.currentPoints
 });
 </script>
 

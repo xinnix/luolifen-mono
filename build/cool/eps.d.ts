@@ -1739,24 +1739,9 @@ declare namespace Eps {
 		userId?: number;
 
 		/**
-		 * 用户微信ID
-		 */
-		userWxId?: number;
-
-		/**
-		 * 小程序 appId
-		 */
-		appId?: string;
-
-		/**
 		 * 手机号
 		 */
 		phone?: string;
-
-		/**
-		 * 品牌ID
-		 */
-		brandId?: number;
 
 		/**
 		 * 当前积分
@@ -2216,9 +2201,9 @@ declare namespace Eps {
 		id?: number;
 
 		/**
-		 * 用户id
+		 * 美导id
 		 */
-		userId?: number;
+		guideId?: number;
 
 		/**
 		 * code

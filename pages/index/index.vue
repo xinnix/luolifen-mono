@@ -2,7 +2,7 @@
     <view class="member-page">
         <!-- 顶部导航 -->
         <view class="header">
-            <text class="title">会员中心</text>
+            <text class="title">积分商城</text>
 
         </view>
 
@@ -33,8 +33,7 @@
                     <text class="points-value">{{ userAccount.currentPoints }}</text>
                 </view>
                 <view class="member-action">
-                    <text @click="goExpertReg" v-if="user.info?.identity === 0">成为产品专家 ></text>
-                    <text @click="goExpert" v-else>产品专家 ></text>
+                    <text @click="goExpertReg" v-if="user.info?.identity === 'expert'">产品专家</text>
                 </view>
             </view>
         </view>
@@ -268,7 +267,6 @@ onShow(async () => {
 
     userAccount.value = await service.user.account.getAccountInfoByUserId({
         userId: user.info?.id,
-        appId
     })
 
     refresh({

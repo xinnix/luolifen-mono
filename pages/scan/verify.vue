@@ -180,8 +180,11 @@
 						<view class="success-icon">
 							<uni-icons type="gift-filled" size="32" color="var(--success-color)" />
 						</view>
-						<text class="dialog-title">积分领取成功！</text>
-						<text class="dialog-subtitle">恭喜您获得了专属积分奖励</text>
+						<text class="dialog-title">{{ (user.info as any)?.identity == 'expert' ? '销售奖励领取成功！' : '积分领取成功！'
+						}}</text>
+						<text class="dialog-subtitle">{{ (user.info as any)?.identity == 'expert' ? '恭喜您获得了销售奖励' :
+							'恭喜您获得了专属积分奖励'
+						}}</text>
 					</view>
 
 					<view class="dialog-content">
@@ -190,7 +193,8 @@
 							<view class="points-label">积分</view>
 						</view>
 						<view class="success-message">
-							积分已成功存入您的账户，快去商城使用吧！
+							{{ (user.info as any)?.identity == 'expert' ? '销售奖励已成功存入您的账户，快去积分商城使用吧！' :
+								'积分已成功存入您的账户，快去商城使用吧！' }}
 						</view>
 					</view>
 
@@ -199,13 +203,15 @@
 							<uni-icons type="home" size="16" color="var(--text-secondary)" />
 							<text>返回首页</text>
 						</button>
-						<button class="primary-btn" @click="navigateToMall(verifyResult?.brandId)">
+						<button class="primary-btn"
+							@click="(user.info as any)?.identity == 'expert' ? navigateToExpertMall() : navigateToMall(verifyResult?.brandId)">
 							<uni-icons type="shop" size="16" color="#ffffff" />
 							<text>前往商城</text>
 						</button>
 					</view>
 				</view>
 			</view>
+
 
 			<!-- 激活销售积分确认弹窗 -->
 			<view class="confirm-dialog-overlay" v-if="showSalerDialog" @click="hideSalerConfirmDialog">
@@ -658,6 +664,15 @@ async function navigateToMall(brandId: number) {
 	}
 }
 
+// 专家用户跳转到积分商城
+function navigateToExpertMall() {
+	hidePointsSuccessDialog();
+	router.push({
+		path: "/pages/index/index",
+		mode: "navigateTo",
+	});
+}
+
 // 关闭弹窗并返回首页
 function backToHome() {
 	hidePointsSuccessDialog();
@@ -700,34 +715,26 @@ function retryGetPoints() {
 }
 
 async function confirmSalerPoints() {
-	const appId = uni.getAccountInfoSync().miniProgram.appId;
 	try {
-		await service.user.account.addSalerPointsByCode({ code: code.value, appId: appId });
+		const result = await service.user.account.addSalerPointsByCode({ code: code.value });
 		hideSalerConfirmDialog();
 
 		// 销售积分激活成功震动
 		vibrationUtils.success();
 
-		// 去商城兑换引导弹窗
-
-		ui.showConfirm({
-			title: "领取成功",
-			message: "去积分商城兑换",
-			callback(action) {
-				if (action === 'confirm') {
-					router.push({
-						path: "/pages/index/index",
-						mode: "navigateTo",
-					});
-				}
-			}
-		});
-		// 跳转到激活成功页面，传递产品信息和积分信息
+		// 设置积分数量并显示成功弹窗
+		earnedPoints.value = result?.points || result?.earnedPoints || verifyResult.value?.salePoint || 1;
+		showPointsSuccessDialog.value = true;
+		// 积分成功庆祝震动
+		vibrationUtils.celebration();
 
 	} catch (e: any) {
 		// 激活失败警告震动
+		hideSalerConfirmDialog();
 		vibrationUtils.warning();
-		ui.showToast(e.message || "激活失败");
+		// 设置失败原因并显示失败弹窗
+		failureReason.value = getFailureMessage(e);
+		showPointsFailedDialog.value = true;
 	}
 }
 
