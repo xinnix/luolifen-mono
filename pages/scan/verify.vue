@@ -27,6 +27,13 @@
 						<uni-icons type="scan" size="20" color="#ffffff" />
 						<text>开始扫码</text>
 					</button>
+					<!-- 积分商城按钮 - 仅expert用户可见 -->
+					<button class="mall-btn" @click="navigateToExpertMall"
+						v-if="(user.info as any)?.identity == 'expert'" style="margin-top: 20rpx;">
+						<uni-icons type="shop" size="20" color="var(--primary-color)" />
+						<text>积分商城</text>
+					</button>
+
 				</template>
 
 				<!-- 验证中状态 -->
@@ -1856,6 +1863,73 @@ page {
 		color: inherit;
 		font-size: inherit;
 		font-weight: inherit;
+	}
+}
+
+/* mall-btn 样式 - 轮廓风格，与主色调和谐但有所区别 */
+.mall-btn {
+	width: 100%;
+	height: 88rpx;
+	background: transparent;
+	color: var(--primary-color);
+	font-size: 30rpx;
+	font-weight: 600;
+	border: 3rpx solid var(--primary-color);
+	border-radius: var(--radius-md);
+	box-shadow: 0 4rpx 16rpx rgba(229, 98, 46, 0.15);
+	position: relative;
+	overflow: hidden;
+	transition: all 0.3s ease;
+	letter-spacing: 0.8rpx;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 10rpx;
+
+	/* 悬浮时的渐变背景效果 */
+	&::before {
+		content: "";
+		position: absolute;
+		top: 0;
+		left: 0;
+		width: 100%;
+		height: 100%;
+		background: linear-gradient(135deg, var(--primary-color), var(--primary-light));
+		opacity: 0;
+		transition: opacity 0.3s ease;
+		z-index: 0;
+	}
+
+	&:active {
+		transform: translateY(2rpx);
+		box-shadow: 0 2rpx 8rpx rgba(229, 98, 46, 0.25);
+		border-color: var(--primary-light);
+
+		&::before {
+			opacity: 1;
+		}
+
+		.uni-icons,
+		text {
+			color: #ffffff;
+		}
+	}
+
+	&:hover::before {
+		opacity: 0.1;
+	}
+
+	.uni-icons {
+		z-index: 1;
+		transition: color 0.3s ease;
+	}
+
+	text {
+		z-index: 1;
+		color: inherit;
+		font-size: inherit;
+		font-weight: inherit;
+		transition: color 0.3s ease;
 	}
 }
 </style>
