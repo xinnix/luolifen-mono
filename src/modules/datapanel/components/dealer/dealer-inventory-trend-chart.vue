@@ -9,7 +9,9 @@
                     <el-option label="近90天" value="90d" />
                 </el-select>
                 <el-button size="small" @click="refreshData">
-                    <el-icon><Refresh /></el-icon>
+                    <el-icon>
+                        <refresh />
+                    </el-icon>
                 </el-button>
             </div>
         </div>
@@ -20,35 +22,34 @@
 </template>
 
 <script lang="ts" setup>
-import { ref, onMounted, onUnmounted, nextTick } from 'vue';
+import { ref, onMounted, onUnmounted, nextTick, watch } from 'vue';
 import { Refresh } from '@element-plus/icons-vue';
 import * as echarts from 'echarts';
-import { useCool } from '/@/cool';
-import { useUserStore } from '../../../base/store/user';
 
 interface TrendData {
     date: string;
     inventory: number;
     inbound: number;
     outbound: number;
-    sales: number;
 }
 
-const { service } = useCool();
-const userStore = useUserStore();
+// Props定义
+const props = defineProps<{
+    trendData?: any;
+}>();
 
 const chartContainer = ref<HTMLElement>();
 let chartInstance: echarts.ECharts | null = null;
 const selectedPeriod = ref('30d');
-const trendData = ref<TrendData[]>([]);
+const chartTrendData = ref<TrendData[]>([]);
 const loading = ref(false);
 
 const initChart = async () => {
     await nextTick();
     if (!chartContainer.value) return;
-    
+
     chartInstance = echarts.init(chartContainer.value);
-    
+
     const option = {
         tooltip: {
             trigger: 'axis',
@@ -58,7 +59,7 @@ const initChart = async () => {
                     color: '#999'
                 }
             },
-            formatter: function(params: any) {
+            formatter: function (params: any) {
                 let tooltipContent = `${params[0].name}<br/>`;
                 params.forEach((item: any) => {
                     tooltipContent += `${item.seriesName}: ${item.value}<br/>`;
@@ -67,7 +68,7 @@ const initChart = async () => {
             }
         },
         legend: {
-            data: ['库存量', '入库', '出库', '销售'],
+            data: ['库存量', '入库', '出库'],
             top: 10
         },
         grid: {
@@ -79,7 +80,7 @@ const initChart = async () => {
         },
         xAxis: {
             type: 'category',
-            data: trendData.value.map(item => item.date),
+            data: chartTrendData.value.map(item => item.date),
             boundaryGap: false
         },
         yAxis: [
@@ -96,7 +97,7 @@ const initChart = async () => {
             {
                 name: '库存量',
                 type: 'line',
-                data: trendData.value.map(item => item.inventory),
+                data: chartTrendData.value.map(item => item.inventory),
                 itemStyle: {
                     color: '#5470c6'
                 },
@@ -114,7 +115,7 @@ const initChart = async () => {
             {
                 name: '入库',
                 type: 'bar',
-                data: trendData.value.map(item => item.inbound),
+                data: chartTrendData.value.map(item => item.inbound),
                 itemStyle: {
                     color: '#91cc75'
                 }
@@ -122,80 +123,73 @@ const initChart = async () => {
             {
                 name: '出库',
                 type: 'bar',
-                data: trendData.value.map(item => item.outbound),
+                data: chartTrendData.value.map(item => item.outbound),
                 itemStyle: {
                     color: '#fac858'
-                }
-            },
-            {
-                name: '销售',
-                type: 'line',
-                data: trendData.value.map(item => item.sales),
-                itemStyle: {
-                    color: '#ee6666'
-                },
-                lineStyle: {
-                    width: 3
                 }
             }
         ]
     };
-    
+
     chartInstance.setOption(option);
 };
 
-const loadChartData = async () => {
-    loading.value = true;
+const loadChartData = () => {
+    const days = selectedPeriod.value === '7d' ? 7 : selectedPeriod.value === '30d' ? 30 : 90;
     
-    try {
-        const dealerId = userStore.info?.dealerId || 1;
-        const days = selectedPeriod.value === '7d' ? 7 : selectedPeriod.value === '30d' ? 30 : 90;
-        
-        const res = await service.datapanel.dealerDashboard.inventoryTrend({ dealerId, days });
-        
-        trendData.value = res.map(item => ({
-            date: item.date.slice(5), // 去掉年份部分
+    if (props.trendData && props.trendData.length > 0) {
+        // 根据选择的时间段过滤数据
+        const filteredData = props.trendData.slice(-days);
+        chartTrendData.value = filteredData.map(item => ({
+            date: item.date.slice(5), // 去掉年份部分，保留MM-DD格式
             inventory: item.inventory,
             inbound: item.inbound,
-            outbound: item.outbound,
-            sales: item.sales
+            outbound: item.outbound
         }));
-        
-    } catch (error) {
-        console.error('加载库存趋势数据失败:', error);
-        // 发生错误时使用默认数据
-        trendData.value = [];
+    } else {
+        // 使用默认数据
+        const mockData: any[] = [];
+        const baseDate = new Date();
+
+        for (let i = days - 1; i >= 0; i--) {
+            const date = new Date(baseDate);
+            date.setDate(date.getDate() - i);
+            const dateStr = `${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+
+            mockData.push({
+                date: dateStr,
+                inventory: Math.floor(Math.random() * 500) + 1500 + Math.sin(i * 0.1) * 200,
+                inbound: Math.floor(Math.random() * 200) + 50,
+                outbound: Math.floor(Math.random() * 180) + 40
+            });
+        }
+
+        chartTrendData.value = mockData;
     }
-    
-    loading.value = false;
-    
-    await nextTick();
+
     updateChart();
 };
 
 const updateChart = () => {
     if (!chartInstance) return;
-    
+
     const option = {
         xAxis: {
-            data: trendData.value.map(item => item.date)
+            data: chartTrendData.value.map(item => item.date)
         },
         series: [
             {
-                data: trendData.value.map(item => item.inventory)
+                data: chartTrendData.value.map(item => item.inventory)
             },
             {
-                data: trendData.value.map(item => item.inbound)
+                data: chartTrendData.value.map(item => item.inbound)
             },
             {
-                data: trendData.value.map(item => item.outbound)
-            },
-            {
-                data: trendData.value.map(item => item.sales)
+                data: chartTrendData.value.map(item => item.outbound)
             }
         ]
     };
-    
+
     chartInstance.setOption(option);
 };
 
@@ -209,11 +203,14 @@ const handleResize = () => {
     }
 };
 
+// 监听props变化，更新数据
+watch(() => props.trendData, () => {
+    loadChartData();
+}, { immediate: true });
+
 onMounted(() => {
-    loadChartData().then(() => {
-        initChart();
-    });
-    
+    initChart();
+    loadChartData();
     window.addEventListener('resize', handleResize);
 });
 
@@ -228,6 +225,7 @@ onUnmounted(() => {
 
 <style lang="scss" scoped>
 @import './_card-styles.scss';
+
 .chart-container {
     width: 100%;
     height: 350px;

@@ -5,12 +5,16 @@
             <div class="extra">
                 <el-badge :value="totalAlerts" :max="99" type="danger">
                     <el-button size="small" @click="refreshAlerts">
-                        <el-icon><Refresh /></el-icon>
+                        <el-icon>
+                            <refresh />
+                        </el-icon>
                         刷新
                     </el-button>
                 </el-badge>
                 <el-button size="small" type="primary" @click="showBatchActions = !showBatchActions">
-                    <el-icon><Operation /></el-icon>
+                    <el-icon>
+                        <operation />
+                    </el-icon>
                     批量操作
                 </el-button>
             </div>
@@ -27,15 +31,11 @@
                     </div>
                 </div>
             </div>
-            
+
             <!-- 预警列表 -->
             <div class="alert-tabs">
                 <el-tabs v-model="activeTab" type="card">
-                    <el-tab-pane 
-                        v-for="tab in alertTabs" 
-                        :key="tab.key"
-                        :name="tab.key"
-                    >
+                    <el-tab-pane v-for="tab in alertTabs" :key="tab.key" :name="tab.key">
                         <template #label>
                             <div class="tab-label">
                                 <span>{{ tab.label }}</span>
@@ -45,21 +45,19 @@
                     </el-tab-pane>
                 </el-tabs>
             </div>
-            
+
             <div class="alert-list">
-                <div 
-                    v-for="alert in currentAlerts" 
-                    :key="alert.id"
-                    class="alert-item"
-                    :class="[`alert-${alert.level}`]"
-                >
+                <div v-for="alert in currentAlerts" :key="alert.id" class="alert-item"
+                    :class="[`alert-${alert.level}`]">
                     <div class="alert-checkbox" v-if="showBatchActions">
                         <el-checkbox v-model="alert.selected" />
                     </div>
                     <div class="alert-icon">
-                        <el-icon v-if="alert.level === 'urgent'"><WarningFilled /></el-icon>
-                        <el-icon v-else-if="alert.level === 'high'"><Warning /></el-icon>
-                        <el-icon v-else><InfoFilled /></el-icon>
+                        <el-icon v-if="alert.level === 'urgent'"><warning-filled /></el-icon>
+                        <el-icon v-else-if="alert.level === 'high'">
+                            <warning />
+                        </el-icon>
+                        <el-icon v-else><info-filled /></el-icon>
                     </div>
                     <div class="alert-content">
                         <div class="alert-title">{{ alert.title }}</div>
@@ -88,24 +86,34 @@
                     <div class="alert-actions">
                         <el-dropdown @command="handleAlertAction">
                             <el-button size="small" type="primary">
-                                处理 <el-icon><ArrowDown /></el-icon>
+                                处理 <el-icon><arrow-down /></el-icon>
                             </el-button>
                             <template #dropdown>
                                 <el-dropdown-menu>
                                     <el-dropdown-item :command="`procurement_${alert.id}`">
-                                        <el-icon><Plus /></el-icon>采购补货
+                                        <el-icon>
+                                            <plus />
+                                        </el-icon>采购补货
                                     </el-dropdown-item>
                                     <el-dropdown-item :command="`transfer_${alert.id}`">
-                                        <el-icon><Operation /></el-icon>调拨补货
+                                        <el-icon>
+                                            <operation />
+                                        </el-icon>调拨补货
                                     </el-dropdown-item>
                                     <el-dropdown-item :command="`promotion_${alert.id}`" v-if="alert.type === 'slow'">
-                                        <el-icon><Discount /></el-icon>促销活动
+                                        <el-icon>
+                                            <discount />
+                                        </el-icon>促销活动
                                     </el-dropdown-item>
                                     <el-dropdown-item :command="`adjust_${alert.id}`">
-                                        <el-icon><Setting /></el-icon>调整库存
+                                        <el-icon>
+                                            <setting />
+                                        </el-icon>调整库存
                                     </el-dropdown-item>
                                     <el-dropdown-item :command="`ignore_${alert.id}`" divided>
-                                        <el-icon><Hide /></el-icon>忽略预警
+                                        <el-icon>
+                                            <hide />
+                                        </el-icon>忽略预警
                                     </el-dropdown-item>
                                 </el-dropdown-menu>
                             </template>
@@ -113,23 +121,31 @@
                     </div>
                 </div>
             </div>
-            
+
             <!-- 快速操作面板 -->
             <div class="quick-actions">
                 <el-button type="success" @click="openProcurementDialog">
-                    <el-icon><Plus /></el-icon>
+                    <el-icon>
+                        <plus />
+                    </el-icon>
                     新建采购单
                 </el-button>
                 <el-button type="primary" @click="openTransferDialog">
-                    <el-icon><Operation /></el-icon>
+                    <el-icon>
+                        <operation />
+                    </el-icon>
                     申请调拨
                 </el-button>
                 <el-button type="warning" @click="openPromotionDialog">
-                    <el-icon><Discount /></el-icon>
+                    <el-icon>
+                        <discount />
+                    </el-icon>
                     创建促销
                 </el-button>
                 <el-button @click="exportAlerts">
-                    <el-icon><Download /></el-icon>
+                    <el-icon>
+                        <download />
+                    </el-icon>
                     导出预警
                 </el-button>
             </div>
@@ -139,8 +155,8 @@
 
 <script lang="ts" setup>
 import { ref, onMounted, computed } from 'vue';
-import { 
-    Refresh, Operation, WarningFilled, Warning, InfoFilled, 
+import {
+    Refresh, Operation, WarningFilled, Warning, InfoFilled,
     ArrowDown, Plus, Discount, Setting, Hide, Download
 } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
@@ -173,9 +189,9 @@ const lowStockAlerts = ref<AlertItem[]>([]);
 const slowMovingAlerts = ref<AlertItem[]>([]);
 
 const alertTabs = computed(() => [
-    { key: 'outOfStock', label: '缺货预警', count: outOfStockAlerts.value.length, badgeType: 'danger' },
-    { key: 'lowStock', label: '低库存', count: lowStockAlerts.value.length, badgeType: 'warning' },
-    { key: 'slowMoving', label: '滞销预警', count: slowMovingAlerts.value.length, badgeType: 'info' }
+    { key: 'outOfStock', label: '缺货预警', count: outOfStockAlerts.value.length, badgeType: 'danger' as const },
+    { key: 'lowStock', label: '低库存', count: lowStockAlerts.value.length, badgeType: 'warning' as const },
+    { key: 'slowMoving', label: '滞销预警', count: slowMovingAlerts.value.length, badgeType: 'info' as const }
 ]);
 
 const currentAlerts = computed(() => {
@@ -201,7 +217,7 @@ const getStockClass = (current: number, safe: number): string => {
     return 'stock-normal';
 };
 
-const handleSelectAll = (value: boolean) => {
+const handleSelectAll = (value: any) => {
     currentAlerts.value.forEach(alert => {
         alert.selected = value;
     });
@@ -216,7 +232,7 @@ const handleAlertAction = (command: string) => {
         'adjust': '调整库存',
         'ignore': '忽略预警'
     };
-    
+
     ElMessage.success(`已执行 ${actionMap[action]} 操作`);
 };
 
@@ -258,8 +274,8 @@ const refreshAlerts = () => {
 const loadAlerts = async () => {
     try {
         const dealerId = userStore.info?.dealerId || 1;
-        const res = await service.datapanel.dealerDashboard.inventoryAlerts({ dealerId });
-        
+        const res = await service.datapanel.dealerDashboard.inventoryalerts({ dealerId });
+
         // 按类型分组预警数据
         const alerts = res.alerts.map(item => ({
             id: item.id.toString(),
@@ -273,18 +289,83 @@ const loadAlerts = async () => {
             safeStock: item.safeStock,
             avgSales: Math.round(item.currentStock / 30) // 简单估算
         }));
-        
+
         // 分组预警
         outOfStockAlerts.value = alerts.filter(alert => alert.type === 'outOfStock');
         lowStockAlerts.value = alerts.filter(alert => alert.type === 'lowStock' || alert.type === 'low_stock');
         slowMovingAlerts.value = alerts.filter(alert => alert.type === 'slow' || alert.type === 'slow_moving');
-        
+
     } catch (error) {
         console.error('加载库存预警数据失败:', error);
-        // 发生错误时使用默认数据
-        outOfStockAlerts.value = [];
-        lowStockAlerts.value = [];
-        slowMovingAlerts.value = [];
+        // 发生错误时使用模拟数据
+        outOfStockAlerts.value = [
+            {
+                id: '1',
+                title: '雅诗兰黛小棕瓶精华缺货',
+                description: '当前库存为0，建议立即补货',
+                product: '雅诗兰黛小棕瓶精华 30ml',
+                time: '2024-01-15 14:30:00',
+                level: 'urgent',
+                type: 'outOfStock',
+                currentStock: 0,
+                safeStock: 50,
+                avgSales: 15
+            },
+            {
+                id: '2',
+                title: 'SK-II神仙水缺货预警',
+                description: '库存已清零，需紧急补货',
+                product: 'SK-II神仙水 230ml',
+                time: '2024-01-15 13:45:00',
+                level: 'urgent',
+                type: 'outOfStock',
+                currentStock: 0,
+                safeStock: 30,
+                avgSales: 8
+            }
+        ];
+
+        lowStockAlerts.value = [
+            {
+                id: '3',
+                title: '兰蔻粉水库存不足',
+                description: '当前库存12件，低于安全库存',
+                product: '兰蔻粉水 400ml',
+                time: '2024-01-15 12:20:00',
+                level: 'high',
+                type: 'lowStock',
+                currentStock: 12,
+                safeStock: 25,
+                avgSales: 6
+            },
+            {
+                id: '4',
+                title: '资生堂红腰子库存告急',
+                description: '仅剩8件，建议尽快补货',
+                product: '资生堂红腰子精华 50ml',
+                time: '2024-01-15 11:15:00',
+                level: 'high',
+                type: 'lowStock',
+                currentStock: 8,
+                safeStock: 20,
+                avgSales: 4
+            }
+        ];
+
+        slowMovingAlerts.value = [
+            {
+                id: '5',
+                title: '某品牌面霜销售缓慢',
+                description: '30天内仅售出2件，建议促销',
+                product: '某品牌抗衰面霜 50g',
+                time: '2024-01-15 10:00:00',
+                level: 'normal',
+                type: 'slow',
+                currentStock: 45,
+                safeStock: 15,
+                avgSales: 2
+            }
+        ];
     }
 };
 
@@ -295,17 +376,18 @@ onMounted(() => {
 
 <style lang="scss" scoped>
 @import './_card-styles.scss';
+
 .batch-actions {
     background: var(--el-fill-color-extra-light);
     padding: 12px;
     border-radius: 8px;
     margin-bottom: 16px;
-    
+
     .batch-header {
         display: flex;
         justify-content: space-between;
         align-items: center;
-        
+
         .batch-buttons {
             display: flex;
             gap: 8px;
@@ -315,13 +397,13 @@ onMounted(() => {
 
 .alert-tabs {
     margin-bottom: 16px;
-    
+
     .tab-label {
         display: flex;
         align-items: center;
         gap: 8px;
     }
-    
+
     :deep(.el-tabs__content) {
         padding: 0;
     }
@@ -331,7 +413,7 @@ onMounted(() => {
     max-height: 400px;
     overflow-y: auto;
     margin-bottom: 16px;
-    
+
     .alert-item {
         display: flex;
         align-items: flex-start;
@@ -340,92 +422,92 @@ onMounted(() => {
         margin-bottom: 12px;
         border-left: 4px solid;
         background: var(--el-fill-color-extra-light);
-        
+
         &:last-child {
             margin-bottom: 0;
         }
-        
+
         &.alert-urgent {
             border-left-color: var(--el-color-danger);
             background: rgba(245, 108, 108, 0.05);
         }
-        
+
         &.alert-high {
             border-left-color: var(--el-color-warning);
             background: rgba(230, 162, 60, 0.05);
         }
-        
+
         &.alert-normal {
             border-left-color: var(--el-color-info);
             background: rgba(144, 147, 153, 0.05);
         }
-        
+
         .alert-checkbox {
             margin-right: 12px;
             margin-top: 2px;
         }
-        
+
         .alert-icon {
             margin-right: 12px;
             margin-top: 2px;
-            
+
             .el-icon {
                 font-size: 16px;
             }
         }
-        
+
         .alert-content {
             flex: 1;
-            
+
             .alert-title {
                 font-size: 14px;
                 font-weight: 600;
                 color: var(--el-text-color-primary);
                 margin-bottom: 4px;
             }
-            
+
             .alert-desc {
                 font-size: 12px;
                 color: var(--el-text-color-regular);
                 margin-bottom: 8px;
             }
-            
+
             .alert-meta {
                 display: flex;
                 justify-content: space-between;
                 margin-bottom: 8px;
                 font-size: 11px;
                 color: var(--el-text-color-secondary);
-                
+
                 .alert-product {
                     font-weight: 500;
                 }
             }
-            
+
             .alert-data {
                 display: flex;
                 gap: 16px;
-                
+
                 .data-item {
                     font-size: 11px;
-                    
+
                     .data-label {
                         color: var(--el-text-color-regular);
                     }
-                    
+
                     .data-value {
                         color: var(--el-text-color-primary);
                         font-weight: 600;
                         margin-left: 4px;
-                        
+
                         &.stock-danger {
                             color: var(--el-color-danger);
                         }
-                        
+
                         &.stock-warning {
                             color: var(--el-color-warning);
                         }
-                        
+
                         &.stock-normal {
                             color: var(--el-color-success);
                         }
@@ -433,7 +515,7 @@ onMounted(() => {
                 }
             }
         }
-        
+
         .alert-actions {
             margin-left: 12px;
         }
@@ -453,39 +535,39 @@ onMounted(() => {
         .batch-header {
             flex-direction: column;
             gap: 12px;
-            
+
             .batch-buttons {
                 width: 100%;
                 justify-content: center;
             }
         }
     }
-    
+
     .alert-list {
         .alert-item {
             flex-direction: column;
             gap: 12px;
-            
+
             .alert-checkbox,
             .alert-icon {
                 margin: 0;
             }
-            
+
             .alert-actions {
                 margin: 0;
                 align-self: stretch;
             }
-            
+
             .alert-data {
                 flex-direction: column;
                 gap: 4px;
             }
         }
     }
-    
+
     .quick-actions {
         gap: 8px;
-        
+
         .el-button {
             flex: 1;
             min-width: 0;

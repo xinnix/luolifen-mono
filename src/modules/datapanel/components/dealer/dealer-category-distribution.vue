@@ -3,18 +3,14 @@
         <div class="platform-card__header">
             <h3 class="title">产品分类分布</h3>
             <div class="extra">
-                <el-icon><PieChart /></el-icon>
+                <el-icon><pie-chart /></el-icon>
             </div>
         </div>
         <div class="platform-card__content">
             <div ref="chartContainer" class="chart-container"></div>
-            
+
             <div class="category-stats">
-                <div 
-                    v-for="category in categoryData" 
-                    :key="category.name"
-                    class="category-item"
-                >
+                <div v-for="category in chartCategoryData" :key="category.name" class="category-item">
                     <div class="category-info">
                         <div class="category-indicator" :style="{ backgroundColor: category.color }"></div>
                         <span class="category-name">{{ category.name }}</span>
@@ -30,11 +26,9 @@
 </template>
 
 <script lang="ts" setup>
-import { ref, onMounted, onUnmounted, nextTick } from 'vue';
+import { ref, onMounted, onUnmounted, nextTick, watch } from 'vue';
 import { PieChart } from '@element-plus/icons-vue';
 import * as echarts from 'echarts';
-import { useCool } from '/@/cool';
-import { useUserStore } from '../../../base/store/user';
 
 interface CategoryData {
     name: string;
@@ -43,19 +37,21 @@ interface CategoryData {
     color: string;
 }
 
-const { service } = useCool();
-const userStore = useUserStore();
+// Props定义
+const props = defineProps<{
+    categoryData?: any;
+}>();
 
 const chartContainer = ref<HTMLElement>();
 let chartInstance: echarts.ECharts | null = null;
-const categoryData = ref<CategoryData[]>([]);
+const chartCategoryData = ref<CategoryData[]>([]);
 
 const initChart = async () => {
     await nextTick();
     if (!chartContainer.value) return;
-    
+
     chartInstance = echarts.init(chartContainer.value);
-    
+
     const option = {
         tooltip: {
             trigger: 'item',
@@ -67,7 +63,7 @@ const initChart = async () => {
                 type: 'pie',
                 radius: ['30%', '70%'],
                 center: ['50%', '50%'],
-                data: categoryData.value.map(item => ({
+                data: chartCategoryData.value.map(item => ({
                     value: item.count,
                     name: item.name,
                     itemStyle: {
@@ -90,32 +86,32 @@ const initChart = async () => {
             }
         ]
     };
-    
+
     chartInstance.setOption(option);
 };
 
-const loadData = async () => {
-    try {
-        const dealerId = userStore.info?.dealerId || 1;
-        const res = await service.datapanel.dealerDashboard.categoryDistribution({ dealerId });
-        
-        const colors = ['#5470c6', '#91cc75', '#fac858', '#ee6666', '#73c0de', '#3ba272'];
-        
-        categoryData.value = res.map((item, index) => ({
+const loadData = () => {
+    const colors = ['#5470c6', '#91cc75', '#fac858', '#ee6666'];
+    
+    if (props.categoryData && props.categoryData.length > 0) {
+        // 使用props传递的数据
+        chartCategoryData.value = props.categoryData.map((item, index) => ({
             name: item.name,
             count: item.value,
             percentage: item.percentage,
             color: colors[index % colors.length]
         }));
-        
-    } catch (error) {
-        console.error('加载分类分布数据失败:', error);
-        // 发生错误时使用默认数据
-        categoryData.value = [];
+    } else {
+        // 使用默认数据
+        chartCategoryData.value = [
+            { name: '智能手机', count: 4280, percentage: 27.3, color: colors[0] },
+            { name: '笔记本电脑', count: 3650, percentage: 23.3, color: colors[1] },
+            { name: '音频设备', count: 2980, percentage: 19.0, color: colors[2] },
+            { name: '其他', count: 5290, percentage: 30.4, color: colors[3] }
+        ];
     }
-    
-    await nextTick();
-    initChart();
+
+    updateChart();
 };
 
 const handleResize = () => {
@@ -124,7 +120,31 @@ const handleResize = () => {
     }
 };
 
+const updateChart = async () => {
+    await nextTick();
+    if (chartInstance) {
+        const option = {
+            series: [{
+                data: chartCategoryData.value.map(item => ({
+                    value: item.count,
+                    name: item.name,
+                    itemStyle: {
+                        color: item.color
+                    }
+                }))
+            }]
+        };
+        chartInstance.setOption(option);
+    }
+};
+
+// 监听props变化，更新数据
+watch(() => props.categoryData, () => {
+    loadData();
+}, { immediate: true });
+
 onMounted(() => {
+    initChart();
     loadData();
     window.addEventListener('resize', handleResize);
 });
@@ -140,6 +160,7 @@ onUnmounted(() => {
 
 <style lang="scss" scoped>
 @import './_card-styles.scss';
+
 .chart-container {
     width: 100%;
     height: 200px;
@@ -152,38 +173,38 @@ onUnmounted(() => {
         align-items: center;
         justify-content: space-between;
         margin-bottom: 12px;
-        
+
         &:last-child {
             margin-bottom: 0;
         }
-        
+
         .category-info {
             display: flex;
             align-items: center;
             gap: 8px;
-            
+
             .category-indicator {
                 width: 12px;
                 height: 12px;
                 border-radius: 50%;
             }
-            
+
             .category-name {
                 font-size: 13px;
                 color: var(--el-text-color-primary);
             }
         }
-        
+
         .category-data {
             text-align: right;
-            
+
             .category-count {
                 font-size: 14px;
                 font-weight: 600;
                 color: var(--el-text-color-primary);
                 margin-bottom: 2px;
             }
-            
+
             .category-percentage {
                 font-size: 11px;
                 color: var(--el-text-color-regular);

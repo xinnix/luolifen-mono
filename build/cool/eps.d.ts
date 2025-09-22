@@ -4924,9 +4924,9 @@ declare namespace Eps {
 		categorydistribution(data?: any): Promise<any>;
 
 		/**
-		 * transfermonitoring
+		 * inventoryextremes
 		 */
-		transfermonitoring(data?: any): Promise<any>;
+		inventoryextremes(data?: any): Promise<any>;
 
 		/**
 		 * salesperformance
@@ -5003,7 +5003,7 @@ declare namespace Eps {
 		permission: {
 			productsalesanalysis: string;
 			categorydistribution: string;
-			transfermonitoring: string;
+			inventoryextremes: string;
 			salesperformance: string;
 			inventoryalerts: string;
 			flowstatistics: string;
@@ -5025,7 +5025,7 @@ declare namespace Eps {
 		_permission: {
 			productsalesanalysis: boolean;
 			categorydistribution: boolean;
-			transfermonitoring: boolean;
+			inventoryextremes: boolean;
 			salesperformance: boolean;
 			inventoryalerts: boolean;
 			flowstatistics: boolean;
@@ -7605,7 +7605,7 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
-	interface UserWx {
+	interface UserPerformance {
 		/**
 		 * 删除
 		 */
@@ -7619,19 +7619,19 @@ declare namespace Eps {
 		/**
 		 * 单个信息
 		 */
-		info(data?: any): Promise<UserWxEntity>;
+		info(data?: any): Promise<UserGuidePerformanceRecordEntity>;
 
 		/**
 		 * 列表查询
 		 */
-		list(data?: any): Promise<UserWxEntity[]>;
+		list(data?: any): Promise<UserGuidePerformanceRecordEntity[]>;
 
 		/**
 		 * 分页查询
 		 */
 		page(data?: any): Promise<{
 			pagination: { size: number; page: number; total: number; [key: string]: any };
-			list: UserWxEntity[];
+			list: UserGuidePerformanceRecordEntity[];
 			[key: string]: any;
 		}>;
 
@@ -7667,7 +7667,7 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
-	interface UserPerformance {
+	interface UserWx {
 		/**
 		 * 删除
 		 */
@@ -7681,19 +7681,19 @@ declare namespace Eps {
 		/**
 		 * 单个信息
 		 */
-		info(data?: any): Promise<UserGuidePerformanceRecordEntity>;
+		info(data?: any): Promise<UserWxEntity>;
 
 		/**
 		 * 列表查询
 		 */
-		list(data?: any): Promise<UserGuidePerformanceRecordEntity[]>;
+		list(data?: any): Promise<UserWxEntity[]>;
 
 		/**
 		 * 分页查询
 		 */
 		page(data?: any): Promise<{
 			pagination: { size: number; page: number; total: number; [key: string]: any };
-			list: UserGuidePerformanceRecordEntity[];
+			list: UserWxEntity[];
 			[key: string]: any;
 		}>;
 
@@ -7869,8 +7869,8 @@ declare namespace Eps {
 			expert: UserExpert;
 			guide: UserGuide;
 			info: UserInfo;
-			wx: UserWx;
 			performance: UserPerformance;
+			wx: UserWx;
 		};
 		warning: { warning: WarningWarning };
 	};
