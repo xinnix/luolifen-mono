@@ -6,6 +6,10 @@ import { DatapanelDealerDailyReportEntity } from '../entity/dealerDailyReport';
 import { DatapanelDealerTrendDataEntity } from '../entity/dealerTrendData';
 import { DatapanelProductSalesAnalysisEntity } from '../entity/productSalesAnalysis';
 import { DatapanelInventoryAlertEntity } from '../entity/inventoryAlert';
+import { DatapanelInventoryExtremesEntity } from '../entity/inventoryExtremes';
+import { DatapanelTransferStatusEntity } from '../entity/transferStatus';
+import { DatapanelFlowStatisticsEntity } from '../entity/flowStatistics';
+import { DatapanelCategoryDistributionEntity } from '../entity/categoryDistribution';
 
 @Provide()
 export class DealerDataCalculationService {
@@ -20,6 +24,18 @@ export class DealerDataCalculationService {
 
   @InjectEntityModel(DatapanelInventoryAlertEntity)
   inventoryAlertRepository: Repository<DatapanelInventoryAlertEntity>;
+
+  @InjectEntityModel(DatapanelInventoryExtremesEntity)
+  inventoryExtremesRepository: Repository<DatapanelInventoryExtremesEntity>;
+
+  @InjectEntityModel(DatapanelTransferStatusEntity)
+  transferStatusRepository: Repository<DatapanelTransferStatusEntity>;
+
+  @InjectEntityModel(DatapanelFlowStatisticsEntity)
+  flowStatisticsRepository: Repository<DatapanelFlowStatisticsEntity>;
+
+  @InjectEntityModel(DatapanelCategoryDistributionEntity)
+  categoryDistributionRepository: Repository<DatapanelCategoryDistributionEntity>;
 
   /**
    * 生成经销商日报数据
@@ -657,5 +673,514 @@ export class DealerDataCalculationService {
   private async getDealerName(dealerId: number): Promise<string> {
     const dealer = await this.getDealerInfo(dealerId);
     return dealer?.name || `经销商${dealerId}`;
+  }
+
+  /**
+   * 生成库存极值数据
+   */
+  async generateInventoryExtremes(
+    dealerId: number,
+    dataDate: string
+  ): Promise<void> {
+    // 模拟产品库存数据，实际应该查询产品库存表
+    const mockProducts = [
+      {
+        id: 1,
+        name: 'iPhone 15 Pro Max',
+        sku: 'IP15PM-1TB-TT',
+        category: '智能手机',
+        currentStock: 1580,
+        stockValue: 2212000,
+        unitPrice: 1400,
+        safetyStock: 200,
+        avgDailySales: 25,
+      },
+      {
+        id: 2,
+        name: 'MacBook Pro 16"',
+        sku: 'MBP16-2TB-SB',
+        category: '笔记本电脑',
+        currentStock: 125,
+        stockValue: 4375000,
+        unitPrice: 35000,
+        safetyStock: 25,
+        avgDailySales: 3,
+      },
+      {
+        id: 3,
+        name: 'AirPods Pro 2',
+        sku: 'APP2-USBC-WH',
+        category: '音频设备',
+        currentStock: 8,
+        stockValue: 15200,
+        unitPrice: 1900,
+        safetyStock: 60,
+        avgDailySales: 15,
+      },
+    ];
+
+    // 计算最高库存产品
+    const highestProducts = mockProducts
+      .sort((a, b) => b.stockValue - a.stockValue)
+      .slice(0, 10);
+
+    for (const product of highestProducts) {
+      const extremeData = new DatapanelInventoryExtremesEntity();
+      extremeData.dealerId = dealerId;
+      extremeData.dealerName = await this.getDealerName(dealerId);
+      extremeData.dataDate = dataDate;
+      extremeData.extremeType = 'highest';
+      extremeData.productId = product.id;
+      extremeData.productName = product.name;
+      extremeData.sku = product.sku;
+      extremeData.category = product.category;
+      extremeData.currentStock = product.currentStock;
+      extremeData.stockValue = product.stockValue;
+      extremeData.unitPrice = product.unitPrice;
+      extremeData.safetyStock = product.safetyStock;
+      extremeData.excessDays = Math.max(
+        0,
+        Math.floor(
+          (product.currentStock - product.safetyStock) / product.avgDailySales
+        )
+      );
+      extremeData.lastUpdated = new Date();
+
+      await this.inventoryExtremesRepository.save(extremeData);
+    }
+
+    // 计算最低库存产品
+    const lowestProducts = mockProducts
+      .sort((a, b) => a.currentStock - b.currentStock)
+      .slice(0, 10);
+
+    for (const product of lowestProducts) {
+      const extremeData = new DatapanelInventoryExtremesEntity();
+      extremeData.dealerId = dealerId;
+      extremeData.dealerName = await this.getDealerName(dealerId);
+      extremeData.dataDate = dataDate;
+      extremeData.extremeType = 'lowest';
+      extremeData.productId = product.id;
+      extremeData.productName = product.name;
+      extremeData.sku = product.sku;
+      extremeData.category = product.category;
+      extremeData.currentStock = product.currentStock;
+      extremeData.stockValue = product.stockValue;
+      extremeData.unitPrice = product.unitPrice;
+      extremeData.safetyStock = product.safetyStock;
+      extremeData.shortfallDays = Math.max(
+        0,
+        Math.floor(
+          (product.safetyStock - product.currentStock) / product.avgDailySales
+        )
+      );
+      extremeData.lastUpdated = new Date();
+
+      await this.inventoryExtremesRepository.save(extremeData);
+    }
+  }
+
+  /**
+   * 生成转运状态数据
+   */
+  async generateTransferStatus(
+    dealerId: number,
+    dataDate: string
+  ): Promise<void> {
+    // 模拟转运数据，实际应该查询转运表
+    const mockTransferData = {
+      transferOrderId: 'TR' + Date.now(),
+      fromDealerId: dealerId,
+      fromDealerName: await this.getDealerName(dealerId),
+      toDealerId: dealerId + 1,
+      toDealerName: '目标经销商',
+      productQuantity: 150,
+      transferValue: 125000,
+      transitDays: 2,
+      transitHours: 48.5,
+      isDelayed: false,
+      delayDays: 0,
+      carrier: '顺丰速运',
+      trackingNumber: 'SF' + Date.now(),
+      priority: 'normal',
+      productDetails: [
+        {
+          productId: 1,
+          productName: 'iPhone 15 Pro',
+          quantity: 50,
+          unitPrice: 8999,
+        },
+        {
+          productId: 2,
+          productName: 'MacBook Air',
+          quantity: 25,
+          unitPrice: 7999,
+        },
+      ],
+    };
+
+    const statusData = new DatapanelTransferStatusEntity();
+    statusData.dealerId = dealerId;
+    statusData.dealerName = await this.getDealerName(dealerId);
+    statusData.dataDate = dataDate;
+    statusData.transferType = 'normal';
+    statusData.transferOrderId = mockTransferData.transferOrderId;
+    statusData.fromDealerId = mockTransferData.fromDealerId;
+    statusData.fromDealerName = mockTransferData.fromDealerName;
+    statusData.toDealerId = mockTransferData.toDealerId;
+    statusData.toDealerName = mockTransferData.toDealerName;
+    statusData.productQuantity = mockTransferData.productQuantity;
+    statusData.transferValue = mockTransferData.transferValue;
+    statusData.status = 'completed';
+    statusData.transitDays = mockTransferData.transitDays;
+    statusData.transitHours = mockTransferData.transitHours;
+    statusData.isDelayed = mockTransferData.isDelayed;
+    statusData.delayDays = mockTransferData.delayDays;
+    statusData.carrier = mockTransferData.carrier;
+    statusData.trackingNumber = mockTransferData.trackingNumber;
+    statusData.priority = mockTransferData.priority;
+    statusData.productDetails = mockTransferData.productDetails;
+    statusData.createdAt = new Date();
+    statusData.lastUpdated = new Date();
+
+    await this.transferStatusRepository.save(statusData);
+  }
+
+  /**
+   * 生成流水统计数据
+   */
+  async generateFlowStatistics(
+    dealerId: number,
+    dataDate: string
+  ): Promise<void> {
+    // 模拟流水数据，实际应该查询进出库流水表
+    const mockFlowData = {
+      totalOrders: 45,
+      totalQuantity: 1250,
+      totalAmount: 2850000,
+      averagePrice: 2280,
+      maxQuantity: 150,
+      minQuantity: 5,
+      maxAmount: 525000,
+      minAmount: 9500,
+      productVarieties: 25,
+      mainCategory: '智能手机',
+      mainCategoryRatio: 65.5,
+      hourlyDistribution: [
+        {
+          hour: 9,
+          orderCount: 8,
+          quantity: 180,
+          amount: 410400,
+        },
+        {
+          hour: 10,
+          orderCount: 12,
+          quantity: 285,
+          amount: 649800,
+        },
+        {
+          hour: 14,
+          orderCount: 15,
+          quantity: 320,
+          amount: 729600,
+        },
+        {
+          hour: 16,
+          orderCount: 10,
+          quantity: 465,
+          amount: 1060200,
+        },
+      ],
+      categoryStats: [
+        {
+          categoryId: 1,
+          categoryName: '智能手机',
+          quantity: 820,
+          amount: 1867400,
+          ratio: 65.5,
+        },
+        {
+          categoryId: 2,
+          categoryName: '笔记本电脑',
+          quantity: 280,
+          amount: 638000,
+          ratio: 22.4,
+        },
+        {
+          categoryId: 3,
+          categoryName: '音频设备',
+          quantity: 150,
+          amount: 344600,
+          ratio: 12.1,
+        },
+      ],
+    };
+
+    const statisticsData = new DatapanelFlowStatisticsEntity();
+    statisticsData.dealerId = dealerId;
+    statisticsData.dealerName = await this.getDealerName(dealerId);
+    statisticsData.dataDate = dataDate;
+    statisticsData.flowType = 'inbound';
+    statisticsData.totalOrders = mockFlowData.totalOrders;
+    statisticsData.totalQuantity = mockFlowData.totalQuantity;
+    statisticsData.totalAmount = mockFlowData.totalAmount;
+    statisticsData.averagePrice = mockFlowData.averagePrice;
+    statisticsData.maxQuantity = mockFlowData.maxQuantity;
+    statisticsData.minQuantity = mockFlowData.minQuantity;
+    statisticsData.maxAmount = mockFlowData.maxAmount;
+    statisticsData.minAmount = mockFlowData.minAmount;
+    statisticsData.productVarieties = mockFlowData.productVarieties;
+    statisticsData.mainCategory = mockFlowData.mainCategory;
+    statisticsData.mainCategoryRatio = mockFlowData.mainCategoryRatio;
+    statisticsData.hourlyDistribution = mockFlowData.hourlyDistribution;
+    statisticsData.categoryStats = mockFlowData.categoryStats;
+    statisticsData.createdAt = new Date();
+    statisticsData.lastUpdated = new Date();
+    statisticsData.status = 'active';
+
+    await this.flowStatisticsRepository.save(statisticsData);
+  }
+
+  /**
+   * 生成产品分类分布数据
+   */
+  async generateCategoryDistribution(
+    dealerId: number,
+    dataDate: string
+  ): Promise<void> {
+    // 模拟分类数据，实际应该查询产品分类表
+    const mockCategories = [
+      {
+        id: 1,
+        name: '智能手机',
+        productCount: 15,
+        stockQuantity: 820,
+        stockValue: 1867400,
+        salesQuantity: 285,
+        salesAmount: 649800,
+        stockRatio: 65.5,
+        salesRatio: 68.2,
+        turnoverRate: 0.35,
+        ranking: 1,
+        isTopThree: true,
+        productDetails: [
+          {
+            productId: 1,
+            productName: 'iPhone 15 Pro',
+            stockQuantity: 450,
+            salesQuantity: 150,
+            stockValue: 1024650,
+            salesAmount: 341550,
+          },
+          {
+            productId: 2,
+            productName: 'Samsung Galaxy S24',
+            stockQuantity: 370,
+            salesQuantity: 135,
+            stockValue: 842750,
+            salesAmount: 308250,
+          },
+        ],
+      },
+      {
+        id: 2,
+        name: '笔记本电脑',
+        productCount: 8,
+        stockQuantity: 280,
+        stockValue: 638000,
+        salesQuantity: 95,
+        salesAmount: 216500,
+        stockRatio: 22.4,
+        salesRatio: 22.8,
+        turnoverRate: 0.34,
+        ranking: 2,
+        isTopThree: true,
+        productDetails: [
+          {
+            productId: 3,
+            productName: 'MacBook Pro 16"',
+            stockQuantity: 125,
+            salesQuantity: 42,
+            stockValue: 437500,
+            salesAmount: 147000,
+          },
+          {
+            productId: 4,
+            productName: 'Dell XPS 15',
+            stockQuantity: 155,
+            salesQuantity: 53,
+            stockValue: 200500,
+            salesAmount: 69500,
+          },
+        ],
+      },
+      {
+        id: 3,
+        name: '音频设备',
+        productCount: 12,
+        stockQuantity: 150,
+        stockValue: 344600,
+        salesQuantity: 38,
+        salesAmount: 87400,
+        stockRatio: 12.1,
+        salesRatio: 9.0,
+        turnoverRate: 0.25,
+        ranking: 3,
+        isTopThree: true,
+        productDetails: [
+          {
+            productId: 5,
+            productName: 'AirPods Pro 2',
+            stockQuantity: 85,
+            salesQuantity: 22,
+            stockValue: 161500,
+            salesAmount: 41800,
+          },
+          {
+            productId: 6,
+            productName: 'Sony WH-1000XM5',
+            stockQuantity: 65,
+            salesQuantity: 16,
+            stockValue: 183100,
+            salesAmount: 45600,
+          },
+        ],
+      },
+    ];
+
+    for (const category of mockCategories) {
+      const distributionData = new DatapanelCategoryDistributionEntity();
+      distributionData.dealerId = dealerId;
+      distributionData.dealerName = await this.getDealerName(dealerId);
+      distributionData.dataDate = dataDate;
+      distributionData.categoryId = category.id;
+      distributionData.categoryName = category.name;
+      distributionData.productCount = category.productCount;
+      distributionData.stockQuantity = category.stockQuantity;
+      distributionData.stockValue = category.stockValue;
+      distributionData.salesQuantity = category.salesQuantity;
+      distributionData.salesAmount = category.salesAmount;
+      distributionData.stockRatio = category.stockRatio;
+      distributionData.salesRatio = category.salesRatio;
+      distributionData.turnoverRate = category.turnoverRate;
+      distributionData.ranking = category.ranking;
+      distributionData.isTopThree = category.isTopThree;
+      distributionData.isOthers = false;
+      distributionData.productDetails = category.productDetails;
+      distributionData.createdAt = new Date();
+      distributionData.lastUpdated = new Date();
+      distributionData.status = 'active';
+
+      await this.categoryDistributionRepository.save(distributionData);
+    }
+  }
+
+  /**
+   * 计算转运状态指标
+   */
+  private async calculateTransferStatusMetrics(
+    dealerId: number,
+    dataDate: string
+  ) {
+    // 模拟数据，实际应该查询转运表
+    return {
+      totalTransfers: 45,
+      pendingTransfers: 12,
+      completedTransfers: 28,
+      cancelledTransfers: 5,
+      avgTransitTime: 2.5,
+      delayedTransfers: 3,
+      productDetails: [
+        {
+          productId: 1,
+          productName: '产品A',
+          quantity: 100,
+          status: 'pending',
+        },
+        {
+          productId: 2,
+          productName: '产品B',
+          quantity: 200,
+          status: 'completed',
+        },
+      ],
+    };
+  }
+
+  /**
+   * 计算流水统计指标
+   */
+  private async calculateFlowStatisticsMetrics(
+    dealerId: number,
+    dataDate: string
+  ) {
+    // 模拟数据，实际应该查询流水表
+    return {
+      totalInbound: 1250,
+      totalOutbound: 980,
+      netFlow: 270,
+      inboundValue: 2500000,
+      outboundValue: 1960000,
+      avgUnitValue: 2000,
+      peakHour: 14,
+      hourlyDistribution: Array.from({ length: 24 }, (_, i) => ({
+        hour: i,
+        inbound: Math.floor(Math.random() * 100),
+        outbound: Math.floor(Math.random() * 80),
+      })),
+      categoryBreakdown: [
+        { category: '智能手机', inbound: 500, outbound: 400, value: 1000000 },
+        { category: '笔记本电脑', inbound: 300, outbound: 250, value: 750000 },
+      ],
+    };
+  }
+
+  /**
+   * 计算产品分类分布指标
+   */
+  private async calculateCategoryDistributionMetrics(
+    dealerId: number,
+    dataDate: string
+  ) {
+    // 模拟数据，实际应该查询产品分类表
+    return [
+      {
+        id: 1,
+        name: '智能手机',
+        parentId: null,
+        level: 1,
+        inventoryCount: 1500,
+        inventoryValue: 3000000,
+        salesCount: 800,
+        salesValue: 1600000,
+        turnoverRate: 0.53,
+        profitMargin: 0.15,
+        rank: 1,
+        marketShare: 0.35,
+        productDetails: [
+          { productId: 1, productName: 'iPhone 15', stock: 500, sales: 300 },
+          { productId: 2, productName: 'Samsung S24', stock: 400, sales: 250 },
+        ],
+      },
+      {
+        id: 2,
+        name: '笔记本电脑',
+        parentId: null,
+        level: 1,
+        inventoryCount: 800,
+        inventoryValue: 2400000,
+        salesCount: 400,
+        salesValue: 1200000,
+        turnoverRate: 0.5,
+        profitMargin: 0.18,
+        rank: 2,
+        marketShare: 0.28,
+        productDetails: [
+          { productId: 3, productName: 'MacBook Pro', stock: 300, sales: 150 },
+          { productId: 4, productName: 'Dell XPS', stock: 250, sales: 120 },
+        ],
+      },
+    ];
   }
 }

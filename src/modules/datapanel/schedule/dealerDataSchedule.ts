@@ -44,6 +44,30 @@ export class DealerDataSchedule implements CommonSchedule {
             yesterday
           );
 
+          // 生成库存极值数据
+          await this.dealerDataCalculationService.generateInventoryExtremes(
+            dealerId,
+            yesterday
+          );
+
+          // 生成转运状态数据
+          await this.dealerDataCalculationService.generateTransferStatus(
+            dealerId,
+            yesterday
+          );
+
+          // 生成流水统计数据
+          await this.dealerDataCalculationService.generateFlowStatistics(
+            dealerId,
+            yesterday
+          );
+
+          // 生成产品分类分布数据
+          await this.dealerDataCalculationService.generateCategoryDistribution(
+            dealerId,
+            yesterday
+          );
+
           await this.dealerDataCalculationService.generateInventoryAlerts(
             dealerId
           );
