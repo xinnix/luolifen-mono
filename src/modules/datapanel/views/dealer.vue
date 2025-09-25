@@ -2,7 +2,7 @@
     <el-scrollbar>
         <div class="dealer-dashboard">
             <!-- 页面标题和操作按钮 -->
-            <div class="dashboard-header">
+            <!-- <div class="dashboard-header">
                 <h2>经销商数据面板</h2>
                 <el-button type="primary" @click="generateDailyReport" :loading="generating">
                     <el-icon>
@@ -10,7 +10,7 @@
                     </el-icon>
                     生成日报
                 </el-button>
-            </div>
+            </div> -->
 
             <!-- 核心指标卡片 -->
             <el-row :gutter="16" class="metrics-row">
@@ -118,9 +118,9 @@ const loadTransferData = async () => {
 // 获取库存趋势数据
 const loadTrendData = async () => {
     try {
-        const dealerId = 1; // 这里应该从路由或用户信息中获取
+
         const days = 30;
-        const res = await service.datapanel.dealerDashboard.inventoryTrend({ dealerId, days });
+        const res = await service.datapanel.dealerDashboard.inventoryTrend({ dealerId: user.info?.dealerId, days });
         trendData.value = res;
     } catch (error) {
         console.error('加载库存趋势数据失败:', error);

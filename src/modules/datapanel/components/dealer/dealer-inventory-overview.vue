@@ -147,10 +147,10 @@ const formatNumber = (num: number): string => {
 };
 
 const formatMoney = (num: number): string => {
-    if (num >= 100000000) {
-        return '¥' + (num / 100000000).toFixed(1) + '亿';
-    } else if (num >= 10000) {
-        return '¥' + (num / 10000).toFixed(1) + '万';
+    if (num >= 10000000000) {
+        return '¥' + (num / 10000000000).toFixed(1) + '亿';
+    } else if (num >= 1000000) {
+        return '¥' + (num / 1000000).toFixed(1) + '万';
     }
     return '¥' + num.toLocaleString();
 };
@@ -278,43 +278,43 @@ watch(() => props.overviewData, (newData) => {
 
         .product-list {
             .product-item {
-                    margin-bottom: 8px;
-                    border-radius: 4px;
-                    border-bottom: 1px solid var(--el-border-color-lighter);
-                    transition: all 0.2s ease;
+                margin-bottom: 8px;
+                border-radius: 4px;
+                border-bottom: 1px solid var(--el-border-color-lighter);
+                transition: all 0.2s ease;
 
 
-                    &:last-child {
-                        margin-bottom: 0;
-                        border-bottom: none;
+                &:last-child {
+                    margin-bottom: 0;
+                    border-bottom: none;
+                }
+
+                &:hover {
+                    background: var(--el-fill-color-light);
+                }
+
+                .product-info {
+                    display: flex;
+                    justify-content: space-between;
+                    align-items: center;
+                    padding: 12px 0;
+                    height: 32px;
+                    line-height: 32px;
+
+                    .product-name {
+                        font-size: 13px;
+                        color: var(--el-text-color-primary);
+                        white-space: nowrap;
+                        overflow: hidden;
+                        text-overflow: ellipsis;
+                        max-width: 75%;
                     }
 
-                    &:hover {
-                        background: var(--el-fill-color-light);
+                    .product-quantity {
+                        font-size: 13px;
+                        font-weight: 600;
                     }
-
-                    .product-info {
-                        display: flex;
-                        justify-content: space-between;
-                        align-items: center;
-                        padding: 12px 0;
-                        height: 32px;
-                        line-height: 32px;
-
-                        .product-name {
-                            font-size: 13px;
-                            color: var(--el-text-color-primary);
-                            white-space: nowrap;
-                            overflow: hidden;
-                            text-overflow: ellipsis;
-                            max-width: 75%;
-                        }
-
-                        .product-quantity {
-                            font-size: 13px;
-                            font-weight: 600;
-                        }
-                    }
+                }
             }
 
             .no-data {
