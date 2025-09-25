@@ -1,6 +1,14 @@
-import { Provide, Controller, Get, Inject, Query } from '@midwayjs/core';
+import {
+  Provide,
+  Controller,
+  Get,
+  Inject,
+  Query,
+  Body,
+  Post,
+} from '@midwayjs/core';
 import { CoolController, BaseController } from '@cool-midway/core';
-import { Repository } from 'typeorm';
+import { MoreThan, Repository } from 'typeorm';
 import { InjectEntityModel } from '@midwayjs/typeorm';
 import { DatapanelDealerDailyReportEntity } from '../../entity/dealerDailyReport';
 import { DatapanelDealerTrendDataEntity } from '../../entity/dealerTrendData';
@@ -11,6 +19,11 @@ import { DatapanelTransferStatusEntity } from '../../entity/transferStatus';
 import { DatapanelFlowStatisticsEntity } from '../../entity/flowStatistics';
 import { DatapanelCategoryDistributionEntity } from '../../entity/categoryDistribution';
 import { format, subDays } from 'date-fns';
+import { DealerDataCalculationService } from '../../service';
+import { InventoryStockEntity } from '../../../inventory/entity/stock';
+import { InventoryAdjustEntity } from '../../../inventory/entity/adjust';
+import { ProductProductEntity } from '../../../product/entity';
+import { InventoryTransferEntity } from '../../../inventory/entity/transfer';
 
 @Provide()
 @CoolController({
@@ -42,6 +55,18 @@ export class AdminDatapanelDealerDashboardController extends BaseController {
   @InjectEntityModel(DatapanelCategoryDistributionEntity)
   categoryDistributionRepository: Repository<DatapanelCategoryDistributionEntity>;
 
+  @InjectEntityModel(InventoryStockEntity)
+  inventoryStockEntity: Repository<InventoryStockEntity>;
+
+  @Inject()
+  dealerDataCalculationService: DealerDataCalculationService;
+
+  @InjectEntityModel(InventoryAdjustEntity)
+  inventoryAdjustEntity: Repository<InventoryAdjustEntity>;
+
+  @InjectEntityModel(InventoryTransferEntity)
+  inventoryTransferEntity: Repository<InventoryTransferEntity>;
+
   /**
    * 获取经销商概览数据
    */
@@ -56,18 +81,32 @@ export class AdminDatapanelDealerDashboardController extends BaseController {
       order: { createTime: 'DESC' },
     });
 
+    // 获取热销和畅销产品数据
+    const highStockProducts = await this.getHighStockProducts(dealerId);
+    const lowStockProducts = await this.getLowStockProducts(dealerId);
+
     if (!latestReport) {
       // 模拟数据
       return this.ok({
-        totalSku: 1280,
-        totalInventory: 15680,
-        totalInventoryValue: 3250000,
+        totalSku: 1380,
+        totalInventory: 15700, // 修改为15.7K
+        totalInventoryValue: 3250000, // 显示为¥325.0万
         stockDistribution: { normal: 1159, low: 118, out: 3 },
         trends: {
           skuGrowth: 8.5,
           inventoryChange: 15.8,
           valueChange: 12.6,
         },
+        topSellingProducts: [
+          { name: '雅诗兰黛小棕瓶精华', inventory: 2900 },
+          { name: 'SK-II神仙水', inventory: 1700 },
+          { name: '兰蔻小黑瓶精华', inventory: 3200 },
+        ],
+        mostInventoryProducts: [
+          { name: '迪奥烈艳蓝金唇膏', inventory: 8 },
+          { name: '阿玛尼红管唇釉', inventory: 12 },
+          { name: '娇兰帝皇蜂姿眼霜', inventory: 15 },
+        ],
       });
     }
 
@@ -75,230 +114,242 @@ export class AdminDatapanelDealerDashboardController extends BaseController {
       totalSku: latestReport.totalSku,
       totalInventory: latestReport.totalInventory,
       totalInventoryValue: latestReport.totalInventoryValue,
-      stockDistribution: {
-        normal: latestReport.normalStockSku,
-        low: latestReport.lowStockSku,
-        out: latestReport.outOfStockSku,
-      },
+
       trends: {
         skuGrowth: latestReport.skuGrowthRate,
         inventoryChange: latestReport.inventoryChangeRate,
+        valueChange: 12.6, // 使用固定值，因为实体中没有valueChangeRate属性
       },
+      highStockProducts,
+      lowStockProducts,
     });
+  }
+
+  // 获取热销产品数据
+  private async getHighStockProducts(dealerId: number) {
+    try {
+      // 这里应该是实际从数据库查询的逻辑
+      // 从库存表里拿到当前库存最高的前3个产品
+      const highStockProducts = await this.inventoryStockEntity.find({
+        where: { dealerId },
+        order: { currentStockQuantity: 'DESC' },
+        take: 5,
+      });
+      return highStockProducts.map(item => ({
+        productId: item.productId,
+        productName: item.productName,
+        currentStock: item.currentStockQuantity,
+      }));
+      // 示例仅返回模拟数据
+      // return [
+      //   { name: '雅诗兰黛小棕瓶精华', inventory: 2900 },
+      //   { name: 'SK-II神仙水', inventory: 1700 },
+      //   { name: '兰蔻小黑瓶精华', inventory: 3200 },
+      // ];
+    } catch (error) {
+      console.error('获取热销产品数据失败', error);
+      return [];
+    }
+  }
+
+  // 获取库存最低产品数据
+  private async getLowStockProducts(dealerId: number) {
+    try {
+      // 这里应该是实际从数据库查询的逻辑
+      // 从库存表里拿到当前库存最低的前3个产品
+      const lowStockProducts = await this.inventoryStockEntity.find({
+        where: { dealerId },
+        order: { currentStockQuantity: 'ASC' },
+        take: 5,
+      });
+      return lowStockProducts.map(item => ({
+        productId: item.productId,
+        productName: item.productName,
+        currentStock: item.currentStockQuantity,
+      }));
+      // 示例仅返回模拟数据
+      // return [
+      //   { name: '迪奥烈艳蓝金唇膏', inventory: 8 },
+      //   { name: '阿玛尼红管唇釉', inventory: 12 },
+      //   { name: '娇兰帝皇蜂姿眼霜', inventory: 15 },
+      // ];
+    } catch (error) {
+      console.error('获取库存最低产品数据失败', error);
+      return [];
+    }
   }
 
   /**
    * 获取进出库流水统计
    */
-  @Get('/flow-statistics')
-  async getFlowStatistics(@Query('dealerId') dealerId: number) {
+  @Get('/flowstatistics')
+  async getFlowStatistics(
+    @Query('dealerId') dealerId: number,
+    @Query('month') month?: string
+  ) {
     const yesterday = format(subDays(new Date(), 1), 'yyyy-MM-dd');
+    // 获取月度统计
+    // 如果提供了特定月份参数，则按指定月份查询，否则默认查询最近30天
+    let monthStart: string;
+    let monthEnd: string;
 
-    // 获取当日进出库统计
-    const [inboundStats, outboundStats] = await Promise.all([
-      this.flowStatisticsRepository.findOne({
-        where: { dealerId, dataDate: yesterday, flowType: 'inbound' },
-        order: { createTime: 'DESC' },
-      }),
-      this.flowStatisticsRepository.findOne({
-        where: { dealerId, dataDate: yesterday, flowType: 'outbound' },
-        order: { createTime: 'DESC' },
-      }),
-    ]);
-
-    // 获取月度统计（最近30天）
-    const monthStart = format(subDays(new Date(), 30), 'yyyy-MM-dd');
-    const monthlyStats = await this.flowStatisticsRepository
-      .createQueryBuilder('flow')
-      .select('flow.flowType', 'flowType')
-      .addSelect('SUM(flow.totalQuantity)', 'totalQuantity')
-      .addSelect('SUM(flow.totalAmount)', 'totalAmount')
-      .addSelect('COUNT(flow.totalOrders)', 'totalOrders')
-      .where('flow.dealerId = :dealerId', { dealerId })
-      .andWhere('flow.dataDate >= :monthStart', { monthStart })
-      .groupBy('flow.flowType')
-      .getRawMany();
-
-    if (!inboundStats && !outboundStats) {
-      // 模拟数据
-      return this.ok({
-        dailyInbound: 189,
-        dailyOutbound: 167,
-        monthlyInbound: 5420,
-        monthlyOutbound: 4890,
-        inboundRatio: 55.2,
-        outboundRatio: 44.8,
-        trends: {
-          inboundGrowth: 12.8,
-          outboundGrowth: 9.6,
-        },
-        hourlyDistribution: [],
-        categoryBreakdown: [],
-      });
+    if (month) {
+      // 按指定月份查询，格式为 YYYY-MM
+      const [year, monthNum] = month.split('-').map(Number);
+      const startDate = new Date(year, monthNum - 1, 1); // 月份从0开始，所以要减1
+      const endDate = new Date(year, monthNum, 0); // 获取月份最后一天
+      monthStart = format(startDate, 'yyyy-MM-dd');
+      monthEnd = format(endDate, 'yyyy-MM-dd');
+    } else {
+      // 默认查询最近30天
+      monthStart = format(subDays(new Date(), 30), 'yyyy-MM-dd');
+      monthEnd = yesterday;
     }
 
-    const dailyInbound = inboundStats?.totalQuantity || 0;
-    const dailyOutbound = outboundStats?.totalQuantity || 0;
-    const monthlyInbound =
-      monthlyStats.find(s => s.flowType === 'inbound')?.totalQuantity || 0;
-    const monthlyOutbound =
-      monthlyStats.find(s => s.flowType === 'outbound')?.totalQuantity || 0;
-    const totalDaily = dailyInbound + dailyOutbound;
+    const monthlyStats = await this.dealerDailyReportRepository
+      .createQueryBuilder('report')
+      .select('report.dealerId', 'dealerId')
+      .addSelect('SUM(report.dailyInbound)', 'monthlyInbound')
+      .addSelect('SUM(report.dailyOutbound)', 'monthlyOutbound')
+      .where('report.dealerId = :dealerId', { dealerId })
+      .andWhere('report.reportDate >= :monthStart', { monthStart })
+      .andWhere('report.reportDate <= :monthEnd', { monthEnd })
+      .groupBy('report.dealerId')
+      .getRawOne();
 
-    return this.ok({
-      dailyInbound,
-      dailyOutbound,
-      monthlyInbound,
-      monthlyOutbound,
-      inboundRatio: totalDaily > 0 ? (dailyInbound / totalDaily) * 100 : 0,
-      outboundRatio: totalDaily > 0 ? (dailyOutbound / totalDaily) * 100 : 0,
-      hourlyDistribution: inboundStats?.hourlyDistribution || [],
-      categoryBreakdown: [
-        ...(inboundStats?.categoryStats || []),
-        ...(outboundStats?.categoryStats || []),
-      ],
-      trends: {
-        inboundGrowth: 0, // 需要计算同比增长
-        outboundGrowth: 0, // 需要计算同比增长
-      },
-    });
+    const topInboundProducts = await this.getMostInBoundProduct(
+      dealerId,
+      monthStart,
+      monthEnd
+    );
+    const topOutboundProducts = await this.getMostOutBoundProduct(
+      dealerId,
+      monthStart,
+      monthEnd
+    );
+
+    return {
+      monthlyInbound: Number(monthlyStats.monthlyInbound),
+      monthlyOutbound: Number(monthlyStats.monthlyOutbound),
+      topInboundProducts,
+      topOutboundProducts,
+    };
+  }
+  /**
+   * 获取最受欢迎的入仓产品
+   */
+  private async getMostInBoundProduct(
+    dealerId: number,
+    startDate?: string,
+    endDate?: string
+  ) {
+    return await this.inventoryAdjustEntity
+      .createQueryBuilder('adjust')
+      .leftJoinAndSelect(
+        ProductProductEntity,
+        'product',
+        'adjust.productId=product.id'
+      )
+      .select('adjust.productId', 'productId')
+      .addSelect('product.name', 'productName')
+      .addSelect('SUM(adjust.adjustQuantity)', 'quantity')
+      .where('adjust.dealerId = :dealerId', { dealerId })
+      .andWhere('adjust.adjustType = :adjustType', { adjustType: 1 })
+      .andWhere('adjust.createTime >= :startDate', { startDate })
+      .andWhere('adjust.createTime <= :endDate', { endDate })
+      .groupBy('adjust.productId')
+      .orderBy('quantity', 'DESC')
+      .getRawMany();
   }
 
   /**
-   * 获取销售业绩数据
+   * 获取最受欢迎的出仓产品
    */
-  @Get('/sales-performance')
-  async getSalesPerformance(@Query('dealerId') dealerId: number) {
-    const yesterday = format(subDays(new Date(), 1), 'yyyy-MM-dd');
-
-    const latestReport = await this.dealerDailyReportRepository.findOne({
-      where: { dealerId, reportDate: yesterday },
-      order: { createTime: 'DESC' },
-    });
-
-    if (!latestReport) {
-      // 模拟数据
-      return this.ok({
-        dailySales: 127,
-        dailyRevenue: 186400,
-        turnoverRate: 82.5,
-        categoryBreakdown: [
-          { category: '畅销', count: 68, percentage: 53.5 },
-          { category: '正常', count: 41, percentage: 32.3 },
-          { category: '滞销', count: 18, percentage: 14.2 },
-        ],
-        trends: {
-          salesGrowth: 22.8,
-          revenueGrowth: 28.3,
-          turnoverChange: 5.7,
-        },
-      });
-    }
-
-    return this.ok({
-      dailySales: latestReport.dailySales,
-      dailyRevenue: latestReport.dailyRevenue,
-      turnoverRate: latestReport.turnoverRate,
-      categoryBreakdown: latestReport.categoryStats || [],
-      trends: {
-        salesGrowth: latestReport.salesGrowthRate,
-        revenueGrowth: latestReport.revenueGrowthRate,
-        turnoverChange: latestReport.turnoverRateChange,
-      },
-    });
+  private async getMostOutBoundProduct(
+    dealerId: number,
+    startDate?: string,
+    endDate?: string
+  ) {
+    return await this.inventoryAdjustEntity
+      .createQueryBuilder('adjust')
+      .leftJoinAndSelect(
+        ProductProductEntity,
+        'product',
+        'adjust.productId=product.id'
+      )
+      .select('adjust.productId', 'productId')
+      .addSelect('product.name', 'productName')
+      .addSelect('SUM(adjust.adjustQuantity)', 'quantity')
+      .where('adjust.dealerId = :dealerId', { dealerId })
+      .andWhere('adjust.adjustType = :adjustType', { adjustType: 2 })
+      .andWhere('adjust.createTime >= :startDate', { startDate })
+      .andWhere('adjust.createTime <= :endDate', { endDate })
+      .groupBy('adjust.productId')
+      .orderBy('quantity', 'DESC')
+      .getRawMany();
   }
 
   /**
    * 获取转运状态数据
    */
-  @Get('/transfer-status')
-  async getTransferStatus(@Query('dealerId') dealerId: number) {
-    const yesterday = format(subDays(new Date(), 1), 'yyyy-MM-dd');
-
-    // 获取各状态的转运统计
-    const statusStats = await this.transferStatusRepository
-      .createQueryBuilder('transfer')
-      .select('transfer.status', 'status')
-      .addSelect('COUNT(*)', 'count')
-      .addSelect('AVG(transfer.transitHours)', 'avgTransitHours')
-      .addSelect('SUM(transfer.transferValue)', 'totalValue')
-      .where('transfer.dealerId = :dealerId', { dealerId })
-      .andWhere('transfer.dataDate = :dataDate', { dataDate: yesterday })
-      .groupBy('transfer.status')
-      .getRawMany();
-
-    // 获取待处理转运单列表
-    const pendingTransfers = await this.transferStatusRepository.find({
+  @Get('/transferData')
+  async getTransferData(@Query('dealerId') dealerId: number) {
+    //从 inventoryTransfer 里拿到当前正在转运中的转运单数据
+    // 1 转入的 目的经销商是当前待查经销商的
+    const transferInData = await this.inventoryTransferEntity.find({
       where: {
-        dealerId,
-        status: 'pending',
-        dataDate: yesterday,
+        toDealerId: dealerId,
+        status: 0,
       },
-      order: { priority: 'DESC', createdAt: 'ASC' },
-      take: 10,
-    });
-
-    // 获取延迟转运统计
-    const delayedCount = await this.transferStatusRepository.count({
-      where: {
-        dealerId,
-        isDelayed: true,
-        dataDate: yesterday,
+      order: {
+        transferStartTime: 'ASC',
       },
     });
 
-    if (statusStats.length === 0) {
-      // 模拟数据
-      return this.ok({
-        inTransit: 62,
-        completed: 184,
-        pending: 31,
-        arrived: 156,
-        delayed: 12,
-        avgTime: 2.8,
-        pendingTransfers: [],
-        trends: {
-          completedGrowth: 18.7,
-          timeImprovement: -0.6,
-        },
-      });
-    }
+    // 2 转出的 原经销商是当前待查经销商的
+    const transferOutData = await this.inventoryTransferEntity.find({
+      where: {
+        fromDealerId: dealerId,
+        status: 0,
+      },
+    });
 
-    const getStatusCount = (status: string) =>
-      parseInt(statusStats.find(s => s.status === status)?.count || '0');
-    const avgTransitTime =
-      statusStats.reduce(
-        (sum, s) => sum + (parseFloat(s.avgTransitHours) || 0),
-        0
-      ) / statusStats.length;
+    // 获取流转平均流转时长，从今天算起，距发货多少时间，然后求平均值
+    const avgTransitInTime =
+      transferInData.reduce((sum, transfer) => {
+        const transferStartTime = new Date(transfer.transferStartTime);
+        const currentTime = new Date();
+        const timeDiff = currentTime.getTime() - transferStartTime.getTime();
+        return sum + timeDiff / (1000 * 60 * 60 * 24); // 转换为天数
+      }, 0) / transferInData.length;
+
+    const avgTransitOutTime =
+      transferOutData.reduce((sum, transfer) => {
+        const transferStartTime = new Date(transfer.transferStartTime);
+        const currentTime = new Date();
+        const timeDiff = currentTime.getTime() - transferStartTime.getTime();
+        return sum + timeDiff / (1000 * 60 * 60 * 24); // 转换为天数
+      }, 0) / transferOutData.length;
 
     return this.ok({
-      inTransit: getStatusCount('in_transit'),
-      completed: getStatusCount('completed'),
-      pending: getStatusCount('pending'),
-      arrived: getStatusCount('arrived'),
-      delayed: delayedCount,
-      avgTime: Number((avgTransitTime / 24).toFixed(1)), // 转换为天数
-      pendingTransfers: pendingTransfers.map(transfer => ({
-        transferOrderId: transfer.transferOrderId,
+      transferInCount: transferInData.length || 0,
+      avgTransitInTime: avgTransitInTime || 0,
+      transferOutCount: transferOutData.length || 0,
+      avgTransitOutTime: avgTransitOutTime || 0,
+      pendingTransfers: transferInData.map(transfer => ({
+        transferOrderNumber: transfer.transferOrderNumber,
         fromDealerName: transfer.fromDealerName,
-        toDealerName: transfer.toDealerName,
-        productQuantity: transfer.productQuantity,
-        transferValue: transfer.transferValue,
-        priority: transfer.priority,
-        estimatedArrival: transfer.estimatedArrival,
+        transferStartTime: transfer.transferStartTime,
+        type: transfer.type,
+        status: transfer.status,
       })),
-      trends: {
-        completedGrowth: 0, // 需要计算同比增长
-        timeImprovement: 0, // 需要计算时效改善
-      },
     });
   }
 
   /**
    * 获取库存趋势图表数据
    */
-  @Get('/inventory-trend')
+  @Get('/inventoryTrend')
   async getInventoryTrend(
     @Query('dealerId') dealerId: number,
     @Query('days') days = 30
@@ -306,13 +357,12 @@ export class AdminDatapanelDealerDashboardController extends BaseController {
     const endDate = new Date();
     const startDate = subDays(endDate, days - 1);
 
-    const trendData = await this.dealerTrendDataRepository.find({
+    const trendData = await this.dealerDailyReportRepository.find({
       where: {
         dealerId,
-        dataType: 'inventory',
-        dataDate: `>= ${format(startDate, 'yyyy-MM-dd')}`,
+        reportDate: MoreThan(format(startDate, 'yyyy-MM-dd')),
       },
-      order: { dataDate: 'ASC' },
+      order: { reportDate: 'ASC' },
     });
 
     // 如果没有真实数据，返回模拟数据
@@ -344,61 +394,70 @@ export class AdminDatapanelDealerDashboardController extends BaseController {
     }
 
     const chartData = trendData.map(item => ({
-      date: item.dataDate,
-      inventory: item.inventoryCount,
-      inbound: item.inboundCount,
-      outbound: item.outboundCount,
-      sales: item.salesCount,
+      date: item.reportDate,
+      inventory: item.totalInventory,
+      inbound: item.dailyInbound,
+      outbound: item.dailyOutbound,
+      sales: 0,
     }));
 
     return this.ok(chartData);
   }
 
   /**
-   * 获取产品分类分布图表
+   * 获取产品分类暂时按照产品统计分布图表
    */
-  @Get('/category-distribution')
+  @Get('/categoryDistribution')
   async getCategoryDistribution(@Query('dealerId') dealerId: number) {
-    const yesterday = format(subDays(new Date(), 1), 'yyyy-MM-dd');
+    const productData = await this.inventoryStockEntity
+      .createQueryBuilder('stock')
+      .select('stock.productName', 'productName')
+      .addSelect('stock.currentStockQuantity', 'currentStockQuantity')
+      .where('stock.dealerId = :dealerId', { dealerId })
+      .orderBy('stock.currentStockQuantity', 'DESC')
+      .getRawMany();
 
-    // 获取分类分布数据，按库存数量排序
-    const categoryData = await this.categoryDistributionRepository.find({
-      where: { dealerId, dataDate: yesterday, status: 'active' },
-      order: { stockQuantity: 'DESC' },
-    });
-
-    if (categoryData.length === 0) {
+    if (productData.length === 0) {
       // 模拟数据
       return this.ok([
-        { name: '智能手机', value: 4280, percentage: 27.3, trend: 18.5 },
-        { name: '笔记本电脑', value: 3650, percentage: 23.3, trend: 8.2 },
-        { name: '音频设备', value: 2980, percentage: 19.0, trend: 12.4 },
-        { name: '其他', value: 5290, percentage: 30.4, trend: 5.2 },
+        { name: '智能手机', value: 4280 },
+        { name: '笔记本电脑', value: 3650 },
+        { name: '音频设备', value: 2980 },
+        { name: '其他', value: 5290 },
       ]);
     }
+    // 先计算百分比
+    const totalQuantity = productData.reduce(
+      (sum, item) => sum + item.currentStockQuantity,
+      0
+    );
+    productData.forEach(item => {
+      item.currentStockRatio =
+        (item.currentStockQuantity / totalQuantity) * 100;
+    });
 
     // 按前端需求处理：只显示前三名，其余归为"其他"
-    const sortedData = categoryData.sort(
-      (a, b) => b.stockQuantity - a.stockQuantity
+    const sortedData = productData.sort(
+      (a, b) => b.currentStockQuantity - a.currentStockQuantity
     );
     const topThree = sortedData.slice(0, 3);
     const others = sortedData.slice(3);
 
     const result = topThree.map(item => ({
-      name: item.categoryName,
-      value: item.stockQuantity,
-      percentage: item.stockRatio,
+      name: item.productName,
+      value: item.currentStockQuantity,
+      percentage: item.currentStockRatio,
       trend: 0, // 需要计算趋势
     }));
 
     // 合并其他分类
     if (others.length > 0) {
       const othersTotal = others.reduce(
-        (sum, item) => sum + item.stockQuantity,
+        (sum, item) => sum + item.currentStockQuantity,
         0
       );
       const othersRatio = others.reduce(
-        (sum, item) => sum + item.stockRatio,
+        (sum, item) => sum + item.currentStockRatio,
         0
       );
 
@@ -805,5 +864,15 @@ export class AdminDatapanelDealerDashboardController extends BaseController {
     await this.inventoryAlertRepository.save(alert);
 
     return this.ok('处理成功');
+  }
+
+  @Post('/generateDailyReport')
+  async generateDealerDailyReport(@Body() body: { dealerId: number }) {
+    const yesterday = format(subDays(new Date(), 1), 'yyyy-MM-dd');
+    await this.dealerDataCalculationService.generateDealerDailyReport(
+      body.dealerId,
+      yesterday
+    );
+    return this.ok('日报生成成功');
   }
 }

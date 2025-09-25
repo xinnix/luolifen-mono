@@ -26,22 +26,10 @@ export class DatapanelDealerDailyReportEntity extends BaseEntity {
   totalInventory: number;
 
   @Column({
-    type: 'decimal',
-    precision: 15,
-    scale: 2,
-    comment: '库存总值',
+    comment: '库存总值（分）',
     default: 0,
   })
   totalInventoryValue: number;
-
-  @Column({ comment: '正常库存SKU数', default: 0 })
-  normalStockSku: number;
-
-  @Column({ comment: '低库存SKU数', default: 0 })
-  lowStockSku: number;
-
-  @Column({ comment: '缺货SKU数', default: 0 })
-  outOfStockSku: number;
 
   // === 进出库相关 ===
   @Column({ comment: '当日入库数量', default: 0 })
@@ -50,127 +38,21 @@ export class DatapanelDealerDailyReportEntity extends BaseEntity {
   @Column({ comment: '当日出库数量', default: 0 })
   dailyOutbound: number;
 
-  @Column({ comment: '本月累计入库', default: 0 })
-  monthlyInbound: number;
-
-  @Column({ comment: '本月累计出库', default: 0 })
-  monthlyOutbound: number;
-
-  @Column({
-    type: 'decimal',
-    precision: 5,
-    scale: 2,
-    comment: '入库占比(%)',
-    default: 0,
-  })
-  inboundRatio: number;
-
-  @Column({
-    type: 'decimal',
-    precision: 5,
-    scale: 2,
-    comment: '出库占比(%)',
-    default: 0,
-  })
-  outboundRatio: number;
-
-  // === 销售相关 ===
-  @Column({ comment: '当日销量', default: 0 })
-  dailySales: number;
-
-  @Column({
-    type: 'decimal',
-    precision: 15,
-    scale: 2,
-    comment: '当日营收',
-    default: 0,
-  })
-  dailyRevenue: number;
-
-  @Column({
-    type: 'decimal',
-    precision: 5,
-    scale: 2,
-    comment: '动销率(%)',
-    default: 0,
-  })
-  turnoverRate: number;
-
-  @Column({ comment: '畅销产品数', default: 0 })
-  hotProducts: number;
-
-  @Column({ comment: '正常销售产品数', default: 0 })
-  normalProducts: number;
-
-  @Column({ comment: '滞销产品数', default: 0 })
-  slowProducts: number;
-
   // === 转运相关 ===
-  @Column({ comment: '运输中订单数', default: 0 })
-  transferInTransit: number;
+  @Column({ comment: '出库中订单数', default: 0 })
+  transferOutTransit: number;
 
-  @Column({ comment: '当日完成转运数', default: 0 })
+  @Column({ comment: '确认收货单数', default: 0 })
   transferCompleted: number;
-
-  @Column({
-    type: 'decimal',
-    precision: 5,
-    scale: 2,
-    comment: '平均转运时长(天)',
-    default: 0,
-  })
-  avgTransferTime: number;
-
-  @Column({ comment: '待发货订单数', default: 0 })
-  pendingShipment: number;
-
-  @Column({ comment: '已到达订单数', default: 0 })
-  arrivedOrders: number;
-
-  @Column({ comment: '延迟订单数', default: 0 })
-  delayedOrders: number;
-
-  // === 预警相关 ===
-  @Column({ comment: '紧急预警数', default: 0 })
-  urgentWarnings: number;
-
-  @Column({ comment: '重要预警数', default: 0 })
-  highWarnings: number;
-
-  @Column({ comment: '一般预警数', default: 0 })
-  normalWarnings: number;
-
-  @Column({ comment: '缺货预警数', default: 0 })
-  outOfStockWarnings: number;
-
-  @Column({ comment: '低库存预警数', default: 0 })
-  lowStockWarnings: number;
-
-  @Column({ comment: '滞销预警数', default: 0 })
-  slowMovingWarnings: number;
-
-  // === 产品分类统计 ===
-  @Column({ type: 'json', comment: '产品分类统计', nullable: true })
-  categoryStats: {
-    categoryName: string;
-    count: number;
-    percentage: number;
-  }[];
 
   // === 趋势数据(对比前一天) ===
   @Column({
-    type: 'decimal',
-    precision: 5,
-    scale: 2,
     comment: 'SKU增长率(%)',
     default: 0,
   })
   skuGrowthRate: number;
 
   @Column({
-    type: 'decimal',
-    precision: 5,
-    scale: 2,
     comment: '库存变化率(%)',
     default: 0,
   })
@@ -178,30 +60,10 @@ export class DatapanelDealerDailyReportEntity extends BaseEntity {
 
   @Column({
     type: 'decimal',
-    precision: 5,
-    scale: 2,
-    comment: '销量增长率(%)',
+    comment: '库存总值变化率(%)',
     default: 0,
   })
-  salesGrowthRate: number;
-
-  @Column({
-    type: 'decimal',
-    precision: 5,
-    scale: 2,
-    comment: '营收增长率(%)',
-    default: 0,
-  })
-  revenueGrowthRate: number;
-
-  @Column({
-    type: 'decimal',
-    precision: 5,
-    scale: 2,
-    comment: '动销率变化(%)',
-    default: 0,
-  })
-  turnoverRateChange: number;
+  inventoryValueChangeRate: number;
 
   // === 数据状态 ===
   @Column({

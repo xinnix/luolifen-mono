@@ -1,8 +1,4 @@
-export {
-  DealerDataSchedule,
-  DealerInventoryAlertSchedule,
-  DealerMonthlyReportSchedule,
-} from './dealerDataSchedule';
+export { DealerDataSchedule } from './dealerDataSchedule';
 export {
   PlatformDataSchedule,
   PlatformMonthlyReportSchedule,
