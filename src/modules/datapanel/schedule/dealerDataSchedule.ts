@@ -5,7 +5,7 @@ import { DealerDealerEntity } from '../../dealer/entity/dealer';
 import { Repository } from 'typeorm';
 import { InjectEntityModel } from '@midwayjs/typeorm';
 import { Job, IJob } from '@midwayjs/cron';
-import { FORMAT } from '@midwayjs/core';
+
 @Provide()
 @Job({
   cronTime: '0 1 * * * ', // 每天凌晨1点执行一次
