@@ -17,7 +17,7 @@
                     </div>
                     <div class="category-data">
                         <div class="category-count">{{ category.count }}</div>
-                        <div class="category-percentage">{{ category.percentage }}%</div>
+                        <div class="category-percentage">{{ (category.percentage).toFixed(2) }}%</div>
                     </div>
                 </div>
             </div>
@@ -92,7 +92,7 @@ const initChart = async () => {
 
 const loadData = () => {
     const colors = ['#5470c6', '#91cc75', '#fac858', '#ee6666'];
-    
+
     if (props.categoryData && props.categoryData.length > 0) {
         // 使用props传递的数据
         chartCategoryData.value = props.categoryData.map((item, index) => ({

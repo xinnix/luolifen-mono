@@ -614,24 +614,9 @@ declare namespace Eps {
 		totalInventory?: number;
 
 		/**
-		 * 库存总值
+		 * 库存总值（分）
 		 */
 		totalInventoryValue?: number;
-
-		/**
-		 * 正常库存SKU数
-		 */
-		normalStockSku?: number;
-
-		/**
-		 * 低库存SKU数
-		 */
-		lowStockSku?: number;
-
-		/**
-		 * 缺货SKU数
-		 */
-		outOfStockSku?: number;
 
 		/**
 		 * 当日入库数量
@@ -644,119 +629,14 @@ declare namespace Eps {
 		dailyOutbound?: number;
 
 		/**
-		 * 本月累计入库
+		 * 出库中订单数
 		 */
-		monthlyInbound?: number;
+		transferOutTransit?: number;
 
 		/**
-		 * 本月累计出库
-		 */
-		monthlyOutbound?: number;
-
-		/**
-		 * 入库占比(%)
-		 */
-		inboundRatio?: number;
-
-		/**
-		 * 出库占比(%)
-		 */
-		outboundRatio?: number;
-
-		/**
-		 * 当日销量
-		 */
-		dailySales?: number;
-
-		/**
-		 * 当日营收
-		 */
-		dailyRevenue?: number;
-
-		/**
-		 * 动销率(%)
-		 */
-		turnoverRate?: number;
-
-		/**
-		 * 畅销产品数
-		 */
-		hotProducts?: number;
-
-		/**
-		 * 正常销售产品数
-		 */
-		normalProducts?: number;
-
-		/**
-		 * 滞销产品数
-		 */
-		slowProducts?: number;
-
-		/**
-		 * 运输中订单数
-		 */
-		transferInTransit?: number;
-
-		/**
-		 * 当日完成转运数
+		 * 确认收货单数
 		 */
 		transferCompleted?: number;
-
-		/**
-		 * 平均转运时长(天)
-		 */
-		avgTransferTime?: number;
-
-		/**
-		 * 待发货订单数
-		 */
-		pendingShipment?: number;
-
-		/**
-		 * 已到达订单数
-		 */
-		arrivedOrders?: number;
-
-		/**
-		 * 延迟订单数
-		 */
-		delayedOrders?: number;
-
-		/**
-		 * 紧急预警数
-		 */
-		urgentWarnings?: number;
-
-		/**
-		 * 重要预警数
-		 */
-		highWarnings?: number;
-
-		/**
-		 * 一般预警数
-		 */
-		normalWarnings?: number;
-
-		/**
-		 * 缺货预警数
-		 */
-		outOfStockWarnings?: number;
-
-		/**
-		 * 低库存预警数
-		 */
-		lowStockWarnings?: number;
-
-		/**
-		 * 滞销预警数
-		 */
-		slowMovingWarnings?: number;
-
-		/**
-		 * 产品分类统计
-		 */
-		categoryStats?: json;
 
 		/**
 		 * SKU增长率(%)
@@ -769,19 +649,9 @@ declare namespace Eps {
 		inventoryChangeRate?: number;
 
 		/**
-		 * 销量增长率(%)
+		 * 库存总值变化率(%)
 		 */
-		salesGrowthRate?: number;
-
-		/**
-		 * 营收增长率(%)
-		 */
-		revenueGrowthRate?: number;
-
-		/**
-		 * 动销率变化(%)
-		 */
-		turnoverRateChange?: number;
+		inventoryValueChangeRate?: number;
 
 		/**
 		 * 数据状态: pending-待处理, processing-计算中, completed-已完成, failed-失败
@@ -4919,19 +4789,19 @@ declare namespace Eps {
 		productsalesanalysis(data?: any): Promise<any>;
 
 		/**
-		 * categorydistribution
+		 * categoryDistribution
 		 */
-		categorydistribution(data?: any): Promise<any>;
+		categoryDistribution(data?: any): Promise<any>;
+
+		/**
+		 * generateDailyReport
+		 */
+		generateDailyReport(data?: any): Promise<any>;
 
 		/**
 		 * inventoryextremes
 		 */
 		inventoryextremes(data?: any): Promise<any>;
-
-		/**
-		 * salesperformance
-		 */
-		salesperformance(data?: any): Promise<any>;
 
 		/**
 		 * inventoryalerts
@@ -4944,14 +4814,14 @@ declare namespace Eps {
 		flowstatistics(data?: any): Promise<any>;
 
 		/**
-		 * transferstatus
+		 * inventoryTrend
 		 */
-		transferstatus(data?: any): Promise<any>;
+		inventoryTrend(data?: any): Promise<any>;
 
 		/**
-		 * inventorytrend
+		 * transferData
 		 */
-		inventorytrend(data?: any): Promise<any>;
+		transferData(data?: any): Promise<any>;
 
 		/**
 		 * handlealert
@@ -5002,13 +4872,13 @@ declare namespace Eps {
 		 */
 		permission: {
 			productsalesanalysis: string;
-			categorydistribution: string;
+			categoryDistribution: string;
+			generateDailyReport: string;
 			inventoryextremes: string;
-			salesperformance: string;
 			inventoryalerts: string;
 			flowstatistics: string;
-			transferstatus: string;
-			inventorytrend: string;
+			inventoryTrend: string;
+			transferData: string;
 			handlealert: string;
 			overview: string;
 			delete: string;
@@ -5024,13 +4894,13 @@ declare namespace Eps {
 		 */
 		_permission: {
 			productsalesanalysis: boolean;
-			categorydistribution: boolean;
+			categoryDistribution: boolean;
+			generateDailyReport: boolean;
 			inventoryextremes: boolean;
-			salesperformance: boolean;
 			inventoryalerts: boolean;
 			flowstatistics: boolean;
-			transferstatus: boolean;
-			inventorytrend: boolean;
+			inventoryTrend: boolean;
+			transferData: boolean;
 			handlealert: boolean;
 			overview: boolean;
 			delete: boolean;

@@ -1,45 +1,34 @@
 <template>
     <div class="platform-card metric-card">
         <div class="platform-card__header">
-            <h3 class="title">当前转运状态</h3>
+            <h3 class="title">实时转运</h3>
             <div class="extra">
-                <el-badge :value="stats.pendingTransfers" type="warning">
-                    <el-icon>
-                        <van />
-                    </el-icon>
-                </el-badge>
+                <el-icon>
+                    <van />
+                </el-icon>
             </div>
         </div>
         <div class="platform-card__content">
             <div class="metrics-grid">
                 <div class="metric-item inflow">
-                    <div class="metric-value">{{ stats.normalInflow }}</div>
-                    <div class="metric-label">正常流入中</div>
+                    <div class="metric-value">{{ stats.transferInCount }}</div>
+                    <div class="metric-label">流入中</div>
                     <div class="metric-trend warning">
                         <el-icon>
                             <loading />
                         </el-icon>
-                        {{ stats.transitTime }}小时
+                        平均处理时长：{{ stats.avgTransitInTime.toFixed(1) }}天
                     </div>
                 </div>
-                <div class="metric-item inflow">
-                    <div class="metric-value">{{ stats.returnInflow }}</div>
-                    <div class="metric-label">退货流入中</div>
-                    <div class="metric-trend warning">
-                        <el-icon>
-                            <loading />
-                        </el-icon>
-                        {{ stats.transitTime }}小时
-                    </div>
-                </div>
+
                 <div class="metric-item outflow">
-                    <div class="metric-value">{{ stats.outflow }}</div>
-                    <div class="metric-label">流出转运中</div>
+                    <div class="metric-value">{{ stats.transferOutCount }}</div>
+                    <div class="metric-label">流出中</div>
                     <div class="metric-trend warning">
                         <el-icon>
                             <loading />
                         </el-icon>
-                        {{ stats.transitTime }}小时
+                        平均处理时长：{{ stats.avgTransitOutTime.toFixed(1) }}天
                     </div>
                 </div>
             </div>
@@ -47,18 +36,21 @@
 
             <!-- 待处理转运单列表 -->
             <div class="pending-transfers">
-                <h4 class="section-title">待入库</h4>
-                <div class="transfer-list">
-                    <div v-for="transfer in pendingTransfers.slice(0, 3)" :key="transfer.id" class="transfer-item"
-                        :class="transfer.type">
-                        <span class="transfer-id">{{ transfer.id }}</span>
+                <h4 class="section-title">待处理</h4>
+                <div class="transfer-list" v-if="stats.pendingTransfers.length > 0">
+                    <div v-for="transfer in pendingTransfers.slice(0, 5)" :key="transfer.transferOrderNumber"
+                        class="transfer-item" :class="transfer.type">
+                        <span class="transfer-id">{{ transfer.transferOrderNumber }}</span>
                         <span class="transfer-type" :class="transfer.type">
-                            {{ transfer.type === 'return' ? '退货' : '正常' }}
+                            {{ transfer.type === 2 ? '退货' : '正常' }}
                         </span>
-                        <span class="from-dealer">{{ transfer.fromDealer }}</span>
-                        <span class="ship-date">{{ transfer.shipDate }}</span>
-                        <span class="days-ago">{{ transfer.daysAgo }}天前</span>
+                        <span class="from-dealer">{{ transfer.fromDealerName }}</span>
+                        <span class="ship-date">{{ transfer.transferStartTime }}</span>
+                        <span class="days-ago">{{ timeFromDate(transfer.transferStartTime) }}</span>
                     </div>
+                </div>
+                <div v-else>
+                    <p class="no-pending">暂无待处理转运单</p>
                 </div>
             </div>
         </div>
@@ -68,25 +60,23 @@
 <script lang="ts" setup>
 import { ref, watch } from 'vue';
 import { Van, Loading, CaretTop, CaretBottom } from '@element-plus/icons-vue';
-
+import dayjs from 'dayjs';
+import relativeTime from 'dayjs/plugin/relativeTime'
+dayjs.extend(relativeTime)
 interface TransferStats {
-    normalInflow: number;
-    returnInflow: number;
-    outflow: number;
-    transitTime: number;
-    pendingTransfers: number;
-    pendingShipment: number;
-    arrived: number;
-    delayed: number;
+    transferInCount: number,
+    transferOutCount: number,
+    avgTransitInTime: number,
+    avgTransitOutTime: number,
+    pendingTransfers: PendingTransfer[],
 }
 
 interface PendingTransfer {
-    id: string;
-    fromDealer: string;
-    shipDate: string;
-    daysAgo: number;
-    type: 'normal' | 'return';
-    status: string;
+    transferOrderNumber: string;
+    fromDealerName: string;
+    transferStartTime: string;
+    type: number;
+    status: number;
 }
 
 // Props定义
@@ -95,83 +85,82 @@ const props = defineProps<{
 }>();
 
 const stats = ref<TransferStats>({
-    normalInflow: 0,
-    returnInflow: 0,
-    outflow: 0,
-    transitTime: 0,
-    pendingTransfers: 0,
-    pendingShipment: 0,
-    arrived: 0,
-    delayed: 0
+    transferInCount: 0,
+    transferOutCount: 0,
+    avgTransitInTime: 0,
+    avgTransitOutTime: 0,
+    pendingTransfers: [],
 });
-
+function timeFromDate(date: string) {
+    return dayjs(date).fromNow()
+}
 const pendingTransfers = ref<PendingTransfer[]>([]);
 
 // 监听props变化，更新数据
 watch(() => props.transferData, (newData) => {
     if (newData) {
-        const totalInflow = newData.inTransit + newData.arrived;
         stats.value = {
-            normalInflow: Math.floor(totalInflow * 0.75),
-            returnInflow: Math.floor(totalInflow * 0.25),
-            outflow: newData.completed,
-            transitTime: newData.avgTime,
-            pendingTransfers: newData.pending,
-            pendingShipment: newData.pending,
-            arrived: newData.arrived,
-            delayed: newData.delayed
+            transferInCount: newData.transferInCount || 0,
+            transferOutCount: newData.transferOutCount || 0,
+            avgTransitInTime: newData.avgTransitInTime || 0,
+            avgTransitOutTime: newData.avgTransitOutTime || 0,
+            pendingTransfers: newData.pendingTransfers || [],
         };
 
         // 设置待处理转运单数据
-        pendingTransfers.value = newData.pendingTransfers?.map(transfer => ({
-            id: transfer.transferOrderId,
-            fromDealer: transfer.fromDealerName,
-            shipDate: transfer.estimatedArrival ? new Date(transfer.estimatedArrival).toISOString().split('T')[0] : '2024-01-15',
-            daysAgo: transfer.estimatedArrival ? Math.floor((new Date().getTime() - new Date(transfer.estimatedArrival).getTime()) / (1000 * 60 * 60 * 24)) : 1,
-            type: transfer.priority === 'high' ? 'return' : 'normal',
-            status: '运输中'
-        })) || [];
+        pendingTransfers.value = newData.pendingTransfers || [];
     } else {
         // 使用默认数据
         stats.value = {
-            normalInflow: 28,
-            returnInflow: 10,
-            outflow: 24,
-            transitTime: 2.8,
-            pendingTransfers: 31,
-            pendingShipment: 31,
-            arrived: 156,
-            delayed: 12
+            transferInCount: 38,
+            transferOutCount: 24,
+            avgTransitInTime: 2.8,
+            avgTransitOutTime: 3.2,
+            pendingTransfers: [],
         };
 
         pendingTransfers.value = [
             {
-                id: 'TR1756794125507628',
-                fromDealer: '深圳护肤品专卖',
-                shipDate: '2024-01-13',
-                daysAgo: 5,
-                type: 'return',
-                status: '运输中'
+                transferOrderNumber: 'TR1756794125507628',
+                fromDealerName: '深圳护肤品专卖',
+                transferStartTime: '2024-01-13',
+                type: 2, // 退货
+                status: 1
             },
             {
-                id: 'TR1756794125507628',
-                fromDealer: '北京丽人化妆品店',
-                shipDate: '2024-01-14',
-                daysAgo: 4,
-                type: 'return',
-                status: '运输中'
+                transferOrderNumber: 'TR1756794125507629',
+                fromDealerName: '北京丽人化妆品店',
+                transferStartTime: '2024-01-14',
+                type: 2, // 退货
+                status: 1
             },
             {
-                id: 'TR1756794125507628',
-                fromDealer: '上海美妆专营店',
-                shipDate: '2024-01-15',
-                daysAgo: 3,
-                type: 'normal',
-                status: '运输中'
+                transferOrderNumber: 'TR1756794125507630',
+                fromDealerName: '上海美妆专营店',
+                transferStartTime: '2024-01-15',
+                type: 1, // 正常
+                status: 1
+            },
+            {
+                transferOrderNumber: 'TR1756794125507631',
+                fromDealerName: '上海美妆专营店',
+                transferStartTime: '2024-01-15',
+                type: 1, // 正常
+                status: 1
+            },
+            {
+                transferOrderNumber: 'TR1756794125507632',
+                fromDealerName: '上海美妆专营店',
+                transferStartTime: '2024-01-15',
+                type: 1, // 正常
+                status: 1
             }
         ];
     }
 }, { immediate: true });
+
+
+
 </script>
 
 <style lang="scss" scoped>
@@ -414,6 +403,13 @@ watch(() => props.transferData, (newData) => {
             min-width: 50px;
             text-align: right;
         }
+    }
+
+    .no-pending {
+        color: var(--el-text-color-regular);
+        font-size: 12px;
+        text-align: center;
+        padding: 12px 0;
     }
 }
 </style>

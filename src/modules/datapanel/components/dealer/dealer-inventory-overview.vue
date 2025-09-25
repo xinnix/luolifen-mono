@@ -40,34 +40,46 @@
 
             <!-- 库存极值产品 -->
             <div class="inventory-extremes">
-                <!-- 库存最高产品 -->
-                <div class="extreme-section">
-                    <h5 class="section-title">库存最高产品</h5>
-                    <div class="product-list">
-                        <div v-for="product in highestProducts.slice(0, 3)" :key="product.productId"
-                            class="product-item">
-                            <div class="product-info">
-                                <div class="product-name">{{ product.productName }}</div>
+                <h4 class="section-title">库存产品统计</h4>
+
+                <div class="products-grid">
+                    <!-- 库存最高产品 -->
+                    <div class="product-section">
+                        <div class="section-header">
+                            <el-icon class="icon-high">
+                                <top />
+                            </el-icon>
+                            <span>高库存产品</span>
+                        </div>
+                        <div class="product-list">
+                            <div v-for="product in highestProducts.slice(0, 5)" :key="product.productId"
+                                class="product-item">
+                                <div class="product-info">
+                                    <div class="product-name">{{ product.productName }}</div>
+                                    <div class="product-quantity">{{ formatNumber(product.currentStock) }}</div>
+                                </div>
                             </div>
-                            <div class="product-stock">
-                                <div class="stock-quantity">{{ formatNumber(product.currentStock) }}</div>
-                            </div>
+                            <div v-if="!highestProducts.length" class="no-data">暂无数据</div>
                         </div>
                     </div>
-                </div>
 
-                <!-- 库存最低产品 -->
-                <div class="extreme-section">
-                    <h5 class="section-title">库存最低产品</h5>
-                    <div class="product-list">
-                        <div v-for="product in lowestProducts.slice(0, 3)" :key="product.productId"
-                            class="product-item">
-                            <div class="product-info">
-                                <div class="product-name">{{ product.productName }}</div>
+                    <!-- 库存最低产品 -->
+                    <div class="product-section">
+                        <div class="section-header">
+                            <el-icon class="icon-low">
+                                <bottom />
+                            </el-icon>
+                            <span>低库存产品</span>
+                        </div>
+                        <div class="product-list">
+                            <div v-for="product in lowestProducts.slice(0, 5)" :key="product.productId"
+                                class="product-item">
+                                <div class="product-info">
+                                    <div class="product-name">{{ product.productName }}</div>
+                                    <div class="product-quantity">{{ formatNumber(product.currentStock) }}</div>
+                                </div>
                             </div>
-                            <div class="product-stock">
-                                <div class="stock-quantity">{{ formatNumber(product.currentStock) }}</div>
-                            </div>
+                            <div v-if="!lowestProducts.length" class="no-data">暂无数据</div>
                         </div>
                     </div>
                 </div>
@@ -78,7 +90,7 @@
 
 <script lang="ts" setup>
 import { ref, computed, watch } from 'vue';
-import { Box, CaretTop, CaretBottom } from '@element-plus/icons-vue';
+import { Box, CaretTop, CaretBottom, Top, Bottom } from '@element-plus/icons-vue';
 
 interface InventoryStats {
     totalSku: number;
@@ -87,9 +99,7 @@ interface InventoryStats {
     skuGrowth: number;
     inventoryChange: number;
     valueChange: number;
-    normalStock: number;
-    lowStock: number;
-    outOfStock: number;
+
 }
 
 interface InventoryExtreme {
@@ -111,19 +121,13 @@ const stats = ref<InventoryStats>({
     skuGrowth: 0,
     inventoryChange: 0,
     valueChange: 0,
-    normalStock: 0,
-    lowStock: 0,
-    outOfStock: 0
+
 });
 
 interface Product {
     productId: number;
     productName: string;
-    category: string;
     currentStock: number;
-    stockValue: number;
-    unitPrice: number;
-    lastUpdated: string;
 }
 
 const highestProducts = ref<Product[]>([]);
@@ -151,9 +155,23 @@ const formatMoney = (num: number): string => {
     return '¥' + num.toLocaleString();
 };
 
+// 计算库存指示器宽度
+const getStockIndicatorWidth = (product: Product, isHighStock: boolean): number => {
+    // 找出高库存产品中的最高库存量，作为所有产品的基准
+    const maxStock = Math.max(...highestProducts.value.map(p => p.currentStock));
+    // 如果没有高库存产品数据，返回0
+    if (maxStock === 0 || isNaN(maxStock)) return 0;
+
+    // 计算当前产品相对于最高库存的百分比
+    return (product.currentStock / maxStock) * 100;
+};
+
 // 监听props变化，更新数据
 watch(() => props.overviewData, (newData) => {
+    console.log(newData, 'overviewData');
     if (newData) {
+        highestProducts.value = newData.highStockProducts || [];
+        lowestProducts.value = newData.lowStockProducts || [];
         stats.value = {
             totalSku: newData.totalSku,
             totalInventory: newData.totalInventory,
@@ -161,9 +179,6 @@ watch(() => props.overviewData, (newData) => {
             skuGrowth: newData.trends.skuGrowth,
             inventoryChange: newData.trends.inventoryChange,
             valueChange: newData.trends.valueChange || newData.trends.inventoryChange,
-            normalStock: newData.stockDistribution.normal,
-            lowStock: newData.stockDistribution.low,
-            outOfStock: newData.stockDistribution.out
         };
     } else {
         // 使用默认数据
@@ -174,80 +189,10 @@ watch(() => props.overviewData, (newData) => {
             skuGrowth: 8.5,
             inventoryChange: 15.8,
             valueChange: 12.6,
-            normalStock: 1159,
-            lowStock: 118,
-            outOfStock: 3
         };
     }
 }, { immediate: true });
 
-watch(() => props.inventoryExtremes, (newData) => {
-    if (newData) {
-        highestProducts.value = newData.highestInventory || [];
-        lowestProducts.value = newData.lowestInventory || [];
-    } else {
-        // 使用默认数据
-        highestProducts.value = [
-            {
-                productId: 1001,
-                productName: '雅诗兰黛小棕瓶精华',
-                category: '护肤品',
-                currentStock: 2850,
-                stockValue: 1425000,
-                unitPrice: 500,
-                lastUpdated: '2024-01-15 14:30'
-            },
-            {
-                productId: 1002,
-                productName: 'SK-II神仙水',
-                category: '护肤品',
-                currentStock: 1680,
-                stockValue: 2352000,
-                unitPrice: 1400,
-                lastUpdated: '2024-01-15 12:15'
-            },
-            {
-                productId: 1003,
-                productName: '兰蔻小黑瓶精华',
-                category: '护肤品',
-                currentStock: 3200,
-                stockValue: 2240000,
-                unitPrice: 700,
-                lastUpdated: '2024-01-15 16:45'
-            }
-        ];
-
-        lowestProducts.value = [
-            {
-                productId: 2001,
-                productName: '迪奥烈艳蓝金唇膏',
-                category: '彩妆',
-                currentStock: 8,
-                stockValue: 2800,
-                unitPrice: 350,
-                lastUpdated: '2024-01-15 09:30'
-            },
-            {
-                productId: 2002,
-                productName: '阿玛尼红管唇釉',
-                category: '彩妆',
-                currentStock: 12,
-                stockValue: 4800,
-                unitPrice: 400,
-                lastUpdated: '2024-01-15 10:15'
-            },
-            {
-                productId: 2003,
-                productName: '娇兰帝皇蜂姿面霜',
-                category: '护肤品',
-                currentStock: 15,
-                stockValue: 22500,
-                unitPrice: 1500,
-                lastUpdated: '2024-01-15 14:20'
-            }
-        ];
-    }
-}, { immediate: true });
 </script>
 
 <style lang="scss" scoped>
@@ -294,75 +239,92 @@ watch(() => props.inventoryExtremes, (newData) => {
 }
 
 .inventory-extremes {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 16px;
-    margin-top: 16px;
-}
+    margin-top: 20px;
+    padding-top: 16px;
+    border-top: 1px solid var(--el-border-color-extra-light);
 
-.extreme-section {
-    flex: 1;
-    background: #f8fafc;
-    border-radius: 8px;
-    padding: 16px;
-}
+    .section-title {
+        font-size: 14px;
+        font-weight: 600;
+        margin: 0 0 16px;
+        color: var(--el-text-color-primary);
+    }
 
-.section-title {
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--el-text-color-regular);
-    margin: 0 0 8px 0;
-    padding-bottom: 4px;
-    border-bottom: 1px solid var(--el-border-color-extra-light);
-}
+    .products-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 20px;
+    }
 
-.product-list {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-}
+    .product-section {
+        .section-header {
+            display: flex;
+            align-items: center;
+            margin-bottom: 12px;
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--el-text-color-regular);
 
-.product-item {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 8px 10px;
-    background: white;
-    border-radius: 4px;
-    border: 1px solid #e5e7eb;
-    transition: all 0.2s ease;
-    min-height: 32px;
-}
+            .icon-high {
+                color: var(--el-color-success);
+                margin-right: 6px;
+            }
 
-.product-item:hover {
-    border-color: #3b82f6;
-    box-shadow: 0 2px 4px rgba(59, 130, 246, 0.1);
-}
+            .icon-low {
+                color: var(--el-color-warning);
+                margin-right: 6px;
+            }
+        }
 
-.product-info {
-    flex: 1;
-    min-width: 0;
-}
+        .product-list {
+            .product-item {
+                    margin-bottom: 8px;
+                    border-radius: 4px;
+                    border-bottom: 1px solid var(--el-border-color-lighter);
+                    transition: all 0.2s ease;
 
-.product-name {
-    font-size: 12px;
-    font-weight: 400;
-    color: var(--el-text-color-primary);
-    line-height: 1.3;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
 
-.product-stock {
-    text-align: right;
-    min-width: 50px;
-}
+                    &:last-child {
+                        margin-bottom: 0;
+                        border-bottom: none;
+                    }
 
-.stock-quantity {
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--el-color-primary);
+                    &:hover {
+                        background: var(--el-fill-color-light);
+                    }
+
+                    .product-info {
+                        display: flex;
+                        justify-content: space-between;
+                        align-items: center;
+                        padding: 12px 0;
+                        height: 32px;
+                        line-height: 32px;
+
+                        .product-name {
+                            font-size: 13px;
+                            color: var(--el-text-color-primary);
+                            white-space: nowrap;
+                            overflow: hidden;
+                            text-overflow: ellipsis;
+                            max-width: 75%;
+                        }
+
+                        .product-quantity {
+                            font-size: 13px;
+                            font-weight: 600;
+                        }
+                    }
+            }
+
+            .no-data {
+                text-align: center;
+                padding: 10px;
+                color: var(--el-text-color-secondary);
+                font-size: 12px;
+            }
+        }
+    }
 }
 
 @media (max-width: 768px) {
@@ -380,27 +342,16 @@ watch(() => props.inventoryExtremes, (newData) => {
     }
 
     .inventory-extremes {
-        flex-direction: column;
-        gap: 16px;
-    }
+        .products-grid {
+            grid-template-columns: 1fr;
+            gap: 16px;
+        }
 
-    .extreme-section {
-        padding: 16px;
-    }
-
-    .section-title {
-        font-size: 14px;
-    }
-
-    .product-item {
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 8px;
-    }
-
-    .product-stock {
-        text-align: left;
-        width: 100%;
+        .product-section {
+            .product-item {
+                padding: 12px;
+            }
+        }
     }
 }
 </style>
