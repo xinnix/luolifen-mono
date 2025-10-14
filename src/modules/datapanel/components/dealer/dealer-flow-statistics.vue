@@ -42,7 +42,9 @@
                 <div class="ratio-item">
                     <div class="ratio-header">
                         <span class="ratio-label">入库占比</span>
-                        <span class="ratio-value">{{ (stats.monthlyInbound / totalFlow * 100).toFixed(2) }}%</span>
+                        <span class="ratio-value">{{ totalFlow !== 0 ? (stats.monthlyInbound / totalFlow *
+                            100).toFixed(2) : 0
+                        }}%</span>
                     </div>
                     <div class="ratio-bar">
                         <div class="ratio-fill inbound"
@@ -52,7 +54,9 @@
                 <div class="ratio-item">
                     <div class="ratio-header">
                         <span class="ratio-label">出库占比</span>
-                        <span class="ratio-value">{{ (stats.monthlyOutbound / totalFlow * 100).toFixed(2) }}%</span>
+                        <span class="ratio-value">{{ totalFlow !== 0 ? (stats.monthlyOutbound / totalFlow *
+                            100).toFixed(2) : 0
+                        }}%</span>
                     </div>
                     <div class="ratio-bar">
                         <div class="ratio-fill outbound"
@@ -196,9 +200,7 @@ watch(() => props.flowData, (newData) => {
         } else {
             // 默认数据
             topInboundProducts.value = [
-                { id: 1, productName: '高级润滑油', quantity: 120, unit: '桶' },
-                { id: 2, productName: '机油滤清器', quantity: 85, unit: '个' },
-                { id: 3, productName: '刹车片套装', quantity: 62, unit: '套' }
+
             ];
         }
 
@@ -207,9 +209,7 @@ watch(() => props.flowData, (newData) => {
         } else {
             // 默认数据
             topOutboundProducts.value = [
-                { id: 1, productName: '空气滤清器', quantity: 98, unit: '个' },
-                { id: 2, productName: '机油滤清器', quantity: 76, unit: '个' },
-                { id: 3, productName: '刹车油', quantity: 45, unit: '瓶' }
+
             ];
         }
     } else {
@@ -221,15 +221,11 @@ watch(() => props.flowData, (newData) => {
 
         // 默认产品数据
         topInboundProducts.value = [
-            { id: 1, productName: '高级润滑油', quantity: 120, unit: '桶' },
-            { id: 2, productName: '机油滤清器', quantity: 85, unit: '个' },
-            { id: 3, productName: '刹车片套装', quantity: 62, unit: '套' }
+
         ];
 
         topOutboundProducts.value = [
-            { id: 1, productName: '空气滤清器', quantity: 98, unit: '个' },
-            { id: 2, productName: '机油滤清器', quantity: 76, unit: '个' },
-            { id: 3, productName: '刹车油', quantity: 45, unit: '瓶' }
+
         ];
     }
 }, { immediate: true });
