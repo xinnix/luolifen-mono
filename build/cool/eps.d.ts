@@ -4916,6 +4916,41 @@ declare namespace Eps {
 
 	interface DatapanelPlatformDashboard {
 		/**
+		 * productproductiontop
+		 */
+		productproductiontop(data?: any): Promise<any>;
+
+		/**
+		 * warningdealerranking
+		 */
+		warningdealerranking(data?: any): Promise<any>;
+
+		/**
+		 * productionoverview
+		 */
+		productionoverview(data?: any): Promise<any>;
+
+		/**
+		 * storesalesranking
+		 */
+		storesalesranking(data?: any): Promise<any>;
+
+		/**
+		 * categoryratio
+		 */
+		categoryratio(data?: any): Promise<any>;
+
+		/**
+		 * dealerranking
+		 */
+		dealerranking(data?: any): Promise<any>;
+
+		/**
+		 * warninglatest
+		 */
+		warninglatest(data?: any): Promise<any>;
+
+		/**
 		 * dealerproductdistribution
 		 */
 		dealerproductdistribution(data?: any): Promise<any>;
@@ -5013,6 +5048,13 @@ declare namespace Eps {
 		 * 权限标识
 		 */
 		permission: {
+			productproductiontop: string;
+			warningdealerranking: string;
+			productionoverview: string;
+			storesalesranking: string;
+			categoryratio: string;
+			dealerranking: string;
+			warninglatest: string;
 			dealerproductdistribution: string;
 			brandcirculationchart: string;
 			inventorywarningpanel: string;
@@ -5037,6 +5079,13 @@ declare namespace Eps {
 		 * 权限状态
 		 */
 		_permission: {
+			productproductiontop: boolean;
+			warningdealerranking: boolean;
+			productionoverview: boolean;
+			storesalesranking: boolean;
+			categoryratio: boolean;
+			dealerranking: boolean;
+			warninglatest: boolean;
 			dealerproductdistribution: boolean;
 			brandcirculationchart: boolean;
 			inventorywarningpanel: boolean;
@@ -5055,6 +5104,43 @@ declare namespace Eps {
 			list: boolean;
 			page: boolean;
 			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
+	interface DatapanelTestDataController {
+		/**
+		 * generatetestwarningdata
+		 */
+		generatetestwarningdata(data?: any): Promise<any>;
+
+		/**
+		 * viewwarningdata
+		 */
+		viewwarningdata(data?: any): Promise<any>;
+
+		/**
+		 * cleartestdata
+		 */
+		cleartestdata(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			generatetestwarningdata: string;
+			viewwarningdata: string;
+			cleartestdata: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			generatetestwarningdata: boolean;
+			viewwarningdata: boolean;
+			cleartestdata: boolean;
 		};
 
 		request: Service["request"];
@@ -7704,6 +7790,7 @@ declare namespace Eps {
 		datapanel: {
 			dealerDashboard: DatapanelDealerDashboard;
 			platformDashboard: DatapanelPlatformDashboard;
+			testDataController: DatapanelTestDataController;
 		};
 		dealer: { dealer: DealerDealer; dealerBrand: DealerDealerBrand };
 		demo: { goods: DemoGoods; tenant: DemoTenant };
