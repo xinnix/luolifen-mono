@@ -32,6 +32,9 @@ export class UserGuideService extends BaseService {
   ctx;
 
   async add(param: any) {
+    if (Array.isArray(param)) {
+      return super.add(param);
+    }
     // 先拿到{name,phone}
     const { name, phone } = param;
     const operatorId = this.ctx.admin.userId;

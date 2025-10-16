@@ -31,8 +31,12 @@ export class UserExpertService extends BaseService {
   ctx;
 
   async add(param) {
+    //判断是 param 是数据还是单条数据
+    if (Array.isArray(param)) {
+      return super.add(param);
+    }
     const { name, phone } = param;
-    const operatorId = this.ctx.staff.adminId || this.ctx.admin.userId;
+    const operatorId = this.ctx.staff?.adminId || this.ctx.admin.userId;
     const operator = await this.baseSysUserEntity.findOne({
       where: {
         id: operatorId,
