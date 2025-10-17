@@ -66,6 +66,7 @@ export class ItemcodeVerifyLogService extends BaseService {
         latitude: location.latitude,
         longitude: location.longitude,
       });
+      throw new CoolCommException('未找到该码信息');
     }
     if (codeInfo.status == 0) {
       await this.coolEventManager.emit('warning.create', {
