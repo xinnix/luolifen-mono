@@ -229,8 +229,8 @@ export class AdminDatapanelDealerDashboardController extends BaseController {
     );
 
     return {
-      monthlyInbound: Number(monthlyStats.monthlyInbound) || 0,
-      monthlyOutbound: Number(monthlyStats.monthlyOutbound) || 0,
+      monthlyInbound: monthlyStats ? Number(monthlyStats.monthlyInbound) : 0,
+      monthlyOutbound: monthlyStats ? Number(monthlyStats.monthlyOutbound) : 0,
       topInboundProducts: topInboundProducts || [],
       topOutboundProducts: topOutboundProducts || [],
     };
