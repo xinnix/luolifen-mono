@@ -93,7 +93,6 @@ export class UserAccountService extends BaseService {
     }
 
     const userAccountRecord = new UserAccountRecordEntity();
-    userAccountRecord.brandId = brandId;
     userAccountRecord.userId = userId;
     userAccountRecord.phone = userInfo.phone;
     userAccountRecord.points = points;
@@ -161,12 +160,10 @@ export class UserAccountService extends BaseService {
 
   async updateUserPointsLocal({
     userId,
-    brandId,
     points,
     detail,
   }: {
     userId: number;
-    brandId: number;
     points: number;
     detail?: any;
   }) {
@@ -180,14 +177,6 @@ export class UserAccountService extends BaseService {
         throw new CoolCommException('用户不存在');
       }
 
-      //找到 品牌配置
-      const brandConf = await this.brandConfEntity.findOneBy({
-        brandId: brandId,
-      });
-      if (!brandConf) {
-        throw new CoolCommException('品牌配置不存在');
-      }
-
       account.currentPoints += points;
       if (points > 0) {
         account.totalPoints += points;
@@ -195,7 +184,6 @@ export class UserAccountService extends BaseService {
       await this.userAccountEntity.save(account);
 
       const userAccountRecord = new UserAccountRecordEntity();
-      userAccountRecord.brandId = brandId;
       userAccountRecord.userId = userId;
       userAccountRecord.phone = userInfo.phone;
       userAccountRecord.points = points;
@@ -206,8 +194,8 @@ export class UserAccountService extends BaseService {
       userAccountRecord.status = 1;
       await userAccountRecord.save();
     } catch (error) {
-      console.error('本地积分增加失败:', error.message);
-      throw new CoolCommException(`积分增加失败：${error.message}`);
+      console.error('本地积分更新失败:', error.message);
+      throw new CoolCommException(`积分更新失败：${error.message}`);
     }
   }
 
@@ -348,7 +336,6 @@ export class UserAccountService extends BaseService {
     }
     await this.updateUserPointsLocal({
       userId,
-      brandId: product.brandId,
       points: salePoint,
       detail: {
         code: code,

@@ -84,10 +84,10 @@ export class OrderOrderEntity extends BaseEntity {
   @Column({ comment: '核销人名称', nullable: true })
   verifyUserName: string;
 
-  @Column({ comment: 'AppId' })
+  @Column({ comment: 'AppId', nullable: true })
   appId: string;
 
-  @Column({ comment: '品牌ID' })
+  @Column({ comment: '品牌ID', nullable: true })
   brandId: number;
 
   @Column({ comment: '二维码', nullable: true, type: 'text' })

@@ -33,7 +33,6 @@ export class AppOrderOrderController extends BaseController {
   @Post('/submitOrder', { summary: '提交订单' })
   async submitOrder(@Body() body) {
     const {
-      appId,
       pickupType,
       payType,
       dealerId,
@@ -47,7 +46,6 @@ export class AppOrderOrderController extends BaseController {
     return this.ok(
       await this.orderService.submitOrder(
         userId,
-        appId,
         goodsInfo,
         payType,
         pickupType,

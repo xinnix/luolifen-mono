@@ -43,7 +43,6 @@ export class OrderOrderService extends BaseService {
   }
   async submitOrder(
     userId: number,
-    appId: string,
     goodsInfo: any[],
     payType: number,
     pickupType: number,
@@ -54,11 +53,6 @@ export class OrderOrderService extends BaseService {
   ) {
     try {
       // 通过 appid 找到品牌
-      const brandConf = await this.brandConfEntity.findOne({
-        where: {
-          appId,
-        },
-      });
       const dealer = await this.dealerDealerEntity.findOne({
         where: {
           id: dealerId,
@@ -66,8 +60,6 @@ export class OrderOrderService extends BaseService {
       });
       const order = new OrderOrderEntity();
       order.userId = userId;
-      order.appId = appId;
-      order.brandId = brandConf.brandId;
       order.pickupType = pickupType;
       order.orderNum = `O${Date.now()}`;
       order.name = goodsInfo[0].name;
@@ -138,8 +130,7 @@ export class OrderOrderService extends BaseService {
           // 扣减用户积分
           await this.userAccountService.updateUserPointsLocal({
             userId,
-            brandId: order.brandId,
-            points: totalPoints,
+            points: -totalPoints,
             detail: {
               code: order.orderNum,
               source: 'EXCHANGE_GIFT',
