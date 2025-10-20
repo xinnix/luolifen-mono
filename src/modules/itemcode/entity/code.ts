@@ -104,4 +104,8 @@ export class ItemCodeCodeEntity extends BaseEntity {
 
   @Column({ comment: '附件码值', nullable: true, type: 'simple-array' })
   attachmentCodeValues: string[];
+
+  // 绑定时间
+  @Column({ comment: '绑定时间', nullable: true })
+  bindTime: Date;
 }

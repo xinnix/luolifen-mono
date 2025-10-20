@@ -15,7 +15,7 @@ export class WarningWarningEntity extends BaseEntity {
 
   @Column({
     comment:
-      '报警类型 STOCK_LOW 库存低报警 STOCK_HIGH 库存高报警  CROSS_AREA 窜货预警 ',
+      '报警类型 STOCK_LOW 库存低报警 STOCK_HIGH 库存高报警  CROSS_AREA 窜货预警 SLOW_MOVING 滞销预警',
     type: 'varchar',
   })
   warningType: string;

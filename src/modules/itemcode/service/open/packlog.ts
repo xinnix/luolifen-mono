@@ -232,6 +232,8 @@ export class ItemCodePackLogOpenService extends BaseService {
           productName: packLog.productName,
           brandName: packLog.brandName,
           catNumber: packLog.catNumber,
+          // 绑定时间
+          bindTime: new Date(),
           metadata: JSON.stringify({
             warehouseNo: packLog.warehouseNo,
             storageNo: packLog.storageNo,

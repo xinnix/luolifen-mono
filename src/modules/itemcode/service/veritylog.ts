@@ -126,6 +126,9 @@ export class ItemcodeVerifyLogService extends BaseService {
     const productInfo = await this.productProductEntity.findOne({
       where: { id: codeInfo.productId },
     });
+    if (!productInfo) {
+      throw new CoolCommException('未找到该产品信息');
+    }
 
     if (!codeVerifyLog) {
       // 第一次验证，插入验证的成功的 log

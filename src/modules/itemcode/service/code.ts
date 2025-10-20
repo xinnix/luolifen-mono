@@ -366,6 +366,8 @@ export class ItemCodeCodeService extends BaseService {
           codeEntity.brandId = brandId;
           codeEntity.brandName = brandName;
           codeEntity.catNumber = catNumber;
+          // 绑定时间
+          codeEntity.bindTime = new Date();
           codeEntity.transferStatus = 0;
           codeEntity.currentDealerId = currentUserDealerId; // 设置为当前用户的经销商
           codeEntity.currentDealerName = currentUserDealerName; // 设置为当前用户的经销商名称
@@ -403,6 +405,8 @@ export class ItemCodeCodeService extends BaseService {
           brandId: brandId,
           brandName: brandName,
           catNumber: catNumber,
+          // 绑定时间
+          bindTime: new Date(),
           currentDealerId: currentUserDealerId, // 设置为当前用户的经销商
           currentDealerName: currentUserDealerName, // 设置为当前用户的经销商名称
           status: 1, // 确保状态为已绑定

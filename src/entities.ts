@@ -45,7 +45,7 @@ import * as entity42 from './modules/dealer/entity/dealerBrand';
 import * as entity43 from './modules/dealer/entity/dealer';
 import * as entity44 from './modules/datapanel/entity/productSalesAnalysis';
 import * as entity45 from './modules/datapanel/entity/productFlowRanking';
-import * as entity46 from './modules/datapanel/entity/platformDailyReport';
+import * as entity46 from './modules/datapanel/entity/platformMonthlyReport';
 import * as entity47 from './modules/datapanel/entity/inventoryAlert';
 import * as entity48 from './modules/datapanel/entity/index';
 import * as entity49 from './modules/datapanel/entity/dealerTrendData';
