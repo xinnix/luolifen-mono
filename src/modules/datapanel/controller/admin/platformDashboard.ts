@@ -249,10 +249,10 @@ export class AdminDatapanelPlatformDashboardController extends BaseController {
     });
 
     return {
-      totalDealerCount,
+      totalDealerCount: totalDealerCount - 1,
       areaDealerCount,
       shopDealerCount,
-      activeDealerCount: totalDealerCount,
+      activeDealerCount: totalDealerCount - 1,
     };
   }
 
@@ -262,6 +262,7 @@ export class AdminDatapanelPlatformDashboardController extends BaseController {
     const dealerRankingData = await this.inventoryStockRepository
       .createQueryBuilder('stock')
       .leftJoin(ProductProductEntity, 'product', 'product.id = stock.productId')
+      .leftJoin(DealerDealerEntity, 'dealer', 'dealer.id = stock.dealerId')
       .select('stock.dealerId', 'dealerId')
       .addSelect('stock.dealerName', 'dealerName')
       .addSelect('SUM(stock.totalProductionQuantity)', 'totalQuantity')
@@ -269,6 +270,7 @@ export class AdminDatapanelPlatformDashboardController extends BaseController {
         'SUM(stock.totalProductionQuantity * product.price)',
         'totalValue'
       )
+      .where('dealer.level = :level', { level: 1 })
       .groupBy('stock.dealerId, stock.dealerName')
       .orderBy('SUM(stock.totalProductionQuantity)', 'DESC')
       .getRawMany();
