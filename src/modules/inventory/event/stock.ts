@@ -409,10 +409,12 @@ export class InventoryStockEvent {
         dealerName: dealer.name,
         currentStockQuantity: 0,
         minimumStockWarningValue: 0,
+        totalProductionQuantity: 0,
       });
     }
     const beforeStockQuantity = stock.currentStockQuantity;
     stock.currentStockQuantity += quantity;
+    stock.totalProductionQuantity += quantity;
     await this.inventoryStockEntity.save(stock);
     // 增加变动记录
     await this.inventoryAdjustEntity.save({
