@@ -684,7 +684,7 @@ declare namespace Eps {
 		[key: string]: any;
 	}
 
-	interface DatapanelPlatformDailyReportEntity {
+	interface DatapanelPlatformMonthlyReportEntity {
 		/**
 		 * ID
 		 */
@@ -696,199 +696,29 @@ declare namespace Eps {
 		reportDate?: Date;
 
 		/**
-		 * 总产品数
+		 * 生成码数量
 		 */
-		totalProducts?: number;
+		genCodesCount?: number;
 
 		/**
-		 * 产品代码总数
+		 * 绑定产品数
 		 */
-		totalProductCodes?: number;
+		bindProductsCount?: number;
 
 		/**
-		 * 当日生产量
+		 * 绑定产品值
 		 */
-		dailyProduction?: number;
+		bindProductsValue?: number;
 
 		/**
-		 * 本月累计生产
+		 * 销量
 		 */
-		monthlyProduction?: number;
+		salesCount?: number;
 
 		/**
-		 * 生产增长率(%)
+		 * 销售额
 		 */
-		productionGrowthRate?: number;
-
-		/**
-		 * 产能利用率(%)
-		 */
-		capacityUtilization?: number;
-
-		/**
-		 * 流转中产品数
-		 */
-		productsInCirculation?: number;
-
-		/**
-		 * 当日转运总数
-		 */
-		dailyTransfers?: number;
-
-		/**
-		 * 本月累计转运
-		 */
-		monthlyTransfers?: number;
-
-		/**
-		 * 平均流转速度(天)
-		 */
-		avgFlowSpeed?: number;
-
-		/**
-		 * 流转效率(%)
-		 */
-		flowEfficiency?: number;
-
-		/**
-		 * 总经销商数
-		 */
-		totalDealers?: number;
-
-		/**
-		 * 活跃经销商数
-		 */
-		activeDealers?: number;
-
-		/**
-		 * 经销商总库存量
-		 */
-		totalDealerInventory?: number;
-
-		/**
-		 * 经销商库存总值
-		 */
-		totalInventoryValue?: number;
-
-		/**
-		 * 平均库存水平
-		 */
-		avgInventoryLevel?: number;
-
-		/**
-		 * 库存周转率(%)
-		 */
-		inventoryTurnoverRate?: number;
-
-		/**
-		 * 紧急预警总数
-		 */
-		urgentWarnings?: number;
-
-		/**
-		 * 重要预警总数
-		 */
-		highWarnings?: number;
-
-		/**
-		 * 一般预警总数
-		 */
-		normalWarnings?: number;
-
-		/**
-		 * 库存不足预警数
-		 */
-		lowStockWarnings?: number;
-
-		/**
-		 * 滞销预警数
-		 */
-		slowMovingWarnings?: number;
-
-		/**
-		 * 积压预警数
-		 */
-		overstockWarnings?: number;
-
-		/**
-		 * 平台总销量
-		 */
-		totalSales?: number;
-
-		/**
-		 * 平台总营收
-		 */
-		totalRevenue?: number;
-
-		/**
-		 * 活跃产品数
-		 */
-		activeProducts?: number;
-
-		/**
-		 * 整体动销率(%)
-		 */
-		overallTurnoverRate?: number;
-
-		/**
-		 * 品牌流转统计
-		 */
-		brandFlowStats?: json;
-
-		/**
-		 * 区域分布统计
-		 */
-		regionDistribution?: json;
-
-		/**
-		 * 热销产品Top10
-		 */
-		topSellingProducts?: json;
-
-		/**
-		 * 滞销产品列表
-		 */
-		slowMovingProducts?: json;
-
-		/**
-		 * 生产量增长率(%)
-		 */
-		productionTrend?: number;
-
-		/**
-		 * 流转量增长率(%)
-		 */
-		circulationTrend?: number;
-
-		/**
-		 * 库存变化率(%)
-		 */
-		inventoryTrend?: number;
-
-		/**
-		 * 销量增长率(%)
-		 */
-		salesTrend?: number;
-
-		/**
-		 * 预警数量变化率(%)
-		 */
-		warningTrend?: number;
-
-		/**
-		 * 数据完整度(%)
-		 */
-		dataCompleteness?: number;
-
-		/**
-		 * 数据状态: pending-待处理, processing-计算中, completed-已完成, failed-失败
-		 */
-		status?: string;
-
-		/**
-		 * 备注/错误信息
-		 */
-		remark?: string;
+		salesValue?: number;
 
 		/**
 		 * 数据生成时间
@@ -1454,7 +1284,7 @@ declare namespace Eps {
 		dealerId?: number;
 
 		/**
-		 * 累计产量
+		 * 累计存量
 		 */
 		totalProductionQuantity?: number;
 
@@ -1893,6 +1723,11 @@ declare namespace Eps {
 		 * 附件码值
 		 */
 		attachmentCodeValues?: string[];
+
+		/**
+		 * 绑定时间
+		 */
+		bindTime?: Date;
 
 		/**
 		 * 创建时间
@@ -3301,16 +3136,6 @@ declare namespace Eps {
 		phone?: string;
 
 		/**
-		 * 小程序 appId
-		 */
-		appId?: string;
-
-		/**
-		 * 品牌id
-		 */
-		brandId?: number;
-
-		/**
 		 * 积分账户id
 		 */
 		accountId?: number;
@@ -4007,7 +3832,7 @@ declare namespace Eps {
 		dealerName?: string;
 
 		/**
-		 * 报警类型 STOCK_LOW 库存低报警 STOCK_HIGH 库存高报警  CROSS_AREA 窜货预警
+		 * 报警类型 STOCK_LOW 库存低报警 STOCK_HIGH 库存高报警  CROSS_AREA 窜货预警 SLOW_MOVING 滞销预警
 		 */
 		warningType?: string;
 
@@ -4916,99 +4741,39 @@ declare namespace Eps {
 
 	interface DatapanelPlatformDashboard {
 		/**
-		 * productproductiontop
+		 * generateMonthlyReport
 		 */
-		productproductiontop(data?: any): Promise<any>;
+		generateMonthlyReport(data?: any): Promise<any>;
 
 		/**
-		 * warningdealerranking
+		 * dealerAccStoreRank
 		 */
-		warningdealerranking(data?: any): Promise<any>;
+		dealerAccStoreRank(data?: any): Promise<any>;
 
 		/**
-		 * productionoverview
+		 * productionStats
 		 */
-		productionoverview(data?: any): Promise<any>;
+		productionStats(data?: any): Promise<any>;
 
 		/**
-		 * storesalesranking
+		 * productionTrand
 		 */
-		storesalesranking(data?: any): Promise<any>;
+		productionTrand(data?: any): Promise<any>;
 
 		/**
-		 * categoryratio
+		 * storeSaleRank
 		 */
-		categoryratio(data?: any): Promise<any>;
+		storeSaleRank(data?: any): Promise<any>;
 
 		/**
-		 * dealerranking
+		 * warningStats
 		 */
-		dealerranking(data?: any): Promise<any>;
+		warningStats(data?: any): Promise<any>;
 
 		/**
-		 * warninglatest
+		 * dealerStats
 		 */
-		warninglatest(data?: any): Promise<any>;
-
-		/**
-		 * dealerproductdistribution
-		 */
-		dealerproductdistribution(data?: any): Promise<any>;
-
-		/**
-		 * brandcirculationchart
-		 */
-		brandcirculationchart(data?: any): Promise<any>;
-
-		/**
-		 * inventorywarningpanel
-		 */
-		inventorywarningpanel(data?: any): Promise<any>;
-
-		/**
-		 * dealerinventorystats
-		 */
-		dealerinventorystats(data?: any): Promise<any>;
-
-		/**
-		 * turnoverrateanalysis
-		 */
-		turnoverrateanalysis(data?: any): Promise<any>;
-
-		/**
-		 * productflowranking
-		 */
-		productflowranking(data?: any): Promise<any>;
-
-		/**
-		 * regiondistribution
-		 */
-		regiondistribution(data?: any): Promise<any>;
-
-		/**
-		 * circulationstats
-		 */
-		circulationstats(data?: any): Promise<any>;
-
-		/**
-		 * platformoverview
-		 */
-		platformoverview(data?: any): Promise<any>;
-
-		/**
-		 * productionstats
-		 */
-		productionstats(data?: any): Promise<any>;
-
-		/**
-		 * brandcomparison
-		 */
-		brandcomparison(data?: any): Promise<any>;
-
-		/**
-		 * warningstats
-		 */
-		warningstats(data?: any): Promise<any>;
+		dealerStats(data?: any): Promise<any>;
 
 		/**
 		 * 删除
@@ -5023,19 +4788,19 @@ declare namespace Eps {
 		/**
 		 * 单个信息
 		 */
-		info(data?: any): Promise<DatapanelPlatformDailyReportEntity>;
+		info(data?: any): Promise<DatapanelPlatformMonthlyReportEntity>;
 
 		/**
 		 * 列表查询
 		 */
-		list(data?: any): Promise<DatapanelPlatformDailyReportEntity[]>;
+		list(data?: any): Promise<DatapanelPlatformMonthlyReportEntity[]>;
 
 		/**
 		 * 分页查询
 		 */
 		page(data?: any): Promise<{
 			pagination: { size: number; page: number; total: number; [key: string]: any };
-			list: DatapanelPlatformDailyReportEntity[];
+			list: DatapanelPlatformMonthlyReportEntity[];
 			[key: string]: any;
 		}>;
 
@@ -5048,25 +4813,13 @@ declare namespace Eps {
 		 * 权限标识
 		 */
 		permission: {
-			productproductiontop: string;
-			warningdealerranking: string;
-			productionoverview: string;
-			storesalesranking: string;
-			categoryratio: string;
-			dealerranking: string;
-			warninglatest: string;
-			dealerproductdistribution: string;
-			brandcirculationchart: string;
-			inventorywarningpanel: string;
-			dealerinventorystats: string;
-			turnoverrateanalysis: string;
-			productflowranking: string;
-			regiondistribution: string;
-			circulationstats: string;
-			platformoverview: string;
-			productionstats: string;
-			brandcomparison: string;
-			warningstats: string;
+			generateMonthlyReport: string;
+			dealerAccStoreRank: string;
+			productionStats: string;
+			productionTrand: string;
+			storeSaleRank: string;
+			warningStats: string;
+			dealerStats: string;
 			delete: string;
 			update: string;
 			info: string;
@@ -5079,68 +4832,19 @@ declare namespace Eps {
 		 * 权限状态
 		 */
 		_permission: {
-			productproductiontop: boolean;
-			warningdealerranking: boolean;
-			productionoverview: boolean;
-			storesalesranking: boolean;
-			categoryratio: boolean;
-			dealerranking: boolean;
-			warninglatest: boolean;
-			dealerproductdistribution: boolean;
-			brandcirculationchart: boolean;
-			inventorywarningpanel: boolean;
-			dealerinventorystats: boolean;
-			turnoverrateanalysis: boolean;
-			productflowranking: boolean;
-			regiondistribution: boolean;
-			circulationstats: boolean;
-			platformoverview: boolean;
-			productionstats: boolean;
-			brandcomparison: boolean;
-			warningstats: boolean;
+			generateMonthlyReport: boolean;
+			dealerAccStoreRank: boolean;
+			productionStats: boolean;
+			productionTrand: boolean;
+			storeSaleRank: boolean;
+			warningStats: boolean;
+			dealerStats: boolean;
 			delete: boolean;
 			update: boolean;
 			info: boolean;
 			list: boolean;
 			page: boolean;
 			add: boolean;
-		};
-
-		request: Service["request"];
-	}
-
-	interface DatapanelTestDataController {
-		/**
-		 * generatetestwarningdata
-		 */
-		generatetestwarningdata(data?: any): Promise<any>;
-
-		/**
-		 * viewwarningdata
-		 */
-		viewwarningdata(data?: any): Promise<any>;
-
-		/**
-		 * cleartestdata
-		 */
-		cleartestdata(data?: any): Promise<any>;
-
-		/**
-		 * 权限标识
-		 */
-		permission: {
-			generatetestwarningdata: string;
-			viewwarningdata: string;
-			cleartestdata: string;
-		};
-
-		/**
-		 * 权限状态
-		 */
-		_permission: {
-			generatetestwarningdata: boolean;
-			viewwarningdata: boolean;
-			cleartestdata: boolean;
 		};
 
 		request: Service["request"];
@@ -7790,7 +7494,6 @@ declare namespace Eps {
 		datapanel: {
 			dealerDashboard: DatapanelDealerDashboard;
 			platformDashboard: DatapanelPlatformDashboard;
-			testDataController: DatapanelTestDataController;
 		};
 		dealer: { dealer: DealerDealer; dealerBrand: DealerDealerBrand };
 		demo: { goods: DemoGoods; tenant: DemoTenant };

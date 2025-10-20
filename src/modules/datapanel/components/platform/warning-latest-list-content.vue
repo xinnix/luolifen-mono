@@ -1,77 +1,68 @@
 <template>
   <div class="warning-latest-content">
     <div class="warning-header">
-      <h4 class="warning-title">实时预警</h4>
-      <div class="warning-controls">
-        <el-select v-model="level" size="small" placeholder="等级" style="width: 120px" @change="loadWarnings">
-          <el-option label="全部" value="" />
-          <el-option label="紧急" value="urgent" />
-          <el-option label="重要" value="high" />
-          <el-option label="一般" value="normal" />
-        </el-select>
-        <el-button size="small" @click="loadWarnings">
-          <el-icon>
-            <refresh />
-          </el-icon>
-        </el-button>
-      </div>
+      <h4 class="warning-title">昨日预警</h4>
+
     </div>
 
     <div class="warning-summary">
       <el-space wrap>
-        <el-tag type="danger">紧急：{{ summary.urgentCount }}</el-tag>
-        <el-tag type="warning">重要：{{ summary.highCount }}</el-tag>
-        <el-tag type="info">一般：{{ summary.normalCount }}</el-tag>
-        <el-tag>总计：{{ summary.totalCount }}</el-tag>
+        <el-tag type="danger">紧急：{{ warningSummary.urgentCount }}</el-tag>
+        <el-tag type="warning">重要：{{ warningSummary.highCount }}</el-tag>
+        <el-tag type="info">一般：{{ warningSummary.normalCount }}</el-tag>
+        <el-tag>总计：{{ warningSummary.totalCount }}</el-tag>
       </el-space>
     </div>
 
     <div class="warning-list">
-      <div 
-        v-for="w in warnings" 
-        :key="w.id" 
-        class="warning-item" 
-        :class="`warning-${w.level}`"
-        @click="goToWarningManagement(w)"
-      >
+      <div v-for="w in props?.warningList" :key="w.id" class="warning-item" :class="`warning-${w.level}`">
         <div class="warning-icon">
-          <el-icon v-if="w.level === 'urgent'"><warning-filled /></el-icon>
-          <el-icon v-else-if="w.level === 'high'"><warning /></el-icon>
+          <el-icon v-if="w.level === 1"><warning-filled /></el-icon>
+          <el-icon v-else-if="w.level === 2">
+            <warning />
+          </el-icon>
           <el-icon v-else><info-filled /></el-icon>
         </div>
         <div class="warning-content">
           <div class="warning-main">
-            <span class="warning-who">{{ w.who }}</span>
-            <span class="warning-what">{{ w.what }}</span>
-            <el-tag size="small" :type="typeTagType(w.type)">{{ typeLabel(w.type) }}</el-tag>
+            <span class="warning-who">{{ w.dealerName }}</span>
+            <span class="warning-what">{{ w.detail }}</span>
+            <el-tag size="small" :type="w.level === 1 ? 'danger' : w.level === 2 ? 'warning' : 'info'">{{ w.typeLabel
+            }}</el-tag>
           </div>
-          <div class="warning-time">{{ formatTime(w.createdAt) }}</div>
+          <div class="warning-time">{{ formatTime(w.triggerTime) }}</div>
         </div>
-        <div class="warning-arrow">
-          <el-icon><arrow-right /></el-icon>
-        </div>
+
       </div>
-      <div v-if="!warnings.length" class="empty">暂无预警</div>
+      <div v-if="props.warningList.length == 0" class="empty">暂无预警</div>
     </div>
   </div>
 </template>
 
 <script lang="ts" setup>
-import { ref, onMounted } from 'vue';
-import { useCool } from '/@/cool';
-import { useRouter } from 'vue-router';
-import { Refresh, WarningFilled, Warning, InfoFilled, ArrowRight } from '@element-plus/icons-vue';
+import { ref, onMounted, computed } from 'vue';
 
-const { service } = useCool();
-const router = useRouter();
+import { WarningFilled, Warning, InfoFilled, ArrowRight } from '@element-plus/icons-vue';
+
+
+const props = defineProps({
+  warningList: {
+    type: Array<WarningLatestItem>,
+    default: () => [],
+  },
+});
 
 interface WarningLatestItem {
-  id: number | string;
-  level: 'urgent' | 'high' | 'normal';
-  type: 'low_stock' | 'slow_moving' | 'overstock' | 'out_of_stock' | 'demand_surge' | 'expiry_warning' | 'system_alert' | string;
-  who: string;  // 谁（经销商、区域等）
-  what: string; // 发生什么预警
-  createdAt: string; // 什么时间
+  dealerId: number;
+  dealerName: string;
+  detail: string;
+  id: number;
+  level: number;
+  levelLabel: string;
+  status: number;
+  triggerTime: Date;
+  typeLabel: string;
+  warningType: string;
 }
 
 interface WarningSummary {
@@ -81,41 +72,25 @@ interface WarningSummary {
   totalCount: number;
 }
 
-const level = ref<string>('');
-const warnings = ref<WarningLatestItem[]>([]);
-const summary = ref<WarningSummary>({ urgentCount: 0, highCount: 0, normalCount: 0, totalCount: 0 });
 
-const typeLabel = (t: string) => {
-  switch (t) {
-    case 'low_stock': return '缺货';
-    case 'out_of_stock': return '断货';
-    case 'slow_moving': return '滞销';
-    case 'overstock': return '库存偏高';
-    case 'demand_surge': return '需求激增';
-    case 'expiry_warning': return '临期';
-    case 'system_alert': return '系统异常';
-    default: return '其他';
-  }
-};
 
-const typeTagType = (t: string) => {
-  switch (t) {
-    case 'low_stock':
-    case 'out_of_stock':
-    case 'system_alert':
-      return 'danger';
-    case 'slow_moving':
-    case 'demand_surge':
-    case 'expiry_warning':
-      return 'warning';
-    case 'overstock':
-      return 'info';
-    default:
-      return 'primary';
-  }
-};
 
-const formatTime = (timeStr: string) => {
+const warningSummary = computed(() => {
+  return props.warningList.reduce((acc, w) => {
+    // 1代表紧急，2代表高风险，3代表一般
+    if (w.level === 1) {
+      acc.urgentCount++;
+    } else if (w.level === 2) {
+      acc.highCount++;
+    } else if (w.level === 3) {
+      acc.normalCount++;
+    }
+    acc.totalCount++;
+    return acc;
+  }, { urgentCount: 0, highCount: 0, normalCount: 0, totalCount: 0 });
+});
+
+const formatTime = (timeStr: Date) => {
   const time = new Date(timeStr);
   const now = new Date();
   const diff = now.getTime() - time.getTime();
@@ -132,65 +107,9 @@ const formatTime = (timeStr: string) => {
   }
 };
 
-const goToWarningManagement = (warning: WarningLatestItem) => {
-  // 跳转到预警管理页面，可以传递预警ID作为参数
-  router.push({
-    path: '/warning/management',
-    query: { id: warning.id, type: warning.type }
-  });
-};
 
-const loadWarnings = async () => {
-  console.log('加载预警数据，等级筛选:', level.value);
-
-  // 模拟预警数据 - 只显示3条
-  const mockWarnings: WarningLatestItem[] = [
-    {
-      id: 1,
-      level: 'urgent',
-      type: 'low_stock',
-      who: '华东区域',
-      what: '螺蛳粉经典装库存不足',
-      createdAt: new Date(Date.now() - 5 * 60 * 1000).toISOString()
-    },
-    {
-      id: 2,
-      level: 'high',
-      type: 'slow_moving',
-      who: '上海旗舰店',
-      what: '酸辣粉滞销预警',
-      createdAt: new Date(Date.now() - 15 * 60 * 1000).toISOString()
-    },
-    {
-      id: 3,
-      level: 'normal',
-      type: 'system_alert',
-      who: '杭州智能仓储',
-      what: '系统连接异常',
-      createdAt: new Date(Date.now() - 30 * 60 * 1000).toISOString()
-    }
-  ];
-
-  const mockSummary: WarningSummary = {
-    urgentCount: 1,
-    highCount: 1,
-    normalCount: 1,
-    totalCount: 3
-  };
-
-  // 根据等级过滤
-  const filteredWarnings = level.value
-    ? mockWarnings.filter(w => w.level === level.value)
-    : mockWarnings;
-
-  warnings.value = filteredWarnings;
-  summary.value = mockSummary;
-
-  console.log('预警详情数据已加载:', { warnings: warnings.value.length, summary: summary.value });
-};
 
 onMounted(() => {
-  loadWarnings();
 });
 </script>
 
@@ -220,7 +139,7 @@ onMounted(() => {
     padding: 8px 12px; // 减少内边距
     background: var(--el-bg-color-page);
     border-radius: 6px;
-    
+
     .el-tag {
       font-size: 12px; // 减小标签字体
     }
@@ -297,7 +216,7 @@ onMounted(() => {
       .warning-arrow {
         color: var(--el-text-color-placeholder);
         margin-left: 6px; // 减少间距
-        
+
         .el-icon {
           font-size: 14px; // 减小箭头图标
         }

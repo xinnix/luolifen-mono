@@ -138,10 +138,9 @@ const options = reactive({
 		{ label: t("混合支付"), value: 2 },
 	],
 	orderStatus: [
-		{ label: t("待支付"), value: 0 },
-		{ label: t("已支付"), value: 1 },
-		{ label: t("已发货"), value: 2 },
-		{ label: t("已完成"), value: 3 },
+		{ label: t("已支付"), value: 1, type: 'primary' },
+		{ label: t("已发货"), value: 2, type: 'success' },
+		{ label: t("已完成"), value: 3, type: 'info' },
 		{ label: t("已取消"), value: 4 },
 	],
 	pickupType: [
@@ -168,12 +167,7 @@ const Table = useTable({
 			minWidth: 140,
 			sortable: "custom",
 		},
-		{
-			label: t("实付金额"),
-			prop: "cash",
-			minWidth: 140,
-			sortable: "custom",
-		},
+
 		{
 			label: t("订单状态"),
 			prop: "status",
@@ -196,7 +190,7 @@ const Table = useTable({
 			prop: "address",
 			minWidth: 170,
 		},
-		{ label: t("联系方式"), prop: "contact", minWidth: 140 },
+		{ label: t("收货人"), prop: "contact", minWidth: 140 },
 		{ label: t("联系电话"), prop: "phone", minWidth: 140 },
 		{
 			label: t("创建时间"),
@@ -214,23 +208,26 @@ const Table = useTable({
 		},
 		{
 			type: "op",
-			buttons: [
-				{
+			buttons({ scope }) {
+				const btns = []
+				if (scope.row.status == 1) {
+					btns.push({
+						label: "发货",
+						type: "success",
+						onClick({ scope }) {
+							openShipDialog(scope.row);
+						},
+					});
+				}
+				btns.push({
 					label: "详情",
 					type: "primary",
 					onClick({ scope }) {
 						openOrderDetail(scope.row);
 					}
-				},
-				{
-					label: "发货",
-					type: "success",
-					onClick({ scope }) {
-						openShipDialog(scope.row);
-					},
-					show: ({ scope }) => scope.row.status === 1,
-				},
-			],
+				});
+				return btns;
+			},
 		},
 	],
 });
