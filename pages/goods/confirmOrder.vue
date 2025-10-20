@@ -79,7 +79,7 @@
                         </view>
                         <view class="info-row">
                             <text class="info-label">可用积分</text>
-                            <text class="info-value">{{ user.info?.currentPoints || 28000 }}</text>
+                            <text class="info-value">{{ userAccount?.currentPoints || 28000 }}</text>
                         </view>
                         <view class="info-row">
                             <text class="info-label">消耗积分</text>
@@ -110,7 +110,7 @@ const showDialog = ref(false);
 
 const user = useUserStore();
 const { service } = useCool();
-const userAccount = ref<Eps.UserAccount | null>(null);
+const userAccount = ref<Eps.UserAccountEntity | null>(null);
 const goods = ref<Eps.GoodsGoodsEntity | null>(null);
 const currentShop = ref<Eps.DealerDealerEntity | null>(null);
 const ui = useUi();
@@ -152,7 +152,6 @@ onLoad(async (options: any) => {
     const appId = uni.getAccountInfoSync().miniProgram.appId;
     userAccount.value = await service.user.account.getAccountInfoByUserId({
         userId: user.info?.id,
-        appId
     })
     goods.value = await service.goods.goods.info({
         id: id
@@ -164,11 +163,9 @@ onLoad(async (options: any) => {
 })
 
 async function submitOrder() {
-    const appId = uni.getAccountInfoSync().miniProgram.appId;
     try {
         ui.showLoading()
         const res = await service.order.order.submitOrder({
-            appId,
             dealerId: currentShop.value?.id,
             pickupType: pickupType.value,
             payType: payType.value === 'points' ? 0 : 1,

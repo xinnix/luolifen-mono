@@ -5,7 +5,7 @@
             <uni-icons type="checkbox-filled" size="30" color="#fff" class="success-icon" />
             <text class="order-status-text">{{
                 statusText(order.status)
-            }}</text>
+                }}</text>
         </view>
 
         <!-- 商品信息 -->
@@ -138,7 +138,7 @@ function goBack() {
 
 
 onLoad(async (params) => {
-    const id = params.id;
+    const id = params?.id;
     order.value = await service.order.order.info({ id })
     goods.value = (order.value.goodsInfo && order.value.goodsInfo[0]) || {};
     dealer.value = await service.dealer.dealer.info({ id: order.value.dealerId });

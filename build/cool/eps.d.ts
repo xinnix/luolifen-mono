@@ -832,6 +832,11 @@ declare namespace Eps {
 		attachmentCodeValues?: string[];
 
 		/**
+		 * 绑定时间
+		 */
+		bindTime?: Date;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: string;
@@ -1784,16 +1789,6 @@ declare namespace Eps {
 		 * 会员电话
 		 */
 		phone?: string;
-
-		/**
-		 * 小程序 appId
-		 */
-		appId?: string;
-
-		/**
-		 * 品牌id
-		 */
-		brandId?: number;
 
 		/**
 		 * 积分账户id
@@ -2837,6 +2832,68 @@ declare namespace Eps {
 		 * 权限状态
 		 */
 		_permission: { types: boolean; data: boolean };
+
+		request: Service["request"];
+	}
+
+	interface GlobalConfConf {
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<ConfConfEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<ConfConfEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: ConfConfEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
 
 		request: Service["request"];
 	}
@@ -4374,68 +4431,6 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
-	interface GlobalConfConf {
-		/**
-		 * 删除
-		 */
-		delete(data?: any): Promise<any>;
-
-		/**
-		 * 修改
-		 */
-		update(data?: any): Promise<any>;
-
-		/**
-		 * 单个信息
-		 */
-		info(data?: any): Promise<ConfConfEntity>;
-
-		/**
-		 * 列表查询
-		 */
-		list(data?: any): Promise<ConfConfEntity[]>;
-
-		/**
-		 * 分页查询
-		 */
-		page(data?: any): Promise<{
-			pagination: { size: number; page: number; total: number; [key: string]: any };
-			list: ConfConfEntity[];
-			[key: string]: any;
-		}>;
-
-		/**
-		 * 新增
-		 */
-		add(data?: any): Promise<any>;
-
-		/**
-		 * 权限标识
-		 */
-		permission: {
-			delete: string;
-			update: string;
-			info: string;
-			list: string;
-			page: string;
-			add: string;
-		};
-
-		/**
-		 * 权限状态
-		 */
-		_permission: {
-			delete: boolean;
-			update: boolean;
-			info: boolean;
-			list: boolean;
-			page: boolean;
-			add: boolean;
-		};
-
-		request: Service["request"];
-	}
-
 	type Service = {
 		/**
 		 * 基础请求
@@ -4474,6 +4469,7 @@ declare namespace Eps {
 			itemcode: { kit: OpenItemcodeKit; packlog: OpenItemcodePacklog };
 		};
 		dict: { info: DictInfo };
+		globalConf: { conf: GlobalConfConf };
 		goods: { goods: GoodsGoods };
 		inventory: { stock: InventoryStock; transfer: InventoryTransfer };
 		itemcode: { code: ItemcodeCode; packlog: ItemcodePacklog; verify: ItemcodeVerify };
@@ -4495,7 +4491,6 @@ declare namespace Eps {
 			login: UserLogin;
 			performance: UserPerformance;
 		};
-		globalConf: { conf: GlobalConfConf };
 	};
 
 	type DictKey = "brand" | "occupation";

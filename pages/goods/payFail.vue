@@ -40,7 +40,10 @@ function retryExchange() {
 
 // 返回首页
 function goBack() {
-    router.push('/pages/index/index');
+    router.push({
+        path: '/pages/index/index',
+        mode: 'redirectTo'
+    });
 }
 </script>
 

@@ -33,7 +33,7 @@
 
 		<!-- 使用 confirmBar 组件 -->
 		<view class="confirm-bar-container">
-			<ConfirmBar :points="product.costPoints" :availablePoints="userPoints" btnText="立即兑换"
+			<ConfirmBar :points="product.costPoints" :availablePoints="userAccount?.currentPoints" btnText="立即兑换"
 				@confirm="goConfirmOrder" />
 		</view>
 	</view>
@@ -47,7 +47,8 @@ import { service } from '/@/cool';
 import { useUserStore } from '/@/cool/store/user';
 const product = ref<Eps.GoodsGoodsEntity>();
 const user = useUserStore();
-const userPoints = user.info?.currentPoints;
+const userAccount = ref<Eps.UserAccountEntity>()
+
 
 function goBack() {
 	uni.navigateBack();
@@ -65,6 +66,9 @@ onLoad(async (options) => {
 	const res = await service.goods.goods.info({
 		id: goodId,
 	});
+	userAccount.value = await service.user.account.getAccountInfoByUserId({
+		userId: user.info?.id,
+	})
 	if (res) {
 		product.value = res;
 	}
