@@ -70,7 +70,7 @@ export class ProductProductService extends BaseService {
     try {
       await this.productProductEntity.save(products);
     } catch (e) {
-      throw new CoolCommException('导入失败，有商品编码已存在');
+      throw new CoolCommException('导入失败，有商品编码已存在' + e.message);
     }
   }
 }

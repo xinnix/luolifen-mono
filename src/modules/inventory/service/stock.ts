@@ -115,9 +115,21 @@ export class InventoryStockService extends BaseService {
       const product = await manager.findOne(this.productProductEntity.target, {
         where: { id: productId },
       });
+      if (!product) {
+        this.logger.error('产品不存在', {
+          productId,
+        });
+        throw new CoolCommException('产品不存在');
+      }
       const dealer = await manager.findOne(this.dealerDealerEntity.target, {
         where: { id: dealerId },
       });
+      if (!dealer) {
+        this.logger.error('经销商不存在', {
+          dealerId,
+        });
+        throw new CoolCommException('经销商不存在');
+      }
 
       stock = this.inventoryStockEntity.create({
         dealerId,
@@ -132,6 +144,7 @@ export class InventoryStockService extends BaseService {
 
     const beforeStockQuantity = stock.currentStockQuantity;
     stock.currentStockQuantity += quantity;
+    stock.totalProductionQuantity += quantity;
     await manager.save(this.inventoryStockEntity.target, stock);
 
     // 增加变动记录

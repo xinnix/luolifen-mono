@@ -84,6 +84,18 @@ export class OrderOrderEntity extends BaseEntity {
   @Column({ comment: '核销人名称', nullable: true })
   verifyUserName: string;
 
+  @Column({ comment: '发货时间', nullable: true })
+  sendTime: Date;
+
+  @Column({ comment: '发货人Id', nullable: true })
+  sendUserId: number;
+
+  @Column({ comment: '发货人名称', nullable: true })
+  sendUserName: string;
+
+  @Column({ comment: '确认收货时间', nullable: true })
+  confirmTime: Date;
+
   @Column({ comment: 'AppId', nullable: true })
   appId: string;
 

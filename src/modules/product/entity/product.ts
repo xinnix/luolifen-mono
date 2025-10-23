@@ -41,7 +41,7 @@ export class ProductProductEntity extends BaseEntity {
   @Column({ comment: '产品手册', nullable: true })
   manual: string;
 
-  @Index({ unique: true })
+  @Index()
   @Column({ comment: '货号', nullable: true })
   catNumber: string;
 
