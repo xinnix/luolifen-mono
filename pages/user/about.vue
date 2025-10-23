@@ -2,7 +2,7 @@
 	<cl-page>
 		<view class="page-about">
 			<view class="logo">
-				<image src="/static/logo.png" />
+				<image src="/static/logo.webp" />
 			</view>
 
 			<!-- 版本 -->
@@ -12,14 +12,7 @@
 				<cl-list-item :label="t('联系我们')" />
 			</cl-list>
 
-			<cl-text
-				block
-				align="center"
-				:size="24"
-				color="info"
-				:line-height="1.2"
-				:margin="[80, 0, 0, 0]"
-			>
+			<cl-text block align="center" :size="24" color="info" :line-height="1.2" :margin="[80, 0, 0, 0]">
 				{{ app.info.desc }}
 			</cl-text>
 		</view>

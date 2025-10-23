@@ -63,7 +63,7 @@
 						</view>
 						<view class="info-row">
 							<view class="info-label">建议零售价</view>
-							<view class="info-value">￥{{ verifyResult?.price || "0.00" }}</view>
+							<view class="info-value">￥{{ verifyResult?.price / 100 || "0.00" }}</view>
 						</view>
 						<view class="info-row">
 							<view class="info-label">防伪编码</view>

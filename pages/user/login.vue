@@ -5,7 +5,7 @@
 
 		<!-- 内容区 -->
 		<view class="login-content">
-			<image class="logo-img" src="/static/logo.png" mode="widthFix" />
+			<image class="logo-img" src="/static/logo.webp" mode="widthFix" />
 			<view class="slogan">开启罗丽芬的美丽之旅</view>
 
 			<!-- 第一步：微信登录 -->
@@ -14,12 +14,8 @@
 			</button>
 
 			<!-- 第二步：获取手机号（如果需要） -->
-			<button
-				v-if="loginStep === 2 && !userHasPhone"
-				class="login-btn phone-btn"
-				open-type="getPhoneNumber"
-				@getphonenumber="getPhoneNumber"
-			>
+			<button v-if="loginStep === 2 && !userHasPhone" class="login-btn phone-btn" open-type="getPhoneNumber"
+				@getphonenumber="getPhoneNumber">
 				授权手机号完成登录
 			</button>
 
@@ -30,15 +26,9 @@
 
 			<view class="agree-row" v-if="loginStep === 1">
 				<cl-checkbox v-model="agree" color="#000">
-					已阅读并同意<text
-						class="agree-text"
-						@tap="router.push('/pages/user/doc?key=userAgreement')"
-						>《用户协议》</text
-					>和<text
-						class="agree-text"
-						@tap="router.push('/pages/user/doc?key=privacyPolicy')"
-						>《隐私协议》</text
-					>
+					已阅读并同意<text class="agree-text"
+						@tap="router.push('/pages/user/doc?key=userAgreement')">《用户协议》</text>和<text class="agree-text"
+						@tap="router.push('/pages/user/doc?key=privacyPolicy')">《隐私协议》</text>
 				</cl-checkbox>
 			</view>
 

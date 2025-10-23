@@ -24,7 +24,7 @@
                             <view class="order-goods-meta">
                                 <view class="order-goods-points">
                                     <uni-icons fontFamily="CustomFont" size="14" color="#DD8560">{{ '\ue70c'
-                                    }}</uni-icons>
+                                        }}</uni-icons>
                                     <text>{{ goods.costPoints || '0' }}</text>
                                 </view>
                                 <view class="order-goods-qty">x{{ goods.count || 1 }}</view>
@@ -41,6 +41,8 @@
                     </view>
                     <view class="order-actions">
                         <button class="order-detail-btn" @click="goDetail(order.id)">查看详情</button>
+                        <button v-if="order.status === 2" class="confirm-receipt-btn"
+                            @click="confirmReceipt(order.id)">确认收货</button>
                     </view>
                 </view>
             </view>
@@ -87,6 +89,39 @@ function goDetail(id: number) {
         url: `/pages/goods/orderDetail?id=${id}`
     });
 }
+
+// 确认收货
+function confirmReceipt(id: number) {
+    uni.showModal({
+        title: '确认收货',
+        content: '确认已收到商品？',
+        success: async (res) => {
+            if (res.confirm) {
+                try {
+                    await service.order.order.update({
+                        id,
+                        confirmTime: new Date(),
+                        status: 3 // 更新状态为已完成
+                    });
+                    uni.showToast({
+                        title: '确认收货成功',
+                        icon: 'success'
+                    });
+                    // 刷新列表
+                    refresh({
+                        brandId: user.info?.brandId,
+                    });
+                } catch (error) {
+                    uni.showToast({
+                        title: '操作失败',
+                        icon: 'error'
+                    });
+                }
+            }
+        }
+    });
+}
+
 function goBack() {
     uni.navigateBack();
 }
@@ -326,6 +361,22 @@ const defaultImg = '/static/default-goods.png';
 
 .order-detail-btn:active {
     background: rgba(221, 133, 96, 0.1);
+}
+
+.confirm-receipt-btn {
+    background: #DD8560;
+    color: #fff;
+    font-size: 26rpx;
+    border-radius: 8rpx;
+    padding: 0 32rpx;
+    height: 60rpx;
+    line-height: 56rpx;
+    font-weight: 500;
+    transition: all 0.3s ease;
+}
+
+.confirm-receipt-btn:active {
+    background: rgba(221, 133, 96, 0.8);
 }
 
 /* 状态标签 */

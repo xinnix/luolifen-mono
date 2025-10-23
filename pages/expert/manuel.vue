@@ -10,7 +10,7 @@
             <view class="product-name">{{ productInfo.name || '营林若出水芙蓉霜' }}</view>
             <view class="product-price">
                 <text class="price-label">建议零售价</text>
-                <text class="price-value">¥{{ productInfo.price || '1000.00' }}</text>
+                <text class="price-value">¥{{ productInfo.price / 100 || '1000.00' }}</text>
             </view>
         </view>
 

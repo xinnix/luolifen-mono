@@ -488,7 +488,7 @@ declare namespace Eps {
 		dealerId?: number;
 
 		/**
-		 * 累计产量
+		 * 累计存量
 		 */
 		totalProductionQuantity?: number;
 
@@ -1345,6 +1345,26 @@ declare namespace Eps {
 		 * 核销人名称
 		 */
 		verifyUserName?: string;
+
+		/**
+		 * 发货时间
+		 */
+		sendTime?: Date;
+
+		/**
+		 * 发货人Id
+		 */
+		sendUserId?: number;
+
+		/**
+		 * 发货人名称
+		 */
+		sendUserName?: string;
+
+		/**
+		 * 确认收货时间
+		 */
+		confirmTime?: Date;
 
 		/**
 		 * AppId

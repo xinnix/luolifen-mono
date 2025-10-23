@@ -27,10 +27,10 @@
 
 
         <!-- 二维码区 -->
-        <view class="qrcode-section" v-if="order.status === 1">
+        <!-- <view class="qrcode-section" v-if="order.status === 1">
             <image class="qrcode-img" :src="order.qrCode || qrcodePlaceholder" mode="aspectFit" />
             <view class="qrcode-code">{{ order.verifyCode }}</view>
-        </view>
+        </view> -->
 
         <!-- 门店信息 -->
         <view class="section-title">自提门店</view>
@@ -112,8 +112,13 @@
             <view class="meta-value">{{ order.sendTime }}</view>
         </view> -->
         <view class="order-info-row">
-            <view>核销时间</view>
-            <view class="meta-value">{{ order.verifyTime }}</view>
+            <view>发货时间</view>
+            <view class="meta-value">{{ order.sendTime }}</view>
+        </view>
+
+        <!-- 确认收货按钮 -->
+        <view class="confirm-receipt-section" v-if="order.status === 2">
+            <button class="confirm-receipt-btn" @click="confirmReceipt">确认收货</button>
         </view>
     </view>
 </template>
@@ -134,6 +139,36 @@ function statusText(status: number) {
 
 function goBack() {
     uni.navigateBack();
+}
+
+// 确认收货
+function confirmReceipt() {
+    uni.showModal({
+        title: '确认收货',
+        content: '确认已收到商品？',
+        success: async (res) => {
+            if (res.confirm) {
+                try {
+                    await service.order.order.update({
+                        id: order.value.id,
+                        confirmTime: new Date(),
+                        status: 3 // 更新状态为已完成
+                    });
+                    uni.showToast({
+                        title: '确认收货成功',
+                        icon: 'success'
+                    });
+                    // 更新本地订单状态
+                    order.value.status = 3;
+                } catch (error) {
+                    uni.showToast({
+                        title: '操作失败',
+                        icon: 'error'
+                    });
+                }
+            }
+        }
+    });
 }
 
 
@@ -349,5 +384,27 @@ onLoad(async (params) => {
 .order-info-row .meta-value {
     color: #222;
     /* font-weight: bold; */
+}
+
+.confirm-receipt-section {
+    margin: 32rpx;
+    padding: 24rpx 0;
+}
+
+.confirm-receipt-btn {
+    width: 100%;
+    background: #DD8560;
+    color: #fff;
+    font-size: 32rpx;
+    border-radius: 12rpx;
+    height: 88rpx;
+    line-height: 88rpx;
+    font-weight: 500;
+    text-align: center;
+    transition: all 0.3s ease;
+}
+
+.confirm-receipt-btn:active {
+    background: rgba(221, 133, 96, 0.8);
 }
 </style>

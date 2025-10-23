@@ -22,7 +22,7 @@
                     </view>
 
                 </view>
-                <view class="member-qr" @click="showMemberQR">
+                <view class="member-qr">
                     <cl-icon name="qrcode" :size="50" color="#EFE0B9" />
                 </view>
             </view>
@@ -33,7 +33,7 @@
                     <text class="points-value">{{ userAccount.currentPoints }}</text>
                 </view>
                 <view class="member-action">
-                    <text @click="goExpertReg" v-if="user.info?.identity === 'expert'">产品专家</text>
+                    <text v-if="user.info?.identity === 'expert'">产品专家</text>
                 </view>
             </view>
         </view>
