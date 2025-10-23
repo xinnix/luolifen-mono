@@ -51,7 +51,7 @@
 				<view class="function-grid">
 					<view class="function-item" @click="goToReceiveList">
 						<view class="function-icon">
-							<uni-icons type="download" size="32" color="#2563EB"></uni-icons>
+							<uni-icons type="compose" size="32" color="#2563EB"></uni-icons>
 						</view>
 						<view class="function-content">
 							<text class="function-title">收货管理</text>
@@ -64,11 +64,24 @@
 
 					<view class="function-item" @click="goToDeliverList">
 						<view class="function-icon">
-							<uni-icons type="upload" size="32" color="#059669"></uni-icons>
+							<uni-icons type="paperplane" size="32" color="#2563EB"></uni-icons>
 						</view>
 						<view class="function-content">
 							<text class="function-title">发货管理</text>
 							<text class="function-desc">扫码发货和查看发货记录</text>
+						</view>
+						<view class="function-arrow">
+							<uni-icons type="right" size="20" color="#9CA3AF"></uni-icons>
+						</view>
+					</view>
+
+					<view class="function-item" @click="goToProductExpert">
+						<view class="function-icon">
+							<uni-icons type="auth" size="32" color="#2563EB"></uni-icons>
+						</view>
+						<view class="function-content">
+							<text class="function-title">产品专家管理</text>
+							<text class="function-desc">新增、删除经销商下属产品专家</text>
 						</view>
 						<view class="function-arrow">
 							<uni-icons type="right" size="20" color="#9CA3AF"></uni-icons>
@@ -93,6 +106,13 @@ const user = useUserStore();
 const goToReceiveList = () => {
 	uni.navigateTo({
 		url: "/pages/transfer/inBoundList",
+	});
+};
+
+// 跳转到产品专家管理
+const goToProductExpert = () => {
+	uni.navigateTo({
+		url: "/pages/user/expert",
 	});
 };
 

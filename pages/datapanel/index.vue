@@ -124,7 +124,8 @@
 import { ref, computed, onMounted } from "vue";
 import { service } from "/@/cool";
 import Tabbar from "../index/components/tabbar.vue";
-
+import { useUserStore } from "/@/cool/store/user";
+const user = useUserStore();
 // 库存项目类型定义
 interface StockItem {
 	id: number;
@@ -243,6 +244,7 @@ const loadStockData = async (isRefresh = true) => {
 		const response = await service.inventory.stock.page({
 			page: currentPage.value,
 			size: pageSize.value,
+			dealerId: user.info?.dealerId,
 			keyWord: searchQuery.value || undefined, // 搜索参数
 		});
 

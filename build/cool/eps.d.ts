@@ -488,7 +488,7 @@ declare namespace Eps {
 		dealerId?: number;
 
 		/**
-		 * 累计产量
+		 * 累计存量
 		 */
 		totalProductionQuantity?: number;
 
@@ -830,6 +830,11 @@ declare namespace Eps {
 		 * 附件码值
 		 */
 		attachmentCodeValues?: string[];
+
+		/**
+		 * 绑定时间
+		 */
+		bindTime?: Date;
 
 		/**
 		 * 创建时间
@@ -1739,24 +1744,9 @@ declare namespace Eps {
 		userId?: number;
 
 		/**
-		 * 用户微信ID
-		 */
-		userWxId?: number;
-
-		/**
-		 * 小程序 appId
-		 */
-		appId?: string;
-
-		/**
 		 * 手机号
 		 */
 		phone?: string;
-
-		/**
-		 * 品牌ID
-		 */
-		brandId?: number;
 
 		/**
 		 * 当前积分
@@ -1799,16 +1789,6 @@ declare namespace Eps {
 		 * 会员电话
 		 */
 		phone?: string;
-
-		/**
-		 * 小程序 appId
-		 */
-		appId?: string;
-
-		/**
-		 * 品牌id
-		 */
-		brandId?: number;
 
 		/**
 		 * 积分账户id
@@ -2192,6 +2172,68 @@ declare namespace Eps {
 		 * 身份id
 		 */
 		identityId?: number;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: string;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: string;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
+	interface UserGuidePerformanceRecordEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 美导id
+		 */
+		guideId?: number;
+
+		/**
+		 * code
+		 */
+		code?: string;
+
+		/**
+		 * code
+		 */
+		productId?: number;
+
+		/**
+		 * code
+		 */
+		productName?: string;
+
+		/**
+		 * code
+		 */
+		brandId?: number;
+
+		/**
+		 * code
+		 */
+		brandName?: string;
+
+		/**
+		 * 扫码坐标 经度
+		 */
+		longitude?: string;
+
+		/**
+		 * 扫码坐标 纬度
+		 */
+		latitude?: string;
 
 		/**
 		 * 创建时间
@@ -2790,6 +2832,68 @@ declare namespace Eps {
 		 * 权限状态
 		 */
 		_permission: { types: boolean; data: boolean };
+
+		request: Service["request"];
+	}
+
+	interface GlobalConfConf {
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<ConfConfEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<ConfConfEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: ConfConfEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
 
 		request: Service["request"];
 	}
@@ -4265,7 +4369,7 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
-	interface GlobalConfConf {
+	interface UserPerformance {
 		/**
 		 * 删除
 		 */
@@ -4279,19 +4383,19 @@ declare namespace Eps {
 		/**
 		 * 单个信息
 		 */
-		info(data?: any): Promise<ConfConfEntity>;
+		info(data?: any): Promise<UserGuidePerformanceRecordEntity>;
 
 		/**
 		 * 列表查询
 		 */
-		list(data?: any): Promise<ConfConfEntity[]>;
+		list(data?: any): Promise<UserGuidePerformanceRecordEntity[]>;
 
 		/**
 		 * 分页查询
 		 */
 		page(data?: any): Promise<{
 			pagination: { size: number; page: number; total: number; [key: string]: any };
-			list: ConfConfEntity[];
+			list: UserGuidePerformanceRecordEntity[];
 			[key: string]: any;
 		}>;
 
@@ -4365,6 +4469,7 @@ declare namespace Eps {
 			itemcode: { kit: OpenItemcodeKit; packlog: OpenItemcodePacklog };
 		};
 		dict: { info: DictInfo };
+		globalConf: { conf: GlobalConfConf };
 		goods: { goods: GoodsGoods };
 		inventory: { stock: InventoryStock; transfer: InventoryTransfer };
 		itemcode: { code: ItemcodeCode; packlog: ItemcodePacklog; verify: ItemcodeVerify };
@@ -4384,8 +4489,8 @@ declare namespace Eps {
 			expert: UserExpert;
 			info: UserInfo;
 			login: UserLogin;
+			performance: UserPerformance;
 		};
-		globalConf: { conf: GlobalConfConf };
 	};
 
 	type DictKey = "brand" | "occupation";

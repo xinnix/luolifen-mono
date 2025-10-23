@@ -171,11 +171,11 @@
 
 			<view class="menu">
 				<cl-list :radius="24" :border="false">
-					<cl-list-item :label="t('门店管理')" @tap="toBill">
+					<!-- <cl-list-item :label="t('门店管理')" @tap="toBill">
 						<template #icon>
 							<cl-icon name="bill" :size="40" />
 						</template>
-					</cl-list-item>
+					</cl-list-item> -->
 
 					<cl-list-item :label="t('产品专家')" @tap="toExpert">
 						<template #icon>
@@ -189,20 +189,20 @@
 						</template>
 					</cl-list-item> -->
 
-					<cl-list-item :label="t('邀请好友')">
+					<!-- <cl-list-item :label="t('邀请好友')">
 						<template #icon>
 							<cl-icon name="share" :size="40" />
 						</template>
-					</cl-list-item>
+					</cl-list-item> -->
 				</cl-list>
 
-				<cl-list :radius="24" :border="false">
+				<!-- <cl-list :radius="24" :border="false">
 					<cl-list-item :label="t('设置')" @tap="toSet">
 						<template #icon>
 							<cl-icon name="set" :size="40" />
 						</template>
 					</cl-list-item>
-				</cl-list>
+				</cl-list> -->
 			</view>
 		</view>
 

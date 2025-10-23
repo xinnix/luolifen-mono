@@ -256,7 +256,7 @@
 		</view>
 
 		<!-- 底部操作按钮 -->
-		<view v-if="!isTransferCompleted" class="bottom-actions">
+		<view v-if="!isTransferCompleted && isTransferToMyDealer" class="bottom-actions">
 			<!-- 核对模式下的进度信息和操作按钮 -->
 			<view v-if="isCheckMode" class="check-mode-actions">
 				<view class="action-info">
@@ -309,7 +309,8 @@
 import { onLoad } from "@dcloudio/uni-app";
 import { ref, computed } from "vue";
 import { service } from "/@/cool";
-
+import { useUserStore } from "/@/cool/store/user";
+const user = useUserStore();
 // 响应式数据
 const transfer = ref<any>(null);
 const allCodes = ref<any[]>([]);
@@ -493,6 +494,10 @@ const progressPercentage = computed(() => {
 // 计算属性 - 转运单是否已完成
 const isTransferCompleted = computed(() => {
 	return transfer.value?.status === 1; // 1表示已确认（已完成）
+});
+// 计算属性 - 转运目的经销商是否为当前用户的经销商
+const isTransferToMyDealer = computed(() => {
+	return transfer.value?.toDealerId === user.info?.dealerId;
 });
 
 // 方法

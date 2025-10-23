@@ -5,7 +5,7 @@
 			<!-- 用户信息 - 占据上半部分 -->
 			<view class="user-section">
 				<view class="user-name">罗丽芬</view>
-				<view class="user-role">销售助手</view>
+				<view class="user-role">经销商助手</view>
 			</view>
 		</view>
 
@@ -13,18 +13,27 @@
 		<view class="bottom-section">
 			<!-- 第一步：微信登录 -->
 			<button v-if="loginStep === 1" class="login-btn" @click="wxLogin" :disabled="loading">
-				{{ loading ? '登录中...' : '微信授权登录' }}
+				{{ loading ? "登录中..." : "微信授权登录" }}
 			</button>
 
 			<!-- 第二步：获取手机号 -->
-			<button v-if="loginStep === 2" class="login-btn phone-btn" open-type="getPhoneNumber"
-				@getphonenumber="getPhoneNumber">
+			<button
+				v-if="loginStep === 2"
+				class="login-btn phone-btn"
+				open-type="getPhoneNumber"
+				@getphonenumber="getPhoneNumber"
+			>
 				手机授权登录
 			</button>
 
 			<!-- 第三步：关联管理员账号 -->
-			<button v-if="loginStep === 3" class="login-btn admin-btn" @click="bindAdmin" :disabled="bindingAdmin">
-				{{ bindingAdmin ? '关联中...' : '关联管理员账号' }}
+			<button
+				v-if="loginStep === 3"
+				class="login-btn admin-btn"
+				@click="bindAdmin"
+				:disabled="bindingAdmin"
+			>
+				{{ bindingAdmin ? "关联中..." : "关联管理员账号" }}
 			</button>
 
 			<!-- 跳过关联按钮 -->
@@ -55,8 +64,16 @@
 			<view class="edit-form">
 				<view class="form-item">
 					<text class="form-label">头像</text>
-					<button class="avatar-btn" open-type="chooseAvatar" @chooseavatar="edit.uploadAvatar">
-						<image v-if="edit.form.avatarUrl" :src="edit.form.avatarUrl" mode="aspectFill" />
+					<button
+						class="avatar-btn"
+						open-type="chooseAvatar"
+						@chooseavatar="edit.uploadAvatar"
+					>
+						<image
+							v-if="edit.form.avatarUrl"
+							:src="edit.form.avatarUrl"
+							mode="aspectFill"
+						/>
 						<text v-else>选择头像</text>
 					</button>
 				</view>
@@ -121,7 +138,7 @@ function goBack() {
 // 微信登录
 async function wxLogin() {
 	if (!agree.value) {
-		uni.showToast({ title: '请先同意协议', icon: 'none' });
+		uni.showToast({ title: "请先同意协议", icon: "none" });
 		return;
 	}
 	// #ifdef MP-WEIXIN
@@ -135,7 +152,7 @@ async function wxLogin() {
 		wxLoginData.value = { appId, ...res };
 		// 进入第二步：获取手机号
 		loginStep.value = 2;
-		ui.showToast('微信授权成功');
+		ui.showToast("微信授权成功");
 	} catch (err: any) {
 		ui.showToast(err.message);
 	}
@@ -148,8 +165,8 @@ async function wxLogin() {
 async function getPhoneNumber(e: any) {
 	const { detail } = e;
 
-	if (detail.errMsg !== 'getPhoneNumber:ok') {
-		ui.showToast('获取手机号失败，请重试');
+	if (detail.errMsg !== "getPhoneNumber:ok") {
+		ui.showToast("获取手机号失败，请重试");
 		return;
 	}
 
@@ -161,7 +178,7 @@ async function getPhoneNumber(e: any) {
 			...wxLoginData.value,
 			phoneCode: detail.code,
 			encryptedData: detail.encryptedData,
-			iv: detail.iv
+			iv: detail.iv,
 		};
 
 		await reqLogin("mini", loginData);
@@ -180,7 +197,7 @@ async function bindAdmin() {
 		const res = await service.staff.info.bindAdmin({});
 
 		if (res) {
-			ui.showToast('关联管理员账号成功');
+			ui.showToast("关联管理员账号成功");
 			// 重新获取用户信息
 			await user.get();
 		}
@@ -188,7 +205,7 @@ async function bindAdmin() {
 		// 完成登录流程
 		nextLogin();
 	} catch (err: any) {
-		ui.showToast(err.message || '关联管理员账号失败');
+		ui.showToast(err.message || "关联管理员账号失败");
 	}
 
 	bindingAdmin.value = false;
@@ -299,7 +316,7 @@ function checkAdminBinding() {
 <style lang="scss" scoped>
 .login-page {
 	min-height: 100vh;
-	background: linear-gradient(180deg, #FFE8E8 0%, #FFF5F5 100%);
+	background: linear-gradient(180deg, #ffe8e8 0%, #fff5f5 100%);
 	display: flex;
 	flex-direction: column;
 	position: relative;
@@ -321,7 +338,7 @@ function checkAdminBinding() {
 	.user-name {
 		font-size: 64rpx;
 		font-weight: bold;
-		color: #FF4757;
+		color: #ff4757;
 		margin-bottom: 24rpx;
 		letter-spacing: 4rpx;
 		line-height: 1.2;
@@ -329,7 +346,7 @@ function checkAdminBinding() {
 
 	.user-role {
 		font-size: 36rpx;
-		color: #FF4757;
+		color: #ff4757;
 		font-weight: 500;
 		letter-spacing: 2rpx;
 		line-height: 1.2;
@@ -344,7 +361,7 @@ function checkAdminBinding() {
 .login-btn {
 	width: 100%;
 	height: 96rpx;
-	background: linear-gradient(135deg, #FF4757 0%, #FF3742 100%);
+	background: linear-gradient(135deg, #ff4757 0%, #ff3742 100%);
 	color: #fff;
 	font-size: 36rpx;
 	font-weight: bold;
@@ -364,7 +381,7 @@ function checkAdminBinding() {
 	}
 
 	&.phone-btn {
-		background: linear-gradient(135deg, #10B981 0%, #059669 100%);
+		background: linear-gradient(135deg, #10b981 0%, #059669 100%);
 		box-shadow: 0 8rpx 24rpx rgba(16, 185, 129, 0.25);
 
 		&:active {
@@ -373,7 +390,7 @@ function checkAdminBinding() {
 	}
 
 	&.admin-btn {
-		background: linear-gradient(135deg, #3B82F6 0%, #1D4ED8 100%);
+		background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
 		box-shadow: 0 8rpx 24rpx rgba(59, 130, 246, 0.25);
 
 		&:active {
@@ -386,10 +403,10 @@ function checkAdminBinding() {
 	width: 100%;
 	height: 80rpx;
 	background: transparent;
-	color: #FF4757;
+	color: #ff4757;
 	font-size: 32rpx;
 	font-weight: 500;
-	border: 2rpx solid #FF4757;
+	border: 2rpx solid #ff4757;
 	border-radius: 40rpx;
 	margin-bottom: 40rpx;
 	transition: all 0.2s ease;
@@ -413,7 +430,7 @@ function checkAdminBinding() {
 
 	.link-text {
 		font-size: 26rpx;
-		color: #FF4757;
+		color: #ff4757;
 		line-height: 1.4;
 	}
 }
@@ -423,13 +440,13 @@ function checkAdminBinding() {
 	padding: 24rpx;
 	background: rgba(255, 71, 87, 0.1);
 	border-radius: 12rpx;
-	border-left: 4rpx solid #FF4757;
+	border-left: 4rpx solid #ff4757;
 	margin-bottom: 40rpx;
 }
 
 .step-text {
 	font-size: 26rpx;
-	color: #FF4757;
+	color: #ff4757;
 	line-height: 1.4;
 }
 
@@ -489,7 +506,7 @@ function checkAdminBinding() {
 	.save-btn {
 		width: 100%;
 		height: 80rpx;
-		background: #FF4757;
+		background: #ff4757;
 		color: #fff;
 		font-size: 32rpx;
 		font-weight: bold;
