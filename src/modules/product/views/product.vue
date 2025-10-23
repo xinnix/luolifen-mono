@@ -125,7 +125,7 @@ function downloadTemplate() {
 			'产品名称',    // name
 			'售价',        // price (注意：后端会 * 100，所以这里输入元为单位)
 			'商品编码',    // catNumber  
-			'产品条码',     // productno
+			'产品条码',    // productno  
 			'购买积分',    // buyPoint
 			'销售积分',    // salePoint
 		];
@@ -331,21 +331,21 @@ const Upsert = useUpsert({
 			span: 12,
 			required: true,
 		},
-		{
-			label: t("主图"),
-			prop: "mainImage",
-			component: {
-				name: "cl-upload",
-				props: {
-					limit: 1,
-					accept: "image/*",
-					multiple: false,
-					listType: "picture-card",
-					placeholder: t("上传主图")
-				}
-			},
-			span: 24,
-		},
+		// {
+		// 	label: t("主图"),
+		// 	prop: "mainImage",
+		// 	component: {
+		// 		name: "cl-upload",
+		// 		props: {
+		// 			limit: 1,
+		// 			accept: "image/*",
+		// 			multiple: false,
+		// 			listType: "picture-card",
+		// 			placeholder: t("上传主图")
+		// 		}
+		// 	},
+		// 	span: 24,
+		// },
 		// {
 		// 	label: t("产品手册"),
 		// 	prop: "manual",
@@ -456,30 +456,30 @@ const Table = useTable({
 			minWidth: 200,
 
 		},
-		{
-			label: t("主图"),
-			prop: "mainImage",
-			minWidth: 120,
-			component: {
-				name: "cl-image",
-				props: {
-					size: 40,
-					preview: true
-				}
-			}
-		},
-		{
-			label: t("产品手册"),
-			prop: "manual",
-			minWidth: 120,
-			component: {
-				name: "cl-image",
-				props: {
-					size: 40,
-					preview: true
-				}
-			}
-		},
+		// {
+		// 	label: t("主图"),
+		// 	prop: "mainImage",
+		// 	minWidth: 120,
+		// 	component: {
+		// 		name: "cl-image",
+		// 		props: {
+		// 			size: 40,
+		// 			preview: true
+		// 		}
+		// 	}
+		// },
+		// {
+		// 	label: t("产品手册"),
+		// 	prop: "manual",
+		// 	minWidth: 120,
+		// 	component: {
+		// 		name: "cl-image",
+		// 		props: {
+		// 			size: 40,
+		// 			preview: true
+		// 		}
+		// 	}
+		// },
 		// {
 		// 	label: t("规格"),
 		// 	prop: "specs",

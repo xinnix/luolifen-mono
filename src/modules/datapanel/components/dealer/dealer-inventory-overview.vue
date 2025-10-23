@@ -147,12 +147,13 @@ const formatNumber = (num: number): string => {
 };
 
 const formatMoney = (num: number): string => {
-    if (num >= 10000000000) {
-        return '¥' + (num / 10000000000).toFixed(1) + '亿';
-    } else if (num >= 1000000) {
-        return '¥' + (num / 1000000).toFixed(1) + '万';
+    const money = num / 100;
+    if (money >= 10000000000) {
+        return '¥' + (money / 10000000000).toFixed(1) + '亿';
+    } else if (money >= 1000000) {
+        return '¥' + (money / 1000000).toFixed(1) + '万';
     }
-    return '¥' + num.toLocaleString();
+    return '¥' + money.toLocaleString();
 };
 
 // 计算库存指示器宽度

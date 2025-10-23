@@ -138,7 +138,7 @@
 import { useCrud, useTable, useAdvSearch, useSearch } from '@cool-vue/crud';
 import { useCool } from '/@/cool';
 import { useI18n } from 'vue-i18n';
-import { computed, ref, reactive, h, onMounted } from 'vue';
+import { computed, ref, reactive, h, onMounted, nextTick } from 'vue';
 import { ElMessage, FormInstance } from 'element-plus';
 import { useUserStore } from '../../base/store/user';
 
@@ -273,7 +273,7 @@ const Table = useTable({
 			minWidth: 100,
 			sortable: 'custom',
 			formatter(row) {
-				return row.price.toFixed(2);
+				return (row.price / 100).toFixed(2);
 			}
 		},
 		{
@@ -385,8 +385,11 @@ const Search = useSearch({
 					clearable: true,
 					placeholder: '请选择品牌',
 					onChange: (value: any) => {
-						refresh({
-							brandId: value
+						// 添加延迟确保组件状态稳定
+						nextTick(() => {
+							refresh({
+								brandId: value
+							});
 						});
 					}
 				}
@@ -401,8 +404,11 @@ const Search = useSearch({
 					clearable: true,
 					placeholder: '请输入产品名称',
 					onChange: (value: any) => {
-						refresh({
-							productName: value
+						// 添加延迟确保组件状态稳定
+						nextTick(() => {
+							refresh({
+								productName: value
+							});
 						});
 					}
 				}
@@ -417,8 +423,11 @@ const Search = useSearch({
 					clearable: true,
 					placeholder: '请输入货号',
 					onChange: (value: any) => {
-						refresh({
-							catNumber: value
+						// 添加延迟确保组件状态稳定
+						nextTick(() => {
+							refresh({
+								catNumber: value
+							});
 						});
 					}
 				}
@@ -477,7 +486,12 @@ function openAdjust(row) {
 
 // 提交库存调整
 async function onAdjustSubmit() {
-	adjustForm.value?.validate(async valid => {
+	if (!adjustForm.value) {
+		ElMessage.error('表单未初始化');
+		return;
+	}
+
+	adjustForm.value.validate(async valid => {
 		if (valid) {
 			try {
 				await service.inventory.stock.adjust({
@@ -598,11 +612,15 @@ async function openLog(row) {
 
 // 刷新
 function refresh(params?: any) {
-	Crud.value?.refresh(params);
+	if (Crud.value) {
+		Crud.value.refresh(params);
+	}
 }
 
 // 组件挂载时加载品牌列表
 onMounted(async () => {
+	await nextTick(); // 确保DOM完全渲染
+
 	try {
 		// 加载品牌列表
 		brandList.value = await service.brand.brand.list();
@@ -627,8 +645,11 @@ onMounted(async () => {
 			brandOptions.unshift({ label: t('全部品牌'), value: '' });
 		}
 
-		// 设置品牌选项
-		Search.value?.setOptions('brandId', brandOptions);
+		// 设置品牌选项 - 添加延迟确保Search组件已初始化
+		await nextTick();
+		if (Search.value) {
+			Search.value.setOptions('brandId', brandOptions);
+		}
 	} catch (error) {
 		console.error('加载品牌列表失败:', error);
 	}

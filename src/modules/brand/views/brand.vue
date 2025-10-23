@@ -97,13 +97,7 @@ const Upsert = useUpsert({
 				pattern: /^[A-Z]$/
 			}
 		},
-		{
-			label: t("状态"),
-			prop: "status",
-			component: { name: "el-radio-group", options: options.status },
-			value: 1,
-			required: true,
-		},
+
 	],
 });
 
@@ -143,7 +137,7 @@ const Table = useTable({
 			label: t("状态"),
 			prop: "status",
 			minWidth: 120,
-			dict: options.status,
+			component: { name: "cl-switch" },
 		},
 		{
 			label: t("创建时间"),

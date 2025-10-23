@@ -35,12 +35,8 @@
 			<cl-table ref="Table">
 				<template #column-brandIds="{ scope }">
 					<div class="flex gap-1">
-						<el-tag
-							v-for="brand in getBrandIds(scope.row.brandIds)"
-							:key="brand"
-							size="small"
-							effect="light"
-						>
+						<el-tag v-for="brand in getBrandIds(scope.row.brandIds)" :key="brand" size="small"
+							effect="light">
 							{{ getBrandName(brand) }}
 						</el-tag>
 					</div>
@@ -52,20 +48,12 @@
 		<cl-upsert ref="Upsert" />
 		<view v-show="false">
 			<!-- 经销商导入组件 -->
-			<cl-import-btn
-				ref="dealerImportRef"
-				template="/经销商导入模板.xlsx"
-				:on-config="onDealerImportConfig"
-				:on-submit="onDealerImport"
-			/>
+			<cl-import-btn ref="dealerImportRef" template="/经销商导入模板.xlsx" :on-config="onDealerImportConfig"
+				:on-submit="onDealerImport" />
 
 			<!-- 门店导入组件 -->
-			<cl-import-btn
-				ref="storeImportRef"
-				template="/门店导入模板.xlsx"
-				:on-config="onDealerImportConfig"
-				:on-submit="onStoreImport"
-			/>
+			<cl-import-btn ref="storeImportRef" template="/门店导入模板.xlsx" :on-config="onDealerImportConfig"
+				:on-submit="onStoreImport" />
 		</view>
 	</cl-crud>
 </template>
@@ -96,7 +84,7 @@ const storeImportRef = ref();
 const options = reactive({
 	level: [
 		{ label: t('总部'), value: 0, type: 'success' },
-		{ label: t('地区'), value: 1, type: 'primary' },
+		{ label: t('区域'), value: 1, type: 'primary' },
 		{ label: t('门店'), value: 2, type: 'warning' }
 		// { label: t("三级"), value: 3 },
 	],

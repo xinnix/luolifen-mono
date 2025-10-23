@@ -101,7 +101,8 @@ import { useCool } from "/@/cool";
 import { useI18n } from "vue-i18n";
 import { reactive, ref } from "vue";
 import { ElMessage } from "element-plus";
-
+import { useUserStore } from "../../base/store/user";
+const user = useUserStore();
 const { service } = useCool();
 const { t } = useI18n();
 const selectedStatus = ref(1);
@@ -156,29 +157,16 @@ const Table = useTable({
 		{ label: t("名称"), prop: "name", minWidth: 140 },
 		{ label: t("描述"), prop: "description", minWidth: 140 },
 		{
-			label: t("支付方式"),
-			prop: "payType",
-			minWidth: 120,
-			dict: options.payType,
-		},
-		{
 			label: t("使用积分值"),
 			prop: "points",
 			minWidth: 140,
 			sortable: "custom",
 		},
-
 		{
 			label: t("订单状态"),
 			prop: "status",
 			minWidth: 120,
 			dict: options.orderStatus,
-		},
-		{
-			label: t("领取方式"),
-			prop: "pickupType",
-			minWidth: 170,
-			dict: options.pickupType,
 		},
 		{
 			label: t("自取门店"),
@@ -193,19 +181,16 @@ const Table = useTable({
 		{ label: t("收货人"), prop: "contact", minWidth: 140 },
 		{ label: t("联系电话"), prop: "phone", minWidth: 140 },
 		{
-			label: t("创建时间"),
+			label: t("下单时间"),
 			prop: "createTime",
 			minWidth: 170,
 			sortable: "desc",
 			component: { name: "cl-date-text" },
 		},
-		{
-			label: t("更新时间"),
-			prop: "updateTime",
-			minWidth: 170,
-			sortable: "custom",
-			component: { name: "cl-date-text" },
-		},
+		{ label: t("发货时间"), prop: "sendTime", minWidth: 170, sortable: "custom", component: { name: "cl-date-text" } },
+		{ label: t("确认收货时间"), prop: "confirmTime", minWidth: 170, sortable: "custom", component: { name: "cl-date-text" } },
+
+
 		{
 			type: "op",
 			buttons({ scope }) {
@@ -252,7 +237,10 @@ async function confirmShip() {
 			id: shipForm.id,
 			status: 2, // 更新为已发货状态
 			logisticsNo: shipForm.logisticsNo,
-			logisticsCompany: shipForm.logisticsCompany
+			logisticsCompany: shipForm.logisticsCompany,
+			sendTime: new Date(),
+			sendUserId: user.info?.id,
+			sendUserName: user.info?.name,
 		});
 
 		ElMessage.success("标记发货成功");

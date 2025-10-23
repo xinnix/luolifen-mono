@@ -115,7 +115,7 @@ function performSearch(queryString: string, resolve: (value: any[]) => void, rej
 const options = reactive({
 	level: [
 		{ label: t("总部"), value: 0 },
-		{ label: t("经销商"), value: 1 },
+		{ label: t("区域"), value: 1 },
 		{ label: t("门店"), value: 2 },
 		// { label: t("三级"), value: 3 },
 	],
@@ -522,11 +522,11 @@ const Table = useTable({
 			// },
 
 		},
-		{
-			label: t("导购邀请码"),
-			prop: "registerCode",
-			minWidth: 100,
-		},
+		// {
+		// 	label: t("导购邀请码"),
+		// 	prop: "registerCode",
+		// 	minWidth: 100,
+		// },
 		// 状态
 
 		{

@@ -15,7 +15,7 @@
             </div>
 
             <!-- 操作工具栏 -->
-            <div class="toolbar-container">
+            <!-- <div class="toolbar-container">
                 <el-card class="toolbar-card">
                     <div class="toolbar-content">
                         <div class="toolbar-section">
@@ -40,7 +40,7 @@
                         </div>
                     </div>
                 </el-card>
-            </div>
+            </div> -->
 
             <!-- 筛选器 -->
             <!-- <div class="filter-container">
@@ -209,10 +209,10 @@
                                 <div class="label">活跃经销商数</div>
                                 <div class="value">{{ dealerStats.activeDealerCount }}</div>
                             </div>
-                            <div class="stat-item">
+                            <!-- <div class="stat-item">
                                 <div class="label">活跃门店数</div>
                                 <div class="value">{{ dealerStats.activeShopDealerCount }}</div>
-                            </div>
+                            </div> -->
                         </div>
                     </el-card>
                 </el-col>
@@ -437,11 +437,12 @@ const storeSalesRanking = ref([
 ])
 
 function formatCurrency(val: number) {
+    const money = val / 100
     return new Intl.NumberFormat('zh-CN', {
         style: 'currency',
         currency: 'CNY',
         maximumFractionDigits: 0,
-    }).format(val)
+    }).format(money)
 }
 
 // Top10 生产数量条形图（展示占比）
