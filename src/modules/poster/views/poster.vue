@@ -158,31 +158,31 @@ const Upsert = useUpsert({
 			value: 0,
 			required: true,
 		},
-		{
-			label: t("是否启用"),
-			prop: "status",
-			component: {
-				name: "el-radio-group",
-				options: options.status
-			},
-			span: 12,
-			value: 1,
-			required: true,
-		},
-		{
-			label: t("选择品牌"),
-			prop: "brandId",
-			component: {
-				name: "el-select",
-				props: {
-					clearable: true,
-					placeholder: t("请选择品牌")
-				}
+		// {
+		// 	label: t("是否启用"),
+		// 	prop: "status",
+		// 	component: {
+		// 		name: "el-radio-group",
+		// 		options: options.status
+		// 	},
+		// 	span: 12,
+		// 	value: 1,
+		// 	required: true,
+		// },
+		// {
+		// 	label: t("选择品牌"),
+		// 	prop: "brandId",
+		// 	component: {
+		// 		name: "el-select",
+		// 		props: {
+		// 			clearable: true,
+		// 			placeholder: t("请选择品牌")
+		// 		}
 
-			},
-			options: [],
-			span: 12,
-		},
+		// 	},
+		// 	options: [],
+		// 	span: 12,
+		// },
 	],
 	onOpen: async () => {
 		Upsert.value?.setOptions("brandId", brandOptions.value);
@@ -226,31 +226,31 @@ const Table = useTable({
 				name: "cl-switch"
 			}
 		},
-		{
-			label: t("品牌"),
-			prop: "brandName",
-			minWidth: 120,
+		// {
+		// 	label: t("品牌"),
+		// 	prop: "brandName",
+		// 	minWidth: 120,
 
-		},
-		{
-			label: t("跳转链接"),
-			prop: "link",
-			minWidth: 180,
-			formatter: (row) => {
-				if (!row.link) return "-";
-				return row.link.length > 30 ?
-					row.link.substring(0, 30) + "..." :
-					row.link;
-			},
-			component: {
-				name: "el-link",
-				props: {
-					type: "primary",
-					href: (scope) => scope.row.link,
-					target: "_blank"
-				}
-			}
-		},
+		// },
+		// {
+		// 	label: t("跳转链接"),
+		// 	prop: "link",
+		// 	minWidth: 180,
+		// 	formatter: (row) => {
+		// 		if (!row.link) return "-";
+		// 		return row.link.length > 30 ?
+		// 			row.link.substring(0, 30) + "..." :
+		// 			row.link;
+		// 	},
+		// 	component: {
+		// 		name: "el-link",
+		// 		props: {
+		// 			type: "primary",
+		// 			href: (scope) => scope.row.link,
+		// 			target: "_blank"
+		// 		}
+		// 	}
+		// },
 		{
 			label: t("创建时间"),
 			prop: "createTime",
@@ -270,18 +270,7 @@ const Table = useTable({
 			width: 240,
 			buttons: [
 				"edit",
-				"delete",
-				{
-					label: t("预览"),
-					type: "primary",
-					onClick: ({ scope }) => {
-						if (scope.row.link) {
-							window.open(scope.row.link, '_blank');
-						} else {
-							ElMessage.warning(t("该海报未设置跳转链接"));
-						}
-					}
-				}
+				"delete"
 			]
 		},
 	],

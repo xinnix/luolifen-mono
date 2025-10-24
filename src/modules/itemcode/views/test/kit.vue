@@ -12,11 +12,17 @@
 					<el-select
 						v-model="form.mainProductNo"
 						prop="mainProductNo"
-						placeholder="请选择主码产品编号"
+						placeholder="请选择或输入主码产品编号"
 						clearable
+						filterable
+						remote
+						:remote-method="filterMainProducts"
+						:loading="loading"
+						default-first-option
+						style="width: 100%"
 					>
 						<el-option
-							v-for="item in options.products"
+							v-for="item in options.filteredMainProducts"
 							:key="item.value"
 							:label="item.label"
 							:value="item.value"
@@ -28,11 +34,17 @@
 					<el-select
 						v-model="form.subProductNo"
 						prop="subProductNo"
-						placeholder="请选择下挂产品编号"
+						placeholder="请选择或输入下挂产品编号"
 						clearable
+						filterable
+						remote
+						:remote-method="filterSubProducts"
+						:loading="loading"
+						default-first-option
+						style="width: 100%"
 					>
 						<el-option
-							v-for="item in options.products"
+							v-for="item in options.filteredSubProducts"
 							:key="item.value"
 							:label="item.label"
 							:value="item.value"
@@ -145,7 +157,15 @@ const form = reactive({
 
 // 选项
 const options = reactive({
-	products: [] as Array<{ label: string; value: string }>
+	products: [] as Array<{ label: string; value: string }>,
+	filteredMainProducts: [] as Array<{ label: string; value: string }>,
+	filteredSubProducts: [] as Array<{ label: string; value: string }>
+});
+
+// 搜索关键字
+const searchKeywords = reactive({
+	mainProduct: '',
+	subProduct: ''
 });
 
 // 加载状态
@@ -164,18 +184,63 @@ async function loadProducts() {
 	try {
 		const res = await service.product.product.page({
 			page: 1,
-			size: 100
+			size: 1000 // 增加获取数量以支持更好的搜索
 		});
 
 		if (res?.list) {
-			options.products = res.list.map((item: any) => ({
-				label: item.brandName + '-' + item.name,
-				value: item.productno
+			const products = res.list.map((item: any) => ({
+				label: `${item.brandName}-${item.name} (${item.productno})`,
+				value: item.productno,
+				brandName: item.brandName,
+				name: item.name,
+				productno: item.productno
 			}));
+			
+			options.products = products;
+			options.filteredMainProducts = products;
+			options.filteredSubProducts = products;
 		}
 	} catch (err) {
 		console.error('加载产品失败:', err);
 	}
+}
+
+// 主码产品搜索过滤
+function filterMainProducts(query: string) {
+	searchKeywords.mainProduct = query;
+	if (!query) {
+		options.filteredMainProducts = options.products;
+		return;
+	}
+	
+	const keyword = query.toLowerCase();
+	options.filteredMainProducts = options.products.filter((item: any) => {
+		return (
+			item.label.toLowerCase().includes(keyword) ||
+			item.brandName?.toLowerCase().includes(keyword) ||
+			item.name?.toLowerCase().includes(keyword) ||
+			item.productno?.toLowerCase().includes(keyword)
+		);
+	});
+}
+
+// 下挂产品搜索过滤
+function filterSubProducts(query: string) {
+	searchKeywords.subProduct = query;
+	if (!query) {
+		options.filteredSubProducts = options.products;
+		return;
+	}
+	
+	const keyword = query.toLowerCase();
+	options.filteredSubProducts = options.products.filter((item: any) => {
+		return (
+			item.label.toLowerCase().includes(keyword) ||
+			item.brandName?.toLowerCase().includes(keyword) ||
+			item.name?.toLowerCase().includes(keyword) ||
+			item.productno?.toLowerCase().includes(keyword)
+		);
+	});
 }
 
 // 提交表单

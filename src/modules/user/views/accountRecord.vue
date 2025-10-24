@@ -49,7 +49,6 @@ const user = useUserStore();
 const brandList = ref<any[]>([]);
 function onExportData() {
 	return service.user.accountRecord.list({
-		brandId: Crud.value?.params?.brandId,
 		type: Crud.value?.params?.type,
 		keyWord: Crud.value?.params?.keyWord
 	});
@@ -164,15 +163,7 @@ const Table = useTable({
 			prop: 'phone',
 			minWidth: 120
 		},
-		{
-			label: t('品牌'),
-			prop: 'brandName',
-			minWidth: 120,
-			formatter: (row: any) => {
-				const brand = brandList.value.find(x => x.id === row.brandId);
-				return brand ? brand.name : row.brandId || '-';
-			}
-		},
+
 		// { label: t("小程序"), prop: "appId", minWidth: 120 },
 		// { label: t("积分账户id"), prop: "accountId", minWidth: 120 },
 		{ label: t('描述'), prop: 'description', minWidth: 120 },
@@ -190,6 +181,7 @@ const Table = useTable({
 		// { label: t('备注'), prop: 'remark', minWidth: 120 },
 		// { label: t('订单ID'), prop: 'orderId', minWidth: 120 },
 		{ label: t('产品码'), prop: 'code', minWidth: 120 },
+		{ label: t('订单编号'), prop: 'orderNum', minWidth: 120 },
 		{
 			label: t('状态'),
 			prop: 'status',

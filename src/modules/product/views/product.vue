@@ -501,14 +501,14 @@ const Table = useTable({
 		// 	prop: "tags",
 		// 	minWidth: 200
 		// },
-		{
-			label: t("状态"),
-			prop: "status",
-			minWidth: 120,
-			component: {
-				name: 'cl-switch'
-			}
-		},
+		// {
+		// 	label: t("状态"),
+		// 	prop: "status",
+		// 	minWidth: 120,
+		// 	component: {
+		// 		name: 'cl-switch'
+		// 	}
+		// },
 		{
 			label: t("创建时间"),
 			prop: "createTime",

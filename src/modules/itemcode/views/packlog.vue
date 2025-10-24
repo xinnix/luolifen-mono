@@ -40,8 +40,8 @@
 				<el-descriptions-item label="数量">{{
 					currentBoxInfo?.productQuantity
 				}}</el-descriptions-item>
-				<el-descriptions-item label="封箱时间">
-					<cl-date-text :date="currentBoxInfo?.packTime" />
+				<el-descriptions-item label="收箱时间">
+					{{ currentBoxInfo?.packTime || '未封箱' }}
 				</el-descriptions-item>
 			</el-descriptions>
 
@@ -294,7 +294,7 @@ const Upsert = useUpsert({
 			required: true
 		},
 		{
-			label: t('封箱时间'),
+			label: t('收箱时间'),
 			prop: 'packTime',
 			component: {
 				name: 'el-date-picker',
@@ -377,7 +377,7 @@ const Table = useTable({
 		},
 		{ label: t('产品数量'), prop: 'productQuantity', minWidth: 100 },
 		{
-			label: t('封箱时间'),
+			label: t('收箱时间'),
 			prop: 'packTime',
 			minWidth: 170,
 			sortable: 'custom',

@@ -262,7 +262,7 @@
 										<el-icon>
 											<collection />
 										</el-icon>
-										<span>可出货品牌</span>
+										<span>当前用户可出货品牌</span>
 									</div>
 									<div class="brands-content">
 										<!-- 加载状态 -->

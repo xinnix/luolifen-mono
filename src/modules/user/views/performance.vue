@@ -92,18 +92,18 @@ const Upsert = useUpsert({
 			component: { name: "el-input", props: { clearable: true } },
 			span: 12,
 		},
-		{
-			label: t("扫码坐标"),
-			prop: "longitude",
-			component: { name: "el-input", props: { clearable: true } },
-			span: 12,
-		},
-		{
-			label: t("扫码坐标"),
-			prop: "latitude",
-			component: { name: "el-input", props: { clearable: true } },
-			span: 12,
-		},
+		// {
+		// 	label: t("扫码坐标"),
+		// 	prop: "longitude",
+		// 	component: { name: "el-input", props: { clearable: true } },
+		// 	span: 12,
+		// },
+		// {
+		// 	label: t("扫码坐标"),
+		// 	prop: "latitude",
+		// 	component: { name: "el-input", props: { clearable: true } },
+		// 	span: 12,
+		// },
 	],
 });
 
@@ -117,8 +117,8 @@ const Table = useTable({
 		{ label: t("产品码"), prop: "code", minWidth: 120 },
 		{ label: t("产品名称"), prop: "productName", minWidth: 120 },
 		{ label: t("品牌"), prop: "brandName", minWidth: 120 },
-		{ label: t("扫码坐标"), prop: "longitude", minWidth: 120 },
-		{ label: t("扫码坐标"), prop: "latitude", minWidth: 120 },
+		// { label: t("扫码坐标"), prop: "longitude", minWidth: 120 },
+		// { label: t("扫码坐标"), prop: "latitude", minWidth: 120 },
 		{
 			label: t("创建时间"),
 			prop: "createTime",

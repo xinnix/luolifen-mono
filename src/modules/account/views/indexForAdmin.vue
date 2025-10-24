@@ -24,7 +24,7 @@
 						{{ $t('转移') }}
 					</el-button> -->
 			<cl-flex1 />
-			<cl-search-key :placeholder="$t('搜索用户名、姓名')" />
+			<cl-search ref="Search" />
 		</cl-row>
 
 		<cl-row>
@@ -74,7 +74,7 @@ defineOptions({
 	name: 'sys-user'
 });
 
-import { useTable, useUpsert, useCrud } from '@cool-vue/crud';
+import { useTable, useUpsert, useCrud, useSearch } from '@cool-vue/crud';
 import { useCool } from '/@/cool';
 import DeptList from '../components/dept-list.vue';
 import UserMove from '../components/user-move.vue';
@@ -424,6 +424,48 @@ const Upsert = useUpsert({
 	},
 
 	plugins: [Plugins.Form.setFocus('name')]
+});
+
+// cl-search
+const Search = useSearch({
+	items: [
+		{
+			label: t('用户名/姓名'),
+			prop: 'keyWord',
+			component: {
+				name: 'el-input',
+				props: {
+					placeholder: t('搜索用户名、姓名'),
+					clearable: true,
+					onChange(val) {
+						if (!val) {
+							refresh({
+								keyWord: null
+							})
+						}
+					}
+				}
+			}
+		},
+		{
+			label: t('经销商名称'),
+			prop: 'dealerName',
+			component: {
+				name: 'el-input',
+				props: {
+					placeholder: t('请输入经销商名称'),
+					clearable: true,
+					onChange(val) {
+						if (!val) {
+							refresh({
+								dealerName: null
+							})
+						}
+					}
+				}
+			}
+		}
+	]
 });
 
 // 刷新列表

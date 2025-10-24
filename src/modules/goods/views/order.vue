@@ -297,6 +297,24 @@ async function openOrderDetail(row: any) {
 const Search = useSearch({
 	items: [
 		{
+			label: t("订单编号"),
+			prop: "orderNum",
+			component: {
+				name: "el-input",
+				props: {
+					placeholder: "请输入订单编号",
+					clearable: true,
+					onChange(val) {
+						if (!val) {
+							refresh({
+								orderNum:null
+							});
+						}
+					}
+				}
+			}
+		},
+		{
 			label: t("订单状态"),
 			prop: "status",
 			component: {

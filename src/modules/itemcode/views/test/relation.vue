@@ -112,11 +112,17 @@
 							<el-select
 								v-model="form.productNo"
 								prop="productNo"
-								placeholder="请选择产品编号"
+								placeholder="请选择或输入产品编号"
 								clearable
+								filterable
+								remote
+								:remote-method="filterProducts"
+								:loading="loading"
+								default-first-option
+								style="width: 100%"
 							>
 								<el-option
-									v-for="item in options.products"
+									v-for="item in options.filteredProducts"
 									:key="item.value"
 									:label="item.label"
 									:value="item.value"
@@ -388,8 +394,12 @@ const form = reactive({
 
 // 选项
 const options = reactive({
-	products: [] as Array<{ label: string; value: string }>
+	products: [] as Array<{ label: string; value: string }>,
+	filteredProducts: [] as Array<{ label: string; value: string }>
 });
+
+// 搜索关键字
+const searchKeyword = ref('');
 
 // 加载状态
 const loading = ref(false);
@@ -409,18 +419,43 @@ async function loadProducts() {
 	try {
 		const res = await service.product.product.page({
 			page: 1,
-			size: 100
+			size: 1000 // 增加获取数量以支持更好的搜索
 		});
 
 		if (res?.list) {
-			options.products = res.list.map((item: any) => ({
-				label: item.brandName + '-' + item.name,
-				value: item.productno
+			const products = res.list.map((item: any) => ({
+				label: `${item.brandName}-${item.name} (${item.productno})`,
+				value: item.productno,
+				brandName: item.brandName,
+				name: item.name,
+				productno: item.productno
 			}));
+			
+			options.products = products;
+			options.filteredProducts = products;
 		}
 	} catch (err) {
 		console.error('加载产品失败:', err);
 	}
+}
+
+// 产品搜索过滤
+function filterProducts(query: string) {
+	searchKeyword.value = query;
+	if (!query) {
+		options.filteredProducts = options.products;
+		return;
+	}
+	
+	const keyword = query.toLowerCase();
+	options.filteredProducts = options.products.filter((item: any) => {
+		return (
+			item.label.toLowerCase().includes(keyword) ||
+			item.brandName?.toLowerCase().includes(keyword) ||
+			item.name?.toLowerCase().includes(keyword) ||
+			item.productno?.toLowerCase().includes(keyword)
+		);
+	});
 }
 
 // 生成时间戳
