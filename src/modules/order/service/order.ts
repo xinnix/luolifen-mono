@@ -132,7 +132,7 @@ export class OrderOrderService extends BaseService {
             userId,
             points: -totalPoints,
             detail: {
-              code: order.orderNum,
+              orderNum: order.orderNum,
               source: 'EXCHANGE_GIFT',
               description: order.name,
             },

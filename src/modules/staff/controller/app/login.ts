@@ -26,13 +26,13 @@ export class AppStaffLoginController extends BaseController {
   async mini(@Body() body) {
     const { code, encryptedData, iv, phoneCode, signature } = body;
     return this.ok(
-      await this.staffLoginService.mini(
+      await this.staffLoginService.mini({
         code,
         encryptedData,
         iv,
         phoneCode,
-        signature
-      )
+        signature,
+      })
     );
   }
 

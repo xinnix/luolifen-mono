@@ -10,7 +10,7 @@ import { BrandBrandEntity } from '../../../brand/entity/brand';
   api: ['add', 'delete', 'update', 'info', 'list', 'page'],
   entity: UserAccountRecordEntity,
   pageQueryOp: {
-    fieldEq: ['type', 'source', 'brandId'],
+    fieldEq: ['type', 'source'],
     keyWordLikeFields: ['phone', 'code'],
   },
 })

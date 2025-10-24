@@ -48,23 +48,40 @@ export class StaffLoginService extends BaseService {
   }
 
   /**
-   * 小程序登录
-   * @param code
-   * @param encryptedData
-   * @param iv
+   * 小程序登录 - 支持分步登录
+   * @param loginData 登录数据对象
    */
-  async mini(code, encryptedData, iv, phoneCode, signature) {
-    let wxUserInfo = await this.staffWxService.miniUserInfo(
-      code,
-      encryptedData,
-      iv,
-      phoneCode,
-      signature
-    );
-    if (wxUserInfo) {
-      // 保存
-      wxUserInfo = await this.saveWxInfo(wxUserInfo);
-      return await this.wxLoginToken(wxUserInfo);
+  async mini(loginData) {
+    const { code, encryptedData, iv, phoneCode, signature } = loginData;
+
+    // 如果没有phoneCode，说明是第一步微信登录
+    if (!phoneCode) {
+      let wxUserInfo = await this.staffWxService.miniUserInfo(
+        code,
+        encryptedData,
+        iv,
+        null,
+        null
+      );
+      if (wxUserInfo) {
+        // 保存微信信息
+        wxUserInfo = await this.saveWxInfo(wxUserInfo);
+        return await this.wxLoginToken(wxUserInfo);
+      }
+    } else {
+      // 如果有phoneCode，说明是完整登录（包含手机号）
+      let wxUserInfo = await this.staffWxService.miniUserInfo(
+        code,
+        encryptedData,
+        iv,
+        phoneCode,
+        signature
+      );
+      if (wxUserInfo) {
+        // 保存微信信息
+        wxUserInfo = await this.saveWxInfo(wxUserInfo);
+        return await this.wxLoginToken(wxUserInfo);
+      }
     }
   }
 

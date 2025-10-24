@@ -27,5 +27,21 @@ import { join } from 'path';
       },
     ],
   },
+  listQueryOp: {
+    fieldEq: ['status', 'userId', 'appId'],
+    select: [
+      'a.*',
+      'g.name as guideName',
+      'g.dealerName as dealerName',
+      'g.guideCode  as guideCode',
+    ],
+    join: [
+      {
+        entity: UserGuideEntity,
+        alias: 'g',
+        condition: 'a.guideId = g.id',
+      },
+    ],
+  },
 })
 export class AdminUserGuidePerformanceRecordController extends BaseController {}

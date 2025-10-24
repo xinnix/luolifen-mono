@@ -187,8 +187,10 @@ export class UserAccountService extends BaseService {
       userAccountRecord.userId = userId;
       userAccountRecord.phone = userInfo.phone;
       userAccountRecord.points = points;
+      userAccountRecord.type = points > 0 ? 0 : 1;
       userAccountRecord.createTime = new Date();
       userAccountRecord.code = detail.code || '';
+      userAccountRecord.orderNum = detail.orderNum || '';
       userAccountRecord.source = detail.source || '';
       userAccountRecord.description = detail.description || '';
       userAccountRecord.status = 1;

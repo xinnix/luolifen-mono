@@ -12,7 +12,7 @@ import { DealerDealerEntity } from '../../../dealer/entity/dealer';
   entity: OrderOrderEntity,
   service: OrderOrderService,
   pageQueryOp: {
-    fieldEq: ['dealerId', 'status'],
+    fieldEq: ['dealerId', 'status', 'orderNum'],
   },
 })
 export class AdminOrderOrderController extends BaseController {

@@ -46,7 +46,7 @@ export class BaseSysUserService extends BaseService {
    * @param query
    */
   async page(query) {
-    const { keyWord, status, departmentIds = [], dealerId } = query;
+    const { keyWord, status, departmentIds = [], dealerId, dealerName } = query;
     const userId = this.ctx.admin.userId;
     const permsDepartmentArr = await this.baseSysPermsService.departmentIds(
       userId
@@ -69,6 +69,9 @@ export class BaseSysUserService extends BaseService {
             ${this.setSql(keyWord, 'and (a.name LIKE ? or a.username LIKE ?)', [
               `%${keyWord}%`,
               `%${keyWord}%`,
+            ])}
+            ${this.setSql(dealerName, 'and a.dealerName LIKE ?', [
+              `%${dealerName}%`,
             ])}
             ${this.setSql(true, 'and a.username != ?', ['admin'])}`;
     // ${this.setSql(
