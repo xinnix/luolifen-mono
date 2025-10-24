@@ -5,7 +5,7 @@
             <uni-icons type="checkbox-filled" size="30" color="#fff" class="success-icon" />
             <text class="order-status-text">{{
                 statusText(order.status)
-                }}</text>
+            }}</text>
         </view>
 
         <!-- 商品信息 -->
@@ -115,6 +115,10 @@
             <view>发货时间</view>
             <view class="meta-value">{{ order.sendTime }}</view>
         </view>
+        <view class="order-info-row">
+            <view>收货时间</view>
+            <view class="meta-value">{{ order.confirmTime }}</view>
+        </view>
 
         <!-- 确认收货按钮 -->
         <view class="confirm-receipt-section" v-if="order.status === 2">
@@ -127,6 +131,7 @@
 import { ref } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
 import { service } from '/@/cool/service';
+import { router } from '/@/cool';
 const order = ref<any>({});
 const goods = ref<any>({});
 const defaultImg = '/static/default-goods.png';
@@ -160,6 +165,9 @@ function confirmReceipt() {
                     });
                     // 更新本地订单状态
                     order.value.status = 3;
+                    // 刷新父页面
+                    router.back();
+
                 } catch (error) {
                     uni.showToast({
                         title: '操作失败',

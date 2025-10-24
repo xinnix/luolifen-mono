@@ -1132,16 +1132,16 @@ page {
 }
 
 .verify-bottom {
-	margin-top: 120rpx;
+	margin-top: 220rpx;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	padding-bottom: 60rpx;
 
 	.logo-img {
-		width: 96rpx;
-		height: 96rpx;
-		margin-bottom: 20rpx;
+		width: 60rpx;
+		height: 60rpx;
+		margin-bottom: 40rpx;
 		opacity: 0.8;
 		filter: drop-shadow(0 4rpx 8rpx rgba(0, 0, 0, 0.1));
 	}

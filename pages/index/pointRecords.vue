@@ -21,7 +21,7 @@
       <view v-for="item in filteredList" :key="item.id" class="record-item">
         <view class="record-content">
           <view class="record-left">
-            <image class="record-icon" :src="getRecordIcon(item)" mode="aspectFill" />
+            <!-- <image class="record-icon" :src="getRecordIcon(item)" mode="aspectFill" /> -->
             <view class="record-info">
               <text class="record-title">{{ getRecordTitle(item) }}</text>
               <text class="record-desc">{{ item.description || getRecordDesc(item) }}</text>

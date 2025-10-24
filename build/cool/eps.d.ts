@@ -1841,9 +1841,9 @@ declare namespace Eps {
 		remark?: string;
 
 		/**
-		 * 订单ID
+		 * 订单编号
 		 */
-		orderId?: number;
+		orderNum?: string;
 
 		/**
 		 * code
