@@ -1347,6 +1347,26 @@ declare namespace Eps {
 		verifyUserName?: string;
 
 		/**
+		 * 发货时间
+		 */
+		sendTime?: Date;
+
+		/**
+		 * 发货人Id
+		 */
+		sendUserId?: number;
+
+		/**
+		 * 发货人名称
+		 */
+		sendUserName?: string;
+
+		/**
+		 * 确认收货时间
+		 */
+		confirmTime?: Date;
+
+		/**
 		 * AppId
 		 */
 		appId?: string;

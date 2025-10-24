@@ -710,18 +710,29 @@ function confirmReceipt() {
 	uni.showModal({
 		title: "确认收货",
 		content: "所有条码已核对完成，是否确认收货？",
-		success: (res) => {
+		success: async (res) => {
 			if (res.confirm) {
-				// 这里可以调用确认收货的API
-				uni.showToast({
-					title: "收货确认成功",
-					icon: "success",
-				});
+				try {
+					// 调用确认收货的API
+					await service.inventory.transfer.confirmTransfer({ id: transfer.value.id });
+					uni.showToast({
+						title: "收货确认成功",
+						icon: "success",
+					});
 
-				// 返回上一页或跳转到其他页面
-				setTimeout(() => {
-					uni.navigateBack();
-				}, 1500);
+					// 返回上一页或跳转到其他页面
+					setTimeout(() => {
+						uni.navigateBack({
+							delta: 2,
+						});
+					}, 1000);
+				} catch (error) {
+					console.error("确认收货失败:", error);
+					uni.showToast({
+						title: "确认收货失败",
+						icon: "none",
+					});
+				}
 			}
 		},
 	});

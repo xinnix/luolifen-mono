@@ -148,13 +148,44 @@ async function wxLogin() {
 
 	try {
 		const res = await wx.miniLogin();
-		// 保存微信登录数据，等待获取手机号后一起提交
-		wxLoginData.value = { appId, ...res };
-		// 进入第二步：获取手机号
-		loginStep.value = 2;
-		ui.showToast("微信授权成功");
+		
+		// 第一步：发送微信登录请求，获取用户身份信息
+		const loginData = {
+			appId,
+			code: res.code,
+			encryptedData: res.encryptedData,
+			iv: res.iv,
+			signature: res.signature,
+		};
+
+		// 调用第一步登录接口
+		const result = await service.staff.login.mini(loginData);
+
+		// 设置token
+		user.setToken(result);
+
+		// 获取用户信息
+		await user.get();
+
+		// 检查用户是否已有手机号
+		const userHasPhone = !!user.info?.phone;
+
+		if (userHasPhone) {
+			ui.showToast("微信授权成功，正在自动登录...");
+			// 如果已有手机号，直接完成登录
+			setTimeout(() => {
+				// 检查是否需要关联管理员账号
+				checkAdminBinding();
+			}, 1000); // 延迟1秒让用户看到提示
+		} else {
+			// 如果没有手机号，保存微信登录数据，等待获取手机号后一起提交
+			wxLoginData.value = { appId, ...res };
+			// 进入第二步：获取手机号
+			loginStep.value = 2;
+			ui.showToast("微信授权成功，请授权手机号");
+		}
 	} catch (err: any) {
-		ui.showToast(err.message);
+		ui.showToast(err.message || "微信登录失败");
 	}
 
 	loading.value = false;
@@ -173,20 +204,34 @@ async function getPhoneNumber(e: any) {
 	loading.value = true;
 
 	try {
-		// 将微信登录数据和手机号数据一起发送
-		const loginData = {
-			...wxLoginData.value,
-			phoneCode: detail.code,
-			encryptedData: detail.encryptedData,
-			iv: detail.iv,
+		// 绑定手机号到用户
+		const phoneData = {
+			code: detail.code,
 		};
 
-		await reqLogin("mini", loginData);
-	} catch (err: any) {
-		ui.showToast(err.message);
-	}
+		console.log("phoneData", phoneData);
 
-	loading.value = false;
+		// 调用绑定手机号接口
+		if (user.info?.id) {
+			await service.staff.info.bindPhone({
+				code: phoneData.code,
+			});
+		} else {
+			throw new Error("用户信息获取失败");
+		}
+
+		ui.showToast("手机号绑定成功");
+
+		// 重新获取用户信息
+		await user.get();
+
+		// 检查是否需要关联管理员账号
+		checkAdminBinding();
+	} catch (err: any) {
+		ui.showToast(err.message || "手机号绑定失败");
+	} finally {
+		loading.value = false;
+	}
 }
 
 // 关联管理员账号
