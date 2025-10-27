@@ -8,6 +8,7 @@ import { UserAccountEntity } from '../entity/account';
 import { UserInfoEntity } from '../entity/info';
 import { UserExpertEntity } from '../entity/expert';
 import { UserGuideEntity } from '../entity/guide';
+import { DealerDealerEntity } from '../../dealer/entity/dealer';
 /**
  * 用户事件处理服务
  */
@@ -27,6 +28,9 @@ export class UserEvent {
   @InjectEntityModel(UserGuideEntity)
   userGuideEntity: Repository<UserGuideEntity>;
 
+  @InjectEntityModel(DealerDealerEntity)
+  dealerDealerEntity: Repository<DealerDealerEntity>;
+
   @Event('user.login')
   async bindIdentity(params: any) {
     //处理用户注册后，在 expert 和 guide中查找匹配的手机号，如果一致，则同步身份给用户
@@ -43,24 +47,46 @@ export class UserEvent {
     const expert = await this.userExpertEntity.findOne({
       where: {
         phone,
+        status: 1,
       },
     });
     if (expert) {
+      const dealer = await this.dealerDealerEntity.findOne({
+        where: {
+          id: expert?.dealerId,
+        },
+      });
       await this.userInfoEntity.update(
         { id: userId },
-        { identity: 'expert', identityId: expert.id, dealerId: expert.dealerId }
+        {
+          identity: 'expert',
+          identityId: expert.id,
+          dealerId: expert.dealerId,
+          dealerName: dealer?.name,
+        }
       );
     }
     //再找美导
     const guide = await this.userGuideEntity.findOne({
       where: {
         phone,
+        status: 1,
       },
     });
     if (guide) {
+      const dealer = await this.dealerDealerEntity.findOne({
+        where: {
+          id: guide?.dealerId,
+        },
+      });
       await this.userInfoEntity.update(
         { id: userId },
-        { identity: 'guide', identityId: guide.id, dealerId: guide?.dealerId }
+        {
+          identity: 'guide',
+          identityId: guide.id,
+          dealerId: dealer?.id,
+          dealerName: dealer?.name,
+        }
       );
     }
   }
@@ -79,10 +105,20 @@ export class UserEvent {
         phone,
       },
     });
+    const dealer = await this.dealerDealerEntity.findOne({
+      where: {
+        id: expert?.dealerId,
+      },
+    });
     if (user) {
       await this.userInfoEntity.update(
         { id: user.id },
-        { identity: 'expert', identityId: id, dealerId: expert?.dealerId }
+        {
+          identity: 'expert',
+          identityId: id,
+          dealerId: expert?.dealerId,
+          dealerName: dealer?.name,
+        }
       );
     }
   }
@@ -101,10 +137,20 @@ export class UserEvent {
         phone,
       },
     });
+    const dealer = await this.dealerDealerEntity.findOne({
+      where: {
+        id: guide?.dealerId,
+      },
+    });
     if (user) {
       await this.userInfoEntity.update(
         { id: user.id },
-        { identity: 'guide', identityId: id, dealerId: guide?.dealerId }
+        {
+          identity: 'guide',
+          identityId: id,
+          dealerId: guide?.dealerId,
+          dealerName: dealer?.name,
+        }
       );
     }
   }

@@ -17,10 +17,7 @@ import { InventoryTransferEntity } from '../../entity/transfer';
   service: InventoryTransferService,
   pageQueryOp: {
     fieldEq: ['status', 'fromDealerId', 'toDealerId'],
-    fieldLike: [
-      { column: 'transferOrderNumber', requestParam: 'keyWord' },
-      { column: 'fromDealerName', requestParam: 'keyWord' },
-    ],
+    keyWordLikeFields: ['transferOrderNumber', 'fromDealerName'],
     where: async ctx => {
       // 获取body参数
       const { startTime, endTime, statusList } = ctx.request.body;

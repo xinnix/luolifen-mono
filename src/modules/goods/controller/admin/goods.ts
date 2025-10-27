@@ -12,22 +12,7 @@ import { BrandBrandEntity } from '../../../brand/entity/brand';
   entity: GoodsGoodsEntity,
   service: GoodsGoodsService,
   pageQueryOp: {
-    select: ['a.*', 'b.name as brandName'],
-    fieldEq: [
-      {
-        column: 'a.brandId',
-        requestParam: 'brandId',
-      },
-    ],
-    fieldLike: [],
-    join: [
-      {
-        entity: BrandBrandEntity,
-        alias: 'b',
-        condition: 'a.brandId = b.id',
-        type: 'leftJoin',
-      },
-    ],
+    select: ['a.*'],
   },
 })
 export class AdminGoodsGoodsController extends BaseController {

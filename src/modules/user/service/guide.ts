@@ -1,12 +1,13 @@
 import { Init, Inject, Provide } from '@midwayjs/core';
 import { BaseService, CoolCommException } from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { UserInfoEntity } from '../entity/info';
 import { DealerDealerEntity } from '../../dealer/entity/dealer';
 import { UserWxEntity } from '../entity/wx';
 import { BaseSysUserEntity } from '../../base/entity/sys/user';
 import { UserGuideEntity } from '../entity/guide';
+import { UserExpertEntity } from '../entity/expert';
 
 /*
  * 描述
@@ -28,6 +29,9 @@ export class UserGuideService extends BaseService {
   @InjectEntityModel(UserGuideEntity)
   userGuideEntity: Repository<UserGuideEntity>;
 
+  @InjectEntityModel(UserExpertEntity)
+  userExpertEntity: Repository<UserExpertEntity>;
+
   @Inject()
   ctx;
 
@@ -44,13 +48,23 @@ export class UserGuideService extends BaseService {
       },
     });
 
+    const isExpert = await this.userExpertEntity.findOne({
+      where: {
+        phone,
+      },
+    });
+    if (isExpert) {
+      throw new CoolCommException(
+        '该号码已经绑定为产品专家，用户只能具备一种身份'
+      );
+    }
     const isExist = await this.userGuideEntity.findOne({
       where: {
         phone,
       },
     });
     if (isExist) {
-      throw new CoolCommException('该手机号已被绑定美导');
+      throw new CoolCommException('该手机号已被绑定为美导');
     }
     const dealer = await this.dealerDealerEntity.findOne({
       where: {
@@ -71,6 +85,37 @@ export class UserGuideService extends BaseService {
 
     this.coolEventManager.emit('guide.add', guide);
     return guide;
+  }
+
+  async update(param: any): Promise<void> {
+    console.log(param);
+    // 在变更状态时要同步更新用户的角色
+
+    const user = await this.userInfoEntity.findOne({
+      where: {
+        identityId: param.id,
+      },
+    });
+    if (user) {
+      user.identity = param.status === 1 ? 'expert' : 'user';
+      await this.userInfoEntity.save(user);
+    }
+
+    return super.update(param);
+  }
+
+  async delete(ids: any): Promise<void> {
+    // 删除时要同步删除用户的角色
+    await this.userInfoEntity.update(
+      {
+        identityId: In(ids),
+      },
+      {
+        identity: 'user',
+        identityId: null,
+      }
+    );
+    return super.delete(ids);
   }
 
   generateGuideCode() {
