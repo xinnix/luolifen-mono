@@ -106,7 +106,8 @@
                     <view class="goods-info">
                         <view class="goods-title">{{ item.name }}</view>
                         <view class="goods-price-row">
-                            <text class="goods-price">¥<text class="goods-price-value">{{ item.price }}</text></text>
+                            <text class="goods-price">¥<text class="goods-price-value">{{ (item.price / 100).toFixed(2)
+                                    }}</text></text>
                             <view class="goods-points">
                                 <uni-icons fontFamily="CustomFont" size="14" color="#DD8560">{{ '\ue70c' }}</uni-icons>
                                 <text>{{ item.costPoints }}</text>
@@ -205,7 +206,10 @@ const posterList = ref<any[]>([]);
 const currentPosterIndex = ref(0);
 function refresh(params?: any) {
     const { data, next } = onRefresh(params);
-    next(service.goods.goods.page(data));
+    next(service.goods.goods.page({
+        ...data,
+        status: 1
+    }));
 }
 
 //拿到 msg。用弹窗连续展现 未读 msg 的消息
@@ -249,7 +253,6 @@ onShow(async () => {
     const res = await service.msg.msg.list({
         status: 0,
         userId: user.info?.id,
-        appId: uni.getAccountInfoSync().miniProgram.appId,
     })
     msg.value = res || [];
     currentMsgIndex.value = 0;
@@ -270,7 +273,6 @@ onShow(async () => {
     })
 
     refresh({
-        brandId: user.info?.brandId,
     });
 
 
