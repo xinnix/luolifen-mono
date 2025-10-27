@@ -10,10 +10,10 @@
 							<uni-icons type="plus" size="16" color="#fff"></uni-icons>
 							<text>新增专家</text>
 						</button>
-						<button class="btn btn-outline" @click="showInviteModal">
+						<!-- <button class="btn btn-outline" @click="showInviteModal">
 							<uni-icons type="chatboxes" size="16" color="#6B7280"></uni-icons>
 							<text>邀请注册</text>
-						</button>
+						</button> -->
 					</view>
 				</view>
 
@@ -382,9 +382,10 @@ const saveExpert = async () => {
 		loadExpertList();
 	} catch (error) {
 		console.error("保存专家失败:", error);
-		uni.showToast({
+		uni.showModal({
 			title: "保存失败",
-			icon: "error",
+			showCancel: false,
+			content: (error.message as string) || "未知错误",
 		});
 	} finally {
 		saving.value = false;
@@ -400,7 +401,7 @@ const deleteExpert = async (expert: any) => {
 		});
 
 		if (res.confirm) {
-			await service.user.expert.delete(expert.id);
+			await service.user.expert.delete({ ids: [expert.id] });
 			uni.showToast({
 				title: "删除成功",
 				icon: "success",
