@@ -12,6 +12,7 @@
 				"navigationStyle": "custom"
 			}
 		},
+
 		{
 			"path": "pages/datapanel/index",
 			"style": {
@@ -99,6 +100,18 @@
 					"path": "set",
 					"style": {
 						"navigationBarTitleText": "%page.设置%"
+					}
+				},
+				{
+					"path": "privacy-policy",
+					"style": {
+						"navigationBarTitleText": "%page.隐私政策%"
+					}
+				},
+				{
+					"path": "service-agreement",
+					"style": {
+						"navigationBarTitleText": "%page.服务协议%"
 					}
 				},
 				{

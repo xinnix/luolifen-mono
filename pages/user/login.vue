@@ -45,7 +45,8 @@
 			<view class="agreement-section" v-if="loginStep === 1">
 				<cl-checkbox v-model="agree" color="#FF4757" size="small">
 					<text class="agreement-text">已阅读并同意 </text>
-					<text class="link-text">《服务协议》《隐私政策》</text>
+					<text class="link-text" @click="goToServiceAgreement">《服务协议》</text>
+					<text class="link-text" @click="goToPrivacyPolicy">《隐私政策》</text>
 				</cl-checkbox>
 			</view>
 
@@ -355,6 +356,20 @@ function checkAdminBinding() {
 		// 已经关联了管理员账号，直接完成登录
 		nextLogin();
 	}
+}
+
+// 跳转到服务协议页面
+function goToServiceAgreement() {
+	uni.navigateTo({
+		url: '/pages/user/service-agreement'
+	});
+}
+
+// 跳转到隐私政策页面
+function goToPrivacyPolicy() {
+	uni.navigateTo({
+		url: '/pages/user/privacy-policy'
+	});
 }
 </script>
 
