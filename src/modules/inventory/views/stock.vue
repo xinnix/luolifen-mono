@@ -280,9 +280,8 @@ const Table = useTable({
 			label: t('库存价值(元)'),
 			prop: 'totalPrice',
 			minWidth: 100,
-			sortable: 'custom',
 			formatter(row) {
-				return (row.currentStockQuantity * row.price).toFixed(2);
+				return (row.currentStockQuantity * row.price / 100).toFixed(2);
 			}
 
 		},

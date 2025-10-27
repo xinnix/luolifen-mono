@@ -64,18 +64,18 @@ const Upsert = useUpsert({
 			label: t("名称"),
 			prop: "name",
 			component: { name: "el-input", props: { clearable: true } },
-			span: 12,
+			span: 24,
 			required: true,
 		},
-		{
-			label: t("所属品牌"),
-			prop: "brandId",
-			component: {
-				name: "el-select",
-				options: [],
-			},
-			required: true,
-		},
+		// {
+		// 	label: t("所属品牌"),
+		// 	prop: "brandId",
+		// 	component: {
+		// 		name: "el-select",
+		// 		options: [],
+		// 	},
+
+		// },
 		{
 			label: t("展示价格"),
 			prop: "price",
@@ -90,32 +90,33 @@ const Upsert = useUpsert({
 			hook: "number",
 			component: { name: "el-input-number", props: { min: 0 } },
 			span: 12,
+			required: true,
 			hidden({ scope }) {
 				return scope.payType !== 0;
 			},
 		},
-		{
-			label: t("兑换现金"),
-			prop: "costCash",
-			hook: "number",
-			component: { name: "el-input-number", props: { min: 0 } },
-			span: 12,
-			hidden({ scope }) {
-				return scope.payType !== 1;
-			},
-		},
-		{
-			label: t("派发类型"),
-			prop: "sendType",
-			component: {
-				name: "el-select",
-				options: [
-					{ label: t("自提"), value: 0 },
-					{ label: t("邮寄"), value: 1 },
-				],
-			},
-			value: 0,
-		},
+		// {
+		// 	label: t("兑换现金"),
+		// 	prop: "costCash",
+		// 	hook: "number",
+		// 	component: { name: "el-input-number", props: { min: 0 } },
+		// 	span: 12,
+		// 	hidden({ scope }) {
+		// 		return scope.payType !== 1;
+		// 	},
+		// },
+		// {
+		// 	label: t("派发类型"),
+		// 	prop: "sendType",
+		// 	component: {
+		// 		name: "el-select",
+		// 		options: [
+		// 			{ label: t("自提"), value: 0 },
+		// 			{ label: t("邮寄"), value: 1 },
+		// 		],
+		// 	},
+		// 	value: 0,
+		// },
 		// {
 		// 	label: t("核销卡卷"),
 		// 	prop: "couponId",
@@ -140,23 +141,23 @@ const Upsert = useUpsert({
 				props: { type: "textarea", rows: 4 },
 			},
 		},
-		{ label: t("主图"), prop: "mainPic", component: { name: "cl-upload" } },
+		{ label: t("列表页图"), prop: "squarePic", component: { name: "cl-upload" }, required: true, },
 		// { label: t("方图"), prop: "squarePic", component: { name: "cl-upload" } },
-		{ label: t("详情图"), prop: "detailPic", component: { name: "cl-upload" } },
-		{
-			label: t("支付方式"),
-			prop: "payType",
-			component: {
-				name: "el-radio-group",
-				options: options.payType,
-			},
-			value: 0,
-			required: true,
-		},
+		{ label: t("详情页图"), prop: "detailPic", component: { name: "cl-upload" }, required: true, },
+		// {
+		// 	label: t("支付方式"),
+		// 	prop: "payType",
+		// 	component: {
+		// 		name: "el-radio-group",
+		// 		options: options.payType,
+		// 	},
+		// 	value: 0,
+		// 	required: true,
+		// },
 
 	],
-	onOpen() {
 
+	async onOpened(data) {
 		service.brand.brand.list().then((res) => {
 
 			Upsert.value.setOptions("brandId", res.map((item) => ({
@@ -170,13 +171,19 @@ const Upsert = useUpsert({
 				value: item.id,
 			})));
 		});
+		data.price = Number(data.price) / 100;
+	},
+	onSubmit(data, { done, next, close }) {
+		data.price = Number(data.price) * 100;
+		next(data);
 	},
 });
 
 // cl-table
 const Table = useTable({
 	columns: [
-		{ type: "selection" },
+
+		{ label: t("ID"), prop: "id", minWidth: 80 },
 		{ label: t("名称"), prop: "name", minWidth: 140 },
 		{
 			label: t("描述"),
@@ -184,20 +191,20 @@ const Table = useTable({
 			showOverflowTooltip: true,
 			minWidth: 200,
 		},
-		{ label: t("所属品牌"), prop: "brandName", minWidth: 140 },
-		{ label: t("展示价格"), prop: "price", minWidth: 140, sortable: "custom" },
+		// { label: t("所属品牌"), prop: "brandName", minWidth: 140 },
+		{ label: t("展示价格"), prop: "price", minWidth: 140, formatter: (row) => (row.price / 100).toFixed(2) },
 		{
 			label: t("兑换积分"),
 			prop: "costPoints",
 			minWidth: 140,
 			sortable: "custom",
 		},
-		{
-			label: t("库存量"),
-			prop: "stock",
-			minWidth: 140,
-			sortable: "custom",
-		},
+		// {
+		// 	label: t("库存量"),
+		// 	prop: "stock",
+		// 	minWidth: 140,
+		// 	sortable: "custom",
+		// },
 
 		{
 			label: t("主图"),
@@ -245,33 +252,7 @@ const Table = useTable({
 const Search = useSearch({
 	//品牌筛选
 	items: [
-		{
-			label: t("品牌"),
-			prop: "brandId",
-			value: selectedBrandId,
-			component: {
-				name: "el-select", options: brandOptions.value, clearable: true, props: {
-					onChange(val) {
-						selectedBrandId.value = val
-						refresh({ brandId: val });
-					}
-				}
-			},
-		},
-		{
-			label: t("状态"),
-			prop: "status",
-			value: selectedStatus,
-			component: {
-				name: "el-select", options: options.status, clearable: true, props: {
-					onChange(val) {
-						selectedStatus.value = val
-						refresh({ status: val });
-					}
-				},
 
-			},
-		},
 	],
 
 });
@@ -283,7 +264,6 @@ const Crud = useCrud(
 	},
 	(app) => {
 		app.refresh({
-			brandId: selectedBrandId.value,
 			status: selectedStatus.value,
 		});
 	},

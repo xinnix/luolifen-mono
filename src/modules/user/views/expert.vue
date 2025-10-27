@@ -139,7 +139,10 @@ const Table = useTable({
 });
 
 // cl-search
-const Search = useSearch();
+const Search = useSearch({
+
+
+});
 
 // cl-crud
 const Crud = useCrud(

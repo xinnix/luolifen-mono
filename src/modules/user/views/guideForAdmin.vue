@@ -73,12 +73,14 @@ const Upsert = useUpsert({
 			prop: "name",
 			component: { name: "el-input", props: { clearable: true } },
 			span: 12,
+			required: true,
 		},
 		{
 			label: t("手机号"),
 			prop: "phone",
 			component: { name: "el-input", props: { clearable: true } },
 			span: 12,
+			required: true,
 		}
 	],
 });
