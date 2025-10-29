@@ -2,6 +2,7 @@ import { Inject } from '@midwayjs/core';
 import { CoolController, BaseController } from '@cool-midway/core';
 import { BrandBrandEntity } from '../../entity/brand';
 import { BrandBrandService } from '../../service/brand';
+import { SelectQueryBuilder } from 'typeorm';
 
 /**
  * 品牌
@@ -13,31 +14,9 @@ import { BrandBrandService } from '../../service/brand';
   pageQueryOp: {
     keyWordLikeFields: ['a.name'],
     fieldEq: ['a.status'],
-    where: async ctx => {
-      const { startTime, endTime } = ctx.request.body;
-      const where = [];
-      if (startTime && endTime) {
-        where.push([
-          'a.foundingDate >= :startTime AND a.foundingDate <= :endTime',
-          { startTime, endTime },
-        ]);
-      }
-      return where;
+    extend: async (find: SelectQueryBuilder<BrandBrandEntity>) => {
+      find.andWhere('isDeleted = 0');
     },
-    join: [
-      // {
-      //   entity: ProductInfoEntity, // 假设有 ProductInfoEntity
-      //   alias: 'b',
-      //   condition: 'a.id = b.brandId',
-      //   type: 'leftJoin',
-      // },
-      // {
-      //   entity: DealerInfoEntity, // 假设有 DealerInfoEntity
-      //   alias: 'c',
-      //   condition: 'a.id = c.brandId',
-      //   type: 'leftJoin',
-      // },
-    ],
     select: ['a.*'],
   },
 })

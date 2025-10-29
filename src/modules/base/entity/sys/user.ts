@@ -72,4 +72,7 @@ export class BaseSysUserEntity extends BaseEntity {
 
   @Column({ comment: '是否是导入', default: 0 })
   isImport: number;
+
+  @Column({ comment: '是否被删除', default: 0 })
+  isDeleted: number;
 }

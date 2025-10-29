@@ -5,10 +5,15 @@ import {
   CoolTransaction,
 } from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
-import { Repository, DataSource, QueryRunner, Like } from 'typeorm';
+import { Repository, DataSource, QueryRunner, Like, In } from 'typeorm';
 import { DealerDealerEntity } from '../entity/dealer';
 import { BaseSysUserService } from '../../base/service/sys/user';
 import { BaseSysRoleService } from '../../base/service/sys/role';
+import { BaseSysUserEntity } from '../../base/entity/sys/user';
+import { UserGuideEntity } from '../../user/entity/guide';
+import { UserExpertEntity } from '../../user/entity/expert';
+import { UserExpertService } from '../../user/service/expert';
+import { UserGuideService } from '../../user/service/guide';
 
 /**
  * 经销商
@@ -18,11 +23,26 @@ export class DealerDealerService extends BaseService {
   @InjectEntityModel(DealerDealerEntity)
   dealerDealerEntity: Repository<DealerDealerEntity>;
 
+  @InjectEntityModel(BaseSysUserEntity)
+  baseSysUserEntity: Repository<BaseSysUserEntity>;
+
+  @InjectEntityModel(UserGuideEntity)
+  userGuideEntity: Repository<UserGuideEntity>;
+
+  @InjectEntityModel(UserExpertEntity)
+  userExpertEntity: Repository<UserExpertEntity>;
+
   @Inject()
   baseSysUserService: BaseSysUserService;
 
   @Inject()
   baseSysRoleService: BaseSysRoleService;
+
+  @Inject()
+  userExpertService: UserExpertService;
+
+  @Inject()
+  userGuideService: UserGuideService;
 
   /**
    * 重写新增逻辑
@@ -89,6 +109,91 @@ export class DealerDealerService extends BaseService {
     return { success: true, dealerId: dealerInfo.id };
   }
 
+  async update(param): Promise<void> {
+    const { id, ...rest } = param;
+    // 检查更新经销商状态问题，如果状态为不可用，其下属的所有用户应该也更新为不可用
+
+    await this.baseSysUserEntity.update(
+      {
+        dealerId: id,
+      },
+      {
+        status: rest.status,
+      }
+    );
+
+    // 更新美导账号状态
+    const guides = await this.userGuideEntity.find({
+      where: {
+        dealerId: id,
+      },
+    });
+    for (const guide of guides) {
+      delete guide.status;
+      await this.userGuideService.update({
+        ...guide,
+        status: rest.status,
+      });
+    }
+
+    // 产品专家账号
+    const experts = await this.userExpertEntity.find({
+      where: {
+        dealerId: id,
+      },
+    });
+    for (const expert of experts) {
+      delete expert.status;
+      await this.userExpertService.update({
+        ...expert,
+        status: rest.status,
+      });
+    }
+
+    return super.update(param);
+  }
+
+  async delete(ids: any): Promise<void> {
+    // 管理员账号
+    await this.baseSysUserEntity.update(
+      {
+        dealerId: In(ids),
+      },
+      {
+        isDeleted: 1,
+      }
+    );
+    // 美导账号
+    this.userGuideEntity.update(
+      {
+        dealerId: In(ids),
+      },
+      {
+        isDeleted: 1,
+      }
+    );
+
+    // 产品专家账号
+    this.userExpertEntity.update(
+      {
+        dealerId: In(ids),
+      },
+      {
+        isDeleted: 1,
+      }
+    );
+
+    this.dealerDealerEntity.update(
+      {
+        id: In(ids),
+      },
+      {
+        isDeleted: 1,
+      }
+    );
+    return;
+  }
+
   /**
    * 生成唯一的6位注册码（数字+字母）
    */
@@ -123,7 +228,7 @@ export class DealerDealerService extends BaseService {
    */
   async getChildrenDealers(dealerId: number) {
     const dealers = await this.dealerDealerEntity.find({
-      where: { parentId: dealerId },
+      where: { parentId: dealerId, isDeleted: 0 },
     });
 
     const result = [...dealers];

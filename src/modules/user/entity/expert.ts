@@ -57,4 +57,7 @@ export class UserExpertEntity extends BaseEntity {
 
   @Column({ comment: '创建人', nullable: true })
   createBy: string;
+
+  @Column({ comment: '是否删除', nullable: true })
+  isDeleted: number;
 }

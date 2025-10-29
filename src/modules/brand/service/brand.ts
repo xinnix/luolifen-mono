@@ -31,8 +31,8 @@ export class BrandBrandService extends BaseService {
 
   //删除
   async delete(id: number) {
-    await this.brandBrandEntity.delete(id);
-    await this.brandConfEntity.delete({ brandId: id });
+    await this.brandBrandEntity.update(id, { isDeleted: 1 });
+    await this.brandConfEntity.update({ brandId: id }, { isDeleted: 1 });
   }
 
   //根据小程序 appId 获取品牌 id

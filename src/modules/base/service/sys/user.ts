@@ -11,6 +11,7 @@ import { BaseSysDepartmentEntity } from '../../entity/sys/department';
 import { CachingFactory, MidwayCache } from '@midwayjs/cache-manager';
 import { BaseSysRoleEntity } from '../../entity/sys/role';
 import { DealerDealerEntity } from '../../../dealer/entity/dealer';
+import { StaffStaffEntity } from '../../../staff/entity/staff';
 
 /**
  * 系统用户
@@ -37,6 +38,8 @@ export class BaseSysUserService extends BaseService {
 
   @InjectEntityModel(DealerDealerEntity)
   dealerDealerEntity: Repository<DealerDealerEntity>;
+  @InjectEntityModel(StaffStaffEntity)
+  staffStaffEntity: Repository<StaffStaffEntity>;
 
   @Inject()
   ctx;
@@ -59,6 +62,7 @@ export class BaseSysUserService extends BaseService {
             base_sys_user a
             LEFT JOIN base_sys_department b on a.departmentId = b.id
         WHERE 1 = 1
+            and a.isDeleted = 0
             ${this.setSql(
               !_.isEmpty(departmentIds),
               'and a.departmentId in (?)',
@@ -113,6 +117,9 @@ export class BaseSysUserService extends BaseService {
     const info = await this.baseSysUserEntity.findOneBy({
       id: Equal(userId),
     });
+    if (!info) {
+      throw new CoolCommException('用户不存在');
+    }
     const dealer = await this.dealerDealerEntity.findOneBy({
       id: info.dealerId,
     });
@@ -171,6 +178,7 @@ export class BaseSysUserService extends BaseService {
   async add(param) {
     const exists = await this.baseSysUserEntity.findOneBy({
       username: param.username,
+      isDeleted: 0,
     });
     if (!_.isEmpty(exists)) {
       throw new CoolCommException('账号已经存在~');
@@ -296,5 +304,11 @@ export class BaseSysUserService extends BaseService {
 
   async getInfoByPhone(phone: string) {
     return await this.baseSysUserEntity.findOneBy({ phone });
+  }
+  async delete(ids: any): Promise<void> {
+    this.staffStaffEntity.delete({
+      adminId: In(ids),
+    });
+    await this.baseSysUserEntity.delete(ids);
   }
 }

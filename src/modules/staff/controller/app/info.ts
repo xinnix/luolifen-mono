@@ -18,7 +18,7 @@ export class AppStaffInfoController extends BaseController {
   staffStaffService: StaffStaffService;
 
   @Get('/person', { summary: '获取用户信息' })
-  async person(@Query('appid') appid: string) {
+  async person() {
     return this.ok(await this.staffStaffService.person(this.ctx.staff.id));
   }
 

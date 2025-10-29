@@ -2,12 +2,13 @@ import { Body, Get, Inject, Post, Query } from '@midwayjs/core';
 import { CoolController, BaseController } from '@cool-midway/core';
 import { DealerDealerEntity } from '../../entity/dealer';
 import { DealerDealerService } from '../../service/dealer';
+import { SelectQueryBuilder } from 'typeorm';
 
 /**
  * 经销商
  */
 @CoolController({
-  api: ['add', 'delete', 'update', 'info', 'list', 'page'],
+  api: ['add', 'update', 'info', 'delete', 'list', 'page'],
   entity: DealerDealerEntity,
   service: DealerDealerService,
   listQueryOp: {
@@ -16,6 +17,9 @@ import { DealerDealerService } from '../../service/dealer';
     fieldLike: ['brandIds'],
     addOrderBy: {
       id: 'asc',
+    },
+    extend: async (find: SelectQueryBuilder<DealerDealerEntity>) => {
+      find.andWhere('isDeleted = 0');
     },
 
     // join: [
@@ -27,6 +31,13 @@ import { DealerDealerService } from '../../service/dealer';
     //   },
     // ],
     // select: ['a.*', 'b.name as parentName'],
+  },
+  pageQueryOp: {
+    fieldEq: ['parentId', 'status'],
+    fieldLike: ['name'],
+    extend: async (find: SelectQueryBuilder<DealerDealerEntity>) => {
+      find.andWhere('isDeleted = 0');
+    },
   },
 })
 export class AdminDealerDealerController extends BaseController {

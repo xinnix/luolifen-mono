@@ -51,12 +51,18 @@ export class StaffStaffService extends BaseService {
     const info = await this.staffStaffEntity.findOneBy({ id: Equal(id) });
     let admin = null;
     if (info.adminId) {
-      admin = await this.baseSysUserService.person(info.adminId);
+      try {
+        admin = await this.baseSysUserService.person(info.adminId);
+      } catch (err) {}
+    } else {
+      this.bindAdmin(id);
     }
 
     return {
       ...info,
-      admin,
+      dealerId: admin?.dealerId,
+      dealerName: admin?.dealerName,
+      admin: admin,
     };
   }
 
@@ -116,9 +122,6 @@ export class StaffStaffService extends BaseService {
       { id: userId },
       {
         adminId: admin.id,
-        adminName: admin.name,
-        dealerId: admin.dealerId,
-        dealerName: admin.dealerName,
       }
     );
     return admin;

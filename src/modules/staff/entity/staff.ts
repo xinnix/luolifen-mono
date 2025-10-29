@@ -30,15 +30,6 @@ export class StaffStaffEntity extends BaseEntity {
   @Column({ comment: '关联管理员ID', nullable: true })
   adminId: number;
 
-  @Column({ comment: '关联管理员名称', nullable: true })
-  adminName: string;
-
-  @Column({ comment: '关联经销商ID', nullable: true })
-  dealerId: number;
-
-  @Column({ comment: '关联经销商名称', nullable: true })
-  dealerName: string;
-
-  @Column({ comment: '关联经销商身份', nullable: true })
-  identity: string;
+  @Column({ comment: '是否删除', nullable: true })
+  isDeleted: number;
 }
