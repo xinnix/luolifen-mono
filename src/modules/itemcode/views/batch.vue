@@ -29,12 +29,7 @@
 		<cl-upsert ref="Upsert" />
 
 		<!-- 下载弹窗 -->
-		<el-dialog
-			v-model="downloadDialogVisible"
-			title="下载码包"
-			width="500px"
-			:destroy-on-close="true"
-		>
+		<el-dialog v-model="downloadDialogVisible" title="下载码包" width="500px" :destroy-on-close="true">
 			<div class="download-content">
 				<div class="download-info">
 					<el-descriptions :column="1" border>
@@ -51,9 +46,7 @@
 							<div class="password-section">
 								<el-input :value="currentDownload?.password || ''" readonly>
 									<template #append>
-										<el-button @click="copyPassword" type="primary"
-											>复制密码</el-button
-										>
+										<el-button @click="copyPassword" type="primary">复制密码</el-button>
 									</template>
 								</el-input>
 							</div>
@@ -62,21 +55,11 @@
 				</div>
 
 				<div class="download-actions">
-					<el-alert
-						title="下载提示"
-						type="info"
-						:closable="false"
-						description="请先复制密码，然后点击下载按钮。下载的压缩包需要使用密码解压。"
-						show-icon
-					>
+					<el-alert title="下载提示" type="info" :closable="false" description="请先复制密码，然后点击下载按钮。下载的压缩包需要使用密码解压。"
+						show-icon>
 					</el-alert>
 					<div class="download-buttons">
-						<a
-							class="download-button"
-							:href="currentDownload.excelPath"
-							target="_blank"
-							download
-						>
+						<a class="download-button" :href="currentDownload.excelPath" target="_blank" download>
 							📦 下载码包
 						</a>
 					</div>
@@ -389,28 +372,9 @@ const Search = useSearch({
 				props: {
 					clearable: true,
 					placeholder: t('请选择品牌'),
-					filterable: true,
-					remote: true,
-					remoteMethod: (keyword: string) => {
-						// 远程搜索品牌
-						service.brand.brand
-							.page({
-								page: 1,
-								size: 20,
-								...(keyword ? { name: keyword } : {})
-							})
-							.then((res: any) => {
-								if (res?.list) {
-									Search.value?.setOptions(
-										'brandId',
-										res.list.map((item: any) => ({
-											label: item.name,
-											value: item.id
-										}))
-									);
-								}
-							});
-					}
+					onChange(value) {
+						Crud.value?.refresh({ brandId: value });
+					},
 				},
 				options: []
 			}
@@ -422,7 +386,10 @@ const Search = useSearch({
 				name: 'el-select',
 				props: {
 					clearable: true,
-					placeholder: t('请选择状态')
+					placeholder: t('请选择状态'),
+					onChange(value) {
+						Crud.value?.refresh({ status: value });
+					},
 				},
 				options: [
 					{ label: t('生成中'), value: 0 },
@@ -442,11 +409,31 @@ const Search = useSearch({
 					startPlaceholder: t('开始日期'),
 					endPlaceholder: t('结束日期'),
 					format: 'YYYY-MM-DD',
-					valueFormat: 'YYYY-MM-DD'
+					valueFormat: 'YYYY-MM-DD',
+					onChange(value) {
+						if (!value) {
+							Crud.value?.refresh({ generateTime: null });;
+						}
+
+					},
 				}
 			}
 		}
-	]
+	],
+	async onLoad(data) {
+		const brandList = await service.brand.brand.list();
+		if (brandList) {
+			const brandOptions = brandList.map((item: any) => ({
+				label: item.name,
+				value: item.id
+			}));
+
+			// 设置品牌选项到搜索组件
+			Search.value?.setOptions('brandId', brandOptions);
+		}
+
+
+	},
 });
 
 // cl-crud
