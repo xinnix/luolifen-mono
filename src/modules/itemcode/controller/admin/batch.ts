@@ -14,10 +14,22 @@ import { Context } from '@midwayjs/koa';
   entity: ItemCodeBatchEntity,
   service: ItemCodeBatchService,
   pageQueryOp: {
-    fieldEq: ['brandId', 'productId'],
+    fieldEq: [
+      {
+        column: 'a.brandId',
+        requestParam: 'brandId',
+      },
+      {
+        column: 'a.status',
+        requestParam: 'status',
+      },
+    ],
     keyWordLikeFields: [],
     where: async ctx => {
-      const { startTime, endTime } = ctx.request.body;
+      if (!ctx.request.body.generateTime) {
+        return;
+      }
+      const [startTime, endTime] = ctx.request.body.generateTime;
       const where = [];
       if (startTime && endTime) {
         where.push([
