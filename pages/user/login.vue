@@ -33,13 +33,10 @@
 				@click="bindAdmin"
 				:disabled="bindingAdmin"
 			>
-				{{ bindingAdmin ? "关联中..." : "关联管理员账号" }}
+				{{ bindingAdmin ? "关联中..." : "关联后台账号" }}
 			</button>
 
 			<!-- 跳过关联按钮 -->
-			<button v-if="loginStep === 3" class="skip-btn" @click="skipBind">
-				跳过，稍后关联
-			</button>
 
 			<!-- 协议勾选 -->
 			<view class="agreement-section" v-if="loginStep === 1">
@@ -57,6 +54,11 @@
 
 			<view class="step-tips" v-if="loginStep === 3">
 				<text class="step-text">登录成功！关联管理员账号后可使用更多功能</text>
+			</view>
+
+			<!-- 错误信息显示 -->
+			<view class="error-tips" v-if="bindError">
+				<text class="error-text">{{ bindError }}</text>
 			</view>
 		</view>
 
@@ -111,6 +113,8 @@ const { t } = useI18n();
 const loading = ref(false);
 // 关联管理员账号中
 const bindingAdmin = ref(false);
+// 关联管理员账号错误信息
+const bindError = ref("");
 
 // 手机号
 const phone = ref(storage.get("phone") || "");
@@ -149,7 +153,7 @@ async function wxLogin() {
 
 	try {
 		const res = await wx.miniLogin();
-		
+
 		// 第一步：发送微信登录请求，获取用户身份信息
 		const loginData = {
 			appId,
@@ -238,6 +242,7 @@ async function getPhoneNumber(e: any) {
 // 关联管理员账号
 async function bindAdmin() {
 	bindingAdmin.value = true;
+	bindError.value = ""; // 清空之前的错误信息
 
 	try {
 		const res = await service.staff.info.bindAdmin({});
@@ -251,7 +256,9 @@ async function bindAdmin() {
 		// 完成登录流程
 		nextLogin();
 	} catch (err: any) {
-		ui.showToast(err.message || "关联管理员账号失败");
+		const errorMessage = err.message || "关联管理员账号失败";
+		bindError.value = errorMessage; // 将错误信息存储到响应式变量
+		ui.showToast(errorMessage);
 	}
 
 	bindingAdmin.value = false;
@@ -361,14 +368,14 @@ function checkAdminBinding() {
 // 跳转到服务协议页面
 function goToServiceAgreement() {
 	uni.navigateTo({
-		url: '/pages/user/service-agreement'
+		url: "/pages/user/service-agreement",
 	});
 }
 
 // 跳转到隐私政策页面
 function goToPrivacyPolicy() {
 	uni.navigateTo({
-		url: '/pages/user/privacy-policy'
+		url: "/pages/user/privacy-policy",
 	});
 }
 </script>
@@ -505,6 +512,21 @@ function goToPrivacyPolicy() {
 }
 
 .step-text {
+	font-size: 26rpx;
+	color: #ff4757;
+	line-height: 1.4;
+}
+
+.error-tips {
+	margin-top: 32rpx;
+	padding: 24rpx;
+	background: rgba(255, 71, 87, 0.1);
+	border-radius: 12rpx;
+	border-left: 4rpx solid #ff4757;
+	margin-bottom: 40rpx;
+}
+
+.error-text {
 	font-size: 26rpx;
 	color: #ff4757;
 	line-height: 1.4;

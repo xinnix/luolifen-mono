@@ -75,7 +75,11 @@
 						</view>
 					</view>
 
-					<view class="function-item" @click="goToProductExpert">
+					<view
+						class="function-item"
+						@click="goToProductExpert"
+						v-if="user.info?.admin?.roleName.includes('店长')"
+					>
 						<view class="function-icon">
 							<uni-icons type="auth" size="32" color="#2563EB"></uni-icons>
 						</view>
@@ -98,7 +102,7 @@
 import { ref } from "vue";
 import { useUserStore } from "/@/cool/store/user";
 import Tabbar from "./components/tabbar.vue";
-import { onLoad } from "@dcloudio/uni-app";
+import { onLoad, onShow } from "@dcloudio/uni-app";
 
 const user = useUserStore();
 
@@ -129,10 +133,13 @@ const goToScanDeliver = () => {
 		url: "/pages/transfer/outBound",
 	});
 };
+onShow(() => {
+	user.get();
+});
 
 onLoad(() => {
 	// 若用户没有绑定管理员账号，则跳转到登录页面
-	if (!user.info?.adminId) {
+	if (!user.info?.admin) {
 		uni.navigateTo({
 			url: "/pages/user/noPerm",
 		});
@@ -144,7 +151,7 @@ onLoad(() => {
 .work-page {
 	min-height: 100vh;
 	background: #f8fafc;
-	padding-bottom: 120rpx;
+	padding-bottom: 80rpx;
 }
 
 // 顶部导航栏

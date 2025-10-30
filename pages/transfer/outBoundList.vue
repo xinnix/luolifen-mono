@@ -24,6 +24,21 @@
 						<view v-if="hasActiveFilter" class="filter-dot"></view>
 					</view>
 				</view>
+				
+				<!-- 状态筛选 -->
+				<view class="status-filter-section">
+					<view class="status-filter-tabs">
+						<view
+							v-for="status in statusOptions"
+							:key="status.value"
+							class="status-tab"
+							:class="{ active: selectedStatus === status.value }"
+							@click="selectStatus(status.value)"
+						>
+							<text class="status-tab-text">{{ status.label }}</text>
+						</view>
+					</view>
+				</view>
 			</view>
 
 			<!-- 扫码发货按钮 -->
@@ -147,22 +162,6 @@
 								</view>
 							</view>
 						</view>
-
-						<!-- 状态筛选 -->
-						<view class="filter-group">
-							<text class="filter-label">流转状态</text>
-							<view class="status-options">
-								<view
-									v-for="status in statusOptions"
-									:key="status.value"
-									class="status-option"
-									:class="{ active: selectedStatus === status.value }"
-									@click="selectStatus(status.value)"
-								>
-									<text class="status-text">{{ status.label }}</text>
-								</view>
-							</view>
-						</view>
 					</view>
 
 					<view class="filter-footer">
@@ -202,11 +201,9 @@ const statusOptions = [
 	{ label: "已完成", value: "1" },
 ];
 
-// 是否有激活的筛选条件 - 默认流转中状态不算激活筛选
+// 是否有激活的筛选条件 - 仅检查时间筛选
 const hasActiveFilter = computed(() => {
-	return (
-		startDate.value || endDate.value || (selectedStatus.value && selectedStatus.value !== "0")
-	);
+	return startDate.value || endDate.value;
 });
 
 function refresh(params?: any) {
@@ -282,13 +279,14 @@ const onEndDateChange = (e: any) => {
 // 选择状态
 const selectStatus = (status: string) => {
 	selectedStatus.value = status;
+	refresh(); // 立即刷新数据
 };
 
-// 重置筛选 - 重置到默认状态（流转中）
+// 重置筛选 - 仅重置时间筛选，不影响状态筛选
 const resetFilter = () => {
 	startDate.value = "";
 	endDate.value = "";
-	selectedStatus.value = "0"; // 重置时也默认选择"流转中"
+	// 不重置 selectedStatus，保持用户当前选择的状态
 	applyFilter();
 };
 
@@ -517,6 +515,45 @@ onShow(() => {
 				height: 12rpx;
 				border-radius: 50%;
 				background: #ef4444;
+			}
+		}
+	}
+
+	// 状态筛选区域
+	.status-filter-section {
+		margin-top: 20rpx;
+
+		.status-filter-tabs {
+			display: flex;
+			gap: 12rpx;
+			flex-wrap: wrap;
+
+			.status-tab {
+				padding: 12rpx 20rpx;
+				border-radius: 20rpx;
+				background: #f3f4f6;
+				border: 1px solid #e5e7eb;
+				transition: all 0.2s ease;
+				flex-shrink: 0;
+
+				&:active {
+					transform: scale(0.95);
+				}
+
+				&.active {
+					background: #2563eb;
+					border-color: #2563eb;
+
+					.status-tab-text {
+						color: #ffffff;
+					}
+				}
+
+				.status-tab-text {
+					font-size: 26rpx;
+					font-weight: 500;
+					color: #374151;
+				}
 			}
 		}
 	}
