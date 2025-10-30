@@ -191,7 +191,7 @@ const Upsert = useUpsert({
 // cl-table
 const Table = useTable({
 	columns: [
-		{ type: "selection" },
+		{ label: t("ID"), prop: "id", minWidth: 80 },
 		{ label: t("预警经销商"), prop: "dealerName", minWidth: 120 },
 		{
 			label: t("报警类型"), prop: "warningType", minWidth: 120,

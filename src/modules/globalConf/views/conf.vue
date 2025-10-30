@@ -12,22 +12,50 @@
 
 			<el-form ref="formRef" :model="formData" label-width="200px" class="conf-form">
 				<el-form-item :label="t('经销商自动收货时长（天）')" prop="confirmTransferInDays">
-					<el-input-number
-						v-model="formData.confirmTransferInDays"
-						:min="1"
-						:max="365"
-						placeholder="请输入天数"
-						style="width: 200px"
-					/>
+					<el-input-number v-model="formData.confirmTransferInDays" :min="1" :max="365" placeholder="请输入天数"
+						style="width: 200px" />
 					<span class="form-tip">{{ t("设置经销商自动确认收货的天数，范围1-365天") }}</span>
 				</el-form-item>
 
-				<el-form-item :label="t('销售积分是否用户扫码后获得')" prop="isAddSalerPointAfterUserGet">
+				<!-- <el-form-item :label="t('销售积分是否用户扫码后获得')" prop="isAddSalerPointAfterUserGet">
 					<el-radio-group v-model="formData.isAddSalerPointAfterUserGet">
 						<el-radio :label="1">{{ t("是") }}</el-radio>
 						<el-radio :label="0">{{ t("否") }}</el-radio>
 					</el-radio-group>
 					<div class="form-tip">{{ t("设置销售积分是否在用户扫码后才获得") }}</div>
+				</el-form-item> -->
+
+				<!-- 库存阈值配置 -->
+				<el-divider content-position="left">{{ t("库存阈值配置") }}</el-divider>
+
+				<el-form-item :label="t('区域经销商高库存阈值')" prop="regionalDealerHighStockThreshold">
+					<el-input-number v-model="formData.regionalDealerHighStockThreshold" :min="1" :max="999999"
+						placeholder="请输入阈值" style="width: 200px" />
+					<span class="form-tip">{{ t("设置区域经销商高库存预警阈值") }}</span>
+				</el-form-item>
+
+				<el-form-item :label="t('区域经销商低库存阈值')" prop="regionalDealerLowStockThreshold">
+					<el-input-number v-model="formData.regionalDealerLowStockThreshold" :min="1" :max="999999"
+						placeholder="请输入阈值" style="width: 200px" />
+					<span class="form-tip">{{ t("设置区域经销商低库存预警阈值") }}</span>
+				</el-form-item>
+
+				<el-form-item :label="t('门店高库存阈值')" prop="storeHighStockThreshold">
+					<el-input-number v-model="formData.storeHighStockThreshold" :min="1" :max="999999"
+						placeholder="请输入阈值" style="width: 200px" />
+					<span class="form-tip">{{ t("设置门店高库存预警阈值") }}</span>
+				</el-form-item>
+
+				<el-form-item :label="t('门店低库存阈值')" prop="storeLowStockThreshold">
+					<el-input-number v-model="formData.storeLowStockThreshold" :min="1" :max="999999"
+						placeholder="请输入阈值" style="width: 200px" />
+					<span class="form-tip">{{ t("设置门店低库存预警阈值") }}</span>
+				</el-form-item>
+
+				<el-form-item :label="t('产品滞销天数阈值')" prop="productSlowMovingDaysThreshold">
+					<el-input-number v-model="formData.productSlowMovingDaysThreshold" :min="1" :max="365"
+						placeholder="请输入天数" style="width: 200px" />
+					<span class="form-tip">{{ t("设置产品滞销预警天数阈值，范围1-365天") }}</span>
 				</el-form-item>
 			</el-form>
 		</el-card>
@@ -56,7 +84,12 @@ const saving = ref(false);
 // 表单数据
 const formData = reactive({
 	confirmTransferInDays: 7,
-	isAddSalerPointAfterUserGet: 1,
+	// isAddSalerPointAfterUserGet: 1,
+	regionalDealerHighStockThreshold: 1000,
+	regionalDealerLowStockThreshold: 100,
+	storeHighStockThreshold: 500,
+	storeLowStockThreshold: 50,
+	productSlowMovingDaysThreshold: 30,
 	id: null as number | null,
 });
 
@@ -67,7 +100,12 @@ async function loadConfig() {
 		if (res && res.length > 0) {
 			const config = res[0];
 			formData.confirmTransferInDays = config.confirmTransferInDays || 7;
-			formData.isAddSalerPointAfterUserGet = config.isAddSalerPointAfterUserGet || 1;
+			// formData.isAddSalerPointAfterUserGet = config.isAddSalerPointAfterUserGet || 1;
+			formData.regionalDealerHighStockThreshold = config.regionalDealerHighStockThreshold || 1000;
+			formData.regionalDealerLowStockThreshold = config.regionalDealerLowStockThreshold || 100;
+			formData.storeHighStockThreshold = config.storeHighStockThreshold || 500;
+			formData.storeLowStockThreshold = config.storeLowStockThreshold || 50;
+			formData.productSlowMovingDaysThreshold = config.productSlowMovingDaysThreshold || 30;
 			formData.id = config.id || null;
 		}
 	} catch (error) {
@@ -82,7 +120,12 @@ async function handleSave() {
 		saving.value = true;
 		const data = {
 			confirmTransferInDays: formData.confirmTransferInDays,
-			isAddSalerPointAfterUserGet: formData.isAddSalerPointAfterUserGet,
+			// isAddSalerPointAfterUserGet: formData.isAddSalerPointAfterUserGet,
+			regionalDealerHighStockThreshold: formData.regionalDealerHighStockThreshold,
+			regionalDealerLowStockThreshold: formData.regionalDealerLowStockThreshold,
+			storeHighStockThreshold: formData.storeHighStockThreshold,
+			storeLowStockThreshold: formData.storeLowStockThreshold,
+			productSlowMovingDaysThreshold: formData.productSlowMovingDaysThreshold,
 		};
 
 		if (formData.id) {

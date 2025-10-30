@@ -17,7 +17,7 @@
 			<cl-table ref="Table">
 				<template #column-brandIds="{ scope }">
 					<div class="flex gap-1">
-						<el-tag v-for="brand in scope.row.brandIds" :key="brand" size="small" effect="light">
+						<el-tag v-for="brand in scope.row.brandIds.split(',')" :key="brand" size="small" effect="light">
 							{{brandList.find(x => x.id === Number(brand))?.name}}
 						</el-tag>
 					</div>
@@ -481,13 +481,13 @@ const Table = useTable({
 		{
 			label: t("所在地区"),
 			prop: "location",
-			minWidth: 150,
+			minWidth: 250,
 			formatter(row: any) {
 				const parts: string[] = [];
 				if (row.province) parts.push(row.province);
 				if (row.city) parts.push(row.city);
 				if (row.district) parts.push(row.district);
-				return parts.join(' ');
+				return parts.join('/');
 			}
 		},
 		{ label: t("详细地址"), prop: "address", minWidth: 200, showOverflowTooltip: true },
@@ -496,8 +496,9 @@ const Table = useTable({
 			prop: "coordinates",
 			minWidth: 150,
 			formatter(row) {
-				if (row.coordinates) {
-					return `${parseFloat(row.coordinates[0]).toFixed(4)}, ${parseFloat(row.coordinates[1]).toFixed(4)}`;
+				const coordinates = row.coordinates?.split(',');
+				if (coordinates && coordinates.length === 2) {
+					return `${parseFloat(coordinates[0]).toFixed(4)}, ${parseFloat(coordinates[1]).toFixed(4)}`;
 				}
 				return '-';
 			}
@@ -560,28 +561,70 @@ const Table = useTable({
 			],
 		},
 	],
-	plugins: [Plugins.Table.toTree({
-		lazy: true,
-		onRefresh: async (params) => {
-			return await service.dealer.dealer.getChildrenDealers({
-				dealerId: user.info?.dealerId,
-			});
-		}
-	})],
+
 });
 
 // cl-search
-const Search = useSearch();
+const Search = useSearch({
+	items: [
+		{
+			label: t('名称'),
+			prop: 'name',
+			component: {
+				name: 'el-input',
+				props: {
+					placeholder: t('请输入经销商名称'),
+					clearable: true,
+					onChange(value) {
+						if (!value)
+							Crud.value?.refresh({ name: null });
+					},
+				}
+			}
+		},
+		{
+			label: t('状态'),
+			prop: 'status',
+			component: {
+				name: 'el-select',
+				props: {
+					placeholder: t('请选择状态'),
+					clearable: true,
+					onChange: (value: number | undefined) => {
+						Crud.value?.refresh({ status: value });
+					}
+				},
+				options: options.status
+			}
+		}
+	]
+});
 
 // cl-crud
 const Crud = useCrud(
 	{
 		service: service.dealer.dealer,
+		onDelete(selection, { next }) {
+			ElMessageBox.confirm(
+				`删除经销商数据会同步删除该经销商所有管理账号、美导、产品专家，请确认是否继续？`,
+				"特别提醒",
+				{
+					type: "warning",
+				}
+			)
+				.then(() => {
+					// 继续执行删除请求
+					next({
+						ids: selection.map((e) => e.id),
+					});
+				})
+				.catch(() => null);
+		},
 	},
 	(app) => {
 		// 确保第一次加载时也传递dealerId参数
 		app.refresh({
-			dealerId: user.info?.dealerId
+			parentId: user.info?.dealerId
 		});
 	},
 );

@@ -3,10 +3,7 @@
 		<cl-row>
 			<!-- 刷新按钮 -->
 			<cl-refresh-btn />
-			<!-- 新增按钮 -->
-			<cl-add-btn />
-			<!-- 删除按钮 -->
-			<cl-multi-delete-btn />
+
 			<el-button type="danger" @click="openDrawer" :icon="Delete">批量销毁</el-button>
 			<cl-flex1 />
 			<!-- 条件搜索 -->
@@ -174,7 +171,7 @@ const Upsert = useUpsert({
 // cl-table
 const Table = useTable({
 	columns: [
-		{ type: "selection" },
+
 		{ label: t("ID"), prop: "id", minWidth: 120 },
 		{ label: t("销毁人"), prop: "destoryUserName", minWidth: 120 },
 		{

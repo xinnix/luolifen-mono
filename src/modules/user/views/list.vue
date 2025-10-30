@@ -44,6 +44,8 @@ const user = useUserStore();
 
 // 品牌列表
 const brandList = ref<any[]>([]);
+// 经销商列表
+const dealerList = ref<any[]>([]);
 
 const options = reactive({
 	loginType: [
@@ -119,8 +121,12 @@ const options = reactive({
 const Table = useTable({
 	columns: [
 		{
-			type: 'selection',
-			width: 60
+			label: t('ID'),
+			prop: 'id',
+			minWidth: 150,
+			formatter: (row: any) => {
+				return row.id;
+			}
 		},
 		{
 			label: t('昵称'),
@@ -148,14 +154,6 @@ const Table = useTable({
 			prop: 'gender',
 			dict: options.gender,
 			minWidth: 120
-		},
-		{
-			label: t('品牌'),
-			prop: 'brandName',
-			minWidth: 120,
-			formatter: (row: any) => {
-				return brandList.value.find(x => x.id === row.brandId)?.name || '';
-			}
 		},
 		{
 			label: t('当前积分'),
@@ -254,14 +252,32 @@ const Search = useSearch({
 				options: options.identity,
 				props: {
 					clearable: false,
-					onChange: (value: any) => {
-						Crud.value?.refresh({
-							identity: value
-						});
-					}
+
 				}
 			},
 
+		},
+		{
+			prop: 'dealerId',
+			label: t('所属经销商'),
+			component: {
+				name: 'el-select',
+				options: dealerList,
+				props: {
+					clearable: true,
+					filterable: true,
+					remote: true,
+					remoteMethod: searchDealers,
+					placeholder: '请输入经销商名称搜索',
+					loading: false,
+					onChange(value) {
+						if (!value)
+							Crud.value.refresh({
+								dealerId: null
+							})
+					},
+				}
+			}
 		},
 		{
 			prop: 'phone',
@@ -282,8 +298,8 @@ const Search = useSearch({
 	],
 	onSearch: (form: any) => {
 		Crud.value?.refresh({
-
 			identity: form.identity,
+			dealerId: form.dealerId,
 			keyWord: form.phone
 		});
 	}
@@ -307,8 +323,44 @@ function onRefresh(params?: any) {
 	Crud.value?.refresh(params);
 }
 
+// 搜索经销商
+async function searchDealers(query: string) {
+	if (!query) {
+		dealerList.value = [];
+		return;
+	}
+
+	try {
+		const res = await service.dealer.dealer.list({
+			keyWord: query,
+			status: 1 // 只获取启用状态的经销商
+		});
+
+		dealerList.value = res.map((dealer: any) => ({
+			label: dealer.name,
+			value: dealer.id
+		}));
+	} catch (error) {
+		console.error('搜索经销商失败:', error);
+		dealerList.value = [];
+	}
+}
+
 // 组件挂载时加载品牌列表
 onMounted(async () => {
+	// 初始化时加载部分经销商数据
+	try {
+		const res = await service.dealer.dealer.list({
+			status: 1,
+			pageSize: 20
+		});
 
+		dealerList.value = res.map((dealer: any) => ({
+			label: dealer.name,
+			value: dealer.id
+		}));
+	} catch (error) {
+		console.error('加载经销商列表失败:', error);
+	}
 });
 </script>

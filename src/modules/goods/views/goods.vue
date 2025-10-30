@@ -192,7 +192,7 @@ const Table = useTable({
 			minWidth: 200,
 		},
 		// { label: t("所属品牌"), prop: "brandName", minWidth: 140 },
-		{ label: t("展示价格"), prop: "price", minWidth: 140, formatter: (row) => (row.price / 100).toFixed(2) },
+		{ label: t("展示价格"), prop: "price", minWidth: 140, formatter: (row) => '¥' + (row.price / 100).toFixed(2) },
 		{
 			label: t("兑换积分"),
 			prop: "costPoints",

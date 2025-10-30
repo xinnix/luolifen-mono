@@ -361,6 +361,11 @@ declare namespace Eps {
 		isImport?: number;
 
 		/**
+		 * 是否被删除
+		 */
+		isDeleted?: number;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: string;
@@ -416,6 +421,11 @@ declare namespace Eps {
 		 * 码值前缀
 		 */
 		codePrefix?: string;
+
+		/**
+		 * 是否删除
+		 */
+		isDeleted?: number;
 
 		/**
 		 * 创建时间
@@ -518,6 +528,11 @@ declare namespace Eps {
 		 * 客服邮箱
 		 */
 		serviceEmail?: string;
+
+		/**
+		 * 是否删除
+		 */
+		isDeleted?: number;
 
 		/**
 		 * 创建时间
@@ -838,6 +853,11 @@ declare namespace Eps {
 		isImport?: number;
 
 		/**
+		 * 是否被删除
+		 */
+		isDeleted?: number;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: string;
@@ -1061,6 +1081,31 @@ declare namespace Eps {
 		 * 销售积分是否用户扫码后获得
 		 */
 		isAddSalerPointAfterUserGet?: number;
+
+		/**
+		 * 区域经销商高库存阈值
+		 */
+		regionalDealerHighStockThreshold?: number;
+
+		/**
+		 * 区域经销商低库存阈值
+		 */
+		regionalDealerLowStockThreshold?: number;
+
+		/**
+		 * 门店高库存阈值
+		 */
+		storeHighStockThreshold?: number;
+
+		/**
+		 * 门店低库存阈值
+		 */
+		storeLowStockThreshold?: number;
+
+		/**
+		 * 产品滞销天数阈值
+		 */
+		productSlowMovingDaysThreshold?: number;
 
 		/**
 		 * 创建时间
@@ -1327,6 +1372,11 @@ declare namespace Eps {
 		 * 品牌ID
 		 */
 		brandId?: number;
+
+		/**
+		 * 级别
+		 */
+		dealerLevel?: number;
 
 		/**
 		 * 任意键值
@@ -3417,6 +3467,11 @@ declare namespace Eps {
 		createBy?: string;
 
 		/**
+		 * 是否删除
+		 */
+		isDeleted?: number;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: string;
@@ -3477,6 +3532,11 @@ declare namespace Eps {
 		 * 创建人
 		 */
 		createBy?: string;
+
+		/**
+		 * 是否删除
+		 */
+		isDeleted?: number;
 
 		/**
 		 * 创建时间
@@ -4877,14 +4937,14 @@ declare namespace Eps {
 		import(data?: any): Promise<any>;
 
 		/**
-		 * 删除
-		 */
-		delete(data?: any): Promise<any>;
-
-		/**
 		 * 修改
 		 */
 		update(data?: any): Promise<any>;
+
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
 
 		/**
 		 * 单个信息
@@ -4916,8 +4976,8 @@ declare namespace Eps {
 		permission: {
 			getChildrenDealers: string;
 			import: string;
-			delete: string;
 			update: string;
+			delete: string;
 			info: string;
 			list: string;
 			page: string;
@@ -4930,8 +4990,8 @@ declare namespace Eps {
 		_permission: {
 			getChildrenDealers: boolean;
 			import: boolean;
-			delete: boolean;
 			update: boolean;
+			delete: boolean;
 			info: boolean;
 			list: boolean;
 			page: boolean;

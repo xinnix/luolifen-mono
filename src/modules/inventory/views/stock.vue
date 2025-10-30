@@ -108,7 +108,7 @@
 		</cl-dialog>
 
 		<!-- 调整记录 -->
-		<cl-dialog v-model="logVisible" :title="'库存调整记录 - ' + logData.productName" width="800px">
+		<cl-dialog v-model="logVisible" :title="'库存调整记录 - ' + logData.productName" width="1000px">
 			<el-table :data="logData.records" border>
 				<el-table-column label="调整前" prop="beforeStockQuantity" align="center" />
 				<el-table-column label="调整数量" prop="adjustQuantity" align="center">

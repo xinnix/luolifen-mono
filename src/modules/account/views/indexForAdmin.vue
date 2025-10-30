@@ -89,6 +89,7 @@ import * as XLSX from 'xlsx';
 const { service, refs, setRefs } = useCool();
 const { t } = useI18n();
 const brandList = ref<any[]>([]);
+const dealerList = ref<any[]>([]);
 // 导出加载状态
 const exportLoading = ref(false);
 
@@ -238,7 +239,8 @@ const Table = useTable({
 					onClick: ({ scope }) => {
 						resetUserPassword(scope.row);
 					}
-				}
+				},
+				'delete'
 			],
 			width: 300
 		}
@@ -327,6 +329,26 @@ const Upsert = useUpsert({
 			}
 		},
 		{
+			prop: 'dealerId',
+			label: t('所属经销商'),
+			span: 12,
+			required: true,
+			component: {
+				name: 'el-select',
+				options: [],
+				props: {
+					filterable: true,
+					remote: true,
+					'remote-method': (query: string) => {
+						searchDealers(query);
+					},
+					placeholder: t('请选择或搜索经销商'),
+					clearable: true,
+					'reserve-keyword': false
+				}
+			}
+		},
+		{
 			prop: 'brandIds',
 			label: t('服务品牌'),
 			span: 12,
@@ -392,6 +414,7 @@ const Upsert = useUpsert({
 	onSubmit(data, { next }) {
 		next({
 			// departmentId: ViewGroup.value?.selected?.id,
+			dealerName: dealerList.value.find(i => i.id == data.dealerId).name,
 			...data
 		});
 	},
@@ -421,6 +444,9 @@ const Upsert = useUpsert({
 				})
 			);
 		});
+
+		// 加载经销商列表
+		loadAllDealers();
 	},
 
 	plugins: [Plugins.Form.setFocus('name')]
@@ -463,6 +489,32 @@ const Search = useSearch({
 						}
 					}
 				}
+			}
+		},
+		{
+			label: t('状态'),
+			prop: 'status',
+			component: {
+				name: 'el-select',
+				props: {
+					placeholder: t('请选择状态'),
+					clearable: true,
+					onChange(val) {
+						refresh({
+							status: val
+						})
+					}
+				},
+				options: [
+					{
+						label: t('启用'),
+						value: 1
+					},
+					{
+						label: t('禁用'),
+						value: 0
+					}
+				]
 			}
 		}
 	]
@@ -609,6 +661,40 @@ async function exportUserExcel() {
 		ElMessage.error(`导出失败: ${error.message || '请稍后重试'}`);
 	} finally {
 		exportLoading.value = false;
+	}
+}
+
+// 搜索经销商
+async function searchDealers(query: string) {
+	try {
+		const res = await service.dealer.dealer.list({
+			keyWord: query,
+			status: 1 // 只获取启用状态的经销商
+		});
+		const options = res.map((dealer: any) => ({
+			label: dealer.name,
+			value: dealer.id
+		}));
+		Upsert.value?.setOptions('dealerId', options);
+	} catch (error) {
+		console.error('搜索经销商失败:', error);
+	}
+}
+
+// 加载所有经销商（初始化时）
+async function loadAllDealers() {
+	try {
+		const res = await service.dealer.dealer.list({
+			status: 1 // 只获取启用状态的经销商
+		});
+		dealerList.value = res;
+		const options = res.map((dealer: any) => ({
+			label: dealer.name,
+			value: dealer.id
+		}));
+		Upsert.value?.setOptions('dealerId', options);
+	} catch (error) {
+		console.error('加载经销商列表失败:', error);
 	}
 }
 </script>
