@@ -9,6 +9,8 @@ import { ProductProductEntity } from '../../product/entity/product';
 import { DealerDealerEntity } from '../../dealer/entity/dealer';
 import { ItemCodePackLogEntity } from '../../itemcode/entity/packlog';
 import { InventoryAdjustEntity } from '../entity/adjust';
+import { ItemCodeDestoryLogEntity } from '../../itemcode/entity/destorylog';
+import { ItemCodeCodeEntity } from '../../itemcode/entity/code';
 /**
  * 库存事件处理服务
  */
@@ -24,6 +26,8 @@ export class InventoryStockEvent {
   dealerDealerEntity: Repository<DealerDealerEntity>;
   @InjectEntityModel(InventoryAdjustEntity)
   inventoryAdjustEntity: Repository<InventoryAdjustEntity>;
+  @InjectEntityModel(ItemCodeCodeEntity)
+  itemCodeCodeEntity: Repository<ItemCodeCodeEntity>;
   @Logger()
   logger: ILogger;
 
@@ -46,6 +50,67 @@ export class InventoryStockEvent {
   //   );
   // }
 
+  @Event('itemcode.code.destroy')
+  async handleItemCodeDestroy(destoryLog: ItemCodeDestoryLogEntity) {
+    this.logger.info('销毁事件处理:更新产品库存', {
+      destoryLogId: destoryLog.id,
+      destoryUserId: destoryLog.destoryUserId,
+      destoryUserName: destoryLog.destoryUserName,
+      destoryTime: destoryLog.destoryTime,
+      destoryReason: destoryLog.destoryReason,
+      destoryCodes: destoryLog.destoryCodes,
+      createTime: new Date(),
+    });
+    // 统计销毁的产品码所代表的产品的数量
+    const products = await this.itemCodeCodeEntity
+      .createQueryBuilder('itemCodeCode')
+      .select('SUM(itemCodeCode.productQuantity)', 'count')
+      .addSelect('itemCodeCode.productId', 'productId')
+      .groupBy('itemCodeCode.productId')
+      .where('itemCodeCode.codeValue IN (:...codes)', {
+        codes: destoryLog.destoryCodes,
+      })
+      .getRawMany();
+    for (const product of products) {
+      await this.handleStockDecrease(
+        1, // 只有总部有销毁权限
+        parseInt(product.productId, 10),
+        parseInt(product.count, 10),
+        '产品码销毁'
+      );
+    }
+  }
+
+  @Event('itemcode.code.revertDestroy')
+  async handleItemCodeRevertDestroy(destoryLog: ItemCodeDestoryLogEntity) {
+    this.logger.info('恢复销毁事件处理:更新产品库存', {
+      destoryLogId: destoryLog.id,
+      destoryUserId: destoryLog.destoryUserId,
+      destoryUserName: destoryLog.destoryUserName,
+      destoryTime: destoryLog.destoryTime,
+      destoryReason: destoryLog.destoryReason,
+      destoryCodes: destoryLog.destoryCodes,
+      createTime: new Date(),
+    });
+    // 统计销毁的产品码所代表的产品的数量
+    const products = await this.itemCodeCodeEntity
+      .createQueryBuilder('itemCodeCode')
+      .select('SUM(itemCodeCode.productQuantity)', 'count')
+      .addSelect('itemCodeCode.productId', 'productId')
+      .groupBy('itemCodeCode.productId')
+      .where('itemCodeCode.codeValue IN (:...codes)', {
+        codes: destoryLog.destoryCodes,
+      })
+      .getRawMany();
+    for (const product of products) {
+      await this.handleStockIncrease(
+        1, // 只有总部有销毁权限
+        parseInt(product.productId, 10),
+        parseInt(product.count, 10),
+        '撤销产品码销毁'
+      );
+    }
+  }
   /**
    * 处理出库事件
    */

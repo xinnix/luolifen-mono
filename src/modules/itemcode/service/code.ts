@@ -58,6 +58,11 @@ export class ItemCodeCodeService extends BaseService {
     let codeInfo = await this.itemCodeCodeEntity.findOne({
       where: { codeValue: code },
     });
+    // 码是否已被销毁
+    if (codeInfo?.isDestroyed) {
+      throw new CoolCommException('该码已被销毁');
+    }
+
     if (!codeInfo) {
       // 这里已经判断没拿到码的信息，再判断这个码是否是米多码从而去创建
       if (source === 'miduo') {

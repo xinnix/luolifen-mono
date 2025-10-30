@@ -40,6 +40,13 @@ export class ItemCodeDestoryLogService extends BaseService {
       { codeValue: In(codes) },
       { isDestroyed: 1, destroyedTime: new Date(), destroyerId: user.id }
     );
+    // 统计销毁的产品码所代表的产品的数量
+    const productCount = await this.itemCodeCodeEntity
+      .createQueryBuilder('itemCodeCode')
+      .select('COUNT(DISTINCT itemCodeCode.productId)', 'count')
+      .where('itemCodeCode.codeValue IN (:...codes)', { codes })
+      .getRawOne();
+    await this.coolEventManager.emit('itemcode.code.destroy', destoryLog);
     return destoryLog;
   }
   async revertDestory(userId: number, destoryLogId: number) {
@@ -64,6 +71,7 @@ export class ItemCodeDestoryLogService extends BaseService {
         revertTime: new Date(),
       }
     );
+    await this.coolEventManager.emit('itemcode.code.revertDestroy', destoryLog);
     return destoryLog;
   }
 }

@@ -3,6 +3,7 @@ import { CoolController, BaseController } from '@cool-midway/core';
 import { ItemCodeCodeEntity } from '../../entity/code';
 import { ItemCodeCodeService } from '../../service/code';
 import { BatchCheckRequestDTO, BatchCheckResponseDTO } from '../../dto/code';
+import { SelectQueryBuilder } from 'typeorm';
 /**
  * 模拟产线测试数据DTO
  */
@@ -70,6 +71,9 @@ export class MockProductionDataDTO {
       'status',
     ],
     fieldLike: ['codeValue'],
+    extend: async (find: SelectQueryBuilder<ItemCodeCodeEntity>) => {
+      find.andWhere('isDestroyed = false');
+    },
   },
 })
 export class AdminItemCodeCodeController extends BaseController {
