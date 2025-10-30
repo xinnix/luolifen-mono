@@ -541,6 +541,7 @@ async function performVerification() {
 
 // 开始扫码
 function startScan() {
+	code.value = "";
 	uni.scanCode({
 		success: async (res) => {
 			const scannedUrl = res.result;

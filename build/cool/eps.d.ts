@@ -86,6 +86,11 @@ declare namespace Eps {
 		serviceEmail?: string;
 
 		/**
+		 * 是否删除
+		 */
+		isDeleted?: number;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: string;
@@ -245,6 +250,11 @@ declare namespace Eps {
 		isImport?: number;
 
 		/**
+		 * 是否被删除
+		 */
+		isDeleted?: number;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: string;
@@ -337,6 +347,31 @@ declare namespace Eps {
 		 * 销售积分是否用户扫码后获得
 		 */
 		isAddSalerPointAfterUserGet?: number;
+
+		/**
+		 * 区域经销商高库存阈值
+		 */
+		regionalDealerHighStockThreshold?: number;
+
+		/**
+		 * 区域经销商低库存阈值
+		 */
+		regionalDealerLowStockThreshold?: number;
+
+		/**
+		 * 门店高库存阈值
+		 */
+		storeHighStockThreshold?: number;
+
+		/**
+		 * 门店低库存阈值
+		 */
+		storeLowStockThreshold?: number;
+
+		/**
+		 * 产品滞销天数阈值
+		 */
+		productSlowMovingDaysThreshold?: number;
 
 		/**
 		 * 创建时间
@@ -1717,24 +1752,9 @@ declare namespace Eps {
 		adminId?: number;
 
 		/**
-		 * 关联管理员名称
+		 * 是否删除
 		 */
-		adminName?: string;
-
-		/**
-		 * 关联经销商ID
-		 */
-		dealerId?: number;
-
-		/**
-		 * 关联经销商名称
-		 */
-		dealerName?: string;
-
-		/**
-		 * 关联经销商身份
-		 */
-		identity?: string;
+		isDeleted?: number;
 
 		/**
 		 * 创建时间
@@ -2075,6 +2095,11 @@ declare namespace Eps {
 		 * 创建人
 		 */
 		createBy?: string;
+
+		/**
+		 * 是否删除
+		 */
+		isDeleted?: number;
 
 		/**
 		 * 创建时间
