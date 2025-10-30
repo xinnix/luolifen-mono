@@ -26,7 +26,7 @@ export class InventoryStockService extends BaseService {
   dealerDealerEntity: Repository<DealerDealerEntity>;
 
   @Inject()
-  eventManager: CoolEventManager;
+  coolEventManager: CoolEventManager;
 
   @Logger()
   logger: ILogger;
@@ -70,27 +70,6 @@ export class InventoryStockService extends BaseService {
     return true;
   }
 
-  /**
-   * 检查库存预警
-   */
-  private async checkWarning(stockId: number) {
-    const stock = await this.inventoryStockEntity.findOne({
-      where: { id: stockId },
-    });
-
-    if (!stock) {
-      return;
-    }
-
-    // 如果当前库存低于预警值，创建预警记录
-    if (stock.currentStockQuantity <= stock.minimumStockWarningValue) {
-      // 出发预警事件
-      await this.eventManager.emit('warning', {
-        stockId,
-        warningType: 'STOCK_LOW',
-      });
-    }
-  }
   /**
    * 处理库存增加
    */

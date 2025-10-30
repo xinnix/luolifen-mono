@@ -59,9 +59,6 @@ export class ItemCodeCodeService extends BaseService {
       where: { codeValue: code },
     });
     // 码是否已被销毁
-    if (codeInfo?.isDestroyed) {
-      throw new CoolCommException('该码已被销毁');
-    }
 
     if (!codeInfo) {
       // 这里已经判断没拿到码的信息，再判断这个码是否是米多码从而去创建
@@ -89,6 +86,14 @@ export class ItemCodeCodeService extends BaseService {
       } else {
         throw new CoolCommException('未找到该码信息');
       }
+    }
+
+    if (codeInfo?.isDestroyed) {
+      throw new CoolCommException('该码已被销毁');
+    }
+
+    if (codeInfo?.parentCodeValue) {
+      throw new CoolCommException('该码已被装套盒无法单独扫码');
     }
 
     if (codeInfo.currentDealerId !== operator.dealerId) {

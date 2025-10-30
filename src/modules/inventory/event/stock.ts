@@ -1,5 +1,10 @@
-import { Logger } from '@midwayjs/core';
-import { CoolCommException, CoolEvent, Event } from '@cool-midway/core';
+import { Inject, Logger } from '@midwayjs/core';
+import {
+  CoolCommException,
+  CoolEvent,
+  CoolEventManager,
+  Event,
+} from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
 import { Repository } from 'typeorm';
 import { InventoryStockEntity } from '../entity/stock';
@@ -11,6 +16,7 @@ import { ItemCodePackLogEntity } from '../../itemcode/entity/packlog';
 import { InventoryAdjustEntity } from '../entity/adjust';
 import { ItemCodeDestoryLogEntity } from '../../itemcode/entity/destorylog';
 import { ItemCodeCodeEntity } from '../../itemcode/entity/code';
+import { ConfConfEntity } from '../../globalConf/entity/conf';
 /**
  * 库存事件处理服务
  */
@@ -28,6 +34,11 @@ export class InventoryStockEvent {
   inventoryAdjustEntity: Repository<InventoryAdjustEntity>;
   @InjectEntityModel(ItemCodeCodeEntity)
   itemCodeCodeEntity: Repository<ItemCodeCodeEntity>;
+  @InjectEntityModel(ConfConfEntity)
+  globalConfigEntity: Repository<ConfConfEntity>;
+
+  @Inject()
+  coolEventManager: CoolEventManager;
   @Logger()
   logger: ILogger;
 
@@ -76,7 +87,7 @@ export class InventoryStockEvent {
         1, // 只有总部有销毁权限
         parseInt(product.productId, 10),
         parseInt(product.count, 10),
-        '产品码销毁'
+        '产品码销毁' + 'destroyLogId:' + destoryLog.id
       );
     }
   }
@@ -107,7 +118,8 @@ export class InventoryStockEvent {
         1, // 只有总部有销毁权限
         parseInt(product.productId, 10),
         parseInt(product.count, 10),
-        '撤销产品码销毁'
+        '撤销产品码销毁' + 'destroyLogId:' + destoryLog.id,
+        'revertDestory'
       );
     }
   }
@@ -136,11 +148,11 @@ export class InventoryStockEvent {
         transfer.fromDealerId,
         parseInt(productIdStr, 10),
         productStats[productIdStr].totalProductCount,
-        '出库'
+        '出库' + '流转单号:' + transfer.transferOrderNumber
       );
     }
   }
-  @Event('inventory.transfer.reset')
+  @Event('inventory.transfer.revoke')
   async handleTransferReset(transfer: InventoryTransferEntity) {
     this.logger.info('撤销出库事件处理:更新产品库存', {
       transferId: transfer.id,
@@ -150,6 +162,20 @@ export class InventoryStockEvent {
       toDealerId: transfer.toDealerId,
       createTime: new Date(),
     });
+    // 3. 重置库存状态（恢复出库前的库存数量）
+    const productStats = transfer.productStats;
+    for (const productIdStr in productStats) {
+      if (productIdStr === 'unknown') {
+        continue;
+      }
+      await this.handleStockIncrease(
+        transfer.fromDealerId,
+        parseInt(productIdStr, 10),
+        productStats[productIdStr].totalProductCount,
+        '撤销出库' + '流转单号:' + transfer.transferOrderNumber,
+        'revokeOutBound'
+      );
+    }
 
     // 注意：库存状态重置已经在 revokeOutBound 事务中处理，这里只需要记录日志
     // 如果需要额外的业务逻辑（如通知、统计等），可以在这里处理
@@ -202,7 +228,8 @@ export class InventoryStockEvent {
               transfer.toDealerId, // 入库是针对 toDealerId
               productId,
               quantity,
-              '收货'
+              '收货入库' + '流转单号:' + transfer.transferOrderNumber,
+              'normal'
             );
             this.logger.info('单品入库操作完成', {
               transferId: transfer.id,
@@ -302,7 +329,7 @@ export class InventoryStockEvent {
               transfer.fromDealerId,
               productId,
               quantity,
-              '快捷退货出库'
+              '快捷退货出库' + 'transferId:' + transfer.id
             );
 
             // 2. 在目标经销商增库存
@@ -310,7 +337,8 @@ export class InventoryStockEvent {
               transfer.toDealerId,
               productId,
               quantity,
-              '快捷退货入库'
+              '快捷退货入库' + '流转单号:' + transfer.transferOrderNumber,
+              'quickReturn'
             );
 
             this.logger.info('快捷退货库存操作完成', {
@@ -402,7 +430,7 @@ export class InventoryStockEvent {
               transfer.toDealerId,
               productId,
               quantity,
-              '快捷退货撤销出库'
+              '快捷退货撤销出库' + '流转单号:' + transfer.transferOrderNumber
             );
 
             // 2. 在源经销商增库存（撤销时逆向操作）
@@ -410,7 +438,8 @@ export class InventoryStockEvent {
               transfer.fromDealerId,
               productId,
               quantity,
-              '快捷退货撤销入库'
+              '快捷退货撤销入库' + '流转单号:' + transfer.transferOrderNumber,
+              'quickReturn'
             );
 
             this.logger.info('快捷退货撤销库存操作完成', {
@@ -453,7 +482,8 @@ export class InventoryStockEvent {
     dealerId: number,
     productId: number,
     quantity: number,
-    reason?: string
+    reason?: string,
+    type?: string
   ) {
     let stock = await this.inventoryStockEntity.findOne({
       where: { dealerId, productId },
@@ -479,8 +509,13 @@ export class InventoryStockEvent {
     }
     const beforeStockQuantity = stock.currentStockQuantity;
     stock.currentStockQuantity += quantity;
-    stock.totalProductionQuantity += quantity;
+    if (type === 'normal') {
+      stock.totalProductionQuantity += quantity;
+    }
     await this.inventoryStockEntity.save(stock);
+
+    // 检查库存预警
+    await this.checkWarning(stock.id);
     // 增加变动记录
     await this.inventoryAdjustEntity.save({
       dealerId,
@@ -535,6 +570,9 @@ export class InventoryStockEvent {
     );
     await this.inventoryStockEntity.save(stock);
 
+    // 检查库存预警
+    await this.checkWarning(stock.id);
+
     // 增加变动记录
     await this.inventoryAdjustEntity.save({
       dealerId,
@@ -548,5 +586,81 @@ export class InventoryStockEvent {
       operatorId: 0, // 总部经销商ID
       operatorName: '系统',
     });
+  }
+
+  private async checkWarning(stockId: number) {
+    const stock = await this.inventoryStockEntity.findOne({
+      where: { id: stockId },
+    });
+
+    if (!stock) {
+      return;
+    }
+
+    // 获取经销商信息
+    const dealer = await this.dealerDealerEntity.findOne({
+      where: { id: stock.dealerId },
+    });
+
+    if (!dealer) {
+      return;
+    }
+
+    // 获取全局配置
+    const globalConf = await this.globalConfigEntity.findOne({
+      where: {},
+    });
+
+    if (!globalConf) {
+      return;
+    }
+
+    // 根据经销商级别确定预警阈值
+    let lowStockThreshold: number;
+    let highStockThreshold: number;
+
+    // 根据经销商级别设置不同的阈值
+    // dealer.level: 1-总部, 2-地区, 3-门店
+    if (dealer.level === 1) {
+      // 地区经销商
+      lowStockThreshold = globalConf.regionalDealerLowStockThreshold;
+      highStockThreshold = globalConf.regionalDealerHighStockThreshold;
+    } else if (dealer.level === 2) {
+      // 门店
+      lowStockThreshold = globalConf.storeLowStockThreshold;
+      highStockThreshold = globalConf.storeHighStockThreshold;
+    } else {
+      // 总部或其他级别，使用门店阈值作为默认值
+      lowStockThreshold = globalConf.regionalDealerLowStockThreshold;
+      highStockThreshold = globalConf.regionalDealerHighStockThreshold;
+    }
+
+    // 检查低库存预警
+    if (stock.currentStockQuantity <= lowStockThreshold) {
+      await this.coolEventManager.emit('warning.create', {
+        dealerId: stock.dealerId,
+        warningType: 'STOCK_LOW',
+        level: 3,
+        detail: `产品${stock.productName}当前库存${
+          stock.currentStockQuantity
+        }，低于${
+          dealer.level === 2 ? '地区经销商' : '门店'
+        }预警值${lowStockThreshold}`,
+      });
+    }
+
+    // 检查高库存预警
+    if (stock.currentStockQuantity >= highStockThreshold) {
+      await this.coolEventManager.emit('warning.create', {
+        dealerId: stock.dealerId,
+        warningType: 'STOCK_HIGH',
+        level: 2,
+        detail: `产品${stock.productName}当前库存${
+          stock.currentStockQuantity
+        }，高于${
+          dealer.level === 2 ? '地区经销商' : '门店'
+        }预警值${highStockThreshold}`,
+      });
+    }
   }
 }

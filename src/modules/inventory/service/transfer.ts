@@ -862,22 +862,6 @@ export class InventoryTransferService extends BaseService {
       );
     }
 
-    // 3. 重置库存状态（恢复出库前的库存数量）
-    const productStats = transfer.productStats;
-    for (const productIdStr in productStats) {
-      if (productIdStr === 'unknown') {
-        continue;
-      }
-      await this.inventoryStockService.handleStockIncrease(
-        transfer.fromDealerId,
-        parseInt(productIdStr, 10),
-        productStats[productIdStr].totalProductCount,
-        '撤销出库',
-        '系统',
-        queryRunner
-      );
-    }
-
     // 4. 更新流转状态
     await manager.update(this.transferEntity.target, transferId, {
       status: 3,
@@ -886,7 +870,7 @@ export class InventoryTransferService extends BaseService {
       revokeTime: new Date(),
     });
 
-    return true;
+    return transfer;
   }
 
   /**

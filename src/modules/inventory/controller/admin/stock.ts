@@ -34,12 +34,24 @@ import { DealerDealerEntity } from '../../../dealer/entity/dealer';
         requestParam: 'catNumber',
       },
     ],
-    select: ['a.*', 'b.brandName', 'b.brandId', 'catNumber', 'price'],
+    select: [
+      'a.*',
+      'b.brandName',
+      'b.brandId',
+      'catNumber',
+      'price',
+      'c.level as dealerLevel',
+    ],
     join: [
       {
         entity: ProductProductEntity,
         alias: 'b',
         condition: 'a.productId = b.id',
+      },
+      {
+        entity: DealerDealerEntity,
+        alias: 'c',
+        condition: 'a.dealerId = c.id',
       },
     ],
     addOrderBy: {

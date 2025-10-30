@@ -102,7 +102,7 @@ export class AdminInventoryTransferController extends BaseController {
     });
 
     // 在事务提交后记录日志
-    // 注意：状态变更已经在事务中处理，不再需要发送事件
+    await this.coolEventManager.emit('inventory.transfer.revoke', result);
 
     return this.ok(result);
   }

@@ -57,15 +57,29 @@ export class ItemcodeVerifyLogService extends BaseService {
 
     if (!codeInfo) {
       //插入一条验证失败的log;
-      await this.itemCodeVerifyLogEntity.insert({
-        code: decryptedCode,
-        verifyResult: 0,
-        verifyCount: 1,
-        verifyUserIds: userId ? [userId.toString()] : [],
-        verifyTime: new Date(),
-        latitude: location.latitude,
-        longitude: location.longitude,
+      const codeVerifyLog = await this.itemCodeVerifyLogEntity.findOne({
+        where: { code: decryptedCode },
       });
+      if (codeVerifyLog) {
+        // 更新验证失败次数
+        await this.itemCodeVerifyLogEntity.update(
+          { id: codeVerifyLog.id },
+          {
+            verifyCount: codeVerifyLog.verifyCount + 1,
+          }
+        );
+      } else {
+        // 插入新的验证失败记录
+        await this.itemCodeVerifyLogEntity.insert({
+          code: decryptedCode,
+          verifyResult: 0,
+          verifyCount: 1,
+          verifyUserIds: userId ? [userId.toString()] : [],
+          verifyTime: new Date(),
+          latitude: location.latitude,
+          longitude: location.longitude,
+        });
+      }
       throw new CoolCommException('未找到该码信息');
     }
     if (codeInfo.status == 0) {
