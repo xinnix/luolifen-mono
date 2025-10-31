@@ -20,4 +20,8 @@ export class ConfConfEntity extends BaseEntity {
   storeLowStockThreshold: number;
   @Column({ comment: '产品滞销天数阈值', default: 30 })
   productSlowMovingDaysThreshold: number;
+  @Column({ comment: '客服电话', nullable: true })
+  customerServicePhone: string;
+  @Column({ comment: '客服微信链接', nullable: true })
+  customerServiceWechatLink: string;
 }

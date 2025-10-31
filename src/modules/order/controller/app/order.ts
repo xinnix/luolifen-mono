@@ -36,9 +36,9 @@ export class AppOrderOrderController extends BaseController {
       pickupType,
       payType,
       dealerId,
-      receiveAddress,
-      receiveContact,
-      receivePhone,
+      // receiveAddress,
+      // receiveContact,
+      // receivePhone,
       goodsInfo,
     } = body;
     const userId = this.ctx.user.id;
@@ -49,10 +49,10 @@ export class AppOrderOrderController extends BaseController {
         goodsInfo,
         payType,
         pickupType,
-        dealerId,
-        receiveAddress,
-        receiveContact,
-        receivePhone
+        dealerId
+        // receiveAddress,
+        // receiveContact,
+        // receivePhone
       )
     );
   }

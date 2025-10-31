@@ -152,6 +152,8 @@ export class ItemcodeVerifyLogService extends BaseService {
         productName: codeInfo.productName,
         brandId: codeInfo.brandId,
         brandName: codeInfo.brandName,
+        latitude: location.latitude,
+        longitude: location.longitude,
         verifyResult: 1,
         verifyCount: 1,
         verifyUserIds: userId ? [userId.toString()] : [],

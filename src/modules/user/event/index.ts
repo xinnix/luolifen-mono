@@ -63,6 +63,7 @@ export class UserEvent {
           identityId: expert.id,
           dealerId: expert.dealerId,
           dealerName: dealer?.name,
+          realName: expert?.name,
         }
       );
     }
@@ -86,6 +87,7 @@ export class UserEvent {
           identityId: guide.id,
           dealerId: dealer?.id,
           dealerName: dealer?.name,
+          realName: guide?.name,
         }
       );
     }
@@ -118,6 +120,7 @@ export class UserEvent {
           identityId: id,
           dealerId: expert?.dealerId,
           dealerName: dealer?.name,
+          realName: expert?.name,
         }
       );
     }
@@ -150,6 +153,7 @@ export class UserEvent {
           identityId: id,
           dealerId: guide?.dealerId,
           dealerName: dealer?.name,
+          realName: guide?.name,
         }
       );
     }
