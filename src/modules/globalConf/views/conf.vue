@@ -57,6 +57,20 @@
 						placeholder="请输入天数" style="width: 200px" />
 					<span class="form-tip">{{ t("设置产品滞销预警天数阈值，范围1-365天") }}</span>
 				</el-form-item>
+
+				<!-- 客服配置 -->
+				<el-divider content-position="left">{{ t("客服配置") }}</el-divider>
+
+				<el-form-item :label="t('客服电话')" prop="customerServicePhone">
+					<el-input v-model="formData.customerServicePhone" placeholder="请输入客服电话" style="width: 300px" />
+					<span class="form-tip">{{ t("设置客服联系电话") }}</span>
+				</el-form-item>
+
+				<el-form-item :label="t('客服微信链接')" prop="customerServiceWechatLink">
+					<el-input v-model="formData.customerServiceWechatLink" placeholder="请输入客服微信链接"
+						style="width: 300px" />
+					<span class="form-tip">{{ t("设置客服微信二维码或联系链接") }}</span>
+				</el-form-item>
 			</el-form>
 		</el-card>
 	</div>
@@ -90,6 +104,8 @@ const formData = reactive({
 	storeHighStockThreshold: 500,
 	storeLowStockThreshold: 50,
 	productSlowMovingDaysThreshold: 30,
+	customerServicePhone: "",
+	customerServiceWechatLink: "",
 	id: null as number | null,
 });
 
@@ -106,6 +122,8 @@ async function loadConfig() {
 			formData.storeHighStockThreshold = config.storeHighStockThreshold || 500;
 			formData.storeLowStockThreshold = config.storeLowStockThreshold || 50;
 			formData.productSlowMovingDaysThreshold = config.productSlowMovingDaysThreshold || 30;
+			formData.customerServicePhone = config.customerServicePhone || "";
+			formData.customerServiceWechatLink = config.customerServiceWechatLink || "";
 			formData.id = config.id || null;
 		}
 	} catch (error) {
@@ -126,6 +144,8 @@ async function handleSave() {
 			storeHighStockThreshold: formData.storeHighStockThreshold,
 			storeLowStockThreshold: formData.storeLowStockThreshold,
 			productSlowMovingDaysThreshold: formData.productSlowMovingDaysThreshold,
+			customerServicePhone: formData.customerServicePhone,
+			customerServiceWechatLink: formData.customerServiceWechatLink,
 		};
 
 		if (formData.id) {

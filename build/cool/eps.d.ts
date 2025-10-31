@@ -1108,6 +1108,16 @@ declare namespace Eps {
 		productSlowMovingDaysThreshold?: number;
 
 		/**
+		 * 客服电话
+		 */
+		customerServicePhone?: string;
+
+		/**
+		 * 客服微信链接
+		 */
+		customerServiceWechatLink?: string;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: string;
