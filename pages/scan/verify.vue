@@ -124,7 +124,7 @@
 							<uni-icons type="refreshempty" size="18" color="#ffffff" />
 							<text>重新扫码</text>
 						</button>
-						<button class="contact-btn">
+						<button class="contact-btn" @click="contactService">
 							<uni-icons type="chat" size="18" color="var(--text-secondary)" />
 							<text>联系客服</text>
 						</button>
@@ -329,6 +329,8 @@ const showPointsSuccessDialog = ref(false);
 const showPointsFailedDialog = ref(false);
 const earnedPoints = ref(0);
 const failureReason = ref("");
+const globalConfig = ref<any>(null);
+const customerServicePhone = ref("");
 
 // 位置信息相关状态
 interface LocationInfo {
@@ -412,6 +414,19 @@ const locationUtils = {
 	},
 };
 
+// 获取全局配置
+async function loadGlobalConfig() {
+	try {
+		const res = await service.globalConf.conf.list();
+		if (res && res.length > 0) {
+			globalConfig.value = res[0];
+			customerServicePhone.value = globalConfig.value.customerServicePhone || "";
+		}
+	} catch (error) {
+		console.log("获取全局配置失败:", error);
+	}
+}
+
 // 震动反馈工具函数
 const vibrationUtils = {
 	// 成功震动 - 轻快的双击
@@ -464,6 +479,9 @@ function goBack() {
 	uni.navigateBack();
 }
 onShow(async () => {
+	// 获取全局配置
+	await loadGlobalConfig();
+
 	// 检查位置权限状态（不阻塞页面显示）
 	locationUtils
 		.checkLocationPermission()
@@ -693,26 +711,23 @@ function backToHome() {
 // 联系客服
 function contactService() {
 	hidePointsFailedDialog();
-	// 显示客服联系方式选择
-	uni.showActionSheet({
-		itemList: ["拨打客服电话", "在线客服"],
-		success: (res) => {
-			if (res.tapIndex === 0) {
-				// 拨打客服电话
-				uni.makePhoneCall({
-					phoneNumber: "400-123-4567",
-					fail: () => {
-						ui.showToast("拨打失败，请手动拨打 400-123-4567");
-					},
-				});
-			} else if (res.tapIndex === 1) {
-				// 跳转到在线客服页面或打开客服聊天
-				router.push({
-					path: "/pages/service/contact",
-					mode: "navigateTo",
-				});
-			}
+
+	// 检查是否有配置客服电话
+	if (!customerServicePhone.value) {
+		ui.showToast("客服电话未配置，请稍后再试");
+		return;
+	}
+
+	// 直接拨打客服电话
+	uni.makePhoneCall({
+		phoneNumber: customerServicePhone.value,
+		success: () => {
+			console.log("拨打客服电话成功");
 		},
+		fail: (err) => {
+			console.log("拨打客服电话失败:", err);
+			ui.showToast("拨打电话失败，请手动拨打：" + customerServicePhone.value);
+		}
 	});
 }
 

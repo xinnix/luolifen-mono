@@ -167,11 +167,11 @@ async function submitOrder() {
         ui.showLoading()
         const res = await service.order.order.submitOrder({
             dealerId: currentShop.value?.id,
-            pickupType: pickupType.value,
+            pickupType: pickupType.value, // 默认自提无法变更
             payType: payType.value === 'points' ? 0 : 1,
-            receiveAddress: currentShop.value?.address,
-            receiveContact: currentShop.value?.contact,
-            receivePhone: currentShop.value?.phone,
+            // receiveAddress: currentShop.value?.address,
+            // receiveContact: currentShop.value?.contact,
+            // receivePhone: currentShop.value?.phone,
             goodsInfo: [{
                 id: goods.value?.id,
                 name: goods.value?.name,

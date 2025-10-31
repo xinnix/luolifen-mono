@@ -2,29 +2,30 @@
     <view class="order-detail-page">
         <!-- 状态大条 -->
         <view class="order-status-bar">
-            <uni-icons type="checkbox-filled" size="30" color="#fff" class="success-icon" />
+            <uni-icons type="checkbox-filled" size="36" color="#fff" class="success-icon" />
             <text class="order-status-text">{{
                 statusText(order.status)
-            }}</text>
+                }}</text>
         </view>
 
         <!-- 商品信息 -->
-        <view class="section-title">商品信息</view>
-        <view class="goods-info-row">
-            <image class="goods-img" :src="goods.image || defaultImg" mode="aspectFill" />
-            <view class="goods-info">
-                <view class="goods-title">{{ goods.name }}</view>
-                <view class="goods-qty">x{{ goods.count }}</view>
+        <view class="info-section">
+            <view class="section-title">商品信息</view>
+            <view class="goods-info-row">
+                <image class="goods-img" :src="goods.image || defaultImg" mode="aspectFill" />
+                <view class="goods-info">
+                    <view class="goods-title">{{ goods.name }}</view>
+                    <view class="goods-qty">x{{ goods.count }}</view>
+                </view>
+                <view class="goods-info-right">
+                    <view class="goods-price">￥{{ goods.price / 100 }}</view>
+                </view>
             </view>
-            <view class="goods-info-right">
-                <view class="goods-price">￥{{ goods.price / 100 }}</view>
+            <view class="goods-price-total">
+                <view class="total-label">实付金额</view>
+                <view class="total-amount">￥{{ order.cash / 100 }}</view>
             </view>
         </view>
-        <view class="goods-price-total">
-            <view>实付</view>
-            <view class="meta-value">￥{{ order.cash / 100 }}</view>
-        </view>
-
 
         <!-- 二维码区 -->
         <!-- <view class="qrcode-section" v-if="order.status === 1">
@@ -33,91 +34,101 @@
         </view> -->
 
         <!-- 门店信息 -->
-        <view class="section-title">自提门店</view>
-        <view class="store-section">
-            <view class="store-header">
-                <text class="store-name">
-                    {{ dealer.name }}
-                </text>
-            </view>
-            <!-- <view class="store-meta">
-                <cl-icon name="time" size="22" color="#888" />
-                <text>{{ dealer.storeTime }}</text>
-            </view> -->
-            <view class="store-bottom">
-                <view class="store-address">
-                    <text class="store-address">
-                        {{ dealer.address }}
+        <view class="info-section">
+            <view class="section-title">自提门店</view>
+            <view class="store-section">
+                <view class="store-header">
+                    <uni-icons type="shop-filled" size="28" color="#DD8560" />
+                    <text class="store-name">
+                        {{ dealer.name }}
                     </text>
                 </view>
-                <view class="store-contact">
-                    <uni-icons type="phone-filled" size="20"></uni-icons>
-                    <uni-icons type="paperplane-filled" size="20"></uni-icons>
+                <!-- <view class="store-meta">
+                    <cl-icon name="time" size="22" color="#888" />
+                    <text>{{ dealer.storeTime }}</text>
+                </view> -->
+                <view class="store-bottom">
+                    <view class="store-address">
+                        <uni-icons type="location-filled" size="20" color="#888" />
+                        <text class="store-address-text">
+                            {{ dealer.address }}
+                        </text>
+                    </view>
+                    <!-- <view class="store-contact">
+                        <uni-icons type="phone-filled" size="24" color="#DD8560"></uni-icons>
+                        <uni-icons type="paperplane-filled" size="24" color="#DD8560"></uni-icons>
+                    </view> -->
                 </view>
             </view>
-
         </view>
 
         <!-- 支付信息 -->
-        <view class=" section-title">支付信息
-        </view>
-        <view class="pay-info-row">
-            <view>商品总额</view>
-            <view class="meta-value">￥{{ order.price / 100 }}</view>
-        </view>
-        <view class="pay-info-row">
-            <view>商品优惠</view>
-            <view class="meta-value">-￥{{ order.discount / 100 }}</view>
-        </view>
-        <view class="pay-info-row">
-            <view>积分抵扣</view>
-            <view class="meta-value">-{{ order.points }}</view>
-        </view>
-        <view class="pay-info-row">
-            <view>实付</view>
-            <view class="meta-value">￥{{ order.cash / 100 }}</view>
+        <view class="info-section">
+            <view class="section-title">支付信息</view>
+            <view class="info-card">
+                <view class="pay-info-row">
+                    <view class="info-label">商品总额</view>
+                    <view class="info-value">￥{{ order.price / 100 }}</view>
+                </view>
+                <view class="pay-info-row">
+                    <view class="info-label">商品优惠</view>
+                    <view class="info-value discount">-￥{{ order.discount / 100 }}</view>
+                </view>
+                <view class="pay-info-row">
+                    <view class="info-label">积分抵扣</view>
+                    <view class="info-value discount">-{{ order.points }}</view>
+                </view>
+                <view class="pay-info-row total-row">
+                    <view class="info-label">实付金额</view>
+                    <view class="info-value total">￥{{ order.cash / 100 }}</view>
+                </view>
+            </view>
         </view>
 
         <!-- 收货信息 -->
-        <!-- <view class="section-title">收货信息</view>
-        <view class="ship-info-row">
-            <view>收货人</view>
-            <view class="meta-value">{{ order.receiver }}</view>
-        </view>
-        <view class="ship-info-row">
-            <view>联系电话</view>
-            <view class="meta-value">{{ order.phone }}</view>
-        </view>
-        <view class="ship-info-row">
-            <view>收货地址</view>
-            <view class="meta-value">{{ order.address }}</view>
-        </view>
-        <view class="ship-info-row">
-            <view>物流信息</view>
-            <view class="meta-value">{{ order.deliveryInfo }}</view>
+        <!-- <view class="info-section">
+            <view class="section-title">收货信息</view>
+            <view class="info-card">
+                <view class="ship-info-row">
+                    <view class="info-label">收货人</view>
+                    <view class="info-value">{{ order.receiver }}</view>
+                </view>
+                <view class="ship-info-row">
+                    <view class="info-label">联系电话</view>
+                    <view class="info-value">{{ order.phone }}</view>
+                </view>
+                <view class="ship-info-row">
+                    <view class="info-label">收货地址</view>
+                    <view class="info-value">{{ order.address }}</view>
+                </view>
+                <view class="ship-info-row">
+                    <view class="info-label">物流信息</view>
+                    <view class="info-value">{{ order.deliveryInfo }}</view>
+                </view>
+            </view>
         </view> -->
 
         <!-- 订单信息 -->
-        <view class="section-title">订单信息</view>
-        <view class="order-info-row">
-            <view>订单编号</view>
-            <view class="meta-value">{{ order.orderNum }}</view>
-        </view>
-        <view class="order-info-row">
-            <view>下单时间</view>
-            <view class="meta-value">{{ order.createTime }}</view>
-        </view>
-        <!-- <view class="order-info-row">
-            <view>发货时间</view>
-            <view class="meta-value">{{ order.sendTime }}</view>
-        </view> -->
-        <view class="order-info-row">
-            <view>发货时间</view>
-            <view class="meta-value">{{ order.sendTime }}</view>
-        </view>
-        <view class="order-info-row">
-            <view>收货时间</view>
-            <view class="meta-value">{{ order.confirmTime }}</view>
+        <view class="info-section">
+            <view class="section-title">订单信息</view>
+            <view class="info-card">
+                <view class="order-info-row">
+                    <view class="info-label">订单编号</view>
+                    <view class="info-value">{{ order.orderNum }}</view>
+                </view>
+                <view class="order-info-row">
+                    <view class="info-label">下单时间</view>
+                    <view class="info-value">{{ order.createTime }}</view>
+                </view>
+                <view class="order-info-row">
+                    <view class="info-label">发货时间</view>
+                    <view class="info-value">{{ order.sendTime }}</view>
+                </view>
+                <view class="order-info-row">
+                    <view class="info-label">收货时间</view>
+                    <view class="info-value">{{ order.confirmTime }}</view>
+                </view>
+            </view>
         </view>
 
         <!-- 确认收货按钮 -->
@@ -165,8 +176,17 @@ function confirmReceipt() {
                     });
                     // 更新本地订单状态
                     order.value.status = 3;
-                    // 刷新父页面
-                    router.back();
+                    // 返回上一页并触发刷新
+                    uni.navigateBack({
+                        delta: 1,
+                        success: () => {
+                            // 通过事件总线通知订单列表页面刷新
+                            uni.$emit('orderStatusChanged', {
+                                orderId: order.value.id,
+                                newStatus: 3
+                            });
+                        }
+                    });
 
                 } catch (error) {
                     uni.showToast({
@@ -190,7 +210,7 @@ onLoad(async (params) => {
 
 <style scoped>
 .order-detail-page {
-    background: #fff;
+    background: #f8f9fa;
     min-height: 100vh;
     padding-bottom: 52rpx;
 }
@@ -203,8 +223,9 @@ onLoad(async (params) => {
 }
 
 .order-title {
-    font-size: 36rpx;
+    font-size: 40rpx;
     font-weight: bold;
+    color: #222;
 }
 
 .order-header-right {
@@ -214,79 +235,131 @@ onLoad(async (params) => {
 }
 
 .order-status-bar {
-    background: #111;
+    background: linear-gradient(135deg, #DD8560, #E89B7A);
     color: #fff;
     display: flex;
     align-items: center;
-    font-size: 32rpx;
+    font-size: 36rpx;
     font-weight: bold;
-    padding: 32rpx 0 32rpx 32rpx;
-
+    padding: 40rpx 32rpx;
+    margin-bottom: 24rpx;
+    box-shadow: 0 4rpx 12rpx rgba(221, 133, 96, 0.2);
 }
 
 .order-status-text {
-    margin-left: 16rpx;
-    font-size: 32rpx;
+    margin-left: 20rpx;
+    font-size: 36rpx;
+    font-weight: 600;
+}
+
+.info-section {
+    margin-bottom: 32rpx;
 }
 
 .section-title {
-    font-size: 28rpx;
+    font-size: 32rpx;
     font-weight: bold;
-    margin: 32rpx 0 16rpx 32rpx;
+    margin: 0 32rpx 20rpx 32rpx;
+    color: #222;
+    position: relative;
+    padding-left: 16rpx;
+}
+
+.section-title::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 6rpx;
+    height: 32rpx;
+    background: #DD8560;
+    border-radius: 3rpx;
+}
+
+.info-card {
+    background: #fff;
+    border-radius: 16rpx;
+    margin: 0 32rpx;
+    padding: 24rpx;
+    box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.06);
 }
 
 .goods-info-row {
     display: flex;
     align-items: center;
-    margin: 0 32rpx 16rpx 32rpx;
+    margin: 0 32rpx 20rpx 32rpx;
+    background: #fff;
+    padding: 24rpx;
+    border-radius: 16rpx;
+    box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.06);
 }
 
 .goods-price {
-    color: #aaa;
-    font-size: 24rpx;
+    color: #666;
+    font-size: 28rpx;
+    font-weight: 500;
 }
 
 .goods-price-total {
     display: flex;
     align-items: center;
-    flex-direction: row;
-    justify-content: flex-end;
-    margin: 0 32rpx 16rpx 32rpx;
-    font-size: 28rpx;
+    justify-content: space-between;
+    margin: 0 32rpx 0 32rpx;
+    font-size: 32rpx;
+    font-weight: bold;
+    color: #DD8560;
+    background: #fff;
+    padding: 24rpx;
+    border-radius: 16rpx;
+    box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.06);
+}
+
+.total-label {
+    font-size: 30rpx;
+    color: #666;
+    font-weight: 500;
+}
+
+.total-amount {
+    font-size: 36rpx;
+    color: #DD8560;
     font-weight: bold;
 }
 
 .goods-info-right {
     margin-left: auto;
-    font-size: 28rpx;
+    font-size: 32rpx;
     font-weight: bold;
+    color: #DD8560;
 }
 
-
 .goods-img {
-    width: 120rpx;
-    height: 120rpx;
-    border-radius: 8rpx;
+    width: 140rpx;
+    height: 140rpx;
+    border-radius: 12rpx;
     background: #eee;
-    margin-right: 16rpx;
+    margin-right: 20rpx;
 }
 
 .goods-info {
     flex: 1;
     display: flex;
     flex-direction: column;
-    gap: 8rpx;
+    gap: 12rpx;
 }
 
 .goods-title {
-    font-size: 28rpx;
+    font-size: 32rpx;
     color: #222;
     font-weight: bold;
+    line-height: 1.4;
 }
 
 .goods-qty {
-    font-size: 22rpx;
+    font-size: 26rpx;
     color: #888;
+    font-weight: 500;
 }
 
 .goods-meta-row {
@@ -294,86 +367,119 @@ onLoad(async (params) => {
     align-items: center;
     gap: 32rpx;
     margin: 0 32rpx 16rpx 32rpx;
-    font-size: 24rpx;
-    color: #888;
+    font-size: 28rpx;
+    color: #666;
 }
 
 .meta-value {
     color: #222;
+    font-weight: 500;
 }
 
 .qrcode-section {
     display: flex;
-
     flex-direction: column;
     align-items: center;
-    margin: 24rpx 0;
+    margin: 32rpx 0;
+    background: #fff;
+    padding: 40rpx;
+    border-radius: 16rpx;
+    margin: 24rpx 32rpx;
+    box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.06);
 }
 
 .qrcode-img {
     width: 400rpx;
     height: 400rpx;
-    margin-bottom: 12rpx;
+    margin-bottom: 20rpx;
+    border-radius: 12rpx;
 }
 
 .qrcode-code {
-    font-size: 28rpx;
+    font-size: 32rpx;
     color: #222;
-    margin-top: 8rpx;
+    margin-top: 16rpx;
+    font-weight: 600;
+    letter-spacing: 2rpx;
 }
 
 .store-section {
-    background: #c4c4c450;
-    border-radius: 12rpx;
-    margin: 0 32rpx 32rpx 32rpx;
-    padding: 24rpx;
+    background: #fff;
+    border-radius: 16rpx;
+    margin: 0 32rpx;
+    padding: 32rpx;
+    box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.06);
 }
 
 .store-header {
     display: flex;
     align-items: center;
-
-    font-size: 28rpx;
+    font-size: 32rpx;
     font-weight: bold;
     color: #222;
+    margin-bottom: 20rpx;
+    gap: 12rpx;
+}
+
+.store-name {
+    flex: 1;
 }
 
 .store-bottom {
     display: flex;
-    align-items: center;
-    flex-direction: row;
+    align-items: flex-start;
     justify-content: space-between;
+    margin-top: 16rpx;
 }
-
 
 .store-distance {
     margin-left: auto;
     color: #888;
-    font-size: 24rpx;
+    font-size: 28rpx;
 }
 
 .store-meta {
     display: flex;
     align-items: center;
-    margin: 12rpx 0;
-    color: #888;
-    font-size: 22rpx;
+    margin: 16rpx 0;
+    color: #666;
+    font-size: 26rpx;
 }
 
 .store-address {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 8rpx;
-    color: #888;
-    font-size: 24rpx;
-    line-height: 32rpx;
-    margin-bottom: 8rpx;
+    color: #666;
+    font-size: 28rpx;
+    line-height: 1.4;
+    flex: 1;
+    margin-right: 20rpx;
+}
+
+.store-address-text {
+    flex: 1;
+    line-height: 1.5;
 }
 
 .store-contact {
     display: flex;
     align-items: center;
-    gap: 16rpx;
+    gap: 20rpx;
+    flex-shrink: 0;
+}
+
+.info-label {
+    font-size: 28rpx;
+    color: #666;
+    font-weight: 500;
+}
+
+.info-value {
+    font-size: 28rpx;
+    color: #222;
+    font-weight: 500;
+    text-align: right;
 }
 
 .pay-info-row,
@@ -382,37 +488,63 @@ onLoad(async (params) => {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin: 0 32rpx 8rpx 32rpx;
-    font-size: 24rpx;
-    color: #888;
+    padding: 16rpx 0;
+    border-bottom: 1rpx solid #f5f5f5;
 }
 
-.pay-info-row .meta-value,
-.ship-info-row .meta-value,
-.order-info-row .meta-value {
-    color: #222;
-    /* font-weight: bold; */
+.pay-info-row:last-child,
+.ship-info-row:last-child,
+.order-info-row:last-child {
+    border-bottom: none;
+}
+
+.total-row {
+    background: #fef7f4;
+    margin: 16rpx -24rpx -24rpx -24rpx;
+    padding: 20rpx 24rpx;
+    border-radius: 0 0 16rpx 16rpx;
+    border-bottom: none !important;
+}
+
+.total-row .info-label {
+    font-size: 30rpx;
+    font-weight: bold;
+    color: #DD8560;
+}
+
+.total-row .info-value.total {
+    font-size: 32rpx;
+    font-weight: bold;
+    color: #DD8560;
+}
+
+.info-value.discount {
+    color: #52c41a;
 }
 
 .confirm-receipt-section {
-    margin: 32rpx;
-    padding: 24rpx 0;
+    margin: 40rpx 32rpx 32rpx 32rpx;
+    padding: 0;
 }
 
 .confirm-receipt-btn {
     width: 100%;
-    background: #DD8560;
+    background: linear-gradient(135deg, #DD8560, #E89B7A);
     color: #fff;
-    font-size: 32rpx;
-    border-radius: 12rpx;
-    height: 88rpx;
-    line-height: 88rpx;
-    font-weight: 500;
+    font-size: 36rpx;
+    border-radius: 16rpx;
+    height: 96rpx;
+    line-height: 96rpx;
+    font-weight: 600;
     text-align: center;
     transition: all 0.3s ease;
+    box-shadow: 0 4rpx 12rpx rgba(221, 133, 96, 0.3);
+    border: none;
 }
 
 .confirm-receipt-btn:active {
-    background: rgba(221, 133, 96, 0.8);
+    background: linear-gradient(135deg, rgba(221, 133, 96, 0.9), rgba(232, 155, 122, 0.9));
+    transform: translateY(2rpx);
+    box-shadow: 0 2rpx 8rpx rgba(221, 133, 96, 0.3);
 }
 </style>

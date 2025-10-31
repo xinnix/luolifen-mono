@@ -1,13 +1,25 @@
 <template>
     <view class="order-list-page">
+        <!-- 顶部导航 -->
+
+
+        <!-- 订单状态筛选 -->
+        <view class="order-tabs">
+            <view class="order-tab" :class="{ active: currentTab === tab.value }" v-for="tab in tabs" :key="tab.value"
+                @click="switchTab(tab.value)">
+                {{ tab.label }}
+            </view>
+        </view>
 
         <!-- 订单列表 -->
         <view class="order-list" v-if="list.length > 0">
             <view class="order-card" v-for="order in list" :key="order.id">
                 <!-- 订单头部 -->
                 <view class="order-card-header">
-                    <view class="order-header-left">
-                        <text class="order-shop-name">{{ order.dealerName || '罗丽芬专柜' }}</text>
+                    <view class="order-header-top">
+                        <view class="order-header-left">
+                            <text class="order-shop-name">{{ order.dealerName || '罗丽芬专柜' }}</text>
+                        </view>
                         <view class="order-status-label" :class="'status-' + order.status">
                             {{ statusText(order.status) }}
                         </view>
@@ -24,7 +36,7 @@
                             <view class="order-goods-meta">
                                 <view class="order-goods-points">
                                     <uni-icons fontFamily="CustomFont" size="14" color="#DD8560">{{ '\ue70c'
-                                        }}</uni-icons>
+                                    }}</uni-icons>
                                     <text>{{ goods.costPoints || '0' }}</text>
                                 </view>
                                 <view class="order-goods-qty">x{{ goods.count || 1 }}</view>
@@ -56,8 +68,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue';
-import { onLoad } from '@dcloudio/uni-app';
+import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { onLoad, onShow } from '@dcloudio/uni-app';
 import { useUserStore } from '/@/cool/store/user';
 import { service } from '/@/cool/service';
 import { usePager } from '/@/cool';
@@ -68,18 +80,32 @@ const currentTab = ref('all');
 // 订单状态tab
 const tabs = ref([
     { label: '全部', value: 'all' },
-    { label: '待支付', value: '0' },
     { label: '已支付', value: '1' },
     { label: '已发货', value: '2' },
     { label: '已完成', value: '3' }
 ]);
 function refresh(params?: any) {
     const { data, next } = onRefresh(params);
-    next(service.order.order.page({
+    const queryParams: any = {
         brandId: user.info?.brandId,
         userId: user.info?.id,
         ...data
-    }));
+    };
+
+    // 如果不是全部状态，添加状态筛选
+    if (currentTab.value !== 'all') {
+        queryParams.status = parseInt(currentTab.value);
+    }
+
+    next(service.order.order.page(queryParams));
+}
+
+// 切换标签页
+function switchTab(tabValue: string) {
+    currentTab.value = tabValue;
+    refresh({
+        brandId: user.info?.brandId,
+    });
 }
 // 示例数据
 const orders = ref<Eps.OrderOrderEntity[]>([]);
@@ -130,6 +156,29 @@ onLoad(() => {
     refresh({
         brandId: user.info?.brandId,
     });
+});
+
+// 页面显示时刷新数据（从其他页面返回时）
+onShow(() => {
+    refresh({
+        brandId: user.info?.brandId,
+    });
+});
+
+// 监听订单状态变化事件
+onMounted(() => {
+    uni.$on('orderStatusChanged', (data: any) => {
+        console.log('收到订单状态变化事件:', data);
+        // 刷新订单列表
+        refresh({
+            brandId: user.info?.brandId,
+        });
+    });
+});
+
+// 页面卸载时移除事件监听
+onUnmounted(() => {
+    uni.$off('orderStatusChanged');
 });
 
 const statusMap = ['待支付', '已支付', '已发货', '已完成', '已取消'];
@@ -189,48 +238,68 @@ const defaultImg = '/static/default-goods.png';
     display: flex;
     align-items: center;
     background: #fff;
-    padding: 24rpx 32rpx;
+    padding: 20rpx 32rpx;
     margin-bottom: 16rpx;
     box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.03);
+    overflow-x: auto;
+    white-space: nowrap;
 }
 
 .order-tab {
-    font-size: 28rpx;
+    font-size: 26rpx;
     color: #666;
     font-weight: 500;
-    padding: 16rpx 24rpx;
-    margin-right: 24rpx;
-    border-radius: 24rpx;
+    padding: 16rpx 28rpx;
+    margin-right: 12rpx;
+    border-radius: 28rpx;
     transition: all 0.3s ease;
-    background: transparent;
+    background: #F8F8F8;
+    border: 2rpx solid transparent;
+    flex-shrink: 0;
+    min-width: 100rpx;
+    text-align: center;
+}
+
+.order-tab:last-child {
+    margin-right: 0;
 }
 
 .order-tab.active {
-    color: #DD8560;
-    font-weight: bold;
-    background: rgba(221, 133, 96, 0.1);
+    color: #fff;
+    font-weight: 600;
+    background: #DD8560;
+    border-color: #DD8560;
+    box-shadow: 0 4rpx 12rpx rgba(221, 133, 96, 0.3);
 }
 
 /* 订单列表样式 */
 .order-list {
-    padding: 32rpx 32rpx;
+    padding: 0 32rpx 32rpx 32rpx;
 }
 
 .order-card {
     margin-bottom: 24rpx;
     background: #fff;
-    border-radius: 8rpx;
-    box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.06);
+    border-radius: 16rpx;
+    box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.08);
     overflow: hidden;
+    border: 1rpx solid #f0f0f0;
 }
 
 /* 订单头部 */
 .order-card-header {
     display: flex;
+    flex-direction: column;
+    padding: 24rpx 24rpx 16rpx 24rpx;
+    border-bottom: 1rpx solid #f8f8f8;
+    background: #fafafa;
+    gap: 12rpx;
+}
+
+.order-header-top {
+    display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 24rpx 24rpx 16rpx 24rpx;
-    border-bottom: 1rpx solid #f5f5f5;
 }
 
 .order-header-left {
@@ -241,51 +310,64 @@ const defaultImg = '/static/default-goods.png';
 
 .order-shop-name {
     font-size: 26rpx;
-    /* font-weight: bold; */
-    color: #252525;
+    font-weight: 500;
+    color: #333;
 }
 
 .order-time {
-    font-size: 24rpx;
+    font-size: 22rpx;
     color: #999;
+}
+
+.order-status-label {
+    padding: 6rpx 16rpx;
+    font-size: 22rpx;
+    font-weight: 600;
+    background: #f0f9ff;
+    color: #0369a1;
+    border-radius: 16rpx;
+    border: 1rpx solid #bae6fd;
 }
 
 /* 商品信息区域 */
 .order-goods-section {
-    padding: 0 24rpx;
+    padding: 20rpx 24rpx;
 }
 
 .order-goods-row {
     display: flex;
     align-items: flex-start;
     padding: 16rpx 0;
-    border-bottom: 1rpx solid #f8f8f8;
+    border-bottom: 1rpx solid #f5f5f5;
 }
 
 .order-goods-row:last-child {
     border-bottom: none;
+    padding-bottom: 0;
 }
 
 .order-goods-img {
     width: 120rpx;
     height: 120rpx;
     border-radius: 12rpx;
-    background: #f5f5f5;
+    background: #f8f8f8;
     margin-right: 20rpx;
     flex-shrink: 0;
+    border: 1rpx solid #f0f0f0;
 }
 
 .order-goods-info {
     flex: 1;
     display: flex;
     flex-direction: column;
-    gap: 8rpx;
+    gap: 10rpx;
 }
 
 .order-goods-title {
-    font-size: 28rpx;
-    color: #252525;
+    font-size: 26rpx;
+    color: #333;
     line-height: 1.4;
+    font-weight: 500;
     overflow: hidden;
     text-overflow: ellipsis;
     display: -webkit-box;
@@ -297,7 +379,7 @@ const defaultImg = '/static/default-goods.png';
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-top: 8rpx;
+    margin-top: 12rpx;
 }
 
 .order-goods-points {
@@ -306,12 +388,15 @@ const defaultImg = '/static/default-goods.png';
     gap: 6rpx;
     color: #DD8560;
     font-size: 24rpx;
-    font-weight: 500;
+    font-weight: 600;
 }
 
 .order-goods-qty {
-    font-size: 24rpx;
+    font-size: 22rpx;
     color: #666;
+    background: #f8f8f8;
+    padding: 6rpx 12rpx;
+    border-radius: 16rpx;
 }
 
 /* 订单底部 */
@@ -321,7 +406,7 @@ const defaultImg = '/static/default-goods.png';
     justify-content: space-between;
     padding: 20rpx 24rpx 24rpx 24rpx;
     border-top: 1rpx solid #f5f5f5;
-    margin-top: 8rpx;
+    background: #fafafa;
 }
 
 .order-total {
@@ -330,13 +415,13 @@ const defaultImg = '/static/default-goods.png';
 }
 
 .order-total-label {
-    font-size: 26rpx;
+    font-size: 24rpx;
     color: #666;
 }
 
 .order-total-amount {
-    font-size: 30rpx;
-    color: #222;
+    font-size: 28rpx;
+    color: #333;
     font-weight: bold;
     margin-left: 8rpx;
 }
@@ -348,45 +433,50 @@ const defaultImg = '/static/default-goods.png';
 }
 
 .order-detail-btn {
-    background: #252525;
-    color: #fff;
-    font-size: 26rpx;
-    border-radius: 8rpx;
-    padding: 0 32rpx;
-    height: 60rpx;
+    background: #f8f8f8;
+    color: #333;
+    font-size: 24rpx;
+    border-radius: 20rpx;
+    padding: 0 24rpx;
+    height: 56rpx;
     line-height: 56rpx;
     font-weight: 500;
     transition: all 0.3s ease;
+    border: 1rpx solid #e0e0e0;
 }
 
 .order-detail-btn:active {
-    background: rgba(221, 133, 96, 0.1);
+    background: #e8e8e8;
+    transform: scale(0.98);
 }
 
 .confirm-receipt-btn {
-    background: #DD8560;
+    background: linear-gradient(135deg, #DD8560 0%, #c97650 100%);
     color: #fff;
-    font-size: 26rpx;
-    border-radius: 8rpx;
-    padding: 0 32rpx;
-    height: 60rpx;
+    font-size: 24rpx;
+    border-radius: 20rpx;
+    padding: 0 24rpx;
+    height: 56rpx;
     line-height: 56rpx;
-    font-weight: 500;
+    font-weight: 600;
     transition: all 0.3s ease;
+    box-shadow: 0 4rpx 12rpx rgba(221, 133, 96, 0.3);
 }
 
 .confirm-receipt-btn:active {
-    background: rgba(221, 133, 96, 0.8);
+    background: linear-gradient(135deg, #c97650 0%, #b86640 100%);
+    transform: scale(0.98);
 }
 
 /* 状态标签 */
 .order-status-label {
-    padding: 6rpx 16rpx;
-    font-size: 22rpx;
-    font-weight: 500;
-    background: #F8F8F8;
-    color: #252525;
-    border: 1rpx solid #eee;
+    padding: 8rpx 20rpx;
+    font-size: 24rpx;
+    font-weight: 600;
+    background: #f0f9ff;
+    color: #0369a1;
+    border-radius: 20rpx;
+    border: 1rpx solid #bae6fd;
 }
 
 /* 状态颜色 */

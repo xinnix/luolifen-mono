@@ -2,8 +2,11 @@
     <view class="member-page">
         <!-- 顶部导航 -->
         <view class="header">
+            <view class="header-left">
+                <uni-icons type="back" size="24" color="#222" @click="goBack" />
+            </view>
             <text class="title">积分商城</text>
-
+            <view class="header-right"></view>
         </view>
 
         <!-- 积分卡片 -->
@@ -430,20 +433,32 @@ function handlePosterClick(poster: any) {
 .header {
     display: flex;
     align-items: center;
-    justify-content: center;
-    padding: 120rpx 0 20rpx 0;
+    justify-content: space-between;
+    padding: 120rpx 32rpx 20rpx 32rpx;
     background: #fff;
+    position: relative;
+
+    .header-left {
+        display: flex;
+        align-items: center;
+        width: 80rpx;
+    }
 
     .title {
         font-size: 32rpx;
         font-weight: bold;
         color: #222;
+        position: absolute;
+        left: 50%;
+        transform: translateX(-50%);
     }
 
     .header-right {
         display: flex;
         align-items: center;
         gap: 16rpx;
+        width: 80rpx;
+        justify-content: flex-end;
     }
 }
 
