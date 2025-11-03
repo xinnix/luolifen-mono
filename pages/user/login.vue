@@ -13,7 +13,7 @@
 		<view class="bottom-section">
 			<!-- 第一步：微信登录 -->
 			<button v-if="loginStep === 1" class="login-btn" @click="wxLogin" :disabled="loading">
-				{{ loading ? "登录中..." : "微信授权登录" }}
+				{{ loading ? "登录中..." : "登录" }}
 			</button>
 
 			<!-- 第二步：获取手机号 -->
@@ -23,7 +23,7 @@
 				open-type="getPhoneNumber"
 				@getphonenumber="getPhoneNumber"
 			>
-				手机授权登录
+				绑定手机号
 			</button>
 
 			<!-- 第三步：关联管理员账号 -->
