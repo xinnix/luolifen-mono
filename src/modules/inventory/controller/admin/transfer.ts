@@ -205,4 +205,33 @@ export class AdminInventoryTransferController extends BaseController {
     });
     return this.ok(traceInfo);
   }
+
+  /**
+   * 上报收货异常
+   */
+  @Post('/reportException')
+  async reportException(@Body() body: any) {
+    const { transferId, description, underScannedCodes, extraCodes } = body;
+    const userId = this.ctx.admin.userId;
+    const userName = this.ctx.admin.name;
+
+    // 验证必要参数
+    if (!transferId) {
+      throw new CoolCommException('缺少流转单ID');
+    }
+    if (!description || description.trim().length === 0) {
+      throw new CoolCommException('请描述异常情况');
+    }
+
+    const result = await this.inventoryTransferService.reportException({
+      transferId,
+      description: description.trim(),
+      reporterId: userId,
+      reporterName: userName,
+      underScannedCodes: underScannedCodes || [],
+      extraCodes: extraCodes || [],
+    });
+
+    return this.ok(result);
+  }
 }

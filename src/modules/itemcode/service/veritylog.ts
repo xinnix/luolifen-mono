@@ -84,7 +84,7 @@ export class ItemcodeVerifyLogService extends BaseService {
     }
     if (codeInfo.status == 0) {
       await this.coolEventManager.emit('warning.create', {
-        dealerId: codeInfo.currentDealerId,
+        dealerId: 1, // 窜货预警处理单位都是总部
         warningType: 'CROSS_AREA',
         detail: `产品码：${decryptedCode}，并未收箱，但被扫码验证`,
       });
@@ -93,7 +93,7 @@ export class ItemcodeVerifyLogService extends BaseService {
     if (codeInfo.isInStore === 0) {
       // 发出窜货预警事件
       await this.coolEventManager.emit('warning.create', {
-        dealerId: codeInfo.currentDealerId,
+        dealerId: 1, // 窜货预警处理单位都是总部
         warningType: 'CROSS_AREA',
         level: 1,
         detail: `产品码：${decryptedCode}，当前所在经销商为${codeInfo.currentDealerName}，还未到达门店，但被扫码验证`,
@@ -116,7 +116,7 @@ export class ItemcodeVerifyLogService extends BaseService {
         );
         if (distance > 100) {
           await this.coolEventManager.emit('warning.create', {
-            dealerId: codeInfo.currentDealerId,
+            dealerId: 1, // 窜货预警处理单位都是总部
             warningType: 'CROSS_AREA',
             level: 2,
             detail: `产品码：${decryptedCode}，归属门店为${codeInfo.currentDealerName},距离门店${distance}公里，被用户扫码验证`,
@@ -127,7 +127,7 @@ export class ItemcodeVerifyLogService extends BaseService {
     if (codeInfo && codeInfo.transferStatus === 1) {
       // 发出窜货预警事件
       await this.coolEventManager.emit('warning.create', {
-        dealerId: codeInfo.currentDealerId,
+        dealerId: 1, // 窜货预警处理单位都是总部
         warningType: 'CROSS_AREA',
         level: 1,
         detail: `产品码：${decryptedCode}，当前所在经销商为${codeInfo.currentDealerName},正在转运中，但被扫码验证`,

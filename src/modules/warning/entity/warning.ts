@@ -50,4 +50,7 @@ export class WarningWarningEntity extends BaseEntity {
 
   @Column({ comment: '备注', nullable: true })
   remark: string;
+
+  @Column({ comment: '元数据', type: 'simple-json', nullable: true })
+  meta: any;
 }

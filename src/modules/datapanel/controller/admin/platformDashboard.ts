@@ -436,10 +436,6 @@ export class AdminDatapanelPlatformDashboardController extends BaseController {
     const warningList = await this.warningWarningRepository.find({
       where: {
         status: 0, // 未处理
-        triggerTime: Between(
-          new Date(yesterday + ' 00:00:00'),
-          new Date(yesterday + ' 23:59:59')
-        ),
       },
       order: {
         triggerTime: 'DESC',
@@ -465,6 +461,10 @@ export class AdminDatapanelPlatformDashboardController extends BaseController {
           ? '窜货'
           : warning.warningType === 'SLOW_MOVING'
           ? '滞销'
+          : warning.warningType === 'STOCK_HIGH'
+          ? '高库存'
+          : warning.warningType === 'RECEIPT_EXCEPTION'
+          ? '收货异常'
           : '其他',
       // 等级标签
       levelLabel:

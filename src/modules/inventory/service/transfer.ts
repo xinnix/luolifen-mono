@@ -1141,4 +1141,74 @@ export class InventoryTransferService extends BaseService {
       recommender,
     };
   }
+
+  /**
+   * 上报收货异常
+   */
+  async reportException(params: {
+    transferId: number;
+    description: string;
+    reporterId: number;
+    reporterName: string;
+    underScannedCodes?: string[];
+    extraCodes?: string[];
+  }) {
+    const {
+      transferId,
+      description,
+      reporterId,
+      reporterName,
+      underScannedCodes = [],
+      extraCodes = [],
+    } = params;
+
+    // 查询流转单信息
+    const transfer = await this.transferEntity.findOne({
+      where: { id: transferId },
+    });
+
+    if (!transfer) {
+      throw new CoolCommException('流转单不存在');
+    }
+
+    // 构建异常数据meta
+    const exceptionMeta = {
+      transferId,
+      transferOrderNumber: transfer.transferOrderNumber,
+      reporterId,
+      reporterName,
+      underScannedCodes,
+      extraCodes,
+      underScannedCount: underScannedCodes.length,
+      extraCodesCount: extraCodes.length,
+      reportTime: new Date().toISOString(),
+    };
+
+    // 创建收货异常预警
+    await this.coolEventManager.emit('warning.create', {
+      dealerId: transfer.fromDealerId,
+      warningType: 'RECEIPT_EXCEPTION',
+      level: 1, // 重要级别
+      detail: `流转单号：${transfer.transferOrderNumber}，收货异常：${description}，${transfer.toDealerName}上报`,
+      meta: exceptionMeta,
+    });
+
+    this.logger.info('收货异常上报成功', {
+      transferId,
+      transferOrderNumber: transfer.transferOrderNumber,
+      description,
+      reporterId,
+      reporterName,
+      dealerId: transfer.toDealerId,
+      dealerName: transfer.toDealerName,
+      underScannedCount: underScannedCodes.length,
+      extraCodesCount: extraCodes.length,
+    });
+
+    return {
+      message: '异常上报成功',
+      transferId,
+      transferOrderNumber: transfer.transferOrderNumber,
+    };
+  }
 }

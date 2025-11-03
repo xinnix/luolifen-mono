@@ -20,8 +20,8 @@ export class InventoryWarningEvent {
 
   @Event('warning.create')
   async warning(data: any) {
-    const { dealerId, warningType, detail, level = 3 } = data;
-    await this.generateWarning(dealerId, warningType, detail, level);
+    const { dealerId, warningType, detail, level = 3, meta } = data;
+    await this.generateWarning(dealerId, warningType, detail, level, meta);
   }
 
   //产生预警的私有方法
@@ -29,7 +29,8 @@ export class InventoryWarningEvent {
     dealerId: number,
     warningType: string,
     detail: string,
-    level = 3
+    level = 3,
+    meta?: any
   ) {
     const dealer = await this.dealerDealerEntity.findOne({
       where: { id: dealerId },
@@ -42,6 +43,7 @@ export class InventoryWarningEvent {
       level,
       status: 0,
       triggerTime: new Date(),
+      meta,
     });
     // todo 根据各种情况推送预警信息给相应人员
   }
