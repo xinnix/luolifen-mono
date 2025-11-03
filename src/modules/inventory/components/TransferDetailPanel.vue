@@ -14,13 +14,13 @@
                                 <el-icon class="mr-1">
                                     <camera />
                                 </el-icon>
-                                进入核验模式
+                                详情核验
                             </el-button>
                             <el-button type="success" @click="confirmReceipt" :disabled="!props.transferData">
                                 <el-icon class="mr-1">
                                     <check />
                                 </el-icon>
-                                直接收货
+                                快速签收
                             </el-button>
                         </div>
                     </div>
@@ -38,12 +38,18 @@
                             <el-tag type="success" size="small" class="ml-2">激活</el-tag>
                         </div>
                         <div class="mode-actions">
-                            <el-button size="small" type="warning" @click="reportException">异常上报</el-button>
-                            <el-button size="small" type="danger" @click="exitCheckMode">
+                            <el-button type="danger" @click="exitCheckMode">
                                 <el-icon class="mr-1">
                                     <close />
                                 </el-icon>
                                 退出核验
+                            </el-button>
+                            <!-- 核验完毕按钮 -->
+                            <el-button type="primary" @click="completeCheck">
+                                <el-icon class="mr-1">
+                                    <check />
+                                </el-icon>
+                                核验完毕
                             </el-button>
                         </div>
                     </div>
@@ -80,11 +86,11 @@
                                         </el-icon>
                                     </template>
                                 </el-input>
-                                <el-button type="primary" @click="handleScanCode" size="large" class="scan-button">
+                                <el-button type="primary" @click="handleScanCode" size="small" class="scan-button">
                                     <el-icon class="mr-1">
                                         <camera />
                                     </el-icon>
-                                    立即扫码
+                                    添加
                                 </el-button>
                             </div>
 
@@ -92,20 +98,35 @@
                             <div v-if="lastScanResult" :class="['scan-result', 'mt-2', lastScanResult.type]">
                                 <el-icon class="mr-1">
                                     <check v-if="lastScanResult.type === 'success'" />
+                                    <warning v-else-if="lastScanResult.type === 'extra'" />
                                     <close v-else />
                                 </el-icon>
                                 <span>{{ lastScanResult.message }}</span>
                             </div>
                         </div>
 
-                        <!-- 确认收货按钮 -->
-                        <el-button type="success" @click="confirmReceipt" :disabled="!isCheckComplete"
-                            style="width: 100%">
-                            <el-icon class="mr-1">
-                                <check />
-                            </el-icon>
-                            确认收货
-                        </el-button>
+                        <!-- 额外码显示区域 -->
+                        <div v-if="extraCodes.size > 0" class="extra-codes-section mb-3">
+                            <div class="extra-codes-header">
+                                <el-icon class="mr-1">
+                                    <warning />
+                                </el-icon>
+                                <span>不在原转运单中的码</span>
+                                <el-tag type="warning" size="small" class="ml-2">{{ extraCodes.size }} 个</el-tag>
+                            </div>
+                            <div class="extra-codes-list">
+                                <div v-for="code in Array.from(extraCodes)" :key="code" class="extra-code-item">
+
+
+                                    <el-tag type="danger" closable @close="removeExtraCode(code)">{{ code }}</el-tag>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 核验操作按钮 -->
+                        <div class="check-actions">
+                            <!-- 核验完毕按钮已移动到顶部 -->
+                        </div>
                     </div>
                 </div>
                 <el-row :gutter="24">
@@ -253,7 +274,8 @@
                                             <template v-for="item in filteredCodes" :key="item.code">
                                                 <!-- 箱码使用折叠面板 -->
                                                 <el-collapse-item v-if="item.type === 'box'" :name="item.code"
-                                                    class="box-collapse-item">
+                                                    class="box-collapse-item"
+                                                    :class="{ 'verified': isCodeVerified(item.code) && isCheckMode }">
                                                     <template #title>
                                                         <div class="collapse-title">
                                                             <el-tag :type="item.status === 1
@@ -262,8 +284,8 @@
                                                                 " size="small" class="status-tag">
                                                                 {{
                                                                     item.status === 1
-                                                                ? '整包'
-                                                                : '拆包'
+                                                                        ? '整包'
+                                                                        : '拆包'
                                                                 }}
                                                             </el-tag>
                                                             <span class="code-text">{{
@@ -271,17 +293,21 @@
                                                                 }}</span>
                                                             <span class="product-name-text">{{ item.catNumber ?
                                                                 `[${item.catNumber}] ` : '' }}{{ item.productName ||
-                                                                '未知产品'
+                                                                    '未知产品'
                                                                 }}{{
                                                                     item.source === 'miduo'
-                                                                ? ' [米多]'
-                                                                : ''
+                                                                        ? ' [米多]'
+                                                                        : ''
                                                                 }}</span>
                                                             <el-tag type="info" size="small" class="count-tag">
                                                                 {{
-                                                                item.productCodes?.length || 0
+                                                                    item.productCodes?.length || 0
                                                                 }}件
                                                             </el-tag>
+                                                            <el-icon v-if="isCodeVerified(item.code) && isCheckMode"
+                                                                class="verified-icon">
+                                                                <check />
+                                                            </el-icon>
                                                         </div>
                                                     </template>
                                                     <div class="collapse-content">
@@ -290,24 +316,24 @@
                                                                 <el-descriptions-item label="产品名称">
                                                                     {{ item.catNumber ? `[${item.catNumber}] ` : '' }}{{
                                                                         item.productName ||
-                                                                    '未知产品'
+                                                                        '未知产品'
                                                                     }}{{
                                                                         item.source === 'miduo'
-                                                                    ? ' [米多]'
-                                                                    : ''
+                                                                            ? ' [米多]'
+                                                                            : ''
                                                                     }}
                                                                 </el-descriptions-item>
                                                                 <el-descriptions-item label="箱状态">
                                                                     {{
                                                                         item.status === 1
-                                                                    ? '整包'
-                                                                    : '拆包'
+                                                                            ? '整包'
+                                                                            : '拆包'
                                                                     }}
                                                                 </el-descriptions-item>
                                                                 <el-descriptions-item label="产品数量" :span="2">
                                                                     {{
                                                                         item.productCodes?.length ||
-                                                                    0
+                                                                        0
                                                                     }}
                                                                     件
                                                                 </el-descriptions-item>
@@ -319,7 +345,8 @@
                                                             </h5>
                                                             <div class="codes-grid">
                                                                 <div v-for="code in item.productCodes" :key="code"
-                                                                    class="code-item">
+                                                                    class="code-item"
+                                                                    :class="{ 'verified': isCodeVerified(code) && isCheckMode }">
                                                                     <span v-if="
                                                                         codeSearchQuery &&
                                                                         code
@@ -329,6 +356,10 @@
                                                                             )
                                                                     " class="highlighted-code">{{ code }}</span>
                                                                     <span v-else class="normal-code">{{ code }}</span>
+                                                                    <el-icon v-if="isCodeVerified(code) && isCheckMode"
+                                                                        class="verified-icon">
+                                                                        <check />
+                                                                    </el-icon>
                                                                 </div>
                                                             </div>
                                                         </div>
@@ -340,7 +371,8 @@
                                         <!-- 单独的产品码 -->
                                         <div class="single-codes">
                                             <template v-for="item in filteredCodes" :key="item.code">
-                                                <div v-if="item.type !== 'box'" class="single-code-item">
+                                                <div v-if="item.type !== 'box'" class="single-code-item"
+                                                    :class="{ 'verified': isCodeVerified(item.code) && isCheckMode }">
                                                     <div class="single-code-header">
                                                         <div class="collapse-title">
                                                             <el-tag type="primary" size="small" class="status-tag">
@@ -351,12 +383,16 @@
                                                                 }}</span>
                                                             <span class="product-name-text">{{ item.catNumber ?
                                                                 `[${item.catNumber}] ` : '' }}{{ item.productName ||
-                                                                '未知产品'
+                                                                    '未知产品'
                                                                 }}{{
                                                                     item.source === 'miduo'
-                                                                ? ' [米多]'
-                                                                : ''
+                                                                        ? ' [米多]'
+                                                                        : ''
                                                                 }}</span>
+                                                            <el-icon v-if="isCodeVerified(item.code) && isCheckMode"
+                                                                class="verified-icon">
+                                                                <check />
+                                                            </el-icon>
                                                         </div>
                                                     </div>
                                                 </div>
@@ -376,6 +412,99 @@
             </div>
         </template>
     </el-drawer>
+
+    <!-- 核验信息弹窗 -->
+    <el-dialog v-model="showCheckResultDialog" title="核验结果" width="600px" :close-on-click-modal="false"
+        custom-class="check-result-dialog">
+        <!-- 核验统计概览 -->
+        <div class="verification-summary">
+            <div class="summary-title">
+                <el-icon><data-analysis /></el-icon>
+                核验统计概览
+            </div>
+            <div class="summary-grid">
+                <div class="summary-item">
+                    <div class="summary-label">应核验码数</div>
+                    <div class="summary-value">{{ totalCodesCount }}</div>
+                </div>
+                <div class="summary-item">
+                    <div class="summary-label">已核验码数</div>
+                    <div class="summary-value">{{ scannedCount }}</div>
+                </div>
+                <div class="summary-item">
+                    <div class="summary-label">核验进度</div>
+                    <div class="summary-value">{{ progressPercentage }}%</div>
+                </div>
+                <div class="summary-item">
+                    <div class="summary-label">额外码数</div>
+                    <div class="summary-value" :class="extraCodes.size > 0 ? 'text-warning' : 'text-success'">
+                        {{ extraCodes.size }}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 对比数据 -->
+        <!-- <div class="comparison-section">
+            <div class="comparison-title">
+                <el-icon><trend-charts /></el-icon>
+                与原转运单对比
+            </div>
+            <div class="comparison-grid">
+                <div class="comparison-item">
+                    <div class="comparison-label">原单产品种类</div>
+                    <div class="comparison-value">{{ productDetails.length }} 种</div>
+                </div>
+                <div class="comparison-item">
+                    <div class="comparison-label">原单总码数</div>
+                    <div class="comparison-value">{{ totalCodesCount }} 个</div>
+                </div>
+                <div class="comparison-item">
+                    <div class="comparison-label">实际核验码数</div>
+                    <div class="comparison-value">{{ scannedCount }} 个</div>
+                </div>
+                <div class="comparison-item">
+                    <div class="comparison-label">差异情况</div>
+                    <div class="comparison-value" :class="getDifferenceClass(totalExpectedCodes, scannedCodes.size)">
+                        {{ getDifferenceText(totalExpectedCodes, scannedCodes.size) }}
+                    </div>
+                </div>
+            </div>
+        </div> -->
+
+
+        <template #footer>
+            <div class="dialog-actions">
+                <!-- 返回继续核验按钮 -->
+                <el-button class="dialog-btn dialog-btn-secondary" @click="returnToContinueCheck">
+                    <el-icon class="mr-1">
+                        <arrow-left />
+                    </el-icon>
+                    返回继续核验
+                </el-button>
+
+                <!-- 100%核验且无额外码：显示确认收货 -->
+                <template v-if="isCheckPerfect">
+                    <el-button class="dialog-btn dialog-btn-primary" @click="confirmReceiptFromDialog">
+                        <el-icon class="mr-1">
+                            <check />
+                        </el-icon>
+                        确认收货
+                    </el-button>
+                </template>
+
+                <!-- 有异常：显示确认收货并标记异常 -->
+                <template v-else>
+                    <el-button class="dialog-btn dialog-btn-warning" @click="confirmReceiptWithExceptionFromDialog">
+                        <el-icon class="mr-1">
+                            <warning />
+                        </el-icon>
+                        确认收货并标记异常
+                    </el-button>
+                </template>
+            </div>
+        </template>
+    </el-dialog>
 </template>
 
 <script lang="ts" setup>
@@ -393,7 +522,13 @@ import {
     Camera,
     Check,
     Close,
-    Warning
+    Warning,
+    ArrowLeft,
+    DataAnalysis,
+    TrendCharts,
+    DocumentCopy,
+    Delete,
+    InfoFilled
 } from '@element-plus/icons-vue';
 import * as XLSX from 'xlsx';
 import { playSuccessSound, playErrorSound, initAudioEffects } from '/@/utils/audioEffects';
@@ -553,6 +688,16 @@ const isCheckComplete = computed(() => {
     return scannedCount.value >= totalCodesCount.value && totalCodesCount.value > 0;
 });
 
+// 计算是否完美核验（100%核验且无额外码）
+const isCheckPerfect = computed(() => {
+    return isCheckComplete.value && extraCodes.value.size === 0;
+});
+
+// 计算预期总码数
+const totalExpectedCodes = computed(() => {
+    return totalCodesCount.value;
+});
+
 // 计算进度百分比
 const progressPercentage = computed(() => {
     if (totalCodesCount.value === 0) return 0;
@@ -577,7 +722,10 @@ const productDetails = ref<any[]>([]);
 const isCheckMode = ref(false);
 const scanCodeInput = ref('');
 const scannedCodes = ref<Set<string>>(new Set());
-const lastScanResult = ref<{ type: 'success' | 'error'; message: string } | null>(null);
+const extraCodes = ref<Set<string>>(new Set()); // 额外扫描的码（不在原装运单中）
+const lastScanResult = ref<{ type: 'success' | 'error' | 'extra'; message: string } | null>(null);
+const checkCompleted = ref(false); // 是否已点击核验完毕
+const showCheckResultDialog = ref(false); // 核验结果弹窗显示状态
 
 // 监听transferData变化，解析数据
 watch(() => props.transferData, (newData) => {
@@ -661,8 +809,10 @@ function enterCheckMode() {
 function exitCheckMode() {
     isCheckMode.value = false;
     lastScanResult.value = null;
+    checkCompleted.value = false;
     // 清空已扫描的记录
     scannedCodes.value.clear();
+    extraCodes.value.clear();
     ElMessage.info('已退出核验模式');
 }
 
@@ -678,8 +828,8 @@ function handleScanCode() {
 }
 
 function handleScanResult(code: string) {
-    // 检查是否已经扫过
-    if (isCodeScanned(code)) {
+    // 检查是否已经扫过（包括正常码和额外码）
+    if (isCodeScanned(code) || extraCodes.value.has(code)) {
         lastScanResult.value = {
             type: 'error',
             message: `条码 ${code} 已经核验过了`
@@ -737,23 +887,156 @@ function handleScanResult(code: string) {
             message: scanMessage
         };
         playSuccessSound();
-
-        // 自动清除结果提示
-        setTimeout(() => {
-            lastScanResult.value = null;
-        }, 3000);
     } else {
+        // 不在原装运单中的额外码
+        extraCodes.value.add(code);
         lastScanResult.value = {
-            type: 'error',
-            message: `条码 ${code} 不在当前转运单中`
+            type: 'extra',
+            message: `额外码 ${code} 已记录（不在原装运单中）`
         };
-        playErrorSound();
+        playErrorSound(); // 使用错误音效提醒这是额外码
     }
+
+    // 自动清除结果提示
+    setTimeout(() => {
+        lastScanResult.value = null;
+    }, 3000);
 }
 
 function isCodeScanned(code: string): boolean {
     // 只检查直接扫描，不检查箱码间接扫描
     return scannedCodes.value.has(code);
+}
+
+// 判断某个码是否已经被核验（包括直接扫描和通过箱码间接核验）
+function isCodeVerified(code: string): boolean {
+    // 检查是否直接扫描过
+    if (scannedCodes.value.has(code)) {
+        return true;
+    }
+
+    // 检查是否通过箱码间接核验
+    for (const item of allCodes.value) {
+        if (item.type === 'box' && item.productCodes?.includes(code)) {
+            // 如果这个产品码在某个箱码中，且该箱码已被扫描，则认为已核验
+            if (scannedCodes.value.has(item.code)) {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+// 删除额外码
+function removeExtraCode(code: string) {
+    extraCodes.value.delete(code);
+    ElMessage.success(`已删除额外码 ${code}`);
+}
+
+// 获取少扫的码
+function getUnderScannedCodes(): string[] {
+    const underScanned: string[] = [];
+
+    allCodes.value.forEach(item => {
+        if (item.type === 'box') {
+            // 检查箱码是否被扫描
+            if (!scannedCodes.value.has(item.code)) {
+                // 箱码未扫描，检查箱内产品码是否都被扫描
+                const productCodes = item.productCodes || [];
+                const unscannedProducts = productCodes.filter(code => !scannedCodes.value.has(code));
+                underScanned.push(...unscannedProducts);
+            }
+        } else {
+            // 单独产品码，检查是否被扫描
+            if (!scannedCodes.value.has(item.code)) {
+                underScanned.push(item.code);
+            }
+        }
+    });
+
+    return underScanned;
+}
+
+// 核验完毕
+function completeCheck() {
+    checkCompleted.value = true;
+    showCheckResultDialog.value = true; // 显示核验结果弹窗
+    ElMessage.success('核验完毕');
+}
+
+// 确认收货并标记异常
+async function confirmReceiptWithException() {
+    try {
+        const { value: description } = await ElMessageBox.prompt('请描述异常情况', '异常描述', {
+            confirmButtonText: '确认收货',
+            cancelButtonText: '取消',
+            inputPlaceholder: '请详细描述异常情况...',
+            inputValidator: (value) => {
+                if (!value || value.trim() === '') {
+                    return '请输入异常描述';
+                }
+                return true;
+            }
+        });
+
+        if (description && description.trim()) {
+            // 收集异常数据
+            const underScannedCodes = getUnderScannedCodes();
+            const extraCodesArray = Array.from(extraCodes.value);
+
+            // 先上报异常
+            await service.inventory.transfer.reportException({
+                transferId: props.transferData?.id,
+                description: description.trim(),
+                underScannedCodes,
+                extraCodes: extraCodesArray
+            });
+            ElMessage.success('异常已上报');
+
+            // 然后确认收货
+            await confirmReceipt();
+        }
+    } catch (error) {
+        if (error !== 'cancel') {
+            console.error('确认收货并标记异常失败:', error);
+            ElMessage.error('操作失败，请重试');
+        }
+    }
+}
+
+// 从弹窗确认收货
+async function confirmReceiptFromDialog() {
+    showCheckResultDialog.value = false;
+    await confirmReceipt();
+}
+
+// 从弹窗确认收货并标记异常
+async function confirmReceiptWithExceptionFromDialog() {
+    showCheckResultDialog.value = false;
+    await confirmReceiptWithException();
+}
+
+// 获取差异样式类
+function getDifferenceClass(expected: number, actual: number) {
+    if (actual > expected) return 'text-warning';
+    if (actual < expected) return 'text-danger';
+    return 'text-success';
+}
+
+// 获取差异文本
+function getDifferenceText(expected: number, actual: number) {
+    const diff = actual - expected;
+    if (diff > 0) return `+${diff}`;
+    if (diff < 0) return `${diff}`;
+    return '一致';
+}
+
+// 返回继续核验
+function returnToContinueCheck() {
+    showCheckResultDialog.value = false;
+    // 可以选择性地重置核验状态，让用户继续核验
+    // checkCompleted.value = false;
 }
 
 // 异常上报
@@ -778,14 +1061,16 @@ async function reportException() {
         if (reason) {
             ElMessage.info('正在提交异常上报...');
 
-            // TODO: 调用异常上报API
-            // await service.inventory.transfer.reportException({
-            // 	transferId: props.transferData?.id,
-            // 	reason: reason.trim(),
-            // 	reporterId: user.info?.id,
-            // 	reporterName: user.info?.name,
-            // 	scannedCodes: Array.from(scannedCodes.value)
-            // });
+            // 收集异常数据
+            const underScannedCodes = getUnderScannedCodes();
+            const extraCodesArray = Array.from(extraCodes.value);
+
+            await service.inventory.transfer.reportException({
+                transferId: props.transferData?.id,
+                description: reason.trim(),
+                underScannedCodes,
+                extraCodes: extraCodesArray
+            });
 
             ElMessage.success('异常上报提交成功，我们会尽快处理');
         }
@@ -1081,6 +1366,12 @@ onMounted(() => {
     background: #f0f9ff;
     border: 1px solid #0ea5e9;
     color: #0c4a6e;
+}
+
+.scan-result.extra {
+    background: #fef2f2;
+    border: 1px solid #f87171;
+    color: #991b1b;
 }
 
 .scan-result.error {
@@ -1419,15 +1710,12 @@ onMounted(() => {
 }
 
 .mode-actions .el-button {
-    border-color: rgba(255, 255, 255, 0.3);
+    /* border-color: rgba(255, 255, 255, 0.3);
     background: rgba(255, 255, 255, 0.1);
-    color: white;
+    color: white; */
 }
 
-.mode-actions .el-button:hover {
-    background: rgba(255, 255, 255, 0.2);
-    border-color: rgba(255, 255, 255, 0.5);
-}
+
 
 /* 退出核验按钮特殊样式 */
 .mode-actions .el-button--danger {
@@ -1450,6 +1738,112 @@ onMounted(() => {
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
 }
 
+/* 收货操作按钮区域 */
+.receipt-actions {
+    display: flex;
+    gap: 12px;
+    margin-top: 16px;
+}
+
+/* 核验操作按钮区域 */
+.check-actions {
+    margin-top: 16px;
+}
+
+.check-complete-section {
+    display: flex;
+    justify-content: center;
+
+}
+
+.check-complete-btn {
+    height: 48px;
+    font-size: 16px;
+    font-weight: 600;
+    border-radius: 8px;
+    background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+    border: none;
+    color: white;
+    box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+    transition: all 0.3s ease;
+    padding: 0 32px;
+}
+
+.check-complete-btn:hover {
+    background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+    box-shadow: 0 6px 20px rgba(59, 130, 246, 0.4);
+    transform: translateY(-2px);
+}
+
+.perfect-check-actions,
+.exception-check-actions {
+    display: flex;
+    justify-content: center;
+}
+
+.receipt-exception-btn {
+    height: 48px;
+    font-size: 16px;
+    font-weight: 600;
+    border-radius: 8px;
+    background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+    border: none;
+    color: white;
+    box-shadow: 0 4px 12px rgba(245, 158, 11, 0.3);
+    transition: all 0.3s ease;
+    padding: 0 24px;
+}
+
+.receipt-exception-btn:hover {
+    background: linear-gradient(135deg, #d97706 0%, #b45309 100%);
+    box-shadow: 0 6px 20px rgba(245, 158, 11, 0.4);
+    transform: translateY(-2px);
+}
+
+.receipt-confirm-btn {
+    flex: 2;
+    height: 48px;
+    font-size: 16px;
+    font-weight: 600;
+    border-radius: 8px;
+    background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+    border: none;
+    box-shadow: 0 4px 12px rgba(16, 185, 129, 0.3);
+    transition: all 0.3s ease;
+}
+
+.receipt-confirm-btn:hover:not(:disabled) {
+    background: linear-gradient(135deg, #059669 0%, #047857 100%);
+    box-shadow: 0 6px 20px rgba(16, 185, 129, 0.4);
+    transform: translateY(-2px);
+}
+
+.receipt-confirm-btn:disabled {
+    background: #d1d5db;
+    color: #9ca3af;
+    box-shadow: none;
+    cursor: not-allowed;
+}
+
+.report-exception-btn {
+    flex: 1;
+    height: 48px;
+    font-size: 14px;
+    font-weight: 600;
+    border-radius: 8px;
+    background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+    border: none;
+    color: white;
+    box-shadow: 0 4px 12px rgba(245, 158, 11, 0.3);
+    transition: all 0.3s ease;
+}
+
+.report-exception-btn:hover {
+    background: linear-gradient(135deg, #d97706 0%, #b45309 100%);
+    box-shadow: 0 6px 20px rgba(245, 158, 11, 0.4);
+    transform: translateY(-2px);
+}
+
 
 
 /* 响应式设计 */
@@ -1465,5 +1859,438 @@ onMounted(() => {
     .codes-grid {
         grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
     }
+}
+</style>
+
+<!-- 全局样式：核验结果弹窗 -->
+<style>
+/* 核验结果弹窗样式 */
+.check-result-dialog .el-dialog__header {
+    background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+    color: white;
+    padding: 20px 24px;
+    border-radius: 8px 8px 0 0;
+}
+
+.check-result-dialog .el-dialog__title {
+    font-size: 18px;
+    font-weight: 600;
+}
+
+.check-result-dialog .el-dialog__body {
+    padding: 24px;
+}
+
+.verification-summary {
+    background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 20px;
+    border: 1px solid #e2e8f0;
+}
+
+.summary-title {
+    font-size: 16px;
+    font-weight: 600;
+    color: #1e293b;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.summary-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 16px;
+}
+
+.summary-item {
+    background: white;
+    padding: 16px;
+    border-radius: 8px;
+    border: 1px solid #e2e8f0;
+    text-align: center;
+}
+
+.summary-label {
+    font-size: 12px;
+    color: #64748b;
+    margin-bottom: 8px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.summary-value {
+    font-size: 24px;
+    font-weight: 700;
+    color: #1e293b;
+}
+
+.comparison-section {
+    background: white;
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 20px;
+    border: 1px solid #e2e8f0;
+}
+
+.comparison-title {
+    font-size: 16px;
+    font-weight: 600;
+    color: #1e293b;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.comparison-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 16px;
+}
+
+.comparison-item {
+    text-align: center;
+    padding: 12px;
+    background: #f8fafc;
+    border-radius: 8px;
+}
+
+.comparison-label {
+    font-size: 12px;
+    color: #64748b;
+    margin-bottom: 8px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.comparison-value {
+    font-size: 18px;
+    font-weight: 600;
+}
+
+.text-success {
+    color: #059669;
+}
+
+.text-warning {
+    color: #d97706;
+}
+
+.text-danger {
+    color: #dc2626;
+}
+
+.extra-codes-detail {
+    background: linear-gradient(135deg, #fef7ed 0%, #fed7aa 100%);
+    border: 1px solid #fb923c;
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 20px;
+    box-shadow: 0 4px 12px rgba(251, 146, 60, 0.15);
+    position: relative;
+    overflow: hidden;
+}
+
+.extra-codes-detail::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+}
+
+.extra-codes-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: #c2410c;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    text-shadow: 0 1px 2px rgba(194, 65, 12, 0.1);
+}
+
+.extra-codes-title .el-icon {
+    font-size: 18px;
+    color: #ea580c;
+    filter: drop-shadow(0 1px 2px rgba(234, 88, 12, 0.3));
+}
+
+.extra-codes-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.extra-code-tag {
+    /* background: linear-gradient(135deg, #f97316 0%, #ea580c 100%); */
+    color: white;
+    padding: 8px 14px;
+    border-radius: 20px;
+    font-size: 13px;
+    font-family: 'SF Mono', 'Monaco', 'Inconsolata', 'Roboto Mono', monospace;
+    font-weight: 600;
+    box-shadow: 0 3px 8px rgba(249, 115, 22, 0.3);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    position: relative;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    cursor: default;
+    user-select: text;
+}
+
+.extra-code-tag::before {
+    content: '';
+    position: absolute;
+    top: 1px;
+    left: 1px;
+    right: 1px;
+    height: 50%;
+    /* background: linear-gradient(180deg, rgba(255, 255, 255, 0.3) 0%, rgba(255, 255, 255, 0.1) 100%); */
+    border-radius: 19px 19px 10px 10px;
+    pointer-events: none;
+}
+
+.extra-code-tag:hover {
+    transform: translateY(-2px) scale(1.02);
+    box-shadow: 0 6px 16px rgba(249, 115, 22, 0.4);
+    background: linear-gradient(135deg, #ea580c 0%, #dc2626 100%);
+}
+
+.extra-code-tag:active {
+    transform: translateY(-1px) scale(1.01);
+    box-shadow: 0 4px 12px rgba(249, 115, 22, 0.35);
+}
+
+.dialog-actions {
+    display: flex;
+    gap: 12px;
+    justify-content: flex-end;
+    margin-top: 24px;
+    padding-top: 20px;
+    border-top: 1px solid #e2e8f0;
+}
+
+.dialog-btn {
+    min-width: 120px;
+    height: 40px;
+    border-radius: 8px;
+    font-weight: 600;
+    transition: all 0.3s ease;
+}
+
+.dialog-btn-primary {
+    background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+    border: none;
+    color: white;
+    box-shadow: 0 4px 12px rgba(16, 185, 129, 0.3);
+}
+
+.dialog-btn-primary:hover {
+    background: linear-gradient(135deg, #059669 0%, #047857 100%);
+    box-shadow: 0 6px 20px rgba(16, 185, 129, 0.4);
+    transform: translateY(-2px);
+}
+
+.dialog-btn-warning {
+    background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+    border: none;
+    color: white;
+    box-shadow: 0 4px 12px rgba(245, 158, 11, 0.3);
+}
+
+.dialog-btn-warning:hover {
+    background: linear-gradient(135deg, #d97706 0%, #b45309 100%);
+    box-shadow: 0 6px 20px rgba(245, 158, 11, 0.4);
+    transform: translateY(-2px);
+}
+
+.dialog-btn-secondary {
+    background: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    color: #475569;
+}
+
+.dialog-btn-secondary:hover {
+    background: #e2e8f0;
+    border-color: #94a3b8;
+    transform: translateY(-1px);
+}
+
+/* 核验状态样式 */
+.verified {
+    position: relative;
+    background: linear-gradient(135deg, #dcfce7 0%, #bbf7d0 100%);
+    border: 2px solid #22c55e;
+    border-radius: 8px;
+    transition: all 0.3s ease;
+}
+
+.verified::before {
+    content: '';
+    position: absolute;
+    top: -2px;
+    left: -2px;
+    right: -2px;
+    bottom: -2px;
+    background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%);
+    border-radius: 10px;
+    z-index: -1;
+    opacity: 0.1;
+    animation: verifiedGlow 2s ease-in-out infinite alternate;
+}
+
+@keyframes verifiedGlow {
+    0% {
+        opacity: 0.1;
+        transform: scale(1);
+    }
+
+    100% {
+        opacity: 0.2;
+        transform: scale(1.02);
+    }
+}
+
+.verified .code-item {
+    background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
+    border: 1px solid #22c55e;
+    color: #15803d;
+}
+
+.verified .single-code-item {
+    background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
+    border: 1px solid #22c55e;
+}
+
+.verified .collapse-title {
+    color: #15803d;
+    font-weight: 600;
+}
+
+.verified-icon {
+    color: #22c55e;
+    font-size: 16px;
+    margin-left: 8px;
+    animation: verifiedPulse 1.5s ease-in-out infinite;
+}
+
+@keyframes verifiedPulse {
+
+    0%,
+    100% {
+        opacity: 1;
+        transform: scale(1);
+    }
+
+    50% {
+        opacity: 0.7;
+        transform: scale(1.1);
+    }
+}
+
+.code-item.verified {
+    background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
+    border: 1px solid #22c55e;
+    color: #15803d;
+    font-weight: 600;
+    box-shadow: 0 2px 8px rgba(34, 197, 94, 0.2);
+}
+
+.box-collapse-item.verified :deep(.el-collapse-item__header) {
+    background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
+    border: 1px solid #22c55e;
+    color: #15803d;
+    font-weight: 600;
+    border-radius: 8px;
+    margin-bottom: 4px;
+}
+
+.single-code-item.verified {
+    background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
+    border: 1px solid #22c55e;
+    color: #15803d;
+    font-weight: 600;
+    box-shadow: 0 2px 8px rgba(34, 197, 94, 0.2);
+}
+
+/* 额外码显示区域样式 */
+.extra-codes-section {
+    border: 1px solid #f87171;
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 16px;
+    box-shadow: 0 4px 12px rgba(248, 113, 113, 0.15);
+    position: relative;
+    overflow: hidden;
+}
+
+.extra-codes-section::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    background: linear-gradient(90deg, #ef4444 0%, #dc2626 100%);
+}
+
+.extra-codes-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #991b1b;
+}
+
+.extra-codes-header .el-icon {
+    font-size: 16px;
+    color: #dc2626;
+}
+
+.extra-codes-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+
+
+.extra-code-item:hover {
+    background: linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%);
+    border-color: #f87171;
+    transform: translateY(-1px) scale(1.02);
+    box-shadow: 0 2px 8px rgba(248, 113, 113, 0.2);
+}
+
+.extra-code-item .code-text {
+    font-family: 'SF Mono', 'Monaco', 'Inconsolata', 'Roboto Mono', monospace;
+    font-size: 13px;
+    font-weight: 600;
+    color: #991b1b;
+    background: rgba(239, 68, 68, 0.1);
+    padding: 4px 8px;
+    border-radius: 4px;
+    border: 1px solid rgba(239, 68, 68, 0.2);
+}
+
+.extra-code-item .remove-btn {
+    padding: 2px;
+    min-height: auto;
+    border-radius: 50%;
+    width: 18px;
+    height: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.extra-code-item .remove-btn .el-icon {
+    font-size: 10px;
 }
 </style>

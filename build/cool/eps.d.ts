@@ -1531,6 +1531,11 @@ declare namespace Eps {
 		isQuickReturn?: number;
 
 		/**
+		 * 预警 Id
+		 */
+		warningId?: number;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: Date;
@@ -3962,6 +3967,11 @@ declare namespace Eps {
 		remark?: string;
 
 		/**
+		 * 元数据
+		 */
+		meta?: string;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: string;
@@ -5574,6 +5584,11 @@ declare namespace Eps {
 		confirmTransfer(data?: any): Promise<any>;
 
 		/**
+		 * reportException
+		 */
+		reportException(data?: any): Promise<any>;
+
+		/**
 		 * revokeOutBound
 		 */
 		revokeOutBound(data?: any): Promise<any>;
@@ -5629,6 +5644,7 @@ declare namespace Eps {
 			quickReturnInbound: string;
 			revokeQuickReturn: string;
 			confirmTransfer: string;
+			reportException: string;
 			revokeOutBound: string;
 			getTraceInfo: string;
 			outBound: string;
@@ -5647,6 +5663,7 @@ declare namespace Eps {
 			quickReturnInbound: boolean;
 			revokeQuickReturn: boolean;
 			confirmTransfer: boolean;
+			reportException: boolean;
 			revokeOutBound: boolean;
 			getTraceInfo: boolean;
 			outBound: boolean;

@@ -1,7 +1,7 @@
 <template>
   <div class="warning-latest-content">
     <div class="warning-header">
-      <h4 class="warning-title">昨日预警</h4>
+      <h4 class="warning-title">实时预警（近10条）</h4>
 
     </div>
 
@@ -16,13 +16,13 @@
 
     <div class="warning-list">
       <div v-for="w in props?.warningList" :key="w.id" class="warning-item" :class="`warning-${w.level}`">
-        <div class="warning-icon">
+        <!-- <div class="warning-icon">
           <el-icon v-if="w.level === 1"><warning-filled /></el-icon>
           <el-icon v-else-if="w.level === 2">
             <warning />
           </el-icon>
           <el-icon v-else><info-filled /></el-icon>
-        </div>
+        </div> -->
         <div class="warning-content">
           <div class="warning-main">
             <span class="warning-who">{{ w.dealerName }}</span>

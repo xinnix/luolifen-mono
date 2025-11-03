@@ -1008,7 +1008,7 @@ function isCodeScanned(code: string): boolean {
 // 异常上报
 async function reportException() {
 	try {
-		const { value: reason } = await ElMessageBox.prompt('请描述遇到的异常情况', '异常上报', {
+		const { value: description } = await ElMessageBox.prompt('请描述遇到的异常情况', '异常上报', {
 			confirmButtonText: '提交',
 			cancelButtonText: '取消',
 			inputPlaceholder: '请详细描述异常情况...',
@@ -1024,17 +1024,13 @@ async function reportException() {
 			}
 		});
 
-		if (reason) {
+		if (description) {
 			ElMessage.info('正在提交异常上报...');
 
-			// TODO: 调用异常上报API
-			// await service.inventory.transfer.reportException({
-			// 	transferId: currentTransfer.value?.id,
-			// 	reason: reason.trim(),
-			// 	reporterId: user.info?.id,
-			// 	reporterName: user.info?.name,
-			// 	scannedCodes: Array.from(scannedCodes.value)
-			// });
+			await service.inventory.transfer.reportException({
+				transferId: currentTransfer.value?.id,
+				description: description.trim()
+			});
 
 			ElMessage.success('异常上报提交成功，我们会尽快处理');
 		}
