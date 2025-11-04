@@ -23,6 +23,10 @@ import { DealerDealerEntity } from '../../../dealer/entity/dealer';
         column: 'a.dealerId',
         requestParam: 'dealerId',
       },
+      {
+        column: 'a.productId',
+        requestParam: 'productId',
+      },
     ],
     fieldLike: [
       {

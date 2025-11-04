@@ -229,4 +229,30 @@ export class AppInventoryTransferController extends BaseController {
     });
     return this.ok(traceInfo);
   }
+
+  /**
+   * 上报收货异常
+   */
+  @Post('/reportException')
+  async reportException(@Body() body: any) {
+    const { transferId, description, underScannedCodes, extraCodes } = body;
+    const reporterId = this.ctx.staff.adminId;
+    const reporterName = this.ctx.staff.adminName;
+
+    // 验证必要参数
+    if (!transferId || !description) {
+      throw new CoolCommException('缺少必要参数');
+    }
+
+    const result = await this.inventoryTransferService.reportException({
+      transferId,
+      description,
+      reporterId,
+      reporterName,
+      underScannedCodes,
+      extraCodes,
+    });
+
+    return this.ok(result);
+  }
 }

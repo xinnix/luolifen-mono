@@ -13,6 +13,9 @@ import { InventoryAdjustService } from '../../service/adjust';
   listQueryOp: {
     fieldEq: ['dealerId', 'productId'],
   },
+  pageQueryOp: {
+    fieldEq: ['dealerId', 'productId'],
+  },
 })
 export class AdminInventoryAdjustController extends BaseController {
   @Inject()
