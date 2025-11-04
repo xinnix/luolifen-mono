@@ -271,13 +271,9 @@
 					</view>
 				</view>
 				<view class="action-buttons">
-					<button v-if="!isAllScanned" class="btn btn-warning" @click="reportException">
-						<uni-icons type="info" size="16" color="#fff"></uni-icons>
-						<text>上报异常</text>
-					</button>
-					<button v-else class="btn btn-success" @click="confirmReceipt">
+					<button class="btn btn-primary" @click="completeCheck">
 						<uni-icons type="checkmarkempty" size="16" color="#fff"></uni-icons>
-						<text>确认收货</text>
+						<text>核验完毕</text>
 					</button>
 					<button class="btn btn-outline" @click="exitCheckMode">
 						<uni-icons type="close" size="16" color="#6B7280"></uni-icons>
@@ -303,11 +299,114 @@
 			</view>
 		</view>
 	</view>
+
+	<!-- 核验结果弹窗 -->
+	<cl-popup
+		v-model="showCheckResultDialog"
+		ref="checkResultPopup"
+		direction="top"
+		z-index="999"
+		@close="closeCheckResultDialog"
+	>
+		<view class="check-result-dialog">
+			<view class="dialog-header">
+				<text class="dialog-title">核验结果</text>
+				<uni-icons
+					type="closeempty"
+					size="24"
+					color="#666"
+					@click="closeCheckResultDialog"
+					class="close-btn"
+				></uni-icons>
+			</view>
+
+			<view class="dialog-content">
+				<!-- 核验统计信息 -->
+				<view class="check-stats">
+					<view class="stat-item">
+						<text class="stat-label">预期数量：</text>
+						<text class="stat-value">{{ totalCodesCount }}</text>
+					</view>
+					<view class="stat-item">
+						<text class="stat-label">已扫数量：</text>
+						<text class="stat-value">{{ scannedCount }}</text>
+					</view>
+					<view class="stat-item">
+						<text class="stat-label">核验进度：</text>
+						<text class="stat-value">{{ progressPercentage }}%</text>
+					</view>
+					<view class="stat-item" v-if="extraCodes.length > 0">
+						<text class="stat-label">额外扫描：</text>
+						<text class="stat-value error">{{ extraCodes.length }} 个</text>
+					</view>
+				</view>
+
+				<!-- 核验状态 -->
+				<view class="check-status">
+					<view v-if="isCheckPerfect" class="status-perfect">
+						<uni-icons type="checkmarkempty" size="24" color="#059669"></uni-icons>
+						<text>核验完美，无异常</text>
+					</view>
+					<view v-else class="status-warning">
+						<uni-icons type="info" size="24" color="#f59e0b"></uni-icons>
+						<text>发现异常情况</text>
+					</view>
+				</view>
+
+				<!-- 异常详情 -->
+				<view v-if="!isCheckPerfect" class="exception-details">
+					<view v-if="underScannedCodes.length > 0" class="exception-item">
+						<text class="exception-title"
+							>未扫描码 ({{ underScannedCodes.length }}个)：</text
+						>
+						<view class="exception-codes">
+							<text
+								v-for="code in underScannedCodes.slice(0, 5)"
+								:key="code"
+								class="exception-code"
+								>{{ code }}</text
+							>
+							<text v-if="underScannedCodes.length > 5" class="more-codes">
+								...还有{{ underScannedCodes.length - 5 }}个
+							</text>
+						</view>
+					</view>
+
+					<view v-if="extraCodes.length > 0" class="exception-item">
+						<text class="exception-title"
+							>额外扫描码 ({{ extraCodes.length }}个)：</text
+						>
+						<view class="exception-codes">
+							<text
+								v-for="code in extraCodes.slice(0, 5)"
+								:key="code"
+								class="exception-code"
+								>{{ code }}</text
+							>
+							<text v-if="extraCodes.length > 5" class="more-codes">
+								...还有{{ extraCodes.length - 5 }}个
+							</text>
+						</view>
+					</view>
+				</view>
+			</view>
+
+			<view class="dialog-actions">
+				<cl-button type="default" @click="closeCheckResultDialog"> 返回继续核验 </cl-button>
+				<cl-button v-if="isCheckPerfect" type="success" @click="confirmReceipt">
+					确认收货
+				</cl-button>
+				<cl-button v-else type="warning" @click="confirmReceiptWithException">
+					收货并上报异常
+				</cl-button>
+			</view>
+		</view>
+	</cl-popup>
 </template>
 
 <script lang="ts" setup>
 import { onLoad } from "@dcloudio/uni-app";
-import { ref, computed } from "vue";
+import { ref, computed, nextTick } from "vue";
 import { service } from "/@/cool";
 import { useUserStore } from "/@/cool/store/user";
 const user = useUserStore();
@@ -322,6 +421,9 @@ const testCodeInput = ref("");
 const scannedCodes = ref<Set<string>>(new Set());
 const lastScanResult = ref<{ type: "success" | "error"; message: string } | null>(null);
 const isCheckMode = ref(false);
+const checkCompleted = ref(false);
+const showCheckResultDialog = ref(false);
+const checkResultPopup = ref<any>(null);
 
 // 计算属性 - 过滤后的码值
 const filteredCodes = computed(() => {
@@ -495,6 +597,59 @@ const progressPercentage = computed(() => {
 const isTransferCompleted = computed(() => {
 	return transfer.value?.status === 1; // 1表示已确认（已完成）
 });
+
+// 核验相关计算属性
+const isCheckComplete = computed(() => {
+	return scannedCount.value >= totalCodesCount.value && totalCodesCount.value > 0;
+});
+
+// 获取额外扫描的码（不在预期列表中的码）
+const extraCodes = computed(() => {
+	const expectedCodes = new Set<string>();
+
+	// 收集所有预期的码
+	allCodes.value.forEach((item) => {
+		expectedCodes.add(item.code);
+		if (item.type === "box" && item.productCodes) {
+			item.productCodes.forEach((code: string) => {
+				expectedCodes.add(code);
+			});
+		}
+	});
+
+	// 找出额外扫描的码
+	return Array.from(scannedCodes.value).filter((code) => !expectedCodes.has(code));
+});
+
+// 获取未扫描的码
+const underScannedCodes = computed(() => {
+	const unscanned: string[] = [];
+
+	allCodes.value.forEach((item) => {
+		if (!scannedCodes.value.has(item.code)) {
+			if (item.type === "box") {
+				// 对于箱码，检查箱内产品码是否都被扫描
+				const productCodes = item.productCodes || [];
+				const unscannedProducts = productCodes.filter(
+					(code: string) => !scannedCodes.value.has(code)
+				);
+				if (unscannedProducts.length > 0) {
+					unscanned.push(...unscannedProducts);
+				}
+			} else {
+				unscanned.push(item.code);
+			}
+		}
+	});
+
+	return unscanned;
+});
+
+// 判断核验是否完美（完成且无额外码）
+const isCheckPerfect = computed(() => {
+	return isCheckComplete.value && extraCodes.value.length === 0;
+});
+
 // 计算属性 - 转运目的经销商是否为当前用户的经销商
 const isTransferToMyDealer = computed(() => {
 	return transfer.value?.toDealerId === user.info?.dealerId;
@@ -683,26 +838,51 @@ function exitCheckMode() {
 	scannedCodes.value.clear();
 }
 
-// 异常上报
-function reportException() {
-	uni.showModal({
-		title: "异常上报",
-		content: "是否确认上报异常？未扫描的条码将被标记为异常。",
-		success: (res) => {
-			if (res.confirm) {
-				// 这里可以调用异常上报的API
-				uni.showToast({
-					title: "异常上报成功",
-					icon: "success",
-				});
+// 核验完毕
+function completeCheck() {
+	checkCompleted.value = true;
+	showCheckResultDialog.value = true;
+}
 
-				// 可以跳转到异常上报详情页面
-				// uni.navigateTo({
-				//     url: '/pages/transfer/exception?id=' + transfer.value?.id
-				// });
-			}
-		},
-	});
+// 关闭核验结果弹窗
+function closeCheckResultDialog() {
+	showCheckResultDialog.value = false;
+	if (checkResultPopup.value) {
+		checkResultPopup.value.close();
+	}
+}
+
+// 收货并上报异常
+async function confirmReceiptWithException() {
+	try {
+		const description = `发现异常情况：\n未扫描码数：${underScannedCodes.value.length}\n额外扫描码数：${extraCodes.value.length}\n\n`;
+
+		// 收集异常数据
+		const underScannedCodesArray = Array.from(underScannedCodes.value);
+		const extraCodesArray = Array.from(extraCodes.value);
+
+		// 先上报异常
+		await service.inventory.transfer.reportException({
+			transferId: transfer.value?.id,
+			description: description,
+			underScannedCodes: underScannedCodesArray,
+			extraCodes: extraCodesArray,
+		});
+		uni.showToast({
+			title: "异常已上报",
+		});
+
+		// 然后确认收货
+		setTimeout(async () => {
+			await confirmReceipt();
+		}, 1000);
+	} catch (error) {
+		console.error("确认收货并标记异常失败:", error);
+		uni.showToast({
+			title: "操作失败，请重试",
+			icon: "none",
+		});
+	}
 }
 
 // 确认收货
@@ -719,6 +899,12 @@ function confirmReceipt() {
 						title: "收货确认成功",
 						icon: "success",
 					});
+
+					// 关闭核验结果弹窗
+					showCheckResultDialog.value = false;
+					if (checkResultPopup.value) {
+						checkResultPopup.value.close();
+					}
 
 					// 返回上一页或跳转到其他页面
 					setTimeout(() => {
@@ -1659,6 +1845,173 @@ async function loadTransferData(id: string) {
 			font-size: 26rpx;
 			color: #059669;
 			font-weight: 500;
+		}
+	}
+}
+
+/* 核验结果弹窗样式 */
+.check-result-dialog {
+	width: 640rpx;
+	background: #fff;
+	border-radius: 16rpx;
+	overflow: hidden;
+
+	.dialog-header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 32rpx;
+		border-bottom: 1rpx solid #f3f4f6;
+
+		.dialog-title {
+			font-size: 32rpx;
+			font-weight: 600;
+			color: #111827;
+		}
+
+		.close-btn {
+			padding: 8rpx;
+		}
+	}
+
+	.dialog-content {
+		padding: 32rpx;
+
+		.check-stats {
+			margin-bottom: 32rpx;
+
+			.stat-item {
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				padding: 16rpx 0;
+				border-bottom: 1rpx solid #f9fafb;
+
+				&:last-child {
+					border-bottom: none;
+				}
+
+				.stat-label {
+					font-size: 28rpx;
+					color: #6b7280;
+				}
+
+				.stat-value {
+					font-size: 28rpx;
+					font-weight: 600;
+					color: #111827;
+
+					&.error {
+						color: #dc2626;
+					}
+				}
+			}
+		}
+
+		.check-status {
+			margin-bottom: 32rpx;
+			padding: 24rpx;
+			border-radius: 12rpx;
+
+			.status-perfect {
+				display: flex;
+				align-items: center;
+				gap: 12rpx;
+				color: #059669;
+				background: #f0fdf4;
+				padding: 16rpx;
+				border-radius: 8rpx;
+
+				text {
+					font-size: 28rpx;
+					font-weight: 500;
+				}
+			}
+
+			.status-warning {
+				display: flex;
+				align-items: center;
+				gap: 12rpx;
+				color: #f59e0b;
+				background: #fffbeb;
+				padding: 16rpx;
+				border-radius: 8rpx;
+
+				text {
+					font-size: 28rpx;
+					font-weight: 500;
+				}
+			}
+		}
+
+		.exception-details {
+			.exception-item {
+				margin-bottom: 24rpx;
+
+				&:last-child {
+					margin-bottom: 0;
+				}
+
+				.exception-title {
+					font-size: 26rpx;
+					color: #374151;
+					font-weight: 500;
+					margin-bottom: 12rpx;
+					display: block;
+				}
+
+				.exception-codes {
+					display: flex;
+					flex-wrap: wrap;
+					gap: 8rpx;
+
+					.exception-code {
+						background: #fef2f2;
+						color: #dc2626;
+						padding: 8rpx 12rpx;
+						border-radius: 6rpx;
+						font-size: 24rpx;
+						font-family: monospace;
+					}
+
+					.more-codes {
+						color: #6b7280;
+						font-size: 24rpx;
+						padding: 8rpx 12rpx;
+					}
+				}
+			}
+		}
+	}
+
+	.dialog-actions {
+		display: flex;
+		gap: 16rpx;
+		padding: 32rpx;
+		border-top: 1rpx solid #f3f4f6;
+
+		.btn {
+			flex: 1;
+			height: 80rpx;
+			border-radius: 12rpx;
+			font-size: 28rpx;
+			font-weight: 500;
+			border: none;
+
+			&.btn-secondary {
+				background: #f9fafb;
+				color: #374151;
+			}
+
+			&.btn-primary {
+				background: #3b82f6;
+				color: #fff;
+			}
+
+			&.btn-warning {
+				background: #f59e0b;
+				color: #fff;
+			}
 		}
 	}
 }
