@@ -109,7 +109,7 @@
 
 		<!-- 调整记录 -->
 		<cl-dialog v-model="logVisible" :title="'库存调整记录 - ' + logData.productName" width="1000px">
-			<el-table :data="logData.records" border>
+			<el-table :data="logData.records" border v-loading="logLoading">
 				<el-table-column label="调整前" prop="beforeStockQuantity" align="center" />
 				<el-table-column label="调整数量" prop="adjustQuantity" align="center">
 					<template #default="{ row }">
@@ -120,10 +120,21 @@
 				</el-table-column>
 				<el-table-column label="调整后" prop="afterStockQuantity" align="center" />
 				<el-table-column label="原因" prop="reason" min-width="200" show-overflow-tooltip />
-				<el-table-column label="操作人" prop="operatorName" align="center" />
+				<!-- <el-table-column label="操作人" prop="operatorName" align="center" /> -->
 				<el-table-column label="时间" prop="createTime" align="center" width="160">
 				</el-table-column>
 			</el-table>
+			<div style="margin-top: 16px; text-align: right;">
+				<el-pagination
+					v-model:current-page="logPagination.page"
+					v-model:page-size="logPagination.size"
+					:total="logPagination.total"
+					:page-sizes="[20, 50, 100, 200]"
+					layout="total, sizes, prev, pager, next, jumper"
+					@size-change="fetchLogRecords"
+					@current-change="fetchLogRecords"
+				/>
+			</div>
 			<template #footer>
 				<el-button @click="logVisible = false">关闭</el-button>
 			</template>
@@ -202,6 +213,18 @@ const logData = reactive<{
 }>({
 	productName: '',
 	records: []
+});
+
+// 调整记录分页与查询状态
+const logLoading = ref(false);
+const logPagination = reactive({
+	page: 1,
+	size: 20,
+	total: 0
+});
+const logQuery = reactive({
+	productId: 0,
+	dealerId: 0
 });
 
 // cl-table
@@ -595,18 +618,38 @@ function resetProductCodesFilter() {
 	}
 }
 
-// 打开调整记录
+// 打开调整记录（分页）
 async function openLog(row) {
-	try {
-		logData.productName = row.productName;
-		logData.records = await service.inventory.adjust.list({
-			productId: row.productId,
-			dealerId: row.dealerId
-		});
-		logVisible.value = true;
-	} catch (err: any) {
-		ElMessage.error(err.message || '获取记录失败');
-	}
+    try {
+        logData.productName = row.productName;
+        logQuery.productId = row.productId;
+        logQuery.dealerId = row.dealerId;
+        logPagination.page = 1;
+        logPagination.size = 20;
+        logVisible.value = true;
+        await fetchLogRecords();
+    } catch (err: any) {
+        ElMessage.error(err.message || '获取记录失败');
+    }
+}
+
+// 分页获取调整记录
+async function fetchLogRecords() {
+    try {
+        logLoading.value = true;
+        const res = await service.inventory.adjust.page({
+            productId: logQuery.productId,
+            dealerId: logQuery.dealerId,
+            page: logPagination.page,
+            size: logPagination.size
+        });
+        logData.records = res.list || [];
+        logPagination.total = res.pagination?.total || 0;
+    } catch (err: any) {
+        ElMessage.error(err.message || '获取记录失败');
+    } finally {
+        logLoading.value = false;
+    }
 }
 
 // 刷新
