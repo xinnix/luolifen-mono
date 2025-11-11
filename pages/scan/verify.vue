@@ -612,14 +612,27 @@ async function confirmGuidePerformance() {
 			brandId: verifyResult.value?.brandId,
 			brandName: verifyResult.value?.brandName,
 		});
-		ui.showToast("记录成功");
+		ui.showToast({
+			message: "记录成功",
+			type: "success",
+		});
 		hideGuideConfirmDialog();
+
 	} catch (e: any) {
 		console.log(e)
-		ui.showToast(e.message);
+		ui.showToast({
+			message: e.message,
+			type: "error",
+		});
 		hideGuideConfirmDialog();
 
 	}
+	const timeoutId = setTimeout(() => {
+		clearTimeout(timeoutId);
+		uni.reLaunch({
+			url: "/pages/scan/verify",
+		});
+	}, 1000);
 }
 
 // 根据错误信息获取用户友好的失败原因

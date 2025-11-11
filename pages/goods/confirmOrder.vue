@@ -3,24 +3,22 @@
         <view class="confirm-order-page">
             <!-- 店铺与地址信息 -->
             <view class="shop-info-card">
+                <view class="pickup-badge pickup-badge--floating">
+                    <text class="pickup-text">自提门店</text>
+                </view>
                 <view class="shop-header">
                     <view class="shop-left">
-                        <uni-icons type="map" size="20" color="#555" class="location-icon" />
                         <view class="shop-name-row">
+                            <uni-icons type="home" size="18" color="#555" class="name-icon" />
                             <text class="shop-name">{{ currentShop?.name || '西安万象城店' }}</text>
                             <uni-icons type="right" size="16" color="#999" @click="goShopSelect"
                                 v-if="!user.info?.dealerId" />
                         </view>
                     </view>
-                    <text class="distance-text">距您235m</text>
                 </view>
                 <view class="shop-address-row">
                     <uni-icons type="location-filled" size="16" color="#555" class="address-icon" />
                     <text class="shop-address">{{ currentShop?.address || '西安市雁塔区电视塔南路100m' }}</text>
-                    <view class="action-icons">
-                        <uni-icons type="phone-filled" size="20" color="#555" />
-                        <uni-icons type="navigate-filled" size="20" color="#555" />
-                    </view>
                 </view>
             </view>
 
@@ -202,23 +200,25 @@ async function submitOrder() {
     margin: 30rpx 30rpx;
     padding: 36rpx;
     box-sizing: border-box;
+    border-radius: 16rpx;
+    position: relative;
 }
 
 .shop-header {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    margin-bottom: 16rpx;
+    margin-bottom: 12rpx;
 }
 
 .shop-left {
     display: flex;
     align-items: center;
     flex: 1;
+    gap: 10rpx;
 }
 
-.location-icon {
-    margin-right: 12rpx;
+.name-icon {
+    margin-right: 0;
 }
 
 .shop-name-row {
@@ -233,16 +233,30 @@ async function submitOrder() {
     color: #333;
 }
 
-.distance-text {
+.pickup-badge {
+    background: #DD8560;
+    padding: 6rpx 16rpx;
+    border-radius: 0rpx 16rpx 0rpx 16rpx;
+}
+
+.pickup-badge--floating {
+    position: absolute;
+    right: 0rpx;
+    top: 0rpx;
+    z-index: 1;
+}
+
+.pickup-text {
     font-size: 24rpx;
-    color: #DD8560;
-    font-weight: 350;
+    color: #fff;
+    font-weight: 600;
 }
 
 .shop-address-row {
     display: flex;
     align-items: center;
-    gap: 12rpx;
+    gap: 8rpx;
+    margin-top: 6rpx;
 }
 
 .address-icon {
@@ -256,13 +270,7 @@ async function submitOrder() {
     line-height: 1.4;
 }
 
-.action-icons {
-    display: flex;
-
-    justify-content: space-between;
-    align-items: center;
-    gap: 36rpx;
-}
+/* 移除了操作图标区域 */
 
 .goods-card {
     background: #fff;

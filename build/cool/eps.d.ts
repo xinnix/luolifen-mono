@@ -3089,6 +3089,11 @@ declare namespace Eps {
 		confirmTransfer(data?: any): Promise<any>;
 
 		/**
+		 * reportException
+		 */
+		reportException(data?: any): Promise<any>;
+
+		/**
 		 * revokeOutBound
 		 */
 		revokeOutBound(data?: any): Promise<any>;
@@ -3143,6 +3148,7 @@ declare namespace Eps {
 		permission: {
 			quickReturnInbound: string;
 			confirmTransfer: string;
+			reportException: string;
 			revokeOutBound: string;
 			getTraceInfo: string;
 			outBound: string;
@@ -3160,6 +3166,7 @@ declare namespace Eps {
 		_permission: {
 			quickReturnInbound: boolean;
 			confirmTransfer: boolean;
+			reportException: boolean;
 			revokeOutBound: boolean;
 			getTraceInfo: boolean;
 			outBound: boolean;
