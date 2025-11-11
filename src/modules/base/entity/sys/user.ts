@@ -17,7 +17,6 @@ export class BaseSysUserEntity extends BaseEntity {
   @Column({ comment: '姓名', nullable: true })
   name: string;
 
-  @Index({ unique: true })
   @Column({ comment: '用户名', length: 100 })
   username: string;
 
