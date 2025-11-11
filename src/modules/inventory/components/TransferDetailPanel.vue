@@ -90,7 +90,7 @@
                                     <el-icon class="mr-1">
                                         <camera />
                                     </el-icon>
-                                    添加
+                                    核对
                                 </el-button>
                             </div>
 
@@ -145,22 +145,22 @@
                                     <el-descriptions-item label="流转单号" label-class-name="desc-label">
                                         <span class="desc-value">{{
                                             transferData?.transferOrderNumber
-                                            }}</span>
+                                        }}</span>
                                     </el-descriptions-item>
                                     <el-descriptions-item label="发货经销商" label-class-name="desc-label">
                                         <span class="desc-value">{{
                                             transferData?.fromDealerName
-                                            }}</span>
+                                        }}</span>
                                     </el-descriptions-item>
                                     <el-descriptions-item label="目标经销商" label-class-name="desc-label">
                                         <span class="desc-value">{{
                                             transferData?.toDealerName
-                                            }}</span>
+                                        }}</span>
                                     </el-descriptions-item>
                                     <el-descriptions-item label="发货时间" label-class-name="desc-label">
                                         <span class="desc-value">{{
                                             transferData?.transferStartTime
-                                            }}</span>
+                                        }}</span>
                                     </el-descriptions-item>
                                 </el-descriptions>
                             </div>
@@ -187,14 +187,14 @@
                                                 <template #default="{ row }">
                                                     <span class="product-id">{{
                                                         row.catNumber || '-'
-                                                        }}</span>
+                                                    }}</span>
                                                 </template>
                                             </el-table-column>
                                             <el-table-column prop="productName" label="产品名" min-width="140"
                                                 show-overflow-tooltip>
                                                 <template #default="{ row }">
                                                     <span class="product-name">{{ row.productName || '未知产品'
-                                                        }}{{
+                                                    }}{{
                                                             row.source === 'miduo' ? ' [米多]' : ''
                                                         }}</span>
                                                 </template>
@@ -290,7 +290,7 @@
                                                             </el-tag>
                                                             <span class="code-text">{{
                                                                 item.code
-                                                                }}</span>
+                                                            }}</span>
                                                             <span class="product-name-text">{{ item.catNumber ?
                                                                 `[${item.catNumber}] ` : '' }}{{ item.productName ||
                                                                     '未知产品'
@@ -380,7 +380,7 @@
                                                             </el-tag>
                                                             <span class="code-text">{{
                                                                 item.code
-                                                                }}</span>
+                                                            }}</span>
                                                             <span class="product-name-text">{{ item.catNumber ?
                                                                 `[${item.catNumber}] ` : '' }}{{ item.productName ||
                                                                     '未知产品'
