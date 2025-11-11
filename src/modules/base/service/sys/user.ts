@@ -116,12 +116,14 @@ export class BaseSysUserService extends BaseService {
   async person(userId) {
     const info = await this.baseSysUserEntity.findOneBy({
       id: Equal(userId),
+      isDeleted: 0,
     });
     if (!info) {
       throw new CoolCommException('用户不存在');
     }
     const dealer = await this.dealerDealerEntity.findOneBy({
       id: info.dealerId,
+      isDeleted: 0,
     });
 
     // 获取用户角色信息

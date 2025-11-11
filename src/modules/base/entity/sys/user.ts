@@ -36,7 +36,6 @@ export class BaseSysUserEntity extends BaseEntity {
   @Column({ comment: '头像', nullable: true })
   headImg: string;
 
-  @Index()
   @Column({ comment: '手机', nullable: true, length: 20 })
   phone: string;
 

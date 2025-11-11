@@ -54,7 +54,10 @@ export class BaseSysLoginService extends BaseService {
     // 校验验证码
     const checkV = await this.captchaCheck(captchaId, verifyCode);
     if (checkV) {
-      const user = await this.baseSysUserEntity.findOneBy({ username });
+      const user = await this.baseSysUserEntity.findOneBy({
+        username,
+        isDeleted: 0,
+      });
       // 校验用户
       if (user) {
         // 校验用户状态及密码
