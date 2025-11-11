@@ -305,7 +305,11 @@ export class BaseSysUserService extends BaseService {
   }
 
   async getInfoByPhone(phone: string) {
-    return await this.baseSysUserEntity.findOneBy({ phone });
+    const res = await this.baseSysUserEntity.findOneBy({ phone, isDeleted: 0 });
+    if (!res) {
+      throw new CoolCommException('关联账户不存在');
+    }
+    return res;
   }
   async delete(ids: any): Promise<void> {
     this.staffStaffEntity.delete({

@@ -55,7 +55,7 @@ export class StaffStaffService extends BaseService {
         admin = await this.baseSysUserService.person(info.adminId);
       } catch (err) {}
     } else {
-      this.bindAdmin(id);
+      // this.bindAdmin(id);
     }
 
     return {
@@ -112,18 +112,22 @@ export class StaffStaffService extends BaseService {
    */
   async bindAdmin(userId: number) {
     // 找到用户信息并拿到手机号
-    const info = await this.person(userId);
-    if (!info) throw new CoolCommException('用户不存在');
-    // 找到管理员账户
-    const admin = await this.baseSysUserService.getInfoByPhone(info.phone);
-    if (!admin) throw new CoolCommException('管理员账户不存在');
+    try {
+      const info = await this.person(userId);
+      if (!info) throw new CoolCommException('用户不存在');
+      // 找到管理员账户
+
+      const admin = await this.baseSysUserService.getInfoByPhone(info.phone);
+      await this.staffStaffEntity.update(
+        { id: userId },
+        {
+          adminId: admin.id,
+        }
+      );
+      return admin;
+    } catch (err) {
+      throw new CoolCommException('关联账户不存在');
+    }
     // 更新用户信息
-    await this.staffStaffEntity.update(
-      { id: userId },
-      {
-        adminId: admin.id,
-      }
-    );
-    return admin;
   }
 }
