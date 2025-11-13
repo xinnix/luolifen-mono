@@ -1,6 +1,12 @@
 <template>
 	<cl-page :statusBar="false">
 		<view class="verify-page">
+			<!-- 返回按钮：页面左上方与小程序胶囊一行 -->
+			<view class="back-btn" @click="resetToInitial" v-if="pageState !== 'initial'">
+				<uni-icons type="back" size="24" color="#222" />
+			</view>
+
+
 			<!-- 背景大图 -->
 			<image class="bg-img" src="/static/verify-bg.png" mode="widthFix" />
 
@@ -13,6 +19,7 @@
 					</view>
 					<view class="main-title">护肤蜜友</view>
 					<view class="sub-title">放心扫，开心兑</view>
+					<view class="dealer-name">服务门店：{{ user.info?.dealerName }}</view>
 					<view class="initial-tip">
 						<view class="tip-item">
 							<uni-icons type="checkmarkempty" size="20" color="#e06a2b" />
@@ -30,7 +37,7 @@
 					<!-- 积分商城按钮 - 仅expert用户可见 -->
 					<button class="mall-btn" @click="navigateToExpertMall"
 						v-if="(user.info as any)?.identity == 'expert'" style="margin-top: 20rpx;">
-						<uni-icons type="shop" size="20" color="var(--primary-color)" />
+						<uni-icons type="shop" size="22" color="var(--primary-color)" />
 						<text>积分商城</text>
 					</button>
 
@@ -73,10 +80,7 @@
 							<view class="info-label">认证时间</view>
 							<view class="info-value">{{ verifyResult?.verifyTime || "-" }}</view>
 						</view>
-						<view class="info-row">
-							<view class="info-label">认证结果</view>
-							<view class="info-value result-ok">正品</view>
-						</view>
+
 					</view>
 
 
@@ -86,23 +90,60 @@
 						<text>门店未签收，不参与活动抽奖</text>
 					</view>
 					<!-- 普通用户积分领取按钮 -->
-					<button class="score-btn" @click="handleGetPoints"
-						v-else-if="(user.info as any)?.identity == 'user' && verifyResult?.buyPoint > 0 && verifyResult?.isInStore === 1">
-						<uni-icons type="gift-filled" size="20" color="#ffffff" />
-						<text>领取积分</text>
-					</button>
+					<view class="points-section"
+						v-if="(user.info as any)?.identity == 'user' && verifyResult?.buyPoint > 0 && verifyResult?.isInStore === 1">
+						<button class="score-btn" :class="{ 'active-promotion': verifyResult?.isInActive }"
+							@click="handleGetPoints">
+							<view class="points-content">
+								<uni-icons type="gift-filled" size="20" color="#ffffff" />
+								<text v-if="!verifyResult?.isInActive">领取积分 +{{ verifyResult?.buyPoint }}</text>
+								<view class="points-active-content" v-else>
+
+									<text class="active-points">领取积分 +{{ verifyResult?.activeBuyPoint }}</text>
+									<text class="original-points">{{ verifyResult?.buyPoint }}</text>
+								</view>
+							</view>
+						</button>
+						<view class="activity-time" v-if="verifyResult?.isInActive">
+							<view>此商品正进行积分活动</view>
+							活动时间：{{ verifyResult?.activeTimeRange }}
+						</view>
+					</view>
 					<!-- 销售人员积分领取按钮 -->
-					<button class="score-btn" @click="showSalerConfirmDialog"
+					<view class="points-section"
 						v-else-if="(user.info as any)?.identity == 'expert' && verifyResult?.salePoint > 0 && verifyResult?.isInStore === 1">
-						<uni-icons type="wallet-filled" size="20" color="#ffffff" />
-						<text>领取销售奖励</text>
-					</button>
-					<!-- 销售人员积分领取按钮 -->
-					<button class="score-btn" @click="showGuideConfirmDialog"
+						<button class="score-btn" :class="{ 'active-promotion': verifyResult?.isInActive }"
+							@click="showSalerConfirmDialog">
+							<view class="points-content">
+								<uni-icons type="wallet-filled" size="20" color="#ffffff" />
+								<text v-if="!verifyResult?.isInActive">销售奖励 +{{ verifyResult?.salePoint }}</text>
+								<view class="points-active-content" v-else>
+
+									<text class="active-points">销售奖励 +{{ verifyResult?.activeSalePoint }}</text>
+									<text class="original-points"> {{ verifyResult?.salePoint }}</text>
+								</view>
+							</view>
+						</button>
+						<view class="activity-time" v-if="verifyResult?.isInActive">
+							<view>此商品正进行积分活动</view>
+							活动时间：{{ verifyResult?.activeTimeRange }}
+						</view>
+					</view>
+					<!-- 导购人员积分记录按钮 -->
+					<view class="points-section"
 						v-else-if="(user.info as any)?.identity == 'guide' && verifyResult?.isSold === 1">
-						<uni-icons type="wallet-filled" size="20" color="#ffffff" />
-						<text>记录业绩</text>
-					</button>
+						<button class="score-btn" :class="{ 'active-promotion': verifyResult?.isInActive }"
+							@click="showGuideConfirmDialog">
+							<view class="points-content">
+								<uni-icons type="wallet-filled" size="20" color="#ffffff" />
+								<text>记录业绩</text>
+							</view>
+						</button>
+						<view class="activity-time" v-if="verifyResult?.isInActive">
+							<view>此商品正进行积分活动</view>
+							活动时间：{{ verifyResult?.activeTimeRange }}
+						</view>
+					</view>
 					<!-- 继续认证按钮 -->
 					<button class="score-btn" @click="backToHome" v-else>
 						<uni-icons type="gift-filled" size="20" color="#ffffff" />
@@ -136,6 +177,53 @@
 			<view class="verify-bottom">
 				<image class="logo-img" src="/static/logo.png" mode="widthFix" />
 				<view class="bottom-desc">开启罗丽芬的美丽之旅</view>
+			</view>
+
+			<!-- 积分领取确认弹窗 -->
+			<view class="confirm-dialog-overlay" v-if="showPointsConfirmDialog" @click="hidePointsConfirmDialog">
+				<view class="confirm-dialog" @click.stop>
+					<view class="dialog-header">
+						<view class="warning-icon">
+							<uni-icons fontFamily="CustomFont" size="24" color="#DD8560">{{
+								"\ue710"
+							}}</uni-icons>
+						</view>
+						<text class="dialog-title">领取积分奖励</text>
+						<text class="dialog-subtitle">确认领取积分奖励吗？</text>
+					</view>
+
+					<view class="dialog-content">
+						<view class="info-row">
+							<text class="info-label">产品名称</text>
+							<text class="info-value">{{
+								verifyResult?.productName || "意林若出水芙蓉霜"
+							}}</text>
+						</view>
+						<view class="info-row">
+							<text class="info-label">产品编码</text>
+							<text class="info-value">{{
+								verifyResult?.codeValue || "XADA928423211"
+							}}</text>
+						</view>
+						<view class="info-row">
+							<text class="info-label">可获得积分</text>
+							<text class="info-value positive">{{
+								verifyResult?.activeBuyPoint || verifyResult?.buyPoint || 10
+							}}</text>
+						</view>
+					</view>
+
+					<view class="dialog-actions">
+						<button class="cancel-btn" @click="hidePointsConfirmDialog">
+							<uni-icons type="closeempty" size="16" color="var(--text-secondary)" />
+							<text>取消</text>
+						</button>
+						<button class="confirm-submit-btn" @click="confirmGetPoints">
+							<uni-icons type="checkmarkempty" size="16" color="#ffffff" />
+							<text>确认领取</text>
+						</button>
+					</view>
+				</view>
 			</view>
 
 			<!-- 积分领取失败弹窗 -->
@@ -229,8 +317,8 @@
 								"\ue710"
 							}}</uni-icons>
 						</view>
-						<text class="dialog-title">激活销售奖励</text>
-						<text class="dialog-subtitle">确认激活吗？</text>
+						<text class="dialog-title">领取销售奖励</text>
+						<text class="dialog-subtitle">确认领取吗？</text>
 					</view>
 
 					<view class="dialog-content">
@@ -249,7 +337,7 @@
 						<view class="info-row">
 							<text class="info-label">销售奖励</text>
 							<text class="info-value">{{
-								verifyResult?.salePoint || 1
+								verifyResult?.activeSalePoint || verifyResult?.salePoint || 1
 							}}</text>
 						</view>
 					</view>
@@ -327,6 +415,7 @@ const showSalerDialog = ref(false);
 const showGuideDialog = ref(false);
 const showPointsSuccessDialog = ref(false);
 const showPointsFailedDialog = ref(false);
+const showPointsConfirmDialog = ref(false);
 const earnedPoints = ref(0);
 const failureReason = ref("");
 const globalConfig = ref<any>(null);
@@ -475,9 +564,6 @@ const vibrationUtils = {
 // 页面状态：initial(初始), verifying(验证中), success(成功), failed(失败)
 const pageState = ref("initial");
 const errorMessage = ref("");
-function goBack() {
-	uni.navigateBack();
-}
 onShow(async () => {
 	// 获取全局配置
 	await loadGlobalConfig();
@@ -579,7 +665,25 @@ function startScan() {
 	});
 }
 
-async function handleGetPoints() {
+// 计算积分增加百分比
+function calculatePointsIncrease(original: number, active: number): number {
+	if (!original || original === 0) return 0;
+	return Math.round(((active - original) / original) * 100);
+}
+
+// 显示积分领取确认弹窗
+function showPointsConfirmDialogFunc() {
+	showPointsConfirmDialog.value = true;
+}
+
+// 隐藏积分领取确认弹窗
+function hidePointsConfirmDialog() {
+	showPointsConfirmDialog.value = false;
+}
+
+// 确认领取积分
+async function confirmGetPoints() {
+	hidePointsConfirmDialog();
 	// const appId = uni.getAccountInfoSync().miniProgram.appId;
 	try {
 		const result = await service.user.account.addUserPointsByCode({
@@ -587,7 +691,7 @@ async function handleGetPoints() {
 			// appId: appId,
 		});
 		// 假设接口返回积分数量，如果没有返回则使用默认值
-		earnedPoints.value = result?.points || result?.earnedPoints || 10;
+		earnedPoints.value = result?.points || 10;
 		showPointsSuccessDialog.value = true;
 		// 积分成功庆祝震动
 		vibrationUtils.celebration();
@@ -598,6 +702,11 @@ async function handleGetPoints() {
 		// 积分领取失败警告震动
 		vibrationUtils.warning();
 	}
+}
+
+async function handleGetPoints() {
+	// 显示确认弹窗而不是直接执行积分领取
+	showPointsConfirmDialogFunc();
 }
 
 async function confirmGuidePerformance() {
@@ -750,6 +859,20 @@ function retryGetPoints() {
 	handleGetPoints();
 }
 
+// 返回到初始页面状态（不跳转，不重载）
+function resetToInitial() {
+	// 关闭可能打开的弹窗
+	hidePointsSuccessDialog();
+	hidePointsFailedDialog();
+	hideSalerConfirmDialog();
+	hideGuideConfirmDialog();
+	// 重置核心状态
+	pageState.value = 'initial';
+	code.value = '';
+	errorMessage.value = '';
+	verifyResult.value = null;
+}
+
 async function confirmSalerPoints() {
 	try {
 		const result = await service.user.account.addSalerPointsByCode({ code: code.value });
@@ -781,6 +904,7 @@ onLoad(async (options) => {
 		// 获取 q 中最后的参数q的形式如下 https://lily.classmaster.cn/verify/123456
 		code.value = q.split("/").pop() || "";
 		console.log("code", code.value);
+
 	} else {
 		// 没有参数时保持初始状态
 		pageState.value = "initial";
@@ -818,6 +942,8 @@ page {
 	--error-bg: #fdf2f2;
 	--warning-color: #f39c12;
 	--warning-bg: #fef9e7;
+	--promotion-color: #e74c3c; // 活动促销红色
+	--promotion-bg: #fdf2f2; // 活动促销背景色
 
 	// 中性色系
 	--text-primary: #1a1a1a;
@@ -842,6 +968,38 @@ page {
 	--radius-lg: 24rpx;
 	--radius-xl: 32rpx;
 }
+
+/* 顶部返回初始状态按钮样式 */
+.verify-page {
+	position: relative;
+}
+
+/* 返回按钮样式 - 与小程序胶囊对齐 */
+.back-btn {
+	position: fixed;
+	top: 100rpx;
+	/* 与胶囊顶部对齐 */
+	left: 32rpx;
+	z-index: 10;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 64rpx;
+	/* 标准胶囊高度为64rpx */
+	height: 64rpx;
+	/* 与小程序胶囊高度一致 */
+
+	/* 使用接近白色的背景 */
+	/* 更明显的阴影 */
+	transition: all 0.3s ease;
+
+	/* 确保与胶囊在同一视觉层级 */
+	// border: 1rpx solid rgba(0, 0, 0, 0.08);
+
+	/* 确保图标完美居中 */
+	line-height: 1;
+}
+
 
 .verify-page {
 	min-height: 100vh;
@@ -918,7 +1076,7 @@ page {
 .result-card {
 	position: relative;
 	z-index: 2;
-	margin: 220rpx 32rpx 0 32rpx;
+	margin: 200rpx 32rpx 0 32rpx;
 	background: var(--bg-primary);
 	border: 2rpx solid rgba(229, 98, 46, 0.08);
 	border-radius: var(--radius-xl);
@@ -1040,7 +1198,7 @@ page {
 	font-size: 42rpx;
 	font-weight: 700;
 	color: var(--text-primary);
-	margin-bottom: 16rpx;
+	margin-bottom: 0rpx;
 	letter-spacing: 1rpx;
 	line-height: 1.3;
 	text-align: center;
@@ -1108,6 +1266,13 @@ page {
 	}
 }
 
+.points-section {
+	width: 100%;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+}
+
 .score-btn {
 	width: 100%;
 	height: 96rpx;
@@ -1127,6 +1292,7 @@ page {
 	align-items: center;
 	justify-content: center;
 	gap: 12rpx;
+	padding: 0 32rpx;
 
 	&::before {
 		content: "";
@@ -1148,8 +1314,53 @@ page {
 		left: 100%;
 	}
 
+	&.active-promotion {
+		background: linear-gradient(135deg, var(--promotion-color), #ff6b6b);
+		box-shadow: 0 8rpx 24rpx rgba(231, 76, 60, 0.4);
+
+		&:active {
+			box-shadow: 0 4rpx 12rpx rgba(231, 76, 60, 0.5);
+		}
+	}
+
+	.points-content {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 12rpx;
+		width: 100%;
+
+		.points-active-content {
+			display: flex;
+			flex-direction: row;
+			align-items: center;
+			justify-content: center;
+			gap: 4rpx;
+
+			.original-points {
+				font-size: 24rpx;
+				text-decoration: line-through;
+				opacity: 0.8;
+			}
+
+			.active-points {
+				font-size: 36rpx;
+				font-weight: 700;
+			}
+
+			.points-increase {
+				font-size: 20rpx;
+				background: rgba(255, 255, 255, 0.2);
+				border-radius: 20rpx;
+				padding: 2rpx 12rpx;
+				margin-top: 4rpx;
+			}
+		}
+	}
+
 	.uni-icons {
 		z-index: 1;
+		flex-shrink: 0;
 	}
 
 	text {
@@ -1160,8 +1371,33 @@ page {
 	}
 }
 
+// 活动促销按钮脉冲动画
+@keyframes pulse-promotion {
+
+	0%,
+	100% {
+		transform: scale(1);
+		box-shadow: 0 8rpx 24rpx rgba(231, 76, 60, 0.4);
+	}
+
+	50% {
+		transform: scale(1.02);
+		box-shadow: 0 12rpx 32rpx rgba(231, 76, 60, 0.6);
+	}
+}
+
+.activity-time {
+	font-size: 24rpx;
+	color: var(--text-secondary);
+	margin-top: 16rpx;
+	padding: 8rpx 24rpx;
+	background: rgba(231, 76, 60, 0.1);
+	border-radius: 20rpx;
+	border: 1rpx solid rgba(231, 76, 60, 0.2);
+}
+
 .verify-bottom {
-	margin-top: 220rpx;
+	margin-top: 120rpx;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
@@ -1700,6 +1936,15 @@ page {
 	}
 }
 
+/* 经销商名称样式 */
+.dealer-name {
+
+	color: #888;
+	font-size: 24rpx;
+
+
+}
+
 /* 初始状态样式 */
 .initial-tip {
 	width: 100%;
@@ -1901,7 +2146,7 @@ page {
 	height: 88rpx;
 	background: transparent;
 	color: var(--primary-color);
-	font-size: 30rpx;
+	font-size: 32rpx;
 	font-weight: 600;
 	border: 3rpx solid var(--primary-color);
 	border-radius: var(--radius-md);
@@ -1913,7 +2158,7 @@ page {
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	gap: 10rpx;
+	gap: 12rpx;
 
 	/* 悬浮时的渐变背景效果 */
 	&::before {

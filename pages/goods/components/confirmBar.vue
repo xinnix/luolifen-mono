@@ -69,6 +69,7 @@ function onConfirm() {
     display: flex;
     align-items: center;
     color: #DD8560;
+    gap: 8rpx;
 
     .score-icon {
         margin-right: 8rpx;

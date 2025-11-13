@@ -12,7 +12,7 @@
 			<view class="product-title">{{ product.name }}</view>
 			<view class="product-subtitle-box">
 				<view class="product-price">
-					¥<text class="old-price"> {{ product.price }}</text>
+					¥<text class="old-price"> {{ (product.price / 100).toFixed(2) }}</text>
 				</view>
 				<view class="product-score">
 					<uni-icons fontFamily="CustomFont" size="14" color="#DD8560">{{ '\ue70c' }}</uni-icons>
@@ -162,6 +162,7 @@ onLoad(async (options) => {
 			display: flex;
 			align-items: center;
 			font-weight: bold;
+			gap: 8rpx;
 
 			.score-icon {
 				margin-right: 8rpx;

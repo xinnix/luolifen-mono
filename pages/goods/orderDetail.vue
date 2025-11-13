@@ -27,11 +27,6 @@
             </view>
         </view>
 
-        <!-- 二维码区 -->
-        <!-- <view class="qrcode-section" v-if="order.status === 1">
-            <image class="qrcode-img" :src="order.qrCode || qrcodePlaceholder" mode="aspectFit" />
-            <view class="qrcode-code">{{ order.verifyCode }}</view>
-        </view> -->
 
         <!-- 门店信息 -->
         <view class="info-section">
@@ -85,28 +80,6 @@
             </view>
         </view>
 
-        <!-- 收货信息 -->
-        <!-- <view class="info-section">
-            <view class="section-title">收货信息</view>
-            <view class="info-card">
-                <view class="ship-info-row">
-                    <view class="info-label">收货人</view>
-                    <view class="info-value">{{ order.receiver }}</view>
-                </view>
-                <view class="ship-info-row">
-                    <view class="info-label">联系电话</view>
-                    <view class="info-value">{{ order.phone }}</view>
-                </view>
-                <view class="ship-info-row">
-                    <view class="info-label">收货地址</view>
-                    <view class="info-value">{{ order.address }}</view>
-                </view>
-                <view class="ship-info-row">
-                    <view class="info-label">物流信息</view>
-                    <view class="info-value">{{ order.deliveryInfo }}</view>
-                </view>
-            </view>
-        </view> -->
 
         <!-- 订单信息 -->
         <view class="info-section">
@@ -142,19 +115,13 @@
 import { ref } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
 import { service } from '/@/cool/service';
-import { router } from '/@/cool';
 const order = ref<any>({});
 const goods = ref<any>({});
 const defaultImg = '/static/default-goods.png';
-const qrcodePlaceholder = '/static/qrcode-placeholder.png';
 const dealer = ref<any>({});
 const statusMap = ['待支付', '已支付', '已发货', '已完成', '已取消'];
 function statusText(status: number) {
     return statusMap[status] ?? '未知状态';
-}
-
-function goBack() {
-    uni.navigateBack();
 }
 
 // 确认收货

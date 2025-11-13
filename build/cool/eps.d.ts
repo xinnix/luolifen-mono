@@ -384,6 +384,21 @@ declare namespace Eps {
 		customerServiceWechatLink?: string;
 
 		/**
+		 * 企业id
+		 */
+		corpId?: string;
+
+		/**
+		 * 企业密钥
+		 */
+		corpSecret?: string;
+
+		/**
+		 * 企业微信应用 id
+		 */
+		agentId?: string;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: string;
@@ -446,6 +461,11 @@ declare namespace Eps {
 		price?: number;
 
 		/**
+		 * 成本价 单位：分
+		 */
+		cost?: number;
+
+		/**
 		 * 花费现金 单位：分
 		 */
 		costCash?: number;
@@ -499,6 +519,11 @@ declare namespace Eps {
 		 * 是否可混合支付
 		 */
 		mixedEnabled?: number;
+
+		/**
+		 * 是否被删除
+		 */
+		isDeleted?: boolean;
 
 		/**
 		 * 创建时间

@@ -418,7 +418,7 @@ async function submitOrder() {
 }
 
 .confirm-dialog {
-    width: 600rpx;
+    width: 650rpx;
     background: #fff;
     border-radius: 16rpx;
     overflow: hidden;
@@ -477,12 +477,15 @@ async function submitOrder() {
 .info-label {
     font-size: 28rpx;
     color: #666;
+    width: 120rpx;
 }
 
 .info-value {
     font-size: 28rpx;
     color: #333;
     font-weight: 500;
+    text-align: right;
+
 
     &.negative {
         color: #FF4444;
