@@ -149,12 +149,12 @@ const Table = useTable({
 			prop: 'phone',
 			minWidth: 120
 		},
-		{
-			label: t('性别'),
-			prop: 'gender',
-			dict: options.gender,
-			minWidth: 120
-		},
+		// {
+		// 	label: t('性别'),
+		// 	prop: 'gender',
+		// 	dict: options.gender,
+		// 	minWidth: 120
+		// },
 		{
 			label: t('当前积分'),
 			prop: 'currentPoints',

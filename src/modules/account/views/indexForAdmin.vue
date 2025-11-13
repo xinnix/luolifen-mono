@@ -373,6 +373,14 @@ const Upsert = useUpsert({
 			}
 		},
 		{
+			prop: 'qywxUserId',
+			label: t('企业微信用户ID'),
+			span: 12,
+			component: {
+				name: 'el-input'
+			}
+		},
+		{
 			prop: 'email',
 			label: t('邮箱'),
 			span: 12,

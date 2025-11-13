@@ -25,6 +25,71 @@
 
 		<!-- 新增、编辑 -->
 		<cl-upsert ref="Upsert" />
+
+		<!-- 库存管理面板 -->
+		<cl-dialog v-model="inventoryVisible" :title="'库存管理 - ' + inventoryData.goodsName" width="1000px">
+			<div style="margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center;">
+				<div>
+					<span style="margin-right: 16px;">当前库存：{{ inventoryData.currentStockQuantity }}</span>
+					<el-tag type="info">商品：{{ inventoryData.goodsName }}</el-tag>
+				</div>
+				<div>
+					<el-button type="primary" @click="openAdjust">调整库存</el-button>
+				</div>
+			</div>
+
+			<el-table :data="inventoryLogs" border v-loading="logsLoading">
+				<el-table-column label="调整前" prop="beforeStockQuantity" align="center" />
+				<el-table-column label="调整数量" align="center">
+					<template #default="{ row }">
+						<span
+							:style="{ color: (row.changeType ? (row.changeType === 'increase') : (row.adjustType == 1)) ? '#67C23A' : '#F56C6C' }">
+							{{ row.changeType ? (row.changeType === 'increase' ? '+' : '-') : (row.adjustType == 1 ? '+'
+								: '-') }}{{ row.changeQuantity ?? row.adjustQuantity }}
+						</span>
+					</template>
+				</el-table-column>
+				<el-table-column label="调整后" prop="afterStockQuantity" align="center" />
+				<el-table-column label="原因" prop="reason" min-width="200" show-overflow-tooltip />
+				<el-table-column label="操作人" prop="operatorName" align="center" width="160" />
+				<el-table-column label="时间" prop="createTime" align="center" width="160" />
+			</el-table>
+			<div style="margin-top: 16px; text-align: right;">
+				<el-pagination v-model:current-page="logsPagination.page" v-model:page-size="logsPagination.size"
+					:total="logsPagination.total" :page-sizes="[20, 50, 100, 200]"
+					layout="total, sizes, prev, pager, next, jumper" @size-change="fetchStockRecords"
+					@current-change="fetchStockRecords" />
+			</div>
+			<template #footer>
+				<el-button @click="inventoryVisible = false">关闭</el-button>
+			</template>
+		</cl-dialog>
+
+		<!-- 调整库存弹窗（参考库存模块实现） -->
+		<cl-dialog v-model="adjustVisible" title="库存调整" width="500px">
+			<el-form ref="adjustForm" :model="adjustData" label-width="100px">
+				<el-form-item label="产品名称">
+					<span>{{ adjustData.goodsName }}</span>
+				</el-form-item>
+				<el-form-item label="当前库存">
+					<span>{{ adjustData.currentStockQuantity }}</span>
+				</el-form-item>
+				<el-form-item label="调整后库存">
+					<span>{{ adjustData.currentStockQuantity + adjustData.adjustQuantity }}</span>
+				</el-form-item>
+				<el-form-item label="调整数量" prop="adjustQuantity" :rules="[{ required: true, message: '请输入调整数量' }]">
+					<el-input-number v-model="adjustData.adjustQuantity" :min="-adjustData.currentStockQuantity"
+						controls-position="right" placeholder="正数为入库，负数为出库" />
+				</el-form-item>
+				<el-form-item label="调整原因" prop="reason" :rules="[{ required: true, message: '请输入调整原因' }]">
+					<el-input v-model="adjustData.reason" type="textarea" :rows="3" placeholder="请输入库存调整原因，便于后期追溯" />
+				</el-form-item>
+			</el-form>
+			<template #footer>
+				<el-button @click="adjustVisible = false">取消</el-button>
+				<el-button type="primary" @click="onAdjustSubmit">确认</el-button>
+			</template>
+		</cl-dialog>
 	</cl-crud>
 </template>
 
@@ -36,12 +101,13 @@ defineOptions({
 import { useCrud, useTable, useUpsert, useSearch } from "@cool-vue/crud";
 import { useCool } from "/@/cool";
 import { useI18n } from "vue-i18n";
-import { onMounted, reactive, ref } from "vue";
+import { onMounted, reactive, ref, nextTick } from "vue";
+import { ElMessage, FormInstance } from "element-plus";
+import { useUserStore } from "../../base/store/user";
 
 const { service } = useCool();
 const { t } = useI18n();
-const brandOptions = ref([]);
-const selectedBrandId = ref(1);
+const user = useUserStore();
 const selectedStatus = ref(1);
 
 // 选项
@@ -67,18 +133,18 @@ const Upsert = useUpsert({
 			span: 24,
 			required: true,
 		},
-		// {
-		// 	label: t("所属品牌"),
-		// 	prop: "brandId",
-		// 	component: {
-		// 		name: "el-select",
-		// 		options: [],
-		// 	},
 
-		// },
 		{
 			label: t("展示价格"),
 			prop: "price",
+			hook: "number",
+			component: { name: "el-input-number", props: { min: 0 } },
+			span: 12,
+			required: true,
+		},
+		{
+			label: t("成本价格"),
+			prop: "cost",
 			hook: "number",
 			component: { name: "el-input-number", props: { min: 0 } },
 			span: 12,
@@ -91,48 +157,15 @@ const Upsert = useUpsert({
 			component: { name: "el-input-number", props: { min: 0 } },
 			span: 12,
 			required: true,
-			hidden({ scope }) {
-				return scope.payType !== 0;
-			},
 		},
-		// {
-		// 	label: t("兑换现金"),
-		// 	prop: "costCash",
-		// 	hook: "number",
-		// 	component: { name: "el-input-number", props: { min: 0 } },
-		// 	span: 12,
-		// 	hidden({ scope }) {
-		// 		return scope.payType !== 1;
-		// 	},
-		// },
-		// {
-		// 	label: t("派发类型"),
-		// 	prop: "sendType",
-		// 	component: {
-		// 		name: "el-select",
-		// 		options: [
-		// 			{ label: t("自提"), value: 0 },
-		// 			{ label: t("邮寄"), value: 1 },
-		// 		],
-		// 	},
-		// 	value: 0,
-		// },
-		// {
-		// 	label: t("核销卡卷"),
-		// 	prop: "couponId",
-		// 	component: {
-		// 		name: "el-select",
-		// 		options: [],
-		// 	},
-		// },
-		// {
-		// 	label: t("库存量"),
-		// 	prop: "stock",
-		// 	hook: "number",
-		// 	component: { name: "el-input-number", props: { min: 0 } },
-		// 	span: 12,
-		// 	required: true,
-		// },
+		{
+			label: t("初次上架数量"),
+			prop: "initStock",
+			value: 1,
+			component: { name: "el-input-number", props: { min: 1 } },
+			span: 12,
+			required: true,
+		},
 		{
 			label: t("描述"),
 			prop: "description",
@@ -141,40 +174,24 @@ const Upsert = useUpsert({
 				props: { type: "textarea", rows: 4 },
 			},
 		},
-		{ label: t("列表页图"), prop: "squarePic", component: { name: "cl-upload" }, required: true, },
-		// { label: t("方图"), prop: "squarePic", component: { name: "cl-upload" } },
-		{ label: t("详情页图"), prop: "detailPic", component: { name: "cl-upload" }, required: true, },
-		// {
-		// 	label: t("支付方式"),
-		// 	prop: "payType",
-		// 	component: {
-		// 		name: "el-radio-group",
-		// 		options: options.payType,
-		// 	},
-		// 	value: 0,
-		// 	required: true,
-		// },
+		{ label: t("列表页主图750*750"), prop: "squarePic", component: { name: "cl-upload" }, required: true, },
+		{ label: t("详情页图750*1334"), prop: "detailPic", component: { name: "cl-upload" }, required: true, },
 
 	],
 
-	async onOpened(data) {
-		service.brand.brand.list().then((res) => {
 
-			Upsert.value.setOptions("brandId", res.map((item) => ({
-				label: item.name,
-				value: item.id,
-			})));
-		});
-		service.coupon.coupon.list().then((res) => {
-			Upsert.value.setOptions("couponId", res.map((item) => ({
-				label: item.name,
-				value: item.id,
-			})));
-		});
-		data.price = Number(data.price) / 100;
+	async onOpened(data) {
+		if (Upsert.value.mode === "update") {
+			Upsert.value.hideItem("initStock");
+		} else {
+			Upsert.value.showItem("initStock");
+		}
+		data.price = data.price / 100;
+		data.cost = data.cost / 100;
 	},
 	onSubmit(data, { done, next, close }) {
 		data.price = Number(data.price) * 100;
+		data.cost = Number(data.cost) * 100;
 		next(data);
 	},
 });
@@ -193,22 +210,35 @@ const Table = useTable({
 		},
 		// { label: t("所属品牌"), prop: "brandName", minWidth: 140 },
 		{ label: t("展示价格"), prop: "price", minWidth: 140, formatter: (row) => '¥' + (row.price / 100).toFixed(2) },
+		{ label: t("成本价格"), prop: "cost", minWidth: 140, formatter: (row) => '¥' + (row.cost / 100).toFixed(2) },
+
 		{
 			label: t("兑换积分"),
 			prop: "costPoints",
 			minWidth: 140,
 			sortable: "custom",
 		},
-		// {
-		// 	label: t("库存量"),
-		// 	prop: "stock",
-		// 	minWidth: 140,
-		// 	sortable: "custom",
-		// },
-
+		{
+			label: t("当前库存"),
+			prop: "currentStockQuantity",
+			minWidth: 140,
+			sortable: "custom",
+			formatter(row: any, column, value, index: number) {
+				return row.currentStockQuantity || 0;
+			}
+		},
+		{
+			label: t("累计补货"),
+			prop: "totalStockQuantity",
+			minWidth: 140,
+			sortable: "custom",
+			formatter(row: any, column, value, index: number) {
+				return row.totalStockQuantity || 0;
+			}
+		},
 		{
 			label: t("主图"),
-			prop: "mainPic",
+			prop: "squarePic",
 			minWidth: 100,
 			component: { name: "cl-image", props: { size: 60 } },
 		},
@@ -244,7 +274,21 @@ const Table = useTable({
 			sortable: "custom",
 			component: { name: "cl-date-text" },
 		},
-		{ type: "op", buttons: ["edit"] },
+		{
+			type: "op",
+			width: 320,
+			buttons: [
+				"edit",
+				"delete",
+				{
+					label: t("库存管理"),
+					type: "primary",
+					onClick: ({ scope }) => {
+						openStockManage(scope.row);
+					},
+				},
+			],
+		},
 	],
 });
 
@@ -275,12 +319,138 @@ function refresh(params?: any) {
 }
 
 onMounted(() => {
-	service.brand.brand.list().then((res) => {
-		brandOptions.value = res.map((item) => ({
-			label: item.name,
-			value: item.id,
-		}));
-		Search.value.setOptions("brandId", brandOptions.value);
-	});
+
 });
+
+// =========================
+// 库存管理面板 & 调整库存弹窗
+// =========================
+
+// 库存管理面板
+const inventoryVisible = ref(false);
+const inventoryLoading = ref(false);
+const inventoryData = reactive({
+	goodsId: 0,
+	goodsName: "",
+	currentStockQuantity: 0,
+	stockId: 0,
+});
+
+// 变动记录
+const inventoryLogs = ref<any[]>([]);
+const logsLoading = ref(false);
+const logsPagination = reactive({
+	page: 1,
+	size: 20,
+	total: 0,
+});
+
+// 打开库存管理面板
+async function openStockManage(row: any) {
+	inventoryData.goodsId = row.id;
+	inventoryData.goodsName = row.name;
+	if (typeof row.currentStockQuantity === "number") {
+		inventoryData.currentStockQuantity = row.currentStockQuantity;
+	}
+	inventoryVisible.value = true;
+
+	// 重置分页
+	logsPagination.page = 1;
+	logsPagination.size = 20;
+
+	await fetchStock();
+	await fetchStockRecords();
+}
+
+// 查询该产品在总部的库存记录（获取 stockId 与当前库存量）
+async function fetchStock() {
+	try {
+		inventoryLoading.value = true;
+		const res = await service.goods.stock.page({
+			goodsId: inventoryData.goodsId,
+			page: 1,
+			size: 1,
+		});
+		const record = (res.list && res.list[0]) || null;
+		if (record) {
+			inventoryData.currentStockQuantity = record.currentStockQuantity || 0;
+		} else {
+			inventoryData.currentStockQuantity = 0;
+		}
+	} catch (err: any) {
+		ElMessage.error(err.message || "获取库存信息失败");
+	} finally {
+		inventoryLoading.value = false;
+	}
+}
+
+// 获取库存调整记录
+async function fetchStockRecords() {
+	try {
+		logsLoading.value = true;
+		// 优先使用礼品库存变更记录接口
+
+		const res = await service.goods.stockRecord.page({
+			goodsId: inventoryData.goodsId,
+			page: logsPagination.page,
+			size: logsPagination.size,
+		});
+
+		inventoryLogs.value = res.list || [];
+		logsPagination.total = res.pagination?.total || 0;
+	} catch (err: any) {
+		ElMessage.error(err.message || "获取库存调整记录失败");
+	} finally {
+		logsLoading.value = false;
+	}
+}
+
+// 调整库存弹窗
+const adjustVisible = ref(false);
+const adjustForm = ref<FormInstance>();
+const adjustData = reactive({
+	id: 0,
+	currentStockQuantity: 0,
+	adjustQuantity: 0,
+	reason: "",
+	dealerId: 1,
+	goodsId: 0,
+	goodsName: "",
+});
+
+function openAdjust() {
+	adjustData.currentStockQuantity = inventoryData.currentStockQuantity;
+	adjustData.adjustQuantity = 0;
+	adjustData.reason = "";
+	adjustData.goodsId = inventoryData.goodsId;
+	adjustData.goodsName = inventoryData.goodsName;
+	adjustVisible.value = true;
+}
+
+// 提交库存调整
+async function onAdjustSubmit() {
+	if (!adjustForm.value) {
+		ElMessage.error("表单未初始化");
+		return;
+	}
+
+	adjustForm.value.validate(async (valid) => {
+		if (valid) {
+			try {
+				await service.goods.stock.reStock({
+					goodsId: adjustData.goodsId,
+					adjustQuantity: adjustData.adjustQuantity,
+					reason: adjustData.reason,
+				});
+				ElMessage.success("库存调整成功");
+				adjustVisible.value = false;
+				await fetchStock();
+				await fetchStockRecords();
+				Crud.value?.refresh();
+			} catch (err: any) {
+				ElMessage.error(err.message || "调整失败");
+			}
+		}
+	});
+}
 </script>

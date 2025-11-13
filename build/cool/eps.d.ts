@@ -366,6 +366,11 @@ declare namespace Eps {
 		isDeleted?: number;
 
 		/**
+		 * qywxUserId
+		 */
+		qywxUserId?: string;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: string;
@@ -1118,6 +1123,21 @@ declare namespace Eps {
 		customerServiceWechatLink?: string;
 
 		/**
+		 * 企业id
+		 */
+		corpId?: string;
+
+		/**
+		 * 企业密钥
+		 */
+		corpSecret?: string;
+
+		/**
+		 * 企业微信应用 id
+		 */
+		agentId?: string;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: string;
@@ -1180,6 +1200,11 @@ declare namespace Eps {
 		price?: number;
 
 		/**
+		 * 成本价 单位：分
+		 */
+		cost?: number;
+
+		/**
 		 * 花费现金 单位：分
 		 */
 		costCash?: number;
@@ -1233,6 +1258,120 @@ declare namespace Eps {
 		 * 是否可混合支付
 		 */
 		mixedEnabled?: number;
+
+		/**
+		 * 是否被删除
+		 */
+		isDeleted?: boolean;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: string;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: string;
+
+		/**
+		 * 当前库存量
+		 */
+		currentStockQuantity?: number;
+
+		/**
+		 * 累计存量
+		 */
+		totalStockQuantity?: number;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
+	interface GoodsStockEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 产品ID
+		 */
+		goodsId?: number;
+
+		/**
+		 * 累计存量
+		 */
+		totalStockQuantity?: number;
+
+		/**
+		 * 当前库存量
+		 */
+		currentStockQuantity?: number;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: string;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: string;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
+	interface GoodsStockRecordEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 产品ID
+		 */
+		goodsId?: number;
+
+		/**
+		 * 变动数量
+		 */
+		changeQuantity?: number;
+
+		/**
+		 * 变动类型 1:入库 2:出库
+		 */
+		changeType?: string;
+
+		/**
+		 * 变动原因
+		 */
+		reason?: string;
+
+		/**
+		 * 变动前库存量
+		 */
+		beforeStockQuantity?: number;
+
+		/**
+		 * 变动后库存量
+		 */
+		afterStockQuantity?: number;
+
+		/**
+		 * 操作人ID
+		 */
+		operatorId?: number;
+
+		/**
+		 * 操作人名称
+		 */
+		operatorName?: string;
 
 		/**
 		 * 创建时间
@@ -1529,11 +1668,6 @@ declare namespace Eps {
 		 * 是否快捷退货 0-否 1-是
 		 */
 		isQuickReturn?: number;
-
-		/**
-		 * 预警 Id
-		 */
-		warningId?: number;
 
 		/**
 		 * 创建时间
@@ -5436,6 +5570,137 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
+	interface GoodsStock {
+		/**
+		 * 人工库存调整
+		 */
+		reStock(data?: any): Promise<any>;
+
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<GoodsStockEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<GoodsStockEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: GoodsStockEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			reStock: string;
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			reStock: boolean;
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
+	interface GoodsStockRecord {
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<GoodsStockRecordEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<GoodsStockRecordEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: GoodsStockRecordEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
 	interface InventoryAdjust {
 		/**
 		 * 删除
@@ -7429,6 +7694,68 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
+	interface UserPerformanceRank {
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<UserGuidePerformanceRecordEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<UserGuidePerformanceRecordEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: UserGuidePerformanceRecordEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
 	interface UserWx {
 		/**
 		 * 删除
@@ -7601,7 +7928,7 @@ declare namespace Eps {
 		demo: { goods: DemoGoods; tenant: DemoTenant };
 		dict: { info: DictInfo; type: DictType };
 		globalConf: { conf: GlobalConfConf };
-		goods: { goods: GoodsGoods };
+		goods: { goods: GoodsGoods; stock: GoodsStock; stockRecord: GoodsStockRecord };
 		inventory: { adjust: InventoryAdjust; stock: InventoryStock; transfer: InventoryTransfer };
 		itemcode: {
 			batch: ItemcodeBatch;
@@ -7632,6 +7959,7 @@ declare namespace Eps {
 			guide: UserGuide;
 			info: UserInfo;
 			performance: UserPerformance;
+			performanceRank: UserPerformanceRank;
 			wx: UserWx;
 		};
 		warning: { warning: WarningWarning };

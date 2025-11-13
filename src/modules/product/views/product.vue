@@ -388,6 +388,9 @@ const Upsert = useUpsert({
 	async onOpened(data: any) {
 		// 加载标签列表
 		await loadTags();
+		brandList.value = await service.brand.brand.list({
+		})
+
 
 		Upsert.value?.setOptions("brandId", brandList.value.map((item: any) => {
 			return {
@@ -617,7 +620,9 @@ const Search = useSearch({
 		// })
 	],
 	async onLoad(data) {
-		brandList.value = await service.brand.brand.list()
+		brandList.value = await service.brand.brand.list({
+			isDelete: 0
+		})
 		Search.value?.setOptions("brandId", brandList.value.map((item: any) => {
 			return {
 				label: item.name,

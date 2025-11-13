@@ -69,7 +69,25 @@
 				<el-form-item :label="t('客服微信链接')" prop="customerServiceWechatLink">
 					<el-input v-model="formData.customerServiceWechatLink" placeholder="请输入客服微信链接"
 						style="width: 300px" />
-					<span class="form-tip">{{ t("设置客服微信二维码或联系链接") }}</span>
+					<span class="form-tip">{{ t("设置企微客服链接") }}</span>
+				</el-form-item>
+
+				<!-- 企业微信配置 -->
+				<el-divider content-position="left">{{ t("企业微信配置") }}</el-divider>
+
+				<el-form-item :label="t('企业ID')" prop="corpId">
+					<el-input v-model="formData.corpId" placeholder="请输入企业ID" style="width: 300px" />
+					<span class="form-tip">{{ t("设置企业微信的企业ID") }}</span>
+				</el-form-item>
+
+				<el-form-item :label="t('企业密钥')" prop="corpSecret">
+					<el-input v-model="formData.corpSecret" placeholder="请输入企业密钥" show-password style="width: 300px" />
+					<span class="form-tip">{{ t("设置企业微信的企业密钥") }}</span>
+				</el-form-item>
+
+				<el-form-item :label="t('企业微信应用ID')" prop="agentId">
+					<el-input v-model="formData.agentId" placeholder="请输入企业微信应用ID" style="width: 300px" />
+					<span class="form-tip">{{ t("设置企业微信应用ID") }}</span>
 				</el-form-item>
 			</el-form>
 		</el-card>
@@ -106,6 +124,9 @@ const formData = reactive({
 	productSlowMovingDaysThreshold: 30,
 	customerServicePhone: "",
 	customerServiceWechatLink: "",
+	corpId: "",
+	corpSecret: "",
+	agentId: "",
 	id: null as number | null,
 });
 
@@ -124,6 +145,9 @@ async function loadConfig() {
 			formData.productSlowMovingDaysThreshold = config.productSlowMovingDaysThreshold || 30;
 			formData.customerServicePhone = config.customerServicePhone || "";
 			formData.customerServiceWechatLink = config.customerServiceWechatLink || "";
+			formData.corpId = config.corpId || "";
+			formData.corpSecret = config.corpSecret || "";
+			formData.agentId = config.agentId || "";
 			formData.id = config.id || null;
 		}
 	} catch (error) {
@@ -146,6 +170,9 @@ async function handleSave() {
 			productSlowMovingDaysThreshold: formData.productSlowMovingDaysThreshold,
 			customerServicePhone: formData.customerServicePhone,
 			customerServiceWechatLink: formData.customerServiceWechatLink,
+			corpId: formData.corpId,
+			corpSecret: formData.corpSecret,
+			agentId: formData.agentId,
 		};
 
 		if (formData.id) {
@@ -175,11 +202,15 @@ onMounted(() => {
 <style scoped>
 .global-conf-container {
 	padding: 20px;
+	/* 添加滚动条以防止内容溢出 */
+	overflow-y: auto;
+	max-height: calc(100vh - 100px);
 }
 
 .conf-card {
 	max-width: 800px;
 	margin: 0 auto;
+	/* 移除可能限制高度的属性 */
 }
 
 .card-header {

@@ -59,6 +59,15 @@ const Upsert = useUpsert({
 		{
 			label: t("有赞商城 id"), prop: "youzanKdtId", component: { name: "el-input", props: { clearable: true } },
 		},
+		{
+			label: t("企业id"), prop: "corpId", component: { name: "el-input", props: { clearable: true } },
+		},
+		{
+			label: t("企业密钥"), prop: "corpSecret", component: { name: "el-input", props: { clearable: true } },
+		},
+		{
+			label: t("企业微信应用 id"), prop: "agentId", component: { name: "el-input", props: { clearable: true } },
+		},
 		// {
 		// 	label: t("小程序appid"),
 		// 	prop: "appId",
@@ -118,6 +127,9 @@ const Table = useTable({
 		{
 			label: t("有赞商城 id"), prop: "youzanKdtId", minWidth: 120,
 		},
+		{ label: t("企业id"), prop: "corpId", minWidth: 120 },
+		{ label: t("企业密钥"), prop: "corpSecret", minWidth: 120 },
+		{ label: t("企业微信应用 id"), prop: "agentId", minWidth: 120 },
 		// { label: t("小程序appid"), prop: "appId", minWidth: 120 },
 		// { label: t("小程序secret"), prop: "secret", minWidth: 120 },
 		// {
