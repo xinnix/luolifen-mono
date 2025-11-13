@@ -24,4 +24,13 @@ export class ConfConfEntity extends BaseEntity {
   customerServicePhone: string;
   @Column({ comment: '客服微信链接', nullable: true })
   customerServiceWechatLink: string;
+
+  @Column({ comment: '企业id', nullable: true })
+  corpId: string;
+
+  @Column({ comment: '企业密钥', nullable: true })
+  corpSecret: string;
+
+  @Column({ comment: '企业微信应用 id', nullable: true })
+  agentId: string;
 }

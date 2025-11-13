@@ -19,6 +19,12 @@ import { SelectQueryBuilder } from 'typeorm';
     },
     select: ['a.*'],
   },
+  listQueryOp: {
+    extend: async (find: SelectQueryBuilder<BrandBrandEntity>) => {
+      find.andWhere('isDeleted = 0');
+    },
+    select: ['a.*'],
+  },
 })
 export class AdminBrandBrandController extends BaseController {
   @Inject()

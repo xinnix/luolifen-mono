@@ -8,6 +8,7 @@ import { UserWxEntity } from '../entity/wx';
 import { BaseSysUserEntity } from '../../base/entity/sys/user';
 import { UserGuideEntity } from '../entity/guide';
 import { UserExpertEntity } from '../entity/expert';
+import { UserGuidePerformanceRecordEntity } from '../entity/guidePerformanceRecord';
 
 /*
  * 描述
@@ -31,6 +32,9 @@ export class UserGuideService extends BaseService {
 
   @InjectEntityModel(UserExpertEntity)
   userExpertEntity: Repository<UserExpertEntity>;
+
+  @InjectEntityModel(UserGuidePerformanceRecordEntity)
+  userGuidePerformanceRecordEntity: Repository<UserGuidePerformanceRecordEntity>;
 
   @Inject()
   ctx;
@@ -120,5 +124,29 @@ export class UserGuideService extends BaseService {
 
   generateGuideCode() {
     return Math.random().toString(36).substring(2, 8).toUpperCase();
+  }
+
+  async getPerformanceRank(params: any) {
+    const { start, end, page = 1, pageSize = 10 } = params;
+    const query = this.userGuidePerformanceRecordEntity
+      .createQueryBuilder('record')
+      .select('record.guideId', 'guideId')
+      .addSelect('COUNT(record.guideId)', 'scanCount')
+      .where('record.status = :status', { status: 1 });
+
+    // 如果传了 start 和 end 才加时间条件
+    if (start && end) {
+      query.andWhere('record.createTime BETWEEN :start AND :end', {
+        start,
+        end,
+      });
+    }
+
+    return await query
+      .groupBy('record.guideId')
+      .orderBy('scanCount', 'DESC')
+      .skip((page - 1) * pageSize)
+      .take(pageSize)
+      .getRawMany();
   }
 }

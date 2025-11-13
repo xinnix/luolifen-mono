@@ -141,6 +141,14 @@ export class OrderOrderService extends BaseService {
           // 积分支付
           order.status = 1; // 已支付
           await this.orderOrderEntity.save(order);
+          // 更新礼品库存
+          for (const item of order.goodsInfo) {
+            this.coolEventManager.emit('goods.stock.decrease', {
+              goodsId: item.id,
+              quantity: item.count,
+              reason: '积分兑换, orderNum' + order.orderNum,
+            });
+          }
         } catch (error) {
           throw new CoolCommException(error.message);
         }

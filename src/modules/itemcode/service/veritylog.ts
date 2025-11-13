@@ -11,6 +11,8 @@ import { ItemCodeCodeEntity } from '../entity/code';
 import { ProductProductEntity } from '../../product/entity/product';
 import { ItemCodeBatchService } from './batch';
 import { DealerDealerEntity } from '../../dealer/entity/dealer';
+import { ProductPointEntity } from '../../product/entity/point';
+import * as dayjs from 'dayjs';
 /**
  * 描述
  */
@@ -24,6 +26,9 @@ export class ItemcodeVerifyLogService extends BaseService {
 
   @InjectEntityModel(ProductProductEntity)
   productProductEntity: Repository<ProductProductEntity>;
+
+  @InjectEntityModel(ProductPointEntity)
+  productPointEntity: Repository<ProductPointEntity>;
 
   @InjectEntityModel(DealerDealerEntity)
   dealerDealerEntity: Repository<DealerDealerEntity>;
@@ -140,9 +145,14 @@ export class ItemcodeVerifyLogService extends BaseService {
     const productInfo = await this.productProductEntity.findOne({
       where: { id: codeInfo.productId },
     });
+
     if (!productInfo) {
       throw new CoolCommException('未找到该产品信息');
     }
+
+    const productPoint = await this.productPointEntity.findOne({
+      where: { productId: codeInfo.productId, status: 1 },
+    });
 
     if (!codeVerifyLog) {
       // 第一次验证，插入验证的成功的 log
@@ -179,6 +189,16 @@ export class ItemcodeVerifyLogService extends BaseService {
       price: productInfo.price,
       buyPoint: productInfo.buyPoint,
       salePoint: productInfo.salePoint,
+      activeBuyPoint: productPoint?.buyPoint || 0,
+      activeSalePoint: productPoint?.salePoint || 0,
+      isInActive: productPoint ? true : false,
+      activeTimeRange: productPoint
+        ? `${(dayjs as any)(productPoint.startTime).format(
+            'YYYY-MM-DD HH:mm'
+          )} - ${(dayjs as any)(productPoint.endTime).format(
+            'YYYY-MM-DD HH:mm'
+          )}`
+        : '',
       isInStore: codeInfo.isInStore,
       isSold: codeInfo.isSold,
       codeValue: decryptedCode,

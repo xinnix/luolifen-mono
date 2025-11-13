@@ -149,7 +149,7 @@ export class UserAccountService extends BaseService {
         '积分增加',
         brandConf.youzanKdtId
       );
-      // update record 的状态
+      // 在系统里同步记录积分情况。
       userAccountRecord.status = 1;
       await userAccountRecord.save();
     } catch (error) {
@@ -300,7 +300,7 @@ export class UserAccountService extends BaseService {
     await this.itemCodeCodeEntity.save(itemCode);
     return {
       code: itemCode.codeValue,
-      points: productPoint ? productPoint.salePoint : product.salePoint,
+      points: buyPoint,
     };
   }
 

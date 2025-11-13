@@ -1,7 +1,7 @@
 import { Body, Inject, Post } from '@midwayjs/core';
 import { CoolController, BaseController } from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
-import { Repository, Like, Not, IsNull, In } from 'typeorm';
+import { Repository, Not, IsNull, In } from 'typeorm';
 import { UserGuideEntity } from '../../entity/guide';
 import { DealerDealerEntity } from '../../../dealer/entity/dealer';
 import { UserGuideService } from '../../service/guide';

@@ -32,6 +32,9 @@ export class GoodsGoodsEntity extends BaseEntity {
   @Column({ comment: '现金价格 单位：分', type: 'int', default: 0 })
   price: number;
 
+  @Column({ comment: '成本价 单位：分', type: 'int', default: 0 })
+  cost: number;
+
   @Column({ comment: '花费现金 单位：分', type: 'int', default: 0 })
   costCash: number;
 
@@ -67,4 +70,7 @@ export class GoodsGoodsEntity extends BaseEntity {
 
   @Column({ comment: '是否可混合支付', default: 0 })
   mixedEnabled: number;
+
+  @Column({ comment: '是否被删除', default: false })
+  isDeleted: boolean;
 }

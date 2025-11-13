@@ -496,7 +496,7 @@ export class InventoryStockEvent {
       const dealer = await this.dealerDealerEntity.findOne({
         where: { id: dealerId },
       });
-      stock = this.inventoryStockEntity.create({
+      stock = await this.inventoryStockEntity.save({
         dealerId,
         productId,
         productName: product.name,
@@ -644,7 +644,11 @@ export class InventoryStockEvent {
         detail: `产品${stock.productName}当前库存${
           stock.currentStockQuantity
         }，低于${
-          dealer.level === 2 ? '地区经销商' : '门店'
+          dealer.level === 1
+            ? '总部'
+            : dealer.level === 2
+            ? '地区经销商'
+            : '门店'
         }预警值${lowStockThreshold}`,
       });
     }
@@ -658,7 +662,11 @@ export class InventoryStockEvent {
         detail: `产品${stock.productName}当前库存${
           stock.currentStockQuantity
         }，高于${
-          dealer.level === 2 ? '地区经销商' : '门店'
+          dealer.level === 1
+            ? '总部'
+            : dealer.level === 2
+            ? '地区经销商'
+            : '门店'
         }预警值${highStockThreshold}`,
       });
     }

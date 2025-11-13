@@ -73,4 +73,7 @@ export class BaseSysUserEntity extends BaseEntity {
 
   @Column({ comment: '是否被删除', default: 0 })
   isDeleted: number;
+
+  @Column({ comment: 'qywxUserId', nullable: true })
+  qywxUserId: string;
 }

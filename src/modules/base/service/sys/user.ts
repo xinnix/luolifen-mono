@@ -305,16 +305,49 @@ export class BaseSysUserService extends BaseService {
   }
 
   async getInfoByPhone(phone: string) {
-    const res = await this.baseSysUserEntity.findOneBy({ phone, isDeleted: 0 });
+    const res = await this.baseSysUserEntity.findOne({
+      where: {
+        phone,
+        isDeleted: 0,
+      },
+    });
     if (!res) {
       throw new CoolCommException('关联账户不存在');
     }
     return res;
   }
   async delete(ids: any): Promise<void> {
-    this.staffStaffEntity.delete({
-      adminId: In(ids),
+    await this.staffStaffEntity.update(
+      {
+        adminId: In(ids),
+      },
+      {
+        adminId: null,
+      }
+    );
+    await this.baseSysUserEntity.update(
+      {
+        id: In(ids),
+      },
+      {
+        isDeleted: 1,
+      }
+    );
+  }
+
+  async getUserIdsByRoleLabel(roleLabel: string) {
+    const roles = await this.baseSysRoleEntity.find({
+      where: {
+        label: roleLabel,
+      },
     });
-    await this.baseSysUserEntity.delete(ids);
+    if (!roles || roles.length === 0) {
+      return [];
+    }
+    const roleIds = roles.map(e => e.id);
+    const userRoles = await this.baseSysUserRoleEntity.find({
+      where: { roleId: In(roleIds) },
+    });
+    return userRoles.map(e => e.userId);
   }
 }
