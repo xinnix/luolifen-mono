@@ -16,7 +16,8 @@
 		{
 			"path": "pages/datapanel/index",
 			"style": {
-				"navigationStyle": "custom"
+				"navigationStyle": "custom",
+				"enablePullDownRefresh": true
 			}
 		},
 		{

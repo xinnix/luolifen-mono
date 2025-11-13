@@ -44,6 +44,9 @@
 				<view class="status-indicator">
 					<view class="status-dot"></view>
 				</view>
+				<view class="logout-action" @click="user.logout()">
+					<text class="logout-text">退出登录</text>
+				</view>
 			</view>
 
 			<!-- 功能按钮区域 -->
@@ -135,16 +138,14 @@ const goToScanDeliver = () => {
 };
 onShow(() => {
 	user.get();
-});
-
-onLoad(() => {
-	// 若用户没有绑定管理员账号，则跳转到登录页面
 	if (!user.info?.admin) {
 		uni.navigateTo({
 			url: "/pages/user/noPerm",
 		});
 	}
 });
+
+onLoad(() => {});
 </script>
 
 <style lang="scss" scoped>
@@ -255,6 +256,19 @@ onLoad(() => {
 			background: #059669;
 			animation: pulse 2s infinite;
 		}
+	}
+
+	.logout-action {
+		padding: 8rpx 12rpx;
+		border-radius: 8rpx;
+		border: 1px solid #ef4444;
+		color: #ef4444;
+		font-size: 20rpx;
+		flex-shrink: 0;
+	}
+
+	.logout-action:active {
+		opacity: 0.8;
 	}
 
 	@keyframes pulse {

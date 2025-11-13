@@ -86,6 +86,21 @@ declare namespace Eps {
 		serviceEmail?: string;
 
 		/**
+		 * 企业id
+		 */
+		corpId?: string;
+
+		/**
+		 * 企业密钥
+		 */
+		corpSecret?: string;
+
+		/**
+		 * 企业微信应用 id
+		 */
+		agentId?: string;
+
+		/**
 		 * 是否删除
 		 */
 		isDeleted?: number;
@@ -372,6 +387,31 @@ declare namespace Eps {
 		 * 产品滞销天数阈值
 		 */
 		productSlowMovingDaysThreshold?: number;
+
+		/**
+		 * 客服电话
+		 */
+		customerServicePhone?: string;
+
+		/**
+		 * 客服微信链接
+		 */
+		customerServiceWechatLink?: string;
+
+		/**
+		 * 企业id
+		 */
+		corpId?: string;
+
+		/**
+		 * 企业密钥
+		 */
+		corpSecret?: string;
+
+		/**
+		 * 企业微信应用 id
+		 */
+		agentId?: string;
 
 		/**
 		 * 创建时间
@@ -3079,6 +3119,11 @@ declare namespace Eps {
 		confirmTransfer(data?: any): Promise<any>;
 
 		/**
+		 * reportException
+		 */
+		reportException(data?: any): Promise<any>;
+
+		/**
 		 * revokeOutBound
 		 */
 		revokeOutBound(data?: any): Promise<any>;
@@ -3133,6 +3178,7 @@ declare namespace Eps {
 		permission: {
 			quickReturnInbound: string;
 			confirmTransfer: string;
+			reportException: string;
 			revokeOutBound: string;
 			getTraceInfo: string;
 			outBound: string;
@@ -3150,6 +3196,7 @@ declare namespace Eps {
 		_permission: {
 			quickReturnInbound: boolean;
 			confirmTransfer: boolean;
+			reportException: boolean;
 			revokeOutBound: boolean;
 			getTraceInfo: boolean;
 			outBound: boolean;

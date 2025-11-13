@@ -4,11 +4,6 @@
 			<!-- 顶部导航栏 -->
 			<view class="header">
 				<view class="header-title">商品库存</view>
-				<view class="header-actions">
-					<view class="refresh-btn" @click="refreshData">
-						<uni-icons type="refresh" size="20" color="#4A5568"></uni-icons>
-					</view>
-				</view>
 			</view>
 
 			<!-- 搜索框 -->
@@ -122,19 +117,20 @@
 
 <script lang="ts" setup>
 import { ref, computed, onMounted } from "vue";
+import { onPullDownRefresh } from "@dcloudio/uni-app";
 import { service } from "/@/cool";
 import Tabbar from "../index/components/tabbar.vue";
 import { useUserStore } from "/@/cool/store/user";
 const user = useUserStore();
 // 库存项目类型定义
 interface StockItem {
-	id: number;
-	productId: number;
-	dealerId: number;
-	totalProductionQuantity: number;
-	currentStockQuantity: number;
-	minimumStockWarningValue: number;
-	productName: string;
+    id?: number;
+    productId?: number;
+    dealerId: number;
+    totalProductionQuantity: number;
+    currentStockQuantity: number;
+    minimumStockWarningValue: number;
+    productName: string;
 	productNo?: string;
 	catNumber?: string;
 	dealerName: string;
@@ -177,10 +173,31 @@ const calculateItemValue = (item: StockItem): number => {
 
 // 格式化价格显示
 const formatPrice = (price: number): string => {
-	if (price === 0) {
-		return "0.00";
-	}
-	return price.toFixed(2);
+    if (price === 0) {
+        return "0.00";
+    }
+    return price.toFixed(2);
+};
+
+// 将接口返回的数据转换为本地 StockItem 结构，避免可选字段导致类型不兼容
+const toStockItem = (e: any): StockItem => {
+    const priceValue = typeof e?.price === "number" ? e.price : Number(e?.price);
+    return {
+        id: typeof e?.id === "number" ? e.id : undefined,
+        productId: typeof e?.productId === "number" ? e.productId : undefined,
+        dealerId: Number(e?.dealerId) || 0,
+        totalProductionQuantity: Number(e?.totalProductionQuantity) || 0,
+        currentStockQuantity: Number(e?.currentStockQuantity) || 0,
+        minimumStockWarningValue: Number(e?.minimumStockWarningValue) || 0,
+        productName: String(e?.productName ?? "-"),
+        productNo: e?.productNo,
+        catNumber: e?.catNumber,
+        dealerName: String(e?.dealerName ?? ""),
+        brandName: e?.brandName,
+        price: Number.isFinite(priceValue) ? priceValue : undefined,
+        createTime: e?.createTime,
+        updateTime: e?.updateTime,
+    };
 };
 
 // 清除搜索
@@ -239,23 +256,24 @@ const loadStockData = async (isRefresh = true) => {
 		loadingMore.value = true;
 	}
 
-	try {
-		// 直接调用库存API
-		const response = await service.inventory.stock.page({
-			page: currentPage.value,
-			size: pageSize.value,
-			dealerId: user.info?.dealerId,
-			keyWord: searchQuery.value || undefined, // 搜索参数
-		});
+    try {
+        // 直接调用库存API
+        const response = await service.inventory.stock.page({
+            page: currentPage.value,
+            size: pageSize.value,
+            dealerId: user.info?.dealerId,
+            keyWord: searchQuery.value || undefined, // 搜索参数
+        });
 
-		const newData = response.list || [];
-		totalCount.value = response.pagination?.total || 0;
+        const apiList = (response.list || []) as any[];
+        const newData: StockItem[] = apiList.map(toStockItem);
+        totalCount.value = response.pagination?.total || 0;
 
-		if (isRefresh) {
-			stockList.value = newData;
-		} else {
-			stockList.value = [...stockList.value, ...newData];
-		}
+        if (isRefresh) {
+            stockList.value = newData;
+        } else {
+            stockList.value = [...stockList.value, ...newData];
+        }
 
 		// 判断是否还有更多数据
 		hasMore.value = stockList.value.length < totalCount.value;
@@ -311,8 +329,14 @@ const calculateSummary = () => {
 };
 
 onMounted(() => {
-	console.log("库存页面加载");
-	loadStockData(true);
+    console.log("库存页面加载");
+    loadStockData(true);
+});
+
+// 页面下拉刷新钩子
+onPullDownRefresh(async () => {
+    await refreshData();
+    uni.stopPullDownRefresh();
 });
 </script>
 
@@ -329,6 +353,7 @@ onMounted(() => {
 	align-items: center;
 	justify-content: space-between;
 	padding: 20rpx 32rpx;
+
 	background: #ffffff;
 	border-bottom: 1px solid #e5e7eb;
 
