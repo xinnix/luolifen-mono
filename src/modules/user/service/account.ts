@@ -298,6 +298,7 @@ export class UserAccountService extends BaseService {
     itemCode.buyerId = userId; // 设置购买人ID
 
     await this.itemCodeCodeEntity.save(itemCode);
+    this.coolEventManager.emit('itemcode.code.sold', itemCode);
     return {
       code: itemCode.codeValue,
       points: buyPoint,

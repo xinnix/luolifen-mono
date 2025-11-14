@@ -475,6 +475,16 @@ export class InventoryStockEvent {
       // throw error;
     }
   }
+  @Event('itemcode.code.sold')
+  async handleItemCodeSold(code: ItemCodeCodeEntity) {
+    await this.handleStockDecrease(
+      code.currentDealerId,
+      code.productId,
+      1,
+      '售出：' + code.codeValue
+    );
+  }
+
   /**
    * 处理库存增加
    */
