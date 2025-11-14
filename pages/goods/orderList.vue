@@ -36,7 +36,7 @@
                             <view class="order-goods-meta">
                                 <view class="order-goods-points">
                                     <uni-icons fontFamily="CustomFont" size="14" color="#DD8560">{{ '\ue70c'
-                                        }}</uni-icons>
+                                    }}</uni-icons>
                                     <text>{{ goods.costPoints || '0' }}</text>
                                 </view>
                                 <view class="order-goods-qty">x{{ goods.count || 1 }}</view>

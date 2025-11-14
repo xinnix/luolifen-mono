@@ -5,7 +5,7 @@
             <uni-icons type="checkbox-filled" size="36" color="#fff" class="success-icon" />
             <text class="order-status-text">{{
                 statusText(order.status)
-            }}</text>
+                }}</text>
         </view>
 
         <!-- 商品信息 -->
@@ -20,7 +20,7 @@
                             <view class="goods-left">
                                 <view class="goods-points">
                                     <uni-icons fontFamily="CustomFont" size="14" color="#DD8560">{{ '\ue70c'
-                                        }}</uni-icons>
+                                    }}</uni-icons>
                                     <text class="points-value">{{ item.costPoints || item.points || 0 }}</text>
                                 </view>
                             </view>
@@ -29,7 +29,7 @@
                                 <view class="goods-subtotal">
                                     <text class="subtotal-label">小计：</text>
                                     <uni-icons fontFamily="CustomFont" size="14" color="#DD8560">{{ '\ue70c'
-                                        }}</uni-icons>
+                                    }}</uni-icons>
                                     <text class="subtotal-value">{{ (item.costPoints || item.points || 0) * (item.count
                                         || 1) }}</text>
                                 </view>
