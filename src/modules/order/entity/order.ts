@@ -114,6 +114,7 @@ export class OrderOrderEntity extends BaseEntity {
     type: number;
     count: number;
     costPoints: number;
+    totalPoints: number;
     price: number;
   }[];
 }

@@ -116,7 +116,8 @@ export class OrderOrderService extends BaseService {
           image: goods.squarePic,
           type: goods.type,
           count: item.count,
-          costPoints: goods.costPoints * item.count,
+          costPoints: goods.costPoints,
+          totalPoints: goods.costPoints * item.count,
           price: goods.price,
         });
       }

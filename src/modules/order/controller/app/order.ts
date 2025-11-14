@@ -2,6 +2,7 @@ import { CoolController, BaseController } from '@cool-midway/core';
 import { OrderOrderEntity } from '../../entity/order';
 import { Body, Inject, Post } from '@midwayjs/core';
 import { OrderOrderService } from '../../service/order';
+import { SelectQueryBuilder } from 'typeorm';
 
 /**
  * 用户信息
@@ -11,6 +12,9 @@ import { OrderOrderService } from '../../service/order';
   entity: OrderOrderEntity,
   pageQueryOp: {
     fieldEq: ['userId', 'status', 'brandId'],
+    extend: async (find: SelectQueryBuilder<OrderOrderEntity>) => {
+      find.andWhere('status != 0');
+    },
   },
   listQueryOp: {
     fieldEq: ['userId', 'status', 'brandId'],

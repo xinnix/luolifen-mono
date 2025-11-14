@@ -24,10 +24,10 @@ export class OrderGoodsEntity extends BaseEntity {
   @Column({ comment: '商品总价' })
   goodsTotalPrice: number;
 
-  @Column({ comment: '商品图片' })
+  @Column({ comment: '商品图片', nullable: true })
   goodsImage: string;
 
-  @Column({ comment: '商品描述' })
+  @Column({ comment: '商品描述', nullable: true })
   goodsDescription: string;
 
   //商品快照
