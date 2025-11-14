@@ -37,6 +37,9 @@
 			</button>
 
 			<!-- 跳过关联按钮 -->
+			<view class="agreement-section">
+				<text class="agreement-text">该小程序仅限罗丽芬旗下经销商相关管理人员使用</text>
+			</view>
 
 			<!-- 协议勾选 -->
 			<view class="agreement-section" v-if="loginStep === 1">
