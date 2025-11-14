@@ -1,4 +1,3 @@
-import { StringLiteral } from 'typescript';
 import { BaseEntity } from '../../base/entity/base';
 import { Column, Entity, Index } from 'typeorm';
 

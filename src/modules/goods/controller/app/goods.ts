@@ -24,6 +24,7 @@ import { GoodsGoodsService } from '../../service/goods';
     fieldEq: ['status', 'brandId'],
   },
   listQueryOp: {
+    keyWordLikeFields: ['name'],
     fieldEq: ['status', 'brandId'],
   },
 })
