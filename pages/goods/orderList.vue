@@ -36,7 +36,7 @@
                             <view class="order-goods-meta">
                                 <view class="order-goods-points">
                                     <uni-icons fontFamily="CustomFont" size="14" color="#DD8560">{{ '\ue70c'
-                                    }}</uni-icons>
+                                        }}</uni-icons>
                                     <text>{{ goods.costPoints || '0' }}</text>
                                 </view>
                                 <view class="order-goods-qty">x{{ goods.count || 1 }}</view>
@@ -48,8 +48,11 @@
                 <!-- 订单底部 -->
                 <view class="order-footer">
                     <view class="order-total">
-                        <text class="order-total-label">实付款：</text>
-                        <text class="order-total-amount">¥{{ order.payAmount || '0.00' }}</text>
+                        <text class="order-total-label">实付积分：</text>
+                        <view class="order-total-points">
+                            <uni-icons fontFamily="CustomFont" size="20" color="#DD8560">{{ '\ue70c' }}</uni-icons>
+                            <text class="order-total-value">{{ order.points || 0 }}</text>
+                        </view>
                     </view>
                     <view class="order-actions">
                         <button class="order-detail-btn" @click="goDetail(order.id)">查看详情</button>
@@ -84,6 +87,7 @@ const tabs = ref([
     { label: '已发货', value: '2' },
     { label: '已完成', value: '3' }
 ]);
+
 function refresh(params?: any) {
     const { data, next } = onRefresh(params);
     const queryParams: any = {
@@ -95,6 +99,9 @@ function refresh(params?: any) {
     // 如果不是全部状态，添加状态筛选
     if (currentTab.value !== 'all') {
         queryParams.status = parseInt(currentTab.value);
+    } else {
+        // 全部状态时，排除待支付（status=0）的订单
+        queryParams.statusNe = 0;
     }
 
     next(service.order.order.page(queryParams));
@@ -412,6 +419,7 @@ const defaultImg = '/static/default-goods.png';
 .order-total {
     display: flex;
     align-items: center;
+    gap: 8rpx;
 }
 
 .order-total-label {
@@ -419,11 +427,17 @@ const defaultImg = '/static/default-goods.png';
     color: #666;
 }
 
-.order-total-amount {
-    font-size: 28rpx;
-    color: #333;
+.order-total-points {
+    display: flex;
+    align-items: center;
+    gap: 6rpx;
+}
+
+.order-total-value {
+    font-size: 32rpx;
+    color: #DD8560;
     font-weight: bold;
-    margin-left: 8rpx;
+    line-height: 1;
 }
 
 .order-actions {
@@ -473,37 +487,40 @@ const defaultImg = '/static/default-goods.png';
     padding: 8rpx 20rpx;
     font-size: 24rpx;
     font-weight: 600;
-    background: #f0f9ff;
-    color: #0369a1;
     border-radius: 20rpx;
-    border: 1rpx solid #bae6fd;
+    border: 1rpx solid;
 }
 
 /* 状态颜色 */
-/* .status-0 {
-    background: rgba(221, 133, 96, 0.1);
-    color: #f4f1e1;
+.status-0 {
+    background: #fff5f0;
+    color: #DD8560;
+    border-color: #ffd4ba;
 }
 
 .status-1 {
-    background: rgba(76, 175, 80, 0.1);
+    background: #fef7f4;
     color: #DD8560;
+    border-color: #ffdcc8;
 }
 
 .status-2 {
-    background: rgba(33, 150, 243, 0.1);
-    color: #2196F3;
+    background: #fff5f0;
+    color: #c97650;
+    border-color: #f4c9af;
 }
 
 .status-3 {
-    background: rgba(102, 102, 102, 0.1);
-    color: #666;
+    background: #f5f5f5;
+    color: #999;
+    border-color: #e5e5e5;
 }
 
 .status-4 {
-    background: rgba(153, 153, 153, 0.1);
-    color: #999;
-} */
+    background: #f8f8f8;
+    color: #bbb;
+    border-color: #ddd;
+}
 
 /* 空状态 */
 .order-empty {

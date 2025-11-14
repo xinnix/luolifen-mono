@@ -22,16 +22,21 @@
                 </view>
             </view>
 
-            <!-- 商品卡片 -->
-            <view class="goods-card">
-                <image class="goods-img" :src="goods?.squarePic" mode="aspectFill" />
-                <view class="goods-info">
-                    <view class="goods-title">{{ goods?.name }}</view>
-                    <view class="goods-price">¥ {{ goods?.price }}</view>
-                    <view class="goods-quantity">x1</view>
-                    <view class="goods-score">
-                        <uni-icons fontFamily="CustomFont" size="16" color="#DD8560">{{ '\ue70c' }}</uni-icons>
-                        <text class="score-value">{{ goods?.costPoints }}</text>
+            <!-- 商品列表 -->
+            <view class="goods-list">
+                <view class="goods-card" v-for="(item, index) in goodsList" :key="index">
+                    <image class="goods-img" :src="item.pic || item.squarePic" mode="aspectFill" />
+                    <view class="goods-info">
+                        <view class="goods-title">{{ item.name }}</view>
+                        <view class="goods-bottom">
+                            <view class="goods-score">
+                                <uni-icons fontFamily="CustomFont" size="16" color="#DD8560">{{ '\ue70c'
+                                    }}</uni-icons>
+                                <text class="score-value">{{ item.costPoints || item.points || 0 }}</text>
+                            </view>
+                            <view class="goods-quantity">x{{ item.count || 1 }}</view>
+                        </view>
+                        <view class="goods-price">参考价：¥{{ ((item.price || 0) / 100).toFixed(2) }}</view>
                     </view>
                 </view>
             </view>
@@ -42,17 +47,43 @@
                     <view class="payment-left">
                         <uni-icons type="wallet" size="20" color="#333" class="payment-icon" />
                         <text class="payment-label">积分支付</text>
-                        <text class="payment-desc">(可用积分{{ user.info?.currentPoints }})</text>
+                        <text class="payment-desc">(可用积分{{ userAccount?.currentPoints || 0 }})</text>
                     </view>
                     <view class="payment-check" v-if="payType === 'points'">
                         <uni-icons type="checkbox-filled" size="20" color="#000" />
                     </view>
                 </view>
+                <!-- 积分不足提示 -->
+                <view class="points-warning" v-if="isPointsInsufficient">
+                    <uni-icons type="info" size="16" color="#ff4444" />
+                    <text class="warning-text">当前积分不足，还需{{ totalPoints - (userAccount?.currentPoints || 0) }}积分</text>
+                </view>
+            </view>
+
+            <!-- 订单汇总 -->
+            <view class="order-summary">
+                <view class="summary-row">
+                    <text class="summary-label">商品数量</text>
+                    <text class="summary-value">{{ totalQuantity }}件</text>
+                </view>
+                <view class="summary-row total">
+                    <text class="summary-label">合计积分</text>
+                    <view class="summary-points">
+                        <uni-icons fontFamily="CustomFont" size="24" color="#DD8560">{{ '\ue70c' }}</uni-icons>
+                        <text class="summary-points-value">{{ totalPoints }}</text>
+                    </view>
+                </view>
+                <view class="summary-row reference" v-if="totalCash > 0">
+                    <text class="summary-label">参考价</text>
+                    <text class="summary-cash-value">¥{{ (totalCash / 100).toFixed(2) }}</text>
+                </view>
             </view>
 
             <!-- 底部确认按钮 -->
             <view class="bottom-action">
-                <button class="confirm-btn" @click="showConfirmDialog">确认兑换</button>
+                <button class="confirm-btn" :class="{ disabled: !canSubmit }" @click="showConfirmDialog">
+                    {{ isPointsInsufficient ? '积分不足' : '确认兑换' }}
+                </button>
             </view>
 
             <!-- 确认兑换弹窗 -->
@@ -72,16 +103,16 @@
                             <text class="info-value">{{ currentShop?.name || '西安电视塔店' }}</text>
                         </view>
                         <view class="info-row">
-                            <text class="info-label">商品名称</text>
-                            <text class="info-value">{{ goods?.name || '意林苋出水芙蓉霜' }}</text>
+                            <text class="info-label">商品数量</text>
+                            <text class="info-value">{{ totalQuantity }}件</text>
                         </view>
                         <view class="info-row">
                             <text class="info-label">可用积分</text>
-                            <text class="info-value">{{ userAccount?.currentPoints || 28000 }}</text>
+                            <text class="info-value">{{ userAccount?.currentPoints || 0 }}</text>
                         </view>
                         <view class="info-row">
                             <text class="info-label">消耗积分</text>
-                            <text class="info-value negative">-{{ goods?.costPoints || 5000 }}</text>
+                            <text class="info-value negative">-{{ totalPoints }}</text>
                         </view>
                     </view>
 
@@ -96,7 +127,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, computed } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
 import { useUserStore } from '/@/cool/store/user';
 import { router, useCool } from '/@/cool';
@@ -105,6 +136,8 @@ import { useUi } from '/@/uni_modules/cool-ui';
 const payType = ref<string>('points');
 const pickupType = ref<number>(0);
 const showDialog = ref(false);
+const goodsList = ref<any[]>([]);
+const fromCart = ref(false);
 
 const user = useUserStore();
 const { service } = useCool();
@@ -112,6 +145,36 @@ const userAccount = ref<Eps.UserAccountEntity | null>(null);
 const goods = ref<Eps.GoodsGoodsEntity | null>(null);
 const currentShop = ref<Eps.DealerDealerEntity | null>(null);
 const ui = useUi();
+
+// 计算总数量
+const totalQuantity = computed(() => {
+    return goodsList.value.reduce((sum, item) => sum + (item.count || 1), 0);
+});
+
+// 计算总积分
+const totalPoints = computed(() => {
+    return goodsList.value.reduce((sum, item) => {
+        const points = item.costPoints || item.points || 0;
+        const count = item.count || 1;
+        return sum + points * count;
+    }, 0);
+});
+
+// 计算总现金（参考价）
+const totalCash = computed(() => {
+    return goodsList.value.reduce((sum, item) => sum + (item.price || 0) * (item.count || 1), 0);
+});
+
+// 判断积分是否不足
+const isPointsInsufficient = computed(() => {
+    const available = userAccount.value?.currentPoints || 0;
+    return available < totalPoints.value;
+});
+
+// 判断是否可以提交订单
+const canSubmit = computed(() => {
+    return !isPointsInsufficient.value && goodsList.value.length > 0;
+});
 async function getMyStore() {
     if (user.info?.dealerId) {
         currentShop.value = await service.dealer.dealer.info({
@@ -133,6 +196,14 @@ function selectPay(type: 'points' | 'wechat') {
 }
 
 function showConfirmDialog() {
+    if (isPointsInsufficient.value) {
+        uni.showToast({
+            title: '积分不足，无法兑换',
+            icon: 'none',
+            duration: 2000
+        });
+        return;
+    }
     showDialog.value = true;
 }
 
@@ -146,36 +217,51 @@ async function confirmSubmitOrder() {
 }
 
 onLoad(async (options: any) => {
-    const { id } = options;
+    const { id, from, goodsInfo } = options;
     const appId = uni.getAccountInfoSync().miniProgram.appId;
+
     userAccount.value = await service.user.account.getAccountInfoByUserId({
         userId: user.info?.id,
-    })
-    goods.value = await service.goods.goods.info({
-        id: id
-    })
+    });
+
+    // 判断是从购物车来还是单个商品
+    if (from === 'cart' && goodsInfo) {
+        fromCart.value = true;
+        goodsList.value = JSON.parse(decodeURIComponent(goodsInfo));
+    } else if (id) {
+        // 单个商品购买
+        goods.value = await service.goods.goods.info({ id });
+        goodsList.value = [{
+            id: goods.value.id,
+            name: goods.value.name,
+            count: 1,
+            price: goods.value.price,
+            points: goods.value.costPoints,
+            costPoints: goods.value.costPoints,
+            pic: goods.value.squarePic,
+            squarePic: goods.value.squarePic
+        }];
+    }
+
     await getMyStore();
     uni.$on('onShopSelected', (shop: Eps.DealerDealerEntity) => {
         currentShop.value = shop;
-    })
+    });
 })
 
 async function submitOrder() {
     try {
-        ui.showLoading()
+        ui.showLoading();
         const res = await service.order.order.submitOrder({
             dealerId: currentShop.value?.id,
-            pickupType: pickupType.value, // 默认自提无法变更
+            pickupType: pickupType.value,
             payType: payType.value === 'points' ? 0 : 1,
-            // receiveAddress: currentShop.value?.address,
-            // receiveContact: currentShop.value?.contact,
-            // receivePhone: currentShop.value?.phone,
-            goodsInfo: [{
-                id: goods.value?.id,
-                name: goods.value?.name,
-                count: 1
-            }],
-        })
+            goodsInfo: goodsList.value.map(item => ({
+                id: item.id,
+                name: item.name,
+                count: item.count || 1
+            })),
+        });
         if (res.status === 1) {
             router.push('/pages/goods/paySuccess?id=' + res.id);
         } else {
@@ -184,7 +270,7 @@ async function submitOrder() {
     } catch (error) {
         router.push('/pages/goods/payFail');
     } finally {
-        ui.hideLoading()
+        ui.hideLoading();
     }
 }
 </script>
@@ -272,57 +358,63 @@ async function submitOrder() {
 
 /* 移除了操作图标区域 */
 
+.goods-list {
+    margin: 32rpx;
+}
+
 .goods-card {
     background: #fff;
-    margin: 32rpx;
     display: flex;
     align-items: center;
+    padding: 24rpx;
+    margin-bottom: 20rpx;
+    border-radius: 8rpx;
 
+    &:last-child {
+        margin-bottom: 0;
+    }
 }
 
 .goods-img {
-    width: 200rpx;
-    height: 200rpx;
-    margin-right: 24rpx;
+    width: 120rpx;
+    height: 120rpx;
+    margin-right: 20rpx;
     background: #f0f0f0;
+    border-radius: 8rpx;
+    flex-shrink: 0;
 }
 
 .goods-info {
     flex: 1;
     display: flex;
     flex-direction: column;
-    gap: 12rpx;
+    gap: 8rpx;
 }
 
 .goods-title {
-    font-size: 32rpx;
+    font-size: 28rpx;
     font-weight: 500;
     color: #333;
     line-height: 1.4;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
 }
 
-.goods-price {
-    font-size: 24rpx;
-    color: #999;
-    text-decoration: line-through;
-}
-
-.goods-quantity {
-    font-size: 24rpx;
-    color: #666;
+.goods-bottom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
 }
 
 .goods-score {
     display: flex;
     align-items: center;
-    gap: 8rpx;
+    gap: 6rpx;
     font-family: Alimama Agile VF;
-    font-size: 28rpx;
     font-weight: bold;
-    line-height: 48rpx;
-    letter-spacing: normal;
-    /* 提示色 */
-    /* 样式描述：icon */
     color: #DD8560;
 }
 
@@ -330,15 +422,24 @@ async function submitOrder() {
     font-size: 28rpx;
     font-weight: bold;
     color: #DD8560;
+    line-height: 1;
+}
+
+.goods-quantity {
+    font-size: 24rpx;
+    color: #666;
+}
+
+.goods-price {
+    font-size: 22rpx;
+    color: #999;
 }
 
 .payment-section {
     background: #fff;
     margin: 32rpx;
-
-    border-bottom: 1rpx solid #eee;
-    border-top: 1rpx solid #eee;
-    margin-top: 72rpx;
+    border-radius: 8rpx;
+    border: 1rpx solid #eee;
 }
 
 .payment-item {
@@ -374,6 +475,75 @@ async function submitOrder() {
     align-items: center;
 }
 
+.points-warning {
+    display: flex;
+    align-items: center;
+    gap: 8rpx;
+    padding: 20rpx 24rpx;
+    background: #fff5f5;
+    border-top: 1rpx solid #ffe5e5;
+}
+
+.warning-text {
+    font-size: 24rpx;
+    color: #ff4444;
+    flex: 1;
+}
+
+.order-summary {
+    background: #fff;
+    margin: 32rpx;
+    padding: 24rpx;
+    border-radius: 8rpx;
+}
+
+.summary-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16rpx 0;
+
+    &.total {
+        border-top: 1rpx solid #f0f0f0;
+        margin-top: 8rpx;
+        padding-top: 20rpx;
+    }
+
+    &.reference {
+        padding-top: 8rpx;
+    }
+}
+
+.summary-label {
+    font-size: 28rpx;
+    color: #666;
+}
+
+.summary-value {
+    font-size: 28rpx;
+    color: #333;
+    font-weight: 500;
+}
+
+.summary-points {
+    display: flex;
+    align-items: center;
+    gap: 6rpx;
+}
+
+.summary-points-value {
+    font-size: 36rpx;
+    font-weight: bold;
+    color: #DD8560;
+    line-height: 1;
+}
+
+.summary-cash-value {
+    font-size: 24rpx;
+    color: #999;
+    text-decoration: line-through;
+}
+
 .bottom-action {
     position: fixed;
     left: 0;
@@ -397,6 +567,11 @@ async function submitOrder() {
     display: flex;
     align-items: center;
     justify-content: center;
+
+    &.disabled {
+        background: #e5e5e5;
+        color: #999;
+    }
 }
 
 .confirm-btn::after {

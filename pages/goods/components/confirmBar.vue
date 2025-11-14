@@ -5,8 +5,13 @@
             <text class="score-value">{{ points }}</text>
             <text class="current-score" v-if="isInsufficient">可用积分{{ availablePoints }}</text>
         </view>
-        <view class="pay-btn" :class="{ 'disabled': isInsufficient }" @click="onConfirm">
-            {{ isInsufficient ? '积分不足' : btnText }}
+        <view class="action-btns">
+            <view class="cart-btn" @click="onAddCart" v-if="showCartBtn">
+                <uni-icons type="cart" size="24" color="#333" />
+            </view>
+            <view class="pay-btn" :class="{ 'disabled': isInsufficient }" @click="onConfirm">
+                {{ isInsufficient ? '积分不足' : btnText }}
+            </view>
         </view>
     </view>
 </template>
@@ -26,10 +31,14 @@ const props = defineProps({
     btnText: {
         type: String,
         default: '立即兑换'
+    },
+    showCartBtn: {
+        type: Boolean,
+        default: false
     }
 });
 
-const emit = defineEmits(['confirm']);
+const emit = defineEmits(['confirm', 'addCart']);
 
 const isInsufficient = computed(() => {
     return Number(props.availablePoints) < Number(props.points);
@@ -39,6 +48,10 @@ function onConfirm() {
     if (!isInsufficient.value) {
         emit('confirm');
     }
+}
+
+function onAddCart() {
+    emit('addCart');
 }
 </script>
 
@@ -61,6 +74,12 @@ function onConfirm() {
     left: 0;
     right: 0;
     z-index: 100;
+}
+
+.action-btns {
+    display: flex;
+    align-items: center;
+    gap: 20rpx;
 }
 
 .score-info {
@@ -98,14 +117,26 @@ function onConfirm() {
     }
 }
 
+.cart-btn {
+    background: #fff;
+    border: 2rpx solid #E5E5E5;
+    border-radius: 8rpx;
+    width: 88rpx;
+    height: 88rpx;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
 .pay-btn {
     background: #000;
     color: #fff;
     border-radius: 8rpx;
     font-size: 32rpx;
     font-weight: bold;
-    padding: 16rpx 32rpx;
-    width: 240rpx;
+    padding: 0 32rpx;
+    min-width: 240rpx;
     height: 88rpx;
     display: flex;
     align-items: center;

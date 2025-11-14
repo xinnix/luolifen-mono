@@ -541,6 +541,48 @@ declare namespace Eps {
 		[key: string]: any;
 	}
 
+	interface GoodsShoppingCartEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 用户ID
+		 */
+		userId?: number;
+
+		/**
+		 * 商品ID
+		 */
+		goodsId?: number;
+
+		/**
+		 * 购买数量
+		 */
+		quantity?: number;
+
+		/**
+		 * 备注
+		 */
+		remark?: string;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: string;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: string;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
 	interface InventoryStockEntity {
 		/**
 		 * ID
@@ -3040,6 +3082,103 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
+	interface GoodsShoppingCart {
+		/**
+		 * deleteCartItems
+		 */
+		deleteCartItems(data?: any): Promise<any>;
+
+		/**
+		 * updateCartItem
+		 */
+		updateCartItem(data?: any): Promise<any>;
+
+		/**
+		 * getCartCount
+		 */
+		getCartCount(data?: any): Promise<any>;
+
+		/**
+		 * addToCart
+		 */
+		addToCart(data?: any): Promise<any>;
+
+		/**
+		 * clearCart
+		 */
+		clearCart(data?: any): Promise<any>;
+
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<GoodsShoppingCartEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<GoodsShoppingCartEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: GoodsShoppingCartEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			deleteCartItems: string;
+			updateCartItem: string;
+			getCartCount: string;
+			addToCart: string;
+			clearCart: string;
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			deleteCartItems: boolean;
+			updateCartItem: boolean;
+			getCartCount: boolean;
+			addToCart: boolean;
+			clearCart: boolean;
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
 	interface InventoryStock {
 		/**
 		 * 删除
@@ -4557,7 +4696,7 @@ declare namespace Eps {
 		};
 		dict: { info: DictInfo };
 		globalConf: { conf: GlobalConfConf };
-		goods: { goods: GoodsGoods };
+		goods: { goods: GoodsGoods; shoppingCart: GoodsShoppingCart };
 		inventory: { stock: InventoryStock; transfer: InventoryTransfer };
 		itemcode: { code: ItemcodeCode; packlog: ItemcodePacklog; verify: ItemcodeVerify };
 		msg: { msg: MsgMsg };

@@ -1,90 +1,116 @@
 <template>
     <view class="success-page">
-        <!-- 成功提示区域 -->
-        <view class="success-banner">
-            <uni-icons type="checkbox-filled" size="30" color="#fff" class="success-icon" />
-            <view class="success-title-row">
-                <text class="success-title">兑换成功</text>
-                <text class="success-tip">去「订单」查看</text>
+        <view class="scroll-content">
+            <!-- 成功提示区域 -->
+            <view class="success-banner">
+                <uni-icons type="checkbox-filled" size="30" color="#fff" class="success-icon" />
+                <view class="success-title-row">
+                    <text class="success-title">兑换成功</text>
+                    <text class="success-tip">去「订单」查看</text>
+                </view>
+
+
             </view>
 
-
-        </view>
-
-        <!-- 商品信息 -->
-        <view class="product-section">
-            <view class="section-title">商品信息</view>
-            <view class="product-card">
-                <image class="product-img" :src="goods.image || goods.squarePic || '/static/goods-placeholder.png'"
-                    mode="aspectFill" />
-                <view class="product-info">
-                    <view class="product-name">{{ goods.name || '商品名称' }}</view>
-                    <view class="product-quantity">x{{ goods.count || 1 }}</view>
-                    <view class="product-validity" v-if="goods.validityDate">
-                        <text class="validity-label">有效期至</text>
-                        <text class="validity-date">{{ goods.validityDate }}</text>
-                        <text class="validity-period">到期</text>
+            <!-- 商品信息 -->
+            <view class="product-section">
+                <view class="section-title">商品信息</view>
+                <view class="product-list">
+                    <view class="product-card" v-for="(item, index) in goodsList" :key="index">
+                        <image class="product-img"
+                            :src="item.image || item.squarePic || '/static/goods-placeholder.png'" mode="aspectFill" />
+                        <view class="product-info">
+                            <view class="product-name">{{ item.name || '商品名称' }}</view>
+                            <view class="product-details">
+                                <view class="product-left">
+                                    <view class="product-points">
+                                        <uni-icons fontFamily="CustomFont" size="14" color="#DD8560">{{ '\ue70c'
+                                            }}</uni-icons>
+                                        <text class="points-value">{{ item.costPoints || item.points || 0 }}</text>
+                                    </view>
+                                </view>
+                                <view class="product-right">
+                                    <view class="product-quantity">x{{ item.count || 1 }}</view>
+                                    <view class="product-subtotal">
+                                        <text class="subtotal-label">小计：</text>
+                                        <uni-icons fontFamily="CustomFont" size="14" color="#DD8560">{{ '\ue70c'
+                                            }}</uni-icons>
+                                        <text class="subtotal-value">{{ (item.costPoints || item.points || 0) *
+                                            (item.count || 1) }}</text>
+                                    </view>
+                                </view>
+                            </view>
+                            <view class="product-validity" v-if="item.validityDate">
+                                <text class="validity-label">有效期至</text>
+                                <text class="validity-date">{{ item.validityDate }}</text>
+                                <text class="validity-period">到期</text>
+                            </view>
+                        </view>
                     </view>
                 </view>
             </view>
-        </view>
 
-        <!-- 兑换详情 -->
-        <view class="exchange-details">
-            <view class="detail-row">
-                <text class="detail-label">消耗积分</text>
-                <text class="detail-value">{{ order.points || 0 }}</text>
-            </view>
-            <view class="detail-row">
-                <text class="detail-label">兑换时间</text>
-                <text class="detail-value">{{ order.createTime || '' }}</text>
-            </view>
-        </view>
-
-        <!-- 二维码区域 -->
-        <view class="qr-section">
-            <view class="qr-code" v-if="order.qrCode">
-                <image class="qr-image" :src="order.qrCode" mode="aspectFit" />
-            </view>
-            <view class="qr-code" v-else>
-                <view class="qr-placeholder">
-                    <view class="qr-mock"></view>
+            <!-- 兑换详情 -->
+            <view class="exchange-details">
+                <view class="detail-row">
+                    <text class="detail-label">商品数量</text>
+                    <text class="detail-value">{{ totalQuantity }}件</text>
+                </view>
+                <view class="detail-row">
+                    <text class="detail-label">消耗积分</text>
+                    <text class="detail-value">{{ totalPoints }}</text>
+                </view>
+                <view class="detail-row">
+                    <text class="detail-label">兑换时间</text>
+                    <text class="detail-value">{{ order.createTime || '' }}</text>
                 </view>
             </view>
-            <text class="qr-number">{{ order.verificationCode || order.orderNum || '' }}</text>
-        </view>
 
-        <!-- 店铺信息 -->
-        <view class="store-info" v-if="dealer.name">
-            <view class="store-header">
-                <uni-icons type="map" size="20" color="#333" />
-                <text class="store-name">{{ dealer.name }}</text>
-            </view>
-            <view class="store-address">
-                <uni-icons type="location-filled" size="16" color="#666" />
-                <text class="address-text">{{ dealer.address }}</text>
-                <view class="store-actions">
-                    <uni-icons type="phone-filled" size="18" color="#666" />
-                    <uni-icons type="navigate-filled" size="18" color="#666" />
+
+
+            <!-- 店铺信息 -->
+            <view class="store-info" v-if="dealer.name">
+                <view class="store-header">
+                    <uni-icons type="map" size="20" color="#333" />
+                    <text class="store-name">{{ dealer.name }}</text>
+                </view>
+                <view class="store-address">
+                    <uni-icons type="location-filled" size="16" color="#666" />
+                    <text class="address-text">{{ dealer.address }}</text>
+                    <view class="store-actions">
+                        <uni-icons type="phone-filled" size="18" color="#666" />
+                        <uni-icons type="navigate-filled" size="18" color="#666" />
+                    </view>
                 </view>
             </view>
-        </view>
 
-        <!-- 底部按钮 -->
-        <view class="bottom-action">
-            <button class="confirm-btn" @click="goHome">我知道了</button>
+            <!-- 底部按钮 -->
+            <view class="bottom-action">
+                <button class="confirm-btn" @click="goHome">我知道了</button>
+            </view>
         </view>
     </view>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, computed } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
 import { router, service } from '/@/cool';
 
 const order = ref<any>({});
 const goods = ref<any>({});
+const goodsList = ref<any[]>([]);
 const dealer = ref<any>({});
+
+// 计算商品总数量
+const totalQuantity = computed(() => {
+    return goodsList.value.reduce((sum, item) => sum + (item.count || 1), 0);
+});
+
+// 计算总积分
+const totalPoints = computed(() => {
+    return order.value.points || 0;
+});
 
 function goHome() {
     router.push({
@@ -100,8 +126,15 @@ onLoad(async (params: any) => {
             // 获取订单信息
             order.value = await service.order.order.info({ id });
 
-            // 获取商品信息（从订单的商品信息中获取第一个商品）
-            goods.value = (order.value.goodsInfo && order.value.goodsInfo[0]) || {};
+            // 获取商品信息列表
+            if (order.value.goodsInfo && Array.isArray(order.value.goodsInfo)) {
+                goodsList.value = order.value.goodsInfo;
+                // 保持向后兼容，设置第一个商品为goods
+                goods.value = order.value.goodsInfo[0] || {};
+            } else {
+                goodsList.value = [];
+                goods.value = {};
+            }
 
             // 获取门店信息
             if (order.value.dealerId) {
@@ -117,8 +150,17 @@ onLoad(async (params: any) => {
 <style lang="scss" scoped>
 .success-page {
     min-height: 100vh;
+    height: 100vh;
     background: #fff;
-    padding-bottom: 120rpx;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.scroll-content {
+    flex: 1;
+    overflow-y: auto;
+    padding-bottom: 280rpx;
 }
 
 .success-banner {
@@ -171,11 +213,20 @@ onLoad(async (params: any) => {
     margin-bottom: 24rpx;
 }
 
+.product-list {
+    display: flex;
+    flex-direction: column;
+    gap: 20rpx;
+}
+
 .product-card {
     display: flex;
     align-items: flex-start;
     gap: 24rpx;
     font-weight: 350;
+    padding: 20rpx;
+    background: #fafafa;
+    border-radius: 8rpx;
 }
 
 .product-img {
@@ -198,9 +249,58 @@ onLoad(async (params: any) => {
     font-weight: 500;
 }
 
+.product-details {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+}
+
+.product-left {
+    flex: 1;
+}
+
+.product-right {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8rpx;
+}
+
+.product-points {
+    display: flex;
+    align-items: center;
+    gap: 6rpx;
+}
+
+.points-value {
+    font-size: 24rpx;
+    color: #DD8560;
+    font-weight: 500;
+}
+
 .product-quantity {
     font-size: 24rpx;
     color: #666;
+}
+
+.product-subtotal {
+    display: flex;
+    align-items: center;
+    gap: 4rpx;
+    padding: 6rpx 10rpx;
+    background: #fff;
+    border-radius: 4rpx;
+}
+
+.subtotal-label {
+    font-size: 24rpx;
+    color: #666;
+}
+
+.subtotal-value {
+    font-size: 24rpx;
+    color: #DD8560;
+    font-weight: bold;
 }
 
 .product-validity {

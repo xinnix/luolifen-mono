@@ -5,25 +5,48 @@
             <uni-icons type="checkbox-filled" size="36" color="#fff" class="success-icon" />
             <text class="order-status-text">{{
                 statusText(order.status)
-                }}</text>
+            }}</text>
         </view>
 
         <!-- 商品信息 -->
         <view class="info-section">
             <view class="section-title">商品信息</view>
-            <view class="goods-info-row">
-                <image class="goods-img" :src="goods.image || defaultImg" mode="aspectFill" />
-                <view class="goods-info">
-                    <view class="goods-title">{{ goods.name }}</view>
-                    <view class="goods-qty">x{{ goods.count }}</view>
-                </view>
-                <view class="goods-info-right">
-                    <view class="goods-price">￥{{ goods.price / 100 }}</view>
+            <view class="goods-list">
+                <view class="goods-info-row" v-for="(item, index) in goodsList" :key="index">
+                    <image class="goods-img" :src="item.image || item.squarePic || defaultImg" mode="aspectFill" />
+                    <view class="goods-info">
+                        <view class="goods-title">{{ item.name }}</view>
+                        <view class="goods-details">
+                            <view class="goods-left">
+                                <view class="goods-points">
+                                    <uni-icons fontFamily="CustomFont" size="14" color="#DD8560">{{ '\ue70c'
+                                        }}</uni-icons>
+                                    <text class="points-value">{{ item.costPoints || item.points || 0 }}</text>
+                                </view>
+                            </view>
+                            <view class="goods-right">
+                                <view class="goods-qty">x{{ item.count || 1 }}</view>
+                                <view class="goods-subtotal">
+                                    <text class="subtotal-label">小计：</text>
+                                    <uni-icons fontFamily="CustomFont" size="14" color="#DD8560">{{ '\ue70c'
+                                        }}</uni-icons>
+                                    <text class="subtotal-value">{{ (item.costPoints || item.points || 0) * (item.count
+                                        || 1) }}</text>
+                                </view>
+                            </view>
+                        </view>
+                    </view>
                 </view>
             </view>
             <view class="goods-price-total">
-                <view class="total-label">实付金额</view>
-                <view class="total-amount">￥{{ order.cash / 100 }}</view>
+                <view class="total-label">合计</view>
+                <view class="total-info">
+                    <view class="total-quantity">共{{ totalQuantity }}件</view>
+                    <view class="total-points">
+                        <uni-icons fontFamily="CustomFont" size="20" color="#DD8560">{{ '\ue70c' }}</uni-icons>
+                        <text class="total-points-value">{{ totalPoints }}</text>
+                    </view>
+                </view>
             </view>
         </view>
 
@@ -62,20 +85,16 @@
             <view class="section-title">支付信息</view>
             <view class="info-card">
                 <view class="pay-info-row">
-                    <view class="info-label">商品总额</view>
-                    <view class="info-value">￥{{ order.price / 100 }}</view>
+                    <view class="info-label">商品数量</view>
+                    <view class="info-value">{{ totalQuantity }}件</view>
                 </view>
-                <view class="pay-info-row">
-                    <view class="info-label">商品优惠</view>
-                    <view class="info-value discount">-￥{{ order.discount / 100 }}</view>
-                </view>
-                <view class="pay-info-row">
-                    <view class="info-label">积分抵扣</view>
-                    <view class="info-value discount">-{{ order.points }}</view>
-                </view>
+
                 <view class="pay-info-row total-row">
-                    <view class="info-label">实付金额</view>
-                    <view class="info-value total">￥{{ order.cash / 100 }}</view>
+                    <view class="info-label">实付积分</view>
+                    <view class="info-value total">
+                        <uni-icons fontFamily="CustomFont" size="20" color="#DD8560">{{ '\ue70c' }}</uni-icons>
+                        <text>{{ order.points || 0 }}</text>
+                    </view>
                 </view>
             </view>
         </view>
@@ -112,13 +131,25 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, computed } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
 import { service } from '/@/cool/service';
+
 const order = ref<any>({});
 const goods = ref<any>({});
+const goodsList = ref<any[]>([]);
 const defaultImg = '/static/default-goods.png';
 const dealer = ref<any>({});
+
+// 计算商品总数量
+const totalQuantity = computed(() => {
+    return goodsList.value.reduce((sum, item) => sum + (item.count || 1), 0);
+});
+
+// 计算总积分
+const totalPoints = computed(() => {
+    return order.value.points || 0;
+});
 const statusMap = ['待支付', '已支付', '已发货', '已完成', '已取消'];
 function statusText(status: number) {
     return statusMap[status] ?? '未知状态';
@@ -169,8 +200,18 @@ function confirmReceipt() {
 
 onLoad(async (params) => {
     const id = params?.id;
-    order.value = await service.order.order.info({ id })
-    goods.value = (order.value.goodsInfo && order.value.goodsInfo[0]) || {};
+    order.value = await service.order.order.info({ id });
+
+    // 获取商品列表
+    if (order.value.goodsInfo && Array.isArray(order.value.goodsInfo)) {
+        goodsList.value = order.value.goodsInfo;
+        // 保持向后兼容
+        goods.value = order.value.goodsInfo[0] || {};
+    } else {
+        goodsList.value = [];
+        goods.value = {};
+    }
+
     dealer.value = await service.dealer.dealer.info({ id: order.value.dealerId });
 });
 </script>
@@ -252,10 +293,16 @@ onLoad(async (params) => {
     box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.06);
 }
 
+.goods-list {
+    display: flex;
+    flex-direction: column;
+    gap: 16rpx;
+}
+
 .goods-info-row {
     display: flex;
-    align-items: center;
-    margin: 0 32rpx 20rpx 32rpx;
+    align-items: flex-start;
+    margin: 0 32rpx;
     background: #fff;
     padding: 24rpx;
     border-radius: 16rpx;
@@ -272,10 +319,7 @@ onLoad(async (params) => {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin: 0 32rpx 0 32rpx;
-    font-size: 32rpx;
-    font-weight: bold;
-    color: #DD8560;
+    margin: 20rpx 32rpx 0 32rpx;
     background: #fff;
     padding: 24rpx;
     border-radius: 16rpx;
@@ -283,15 +327,33 @@ onLoad(async (params) => {
 }
 
 .total-label {
-    font-size: 30rpx;
+    font-size: 28rpx;
     color: #666;
     font-weight: 500;
 }
 
-.total-amount {
+.total-info {
+    display: flex;
+    align-items: center;
+    gap: 16rpx;
+}
+
+.total-quantity {
+    font-size: 24rpx;
+    color: #666;
+}
+
+.total-points {
+    display: flex;
+    align-items: center;
+    gap: 6rpx;
+}
+
+.total-points-value {
     font-size: 36rpx;
     color: #DD8560;
     font-weight: bold;
+    line-height: 1;
 }
 
 .goods-info-right {
@@ -317,16 +379,70 @@ onLoad(async (params) => {
 }
 
 .goods-title {
-    font-size: 32rpx;
+    font-size: 30rpx;
     color: #222;
     font-weight: bold;
     line-height: 1.4;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+}
+
+.goods-details {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+}
+
+.goods-left {
+    flex: 1;
+}
+
+.goods-right {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8rpx;
+}
+
+.goods-points {
+    display: flex;
+    align-items: center;
+    gap: 6rpx;
+}
+
+.points-value {
+    font-size: 24rpx;
+    color: #DD8560;
+    font-weight: 500;
 }
 
 .goods-qty {
-    font-size: 26rpx;
-    color: #888;
+    font-size: 24rpx;
+    color: #666;
     font-weight: 500;
+}
+
+.goods-subtotal {
+    display: flex;
+    align-items: center;
+    gap: 4rpx;
+    padding: 6rpx 10rpx;
+    background: #fef7f4;
+    border-radius: 4rpx;
+}
+
+.subtotal-label {
+    font-size: 22rpx;
+    color: #666;
+}
+
+.subtotal-value {
+    font-size: 24rpx;
+    color: #DD8560;
+    font-weight: bold;
 }
 
 .goods-meta-row {
@@ -447,6 +563,10 @@ onLoad(async (params) => {
     color: #222;
     font-weight: 500;
     text-align: right;
+    display: flex;
+    align-items: center;
+    gap: 6rpx;
+    justify-content: flex-end;
 }
 
 .pay-info-row,
@@ -483,6 +603,9 @@ onLoad(async (params) => {
     font-size: 32rpx;
     font-weight: bold;
     color: #DD8560;
+    display: flex;
+    align-items: center;
+    gap: 6rpx;
 }
 
 .info-value.discount {

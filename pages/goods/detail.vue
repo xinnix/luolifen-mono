@@ -10,13 +10,17 @@
 		<!-- 产品信息 -->
 		<view class="product-info">
 			<view class="product-title">{{ product.name }}</view>
-			<view class="product-subtitle-box">
-				<view class="product-price">
-					¥<text class="old-price"> {{ (product.price / 100).toFixed(2) }}</text>
-				</view>
+			<view class="product-description" v-if="product.description">
+				<text class="description-text">{{ product.description }}</text>
+			</view>
+			<view class="product-price-box">
 				<view class="product-score">
-					<uni-icons fontFamily="CustomFont" size="14" color="#DD8560">{{ '\ue70c' }}</uni-icons>
+					<uni-icons fontFamily="CustomFont" size="20" color="#DD8560">{{ '\ue70c' }}</uni-icons>
 					<text class="score">{{ product.costPoints }}</text>
+				</view>
+				<view class="product-price">
+					<text class="cash-label">参考价：</text>
+					<text class="old-price">¥{{ ((product.price || 0) / 100).toFixed(2) }}</text>
 				</view>
 			</view>
 		</view>
@@ -34,7 +38,7 @@
 		<!-- 使用 confirmBar 组件 -->
 		<view class="confirm-bar-container">
 			<ConfirmBar :points="product.costPoints" :availablePoints="userAccount?.currentPoints" btnText="立即兑换"
-				@confirm="goConfirmOrder" />
+				:showCartBtn="true" @confirm="goConfirmOrder" @addCart="handleAddCart" />
 		</view>
 	</view>
 </template>
@@ -45,9 +49,12 @@ import { onLoad } from '@dcloudio/uni-app';
 import ConfirmBar from './components/confirmBar.vue';
 import { service } from '/@/cool';
 import { useUserStore } from '/@/cool/store/user';
+import { useUi } from '/@/uni_modules/cool-ui';
+
 const product = ref<Eps.GoodsGoodsEntity>();
 const user = useUserStore();
-const userAccount = ref<Eps.UserAccountEntity>()
+const userAccount = ref<Eps.UserAccountEntity>();
+const ui = useUi();
 
 
 function goBack() {
@@ -58,6 +65,39 @@ function goConfirmOrder() {
 	uni.navigateTo({
 		url: '/pages/goods/confirmOrder?id=' + product.value?.id,
 	});
+}
+
+// 加入购物车
+async function handleAddCart() {
+	try {
+		if (!product.value?.id) {
+			uni.showToast({
+				title: '商品信息异常',
+				icon: 'none'
+			});
+			return;
+		}
+
+		ui.showLoading();
+		await service.goods.shoppingCart.addToCart({
+			userId: user.info?.id,
+			goodsId: product.value.id,
+			quantity: 1
+		});
+
+		uni.showToast({
+			title: '已加入购物车',
+			icon: 'success'
+		});
+	} catch (error) {
+		console.error('加入购物车失败:', error);
+		uni.showToast({
+			title: '加入购物车失败',
+			icon: 'none'
+		});
+	} finally {
+		ui.hideLoading();
+	}
 }
 
 onLoad(async (options) => {
@@ -136,45 +176,52 @@ onLoad(async (options) => {
 			font-weight: bold;
 			line-height: 48rpx;
 			color: #252525;
+			margin-bottom: 20rpx;
 		}
 
-		.product-subtitle-box {
-			display: flex;
-			align-items: flex-end;
-			justify-content: space-between;
-			margin-top: 14rpx;
-		}
+		.product-description {
+			margin-bottom: 24rpx;
 
-		.product-price {
-			color: #555;
-			font-size: 28rpx;
-			margin-bottom: 8rpx;
-			font-weight: 350;
-
-			.old-price {
-				text-decoration: line-through;
+			.description-text {
+				font-size: 28rpx;
+				color: #666;
+				line-height: 40rpx;
 			}
+		}
+
+		.product-price-box {
+			display: flex;
+			flex-direction: column;
+			gap: 12rpx;
 		}
 
 		.product-score {
 			color: #dd8560;
-			font-size: 28rpx;
+			font-size: 32rpx;
 			display: flex;
 			align-items: center;
 			font-weight: bold;
 			gap: 8rpx;
 
-			.score-icon {
+			.score {
+				font-size: 36rpx;
+			}
+		}
+
+		.product-price {
+			display: flex;
+			align-items: center;
+
+			.cash-label {
+				font-size: 24rpx;
+				color: #999;
 				margin-right: 8rpx;
 			}
 
-			.divider {
-				color: #ccc;
-				margin: 0 8rpx;
-			}
-
-			.score-value {
-				color: #dd8560;
+			.old-price {
+				font-size: 24rpx;
+				color: #999;
+				text-decoration: line-through;
 			}
 		}
 	}

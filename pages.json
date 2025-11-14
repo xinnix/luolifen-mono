@@ -107,6 +107,12 @@
 			"root": "pages/goods",
 			"pages": [
 				{
+					"path": "shoppingCart",
+					"style": {
+						"navigationBarTitleText": "购物车"
+					}
+				},
+				{
 					"path": "detail",
 					"style": {
 						"navigationBarTitleText": "商品详情"

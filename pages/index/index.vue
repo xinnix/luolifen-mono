@@ -52,16 +52,16 @@
                 </view>
                 <text class="function-text">订单中心</text>
             </view>
-            <view class="function-item" @click="goCoupons">
+            <view class="function-item" @click="goShoppingCart">
                 <view class="function-icon">
-                    <uni-icons type="wallet" size="30" color="#EFE0B9" />
-                    <view class="badge" v-if="couponBadgeCount > 0">{{ couponBadgeCount }}</view>
+                    <uni-icons type="cart" size="30" color="#EFE0B9" />
+                    <view class="badge" v-if="cartBadgeCount > 0">{{ cartBadgeCount }}</view>
                 </view>
-                <text class="function-text">卡券中心</text>
+                <text class="function-text">购物车</text>
             </view>
             <view class="function-item" @click="goScoreDetail">
                 <view class="function-icon">
-                    <uni-icons fontFamily="CustomFont" size="30" color="#EFE0B9">{{ '\ue70c' }}</uni-icons>
+                    <uni-icons fontFamily="CustomFont" size="25" color="#EFE0B9">{{ '\ue70c' }}</uni-icons>
                     <view class="badge" v-if="pointBadgeCount > 0">{{ pointBadgeCount }}</view>
                 </view>
                 <text class="function-text">积分明细</text>
@@ -100,22 +100,37 @@
 
             </view>
 
-
+            <!-- 搜索框 -->
+            <view class="search-container">
+                <view class="search-box">
+                    <uni-icons type="search" size="20" color="#999" class="search-icon" />
+                    <input class="search-input" placeholder="搜索商城礼品" v-model="searchKeyword" @input="onSearchInput" />
+                    <uni-icons v-if="searchKeyword" type="clear" size="20" color="#999" class="clear-icon"
+                        @click="clearSearch" />
+                </view>
+            </view>
 
             <!-- 商品列表 -->
             <view class="goods-grid">
-                <view class="goods-item" v-for="(item, idx) in list" :key="item.id" @click="goGoodsDetail(item)">
-                    <image :src="item.squarePic" class="goods-img" mode="aspectFill" />
-                    <view class="goods-info">
-                        <view class="goods-title">{{ item.name }}</view>
-                        <view class="goods-price-row">
-                            <text class="goods-price">¥<text class="goods-price-value">{{ (item.price / 100).toFixed(2)
-                                    }}</text></text>
+                <view class="goods-item" v-for="(item, idx) in list" :key="item.id">
+                    <view class="goods-item-inner" @click="goGoodsDetail(item)">
+                        <image :src="item.squarePic" class="goods-img" mode="aspectFill" />
+                        <view class="goods-info">
+                            <view class="goods-title">{{ item.name }}</view>
                             <view class="goods-points">
                                 <uni-icons fontFamily="CustomFont" size="14" color="#DD8560">{{ '\ue70c' }}</uni-icons>
                                 <text>{{ item.costPoints }}</text>
                             </view>
+                            <view class="goods-price-row">
+                                <text class="goods-price">¥<text class="goods-price-value">{{ (item.price /
+                                    100).toFixed(2)
+                                        }}</text></text>
+                            </view>
                         </view>
+                    </view>
+                    <!-- 加入购物车按钮 -->
+                    <view class="cart-btn" @click.stop="addToCart(item)">
+                        <uni-icons type="cart" size="20" color="#fff" />
                     </view>
                 </view>
             </view>
@@ -207,12 +222,39 @@ const isMemberModalVisible = ref(false);
 const userQRCode = ref('');
 const posterList = ref<any[]>([]);
 const currentPosterIndex = ref(0);
+
+// 搜索相关
+const searchKeyword = ref('');
+let searchTimer: any = null;
+
 function refresh(params?: any) {
     const { data, next } = onRefresh(params);
     next(service.goods.goods.page({
         ...data,
         status: 1
     }));
+}
+
+// 搜索防抖
+function onSearchInput() {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+        // 重置分页状态并执行搜索
+        refresh({
+            page: 1,
+            keyWord: searchKeyword.value
+        });
+    }, 500); // 500ms防抖
+}
+
+// 清空搜索
+function clearSearch() {
+    searchKeyword.value = '';
+    // 重置分页状态并刷新列表
+    refresh({
+        page: 1,
+        keyWord: ''
+    });
 }
 
 //拿到 msg。用弹窗连续展现 未读 msg 的消息
@@ -269,6 +311,14 @@ onShow(async () => {
     })
     orderBadgeCount.value = unExchangeOrderCount;
 
+    // 获取购物车商品数量
+    try {
+        const cartCount = await service.goods.shoppingCart.getCartCount()
+        cartBadgeCount.value = cartCount || 0;
+    } catch (error) {
+        console.error('获取购物车数量失败:', error);
+    }
+
     const appId = uni.getAccountInfoSync().miniProgram.appId;
 
     userAccount.value = await service.user.account.getAccountInfoByUserId({
@@ -297,7 +347,7 @@ const userAccount = ref<{ currentPoints: number; cash: number }>({
 
 // 角标数量
 const orderBadgeCount = ref(5);
-const couponBadgeCount = ref(0); // 示例：卡券中心显示5
+const cartBadgeCount = ref(0); // 购物车商品数量
 const pointBadgeCount = ref(0);
 const serviceBadgeCount = ref(0);
 
@@ -335,10 +385,10 @@ function goOrders() {
     router.push('/pages/goods/orderList');
 }
 
-function goCoupons() {
-    // 跳转到卡券中心
+function goShoppingCart() {
+    // 跳转到购物车
     uni.navigateTo({
-        url: '/pages/coupon/index'
+        url: '/pages/goods/shoppingCart'
     });
 }
 
@@ -420,6 +470,32 @@ function handlePosterClick(poster: any) {
     }
     // 点击后关闭弹窗
     closePosterModal();
+}
+
+// 添加商品到购物车
+async function addToCart(item: any) {
+    try {
+        await service.goods.shoppingCart.addToCart({
+            goodsId: item.id,
+            quantity: 1
+        });
+
+        uni.showToast({
+            title: '已加入购物车',
+            icon: 'success',
+            duration: 1500
+        });
+
+        // 更新购物车数量
+        const cartCount = await service.goods.shoppingCart.getCartCount();
+        cartBadgeCount.value = cartCount || 0;
+    } catch (error: any) {
+        uni.showToast({
+            title: error.message || '加入购物车失败',
+            icon: 'none',
+            duration: 2000
+        });
+    }
 }
 
 </script>
@@ -670,6 +746,35 @@ function handlePosterClick(poster: any) {
         }
     }
 
+    .search-container {
+        padding: 20rpx 0;
+
+        .search-box {
+            display: flex;
+            align-items: center;
+            background: #f5f5f5;
+            border-radius: 30rpx;
+            padding: 12rpx 24rpx;
+
+            .search-icon {
+                margin-right: 12rpx;
+            }
+
+            .search-input {
+                flex: 1;
+                background: transparent;
+                border: none;
+                outline: none;
+                font-size: 28rpx;
+                color: #333;
+            }
+
+            .clear-icon {
+                margin-left: 12rpx;
+            }
+        }
+    }
+
     .goods-grid {
         display: flex;
         flex-wrap: wrap;
@@ -678,8 +783,16 @@ function handlePosterClick(poster: any) {
         .goods-item {
             width: 330rpx;
             background: #fff;
+            border-radius: 12rpx;
             overflow: hidden;
             margin-bottom: 24rpx;
+            position: relative;
+            box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.06);
+
+            .goods-item-inner {
+                width: 100%;
+                position: relative;
+            }
 
             .goods-img {
                 width: 100%;
@@ -689,43 +802,66 @@ function handlePosterClick(poster: any) {
 
             .goods-info {
                 padding: 16rpx;
+                padding-bottom: 36rpx;
 
                 .goods-title {
                     font-size: 28rpx;
                     font-weight: bold;
                     color: #222;
                     margin-bottom: 12rpx;
-                    line-height: 1.4;
+                    line-height: 1.1;
                     overflow: hidden;
                     text-overflow: ellipsis;
                     display: -webkit-box;
                     -webkit-line-clamp: 2;
                     -webkit-box-orient: vertical;
+                    // min-height: 78rpx;
+                }
+
+                .goods-points {
+                    display: flex;
+                    align-items: center;
+                    gap: 4rpx;
+                    color: #DD8560;
+                    font-size: 26rpx;
+                    font-weight: bold;
+                    margin-bottom: 8rpx;
                 }
 
                 .goods-price-row {
                     display: flex;
                     align-items: center;
-                    justify-content: space-between;
 
                     .goods-price {
                         font-size: 24rpx;
-                        color: #555;
-
+                        color: #999;
                     }
 
                     .goods-price-value {
                         text-decoration: line-through;
                     }
+                }
+            }
 
-                    .goods-points {
-                        display: flex;
-                        align-items: center;
-                        gap: 4rpx;
-                        color: #DD8560;
-                        font-size: 26rpx;
-                        font-weight: bold;
-                    }
+            .cart-btn {
+                position: absolute;
+                bottom: 16rpx;
+                right: 16rpx;
+                width: 48rpx;
+                height: 48rpx;
+                border-radius: 50%;
+                background: rgba(221, 133, 96, 0.9);
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                box-shadow: 0 2rpx 8rpx rgba(221, 133, 96, 0.2);
+                transition: all 0.3s ease;
+                z-index: 10;
+
+                &:active {
+                    transform: scale(0.92);
+                    background: rgba(221, 133, 96, 1);
+                    box-shadow: 0 1rpx 4rpx rgba(221, 133, 96, 0.3);
                 }
             }
         }
