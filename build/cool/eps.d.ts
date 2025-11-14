@@ -1456,6 +1456,78 @@ declare namespace Eps {
 		[key: string]: any;
 	}
 
+	interface InventorySoldRecordsEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 码值
+		 */
+		codeValue?: string;
+
+		/**
+		 * 关联产品ID
+		 */
+		productId?: number;
+
+		/**
+		 * 关联产品名称
+		 */
+		productName?: string;
+
+		/**
+		 * 关联产品货号
+		 */
+		catNumber?: string;
+
+		/**
+		 * 关联品牌ID
+		 */
+		brandId?: number;
+
+		/**
+		 * 关联品牌名称
+		 */
+		brandName?: string;
+
+		/**
+		 * 所在经销商ID
+		 */
+		soldDealerId?: number;
+
+		/**
+		 * 所在经销商名称
+		 */
+		soldDealerName?: string;
+
+		/**
+		 * 售出时间
+		 */
+		soldTime?: Date;
+
+		/**
+		 * 购买人ID
+		 */
+		buyerId?: number;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: string;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: string;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
 	interface InventoryStockEntity {
 		/**
 		 * ID
@@ -5943,6 +6015,75 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
+	interface InventorySoldRecords {
+		/**
+		 * summary
+		 */
+		summary(data?: any): Promise<any>;
+
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<InventorySoldRecordsEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<InventorySoldRecordsEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: InventorySoldRecordsEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			summary: string;
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			summary: boolean;
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
 	interface ItemcodeBatch {
 		/**
 		 * download
@@ -7929,7 +8070,12 @@ declare namespace Eps {
 		dict: { info: DictInfo; type: DictType };
 		globalConf: { conf: GlobalConfConf };
 		goods: { goods: GoodsGoods; stock: GoodsStock; stockRecord: GoodsStockRecord };
-		inventory: { adjust: InventoryAdjust; stock: InventoryStock; transfer: InventoryTransfer };
+		inventory: {
+			adjust: InventoryAdjust;
+			stock: InventoryStock;
+			transfer: InventoryTransfer;
+			soldRecords: InventorySoldRecords;
+		};
 		itemcode: {
 			batch: ItemcodeBatch;
 			code: ItemcodeCode;
