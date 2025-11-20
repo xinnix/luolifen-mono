@@ -420,6 +420,7 @@ const Upsert = useUpsert({
 	],
 
 	onSubmit(data, { next }) {
+		delete data.dealerName;
 		next({
 			// departmentId: ViewGroup.value?.selected?.id,
 			dealerName: dealerList.value.find(i => i.id == data.dealerId).name,
