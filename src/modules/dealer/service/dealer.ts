@@ -123,32 +123,24 @@ export class DealerDealerService extends BaseService {
     );
 
     // 更新美导账号状态
-    const guides = await this.userGuideEntity.find({
-      where: {
+    await this.userGuideEntity.update(
+      {
         dealerId: id,
       },
-    });
-    for (const guide of guides) {
-      delete guide.status;
-      await this.userGuideService.update({
-        ...guide,
+      {
         status: rest.status,
-      });
-    }
+      }
+    );
 
     // 产品专家账号
-    const experts = await this.userExpertEntity.find({
-      where: {
+    await this.userExpertEntity.update(
+      {
         dealerId: id,
       },
-    });
-    for (const expert of experts) {
-      delete expert.status;
-      await this.userExpertService.update({
-        ...expert,
+      {
         status: rest.status,
-      });
-    }
+      }
+    );
 
     return super.update(param);
   }
