@@ -19,7 +19,7 @@
 					</view>
 					<view class="main-title">护肤蜜友</view>
 					<view class="sub-title">放心扫，开心兑</view>
-					<view class="dealer-name">服务门店：{{ user.info?.dealerName }}</view>
+					<view class="dealer-name" v-if="user.info?.dealerName">服务门店：{{ user.info?.dealerName }}</view>
 					<view class="initial-tip">
 						<view class="tip-item">
 							<uni-icons type="checkmarkempty" size="20" color="#e06a2b" />
@@ -325,7 +325,7 @@
 						<view class="info-row">
 							<text class="info-label">产品名称</text>
 							<text class="info-value">{{
-								verifyResult?.productName || "意林若出水芙蓉霜"
+								verifyResult?.productName || "出水芙蓉霜"
 							}}</text>
 						</view>
 						<view class="info-row">
