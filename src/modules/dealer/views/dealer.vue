@@ -620,27 +620,26 @@ const Crud = useCrud(
 				})
 				.catch(() => null);
 		},
-	},
-	(app) => {
-		// 确保第一次加载时也传递dealerId参数
-		app.refresh({
-			parentId: user.info?.dealerId
-		});
-	},
+	}
 );
+
 onMounted(async () => {
 	console.log('mounted');
 	brandList.value = await service.brand.brand.list();
 
+	// 等待用户信息加载完成后再刷新列表
+	if (user.info?.dealerId) {
+		Crud.value?.refresh({
+			parentId: user.info.dealerId
+		});
+	} else {
+		// 如果用户信息未加载，先获取用户信息
+		await user.get();
+		Crud.value?.refresh({
+			parentId: user.info?.dealerId
+		});
+	}
 });
 
-// 刷新
-function refresh(params?: any) {
-	// 确保每次刷新都传递dealerId参数
-	const refreshParams = params || {};
-	if (!refreshParams.dealerId) {
-		refreshParams.dealerId = user.info?.dealerId;
-	}
-	Crud.value?.refresh(refreshParams);
-}
+
 </script>
