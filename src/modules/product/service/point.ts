@@ -3,7 +3,7 @@ import { BaseService } from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
 import { Repository } from 'typeorm';
 import { ProductPointEntity } from '../entity/point';
-import * as dayjs from 'dayjs';
+import dayjs = require('dayjs');
 
 /**
  * 产品信息
