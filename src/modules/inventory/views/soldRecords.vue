@@ -169,16 +169,7 @@
                     </template>
                 </el-table-column>
 
-                <el-table-column label="操作" width="100" align="center" fixed="right">
-                    <template #default="{ row }">
-                        <el-button type="primary" link size="small" @click="handleViewDetail(row)">
-                            <el-icon>
-                                <view />
-                            </el-icon>
-                            详情
-                        </el-button>
-                    </template>
-                </el-table-column>
+
             </el-table>
 
             <!-- 分页 -->
