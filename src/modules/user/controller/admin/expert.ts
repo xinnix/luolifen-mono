@@ -13,8 +13,8 @@ import { UserExpertService } from '../../service/expert';
   entity: UserExpertEntity,
   service: UserExpertService,
   pageQueryOp: {
-    fieldEq: ['status', 'dealerId'],
-    keyWordLikeFields: ['name', 'phone'],
+    fieldEq: ['status', 'dealerId', 'name', 'phone'],
+    keyWordLikeFields: ['name', 'phone', 'dealerName'],
   },
 })
 export class AdminUserExpertController extends BaseController {
