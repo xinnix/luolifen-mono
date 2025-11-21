@@ -49,7 +49,7 @@ import { useCrud, useTable, useUpsert, useSearch } from "@cool-vue/crud";
 import { useCool } from "/@/cool";
 import { useI18n } from "vue-i18n";
 import { ElMessage } from 'element-plus';
-import { ref } from 'vue';
+import { ref, onMounted, computed } from 'vue';
 
 const { service } = useCool();
 const { t } = useI18n();
@@ -59,6 +59,10 @@ const importRef = ref();
 
 // 同步经销商ID相关
 const syncLoading = ref(false);
+
+// 经销商列表
+const dealerList = ref<any[]>([]);
+const dealerLoading = ref(false);
 
 // cl-upsert
 const Upsert = useUpsert({
@@ -137,11 +141,47 @@ const Table = useTable({
 		{ type: "op", buttons: ["delete"] },
 	],
 });
-
+const dealerOptions = computed(() => dealerList.value.map(d => ({ label: d.name, value: d.id })));
 // cl-search
 const Search = useSearch({
-
-
+	items: [
+		{
+			label: t("姓名"),
+			prop: "name",
+			component: {
+				name: "el-input", props: {
+					clearable: true, placeholder: "请输入姓名", onChange(value) {
+						if (!value)
+							Crud.value?.refresh({ name: null });
+					},
+				}
+			}
+		},
+		{
+			label: t("手机号"),
+			prop: "phone",
+			component: {
+				name: "el-input", props: {
+					clearable: true, placeholder: "请输入手机号", onChange(value) {
+						if (!value)
+							Crud.value?.refresh({ phone: null });
+					}
+				}
+			}
+		},
+		{
+			label: t("经销商"),
+			prop: "keyWord",
+			component: {
+				name: "el-input", props: {
+					clearable: true, placeholder: "请输入经销商名称", onChange(value) {
+						if (!value)
+							Crud.value?.refresh({ keyWord: null });
+					}
+				}
+			}
+		}
+	]
 });
 
 // cl-crud

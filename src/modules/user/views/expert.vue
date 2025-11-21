@@ -117,7 +117,32 @@ const Table = useTable({
 
 // cl-search
 const Search = useSearch({
-
+	items: [
+		{
+			label: t("姓名"),
+			prop: "name",
+			component: {
+				name: "el-input", props: {
+					clearable: true, placeholder: "请输入姓名", onChange(value) {
+						if (!value)
+							Crud.value?.refresh({ name: null });
+					}
+				}
+			}
+		},
+		{
+			label: t("手机号"),
+			prop: "phone",
+			component: {
+				name: "el-input", props: {
+					clearable: true, placeholder: "请输入手机号", onChange(value) {
+						if (!value)
+							Crud.value?.refresh({ phone: null });
+					},
+				}
+			}
+		}
+	]
 });
 
 // cl-crud
