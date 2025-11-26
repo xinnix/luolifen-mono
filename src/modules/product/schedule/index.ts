@@ -15,7 +15,7 @@ import {
  */
 @Provide()
 @Job({
-  cronTime: '0 1 * * *', // 每天凌晨1点执行一次
+  cronTime: '0 1 * * * *', // 每天1点执行一次
   start: true,
 })
 export class ProductScheduleService implements IJob {
@@ -75,7 +75,6 @@ export class ProductScheduleService implements IJob {
     await this.productPointEntity.update(
       {
         endTime: LessThan(currentDate),
-        status: 1,
       },
       {
         status: 2,
