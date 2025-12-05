@@ -58,6 +58,12 @@
 					<span class="form-tip">{{ t("设置产品滞销预警天数阈值，范围1-365天") }}</span>
 				</el-form-item>
 
+				<el-form-item :label="t('产品退货期限')" prop="productReturnDaysThreshold">
+					<el-input-number v-model="formData.productReturnDaysThreshold" :min="1" :max="365"
+						placeholder="请输入天数" style="width: 200px" />
+					<span class="form-tip">{{ t("设置产品退货期限，范围1-365天") }}</span>
+				</el-form-item>
+
 				<!-- 客服配置 -->
 				<el-divider content-position="left">{{ t("客服配置") }}</el-divider>
 
@@ -121,7 +127,8 @@ const formData = reactive({
 	regionalDealerLowStockThreshold: 100,
 	storeHighStockThreshold: 500,
 	storeLowStockThreshold: 50,
-	productSlowMovingDaysThreshold: 30,
+	productSlowMovingDaysThreshold: 270,
+	productReturnDaysThreshold: 30,
 	customerServicePhone: "",
 	customerServiceWechatLink: "",
 	corpId: "",
@@ -143,6 +150,7 @@ async function loadConfig() {
 			formData.storeHighStockThreshold = config.storeHighStockThreshold || 500;
 			formData.storeLowStockThreshold = config.storeLowStockThreshold || 50;
 			formData.productSlowMovingDaysThreshold = config.productSlowMovingDaysThreshold || 30;
+			formData.productReturnDaysThreshold = config.productReturnDaysThreshold || 30;
 			formData.customerServicePhone = config.customerServicePhone || "";
 			formData.customerServiceWechatLink = config.customerServiceWechatLink || "";
 			formData.corpId = config.corpId || "";
@@ -168,6 +176,7 @@ async function handleSave() {
 			storeHighStockThreshold: formData.storeHighStockThreshold,
 			storeLowStockThreshold: formData.storeLowStockThreshold,
 			productSlowMovingDaysThreshold: formData.productSlowMovingDaysThreshold,
+			productReturnDaysThreshold: formData.productReturnDaysThreshold,
 			customerServicePhone: formData.customerServicePhone,
 			customerServiceWechatLink: formData.customerServiceWechatLink,
 			corpId: formData.corpId,

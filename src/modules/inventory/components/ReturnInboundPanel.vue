@@ -489,6 +489,9 @@ interface Props {
 const brandsData = ref<{ id: number; name: string }[]>([]);
 const brandsLoading = ref(false);
 
+// 全局配置
+const globalConf = ref<any>(null);
+
 const props = withDefaults(defineProps<Props>(), {
 	modelValue: false
 })
@@ -945,9 +948,7 @@ async function fetchCodeDetails(code: string, codeType: string, source: string, 
 				);
 			}
 
-
-
-
+			// 更新列表项
 			scannedItems.value[itemIndex] = {
 				code: code,
 				type: 'box',
@@ -963,6 +964,45 @@ async function fetchCodeDetails(code: string, codeType: string, source: string, 
 				errorMessage: '',
 				source: packlog.source || 'normal'
 			};
+
+			// 检查退货期限（需要查询箱内第一个产品码的transferStartTime）
+			if (packlog.productCodes && packlog.productCodes.length > 0 && packlog.source !== 'miduo') {
+				try {
+					const firstCodeInfo = await service.itemcode.code.getInfoByCode({
+						code: packlog.productCodes[0],
+						source: packlog.source || 'normal'
+					});
+
+					if (firstCodeInfo && firstCodeInfo.transferStartTime) {
+						const returnCheck = checkReturnDeadline(firstCodeInfo.transferStartTime);
+						if (returnCheck && returnCheck.isOverdue) {
+							const warningMsg = `该箱码已超过退货期限！\n\n` +
+								`总部出库时间：${new Date(firstCodeInfo.transferStartTime).toLocaleDateString()}\n` +
+								`已出库天数：${returnCheck.daysDiff}天\n` +
+								`退货期限：${returnCheck.threshold}天\n` +
+								`超期天数：${returnCheck.daysDiff - returnCheck.threshold}天\n\n` +
+								`确定要继续退货吗？`;
+
+							try {
+								await ElMessageBox.confirm(warningMsg, '退货期限警告', {
+									confirmButtonText: '确定退货',
+									cancelButtonText: '取消',
+									type: 'warning'
+								});
+							} catch (error) {
+								// 用户取消了操作
+								isSuccess = false;
+								scannedItems.value.splice(itemIndex, 1);
+								ElMessage.info('已取消退货操作');
+								return;
+							}
+						}
+					}
+				} catch (err) {
+					console.error('获取产品码出库时间失败:', err);
+					// 获取失败不影响主流程
+				}
+			}
 		} else if (codeType === 'product') {
 			const codeInfo = await service.itemcode.code.getInfoByCode({ code, source });
 			if (!codeInfo) {
@@ -981,7 +1021,7 @@ async function fetchCodeDetails(code: string, codeType: string, source: string, 
 				throw new Error('该产品码不属于当前选择的来源经销商，无法添加');
 			}
 
-
+			// 更新列表项
 			scannedItems.value[itemIndex] = {
 				code: code,
 				type: 'product',
@@ -993,6 +1033,33 @@ async function fetchCodeDetails(code: string, codeType: string, source: string, 
 				errorMessage: '',
 				source: codeInfo.source || 'normal'
 			};
+
+			// 检查退货期限
+			if (codeInfo.transferStartTime) {
+				const returnCheck = checkReturnDeadline(codeInfo.transferStartTime);
+				if (returnCheck && returnCheck.isOverdue) {
+					const warningMsg = `该产品码已超过退货期限！\n\n` +
+						`总部出库时间：${new Date(codeInfo.transferStartTime).toLocaleDateString()}\n` +
+						`已出库天数：${returnCheck.daysDiff}天\n` +
+						`退货期限：${returnCheck.threshold}天\n` +
+						`超期天数：${returnCheck.daysDiff - returnCheck.threshold}天\n\n` +
+						`确定要继续退货吗？`;
+
+					try {
+						await ElMessageBox.confirm(warningMsg, '退货期限警告', {
+							confirmButtonText: '确定退货',
+							cancelButtonText: '取消',
+							type: 'warning'
+						});
+					} catch (error) {
+						// 用户取消了操作
+						isSuccess = false;
+						scannedItems.value.splice(itemIndex, 1);
+						ElMessage.info('已取消退货操作');
+						return;
+					}
+				}
+			}
 		}
 
 		lastScannedItem.value = {
@@ -1172,6 +1239,42 @@ async function fetchBrandsData() {
 		brandsLoading.value = false;
 	}
 }
+
+// 获取全局配置
+async function fetchGlobalConf() {
+	try {
+		const res = await service.globalConf.conf.list();
+		if (res && res.length > 0) {
+			globalConf.value = res[0];
+			console.log('全局配置获取成功:', globalConf.value);
+		}
+	} catch (error) {
+		console.error('获取全局配置失败:', error);
+	}
+}
+
+// 检查退货期限
+function checkReturnDeadline(transferStartTime: Date | string | null): { isOverdue: boolean; daysDiff: number; threshold: number } | null {
+	if (!transferStartTime || !globalConf.value?.productReturnDaysThreshold) {
+		return null;
+	}
+
+	const daysDiff = Math.floor(
+		(new Date().getTime() - new Date(transferStartTime).getTime()) / (1000 * 60 * 60 * 24)
+	);
+
+	const threshold = globalConf.value.productReturnDaysThreshold;
+
+	if (daysDiff > threshold) {
+		return {
+			isOverdue: true,
+			daysDiff,
+			threshold
+		};
+	}
+
+	return null;
+}
 // 自动滚动到底部
 const scrollToBottom = () => {
 	nextTick(() => {
@@ -1298,7 +1401,11 @@ const confirmReturnInbound = async () => {
 
 	try {
 		await ElMessageBox.confirm(
-			`确定要提交退货入库吗？\n\n退货单号：${returnOrderNumber.value}\n来源经销商：${sourceDealerOptions.value.find(d => d.id === selectedSourceDealerId.value)?.name}\n退货商品：${statistics.value.totalProducts} 件`,
+			`确定要提交退货入库吗？
+
+退货单号：${returnOrderNumber.value}
+来源经销商：${sourceDealerOptions.value.find(d => d.id === selectedSourceDealerId.value)?.name}
+退货商品：${statistics.value.totalProducts} 件`,
 			'确认退货入库',
 			{
 				confirmButtonText: '确定提交',
@@ -1369,6 +1476,7 @@ watch(visible, (newVal) => {
 	if (newVal) {
 		resetForm()
 		fetchSourceDealers()
+		fetchGlobalConf()
 		// 快捷退货不需要获取品牌信息
 	}
 })
@@ -1377,6 +1485,7 @@ watch(visible, (newVal) => {
 onMounted(() => {
 	generateReturnOrderNumber()
 	fetchBrandsData()
+	fetchGlobalConf()
 	initAudioEffects()
 })
 </script>
