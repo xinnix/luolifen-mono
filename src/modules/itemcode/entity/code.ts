@@ -68,6 +68,10 @@ export class ItemCodeCodeEntity extends BaseEntity {
   @Column({ comment: '流转状态0在仓库 1在途', default: 0 })
   transferStatus: number;
 
+  //从总部出货日期
+  @Column({ comment: '转运开始日期', nullable: true })
+  transferStartTime: Date;
+
   @Column({ comment: '是否在门店', default: 0 })
   isInStore: number;
 

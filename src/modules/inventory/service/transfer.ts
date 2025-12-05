@@ -743,15 +743,29 @@ export class InventoryTransferService extends BaseService {
 
     // 获取出库的标签
     if (itemCodes.length > 0) {
-      await manager.update(
-        this.itemCodeCodeEntity.target,
-        {
-          codeValue: In(itemCodes),
-        },
-        {
-          transferStatus: 1, // 在途
-        }
-      );
+      // 如果从总部出库记录第一次的出库时间
+      if (fromDealerId === 1) {
+        await manager.update(
+          this.itemCodeCodeEntity.target,
+          {
+            codeValue: In(itemCodes),
+          },
+          {
+            transferStartTime: new Date(),
+            transferStatus: 1,
+          }
+        );
+      } else {
+        await manager.update(
+          this.itemCodeCodeEntity.target,
+          {
+            codeValue: In(itemCodes),
+          },
+          {
+            transferStatus: 1, // 在途
+          }
+        );
+      }
     }
 
     // 更新箱的状态
