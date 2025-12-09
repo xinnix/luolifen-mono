@@ -104,7 +104,7 @@ const Upsert = useUpsert({
 			component: {
 				name: "el-date-picker",
 				props: {
-					type: "datetimerange",
+					type: "daterange",
 					valueFormat: "YYYY-MM-DD",
 
 				},
