@@ -54,7 +54,7 @@
 					</el-tag>
 				</el-descriptions-item>
 				<el-descriptions-item label="支付方式">{{ getPayTypeLabel(detailData.payType) }}</el-descriptions-item>
-				<el-descriptions-item label="实付金额">¥{{ detailData.cash }}</el-descriptions-item>
+				<el-descriptions-item label="实付金额">¥{{ (detailData.cash / 100).toFixed(2) }}</el-descriptions-item>
 				<el-descriptions-item label="使用积分">{{ detailData.points }}</el-descriptions-item>
 				<el-descriptions-item label="领取方式">{{ getPickupTypeLabel(detailData.pickupType)
 				}}</el-descriptions-item>
@@ -70,13 +70,13 @@
 					<el-table-column prop="goodsName" label="商品名称" min-width="180" />
 					<el-table-column prop="goodsPrice" label="单价" width="120">
 						<template #default="{ row }">
-							¥{{ row.goodsPrice }}
+							¥{{ (row.goodsPrice / 100).toFixed(2) }}
 						</template>
 					</el-table-column>
 					<el-table-column prop="goodsCount" label="数量" width="100" />
 					<el-table-column label="小计" width="120">
 						<template #default="{ row }">
-							¥{{ (row.goodsPrice * row.goodsCount).toFixed(2) }}
+							¥{{ (row.goodsPrice * row.goodsCount / 100).toFixed(2) }}
 						</template>
 					</el-table-column>
 				</el-table>
@@ -85,6 +85,7 @@
 			<template #footer>
 				<span class="dialog-footer">
 					<el-button @click="detailDialogVisible = false">关闭</el-button>
+					<el-button v-if="detailData.status === 1" type="success" @click="shipFromDetail">发货</el-button>
 				</span>
 			</template>
 		</el-dialog>
@@ -118,6 +119,7 @@ const shipForm = reactive({
 // 订单详情相关
 const detailDialogVisible = ref(false);
 const detailData = reactive({
+	id: null as number | null,
 	orderNum: '',
 	status: 0,
 	payType: 0,
@@ -128,7 +130,9 @@ const detailData = reactive({
 	contact: '',
 	phone: '',
 	goods: [] as any[],
-	dealerName: ''
+	dealerName: '',
+	logisticsNo: '',
+	logisticsCompany: ''
 });
 
 // 选项
@@ -194,7 +198,7 @@ const Table = useTable({
 		{
 			type: "op",
 			buttons({ scope }) {
-				const btns = []
+				const btns: any[] = []
 				if (scope.row.status == 1) {
 					btns.push({
 						label: "发货",
@@ -258,8 +262,8 @@ function getStatusLabel(status: number) {
 }
 
 // 获取状态类型
-function getStatusType(status: number) {
-	const types = ['info', 'warning', 'success', 'success', 'danger'];
+function getStatusType(status: number): 'info' | 'primary' | 'success' | 'warning' | 'danger' {
+	const types: Array<'info' | 'primary' | 'success' | 'warning' | 'danger'> = ['info', 'warning', 'success', 'success', 'danger'];
 	return types[status] || 'info';
 }
 
@@ -293,6 +297,17 @@ async function openOrderDetail(row: any) {
 	}
 }
 
+// 从详情弹窗发货
+function shipFromDetail() {
+	// 关闭详情弹窗
+	detailDialogVisible.value = false;
+	// 打开发货弹窗
+	shipForm.id = detailData.id;
+	shipForm.logisticsNo = detailData.logisticsNo || '';
+	shipForm.logisticsCompany = detailData.logisticsCompany || '';
+	shipDialogVisible.value = true;
+}
+
 // cl-search
 const Search = useSearch({
 	items: [
@@ -307,7 +322,7 @@ const Search = useSearch({
 					onChange(val) {
 						if (!val) {
 							refresh({
-								orderNum:null
+								orderNum: null
 							});
 						}
 					}
