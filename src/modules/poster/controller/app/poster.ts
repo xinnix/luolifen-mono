@@ -1,11 +1,20 @@
 import { Inject } from '@midwayjs/core';
-import { CoolController, BaseController } from '@cool-midway/core';
+import {
+  CoolController,
+  BaseController,
+  CoolUrlTag,
+  TagTypes,
+} from '@cool-midway/core';
 import { PosterPosterEntity } from '../../entity/poster';
 import { PosterPosterService } from '../../service/poster';
 
 /**
  * 商品信息
  */
+@CoolUrlTag({
+  key: TagTypes.IGNORE_TOKEN,
+  value: ['list', 'page'],
+})
 @CoolController({
   api: ['add', 'delete', 'update', 'info', 'list', 'page'],
   entity: PosterPosterEntity,

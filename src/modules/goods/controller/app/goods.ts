@@ -13,7 +13,7 @@ import { GoodsGoodsService } from '../../service/goods';
  */
 @CoolUrlTag({
   key: TagTypes.IGNORE_TOKEN,
-  value: ['list'],
+  value: ['list', 'page'],
 })
 @CoolController({
   api: ['add', 'delete', 'update', 'info', 'list', 'page'],
