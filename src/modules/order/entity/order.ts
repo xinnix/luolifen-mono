@@ -49,10 +49,10 @@ export class OrderOrderEntity extends BaseEntity {
 
   @Column({
     comment: '领取的方式 到店 邮寄',
-    dict: ['到店', '邮寄'],
-    default: 0,
+    dict: ['pickup', 'express'],
+    default: 'pickup',
   })
-  pickupType: number;
+  pickupType: string;
 
   @Column({ comment: '支付方式', dict: ['积分', '现金'], default: 0 })
   payType: number;

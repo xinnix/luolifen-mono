@@ -45,24 +45,14 @@ export class OrderOrderService extends BaseService {
     userId: number,
     goodsInfo: any[],
     payType: number,
-    pickupType: number,
-    dealerId: number
-    // receiveAddress: string,
-    // receiveContact: string,
-    // receivePhone: string
+    pickupType: string,
+    receiveAddress?: string,
+    receiveContact?: string,
+    receivePhone?: string,
+    dealerId?: number,
+    dealerName?: string
   ) {
     try {
-      // 通过 appid 找到品牌
-      const dealer = await this.dealerDealerEntity.findOne({
-        where: {
-          id: dealerId,
-        },
-      });
-      const user = await this.userInfoEntity.findOne({
-        where: {
-          id: userId,
-        },
-      });
       const order = new OrderOrderEntity();
       order.userId = userId;
       order.pickupType = pickupType;
@@ -73,13 +63,11 @@ export class OrderOrderService extends BaseService {
       order.goodsType = goodsInfo[0].type;
       order.payType = payType;
       order.dealerId = dealerId;
-      order.dealerName = dealer.name;
+      order.dealerName = dealerName;
       order.goodsInfo = [];
-
-      order.address = dealer.address;
-      order.contact = user.realName;
-      order.phone = user.phone;
-
+      order.address = receiveAddress;
+      order.contact = receiveContact;
+      order.phone = receivePhone;
       order.verifyCode = `V${Date.now()}`;
       order.qrCode = await QRCode.toDataURL(order.verifyCode);
       order.status = 0; // 未支付

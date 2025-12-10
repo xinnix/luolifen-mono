@@ -23,7 +23,7 @@ export class AppUserInfoController extends BaseController {
 
   @Get('/person', { summary: '获取用户信息' })
   async person() {
-    return this.ok(await this.userInfoService.person(this.ctx.user.id));
+    return this.ok(await this.userInfoService.person(this.ctx.user?.id));
   }
 
   @Post('/updatePerson', { summary: '更新用户信息' })

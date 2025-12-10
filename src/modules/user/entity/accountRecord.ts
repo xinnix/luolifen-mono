@@ -33,6 +33,9 @@ export class UserAccountRecordEntity extends BaseEntity {
   @Column({ comment: '订单编号', nullable: true })
   orderNum: string;
 
+  @Column({ comment: '品牌', nullable: true })
+  brandId: number;
+
   @Column({ comment: 'code', nullable: true })
   code: string;
 

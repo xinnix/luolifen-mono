@@ -166,6 +166,7 @@ export class UserAccountService extends BaseService {
     userId: number;
     points: number;
     detail?: any;
+    brandId?: number;
   }) {
     try {
       const account = await this.getAccountInfoByUserId(userId);
@@ -193,6 +194,7 @@ export class UserAccountService extends BaseService {
       userAccountRecord.orderNum = detail.orderNum || '';
       userAccountRecord.source = detail.source || '';
       userAccountRecord.description = detail.description || '';
+      userAccountRecord.brandId = detail.brandId || null;
       userAccountRecord.status = 1;
       await userAccountRecord.save();
     } catch (error) {
@@ -201,27 +203,142 @@ export class UserAccountService extends BaseService {
     }
   }
 
+  // 临时把有赞积分注释掉，现在用户也在系统内积分
+  // async addUserPointsByCode(userId: number, EncryptedCode: string) {
+  //   const code = this.itemCodeBatchService.decryptCode(EncryptedCode);
+  //   // 先判断code是否存在且是否已经售卖
+  //   const itemCode = await this.itemCodeCodeEntity.findOneBy({
+  //     codeValue: code,
+  //   });
+  //   if (!itemCode) {
+  //     throw new CoolCommException('无效的积分码');
+  //   } else if (itemCode.isSold) {
+  //     throw new CoolCommException('该产品积分已被领取');
+  //   }
+  //   const product = await this.productProductEntity.findOneBy({
+  //     id: itemCode.productId,
+  //   });
+  //   let buyPoint = product.buyPoint;
+  //   const productPoint = await this.productPointEntity.findOneBy({
+  //     productId: itemCode.productId,
+  //     status: 1,
+  //   });
+  //   if (productPoint) {
+  //     buyPoint = productPoint.buyPoint;
+  //   }
+
+  //   // 判断当前码的经销商和用户绑定的经销商是否一致
+  //   const user = await this.userInfoEntity.findOneBy({
+  //     id: userId,
+  //   });
+  //   if (!user) {
+  //     throw new CoolCommException('用户不存在');
+  //   }
+  //   if (!user.dealerId && itemCode.isInStore) {
+  //     user.dealerId = itemCode.currentDealerId;
+  //     user.dealerName = itemCode.currentDealerName;
+  //     await this.userInfoEntity.save(user);
+  //   } else {
+  //     if (user.dealerId !== itemCode.currentDealerId) {
+  //       this.coolEventManager.emit('warning.create', {
+  //         dealerId: 1, // 窜货预警处理单位都是总部
+  //         warningType: 'CROSS_AREA',
+  //         level: 1,
+  //         detail: `产品码：${itemCode.codeValue}，用户绑定的经销商为${user.dealerName}，购买了归属经销商为${itemCode.currentDealerName}的产品`,
+  //       });
+  //     }
+  //   }
+
+  //   // 实际加积分
+  //   await this.updateUserPointsInYz({
+  //     userId,
+  //     brandId: product.brandId,
+  //     points: buyPoint,
+  //     detail: {
+  //       code: code,
+  //       source: 'BUY_PRODUCT',
+  //       description: product.name,
+  //     },
+  //   });
+
+  //   // 临时屏蔽销售的积分逻辑
+  //   // 找到与之相关的销售积分记录
+  //   // const salerPoints = await this.userAccountRecordEntity.find({
+  //   //   where: {
+  //   //     code: code,
+  //   //     source: 'SALE_RECOMMEND',
+  //   //     status: 0,
+  //   //   },
+  //   //   order: {
+  //   //     id: 'DESC',
+  //   //   },
+  //   // });
+  //   // if (salerPoints.length > 0) {
+  //   //   const salerPoint = salerPoints[0];
+  //   //   // 将最近的销售积分记录增加积分并设置为已到账
+  //   //   await this.updateUserPoints({
+  //   //     userId: salerPoint.userId,
+  //   //     appId,
+  //   //     points: salerPoint.points,
+  //   //   });
+  //   //   salerPoint.status = 1; // 已到账
+  //   //   await this.userAccountRecordEntity.save(salerPoint);
+  //   //   // 将其余销售积分记录设置为已过期
+  //   //   await this.userAccountRecordEntity.update(
+  //   //     {
+  //   //       code: code,
+  //   //       source: 'SALE_RECOMMEND',
+  //   //       status: 0,
+  //   //     },
+  //   //     {
+  //   //       status: 2, // 已过期
+  //   //     }
+  //   //   );
+  //   //   itemCode.recommenderId = salerPoint.userId; // 设置推荐人ID
+  //   // }
+  //   itemCode.soldTime = new Date();
+  //   itemCode.isSold = 1; // 已售卖
+  //   itemCode.buyerId = userId; // 设置购买人ID
+
+  //   await this.itemCodeCodeEntity.save(itemCode);
+  //   this.coolEventManager.emit('itemcode.code.sold', itemCode);
+  //   return {
+  //     code: itemCode.codeValue,
+  //     points: buyPoint,
+  //   };
+  // }
+
   async addUserPointsByCode(userId: number, EncryptedCode: string) {
     const code = this.itemCodeBatchService.decryptCode(EncryptedCode);
-    // 先判断code是否存在且是否已经售卖
+    // 先判断code是否存在切是否已经售卖
     const itemCode = await this.itemCodeCodeEntity.findOneBy({
       codeValue: code,
     });
     if (!itemCode) {
       throw new CoolCommException('无效的积分码');
-    } else if (itemCode.isSold) {
-      throw new CoolCommException('该产品积分已被领取');
     }
+    // 找到code背后的产品
     const product = await this.productProductEntity.findOneBy({
       id: itemCode.productId,
     });
     let buyPoint = product.buyPoint;
+
     const productPoint = await this.productPointEntity.findOneBy({
       productId: itemCode.productId,
       status: 1,
     });
     if (productPoint) {
       buyPoint = productPoint.buyPoint;
+    }
+
+    const isExist = await this.userAccountRecordEntity.findOneBy({
+      userId,
+      code,
+      source: 'BUY_PRODUCT',
+      status: 1,
+    });
+    if (isExist) {
+      throw new CoolCommException('该产品销售奖励已被领取');
     }
 
     // 判断当前码的经销商和用户绑定的经销商是否一致
@@ -245,60 +362,16 @@ export class UserAccountService extends BaseService {
         });
       }
     }
-
-    // 实际加积分
-    await this.updateUserPointsInYz({
+    await this.updateUserPointsLocal({
       userId,
-      brandId: product.brandId,
       points: buyPoint,
       detail: {
         code: code,
         source: 'BUY_PRODUCT',
         description: product.name,
+        brandId: product.brandId,
       },
     });
-
-    // 临时屏蔽销售的积分逻辑
-    // 找到与之相关的销售积分记录
-    // const salerPoints = await this.userAccountRecordEntity.find({
-    //   where: {
-    //     code: code,
-    //     source: 'SALE_RECOMMEND',
-    //     status: 0,
-    //   },
-    //   order: {
-    //     id: 'DESC',
-    //   },
-    // });
-    // if (salerPoints.length > 0) {
-    //   const salerPoint = salerPoints[0];
-    //   // 将最近的销售积分记录增加积分并设置为已到账
-    //   await this.updateUserPoints({
-    //     userId: salerPoint.userId,
-    //     appId,
-    //     points: salerPoint.points,
-    //   });
-    //   salerPoint.status = 1; // 已到账
-    //   await this.userAccountRecordEntity.save(salerPoint);
-    //   // 将其余销售积分记录设置为已过期
-    //   await this.userAccountRecordEntity.update(
-    //     {
-    //       code: code,
-    //       source: 'SALE_RECOMMEND',
-    //       status: 0,
-    //     },
-    //     {
-    //       status: 2, // 已过期
-    //     }
-    //   );
-    //   itemCode.recommenderId = salerPoint.userId; // 设置推荐人ID
-    // }
-    itemCode.soldTime = new Date();
-    itemCode.isSold = 1; // 已售卖
-    itemCode.buyerId = userId; // 设置购买人ID
-
-    await this.itemCodeCodeEntity.save(itemCode);
-    this.coolEventManager.emit('itemcode.code.sold', itemCode);
     return {
       code: itemCode.codeValue,
       points: buyPoint,

@@ -63,6 +63,7 @@ export class UserInfoService extends BaseService {
    * @returns
    */
   async person(id) {
+    if (!id) return;
     const info = await this.userInfoEntity.findOneBy({ id: Equal(id) });
     delete info.password;
     delete info.nickName;
