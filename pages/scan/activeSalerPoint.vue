@@ -7,7 +7,7 @@
             <!-- 成功卡片 -->
             <view class="success-card">
                 <view class="success-icon">
-                    <uni-icons type="checkmarkempty" size="36" color="#DD8560" />
+                    <uni-icons type="checkmarkempty" size="36" color="#C67C5C" />
                 </view>
                 <view class="success-title">领取成功</view>
                 <view class="success-desc">
@@ -164,7 +164,7 @@ onLoad(async (options: any) => {
     font-weight: 500;
 
     &.positive {
-        color: #DD8560;
+        color: #C67C5C;
         font-weight: bold;
     }
 }
@@ -172,7 +172,7 @@ onLoad(async (options: any) => {
 .check-points-btn {
     width: 100%;
     height: 88rpx;
-    background: #333;
+    background: #C67C5C;
     color: #fff;
     border: none;
     border-radius: 8rpx;

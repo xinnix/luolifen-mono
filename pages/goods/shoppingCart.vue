@@ -21,7 +21,7 @@
                     <view class="cart-item-bottom">
                         <view class="cart-item-price">
                             <view class="points-row">
-                                <uni-icons fontFamily="CustomFont" size="16" color="#DD8560">{{ '\ue70c' }}</uni-icons>
+                                <uni-icons fontFamily="CustomFont" size="16" color="#C67C5C">{{ '\ue70c' }}</uni-icons>
                                 <text class="points-value">{{ item.costPoints }}</text>
                             </view>
                             <view class="price-reference">
@@ -73,7 +73,7 @@
                     <view class="total-main">
                         <text class="total-label">合计：</text>
                         <view class="total-points">
-                            <uni-icons fontFamily="CustomFont" size="24" color="#DD8560">{{ '\ue70c' }}</uni-icons>
+                            <uni-icons fontFamily="CustomFont" size="24" color="#C67C5C">{{ '\ue70c' }}</uni-icons>
                             <text class="total-points-value">{{ totalPoints }}</text>
                         </view>
                     </view>
@@ -375,7 +375,7 @@ onLoad(() => {
 <style lang="scss" scoped>
 .shopping-cart-page {
     min-height: 100vh;
-    background: #f5f5f5;
+    background: #FAF8F5;
     padding-bottom: 180rpx;
 }
 
@@ -451,10 +451,11 @@ onLoad(() => {
 
         .cart-item-title {
             flex: 1;
-            font-size: 28rpx;
-            font-weight: bold;
+            font-size: 30rpx;
+            font-weight: 600;
             color: #222;
             line-height: 1.4;
+            letter-spacing: 0.5rpx;
             overflow: hidden;
             text-overflow: ellipsis;
             display: -webkit-box;
@@ -484,10 +485,11 @@ onLoad(() => {
                     gap: 6rpx;
 
                     .points-value {
-                        font-size: 32rpx;
+                        font-size: 34rpx;
                         font-weight: bold;
-                        color: #DD8560;
+                        color: #C67C5C;
                         line-height: 1;
+                        letter-spacing: 0.5rpx;
                     }
                 }
 
@@ -561,11 +563,14 @@ onLoad(() => {
     }
 
     .go-shopping-btn {
-        background: #000;
+        background: linear-gradient(135deg, #C67C5C 0%, #B5695D 100%);
         color: #fff;
         border-radius: 48rpx;
-        padding: 20rpx 60rpx;
-        font-size: 28rpx;
+        padding: 24rpx 68rpx;
+        font-size: 30rpx;
+        font-weight: bold;
+        letter-spacing: 2rpx;
+        box-shadow: 0 6rpx 20rpx rgba(198, 124, 92, 0.25);
     }
 }
 
@@ -620,10 +625,11 @@ onLoad(() => {
                     gap: 6rpx;
 
                     .total-points-value {
-                        font-size: 34rpx;
+                        font-size: 38rpx;
                         font-weight: bold;
-                        color: #DD8560;
+                        color: #C67C5C;
                         line-height: 1;
+                        letter-spacing: 1rpx;
                     }
                 }
             }
@@ -649,16 +655,19 @@ onLoad(() => {
 
     .footer-right {
         .checkout-btn {
-            background: #000;
+            background: linear-gradient(135deg, #C67C5C 0%, #B5695D 100%);
             color: #fff;
             border-radius: 48rpx;
-            padding: 20rpx 48rpx;
-            font-size: 28rpx;
+            padding: 24rpx 52rpx;
+            font-size: 30rpx;
             font-weight: bold;
+            letter-spacing: 2rpx;
+            box-shadow: 0 6rpx 20rpx rgba(198, 124, 92, 0.3);
 
             &.disabled {
-                background: #e5e5e5;
+                background: #E8E4E0;
                 color: #999;
+                box-shadow: none;
             }
         }
     }
@@ -724,7 +733,7 @@ onLoad(() => {
         }
 
         .confirm-btn {
-            background: #000;
+            background: #C67C5C;
             color: #fff;
         }
     }

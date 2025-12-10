@@ -35,10 +35,9 @@
 						<text>开始扫码</text>
 					</button>
 					<!-- 积分商城按钮 - 仅expert用户可见 -->
-					<button class="mall-btn" @click="navigateToExpertMall"
-						v-if="(user.info as any)?.identity == 'expert'" style="margin-top: 20rpx;">
+					<button class="mall-btn" @click="navigateToMall" style=" margin-top: 20rpx;">
 						<uni-icons type="shop" size="22" color="var(--primary-color)" />
-						<text>积分商城</text>
+						<text>返回商城</text>
 					</button>
 
 				</template>
@@ -184,7 +183,7 @@
 				<view class="confirm-dialog" @click.stop>
 					<view class="dialog-header">
 						<view class="warning-icon">
-							<uni-icons fontFamily="CustomFont" size="24" color="#DD8560">{{
+							<uni-icons fontFamily="CustomFont" size="24" color="#C67C5C">{{
 								"\ue710"
 							}}</uni-icons>
 						</view>
@@ -298,8 +297,7 @@
 							<uni-icons type="home" size="16" color="var(--text-secondary)" />
 							<text>返回首页</text>
 						</button>
-						<button class="primary-btn"
-							@click="(user.info as any)?.identity == 'expert' ? navigateToExpertMall() : navigateToMall(verifyResult?.brandId)">
+						<button class="primary-btn" @click="navigateToMall">
 							<uni-icons type="shop" size="16" color="#ffffff" />
 							<text>前往商城</text>
 						</button>
@@ -313,7 +311,7 @@
 				<view class="confirm-dialog" @click.stop>
 					<view class="dialog-header">
 						<view class="warning-icon">
-							<uni-icons fontFamily="CustomFont" size="24" color="#DD8560">{{
+							<uni-icons fontFamily="CustomFont" size="24" color="#C67C5C">{{
 								"\ue710"
 							}}</uni-icons>
 						</view>
@@ -360,7 +358,7 @@
 				<view class="confirm-dialog" @click.stop>
 					<view class="dialog-header">
 						<view class="warning-icon">
-							<uni-icons fontFamily="CustomFont" size="24" color="#DD8560">{{
+							<uni-icons fontFamily="CustomFont" size="24" color="#C67C5C">{{
 								"\ue710"
 							}}</uni-icons>
 						</view>
@@ -794,31 +792,28 @@ function hidePointsFailedDialog() {
 }
 
 // 跳转到商城小程序
-async function navigateToMall(brandId: number) {
-	hidePointsSuccessDialog();
-	const res = await service.brand.conf.list({ brandId });
-	const brandConf = res[0];
-	// 跳转到其他小程序
-	if (brandConf?.appId) {
-		uni.navigateToMiniProgram({
-			appId: brandConf.appId,
-			path: "/pages/index/index",
-			success: () => {
-				console.log("跳转成功");
-			},
-		});
-	} else {
-		ui.showToast("商城配置错误");
-	}
-}
+// async function navigateToMall(brandId: number) {
+// 	hidePointsSuccessDialog();
+// 	const res = await service.brand.conf.list({ brandId });
+// 	const brandConf = res[0];
+// 	// 跳转到其他小程序
+// 	if (brandConf?.appId) {
+// 		uni.navigateToMiniProgram({
+// 			appId: brandConf.appId,
+// 			path: "/pages/index/index",
+// 			success: () => {
+// 				console.log("跳转成功");
+// 			},
+// 		});
+// 	} else {
+// 		ui.showToast("商城配置错误");
+// 	}
+// }
 
 // 专家用户跳转到积分商城
-function navigateToExpertMall() {
+function navigateToMall() {
 	hidePointsSuccessDialog();
-	router.push({
-		path: "/pages/index/index",
-		mode: "navigateTo",
-	});
+	router.back();
 }
 
 // 关闭弹窗并返回首页

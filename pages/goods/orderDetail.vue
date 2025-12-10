@@ -5,7 +5,7 @@
             <uni-icons type="checkbox-filled" size="36" color="#fff" class="success-icon" />
             <text class="order-status-text">{{
                 statusText(order.status)
-                }}</text>
+            }}</text>
         </view>
 
         <!-- 商品信息 -->
@@ -19,8 +19,8 @@
                         <view class="goods-details">
                             <view class="goods-left">
                                 <view class="goods-points">
-                                    <uni-icons fontFamily="CustomFont" size="14" color="#DD8560">{{ '\ue70c'
-                                    }}</uni-icons>
+                                    <uni-icons fontFamily="CustomFont" size="14" color="#C67C5C">{{ '\ue70c'
+                                        }}</uni-icons>
                                     <text class="points-value">{{ item.costPoints || item.points || 0 }}</text>
                                 </view>
                             </view>
@@ -28,8 +28,8 @@
                                 <view class="goods-qty">x{{ item.count || 1 }}</view>
                                 <view class="goods-subtotal">
                                     <text class="subtotal-label">小计：</text>
-                                    <uni-icons fontFamily="CustomFont" size="14" color="#DD8560">{{ '\ue70c'
-                                    }}</uni-icons>
+                                    <uni-icons fontFamily="CustomFont" size="14" color="#C67C5C">{{ '\ue70c'
+                                        }}</uni-icons>
                                     <text class="subtotal-value">{{ (item.costPoints || item.points || 0) * (item.count
                                         || 1) }}</text>
                                 </view>
@@ -43,7 +43,7 @@
                 <view class="total-info">
                     <view class="total-quantity">共{{ totalQuantity }}件</view>
                     <view class="total-points">
-                        <uni-icons fontFamily="CustomFont" size="20" color="#DD8560">{{ '\ue70c' }}</uni-icons>
+                        <uni-icons fontFamily="CustomFont" size="20" color="#C67C5C">{{ '\ue70c' }}</uni-icons>
                         <text class="total-points-value">{{ totalPoints }}</text>
                     </view>
                 </view>
@@ -51,20 +51,16 @@
         </view>
 
 
-        <!-- 门店信息 -->
-        <view class="info-section">
+        <!-- 门店信息（自提） -->
+        <view class="info-section" v-if="order.pickupType === 'pickup'">
             <view class="section-title">自提门店</view>
             <view class="store-section">
                 <view class="store-header">
-                    <uni-icons type="shop-filled" size="28" color="#DD8560" />
+                    <uni-icons type="shop-filled" size="28" color="#C67C5C" />
                     <text class="store-name">
                         {{ dealer.name }}
                     </text>
                 </view>
-                <!-- <view class="store-meta">
-                    <cl-icon name="time" size="22" color="#888" />
-                    <text>{{ dealer.storeTime }}</text>
-                </view> -->
                 <view class="store-bottom">
                     <view class="store-address">
                         <uni-icons type="location-filled" size="20" color="#888" />
@@ -72,10 +68,33 @@
                             {{ dealer.address }}
                         </text>
                     </view>
-                    <!-- <view class="store-contact">
-                        <uni-icons type="phone-filled" size="24" color="#DD8560"></uni-icons>
-                        <uni-icons type="paperplane-filled" size="24" color="#DD8560"></uni-icons>
-                    </view> -->
+                </view>
+            </view>
+        </view>
+
+        <!-- 快递地址（快递） -->
+        <view class="info-section" v-if="order.pickupType === 'express'">
+            <view class="section-title">收货信息</view>
+            <view class="info-card">
+                <view class="order-info-row">
+                    <view class="info-label">收货人</view>
+                    <view class="info-value">{{ order.contact }}</view>
+                </view>
+                <view class="order-info-row">
+                    <view class="info-label">联系电话</view>
+                    <view class="info-value">{{ order.phone }}</view>
+                </view>
+                <view class="order-info-row">
+                    <view class="info-label">收货地址</view>
+                    <view class="info-value" style="text-align: right; max-width: 400rpx;">{{ order.address }}</view>
+                </view>
+                <view class="order-info-row" v-if="order.logisticsCompany">
+                    <view class="info-label">物流公司</view>
+                    <view class="info-value">{{ order.logisticsCompany }}</view>
+                </view>
+                <view class="order-info-row" v-if="order.logisticsNumber">
+                    <view class="info-label">物流单号</view>
+                    <view class="info-value">{{ order.logisticsNumber }}</view>
                 </view>
             </view>
         </view>
@@ -92,7 +111,7 @@
                 <view class="pay-info-row total-row">
                     <view class="info-label">实付积分</view>
                     <view class="info-value total">
-                        <uni-icons fontFamily="CustomFont" size="20" color="#DD8560">{{ '\ue70c' }}</uni-icons>
+                        <uni-icons fontFamily="CustomFont" size="20" color="#C67C5C">{{ '\ue70c' }}</uni-icons>
                         <text>{{ order.points || 0 }}</text>
                     </view>
                 </view>
@@ -212,7 +231,10 @@ onLoad(async (params) => {
         goods.value = {};
     }
 
-    dealer.value = await service.dealer.dealer.info({ id: order.value.dealerId });
+    // 只有自提订单才获取门店信息
+    if (order.value.pickupType === 'pickup' && order.value.dealerId) {
+        dealer.value = await service.dealer.dealer.info({ id: order.value.dealerId });
+    }
 });
 </script>
 
@@ -243,7 +265,7 @@ onLoad(async (params) => {
 }
 
 .order-status-bar {
-    background: linear-gradient(135deg, #DD8560, #E89B7A);
+    background: linear-gradient(135deg, #C67C5C, #E89B7A);
     color: #fff;
     display: flex;
     align-items: center;
@@ -281,7 +303,7 @@ onLoad(async (params) => {
     transform: translateY(-50%);
     width: 6rpx;
     height: 32rpx;
-    background: #DD8560;
+    background: #C67C5C;
     border-radius: 3rpx;
 }
 
@@ -351,7 +373,7 @@ onLoad(async (params) => {
 
 .total-points-value {
     font-size: 36rpx;
-    color: #DD8560;
+    color: #C67C5C;
     font-weight: bold;
     line-height: 1;
 }
@@ -360,7 +382,7 @@ onLoad(async (params) => {
     margin-left: auto;
     font-size: 32rpx;
     font-weight: bold;
-    color: #DD8560;
+    color: #C67C5C;
 }
 
 .goods-img {
@@ -415,7 +437,7 @@ onLoad(async (params) => {
 
 .points-value {
     font-size: 24rpx;
-    color: #DD8560;
+    color: #C67C5C;
     font-weight: 500;
 }
 
@@ -441,7 +463,7 @@ onLoad(async (params) => {
 
 .subtotal-value {
     font-size: 24rpx;
-    color: #DD8560;
+    color: #C67C5C;
     font-weight: bold;
 }
 
@@ -596,13 +618,13 @@ onLoad(async (params) => {
 .total-row .info-label {
     font-size: 30rpx;
     font-weight: bold;
-    color: #DD8560;
+    color: #C67C5C;
 }
 
 .total-row .info-value.total {
     font-size: 32rpx;
     font-weight: bold;
-    color: #DD8560;
+    color: #C67C5C;
     display: flex;
     align-items: center;
     gap: 6rpx;
@@ -619,7 +641,7 @@ onLoad(async (params) => {
 
 .confirm-receipt-btn {
     width: 100%;
-    background: linear-gradient(135deg, #DD8560, #E89B7A);
+    background: linear-gradient(135deg, #C67C5C, #E89B7A);
     color: #fff;
     font-size: 36rpx;
     border-radius: 16rpx;

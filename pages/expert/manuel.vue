@@ -233,7 +233,7 @@ function saveProductImages() {
         .price-value {
             font-size: 32rpx;
             font-weight: bold;
-            color: #DD8560;
+            color: #C67C5C;
         }
     }
 }

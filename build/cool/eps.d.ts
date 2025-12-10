@@ -374,6 +374,11 @@ declare namespace Eps {
 		productSlowMovingDaysThreshold?: number;
 
 		/**
+		 * 产品退货期限
+		 */
+		productReturnDaysThreshold?: number;
+
+		/**
 		 * 客服电话
 		 */
 		customerServicePhone?: string;
@@ -894,6 +899,11 @@ declare namespace Eps {
 		transferStatus?: number;
 
 		/**
+		 * 转运开始日期
+		 */
+		transferStartTime?: Date;
+
+		/**
 		 * 是否在门店
 		 */
 		isInStore?: number;
@@ -1406,7 +1416,7 @@ declare namespace Eps {
 		/**
 		 * 领取的方式 到店 邮寄
 		 */
-		pickupType?: number;
+		pickupType?: string;
 
 		/**
 		 * 支付方式
@@ -1941,6 +1951,11 @@ declare namespace Eps {
 		 * 订单编号
 		 */
 		orderNum?: string;
+
+		/**
+		 * 品牌
+		 */
+		brandId?: number;
 
 		/**
 		 * code

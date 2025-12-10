@@ -15,27 +15,27 @@
 /* 颜色变量 */
 @import "/$/cool-ui/theme.scss";
 
-/* 行为相关颜色 */
-$uni-color-primary: #6b69f8;
-$uni-color-success: #4cd964;
-$uni-color-warning: #f0ad4e;
-$uni-color-error: #dd524d;
+/* 行为相关颜色 - 淡雅高端风格（提升饱和度）*/
+$uni-color-primary: #C67C5C; // 玫瑰金主色（提升饱和度）
+$uni-color-success: #7FA876; // 柔和绿
+$uni-color-warning: #D89F5C; // 柔和金
+$uni-color-error: #D87878; // 柔和红
 
 /* 文字基本颜色 */
-$uni-text-color: #333; //基本色
-$uni-text-color-inverse: #fff; //反色
-$uni-text-color-grey: #999; //辅助灰色，如加载更多的提示信息
-$uni-text-color-placeholder: #808080;
-$uni-text-color-disable: #c0c0c0;
+$uni-text-color: #333333; // 主文字
+$uni-text-color-inverse: #FFFFFF; // 反色
+$uni-text-color-grey: #999999; // 辅助灰色
+$uni-text-color-placeholder: #AAAAAA; // 占位符
+$uni-text-color-disable: #CCCCCC; // 禁用
 
 /* 背景颜色 */
-$uni-bg-color: #ffffff;
-$uni-bg-color-grey: #f8f8f8;
-$uni-bg-color-hover: #f1f1f1; //点击状态颜色
-$uni-bg-color-mask: rgba(0, 0, 0, 0.4); //遮罩颜色
+$uni-bg-color: #FFFFFF; // 纯白
+$uni-bg-color-grey: #FAF8F5; // 淡米白
+$uni-bg-color-hover: #F5F0EB; // 点击态
+$uni-bg-color-mask: rgba(0, 0, 0, 0.4); // 遮罩
 
 /* 边框颜色 */
-$uni-border-color: #c8c7cc;
+$uni-border-color: #E8E4E0; // 淡灰边框
 
 /* 尺寸变量 */
 

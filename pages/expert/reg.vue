@@ -170,7 +170,7 @@ async function register() {
     }
 
     .join-btn {
-        background: #222;
+        background: #C67C5C;
         color: #fff;
         font-size: 28rpx;
         font-weight: bold;
@@ -257,7 +257,7 @@ async function register() {
     .register-btn {
         width: 100%;
         height: 88rpx;
-        background: #222;
+        background: #C67C5C;
         color: #fff;
         font-size: 32rpx;
         font-weight: bold;

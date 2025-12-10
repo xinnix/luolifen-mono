@@ -18,7 +18,7 @@
                 <view class="order-card-header">
                     <view class="order-header-top">
                         <view class="order-header-left">
-                            <text class="order-shop-name">{{ order.dealerName || '罗丽芬专柜' }}</text>
+                            <text class="order-shop-name">{{ getOrderTypeName(order.pickupType) }}</text>
                         </view>
                         <view class="order-status-label" :class="'status-' + order.status">
                             {{ statusText(order.status) }}
@@ -35,7 +35,7 @@
                             <view class="order-goods-title">{{ goods.name }}</view>
                             <view class="order-goods-meta">
                                 <view class="order-goods-points">
-                                    <uni-icons fontFamily="CustomFont" size="14" color="#DD8560">{{ '\ue70c'
+                                    <uni-icons fontFamily="CustomFont" size="14" color="#C67C5C">{{ '\ue70c'
                                     }}</uni-icons>
                                     <text>{{ goods.costPoints || '0' }}</text>
                                 </view>
@@ -50,7 +50,7 @@
                     <view class="order-total">
                         <text class="order-total-label">实付积分：</text>
                         <view class="order-total-points">
-                            <uni-icons fontFamily="CustomFont" size="20" color="#DD8560">{{ '\ue70c' }}</uni-icons>
+                            <uni-icons fontFamily="CustomFont" size="20" color="#C67C5C">{{ '\ue70c' }}</uni-icons>
                             <text class="order-total-value">{{ order.points || 0 }}</text>
                         </view>
                     </view>
@@ -204,12 +204,17 @@ function formatTime(time: string) {
     return `${month}-${day} ${hour}:${minute}`;
 }
 
+// 获取订单类型名称
+function getOrderTypeName(pickupType: string) {
+    return pickupType === 'pickup' ? '自提订单' : '快递订单';
+}
+
 const defaultImg = '/static/default-goods.png';
 </script>
 
 <style scoped>
 .order-list-page {
-    background: #F8F8F8;
+    background: #FAF8F5;
     min-height: 100vh;
     padding-bottom: 32rpx;
 }
@@ -260,7 +265,7 @@ const defaultImg = '/static/default-goods.png';
     margin-right: 12rpx;
     border-radius: 28rpx;
     transition: all 0.3s ease;
-    background: #F8F8F8;
+    background: #F5F0EB;
     border: 2rpx solid transparent;
     flex-shrink: 0;
     min-width: 100rpx;
@@ -274,9 +279,9 @@ const defaultImg = '/static/default-goods.png';
 .order-tab.active {
     color: #fff;
     font-weight: 600;
-    background: #DD8560;
-    border-color: #DD8560;
-    box-shadow: 0 4rpx 12rpx rgba(221, 133, 96, 0.3);
+    background: #C67C5C;
+    border-color: #C67C5C;
+    box-shadow: 0 4rpx 12rpx rgba(184, 142, 127, 0.3);
 }
 
 /* 订单列表样式 */
@@ -393,7 +398,7 @@ const defaultImg = '/static/default-goods.png';
     display: flex;
     align-items: center;
     gap: 6rpx;
-    color: #DD8560;
+    color: #C67C5C;
     font-size: 24rpx;
     font-weight: 600;
 }
@@ -435,7 +440,7 @@ const defaultImg = '/static/default-goods.png';
 
 .order-total-value {
     font-size: 32rpx;
-    color: #DD8560;
+    color: #C67C5C;
     font-weight: bold;
     line-height: 1;
 }
@@ -465,7 +470,7 @@ const defaultImg = '/static/default-goods.png';
 }
 
 .confirm-receipt-btn {
-    background: linear-gradient(135deg, #DD8560 0%, #c97650 100%);
+    background: linear-gradient(135deg, #C67C5C 0%, #B5695D 100%);
     color: #fff;
     font-size: 24rpx;
     border-radius: 20rpx;
@@ -474,11 +479,11 @@ const defaultImg = '/static/default-goods.png';
     line-height: 56rpx;
     font-weight: 600;
     transition: all 0.3s ease;
-    box-shadow: 0 4rpx 12rpx rgba(221, 133, 96, 0.3);
+    box-shadow: 0 4rpx 12rpx rgba(184, 142, 127, 0.3);
 }
 
 .confirm-receipt-btn:active {
-    background: linear-gradient(135deg, #c97650 0%, #b86640 100%);
+    background: linear-gradient(135deg, #B5695D 0%, #95705D 100%);
     transform: scale(0.98);
 }
 
@@ -493,21 +498,21 @@ const defaultImg = '/static/default-goods.png';
 
 /* 状态颜色 */
 .status-0 {
-    background: #fff5f0;
-    color: #DD8560;
-    border-color: #ffd4ba;
+    background: #F9F4F2;
+    color: #C67C5C;
+    border-color: #E8D8D0;
 }
 
 .status-1 {
-    background: #fef7f4;
-    color: #DD8560;
-    border-color: #ffdcc8;
+    background: #FAF7F5;
+    color: #C67C5C;
+    border-color: #E8DDD6;
 }
 
 .status-2 {
-    background: #fff5f0;
-    color: #c97650;
-    border-color: #f4c9af;
+    background: #F9F4F2;
+    color: #B5695D;
+    border-color: #DCC9BE;
 }
 
 .status-3 {

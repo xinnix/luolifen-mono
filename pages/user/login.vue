@@ -1,7 +1,7 @@
 <template>
 	<view class="login-page">
 		<!-- 背景大图 -->
-		<image class="bg-img" :src="conf.mainBg" mode="widthFix" />
+		<image class="bg-img" :src="conf?.mainBg" mode="widthFix" />
 
 		<!-- 内容区 -->
 		<view class="login-content">
@@ -44,19 +44,15 @@
 </template>
 
 <script lang="ts" setup>
-import { ctx } from "virtual:ctx";
-import { computed, reactive, ref } from "vue";
-import { onReady } from "@dcloudio/uni-app";
-import { useApp, useCool, useStore, useWx } from "/@/cool";
+import { reactive, ref } from "vue";
+import { useCool, useStore, useWx } from "/@/cool";
 import { useUi } from "/$/cool-ui";
-import { config } from "/@/config";
-import { cloneDeep, isEmpty } from "lodash-es";
 import { useI18n } from "vue-i18n";
 import { useConfStore } from "/@/cool/store/conf";
 
-const { service, router, refs, setRefs, storage, upload } = useCool();
+const { service, router, upload } = useCool();
 const { user } = useStore();
-const app = useApp();
+
 const ui = useUi();
 const wx = useWx();
 const { t } = useI18n();
@@ -257,7 +253,7 @@ const edit = reactive({
 <style lang="scss" scoped>
 .login-page {
 	min-height: 100vh;
-	background: #f6f7fa;
+	background: #FAF8F5;
 	position: relative;
 	overflow-x: hidden;
 }
@@ -311,21 +307,24 @@ const edit = reactive({
 }
 
 .slogan {
-	font-size: 28rpx;
-	color: #222;
-	margin-bottom: 80rpx;
-	letter-spacing: 2rpx;
+	font-size: 30rpx;
+	color: #666;
+	margin-bottom: 88rpx;
+	letter-spacing: 3rpx;
+	font-weight: 400;
 }
 
 .login-btn {
 	width: 600rpx;
-	height: 80rpx;
-	background: #000;
+	height: 92rpx;
+	background: linear-gradient(135deg, #C67C5C 0%, #B5695D 100%);
 	color: #fff;
-	font-size: 32rpx;
+	font-size: 34rpx;
 	font-weight: bold;
-	border-radius: 16rpx;
+	border-radius: 20rpx;
 	margin-bottom: 48rpx;
+	letter-spacing: 2rpx;
+	box-shadow: 0 8rpx 24rpx rgba(198, 124, 92, 0.25);
 }
 
 .agree-row {
@@ -346,17 +345,17 @@ const edit = reactive({
 	padding: 24rpx;
 	// background: rgba(221, 133, 96, 0.1);
 	// border-radius: 12rpx;
-	// border-left: 4rpx solid #DD8560;
+	// border-left: 4rpx solid #C67C5C;
 }
 
 .step-text {
 	font-size: 26rpx;
-	color: #dd8560;
+	color: #C67C5C;
 	line-height: 1.4;
 }
 
 .phone-btn {
-	background: #dd8560 !important;
+	background: #C67C5C !important;
 }
 
 .auto-processing {

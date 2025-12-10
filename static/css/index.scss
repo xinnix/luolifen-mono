@@ -7,15 +7,17 @@
 	display: inline-flex;
 	align-items: center;
 }
+
 /* #endif */
 
 // 主题
 .cl-page {
 	&.theme-default {
+
 		// 渐变色
 		.cl-tag.cl-tag--primary:not(.is-plain),
 		.cl-button--primary:not(.is-plain) {
-			background: linear-gradient(120deg, rgba($cl-color-primary, 0.7), $cl-color-primary);
+			background: linear-gradient(120deg, rgba($cl-color-primary, 0.8), $cl-color-primary);
 			border: 0;
 		}
 
@@ -29,7 +31,7 @@
 	}
 
 	&.theme-grey {
-		$color: #f6f7fa;
+		$color: #F5F0EB;
 
 		@mixin set() {
 			background-color: $color;
@@ -54,6 +56,7 @@
 
 // 其他
 .mp-html {
+
 	// #ifndef MP
 	img,
 	// #endif

@@ -272,7 +272,7 @@ onLoad(async (options) => {
         transition: all 0.3s ease;
 
         &:focus-within {
-            border-color: #DD8560;
+            border-color: #C67C5C;
             box-shadow: 0 4rpx 20rpx rgba(221, 133, 96, 0.2);
         }
 
@@ -321,9 +321,9 @@ onLoad(async (options) => {
     backdrop-filter: blur(10rpx);
 
     &.tag-chip-active {
-        background: linear-gradient(135deg, #DD8560 0%, #E39A73 100%);
+        background: linear-gradient(135deg, #C67C5C 0%, #E39A73 100%);
         color: #fff;
-        border-color: #DD8560;
+        border-color: #C67C5C;
         transform: translateY(-4rpx);
         // box-shadow: 0 8rpx 24rpx rgba(221, 133, 96, 0.4);
     }
@@ -472,7 +472,7 @@ onLoad(async (options) => {
         transition: all 0.3s ease;
 
         &.primary-btn {
-            background: linear-gradient(135deg, #DD8560 0%, #E39A73 100%);
+            background: linear-gradient(135deg, #C67C5C 0%, #E39A73 100%);
             color: #fff;
             // box-shadow: 0 4rpx 16rpx rgba(221, 133, 96, 0.3);
 
@@ -524,7 +524,7 @@ onLoad(async (options) => {
         transition: all 0.3s ease;
 
         &.scan-icon {
-            background: linear-gradient(135deg, #DD8560 0%, #E39A73 100%);
+            background: linear-gradient(135deg, #C67C5C 0%, #E39A73 100%);
             box-shadow: 0 4rpx 16rpx rgba(221, 133, 96, 0.4);
         }
 

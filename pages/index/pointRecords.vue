@@ -205,7 +205,7 @@ onMounted(async () => {
       left: 0;
       right: 0;
       height: 4rpx;
-      background: #333;
+      background: #C67C5C;
     }
   }
 }

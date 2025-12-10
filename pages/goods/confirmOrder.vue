@@ -1,24 +1,76 @@
 <template>
     <cl-page>
         <view class="confirm-order-page">
-            <!-- 店铺与地址信息 -->
-            <view class="shop-info-card">
+            <!-- 配送方式选择 -->
+            <view class="delivery-type-card">
+                <view class="delivery-type-tabs">
+                    <view class="delivery-tab" :class="{ active: deliveryType === 'pickup' }"
+                        @click="selectDeliveryType('pickup')">
+                        <uni-icons type="shop" size="20" :color="deliveryType === 'pickup' ? '#C67C5C' : '#999'" />
+                        <text class="tab-text">门店自提</text>
+                    </view>
+                    <view class="delivery-tab" :class="{ active: deliveryType === 'express' }"
+                        @click="selectDeliveryType('express')">
+                        <uni-icons type="paperplane" size="20"
+                            :color="deliveryType === 'express' ? '#C67C5C' : '#999'" />
+                        <text class="tab-text">快递配送</text>
+                    </view>
+                </view>
+            </view>
+
+            <!-- 店铺信息 (自提时显示) -->
+            <view class="shop-info-card" v-if="deliveryType === 'pickup'">
                 <view class="pickup-badge pickup-badge--floating">
                     <text class="pickup-text">自提门店</text>
                 </view>
-                <view class="shop-header">
-                    <view class="shop-left">
-                        <view class="shop-name-row">
-                            <uni-icons type="home" size="18" color="#555" class="name-icon" />
-                            <text class="shop-name">{{ currentShop?.name || '西安万象城店' }}</text>
-                            <uni-icons type="right" size="16" color="#999" @click="goShopSelect"
-                                v-if="!user.info?.dealerId" />
+                <view v-if="currentShop" class="shop-content">
+                    <view class="shop-header">
+                        <view class="shop-left">
+                            <view class="shop-name-row">
+                                <uni-icons type="home" size="18" color="#555" class="name-icon" />
+                                <text class="shop-name">{{ currentShop?.name }}</text>
+                                <uni-icons type="right" size="16" color="#999" @click="goShopSelect"
+                                    v-if="!user.info?.dealerId" />
+                            </view>
                         </view>
                     </view>
+                    <view class="shop-address-row">
+                        <uni-icons type="location-filled" size="16" color="#555" class="address-icon" />
+                        <text class="shop-address">{{ currentShop?.address }}</text>
+                    </view>
                 </view>
-                <view class="shop-address-row">
-                    <uni-icons type="location-filled" size="16" color="#555" class="address-icon" />
-                    <text class="shop-address">{{ currentShop?.address || '西安市雁塔区电视塔南路100m' }}</text>
+                <view v-else class="no-shop-tip">
+                    <uni-icons type="info" size="24" color="#C67C5C" />
+                    <view class="tip-content">
+                        <text class="tip-text">{{ userCity || '当前城市' }}暂无自提门店</text>
+                        <text class="tip-action" @click="goShopSelect">浏览其他城市门店</text>
+                    </view>
+                </view>
+            </view>
+
+            <!-- 收货地址 (快递时显示) -->
+            <view class="address-info-card" v-if="deliveryType === 'express'" @click="goAddressSelect">
+                <view class="express-badge express-badge--floating">
+                    <text class="express-text">快递配送</text>
+                </view>
+                <view v-if="selectedAddress">
+                    <view class="address-header">
+                        <view class="receiver-info">
+                            <text class="receiver-name">{{ selectedAddress.name }}</text>
+                            <text class="receiver-phone">{{ selectedAddress.phone }}</text>
+                        </view>
+                        <!-- <uni-icons type="right" size="16" color="#999" /> -->
+                    </view>
+                    <view class="address-detail-row">
+                        <uni-icons type="location-filled" size="16" color="#555" class="address-icon" />
+                        <text class="address-detail">{{ selectedAddress.province }} {{ selectedAddress.city }} {{
+                            selectedAddress.district }} {{ selectedAddress.detail }}</text>
+                    </view>
+                </view>
+                <view v-else class="no-address">
+                    <uni-icons type="plus" size="24" color="#C67C5C" />
+                    <text class="no-address-text">请选择收货地址</text>
+                    <uni-icons type="right" size="16" color="#999" />
                 </view>
             </view>
 
@@ -30,8 +82,8 @@
                         <view class="goods-title">{{ item.name }}</view>
                         <view class="goods-bottom">
                             <view class="goods-score">
-                                <uni-icons fontFamily="CustomFont" size="16" color="#DD8560">{{ '\ue70c'
-                                    }}</uni-icons>
+                                <uni-icons fontFamily="CustomFont" size="16" color="#C67C5C">{{ '\ue70c'
+                                }}</uni-icons>
                                 <text class="score-value">{{ item.costPoints || item.points || 0 }}</text>
                             </view>
                             <view class="goods-quantity">x{{ item.count || 1 }}</view>
@@ -69,7 +121,7 @@
                 <view class="summary-row total">
                     <text class="summary-label">合计积分</text>
                     <view class="summary-points">
-                        <uni-icons fontFamily="CustomFont" size="24" color="#DD8560">{{ '\ue70c' }}</uni-icons>
+                        <uni-icons fontFamily="CustomFont" size="24" color="#C67C5C">{{ '\ue70c' }}</uni-icons>
                         <text class="summary-points-value">{{ totalPoints }}</text>
                     </view>
                 </view>
@@ -91,7 +143,7 @@
                 <view class="confirm-dialog" @click.stop>
                     <view class="dialog-header">
                         <view class="warning-icon">
-                            <uni-icons fontFamily="CustomFont" size="24" color="#DD8560">{{ '\ue710' }}</uni-icons>
+                            <uni-icons fontFamily="CustomFont" size="24" color="#C67C5C">{{ '\ue710' }}</uni-icons>
                         </view>
                         <text class="dialog-title">兑换提醒</text>
                         <text class="dialog-subtitle">兑换积分不可逆，你仍想要兑换吗？</text>
@@ -99,8 +151,16 @@
 
                     <view class="dialog-content">
                         <view class="info-row">
+                            <text class="info-label">配送方式</text>
+                            <text class="info-value">{{ deliveryType === 'pickup' ? '门店自提' : '快递配送' }}</text>
+                        </view>
+                        <view class="info-row" v-if="deliveryType === 'pickup'">
                             <text class="info-label">自提门店</text>
                             <text class="info-value">{{ currentShop?.name || '西安电视塔店' }}</text>
+                        </view>
+                        <view class="info-row" v-if="deliveryType === 'express' && selectedAddress">
+                            <text class="info-label">收货地址</text>
+                            <text class="info-value">{{ selectedAddress.province }}{{ selectedAddress.city }}</text>
                         </view>
                         <view class="info-row">
                             <text class="info-label">商品数量</text>
@@ -134,10 +194,14 @@ import { router, useCool } from '/@/cool';
 import { useUi } from '/@/uni_modules/cool-ui';
 
 const payType = ref<string>('points');
-const pickupType = ref<number>(0);
+const pickupType = ref<string>('pickup');
 const showDialog = ref(false);
 const goodsList = ref<any[]>([]);
 const fromCart = ref(false);
+const deliveryType = ref<'pickup' | 'express'>('pickup'); // 配送方式：pickup-自提，express-快递
+const selectedAddress = ref<any>(null); // 选中的收货地址
+const userCity = ref<string>(''); // 用户所在城市
+const userLocation = ref<{ latitude: number; longitude: number } | null>(null); // 用户位置
 
 const user = useUserStore();
 const { service } = useCool();
@@ -173,21 +237,200 @@ const isPointsInsufficient = computed(() => {
 
 // 判断是否可以提交订单
 const canSubmit = computed(() => {
-    return !isPointsInsufficient.value && goodsList.value.length > 0;
+    // 检查是否有商品
+    if (goodsList.value.length === 0) {
+        return false;
+    }
+
+    // 检查积分是否充足
+    if (isPointsInsufficient.value) {
+        return false;
+    }
+
+    // 门店自提时需要选择门店
+    if (deliveryType.value === 'pickup' && !currentShop.value) {
+        return false;
+    }
+
+    // 快递配送时需要选择地址
+    if (deliveryType.value === 'express' && !selectedAddress.value) {
+        return false;
+    }
+
+    return true;
 });
+// 计算两点之间的距离(单位:公里)
+function calculateDistance(lat1: number, lon1: number, lat2: number, lon2: number): number {
+    const R = 6371; // 地球半径,单位为公里
+    const toRadians = (degrees: number) => degrees * (Math.PI / 180);
+    const dLat = toRadians(lat2 - lat1);
+    const dLon = toRadians(lon2 - lon1);
+    const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(toRadians(lat1)) *
+        Math.cos(toRadians(lat2)) *
+        Math.sin(dLon / 2) *
+        Math.sin(dLon / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return R * c;
+}
+
+// 获取用户位置
+async function getUserLocation(): Promise<{ latitude: number; longitude: number } | null> {
+    return new Promise((resolve) => {
+        uni.getFuzzyLocation({
+            type: 'wgs84',
+            success: (res) => {
+                console.log('获取用户位置成功:', res);
+                userLocation.value = {
+                    latitude: res.latitude,
+                    longitude: res.longitude
+                };
+                resolve(userLocation.value);
+            },
+            fail: (err) => {
+                console.log('获取用户位置失败:', err);
+                resolve(null);
+            }
+        });
+    });
+}
+
+// 逆地理编码获取城市信息
+async function getCityFromLocation(latitude: number, longitude: number): Promise<string> {
+    return new Promise((resolve) => {
+        // 使用微信小程序的逆地理编码API
+        const key = 'APPBZ-ZMJ6T-ZZ2XH-VLHEV-W3LAO-SIBSN'; // 需要配置腾讯地图key
+        uni.request({
+            url: 'https://apis.map.qq.com/ws/geocoder/v1/',
+            data: {
+                location: `${latitude},${longitude}`,
+                key: key,
+                get_poi: 0
+            },
+            success: (res: any) => {
+                if (res.data.status === 0) {
+                    const city = res.data.result.address_component.city;
+                    console.log('解析到的城市:', city);
+                    resolve(city);
+                } else {
+                    console.error('地址解析失败:', res.data);
+                    resolve('');
+                }
+            },
+            fail: (err) => {
+                console.error('地址解析请求失败:', err);
+                resolve('');
+            }
+        });
+    });
+}
+
 async function getMyStore() {
     if (user.info?.dealerId) {
         currentShop.value = await service.dealer.dealer.info({
             id: user.info?.dealerId
         })
     } else {
-        const res = await service.dealer.dealer.list({})
-        currentShop.value = res[0];
+        // 获取用户位置和城市
+        const location = await getUserLocation();
+        let cityStores: any[] = [];
+
+        if (location) {
+            // 获取城市信息
+            const city = await getCityFromLocation(location.latitude, location.longitude);
+            userCity.value = city;
+
+            if (city) {
+                // 查询该城市的所有门店
+                const allStores = await service.dealer.dealer.list({
+                    isStore: 1
+                });
+
+                // 过滤出当前城市的门店
+                cityStores = allStores.filter((store: any) => store.city === city);
+
+                if (cityStores.length > 0) {
+                    // 计算距离并选择最近的门店
+                    let nearestStore = cityStores[0];
+                    let minDistance = Infinity;
+
+                    for (const store of cityStores) {
+                        if (store.coordinates && store.coordinates.length >= 2) {
+                            const [lat, lng] = store.coordinates;
+                            const distance = calculateDistance(
+                                location.latitude,
+                                location.longitude,
+                                Number(lat),
+                                Number(lng)
+                            );
+
+                            if (distance < minDistance) {
+                                minDistance = distance;
+                                nearestStore = store;
+                            }
+                        }
+                    }
+
+                    currentShop.value = nearestStore;
+                    console.log('选择最近的门店:', nearestStore.name, '距离:', minDistance, 'km');
+                } else {
+                    // 当前城市没有门店，提示用户
+                    currentShop.value = null;
+                    uni.showToast({
+                        title: `${city}暂无门店，请选择其他配送方式`,
+                        icon: 'none',
+                        duration: 3000
+                    });
+                }
+            } else {
+                // 地址解析失败，使用默认逻辑
+                const res = await service.dealer.dealer.list({
+                    isStore: 1
+                });
+                if (res && res.length > 0) {
+                    currentShop.value = res[0];
+                }
+            }
+        } else {
+            // 获取位置失败，使用默认逻辑
+            const res = await service.dealer.dealer.list({
+                isStore: 1
+            });
+            if (res && res.length > 0) {
+                currentShop.value = res[0];
+            }
+        }
     }
 }
 function goShopSelect() {
     router.push({
         path: '/pages/goods/shopSelect',
+        query: {
+            city: userCity.value,
+            latitude: userLocation.value?.latitude,
+            longitude: userLocation.value?.longitude,
+            allowOtherCity: 'true' // 允许浏览其他城市门店
+        }
+    });
+}
+
+// 选择配送方式
+function selectDeliveryType(type: 'pickup' | 'express') {
+    deliveryType.value = type;
+    if (type === 'express') {
+        pickupType.value = 'express'; // 快递配送
+    } else {
+        pickupType.value = 'pickup'; // 门店自提
+    }
+}
+
+// 进入地址选择页面
+function goAddressSelect() {
+    // 跳转到地址选择页面，您需要根据实际路径调整
+    router.push({
+        path: '/pages/user/address',
+        query: { mode: 'select' }
     });
 }
 
@@ -204,6 +447,27 @@ function showConfirmDialog() {
         });
         return;
     }
+
+    // 门店自提时检查是否选择了门店
+    if (deliveryType.value === 'pickup' && !currentShop.value) {
+        uni.showToast({
+            title: '请先选择自提门店',
+            icon: 'none',
+            duration: 2000
+        });
+        return;
+    }
+
+    // 快递配送时检查是否选择了收货地址
+    if (deliveryType.value === 'express' && !selectedAddress.value) {
+        uni.showToast({
+            title: '请先选择收货地址',
+            icon: 'none',
+            duration: 2000
+        });
+        return;
+    }
+
     showDialog.value = true;
 }
 
@@ -244,24 +508,78 @@ onLoad(async (options: any) => {
     }
 
     await getMyStore();
+
+    // 获取默认地址
+    await getDefaultAddress();
+
+    // 监听店铺选择
     uni.$on('onShopSelected', (shop: Eps.DealerDealerEntity) => {
         currentShop.value = shop;
     });
+
+    // 监听地址选择
+    uni.$on('onAddressSelected', (address: any) => {
+        selectedAddress.value = address;
+    });
 })
+
+// 获取默认地址
+async function getDefaultAddress() {
+    try {
+        const defaultAddress = await service.user.address.default();
+        if (defaultAddress) {
+            // 将服务端返回的字段映射到前端使用的字段
+            selectedAddress.value = {
+                id: defaultAddress.id,
+                name: defaultAddress.contact,
+                phone: defaultAddress.phone,
+                province: defaultAddress.province,
+                city: defaultAddress.city,
+                district: defaultAddress.district,
+                detail: defaultAddress.address
+            };
+        }
+    } catch (error) {
+        console.log('获取默认地址失败:', error);
+    }
+}
 
 async function submitOrder() {
     try {
         ui.showLoading();
-        const res = await service.order.order.submitOrder({
-            dealerId: currentShop.value?.id,
+
+        // 准备提交参数
+        const submitData: any = {
             pickupType: pickupType.value,
             payType: payType.value === 'points' ? 0 : 1,
             goodsInfo: goodsList.value.map(item => ({
                 id: item.id,
                 name: item.name,
                 count: item.count || 1
-            })),
-        });
+            }))
+        };
+
+        // 根据配送方式填充接收者信息
+        if (pickupType.value === 'pickup') {
+            // 自提:使用经销商信息
+            submitData.dealerId = currentShop.value?.id;
+            submitData.dealerName = currentShop.value?.name;
+            submitData.receiveAddress = currentShop.value?.address;
+            submitData.receiveContact = currentShop.value?.contact;
+            submitData.receivePhone = currentShop.value?.phone;
+        } else {
+            // 快递:使用用户选择的地址信息
+            if (selectedAddress.value) {
+                submitData.dealerId = currentShop.value?.id; // 可能需要经销商ID用于发货
+                submitData.dealerName = currentShop.value?.name;
+                submitData.receiveAddress = `${selectedAddress.value.province}${selectedAddress.value.city}${selectedAddress.value.district}${selectedAddress.value.detail}`;
+                submitData.receiveContact = selectedAddress.value.name;
+                submitData.receivePhone = selectedAddress.value.phone;
+            }
+        }
+
+        const res = await service.order.order.submitOrder(submitData);
+
         if (res.status === 1) {
             router.push('/pages/goods/paySuccess?id=' + res.id);
         } else {
@@ -278,16 +596,172 @@ async function submitOrder() {
 <style lang="scss" scoped>
 .confirm-order-page {
     min-height: 100vh;
-    padding-bottom: 10rpx;
+    background: #FAF8F5;
+    padding-bottom: 180rpx;
+}
+
+/* 配送方式选择卡片 */
+.delivery-type-card {
+    background: #fff;
+    margin: 30rpx 30rpx 20rpx 30rpx;
+    padding: 24rpx;
+    border-radius: 16rpx;
+}
+
+.delivery-type-tabs {
+    display: flex;
+    gap: 16rpx;
+}
+
+.delivery-tab {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24rpx 16rpx;
+    background: #F5F0EB;
+    border-radius: 12rpx;
+    gap: 8rpx;
+    transition: all 0.3s;
+
+    &.active {
+        background: rgba(184, 142, 127, 0.15);
+        border: 2rpx solid #C67C5C;
+    }
+}
+
+.tab-text {
+    font-size: 26rpx;
+    color: #333;
+    font-weight: 500;
+}
+
+.delivery-tab.active .tab-text {
+    color: #C67C5C;
+    font-weight: 600;
 }
 
 .shop-info-card {
     background: rgba(196, 196, 196, 0.1);
-    margin: 30rpx 30rpx;
+    margin: 0rpx 30rpx 30rpx 30rpx;
     padding: 36rpx;
     box-sizing: border-box;
     border-radius: 16rpx;
     position: relative;
+}
+
+.shop-content {
+    // 门店信息内容容器
+}
+
+.no-shop-tip {
+    display: flex;
+    align-items: flex-start;
+    gap: 16rpx;
+    padding: 20rpx 0;
+}
+
+.tip-content {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 12rpx;
+}
+
+.tip-text {
+    font-size: 28rpx;
+    color: #666;
+    line-height: 1.4;
+}
+
+.tip-action {
+    font-size: 26rpx;
+    color: #C67C5C;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+/* 收货地址卡片 */
+.address-info-card {
+    background: rgba(196, 196, 196, 0.1);
+    margin: 0rpx 30rpx 30rpx 30rpx;
+    padding: 36rpx;
+    box-sizing: border-box;
+    border-radius: 16rpx;
+    position: relative;
+    cursor: pointer;
+}
+
+.express-badge {
+    background: #7FA876;
+    padding: 6rpx 16rpx;
+    border-radius: 0rpx 16rpx 0rpx 16rpx;
+}
+
+.express-badge--floating {
+    position: absolute;
+    right: 0rpx;
+    top: 0rpx;
+    z-index: 1;
+}
+
+.express-text {
+    font-size: 24rpx;
+    color: #fff;
+    font-weight: 600;
+}
+
+.address-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12rpx;
+}
+
+.receiver-info {
+    display: flex;
+    align-items: center;
+    gap: 20rpx;
+}
+
+.receiver-name {
+    font-size: 32rpx;
+    font-weight: bold;
+    color: #333;
+}
+
+.receiver-phone {
+    font-size: 28rpx;
+    color: #666;
+}
+
+.address-detail-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8rpx;
+    margin-top: 6rpx;
+}
+
+.address-detail {
+    font-size: 24rpx;
+    color: #666;
+    flex: 1;
+    line-height: 1.5;
+}
+
+.no-address {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12rpx;
+    padding: 24rpx 0;
+}
+
+.no-address-text {
+    font-size: 28rpx;
+    color: #C67C5C;
+    font-weight: 500;
 }
 
 .shop-header {
@@ -320,7 +794,7 @@ async function submitOrder() {
 }
 
 .pickup-badge {
-    background: #DD8560;
+    background: #C67C5C;
     padding: 6rpx 16rpx;
     border-radius: 0rpx 16rpx 0rpx 16rpx;
 }
@@ -392,10 +866,11 @@ async function submitOrder() {
 }
 
 .goods-title {
-    font-size: 28rpx;
-    font-weight: 500;
+    font-size: 30rpx;
+    font-weight: 600;
     color: #333;
-    line-height: 1.4;
+    line-height: 1.5;
+    letter-spacing: 0.5rpx;
     overflow: hidden;
     text-overflow: ellipsis;
     display: -webkit-box;
@@ -415,14 +890,15 @@ async function submitOrder() {
     gap: 6rpx;
     font-family: Alimama Agile VF;
     font-weight: bold;
-    color: #DD8560;
+    color: #C67C5C;
 }
 
 .score-value {
-    font-size: 28rpx;
+    font-size: 30rpx;
     font-weight: bold;
-    color: #DD8560;
+    color: #C67C5C;
     line-height: 1;
+    letter-spacing: 0.5rpx;
 }
 
 .goods-quantity {
@@ -532,10 +1008,11 @@ async function submitOrder() {
 }
 
 .summary-points-value {
-    font-size: 36rpx;
+    font-size: 40rpx;
     font-weight: bold;
-    color: #DD8560;
+    color: #C67C5C;
     line-height: 1;
+    letter-spacing: 1rpx;
 }
 
 .summary-cash-value {
@@ -557,20 +1034,23 @@ async function submitOrder() {
 
 .confirm-btn {
     width: 100%;
-    height: 96rpx;
-    background: #000;
+    height: 100rpx;
+    background: linear-gradient(135deg, #C67C5C 0%, #B5695D 100%);
     color: #fff;
     border: none;
-    border-radius: 8rpx;
-    font-size: 32rpx;
+    border-radius: 12rpx;
+    font-size: 34rpx;
     font-weight: bold;
     display: flex;
     align-items: center;
     justify-content: center;
+    letter-spacing: 2rpx;
+    box-shadow: 0 8rpx 24rpx rgba(198, 124, 92, 0.3);
 
     &.disabled {
-        background: #e5e5e5;
+        background: #E8E4E0;
         color: #999;
+        box-shadow: none;
     }
 }
 
@@ -694,7 +1174,7 @@ async function submitOrder() {
 .confirm-submit-btn {
     flex: 1;
     height: 88rpx;
-    background: #333;
+    background: #C67C5C;
     color: #fff;
     border: none;
     border-radius: 8rpx;

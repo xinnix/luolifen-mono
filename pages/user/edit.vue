@@ -481,7 +481,7 @@ onReady(() => {
 	.save-btn {
 		width: 100%;
 		height: 88rpx;
-		background: #222;
+		background: #C67C5C;
 		color: #fff;
 		font-size: 32rpx;
 		font-weight: bold;

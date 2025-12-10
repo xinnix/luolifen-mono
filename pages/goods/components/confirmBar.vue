@@ -1,7 +1,7 @@
 <template>
     <view class="confirm-bar">
         <view class="score-info">
-            <uni-icons fontFamily="CustomFont" size="24" color="#DD8560">{{ '\ue70c' }}</uni-icons>
+            <uni-icons fontFamily="CustomFont" size="24" color="#C67C5C">{{ '\ue70c' }}</uni-icons>
             <text class="score-value">{{ points }}</text>
             <text class="current-score" v-if="isInsufficient">可用积分{{ availablePoints }}</text>
         </view>
@@ -83,30 +83,28 @@ function onAddCart() {
 }
 
 .score-info {
-    font-size: 28rpx;
+    font-size: 30rpx;
     font-weight: bold;
     display: flex;
     align-items: center;
-    color: #DD8560;
+    color: #C67C5C;
     gap: 8rpx;
 
     .score-icon {
         margin-right: 8rpx;
-        font-size: 24rpx;
+        font-size: 26rpx;
     }
 
     .score-value {
         font-family: Alimama Agile VF;
-        font-size: 36rpx;
+        font-size: 40rpx;
         font-weight: bold;
         line-height: 48rpx;
         text-align: center;
         display: flex;
         align-items: center;
-        letter-spacing: normal;
-        /* 提示色 */
-        /* 样式描述：icon */
-        color: #DD8560;
+        letter-spacing: 1rpx;
+        color: #C67C5C;
     }
 
     .current-score {
@@ -130,21 +128,24 @@ function onAddCart() {
 }
 
 .pay-btn {
-    background: #000;
+    background: linear-gradient(135deg, #C67C5C 0%, #B5695D 100%);
     color: #fff;
-    border-radius: 8rpx;
-    font-size: 32rpx;
+    border-radius: 12rpx;
+    font-size: 34rpx;
     font-weight: bold;
-    padding: 0 32rpx;
-    min-width: 240rpx;
-    height: 88rpx;
+    padding: 0 40rpx;
+    min-width: 260rpx;
+    height: 92rpx;
     display: flex;
     align-items: center;
     justify-content: center;
+    letter-spacing: 2rpx;
+    box-shadow: 0 6rpx 20rpx rgba(198, 124, 92, 0.3);
 
     &.disabled {
-        background: #E5E5E5;
+        background: #E8E4E0;
         color: #999;
+        box-shadow: none;
     }
 }
 </style>

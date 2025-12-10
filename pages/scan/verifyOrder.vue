@@ -261,7 +261,7 @@ onLoad(async (options: any) => {
 }
 
 .verify-info-header {
-    background: #333;
+    background: #C67C5C;
     padding: 24rpx 32rpx;
     display: flex;
     align-items: center;
@@ -295,7 +295,7 @@ onLoad(async (options: any) => {
     transition: all 0.3s ease;
 
     &.selected {
-        border-color: #DD8560;
+        border-color: #C67C5C;
         background: #FFF9F6;
     }
 }
@@ -339,8 +339,8 @@ onLoad(async (options: any) => {
     background: #fff;
 
     &.checked {
-        border-color: #DD8560;
-        background: #DD8560;
+        border-color: #C67C5C;
+        background: #C67C5C;
     }
 }
 
@@ -429,7 +429,7 @@ onLoad(async (options: any) => {
 .verify-btn {
     width: 100%;
     height: 88rpx;
-    background: #333;
+    background: #C67C5C;
     color: #fff;
     border: none;
     border-radius: 8rpx;

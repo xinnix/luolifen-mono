@@ -134,7 +134,7 @@ function goBack() {
 .retry-btn {
     width: 100%;
     height: 96rpx;
-    background: #333;
+    background: #C67C5C;
     color: #fff;
     border: none;
     border-radius: 8rpx;

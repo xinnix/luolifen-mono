@@ -15,7 +15,7 @@
 			</view>
 			<view class="product-price-box">
 				<view class="product-score">
-					<uni-icons fontFamily="CustomFont" size="20" color="#DD8560">{{ '\ue70c' }}</uni-icons>
+					<uni-icons fontFamily="CustomFont" size="20" color="#C67C5C">{{ '\ue70c' }}</uni-icons>
 					<text class="score">{{ product.costPoints }}</text>
 				</view>
 				<view class="product-price">
@@ -117,7 +117,7 @@ onLoad(async (options) => {
 
 <style lang="scss" scoped>
 .product-detail-page {
-	background: #fafbfc;
+	background: #FAF8F5;
 	min-height: 100vh;
 
 	.header {
@@ -157,7 +157,7 @@ onLoad(async (options) => {
 			position: absolute;
 			top: 24rpx;
 			right: 32rpx;
-			color: #dd8560;
+			color: #C67C5C;
 			background: #fff;
 			border-radius: 50%;
 			padding: 8rpx;
@@ -167,25 +167,32 @@ onLoad(async (options) => {
 
 	.product-info {
 		background: #fff;
-		padding: 42rpx;
+		padding: 48rpx;
 		box-sizing: border-box;
+		border-radius: 24rpx 24rpx 0 0;
+		margin-top: -24rpx;
+		position: relative;
+		z-index: 2;
+		box-shadow: 0 -4rpx 24rpx rgba(0, 0, 0, 0.04);
 
 		.product-title {
 			font-family: Source Han Sans;
-			font-size: 36rpx;
-			font-weight: bold;
-			line-height: 48rpx;
-			color: #252525;
-			margin-bottom: 20rpx;
+			font-size: 38rpx;
+			font-weight: 600;
+			line-height: 52rpx;
+			color: #222222;
+			margin-bottom: 24rpx;
+			letter-spacing: 1rpx;
 		}
 
 		.product-description {
-			margin-bottom: 24rpx;
+			margin-bottom: 28rpx;
 
 			.description-text {
 				font-size: 28rpx;
 				color: #666;
-				line-height: 40rpx;
+				line-height: 42rpx;
+				letter-spacing: 0.5rpx;
 			}
 		}
 
@@ -196,15 +203,16 @@ onLoad(async (options) => {
 		}
 
 		.product-score {
-			color: #dd8560;
-			font-size: 32rpx;
+			color: #C67C5C;
+			font-size: 34rpx;
 			display: flex;
 			align-items: center;
 			font-weight: bold;
 			gap: 8rpx;
 
 			.score {
-				font-size: 36rpx;
+				font-size: 40rpx;
+				letter-spacing: 1rpx;
 			}
 		}
 
@@ -233,11 +241,12 @@ onLoad(async (options) => {
 		padding-bottom: 250rpx;
 
 		.product-long-img-box-title {
-			font-size: 36rpx;
-			font-weight: bold;
-			color: #DD8560;
-			line-height: 48rpx;
+			font-size: 38rpx;
+			font-weight: 600;
+			color: #C67C5C;
+			line-height: 52rpx;
 			padding: 0 42rpx;
+			letter-spacing: 2rpx;
 		}
 
 		.long-img {

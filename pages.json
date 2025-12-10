@@ -1,7 +1,7 @@
 {
 	"pages": [
 		{
-			"path": "pages/scan/verify",
+			"path": "pages/index/index",
 			"style": {
 				"navigationStyle": "custom"
 			}
@@ -13,7 +13,7 @@
 			}
 		},
 		{
-			"path": "pages/index/index",
+			"path": "pages/scan/verify",
 			"style": {
 				"navigationStyle": "custom"
 			}
@@ -69,6 +69,12 @@
 					"path": "doc",
 					"style": {
 						"navigationBarTitleText": ""
+					}
+				},
+				{
+					"path": "address",
+					"style": {
+						"navigationBarTitleText": "个人资料"
 					}
 				},
 				{
@@ -194,8 +200,8 @@
 	"globalStyle": {
 		"navigationBarTextStyle": "black",
 		"navigationBarTitleText": "cool-uni",
-		"navigationBarBackgroundColor": "#ffffff",
-		"backgroundColor": "#f6f7fa"
+		"navigationBarBackgroundColor": "#FFFFFF",
+		"backgroundColor": "#FAF8F5"
 	},
 	"requiredPrivateInfos": ["getFuzzyLocation"]
 }

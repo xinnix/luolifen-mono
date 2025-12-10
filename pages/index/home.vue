@@ -164,7 +164,7 @@ onReady(() => {
 <style lang="scss" scoped>
 .home-page {
 	min-height: 100vh;
-	background: #fff;
+	background: #FAF8F5;
 	padding-bottom: 32rpx;
 }
 
@@ -222,7 +222,7 @@ onReady(() => {
 .sidebar {
 	width: 260rpx;
 	height: 600rpx;
-	background: #fff;
+	background: #FFFFFF;
 	border-radius: 60rpx;
 	margin: 60rpx 0 0 32rpx;
 
@@ -248,23 +248,30 @@ onReady(() => {
 .banner-section {
 	position: relative;
 	height: 90vh;
+	overflow: hidden;
 
 	.banner-img {
 		width: 100vw;
 		display: block;
 		height: 100%;
+		object-fit: cover;
 	}
 
 	.banner-btn {
-		border: 2rpx solid #222;
-		color: #222;
-		font-size: 28rpx;
-		border-radius: 8rpx;
-		padding: 18rpx 126rpx;
+		border: 2rpx solid #C67C5C;
+		color: #C67C5C;
+		font-size: 30rpx;
+		font-weight: 500;
+		border-radius: 12rpx;
+		padding: 20rpx 136rpx;
 		position: absolute;
 		bottom: 200rpx;
 		left: 50%;
 		transform: translateX(-50%);
+		letter-spacing: 2rpx;
+		backdrop-filter: blur(8rpx);
+		background: rgba(255, 255, 255, 0.75);
+		box-shadow: 0 8rpx 24rpx rgba(198, 124, 92, 0.15);
 	}
 
 	.arrow-down {
@@ -295,12 +302,14 @@ onReady(() => {
 }
 
 .section-title {
-	font-size: 36rpx;
-	font-weight: 350;
-	margin: 48rpx 0;
-	margin-bottom: 24rpx;
+	font-size: 40rpx;
+	font-weight: 400;
+	margin: 56rpx 0;
+	margin-bottom: 28rpx;
 	position: relative;
 	text-align: center;
+	color: #444444;
+	letter-spacing: 4rpx;
 }
 
 .section-divider {
@@ -324,13 +333,12 @@ onReady(() => {
 }
 
 .product-card {
-	// background: #fafafa;
-	border-radius: 16rpx;
-	// box-shadow: 0 2rpx 12rpx #eee;
+	border-radius: 20rpx;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	padding: 24rpx 0 16rpx 0;
+	padding: 24rpx 0 20rpx 0;
+	box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.04);
 }
 
 .product-img {
@@ -341,17 +349,20 @@ onReady(() => {
 }
 
 .product-name {
-	font-size: 28rpx;
+	font-size: 30rpx;
 	font-weight: 500;
-	margin-bottom: 8rpx;
+	margin-bottom: 12rpx;
+	letter-spacing: 1rpx;
+	color: #333333;
 }
 
 .product-info {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	font-size: 26rpx;
-	color: #e6b76a;
+	font-size: 28rpx;
+	color: #C67C5C;
+	font-weight: 600;
 }
 
 .product-score {

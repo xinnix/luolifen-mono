@@ -2,9 +2,9 @@
     <view class="member-page">
         <!-- 顶部导航 -->
         <view class="header">
-            <view class="header-left">
+            <!-- <view class="header-left">
                 <uni-icons type="back" size="24" color="#222" @click="goBack" />
-            </view>
+            </view> -->
             <text class="title">积分商城</text>
             <view class="header-right"></view>
         </view>
@@ -45,6 +45,7 @@
 
         <!-- 功能按钮区 -->
         <view class="function-buttons">
+
             <view class="function-item" @click="goOrders">
                 <view class="function-icon">
                     <uni-icons type="shop" size="30" color="#EFE0B9" />
@@ -73,12 +74,18 @@
                 </view>
                 <text class="function-text">专属客服</text>
             </view>
+            <view class="function-item" @click="goScanVerify">
+                <view class="function-icon scan-icon">
+                    <uni-icons type="scan" size="32" color="#EFE0B9" />
+                </view>
+                <text class="function-text">扫码验真</text>
+            </view>
         </view>
 
         <!-- 积分商城区域 -->
         <view class="mall-section">
             <view class="mall-header">
-                <text class="mall-title">积分商城</text>
+                <text class="mall-title">礼品列表</text>
                 <view class="mall-actions">
                     <!-- <text class="mall-update">每日更新</text> -->
 
@@ -88,10 +95,10 @@
                         <view :class="{ active: sortType === 'score' }">积分</view>
                         <view class="score-sort-icons">
                             <uni-icons fontFamily="CustomFont" size="14"
-                                :color="sortOrder === 'ASC' ? '#DD8560' : '#ccc'">{{
+                                :color="sortOrder === 'ASC' ? '#C67C5C' : '#ccc'">{{
                                     '\ue643' }}</uni-icons>
                             <uni-icons fontFamily="CustomFont" size="14"
-                                :color="sortOrder === 'DESC' ? '#DD8560' : '#ccc'">{{
+                                :color="sortOrder === 'DESC' ? '#C67C5C' : '#ccc'">{{
                                     '\ue644' }}</uni-icons>
                         </view>
                     </view>
@@ -118,7 +125,7 @@
                         <view class="goods-info">
                             <view class="goods-title">{{ item.name }}</view>
                             <view class="goods-points">
-                                <uni-icons fontFamily="CustomFont" size="14" color="#DD8560">{{ '\ue70c' }}</uni-icons>
+                                <uni-icons fontFamily="CustomFont" size="14" color="#C67C5C">{{ '\ue70c' }}</uni-icons>
                                 <text>{{ item.costPoints }}</text>
                             </view>
                             <view class="goods-price-row">
@@ -332,6 +339,7 @@ onShow(async () => {
 })
 onLoad(async () => {
     // 加载营销海报
+    user.get();
     await conf.getConf();
     loadPosters();
 })
@@ -401,6 +409,13 @@ function goService() {
 
 function goEdit() {
     router.push('/pages/user/edit');
+}
+
+function goScanVerify() {
+    // 跳转到扫码验真页面
+    uni.navigateTo({
+        url: '/pages/scan/verify'
+    });
 }
 
 function showMemberQR() {
@@ -647,6 +662,12 @@ async function addToCart(item: any) {
             justify-content: center;
             position: relative;
 
+            // &.scan-icon {
+            //     /* 扫码图标特殊样式 - 渐变金色背景 */
+            //     background: linear-gradient(135deg, #C67C5C 0%, #C67A4E 100%);
+            //     box-shadow: 0 4rpx 12rpx rgba(221, 133, 96, 0.3);
+            // }
+
             .badge {
                 position: absolute;
                 top: -8rpx;
@@ -729,7 +750,7 @@ async function addToCart(item: any) {
                 flex-direction: row;
                 font-size: 26rpx;
                 line-height: 32rpx;
-                color: #DD8560;
+                color: #C67C5C;
 
                 .score-sort-icons {
                     display: flex;
@@ -822,7 +843,7 @@ async function addToCart(item: any) {
                     display: flex;
                     align-items: center;
                     gap: 4rpx;
-                    color: #DD8560;
+                    color: #C67C5C;
                     font-size: 26rpx;
                     font-weight: bold;
                     margin-bottom: 8rpx;
@@ -847,8 +868,8 @@ async function addToCart(item: any) {
                 position: absolute;
                 bottom: 16rpx;
                 right: 16rpx;
-                width: 48rpx;
-                height: 48rpx;
+                width: 54rpx;
+                height: 54rpx;
                 border-radius: 50%;
                 background: rgba(221, 133, 96, 0.9);
                 display: flex;
@@ -1102,7 +1123,7 @@ async function addToCart(item: any) {
 
 .member-type {
     font-size: 24rpx;
-    color: #DD8560;
+    color: #C67C5C;
     background: rgba(221, 133, 96, 0.1);
     padding: 8rpx 16rpx;
     border-radius: 20rpx;
