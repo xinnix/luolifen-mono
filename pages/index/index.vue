@@ -14,29 +14,49 @@
             <view class="member-card-bg">
                 <image src="/static/member-bar.png" mode="widthFix" style="width:688rpx;height:336rpx;" />
             </view>
-            <view class="member-header">
-                <view class="member-name">
-                    <view class="member-name-text">
-                        <text>{{ user.info?.nickName || '爱美小姐姐' }}</text>
-                        <uni-icons type="compose" size="20" color="#EFE0B9" @click="goEdit" />
 
+            <!-- 未登录状态 -->
+            <view v-if="!user.token" class="member-login-guide">
+                <view class="login-guide-content">
+                    <view class="login-guide-icon">
+                        <uni-icons type="person" size="60" color="#EFE0B9" />
                     </view>
-                    <view class="member-subtitle">{{ user.info?.slogan || '决心美丽' }}
+                    <view class="login-guide-text">
+                        <text class="login-guide-title">欢迎来到积分商城</text>
+                        <text class="login-guide-desc">登录后查看您的专属积分</text>
                     </view>
-
-                </view>
-                <view class="member-qr">
-                    <cl-icon name="qrcode" :size="50" color="#EFE0B9" />
+                    <view class="login-guide-button" @click="goLogin">
+                        <text>立即登录</text>
+                    </view>
                 </view>
             </view>
 
-            <view class="member-bottom">
-                <view class="member-points">
-                    <uni-icons fontFamily="CustomFont" size="32" color="#EFE0B9">{{ '\ue70c' }}</uni-icons>
-                    <text class="points-value">{{ userAccount.currentPoints }}</text>
+            <!-- 已登录状态 -->
+            <view v-else class="member-logged-in">
+                <view class="member-header">
+                    <view class="member-name">
+                        <view class="member-name-text">
+                            <text>{{ user.info?.nickName || '爱美小姐姐' }}</text>
+                            <uni-icons type="compose" size="20" color="#EFE0B9" @click="goEdit" />
+
+                        </view>
+                        <view class="member-subtitle">{{ user.info?.slogan || '决心美丽' }}
+                        </view>
+
+                    </view>
+                    <view class="member-qr">
+                        <cl-icon name="qrcode" :size="50" color="#EFE0B9" />
+                    </view>
                 </view>
-                <view class="member-action">
-                    <text v-if="user.info?.identity === 'expert'">产品专家</text>
+
+                <view class="member-bottom">
+                    <view class="member-points">
+                        <uni-icons fontFamily="CustomFont" size="32" color="#EFE0B9">{{ '\ue70c' }}</uni-icons>
+                        <text class="points-value">{{ userAccount.currentPoints }}</text>
+                    </view>
+                    <view class="member-action">
+                        <text v-if="user.info?.identity === 'expert'">产品专家</text>
+                    </view>
                 </view>
             </view>
         </view>
@@ -301,36 +321,39 @@ async function onMsgDialogConfirm() {
 }
 
 onShow(async () => {
-    await user.get();
-    const res = await service.msg.msg.list({
-        status: 0,
-        userId: user.info?.id,
-    })
-    msg.value = res || [];
-    currentMsgIndex.value = 0;
-    if (msg.value && msg.value.length > 0) {
-        showNextMsg();
+    // 如果用户已登录，才获取用户信息
+    if (user.token) {
+        await user.get();
+        const res = await service.msg.msg.list({
+            status: 0,
+            userId: user.info?.id,
+        })
+        msg.value = res || [];
+        currentMsgIndex.value = 0;
+        if (msg.value && msg.value.length > 0) {
+            showNextMsg();
+        }
+        // 获取未兑换的订单数量
+        const unExchangeOrderCount = await service.order.order.unExchangeOrderCount({
+            userId: user.info?.id,
+            brandId: user.info?.brandId,
+        })
+        orderBadgeCount.value = unExchangeOrderCount;
+
+        // 获取购物车商品数量
+        try {
+            const cartCount = await service.goods.shoppingCart.getCartCount()
+            cartBadgeCount.value = cartCount || 0;
+        } catch (error) {
+            console.error('获取购物车数量失败:', error);
+        }
+
+        const appId = uni.getAccountInfoSync().miniProgram.appId;
+
+        userAccount.value = await service.user.account.getAccountInfoByUserId({
+            userId: user.info?.id,
+        })
     }
-    // 获取未兑换的订单数量
-    const unExchangeOrderCount = await service.order.order.unExchangeOrderCount({
-        userId: user.info?.id,
-        brandId: user.info?.brandId,
-    })
-    orderBadgeCount.value = unExchangeOrderCount;
-
-    // 获取购物车商品数量
-    try {
-        const cartCount = await service.goods.shoppingCart.getCartCount()
-        cartBadgeCount.value = cartCount || 0;
-    } catch (error) {
-        console.error('获取购物车数量失败:', error);
-    }
-
-    const appId = uni.getAccountInfoSync().miniProgram.appId;
-
-    userAccount.value = await service.user.account.getAccountInfoByUserId({
-        userId: user.info?.id,
-    })
 
     refresh({
     });
@@ -338,10 +361,16 @@ onShow(async () => {
 
 })
 onLoad(async () => {
+
     // 加载营销海报
-    user.get();
+    if (user.token) {
+        user.get();
+    }
     await conf.getConf();
-    loadPosters();
+    if (user.info?.id) {
+        loadPosters();
+    }
+
 })
 
 defineExpose({
@@ -416,6 +445,11 @@ function goScanVerify() {
     uni.navigateTo({
         url: '/pages/scan/verify'
     });
+}
+
+function goLogin() {
+    // 跳转到登录页面
+    router.push('/pages/user/login');
 }
 
 function showMemberQR() {
@@ -564,7 +598,6 @@ async function addToCart(item: any) {
     // background: linear-gradient(135deg, #1a1a1a 0%, #978b8b 50%, #1a1a1a 100%);
     margin: 32rpx 32rpx;
     border-radius: 16rpx;
-    padding: 40rpx 48rpx;
     color: #EFE0B9;
     overflow: hidden;
     box-sizing: border-box;
@@ -576,6 +609,93 @@ async function addToCart(item: any) {
         width: 100%;
         height: 100%;
         z-index: 0;
+    }
+
+    // 未登录引导样式
+    .member-login-guide {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 40rpx 48rpx;
+        z-index: 2;
+        box-sizing: border-box;
+
+        .login-guide-content {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 20rpx;
+
+            .login-guide-icon {
+                width: 100rpx;
+                height: 100rpx;
+                border-radius: 50%;
+                background: rgba(239, 224, 185, 0.1);
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                margin-bottom: 8rpx;
+            }
+
+            .login-guide-text {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 8rpx;
+
+                .login-guide-title {
+                    font-size: 32rpx;
+                    font-weight: bold;
+                    color: #EFE0B9;
+                }
+
+                .login-guide-desc {
+                    font-size: 24rpx;
+                    color: rgba(239, 224, 185, 0.7);
+                }
+            }
+
+            .login-guide-button {
+                margin-top: 12rpx;
+                padding: 16rpx 48rpx;
+                background: linear-gradient(135deg, #C67C5C 0%, #C67A4E 100%);
+                border-radius: 48rpx;
+                box-shadow: 0 4rpx 12rpx rgba(198, 124, 92, 0.3);
+                transition: all 0.3s ease;
+
+                text {
+                    font-size: 28rpx;
+                    color: #fff;
+                    font-weight: bold;
+                }
+
+                &:active {
+                    transform: scale(0.95);
+                    box-shadow: 0 2rpx 8rpx rgba(198, 124, 92, 0.4);
+                }
+            }
+        }
+    }
+
+    // 已登录状态样式
+    .member-logged-in {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        justify-content: space-between;
+        padding: 40rpx 48rpx;
+        z-index: 2;
+        box-sizing: border-box;
     }
 
     .member-header {
@@ -595,6 +715,12 @@ async function addToCart(item: any) {
             font-size: 32rpx;
             font-weight: bold;
             flex: 1;
+        }
+
+        .member-name-text {
+            display: flex;
+            align-items: center;
+            gap: 12rpx;
         }
     }
 

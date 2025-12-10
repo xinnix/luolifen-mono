@@ -275,7 +275,7 @@ async function save() {
 	}
 
 	ui.showLoading(t("保存中..."));
-	const appId = uni.getAccountInfoSync().miniProgram.appId;
+
 
 	// 转换前端性别值到后端格式：前端 1-男，2-女 => 后端 1-男，0-女
 	let backendGender;
@@ -288,17 +288,10 @@ async function save() {
 	}
 
 	const updateData = {
-		appId,
 		...form,
 		gender: backendGender
 	};
 
-	console.log('保存数据:', {
-		前端性别值: form.gender,
-		前端性别文字: getGenderText(form.gender),
-		后端性别值: backendGender,
-		完整数据: updateData
-	});
 
 	await user.update(updateData).catch((err) => {
 		ui.showToast(err.message);
@@ -310,7 +303,6 @@ async function save() {
 
 onReady(() => {
 	form.nickName = user.info?.nickName || "";
-	form.phone = user.info?.phone || "";
 	form.slogan = user.info?.slogan || "";
 	// 转换后端性别值到新的数字格式：后端 0-女，1-男 => 前端 1-男，2-女
 	if (user.info?.gender === 1) {
