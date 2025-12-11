@@ -19,6 +19,16 @@
 				绑定手机号
 			</button>
 
+			<!-- 跳过手机号授权按钮 -->
+			<button v-if="loginStep === 2 && !userHasPhone" class="skip-btn" @click="skipPhoneAuth">
+				跳过
+			</button>
+
+			<!-- 取消登录按钮 -->
+			<button v-if="loginStep === 1" class="cancel-btn" @click="cancelLogin">
+				取消登录
+			</button>
+
 			<!-- 第二步：自动处理（如果已有手机号） -->
 			<view v-if="loginStep === 2 && userHasPhone" class="auto-processing">
 				<text class="processing-text">正在自动登录...</text>
@@ -185,6 +195,19 @@ function completeLogin() {
 	edit.check();
 }
 
+// 跳过手机号授权
+function skipPhoneAuth() {
+	ui.showToast("已跳过手机号授权");
+	completeLogin();
+}
+
+// 取消登录
+function cancelLogin() {
+	// 清除登录状态
+	router.back();
+	ui.showToast("已取消登录");
+}
+
 // 登录跳转
 function nextLogin() {
 	console.log("nextLogin");
@@ -322,9 +345,12 @@ const edit = reactive({
 	font-size: 34rpx;
 	font-weight: bold;
 	border-radius: 20rpx;
-	margin-bottom: 48rpx;
+	margin-bottom: 24rpx;
 	letter-spacing: 2rpx;
 	box-shadow: 0 8rpx 24rpx rgba(198, 124, 92, 0.25);
+	display: flex;
+	align-items: center;
+	justify-content: center;
 }
 
 .agree-row {
@@ -369,5 +395,31 @@ const edit = reactive({
 	font-size: 26rpx;
 	color: #666;
 	line-height: 1.4;
+}
+
+.skip-btn {
+	width: 600rpx;
+	height: 92rpx;
+	background: #FAF8F5;
+	color: #C67C5C;
+	font-size: 30rpx;
+	font-weight: 500;
+	border-radius: 20rpx;
+	margin-bottom: 24rpx;
+	border: 1rpx solid #E5D5C8;
+}
+
+.cancel-btn {
+	width: 600rpx;
+	height: 92rpx;
+	background: #F5F2EE;
+	color: #B5695D;
+	font-size: 30rpx;
+	font-weight: 400;
+	border-radius: 20rpx;
+	border: 1rpx solid #E5D5C8;
+	display: flex;
+	align-items: center;
+	justify-content: center;
 }
 </style>

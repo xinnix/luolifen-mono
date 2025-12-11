@@ -50,6 +50,17 @@
 						<uni-icons type="right" size="16" color="#ccc" />
 					</view>
 				</view>
+				<!-- 手机号 -->
+				<view class="form-item phone-item">
+					<view class="form-label">手机号</view>
+					<view class="form-phone-content">
+						<text class="phone-text" :class="{ placeholder: !userPhone }">{{ userPhone || '未绑定' }}</text>
+						<button class="bind-phone-btn" open-type="getPhoneNumber" @getphonenumber="getPhoneNumber">
+							{{ userPhone ? '重新绑定' : '绑定手机号' }}
+						</button>
+					</view>
+				</view>
+
 				<view class="form-item">
 					<view class="form-label">宣言</view>
 					<input class="form-input" v-model="form.slogan" type="slogan" placeholder="请输入您的美丽宣言"
@@ -112,7 +123,7 @@ import { useUi } from "/$/cool-ui";
 import { onReady } from "@dcloudio/uni-app";
 import { useI18n } from "vue-i18n";
 
-const { router } = useCool();
+const { router, service } = useCool();
 const { user } = useStore();
 const ui = useUi();
 const { t } = useI18n();
@@ -120,6 +131,7 @@ const { upload } = useUpload();
 const loading = ref(false);
 const genderPopup = ref();
 const datePopup = ref();
+const userPhone = ref('');
 
 const form = reactive({
 	avatarUrl: "",
@@ -263,6 +275,47 @@ async function onChooseAvatar(e: any) {
 	}
 }
 
+// 获取手机号
+async function getPhoneNumber(e: any) {
+	const { detail } = e;
+
+	if (detail.errMsg !== "getPhoneNumber:ok") {
+		ui.showToast("获取手机号失败,请重试");
+		return;
+	}
+
+	try {
+		ui.showLoading(userPhone.value ? '更新中...' : '绑定中...');
+
+		// 绑定手机号到用户
+		const phoneData = {
+			code: detail.code,
+			encryptedData: detail.encryptedData,
+			iv: detail.iv,
+		};
+
+		if (user.info?.id) {
+			await service.user.info.bindMiniPhone({
+				code: phoneData.code,
+				encryptedData: phoneData.encryptedData,
+				iv: phoneData.iv,
+			});
+
+			ui.showToast(userPhone.value ? "手机号更新成功" : "手机号绑定成功");
+
+			// 重新获取用户信息
+			await user.get();
+			userPhone.value = user.info?.phone || '';
+		} else {
+			throw new Error("用户信息获取失败");
+		}
+	} catch (err: any) {
+		ui.showToast(err.message || "手机号绑定失败");
+	} finally {
+		ui.hideLoading();
+	}
+}
+
 async function save() {
 	console.log('save', form);
 	if (!form.nickName) {
@@ -304,6 +357,8 @@ async function save() {
 onReady(() => {
 	form.nickName = user.info?.nickName || "";
 	form.slogan = user.info?.slogan || "";
+	userPhone.value = user.info?.phone || '';
+
 	// 转换后端性别值到新的数字格式：后端 0-女，1-男 => 前端 1-男，2-女
 	if (user.info?.gender === 1) {
 		form.gender = 1; // 男
@@ -320,7 +375,8 @@ onReady(() => {
 		原始性别值: user.info?.gender,
 		转换后性别数字: form.gender,
 		转换后性别文字: getGenderText(form.gender),
-		完整form: form
+		完整form: form,
+		手机号: userPhone.value
 	});
 });
 </script>
@@ -461,6 +517,43 @@ onReady(() => {
 	}
 }
 
+/* 手机号表单项 */
+.phone-item {
+	.form-phone-content {
+		flex: 1;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		width: 100%;
+
+		.phone-text {
+			font-size: 28rpx;
+			color: #222;
+
+			&.placeholder {
+				color: #ccc;
+			}
+		}
+
+		.bind-phone-btn {
+			padding: 12rpx 32rpx;
+			height: auto;
+			line-height: normal;
+			background: linear-gradient(135deg, #C67C5C 0%, #B5695D 100%);
+			color: #fff;
+			font-size: 26rpx;
+			font-weight: 500;
+			border-radius: 16rpx;
+			border: none;
+			box-shadow: 0 4rpx 12rpx rgba(198, 124, 92, 0.2);
+
+			&::after {
+				border: none;
+			}
+		}
+	}
+}
+
 .footer {
 	position: fixed;
 	bottom: 0;
@@ -518,5 +611,9 @@ onReady(() => {
 		font-size: 28rpx;
 		color: #222;
 	}
+}
+
+button {
+	margin: 0;
 }
 </style>
