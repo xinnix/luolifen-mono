@@ -45,7 +45,7 @@
 
 <script setup lang="ts">
 import { ref } from 'vue';
-import { onLoad } from '@dcloudio/uni-app';
+import { onLoad, onShow } from '@dcloudio/uni-app';
 import ConfirmBar from './components/confirmBar.vue';
 import { service } from '/@/cool';
 import { useUserStore } from '/@/cool/store/user';
@@ -106,12 +106,16 @@ onLoad(async (options) => {
 	const res = await service.goods.goods.info({
 		id: goodId,
 	});
-	userAccount.value = await service.user.account.getAccountInfoByUserId({
-		userId: user.info?.id,
-	})
+
 	if (res) {
 		product.value = res;
 	}
+});
+onShow(async () => {
+	if (user.info?.id)
+		userAccount.value = await service.user.account.getAccountInfoByUserId({
+			userId: user.info?.id,
+		})
 });
 </script>
 

@@ -1,23 +1,28 @@
 <template>
     <view class="confirm-bar">
         <view class="score-info">
+
             <uni-icons fontFamily="CustomFont" size="24" color="#C67C5C">{{ '\ue70c' }}</uni-icons>
             <text class="score-value">{{ points }}</text>
-            <text class="current-score" v-if="isInsufficient">可用积分{{ availablePoints }}</text>
+            <text class="current-score" v-if="user.token && isInsufficient">积分不足</text>
         </view>
         <view class="action-btns">
             <view class="cart-btn" @click="onAddCart" v-if="showCartBtn">
                 <uni-icons type="cart" size="24" color="#333" />
             </view>
-            <view class="pay-btn" :class="{ 'disabled': isInsufficient }" @click="onConfirm">
-                {{ isInsufficient ? '积分不足' : btnText }}
+            <view class="pay-btn" :class="{ 'disabled': !user.token || isInsufficient }" @click="onConfirm">
+                {{ !user.token ? '未登录' : (isInsufficient ? '积分不足' : btnText) }}
             </view>
         </view>
     </view>
 </template>
 
 <script setup lang="ts">
-import { defineProps, defineEmits, computed } from 'vue';
+import { computed } from 'vue';
+import { useCool, useStore } from '/@/cool';
+
+const { router } = useCool();
+const { user } = useStore();
 
 const props = defineProps({
     points: {
@@ -45,12 +50,42 @@ const isInsufficient = computed(() => {
 });
 
 function onConfirm() {
+    // 检查用户是否登录
+    if (!user.token) {
+        uni.showModal({
+            title: '提示',
+            content: '请先登录后再进行兑换',
+            confirmText: '去登录',
+            success: (res) => {
+                if (res.confirm) {
+                    router.push('/pages/user/login');
+                }
+            }
+        });
+        return;
+    }
+
     if (!isInsufficient.value) {
         emit('confirm');
     }
 }
 
 function onAddCart() {
+    // 检查用户是否登录
+    if (!user.token) {
+        uni.showModal({
+            title: '提示',
+            content: '请先登录后再添加购物车',
+            confirmText: '去登录',
+            success: (res) => {
+                if (res.confirm) {
+                    router.push('/pages/user/login');
+                }
+            }
+        });
+        return;
+    }
+
     emit('addCart');
 }
 </script>
@@ -87,6 +122,7 @@ function onAddCart() {
     font-weight: bold;
     display: flex;
     align-items: center;
+    justify-content: center;
     color: #C67C5C;
     gap: 8rpx;
 

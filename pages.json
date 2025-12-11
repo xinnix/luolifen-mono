@@ -72,6 +72,19 @@
 					}
 				},
 				{
+					"path": "service-agreement",
+					"style": {
+						"navigationBarTitleText": "服务协议"
+					}
+				},
+				{
+					"path": "privacy-policy",
+					"style": {
+						"navigationBarTitleText": "隐私政策"
+					}
+				},
+
+				{
 					"path": "address",
 					"style": {
 						"navigationBarTitleText": "个人资料"

@@ -10,13 +10,13 @@
 
 			<!-- 第一步：微信登录 -->
 			<button v-if="loginStep === 1" class="login-btn" @click="wxLogin" :disabled="loading">
-				{{ loading ? "登录中..." : "微信授权登录" }}
+				{{ loading ? "登录中..." : "登录" }}
 			</button>
 
 			<!-- 第二步：获取手机号（如果需要） -->
 			<button v-if="loginStep === 2 && !userHasPhone" class="login-btn phone-btn" open-type="getPhoneNumber"
 				@getphonenumber="getPhoneNumber">
-				授权手机号完成登录
+				绑定手机号
 			</button>
 
 			<!-- 第二步：自动处理（如果已有手机号） -->
@@ -27,15 +27,15 @@
 			<view class="agree-row" v-if="loginStep === 1">
 				<cl-checkbox v-model="agree" color="#000">
 					已阅读并同意<text class="agree-text"
-						@tap="router.push('/pages/user/doc?key=userAgreement')">《用户协议》</text>和<text class="agree-text"
-						@tap="router.push('/pages/user/doc?key=privacyPolicy')">《隐私协议》</text>
+						@tap="router.push('/pages/user/service-agreement')">《服务协议》</text>和<text class="agree-text"
+						@tap="router.push('/pages/user/privacy-policy')">《隐私政策》</text>
 				</cl-checkbox>
 			</view>
 
 			<!-- 登录步骤提示 -->
 			<view class="step-tips" v-if="loginStep === 2">
 				<text class="step-text" v-if="!userHasPhone">
-					微信授权成功，请授权手机号完成登录
+					登录成功，请授权手机号完成登录
 				</text>
 				<text class="step-text" v-else> 登录中...</text>
 			</view>

@@ -23,7 +23,6 @@
                     </view>
                     <view class="login-guide-text">
                         <text class="login-guide-title">欢迎来到积分商城</text>
-                        <text class="login-guide-desc">登录后查看您的专属积分</text>
                     </view>
                     <view class="login-guide-button" @click="goLogin">
                         <text>立即登录</text>
