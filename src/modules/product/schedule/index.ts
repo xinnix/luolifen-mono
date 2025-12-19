@@ -15,7 +15,7 @@ import {
  */
 @Provide()
 @Job({
-  cronTime: '0 1 * * * *', // 每天1点执行一次
+  cronTime: '0 0 1 * * *', // 每天1点执行一次
   start: true,
 })
 export class ProductScheduleService implements IJob {

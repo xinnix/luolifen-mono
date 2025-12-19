@@ -8,7 +8,7 @@ import { Job, IJob } from '@midwayjs/cron';
 
 @Provide()
 @Job({
-  cronTime: '0 1 * * * ', // 每天凌晨1点执行一次
+  cronTime: '0 0 2 * * * ', // 每天凌晨1点执行一次
   start: true,
 })
 export class DealerDataSchedule implements IJob {
