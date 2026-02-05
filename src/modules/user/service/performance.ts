@@ -9,6 +9,32 @@ import { UserGuideEntity } from '../entity/guide';
 import { UserGuidePerformanceRecordEntity } from '../entity/guidePerformanceRecord';
 
 /**
+ * 美导业绩查询参数
+ */
+interface PerformanceQuery {
+  guideName?: string;
+  guideCode?: string;
+  dealerName?: string;
+  startTime?: string;
+  endTime?: string;
+  page?: string | number;
+  size?: string | number;
+  [key: string]: any;
+}
+
+/**
+ * 分页返回结果
+ */
+interface PaginationResult {
+  list: any[];
+  pagination: {
+    page: number;
+    size: number;
+    total: number;
+  };
+}
+
+/**
  * 描述
  */
 @Provide()
@@ -31,7 +57,58 @@ export class UserGuidePerformanceService extends BaseService {
   @Inject()
   ctx;
 
-  async page(query, option?) {
+  /**
+   * 转义 LIKE 查询中的特殊字符
+   */
+  private escapeLikeString(str: string): string {
+    return str.replace(/[%_\\]/g, '\\$&');
+  }
+
+  /**
+   * 验证时间参数
+   */
+  private validateTimeRange(startTime?: string, endTime?: string): void {
+    if (!startTime && !endTime) return;
+
+    if (startTime) {
+      const start = new Date(startTime);
+      if (isNaN(start.getTime())) {
+        throw new CoolCommException('开始时间格式无效');
+      }
+    }
+
+    if (endTime) {
+      const end = new Date(endTime);
+      if (isNaN(end.getTime())) {
+        throw new CoolCommException('结束时间格式无效');
+      }
+    }
+
+    if (startTime && endTime) {
+      if (new Date(startTime) > new Date(endTime)) {
+        throw new CoolCommException('开始时间不能大于结束时间');
+      }
+    }
+  }
+
+  /**
+   * 解析并验证分页参数
+   */
+  private parsePagination(query: PerformanceQuery): {
+    page: number;
+    size: number;
+    skip: number;
+  } {
+    const page = Math.max(1, parseInt(query.page as string) || 1);
+    const size = Math.min(
+      100,
+      Math.max(1, parseInt(query.size as string) || 20)
+    );
+    const skip = (page - 1) * size;
+    return { page, size, skip };
+  }
+
+  async page(query: PerformanceQuery, option?: any): Promise<PaginationResult> {
     const {
       guideName,
       guideCode,
@@ -40,6 +117,9 @@ export class UserGuidePerformanceService extends BaseService {
       endTime,
       ...restQuery
     } = query;
+
+    // 验证时间范围
+    this.validateTimeRange(startTime, endTime);
 
     const queryBuilder = this.userGuidePerformanceRecordEntity
       .createQueryBuilder('record')
@@ -51,24 +131,30 @@ export class UserGuidePerformanceService extends BaseService {
         'guide.dealerName as dealerName',
       ]);
 
-    // 按美导名称筛选
-    if (guideName) {
+    // 按美导名称筛选（带转义和空格处理）
+    if (guideName?.trim()) {
+      const trimmedName = guideName.trim();
+      const escapedName = this.escapeLikeString(trimmedName);
       queryBuilder.andWhere('guide.name LIKE :guideName', {
-        guideName: `%${guideName}%`,
+        guideName: `%${escapedName}%`,
       });
     }
 
-    // 按美导编号筛选
-    if (guideCode) {
+    // 按美导编号筛选（带转义和空格处理）
+    if (guideCode?.trim()) {
+      const trimmedCode = guideCode.trim();
+      const escapedCode = this.escapeLikeString(trimmedCode);
       queryBuilder.andWhere('guide.guideCode LIKE :guideCode', {
-        guideCode: `%${guideCode}%`,
+        guideCode: `%${escapedCode}%`,
       });
     }
 
-    // 按经销商筛选
-    if (dealerName) {
+    // 按经销商筛选（带转义和空格处理）
+    if (dealerName?.trim()) {
+      const trimmedDealerName = dealerName.trim();
+      const escapedDealerName = this.escapeLikeString(trimmedDealerName);
       queryBuilder.andWhere('guide.dealerName LIKE :dealerName', {
-        dealerName: `%${dealerName}%`,
+        dealerName: `%${escapedDealerName}%`,
       });
     }
 
@@ -88,9 +174,8 @@ export class UserGuidePerformanceService extends BaseService {
     // 排序
     queryBuilder.orderBy('record.createTime', 'DESC');
 
-    // 分页
-    const { page = 1, size = 20 } = restQuery;
-    const skip = (page - 1) * size;
+    // 分页（安全的参数处理）
+    const { page, size, skip } = this.parsePagination(restQuery);
     queryBuilder.skip(skip).take(size);
 
     const [list, total] = await Promise.all([
@@ -101,8 +186,8 @@ export class UserGuidePerformanceService extends BaseService {
     return {
       list,
       pagination: {
-        page: parseInt(page),
-        size: parseInt(size),
+        page,
+        size,
         total,
       },
     };
