@@ -36,9 +36,8 @@
 
 			<view class="agree-row" v-if="loginStep === 1">
 				<cl-checkbox v-model="agree" color="#000">
-					已阅读并同意<text class="agree-text"
-						@tap="router.push('/pages/user/service-agreement')">《服务协议》</text>和<text class="agree-text"
-						@tap="router.push('/pages/user/privacy-policy')">《隐私政策》</text>
+					已阅读并同意<text class="agree-text" @tap="goServiceAgreement">《服务协议》</text>和<text class="agree-text"
+						@tap="goPrivacyPolicy">《隐私政策》</text>
 				</cl-checkbox>
 			</view>
 
@@ -88,6 +87,24 @@ type LoginType = "mini" | "mp" | "uniPhone" | "";
 function goBack() {
 	uni.navigateBack();
 }
+function goServiceAgreement() {
+	uni.navigateTo({
+		url: "/pages/user/service-agreement",
+		success: () => {
+			console.log("goServiceAgreement");
+		}
+	});
+}
+function goPrivacyPolicy() {
+
+	uni.navigateTo({
+		url: "/pages/user/privacy-policy",
+		success: () => {
+			console.log("goServiceAgreement");
+		}
+	});
+}
+
 
 // 第一步：微信登录，获取身份信息
 async function wxLogin() {

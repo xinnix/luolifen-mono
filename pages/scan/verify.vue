@@ -896,7 +896,7 @@ onLoad(async (options) => {
 	if (options?.q) {
 		const q = decodeURIComponent(options.q); // 获取到二维码原始链接内容
 		const scancode_time = parseInt(options?.scancode_time); // 获取用户扫码时间 UNIX 时间戳
-		// 获取 q 中最后的参数q的形式如下 https://lily.classmaster.cn/verify/123456
+		// 获取 q 中最后的参数q的形式如下 https://yima.luolifen.cn/verify/123456
 		code.value = q.split("/").pop() || "";
 		console.log("code", code.value);
 
