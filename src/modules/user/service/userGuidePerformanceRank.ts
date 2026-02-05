@@ -42,71 +42,113 @@ export class UserGuidePerformanceRankService extends BaseService {
       endTime = end ? new Date(end) : undefined;
     }
 
-    const queryBuilder = this.userGuidePerformanceRecordEntity
+    // 先查询总数（不带 groupBy）
+    const countQueryBuilder = this.userGuidePerformanceRecordEntity
       .createQueryBuilder('record')
-      .leftJoinAndSelect('user_guide', 'guide', 'guide.id = record.guideId')
-      .select([
-        'record.*',
-        'guide.name as guideName',
-        'guide.guideCode as guideCode',
-        'guide.dealerName as dealerName',
-        'COUNT(record.id) as performanceCount',
-      ])
-      .groupBy('record.guideId')
-      .orderBy('performanceCount', 'DESC');
+      .leftJoin('user_guide', 'guide', 'guide.id = record.guideId')
+      .select('COUNT(DISTINCT record.guideId)', 'total');
 
     // 按美导名称筛选
     if (guideName) {
-      queryBuilder.andWhere('guide.name LIKE :guideName', {
+      countQueryBuilder.andWhere('guide.name LIKE :guideName', {
         guideName: `%${guideName}%`,
       });
     }
 
     // 按美导编号筛选
     if (guideCode) {
-      queryBuilder.andWhere('guide.guideCode LIKE :guideCode', {
+      countQueryBuilder.andWhere('guide.guideCode LIKE :guideCode', {
         guideCode: `%${guideCode}%`,
       });
     }
 
     // 按经销商筛选
     if (dealerName) {
-      queryBuilder.andWhere('guide.dealerName LIKE :dealerName', {
+      countQueryBuilder.andWhere('guide.dealerName LIKE :dealerName', {
         dealerName: `%${dealerName}%`,
       });
     }
 
     // 按时间范围筛选
     if (startTime) {
-      queryBuilder.andWhere('record.createTime >= :startTime', {
+      countQueryBuilder.andWhere('record.createTime >= :startTime', {
         startTime,
       });
     }
 
     if (endTime) {
-      queryBuilder.andWhere('record.createTime <= :endTime', {
+      countQueryBuilder.andWhere('record.createTime <= :endTime', {
         endTime,
       });
     }
 
-    // 排序
-    queryBuilder.orderBy('record.createTime', 'DESC');
+    // 数据查询（带 groupBy）
+    const dataQueryBuilder = this.userGuidePerformanceRecordEntity
+      .createQueryBuilder('record')
+      .leftJoinAndSelect('user_guide', 'guide', 'guide.id = record.guideId')
+      .select([
+        'record.guideId as guideId',
+        'guide.name as guideName',
+        'guide.guideCode as guideCode',
+        'guide.dealerName as dealerName',
+        'COUNT(record.id) as performanceCount',
+      ])
+      .groupBy('record.guideId')
+      .addGroupBy('guide.name')
+      .addGroupBy('guide.guideCode')
+      .addGroupBy('guide.dealerName')
+      .orderBy('performanceCount', 'DESC');
+
+    // 应用相同的筛选条件
+    if (guideName) {
+      dataQueryBuilder.andWhere('guide.name LIKE :guideName', {
+        guideName: `%${guideName}%`,
+      });
+    }
+
+    if (guideCode) {
+      dataQueryBuilder.andWhere('guide.guideCode LIKE :guideCode', {
+        guideCode: `%${guideCode}%`,
+      });
+    }
+
+    if (dealerName) {
+      dataQueryBuilder.andWhere('guide.dealerName LIKE :dealerName', {
+        dealerName: `%${dealerName}%`,
+      });
+    }
+
+    if (startTime) {
+      dataQueryBuilder.andWhere('record.createTime >= :startTime', {
+        startTime,
+      });
+    }
+
+    if (endTime) {
+      dataQueryBuilder.andWhere('record.createTime <= :endTime', {
+        endTime,
+      });
+    }
 
     // 分页
-    const { page = 1, size = 20 } = restQuery;
-    const skip = (page - 1) * size;
-    queryBuilder.skip(skip).take(size);
+    const pageNum = Math.max(1, parseInt(restQuery.page) || 1);
+    const pageSize = Math.min(100, Math.max(1, parseInt(restQuery.size) || 20));
+    const skip = (pageNum - 1) * pageSize;
+    dataQueryBuilder.skip(skip).take(pageSize);
 
-    const [list, total] = await Promise.all([
-      queryBuilder.getRawMany(),
-      queryBuilder.getCount(),
+    // 分别执行查询
+    const [countResult, list] = await Promise.all([
+      countQueryBuilder.getRawOne(),
+      dataQueryBuilder.getRawMany(),
     ]);
+
+    const total = parseInt(countResult?.total || '0', 10);
 
     return {
       list,
       pagination: {
-        page: parseInt(page),
-        size: parseInt(size),
+        page: pageNum,
+        size: pageSize,
         total,
       },
     };
