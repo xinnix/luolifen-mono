@@ -160,16 +160,18 @@ const Table = useTable({
 			prop: 'currentPoints',
 			minWidth: 120,
 			formatter: (row: any) => {
-				return row.identity.includes('expert') ? row.currentPoints : '--';
+				return row.currentPoints || 0;
 			}
+
 		},
 		{
 			label: t('累计积分'),
 			prop: 'totalPoints',
 			minWidth: 120,
 			formatter: (row: any) => {
-				return row.identity.includes('expert') ? row.totalPoints : '--';
+				return row.totalPoints || 0;
 			}
+
 		},
 		{
 			label: t('所属经销商'),
