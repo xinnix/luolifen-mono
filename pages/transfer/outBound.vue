@@ -552,7 +552,7 @@ function goToScanPage() {
 	// 如果有已扫描的数据，尝试添加到URL中
 	if (existingScannedItems.length > 0) {
 		const existingDataParam = `existingData=${encodeURIComponent(
-			JSON.stringify(existingScannedItems)
+			JSON.stringify(existingScannedItems),
 		)}`;
 		const fullUrl = `${url}&${existingDataParam}`;
 
@@ -874,7 +874,7 @@ async function executeOutbound() {
 		});
 	} catch (error) {
 		uni.hideLoading();
-		showScanResult("error", "发货失败，请重试");
+		showScanResult("error", error.message || "发货失败，请重试");
 	}
 }
 
