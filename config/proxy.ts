@@ -6,7 +6,7 @@ const proxy = {
 	},
 
 	"/prod/": {
-		target: "https://lily.classmaster.cn",
+		target: "https://yima.luolifen.cn",
 		changeOrigin: true,
 		rewrite: (path: string) => path.replace(/^\/prod/, "/api"),
 	},
