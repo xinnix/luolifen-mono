@@ -365,7 +365,7 @@ function getDefaultApiUrl() {
 		return 'http://localhost:9000/dev/open/itemcode/packlog/bind';
 	} else {
 		// 生产环境
-		return 'https://lily.classmaster.cn/api/open/itemcode/packlog/bind';
+		return 'https://yima.luolifen.cn/api/open/itemcode/packlog/bind';
 	}
 }
 

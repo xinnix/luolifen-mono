@@ -131,7 +131,7 @@ function getDefaultApiUrl() {
 		return 'http://localhost:8001/open/itemcode/kit/bind';
 	} else {
 		// 生产环境
-		return 'https://lily.classmaster.cn/api/open/itemcode/kit/bind';
+		return 'https://yima.luolifen.cn/api/open/itemcode/kit/bind';
 	}
 }
 
