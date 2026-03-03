@@ -168,7 +168,7 @@ export class ItemCodeKitOpenService extends BaseService {
         if (newMiduoCodes.length > 0) {
           this.logger.info(`需要创建 ${newMiduoCodes.length} 个新的米多码`);
           // 创建新的米多码
-          const miduoCodeEntities = [];
+          const miduoCodeEntities: ItemCodeCodeEntity[] = [];
           newMiduoCodes.forEach(code => {
             const miduoCodeEntity = new ItemCodeCodeEntity();
             miduoCodeEntity.codeValue = code;
@@ -268,7 +268,7 @@ export class ItemCodeKitOpenService extends BaseService {
     try {
       // 第一步：保存套盒信息
       kitLog = await this.saveKitLog(params);
-    } catch (error) {
+    } catch (error: any) {
       this.logger.error('保存套盒信息失败', error);
       return {
         code: 1,
@@ -289,7 +289,7 @@ export class ItemCodeKitOpenService extends BaseService {
         code: 0,
         data: [],
       };
-    } catch (error) {
+    } catch (error: any) {
       await this.itemCodeKitLogEntity.update(kitLog.id, {
         errorMessage: error.message,
         status: 3, // 绑定失败状态

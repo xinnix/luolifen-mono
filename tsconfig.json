@@ -3,9 +3,9 @@
   "compilerOptions": {
     "target": "es2018",
     "module": "commonjs",
-    "moduleResolution": "node",
     "experimentalDecorators": true,
     "emitDecoratorMetadata": true,
+    "strictPropertyInitialization": false,
     "inlineSourceMap": true,
     "noImplicitThis": true,
     "noUnusedLocals": false,
@@ -15,17 +15,10 @@
     "pretty": true,
     "declaration": false,
     "noImplicitAny": false,
-    "typeRoots": [
-      "typings",
-      "./node_modules/@types",
-    ],
+    "typeRoots": ["typings", "./node_modules/@types"],
     "outDir": "dist",
-    "rootDir": "src",
+    "rootDir": "src"
   },
-  
-  "exclude": [
-    "dist",
-    "node_modules",
-    "test",
-  ],
+
+  "exclude": ["dist", "node_modules", "test"]
 }
