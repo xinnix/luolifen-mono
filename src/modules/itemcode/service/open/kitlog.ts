@@ -78,7 +78,7 @@ export class ItemCodeKitOpenService extends BaseService {
     const kitlog = new ItemCodeKitLogEntity();
     kitlog.productName = name;
     kitlog.brandName = brand;
-    kitlog.productno = productno;
+    // kitlog.productno = productno;
     kitlog.mainCode = kitCode;
     kitlog.bindCodes = productCodes;
     kitlog.bindTime = new Date(createTime || new Date());
@@ -124,15 +124,15 @@ export class ItemCodeKitOpenService extends BaseService {
         );
       }
 
-      // 查找产品信息
-      const product = await this.productProductEntity.findOne({
-        where: { productno: kitLog.productno },
-      });
+      // 查找产品信息 暂时忽略产品码的校验
+      // const product = await this.productProductEntity.findOne({
+      //   where: { productno: kitLog.productno },
+      // });
 
-      if (!product) {
-        this.logger.error(`未找到产品信息: ${kitLog.productno}`);
-        throw new Error('未找到对应产品信息');
-      }
+      // if (!product) {
+      //   this.logger.error(`未找到产品信息: ${kitLog.productno}`);
+      //   throw new Error('未找到对应产品信息');
+      // }
 
       const { mainCode, bindCodes } = kitLog;
 
@@ -238,7 +238,7 @@ export class ItemCodeKitOpenService extends BaseService {
         ItemCodeKitLogEntity,
         { id: kitLog.id },
         {
-          brandId: product.brandId,
+          // brandId: product.brandId,
           status: 1, // 已确认状态
         }
       );
