@@ -327,10 +327,6 @@ export class ItemCodePackLogOpenService extends BaseService {
         }
       );
       this.logger.info(`封箱确认完成，封箱ID: ${packLog.id}`);
-      return {
-        code: 0,
-        message: '封箱确认成功',
-      };
     } catch (error) {
       this.logger.error('封箱确认过程中发生错误', {
         error: error.message,
@@ -362,37 +358,40 @@ export class ItemCodePackLogOpenService extends BaseService {
     } catch (error) {
       this.logger.error('保存封箱信息失败', error);
       return {
-        code: 1,
-        data: [
+        return_code: '1',
+        return_data: [
           {
             code: 1,
             smallserialnumber: '',
             reason: '保存封箱信息出错: ' + error.message,
           },
         ],
+        return_message: '保存封箱信息失败' + error.message,
       };
     }
     try {
       await this.relation(packLog);
-      return {
-        code: 0,
-        data: [],
-      };
     } catch (error) {
       await this.itemCodePackLogEntity.update(packLog.id, {
         errorMessage: error.message,
         status: 3,
       });
       return {
-        code: 1,
-        data: [
+        return_code: '1',
+        return_data: [
           {
             code: 1,
             smallserialnumber: '',
             reason: '绑定关系出错: ' + error.message,
           },
         ],
+        return_message: '绑定关系失败' + error.message,
       };
     }
+    return {
+      return_code: '0',
+      return_data: [],
+      return_message: '绑定关系成功',
+    };
   }
 }

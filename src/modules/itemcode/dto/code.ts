@@ -21,8 +21,9 @@ export interface CodeRelationErrorDTO {
 }
 
 export interface CodeRelationResponseDTO {
-  code: number;
-  data: CodeRelationErrorDTO[];
+  return_code: string;
+  return_message: string;
+  return_data: CodeRelationErrorDTO[];
 }
 
 /**
