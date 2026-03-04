@@ -361,9 +361,9 @@ export class ItemCodePackLogOpenService extends BaseService {
         return_code: '1',
         return_data: [
           {
-            code: 1,
-            smallserialnumber: '',
-            reason: '保存封箱信息出错: ' + error.message,
+            code: '1',
+            smallSerialNumber: '',
+            msg: '保存封箱信息出错: ' + error.message,
           },
         ],
         return_message: '保存封箱信息失败' + error.message,
@@ -380,9 +380,9 @@ export class ItemCodePackLogOpenService extends BaseService {
         return_code: '1',
         return_data: [
           {
-            code: 1,
-            smallserialnumber: '',
-            reason: '绑定关系出错: ' + error.message,
+            code: '1',
+            smallSerialNumber: '',
+            msg: '绑定关系出错: ' + error.message,
           },
         ],
         return_message: '绑定关系失败' + error.message,
