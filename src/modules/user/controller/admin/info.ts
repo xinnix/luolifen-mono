@@ -10,7 +10,13 @@ import { DealerDealerEntity } from '../../../dealer/entity/dealer';
   api: ['add', 'delete', 'update', 'info', 'list', 'page'],
   entity: UserInfoEntity,
   pageQueryOp: {
-    fieldEq: ['a.status', 'a.gender', 'a.loginType', 'a.dealerId'],
+    fieldEq: [
+      'a.status',
+      'a.gender',
+      'a.loginType',
+      'a.dealerId',
+      'a.identity',
+    ],
     keyWordLikeFields: ['a.nickName', 'a.phone'],
     select: [
       'a.*',
