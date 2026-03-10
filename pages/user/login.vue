@@ -134,17 +134,30 @@ async function wxLogin() {
 		// 设置token
 		user.setToken(result);
 
-		// 获取用户信息
-		await user.get();
+		// 获取用户信息（带错误处理）
+		try {
+			const userInfo = await user.get();
+			console.log("[登录调试] 用户信息获取结果:", userInfo);
+
+			if (!userInfo) {
+				console.warn("[登录调试] 用户信息为空，但继续登录流程");
+				// 即使获取失败，也继续登录流程（因为已设置token）
+			}
+		} catch (err) {
+			console.error("[登录调试] 获取用户信息失败，但继续登录流程:", err);
+			// 不调用 logout()，让登录继续进行
+		}
 
 		// 检查用户是否已有手机号
 		userHasPhone.value = !!user.info?.phone;
+		console.log("[登录调试] 用户手机号状态:", userHasPhone.value);
 
 		// 进入第二步
 		loginStep.value = 2;
 
 		if (userHasPhone.value) {
 			ui.showToast("微信授权成功，正在自动登录...");
+			console.log("[登录调试] 准备自动登录，userHasPhone:", userHasPhone.value);
 			// 如果已有手机号，自动进入下一步
 			setTimeout(() => {
 				completeLogin();
@@ -227,8 +240,7 @@ function cancelLogin() {
 
 // 登录跳转
 function nextLogin() {
-	console.log("nextLogin");
-	console.log(type.value);
+	console.log("[登录调试] 调用 nextLogin，type:", type.value);
 	router.nextLogin(type.value);
 }
 
@@ -246,9 +258,23 @@ const edit = reactive({
 		// 设置登录类型为 mini
 		type.value = "mini";
 
+		console.log("[登录调试] edit.check，用户昵称:", user.info?.nickName);
+
+		// 添加超时机制，避免弹窗阻塞
 		if (user.info?.nickName == "微信用户") {
+			console.log("[登录调试] 昵称是微信用户，打开编辑弹窗");
 			edit.open();
+
+			// 30秒后自动关闭弹窗并继续
+			setTimeout(() => {
+				if (edit.visible) {
+					console.log("[登录调试] 编辑弹窗超时，自动跳过");
+					edit.visible = false;
+					nextLogin();
+				}
+			}, 30000);
 		} else {
+			console.log("[登录调试] 昵称正常，直接跳转");
 			nextLogin();
 		}
 	},

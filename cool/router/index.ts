@@ -289,11 +289,16 @@ const router = {
 	// 登录成功后操作
 	nextLogin(type?: string) {
 		const pages = getCurrentPages();
+		console.log("[路由调试] nextLogin - 页面栈:", pages.map((p) => p.route));
+		console.log("[路由调试] nextLogin - 登录页路径:", this.pages.login);
 		const index = pages.findIndex((e) => this.pages.login.includes(e.route!));
+		console.log("[路由调试] nextLogin - 登录页索引:", index);
 
 		if (index <= 0) {
+			console.log("[路由调试] 找不到登录页或登录页是首页，直接跳转首页");
 			this.home();
 		} else {
+			console.log("[路由调试] 返回到登录页，delta:", pages.length - index);
 			router.back({
 				delta: pages.length - index,
 			});

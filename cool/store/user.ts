@@ -73,8 +73,12 @@ const useUserStore = defineStore("user", function () {
 				}
 				return res;
 			})
-			.catch(() => {
-				logout();
+			.catch((err) => {
+				console.error("[用户信息] 获取用户信息失败:", err);
+				// 修改：不再自动调用 logout()，而是让调用方决定如何处理
+				// 这样可以避免在登录过程中因网络问题导致的跳转混乱
+				// logout();
+				throw err;
 			});
 	}
 
