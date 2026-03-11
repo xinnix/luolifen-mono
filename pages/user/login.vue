@@ -254,29 +254,15 @@ const edit = reactive({
 		nickName: "",
 	},
 
-	check() {
+		check() {
 		// 设置登录类型为 mini
 		type.value = "mini";
 
 		console.log("[登录调试] edit.check，用户昵称:", user.info?.nickName);
 
-		// 添加超时机制，避免弹窗阻塞
-		if (user.info?.nickName == "微信用户") {
-			console.log("[登录调试] 昵称是微信用户，打开编辑弹窗");
-			edit.open();
-
-			// 30秒后自动关闭弹窗并继续
-			setTimeout(() => {
-				if (edit.visible) {
-					console.log("[登录调试] 编辑弹窗超时，自动跳过");
-					edit.visible = false;
-					nextLogin();
-				}
-			}, 30000);
-		} else {
-			console.log("[登录调试] 昵称正常，直接跳转");
-			nextLogin();
-		}
+		// 直接完成登录，不再检查用户昵称
+		console.log("[登录调试] 登录完成，直接跳转");
+		nextLogin();
 	},
 
 	open() {
