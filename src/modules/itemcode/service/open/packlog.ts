@@ -22,6 +22,27 @@ import { InventoryStockService } from '../../../inventory/service/stock';
 import { InventoryAdjustEntity } from '../../../inventory/entity/adjust';
 
 /**
+ * 产品码错误详情
+ */
+interface ProductCodeError {
+  smallSerialNumber: string; // 产品码
+  reason: string; // 错误原因
+}
+
+/**
+ * 装箱失败错误类
+ */
+class PackValidationError extends Error {
+  errors: ProductCodeError[];
+
+  constructor(message: string, errors: ProductCodeError[]) {
+    super(message);
+    this.name = 'PackValidationError';
+    this.errors = errors;
+  }
+}
+
+/**
  * 码信息 - 开放API服务
  */
 @Provide()
@@ -217,10 +238,68 @@ export class ItemCodePackLogOpenService extends BaseService {
           );
         }
       }
+
+      // === 新增：验证所有产品码状态 ===
+      this.logger.info('开始验证产品码状态');
+
+      // 1. 查询所有产品码的当前状态（包括普通码和米多码）
+      const existingCodes = await queryRunner.manager.find(ItemCodeCodeEntity, {
+        where: {
+          codeValue: In(packLog.productCodes),
+        },
+        select: ['codeValue', 'status', 'productId', 'relatedBoxCode'],
+      });
+
+      // 2. 分类验证并收集错误
+      const errors: ProductCodeError[] = [];
+      const validCodes: string[] = [];
+
+      // 找出不存在的产品码
+      const existingCodeValues = new Set(existingCodes.map(c => c.codeValue));
+      for (const code of packLog.productCodes) {
+        if (!existingCodeValues.has(code)) {
+          errors.push({ smallSerialNumber: code, reason: '产品码不存在' });
+        }
+      }
+
+      // 检查已存在的产品码状态
+      for (const codeEntity of existingCodes) {
+        if (codeEntity.status !== 0) {
+          let reason = '';
+          if (codeEntity.status === 1) {
+            reason = `产品码已绑定，箱码: ${codeEntity.relatedBoxCode || '未知'}`;
+          } else if (codeEntity.status === 2) {
+            reason = '产品码已售出';
+          } else {
+            reason = `产品码状态异常: ${codeEntity.status}`;
+          }
+          errors.push({
+            smallSerialNumber: codeEntity.codeValue,
+            reason
+          });
+        } else {
+          validCodes.push(codeEntity.codeValue);
+        }
+      }
+
+      // 3. 如果有错误，抛出包含错误列表的异常
+      if (errors.length > 0) {
+        const errorSummary = errors.map(e => `${e.smallSerialNumber}: ${e.reason}`).join(', ');
+        this.logger.error(`装箱验证失败: ${errorSummary}`);
+        throw new PackValidationError(
+          `装箱失败，共 ${errors.length} 个产品码不符合条件`,
+          errors
+        );
+      }
+
+      this.logger.info(`产品码验证通过，共 ${validCodes.length} 个产品码符合条件`);
+      // === 验证结束 ===
+
+      // 4. 全部验证通过，执行批量更新（使用验证过的 validCodes）
       const updateResult = await queryRunner.manager.update(
         ItemCodeCodeEntity,
         {
-          codeValue: In(packLog.productCodes),
+          codeValue: In(validCodes),
           status: 0,
         },
         {
@@ -243,12 +322,11 @@ export class ItemCodePackLogOpenService extends BaseService {
         }
       );
 
-      if (updateResult.affected < packLog.productCodes.length) {
-        this.logger.warn(
-          `箱码${packLog.boxCode},产品码${packLog.productCodes.length}个,部分产品码状态更新失败`
-        );
-        throw new Error(
-          `箱码${packLog.boxCode},产品码${packLog.productCodes.length}个,部分产品码状态更新失败`
+      // 防御性检查（理论上不应该触发，因为已经验证过了）
+      if (updateResult.affected !== validCodes.length) {
+        throw new PackValidationError(
+          `装箱失败: 预期更新 ${validCodes.length} 个产品码，实际更新 ${updateResult.affected} 个`,
+          []
         );
       }
 
@@ -376,16 +454,31 @@ export class ItemCodePackLogOpenService extends BaseService {
         errorMessage: error.message,
         status: 3,
       });
+
+      // 构建错误返回数据
+      const errorData: any[] = [];
+
+      // 判断是否是装箱验证错误
+      if (error instanceof PackValidationError) {
+        // 详细的错误列表：每个产品码对应一个错误
+        errorData.push(...error.errors.map(err => ({
+          code: '1',
+          smallSerialNumber: err.smallSerialNumber,
+          msg: err.reason,
+        })));
+      } else {
+        // 其他类型的错误：返回粗略错误信息
+        errorData.push({
+          code: '1',
+          smallSerialNumber: '',
+          msg: error.message,
+        });
+      }
+
       return {
         return_code: '1',
-        return_data: [
-          {
-            code: '1',
-            smallSerialNumber: '',
-            msg: '绑定关系出错: ' + error.message,
-          },
-        ],
-        return_message: '绑定关系失败' + error.message,
+        return_data: errorData,
+        return_message: `绑定关系失败，${errorData.length} 个产品码有问题`,
       };
     }
     return {
