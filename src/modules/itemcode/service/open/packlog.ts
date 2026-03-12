@@ -30,19 +30,6 @@ interface ProductCodeError {
 }
 
 /**
- * 装箱失败错误类
- */
-class PackValidationError extends Error {
-  errors: ProductCodeError[];
-
-  constructor(message: string, errors: ProductCodeError[]) {
-    super(message);
-    this.name = 'PackValidationError';
-    this.errors = errors;
-  }
-}
-
-/**
  * 码信息 - 开放API服务
  */
 @Provide()
@@ -267,7 +254,9 @@ export class ItemCodePackLogOpenService extends BaseService {
         if (codeEntity.status !== 0) {
           let reason = '';
           if (codeEntity.status === 1) {
-            reason = `产品码已绑定，箱码: ${codeEntity.relatedBoxCode || '未知'}`;
+            reason = `产品码已绑定，箱码: ${
+              codeEntity.relatedBoxCode || '未知'
+            }`;
           } else if (codeEntity.status === 2) {
             reason = '产品码已售出';
           } else {
@@ -275,24 +264,30 @@ export class ItemCodePackLogOpenService extends BaseService {
           }
           errors.push({
             smallSerialNumber: codeEntity.codeValue,
-            reason
+            reason,
           });
         } else {
           validCodes.push(codeEntity.codeValue);
         }
       }
 
-      // 3. 如果有错误，抛出包含错误列表的异常
+      // 3. 如果有错误，保存错误信息到 packLog 并抛出特殊格式的错误
       if (errors.length > 0) {
-        const errorSummary = errors.map(e => `${e.smallSerialNumber}: ${e.reason}`).join(', ');
+        const errorSummary = errors
+          .map(e => `${e.smallSerialNumber}: ${e.reason}`)
+          .join(', ');
         this.logger.error(`装箱验证失败: ${errorSummary}`);
-        throw new PackValidationError(
-          `装箱失败，共 ${errors.length} 个产品码不符合条件`,
-          errors
-        );
+
+        // 将错误信息保存到 packLog 的临时属性
+        (packLog as any).validationErrors = errors;
+
+        // 抛出带有特殊前缀的错误
+        throw new Error(`PACK_VALIDATION_ERROR: 装箱失败，共 ${errors.length} 个产品码不符合条件`);
       }
 
-      this.logger.info(`产品码验证通过，共 ${validCodes.length} 个产品码符合条件`);
+      this.logger.info(
+        `产品码验证通过，共 ${validCodes.length} 个产品码符合条件`
+      );
       // === 验证结束 ===
 
       // 4. 全部验证通过，执行批量更新（使用验证过的 validCodes）
@@ -324,10 +319,7 @@ export class ItemCodePackLogOpenService extends BaseService {
 
       // 防御性检查（理论上不应该触发，因为已经验证过了）
       if (updateResult.affected !== validCodes.length) {
-        throw new PackValidationError(
-          `装箱失败: 预期更新 ${validCodes.length} 个产品码，实际更新 ${updateResult.affected} 个`,
-          []
-        );
+        throw new Error(`装箱失败: 预期更新 ${validCodes.length} 个产品码，实际更新 ${updateResult.affected} 个`);
       }
 
       this.logger.info('产品码状态更新完成');
@@ -425,6 +417,11 @@ export class ItemCodePackLogOpenService extends BaseService {
       }
 
       // 重新抛出错误，让 @CoolTransaction 装饰器处理回滚
+      // 如果是装箱验证错误，保持原错误消息（包含 PACK_VALIDATION_ERROR: 前缀）
+      // 其他错误则添加 "封箱确认失败:" 前缀
+      if (error.message && error.message.startsWith('PACK_VALIDATION_ERROR:')) {
+        throw error; // 直接重新抛出，保持原错误消息
+      }
       throw new Error(`封箱确认失败: ${error.message}`);
     }
   }
@@ -458,14 +455,19 @@ export class ItemCodePackLogOpenService extends BaseService {
       // 构建错误返回数据
       const errorData: any[] = [];
 
-      // 判断是否是装箱验证错误
-      if (error instanceof PackValidationError) {
-        // 详细的错误列表：每个产品码对应一个错误
-        errorData.push(...error.errors.map(err => ({
-          code: '1',
-          smallSerialNumber: err.smallSerialNumber,
-          msg: err.reason,
-        })));
+      // 检查是否是装箱验证错误（通过错误消息前缀判断）
+      if (error.message && error.message.startsWith('PACK_VALIDATION_ERROR:')) {
+        // 从 packLog 中提取详细的错误列表
+        const validationErrors = (packLog as any).validationErrors || [];
+        if (validationErrors.length > 0) {
+          errorData.push(
+            ...validationErrors.map((err: ProductCodeError) => ({
+              code: '1',
+              smallSerialNumber: err.smallSerialNumber,
+              msg: err.reason,
+            }))
+          );
+        }
       } else {
         // 其他类型的错误：返回粗略错误信息
         errorData.push({
