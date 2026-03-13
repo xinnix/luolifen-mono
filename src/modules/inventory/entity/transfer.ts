@@ -101,4 +101,16 @@ export class InventoryTransferEntity extends BaseEntity {
 
   @Column({ comment: '是否快捷退货 0-否 1-是', default: 0 })
   isQuickReturn: number;
+
+  @Column({ comment: '是否有异常 0-正常 1-有异常', default: 0 })
+  hasException: number;
+
+  @Column({ comment: '异常状态 0-无异常 1-待处理 2-已解决', default: 0 })
+  exceptionStatus: number;
+
+  @Column({ comment: '异常解决时间', type: 'datetime', nullable: true })
+  exceptionResolvedTime: Date;
+
+  @Column({ comment: '异常元数据(记录异常详情)', type: 'json', nullable: true })
+  exceptionMeta: any;
 }

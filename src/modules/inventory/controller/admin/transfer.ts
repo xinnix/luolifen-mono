@@ -16,7 +16,7 @@ import { InventoryTransferEntity } from '../../entity/transfer';
   entity: InventoryTransferEntity,
   service: InventoryTransferService,
   pageQueryOp: {
-    fieldEq: ['status', 'type', 'fromDealerId', 'toDealerId'],
+    fieldEq: ['status', 'type', 'fromDealerId', 'toDealerId', 'hasException', 'exceptionStatus'],
     keyWordLikeFields: [
       'transferOrderNumber',
       'toDealerName',
@@ -152,6 +152,49 @@ export class AdminInventoryTransferController extends BaseController {
   }
 
   /**
+   * 确认收货（含异常上报）
+   * 将确认收货和异常上报合并为一次操作
+   */
+  @Post('/confirmInboundWithException')
+  async confirmInboundWithException(@Body() body: any) {
+    const {
+      id,
+      remark,
+      hasException,
+      exceptionDescription,
+      underScannedCodes,
+      extraCodes,
+    } = body;
+    const userId = this.ctx.admin.userId;
+    const userName = this.ctx.admin.name;
+
+    if (!id) {
+      throw new CoolCommException('缺少流转单ID');
+    }
+
+    // 如果有异常，验证异常描述
+    if (hasException && (!exceptionDescription || exceptionDescription.trim().length === 0)) {
+      throw new CoolCommException('请描述异常情况');
+    }
+
+    const result = await this.inventoryTransferService.confirmInboundWithException({
+      id,
+      receiverId: userId,
+      receiverName: userName,
+      remark,
+      hasException,
+      exceptionDescription: exceptionDescription?.trim(),
+      underScannedCodes: underScannedCodes || [],
+      extraCodes: extraCodes || [],
+    });
+
+    // 在事务提交后发送事件
+    await this.coolEventManager.emit('inventory.transfer.inbound', result);
+
+    return this.ok(result);
+  }
+
+  /**
    * 快捷退货入库
    * 从源经销商出库并自动确认收货入库到当前经销商
    */
@@ -230,6 +273,29 @@ export class AdminInventoryTransferController extends BaseController {
       reporterName: userName,
       underScannedCodes: underScannedCodes || [],
       extraCodes: extraCodes || [],
+    });
+
+    return this.ok(result);
+  }
+
+  /**
+   * 解决流转单异常
+   */
+  @Post('/resolveException')
+  async resolveException(@Body() body: any) {
+    const { transferId, resolveRemark } = body;
+    const resolverId = this.ctx.admin.userId;
+    const resolverName = this.ctx.admin.name;
+
+    if (!transferId) {
+      throw new CoolCommException('缺少流转单ID');
+    }
+
+    const result = await this.inventoryTransferService.resolveException({
+      transferId,
+      resolverId,
+      resolverName,
+      resolveRemark,
     });
 
     return this.ok(result);

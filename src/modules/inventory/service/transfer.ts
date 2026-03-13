@@ -1178,6 +1178,155 @@ export class InventoryTransferService extends BaseService {
   }
 
   /**
+   * 确认流转（入库确认，含异常上报）
+   * 将确认收货和异常上报合并为一次操作
+   */
+  @CoolTransaction({ isolation: 'SERIALIZABLE' })
+  async confirmInboundWithException(params: {
+    id: number;
+    receiverId: number;
+    receiverName: string;
+    remark?: string;
+    // 异常相关参数
+    hasException?: boolean;
+    exceptionDescription?: string;
+    underScannedCodes?: string[];
+    extraCodes?: string[];
+  }, queryRunner?: QueryRunner) {
+    const {
+      id,
+      receiverId,
+      receiverName,
+      remark,
+      hasException,
+      exceptionDescription,
+      underScannedCodes = [],
+      extraCodes = [],
+    } = params;
+
+    // 查询流转记录
+    const transfer = await queryRunner.manager.findOne(
+      InventoryTransferEntity,
+      {
+        where: { id },
+      }
+    );
+
+    if (!transfer) {
+      throw new CoolCommException('流转记录不存在');
+    }
+
+    // 0-流转中 1-已完成 2-暂存中 3-已撤销
+    if (transfer.status !== 0) {
+      throw new CoolCommException('当前状态不可确认');
+    }
+
+    // 获取目标经销商信息
+    const toDealer = await queryRunner.manager.findOne(DealerDealerEntity, {
+      where: { id: transfer.toDealerId },
+    });
+
+    if (!toDealer) {
+      throw new CoolCommException('目标经销商不存在');
+    }
+
+    // 处理产品入库后产品码改变所在经销商的逻辑
+    const scannedMetadata = transfer.scannedMetadata;
+
+    // 组装产品码数组，包括产品码和箱码中的产品码
+    const itemCodes = [];
+    for (const metadata of scannedMetadata) {
+      if (metadata.type === 'box') {
+        itemCodes.push(...metadata.productCodes);
+      } else if (metadata.type === 'product') {
+        itemCodes.push(metadata.code);
+      }
+    }
+
+    // 更新产品码状态
+    if (itemCodes.length > 0) {
+      await queryRunner.manager.update(
+        ItemCodeCodeEntity,
+        {
+          codeValue: In(itemCodes),
+        },
+        {
+          currentDealerId: transfer.toDealerId,
+          currentDealerName: transfer.toDealerName,
+          isInStore: toDealer.isStore, // 在仓库
+          transferStatus: 0, // 入库状态
+        }
+      );
+    }
+
+    // 更新箱码状态
+    const boxCodes = transfer.boxCodes;
+    if (boxCodes && boxCodes.length > 0) {
+      await queryRunner.manager.update(
+        ItemCodePackLogEntity,
+        {
+          boxCode: In(boxCodes),
+        },
+        {
+          currentDealerId: transfer.toDealerId,
+          currentDealerName: transfer.toDealerName,
+          transferStatus: 0, // 入库状态
+        }
+      );
+    }
+
+    // 准备流转单更新数据
+    const updateData: any = {
+      status: 1, // 更新为已完成
+      receiverId,
+      receiverName,
+      transferConfirmTime: new Date(),
+      remark,
+    };
+
+    // 如果有异常，添加异常信息
+    if (hasException && exceptionDescription) {
+      const exceptionMeta: any = {
+        transferId: id,
+        transferOrderNumber: transfer.transferOrderNumber,
+        reporterId: receiverId,
+        reporterName: receiverName,
+        description: exceptionDescription,
+        underScannedCodes,
+        extraCodes,
+        underScannedCount: underScannedCodes.length,
+        extraCodesCount: extraCodes.length,
+        reportTime: new Date().toISOString(),
+      };
+
+      updateData.hasException = 1;
+      updateData.exceptionStatus = 1; // 待处理
+      updateData.exceptionMeta = exceptionMeta;
+    }
+
+    // 更新流转状态及确认信息
+    await queryRunner.manager.update(InventoryTransferEntity, id, updateData);
+
+    // 重新获取更新后的流转单信息
+    const updatedTransfer = await queryRunner.manager.findOne(
+      InventoryTransferEntity,
+      {
+        where: { id },
+      }
+    );
+
+    this.logger.info('收货确认成功', {
+      transferId: id,
+      transferOrderNumber: transfer.transferOrderNumber,
+      receiverId,
+      receiverName,
+      hasException,
+    });
+
+    return updatedTransfer;
+  }
+
+  /**
    * 确认流转（入库确认）
    * @param id 流转单ID
    * @param receiverId 确认人ID
@@ -1475,12 +1624,13 @@ export class InventoryTransferService extends BaseService {
       throw new CoolCommException('流转单不存在');
     }
 
-    // 构建异常数据meta
-    const exceptionMeta = {
+    // 构建异常元数据
+    const exceptionMeta: any = {
       transferId,
       transferOrderNumber: transfer.transferOrderNumber,
       reporterId,
       reporterName,
+      description,
       underScannedCodes,
       extraCodes,
       underScannedCount: underScannedCodes.length,
@@ -1488,14 +1638,15 @@ export class InventoryTransferService extends BaseService {
       reportTime: new Date().toISOString(),
     };
 
-    // 创建收货异常预警
-    await this.coolEventManager.emit('warning.create', {
-      dealerId: transfer.fromDealerId,
-      warningType: 'RECEIPT_EXCEPTION',
-      level: 1, // 重要级别
-      detail: `流转单号：${transfer.transferOrderNumber}，收货异常：${description}，${transfer.toDealerName}上报`,
-      meta: exceptionMeta,
-    });
+    // 更新流转单异常状态
+    await this.transferEntity.update(
+      { id: transferId },
+      {
+        hasException: 1,
+        exceptionStatus: 1, // 待处理
+        exceptionMeta,
+      }
+    );
 
     this.logger.info('收货异常上报成功', {
       transferId,
@@ -1510,9 +1661,68 @@ export class InventoryTransferService extends BaseService {
     });
 
     return {
+      success: true,
       message: '异常上报成功',
       transferId,
       transferOrderNumber: transfer.transferOrderNumber,
     };
+  }
+
+  /**
+   * 解决流转单异常
+   */
+  async resolveException(params: {
+    transferId: number;
+    resolverId: number;
+    resolverName: string;
+    resolveRemark?: string;
+  }) {
+    const { transferId, resolverId, resolverName, resolveRemark } = params;
+
+    // 查询流转单
+    const transfer = await this.transferEntity.findOne({
+      where: { id: transferId },
+    });
+
+    if (!transfer) {
+      throw new CoolCommException('流转单不存在');
+    }
+
+    if (transfer.hasException === 0) {
+      throw new CoolCommException('该流转单无异常');
+    }
+
+    if (transfer.exceptionStatus === 2) {
+      throw new CoolCommException('该异常已解决');
+    }
+
+    // 更新流转单异常状态
+    const updatedMeta: any = {
+      ...transfer.exceptionMeta,
+      resolveRecord: {
+        resolverId,
+        resolverName,
+        resolveTime: new Date().toISOString(),
+        resolveRemark,
+      },
+    };
+
+    await this.transferEntity.update(
+      { id: transferId },
+      {
+        exceptionStatus: 2, // 已解决
+        exceptionResolvedTime: new Date(),
+        exceptionMeta: updatedMeta,
+      }
+    );
+
+    this.logger.info('流转单异常已解决', {
+      transferId,
+      transferOrderNumber: transfer.transferOrderNumber,
+      resolverId,
+      resolverName,
+    });
+
+    return { success: true, message: '异常已解决' };
   }
 }
