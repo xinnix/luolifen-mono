@@ -71,37 +71,137 @@
 			</template>
 		</cl-dialog>
 
-		<!-- 一物一码列表 -->
-		<cl-dialog v-model="productCodesVisible" :title="'一物一码列表 - ' + productCodesData.productName" width="800px">
-			<div style="margin-bottom: 16px;">
-				<el-form :inline="true">
-					<el-form-item>
-						<el-input v-model="productCodesFilter.codeValue" @keyup.enter="searchProductCodes"
-							@clear="searchProductCodes" placeholder="输入产品码搜索" clearable style="width: 200px;" />
-					</el-form-item>
-					<el-form-item>
-						<el-button type="primary" @click="searchProductCodes">搜索</el-button>
-						<el-button @click="resetProductCodesFilter">重置</el-button>
-					</el-form-item>
-				</el-form>
-			</div>
-			<el-table :data="productCodesList" border height="400" v-loading="productCodesLoading">
-				<el-table-column label="产品码" prop="codeValue" width="150" />
-				<el-table-column label="类型" prop="type" width="100" align="center">
-					<template #default="{ row }">
-						<el-tag :type="row.type === 'product' ? 'primary' : 'warning'">
-							{{ row.type === 'product' ? '产品码' : row.type === 'kit' ? '套盒码' : row.type }}
-						</el-tag>
-					</template>
-				</el-table-column>
-				<el-table-column label="数量" prop="productQuantity" width="100" align="center" />
-			</el-table>
-			<div style="margin-top: 16px; text-align: right;">
-				<el-pagination v-model:current-page="productCodesPagination.page"
-					v-model:page-size="productCodesPagination.size" :total="productCodesPagination.total"
-					:page-sizes="[20, 50, 100, 200]" layout="total, sizes, prev, pager, next, jumper"
-					@size-change="searchProductCodes" @current-change="searchProductCodes" />
-			</div>
+		<!-- 当前库存详情 -->
+		<cl-dialog v-model="productCodesVisible" :title="'当前库存详情 - ' + productCodesData.productName" width="900px">
+			<el-tabs v-model="activeTab" @tab-change="handleTabChange">
+				<!-- 整箱标签页 -->
+				<el-tab-pane label="整箱" name="boxed">
+					<!-- 新增：搜索区域 -->
+					<div style="margin-bottom: 16px;">
+						<el-form :inline="true">
+							<el-form-item>
+								<el-input
+									v-model="boxedFilter.boxCode"
+									@keyup.enter="searchBoxedList"
+									@clear="searchBoxedList"
+									placeholder="输入箱码搜索"
+									clearable
+									style="width: 200px;"
+								/>
+							</el-form-item>
+							<el-form-item>
+								<el-button type="primary" @click="searchBoxedList">搜索</el-button>
+								<el-button @click="resetBoxedFilter">重置</el-button>
+							</el-form-item>
+						</el-form>
+					</div>
+
+					<!-- 现有的左右布局内容 -->
+					<div style="display: flex; height: 450px; gap: 16px;">
+						<!-- 左侧箱码列表 -->
+						<div style="flex: 1; overflow: auto; border: 1px solid #dcdfe6; border-radius: 4px;">
+							<el-table
+								:data="boxedList"
+								v-loading="boxedLoading"
+								border
+								highlight-current-row
+								@current-change="handleBoxSelect"
+								row-key="id"
+								style="height: 100%"
+							>
+								<el-table-column label="箱码" prop="boxCode" width="180" />
+								<el-table-column label="产品数量" prop="productQuantity" width="100" align="center" />
+								<el-table-column label="封箱时间" prop="packTime" min-width="160">
+									<template #default="{ row }">
+										{{ formatPackTime(row.packTime) }}
+									</template>
+								</el-table-column>
+							</el-table>
+						</div>
+
+						<!-- 右侧产品码列表 -->
+						<div style="flex: 1; display: flex; flex-direction: column;">
+							<div style="margin-bottom: 8px; font-weight: bold; color: #409EFF;">
+								{{ selectedBox ? `箱码: ${selectedBox.boxCode} - 箱内产品码` : '请选择左侧箱码查看产品码' }}
+							</div>
+							<div style="flex: 1; overflow: auto; border: 1px solid #dcdfe6; border-radius: 4px;">
+								<el-table
+									:data="selectedBoxProductCodes"
+									v-loading="selectedBoxCodesLoading"
+									border
+									size="small"
+									style="height: 100%"
+								>
+									<el-table-column label="产品码" prop="codeValue" width="150" />
+									<el-table-column label="类型" prop="type" width="100" align="center">
+										<template #default="{ row }">
+											<el-tag :type="row.type === 'product' ? 'primary' : 'warning'" size="small">
+												{{ row.type === 'product' ? '产品码' : row.type === 'kit' ? '套盒码' : row.type }}
+											</el-tag>
+										</template>
+									</el-table-column>
+									<el-table-column label="数量" prop="productQuantity" width="100" align="center" />
+								</el-table>
+							</div>
+						</div>
+					</div>
+					<div style="margin-top: 16px; display: flex; justify-content: flex-end;">
+						<el-pagination
+							v-model:current-page="boxedPagination.page"
+							v-model:page-size="boxedPagination.size"
+							:total="boxedPagination.total"
+							:page-sizes="[20, 50, 100, 200]"
+							layout="total, sizes, prev, pager, next, jumper"
+							@size-change="searchBoxedList"
+							@current-change="searchBoxedList"
+						/>
+					</div>
+				</el-tab-pane>
+
+				<!-- 散件标签页 -->
+				<el-tab-pane label="散件" name="unboxed">
+					<div style="margin-bottom: 16px;">
+						<el-form :inline="true">
+							<el-form-item>
+								<el-input
+									v-model="unboxedFilter.codeValue"
+									@keyup.enter="searchUnboxedCodes"
+									@clear="searchUnboxedCodes"
+									placeholder="输入产品码搜索"
+									clearable
+									style="width: 200px;"
+								/>
+							</el-form-item>
+							<el-form-item>
+								<el-button type="primary" @click="searchUnboxedCodes">搜索</el-button>
+								<el-button @click="resetUnboxedFilter">重置</el-button>
+							</el-form-item>
+						</el-form>
+					</div>
+					<el-table :data="unboxedList" border v-loading="unboxedLoading" height="400">
+						<el-table-column label="产品码" prop="codeValue" width="150" />
+						<el-table-column label="类型" prop="type" width="100" align="center">
+							<template #default="{ row }">
+								<el-tag :type="row.type === 'product' ? 'primary' : 'warning'">
+									{{ row.type === 'product' ? '产品码' : row.type === 'kit' ? '套盒码' : row.type }}
+								</el-tag>
+							</template>
+						</el-table-column>
+						<el-table-column label="数量" prop="productQuantity" width="100" align="center" />
+					</el-table>
+					<div style="margin-top: 16px; display: flex; justify-content: flex-end;">
+						<el-pagination
+							v-model:current-page="unboxedPagination.page"
+							v-model:page-size="unboxedPagination.size"
+							:total="unboxedPagination.total"
+							:page-sizes="[20, 50, 100, 200]"
+							layout="total, sizes, prev, pager, next, jumper"
+							@size-change="searchUnboxedCodes"
+							@current-change="searchUnboxedCodes"
+						/>
+					</div>
+				</el-tab-pane>
+			</el-tabs>
 			<template #footer>
 				<el-button @click="productCodesVisible = false">关闭</el-button>
 			</template>
@@ -192,6 +292,42 @@ const productCodesData = reactive<{
 	productName: '',
 	productId: 0,
 	dealerId: 0
+});
+
+// 标签页激活状态
+const activeTab = ref('boxed');
+
+// 整箱数据
+const boxedList = ref<any[]>([]);
+const boxedLoading = ref(false);
+const boxedPagination = reactive({
+	page: 1,
+	size: 20,
+	total: 0
+});
+
+// 选中的箱码及其产品码
+const selectedBox = ref<any>(null);
+const selectedBoxProductCodes = ref<any[]>([]);
+const selectedBoxCodesLoading = ref(false);
+
+// 散件数据
+const unboxedList = ref<any[]>([]);
+const unboxedLoading = ref(false);
+const unboxedPagination = reactive({
+	page: 1,
+	size: 20,
+	total: 0
+});
+
+// 散件搜索条件
+const unboxedFilter = reactive({
+	codeValue: ''
+});
+
+// 整箱搜索条件
+const boxedFilter = reactive({
+	boxCode: '' // 箱码搜索
 });
 
 // 搜索条件
@@ -568,11 +704,249 @@ async function openProductCodes(row: any) {
 	productCodesData.dealerId = row.dealerId;
 	productCodesVisible.value = true;
 
-	// 重置搜索条件和分页
-	resetProductCodesFilter();
+	// 重置所有状态
+	resetAllFilters();
 
-	// 搜索产品码
-	await searchProductCodes();
+	// 默认显示整箱标签页
+	activeTab.value = 'boxed';
+	await searchBoxedList();
+}
+
+// 重置所有筛选条件
+function resetAllFilters() {
+	// 重置整箱
+	boxedFilter.boxCode = '';
+	boxedPagination.page = 1;
+	boxedPagination.size = 20;
+	boxedList.value = [];
+	selectedBox.value = null;
+	selectedBoxProductCodes.value = [];
+
+	// 重置散件
+	unboxedFilter.codeValue = '';
+	unboxedPagination.page = 1;
+	unboxedPagination.size = 20;
+	unboxedList.value = [];
+
+	// 重置原有产品码筛选
+	productCodesFilter.codeValue = '';
+	productCodesPagination.page = 1;
+	productCodesPagination.size = 20;
+	productCodesList.value = [];
+}
+
+// 标签页切换处理
+async function handleTabChange(tabName: string) {
+	if (tabName === 'boxed' && boxedList.value.length === 0) {
+		await searchBoxedList();
+	} else if (tabName === 'unboxed' && unboxedList.value.length === 0) {
+		await searchUnboxedCodes();
+	}
+}
+
+// 搜索整箱列表
+async function searchBoxedList() {
+	try {
+		boxedLoading.value = true;
+
+		const params: any = {
+			productId: productCodesData.productId,
+			currentDealerId: productCodesData.dealerId,
+			packStatus: 1, // 已打包
+			transferStatus: 0, // 未流转
+			page: boxedPagination.page,
+			size: boxedPagination.size
+		};
+
+		// 添加箱码搜索条件
+		if (boxedFilter.boxCode) {
+			params.boxCode = boxedFilter.boxCode;
+		}
+
+		const response = await service.itemcode.packlog.page(params);
+
+		// 处理返回的数据，为每个箱码添加产品码列表的状态
+		boxedList.value = (response.list || []).map(item => ({
+			...item,
+			productCodesList: null, // 懒加载的产品码列表
+			codesLoading: false // 产品码加载状态
+		}));
+
+		boxedPagination.total = response.pagination?.total || 0;
+
+		// 重置选中状态
+		selectedBox.value = null;
+		selectedBoxProductCodes.value = [];
+	} catch (err: any) {
+		ElMessage.error(err.message || '获取整箱列表失败');
+	} finally {
+		boxedLoading.value = false;
+	}
+}
+
+// 搜索散件产品码
+async function searchUnboxedCodes() {
+	try {
+		unboxedLoading.value = true;
+
+		const params: any = {
+			productId: productCodesData.productId,
+			currentDealerId: productCodesData.dealerId,
+			transferStatus: 0,
+			page: unboxedPagination.page,
+			size: unboxedPagination.size
+		};
+
+		// 添加码值搜索条件
+		if (unboxedFilter.codeValue) {
+			params.codeValue = unboxedFilter.codeValue;
+		}
+
+		// 调用新的接口，查询散件产品码
+		const response = await service.itemcode.code.pageUnboxed(params);
+
+		unboxedList.value = response.list || [];
+		unboxedPagination.total = response.pagination?.total || 0;
+	} catch (err: any) {
+		ElMessage.error(err.message || '获取散件列表失败');
+	} finally {
+		unboxedLoading.value = false;
+	}
+}
+
+// 重置散件筛选
+function resetUnboxedFilter() {
+	unboxedFilter.codeValue = '';
+	unboxedPagination.page = 1;
+	unboxedPagination.size = 20;
+
+	// 如果面板已打开，则重新搜索
+	if (productCodesVisible.value) {
+		searchUnboxedCodes();
+	}
+}
+
+// 重置整箱筛选
+function resetBoxedFilter() {
+	boxedFilter.boxCode = '';
+	boxedPagination.page = 1;
+	boxedPagination.size = 20;
+
+	// 如果面板已打开，则重新搜索
+	if (productCodesVisible.value) {
+		searchBoxedList();
+	}
+}
+
+// 格式化封箱时间
+function formatPackTime(time: string | Date | null | undefined) {
+	if (!time) return '-';
+	const date = new Date(time);
+	const year = date.getFullYear();
+	const month = String(date.getMonth() + 1).padStart(2, '0');
+	const day = String(date.getDate()).padStart(2, '0');
+	const hours = String(date.getHours()).padStart(2, '0');
+	const minutes = String(date.getMinutes()).padStart(2, '0');
+	const seconds = String(date.getSeconds()).padStart(2, '0');
+	return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`;
+}
+
+// 处理箱码选择
+async function handleBoxSelect(row: any) {
+	// 如果翻页导致清空选择，重置右侧显示
+	if (!row) {
+		selectedBox.value = null;
+		selectedBoxProductCodes.value = [];
+		return;
+	}
+
+	selectedBox.value = row;
+	await loadBoxProductCodes(row);
+}
+
+// 加载箱内产品码
+async function loadBoxProductCodes(boxRow: any) {
+	try {
+		selectedBoxCodesLoading.value = true;
+
+		// 参数校验
+		if (!boxRow) {
+			console.warn('loadBoxProductCodes: boxRow is undefined or null');
+			selectedBoxProductCodes.value = [];
+			return;
+		}
+
+		// 从packlog的productCodes数组中获取码值列表
+		// 注意：productCodes可能是一个字符串数组，也可能是字符串
+		let codeValues: string[] = [];
+
+		if (Array.isArray(boxRow.productCodes)) {
+			codeValues = boxRow.productCodes;
+		} else if (typeof boxRow.productCodes === 'string') {
+			// 如果是字符串，尝试解析（可能是JSON字符串）
+			try {
+				const parsed = JSON.parse(boxRow.productCodes);
+				codeValues = Array.isArray(parsed) ? parsed : [];
+			} catch (e) {
+				// 如果解析失败，可能是逗号分隔的字符串
+				codeValues = boxRow.productCodes.split(',').map((s: string) => s.trim()).filter((s: string) => s);
+			}
+		} else {
+			// productCodes 不存在或类型不对
+			console.warn('productCodes field is missing or invalid:', boxRow);
+			selectedBoxProductCodes.value = [];
+			return;
+		}
+
+		if (codeValues.length === 0) {
+			selectedBoxProductCodes.value = [];
+			return;
+		}
+
+		// 如果码值数量较少（<=10），逐个查询详细信息
+		if (codeValues.length <= 10) {
+			const promises = codeValues.map(async (codeValue: string) => {
+				try {
+					const response = await service.itemcode.code.page({
+						codeValue: codeValue,
+						page: 1,
+						size: 1
+					});
+
+					if (response.list && response.list.length > 0) {
+						return response.list[0];
+					} else {
+						return {
+							codeValue: codeValue,
+							type: 'product',
+							productQuantity: 1
+						};
+					}
+				} catch (error) {
+					return {
+						codeValue: codeValue,
+						type: 'product',
+						productQuantity: 1
+					};
+				}
+			});
+
+			selectedBoxProductCodes.value = await Promise.all(promises);
+		} else {
+			// 如果码值数量较多，直接构建基本数据
+			selectedBoxProductCodes.value = codeValues.map((codeValue: string) => ({
+				codeValue: codeValue,
+				type: 'product',
+				productQuantity: 1
+			}));
+		}
+	} catch (err: any) {
+		console.error('加载产品码失败:', err);
+		ElMessage.error('加载产品码失败: ' + (err.message || '未知错误'));
+		selectedBoxProductCodes.value = [];
+	} finally {
+		selectedBoxCodesLoading.value = false;
+	}
 }
 
 // 搜索产品码列表

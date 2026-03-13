@@ -1113,6 +1113,11 @@ declare namespace Eps {
 		productSlowMovingDaysThreshold?: number;
 
 		/**
+		 * 产品退货期限
+		 */
+		productReturnDaysThreshold?: number;
+
+		/**
 		 * 客服电话
 		 */
 		customerServicePhone?: string;
@@ -1941,6 +1946,11 @@ declare namespace Eps {
 		transferStatus?: number;
 
 		/**
+		 * 转运开始日期
+		 */
+		transferStartTime?: Date;
+
+		/**
 		 * 是否在门店
 		 */
 		isInStore?: number;
@@ -2627,7 +2637,7 @@ declare namespace Eps {
 		/**
 		 * 领取的方式 到店 邮寄
 		 */
-		pickupType?: number;
+		pickupType?: string;
 
 		/**
 		 * 支付方式
@@ -3455,6 +3465,11 @@ declare namespace Eps {
 		 * 订单编号
 		 */
 		orderNum?: string;
+
+		/**
+		 * 品牌
+		 */
+		brandId?: number;
 
 		/**
 		 * code
@@ -5835,6 +5850,75 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
+	interface InventorySoldRecords {
+		/**
+		 * summary
+		 */
+		summary(data?: any): Promise<any>;
+
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<InventorySoldRecordsEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<InventorySoldRecordsEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: InventorySoldRecordsEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			summary: string;
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			summary: boolean;
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
 	interface InventoryStock {
 		/**
 		 * adjust
@@ -6015,75 +6099,6 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
-	interface InventorySoldRecords {
-		/**
-		 * summary
-		 */
-		summary(data?: any): Promise<any>;
-
-		/**
-		 * 删除
-		 */
-		delete(data?: any): Promise<any>;
-
-		/**
-		 * 修改
-		 */
-		update(data?: any): Promise<any>;
-
-		/**
-		 * 单个信息
-		 */
-		info(data?: any): Promise<InventorySoldRecordsEntity>;
-
-		/**
-		 * 列表查询
-		 */
-		list(data?: any): Promise<InventorySoldRecordsEntity[]>;
-
-		/**
-		 * 分页查询
-		 */
-		page(data?: any): Promise<{
-			pagination: { size: number; page: number; total: number; [key: string]: any };
-			list: InventorySoldRecordsEntity[];
-			[key: string]: any;
-		}>;
-
-		/**
-		 * 新增
-		 */
-		add(data?: any): Promise<any>;
-
-		/**
-		 * 权限标识
-		 */
-		permission: {
-			summary: string;
-			delete: string;
-			update: string;
-			info: string;
-			list: string;
-			page: string;
-			add: string;
-		};
-
-		/**
-		 * 权限状态
-		 */
-		_permission: {
-			summary: boolean;
-			delete: boolean;
-			update: boolean;
-			info: boolean;
-			list: boolean;
-			page: boolean;
-			add: boolean;
-		};
-
-		request: Service["request"];
-	}
-
 	interface ItemcodeBatch {
 		/**
 		 * download
@@ -6175,6 +6190,11 @@ declare namespace Eps {
 		bindWithStock(data?: any): Promise<any>;
 
 		/**
+		 * pageUnboxed
+		 */
+		pageUnboxed(data?: any): Promise<any>;
+
+		/**
 		 * batchCheck
 		 */
 		batchCheck(data?: any): Promise<any>;
@@ -6221,6 +6241,7 @@ declare namespace Eps {
 			searchProducts: string;
 			getInfoByCode: string;
 			bindWithStock: string;
+			pageUnboxed: string;
 			batchCheck: string;
 			delete: string;
 			update: string;
@@ -6238,6 +6259,7 @@ declare namespace Eps {
 			searchProducts: boolean;
 			getInfoByCode: boolean;
 			bindWithStock: boolean;
+			pageUnboxed: boolean;
 			batchCheck: boolean;
 			delete: boolean;
 			update: boolean;
@@ -8072,9 +8094,9 @@ declare namespace Eps {
 		goods: { goods: GoodsGoods; stock: GoodsStock; stockRecord: GoodsStockRecord };
 		inventory: {
 			adjust: InventoryAdjust;
+			soldRecords: InventorySoldRecords;
 			stock: InventoryStock;
 			transfer: InventoryTransfer;
-			soldRecords: InventorySoldRecords;
 		};
 		itemcode: {
 			batch: ItemcodeBatch;
