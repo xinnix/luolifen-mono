@@ -797,6 +797,26 @@ declare namespace Eps {
 		isQuickReturn?: number;
 
 		/**
+		 * 是否有异常 0-正常 1-有异常
+		 */
+		hasException?: number;
+
+		/**
+		 * 异常状态 0-无异常 1-待处理 2-已解决
+		 */
+		exceptionStatus?: number;
+
+		/**
+		 * 异常解决时间
+		 */
+		exceptionResolvedTime?: Date;
+
+		/**
+		 * 异常元数据(记录异常详情)
+		 */
+		exceptionMeta?: json;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: Date;

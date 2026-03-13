@@ -383,10 +383,31 @@ function clearScanDataCache() {
 
 // 出库类型选择
 const selectedType = ref(0); // 0: 正常出库, 1: 退货，默认为正常出库
-const typeOptions = [
+const typeOptions = ref<any[]>([
 	{ id: 0, name: "正常出库" },
 	{ id: 1, name: "退货" },
-];
+]);
+
+// 根据经销商层级更新出库类型选项
+function updateTypeOptionsByDealerLevel() {
+	if (!currentDealer.value) return;
+
+	// level: 0-总部, 1-地区, 2-门店
+	if (currentDealer.value.level === 2) {
+		// 门店只显示退货选项
+		typeOptions.value = [{ id: 1, name: "退货" }];
+		// 如果当前选的不是退货，则切换到退货
+		if (selectedType.value !== 1) {
+			selectedType.value = 1;
+		}
+	} else {
+		// 非门店显示所有选项
+		typeOptions.value = [
+			{ id: 0, name: "正常出库" },
+			{ id: 1, name: "退货" },
+		];
+	}
+}
 
 // 目标经销商选择
 const selectedDealerId = ref<number>();
@@ -405,6 +426,8 @@ async function initCurrentDealer() {
 		currentDealer.value = await service.dealer.dealer.info({
 			id: user.info.dealerId,
 		});
+		// 根据经销商层级更新出库类型选项
+		updateTypeOptionsByDealerLevel();
 	}
 }
 
@@ -587,7 +610,7 @@ function closeDetailModal() {
 // 处理出库类型选择变化
 async function handleTypeChange(e: any) {
 	const index = e.detail.value;
-	selectedType.value = typeOptions[index]?.id || 0;
+	selectedType.value = typeOptions.value[index]?.id || 0;
 
 	// 根据类型加载对应的经销商列表
 	await loadDealerOptions();

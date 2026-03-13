@@ -634,7 +634,9 @@ function setScanMode(mode: "normal" | "undo") {
 function handleCameraScan(e: any) {
 	console.log("摄像头扫码结果:", e.detail);
 	if (e.detail && e.detail.result) {
-		handleScanResult(e.detail.result);
+		// 清理码值，去除空格和不可见字符
+		const cleanedCode = (e.detail.result as string).trim().replace(/[\s\r\n\t\u00A0\u2000-\u200B\u2028\u2029\uFEFF]/g, "");
+		handleScanResult(cleanedCode);
 	}
 }
 
@@ -695,8 +697,11 @@ function handleScanResult(code: string) {
 
 // 正常扫码处理
 async function handleNormalScan(code: string) {
-	// 清理输入的码值，去除空格和不可见字符
-	code = code.trim().replace(/[\s\r\n\t]/g, "");
+	// 深度清理输入的码值，去除所有可能的干扰字符
+	code = code.trim();
+	code = code.replace(/[\s\r\n\t\u00A0\u2000-\u200B\u2028\u2029\uFEFF]/g, "");
+	code = code.replace(/[\u200B-\u200D\uFEFF]/g, "");
+
 	console.log("清理后的码值:", code, "长度:", code.length);
 
 	// 检查是否已扫描过
@@ -880,6 +885,11 @@ async function handleNormalScan(code: string) {
 
 // 撤销扫码处理
 function handleUndoScan(code: string) {
+	// 深度清理输入的码值，去除所有可能的干扰字符
+	code = code.trim();
+	code = code.replace(/[\s\r\n\t\u00A0\u2000-\u200B\u2028\u2029\uFEFF]/g, "");
+	code = code.replace(/[\u200B-\u200D\uFEFF]/g, "");
+
 	if (scannedItems.value.length === 0) {
 		showScanResult("error", "没有可撤销的扫码记录");
 		playErrorSound();
