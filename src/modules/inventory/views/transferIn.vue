@@ -12,6 +12,18 @@
 				<el-icon><refresh-left /></el-icon>
 				快捷退货入库
 			</el-button>
+			<!-- 异常转运徽章：只在有异常时显示 -->
+			<div v-if="unhandledExceptionCount > 0"
+				class="exception-badge-wrapper"
+				@click="filterUnhandledExceptions"
+				:class="{ 'active': isExceptionFilterActive }">
+				<el-badge :value="unhandledExceptionCount" type="danger">
+					<el-button :type="isExceptionFilterActive ? 'danger' : ''">
+						<el-icon><warning /></el-icon>
+						异常转运
+					</el-button>
+				</el-badge>
+			</div>
 			<cl-flex1 />
 			<!-- 条件搜索 -->
 			<cl-search ref="Search" />
@@ -41,6 +53,12 @@
 
 	<!-- 快捷退货入库面板组件 -->
 	<return-inbound-panel v-model="returnInboundPanelVisible" @success="handleReturnInboundSuccess" />
+
+	<!-- 异常详情弹窗 -->
+	<exception-detail-dialog
+		v-model:visible="exceptionDetailVisible"
+		:exception-data="currentException"
+	/>
 
 	<!-- 添加物流信息弹窗 -->
 	<el-dialog v-model="logisticsDialogVisible" title="物流信息" width="900px" :close-on-click-modal="false">
@@ -134,23 +152,34 @@ defineOptions({
 import { useCrud, useTable, useUpsert, useSearch } from '@cool-vue/crud';
 import { useCool } from '/@/cool';
 import { useI18n } from 'vue-i18n';
-import { ref, reactive, computed } from 'vue';
+import { ref, reactive, computed, nextTick } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import {
 	Document,
 	Download,
 	Location,
-	RefreshLeft
+	RefreshLeft,
+	Warning
 } from '@element-plus/icons-vue';
 import { useUserStore } from '../../base/store/user';
 import * as XLSX from 'xlsx';
 import TransferDetailPanel from '../components/TransferDetailPanel.vue';
 import ReturnInboundPanel from '../components/ReturnInboundPanel.vue';
+import ExceptionDetailDialog from '../components/exception-detail-dialog.vue';
 
 const { service } = useCool();
 const { t } = useI18n();
 const user = useUserStore();
 const selectedStatus = ref<number>(0);
+
+// 异常筛选状态
+const exceptionStatusFilter = ref<number | null>(null);
+const unhandledExceptionCount = ref(0);
+const isExceptionFilterActive = ref(false);
+
+// 异常详情弹窗
+const exceptionDetailVisible = ref(false);
+const currentException = ref<any>(null);
 
 // 搜索关键词
 const keyword = ref<string>('');
@@ -168,6 +197,10 @@ function handleReturnInboundSuccess(data: any) {
 	ElMessage.success('退货入库成功');
 	// 刷新列表
 	Crud.value?.refresh();
+	// 更新异常数量
+	setTimeout(() => {
+		updateExceptionCount();
+	}, 500);
 }
 
 
@@ -320,6 +353,28 @@ const Table = useTable({
 				}
 			]
 		},
+		{
+			label: t('异常状态'),
+			prop: 'exceptionStatus',
+			minWidth: 100,
+			dict: [
+				{
+					label: '正常',
+					value: 0,
+					type: 'success',
+				},
+				{
+					label: '未解决',
+					value: 1,
+					type: 'danger',
+				},
+				{
+					label: '已解决',
+					value: 2,
+					type: 'info',
+				}
+			]
+		},
 		{ label: t('发货经销商'), prop: 'fromDealerName', minWidth: 120 },
 		{ label: t('目标经销商'), prop: 'toDealerName', minWidth: 120 },
 		{
@@ -392,6 +447,17 @@ const Table = useTable({
 						}
 					}
 				];
+
+				// 有异常的流转单显示异常详情按钮
+				if (scope.row.hasException === 1) {
+					buttons.push({
+						label: '异常详情',
+						type: 'warning',
+						onClick({ scope }) {
+							openExceptionDetailDialog(scope.row);
+						}
+					});
+				}
 
 				// 只有已完成且为快捷退货的转运单才显示撤销按钮
 				if (scope.row.status === 1 && scope.row.isQuickReturn === 1) {
@@ -514,12 +580,20 @@ const Crud = useCrud(
 			toDealerId: user.info?.dealerId,
 			status: selectedStatus.value
 		});
+		// 确保 dealerId 存在后再加载未处理异常数量
+		if (user.info?.dealerId) {
+			updateExceptionCount();
+		}
 	}
 );
 
 // 刷新
 function refresh(params?: any) {
 	Crud.value?.refresh(params);
+	// 刷新后更新异常数量
+	setTimeout(() => {
+		updateExceptionCount();
+	}, 500);
 }
 
 // 添加明细相关的响应式变量
@@ -569,6 +643,10 @@ async function showDetail(row: any) {
 function handleConfirmed() {
 	// 刷新列表
 	Crud.value?.refresh();
+	// 更新异常数量（因为确认收货可能产生异常）
+	setTimeout(() => {
+		updateExceptionCount();
+	}, 500);
 }
 
 // 添加物流信息弹窗相关的响应式变量
@@ -1141,6 +1219,90 @@ function exportTransferDetailExcel() {
 	ElMessage.success('扫码明细已导出');
 }
 
+// 筛选未处理的异常
+function filterUnhandledExceptions() {
+	if (isExceptionFilterActive.value) {
+		// 如果已经激活，则取消筛选，恢复到默认的流转中状态
+		exceptionStatusFilter.value = null;
+		isExceptionFilterActive.value = false;
+		selectedStatus.value = 0; // 恢复到流转中
+	} else {
+		// 激活筛选，切换到已完成状态
+		exceptionStatusFilter.value = 1;
+		isExceptionFilterActive.value = true;
+		selectedStatus.value = 1; // 切换到已完成
+	}
+
+	// 使用 nextTick 确保 UI 更新后再刷新列表
+	nextTick(async () => {
+		// 先重置搜索表单，确保下拉框显示正确
+		await Search.value?.reset({
+			status: selectedStatus.value
+		});
+
+		// 再刷新列表
+		if (isExceptionFilterActive.value) {
+			Crud.value?.refresh({
+				toDealerId: user.info?.dealerId,
+				status: 1,
+				hasException: 1,
+				exceptionStatus: 1
+			});
+		} else {
+			Crud.value?.refresh({
+				toDealerId: user.info?.dealerId,
+				status: 0,
+				hasException: undefined,
+				exceptionStatus: undefined
+			});
+		}
+	});
+}
+
+// 筛选异常（保留用于其他可能的筛选需求）
+function filterByExceptionStatus(status: number | null) {
+	exceptionStatusFilter.value = status;
+	isExceptionFilterActive.value = status === 1;
+	// 如果筛选异常，自动切换到已完成状态
+	if (status === 1) {
+		selectedStatus.value = 1;
+	}
+	Crud.value?.refresh({
+		toDealerId: user.info?.dealerId,
+		hasException: status === null ? undefined : 1,
+		exceptionStatus: status === null ? undefined : status,
+		status: status === 1 ? 1 : selectedStatus.value
+	});
+}
+
+// 更新未处理异常数量
+async function updateExceptionCount() {
+	try {
+		console.log('[入库页面] 开始统计异常数量, dealerId:', user.info?.dealerId);
+		// 只统计已完成的流转单中的异常，因为异常只有在收货确认后才会产生
+		const result = await service.inventory.transfer.page({
+			toDealerId: user.info?.dealerId,
+			status: 1, // 只统计已完成的流转单
+			hasException: 1,
+			exceptionStatus: 1, // 未处理的异常
+			size: 1, // 只需要获取总数
+			page: 1
+		});
+		console.log('[入库页面] 异常统计结果:', result);
+		// 修正：从 pagination 中读取 total
+		unhandledExceptionCount.value = result.pagination?.total || 0;
+		console.log('[入库页面] 更新异常数量为:', unhandledExceptionCount.value);
+	} catch (error) {
+		console.error('[入库页面] 获取异常数量失败:', error);
+	}
+}
+
+// 打开异常详情弹窗
+function openExceptionDetailDialog(row: any) {
+	currentException.value = row.exceptionMeta;
+	exceptionDetailVisible.value = true;
+}
+
 // 撤销快捷退货转运单
 function handleRevoke(row: any) {
 	ElMessageBox.confirm(
@@ -1174,6 +1336,30 @@ function handleRevoke(row: any) {
 </script>
 
 <style scoped>
+/* ===== 异常转运徽章样式 ===== */
+.exception-badge-wrapper {
+	cursor: pointer;
+	transition: all 0.3s ease;
+	display: inline-block;
+}
+
+.exception-badge-wrapper:hover {
+	transform: translateY(-2px);
+}
+
+.exception-badge-wrapper.active .el-button {
+	animation: pulse 2s ease-in-out infinite;
+}
+
+@keyframes pulse {
+	0%, 100% {
+		box-shadow: 0 0 0 0 rgba(245, 108, 108, 0.4);
+	}
+	50% {
+		box-shadow: 0 0 0 8px rgba(245, 108, 108, 0);
+	}
+}
+
 /* ===== 核验模式样式 ===== */
 .mode-switch-container {
 	background: #ffffff;

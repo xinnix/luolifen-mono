@@ -966,6 +966,7 @@ function completeCheck() {
 }
 
 // 确认收货并标记异常
+// 确认收货并标记异常（合并为一个接口）
 async function confirmReceiptWithException() {
     try {
         const { value: description } = await ElMessageBox.prompt('请描述异常情况', '异常描述', {
@@ -981,21 +982,30 @@ async function confirmReceiptWithException() {
         });
 
         if (description && description.trim()) {
+            ElMessage.info('正在确认收货并上报异常...');
+
             // 收集异常数据
             const underScannedCodes = getUnderScannedCodes();
             const extraCodesArray = Array.from(extraCodes.value);
 
-            // 先上报异常
-            await service.inventory.transfer.reportException({
-                transferId: props.transferData?.id,
-                description: description.trim(),
+            // 使用新接口，一次性完成确认收货和异常上报
+            await service.inventory.transfer.confirmInboundWithException({
+                id: props.transferData?.id,
+                remark: '',
+                hasException: true,
+                exceptionDescription: description.trim(),
                 underScannedCodes,
                 extraCodes: extraCodesArray
             });
-            ElMessage.success('异常已上报');
 
-            // 然后确认收货
-            await confirmReceipt();
+            ElMessage.success('收货确认成功，异常已上报');
+
+            // 关闭面板并刷新列表
+            visible.value = false;
+            if (isCheckMode.value) {
+                exitCheckMode();
+            }
+            emit('confirmed');
         }
     } catch (error) {
         if (error !== 'cancel') {
@@ -1005,16 +1015,16 @@ async function confirmReceiptWithException() {
     }
 }
 
-// 从弹窗确认收货
-async function confirmReceiptFromDialog() {
-    showCheckResultDialog.value = false;
-    await confirmReceipt();
-}
-
 // 从弹窗确认收货并标记异常
 async function confirmReceiptWithExceptionFromDialog() {
     showCheckResultDialog.value = false;
     await confirmReceiptWithException();
+}
+
+// 从弹窗确认收货（无异常）
+async function confirmReceiptFromDialog() {
+    showCheckResultDialog.value = false;
+    await confirmReceipt();
 }
 
 // 获取差异样式类

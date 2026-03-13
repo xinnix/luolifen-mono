@@ -1747,6 +1747,26 @@ declare namespace Eps {
 		isQuickReturn?: number;
 
 		/**
+		 * 是否有异常 0-正常 1-有异常
+		 */
+		hasException?: number;
+
+		/**
+		 * 异常状态 0-无异常 1-待处理 2-已解决
+		 */
+		exceptionStatus?: number;
+
+		/**
+		 * 异常解决时间
+		 */
+		exceptionResolvedTime?: Date;
+
+		/**
+		 * 异常元数据(记录异常详情)
+		 */
+		exceptionMeta?: json;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: Date;
@@ -5990,6 +6010,11 @@ declare namespace Eps {
 
 	interface InventoryTransfer {
 		/**
+		 * confirmInboundWithException
+		 */
+		confirmInboundWithException(data?: any): Promise<any>;
+
+		/**
 		 * quickReturnInbound
 		 */
 		quickReturnInbound(data?: any): Promise<any>;
@@ -5998,6 +6023,11 @@ declare namespace Eps {
 		 * revokeQuickReturn
 		 */
 		revokeQuickReturn(data?: any): Promise<any>;
+
+		/**
+		 * resolveException
+		 */
+		resolveException(data?: any): Promise<any>;
 
 		/**
 		 * confirmTransfer
@@ -6062,8 +6092,10 @@ declare namespace Eps {
 		 * 权限标识
 		 */
 		permission: {
+			confirmInboundWithException: string;
 			quickReturnInbound: string;
 			revokeQuickReturn: string;
+			resolveException: string;
 			confirmTransfer: string;
 			reportException: string;
 			revokeOutBound: string;
@@ -6081,8 +6113,10 @@ declare namespace Eps {
 		 * 权限状态
 		 */
 		_permission: {
+			confirmInboundWithException: boolean;
 			quickReturnInbound: boolean;
 			revokeQuickReturn: boolean;
+			resolveException: boolean;
 			confirmTransfer: boolean;
 			reportException: boolean;
 			revokeOutBound: boolean;

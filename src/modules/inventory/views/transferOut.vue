@@ -5,6 +5,18 @@
 			<cl-refresh-btn />
 			<!-- 出库按钮 -->
 			<el-button type="success" @click="openOutboundDialog">出库</el-button>
+			<!-- 异常转运徽章：只在有异常时显示 -->
+			<div v-if="unhandledExceptionCount > 0"
+				class="exception-badge-wrapper"
+				@click="filterUnhandledExceptions"
+				:class="{ 'active': isExceptionFilterActive }">
+				<el-badge :value="unhandledExceptionCount" type="danger">
+					<el-button :type="isExceptionFilterActive ? 'danger' : ''">
+						<el-icon><warning /></el-icon>
+						异常转运
+					</el-button>
+				</el-badge>
+			</div>
 			<cl-flex1 />
 			<!-- 条件搜索 -->
 			<cl-search ref="Search" />
@@ -31,6 +43,19 @@
 
 	<!-- 流转单详情面板组件 -->
 	<transfer-detail-panel v-model:visible="detailDrawerVisible" :transfer-data="currentTransfer" />
+
+	<!-- 异常详情弹窗 -->
+	<exception-detail-dialog
+		v-model:visible="exceptionDetailVisible"
+		:exception-data="currentException"
+	/>
+
+	<!-- 解决异常弹窗 -->
+	<resolve-exception-dialog
+		v-model:visible="resolveExceptionVisible"
+		:transfer-data="resolveTransferData"
+		@success="handleResolveSuccess"
+	/>
 
 	<!-- 添加物流信息弹窗 -->
 	<el-dialog v-model="logisticsDialogVisible" title="物流信息" width="900px" :close-on-click-modal="false">
@@ -149,7 +174,7 @@
 </template>
 
 <script lang="ts" setup>
-import { onMounted } from 'vue';
+import { onMounted, nextTick } from 'vue';
 
 defineOptions({
 	name: 'inventory-transfer'
@@ -170,12 +195,15 @@ import {
 	Edit,
 	Search as SearchIconBtn,
 	Loading,
-	Location
+	Location,
+	Warning
 } from '@element-plus/icons-vue';
 import { useUserStore } from '../../base/store/user';
 import * as XLSX from 'xlsx';
 import OutboundPanel from '../components/OutboundPanel.vue';
 import TransferDetailPanel from '../components/TransferDetailPanel.vue';
+import ExceptionDetailDialog from '../components/exception-detail-dialog.vue';
+import ResolveExceptionDialog from '../components/resolve-exception-dialog.vue';
 
 const { service } = useCool();
 const { t } = useI18n();
@@ -187,6 +215,19 @@ const OutboundPanelRef = ref();
 
 const user = useUserStore();
 const currentDealer = ref<Eps.DealerDealerEntity | null>(null);
+
+// 异常筛选状态
+const exceptionStatusFilter = ref<number | null>(null);
+const unhandledExceptionCount = ref(0);
+const isExceptionFilterActive = ref(false);
+
+// 异常详情弹窗
+const exceptionDetailVisible = ref(false);
+const currentException = ref<any>(null);
+
+// 解决异常弹窗
+const resolveExceptionVisible = ref(false);
+const resolveTransferData = ref<any>(null);
 
 // 搜索关键词
 const keyword = ref<string>('');
@@ -342,6 +383,28 @@ const Table = useTable({
 			]
 		},
 		{
+			label: t('异常状态'),
+			prop: 'exceptionStatus',
+			minWidth: 100,
+			dict: [
+				{
+					label: '正常',
+					value: 0,
+					type: 'success',
+				},
+				{
+					label: '未解决',
+					value: 1,
+					type: 'danger',
+				},
+				{
+					label: '已解决',
+					value: 2,
+					type: 'info',
+				}
+			]
+		},
+		{
 			label: t('目标经销商'),
 			prop: 'toDealerName',
 			minWidth: 120,
@@ -425,7 +488,29 @@ const Table = useTable({
 			buttons({ scope }) {
 				const baseButtons: any[] = [];
 
-				// 根据状态动态添加按钮
+				// 异常处理按钮(有异常的流转单)
+				if (scope.row.hasException === 1) {
+					if (scope.row.exceptionStatus === 1) {
+						// 未解决的异常:显示解决异常按钮
+						baseButtons.push({
+							label: '解决异常',
+							type: 'warning',
+							onClick() {
+								openResolveExceptionDialog(scope.row);
+							}
+						});
+					}
+					// 显示异常详情按钮
+					baseButtons.push({
+						label: '异常详情',
+						type: 'info',
+						onClick() {
+							openExceptionDetailDialog(scope.row);
+						}
+					});
+				}
+
+				// 根据状态动态添加其他按钮
 				if (scope.row.status === 2) {
 					// 暂存状态：显示继续编辑、取消和删除按钮
 					baseButtons.push(
@@ -636,6 +721,10 @@ const Crud = useCrud(
 // 刷新
 function refresh(params?: any) {
 	Crud.value?.refresh(params);
+	// 刷新后更新异常数量
+	setTimeout(() => {
+		updateExceptionCount();
+	}, 500);
 }
 
 // 添加明细相关的响应式变量
@@ -924,7 +1013,117 @@ function revokeTransfer(row: any) {
 		});
 }
 
+// 筛选未处理的异常
+function filterUnhandledExceptions() {
+	if (isExceptionFilterActive.value) {
+		// 如果已经激活，则取消筛选，恢复到默认的流转中状态
+		exceptionStatusFilter.value = null;
+		isExceptionFilterActive.value = false;
+		selectedStatus.value = 0; // 恢复到流转中
+	} else {
+		// 激活筛选，切换到已完成状态
+		exceptionStatusFilter.value = 1;
+		isExceptionFilterActive.value = true;
+		selectedStatus.value = 1; // 切换到已完成
+	}
 
+	// 使用 nextTick 确保 UI 更新后再刷新列表
+	nextTick(async () => {
+		// 先重置搜索表单，确保下拉框显示正确
+		await Search.value?.reset({
+			status: selectedStatus.value
+		});
+
+		// 再刷新列表
+		if (isExceptionFilterActive.value) {
+			Crud.value?.refresh({
+				fromDealerId: user.info?.dealerId,
+				status: 1,
+				hasException: 1,
+				exceptionStatus: 1
+			});
+		} else {
+			Crud.value?.refresh({
+				fromDealerId: user.info?.dealerId,
+				status: 0,
+				hasException: undefined,
+				exceptionStatus: undefined
+			});
+		}
+	});
+}
+
+// 筛选异常（保留用于其他可能的筛选需求）
+function filterByExceptionStatus(status: number | null) {
+	exceptionStatusFilter.value = status;
+	isExceptionFilterActive.value = status === 1;
+	// 如果筛选异常，自动切换到已完成状态
+	if (status === 1) {
+		selectedStatus.value = 1;
+	}
+	Crud.value?.refresh({
+		hasException: status === null ? undefined : 1,
+		exceptionStatus: status === null ? undefined : status,
+		status: status === 1 ? 1 : selectedStatus.value
+	});
+}
+
+// 打开异常详情弹窗
+function openExceptionDetailDialog(row: any) {
+	currentException.value = row.exceptionMeta;
+	exceptionDetailVisible.value = true;
+}
+
+// 打开解决异常弹窗
+function openResolveExceptionDialog(row: any) {
+	resolveTransferData.value = row;
+	resolveExceptionVisible.value = true;
+}
+
+// 处理解决异常成功
+async function handleResolveSuccess() {
+	ElMessage.success('异常已解决');
+	// 先更新异常数量
+	await updateExceptionCount();
+
+	// 如果异常数量为0且按钮处于激活状态，自动取消激活并切换到流转中
+	if (unhandledExceptionCount.value === 0 && isExceptionFilterActive.value) {
+		isExceptionFilterActive.value = false;
+		exceptionStatusFilter.value = null;
+		selectedStatus.value = 0; // 恢复到流转中
+		Crud.value?.refresh({
+			fromDealerId: user.info?.dealerId,
+			status: 0,
+			hasException: undefined,
+			exceptionStatus: undefined
+		});
+	} else {
+		// 否则正常刷新列表
+		Crud.value?.refresh();
+	}
+}
+
+// 更新未处理异常数量
+async function updateExceptionCount() {
+	try {
+		console.log('[出库页面] 开始统计异常数量, dealerId:', user.info?.dealerId);
+		// 只统计已完成的流转单中的异常，因为异常只有在收货确认后才会产生
+		const result = await service.inventory.transfer.page({
+			fromDealerId: user.info?.dealerId,
+			status: 1, // 只统计已完成的流转单
+			hasException: 1,
+			exceptionStatus: 1, // 未处理的异常
+			size: 1, // 只需要获取总数
+			page: 1
+		});
+		console.log('[出库页面] 异常统计结果:', result);
+		// 修正：从 pagination 中读取 total
+		unhandledExceptionCount.value = result.pagination?.total || 0;
+		console.log('[出库页面] 更新异常数量为:', unhandledExceptionCount.value);
+	} catch (error) {
+		console.error('[出库页面] 获取异常数量失败:', error);
+	}
+}
 
 // 在 setup 中初始化
 onMounted(async () => {
@@ -932,10 +1131,38 @@ onMounted(async () => {
 	currentDealer.value = await service.dealer.dealer.info({
 		id: user.info?.dealerId
 	});
+	// 确保 dealerId 存在后再加载未处理异常数量
+	if (user.info?.dealerId) {
+		await updateExceptionCount();
+	}
 });
 </script>
 
 <style scoped>
+/* ===== 异常转运徽章样式 ===== */
+.exception-badge-wrapper {
+	cursor: pointer;
+	transition: all 0.3s ease;
+	display: inline-block;
+}
+
+.exception-badge-wrapper:hover {
+	transform: translateY(-2px);
+}
+
+.exception-badge-wrapper.active .el-button {
+	animation: pulse 2s ease-in-out infinite;
+}
+
+@keyframes pulse {
+	0%, 100% {
+		box-shadow: 0 0 0 0 rgba(245, 108, 108, 0.4);
+	}
+	50% {
+		box-shadow: 0 0 0 8px rgba(245, 108, 108, 0);
+	}
+}
+
 /* ===== 物流信息弹窗样式 ===== */
 .logistics-container {
 	display: flex;
