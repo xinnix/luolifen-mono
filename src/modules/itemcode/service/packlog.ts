@@ -56,6 +56,9 @@ export class ItemCodePackLogService extends BaseService {
       where: {
         boxCode,
       },
+      order: {
+        id: 'DESC',
+      },
     });
 
     if (!boxCodeEntity) {
