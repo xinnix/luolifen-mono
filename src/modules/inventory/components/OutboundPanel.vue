@@ -1439,11 +1439,17 @@ async function fetchCodeDetails(code: string, codeType: string, source: string, 
 			if (packlog.status === 0) {
 				isSuccess = false;
 				throw new Error('该箱码未确认入库');
-			} else if (packlog.status === 2) {
+			}
+			if (packlog.status === 2) {
 				isSuccess = false;
-				throw new Error('该箱码取消了入库，不能添加');
+				throw new Error('人工撤销该装箱，无法入库');
+			}
+			if (packlog.status === 3) {
+				isSuccess = false;
+				throw new Error('该箱装箱失败无法入库');
 			}
 
+			// 优先检查拆箱状态，因为这是更具体的状态
 			if (packlog.packStatus === 2) {
 				isSuccess = false;
 				throw new Error('该箱码已拆箱，不能整箱扫码');
