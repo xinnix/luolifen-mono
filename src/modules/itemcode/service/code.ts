@@ -694,4 +694,70 @@ export class ItemCodeCodeService extends BaseService {
       brandName: product.brandName,
     }));
   }
+
+  /**
+   * 分页查询拆箱产品码（使用JOIN查询）
+   * 拆箱定义：1) relatedBoxCode 为空；2) 关联的箱码 packStatus=2
+   */
+  async pageUnboxed(params: {
+    productId?: number;
+    currentDealerId?: number;
+    transferStatus?: number;
+    codeValue?: string;
+    page: number;
+    size: number;
+  }) {
+    const { productId, currentDealerId, transferStatus, codeValue, page, size } = params;
+
+    // 构建查询
+    const queryBuilder = this.itemCodeCodeEntity.createQueryBuilder('code');
+
+    // LEFT JOIN packlog 表
+    queryBuilder.leftJoin(
+      ItemCodePackLogEntity,
+      'packlog',
+      'code.relatedBoxCode = packlog.boxCode'
+    );
+
+    // 查询条件
+    if (productId) {
+      queryBuilder.andWhere('code.productId = :productId', { productId });
+    }
+
+    if (currentDealerId) {
+      queryBuilder.andWhere('code.currentDealerId = :currentDealerId', { currentDealerId });
+    }
+
+    if (transferStatus !== undefined) {
+      queryBuilder.andWhere('code.transferStatus = :transferStatus', { transferStatus });
+    }
+
+    if (codeValue) {
+      queryBuilder.andWhere('code.codeValue LIKE :codeValue', { codeValue: `%${codeValue}%` });
+    }
+
+    // 拆箱条件：relatedBoxCode 为空 OR packlog.packStatus = 2
+    queryBuilder.andWhere(
+      '(code.relatedBoxCode IS NULL OR packlog.packStatus = 2)'
+    );
+
+    // 排序
+    queryBuilder.orderBy('code.updateTime', 'DESC');
+
+    // 分页
+    const total = await queryBuilder.getCount();
+    const list = await queryBuilder
+      .skip((page - 1) * size)
+      .take(size)
+      .getMany();
+
+    return {
+      list,
+      pagination: {
+        page,
+        size,
+        total
+      }
+    };
+  }
 }

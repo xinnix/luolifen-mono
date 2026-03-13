@@ -144,4 +144,13 @@ export class AdminItemCodeCodeController extends BaseController {
   ) {
     return this.ok(await this.itemCodeCodeService.searchProducts(params));
   }
+
+  /**
+   * 分页查询拆箱产品码
+   * 拆箱定义：1) relatedBoxCode 为空；2) 关联的箱码 packStatus=2
+   */
+  @Post('/pageUnboxed')
+  async pageUnboxed(@Body() params: any) {
+    return this.ok(await this.itemCodeCodeService.pageUnboxed(params));
+  }
 }

@@ -12,7 +12,7 @@ import { ItemCodeMockService } from '../../service/mock';
   entity: ItemCodePackLogEntity,
   service: ItemCodePackLogService,
   pageQueryOp: {
-    fieldEq: ['status', 'brandId'],
+    fieldEq: ['status', 'brandId', 'packStatus', 'transferStatus', 'currentDealerId', 'productId'],
     fieldLike: ['boxCode', 'productName'],
   },
 })
