@@ -222,6 +222,7 @@ const Upsert = useUpsert({
 		{
 			label: t('选择上级'),
 			prop: 'parentId',
+			hidden: ({ scope }) => scope.level === 0,
 			component: {
 				name: 'cl-select',
 				props: {
