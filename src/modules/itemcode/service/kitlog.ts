@@ -152,24 +152,67 @@ export class ItemcodeKitLogService extends BaseService {
     if (mainCodeEntity.status === 1) {
       throw new CoolCommException('主码已被收箱，无法撤销');
     }
+
+    // 识别并处理米多码（8位数字格式）
+    const allCodes = [mainCode, ...bindCodes];
+    const miduoCodes = allCodes.filter(code => /^[0-9]{8}$/.test(code));
+    const normalCodes = allCodes.filter(code => !/^[0-9]{8}$/.test(code));
+
     // 1. 主码的类型还原，附件还原
-    await queryRunner.manager.update(
-      ItemCodeCodeEntity,
-      { codeValue: mainCode },
-      {
-        type: 'product',
-        attachmentCodeValues: [],
-      }
-    );
-    // 2. 被绑定码的父级信息还原
-    await queryRunner.manager.update(
-      ItemCodeCodeEntity,
-      { codeValue: In(bindCodes) },
-      {
-        parentCodeValue: null,
-        status: 0,
-      }
-    );
+    if (miduoCodes.includes(mainCode)) {
+      // 主码是米多码，恢复为米多码状态
+      await queryRunner.manager.update(
+        ItemCodeCodeEntity,
+        { codeValue: mainCode },
+        {
+          type: 'miduo',
+          attachmentCodeValues: [],
+          status: 0,
+        }
+      );
+    } else {
+      // 主码是普通码，恢复为产品码状态
+      await queryRunner.manager.update(
+        ItemCodeCodeEntity,
+        { codeValue: mainCode },
+        {
+          type: 'product',
+          attachmentCodeValues: [],
+          status: 0,
+        }
+      );
+    }
+
+    // 2. 被绑定码的父级信息还原，并根据类型恢复
+    const miduoBindCodes = bindCodes.filter(code => miduoCodes.includes(code));
+    const normalBindCodes = bindCodes.filter(code => !miduoCodes.includes(code));
+
+    // 批量更新米多码
+    if (miduoBindCodes.length > 0) {
+      await queryRunner.manager.update(
+        ItemCodeCodeEntity,
+        { codeValue: In(miduoBindCodes) },
+        {
+          parentCodeValue: null,
+          type: 'miduo',
+          status: 0,
+        }
+      );
+    }
+
+    // 批量更新普通码
+    if (normalBindCodes.length > 0) {
+      await queryRunner.manager.update(
+        ItemCodeCodeEntity,
+        { codeValue: In(normalBindCodes) },
+        {
+          parentCodeValue: null,
+          type: 'product',
+          status: 0,
+        }
+      );
+    }
+
     await queryRunner.manager.update(
       ItemCodeKitLogEntity,
       { id: kitLogId },
