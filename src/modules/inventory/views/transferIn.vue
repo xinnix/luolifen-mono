@@ -13,13 +13,13 @@
 				快捷退货入库
 			</el-button>
 			<!-- 异常转运徽章：只在有异常时显示 -->
-			<div v-if="unhandledExceptionCount > 0"
-				class="exception-badge-wrapper"
-				@click="filterUnhandledExceptions"
+			<div v-if="unhandledExceptionCount > 0" class="exception-badge-wrapper" @click="filterUnhandledExceptions"
 				:class="{ 'active': isExceptionFilterActive }">
 				<el-badge :value="unhandledExceptionCount" type="danger">
 					<el-button :type="isExceptionFilterActive ? 'danger' : ''">
-						<el-icon><warning /></el-icon>
+						<el-icon>
+							<warning />
+						</el-icon>
 						异常转运
 					</el-button>
 				</el-badge>
@@ -55,10 +55,7 @@
 	<return-inbound-panel v-model="returnInboundPanelVisible" @success="handleReturnInboundSuccess" />
 
 	<!-- 异常详情弹窗 -->
-	<exception-detail-dialog
-		v-model:visible="exceptionDetailVisible"
-		:exception-data="currentException"
-	/>
+	<exception-detail-dialog v-model:visible="exceptionDetailVisible" :exception-data="currentException" />
 
 	<!-- 添加物流信息弹窗 -->
 	<el-dialog v-model="logisticsDialogVisible" title="物流信息" width="900px" :close-on-click-modal="false">
@@ -1236,9 +1233,7 @@ function filterUnhandledExceptions() {
 	// 使用 nextTick 确保 UI 更新后再刷新列表
 	nextTick(async () => {
 		// 先重置搜索表单，确保下拉框显示正确
-		await Search.value?.reset({
-			status: selectedStatus.value
-		});
+		await Search.value?.reset();
 
 		// 再刷新列表
 		if (isExceptionFilterActive.value) {
@@ -1321,7 +1316,7 @@ function handleRevoke(row: any) {
 				await service.inventory.transfer.revokeQuickReturn({
 					transferId: row.id
 				});
-				
+
 				ElMessage.success('撤销成功');
 				// 刷新列表
 				refresh();
@@ -1352,9 +1347,12 @@ function handleRevoke(row: any) {
 }
 
 @keyframes pulse {
-	0%, 100% {
+
+	0%,
+	100% {
 		box-shadow: 0 0 0 0 rgba(245, 108, 108, 0.4);
 	}
+
 	50% {
 		box-shadow: 0 0 0 8px rgba(245, 108, 108, 0);
 	}

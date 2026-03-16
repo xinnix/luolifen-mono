@@ -260,7 +260,16 @@ const Upsert = useUpsert({
 				return { label: x.name, value: x.id + '' };
 			})
 		);
-	}
+	},
+	async onSubmit(isUpdate, data, { next }) {
+		// 提交前处理brandIds格式
+		if (data.brandIds && Array.isArray(data.brandIds)) {
+			// 将数组转换为逗号分隔的字符串
+			data.brandIds = data.brandIds.join(',');
+		}
+		return next(data);
+	},
+	submitClose: false
 });
 
 // cl-table
@@ -365,9 +374,9 @@ const Search = useSearch({
 				name: 'el-select',
 				props: {
 					placeholder: t('请选择品牌'),
-					clearable: false, // 不允许清空
+					clearable: true, // 允许清空，清空时显示全部
 					onChange: value => {
-						// 如果选择"全部品牌"（空值），则不传筛选参数
+						// 清空时显示全部数据
 						if (value === '' || value === null || value === undefined) {
 							Crud.value?.refresh({ brandIds: null });
 						} else {
@@ -395,12 +404,14 @@ const Search = useSearch({
 		// 处理品牌筛选逻辑
 		const params = { ...data };
 
-		// 品牌筛选条件
+		// 品牌筛选条件：只有选择了具体品牌时才添加brandIds参数
 		if (params.brandId && params.brandId !== '') {
 			// 选择了具体品牌
 			params.brandIds = [params.brandId];
+		} else {
+			// 选择"全部品牌"或未选择，不添加brandIds参数，显示所有数据
+			delete params.brandIds;
 		}
-		// 如果选择"全部品牌"（空值）或没有选择，则不添加 brandIds 参数
 
 		// 清理参数
 		delete params.brandId;
@@ -463,35 +474,15 @@ onMounted(async () => {
 	// 判断用户是否有权限访问所有品牌
 	const hasAllBrandsAccess = !userBrandIds || userBrandIds.length === brandList.value.length;
 
-	// 如果用户有权限访问所有品牌，添加"全部品牌"选项
-	if (hasAllBrandsAccess) {
-		brandOptions.unshift({ label: t('全部品牌'), value: null });
-	}
+	// 添加"全部品牌"选项到列表顶部
+	brandOptions.unshift({ label: t('全部品牌'), value: '' });
 
 	// 设置品牌选项
 	Search.value?.setOptions('brandId', brandOptions);
 
-	// 设置默认选择和触发筛选
-	if (brandOptions.length > 0) {
-		let defaultValue;
-		let refreshParams = {};
-
-		if (hasAllBrandsAccess) {
-			// 有全部品牌权限时，默认选择"全部品牌"
-			defaultValue = '';
-			refreshParams = {}; // 不传 brandIds 参数，显示所有数据
-		} else {
-			// 只有部分品牌权限时，选择第一个可用品牌
-			defaultValue = brandOptions[0].value;
-			refreshParams = { brandIds: [defaultValue] };
-			console.log(refreshParams);
-		}
-
-		// 设置搜索表单的默认值
-		Search.value?.setForm('brandId', defaultValue);
-		// 立即触发筛选
-		Crud.value?.refresh(refreshParams);
-	}
+	// 设置默认选择"全部品牌"并显示所有数据
+	Search.value?.setForm('brandId', '');
+	Crud.value?.refresh({});
 });
 
 // 刷新
