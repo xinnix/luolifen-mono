@@ -92,6 +92,27 @@
 						</view>
 					</picker>
 				</view>
+
+				<!-- 经销商品牌信息 -->
+				<view v-if="selectedDealerId" class="brands-row">
+					<view class="label-group">
+						<uni-icons type="tag" size="16" color="#6b7280" />
+						<text class="label">代理品牌</text>
+					</view>
+					<view class="brands-content">
+						<text v-if="brandsLoading" class="brands-loading">加载中...</text>
+						<text v-else-if="selectedDealerBrands.length === 0" class="brands-empty">暂无品牌信息</text>
+						<view v-else class="brands-list">
+							<text
+								v-for="brand in selectedDealerBrands"
+								:key="brand.id"
+								class="brand-tag"
+							>
+								{{ brand.name }}
+							</text>
+						</view>
+					</view>
+				</view>
 			</view>
 		</view>
 
@@ -416,6 +437,10 @@ const selectedDealerName = ref("");
 const dealerOptions = ref<any[]>([]);
 const dealerSearchLoading = ref(false);
 
+// 目标经销商品牌信息
+const selectedDealerBrands = ref<any[]>([]);
+const brandsLoading = ref(false);
+
 // 当前用户经销商信息
 const currentDealer = ref<any>(null);
 
@@ -628,6 +653,56 @@ function handleDealerChange(e: any) {
 		dealerId: selectedDealerId.value,
 		dealerName: selectedDealerName.value,
 	});
+
+	// 加载经销商品牌信息
+	loadDealerBrands();
+}
+
+// 加载经销商品牌信息
+async function loadDealerBrands() {
+	if (!selectedDealerId.value) {
+		selectedDealerBrands.value = [];
+		return;
+	}
+
+	brandsLoading.value = true;
+	try {
+		const dealerInfo = await service.dealer.dealer.info({
+			id: selectedDealerId.value
+		});
+
+		console.log('经销商信息:', dealerInfo);
+		console.log('品牌IDs:', dealerInfo.brandIds);
+
+		// 获取品牌详情列表
+		if (dealerInfo.brandIds && dealerInfo.brandIds.length > 0) {
+			try {
+				// 批量获取品牌信息
+				const brands = await service.brand.brand.list({
+					status: 1 // 只获取启用的品牌
+				});
+				console.log('所有品牌列表:', brands);
+
+				// 过滤出该经销商代理的品牌
+				// 注意：dealerInfo.brandIds 是字符串数组，而品牌id是数字，需要转换比较
+				selectedDealerBrands.value = (brands || []).filter((b: any) =>
+					dealerInfo.brandIds.map(String).includes(String(b.id))
+				);
+				console.log('过滤后的品牌:', selectedDealerBrands.value);
+			} catch (err) {
+				console.error('获取品牌列表失败:', err);
+				selectedDealerBrands.value = [];
+			}
+		} else {
+			console.log('经销商没有品牌信息');
+			selectedDealerBrands.value = [];
+		}
+	} catch (error) {
+		console.error('加载经销商品牌信息失败:', error);
+		selectedDealerBrands.value = [];
+	} finally {
+		brandsLoading.value = false;
+	}
 }
 
 // 加载经销商选项
@@ -657,11 +732,11 @@ async function loadDealerOptions() {
 						id: currentDealer.value.parentId,
 					});
 
-					// 确保返回的是有效的经销商信息
-					if (parentInfo && parentInfo.id && parentInfo.name) {
+					// 确保返回的是有效的经销商信息且状态可用
+					if (parentInfo && parentInfo.id && parentInfo.name && parentInfo.status !== 0) {
 						res = [parentInfo];
 					} else {
-						console.warn("上级经销商信息无效:", parentInfo);
+						console.warn("上级经销商信息无效或已禁用:", parentInfo);
 						res = [];
 					}
 				} catch (error) {
@@ -674,13 +749,19 @@ async function loadDealerOptions() {
 			}
 		}
 
-		dealerOptions.value = res.map((d: any) => ({ id: d.id, name: d.name }));
+		// 过滤掉不可用的经销商（status=0）
+		dealerOptions.value = res
+			.filter((d: any) => d.status !== 0)
+			.map((d: any) => ({ id: d.id, name: d.name }));
 
 		// 自动选择第一个经销商
 		if (dealerOptions.value.length > 0) {
 			selectedDealerId.value = dealerOptions.value[0].id;
 			selectedDealerIndex.value = 0;
 			selectedDealerName.value = dealerOptions.value[0].name;
+
+			// 加载默认选中经销商的品牌信息
+			loadDealerBrands();
 		} else {
 			// 如果没有可选经销商，显示相应提示
 			if (selectedType.value === 1) {
@@ -1302,6 +1383,67 @@ $spacing-4xl: 48rpx;
 				&:hover {
 					border-color: $border-light;
 					box-shadow: $shadow-xs;
+				}
+			}
+		}
+	}
+
+	.brands-row {
+		display: flex;
+		align-items: flex-start;
+		padding: $spacing-md $spacing-lg;
+		background: $background-gray;
+		border-radius: $border-radius-md;
+		border: 1px solid $border-light;
+		margin-top: $spacing-md;
+
+		.label-group {
+			display: flex;
+			align-items: center;
+			gap: $spacing-sm;
+			width: 200rpx;
+			flex-shrink: 0;
+
+			.label {
+				color: $text-secondary;
+				font-weight: $font-weight-semibold;
+				font-size: $font-size-base;
+			}
+		}
+
+		.brands-content {
+			flex: 1;
+			display: flex;
+			align-items: center;
+			flex-wrap: wrap;
+			gap: $spacing-sm;
+
+			.brands-loading,
+			.brands-empty {
+				color: $text-quaternary;
+				font-size: $font-size-sm;
+			}
+
+			.brands-list {
+				display: flex;
+				flex-wrap: wrap;
+				gap: $spacing-sm;
+
+				.brand-tag {
+					display: inline-block;
+					padding: 6rpx 16rpx;
+					background: #667eea;
+					color: $background-white;
+					font-size: $font-size-sm;
+					font-weight: $font-weight-medium;
+					border-radius: $border-radius-md;
+					box-shadow: 0 2rpx 8rpx rgba(102, 126, 234, 0.2);
+					transition: all 0.2s ease;
+
+					&:hover {
+						transform: translateY(-2rpx);
+						box-shadow: 0 4rpx 12rpx rgba(102, 126, 234, 0.3);
+					}
 				}
 			}
 		}

@@ -294,6 +294,11 @@ const dealerName = ref("");
 const dealerId = ref<number>();
 const outboundType = ref(0);
 
+// 经销商品牌信息（仅接收方）
+// 注意：品牌ID是字符串类型，如 ["1", "2", "3"]
+const toDealerBrandIds = ref<string[]>([]);    // 接收经销商品牌列表
+const isLoadingBrandInfo = ref(false);
+
 // 获取用户信息
 
 // 扫码数据缓存key
@@ -327,6 +332,36 @@ function restoreScanDataFromCache() {
 	}
 
 	return false; // 返回false表示没有恢复到数据
+}
+
+/**
+ * 加载经销商品牌信息（仅加载接收方）
+ * 在页面加载时预加载接收经销商的代理品牌列表
+ */
+async function loadDealerBrandInfo() {
+	if (isLoadingBrandInfo.value) return;
+	isLoadingBrandInfo.value = true;
+
+	try {
+		// 只获取接收经销商品牌信息
+		if (dealerId.value) {
+			const toDealer = await service.dealer.dealer.info({
+				id: dealerId.value
+			});
+			// 注意：brandIds 是字符串数组，如 ["1", "2", "3"]
+			toDealerBrandIds.value = toDealer.brandIds || [];
+
+			console.log('接收经销商品牌信息加载完成', {
+				to: toDealerBrandIds.value
+			});
+		}
+	} catch (error) {
+		console.error('加载经销商品牌信息失败:', error);
+		// 失败时设置为空数组，不影响扫码功能
+		toDealerBrandIds.value = [];
+	} finally {
+		isLoadingBrandInfo.value = false;
+	}
 }
 
 // 计算属性 - 扫码统计
@@ -503,6 +538,45 @@ function validateCodeFormat(code: string) {
 	};
 }
 
+/**
+ * 检查产品品牌权限（仅检查接收方）
+ * @param brandId 产品的品牌ID
+ * @returns 检查结果
+ */
+function checkBrandPermission(brandId: number) {
+	// 注意：toDealerBrandIds 是字符串数组，需要转换后比较
+	const isToDealerAuthorized = toDealerBrandIds.value.map(String).includes(String(brandId));
+
+	return {
+		isToDealerAuthorized,
+		needConfirm: !isToDealerAuthorized
+	};
+}
+
+/**
+ * 显示品牌确认弹窗
+ * @param brandName 品牌名称
+ * @returns Promise<boolean> 用户是否确认添加
+ */
+function showBrandConfirmDialog(brandName: string): Promise<boolean> {
+	return new Promise((resolve) => {
+		const message = `该产品属于「${brandName}」品牌，不在接收经销商的代理范围内。\n\n确定要添加吗？`;
+
+		uni.showModal({
+			title: '品牌权限提示',
+			content: message,
+			confirmText: '确定添加',
+			cancelText: '取消',
+			success: (res) => {
+				resolve(res.confirm);
+			},
+			fail: () => {
+				resolve(false); // 弹窗失败时默认取消
+			}
+		});
+	});
+}
+
 // 播放成功音效
 function playSuccessSound() {
 	try {
@@ -606,6 +680,9 @@ onMounted(() => {
 			}, 500);
 		}
 	}
+
+	// 加载经销商品牌信息
+	loadDealerBrandInfo();
 
 	// 请求摄像头权限
 	uni.authorize({
@@ -760,6 +837,21 @@ async function handleNormalScan(code: string) {
 				throw new Error("该米多码不在本经销商，无法添加");
 			}
 
+			// 品牌权限检查
+			if (codeInfo.brandId) {
+				const brandCheck = checkBrandPermission(codeInfo.brandId);
+				if (brandCheck.needConfirm) {
+					const userConfirmed = await showBrandConfirmDialog(
+						codeInfo.brandName || '未知品牌'
+					);
+					if (!userConfirmed) {
+						showScanResult("error", `已取消添加 ${code}`);
+						playErrorSound();
+						return;
+					}
+				}
+			}
+
 			// 按照指定格式组织米多码数据
 			scannedItems.value.push({
 				code: code,
@@ -797,6 +889,21 @@ async function handleNormalScan(code: string) {
 			// 检查在途状态
 			if (packlog.transferStatus === 1) {
 				throw new Error("该箱码正在流转中，无法重复出库");
+			}
+
+			// 品牌权限检查（箱码本身包含品牌信息）
+			if (packlog.brandId) {
+				const brandCheck = checkBrandPermission(packlog.brandId);
+				if (brandCheck.needConfirm) {
+					const userConfirmed = await showBrandConfirmDialog(
+						packlog.brandName || '未知品牌'
+					);
+					if (!userConfirmed) {
+						showScanResult("error", `已取消添加 ${code}`);
+						playErrorSound();
+						return;
+					}
+				}
 			}
 
 			// 检查箱内产品码是否已作为散件扫描
@@ -858,6 +965,21 @@ async function handleNormalScan(code: string) {
 			}
 			if (codeInfo.currentDealerId !== user.info?.admin?.dealerId) {
 				throw new Error("该产品码不在本经销商，无法添加");
+			}
+
+			// 品牌权限检查
+			if (codeInfo.brandId) {
+				const brandCheck = checkBrandPermission(codeInfo.brandId);
+				if (brandCheck.needConfirm) {
+					const userConfirmed = await showBrandConfirmDialog(
+						codeInfo.brandName || '未知品牌'
+					);
+					if (!userConfirmed) {
+						showScanResult("error", `已取消添加 ${code}`);
+						playErrorSound();
+						return;
+					}
+				}
 			}
 
 			// 按照指定格式组织产品码数据
