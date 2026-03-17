@@ -1143,6 +1143,21 @@ declare namespace Eps {
 		agentId?: string;
 
 		/**
+		 * 商城appid
+		 */
+		shopAppid?: string;
+
+		/**
+		 * 商城链接
+		 */
+		shopLink?: string;
+
+		/**
+		 * 商城头图
+		 */
+		shopBannerImg?: string;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: string;

@@ -95,6 +95,19 @@
 					<el-input v-model="formData.agentId" placeholder="请输入企业微信应用ID" style="width: 300px" />
 					<span class="form-tip">{{ t("设置企业微信应用ID") }}</span>
 				</el-form-item>
+				<el-divider content-position="left">{{ t("商城配置") }}</el-divider>
+				<el-form-item :label="t('商城appid')" prop="shopLink">
+					<el-input v-model="formData.shopAppid" placeholder="请输入商城链接" style="width: 300px" />
+					<span class="form-tip">{{ t("设置商城链接") }}</span>
+				</el-form-item>
+				<el-form-item :label="t('商城首页链接')" prop="shopLink">
+					<el-input v-model="formData.shopLink" placeholder="请输入商城链接" style="width: 300px" />
+					<span class="form-tip">{{ t("设置商城链接") }}</span>
+				</el-form-item>
+				<el-form-item :label="t('商城头图')" prop="shopBannerImg">
+					<cl-upload v-model="formData.shopBannerImg" placeholder="请输入商城头图" style="width: 300px" />
+					<span class="form-tip">{{ t("设置商城头图") }}</span>
+				</el-form-item>
 			</el-form>
 		</el-card>
 	</div>
