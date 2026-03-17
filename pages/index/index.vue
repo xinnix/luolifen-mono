@@ -551,40 +551,32 @@ function handlePosterClick(poster: any) {
 
 // 跳转到商城小程序
 function goToShop() {
+    const shopMiniAppId = conf.conf?.shopAppid;
     const shopLink = conf.conf?.shopLink;
-    if (shopLink) {
-        if (shopLink.startsWith('/')) {
-            // 小程序内部路径
-            uni.navigateTo({
-                url: shopLink,
-                fail: () => {
-                    // 如果 navigateTo 失败，尝试 switchTab
-                    uni.switchTab({
-                        url: shopLink,
-                        fail: (err) => {
-                            console.error('跳转商城失败:', err);
-                            uni.showToast({
-                                title: '跳转失败',
-                                icon: 'none'
-                            });
-                        }
-                    });
-                }
-            });
-        } else {
-            // 外部链接或其他小程序
-            uni.navigateTo({
-                url: shopLink,
-                fail: (err) => {
-                    console.error('跳转商城失败:', err);
-                    uni.showToast({
-                        title: '跳转失败',
-                        icon: 'none'
-                    });
-                }
+
+    if (!shopMiniAppId) {
+        uni.showToast({
+            title: '商城配置不存在',
+            icon: 'none'
+        });
+        return;
+    }
+
+    // 跳转到其他小程序
+    uni.navigateToMiniProgram({
+        appId: shopMiniAppId,
+        path: shopLink || 'pages/index/index', // 默认跳转到首页
+        success: () => {
+            console.log('跳转商城成功');
+        },
+        fail: (err) => {
+            console.error('跳转商城失败:', err);
+            uni.showToast({
+                title: '跳转失败，请稍后重试',
+                icon: 'none'
             });
         }
-    }
+    });
 }
 
 // 添加商品到购物车
