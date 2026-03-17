@@ -101,6 +101,11 @@
             </view>
         </view>
 
+        <!-- 商城小程序跳转 Banner -->
+        <view class="shop-banner" v-if="conf.conf?.shopBannerImg" @click="goToShop">
+            <image class="shop-banner-img" :src="conf.conf.shopBannerImg" mode="widthFix" />
+        </view>
+
         <!-- 积分商城区域 -->
         <view class="mall-section">
             <view class="mall-header">
@@ -429,10 +434,34 @@ function goShoppingCart() {
 }
 
 function goService() {
-    // 跳转到客服页面或打开客服
-    uni.navigateTo({
-        url: '/pages/service/index'
-    });
+    // 打开客服对话
+    const corpId = conf.conf?.corpId;
+    const serviceLink = conf.conf?.customerServiceWechatLink;
+
+    if (corpId) {
+        // 使用微信小程序官方客服 API
+        uni.openCustomerServiceChat({
+            corpId: corpId,
+            extInfo: {
+                url: serviceLink || ''
+            },
+            success: () => {
+                console.log('打开客服成功');
+            },
+            fail: (err: any) => {
+                console.error('打开客服失败:', err);
+                // 失败时回退到客服页面
+                uni.navigateTo({
+                    url: '/pages/service/index'
+                });
+            }
+        });
+    } else {
+        // 如果没有配置企业ID，跳转到客服页面
+        uni.navigateTo({
+            url: '/pages/service/index'
+        });
+    }
 }
 
 function goEdit() {
@@ -518,6 +547,44 @@ function handlePosterClick(poster: any) {
     }
     // 点击后关闭弹窗
     closePosterModal();
+}
+
+// 跳转到商城小程序
+function goToShop() {
+    const shopLink = conf.conf?.shopLink;
+    if (shopLink) {
+        if (shopLink.startsWith('/')) {
+            // 小程序内部路径
+            uni.navigateTo({
+                url: shopLink,
+                fail: () => {
+                    // 如果 navigateTo 失败，尝试 switchTab
+                    uni.switchTab({
+                        url: shopLink,
+                        fail: (err) => {
+                            console.error('跳转商城失败:', err);
+                            uni.showToast({
+                                title: '跳转失败',
+                                icon: 'none'
+                            });
+                        }
+                    });
+                }
+            });
+        } else {
+            // 外部链接或其他小程序
+            uni.navigateTo({
+                url: shopLink,
+                fail: (err) => {
+                    console.error('跳转商城失败:', err);
+                    uni.showToast({
+                        title: '跳转失败',
+                        icon: 'none'
+                    });
+                }
+            });
+        }
+    }
 }
 
 // 添加商品到购物车
@@ -817,6 +884,25 @@ async function addToCart(item: any) {
             font-size: 24rpx;
             color: #666;
         }
+    }
+}
+
+/* 商城小程序跳转 Banner 样式 */
+.shop-banner {
+    margin: 0 32rpx 24rpx 32rpx;
+    border-radius: 16rpx;
+    overflow: hidden;
+    box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.08);
+    transition: all 0.3s ease;
+
+    &:active {
+        transform: scale(0.98);
+        box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.12);
+    }
+
+    .shop-banner-img {
+        width: 100%;
+        display: block;
     }
 }
 

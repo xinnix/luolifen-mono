@@ -10,26 +10,36 @@ const useConfStore = defineStore("conf", function () {
 	const conf = ref(data.conf || {});
 
 	// 设置标识
-	function setConf(data: Eps.BrandConfEntity) {
+	function setConf(data: any) {
 		conf.value = data;
 		// 访问
 		storage.set("conf", data);
 	}
 
-	// 获取用户信息
+	// 获取配置信息（合并 agentConf 和 globalConf）
 	async function getConf() {
 		const appId = uni.getAccountInfoSync().miniProgram.appId;
-		return service.brand.conf
-			.list({ appId })
-			.then((res) => {
-				if (res) {
-					setConf(res[0]);
-				}
-				return res[0];
-			})
-			.catch(() => {
-				setConf({});
-			});
+
+		try {
+			// 并行获取 agentConf 和 globalConf
+			const [agentConfRes, globalConfRes] = await Promise.all([
+				service.brand.conf.list({ appId }),
+				service.globalConf.conf.list()
+			]);
+
+			// 合并配置：agentConf 为主，globalConf 的字段会覆盖 agentConf 的同名字段
+			const mergedConf = {
+				...(agentConfRes?.[0] || {}),
+				...(globalConfRes?.[0] || {})
+			};
+
+			setConf(mergedConf);
+			return mergedConf;
+		} catch (error) {
+			console.error('获取配置失败:', error);
+			setConf({});
+			return {};
+		}
 	}
 
 	return {
