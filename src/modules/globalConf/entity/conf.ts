@@ -26,6 +26,7 @@ export class ConfConfEntity extends BaseEntity {
 
   @Column({ comment: '客服电话', nullable: true })
   customerServicePhone: string;
+
   @Column({ comment: '客服微信链接', nullable: true })
   customerServiceWechatLink: string;
 
@@ -37,4 +38,13 @@ export class ConfConfEntity extends BaseEntity {
 
   @Column({ comment: '企业微信应用 id', nullable: true })
   agentId: string;
+
+  @Column({ comment: '商城appid', nullable: true })
+  shopAppid: string;
+
+  @Column({ comment: '商城链接', nullable: true })
+  shopLink: string;
+
+  @Column({ comment: '商城头图', nullable: true })
+  shopBannerImg: string;
 }
