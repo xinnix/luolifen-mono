@@ -793,7 +793,7 @@ const Search = useSearch({
 	items: [
 		{
 			label: t('选择品牌'),
-			prop: 'brandId',
+			prop: 'brandName',
 			component: {
 				name: 'el-select',
 				props: {
@@ -801,8 +801,8 @@ const Search = useSearch({
 					placeholder: t('请选择品牌'),
 					filterable: true,
 					onChange(value) {
-						console.log(value);
-						Crud.value?.refresh({ brandId: value, page: 1 });
+						console.log('品牌选择:', value);
+						Crud.value?.refresh({ brandName: value, page: 1 });
 					}
 				}
 			},
@@ -835,6 +835,20 @@ const Search = useSearch({
 			}
 		},
 		{
+			label: t('绑定码'),
+			prop: 'bindCode',
+			component: {
+				name: 'el-input',
+				props: {
+					clearable: true,
+					placeholder: '请输入绑定码',
+					onChange(value) {
+						Crud.value?.refresh({ bindCode: value, page: 1 });
+					}
+				}
+			}
+		},
+		{
 			label: t('状态'),
 			prop: 'status',
 			component: {
@@ -847,9 +861,9 @@ const Search = useSearch({
 				},
 				options: [
 					{ label: '待确认', value: 0 },
-					{ label: '已收箱', value: 1 },
-					{ label: '已撤销', value: 2 },
-					{ label: '收箱错误', value: 3 }
+					{ label: '绑定成功', value: 1 },
+					{ label: '解绑成功', value: 2 },
+					{ label: '绑定失败', value: 3 }
 				]
 			}
 		}
@@ -857,11 +871,11 @@ const Search = useSearch({
 	async onLoad(data) {
 		brandList.value = await service.brand.brand.list();
 		Search.value?.setOptions(
-			'brandId',
+			'brandName',
 			brandList.value.map((item: any) => {
 				return {
 					label: item.name,
-					value: item.id
+					value: item.name
 				};
 			})
 		);

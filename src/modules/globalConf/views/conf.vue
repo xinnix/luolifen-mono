@@ -147,6 +147,9 @@ const formData = reactive({
 	corpId: "",
 	corpSecret: "",
 	agentId: "",
+	shopAppid: "",
+	shopLink: "",
+	shopBannerImg: "",
 	id: null as number | null,
 });
 
@@ -169,6 +172,9 @@ async function loadConfig() {
 			formData.corpId = config.corpId || "";
 			formData.corpSecret = config.corpSecret || "";
 			formData.agentId = config.agentId || "";
+			formData.shopAppid = config.shopAppid || "";
+			formData.shopLink = config.shopLink || "";
+			formData.shopBannerImg = config.shopBannerImg || "";
 			formData.id = config.id || null;
 		}
 	} catch (error) {
@@ -195,6 +201,9 @@ async function handleSave() {
 			corpId: formData.corpId,
 			corpSecret: formData.corpSecret,
 			agentId: formData.agentId,
+			shopAppid: formData.shopAppid,
+			shopLink: formData.shopLink,
+			shopBannerImg: formData.shopBannerImg,
 		};
 
 		if (formData.id) {
