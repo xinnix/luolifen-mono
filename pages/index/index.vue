@@ -551,10 +551,20 @@ function handlePosterClick(poster: any) {
 
 // 跳转到商城小程序
 function goToShop() {
+    console.log('========== 商城跳转调试信息 ==========');
+    console.log('完整配置对象:', conf.conf);
+
     const shopMiniAppId = conf.conf?.shopAppid;
     const shopLink = conf.conf?.shopLink;
+    const shopBannerImg = conf.conf?.shopBannerImg;
+
+    console.log('shopAppid (商城小程序 appId):', shopMiniAppId);
+    console.log('shopLink (商城页面路径):', shopLink);
+    console.log('shopBannerImg (商城 Banner 图片):', shopBannerImg);
 
     if (!shopMiniAppId) {
+        console.error('❌ 商城配置不存在: shopAppid 为空');
+        console.log('======================================');
         uni.showToast({
             title: '商城配置不存在',
             icon: 'none'
@@ -562,15 +572,21 @@ function goToShop() {
         return;
     }
 
+    // 实际使用的路径
+    const finalPath = shopLink || 'pages/index/index';
+    console.log('最终跳转路径:', finalPath);
+    console.log('======================================');
+
     // 跳转到其他小程序
     uni.navigateToMiniProgram({
         appId: shopMiniAppId,
-        path: shopLink || 'pages/index/index', // 默认跳转到首页
+        path: finalPath,
         success: () => {
-            console.log('跳转商城成功');
+            console.log('✅ 跳转商城成功');
         },
         fail: (err) => {
-            console.error('跳转商城失败:', err);
+            console.error('❌ 跳转商城失败:', err);
+            console.error('错误详情:', JSON.stringify(err));
             uni.showToast({
                 title: '跳转失败，请稍后重试',
                 icon: 'none'

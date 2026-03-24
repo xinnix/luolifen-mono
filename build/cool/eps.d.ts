@@ -1,4 +1,66 @@
 declare namespace Eps {
+	interface BrandBrandEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 名称
+		 */
+		name?: string;
+
+		/**
+		 * Logo
+		 */
+		logo?: string;
+
+		/**
+		 * 成立时间
+		 */
+		foundingDate?: Date;
+
+		/**
+		 * 官网链接
+		 */
+		websiteLink?: string;
+
+		/**
+		 * 描述
+		 */
+		description?: string;
+
+		/**
+		 * 状态
+		 */
+		status?: number;
+
+		/**
+		 * 码值前缀
+		 */
+		codePrefix?: string;
+
+		/**
+		 * 是否删除
+		 */
+		isDeleted?: number;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: string;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: string;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
 	interface BrandConfEntity {
 		/**
 		 * ID
@@ -404,6 +466,21 @@ declare namespace Eps {
 		agentId?: string;
 
 		/**
+		 * 商城appid
+		 */
+		shopAppid?: string;
+
+		/**
+		 * 商城链接
+		 */
+		shopLink?: string;
+
+		/**
+		 * 商城头图
+		 */
+		shopBannerImg?: string;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: string;
@@ -795,6 +872,26 @@ declare namespace Eps {
 		 * 是否快捷退货 0-否 1-是
 		 */
 		isQuickReturn?: number;
+
+		/**
+		 * 是否有异常 0-正常 1-有异常
+		 */
+		hasException?: number;
+
+		/**
+		 * 异常状态 0-无异常 1-待处理 2-已解决
+		 */
+		exceptionStatus?: number;
+
+		/**
+		 * 异常解决时间
+		 */
+		exceptionResolvedTime?: Date;
+
+		/**
+		 * 异常元数据(记录异常详情)
+		 */
+		exceptionMeta?: json;
 
 		/**
 		 * 创建时间
@@ -2439,6 +2536,68 @@ declare namespace Eps {
 		 * 权限状态
 		 */
 		_permission: { getAdminInfo: boolean };
+
+		request: Service["request"];
+	}
+
+	interface BrandBrand {
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<BrandBrandEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<BrandBrandEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: BrandBrandEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
 
 		request: Service["request"];
 	}
@@ -4691,7 +4850,7 @@ declare namespace Eps {
 		}): Promise<any>;
 
 		base: { comm: BaseComm; user: BaseUser };
-		brand: { conf: BrandConf };
+		brand: { brand: BrandBrand; conf: BrandConf };
 		coupon: { coupon: CouponCoupon };
 		dealer: { dealer: DealerDealer };
 		open: {
