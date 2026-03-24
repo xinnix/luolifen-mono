@@ -14,8 +14,20 @@ import { ItemCodeMockService } from '../../service/mock';
   entity: ItemCodeKitLogEntity,
   service: ItemcodeKitLogService,
   pageQueryOp: {
-    fieldEq: ['status', 'brandId'],
-    fieldLike: ['productName', 'mainCode'],
+    fieldEq: ['status'],
+    fieldLike: ['productName', 'mainCode', 'brandName'],
+    where: async (ctx, options) => {
+      const { bindCode, brandName } = ctx.request.body;
+      const wheres = [];
+      if (bindCode) {
+        // 使用 FIND_IN_SET 查询逗号分隔的数组
+        wheres.push([
+          `FIND_IN_SET(:bindCode, bindCodes) > 0`,
+          { bindCode }
+        ]);
+      }
+      return wheres;
+    }
   },
 })
 export class AdminItemCodeKitlogController extends BaseController {
