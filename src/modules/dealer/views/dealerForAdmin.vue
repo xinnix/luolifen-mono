@@ -229,7 +229,8 @@ const Upsert = useUpsert({
 					tree: true,
 					current: true,
 					labelKey: 'name',
-					valueKey: 'id'
+					valueKey: 'id',
+					checkStrictly: true
 				}
 			},
 			span: 12,
@@ -261,13 +262,28 @@ const Upsert = useUpsert({
 			})
 		);
 	},
-	async onSubmit(isUpdate, data, { next }) {
+	async onSubmit(data, { next, close, done }) {
+		console.log('=== onSubmit 调用 ===');
+		console.log('data:', data);
+		console.log('回调函数对象:', { next, close, done });
+
 		// 提交前处理brandIds格式
 		if (data.brandIds && Array.isArray(data.brandIds)) {
+			console.log('brandIds 原始值:', data.brandIds);
 			// 将数组转换为逗号分隔的字符串
 			data.brandIds = data.brandIds.join(',');
+			console.log('brandIds 转换后:', data.brandIds);
 		}
-		return next(data);
+
+		console.log('调用 next(data)');
+		try {
+			const result = await next(data);
+			console.log('next 返回结果:', result);
+			return result;
+		} catch (error) {
+			console.error('next 调用错误:', error);
+			throw error;
+		}
 	},
 	submitClose: false
 });
