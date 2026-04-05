@@ -16,10 +16,10 @@ ENV TZ="Asia/Shanghai"
 RUN npm config set registry https://registry.npmmirror.com
 
 # 先复制依赖配置文件，利用Docker层缓存
-COPY package.json package-lock.json* ./
+COPY package.json ./
 
 # 安装所有依赖（包括开发依赖，用于构建）
-RUN npm ci --only=production=false && \
+RUN npm install && \
     npm cache clean --force
 
 # 复制源代码
