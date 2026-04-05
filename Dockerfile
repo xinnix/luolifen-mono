@@ -1,33 +1,66 @@
-
-FROM node:lts-alpine
+# 第一阶段：构建阶段
+FROM node:lts-alpine AS builder
 
 WORKDIR /app
 
 # 配置alpine国内镜像加速
 RUN sed -i "s@http://dl-cdn.alpinelinux.org/@https://repo.huaweicloud.com/@g" /etc/apk/repositories
 
-# 安装tzdata,默认的alpine基础镜像不包含时区组件，安装后可通过TZ环境变量配置时区
+# 安装tzdata和构建工具
 RUN apk add --no-cache tzdata
 
-# 设置时区为中国东八区，这里的配置可以被docker-compose.yml或docker run时指定的时区覆盖
+# 设置时区为中国东八区
 ENV TZ="Asia/Shanghai"
 
-# 如果各公司有自己的私有源，可以替换registry地址,如使用官方源注释下一行
+# 配置npm镜像源
 RUN npm config set registry https://registry.npmmirror.com
 
-# 复制package.json
-COPY package.json ./package.json
-# 安装依赖
-RUN npm install
-# 构建项目
+# 先复制依赖配置文件，利用Docker层缓存
+COPY package.json package-lock.json* ./
+
+# 安装所有依赖（包括开发依赖，用于构建）
+RUN npm ci --only=production=false && \
+    npm cache clean --force
+
+# 复制源代码
 COPY . .
+
+# 构建项目
 RUN npm run build
-# 删除开发期依赖
-RUN rm -rf node_modules && rm package-lock.json    
-# 安装生产环境依赖   
-RUN npm install                        
+
+# 删除开发依赖，只保留生产依赖
+RUN npm prune --production && \
+    rm -rf node_modules/.cache && \
+    rm -rf /root/.npm && \
+    rm -rf /tmp/*
+
+# 第二阶段：生产阶段（最终镜像）
+FROM node:lts-alpine AS production
+
+WORKDIR /app
+
+# 配置alpine国内镜像加速
+RUN sed -i "s@http://dl-cdn.alpinelinux.org/@https://repo.huaweicloud.com/@g" /etc/apk/repositories
+
+# 只安装运行时必需的tzdata
+RUN apk add --no-cache tzdata dumb-init && \
+    rm -rf /var/cache/apk/*
+
+# 设置时区
+ENV TZ="Asia/Shanghai"
+ENV NODE_ENV="production"
+
+# 从构建阶段复制构建产物和依赖
+COPY --from=builder /app/dist ./dist
+COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/package.json ./
+COPY --from=builder /app/src/entities.ts ./
 
 # 如果端口更换，这边可以更新一下
 EXPOSE 8001
 
-CMD ["npm", "run", "start"]
+# 使用dumb-init作为入口点，优雅处理信号
+ENTRYPOINT ["dumb-init", "--"]
+
+# 启动应用
+CMD ["node", "dist/index.js"]
