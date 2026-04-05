@@ -2,6 +2,7 @@ import { Init, Inject, Provide } from '@midwayjs/core';
 import { BaseService, CoolCommException } from '@cool-midway/core';
 import { Equal, Repository } from 'typeorm';
 import { InjectEntityModel } from '@midwayjs/typeorm';
+import axios from 'axios';
 import { UserAccountEntity } from '../entity/account';
 import { UserAccountRecordEntity } from '../entity/accountRecord';
 import { ItemCodeCodeEntity } from '../../itemcode/entity/code';
@@ -10,6 +11,7 @@ import { ProductPointEntity } from '../../product/entity/point';
 import { BrandConfEntity } from '../../brand/entity/conf';
 import { UserWxEntity } from '../entity/wx';
 import { UserInfoEntity } from '../entity/info';
+import { UserExpertEntity } from '../entity/expert';
 import { ItemCodeBatchService } from '../../itemcode/service/batch';
 import { YouzanService } from './youzan';
 import { UserYzEntity } from '../entity/yz';
@@ -38,6 +40,10 @@ export class UserAccountService extends BaseService {
 
   @InjectEntityModel(UserInfoEntity)
   userInfoEntity: Repository<UserInfoEntity>;
+
+  @InjectEntityModel(UserExpertEntity)
+  userExpertEntity: Repository<UserExpertEntity>;
+
   @Inject()
   itemCodeBatchService: ItemCodeBatchService;
 
@@ -322,6 +328,7 @@ export class UserAccountService extends BaseService {
       id: itemCode.productId,
     });
     let buyPoint = product.buyPoint;
+    let salePoint = product.salePoint;
 
     const productPoint = await this.productPointEntity.findOneBy({
       productId: itemCode.productId,
@@ -329,6 +336,7 @@ export class UserAccountService extends BaseService {
     });
     if (productPoint) {
       buyPoint = productPoint.buyPoint;
+      salePoint = productPoint.salePoint;
     }
 
     const isExist = await this.userAccountRecordEntity.findOneBy({
@@ -362,6 +370,44 @@ export class UserAccountService extends BaseService {
         });
       }
     }
+
+    // 检查该产品的销售积分是否已被领取
+    const saleRecordExist = await this.userAccountRecordEntity.findOneBy({
+      code,
+      source: 'SALE_RECOMMEND',
+      status: 1,
+    });
+
+    // 如果销售积分未被领取,尝试给美容师派发
+    if (!saleRecordExist && salePoint > 0) {
+      try {
+        // 1. 获取用户绑定的美容师信息
+        const beauticianPhone = await this.getUserBindBeautician(user.phone);
+
+        if (beauticianPhone) {
+          // 2. 匹配本地美容师
+          const localExpert = await this.getLocalExpertByPhone(beauticianPhone);
+
+          if (localExpert) {
+            // 3. 给美容师派发销售积分
+            await this.distributeSalePointsToExpert(
+              localExpert.id,
+              code,
+              salePoint,
+              product.name
+            );
+          } else {
+            console.warn(`未找到匹配的本地美容师,手机号:${beauticianPhone}`);
+          }
+        } else {
+          console.log(`用户${user.phone}未绑定美容师或接口返回空`);
+        }
+      } catch (error) {
+        // 捕获所有错误,确保不影响用户领取购买积分的主流程
+        console.error('销售积分派发流程异常:', error.message);
+      }
+    }
+
     await this.updateUserPointsLocal({
       userId,
       points: buyPoint,
@@ -423,5 +469,87 @@ export class UserAccountService extends BaseService {
       code: itemCode.codeValue,
       points: salePoint,
     };
+  }
+
+  /**
+   * 获取用户绑定的美容师信息(从外部接口)
+   * @param memberPhone 用户手机号
+   * @returns 美容师手机号或null
+   */
+  private async getUserBindBeautician(memberPhone: string): Promise<string | null> {
+    try {
+      const apiUrl = `https://adminapi.luolifen.cn/member/weiXin/wx/getUserBindBeautianByPhone/flag-channel/meishifen?memberPhone=${memberPhone}`;
+
+      const response = await axios.get(apiUrl, {
+        timeout: 5000, // 5秒超时
+      });
+
+      // 检查返回状态
+      if (response.data && response.data.code === 200 && response.data.status === 1) {
+        const beauticianData = response.data.data;
+        if (beauticianData && beauticianData.phone) {
+          return beauticianData.phone;
+        }
+      }
+
+      return null;
+    } catch (error) {
+      // 记录错误日志,但不阻断主流程
+      console.error('获取用户绑定美容师信息失败:', error.message);
+      return null;
+    }
+  }
+
+  /**
+   * 通过手机号匹配本地美容师
+   * @param phone 美容师手机号
+   * @returns 美容师实体或null
+   */
+  private async getLocalExpertByPhone(phone: string): Promise<UserExpertEntity | null> {
+    try {
+      const expert = await this.userExpertEntity.findOne({
+        where: {
+          phone: phone,
+          status: 1,  // 启用状态
+          isDeleted: 0, // 未删除
+        },
+      });
+
+      return expert || null;
+    } catch (error) {
+      console.error('查询本地美容师失败:', error.message);
+      return null;
+    }
+  }
+
+  /**
+   * 给美容师派发销售积分
+   * @param expertId 美容师ID
+   * @param code 产品码
+   * @param salePoint 销售积分
+   * @param productName 产品名称
+   */
+  private async distributeSalePointsToExpert(
+    expertId: number,
+    code: string,
+    salePoint: number,
+    productName: string
+  ): Promise<void> {
+    try {
+      await this.updateUserPointsLocal({
+        userId: expertId,
+        points: salePoint,
+        detail: {
+          code: code,
+          source: 'SALE_RECOMMEND',
+          description: productName,
+        },
+      });
+
+      console.log(`成功给美容师(ID:${expertId})派发销售积分:${salePoint}`);
+    } catch (error) {
+      console.error('给美容师派发销售积分失败:', error.message);
+      // 不抛出异常,避免影响用户领取购买积分
+    }
   }
 }
