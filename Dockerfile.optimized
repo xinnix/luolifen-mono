@@ -28,8 +28,9 @@ COPY . .
 # 构建项目
 RUN npm run build
 
-# 删除开发依赖，只保留生产依赖
+# 删除开发依赖，但保留typescript（生产环境需要）
 RUN npm prune --production && \
+    npm install typescript --save && \
     rm -rf node_modules/.cache && \
     rm -rf /root/.npm && \
     rm -rf /tmp/*
@@ -55,6 +56,7 @@ COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/package.json ./
 COPY --from=builder /app/src/entities.ts ./
+COPY --from=builder /app/bootstrap.js ./
 
 # 如果端口更换，这边可以更新一下
 EXPOSE 8001
@@ -62,5 +64,5 @@ EXPOSE 8001
 # 使用dumb-init作为入口点，优雅处理信号
 ENTRYPOINT ["dumb-init", "--"]
 
-# 启动应用
-CMD ["node", "dist/index.js"]
+# 启动应用（使用 bootstrap.js）
+CMD ["node", "bootstrap.js"]
