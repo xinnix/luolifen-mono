@@ -57,6 +57,7 @@ COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/package.json ./
 COPY --from=builder /app/src/entities.ts ./
 COPY --from=builder /app/bootstrap.js ./
+COPY --from=builder /app/public ./public
 
 # 如果端口更换，这边可以更新一下
 EXPOSE 8001
