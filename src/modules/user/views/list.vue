@@ -259,7 +259,7 @@ const Search = useSearch({
 				name: 'el-select',
 				options: options.identity,
 				props: {
-					clearable: false,
+					clearable: true,
 
 				}
 			},
@@ -319,10 +319,8 @@ const Crud = useCrud(
 		service: service.user.info
 	},
 	app => {
-		// 初始刷新时使用用户自身的品牌权限
-		app.refresh({
-			identity: 'user'
-		});
+		// 初始刷新时不设置身份筛选，展示所有用户
+		app.refresh();
 	}
 );
 

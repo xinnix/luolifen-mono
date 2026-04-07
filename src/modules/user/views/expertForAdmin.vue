@@ -3,6 +3,8 @@
 		<cl-row>
 			<!-- 刷新按钮 -->
 			<cl-refresh-btn />
+				<!-- 新增按钮 -->
+				<cl-add-btn />
 			<!-- 导入按钮 -->
 			<cl-import-btn ref="importRef" template="/老销售员导入模板.xlsx" :on-config="onImportConfig"
 				:on-submit="onImportSubmit" />
@@ -50,6 +52,7 @@ import { useCool } from "/@/cool";
 import { useI18n } from "vue-i18n";
 import { ElMessage } from 'element-plus';
 import { ref, onMounted, computed } from 'vue';
+import StoreSelect from '../components/store-select.vue';
 
 const { service } = useCool();
 const { t } = useI18n();
@@ -68,40 +71,29 @@ const dealerLoading = ref(false);
 const Upsert = useUpsert({
 	items: [
 		{
-			label: t("编号"),
-			prop: "salerCode",
-			component: { name: "el-input", props: { clearable: true } },
-			span: 12,
-		},
-		{
 			label: t("姓名"),
 			prop: "name",
-			component: { name: "el-input", props: { clearable: true } },
+			component: { name: "el-input", props: { clearable: true, placeholder: "请输入产品专家姓名" } },
 			span: 12,
+			required: true,
 		},
 		{
 			label: t("手机号"),
 			prop: "phone",
-			component: { name: "el-input", props: { clearable: true } },
+			component: { name: "el-input", props: { clearable: true, placeholder: "请输入手机号" } },
 			span: 12,
-		},
-		{
-			label: t("地区"),
-			prop: "area",
-			component: { name: "el-input", props: { clearable: true } },
-			span: 12,
-		},
-		{
-			label: t("详细地址"),
-			prop: "address",
-			component: { name: "el-input", props: { clearable: true } },
-			span: 12,
+			required: true,
+			rules: [
+				{ required: true, message: "手机号不能为空" },
+				{ pattern: /^1[3-9]\d{9}$/, message: "手机号格式不正确" }
+			]
 		},
 		{
 			label: t("所属门店"),
-			prop: "storeName",
-			component: { name: "el-input", props: { clearable: true } },
-			span: 12,
+			prop: "dealerId",
+			component: { vm: StoreSelect },
+			span: 24,
+			required: true,
 		}
 	],
 });
