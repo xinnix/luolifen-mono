@@ -1,6 +1,6 @@
 import { Init, Inject, Provide } from '@midwayjs/core';
 import { BaseService, CoolCommException } from '@cool-midway/core';
-import { Equal, Repository } from 'typeorm';
+import { Equal, Repository, Not } from 'typeorm';
 import { InjectEntityModel } from '@midwayjs/typeorm';
 import axios from 'axios';
 import { UserAccountEntity } from '../entity/account';
@@ -327,6 +327,9 @@ export class UserAccountService extends BaseService {
     const product = await this.productProductEntity.findOneBy({
       id: itemCode.productId,
     });
+    if (!product) {
+      throw new CoolCommException('产品不存在');
+    }
     let buyPoint = product.buyPoint;
     let salePoint = product.salePoint;
 
@@ -347,6 +350,11 @@ export class UserAccountService extends BaseService {
     });
     if (isExist) {
       throw new CoolCommException('该产品销售奖励已被领取');
+    }
+
+    // 检查码是否已售出
+    if (itemCode.isSold === 1) {
+      throw new CoolCommException('该产品积分已被领取');
     }
 
     // 判断当前码的经销商和用户绑定的经销商是否一致
@@ -387,11 +395,17 @@ export class UserAccountService extends BaseService {
         if (beauticianPhone) {
           // 2. 匹配本地美容师
           const localExpert = await this.getLocalExpertByPhone(beauticianPhone);
+          //还要找当当前专家匹配的用户;
 
-          if (localExpert) {
+          const expertUser = await this.userInfoEntity.findOneBy({
+            identityId: localExpert?.id,
+            identity: 'expert',
+          });
+
+          if (expertUser) {
             // 3. 给美容师派发销售积分
             await this.distributeSalePointsToExpert(
-              localExpert.id,
+              expertUser.id,
               code,
               salePoint,
               product.name
@@ -418,6 +432,16 @@ export class UserAccountService extends BaseService {
         brandId: product.brandId,
       },
     });
+
+    // 标记产品码为已售出
+    itemCode.isSold = 1;
+    itemCode.soldTime = new Date();
+    itemCode.buyerId = userId;
+    await this.itemCodeCodeEntity.save(itemCode);
+
+    // 触发产品码售出事件，自动创建销售记录和减少库存
+    this.coolEventManager.emit('itemcode.code.sold', itemCode);
+
     return {
       code: itemCode.codeValue,
       points: buyPoint,
@@ -476,7 +500,9 @@ export class UserAccountService extends BaseService {
    * @param memberPhone 用户手机号
    * @returns 美容师手机号或null
    */
-  private async getUserBindBeautician(memberPhone: string): Promise<string | null> {
+  private async getUserBindBeautician(
+    memberPhone: string
+  ): Promise<string | null> {
     try {
       const apiUrl = `https://adminapi.luolifen.cn/member/weiXin/wx/getUserBindBeautianByPhone/flag-channel/meishifen?memberPhone=${memberPhone}`;
 
@@ -485,7 +511,11 @@ export class UserAccountService extends BaseService {
       });
 
       // 检查返回状态
-      if (response.data && response.data.code === 200 && response.data.status === 1) {
+      if (
+        response.data &&
+        response.data.code === 200 &&
+        response.data.status === 1
+      ) {
         const beauticianData = response.data.data;
         if (beauticianData && beauticianData.phone) {
           return beauticianData.phone;
@@ -505,13 +535,14 @@ export class UserAccountService extends BaseService {
    * @param phone 美容师手机号
    * @returns 美容师实体或null
    */
-  private async getLocalExpertByPhone(phone: string): Promise<UserExpertEntity | null> {
+  private async getLocalExpertByPhone(
+    phone: string
+  ): Promise<UserExpertEntity | null> {
     try {
       const expert = await this.userExpertEntity.findOne({
         where: {
           phone: phone,
-          status: 1,  // 启用状态
-          isDeleted: 0, // 未删除
+          status: 1, // 启用状态
         },
       });
 
@@ -552,4 +583,9 @@ export class UserAccountService extends BaseService {
       // 不抛出异常,避免影响用户领取购买积分
     }
   }
+}
+function NOT(
+  arg0: number
+): number | import('typeorm').FindOperator<number> | undefined {
+  throw new Error('Function not implemented.');
 }
