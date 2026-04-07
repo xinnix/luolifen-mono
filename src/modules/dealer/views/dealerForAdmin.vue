@@ -117,10 +117,12 @@ async function onExportData(data: any) {
 		status: Crud.value?.params?.status,
 		keyWord: Crud.value?.params?.keyWord
 	});
+	const levelNames = ['总部', '一级经销商', '二级经销商', '三级经销商', '四级经销商', '五级经销商'];
 	return res.map((item: any) => {
 		return {
 			...item,
-			level: item.level === 1 ? t('总部') : item.level === 2 ? t('地区') : t('门店'),
+			level: levelNames[item.level] || `${item.level}级经销商`,
+			isStore: item.isStore === 1 ? '是' : '否',
 			status: item.status === 1 ? t('启用') : t('禁用'),
 			brandNames: item.brandIds
 				.split(',')
@@ -162,16 +164,18 @@ const Upsert = useUpsert({
 			required: true
 		},
 		{
-			label: t('级别'),
-			prop: 'level',
-			hook: 'number',
+			label: t('是否为门店'),
+			prop: 'isStore',
 			component: {
 				name: 'el-radio-group',
-				props: { min: 1 },
-				options: options.level.filter(x => x.value !== 0)
+				options: [
+					{ label: '否', value: 0 },
+					{ label: '是', value: 1 }
+				]
 			},
 			value: 0,
-			required: true
+			span: 12,
+			required: true,
 		},
 		{
 			label: t('状态'),
@@ -220,23 +224,6 @@ const Upsert = useUpsert({
 		// },
 
 		{
-			label: t('选择上级'),
-			prop: 'parentId',
-			hidden: ({ scope }) => scope.level === 0,
-			component: {
-				name: 'cl-select',
-				props: {
-					tree: true,
-					current: true,
-					labelKey: 'name',
-					valueKey: 'id',
-					checkStrictly: true
-				}
-			},
-			span: 12,
-			required: true
-		},
-		{
 			label: t('代理品牌'),
 			prop: 'brandIds',
 			component: {
@@ -251,16 +238,19 @@ const Upsert = useUpsert({
 		}
 	],
 	async onOpened(data) {
-		//从后端拿到 brands
+		// 从后端拿到 brands
 		brandList.value = await service.brand.brand.list({
 			status: 1
 		});
+
+		// 设置品牌选项
 		Upsert.value.setOptions(
 			'brandIds',
 			brandList.value.map(x => {
 				return { label: x.name, value: x.id + '' };
 			})
 		);
+
 	},
 	async onSubmit(data, { next, close, done }) {
 		console.log('=== onSubmit 调用 ===');
@@ -295,7 +285,15 @@ const Table = useTable({
 		{ label: t('名称'), prop: 'name', minWidth: 340, align: 'left' },
 		{ label: t('编号'), prop: 'dealerCode', minWidth: 240, align: 'left' },
 		// { label: t("上级"), prop: "parentName", minWidth: 140 },
-		{ label: t('级别'), prop: 'level', minWidth: 100, dict: options.level },
+		// 是否门店显示
+		{
+			label: t('是否门店'),
+			prop: 'isStore',
+			minWidth: 100,
+			formatter(row: any) {
+				return row.isStore === 1 ? '是' : '否';
+			}
+		},
 		{ label: t('联系人'), prop: 'contact', minWidth: 100 },
 		{ label: t('电话'), prop: 'phone', minWidth: 120 },
 		{
@@ -538,7 +536,8 @@ async function onDealerImport(data: any, { done, close }) {
 	const processedData = data.list.map((item, index) => {
 		const processed = {
 			name: item['经销商名称'].trim(),
-			level: 1, // 经销商级别设为1（地区）
+			level: 1, // 经销商级别设为1（地区）- 已废弃，改用isStore
+			isStore: 0, // 经销商默认不是门店
 			status: item['帐号状态'].trim() == '正常' ? 1 : 0,
 			address: item.address || item['详细地址'].trim() || '',
 			contact: item.contact || item['负责人'].trim() || '',
@@ -586,7 +585,8 @@ async function onStoreImport(data: any, { done, close }) {
 	const processedData = data.list.map((item, index) => {
 		const processed = {
 			name: item['门店名称'].trim(),
-			level: 2, // 门店级别设为2
+			level: 2, // 门店级别设为2 - 已废弃，改用isStore
+			isStore: 1, // 门店默认是门店
 			status: item['帐号状态'].trim() == '启用' ? 1 : 0,
 			address: item.address || item['详细地址'].trim() || '',
 			contact: item.contact || item['负责人'].trim() || '',

@@ -274,6 +274,7 @@ const Table = useTable({
 	contextMenu: [],
 	columns: [
 		{ type: 'selection' },
+		{ label: t('批次'), prop: 'id', minWidth: 120 },
 		{ label: t('操作人'), prop: 'operatorName', minWidth: 120 },
 		{ label: t('品牌'), prop: 'brandName', minWidth: 120 },
 		// {

@@ -359,15 +359,17 @@ const Upsert = useUpsert({
 		// 	span: 12,
 		// },
 		{
-			label: t("级别"),
-			prop: "level",
-			hook: "number",
+			label: t("是否为门店"),
+			prop: "isStore",
 			component: {
 				name: "el-radio-group",
-				options: [],
+				options: [
+					{ label: "否", value: 0 },
+					{ label: "是", value: 1 }
+				]
 			},
+			value: 1,
 			span: 12,
-			value: 2,// 只能创建门店
 			required: true,
 		},
 		{
@@ -389,7 +391,7 @@ const Upsert = useUpsert({
 	async onOpened(data) {
 		console.log('表单打开，接收到的数据:', data);
 
-		//从后端拿到 brands
+		// 从后端拿到 brands
 		brandList.value = await service.brand.brand.list({
 			status: 1
 		});
@@ -397,76 +399,74 @@ const Upsert = useUpsert({
 		curUserDealer.value = await service.dealer.dealer.info({
 			id: user.info?.dealerId
 		});
-		console.log(curUserDealer.value.brandIds);
+
+		// 设置品牌选项
 		Upsert.value.setOptions("brandIds", curUserDealer.value.brandIds.map(x => {
 			return { label: brandList.value.find(y => y.id + '' === x)?.name, value: x }
 		}));
-		Upsert.value.setOptions("level", options.level.filter((x) => x.value > curUserDealer.value.level));
 
-		// 调试：打印编辑模式下的表单数据
-		if (data && data.id) {
-			console.log('编辑模式 - 表单数据详情:', {
-				coordinates: data.coordinates,
-				address: data.address,
-				detailAddress: data.detailAddress,
-				longitude: data.longitude,
-				latitude: data.latitude
-			});
-		}
+
+		console.log('编辑模式 - 表单数据详情:', {
+			coordinates: data?.coordinates,
+			address: data?.address,
+			detailAddress: data?.detailAddress,
+			level: data?.level,
+			isStore: data?.isStore
+		});
 	},
 	async onSubmit(data, { next, close, done }) {
 		if (data.id) {
+			// 编辑模式
+			if (Array.isArray(data.brandIds)) {
+				data.brandIds = data.brandIds.join(',');
+			}
 			next(data);
 		} else {
-			//弹窗提示
+			// 新建模式：弹窗提示
 			ElMessageBox.confirm('创建后，代理商初始账号为提供的手机号，密码为手机号后六位', '提示', {
 				confirmButtonText: '确定',
 				cancelButtonText: '取消',
 				type: 'warning',
-			}).then(async (res) => {
-				if (res === 'confirm') {
-					try {
-						// 处理品牌ID
-						if (Array.isArray(data.brandIds)) {
-							data.brandIds = data.brandIds.join(',');
-						}
-
-						// 设置基本信息
-						data.status = 1;
-						data.parentId = curUserDealer.value.id;
-						console.log(data);
-
-						// 地理位置信息已经通过hook处理，确保数据完整性
-						if (!data.province || !data.city || !data.district) {
-							ElMessage.warning('请选择完整的省市区信息');
-							done();
-							return;
-						}
-
-						if (!data.address) {
-							ElMessage.warning('请填写详细地址');
-							done();
-							return;
-						}
-
-						await service.dealer.dealer.add(data);
-						ElMessage.success('创建成功');
-						close();
-					} catch (e: any) {
-						ElMessage.error(e.message);
-						done()
+			}).then(async () => {
+				try {
+					// 处理品牌ID
+					if (Array.isArray(data.brandIds)) {
+						data.brandIds = data.brandIds.join(',');
 					}
-					Crud.value?.refresh();
-					done();
-				} else {
 
+					// 设置基本信息
+					data.status = 1;
+
+
+					// 自动设置上级经销商为当前用户的经销商
+					data.parentId = user.info?.dealerId;
+
+					// 地理位置信息验证
+					if (!data.province || !data.city || !data.district) {
+						ElMessage.warning('请选择完整的省市区信息');
+						done();
+						return;
+					}
+
+					if (!data.address) {
+						ElMessage.warning('请填写详细地址');
+						done();
+						return;
+					}
+
+					await service.dealer.dealer.add(data);
+					ElMessage.success('创建成功');
+					close();
+					Crud.value?.refresh();
+				} catch (e: any) {
+					ElMessage.error(e.message);
 				}
+				done();
 			}).catch(() => {
-				console.log('取消');
+				console.log('取消创建');
 				done();
 			});
 		}
-
 	},
 });
 
@@ -477,7 +477,15 @@ const Table = useTable({
 		{ label: t("编号"), prop: "dealerCode", minWidth: 120, align: "left" },
 		{ label: t("名称"), prop: "name", minWidth: 120, align: "left" },
 		// { label: t("上级"), prop: "parentName", minWidth: 140 },
-		{ label: t("级别"), prop: "level", minWidth: 100, dict: options.level },
+		// 是否门店显示
+		{
+			label: t("是否门店"),
+			prop: "isStore",
+			minWidth: 100,
+			formatter(row: any) {
+				return row.isStore === 1 ? '是' : '否';
+			}
+		},
 		{
 			label: t("所在地区"),
 			prop: "location",
