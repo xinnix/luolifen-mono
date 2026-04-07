@@ -39,13 +39,23 @@ export class UserExpertService extends BaseService {
     if (Array.isArray(param)) {
       return super.add(param);
     }
-    const { name, phone } = param;
+    const { name, phone, dealerId: inputDealerId } = param;
     const operatorId = this.ctx.staff?.adminId || this.ctx.admin.userId;
     const operator = await this.baseSysUserEntity.findOne({
       where: {
         id: operatorId,
       },
     });
+
+    // 确定 dealerId (关键修改)
+    let dealerId: number;
+    if (inputDealerId) {
+      dealerId = inputDealerId;  // 管理员传入的门店ID
+    } else if (operator?.dealerId) {
+      dealerId = operator.dealerId;  // 经销商操作者的门店ID
+    } else {
+      throw new CoolCommException('缺少门店信息,请选择门店');
+    }
 
     const isGuide = await this.userGuideEntity.findOne({
       where: {
@@ -64,11 +74,17 @@ export class UserExpertService extends BaseService {
     if (isExist) {
       throw new CoolCommException('该手机号已被绑定产品专家，请联系管理员');
     }
+
+    // 查询门店信息
     const dealer = await this.dealerDealerEntity.findOne({
       where: {
-        id: operator.dealerId,
+        id: dealerId,
       },
     });
+    if (!dealer) {
+      throw new CoolCommException('门店不存在');
+    }
+
     const parentDealer = await this.dealerDealerEntity.findOne({
       where: {
         id: dealer?.parentId,
@@ -84,7 +100,7 @@ export class UserExpertService extends BaseService {
       dealerName: parentDealer?.name + '-' + parentDealer?.dealerCode,
       storeName: dealer?.name + '-' + dealer?.dealerCode,
       createType: '人工录入',
-      createBy: operator?.name,
+      createBy: operator?.name || '管理员',
       status: 1,
     });
     this.coolEventManager.emit('expert.add', expert);
