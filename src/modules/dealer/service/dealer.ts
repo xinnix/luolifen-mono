@@ -49,7 +49,18 @@ export class DealerDealerService extends BaseService {
    */
   @CoolTransaction({ isolation: 'SERIALIZABLE' })
   async add(param: any, queryRunner?: QueryRunner): Promise<Object> {
-    // 1. 创建用户
+    // 1. 根据 parentId 自动计算 level
+    let level = 0;
+    if (param.parentId) {
+      const parent = await queryRunner.manager.findOne(DealerDealerEntity, {
+        where: { id: param.parentId },
+      });
+      if (parent) {
+        level = parent.level + 1;
+      }
+    }
+
+    // 2. 创建用户
     const userId = await this.baseSysUserService.add({
       username: param.phone,
       password: param.phone.substring(5),
@@ -62,11 +73,11 @@ export class DealerDealerService extends BaseService {
       status: 1,
     });
 
-    // 2. 创建经销商
+    // 3. 创建经销商
     const dealer = new DealerDealerEntity();
     dealer.name = param.name;
-    dealer.level = param.level;
-    dealer.status = param.status;
+    dealer.level = level; // 自动计算
+    dealer.status = param.status || 1;
     dealer.contact = param.contact;
     dealer.province = param.province;
     dealer.city = param.city;
@@ -77,7 +88,7 @@ export class DealerDealerService extends BaseService {
     dealer.phone = param.phone;
     dealer.parentId = param.parentId;
     dealer.brandIds = param.brandIds;
-    dealer.isStore = param.level === 2 ? 1 : 0;
+    dealer.isStore = param.isStore || 0; // 从前端获取，不再自动推断
     dealer.isImport = param.isImport || 0;
     dealer.dealerCode = param.dealerCode;
     dealer.registerCode = await this.generateUniqueRegisterCode();
@@ -86,16 +97,16 @@ export class DealerDealerService extends BaseService {
       dealer
     );
 
-    // 3. 更新用户信息
+    // 4. 更新用户信息
     await this.baseSysUserService.update({
       id: userId,
       dealerId: dealerInfo.id,
       dealerName: dealerInfo.name,
     });
 
-    // 4. 获取角色并分配
+    // 5. 根据 isStore 分配角色
     let role = await this.baseSysRoleService.getRoleByLabel('dealer_op');
-    if (dealer.isStore) {
+    if (dealer.isStore === 1) {
       role = await this.baseSysRoleService.getRoleByLabel('store_manager');
     }
 
@@ -104,15 +115,51 @@ export class DealerDealerService extends BaseService {
       roleIdList: [role.id],
     });
 
-    // 提交事务
-    // await queryRunner.commitTransaction();
     return { success: true, dealerId: dealerInfo.id };
   }
 
   async update(param): Promise<void> {
     const { id, ...rest } = param;
-    // 检查更新经销商状态问题，如果状态为不可用，其下属的所有用户应该也更新为不可用
 
+    // 1. 如果修改了 parentId，重新计算 level
+    if (rest.parentId !== undefined) {
+      let level = 0;
+      if (rest.parentId) {
+        const parent = await this.dealerDealerEntity.findOne({
+          where: { id: rest.parentId },
+        });
+        if (parent) {
+          level = parent.level + 1;
+        }
+      }
+      rest.level = level;
+    }
+
+    // 2. 如果修改了 isStore，更新用户角色
+    if (rest.isStore !== undefined) {
+      const oldDealer = await this.dealerDealerEntity.findOne({
+        where: { id },
+      });
+      if (oldDealer && oldDealer.isStore !== rest.isStore) {
+        const users = await this.baseSysUserEntity.find({
+          where: { dealerId: id },
+        });
+
+        for (const user of users) {
+          const role =
+            rest.isStore === 1
+              ? await this.baseSysRoleService.getRoleByLabel('store_manager')
+              : await this.baseSysRoleService.getRoleByLabel('dealer_op');
+
+          await this.baseSysUserService.updateUserRole({
+            id: user.id,
+            roleIdList: [role.id],
+          });
+        }
+      }
+    }
+
+    // 3. 原有状态同步逻辑：如果状态为不可用，其下属的所有用户应该也更新为不可用
     await this.baseSysUserEntity.update(
       {
         dealerId: id,
