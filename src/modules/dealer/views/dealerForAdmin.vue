@@ -224,6 +224,23 @@ const Upsert = useUpsert({
 		// },
 
 		{
+			label: t('选择上级'),
+			prop: 'parentId',
+			hidden: ({ scope }) => scope.level === 0,
+			component: {
+				name: 'cl-select',
+				props: {
+					tree: true,
+					current: true,
+					labelKey: 'name',
+					valueKey: 'id',
+					checkStrictly: true
+				}
+			},
+			span: 12,
+			required: true
+		},
+		{
 			label: t('代理品牌'),
 			prop: 'brandIds',
 			component: {
