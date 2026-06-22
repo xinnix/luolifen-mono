@@ -32,7 +32,8 @@
                 :indicator-dots="false" :duration="400" :previous-margin="'32rpx'" :next-margin="'32rpx'"
                 @change="onBrandChange" style="width: 100%; height: 380rpx;">
                 <swiper-item v-for="(acc, idx) in brandAccounts" :key="acc.brandId"
-                    style="display:flex;align-items:center;justify-content:center;">
+                    class="brand-swiper-item"
+                    style="display:flex;align-items:center;justify-content:center;background:transparent;">
                     <view class="brand-card" :class="{ 'brand-card-active': idx === currentBrandIndex }"
                         :style="{ background: brandTheme(idx).bg }">
                         <view class="brand-card-glow" :style="{ background: brandTheme(idx).glow }"></view>
@@ -881,6 +882,12 @@ async function addToCart(item: any) {
     width: 100%;
     height: 380rpx;
     margin: 0;
+    background: transparent;
+
+    /* 兜底：确保 swiper-item 透明，避免圆角缺口处露出方角底色 */
+    .brand-swiper-item {
+        background: transparent;
+    }
 }
 
 .brand-card {
@@ -892,13 +899,14 @@ async function addToCart(item: any) {
     position: relative;
     transform: scale(0.9);
     opacity: 0.6;
-    transition: transform 0.35s cubic-bezier(0.25, 0.46, 0.45, 0.94), opacity 0.35s ease, box-shadow 0.35s ease;
-    box-shadow: 0 6rpx 18rpx rgba(0, 0, 0, 0.12);
+    transition: transform 0.35s cubic-bezier(0.25, 0.46, 0.45, 0.94), opacity 0.35s ease;
+    /* 不用外阴影：swiper 的 overflow:hidden 会按 swiper 自身的方角边界裁切卡片圆角阴影，
+       在卡片四角外侧留下"直角灰边"。卡片层次改由渐变背景 + glow 光晕 + sheen 光泽提供 */
+    box-shadow: none;
 
     &.brand-card-active {
         transform: scale(1);
         opacity: 1;
-        box-shadow: 0 12rpx 32rpx rgba(0, 0, 0, 0.22);
     }
 
     .brand-card-glow {
