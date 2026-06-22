@@ -21,7 +21,11 @@ import { PosterPosterService } from '../../service/poster';
   service: PosterPosterService,
   pageQueryOp: {
     keyWordLikeFields: ['title'],
-    fieldEq: ['status'],
+    fieldEq: ['status', 'brandId'],
+  },
+  listQueryOp: {
+    keyWordLikeFields: ['title'],
+    fieldEq: ['status', 'brandId'],
   },
 })
 export class AppPosterPosterController extends BaseController {

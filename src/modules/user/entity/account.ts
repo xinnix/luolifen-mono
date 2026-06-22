@@ -2,12 +2,16 @@ import { BaseEntity } from '../../base/entity/base';
 import { Column, Entity, Index } from 'typeorm';
 
 /**
- * 积分账户
+ * 积分账户（按品牌隔离：一个用户每个品牌一条账户）
  */
 @Entity('user_account')
+@Index(['userId', 'brandId'], { unique: true })
 export class UserAccountEntity extends BaseEntity {
   @Column({ comment: '用户ID' })
   userId: number;
+
+  @Column({ comment: '品牌ID' })
+  brandId: number;
 
   @Column({ comment: '手机号', nullable: true })
   phone: string;

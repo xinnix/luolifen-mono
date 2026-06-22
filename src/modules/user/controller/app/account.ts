@@ -21,9 +21,19 @@ export class AppUserAccountController extends BaseController {
   userAccountService: UserAccountService;
 
   @Get('/getAccountInfoByUserId')
-  async getAccountInfoByUserId(@Query('userId') userId: number) {
+  async getAccountInfoByUserId(
+    @Query('userId') userId: number,
+    @Query('brandId') brandId: number
+  ) {
     return this.ok(
-      await this.userAccountService.getAccountInfoByUserId(userId)
+      await this.userAccountService.getAccountInfoByUserId(userId, brandId)
+    );
+  }
+
+  @Get('/listByUserId')
+  async listByUserId(@Query('userId') userId: number) {
+    return this.ok(
+      await this.userAccountService.getAccountListByUserId(userId)
     );
   }
 

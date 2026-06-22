@@ -1,6 +1,6 @@
 import { Init, Inject, Provide } from '@midwayjs/core';
 import { BaseService, CoolCommException } from '@cool-midway/core';
-import { Equal, Repository, Not } from 'typeorm';
+import { Equal, Repository, Not, In } from 'typeorm';
 import { InjectEntityModel } from '@midwayjs/typeorm';
 import axios from 'axios';
 import { UserAccountEntity } from '../entity/account';
@@ -9,6 +9,7 @@ import { ItemCodeCodeEntity } from '../../itemcode/entity/code';
 import { ProductProductEntity } from '../../product/entity/product';
 import { ProductPointEntity } from '../../product/entity/point';
 import { BrandConfEntity } from '../../brand/entity/conf';
+import { BrandBrandEntity } from '../../brand/entity/brand';
 import { UserWxEntity } from '../entity/wx';
 import { UserInfoEntity } from '../entity/info';
 import { UserExpertEntity } from '../entity/expert';
@@ -32,6 +33,8 @@ export class UserAccountService extends BaseService {
   productPointEntity: Repository<ProductPointEntity>;
   @InjectEntityModel(BrandConfEntity)
   brandConfEntity: Repository<BrandConfEntity>;
+  @InjectEntityModel(BrandBrandEntity)
+  brandBrandEntity: Repository<BrandBrandEntity>;
   @InjectEntityModel(UserWxEntity)
   userWxEntity: Repository<UserWxEntity>;
 
@@ -53,9 +56,13 @@ export class UserAccountService extends BaseService {
   @Inject()
   ctx;
 
-  async getAccountInfoByUserId(userId: number) {
+  async getAccountInfoByUserId(userId: number, brandId?: number) {
+    if (!brandId) {
+      throw new CoolCommException('缺少品牌ID');
+    }
     const res = await this.userAccountEntity.findOneBy({
       userId: userId,
+      brandId: brandId,
     });
     const user = await this.userInfoEntity.findOneBy({
       id: userId,
@@ -63,13 +70,42 @@ export class UserAccountService extends BaseService {
     if (!res) {
       return await this.userAccountEntity.save({
         userId,
-        phone: user.phone,
-        currentPoints: 0, // 临时改成初始积分
-        totalPoints: 0, // 临时改成初始积分
+        brandId,
+        phone: user?.phone,
+        currentPoints: 0,
+        totalPoints: 0,
       });
     } else {
       return res;
     }
+  }
+
+  /**
+   * 获取用户所有品牌的积分账户（按累计积分倒序，带品牌名称/logo）
+   */
+  async getAccountListByUserId(userId: number) {
+    const accounts = await this.userAccountEntity.find({
+      where: { userId },
+      order: { totalPoints: 'DESC' },
+    });
+    if (!accounts.length) return [];
+    const brands = await this.brandBrandEntity.find({
+      where: { id: In(accounts.map((a) => a.brandId)) },
+    });
+    const brandMap = new Map(brands.map((b) => [b.id, b]));
+    return accounts.map((a) => {
+      const brand = brandMap.get(a.brandId);
+      return {
+        id: a.id,
+        userId: a.userId,
+        brandId: a.brandId,
+        phone: a.phone,
+        currentPoints: a.currentPoints,
+        totalPoints: a.totalPoints,
+        brandName: brand?.name || '',
+        brandLogo: brand?.logo || '',
+      };
+    });
   }
 
   async updateUserPointsInYz({
@@ -172,10 +208,13 @@ export class UserAccountService extends BaseService {
     userId: number;
     points: number;
     detail?: any;
-    brandId?: number;
   }) {
     try {
-      const account = await this.getAccountInfoByUserId(userId);
+      const brandId = detail?.brandId;
+      if (!brandId) {
+        throw new CoolCommException('积分操作缺少品牌ID');
+      }
+      const account = await this.getAccountInfoByUserId(userId, brandId);
       //找到User
       const userInfo = await this.userInfoEntity.findOneBy({
         id: userId,
@@ -200,7 +239,7 @@ export class UserAccountService extends BaseService {
       userAccountRecord.orderNum = detail.orderNum || '';
       userAccountRecord.source = detail.source || '';
       userAccountRecord.description = detail.description || '';
-      userAccountRecord.brandId = detail.brandId || null;
+      userAccountRecord.brandId = brandId;
       userAccountRecord.status = 1;
       await userAccountRecord.save();
     } catch (error) {
@@ -408,7 +447,8 @@ export class UserAccountService extends BaseService {
               expertUser.id,
               code,
               salePoint,
-              product.name
+              product.name,
+              product.brandId
             );
           } else {
             console.warn(`未找到匹配的本地美容师,手机号:${beauticianPhone}`);
@@ -487,6 +527,7 @@ export class UserAccountService extends BaseService {
         code: code,
         source: 'SALE_RECOMMEND',
         description: product.name,
+        brandId: product.brandId,
       },
     });
     return {
@@ -564,7 +605,8 @@ export class UserAccountService extends BaseService {
     expertId: number,
     code: string,
     salePoint: number,
-    productName: string
+    productName: string,
+    brandId: number
   ): Promise<void> {
     try {
       await this.updateUserPointsLocal({
@@ -574,6 +616,7 @@ export class UserAccountService extends BaseService {
           code: code,
           source: 'SALE_RECOMMEND',
           description: productName,
+          brandId: brandId,
         },
       });
 

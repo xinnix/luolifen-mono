@@ -116,5 +116,6 @@ export class OrderOrderEntity extends BaseEntity {
     costPoints: number;
     totalPoints: number;
     price: number;
+    brandId: number;
   }[];
 }
