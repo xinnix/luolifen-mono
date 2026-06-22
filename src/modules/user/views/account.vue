@@ -36,10 +36,22 @@ defineOptions({
 import { useCrud, useTable, useUpsert, useSearch } from "@cool-vue/crud";
 import { useCool } from "/@/cool";
 import { useI18n } from "vue-i18n";
+import { ref, onMounted } from "vue";
 import UserSelect from "/$/user/components/user-select.vue";
 
 const { service } = useCool();
 const { t } = useI18n();
+
+// 品牌列表
+const brandList = ref<any[]>([]);
+async function loadBrandList() {
+	try {
+		const res = await service.brand.brand.list();
+		brandList.value = res || [];
+	} catch (error) {
+		console.error("加载品牌列表失败:", error);
+	}
+}
 
 // cl-upsert
 const Upsert = useUpsert({
@@ -51,48 +63,51 @@ const Upsert = useUpsert({
 			required: true,
 		},
 		{
-			label: t("选择用户微信"),
-			prop: "userWxId",
-			component: { name: "el-input", props: { clearable: true } },
-			span: 12,
-		},
-		{
-			label: t("选择小程序"),
-			prop: "appId",
-			component: { name: "el-input", props: { clearable: true } },
-			span: 12,
-			required: true,
-		},
-		{
 			label: t("选择品牌"),
 			prop: "brandId",
-			component: { name: "el-input", props: { clearable: true } },
-			span: 12,
+			component: {
+				name: "el-select",
+				props: { clearable: true, filterable: true, placeholder: t("请选择品牌") },
+				options: [],
+			},
+			required: true,
 		},
 		{
 			label: t("当前积分"),
 			prop: "currentPoints",
-			component: { name: "el-input", props: { clearable: true } },
-			span: 12,
+			component: { name: "el-input-number", props: { min: 0 } },
 			required: true,
 		},
 		{
 			label: t("累计积分"),
 			prop: "totalPoints",
-			component: { name: "el-input", props: { clearable: true } },
-			span: 12,
+			component: { name: "el-input-number", props: { min: 0 } },
 			required: true,
 		},
 	],
+	async onOpened() {
+		Upsert.value?.setOptions(
+			"brandId",
+			brandList.value.map((x: any) => ({ label: x.name, value: x.id }))
+		);
+	},
 });
 
 // cl-table
 const Table = useTable({
 	columns: [
 		{ type: "selection" },
-		{ label: t("用户微信ID"), prop: "userWxId", minWidth: 120 },
-		{ label: t("小程序"), prop: "appId", minWidth: 120 },
-		{ label: t("品牌ID"), prop: "brandId", minWidth: 120 },
+		{ label: t("ID"), prop: "id", minWidth: 80 },
+		{ label: t("用户ID"), prop: "userId", minWidth: 100 },
+		{
+			label: t("品牌"),
+			prop: "brandId",
+			minWidth: 120,
+			formatter: (row: any) => {
+				const b = brandList.value.find((x: any) => x.id === row.brandId);
+				return b ? b.name : row.brandId ? String(row.brandId) : "-";
+			},
+		},
 		{ label: t("当前积分"), prop: "currentPoints", minWidth: 120 },
 		{ label: t("累计积分"), prop: "totalPoints", minWidth: 120 },
 		{
@@ -114,17 +129,41 @@ const Table = useTable({
 });
 
 // cl-search
-const Search = useSearch();
+const Search = useSearch({
+	items: [
+		{
+			prop: "brandId",
+			label: t("品牌"),
+			component: {
+				name: "el-select",
+				props: { clearable: true, placeholder: t("全部品牌") },
+			},
+		},
+		{
+			prop: "userId",
+			label: t("用户ID"),
+			component: { name: "el-input", props: { clearable: true } },
+		},
+	],
+});
 
 // cl-crud
 const Crud = useCrud(
 	{
-		service: service.user.accountRecord,
+		service: service.user.account,
 	},
 	(app) => {
 		app.refresh();
-	},
+	}
 );
+
+onMounted(async () => {
+	await loadBrandList();
+	Search.value?.setOptions(
+		"brandId",
+		brandList.value.map((x: any) => ({ label: x.name, value: x.id }))
+	);
+});
 
 // 刷新
 function refresh(params?: any) {

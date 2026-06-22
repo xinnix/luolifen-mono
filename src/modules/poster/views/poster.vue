@@ -169,22 +169,23 @@ const Upsert = useUpsert({
 		// 	value: 1,
 		// 	required: true,
 		// },
-		// {
-		// 	label: t("选择品牌"),
-		// 	prop: "brandId",
-		// 	component: {
-		// 		name: "el-select",
-		// 		props: {
-		// 			clearable: true,
-		// 			placeholder: t("请选择品牌")
-		// 		}
-
-		// 	},
-		// 	options: [],
-		// 	span: 12,
-		// },
+		{
+			label: t("选择品牌"),
+			prop: "brandId",
+			component: {
+				name: "el-select",
+				props: {
+					clearable: true,
+					filterable: true,
+					placeholder: t("请选择品牌")
+				},
+				options: [],
+			},
+			span: 12,
+			required: true,
+		},
 	],
-	onOpen: async () => {
+	onOpened: async () => {
 		Upsert.value?.setOptions("brandId", brandOptions.value);
 	},
 });
@@ -226,12 +227,17 @@ const Table = useTable({
 				name: "cl-switch"
 			}
 		},
-		// {
-		// 	label: t("品牌"),
-		// 	prop: "brandName",
-		// 	minWidth: 120,
-
-		// },
+		{
+			label: t("品牌"),
+			prop: "brandId",
+			minWidth: 120,
+			formatter: (row: any) => {
+				const b = (brandOptions.value as any[]).find(
+					(x: any) => x.value === row.brandId
+				);
+				return b ? b.label : row.brandId ? String(row.brandId) : "-";
+			},
+		},
 		// {
 		// 	label: t("跳转链接"),
 		// 	prop: "link",

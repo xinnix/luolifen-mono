@@ -3450,6 +3450,53 @@ declare namespace Eps {
 		[key: string]: any;
 	}
 
+	interface UserAccountEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 用户ID
+		 */
+		userId?: number;
+
+		/**
+		 * 品牌ID
+		 */
+		brandId?: number;
+
+		/**
+		 * 手机号
+		 */
+		phone?: string;
+
+		/**
+		 * 当前积分
+		 */
+		currentPoints?: number;
+
+		/**
+		 * 累计积分
+		 */
+		totalPoints?: number;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: string;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: string;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
 	interface UserAccountRecordEntity {
 		/**
 		 * ID
@@ -7458,6 +7505,75 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
+	interface UserAccount {
+		/**
+		 * adjust
+		 */
+		adjust(data?: any): Promise<any>;
+
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<UserAccountEntity>;
+
+		/**
+		 * 列表查询
+		 */
+		list(data?: any): Promise<UserAccountEntity[]>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: UserAccountEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			adjust: string;
+			delete: string;
+			update: string;
+			info: string;
+			list: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			adjust: boolean;
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			list: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
 	interface UserAccountRecord {
 		/**
 		 * 删除
@@ -8169,6 +8285,7 @@ declare namespace Eps {
 		space: { info: SpaceInfo; type: SpaceType };
 		task: { info: TaskInfo };
 		user: {
+			account: UserAccount;
 			accountRecord: UserAccountRecord;
 			address: UserAddress;
 			coupon: UserCoupon;

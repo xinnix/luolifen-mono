@@ -110,6 +110,17 @@ const { t } = useI18n();
 const user = useUserStore();
 const selectedStatus = ref(1);
 
+// 品牌列表
+const brandList = ref<any[]>([]);
+async function loadBrandList() {
+	try {
+		const res = await service.brand.brand.list();
+		brandList.value = res || [];
+	} catch (error) {
+		console.error("加载品牌列表失败:", error);
+	}
+}
+
 // 选项
 const options = reactive({
 	payType: [
@@ -131,6 +142,17 @@ const Upsert = useUpsert({
 			prop: "name",
 			component: { name: "el-input", props: { clearable: true } },
 			span: 24,
+			required: true,
+		},
+		{
+			label: t("所属品牌"),
+			prop: "brandId",
+			component: {
+				name: "el-select",
+				props: { clearable: true, filterable: true, placeholder: t("请选择品牌") },
+				options: [],
+			},
+			span: 12,
 			required: true,
 		},
 
@@ -188,6 +210,18 @@ const Upsert = useUpsert({
 		}
 		data.price = data.price / 100;
 		data.cost = data.cost / 100;
+		// 填充品牌下拉（按管理员品牌权限过滤）
+		const userBrandIds = user.info?.brandIds;
+		let brandOptions = brandList.value.map((x: any) => ({
+			label: x.name,
+			value: x.id,
+		}));
+		if (userBrandIds && userBrandIds.length > 0) {
+			brandOptions = brandOptions.filter((x: any) =>
+				userBrandIds.includes(String(x.value))
+			);
+		}
+		Upsert.value?.setOptions("brandId", brandOptions);
 	},
 	onSubmit(data, { done, next, close }) {
 		data.price = Number(data.price) * 100;
@@ -208,7 +242,15 @@ const Table = useTable({
 			showOverflowTooltip: true,
 			minWidth: 200,
 		},
-		// { label: t("所属品牌"), prop: "brandName", minWidth: 140 },
+		{
+			label: t("所属品牌"),
+			prop: "brandId",
+			minWidth: 140,
+			formatter: (row: any) => {
+				const b = brandList.value.find((x: any) => x.id === row.brandId);
+				return b ? b.name : row.brandId ? String(row.brandId) : "-";
+			},
+		},
 		{ label: t("展示价格"), prop: "price", minWidth: 140, formatter: (row) => '¥' + (row.price / 100).toFixed(2) },
 		{ label: t("成本价格"), prop: "cost", minWidth: 140, formatter: (row) => '¥' + (row.cost / 100).toFixed(2) },
 
@@ -319,7 +361,7 @@ function refresh(params?: any) {
 }
 
 onMounted(() => {
-
+	loadBrandList();
 });
 
 // =========================
