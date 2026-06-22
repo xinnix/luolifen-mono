@@ -11,9 +11,6 @@
 
         <!-- 积分卡片 -->
         <view class="member-card">
-            <view class="member-card-bg">
-                <image src="/static/member-bar.png" mode="widthFix" style="width:688rpx;height:336rpx;" />
-            </view>
 
             <!-- 未登录状态 -->
             <view v-if="!user.token" class="member-login-guide">
@@ -30,37 +27,62 @@
                 </view>
             </view>
 
-            <!-- 已登录状态 -->
+            <!-- 已登录状态：品牌积分卡片横滑 -->
+<swiper v-if="brandAccounts.length" class="brand-swiper" :current="currentBrandIndex"
+                :indicator-dots="false" :duration="400" :previous-margin="'32rpx'" :next-margin="'32rpx'"
+                @change="onBrandChange" style="width: 100%; height: 380rpx;">
+                <swiper-item v-for="(acc, idx) in brandAccounts" :key="acc.brandId"
+                    style="display:flex;align-items:center;justify-content:center;">
+                    <view class="brand-card" :class="{ 'brand-card-active': idx === currentBrandIndex }"
+                        :style="{ background: brandTheme(idx).bg }">
+                        <view class="brand-card-glow" :style="{ background: brandTheme(idx).glow }"></view>
+                        <view class="brand-card-sheen"></view>
+                        <view class="brand-card-content">
+                            <view class="brand-card-top">
+                                <image v-if="acc.brandLogo" :src="acc.brandLogo" class="brand-logo" />
+                                <text class="brand-name-text">{{ acc.brandName || '品牌积分' }}</text>
+                            </view>
+                            <view class="brand-card-main">
+                                <text class="points-value">{{ acc.currentPoints }}</text>
+                                <text class="points-label">可用积分</text>
+                            </view>
+                            <view class="brand-card-total">
+                                <text>累计积分</text>
+                                <text class="brand-card-total-num">{{ acc.totalPoints }}</text>
+                            </view>
+                        </view>
+                    </view>
+                </swiper-item>
+            </swiper>
+            <!-- 暂无品牌积分（新用户未扫码） -->
             <view v-else class="member-logged-in">
                 <view class="member-header">
                     <view class="member-name">
                         <view class="member-name-text">
                             <text>{{ user.info?.nickName || '爱美小姐姐' }}</text>
-                            <uni-icons type="compose" size="20" color="#EFE0B9" @click="goEdit" />
-
                         </view>
-                        <view class="member-subtitle">{{ user.info?.slogan || '决心美丽' }}
-                        </view>
-
-                    </view>
-                    <view class="member-qr">
-                        <cl-icon name="qrcode" :size="50" color="#EFE0B9" />
+                        <view class="member-subtitle">扫码正品即可累积品牌积分</view>
                     </view>
                 </view>
-
                 <view class="member-bottom">
                     <view class="member-points">
-                        <uni-icons fontFamily="CustomFont" size="32" color="#EFE0B9">{{ '\ue70c' }}</uni-icons>
-                        <text class="points-value">{{ userAccount.currentPoints }}</text>
+                        <text class="points-value">0</text>
                     </view>
-                    <view class="member-action">
-                        <text v-if="user.info?.identity === 'expert'">产品专家</text>
+                    <view class="member-action" @click="goScanVerify">
+                        <text>去扫码</text>
                     </view>
                 </view>
             </view>
         </view>
 
 
+
+        <!-- 品牌切换指示点（多于1个品牌时显示，提示可左右滑动） -->
+        <view class="brand-dots" v-if="brandAccounts.length > 1">
+            <view v-for="(acc, idx) in brandAccounts" :key="acc.brandId" class="brand-dot"
+                :class="{ 'brand-dot-active': idx === currentBrandIndex }"
+                @click="currentBrandIndex = idx"></view>
+        </view>
 
         <!-- 功能按钮区 -->
         <view class="function-buttons">
@@ -252,6 +274,7 @@ const isModalVisible = ref(false);
 const isMemberModalVisible = ref(false);
 const userQRCode = ref('');
 const posterList = ref<any[]>([]);
+const hasShownPoster = ref(false);
 const currentPosterIndex = ref(0);
 
 // 搜索相关
@@ -260,9 +283,11 @@ let searchTimer: any = null;
 
 function refresh(params?: any) {
     const { data, next } = onRefresh(params);
+    const brandId = brandAccounts.value[currentBrandIndex.value]?.brandId;
     next(service.goods.goods.page({
         ...data,
-        status: 1
+        status: 1,
+        brandId,
     }));
 }
 
@@ -354,9 +379,12 @@ onShow(async () => {
 
         const appId = uni.getAccountInfoSync().miniProgram.appId;
 
-        userAccount.value = await service.user.account.getAccountInfoByUserId({
+        brandAccounts.value = await service.user.account.listByUserId({
             userId: user.info?.id,
-        })
+        });
+        currentBrandIndex.value = 0;
+        // 加载当前品牌的海报（首次自动弹窗）
+        await loadPosters(true);
     }
 
     refresh({
@@ -365,25 +393,39 @@ onShow(async () => {
 
 })
 onLoad(async () => {
-
-    // 加载营销海报
     if (user.token) {
         user.get();
     }
     await conf.getConf();
-    if (user.info?.id) {
-        loadPosters();
-    }
-
+    // 海报改在 onShow 里按当前品牌加载（依赖 brandAccounts）
 })
 
 defineExpose({
     refresh,
 });
-const userAccount = ref<{ currentPoints: number; cash: number }>({
-    currentPoints: 404,
-    cash: 0,
-});
+// 用户各品牌积分账户 + 当前选中品牌
+const brandAccounts = ref<any[]>([]);
+const currentBrandIndex = ref(0);
+
+// 品牌主题色调色板（深色调 + 金文字，协调不突兀；按卡片索引循环取色，相邻不同色）
+const brandThemes = [
+    { bg: 'linear-gradient(135deg, #2b2520 0%, #15110d 100%)', glow: 'rgba(198,124,92,0.18)' },
+    { bg: 'linear-gradient(135deg, #3a2434 0%, #1c1018 100%)', glow: 'rgba(198,92,124,0.16)' },
+    { bg: 'linear-gradient(135deg, #1f302a 0%, #0e1815 100%)', glow: 'rgba(124,180,150,0.14)' },
+    { bg: 'linear-gradient(135deg, #1f2a3a 0%, #0e141e 100%)', glow: 'rgba(124,150,198,0.16)' },
+    { bg: 'linear-gradient(135deg, #2c2438 0%, #15101e 100%)', glow: 'rgba(150,124,198,0.16)' },
+    { bg: 'linear-gradient(135deg, #3a2c1f 0%, #1c150e 100%)', glow: 'rgba(198,150,92,0.16)' },
+];
+function brandTheme(idx: number) {
+    return brandThemes[Math.abs(idx) % brandThemes.length];
+}
+
+// 切换品牌卡片 → 联动礼品列表与海报
+function onBrandChange(e: any) {
+    currentBrandIndex.value = e.detail.current;
+    refresh({ page: 1 });
+    loadPosters(false);
+}
 
 
 // 角标数量
@@ -497,16 +539,18 @@ function hideMemberQR() {
 }
 
 // 海报相关方法
-async function loadPosters() {
+async function loadPosters(autoShow = false) {
     try {
+        const brandId = brandAccounts.value[currentBrandIndex.value]?.brandId;
         const res = await service.poster.poster.list({
-            brandId: user.info?.brandId,
+            brandId,
             status: 1,
         });
         posterList.value = res || [];
 
-        // 如果有海报且首次进入，显示弹窗
-        if (posterList.value.length > 0) {
+        // 仅首次进入时自动弹窗，切换品牌只更新数据不再弹
+        if (autoShow && !hasShownPoster.value && posterList.value.length > 0) {
+            hasShownPoster.value = true;
             showPosterModal.value = true;
             // 延迟启动动画，确保DOM渲染完成
             setTimeout(() => {
@@ -666,32 +710,27 @@ async function addToCart(item: any) {
     flex-direction: column;
     align-items: flex-start;
     justify-content: space-between;
-    width: 688rpx;
-    height: 336rpx;
+    width: 100%;
+    height: 380rpx;
     position: relative;
     // background: linear-gradient(135deg, #1a1a1a 0%, #978b8b 50%, #1a1a1a 100%);
-    margin: 32rpx 32rpx;
-    border-radius: 16rpx;
+    margin: 20rpx 0;
+    border-radius: 28rpx;
     color: #EFE0B9;
     overflow: hidden;
     box-sizing: border-box;
-
-    .member-card-bg {
-        position: absolute;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-        z-index: 0;
-    }
 
     // 未登录引导样式
     .member-login-guide {
         position: absolute;
         top: 0;
-        left: 0;
-        width: 100%;
+        left: 32rpx;
+        right: 32rpx;
+        width: auto;
         height: 100%;
+        background:
+            linear-gradient(160deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0) 50%),
+            linear-gradient(135deg, #2b2520 0%, #15110d 100%);
         display: flex;
         align-items: center;
         justify-content: center;
@@ -760,9 +799,13 @@ async function addToCart(item: any) {
     .member-logged-in {
         position: absolute;
         top: 0;
-        left: 0;
-        width: 100%;
+        left: 32rpx;
+        right: 32rpx;
+        width: auto;
         height: 100%;
+        background:
+            linear-gradient(160deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0) 50%),
+            linear-gradient(135deg, #2b2520 0%, #15110d 100%);
         display: flex;
         flex-direction: column;
         align-items: flex-start;
@@ -830,6 +873,142 @@ async function addToCart(item: any) {
         .member-action {
             font-size: 24rpx;
             color: #EFE0B9;
+        }
+    }
+}
+
+.brand-swiper {
+    width: 100%;
+    height: 380rpx;
+    margin: 0;
+}
+
+.brand-card {
+    width: 686rpx;
+    height: 380rpx;
+    margin: 0 auto;
+    border-radius: 32rpx;
+    overflow: hidden;
+    position: relative;
+    transform: scale(0.9);
+    opacity: 0.6;
+    transition: transform 0.35s cubic-bezier(0.25, 0.46, 0.45, 0.94), opacity 0.35s ease, box-shadow 0.35s ease;
+    box-shadow: 0 6rpx 18rpx rgba(0, 0, 0, 0.12);
+
+    &.brand-card-active {
+        transform: scale(1);
+        opacity: 1;
+        box-shadow: 0 12rpx 32rpx rgba(0, 0, 0, 0.22);
+    }
+
+    .brand-card-glow {
+        position: absolute;
+        top: -40%;
+        right: -25%;
+        width: 80%;
+        height: 120%;
+        filter: blur(50rpx);
+        z-index: 0;
+        pointer-events: none;
+    }
+
+    .brand-card-sheen {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: linear-gradient(160deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0) 45%);
+        z-index: 1;
+        pointer-events: none;
+    }
+
+    .brand-card-content {
+        position: relative;
+        z-index: 2;
+        height: 100%;
+        padding: 40rpx 44rpx;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        box-sizing: border-box;
+    }
+
+    .brand-card-top {
+        display: flex;
+        align-items: center;
+        gap: 14rpx;
+
+        .brand-logo {
+            width: 52rpx;
+            height: 52rpx;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.12);
+            border: 2rpx solid rgba(239, 224, 185, 0.25);
+        }
+
+        .brand-name-text {
+            font-size: 30rpx;
+            font-weight: bold;
+            color: #EFE0B9;
+            letter-spacing: 1rpx;
+        }
+    }
+
+    .brand-card-main {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 6rpx;
+
+        .points-value {
+            font-family: Alimama Agile VF;
+            font-size: 84rpx;
+            font-weight: bold;
+            line-height: 84rpx;
+            color: #EFE0B9;
+            letter-spacing: 2rpx;
+        }
+
+        .points-label {
+            font-size: 22rpx;
+            color: rgba(239, 224, 185, 0.6);
+            letter-spacing: 2rpx;
+        }
+    }
+
+    .brand-card-total {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 24rpx;
+        color: rgba(239, 224, 185, 0.65);
+
+        .brand-card-total-num {
+            font-weight: bold;
+            color: rgba(239, 224, 185, 0.88);
+        }
+    }
+}
+
+.brand-dots {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 12rpx;
+    padding: 20rpx 0 4rpx 0;
+
+    .brand-dot {
+        width: 12rpx;
+        height: 12rpx;
+        border-radius: 50%;
+        background: rgba(34, 34, 34, 0.18);
+        transition: all 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+
+        &.brand-dot-active {
+            width: 36rpx;
+            border-radius: 6rpx;
+            background: #C67C5C;
         }
     }
 }

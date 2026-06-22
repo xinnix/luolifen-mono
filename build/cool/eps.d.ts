@@ -1968,6 +1968,11 @@ declare namespace Eps {
 		userId?: number;
 
 		/**
+		 * 品牌ID
+		 */
+		brandId?: number;
+
+		/**
 		 * 手机号
 		 */
 		phone?: string;
@@ -4299,6 +4304,11 @@ declare namespace Eps {
 		addUserPointsByCode(data?: any): Promise<any>;
 
 		/**
+		 * listByUserId
+		 */
+		listByUserId(data?: any): Promise<any>;
+
+		/**
 		 * 删除
 		 */
 		delete(data?: any): Promise<any>;
@@ -4339,6 +4349,7 @@ declare namespace Eps {
 			getAccountInfoByUserId: string;
 			addSalerPointsByCode: string;
 			addUserPointsByCode: string;
+			listByUserId: string;
 			delete: string;
 			update: string;
 			info: string;
@@ -4354,6 +4365,7 @@ declare namespace Eps {
 			getAccountInfoByUserId: boolean;
 			addSalerPointsByCode: boolean;
 			addUserPointsByCode: boolean;
+			listByUserId: boolean;
 			delete: boolean;
 			update: boolean;
 			info: boolean;

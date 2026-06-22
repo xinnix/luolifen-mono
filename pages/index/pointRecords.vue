@@ -1,9 +1,18 @@
 <template>
   <view class="point-records">
+    <!-- 品牌选择（多品牌时横滑） -->
+    <scroll-view scroll-x class="brand-tabs" v-if="brandAccounts.length > 1">
+      <view class="brand-tab" :class="{ active: acc.brandId === currentBrandId }"
+        v-for="acc in brandAccounts" :key="acc.brandId" @click="switchBrand(acc.brandId)">
+        <image v-if="acc.brandLogo" :src="acc.brandLogo" class="brand-tab-logo" />
+        <text class="brand-tab-name">{{ acc.brandName || '品牌' }}</text>
+      </view>
+    </scroll-view>
+
     <!-- 可用积分区域 -->
     <view class="points-header">
       <view class="available-points">
-        <text class="points-label">可用积分</text>
+        <text class="points-label">{{ currentBrandName }} 可用积分</text>
         <text class="points-value">{{ userPoints || 0 }}</text>
       </view>
     </view>
@@ -21,7 +30,6 @@
       <view v-for="item in filteredList" :key="item.id" class="record-item">
         <view class="record-content">
           <view class="record-left">
-            <!-- <image class="record-icon" :src="getRecordIcon(item)" mode="aspectFill" /> -->
             <view class="record-info">
               <text class="record-title">{{ getRecordTitle(item) }}</text>
               <text class="record-desc">{{ item.description || getRecordDesc(item) }}</text>
@@ -61,7 +69,14 @@ const user = useUserStore();
 // 当前选中的标签
 const currentTab = ref(0);
 
-// 用户积分
+// 用户各品牌账户 + 当前选中品牌
+const brandAccounts = ref<any[]>([]);
+const currentBrandId = ref<number | undefined>(undefined);
+const currentBrandName = computed(() =>
+  brandAccounts.value.find(b => b.brandId === currentBrandId.value)?.brandName || '当前品牌'
+);
+
+// 用户当前品牌可用积分
 const userPoints = ref(0);
 
 // 筛选标签
@@ -92,10 +107,13 @@ function switchTab(index: number) {
   currentTab.value = index;
 }
 
-// 获取记录图标
-function getRecordIcon(item: any) {
-  // 根据积分类型返回对应图标
-  return '/static/goods-placeholder.png'; // 默认图标
+// 切换品牌 → 刷新流水与余额
+function switchBrand(brandId: number) {
+  if (currentBrandId.value === brandId) return;
+  currentBrandId.value = brandId;
+  currentTab.value = 0;
+  refresh();
+  loadPoints();
 }
 
 // 获取记录标题
@@ -116,7 +134,6 @@ function getRecordDesc(item: any) {
 // 格式化时间
 function formatTime(time: string) {
   if (!time) return '';
-  // 将时间格式化为 YYYY-MM-DD HH:mm
   const date = new Date(time);
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -126,26 +143,41 @@ function formatTime(time: string) {
   return `${year}-${month}-${day} ${hour}:${minute}`;
 }
 
-function goBack() {
-  uni.navigateBack();
-}
-
 function refresh(params?: any) {
   const { data, next } = onRefresh(params);
   next(service.user.accountRecord.page({
     ...data,
     userId: user.info?.id,
+    brandId: currentBrandId.value,
   }));
 }
 
-// 页面加载时获取数据
+// 取当前品牌余额
+async function loadPoints() {
+  if (!user.info?.id || !currentBrandId.value) {
+    userPoints.value = 0;
+    return;
+  }
+  try {
+    const acc = await service.user.account.getAccountInfoByUserId({
+      userId: user.info.id,
+      brandId: currentBrandId.value,
+    });
+    userPoints.value = acc?.currentPoints || 0;
+  } catch (e) {
+    userPoints.value = 0;
+  }
+}
+
 onMounted(async () => {
+  try {
+    brandAccounts.value = await service.user.account.listByUserId({ userId: user.info?.id });
+  } catch (e) {
+    brandAccounts.value = [];
+  }
+  currentBrandId.value = brandAccounts.value[0]?.brandId;
   refresh();
-  // 获取用户当前积分
-  const userAccount = await service.user.account.getAccountInfoByUserId({
-    userId: user.info?.id,
-  })
-  userPoints.value = userAccount.currentPoints
+  await loadPoints();
 });
 </script>
 
@@ -155,9 +187,43 @@ onMounted(async () => {
   min-height: 100vh;
 }
 
+.brand-tabs {
+  background: #fff;
+  white-space: nowrap;
+  padding: 16rpx 24rpx;
+  border-bottom: 1rpx solid #F0F0F0;
+
+  .brand-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 8rpx;
+    padding: 12rpx 24rpx;
+    margin-right: 16rpx;
+    border-radius: 32rpx;
+    background: #F5F5F5;
+    font-size: 26rpx;
+    color: #666;
+
+    &.active {
+      background: linear-gradient(135deg, #C67C5C 0%, #B5695D 100%);
+      color: #fff;
+    }
+
+    .brand-tab-logo {
+      width: 32rpx;
+      height: 32rpx;
+      border-radius: 50%;
+    }
+
+    .brand-tab-name {
+      font-size: 26rpx;
+    }
+  }
+}
+
 .points-header {
   background: #fff;
-  padding: 60rpx 32rpx 40rpx 32rpx;
+  padding: 48rpx 32rpx 40rpx 32rpx;
   text-align: center;
 }
 
@@ -232,14 +298,6 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   flex: 1;
-}
-
-.record-icon {
-  width: 80rpx;
-  height: 80rpx;
-  border-radius: 8rpx;
-  margin-right: 24rpx;
-  background: #F0F0F0;
 }
 
 .record-info {

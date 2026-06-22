@@ -100,6 +100,15 @@ async function handleAddCart() {
 	}
 }
 
+async function loadAccount() {
+	if (user.info?.id && product.value?.brandId) {
+		userAccount.value = await service.user.account.getAccountInfoByUserId({
+			userId: user.info.id,
+			brandId: product.value.brandId,
+		});
+	}
+}
+
 onLoad(async (options) => {
 	// 这里可以根据 options.id 拉取产品详情
 	const goodId = options?.id;
@@ -109,13 +118,11 @@ onLoad(async (options) => {
 
 	if (res) {
 		product.value = res;
+		await loadAccount();
 	}
 });
 onShow(async () => {
-	if (user.info?.id)
-		userAccount.value = await service.user.account.getAccountInfoByUserId({
-			userId: user.info?.id,
-		})
+	await loadAccount();
 });
 </script>
 

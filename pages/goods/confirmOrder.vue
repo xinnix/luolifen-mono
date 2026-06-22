@@ -484,10 +484,6 @@ onLoad(async (options: any) => {
     const { id, from, goodsInfo } = options;
     const appId = uni.getAccountInfoSync().miniProgram.appId;
 
-    userAccount.value = await service.user.account.getAccountInfoByUserId({
-        userId: user.info?.id,
-    });
-
     // 判断是从购物车来还是单个商品
     if (from === 'cart' && goodsInfo) {
         fromCart.value = true;
@@ -503,8 +499,18 @@ onLoad(async (options: any) => {
             points: goods.value.costPoints,
             costPoints: goods.value.costPoints,
             pic: goods.value.squarePic,
-            squarePic: goods.value.squarePic
+            squarePic: goods.value.squarePic,
+            brandId: goods.value.brandId
         }];
+    }
+
+    // 按首件礼品品牌取该品牌积分余额（跨品牌以后端分组扣减为准）
+    const firstBrandId = goodsList.value[0]?.brandId;
+    if (user.info?.id && firstBrandId) {
+        userAccount.value = await service.user.account.getAccountInfoByUserId({
+            userId: user.info.id,
+            brandId: firstBrandId,
+        });
     }
 
     await getMyStore();
