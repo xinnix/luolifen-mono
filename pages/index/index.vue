@@ -28,13 +28,13 @@
             </view>
 
             <!-- 已登录状态：品牌积分卡片横滑 -->
-<swiper v-if="brandAccounts.length" class="brand-swiper" :current="currentBrandIndex"
+<swiper v-if="brand.brandAccounts.length" class="brand-swiper" :current="brand.currentBrandIndex"
                 :indicator-dots="false" :duration="400" :previous-margin="'32rpx'" :next-margin="'32rpx'"
                 @change="onBrandChange" style="width: 100%; height: 380rpx;">
-                <swiper-item v-for="(acc, idx) in brandAccounts" :key="acc.brandId"
+                <swiper-item v-for="(acc, idx) in brand.brandAccounts" :key="acc.brandId"
                     class="brand-swiper-item"
                     style="display:flex;align-items:center;justify-content:center;background:transparent;">
-                    <view class="brand-card" :class="{ 'brand-card-active': idx === currentBrandIndex }"
+                    <view class="brand-card" :class="{ 'brand-card-active': idx === brand.currentBrandIndex }"
                         :style="{ background: brandTheme(idx).bg }">
                         <view class="brand-card-glow" :style="{ background: brandTheme(idx).glow }"></view>
                         <view class="brand-card-sheen"></view>
@@ -79,10 +79,10 @@
 
 
         <!-- 品牌切换指示点（多于1个品牌时显示，提示可左右滑动） -->
-        <view class="brand-dots" v-if="brandAccounts.length > 1">
-            <view v-for="(acc, idx) in brandAccounts" :key="acc.brandId" class="brand-dot"
-                :class="{ 'brand-dot-active': idx === currentBrandIndex }"
-                @click="currentBrandIndex = idx"></view>
+        <view class="brand-dots" v-if="brand.brandAccounts.length > 1">
+            <view v-for="(acc, idx) in brand.brandAccounts" :key="acc.brandId" class="brand-dot"
+                :class="{ 'brand-dot-active': idx === brand.currentBrandIndex }"
+                @click="switchBrandByDot(idx)"></view>
         </view>
 
         <!-- 功能按钮区 -->
@@ -258,6 +258,7 @@ import { onLoad, onReady, onShow } from '@dcloudio/uni-app';
 import { useUserStore } from '/@/cool/store/user';
 import ScoreDialog from './components/ScoreDialog.vue';
 import { useConfStore } from '/@/cool/store/conf';
+import { useBrandStore } from '/@/cool/store/brand';
 
 const score = ref(404);
 
@@ -268,6 +269,7 @@ const sortOrder = ref<'ASC' | 'DESC'>('DESC');
 const { service } = useCool();
 const { onRefresh, list } = usePager();
 const user = useUserStore();
+const brand = useBrandStore();
 const showScoreDialog = ref(false);
 const showMemberModal = ref(false);
 const showPosterModal = ref(false);
@@ -284,7 +286,7 @@ let searchTimer: any = null;
 
 function refresh(params?: any) {
     const { data, next } = onRefresh(params);
-    const brandId = brandAccounts.value[currentBrandIndex.value]?.brandId;
+    const brandId = brand.currentBrandId;
     next(service.goods.goods.page({
         ...data,
         status: 1,
@@ -363,10 +365,27 @@ onShow(async () => {
         if (msg.value && msg.value.length > 0) {
             showNextMsg();
         }
+
+        const appId = uni.getAccountInfoSync().miniProgram.appId;
+
+        const accounts = await service.user.account.listByUserId({
+            userId: user.info?.id,
+        });
+
+        // 首次加载时初始化品牌，返回时保持当前选中品牌不变
+        if (brand.brandAccounts.length === 0) {
+            brand.initBrand(accounts);
+        } else {
+            // 非首次：更新列表但保持当前选中品牌不变
+            brand.setBrandAccounts(accounts);
+        }
+        // 加载当前品牌的海报（首次自动弹窗）
+        await loadPosters(true);
+
         // 获取未兑换的订单数量
         const unExchangeOrderCount = await service.order.order.unExchangeOrderCount({
             userId: user.info?.id,
-            brandId: user.info?.brandId,
+            brandId: brand.currentBrandId,
         })
         orderBadgeCount.value = unExchangeOrderCount;
 
@@ -377,15 +396,6 @@ onShow(async () => {
         } catch (error) {
             console.error('获取购物车数量失败:', error);
         }
-
-        const appId = uni.getAccountInfoSync().miniProgram.appId;
-
-        brandAccounts.value = await service.user.account.listByUserId({
-            userId: user.info?.id,
-        });
-        currentBrandIndex.value = 0;
-        // 加载当前品牌的海报（首次自动弹窗）
-        await loadPosters(true);
     }
 
     refresh({
@@ -404,9 +414,6 @@ onLoad(async () => {
 defineExpose({
     refresh,
 });
-// 用户各品牌积分账户 + 当前选中品牌
-const brandAccounts = ref<any[]>([]);
-const currentBrandIndex = ref(0);
 
 // 品牌主题色调色板（深色调 + 金文字，协调不突兀；按卡片索引循环取色，相邻不同色）
 const brandThemes = [
@@ -421,11 +428,36 @@ function brandTheme(idx: number) {
     return brandThemes[Math.abs(idx) % brandThemes.length];
 }
 
-// 切换品牌卡片 → 联动礼品列表与海报
-function onBrandChange(e: any) {
-    currentBrandIndex.value = e.detail.current;
+// 切换品牌卡片 → 联动礼品列表、海报、清理购物车
+async function handleBrandSwitch() {
+    // 如果购物车有商品，切换品牌时清空并提醒
+    if (cartBadgeCount.value > 0) {
+        try {
+            await service.goods.shoppingCart.clearCart();
+            cartBadgeCount.value = 0;
+            uni.showToast({
+                title: '已切换品牌，购物车已清空',
+                icon: 'none',
+                duration: 2000
+            });
+        } catch (error) {
+            console.error('清空购物车失败:', error);
+        }
+    }
     refresh({ page: 1 });
     loadPosters(false);
+}
+
+function onBrandChange(e: any) {
+    brand.switchBrandByIndex(e.detail.current);
+    handleBrandSwitch();
+}
+
+// 指示点点击切换品牌
+async function switchBrandByDot(idx: number) {
+    if (idx === brand.currentBrandIndex) return;
+    brand.switchBrandByIndex(idx);
+    handleBrandSwitch();
 }
 
 
@@ -542,7 +574,7 @@ function hideMemberQR() {
 // 海报相关方法
 async function loadPosters(autoShow = false) {
     try {
-        const brandId = brandAccounts.value[currentBrandIndex.value]?.brandId;
+        const brandId = brand.currentBrandId;
         const res = await service.poster.poster.list({
             brandId,
             status: 1,

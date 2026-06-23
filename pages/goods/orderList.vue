@@ -74,9 +74,11 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { onLoad, onShow } from '@dcloudio/uni-app';
 import { useUserStore } from '/@/cool/store/user';
+import { useBrandStore } from '/@/cool/store/brand';
 import { service } from '/@/cool/service';
 import { usePager } from '/@/cool';
 const user = useUserStore();
+const brand = useBrandStore();
 const { onRefresh, list } = usePager();
 const currentTab = ref('all');
 
@@ -90,8 +92,10 @@ const tabs = ref([
 
 function refresh(params?: any) {
     const { data, next } = onRefresh(params);
+    // 优先使用全局品牌的当前品牌，未设置时回退到用户默认品牌
+    const effectiveBrandId = brand.currentBrandId || user.info?.brandId;
     const queryParams: any = {
-        brandId: user.info?.brandId,
+        brandId: effectiveBrandId,
         userId: user.info?.id,
         ...data
     };
@@ -111,7 +115,7 @@ function refresh(params?: any) {
 function switchTab(tabValue: string) {
     currentTab.value = tabValue;
     refresh({
-        brandId: user.info?.brandId,
+        brandId: brand.currentBrandId,
     });
 }
 // 示例数据
@@ -142,7 +146,7 @@ function confirmReceipt(id: number) {
                     });
                     // 刷新列表
                     refresh({
-                        brandId: user.info?.brandId,
+                        brandId: brand.currentBrandId,
                     });
                 } catch (error) {
                     uni.showToast({
@@ -161,14 +165,14 @@ function goBack() {
 
 onLoad(() => {
     refresh({
-        brandId: user.info?.brandId,
+        brandId: brand.currentBrandId,
     });
 });
 
 // 页面显示时刷新数据（从其他页面返回时）
 onShow(() => {
     refresh({
-        brandId: user.info?.brandId,
+        brandId: brand.currentBrandId,
     });
 });
 
@@ -178,7 +182,7 @@ onMounted(() => {
         console.log('收到订单状态变化事件:', data);
         // 刷新订单列表
         refresh({
-            brandId: user.info?.brandId,
+            brandId: brand.currentBrandId,
         });
     });
 });

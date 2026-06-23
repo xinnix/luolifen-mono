@@ -1,9 +1,9 @@
 <template>
   <view class="point-records">
     <!-- 品牌选择（多品牌时横滑） -->
-    <scroll-view scroll-x class="brand-tabs" v-if="brandAccounts.length > 1">
-      <view class="brand-tab" :class="{ active: acc.brandId === currentBrandId }"
-        v-for="acc in brandAccounts" :key="acc.brandId" @click="switchBrand(acc.brandId)">
+    <scroll-view scroll-x class="brand-tabs" v-if="brand.brandAccounts.length > 1">
+      <view class="brand-tab" :class="{ active: acc.brandId === brand.currentBrandId }"
+        v-for="acc in brand.brandAccounts" :key="acc.brandId" @click="switchBrand(acc.brandId)">
         <image v-if="acc.brandLogo" :src="acc.brandLogo" class="brand-tab-logo" />
         <text class="brand-tab-name">{{ acc.brandName || '品牌' }}</text>
       </view>
@@ -62,22 +62,25 @@
 import { ref, computed, onMounted } from 'vue';
 import { usePager, service } from "/@/cool";
 import { useUserStore } from '/@/cool/store/user';
+import { useBrandStore } from '/@/cool/store/brand';
 
 const { onRefresh, list } = usePager();
 const user = useUserStore();
+const brand = useBrandStore();
 
 // 当前选中的标签
 const currentTab = ref(0);
 
-// 用户各品牌账户 + 当前选中品牌
-const brandAccounts = ref<any[]>([]);
-const currentBrandId = ref<number | undefined>(undefined);
+// 当前品牌名称（来自全局 store）
 const currentBrandName = computed(() =>
-  brandAccounts.value.find(b => b.brandId === currentBrandId.value)?.brandName || '当前品牌'
+  brand.brandAccounts.find(b => b.brandId === brand.currentBrandId)?.brandName || '当前品牌'
 );
 
 // 用户当前品牌可用积分
 const userPoints = ref(0);
+
+// 当前查询绑定的品牌 ID（捕获切换时值，避免竞态）
+const activeBrandId = ref<number | undefined>(undefined);
 
 // 筛选标签
 const tabs = [
@@ -93,12 +96,17 @@ const dict = ref([
   { label: '推荐购买', value: 'SALE_RECOMMEND' }
 ]);
 
-// 过滤后的列表
+// 过滤后的列表（按品牌 + 筛选标签双保险）
 const filteredList = computed(() => {
-  const filterList = list.value.filter(item => item.status !== 2);
+  const filterList = list.value.filter((item: any) => {
+    // 服务端已按 brandId 过滤，但客户顿二次过滤避免竞态
+    if (activeBrandId.value && item.brandId !== activeBrandId.value) return false;
+    if (item.status === 2) return false;
+    return true;
+  });
   if (currentTab.value === 0) return filterList; // 全部
-  if (currentTab.value === 1) return filterList.filter(item => item.points > 0); // 已获得
-  if (currentTab.value === 2) return filterList.filter(item => item.points < 0); // 已消耗
+  if (currentTab.value === 1) return filterList.filter((item: any) => item.points > 0); // 已获得
+  if (currentTab.value === 2) return filterList.filter((item: any) => item.points < 0); // 已消耗
   return filterList;
 });
 
@@ -107,12 +115,14 @@ function switchTab(index: number) {
   currentTab.value = index;
 }
 
-// 切换品牌 → 刷新流水与余额
+// 切换品牌 → 同步到全局 store，刷新流水与余额
 function switchBrand(brandId: number) {
-  if (currentBrandId.value === brandId) return;
-  currentBrandId.value = brandId;
+  if (brand.currentBrandId === brandId) return;
+  brand.switchBrand(brandId);
   currentTab.value = 0;
-  refresh();
+  // 记录当前切换的品牌 ID，用于客户端二次过滤
+  activeBrandId.value = brandId;
+  refresh({ page: 1 });
   loadPoints();
 }
 
@@ -145,23 +155,29 @@ function formatTime(time: string) {
 
 function refresh(params?: any) {
   const { data, next } = onRefresh(params);
+  // 优先使用全局品牌的当前品牌，未设置时回退到用户默认品牌
+  const effectiveBrandId = brand.currentBrandId || user.info?.brandId;
+  if (effectiveBrandId) {
+    activeBrandId.value = effectiveBrandId;
+  }
   next(service.user.accountRecord.page({
     ...data,
     userId: user.info?.id,
-    brandId: currentBrandId.value,
+    brandId: effectiveBrandId,
   }));
 }
 
 // 取当前品牌余额
 async function loadPoints() {
-  if (!user.info?.id || !currentBrandId.value) {
+  const effectiveBrandId = brand.currentBrandId || user.info?.brandId;
+  if (!user.info?.id || !effectiveBrandId) {
     userPoints.value = 0;
     return;
   }
   try {
     const acc = await service.user.account.getAccountInfoByUserId({
       userId: user.info.id,
-      brandId: currentBrandId.value,
+      brandId: effectiveBrandId,
     });
     userPoints.value = acc?.currentPoints || 0;
   } catch (e) {
@@ -170,12 +186,16 @@ async function loadPoints() {
 }
 
 onMounted(async () => {
-  try {
-    brandAccounts.value = await service.user.account.listByUserId({ userId: user.info?.id });
-  } catch (e) {
-    brandAccounts.value = [];
+  // 优先使用全局 store 中的品牌数据
+  if (brand.brandAccounts.length === 0 && user.info?.id) {
+    // 如果 store 中没有数据（首次进入），主动拉取
+    try {
+      const accounts = await service.user.account.listByUserId({ userId: user.info?.id });
+      brand.initBrand(accounts);
+    } catch (e) {
+      // 静默失败，使用已有数据
+    }
   }
-  currentBrandId.value = brandAccounts.value[0]?.brandId;
   refresh();
   await loadPoints();
 });
