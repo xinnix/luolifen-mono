@@ -10,6 +10,7 @@ import { BrandConfEntity } from '../../brand/entity/conf';
 import { UserAccountRecordEntity } from '../../user/entity/accountRecord';
 import { DealerDealerEntity } from '../../dealer/entity/dealer';
 import { UserInfoEntity } from '../../user/entity/info';
+import { BaseSysUserService } from '../../base/service/sys/user';
 const QRCode = require('qrcode');
 /**
  * 订单
@@ -32,6 +33,72 @@ export class OrderOrderService extends BaseService {
   userAccountService: UserAccountService;
   @InjectEntityModel(UserInfoEntity)
   userInfoEntity: Repository<UserInfoEntity>;
+
+  /**
+   * 分页查询（重写：用 entityRenderPage 参数化绑定，绕开声明式 pageQueryOp 的 sqlParams 错位问题）
+   */
+  async page(query, option, connectionName) {
+    const find = this.orderOrderEntity.createQueryBuilder('a');
+
+    // 精确筛选
+    for (const key of ['dealerId', 'status', 'orderNum']) {
+      const v = query[key];
+      if (v !== undefined && v !== null && v !== '') {
+        find.andWhere(`a.${key} = :${key}`, { [key]: v });
+      }
+    }
+
+    // 品牌数据隔离：超管/未配置品牌 → 不限；其余仅看本人品牌
+    const admin = this.baseCtx?.admin;
+    let permittedBrandIds: number[] | null = null;
+    if (admin && admin.username !== 'admin') {
+      const userService = await this.baseCtx.requestContext.getAsync(
+        BaseSysUserService
+      );
+      const userInfo = await userService.person(admin.userId);
+      const ids = (userInfo.brandIds || [])
+        .map((id: any) => Number(id))
+        .filter((n: number) => Number.isFinite(n) && n > 0);
+      if (ids.length > 0) {
+        permittedBrandIds = ids;
+      }
+    }
+    const reqBrandId = Number(query.brandId);
+    const hasReqBrandId = Number.isFinite(reqBrandId) && reqBrandId > 0;
+    if (hasReqBrandId) {
+      if (permittedBrandIds && !permittedBrandIds.includes(reqBrandId)) {
+        find.andWhere('1 = 0');
+      } else {
+        find.andWhere('a.brandId = :reqBrandId', { reqBrandId });
+      }
+    } else if (permittedBrandIds) {
+      find.andWhere('a.brandId IN (:...permittedBrandIds)', {
+        permittedBrandIds,
+      });
+    }
+
+    // 排序（白名单防 SQL 注入）
+    const allowedSort = [
+      'id',
+      'createTime',
+      'updateTime',
+      'sendTime',
+      'confirmTime',
+      'points',
+      'status',
+      'cash',
+    ];
+    const orderField = allowedSort.includes(query.order)
+      ? query.order
+      : 'createTime';
+    find.addOrderBy(
+      `a.${orderField}`,
+      (query.sort || 'desc').toUpperCase() === 'ASC' ? 'ASC' : 'DESC'
+    );
+
+    return this.entityRenderPage(find, query, false);
+  }
+
   async unExchangeOrderCount(userId: number, brandId: number) {
     return this.orderOrderEntity.count({
       where: {
