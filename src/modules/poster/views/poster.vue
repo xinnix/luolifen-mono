@@ -38,10 +38,37 @@ import { useCool } from "/@/cool";
 import { useI18n } from "vue-i18n";
 import { ElMessage } from "element-plus";
 import { onMounted, ref } from "vue";
+import { useUserStore } from "../../base/store/user";
 
 const { service } = useCool();
 const { t } = useI18n();
-const brandOptions = ref([]);
+const user = useUserStore();
+const selectedBrand = ref<any>(null);
+const brandList = ref<any[]>([]);
+const brandOptions = ref<any[]>([]);
+
+// 按当前管理员可管理品牌过滤下拉选项（超管 / 未配置品牌 → 全部品牌）
+function buildBrandOptions() {
+	const userBrandIds = user.info?.brandIds;
+	let opts = brandList.value.map((x: any) => ({
+		label: x.name,
+		value: x.id,
+	}));
+	if (userBrandIds && userBrandIds.length > 0) {
+		opts = opts.filter((x: any) => userBrandIds.includes(String(x.value)));
+	}
+	return opts;
+}
+
+// 加载品牌列表
+async function loadBrandList() {
+	try {
+		const res = await service.brand.brand.list();
+		brandList.value = res || [];
+	} catch (error) {
+		console.error("加载品牌列表失败:", error);
+	}
+}
 
 // 选项配置
 const options = {
@@ -186,7 +213,7 @@ const Upsert = useUpsert({
 		},
 	],
 	onOpened: async () => {
-		Upsert.value?.setOptions("brandId", brandOptions.value);
+		Upsert.value?.setOptions("brandId", buildBrandOptions());
 	},
 });
 
@@ -286,6 +313,24 @@ const Table = useTable({
 const Search = useSearch({
 	items: [
 		{
+			label: t("所属品牌"),
+			prop: "brandId",
+			component: {
+				name: "el-select",
+				props: {
+					clearable: true,
+					filterable: true,
+					placeholder: t("请选择品牌"),
+					onChange(val: any) {
+						selectedBrand.value = val;
+						refresh({ brandId: val });
+					},
+				},
+				options: [],
+			},
+			value: selectedBrand,
+		},
+		{
 			label: t("标题"),
 			prop: "title",
 			component: {
@@ -314,10 +359,18 @@ function refresh(params?: any) {
 	Crud.value?.refresh(params);
 }
 onMounted(async () => {
-	const res = await service.brand.brand.list();
-	brandOptions.value = res.map((item) => ({
-		label: item.name,
-		value: item.id,
-	}));
+	await loadBrandList();
+	const opts = buildBrandOptions();
+	brandOptions.value = opts;
+	// 搜索栏品牌下拉限定在本人可管理品牌范围内，并默认选中第一个
+	Search.value?.setOptions("brandId", opts);
+	if (opts.length > 0) {
+		selectedBrand.value = opts[0].value;
+		Search.value?.setForm("brandId", opts[0].value);
+	}
+	// 首次加载按默认品牌过滤
+	refresh({
+		brandId: selectedBrand.value,
+	});
 });
 </script>
