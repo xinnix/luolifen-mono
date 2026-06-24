@@ -35,6 +35,13 @@ export class BrandBrandService extends BaseService {
     await this.brandConfEntity.update({ brandId: id }, { isDeleted: 1 });
   }
 
+  //根据码值前缀获取品牌
+  async findByCodePrefix(codePrefix: string) {
+    return await this.brandBrandEntity.findOne({
+      where: { codePrefix, isDeleted: 0, status: 1 },
+    });
+  }
+
   //根据小程序 appId 获取品牌 id
   async getBrandId(appId: string) {
     const brandConf = await this.brandConfEntity.findOne({

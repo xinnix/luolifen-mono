@@ -1,12 +1,22 @@
 import { Inject } from '@midwayjs/core';
-import { CoolController, BaseController } from '@cool-midway/core';
+import {
+  CoolController,
+  BaseController,
+  CoolUrlTag,
+  TagTypes,
+} from '@cool-midway/core';
 import { BrandBrandEntity } from '../../entity/brand';
 import { BrandBrandService } from '../../service/brand';
 import { SelectQueryBuilder } from 'typeorm';
+import { Get, Query } from '@midwayjs/core';
 
 /**
  * 品牌
  */
+@CoolUrlTag({
+  key: TagTypes.IGNORE_TOKEN,
+  value: ['findByCodePrefix'],
+})
 @CoolController({
   api: ['add', 'delete', 'update', 'info', 'list', 'page'],
   entity: BrandBrandEntity,
@@ -29,4 +39,11 @@ import { SelectQueryBuilder } from 'typeorm';
 export class AppBrandBrandController extends BaseController {
   @Inject()
   brandBrandService: BrandBrandService;
+
+  @Get('/findByCodePrefix')
+  async findByCodePrefix(@Query('codePrefix') codePrefix: string) {
+    return this.ok(
+      await this.brandBrandService.findByCodePrefix(codePrefix)
+    );
+  }
 }
