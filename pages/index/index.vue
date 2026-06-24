@@ -259,6 +259,7 @@ import { useUserStore } from '/@/cool/store/user';
 import ScoreDialog from './components/ScoreDialog.vue';
 import { useConfStore } from '/@/cool/store/conf';
 import { useBrandStore } from '/@/cool/store/brand';
+import { storage } from '/@/cool/utils';
 
 const score = ref(404);
 
@@ -352,7 +353,34 @@ async function onMsgDialogConfirm() {
     }
 }
 
+// 从其他小程序跳转的品牌 ID（暂存，登录后处理）
+const pendingBrandId = ref<number | undefined>(undefined);
+
 onShow(async () => {
+    // 处理从其他小程序跳转过来的品牌参数
+    const pendingBrandPrefix = storage.get('pendingBrandPrefix');
+    if (pendingBrandPrefix && !pendingBrandId.value) {
+        try {
+            const brand = await service.brand.brand.findByCodePrefix({
+                codePrefix: pendingBrandPrefix,
+            });
+            if (brand && brand.id) {
+                pendingBrandId.value = brand.id;
+                // 备份到 storage，以防页面重建后 ref 丢失
+                storage.set('pendingBrandId', brand.id);
+                console.log('[品牌跳转] 品牌ID:', brand.id);
+            }
+        } catch (err) {
+            console.error('[品牌跳转] 查询品牌失败:', err);
+        }
+    } else if (!pendingBrandPrefix && !pendingBrandId.value) {
+        // 从 storage 恢复（跨页面重建）
+        const savedBrandId = storage.get('pendingBrandId');
+        if (savedBrandId) {
+            pendingBrandId.value = Number(savedBrandId);
+        }
+    }
+
     // 如果用户已登录，才获取用户信息
     if (user.token) {
         await user.get();
@@ -372,12 +400,47 @@ onShow(async () => {
             userId: user.info?.id,
         });
 
-        // 首次加载时初始化品牌，返回时保持当前选中品牌不变
-        if (brand.brandAccounts.length === 0) {
-            brand.initBrand(accounts);
+        if (pendingBrandId.value) {
+            // 从其他小程序跳转过来，有指定的品牌
+            const targetId = pendingBrandId.value;
+            const existingAccount = accounts.find((a: any) => a.brandId === targetId);
+            let finalAccounts = accounts;
+
+            if (!existingAccount) {
+                // 没有该品牌的账户，自动创建一个积分为 0 的账户
+                try {
+                    await service.user.account.getAccountInfoByUserId({
+                        userId: user.info?.id,
+                        brandId: targetId,
+                    });
+                    console.log('[品牌跳转] 已自动创建品牌账户，brandId:', targetId);
+                    // 重新获取账户列表
+                    finalAccounts = await service.user.account.listByUserId({
+                        userId: user.info?.id,
+                    });
+                } catch (err) {
+                    console.error('[品牌跳转] 创建账户失败:', err);
+                }
+            }
+
+            // 初始化品牌并切换到指定品牌卡片
+            brand.initBrand(finalAccounts);
+            const targetIdx = brand.brandAccounts.findIndex((a: any) => a.brandId === targetId);
+            if (targetIdx !== -1) {
+                brand.switchBrandByIndex(targetIdx);
+            }
+            // 消费完毕，清除 storage 标记
+            storage.remove('pendingBrandPrefix');
+            storage.remove('pendingBrandId');
+            pendingBrandId.value = undefined;
         } else {
-            // 非首次：更新列表但保持当前选中品牌不变
-            brand.setBrandAccounts(accounts);
+            // 常规打开：首次加载时初始化品牌，返回时保持当前选中品牌不变
+            if (brand.brandAccounts.length === 0) {
+                brand.initBrand(accounts);
+            } else {
+                // 非首次：更新列表但保持当前选中品牌不变
+                brand.setBrandAccounts(accounts);
+            }
         }
         // 加载当前品牌的海报（首次自动弹窗）
         await loadPosters(true);

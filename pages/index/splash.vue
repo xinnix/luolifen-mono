@@ -10,6 +10,7 @@ import { onMounted, onUnmounted, ref } from 'vue';
 import { useCool } from "/@/cool";
 import { useConfStore } from "/@/cool/store/conf";
 import { onLoad, onShow } from '@dcloudio/uni-app';
+import { storage } from "/@/cool/utils";
 
 const conf = useConfStore();
 const { router } = useCool();
@@ -35,8 +36,13 @@ function navigateToHome() {
     }, 300); // 淡出动画持续时间
 }
 
-onLoad(async () => {
+onLoad(async (options) => {
     await conf.getConf();
+
+    // 从其他小程序跳转过来时，接收 brand 参数（码值前缀）
+    if (options && options.brand) {
+        storage.set('pendingBrandPrefix', options.brand);
+    }
 })
 
 onShow(() => {
