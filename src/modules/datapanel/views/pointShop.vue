@@ -18,7 +18,7 @@
 v-model="brandId" placeholder="全部品牌" style="width: 160px" :disabled="loading"
                         @change="onFilterChange">
                         <el-option label="全部品牌" :value="0" />
-                        <el-option v-for="b in brandList" :key="b.id" :label="b.name" :value="b.id" />
+                        <el-option v-for="b in brandOptions" :key="b.value" :label="b.label" :value="b.value" />
                     </el-select>
                 </div>
                 <div class="filter-item">
@@ -192,6 +192,9 @@ import {
     LegendComponent,
 } from 'echarts/components';
 import { service } from '/@/cool';
+import { useUserStore } from '../../base/store/user';
+
+const user = useUserStore();
 
 use([
     CanvasRenderer,
@@ -206,9 +209,27 @@ use([
 defineOptions({ name: 'point-shop-dashboard' });
 
 // ===== 筛选状态 =====
-const brandId = ref<number>(0); // 0 = 全部品牌
+const brandId = ref<number>(0); // 0 = 全部品牌；onMounted 默认选中第一个具体品牌
 const quickRange = ref<number>(30);
 const brandList = ref<any[]>([]);
+
+/**
+ * 按当前管理员可管理品牌过滤下拉选项（参考礼品管理页 goods.vue）
+ * 超管 / 未配置 brandIds → 全部品牌；其余仅看本人品牌
+ */
+function buildBrandOptions() {
+    const userBrandIds = (user.info as any)?.brandIds;
+    let opts = brandList.value.map((x: any) => ({
+        label: x.name,
+        value: x.id,
+    }));
+    if (userBrandIds && userBrandIds.length > 0) {
+        opts = opts.filter((x: any) =>
+            userBrandIds.includes(String(x.value))
+        );
+    }
+    return opts;
+}
 
 const buildRange = (days: number): [string, string] => {
     const pad = (n: number) => String(n).padStart(2, '0');
@@ -295,6 +316,8 @@ const overview = ref<OverviewData | null>(null);
 const trend = ref<TrendData>({ dates: [], orderCount: [], points: [] });
 const hotGoods = ref<HotGoodsItem[]>([]);
 const brandCompare = ref<BrandCompareItem[]>([]);
+
+const brandOptions = computed(() => buildBrandOptions());
 
 const metricCards = computed(() => [
     { key: 'orderCount', label: '兑换订单数', unit: '单', data: overview.value?.metrics.orderCount },
@@ -420,7 +443,14 @@ onMounted(async () => {
     } catch (e) {
         console.error('品牌列表加载失败:', e);
     }
-    await loadAllData();
+    // 默认选中第一个具体品牌（参考礼品管理页）
+    // 切换会触发 watch(brandId) 完成首次加载；无可管理品牌时保持 0 并手动加载
+    const opts = buildBrandOptions();
+    if (opts.length > 0) {
+        brandId.value = opts[0].value;
+    } else {
+        await loadAllData();
+    }
 });
 
 // 品牌切换由 @change 触发；dateRange 变化由 onDateChange/onQuickChange 触发
