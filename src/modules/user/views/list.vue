@@ -35,12 +35,19 @@ defineOptions({
 import { useCrud, useSearch, useTable, useUpsert } from '@cool-vue/crud';
 import { useI18n } from 'vue-i18n';
 import { useCool } from '/@/cool';
-import { reactive, ref, onMounted } from 'vue';
+import { reactive, ref, computed, onMounted } from 'vue';
 import { useUserStore } from '/@/modules/base/store/user';
 
 const { t } = useI18n();
 const { service } = useCool();
 const user = useUserStore();
+
+// 当前登录管理员是否为总部（所属经销商 level=0 或超管 admin）
+const isHeadquarters = computed(
+	() =>
+		user.info?.username === 'admin' ||
+		user.info?.dealer?.level === 0
+);
 
 // 品牌列表
 const brandList = ref<any[]>([]);
@@ -259,15 +266,15 @@ const Search = useSearch({
 				name: 'el-select',
 				options: options.identity,
 				props: {
-					clearable: true,
-
+					clearable: true
 				}
-			},
-
+			}
 		},
 		{
 			prop: 'dealerId',
 			label: t('所属经销商'),
+			// 仅总部管理员显示；经销商管理员由后端强制隔离，无需也不应选择
+			hidden: () => !isHeadquarters.value,
 			component: {
 				name: 'el-select',
 				options: dealerList,
@@ -282,8 +289,8 @@ const Search = useSearch({
 						if (!value)
 							Crud.value.refresh({
 								dealerId: null
-							})
-					},
+							});
+					}
 				}
 			}
 		},
@@ -291,18 +298,7 @@ const Search = useSearch({
 			prop: 'phone',
 			label: t('手机号'),
 			component: { name: 'el-input' }
-		},
-		// {
-		// 	prop: 'status',
-		// 	label: t('状态'),
-		// 	component: {
-		// 		name: 'el-select',
-		// 		options: options.status,
-		// 		props: {
-		// 			clearable: true
-		// 		}
-		// 	}
-		// }
+		}
 	],
 	onSearch: (form: any) => {
 		Crud.value?.refresh({
@@ -354,6 +350,16 @@ async function searchDealers(query: string) {
 
 // 组件挂载时加载品牌列表
 onMounted(async () => {
+	// 确保拿到最新的管理员信息（含 dealer.level）以决定是否显示经销商搜索项
+	try {
+		await user.get();
+	} catch (error) {
+		console.error('获取管理员信息失败:', error);
+	}
+
+	// 总部管理员才需要加载经销商下拉选项
+	if (!isHeadquarters.value) return;
+
 	// 初始化时加载部分经销商数据
 	try {
 		const res = await service.dealer.dealer.list({
