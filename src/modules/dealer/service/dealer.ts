@@ -261,22 +261,31 @@ export class DealerDealerService extends BaseService {
   }
 
   /**
-   * 获取经销商的所有子孙经销商
-   * @param dealerId 经销商ID
-   * @returns 子孙经销商列表
+   * 获取经销商的所有子孙经销商（整棵子树，含地区、门店等各级）
+   * BFS 按层批量查询，查询次数 = 树的深度，避免递归 N+1 与栈溢出。
+   * @param dealerId 起始经销商ID（不含自身）
+   * @returns 子孙经销商扁平列表（完整实体，含 parentId/level/isStore/brandIds）
    */
   async getChildrenDealers(dealerId: number) {
-    const dealers = await this.dealerDealerEntity.find({
-      where: { parentId: dealerId, isDeleted: 0 },
-    });
+    const result: DealerDealerEntity[] = [];
+    const visited = new Set<number>();
+    let layer: number[] = [Number(dealerId)];
 
-    const result = [...dealers];
-
-    // 递归获取每个子经销商的子孙
-    // for (const dealer of dealers) {
-    //   const children = await this.getChildrenDealers(dealer.id);
-    //   result.push(...children);
-    // }
+    while (layer.length > 0) {
+      const rows = await this.dealerDealerEntity.find({
+        where: { parentId: In(layer), isDeleted: 0 },
+      });
+      const next: number[] = [];
+      for (const r of rows) {
+        const cid = Number(r.id);
+        if (Number.isFinite(cid) && !visited.has(cid)) {
+          visited.add(cid);
+          result.push(r);
+          next.push(cid);
+        }
+      }
+      layer = next;
+    }
 
     return result;
   }
