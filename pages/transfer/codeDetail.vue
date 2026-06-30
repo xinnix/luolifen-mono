@@ -179,7 +179,7 @@
 							</text>
 							<text class="product-info">
 								<text class="product-number">{{
-									item.catNumber || item.productNo || "-"
+									item.catNumber || "-"
 								}}</text>
 								<text class="product-name">{{ item.productName }}</text>
 							</text>
@@ -232,7 +232,7 @@
 							</text>
 							<text class="product-info">
 								<text class="product-number">{{
-									item.catNumber || item.productNo || "-"
+									item.catNumber || "-"
 								}}</text>
 								<text class="product-name">{{
 									item.productName || "未知产品"

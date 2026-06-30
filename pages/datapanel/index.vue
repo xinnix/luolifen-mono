@@ -70,7 +70,7 @@
 								</view>
 								<view class="product-details">
 									<text class="product-number"
-										>货号: {{ item.catNumber || item.productNo || "-" }}</text
+										>货号: {{ item.catNumber || "-" }}</text
 									>
 									<text class="brand-name"
 										>品牌: {{ item.brandName || "-" }}</text

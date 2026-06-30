@@ -115,7 +115,7 @@
 								class="table-row"
 							>
 								<text class="table-cell name-col">{{
-									item.catNumber || item.productNo || "-"
+									item.catNumber || "-"
 								}}</text>
 								<text class="table-cell name-col">{{ item.productName }}</text>
 								<view class="table-cell count-col">
