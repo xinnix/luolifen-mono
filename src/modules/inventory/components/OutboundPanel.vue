@@ -74,7 +74,12 @@
 							</el-col>
 							<el-col :span="8">
 								<el-form-item label="目标经销商" required>
-									<el-select v-model="selectedDealerId" :placeholder="selectedType === 0
+									<el-tree-select v-if="isHeadDealer && selectedType === 0" v-model="selectedDealerId"
+										:data="dealerTreeData" :default-expanded-keys="dealerTreeExpandedKeys"
+										:render-after-expand="false" filterable check-strictly clearable
+										placeholder="请选择下级经销商（地区/门店）" style="width: 100%"
+										:loading="dealerSearchLoading" @change="handleDealerSelectChange" />
+									<el-select v-else v-model="selectedDealerId" :placeholder="selectedType === 0
 										? '请选择下级经销商'
 										: selectedType === 1
 											? '请选择上级经销商'
@@ -674,7 +679,7 @@ const scannedItems = ref<any[]>([]);
 const activeCollapseItems = ref<string[]>([]);
 const selectedDealerId = ref<number | undefined>(undefined);
 const dealerSearchLoading = ref(false);
-const dealerOptions = ref<{ id: number; name: string; brandIds?: number[] | string }[]>([]);
+const dealerOptions = ref<{ id: number; name: string; parentId?: number; brandIds?: number[] | string }[]>([]);
 const outboundOrderNumber = ref<string>('');
 const scanMode = ref<'normal' | 'undo' | 'bind'>('normal');
 
@@ -708,7 +713,8 @@ const selectedType = ref<number>(0);
 const isTransferInfoCollapsed = ref<boolean>(false);
 
 const isHeadDealer = computed(() => {
-	return props.userInfo?.dealerId == 1;
+	// 按经销商身份判断总部，不判断用户名：总部有多个不同角色的管理员账号
+	return props.userInfo?.dealerId == 1 || props.userInfo?.dealer?.level === 0;
 });
 
 const typeOptions = computed(() => {
@@ -722,6 +728,39 @@ const typeOptions = computed(() => {
 		];
 	}
 });
+
+// 总部树形发货：扁平经销商列表 → el-tree-select 嵌套树（按 parentId 归组）
+function buildDealerTree(dealers: { id: number; name: string; parentId?: number }[]) {
+	const map = new Map<number, any>();
+	dealers.forEach(d => {
+		map.set(d.id, { label: d.name, value: d.id, children: [] as any[] });
+	});
+	const roots: any[] = [];
+	dealers.forEach(d => {
+		const node = map.get(d.id)!;
+		const parent = d.parentId != null ? map.get(d.parentId) : null;
+		if (parent) {
+			parent.children.push(node);
+		} else {
+			roots.push(node);
+		}
+	});
+	// 叶子节点去掉空 children，避免显示多余的展开箭头
+	const clean = (node: any) => {
+		if (node.children.length === 0) {
+			delete node.children;
+		} else {
+			node.children.forEach(clean);
+		}
+	};
+	roots.forEach(clean);
+	return roots;
+}
+
+// 总部普通出库时的树形数据（由扁平 dealerOptions 派生）
+const dealerTreeData = computed(() => buildDealerTree(dealerOptions.value));
+// 默认展开第一层（地区），门店折叠；搜索时 el-tree-select 会自动展开匹配路径
+const dealerTreeExpandedKeys = computed(() => dealerTreeData.value.map(n => n.value));
 
 const selectedDealerName = computed(() => {
 	return dealerOptions.value.find(d => d.id === selectedDealerId.value)?.name || null;
@@ -1111,17 +1150,28 @@ async function handleTypeSelectChange(typeId: number) {
 	if (typeId === 0) {
 		dealerSearchLoading.value = true;
 		try {
-			const res = await props.service.dealer.dealer.list({
-				parentId: props.userInfo?.dealerId
-			});
+			let res: any;
+			if (isHeadDealer.value) {
+				// 总部：获取整棵下级子树（地区+门店），支持越级直发门店
+				res = await props.service.dealer.dealer.getChildrenDealers({
+					dealerId: props.userInfo?.dealerId
+				});
+			} else {
+				// 非总部：仅直接下级
+				res = await props.service.dealer.dealer.list({
+					parentId: props.userInfo?.dealerId
+				});
+			}
 			// 应用品牌过滤
 			const filteredRes = filterDealersByBrand(res);
-			selectedDealerId.value = filteredRes[0]?.id;
 			dealerOptions.value = filteredRes.map((d: any) => ({
 				id: d.id,
 				name: d.name,
+				parentId: d.parentId,
 				brandIds: d.brandIds || []
 			}));
+			// 总部树形选择不预选（避免误选地区）；非总部保持默认选第一个
+			selectedDealerId.value = isHeadDealer.value ? undefined : dealerOptions.value[0]?.id;
 		} catch (error) {
 			console.error('搜索经销商失败:', error);
 			dealerOptions.value = [];
