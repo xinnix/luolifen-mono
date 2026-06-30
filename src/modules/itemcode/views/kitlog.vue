@@ -730,7 +730,7 @@ const Table = useTable({
 	columns: [
 		{ label: t('品牌名称'), prop: 'brandName', minWidth: 120, align: 'center' },
 		{ label: t('商品名称'), prop: 'productName', width: 180, align: 'center' },
-		{ label: t('正品码'), prop: 'productno', width: 120, align: 'center' },
+		// { label: t('正品码'), prop: 'productno', width: 120, align: 'center' }, // 正品码已隐藏
 		{ label: t('主码'), prop: 'mainCode', width: 120, align: 'center' },
 		{ label: t('绑定码'), prop: 'bindCodes', width: 120, align: 'center' },
 		{

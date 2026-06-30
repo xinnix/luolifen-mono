@@ -113,7 +113,7 @@ function onExportData() {
 		brandId: Crud.value?.params?.brandId,
 		name: Crud.value?.params?.name,
 		catNumber: Crud.value?.params?.catNumber,
-		productno: Crud.value?.params?.productno
+		// productno: Crud.value?.params?.productno // 正品码已隐藏
 	});
 }
 
@@ -274,6 +274,7 @@ const Upsert = useUpsert({
 			span: 12,
 			required: true,
 		},
+		/* 正品码字段已隐藏（保留数据与后端字段，如需恢复请取消此块注释）
 		{
 			label: t("正品码"),
 			prop: "productno",
@@ -286,6 +287,7 @@ const Upsert = useUpsert({
 			span: 12,
 			required: true,
 		},
+		*/
 
 		{
 			label: t("购买积分（用户购买后扫码得到的积分）"),
@@ -453,12 +455,14 @@ const Table = useTable({
 			minWidth: 100,
 
 		},
+		/* 正品码列已隐藏（保留数据，如需恢复请取消此块注释）
 		{
 			label: t("正品码"),
 			prop: "productno",
 			minWidth: 200,
 
 		},
+		*/
 		// {
 		// 	label: t("主图"),
 		// 	prop: "mainImage",
@@ -579,6 +583,7 @@ const Search = useSearch({
 				}
 			},
 		},
+		/* 正品码搜索已隐藏（保留数据，如需恢复请取消此块注释）
 		{
 			label: t("正品码"),
 			prop: "productno",
@@ -593,6 +598,7 @@ const Search = useSearch({
 				}
 			},
 		}
+		*/
 	],
 	plugins: [
 		// Plugins.Search.setAuto({
@@ -635,7 +641,7 @@ const Search = useSearch({
 			brandId: data.brandId,
 			name: data.name,
 			catNumber: data.catNumber,
-			productno: data.productno,
+			// productno: data.productno, // 正品码已隐藏
 			page: 1
 		});
 	}
