@@ -106,4 +106,14 @@ export class ItemCodePackLogEntity extends BaseEntity {
 
   @Column({ comment: '撤销人名称', nullable: true })
   revertOperatorName: string;
+
+  @Column({
+    type: 'simple-json',
+    comment: '已提前出库的产品码列表（延迟收包场景）',
+    nullable: true,
+  })
+  alreadyDepartedCodes: string[];
+
+  @Column({ comment: '核对类型 0-正常收包 1-延迟收包(部分码已提前出库)', default: 0 })
+  reconcileType: number;
 }

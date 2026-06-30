@@ -21,13 +21,6 @@ import { DealerDealerEntity } from '../../../dealer/entity/dealer';
 import { InventoryStockService } from '../../../inventory/service/stock';
 import { InventoryAdjustEntity } from '../../../inventory/entity/adjust';
 
-/**
- * 产品码错误详情
- */
-interface ProductCodeError {
-  smallSerialNumber: string; // 产品码
-  reason: string; // 错误原因
-}
 
 /**
  * 码信息 - 开放API服务
@@ -238,99 +231,89 @@ export class ItemCodePackLogOpenService extends BaseService {
         select: ['codeValue', 'status', 'productId', 'relatedBoxCode'],
       });
 
-      // 2. 分类验证并收集错误
-      const errors: ProductCodeError[] = [];
-      const validCodes: string[] = [];
+      // 2. 分类处理：分为可入箱的码和已提前出库的码
+      const existingCodeValues = new Set(existingCodes.map(c => c.codeValue));
+      const packableCodes: string[] = [];
+      const departedCodes: string[] = [];
 
       // 找出不存在的产品码
-      const existingCodeValues = new Set(existingCodes.map(c => c.codeValue));
       for (const code of packLog.productCodes) {
         if (!existingCodeValues.has(code)) {
-          errors.push({ smallSerialNumber: code, reason: '产品码不存在' });
+          departedCodes.push(code);
         }
       }
 
       // 检查已存在的产品码状态
       for (const codeEntity of existingCodes) {
-        if (codeEntity.status !== 0) {
-          let reason = '';
-          if (codeEntity.status === 1) {
-            reason = `产品码已绑定，箱码: ${
-              codeEntity.relatedBoxCode || '未知'
-            }`;
-          } else if (codeEntity.status === 2) {
-            reason = '产品码已售出';
-          } else {
-            reason = `产品码状态异常: ${codeEntity.status}`;
-          }
-          errors.push({
-            smallSerialNumber: codeEntity.codeValue,
-            reason,
-          });
+        if (codeEntity.status === 0) {
+          packableCodes.push(codeEntity.codeValue);
         } else {
-          validCodes.push(codeEntity.codeValue);
+          departedCodes.push(codeEntity.codeValue);
         }
       }
 
-      // 3. 如果有错误，保存错误信息到 packLog 并抛出特殊格式的错误
-      if (errors.length > 0) {
-        const errorSummary = errors
-          .map(e => `${e.smallSerialNumber}: ${e.reason}`)
-          .join(', ');
-        this.logger.error(`装箱验证失败: ${errorSummary}`);
-
-        // 将错误信息保存到 packLog 的临时属性
-        (packLog as any).validationErrors = errors;
-
-        // 抛出带有特殊前缀的错误
-        throw new Error(
-          `PACK_VALIDATION_ERROR: 装箱失败，共 ${errors.length} 个产品码不符合条件`
-        );
-      }
+      const isDelayedReconciliation = departedCodes.length > 0;
 
       this.logger.info(
-        `产品码验证通过，共 ${validCodes.length} 个产品码符合条件`
+        `产品码分类完成，可入箱: ${packableCodes.length} 个，已提前出库: ${departedCodes.length} 个`
       );
-      // === 验证结束 ===
 
-      // 4. 全部验证通过，执行批量更新（使用验证过的 validCodes）
-      const updateResult = await queryRunner.manager.update(
-        ItemCodeCodeEntity,
-        {
-          codeValue: In(validCodes),
-          status: 0,
-        },
-        {
-          status: 1, // 已打包
-          productId: packLog.productId,
-          relatedBoxCode: packLog.boxCode,
-          currentDealerId: dealer.id,
-          currentDealerName: dealer.name,
-          productName: packLog.productName,
-          brandName: packLog.brandName,
-          catNumber: packLog.catNumber,
-          // 绑定时间
-          bindTime: new Date(),
-          metadata: JSON.stringify({
-            warehouseNo: packLog.warehouseNo,
-            storageNo: packLog.storageNo,
-            packTime: packLog.packTime,
-            boxCode: packLog.boxCode,
-          }),
+      // 3. 对可入箱的码执行批量更新
+      if (packableCodes.length > 0) {
+        const updateResult = await queryRunner.manager.update(
+          ItemCodeCodeEntity,
+          {
+            codeValue: In(packableCodes),
+            status: 0,
+          },
+          {
+            status: 1, // 已打包
+            productId: packLog.productId,
+            relatedBoxCode: packLog.boxCode,
+            currentDealerId: dealer.id,
+            currentDealerName: dealer.name,
+            productName: packLog.productName,
+            brandName: packLog.brandName,
+            catNumber: packLog.catNumber,
+            // 绑定时间
+            bindTime: new Date(),
+            metadata: JSON.stringify({
+              warehouseNo: packLog.warehouseNo,
+              storageNo: packLog.storageNo,
+              packTime: packLog.packTime,
+              boxCode: packLog.boxCode,
+            }),
+          }
+        );
+
+        if (updateResult.affected !== packableCodes.length) {
+          this.logger.warn(
+            `产品码更新数量不匹配: 预期 ${packableCodes.length} 个，实际更新 ${updateResult.affected} 个`
+          );
         }
-      );
+      }
 
-      // 防御性检查（理论上不应该触发，因为已经验证过了）
-      if (updateResult.affected !== validCodes.length) {
-        throw new Error(
-          `装箱失败: 预期更新 ${validCodes.length} 个产品码，实际更新 ${updateResult.affected} 个`
+      // 4. 对已提前出库的码，仅关联箱码（用于追溯），不改其他已有状态
+      if (departedCodes.length > 0) {
+        this.logger.info(
+          `对 ${departedCodes.length} 个已提前出库的产品码关联箱码: ${packLog.boxCode}`
+        );
+        await queryRunner.manager.update(
+          ItemCodeCodeEntity,
+          {
+            codeValue: In(departedCodes),
+          },
+          {
+            relatedBoxCode: packLog.boxCode,
+          }
         );
       }
 
       this.logger.info('产品码状态更新完成');
 
-      // 3. 处理库存更新信息
-      this.logger.info('开始处理库存更新');
+      // 5. 处理库存更新信息（只增加实际入箱部分的库存）
+      const actualPackQuantity = packableCodes.length;
+      this.logger.info(`开始处理库存更新，实际入箱数量: ${actualPackQuantity}`);
       let stock = await queryRunner.manager.findOne(InventoryStockEntity, {
         where: {
           productId: packLog.productId,
@@ -364,32 +347,34 @@ export class ItemCodePackLogOpenService extends BaseService {
         this.logger.info(`创建库存记录成功，ID: ${stock.id}`);
       }
 
-      // 更新库存数量
+      // 更新库存数量（只加实际入箱的数量）
       const oldQuantity = stock.currentStockQuantity;
-      const newQuantity = oldQuantity + packLog.productQuantity;
+      const newQuantity = oldQuantity + actualPackQuantity;
       const totalProductionQuantity =
-        stock.totalProductionQuantity + packLog.productQuantity;
+        stock.totalProductionQuantity + actualPackQuantity;
       await queryRunner.manager.update(InventoryStockEntity, stock.id, {
         currentStockQuantity: newQuantity,
         totalProductionQuantity,
       });
       // 更新库存记录 增加变动记录
-      await queryRunner.manager.save(InventoryAdjustEntity, {
-        dealerId: 1,
-        productId: packLog.productId,
-        adjustType: 1,
-        adjustQuantity: packLog.productQuantity,
-        beforeStockQuantity: oldQuantity,
-        afterStockQuantity: newQuantity,
-        operatorId: 0,
-        operatorName: '系统',
-        reason: '收箱',
-      });
+      if (actualPackQuantity > 0) {
+        await queryRunner.manager.save(InventoryAdjustEntity, {
+          dealerId: 1,
+          productId: packLog.productId,
+          adjustType: 1,
+          adjustQuantity: actualPackQuantity,
+          beforeStockQuantity: oldQuantity,
+          afterStockQuantity: newQuantity,
+          operatorId: 0,
+          operatorName: '系统',
+          reason: isDelayedReconciliation ? '延迟收箱(仅实际入箱部分)' : '收箱',
+        });
+      }
       this.logger.info(
-        `库存更新完成: ${oldQuantity} -> ${newQuantity} (增加 ${packLog.productQuantity})，累计产量更新完成: ${totalProductionQuantity}`
+        `库存更新完成: ${oldQuantity} -> ${newQuantity} (增加 ${actualPackQuantity})，累计产量更新完成: ${totalProductionQuantity}`
       );
 
-      // 4. 更新封箱信息状态
+      // 6. 更新封箱信息状态
       await queryRunner.manager.update(
         ItemCodePackLogEntity,
         { id: packLog.id },
@@ -398,10 +383,12 @@ export class ItemCodePackLogOpenService extends BaseService {
           confirmTime: new Date(),
           currentDealerId: dealer.id,
           currentDealerName: dealer.name,
-          packStatus: 1,
+          packStatus: isDelayedReconciliation ? 2 : 1, // 有提前出库则标记为已拆箱
+          reconcileType: isDelayedReconciliation ? 1 : 0,
+          alreadyDepartedCodes: isDelayedReconciliation ? departedCodes : null,
         }
       );
-      this.logger.info(`封箱确认完成，封箱ID: ${packLog.id}`);
+      this.logger.info(`封箱确认完成，封箱ID: ${packLog.id}${isDelayedReconciliation ? '（延迟收包核对模式）' : ''}`);
     } catch (error) {
       this.logger.error('封箱确认过程中发生错误', {
         error: error.message,
@@ -410,23 +397,6 @@ export class ItemCodePackLogOpenService extends BaseService {
         productCodes: packLog?.productCodes?.length,
       });
 
-      // 记录详细的错误信息
-      if (error.message.includes('经销商')) {
-        this.logger.error('经销商信息查询失败');
-      } else if (error.message.includes('产品')) {
-        this.logger.error('产品信息查询失败');
-      } else if (error.message.includes('封箱信息')) {
-        this.logger.error('封箱信息验证失败');
-      } else {
-        this.logger.error('未知错误类型');
-      }
-
-      // 重新抛出错误，让 @CoolTransaction 装饰器处理回滚
-      // 如果是装箱验证错误，保持原错误消息（包含 PACK_VALIDATION_ERROR: 前缀）
-      // 其他错误则添加 "封箱确认失败:" 前缀
-      if (error.message && error.message.startsWith('PACK_VALIDATION_ERROR:')) {
-        throw error; // 直接重新抛出，保持原错误消息
-      }
       throw new Error(`封箱确认失败: ${error.message}`);
     }
   }
@@ -457,35 +427,16 @@ export class ItemCodePackLogOpenService extends BaseService {
         status: 3,
       });
 
-      // 构建错误返回数据
-      const errorData: any[] = [];
-
-      // 检查是否是装箱验证错误（通过错误消息前缀判断）
-      if (error.message && error.message.startsWith('PACK_VALIDATION_ERROR:')) {
-        // 从 packLog 中提取详细的错误列表
-        const validationErrors = (packLog as any).validationErrors || [];
-        if (validationErrors.length > 0) {
-          errorData.push(
-            ...validationErrors.map((err: ProductCodeError) => ({
-              code: '1',
-              smallSerialNumber: err.smallSerialNumber,
-              msg: err.reason,
-            }))
-          );
-        }
-      } else {
-        // 其他类型的错误：返回粗略错误信息
-        errorData.push({
-          code: '1',
-          smallSerialNumber: '',
-          msg: error.message,
-        });
-      }
-
       return {
         return_code: '1',
-        return_data: errorData,
-        return_message: `绑定关系失败，${errorData.length} 个产品码有问题`,
+        return_data: [
+          {
+            code: '1',
+            smallSerialNumber: '',
+            msg: error.message,
+          },
+        ],
+        return_message: `绑定关系失败: ${error.message}`,
       };
     }
     return {

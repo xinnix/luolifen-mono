@@ -140,42 +140,71 @@ export class ItemCodePackLogService extends BaseService {
         `开始撤销封箱操作，封箱ID: ${packLog.id}, 箱码: ${packLog.boxCode}, 产品码数量: ${packLog.productCodes.length}`
       );
 
-      // 2. 重置产品码状态
-      this.logger.info(`开始重置 ${packLog.productCodes.length} 个产品码状态`);
-      const updateResult = await queryRunner.manager.update(
-        ItemCodeCodeEntity,
-        {
-          codeValue: In(packLog.productCodes),
-          status: 1, // 已打包状态
-          relatedBoxCode: packLog.boxCode, // 确保是同一个箱码
-        },
-        {
-          status: 0, // 重置为未打包状态
-          productId: null,
-          relatedBoxCode: null,
-          currentDealerId: null,
-          currentDealerName: null,
-          productName: null,
-          brandName: null,
-          catNumber: null,
-          metadata: null,
-        }
+      // 区分实际入箱的码和已提前出库的码
+      const codesToRevert = packLog.alreadyDepartedCodes?.length > 0
+        ? packLog.productCodes.filter(code => !packLog.alreadyDepartedCodes.includes(code))
+        : packLog.productCodes;
+      const departedCodes = packLog.alreadyDepartedCodes || [];
+      const isDelayedReconciliation = packLog.reconcileType === 1;
+
+      this.logger.info(
+        `需要回滚产品码: ${codesToRevert.length} 个，已提前出库（仅清除箱码关联）: ${departedCodes.length} 个`
       );
 
-      if (updateResult.affected !== packLog.productCodes.length) {
-        this.logger.warn(
-          `撤销封箱时产品码状态重置失败，预期重置 ${packLog.productCodes.length} 个，实际重置 ${updateResult.affected} 个`
+      // 2. 重置实际入箱的产品码状态
+      if (codesToRevert.length > 0) {
+        this.logger.info(`开始重置 ${codesToRevert.length} 个产品码状态`);
+        const updateResult = await queryRunner.manager.update(
+          ItemCodeCodeEntity,
+          {
+            codeValue: In(codesToRevert),
+            status: 1, // 已打包状态
+            relatedBoxCode: packLog.boxCode, // 确保是同一个箱码
+          },
+          {
+            status: 0, // 重置为未打包状态
+            productId: null,
+            relatedBoxCode: null,
+            currentDealerId: null,
+            currentDealerName: null,
+            productName: null,
+            brandName: null,
+            catNumber: null,
+            metadata: null,
+          }
         );
-        throw new Error(
-          `撤销封箱时产品码状态重置失败，预期重置 ${packLog.productCodes.length} 个，实际重置 ${updateResult.affected} 个`
+
+        if (updateResult.affected !== codesToRevert.length) {
+          this.logger.warn(
+            `撤销封箱时产品码状态重置数量不匹配，预期重置 ${codesToRevert.length} 个，实际重置 ${updateResult.affected} 个`
+          );
+          throw new Error(
+            `撤销封箱时产品码状态重置失败，预期重置 ${codesToRevert.length} 个，实际重置 ${updateResult.affected} 个`
+          );
+        }
+      }
+
+      // 2.1 对已提前出库的码，清除箱码关联（它们此前只被关联了 relatedBoxCode）
+      if (departedCodes.length > 0) {
+        this.logger.info(`清除 ${departedCodes.length} 个已提前出库码的箱码关联`);
+        await queryRunner.manager.update(
+          ItemCodeCodeEntity,
+          {
+            codeValue: In(departedCodes),
+            relatedBoxCode: packLog.boxCode,
+          },
+          {
+            relatedBoxCode: null,
+          }
         );
       }
 
       this.logger.info('产品码状态重置完成');
 
-      // 3 回退库存增量
-      if (packLog.productId && packLog.currentDealerId) {
-        this.logger.info('开始回退库存增量');
+      // 3 回退库存增量（只回退实际入箱部分）
+      const actualPackQuantity = codesToRevert.length;
+      if (actualPackQuantity > 0 && packLog.productId && packLog.currentDealerId) {
+        this.logger.info(`开始回退库存增量，实际入箱数量: ${actualPackQuantity}`);
         const stock = await queryRunner.manager.findOne(InventoryStockEntity, {
           where: {
             productId: packLog.productId,
@@ -187,11 +216,11 @@ export class ItemCodePackLogService extends BaseService {
           const oldQuantity = stock.currentStockQuantity;
           const newQuantity = Math.max(
             0,
-            oldQuantity - packLog.productQuantity
+            oldQuantity - actualPackQuantity
           ); // 确保库存不会为负数
           const totalProductionQuantity = Math.max(
             0,
-            stock.totalProductionQuantity - packLog.productQuantity
+            stock.totalProductionQuantity - actualPackQuantity
           );
 
           await queryRunner.manager.update(InventoryStockEntity, stock.id, {
@@ -203,16 +232,16 @@ export class ItemCodePackLogService extends BaseService {
             dealerId: 1,
             productId: packLog.productId,
             adjustType: 2,
-            adjustQuantity: packLog.productQuantity,
+            adjustQuantity: actualPackQuantity,
             beforeStockQuantity: oldQuantity,
             afterStockQuantity: newQuantity,
             operatorId: 0,
             operatorName: '系统',
-            reason: '撤销收箱',
+            reason: isDelayedReconciliation ? '撤销延迟收箱(仅回滚实际入箱部分)' : '撤销收箱',
           });
 
           this.logger.info(
-            `库存回退完成: ${oldQuantity} -> ${newQuantity} (减少 ${packLog.productQuantity})，累计产量回退: ${totalProductionQuantity}`
+            `库存回退完成: ${oldQuantity} -> ${newQuantity} (减少 ${actualPackQuantity})，累计产量回退: ${totalProductionQuantity}`
           );
         } else {
           this.logger.warn('未找到对应的库存记录，跳过库存回退');
@@ -240,8 +269,9 @@ export class ItemCodePackLogService extends BaseService {
         data: {
           packLogId: packLog.id,
           boxCode: packLog.boxCode,
-          resetProductCodes: packLog.productCodes.length,
-          resetStockQuantity: packLog.productQuantity,
+          resetProductCodes: codesToRevert.length,
+          clearedDepartedCodes: departedCodes.length,
+          resetStockQuantity: actualPackQuantity,
         },
       };
     } catch (error) {

@@ -14,12 +14,17 @@ import { SelectQueryBuilder } from 'typeorm';
   listQueryOp: {
     keyWordLikeFields: ['name', 'dealerCode'],
     fieldEq: ['status', 'level', 'parentId', 'id'],
-    fieldLike: ['brandIds'],
     addOrderBy: {
       id: 'asc',
     },
-    extend: async (find: SelectQueryBuilder<DealerDealerEntity>) => {
-      find.andWhere('isDeleted = 0');
+    extend: async (find: SelectQueryBuilder<DealerDealerEntity>, ctx?: any) => {
+      find.andWhere('a.isDeleted = 0');
+      // 品牌筛选：brandIds 是逗号分隔字符串，用 FIND_IN_SET 精确匹配
+      // （fieldLike 的 LIKE '%1%' 会误匹配 11、21，故弃用）
+      const reqBrandId = Number(ctx?.request?.body?.brandId);
+      if (Number.isFinite(reqBrandId) && reqBrandId > 0) {
+        find.andWhere(`FIND_IN_SET(${reqBrandId}, a.brandIds)`);
+      }
     },
 
     // join: [
@@ -35,8 +40,17 @@ import { SelectQueryBuilder } from 'typeorm';
   pageQueryOp: {
     fieldEq: ['parentId', 'status'],
     fieldLike: ['name'],
-    extend: async (find: SelectQueryBuilder<DealerDealerEntity>) => {
-      find.andWhere('isDeleted = 0');
+    extend: async (find: SelectQueryBuilder<DealerDealerEntity>, ctx?: any) => {
+      find.andWhere('a.isDeleted = 0');
+      // 品牌筛选：brandIds 是逗号分隔字符串，用 FIND_IN_SET 精确匹配
+      // 注意：cool-midway page 通过 getSql()+sqlParams 执行原生查询，
+      // extend 内若使用参数化 andWhere，参数不会被 sqlParams 收集，
+      // 会造成占位符与参数数量错位（LIMIT 报语法错），故用内联。
+      // reqBrandId 已经过 Number 校验，无注入风险。
+      const reqBrandId = Number(ctx?.request?.body?.brandId);
+      if (Number.isFinite(reqBrandId) && reqBrandId > 0) {
+        find.andWhere(`FIND_IN_SET(${reqBrandId}, a.brandIds)`);
+      }
     },
   },
 })
