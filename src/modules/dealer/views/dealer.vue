@@ -49,6 +49,32 @@ const brandList = ref<any[]>([]);
 const curUserDealer = ref();
 const user = useUserStore();
 
+// 当前选中的品牌（默认第一个可管理品牌）
+const selectedBrand = ref<number | undefined>(undefined);
+
+// 品牌列表
+async function loadBrandList() {
+	try {
+		const res = await service.brand.brand.list();
+		brandList.value = res || [];
+	} catch (error) {
+		console.error("加载品牌列表失败:", error);
+	}
+}
+
+// 按当前管理员可管理品牌过滤下拉选项（超管 / 未配置品牌 → 全部品牌）
+function buildBrandOptions() {
+	const userBrandIds = user.info?.brandIds;
+	let opts = brandList.value.map((x: any) => ({
+		label: x.name,
+		value: x.id,
+	}));
+	if (userBrandIds && userBrandIds.length > 0) {
+		opts = opts.filter((x: any) => userBrandIds.includes(String(x.value)));
+	}
+	return opts;
+}
+
 // 地址搜索API函数
 async function searchAddressApi(queryString: string): Promise<any[]> {
 	return new Promise((resolve, reject) => {
@@ -604,7 +630,26 @@ const Search = useSearch({
 				},
 				options: options.status
 			}
-		}
+		},
+		// 品牌筛选
+		{
+			label: t('代理品牌'),
+			prop: 'brandId',
+			component: {
+				name: 'el-select',
+				props: {
+					clearable: true,
+					filterable: true,
+					placeholder: t('请选择品牌'),
+					onChange(val: any) {
+						selectedBrand.value = val;
+						Crud.value?.refresh({ brandId: val });
+					},
+				},
+				options: [],
+			},
+			value: selectedBrand,
+		},
 	]
 });
 
@@ -635,16 +680,27 @@ onMounted(async () => {
 	console.log('mounted');
 	brandList.value = await service.brand.brand.list();
 
+	// 加载品牌列表并设置搜索栏默认品牌
+	await loadBrandList();
+	const brandOptions = buildBrandOptions();
+	Search.value?.setOptions("brandId", brandOptions);
+	if (brandOptions.length > 0) {
+		selectedBrand.value = brandOptions[0].value;
+		Search.value?.setForm("brandId", brandOptions[0].value);
+	}
+
 	// 等待用户信息加载完成后再刷新列表
 	if (user.info?.dealerId) {
 		Crud.value?.refresh({
-			parentId: user.info.dealerId
+			parentId: user.info.dealerId,
+			brandId: selectedBrand.value,
 		});
 	} else {
 		// 如果用户信息未加载，先获取用户信息
 		await user.get();
 		Crud.value?.refresh({
-			parentId: user.info?.dealerId
+			parentId: user.info?.dealerId,
+			brandId: selectedBrand.value,
 		});
 	}
 });

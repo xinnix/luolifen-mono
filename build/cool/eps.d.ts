@@ -1088,6 +1088,11 @@ declare namespace Eps {
 		isAddSalerPointAfterUserGet?: number;
 
 		/**
+		 * 导购关联模式 0-不关联 1-关联
+		 */
+		isGuideLinkedMode?: number;
+
+		/**
 		 * 区域经销商高库存阈值
 		 */
 		regionalDealerHighStockThreshold?: number;
@@ -2370,6 +2375,16 @@ declare namespace Eps {
 		 * 撤销人名称
 		 */
 		revertOperatorName?: string;
+
+		/**
+		 * 已提前出库的产品码列表（延迟收包场景）
+		 */
+		alreadyDepartedCodes?: string;
+
+		/**
+		 * 核对类型 0-正常收包 1-延迟收包(部分码已提前出库)
+		 */
+		reconcileType?: number;
 
 		/**
 		 * 创建时间
@@ -5243,6 +5258,45 @@ declare namespace Eps {
 			list: boolean;
 			page: boolean;
 			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
+	interface DatapanelPointShopDashboard {
+		/**
+		 * brandCompare
+		 */
+		brandCompare(data?: any): Promise<any>;
+
+		/**
+		 * overview
+		 */
+		overview(data?: any): Promise<any>;
+
+		/**
+		 * hotGoods
+		 */
+		hotGoods(data?: any): Promise<any>;
+
+		/**
+		 * trend
+		 */
+		trend(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: { brandCompare: string; overview: string; hotGoods: string; trend: string };
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			brandCompare: boolean;
+			overview: boolean;
+			hotGoods: boolean;
+			trend: boolean;
 		};
 
 		request: Service["request"];
@@ -8251,6 +8305,7 @@ declare namespace Eps {
 		datapanel: {
 			dealerDashboard: DatapanelDealerDashboard;
 			platformDashboard: DatapanelPlatformDashboard;
+			pointShopDashboard: DatapanelPointShopDashboard;
 		};
 		dealer: { dealer: DealerDealer; dealerBrand: DealerDealerBrand };
 		demo: { goods: DemoGoods; tenant: DemoTenant };

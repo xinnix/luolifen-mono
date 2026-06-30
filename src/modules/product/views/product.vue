@@ -68,9 +68,35 @@ import { ElMessage } from "element-plus";
 import { Download } from "@element-plus/icons-vue";
 import { Plugins } from "/#/crud";
 import * as XLSX from 'xlsx';
+import { useUserStore } from "../../base/store/user";
 const { service } = useCool();
 const { t } = useI18n();
+const user = useUserStore();
 const brandList = ref<any[]>([]);
+// 当前选中的品牌（默认第一个可管理品牌）
+const selectedBrand = ref<number | undefined>(undefined);
+
+async function loadBrandList() {
+	try {
+		const res = await service.brand.brand.list();
+		brandList.value = res || [];
+	} catch (error) {
+		console.error("加载品牌列表失败:", error);
+	}
+}
+
+// 按当前管理员可管理品牌过滤下拉选项（超管 / 未配置品牌 → 全部品牌）
+function buildBrandOptions() {
+	const userBrandIds = user.info?.brandIds;
+	let opts = brandList.value.map((x: any) => ({
+		label: x.name,
+		value: x.id,
+	}));
+	if (userBrandIds && userBrandIds.length > 0) {
+		opts = opts.filter((x: any) => userBrandIds.includes(String(x.value)));
+	}
+	return opts;
+}
 // 提交事件，根据自己的情况设置格式和接口
 function onSubmit(data: any, { done, close }) {
 	console.log(data);
@@ -547,13 +573,13 @@ const Search = useSearch({
 					placeholder: t("请选择品牌"),
 					filterable: true,
 					onChange(value) {
-						console.log(value);
-						Crud.value?.refresh({ brandId: value, page: 1 });
+						selectedBrand.value = value;
+						refresh({ brandId: value, page: 1 });
 					},
 				},
-
 			},
-			options: []
+			options: [],
+			value: selectedBrand,
 		},
 		{
 			label: t("产品名称"),
@@ -626,15 +652,13 @@ const Search = useSearch({
 		// })
 	],
 	async onLoad(data) {
-		brandList.value = await service.brand.brand.list({
-			isDelete: 0
-		})
-		Search.value?.setOptions("brandId", brandList.value.map((item: any) => {
-			return {
-				label: item.name,
-				value: item.id
-			}
-		}));
+		await loadBrandList();
+		const brandOptions = buildBrandOptions();
+		Search.value?.setOptions("brandId", brandOptions);
+		if (brandOptions.length > 0 && !selectedBrand.value) {
+			selectedBrand.value = brandOptions[0].value;
+			Search.value?.setForm("brandId", brandOptions[0].value);
+		}
 	},
 	async onSearch(data) {
 		Crud.value?.refresh({
@@ -662,8 +686,7 @@ function refresh(params?: any) {
 	Crud.value?.refresh(params);
 }
 onMounted(async () => {
-
-
+	// Product 的 onLoad 已经通过 Search 自动加载品牌并设置默认值
 });
 </script>
 
