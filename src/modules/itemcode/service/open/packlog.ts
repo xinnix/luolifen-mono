@@ -88,7 +88,7 @@ export class ItemCodePackLogOpenService extends BaseService {
 
     // 记录操作信息
     this.logger.info(
-      `接收到封箱信息，仓库号: ${warehouseno}, 批次号: ${storageno}, 产品号: ${productno}, 数据条数: ${coderelationData.length}`
+      `接收到封箱信息，仓库号: ${warehouseno}, 批次号: ${storageno}, 产品货号: ${productno}, 数据条数: ${coderelationData.length}`
     );
 
     // 获取箱码和产品码
@@ -144,7 +144,8 @@ export class ItemCodePackLogOpenService extends BaseService {
 
       //查找产品信息
       const product = await this.productProductEntity.findOne({
-        where: { productno: packLog.productNo },
+        // where: { productno: packLog.productNo },
+        where: { catNumber: packLog.productNo },
       });
 
       if (!product) {
@@ -282,7 +283,9 @@ export class ItemCodePackLogOpenService extends BaseService {
         (packLog as any).validationErrors = errors;
 
         // 抛出带有特殊前缀的错误
-        throw new Error(`PACK_VALIDATION_ERROR: 装箱失败，共 ${errors.length} 个产品码不符合条件`);
+        throw new Error(
+          `PACK_VALIDATION_ERROR: 装箱失败，共 ${errors.length} 个产品码不符合条件`
+        );
       }
 
       this.logger.info(
@@ -319,7 +322,9 @@ export class ItemCodePackLogOpenService extends BaseService {
 
       // 防御性检查（理论上不应该触发，因为已经验证过了）
       if (updateResult.affected !== validCodes.length) {
-        throw new Error(`装箱失败: 预期更新 ${validCodes.length} 个产品码，实际更新 ${updateResult.affected} 个`);
+        throw new Error(
+          `装箱失败: 预期更新 ${validCodes.length} 个产品码，实际更新 ${updateResult.affected} 个`
+        );
       }
 
       this.logger.info('产品码状态更新完成');

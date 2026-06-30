@@ -68,7 +68,7 @@ export class ItemCodeKitOpenService extends BaseService {
 
     // 记录操作信息
     this.logger.info(
-      `接收到套盒信息，套盒名称: ${name}, 品牌: ${brand}, 产品号: ${productno}, 套盒条码: ${serialNo}, 产线: ${line}, 套盒商品id: ${goodsId}, 内含条码: ${children.length}`
+      `接收到套盒信息，套盒名称: ${name}, 品牌: ${brand}, 产品货号: ${productno}, 套盒条码: ${serialNo}, 产线: ${line}, 套盒商品id: ${goodsId}, 内含条码: ${children.length}`
     );
 
     // 获取套盒码和产品码
