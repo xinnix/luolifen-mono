@@ -411,6 +411,11 @@ declare namespace Eps {
 		isAddSalerPointAfterUserGet?: number;
 
 		/**
+		 * 导购关联模式 0-不关联 1-关联
+		 */
+		isGuideLinkedMode?: number;
+
+		/**
 		 * 区域经销商高库存阈值
 		 */
 		regionalDealerHighStockThreshold?: number;
@@ -1226,6 +1231,16 @@ declare namespace Eps {
 		 * 撤销人名称
 		 */
 		revertOperatorName?: string;
+
+		/**
+		 * 已提前出库的产品码列表（延迟收包场景）
+		 */
+		alreadyDepartedCodes?: string;
+
+		/**
+		 * 核对类型 0-正常收包 1-延迟收包(部分码已提前出库)
+		 */
+		reconcileType?: number;
 
 		/**
 		 * 创建时间
@@ -2547,6 +2562,11 @@ declare namespace Eps {
 
 	interface BrandBrand {
 		/**
+		 * findByCodePrefix
+		 */
+		findByCodePrefix(data?: any): Promise<any>;
+
+		/**
 		 * 删除
 		 */
 		delete(data?: any): Promise<any>;
@@ -2584,6 +2604,7 @@ declare namespace Eps {
 		 * 权限标识
 		 */
 		permission: {
+			findByCodePrefix: string;
 			delete: string;
 			update: string;
 			info: string;
@@ -2596,6 +2617,7 @@ declare namespace Eps {
 		 * 权限状态
 		 */
 		_permission: {
+			findByCodePrefix: boolean;
 			delete: boolean;
 			update: boolean;
 			info: boolean;

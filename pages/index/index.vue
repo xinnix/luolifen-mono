@@ -689,18 +689,39 @@ function handlePosterClick(poster: any) {
     closePosterModal();
 }
 
-// 跳转到商城小程序
+// 跳转到其他小程序（优先跳回来源小程序）
 function goToShop() {
-    console.log('========== 商城跳转调试信息 ==========');
-    console.log('完整配置对象:', conf.conf);
+    console.log('========== 小程序跳转调试信息 ==========');
 
+    // 优先使用来源小程序的 appId（从其他小程序跳过来时，跳回去）
+    const sourceAppId = uni.getStorageSync('sourceMiniAppId');
+    if (sourceAppId) {
+        console.log('[动态跳转] 检测到来源小程序 appId:', sourceAppId);
+        // 清除存储的 appId，避免下次再跳回
+        uni.removeStorageSync('sourceMiniAppId');
+
+        uni.navigateToMiniProgram({
+            appId: sourceAppId,
+            success: () => {
+                console.log('✅ 跳回来源小程序成功');
+            },
+            fail: (err) => {
+                console.error('❌ 跳回来源小程序失败:', err);
+                uni.showToast({
+                    title: '跳转失败，请稍后重试',
+                    icon: 'none'
+                });
+            }
+        });
+        return;
+    }
+
+    // 没有来源则使用配置的商城 appId
+    console.log('[静态跳转] 无来源小程序，使用配置 appId');
     const shopMiniAppId = conf.conf?.shopAppid;
     const shopLink = conf.conf?.shopLink;
-    const shopBannerImg = conf.conf?.shopBannerImg;
 
     console.log('shopAppid (商城小程序 appId):', shopMiniAppId);
-    console.log('shopLink (商城页面路径):', shopLink);
-    console.log('shopBannerImg (商城 Banner 图片):', shopBannerImg);
 
     if (!shopMiniAppId) {
         console.error('❌ 商城配置不存在: shopAppid 为空');
@@ -712,12 +733,10 @@ function goToShop() {
         return;
     }
 
-    // 实际使用的路径
     const finalPath = shopLink || 'pages/index/index';
     console.log('最终跳转路径:', finalPath);
     console.log('======================================');
 
-    // 跳转到其他小程序
     uni.navigateToMiniProgram({
         appId: shopMiniAppId,
         path: finalPath,
@@ -726,7 +745,6 @@ function goToShop() {
         },
         fail: (err) => {
             console.error('❌ 跳转商城失败:', err);
-            console.error('错误详情:', JSON.stringify(err));
             uni.showToast({
                 title: '跳转失败，请稍后重试',
                 icon: 'none'

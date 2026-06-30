@@ -2,22 +2,39 @@
 import { useStore } from "/@/cool";
 import { onLaunch, onShow, onHide } from "@dcloudio/uni-app";
 
-onLaunch(() => {
+onLaunch((options) => {
 	console.log("App Launch");
 
 	const { dict, user } = useStore();
-
-	// 获取字典
-	// dict.refresh();
 
 	if (user.token) {
 		// 获取登录用户信息
 		// user.get();
 	}
+
+	// 捕获从其他小程序跳转时的来源 appId（冷启动）
+	try {
+		if (options?.referrerInfo?.appId) {
+			uni.setStorageSync('sourceMiniAppId', options.referrerInfo.appId);
+			console.log('[来源检测] 捕获来源小程序 appId (冷启动):', options.referrerInfo.appId);
+		}
+	} catch (e) {
+		console.error('[来源检测] 保存来源 appId 失败:', e);
+	}
 });
 
-onShow(() => {
+onShow((options) => {
 	console.log("App Show");
+
+	// 热启动时也捕获（如果是从其他小程序切换过来）
+	try {
+		if (options?.referrerInfo?.appId) {
+			uni.setStorageSync('sourceMiniAppId', options.referrerInfo.appId);
+			console.log('[来源检测] 捕获来源小程序 appId (热启动):', options.referrerInfo.appId);
+		}
+	} catch (e) {
+		console.error('[来源检测] 保存来源 appId 失败:', e);
+	}
 });
 
 onHide(() => {
