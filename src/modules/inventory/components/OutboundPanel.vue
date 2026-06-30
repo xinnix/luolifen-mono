@@ -1222,7 +1222,7 @@ const searchProducts = async (keyword: string) => {
 
 		const searchParams: any = {
 			keyword: keyword,
-			limit: 20
+			limit: 50
 		};
 
 		// 在绑定模式下，只搜索目标代理商代理品牌下的产品
