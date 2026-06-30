@@ -17,13 +17,14 @@
 					<span class="form-tip">{{ t("设置经销商自动确认收货的天数，范围1-365天") }}</span>
 				</el-form-item>
 
-				<!-- <el-form-item :label="t('销售积分是否用户扫码后获得')" prop="isAddSalerPointAfterUserGet">
-					<el-radio-group v-model="formData.isAddSalerPointAfterUserGet">
-						<el-radio :label="1">{{ t("是") }}</el-radio>
-						<el-radio :label="0">{{ t("否") }}</el-radio>
-					</el-radio-group>
-					<div class="form-tip">{{ t("设置销售积分是否在用户扫码后才获得") }}</div>
-				</el-form-item> -->
+				<!-- 积分配置 -->
+				<el-divider content-position="left">{{ t("积分配置") }}</el-divider>
+
+				<el-form-item :label="t('导购关联模式')" prop="isGuideLinkedMode">
+					<el-switch v-model="formData.isGuideLinkedMode" :active-value="1" :inactive-value="0"
+						active-text="关联" inactive-text="不关联" />
+					<span class="form-tip">{{ t("开启后导购员扫码领奖需关联消费者扫码才能到账") }}</span>
+				</el-form-item>
 
 				<!-- 库存阈值配置 -->
 				<el-divider content-position="left">{{ t("库存阈值配置") }}</el-divider>
@@ -135,6 +136,7 @@ const saving = ref(false);
 // 表单数据
 const formData = reactive({
 	confirmTransferInDays: 7,
+	isGuideLinkedMode: 0,
 	// isAddSalerPointAfterUserGet: 1,
 	regionalDealerHighStockThreshold: 1000,
 	regionalDealerLowStockThreshold: 100,
@@ -161,6 +163,7 @@ async function loadConfig() {
 			const config = res[0];
 			formData.confirmTransferInDays = config.confirmTransferInDays || 7;
 			// formData.isAddSalerPointAfterUserGet = config.isAddSalerPointAfterUserGet || 1;
+				formData.isGuideLinkedMode = config.isGuideLinkedMode || 0;
 			formData.regionalDealerHighStockThreshold = config.regionalDealerHighStockThreshold || 1000;
 			formData.regionalDealerLowStockThreshold = config.regionalDealerLowStockThreshold || 100;
 			formData.storeHighStockThreshold = config.storeHighStockThreshold || 500;
@@ -190,6 +193,7 @@ async function handleSave() {
 		const data = {
 			confirmTransferInDays: formData.confirmTransferInDays,
 			// isAddSalerPointAfterUserGet: formData.isAddSalerPointAfterUserGet,
+				isGuideLinkedMode: formData.isGuideLinkedMode,
 			regionalDealerHighStockThreshold: formData.regionalDealerHighStockThreshold,
 			regionalDealerLowStockThreshold: formData.regionalDealerLowStockThreshold,
 			storeHighStockThreshold: formData.storeHighStockThreshold,
