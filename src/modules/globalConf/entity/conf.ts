@@ -10,6 +10,8 @@ export class ConfConfEntity extends BaseEntity {
   confirmTransferInDays: number;
   @Column({ comment: '销售积分是否用户扫码后获得' })
   isAddSalerPointAfterUserGet: number;
+  @Column({ comment: '导购关联模式 0-不关联 1-关联', default: 0 })
+  isGuideLinkedMode: number;
   @Column({ comment: '区域经销商高库存阈值', default: 1000 })
   regionalDealerHighStockThreshold: number;
   @Column({ comment: '区域经销商低库存阈值', default: 100 })

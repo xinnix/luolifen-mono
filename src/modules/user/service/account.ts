@@ -13,6 +13,7 @@ import { BrandBrandEntity } from '../../brand/entity/brand';
 import { UserWxEntity } from '../entity/wx';
 import { UserInfoEntity } from '../entity/info';
 import { UserExpertEntity } from '../entity/expert';
+import { ConfConfEntity } from '../../globalConf/entity/conf';
 import { ItemCodeBatchService } from '../../itemcode/service/batch';
 import { YouzanService } from './youzan';
 import { UserYzEntity } from '../entity/yz';
@@ -46,6 +47,9 @@ export class UserAccountService extends BaseService {
 
   @InjectEntityModel(UserExpertEntity)
   userExpertEntity: Repository<UserExpertEntity>;
+
+  @InjectEntityModel(ConfConfEntity)
+  confConfEntity: Repository<ConfConfEntity>;
 
   @Inject()
   itemCodeBatchService: ItemCodeBatchService;
@@ -425,62 +429,113 @@ export class UserAccountService extends BaseService {
       status: 1,
     });
 
-    // 如果销售积分未被领取,尝试给美容师派发
-    if (!saleRecordExist && salePoint > 0) {
-      try {
-        // 1. 获取用户绑定的美容师信息
-        const beauticianPhone = await this.getUserBindBeautician(user.phone);
+    // 读取导购关联模式配置
+    const confList = await this.confConfEntity.find();
+    const guideLinkedMode = confList?.[0]?.isGuideLinkedMode || 0;
 
-        if (beauticianPhone) {
-          // 2. 匹配本地美容师
-          const localExpert = await this.getLocalExpertByPhone(beauticianPhone);
-          //还要找当当前专家匹配的用户;
+    if (guideLinkedMode) {
+      // ======== 导购关联模式 ========
+      // 先给消费者正常到账
+      await this.updateUserPointsLocal({
+        userId,
+        points: buyPoint,
+        detail: {
+          code: code,
+          source: 'BUY_PRODUCT',
+          description: product.name,
+          brandId: product.brandId,
+        },
+      });
 
-          const expertUser = await this.userInfoEntity.findOneBy({
-            identityId: localExpert?.id,
-            identity: 'expert',
-          });
+      // 标记产品码为已售出
+      itemCode.isSold = 1;
+      itemCode.soldTime = new Date();
+      itemCode.buyerId = userId;
+      await this.itemCodeCodeEntity.save(itemCode);
 
-          if (expertUser) {
-            // 3. 给美容师派发销售积分
-            await this.distributeSalePointsToExpert(
-              expertUser.id,
-              code,
-              salePoint,
-              product.name,
-              product.brandId
-            );
-          } else {
-            console.warn(`未找到匹配的本地美容师,手机号:${beauticianPhone}`);
-          }
-        } else {
-          console.log(`用户${user.phone}未绑定美容师或接口返回空`);
-        }
-      } catch (error) {
-        // 捕获所有错误,确保不影响用户领取购买积分的主流程
-        console.error('销售积分派发流程异常:', error.message);
+      // 触发产品码售出事件
+      this.coolEventManager.emit('itemcode.code.sold', itemCode);
+
+      // 检查是否有挂起的销售积分记录（导购员先扫码）
+      const pendingRecord = await this.userAccountRecordEntity.findOneBy({
+        code,
+        source: 'SALE_RECOMMEND',
+        status: 0,
+      });
+      if (pendingRecord) {
+        // 激活挂起记录：加积分到账户 + 改状态
+        const pendingAccount = await this.getAccountInfoByUserId(
+          pendingRecord.userId,
+          product.brandId
+        );
+        pendingAccount.currentPoints += pendingRecord.points;
+        pendingAccount.totalPoints += pendingRecord.points;
+        await this.userAccountEntity.save(pendingAccount);
+
+        pendingRecord.status = 1;
+        pendingRecord.updateTime = new Date();
+        await this.userAccountRecordEntity.save(pendingRecord);
       }
+      // 跳过自动派发逻辑（不调外部API）
+    } else {
+      // ======== 非关联模式（原有逻辑） ========
+      // 如果销售积分未被领取,尝试给美容师派发
+      // if (!saleRecordExist && salePoint > 0) {
+      //   try {
+      //     // 1. 获取用户绑定的美容师信息
+      //     const beauticianPhone = await this.getUserBindBeautician(user.phone);
+
+      //     if (beauticianPhone) {
+      //       // 2. 匹配本地美容师
+      //       const localExpert = await this.getLocalExpertByPhone(beauticianPhone);
+      //       //还要找当当前专家匹配的用户;
+
+      //       const expertUser = await this.userInfoEntity.findOneBy({
+      //         identityId: localExpert?.id,
+      //         identity: 'expert',
+      //       });
+
+      //       if (expertUser) {
+      //         // 3. 给美容师派发销售积分
+      //         await this.distributeSalePointsToExpert(
+      //           expertUser.id,
+      //           code,
+      //           salePoint,
+      //           product.name,
+      //           product.brandId
+      //         );
+      //       } else {
+      //         console.warn(`未找到匹配的本地美容师,手机号:${beauticianPhone}`);
+      //       }
+      //     } else {
+      //       console.log(`用户${user.phone}未绑定美容师或接口返回空`);
+      //     }
+      //   } catch (error) {
+      //     // 捕获所有错误,确保不影响用户领取购买积分的主流程
+      //     console.error('销售积分派发流程异常:', error.message);
+      //   }
+      // }
+
+      await this.updateUserPointsLocal({
+        userId,
+        points: buyPoint,
+        detail: {
+          code: code,
+          source: 'BUY_PRODUCT',
+          description: product.name,
+          brandId: product.brandId,
+        },
+      });
+
+      // 标记产品码为已售出
+      itemCode.isSold = 1;
+      itemCode.soldTime = new Date();
+      itemCode.buyerId = userId;
+      await this.itemCodeCodeEntity.save(itemCode);
+
+      // 触发产品码售出事件
+      this.coolEventManager.emit('itemcode.code.sold', itemCode);
     }
-
-    await this.updateUserPointsLocal({
-      userId,
-      points: buyPoint,
-      detail: {
-        code: code,
-        source: 'BUY_PRODUCT',
-        description: product.name,
-        brandId: product.brandId,
-      },
-    });
-
-    // 标记产品码为已售出
-    itemCode.isSold = 1;
-    itemCode.soldTime = new Date();
-    itemCode.buyerId = userId;
-    await this.itemCodeCodeEntity.save(itemCode);
-
-    // 触发产品码售出事件，自动创建销售记录和减少库存
-    this.coolEventManager.emit('itemcode.code.sold', itemCode);
 
     return {
       code: itemCode.codeValue,
@@ -520,6 +575,51 @@ export class UserAccountService extends BaseService {
     if (isExist) {
       throw new CoolCommException('该产品销售奖励已被领取');
     }
+
+    // 读取导购关联模式配置
+    const confList = await this.confConfEntity.find();
+    const guideLinkedMode = confList?.[0]?.isGuideLinkedMode || 0;
+
+    if (guideLinkedMode) {
+      // 关联模式：检查消费者是否已扫码
+      const buyerRecord = await this.userAccountRecordEntity.findOneBy({
+        code,
+        source: 'BUY_PRODUCT',
+        status: 1,
+      });
+
+      if (!buyerRecord) {
+        // 创建挂起记录前，检查该码是否已有其他用户的挂起/已领取记录
+        const codePendingExist = await this.userAccountRecordEntity.findOneBy({
+          code,
+          source: 'SALE_RECOMMEND',
+        });
+        if (codePendingExist) {
+          throw new CoolCommException('该产品销售奖励已被领取');
+        }
+
+        const userInfo = await this.userInfoEntity.findOneBy({ id: userId });
+        const record = new UserAccountRecordEntity();
+        record.userId = userId;
+        record.phone = userInfo?.phone || '';
+        record.points = salePoint;
+        record.type = 0;
+        record.source = 'SALE_RECOMMEND';
+        record.description = product.name;
+        record.brandId = product.brandId;
+        record.code = code;
+        record.status = 0; // 未到账（挂起）
+        await record.save();
+
+        return {
+          code: itemCode.codeValue,
+          points: salePoint,
+          status: 'pending',
+        };
+      }
+      // 消费者已扫码 → 正常到账（继续走原有流程）
+    }
+
     await this.updateUserPointsLocal({
       userId,
       points: salePoint,
