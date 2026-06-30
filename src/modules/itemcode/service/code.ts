@@ -666,24 +666,28 @@ export class ItemCodeCodeService extends BaseService {
     limit?: number;
     brandIds?: number[];
   }) {
-    const { keyword, limit = 20, brandIds } = params;
+    const { keyword, limit = 50, brandIds } = params;
 
     if (!keyword || keyword.length < 2) {
       return [];
     }
 
-    const products = await this.productProductEntity
+    const qb = this.productProductEntity
       .createQueryBuilder('product')
       .where(
-        'product.name LIKE :keyword OR product.productno LIKE :keyword OR product.catNumber LIKE :keyword',
+        '(product.name LIKE :keyword OR product.productno LIKE :keyword OR product.catNumber LIKE :keyword)',
         {
           keyword: `%${keyword}%`,
         }
       )
-      .andWhere('product.status = :status', { status: 1 }) // 只查询启用的产品
-      .andWhere('product.brandId IN (:...brandIds)', { brandIds })
-      .limit(limit)
-      .getMany();
+      .andWhere('product.status = :status', { status: 1 }); // 只查询启用的产品
+
+    // 仅在传入非空品牌列表时才按品牌过滤，避免 brandIds 为 undefined/空数组时生成 IN () 非法 SQL
+    if (brandIds && brandIds.length > 0) {
+      qb.andWhere('product.brandId IN (:...brandIds)', { brandIds });
+    }
+
+    const products = await qb.limit(limit).getMany();
 
     return products.map(product => ({
       id: product.id,
