@@ -1053,18 +1053,18 @@ onMounted(async () => {
 			brandOptions = brandOptions.filter(x => userBrandIds.includes(x.value + ''));
 		}
 
-		// 判断用户是否有权限访问所有品牌
-		const hasAllBrandsAccess = !userBrandIds || userBrandIds.length === brandList.value.length;
-
-		// 如果用户有权限访问所有品牌，添加"全部品牌"选项
-		if (hasAllBrandsAccess) {
-			brandOptions.unshift({ label: t('全部品牌'), value: '' });
-		}
-
 		// 设置品牌选项 - 添加延迟确保Search组件已初始化
 		await nextTick();
 		if (Search.value) {
 			Search.value.setOptions('brandId', brandOptions);
+			// 默认选中第一个服务品牌，并按其过滤列表
+			if (brandOptions.length > 0) {
+				Search.value.setForm('brandId', brandOptions[0].value);
+				refresh({
+					dealerId: user.info?.dealerId,
+					brandId: brandOptions[0].value
+				});
+			}
 		}
 	} catch (error) {
 		console.error('加载品牌列表失败:', error);

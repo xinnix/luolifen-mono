@@ -36,10 +36,39 @@ defineOptions({
 import { useCrud, useTable, useUpsert, useSearch } from '@cool-vue/crud';
 import { useCool } from '/@/cool';
 import { useI18n } from 'vue-i18n';
-import { reactive } from 'vue';
+import { reactive, ref, onMounted } from 'vue';
+import { useUserStore } from '../../base/store/user';
 
 const { service } = useCool();
 const { t } = useI18n();
+const user = useUserStore();
+
+// 当前选中的品牌（默认第一个服务品牌）
+const selectedBrand = ref<number | undefined>(undefined);
+
+// 品牌列表
+const brandList = ref<any[]>([]);
+async function loadBrandList() {
+	try {
+		const res = await service.brand.brand.list();
+		brandList.value = res || [];
+	} catch (error) {
+		console.error('加载品牌列表失败:', error);
+	}
+}
+
+// 按当前管理员可管理品牌过滤下拉选项（超管 / 未配置品牌 → 全部品牌）
+function buildBrandOptions() {
+	const userBrandIds = user.info?.brandIds;
+	let opts = brandList.value.map((x: any) => ({
+		label: x.name,
+		value: x.id
+	}));
+	if (userBrandIds && userBrandIds.length > 0) {
+		opts = opts.filter((x: any) => userBrandIds.includes(String(x.value)));
+	}
+	return opts;
+}
 
 // 选项
 const options = reactive({
@@ -293,6 +322,24 @@ const Table = useTable({
 const Search = useSearch({
 	items: [
 		{
+			label: t('所属品牌'),
+			prop: 'brandId',
+			component: {
+				name: 'el-select',
+				props: {
+					clearable: true,
+					filterable: true,
+					placeholder: t('请选择品牌'),
+					onChange(val: any) {
+						selectedBrand.value = val;
+						refresh({ brandId: val });
+					}
+				},
+				options: []
+			},
+			value: selectedBrand
+		},
+		{
 			label: t('码值'),
 			prop: 'codeValue',
 			component: {
@@ -340,4 +387,17 @@ const Crud = useCrud(
 function refresh(params?: any) {
 	Crud.value?.refresh(params);
 }
+
+onMounted(async () => {
+	await loadBrandList();
+	// 搜索栏品牌下拉限定在本人可管理品牌范围内，并默认选中第一个
+	const brandOptions = buildBrandOptions();
+	Search.value?.setOptions('brandId', brandOptions);
+	if (brandOptions.length > 0) {
+		selectedBrand.value = brandOptions[0].value;
+		Search.value?.setForm('brandId', brandOptions[0].value);
+	}
+	// 首次加载按默认品牌过滤
+	refresh({ brandId: selectedBrand.value });
+});
 </script>

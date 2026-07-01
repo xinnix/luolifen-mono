@@ -78,11 +78,40 @@ import { useCrud, useTable, useUpsert, useSearch } from '@cool-vue/crud';
 import { useCool } from '/@/cool';
 import { useI18n } from 'vue-i18n';
 import { ElMessage, ElLoading, ElMessageBox } from 'element-plus';
-import { ref } from 'vue';
+import { ref, onMounted } from 'vue';
 import dayjs from 'dayjs';
+import { useUserStore } from '../../base/store/user';
 
 const { service } = useCool();
 const { t } = useI18n();
+const user = useUserStore();
+
+// 当前选中的品牌（默认第一个服务品牌）
+const selectedBrand = ref<number | undefined>(undefined);
+
+// 品牌列表
+const brandList = ref<any[]>([]);
+async function loadBrandList() {
+	try {
+		const res = await service.brand.brand.list();
+		brandList.value = res || [];
+	} catch (error) {
+		console.error('加载品牌列表失败:', error);
+	}
+}
+
+// 按当前管理员可管理品牌过滤下拉选项（超管 / 未配置品牌 → 全部品牌）
+function buildBrandOptions() {
+	const userBrandIds = user.info?.brandIds;
+	let opts = brandList.value.map((x: any) => ({
+		label: x.name,
+		value: x.id
+	}));
+	if (userBrandIds && userBrandIds.length > 0) {
+		opts = opts.filter((x: any) => userBrandIds.includes(String(x.value)));
+	}
+	return opts;
+}
 
 // 添加进度状态变量
 const generating = ref(false);
@@ -374,11 +403,13 @@ const Search = useSearch({
 					clearable: true,
 					placeholder: t('请选择品牌'),
 					onChange(value) {
+						selectedBrand.value = value;
 						Crud.value?.refresh({ brandId: value });
 					},
 				},
 				options: []
-			}
+			},
+			value: selectedBrand
 		},
 		{
 			label: t('状态'),
@@ -421,20 +452,6 @@ const Search = useSearch({
 			}
 		}
 	],
-	async onLoad(data) {
-		const brandList = await service.brand.brand.list();
-		if (brandList) {
-			const brandOptions = brandList.map((item: any) => ({
-				label: item.name,
-				value: item.id
-			}));
-
-			// 设置品牌选项到搜索组件
-			Search.value?.setOptions('brandId', brandOptions);
-		}
-
-
-	},
 });
 
 // cl-crud
@@ -452,8 +469,6 @@ const Crud = useCrud(
 	},
 	app => {
 		app.refresh();
-		// 初始化加载品牌列表
-		loadBrandOptions();
 	}
 );
 
@@ -462,27 +477,18 @@ function refresh(params?: any) {
 	Crud.value?.refresh(params);
 }
 
-// 加载品牌选项
-const loadBrandOptions = async () => {
-	try {
-		const res = await service.brand.brand.page({
-			page: 1,
-			size: 100 // 加载更多品牌选项
-		});
-
-		if (res?.list) {
-			const brandOptions = res.list.map((item: any) => ({
-				label: item.name,
-				value: item.id
-			}));
-
-			// 设置品牌选项到搜索组件
-			Search.value?.setOptions('brandId', brandOptions);
-		}
-	} catch (error) {
-		console.error('加载品牌选项失败:', error);
+onMounted(async () => {
+	await loadBrandList();
+	// 搜索栏品牌下拉限定在本人可管理品牌范围内，并默认选中第一个
+	const brandOptions = buildBrandOptions();
+	Search.value?.setOptions('brandId', brandOptions);
+	if (brandOptions.length > 0) {
+		selectedBrand.value = brandOptions[0].value;
+		Search.value?.setForm('brandId', brandOptions[0].value);
 	}
-};
+	// 首次加载按默认品牌过滤
+	refresh({ brandId: selectedBrand.value });
+});
 
 // 复制密码
 const copyPassword = () => {
