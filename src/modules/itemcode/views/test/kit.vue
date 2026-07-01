@@ -189,11 +189,12 @@ async function loadProducts() {
 
 		if (res?.list) {
 			const products = res.list.map((item: any) => ({
-				label: `${item.brandName}-${item.name} (${item.productno})`,
-				value: item.productno,
+				label: `${item.brandName}-${item.name} (${item.catNumber})`,
+				value: item.catNumber,
 				brandName: item.brandName,
 				name: item.name,
-				productno: item.productno
+				productno: item.productno,
+				catNumber: item.catNumber
 			}));
 			
 			options.products = products;
@@ -219,7 +220,8 @@ function filterMainProducts(query: string) {
 			item.label.toLowerCase().includes(keyword) ||
 			item.brandName?.toLowerCase().includes(keyword) ||
 			item.name?.toLowerCase().includes(keyword) ||
-			item.productno?.toLowerCase().includes(keyword)
+			item.productno?.toLowerCase().includes(keyword) ||
+				item.catNumber?.toLowerCase().includes(keyword)
 		);
 	});
 }
@@ -238,7 +240,8 @@ function filterSubProducts(query: string) {
 			item.label.toLowerCase().includes(keyword) ||
 			item.brandName?.toLowerCase().includes(keyword) ||
 			item.name?.toLowerCase().includes(keyword) ||
-			item.productno?.toLowerCase().includes(keyword)
+			item.productno?.toLowerCase().includes(keyword) ||
+				item.catNumber?.toLowerCase().includes(keyword)
 		);
 	});
 }

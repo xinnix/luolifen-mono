@@ -425,7 +425,7 @@ async function loadProducts() {
 		if (res?.list) {
 			const products = res.list.map((item: any) => ({
 				label: `${item.brandName}-${item.name} (${item.catNumber})`,
-				value: item.productno,
+				value: item.catNumber,
 				brandName: item.brandName,
 				name: item.name,
 				productno: item.productno,
