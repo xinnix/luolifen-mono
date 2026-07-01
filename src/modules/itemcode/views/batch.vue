@@ -85,6 +85,8 @@ import { useUserStore } from '../../base/store/user';
 const { service } = useCool();
 const { t } = useI18n();
 const user = useUserStore();
+// 非超管（仅服务部分品牌）不允许清空品牌筛选
+const brandClearable = !user.info?.brandIds?.length;
 
 // 当前选中的品牌（默认第一个服务品牌）
 const selectedBrand = ref<number | undefined>(undefined);
@@ -400,7 +402,7 @@ const Search = useSearch({
 			component: {
 				name: 'el-select',
 				props: {
-					clearable: true,
+					clearable: brandClearable,
 					placeholder: t('请选择品牌'),
 					onChange(value) {
 						selectedBrand.value = value;
