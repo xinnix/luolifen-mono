@@ -322,7 +322,7 @@ export class ItemCodeMockService extends BaseService {
     if (normalKitCount > 0) {
       // 获取主码产品信息
       const mainProduct = await this.productProductEntity.findOne({
-        where: { productno: mainProductNo },
+        where: { catNumber: mainProductNo },
       });
 
       if (!mainProduct) {
@@ -331,7 +331,7 @@ export class ItemCodeMockService extends BaseService {
 
       // 获取下挂产品信息
       const subProduct = await this.productProductEntity.findOne({
-        where: { productno: subProductNo },
+        where: { catNumber: subProductNo },
       });
 
       if (!subProduct) {
@@ -867,12 +867,12 @@ export class ItemCodeMockService extends BaseService {
 
     // 获取主码产品信息
     const mainProduct = await this.productProductEntity.findOne({
-      where: { productno: mainProductNo },
+      where: { catNumber: mainProductNo },
     });
 
     // 获取下挂产品信息
     const subProduct = await this.productProductEntity.findOne({
-      where: { productno: subProductNo },
+      where: { catNumber: subProductNo },
     });
 
     // 定义错误类型及其生成函数

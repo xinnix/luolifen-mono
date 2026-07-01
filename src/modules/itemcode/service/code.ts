@@ -153,7 +153,7 @@ export class ItemCodeCodeService extends BaseService {
     // 先找到产品
     const product = await this.productProductEntity.findOne({
       where: {
-        productno: productNo,
+        catNumber: productNo,
       },
     });
     if (!product) {
