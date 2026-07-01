@@ -7,5 +7,8 @@ import { ItemCodeVerifyLogEntity } from '../../entity/verifylog';
 @CoolController({
   api: ['add', 'delete', 'update', 'info', 'list', 'page'],
   entity: ItemCodeVerifyLogEntity,
+  pageQueryOp: {
+    fieldEq: ['brandId'],
+  },
 })
 export class AdminItemCodeVerifylogController extends BaseController {}

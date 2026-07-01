@@ -69,6 +69,7 @@ export class MockProductionDataDTO {
       'currentDealerId',
       'transferStatus',
       'status',
+      'brandId',
     ],
     fieldLike: ['codeValue'],
     extend: async (find: SelectQueryBuilder<ItemCodeCodeEntity>) => {
