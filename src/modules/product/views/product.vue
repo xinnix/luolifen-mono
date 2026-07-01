@@ -658,6 +658,9 @@ const Search = useSearch({
 		if (brandOptions.length > 0 && !selectedBrand.value) {
 			selectedBrand.value = brandOptions[0].value;
 			Search.value?.setForm("brandId", brandOptions[0].value);
+			// 初次进入需按默认品牌筛选数据：useCrud 回调里的 app.refresh() 不带条件，
+			// 这里补触发一次带 brandId 的刷新（refresh 内部的 refreshRd 会让前一次结果失效）
+			refresh({ brandId: brandOptions[0].value, page: 1 });
 		}
 	},
 	async onSearch(data) {
