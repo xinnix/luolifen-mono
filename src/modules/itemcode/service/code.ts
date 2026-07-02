@@ -745,6 +745,9 @@ export class ItemCodeCodeService extends BaseService {
       '(code.relatedBoxCode IS NULL OR packlog.packStatus = 2)'
     );
 
+    // 排除已销毁的码（与 code.page、扫码 getInfoByCode 保持一致）
+    queryBuilder.andWhere('code.isDestroyed = 0');
+
     // 排序
     queryBuilder.orderBy('code.updateTime', 'DESC');
 
