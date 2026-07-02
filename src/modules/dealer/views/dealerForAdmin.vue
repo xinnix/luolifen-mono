@@ -469,10 +469,16 @@
 		await loadBrandList();
 		const brandOptions = buildBrandOptions();
 
-		// 添加"全部品牌"选项到列表顶部（只为能看到所有品牌的用户）
+		// 仅"能查看所有品牌"的用户（无品牌限制，或管辖范围覆盖全部品牌）允许清空筛选；
+		// 普通管理员只能在自己管辖品牌间切换，禁止清空，防止越权查看所有品牌经销商
 		const userBrandIds = user.info?.brandIds;
-		if (!userBrandIds || userBrandIds.length === brandList.value.length) {
+		const canViewAllBrands = !userBrandIds || userBrandIds.length === brandList.value.length;
+
+		if (canViewAllBrands) {
 			brandOptions.unshift({ label: t('全部品牌'), value: '' });
+		} else {
+			// 普通管理员：隐藏 clear 按钮，锁定品牌筛选不可清空
+			Search.value?.setProps('brandId', { clearable: false });
 		}
 
 		// 设置品牌选项
