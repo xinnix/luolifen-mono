@@ -5,6 +5,7 @@ import { In, Repository } from 'typeorm';
 import { ItemCodeDestoryLogEntity } from '../entity/destorylog';
 import { BaseSysUserService } from '../../base/service/sys/user';
 import { ItemCodeCodeEntity } from '../entity/code';
+import { ItemCodePackLogEntity } from '../entity/packlog';
 
 /**
  * 描述
@@ -16,6 +17,9 @@ export class ItemCodeDestoryLogService extends BaseService {
 
   @InjectEntityModel(ItemCodeCodeEntity)
   itemCodeCodeEntity: Repository<ItemCodeCodeEntity>;
+
+  @InjectEntityModel(ItemCodePackLogEntity)
+  itemCodePackLogEntity: Repository<ItemCodePackLogEntity>;
 
   @Inject()
   baseSysUserService: BaseSysUserService;
@@ -40,6 +44,27 @@ export class ItemCodeDestoryLogService extends BaseService {
       { codeValue: In(codes) },
       { isDestroyed: 1, destroyedTime: new Date(), destroyerId: user.id }
     );
+    // 若销毁的码处于整箱中，把对应箱标记为已拆包（packStatus 1→2）
+    // 复用流转模块拆包写法：inventory/service/transfer.ts:411-423
+    const boxedCodes = await this.itemCodeCodeEntity
+      .createQueryBuilder('code')
+      .select('DISTINCT code.relatedBoxCode', 'boxCode')
+      .where('code.codeValue IN (:...codes)', { codes })
+      .andWhere('code.relatedBoxCode IS NOT NULL')
+      .getRawMany();
+    const boxCodes = boxedCodes.map(c => c.boxCode).filter(Boolean);
+    if (boxCodes.length > 0) {
+      // where 带 packStatus:1 天然幂等：已被拆包的箱不再动，避免覆盖拆包记录
+      await this.itemCodePackLogEntity.update(
+        { boxCode: In(boxCodes), packStatus: 1 },
+        {
+          packStatus: 2,
+          unpackTime: new Date(),
+          unpackOperatorId: user.id,
+          unpackOperatorName: user.name,
+        }
+      );
+    }
     // 统计销毁的产品码所代表的产品的数量
     const productCount = await this.itemCodeCodeEntity
       .createQueryBuilder('itemCodeCode')
@@ -60,7 +85,7 @@ export class ItemCodeDestoryLogService extends BaseService {
     const { destoryCodes } = destoryLog;
     await this.itemCodeCodeEntity.update(
       { codeValue: In(destoryCodes) },
-      { isDestroyed: 0 }
+      { isDestroyed: 0, destroyedTime: null, destroyerId: null }
     );
     await this.itemCodeDestoryLogEntity.update(
       { id: destoryLogId },
