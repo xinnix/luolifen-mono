@@ -766,27 +766,36 @@ const selectedDealerName = computed(() => {
 	return dealerOptions.value.find(d => d.id === selectedDealerId.value)?.name || null;
 });
 
+// 统一解析 brandIds（逗号分隔字符串 / 字符串数组 / 数字数组）为数字数组
+// 后端 dealer.brandIds 是 simple-array，TypeORM 返回字符串数组（如 ["1","2"]），
+// 必须parseInt，否则与 number 类型的品牌id做 === 比较永远不等。
+function parseBrandIds(brandIds: (number | string)[] | string | undefined | null): number[] {
+	if (!brandIds) return [];
+	if (typeof brandIds === 'string') {
+		return brandIds
+			.split(',')
+			.map(id => parseInt(id.trim()))
+			.filter(id => !isNaN(id));
+	}
+	if (Array.isArray(brandIds)) {
+		return brandIds
+			.map(id => {
+				if (typeof id === 'string') return parseInt(id.trim());
+				if (typeof id === 'number') return id;
+				return NaN;
+			})
+			.filter(id => !isNaN(id));
+	}
+	return [];
+}
+
 const selectedDealerBrands = computed(() => {
 	const selectedDealer = dealerOptions.value.find(d => d.id === selectedDealerId.value);
 	if (!selectedDealer || !selectedDealer.brandIds) {
 		return [];
 	}
 
-	// 处理 brandIds，可能是字符串或数组
-	let brandIdArray: number[] = [];
-	if (typeof selectedDealer.brandIds === 'string') {
-		// 如果是字符串，按逗号分割并转换为数字
-		brandIdArray = selectedDealer.brandIds
-			.split(',')
-			.map(id => parseInt(id.trim()))
-			.filter(id => !isNaN(id));
-	} else if (Array.isArray(selectedDealer.brandIds)) {
-		// 如果已经是数组，直接使用
-		brandIdArray = selectedDealer.brandIds;
-	} else {
-		// 其他情况返回空数组
-		return [];
-	}
+	const brandIdArray = parseBrandIds(selectedDealer.brandIds);
 
 	// 根据 brandIds 匹配品牌名称
 	const matchedBrands = brandIdArray
@@ -802,26 +811,7 @@ const userServiceableBrands = computed(() => {
 		return [];
 	}
 
-	// 处理用户品牌ID，可能是字符串或数组
-	let userBrandIds: number[] = [];
-	if (typeof props.userInfo.brandIds === 'string') {
-		userBrandIds = props.userInfo.brandIds
-			.split(',')
-			.map(id => parseInt(id.trim()))
-			.filter(id => !isNaN(id));
-	} else if (Array.isArray(props.userInfo.brandIds)) {
-		// 处理数组中的每个元素，确保都是数字类型
-		userBrandIds = props.userInfo.brandIds
-			.map(id => {
-				if (typeof id === 'string') {
-					return parseInt(id.trim());
-				} else if (typeof id === 'number') {
-					return id;
-				}
-				return NaN;
-			})
-			.filter(id => !isNaN(id));
-	}
+	const userBrandIds = parseBrandIds(props.userInfo.brandIds);
 
 	// 根据用户品牌ID匹配品牌信息
 	return userBrandIds
@@ -840,20 +830,7 @@ function checkBrandMatch(productBrandId: number): boolean {
 		return false;
 	}
 
-	// 处理 brandIds，可能是字符串或数组
-	let brandIdArray: number[] = [];
-	if (typeof selectedDealer.brandIds === 'string') {
-		// 如果是字符串，按逗号分割并转换为数字
-		brandIdArray = selectedDealer.brandIds
-			.split(',')
-			.map(id => parseInt(id.trim()))
-			.filter(id => !isNaN(id));
-	} else if (Array.isArray(selectedDealer.brandIds)) {
-		// 如果已经是数组，直接使用
-		brandIdArray = selectedDealer.brandIds;
-	} else {
-		return false;
-	}
+	const brandIdArray = parseBrandIds(selectedDealer.brandIds);
 
 	return brandIdArray.includes(productBrandId);
 }
@@ -864,28 +841,7 @@ function checkUserBrandMatch(productBrandId: number): boolean {
 		return false;
 	}
 
-	// 处理用户品牌ID，可能是字符串或数组
-	let userBrandIds: number[] = [];
-	if (typeof props.userInfo.brandIds === 'string') {
-		userBrandIds = props.userInfo.brandIds
-			.split(',')
-			.map(id => parseInt(id.trim()))
-			.filter(id => !isNaN(id));
-	} else if (Array.isArray(props.userInfo.brandIds)) {
-		// 处理数组中的每个元素，确保都是数字类型
-		userBrandIds = props.userInfo.brandIds
-			.map(id => {
-				if (typeof id === 'string') {
-					return parseInt(id.trim());
-				} else if (typeof id === 'number') {
-					return id;
-				}
-				return NaN;
-			})
-			.filter(id => !isNaN(id));
-	} else {
-		return false;
-	}
+	const userBrandIds = parseBrandIds(props.userInfo.brandIds);
 
 	return userBrandIds.includes(productBrandId);
 }
@@ -897,70 +853,16 @@ function filterDealersByBrand(dealers: any[]): any[] {
 	}
 
 	// 如果用户没有品牌信息，返回空数组（不允许出库到任何经销商）
-	if (!props.userInfo?.brandIds) {
+	const userBrandIds = parseBrandIds(props.userInfo?.brandIds);
+	if (userBrandIds.length === 0) {
 		console.warn('用户没有品牌信息，无法筛选经销商');
 		return [];
 	}
 
-	// 获取用户品牌ID数组
-	let userBrandIds: number[] = [];
-	if (typeof props.userInfo.brandIds === 'string') {
-		userBrandIds = props.userInfo.brandIds
-			.split(',')
-			.map(id => parseInt(id.trim()))
-			.filter(id => !isNaN(id));
-	} else if (Array.isArray(props.userInfo.brandIds)) {
-		// 处理数组中的每个元素，确保都是数字类型
-		userBrandIds = props.userInfo.brandIds
-			.map(id => {
-				if (typeof id === 'string') {
-					return parseInt(id.trim());
-				} else if (typeof id === 'number') {
-					return id;
-				}
-				return NaN;
-			})
-			.filter(id => !isNaN(id));
-	} else {
-		console.warn('用户品牌信息格式不正确:', props.userInfo.brandIds);
-		return [];
-	}
-
-	if (userBrandIds.length === 0) {
-		console.warn('用户品牌ID数组为空，无法筛选经销商');
-		return [];
-	}
-
-	// 过滤经销商
+	// 过滤经销商：只保留代理品牌与用户品牌有交集的经销商
 	const filteredDealers = dealers.filter(dealer => {
-		if (!dealer.brandIds) {
-			return false;
-		}
-
-		// 处理经销商品牌ID数组
-		let dealerBrandIds: number[] = [];
-		if (typeof dealer.brandIds === 'string') {
-			dealerBrandIds = dealer.brandIds
-				.split(',')
-				.map(id => parseInt(id.trim()))
-				.filter(id => !isNaN(id));
-		} else if (Array.isArray(dealer.brandIds)) {
-			// 处理数组中的每个元素，确保都是数字类型
-			dealerBrandIds = dealer.brandIds
-				.map(id => {
-					if (typeof id === 'string') {
-						return parseInt(id.trim());
-					} else if (typeof id === 'number') {
-						return id;
-					}
-					return NaN;
-				})
-				.filter(id => !isNaN(id));
-		} else {
-			return false;
-		}
-
-		// 检查是否有交集
+		const dealerBrandIds = parseBrandIds(dealer.brandIds);
+		if (dealerBrandIds.length === 0) return false;
 		return dealerBrandIds.some(brandId => userBrandIds.includes(brandId));
 	});
 
@@ -1259,14 +1161,7 @@ const searchProducts = async (keyword: string) => {
 		if (selectedDealerId.value) {
 			const selectedDealer = dealerOptions.value.find(d => d.id === selectedDealerId.value);
 			if (selectedDealer && selectedDealer.brandIds) {
-				if (typeof selectedDealer.brandIds === 'string') {
-					brandIds = selectedDealer.brandIds
-						.split(',')
-						.map(id => parseInt(id.trim()))
-						.filter(id => !isNaN(id));
-				} else if (Array.isArray(selectedDealer.brandIds)) {
-					brandIds = selectedDealer.brandIds;
-				}
+				brandIds = parseBrandIds(selectedDealer.brandIds);
 			}
 		}
 
