@@ -15,7 +15,7 @@ import { Get, Query } from '@midwayjs/core';
  */
 @CoolUrlTag({
   key: TagTypes.IGNORE_TOKEN,
-  value: ['findByCodePrefix'],
+  value: ['findByCodePrefix', 'findByAppId'],
 })
 @CoolController({
   api: ['add', 'delete', 'update', 'info', 'list', 'page'],
@@ -44,6 +44,13 @@ export class AppBrandBrandController extends BaseController {
   async findByCodePrefix(@Query('codePrefix') codePrefix: string) {
     return this.ok(
       await this.brandBrandService.findByCodePrefix(codePrefix)
+    );
+  }
+
+  @Get('/findByAppId')
+  async findByAppId(@Query('appId') appId: string) {
+    return this.ok(
+      await this.brandBrandService.findByAppId(appId)
     );
   }
 }

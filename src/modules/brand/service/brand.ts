@@ -49,4 +49,11 @@ export class BrandBrandService extends BaseService {
     });
     return brandConf?.brandId;
   }
+
+  //根据小程序 appId 获取品牌
+  async findByAppId(appId: string) {
+    const brandId = await this.getBrandId(appId);
+    if (!brandId) return null;
+    return await this.brandBrandEntity.findOneBy({ id: brandId });
+  }
 }
