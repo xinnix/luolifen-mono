@@ -15,6 +15,9 @@ import { UserExpertEntity } from '../../user/entity/expert';
 import { UserExpertService } from '../../user/service/expert';
 import { UserGuideService } from '../../user/service/guide';
 
+/** 经销商最大层级：0 总部 / 1 地区 / 2 门店 */
+const MAX_DEALER_LEVEL = 2;
+
 /**
  * 经销商
  */
@@ -58,6 +61,12 @@ export class DealerDealerService extends BaseService {
       if (parent) {
         level = parent.level + 1;
       }
+    }
+    // 经销商最多三级
+    if (level > MAX_DEALER_LEVEL) {
+      throw new CoolCommException(
+        '新增失败：该上级下层级将超过三级，经销商最多三级（总部/地区/门店）'
+      );
     }
 
     // 2. 创建用户
@@ -121,7 +130,7 @@ export class DealerDealerService extends BaseService {
   async update(param): Promise<void> {
     const { id, ...rest } = param;
 
-    // 1. 如果修改了 parentId，重新计算 level
+    // 1. 如果修改了 parentId，重新计算自身 level，并连锁重算子孙 level
     if (rest.parentId !== undefined) {
       let level = 0;
       if (rest.parentId) {
@@ -132,7 +141,39 @@ export class DealerDealerService extends BaseService {
           level = parent.level + 1;
         }
       }
+
+      // 校验自身：经销商最多三级（0 总部 / 1 地区 / 2 门店）
+      if (level > MAX_DEALER_LEVEL) {
+        throw new CoolCommException(
+          '调整失败：该上级下层级将超过三级，经销商最多三级（总部/地区/门店）'
+        );
+      }
       rest.level = level;
+
+      // 预计算所有子孙新 level；若任一节点超过三级，立即阻止整个操作（此时尚未写库，
+      // 不会留下半成品）。全部合法后再统一写入。
+      // BFS 层序保证处理某节点时其 parent 的 level 已算出。
+      const levelMap = new Map<number, number>();
+      levelMap.set(Number(id), level);
+      const descendants = await this.getChildrenDealers(id);
+      const pending: { id: number; level: number }[] = [];
+      for (const d of descendants) {
+        const parentLevel = levelMap.get(d.parentId);
+        if (parentLevel === undefined) continue; // 防御：parent 未算出（不应发生）
+        const newLevel = parentLevel + 1;
+        if (newLevel > MAX_DEALER_LEVEL) {
+          throw new CoolCommException(
+            `调整失败：子经销商"${d.name}"层级将超过三级，经销商最多三级（总部/地区/门店）`
+          );
+        }
+        levelMap.set(Number(d.id), newLevel);
+        if (d.level !== newLevel) {
+          pending.push({ id: d.id, level: newLevel });
+        }
+      }
+      for (const p of pending) {
+        await this.dealerDealerEntity.update(p.id, { level: p.level });
+      }
     }
 
     // 2. 如果修改了 isStore，更新用户角色
@@ -189,7 +230,9 @@ export class DealerDealerService extends BaseService {
       }
     );
 
-    return super.update(param);
+    // 传 { id, ...rest }：让上面重算后的 rest.level 进入提交数据
+    // （save 模式下 {...info, ...param} 会用新 level 覆盖库内旧值）
+    return super.update({ id, ...rest });
   }
 
   async delete(ids: any): Promise<void> {
