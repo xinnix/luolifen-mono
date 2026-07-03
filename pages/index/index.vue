@@ -357,27 +357,30 @@ async function onMsgDialogConfirm() {
 const pendingBrandId = ref<number | undefined>(undefined);
 
 onShow(async () => {
-    // 处理从其他小程序跳转过来的品牌参数
-    const pendingBrandPrefix = storage.get('pendingBrandPrefix');
-    if (pendingBrandPrefix && !pendingBrandId.value) {
-        try {
-            const brand = await service.brand.brand.findByCodePrefix({
-                codePrefix: pendingBrandPrefix,
-            });
-            if (brand && brand.id) {
-                pendingBrandId.value = brand.id;
-                // 备份到 storage，以防页面重建后 ref 丢失
-                storage.set('pendingBrandId', brand.id);
-                console.log('[品牌跳转] 品牌ID:', brand.id);
-            }
-        } catch (err) {
-            console.error('[品牌跳转] 查询品牌失败:', err);
-        }
-    } else if (!pendingBrandPrefix && !pendingBrandId.value) {
-        // 从 storage 恢复（跨页面重建）
+    // 处理从其他小程序跳转过来的品牌（使用来源小程序的 appId 反查品牌）
+    if (!pendingBrandId.value) {
+        // 先尝试从 storage 恢复（跨页面重建）
         const savedBrandId = storage.get('pendingBrandId');
         if (savedBrandId) {
             pendingBrandId.value = Number(savedBrandId);
+        } else {
+            // 从来源小程序 appId 反查品牌
+            const sourceAppId = uni.getStorageSync('sourceMiniAppId');
+            if (sourceAppId) {
+                try {
+                    const brand = await service.brand.brand.findByAppId({
+                        appId: sourceAppId,
+                    });
+                    if (brand && brand.id) {
+                        pendingBrandId.value = brand.id;
+                        // 备份到 storage，以防页面重建后 ref 丢失
+                        storage.set('pendingBrandId', brand.id);
+                        console.log('[品牌跳转] 通过 appId 反查品牌ID:', brand.id);
+                    }
+                } catch (err) {
+                    console.error('[品牌跳转] 通过 appId 反查品牌失败:', err);
+                }
+            }
         }
     }
 
@@ -430,7 +433,6 @@ onShow(async () => {
                 brand.switchBrandByIndex(targetIdx);
             }
             // 消费完毕，清除 storage 标记
-            storage.remove('pendingBrandPrefix');
             storage.remove('pendingBrandId');
             pendingBrandId.value = undefined;
         } else {
