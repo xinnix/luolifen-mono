@@ -62,7 +62,7 @@ const Upsert = useUpsert({
 			component: { name: "el-input", props: { clearable: true } },
 		},
 		{
-			label: t("企业id"),
+			label: t("企业微信id"),
 			prop: "corpId",
 			component: { name: "el-input", props: { clearable: true } },
 		},
@@ -100,7 +100,7 @@ const Table = useTable({
 			}
 		},
 		{ label: t("小程序appid"), prop: "appId", minWidth: 120 },
-		{ label: t("企业id"), prop: "corpId", minWidth: 120 },
+		{ label: t("企业微信客服id"), prop: "corpId", minWidth: 120 },
 		{ label: t("客服电话"), prop: "servicePhone", minWidth: 120 },
 		{ label: t("开屏图"), prop: "splashScreen", component: { name: "cl-image" }, minWidth: 120 },
 		{ label: t("客服链接"), prop: "serviceLink", minWidth: 120 },
