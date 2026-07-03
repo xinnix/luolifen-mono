@@ -573,13 +573,48 @@ function goShoppingCart() {
     });
 }
 
-function goService() {
-    // 打开客服对话
+// 打开当前品牌卡片对应的客服
+async function goService() {
+    const currentBrandId = brand.currentBrandId;
+
+    if (currentBrandId) {
+        try {
+            // 从当前品牌的 brandconf 获取客服配置
+            const confs = await service.brand.conf.list({
+                brandId: currentBrandId,
+            });
+            const brandConf = confs && confs.length > 0 ? confs[0] : null;
+            const corpId = brandConf?.corpId || conf.conf?.corpId;
+            const serviceLink = brandConf?.serviceLink || conf.conf?.customerServiceWechatLink;
+
+            if (corpId) {
+                uni.openCustomerServiceChat({
+                    corpId: corpId,
+                    extInfo: {
+                        url: serviceLink || ''
+                    },
+                    success: () => {
+                        console.log('打开客服成功');
+                    },
+                    fail: (err: any) => {
+                        console.error('打开客服失败:', err);
+                        uni.navigateTo({
+                            url: '/pages/service/index'
+                        });
+                    }
+                });
+                return;
+            }
+        } catch (err) {
+            console.error('[客服] 查询品牌配置失败:', err);
+        }
+    }
+
+    // 兜底：使用全局配置或跳转客服页面
     const corpId = conf.conf?.corpId;
     const serviceLink = conf.conf?.customerServiceWechatLink;
 
     if (corpId) {
-        // 使用微信小程序官方客服 API
         uni.openCustomerServiceChat({
             corpId: corpId,
             extInfo: {
@@ -590,14 +625,12 @@ function goService() {
             },
             fail: (err: any) => {
                 console.error('打开客服失败:', err);
-                // 失败时回退到客服页面
                 uni.navigateTo({
                     url: '/pages/service/index'
                 });
             }
         });
     } else {
-        // 如果没有配置企业ID，跳转到客服页面
         uni.navigateTo({
             url: '/pages/service/index'
         });
@@ -691,35 +724,45 @@ function handlePosterClick(poster: any) {
     closePosterModal();
 }
 
-// 跳转到其他小程序（优先跳回来源小程序）
-function goToShop() {
+// 跳转到当前品牌卡片对应的商城小程序
+async function goToShop() {
     console.log('========== 小程序跳转调试信息 ==========');
 
-    // 优先使用来源小程序的 appId（从其他小程序跳过来时，跳回去）
-    const sourceAppId = uni.getStorageSync('sourceMiniAppId');
-    if (sourceAppId) {
-        console.log('[动态跳转] 检测到来源小程序 appId:', sourceAppId);
-        // 清除存储的 appId，避免下次再跳回
-        uni.removeStorageSync('sourceMiniAppId');
+    const currentBrandId = brand.currentBrandId;
 
-        uni.navigateToMiniProgram({
-            appId: sourceAppId,
-            success: () => {
-                console.log('✅ 跳回来源小程序成功');
-            },
-            fail: (err) => {
-                console.error('❌ 跳回来源小程序失败:', err);
-                uni.showToast({
-                    title: '跳转失败，请稍后重试',
-                    icon: 'none'
+    if (currentBrandId) {
+        try {
+            // 根据当前品牌的 brandId 查 brandconf，获取该品牌的小程序 appId
+            const confs = await service.brand.conf.list({
+                brandId: currentBrandId,
+            });
+            if (confs && confs.length > 0 && confs[0].appId) {
+                const brandAppId = confs[0].appId;
+                console.log('[品牌跳转] 当前品牌 brandId:', currentBrandId, '→ appId:', brandAppId);
+
+                uni.navigateToMiniProgram({
+                    appId: brandAppId,
+                    success: () => {
+                        console.log('✅ 跳转品牌商城小程序成功');
+                    },
+                    fail: (err) => {
+                        console.error('❌ 跳转品牌商城小程序失败:', err);
+                        uni.showToast({
+                            title: '跳转失败，请稍后重试',
+                            icon: 'none'
+                        });
+                    }
                 });
+                console.log('======================================');
+                return;
             }
-        });
-        return;
+        } catch (err) {
+            console.error('[品牌跳转] 查询品牌配置失败:', err);
+        }
     }
 
-    // 没有来源则使用配置的商城 appId
-    console.log('[静态跳转] 无来源小程序，使用配置 appId');
+    // 兜底：没有品牌映射时使用全局配置的商城 appId
+    console.log('[静态跳转] 无品牌映射，使用配置 appId');
     const shopMiniAppId = conf.conf?.shopAppid;
     const shopLink = conf.conf?.shopLink;
 
