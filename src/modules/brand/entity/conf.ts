@@ -57,6 +57,9 @@ export class BrandConfEntity extends BaseEntity {
   @Column({ comment: '客服链接', nullable: true })
   serviceLink: string;
 
+  @Column({ comment: '企业微信客服 corpId', nullable: true })
+  corpId: string;
+
   @Column({ comment: '是否删除', default: 0 })
   isDeleted: number;
 }
