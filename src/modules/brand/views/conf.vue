@@ -68,11 +68,11 @@ const Upsert = useUpsert({
 		{
 			label: t("企业微信应用 id"), prop: "agentId", component: { name: "el-input", props: { clearable: true } },
 		},
-		// {
-		// 	label: t("小程序appid"),
-		// 	prop: "appId",
-		// 	component: { name: "el-input", props: { clearable: true } },
-		// },
+		{
+			label: t("小程序appid"),
+			prop: "appId",
+			component: { name: "el-input", props: { clearable: true } },
+		},
 		// {
 		// 	label: t("小程序secret"),
 		// 	prop: "secret",
@@ -130,7 +130,7 @@ const Table = useTable({
 		{ label: t("企业id"), prop: "corpId", minWidth: 120 },
 		{ label: t("企业密钥"), prop: "corpSecret", minWidth: 120 },
 		{ label: t("企业微信应用 id"), prop: "agentId", minWidth: 120 },
-		// { label: t("小程序appid"), prop: "appId", minWidth: 120 },
+		{ label: t("小程序appid"), prop: "appId", minWidth: 120 },
 		// { label: t("小程序secret"), prop: "secret", minWidth: 120 },
 		// {
 		// 	label: t("开屏图"), prop: "splashScreen", component: { name: "cl-image" },
