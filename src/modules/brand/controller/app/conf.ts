@@ -17,7 +17,15 @@ import { BrandConfEntity } from '../../entity/conf';
   entity: BrandConfEntity,
   listQueryOp: {
     fieldEq: ['appId', 'brandId'],
-    select: ['appId', 'servicePhone', 'logo', 'mainBg', 'splashScreen'],
+    select: [
+      'appId',
+      'servicePhone',
+      'serviceLink',
+      'corpId',
+      'logo',
+      'mainBg',
+      'splashScreen',
+    ],
   },
 })
 export class AppBrandConfController extends BaseController {}
