@@ -33,6 +33,9 @@
 			<cl-row>
 				<!-- 数据表格 -->
 				<cl-table ref="Table">
+					<template #column-name="{ scope }">
+						<span :style="nameStyle(scope.row.level)">{{ scope.row.name }}</span>
+					</template>
 					<template #column-brandIds="{ scope }">
 						<div class="flex gap-1">
 							<el-tag v-for="brand in getBrandIds(scope.row.brandIds)" :key="brand" size="small"
@@ -291,7 +294,6 @@
 					return { label: x.name, value: x.id + '' };
 				})
 			);
-
 		},
 		async onSubmit(data, { next, close, done }) {
 			console.log('=== onSubmit 调用 ===');
@@ -514,6 +516,17 @@
 	function getBrandName(brandId: string | number) {
 		const brand = brandList.value.find(x => x.id === Number(brandId));
 		return brand?.name || brandId;
+	}
+
+	// 按级别区分名称样式：0 总部 / 1 地区 / 2 门店
+	// 颜色与 options.level 的 type 语义一致（success/primary/warning），总部加粗
+	function nameStyle(level: number) {
+		const map: Record<number, { color: string; fontWeight?: number }> = {
+			0: { color: '#67c23a', fontWeight: 600 },
+			1: { color: '#409eff' },
+			2: { color: '#e6a23c' }
+		};
+		return map[level] ?? { color: '#606266' };
 	}
 
 	// 处理导入命令
