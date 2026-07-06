@@ -46,10 +46,9 @@ import { SelectQueryBuilder } from 'typeorm';
       // 关键字搜索：在用户信息的 phone / nickName 中搜索
       const keyword = ctx?.request?.body?.keyWord;
       if (keyword) {
-        find.andWhere(
-          '(b.phone LIKE :keyword OR b.nickName LIKE :keyword)',
-          { keyword: `%${keyword}%` }
-        );
+        find.andWhere('(b.phone LIKE :keyword OR b.nickName LIKE :keyword)', {
+          keyword: `%${keyword}%`,
+        });
       }
 
       // 品牌权限过滤：非超管仅返回其品牌范围内的账户
@@ -59,10 +58,7 @@ import { SelectQueryBuilder } from 'typeorm';
         );
         const userInfo = await userService.person(admin.userId);
         const adminBrandIds =
-          userInfo?.brandIds
-            ?.filter(Boolean)
-            .map(Number)
-            .filter(Boolean) || [];
+          userInfo?.brandIds?.filter(Boolean).map(Number).filter(Boolean) || [];
         if (adminBrandIds.length > 0) {
           find.andWhere('a.brandId IN (:...brandIds)', {
             brandIds: adminBrandIds,
@@ -103,7 +99,12 @@ export class AdminUserAccountController extends BaseController {
   @Post('/bindExpert')
   async bindExpert(@Body() body) {
     const { userId, brandId, expertId, expertName } = body;
-    await this.userAccountService.setUserBoundExpert(userId, brandId, expertId, expertName);
+    await this.userAccountService.setUserBoundExpert(
+      userId,
+      brandId,
+      expertId,
+      expertName
+    );
     return this.ok();
   }
 }
