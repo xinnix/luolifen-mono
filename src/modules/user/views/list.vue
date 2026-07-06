@@ -35,7 +35,7 @@ defineOptions({
 import { useCrud, useSearch, useTable, useUpsert } from '@cool-vue/crud';
 import { useI18n } from 'vue-i18n';
 import { useCool } from '/@/cool';
-import { reactive, ref, computed, onMounted } from 'vue';
+import { h, reactive, ref, computed, onMounted } from 'vue';
 import { useUserStore } from '/@/modules/base/store/user';
 
 const { t } = useI18n();
@@ -165,20 +165,46 @@ const Table = useTable({
 		{
 			label: t('当前积分'),
 			prop: 'currentPoints',
-			minWidth: 120,
+			minWidth: 220,
 			formatter: (row: any) => {
-				return row.currentPoints || 0;
+				const total = row.currentPoints || 0;
+				let accounts: any[] = [];
+				try {
+					const raw = typeof row.brandAccounts === 'string'
+						? JSON.parse(row.brandAccounts)
+						: row.brandAccounts || [];
+					if (Array.isArray(raw)) accounts = raw;
+				} catch (_) {}
+				if (accounts.length <= 1) return total;
+				return h('div', null, [
+					h('div', { style: 'font-weight: bold' }, String(total)),
+					h('div', { style: 'font-size: 12px; color: #999; line-height: 1.6' },
+						accounts.map(a => h('div', null, (a.brandName || '未知品牌') + ': ' + (a.currentPoints ?? 0) + '分'))
+					)
+				]);
 			}
-
 		},
 		{
 			label: t('累计积分'),
 			prop: 'totalPoints',
-			minWidth: 120,
+			minWidth: 220,
 			formatter: (row: any) => {
-				return row.totalPoints || 0;
+				const total = row.totalPoints || 0;
+				let accounts: any[] = [];
+				try {
+					const raw = typeof row.brandAccounts === 'string'
+						? JSON.parse(row.brandAccounts)
+						: row.brandAccounts || [];
+					if (Array.isArray(raw)) accounts = raw;
+				} catch (_) {}
+				if (accounts.length <= 1) return total;
+				return h('div', null, [
+					h('div', { style: 'font-weight: bold' }, String(total)),
+					h('div', { style: 'font-size: 12px; color: #999; line-height: 1.6' },
+						accounts.map(a => h('div', null, (a.brandName || '未知品牌') + ': ' + (a.totalPoints ?? 0) + '分'))
+					)
+				]);
 			}
-
 		},
 		{
 			label: t('所属经销商'),
