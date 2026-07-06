@@ -1,6 +1,5 @@
 import { CoolController, BaseController } from '@cool-midway/core';
 import { UserInfoEntity } from '../../entity/info';
-import { UserAccountEntity } from '../../entity/account';
 import { DealerDealerEntity } from '../../../dealer/entity/dealer';
 import { DealerDealerService } from '../../../dealer/service/dealer';
 import { BaseSysUserService } from '../../../base/service/sys/user';
@@ -8,6 +7,12 @@ import { SelectQueryBuilder } from 'typeorm';
 
 /**
  * 用户信息
+ *
+ * 注意：user_account 表以 (userId, brandId) 为复合唯一键，
+ * 一个用户可拥有多个品牌的积分账户。若 LEFT JOIN user_account
+ * 会产生重复行，故使用关联子查询：
+ *   - 汇总用户在所有品牌下的积分总和
+ *   - 额外返回各品牌的积分明细（JSON 串），供前端表格内多行展示
  */
 @CoolController({
   api: ['add', 'delete', 'update', 'info', 'list', 'page'],
@@ -23,16 +28,12 @@ import { SelectQueryBuilder } from 'typeorm';
     keyWordLikeFields: ['a.nickName', 'a.phone'],
     select: [
       'a.*',
-      'b.currentPoints as currentPoints',
-      'b.totalPoints as totalPoints',
+      '(SELECT COALESCE(SUM(acc.currentPoints), 0) FROM user_account acc WHERE acc.userId = a.id) as currentPoints',
+      '(SELECT COALESCE(SUM(acc.totalPoints), 0) FROM user_account acc WHERE acc.userId = a.id) as totalPoints',
+      `(SELECT CONCAT('[', GROUP_CONCAT(CONCAT('{"brandName":"', COALESCE(d.name, ''), '","currentPoints":', acc.currentPoints, ',"totalPoints":', acc.totalPoints, '}') SEPARATOR ','), ']') FROM user_account acc LEFT JOIN brand_brand d ON d.id = acc.brandId WHERE acc.userId = a.id) as brandAccounts`,
       'c.name as dealerName1',
     ],
     join: [
-      {
-        entity: UserAccountEntity,
-        alias: 'b',
-        condition: 'b.userId = a.id',
-      },
       {
         entity: DealerDealerEntity,
         alias: 'c',
