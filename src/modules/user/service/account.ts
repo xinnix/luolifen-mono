@@ -1,6 +1,6 @@
 import { Init, Inject, Provide } from '@midwayjs/core';
 import { BaseService, CoolCommException } from '@cool-midway/core';
-import { Equal, Repository, Not, In } from 'typeorm';
+import { Equal, Repository, Not, In, IsNull } from 'typeorm';
 import { InjectEntityModel } from '@midwayjs/typeorm';
 import axios from 'axios';
 import { UserAccountEntity } from '../entity/account';
@@ -456,35 +456,46 @@ export class UserAccountService extends BaseService {
       // 触发产品码售出事件
       this.coolEventManager.emit('itemcode.code.sold', itemCode);
 
-      // 检查用户是否有绑定美容师 → 自动派发销售积分
-      const userInfo = await this.userInfoEntity.findOneBy({ id: userId });
-      if (userInfo?.phone) {
-        const beauticianPhone = await this.getUserBindBeautician(userInfo.phone);
-        if (beauticianPhone) {
-          const localExpert = await this.getLocalExpertByPhone(beauticianPhone);
-          if (localExpert) {
-            const expertUser = await this.userInfoEntity.findOneBy({
-              identityId: localExpert.id,
-              identity: 'expert',
-            });
-            if (expertUser) {
-              // 检查该码的销售积分是否已被领取
-              const saleClaimed = await this.userAccountRecordEntity.findOneBy({
-                code,
-                source: 'SALE_RECOMMEND',
-                status: 1,
+      // 检查用户是否有绑定美容师 → 自动派发销售积分（优先查本地绑定）
+      let beauticianUserId: number | null = null;
+
+      const boundAccount = await this.getUserBoundExpert(userId, product.brandId);
+      if (boundAccount?.boundExpertId) {
+        beauticianUserId = boundAccount.boundExpertId;
+      } else {
+        // 没有本地绑定，fallback 到外部 API
+        const userInfo = await this.userInfoEntity.findOneBy({ id: userId });
+        if (userInfo?.phone) {
+          const beauticianPhone = await this.getUserBindBeautician(userInfo.phone);
+          if (beauticianPhone) {
+            const localExpert = await this.getLocalExpertByPhone(beauticianPhone);
+            if (localExpert) {
+              const expertUser = await this.userInfoEntity.findOneBy({
+                identityId: localExpert.id,
+                identity: 'expert',
               });
-              if (!saleClaimed && salePoint > 0) {
-                await this.distributeSalePointsToExpert(
-                  expertUser.id,
-                  code,
-                  salePoint,
-                  product.name,
-                  product.brandId
-                );
+              if (expertUser) {
+                beauticianUserId = expertUser.id;
               }
             }
           }
+        }
+      }
+
+      if (beauticianUserId) {
+        const saleClaimed = await this.userAccountRecordEntity.findOneBy({
+          code,
+          source: 'SALE_RECOMMEND',
+          status: 1,
+        });
+        if (!saleClaimed && salePoint > 0) {
+          await this.distributeSalePointsToExpert(
+            beauticianUserId,
+            code,
+            salePoint,
+            product.name,
+            product.brandId
+          );
         }
       }
     } else {
@@ -611,6 +622,15 @@ export class UserAccountService extends BaseService {
     if (product.isEcommerce) {
       // ======== 电商产品逻辑 ========
       // 美容师任何时候扫码都直接到账（会员再扫也得积分）
+      // 但同一码的销售积分只允许被领取一次（无论哪个美容师）
+      const codeClaimed = await this.userAccountRecordEntity.findOneBy({
+        code,
+        source: 'SALE_RECOMMEND',
+        status: 1,
+      });
+      if (codeClaimed) {
+        throw new CoolCommException('该产品销售奖励已被领取');
+      }
     } else {
       // ======== 非电商产品（读取品牌级配置） ========
       const isScoreLinked = await this.getBrandScoreLinked(product.brandId);
@@ -671,6 +691,29 @@ export class UserAccountService extends BaseService {
       code: itemCode.codeValue,
       points: salePoint,
     };
+  }
+
+  /**
+   * 获取用户在某品牌的本地绑定美容师ID
+   * @param userId 用户ID
+   * @param brandId 品牌ID
+   * @returns 绑定的 UserAccountEntity 或 null
+   */
+  async getUserBoundExpert(userId: number, brandId: number): Promise<UserAccountEntity | null> {
+    const account = await this.userAccountEntity.findOne({
+      where: { userId, brandId, boundExpertId: Not(IsNull() as any) },
+    });
+    return account || null;
+  }
+
+  /**
+   * 设置用户在某品牌的绑定美容师
+   */
+  async setUserBoundExpert(userId: number, brandId: number, expertId: number, expertName: string): Promise<void> {
+    const account = await this.getAccountInfoByUserId(userId, brandId);
+    account.boundExpertId = expertId;
+    account.boundExpertName = expertName;
+    await this.userAccountEntity.save(account);
   }
 
   /**

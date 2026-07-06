@@ -96,4 +96,14 @@ export class AdminUserAccountController extends BaseController {
       })
     );
   }
+
+  /**
+   * 设置用户在某品牌的绑定美容师
+   */
+  @Post('/bindExpert')
+  async bindExpert(@Body() body) {
+    const { userId, brandId, expertId, expertName } = body;
+    await this.userAccountService.setUserBoundExpert(userId, brandId, expertId, expertName);
+    return this.ok();
+  }
 }

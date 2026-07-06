@@ -27,4 +27,10 @@ export class UserAccountEntity extends BaseEntity {
 
   @Column({ comment: '所属经销商名称', nullable: true })
   dealerName: string;
+
+  @Column({ comment: '绑定美容师ID（userId）', nullable: true })
+  boundExpertId: number;
+
+  @Column({ comment: '绑定美容师名称', nullable: true })
+  boundExpertName: string;
 }
