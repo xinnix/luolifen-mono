@@ -60,7 +60,12 @@ export class UserAccountService extends BaseService {
   @Inject()
   ctx;
 
-  async getAccountInfoByUserId(userId: number, brandId?: number) {
+  async getAccountInfoByUserId(
+    userId: number,
+    brandId?: number,
+    dealerId?: number,
+    dealerName?: string
+  ) {
     if (!brandId) {
       throw new CoolCommException('缺少品牌ID');
     }
@@ -78,8 +83,16 @@ export class UserAccountService extends BaseService {
         phone: user?.phone,
         currentPoints: 0,
         totalPoints: 0,
+        dealerId,
+        dealerName,
       });
     } else {
+      // 如果账户已存在但尚未绑定门店，且有门店信息可绑定
+      if (!res.dealerId && dealerId) {
+        res.dealerId = dealerId;
+        res.dealerName = dealerName;
+        await this.userAccountEntity.save(res);
+      }
       return res;
     }
   }
@@ -400,26 +413,23 @@ export class UserAccountService extends BaseService {
       throw new CoolCommException('该产品积分已被领取');
     }
 
-    // 判断当前码的经销商和用户绑定的经销商是否一致
-    const user = await this.userInfoEntity.findOneBy({
-      id: userId,
-    });
-    if (!user) {
-      throw new CoolCommException('用户不存在');
-    }
-    if (!user.dealerId && itemCode.isInStore) {
-      user.dealerId = itemCode.currentDealerId;
-      user.dealerName = itemCode.currentDealerName;
-      await this.userInfoEntity.save(user);
-    } else {
-      if (user.dealerId !== itemCode.currentDealerId) {
-        this.coolEventManager.emit('warning.create', {
-          dealerId: 1, // 窜货预警处理单位都是总部
-          warningType: 'CROSS_AREA',
-          level: 1,
-          detail: `产品码：${itemCode.codeValue}，用户绑定的经销商为${user.dealerName}，购买了归属经销商为${itemCode.currentDealerName}的产品`,
-        });
-      }
+    // 按品牌账户维度绑定门店并检查窜货
+    const brandAccount = await this.getAccountInfoByUserId(
+      userId,
+      product.brandId,
+      itemCode.currentDealerId || undefined,
+      itemCode.currentDealerName || undefined
+    );
+    if (
+      brandAccount.dealerId &&
+      brandAccount.dealerId !== itemCode.currentDealerId
+    ) {
+      this.coolEventManager.emit('warning.create', {
+        dealerId: 1, // 窜货预警处理单位都是总部
+        warningType: 'CROSS_AREA',
+        level: 1,
+        detail: `产品码：${itemCode.codeValue}，品牌${product.brandId}账户绑定的经销商为${brandAccount.dealerName}，购买了归属经销商为${itemCode.currentDealerName}的产品`,
+      });
     }
 
     // 检查该产品的销售积分是否已被领取
