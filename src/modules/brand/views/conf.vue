@@ -36,7 +36,8 @@ defineOptions({
 import { useCrud, useTable, useUpsert, useSearch } from "@cool-vue/crud";
 import { useCool } from "/@/cool";
 import { useI18n } from "vue-i18n";
-import { onMounted, ref } from "vue";
+import { h, onMounted, ref } from "vue";
+import { ElTooltip } from 'element-plus';
 
 const { service } = useCool();
 const { t } = useI18n();
@@ -56,6 +57,31 @@ const Upsert = useUpsert({
 				}
 			},
 		},
+			{
+				renderLabel({ h }) {
+					return h("span", null, [
+						"积分关联模式 ",
+						h(ElTooltip, {
+							content: "关联模式：美容师积分依赖用户扫码；用户先扫美容师后扫可得，美容师先扫则挂起待用户扫码后到账。不关联：用户和美容师各自独立获得积分。仅对该品牌下非电商产品生效。",
+							placement: "top"
+						}, {
+							default: () => h("span", {
+								style: "display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; border: 1px solid #d9d9d9; color: #999; font-size: 12px; cursor: pointer; margin-left: 4px;"
+							}, "?")
+						})
+					]);
+				},
+				prop: "isScoreLinked",
+				component: {
+					name: "el-switch",
+					props: {
+						"active-value": 1,
+						"inactive-value": 0,
+						"active-text": "关联",
+						"inactive-text": "不关联"
+					}
+				},
+			},
 		{
 			label: t("小程序appid"),
 			prop: "appId",
@@ -100,6 +126,12 @@ const Table = useTable({
 			}
 		},
 		{ label: t("小程序appid"), prop: "appId", minWidth: 120 },
+		{
+			label: t("积分关联模式"),
+			prop: "isScoreLinked",
+			minWidth: 100,
+			formatter: (row) => row.isScoreLinked === 1 ? "关联" : "不关联"
+		},
 		{ label: t("企业微信客服id"), prop: "corpId", minWidth: 120 },
 		{ label: t("客服电话"), prop: "servicePhone", minWidth: 120 },
 		{ label: t("开屏图"), prop: "splashScreen", component: { name: "cl-image" }, minWidth: 120 },

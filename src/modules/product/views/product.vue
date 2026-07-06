@@ -154,12 +154,13 @@ function downloadTemplate() {
 			'产品条码',    // productno  
 			'购买积分',    // buyPoint
 			'销售积分',    // salePoint
+			'是否电商产品', // isEcommerce (0-否 1-是)
 		];
 
 		// 创建示例数据（可选）
 		const sampleData = [
-			['诺贝尔精度套', 99, 'JKT-016', 'GJT1008', 100, 100],
-			['定制美颜日霜', 159.50, 'JK12-006', 'GJK1207A', 200, 200]
+				['诺贝尔精度套', 99, 'JKT-016', 'GJT1008', 100, 100, 0],
+				['定制美颜日霜', 159.50, 'JK12-006', 'GJK1207A', 200, 200, 0]
 		];
 
 		// 创建工作簿
@@ -179,6 +180,7 @@ function downloadTemplate() {
 			{ wch: 20 }, // 产品条码
 			{ wch: 10 }, // 购买积分
 			{ wch: 10 }, // 销售积分
+			{ wch: 10 }, // 是否电商产品
 		];
 
 		// 添加工作表到工作簿
@@ -341,6 +343,20 @@ const Upsert = useUpsert({
 			span: 12,
 			required: true,
 		},
+			{
+				label: t("电商产品"),
+				prop: "isEcommerce",
+				component: {
+					name: "el-switch",
+					props: {
+						"active-value": 1,
+						"inactive-value": 0,
+						"active-text": "是",
+						"inactive-text": "否"
+					}
+				},
+				span: 12,
+			},
 
 		{
 			label: t("选择品牌"),
@@ -476,6 +492,12 @@ const Table = useTable({
 		{ label: t("购买积分"), prop: "buyPoint", minWidth: 120 },
 		{ label: t("销售积分"), prop: "salePoint", minWidth: 120 },
 		{
+			label: t("电商产品"),
+			prop: "isEcommerce",
+			minWidth: 80,
+			formatter: (row) => row.isEcommerce === 1 ? "是" : "否"
+		},
+		{
 			label: t("货号"),
 			prop: "catNumber",
 			minWidth: 100,
@@ -609,6 +631,25 @@ const Search = useSearch({
 				}
 			},
 		},
+		{
+			label: t("电商产品"),
+			prop: "isEcommerce",
+			component: {
+				name: "el-select",
+				props: {
+					clearable: true,
+					placeholder: t("全部"),
+					onChange(value) {
+						Crud.value?.refresh({ isEcommerce: value, page: 1 });
+					}
+				},
+				options: [
+					{ label: "全部", value: "" },
+					{ label: "是", value: 1 },
+					{ label: "否", value: 0 }
+				]
+			},
+		},
 		/* 正品码搜索已隐藏（保留数据，如需恢复请取消此块注释）
 		{
 			label: t("正品码"),
@@ -668,6 +709,7 @@ const Search = useSearch({
 			brandId: data.brandId,
 			name: data.name,
 			catNumber: data.catNumber,
+			isEcommerce: data.isEcommerce,
 			// productno: data.productno, // 正品码已隐藏
 			page: 1
 		});
