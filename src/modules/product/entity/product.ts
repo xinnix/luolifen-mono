@@ -50,4 +50,7 @@ export class ProductProductEntity extends BaseEntity {
 
   @Column({ comment: '销售积分', default: 100 })
   salePoint: number;
+
+  @Column({ comment: '是否电商产品 0-否 1-是', default: 0 })
+  isEcommerce: number;
 }

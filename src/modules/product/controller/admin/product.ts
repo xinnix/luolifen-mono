@@ -13,11 +13,11 @@ import { BrandBrandEntity } from '../../../brand/entity/brand';
   service: ProductProductService,
   pageQueryOp: {
     fieldLike: ['name', 'productno', 'catNumber'],
-    fieldEq: ['brandId', 'status'],
+    fieldEq: ['brandId', 'status', 'isEcommerce'],
   },
   listQueryOp: {
     keyWordLikeFields: ['name'],
-    fieldEq: ['brandId', 'status'],
+    fieldEq: ['brandId', 'status', 'isEcommerce'],
   },
 })
 export class AdminProductInfoController extends BaseController {

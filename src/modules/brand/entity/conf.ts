@@ -60,6 +60,9 @@ export class BrandConfEntity extends BaseEntity {
   @Column({ comment: '企业微信客服 corpId', nullable: true })
   corpId: string;
 
+  @Column({ comment: '积分关联模式 0-不关联 1-关联', default: 0 })
+  isScoreLinked: number;
+
   @Column({ comment: '是否删除', default: 0 })
   isDeleted: number;
 }
