@@ -466,7 +466,7 @@ export class UserAccountService extends BaseService {
         // 没有本地绑定，fallback 到外部 API
         const userInfo = await this.userInfoEntity.findOneBy({ id: userId });
         if (userInfo?.phone) {
-          const beauticianPhone = await this.getUserBindBeautician(userInfo.phone);
+          const beauticianPhone = await this.getUserBindBeautician(userInfo.phone, product.brandId);
           if (beauticianPhone) {
             const localExpert = await this.getLocalExpertByPhone(beauticianPhone);
             if (localExpert) {
@@ -719,13 +719,23 @@ export class UserAccountService extends BaseService {
   /**
    * 获取用户绑定的美容师信息(从外部接口)
    * @param memberPhone 用户手机号
+   * @param brandId 品牌ID，用于查找品牌级 API 渠道标识
    * @returns 美容师手机号或null
    */
   private async getUserBindBeautician(
-    memberPhone: string
+    memberPhone: string,
+    brandId?: number
   ): Promise<string | null> {
     try {
-      const apiUrl = `https://adminapi.luolifen.cn/member/weiXin/wx/getUserBindBeautianByPhone/flag-channel/meishifen?memberPhone=${memberPhone}`;
+      // 从品牌配置中获取绑定查询接口渠道标识
+      let channel = 'meishifen'; // 默认值
+      if (brandId) {
+        const brandConf = await this.brandConfEntity.findOneBy({ brandId });
+        if (brandConf?.boundApiChannel) {
+          channel = brandConf.boundApiChannel;
+        }
+      }
+      const apiUrl = `https://adminapi.luolifen.cn/member/weiXin/wx/getUserBindBeautianByPhone/flag-channel/${channel}?memberPhone=${memberPhone}`;
 
       const response = await axios.get(apiUrl, {
         timeout: 5000, // 5秒超时

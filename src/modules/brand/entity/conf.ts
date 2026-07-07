@@ -63,6 +63,9 @@ export class BrandConfEntity extends BaseEntity {
   @Column({ comment: '积分关联模式 0-不关联 1-关联', default: 0 })
   isScoreLinked: number;
 
+  @Column({ comment: '绑定关系查询接口渠道标识(如 meishifen)', nullable: true })
+  boundApiChannel: string;
+
   @Column({ comment: '是否删除', default: 0 })
   isDeleted: number;
 }
