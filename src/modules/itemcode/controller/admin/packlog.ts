@@ -14,6 +14,13 @@ import { ItemCodeMockService } from '../../service/mock';
   pageQueryOp: {
     fieldEq: ['status', 'brandId', 'packStatus', 'transferStatus', 'currentDealerId', 'productId'],
     fieldLike: ['boxCode', 'productName'],
+    where: async ctx => {
+      const { packTimeStart, packTimeEnd } = ctx.request.body;
+      return [
+        ['a.packTime >= :packTimeStart', { packTimeStart }, packTimeStart != null],
+        ['a.packTime <= :packTimeEnd', { packTimeEnd }, packTimeEnd != null],
+      ];
+    },
   },
 })
 export class AdminItemCodePacklogController extends BaseController {
