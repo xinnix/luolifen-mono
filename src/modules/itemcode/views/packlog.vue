@@ -521,6 +521,36 @@ const Search = useSearch({
 			}
 		},
 		{
+			label: t('收箱时间'),
+			prop: 'packTime',
+			component: {
+				name: 'el-date-picker',
+				props: {
+					type: 'datetimerange',
+					valueFormat: 'YYYY-MM-DD HH:mm:ss',
+					rangeSeparator: '至',
+					startPlaceholder: '开始时间',
+					endPlaceholder: '结束时间',
+					clearable: true,
+					onChange(value) {
+						if (value) {
+							Crud.value?.refresh({
+								packTimeStart: value[0],
+								packTimeEnd: value[1],
+								page: 1
+							});
+						} else {
+							Crud.value?.refresh({
+								packTimeStart: undefined,
+								packTimeEnd: undefined,
+								page: 1
+							});
+						}
+					}
+				}
+			}
+		},
+		{
 			label: t('状态'),
 			prop: 'status',
 			component: {
