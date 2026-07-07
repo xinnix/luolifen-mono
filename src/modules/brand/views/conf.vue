@@ -83,6 +83,17 @@ const Upsert = useUpsert({
 				},
 			},
 		{
+			label: t("绑定查询渠道"),
+			prop: "boundApiChannel",
+			component: {
+				name: "el-input",
+				props: {
+					clearable: true,
+					placeholder: "如 meishifen，留空则使用默认值"
+				}
+			},
+		},
+		{
 			label: t("小程序appid"),
 			prop: "appId",
 			component: { name: "el-input", props: { clearable: true } },
@@ -132,6 +143,7 @@ const Table = useTable({
 			minWidth: 100,
 			formatter: (row) => row.isScoreLinked === 1 ? "关联" : "不关联"
 		},
+		{ label: t("绑定查询渠道"), prop: "boundApiChannel", minWidth: 140 },
 		{ label: t("企业微信客服id"), prop: "corpId", minWidth: 120 },
 		{ label: t("客服电话"), prop: "servicePhone", minWidth: 120 },
 		{ label: t("开屏图"), prop: "splashScreen", component: { name: "cl-image" }, minWidth: 120 },
