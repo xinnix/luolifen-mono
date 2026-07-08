@@ -705,6 +705,7 @@ const autoSaveTimer = ref<number | null>(null);
 const autoSaveInterval = ref(5000);
 const lastAutoSaveTime = ref<Date | null>(null);
 const isAutoSaving = ref(false);
+let saveEpoch = 0; // 经销商切换时递增，用于废弃进行中的自动保存结果
 
 // 类型选择相关
 const selectedType = ref<number>(0);
@@ -1128,16 +1129,27 @@ async function handleTypeSelectChange(typeId: number) {
 
 // 处理经销商选择变化
 function handleDealerSelectChange(selectedId: number | undefined) {
+	// 停止自动保存并清理旧草稿
+	stopAutoSave();
+	saveEpoch++;
+
+	if (currentDraftId.value) {
+		deleteDraft(); // 异步删除旧草稿（不 await，避免阻塞界面）
+		currentDraftId.value = null;
+		isEditingDraft.value = false;
+	}
+
 	if (selectedId) {
 		console.log('selectedId', selectedId);
-		const selectedDealer = dealerOptions.value.find(d => d.id === selectedId);
-		console.log('selectedDealer', selectedDealer);
 		scannedItems.value = [];
 		activeCollapseItems.value = [];
 	} else {
 		scannedItems.value = [];
 		activeCollapseItems.value = [];
 	}
+
+	// 重新启动自动保存，等待新经销商的数据
+	startAutoSave();
 }
 
 // 搜索产品
@@ -2122,17 +2134,17 @@ function stopAutoSave() {
 	}
 }
 
-// 执行自动保存
-async function performAutoSave() {
+// 执行自动保存，返回 true 表示实际执行了保存，false 表示被跳过
+async function performAutoSave(): Promise<boolean> {
 	if (isAutoSaving.value) {
 		console.log('自动保存正在进行中，跳过本次保存');
-		return;
+		return false;
 	}
 
 	// 检查基本条件
 	if (!selectedDealerId.value || scannedItems.value.length === 0) {
 		console.log('缺少必要条件，跳过自动保存');
-		return;
+		return false;
 	}
 
 	// 防止短时间内重复保存（距离上次保存不足5秒）
@@ -2140,7 +2152,7 @@ async function performAutoSave() {
 		const timeDiff = Date.now() - lastAutoSaveTime.value.getTime();
 		if (timeDiff < 5000) {
 			console.log('距离上次保存时间过短，跳过本次保存');
-			return;
+			return false;
 		}
 	}
 
@@ -2154,7 +2166,7 @@ async function performAutoSave() {
 
 		if (validItems.length === 0) {
 			console.log('没有有效的商品数据，跳过自动保存');
-			return;
+			return false;
 		}
 
 		const draftData = {
@@ -2169,12 +2181,23 @@ async function performAutoSave() {
 			status: 2
 		};
 
+		// 记录当前 epoch，等异步操作完成后检查经销商是否已切换
+		const epoch = saveEpoch;
+
 		if (isEditingDraft.value && currentDraftId.value) {
 			console.log('更新暂存数据:', currentDraftId.value);
 			await props.service.inventory.transfer.update(draftData);
+			if (epoch !== saveEpoch) {
+				console.log('经销商已切换，丢弃更新结果');
+				return false;
+			}
 		} else {
 			console.log('创建新的暂存数据');
 			const result = await props.service.inventory.transfer.add(draftData);
+			if (epoch !== saveEpoch) {
+				console.log('经销商已切换，丢弃新建结果');
+				return false;
+			}
 			if (result && result.id) {
 				currentDraftId.value = result.id;
 				isEditingDraft.value = true;
@@ -2183,8 +2206,10 @@ async function performAutoSave() {
 
 		lastAutoSaveTime.value = new Date();
 		console.log('自动保存成功，时间：', lastAutoSaveTime.value.toLocaleTimeString());
+		return true;
 	} catch (error: any) {
 		console.error('自动保存失败:', error);
+		return false;
 	} finally {
 		isAutoSaving.value = false;
 	}
@@ -2198,8 +2223,12 @@ async function manualSave() {
 	}
 
 	ElMessage.info('正在保存数据...');
-	await performAutoSave();
-	ElMessage.success('数据保存成功');
+	const saved = await performAutoSave();
+	if (saved) {
+		ElMessage.success('数据保存成功');
+	} else {
+		ElMessage.warning('没有可保存的有效数据（所有项目可能仍在加载中或加载失败）');
+	}
 }
 
 // 处理弹窗关闭

@@ -53,6 +53,14 @@
 
 		</cl-upsert>
 	</cl-crud>
+
+	<!-- 导入进度弹窗 -->
+	<el-dialog v-model="importProgress.visible" title="导入进度" :close-on-click-modal="false" width="420px" :show-close="false" append-to-body>
+		<div style="text-align:center;padding:24px 0">
+			<el-progress type="circle" :percentage="importProgress.percent" :status="importProgress.status" :width="120" />
+			<p style="margin-top:16px;color:#606266;font-size:14px">{{ importProgress.text }}</p>
+		</div>
+	</el-dialog>
 </template>
 
 <script lang="ts" setup>
@@ -97,21 +105,86 @@ function buildBrandOptions() {
 	}
 	return opts;
 }
-// 提交事件，根据自己的情况设置格式和接口
-function onSubmit(data: any, { done, close }) {
-	console.log(data);
-	service.product.product
-		.import({ list: data.list, brandId: data.brandId, brandName: brandList.value.find((item: any) => item?.id === data.brandId)?.name })
-		.then(() => {
-			ElMessage.success("导入成功" + data.list.length + "条数据");
-			Crud.value?.refresh();
-			done();
-			close();
-		})
-		.catch((err) => {
-			ElMessage.error(err.message);
-			done();
-		});
+// 提交事件 - 分批导入并显示进度
+async function onSubmit(data: any, { done, close }) {
+	const items = data.list;
+	const total = items.length;
+	const BATCH_SIZE = 20;
+	let allSuccess = 0;
+	let allFail = 0;
+	let allFailList: { row: number; name: string; catNumber: string; reason: string }[] = [];
+
+	// 关闭导入文件弹窗，打开进度弹窗
+	close();
+	importProgress.visible = true;
+	importProgress.percent = 0;
+	importProgress.status = '';
+	importProgress.text = `正在准备导入 0/${total}...`;
+
+	for (let i = 0; i < items.length; i += BATCH_SIZE) {
+		const batch = items.slice(i, i + BATCH_SIZE);
+		const processed = Math.min(i + BATCH_SIZE, total);
+		importProgress.percent = Math.round((processed / total) * 100);
+		importProgress.text = `正在导入 ${processed}/${total}...`;
+
+		try {
+			const res: any = await service.product.product.import({
+				list: batch,
+				brandId: data.brandId,
+				brandName: brandList.value.find((item: any) => item?.id === data.brandId)?.name
+			});
+			allSuccess += res.successCount || 0;
+			allFail += res.failCount || 0;
+			if (res.failList) allFailList.push(...res.failList);
+		} catch (err: any) {
+			allFail += batch.length;
+			allFailList.push({
+				row: i + 2,
+				name: '',
+				catNumber: '',
+				reason: err.message || '服务异常'
+			});
+		}
+	}
+
+	// 导入完成
+	if (allFail > 0) {
+		importProgress.percent = 100;
+		importProgress.status = 'exception';
+		importProgress.text = `导入完成：成功 ${allSuccess}/${total}，失败 ${allFail}/${total}`;
+		downloadFailReport(allFailList);
+		// 2 秒后关闭进度弹窗
+		setTimeout(() => {
+			importProgress.visible = false;
+			importProgress.status = '';
+		}, 2000);
+	} else {
+		// 全部成功，直接关闭
+		importProgress.visible = false;
+		ElMessage.success(`导入成功 ${allSuccess}/${total} 条`);
+	}
+
+	Crud.value?.refresh();
+	done();
+}
+
+function downloadFailReport(failList: { row: number; name: string; catNumber: string; reason: string }[]) {
+	const headers = ['所在行', '产品名称', '货号', '失败原因'];
+	const wsData = [headers, ...failList.map((f) => [f.row, f.name, f.catNumber, f.reason])];
+
+	const wb = XLSX.utils.book_new();
+	const ws = XLSX.utils.aoa_to_sheet(wsData);
+
+	ws['!cols'] = [
+		{ wch: 10 },
+		{ wch: 20 },
+		{ wch: 20 },
+		{ wch: 30 },
+	];
+
+	XLSX.utils.book_append_sheet(wb, ws, '导入失败清单');
+	const fileName = `导入失败清单_${new Date().toISOString().split('T')[0]}.xlsx`;
+	XLSX.writeFile(wb, fileName);
 }
 
 function onConfig(Form: ClForm.Ref) {
@@ -150,8 +223,8 @@ function downloadTemplate() {
 		const templateHeaders = [
 			'产品名称',    // name
 			'售价',        // price (注意：后端会 * 100，所以这里输入元为单位)
-			'商品编码',    // catNumber  
-			'产品条码',    // productno  
+			'商品编码',    // catNumber
+			'产品条码',    // productno
 			'购买积分',    // buyPoint
 			'销售积分',    // salePoint
 			'是否电商产品', // isEcommerce (0-否 1-是)
@@ -198,6 +271,14 @@ function downloadTemplate() {
 		ElMessage.error(t('模板下载失败，请稍后重试'));
 	}
 }
+
+// 导入进度状态
+const importProgress = reactive({
+  visible: false,
+  percent: 0,
+  text: '',
+  status: '' as '' | 'success' | 'exception'
+});
 
 // 选项
 const options = reactive({
