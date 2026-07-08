@@ -52,7 +52,7 @@
 				<div v-show="!isTransferInfoCollapsed" class="section-content">
 					<el-form :model="formData" label-width="100px" class="transfer-form">
 						<el-row :gutter="24">
-							<el-col :span="8">
+							<el-col :span="isHeadDealer ? 6 : 8">
 								<el-form-item label="转运单号" required>
 									<el-input v-model="outboundOrderNumber" readonly class="readonly-input">
 										<template #prefix>
@@ -63,7 +63,7 @@
 									</el-input>
 								</el-form-item>
 							</el-col>
-							<el-col :span="8">
+							<el-col :span="isHeadDealer ? 6 : 8">
 								<el-form-item label="出库类型" required>
 									<el-select v-model="selectedType" placeholder="请选择出库类型" style="width: 100%"
 										@change="handleTypeSelectChange">
@@ -72,20 +72,32 @@
 									</el-select>
 								</el-form-item>
 							</el-col>
-							<el-col :span="8">
+							<!-- 总部：品牌筛选 -->
+							<el-col v-if="isHeadDealer" :span="6">
+								<el-form-item label="品牌筛选" required>
+									<el-select v-model="selectedBrandId" placeholder="请选择品牌（必选）" filterable style="width: 100%" @change="handleBrandFilterChange">
+										<el-option v-for="brand in userBrandOptions" :key="brand.id" :label="brand.name" :value="brand.id" />
+									</el-select>
+								</el-form-item>
+							</el-col>
+							<el-col :span="isHeadDealer ? 6 : 8">
 								<el-form-item label="目标经销商" required>
 									<el-tree-select v-if="isHeadDealer && selectedType === 0" v-model="selectedDealerId"
+										:key="'dealer-tree-' + (selectedBrandId || 'none')"
 										lazy :load="loadDealerTreeLazy" node-key="id"
 										:props="{ isLeaf: 'isLeaf', label: 'label' }" :cache-data="dealerTreeCacheData"
 										filterable check-strictly clearable highlight-current
-										placeholder="搜索或展开选择下级经销商（地区/门店）" style="width: 100%"
-										:loading="dealerSearchLoading" @change="handleDealerSelectChange" />
+										:placeholder="selectedBrandId ? '搜索或展开选择下级经销商（地区/门店）' : '请先选择品牌'"
+										style="width: 100%"
+										:loading="dealerSearchLoading" :disabled="!selectedBrandId" @change="handleDealerSelectChange" />
 									<el-select v-else v-model="selectedDealerId" :placeholder="selectedType === 0
-										? '请选择下级经销商'
+										? (isHeadDealer ? '请先选择品牌' : '请选择下级经销商')
 										: selectedType === 1
 											? '请选择上级经销商'
 											: '请选择同级经销商'
-										" clearable filterable style="width: 100%" @change="handleDealerSelectChange" :loading="dealerSearchLoading">
+									" clearable filterable style="width: 100%"
+									:disabled="isHeadDealer && !selectedBrandId"
+									@change="handleDealerSelectChange" :loading="dealerSearchLoading">
 										<template #prefix>
 											<el-icon>
 												<user />
@@ -688,6 +700,9 @@ const scanMode = ref<'normal' | 'undo' | 'bind'>('normal');
 const brandsData = ref<{ id: number; name: string }[]>([]);
 const brandsLoading = ref(false);
 
+// 品牌筛选状态（总部可选，按品牌筛选经销商）
+const selectedBrandId = ref<number | undefined>(undefined);
+
 // 快速绑定相关状态
 const selectedProductForBinding = ref<number | undefined>(undefined);
 const currentBindingProduct = ref<any>(null);
@@ -741,9 +756,13 @@ const dealerTreeCacheData = ref<any[]>([]);
 async function loadDealerTreeLazy(node: any, resolve: (data: any[]) => void) {
 	try {
 		const parentId = node.level === 0 ? props.userInfo?.dealerId : node.data.id;
-		const res = await props.service.dealer.dealer.list({ parentId });
-		const filtered = filterDealersByBrand(res || []);
-		const children = filtered.map((d: any) => ({
+		const params: any = { parentId };
+		// 总部出库时按品牌筛选（后端 FIND_IN_SET 精确过滤）
+		if (selectedBrandId.value) {
+			params.brandId = selectedBrandId.value;
+		}
+		const res = await props.service.dealer.dealer.list(params);
+		const children = (res || []).map((d: any) => ({
 			id: d.id,
 			label: d.name,
 			value: d.id,
@@ -842,6 +861,15 @@ const userServiceableBrands = computed(() => {
 		.filter(brand => brand) as { id: number; name: string }[];
 });
 
+// 品牌筛选下拉框选项：当前管理员可管理的品牌列表
+const userBrandOptions = computed(() => {
+	if (!props.userInfo?.brandIds || brandsData.value.length === 0) return [];
+	const userBrandIds = parseBrandIds(props.userInfo.brandIds);
+	return userBrandIds
+		.map(brandId => brandsData.value.find(brand => brand.id === brandId))
+		.filter(brand => brand) as { id: number; name: string }[];
+});
+
 // 检查商品品牌是否在代理商代理的品牌列表中
 function checkBrandMatch(productBrandId: number): boolean {
 	if (!selectedDealerId.value) {
@@ -886,14 +914,22 @@ function filterDealersByBrand(dealers: any[]): any[] {
 		return [];
 	}
 
-	// 过滤经销商：只保留代理品牌与用户品牌有交集的经销商
+	// 过滤经销商
 	const filteredDealers = dealers.filter(dealer => {
 		const dealerBrandIds = parseBrandIds(dealer.brandIds);
 		if (dealerBrandIds.length === 0) return false;
-		return dealerBrandIds.some(brandId => userBrandIds.includes(brandId));
+
+		if (selectedBrandId.value) {
+			// 如果选择了特定品牌，只保留代理该品牌的经销商
+			return dealerBrandIds.includes(selectedBrandId.value);
+		} else {
+			// 否则保留代理品牌与用户品牌有任意交集的经销商
+			return dealerBrandIds.some(brandId => userBrandIds.includes(brandId));
+		}
 	});
 
-	console.log(`品牌过滤结果: 原始经销商数量 ${dealers.length}, 过滤后数量 ${filteredDealers.length}`);
+	const filterDesc = selectedBrandId.value ? `品牌[${selectedBrandId.value}]` : '品牌交集';
+	console.log(`${filterDesc}过滤结果: 原始经销商数量 ${dealers.length}, 过滤后数量 ${filteredDealers.length}`);
 	return filteredDealers;
 }
 
@@ -1077,28 +1113,32 @@ async function handleTypeSelectChange(typeId: number) {
 	await fetchBrandsData();
 
 	if (typeId === 0) {
+		// 总部出库必须选择品牌：默认选择第一个可用品牌
+		if (isHeadDealer.value && !selectedBrandId.value) {
+			if (userBrandOptions.value.length > 0) {
+				selectedBrandId.value = userBrandOptions.value[0].id;
+			} else {
+				dealerOptions.value = [];
+				dealerSearchLoading.value = false;
+				return;
+			}
+		}
 		dealerSearchLoading.value = true;
 		try {
-			let res: any;
-			if (isHeadDealer.value) {
-				// 总部：只加载一级子节点（地区），门店通过树懒加载展开加载
-				res = await props.service.dealer.dealer.list({
-					parentId: props.userInfo?.dealerId
-				});
-			} else {
-				// 非总部：仅直接下级
-				res = await props.service.dealer.dealer.list({
-					parentId: props.userInfo?.dealerId
-				});
-			}
-			// 应用品牌过滤
-			const filteredRes = filterDealersByBrand(res);
-			dealerOptions.value = filteredRes.map((d: any) => ({
-				id: d.id,
-				name: d.name,
-				parentId: d.parentId,
-				brandIds: d.brandIds || []
-			}));
+				const listParams: any = { parentId: props.userInfo?.dealerId };
+				if (isHeadDealer.value) {
+					// 总部：传品牌ID给后端精确过滤（FIND_IN_SET）
+					listParams.brandId = selectedBrandId.value;
+				}
+				const res = await props.service.dealer.dealer.list(listParams);
+				// 总部由后端处理品牌过滤，非总部保持客户端品牌交集过滤
+				const resultList = isHeadDealer.value ? (res || []) : filterDealersByBrand(res);
+				dealerOptions.value = resultList.map((d: any) => ({
+					id: d.id,
+					name: d.name,
+					parentId: d.parentId,
+					brandIds: d.brandIds || []
+				}));
 			// 缓存已加载的一级经销商信息（供懒加载树和品牌显示使用）
 			dealerOptions.value.forEach(d => {
 				dealerInfoCache.value.set(d.id, { name: d.name, brandIds: d.brandIds, parentId: d.parentId });
@@ -1155,6 +1195,21 @@ async function handleTypeSelectChange(typeId: number) {
 		} finally {
 			dealerSearchLoading.value = false;
 		}
+	}
+}
+
+// 处理品牌筛选变化（总部使用）
+async function handleBrandFilterChange(brandId: number | undefined) {
+	selectedBrandId.value = brandId;
+	// 清空当前扫描和经销商选择
+	scannedItems.value = [];
+	activeCollapseItems.value = [];
+	selectedDealerId.value = undefined;
+	dealerOptions.value = [];
+	dealerInfoCache.value = new Map();
+	dealerTreeCacheData.value = [];
+	if (selectedType.value !== undefined) {
+		await handleTypeSelectChange(selectedType.value);
 	}
 }
 
