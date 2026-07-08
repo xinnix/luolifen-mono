@@ -778,6 +778,10 @@ export class InventoryTransferService extends BaseService {
     const itemCodes: string[] = [];
     const productStats: ProductStats = {};
 
+    // 用于去重的 Set
+    const seenPackedBoxCodes = new Set<string>();
+    const seenProductCodes = new Set<string>();
+
     const initProductStat = (
       productId: string,
       productName: string,
@@ -800,7 +804,11 @@ export class InventoryTransferService extends BaseService {
 
       if (item.type === 'box') {
         if (item.status === BoxStatus.PACKED) {
-          // 整箱
+          // 整箱 — 去重
+          if (seenPackedBoxCodes.has(item.code)) {
+            continue;
+          }
+          seenPackedBoxCodes.add(item.code);
           packedBoxCodes.push(item.code);
           initProductStat(productId, productName, item.catNumber);
           productStats[productId].packedBoxCount += 1;
@@ -809,7 +817,12 @@ export class InventoryTransferService extends BaseService {
           productStats[productId].totalProductCount += boxProductCount;
 
           if (item.productCodes?.length) {
-            itemCodes.push(...item.productCodes);
+            for (const pc of item.productCodes) {
+              if (!seenProductCodes.has(pc)) {
+                seenProductCodes.add(pc);
+                itemCodes.push(pc);
+              }
+            }
           }
         } else if (item.status === BoxStatus.UNPACKED) {
           // 拆箱
@@ -821,12 +834,21 @@ export class InventoryTransferService extends BaseService {
           productStats[productId].totalProductCount += unpackedCount;
 
           if (item.productCodes?.length) {
-            productCodes.push(...item.productCodes);
-            itemCodes.push(...item.productCodes);
+            for (const pc of item.productCodes) {
+              if (!seenProductCodes.has(pc)) {
+                seenProductCodes.add(pc);
+                productCodes.push(pc);
+                itemCodes.push(pc);
+              }
+            }
           }
         }
       } else if (item.type === 'product') {
-        // 散货产品
+        // 散货产品 — 去重
+        if (seenProductCodes.has(item.code)) {
+          continue;
+        }
+        seenProductCodes.add(item.code);
         productCodes.push(item.code);
         itemCodes.push(item.code);
         initProductStat(productId, productName, item.catNumber);
@@ -863,13 +885,15 @@ export class InventoryTransferService extends BaseService {
         where: { boxCode: In(packedBoxCodes) },
       });
 
+      // 用 Set 去重后比较，避免 DB 中同箱码有多条记录时长度校验误判
+      const foundBoxCodes = new Set(
+        boxCodesEntity.map((e: ItemCodePackLogEntity) => e.boxCode)
+      );
+
       // 验证所有箱码都存在
-      if (boxCodesEntity.length !== packedBoxCodes.length) {
-        const foundCodes = new Set(
-          boxCodesEntity.map((e: ItemCodePackLogEntity) => e.boxCode)
-        );
+      if (foundBoxCodes.size !== packedBoxCodes.length) {
         const notFoundCodes = packedBoxCodes.filter(
-          code => !foundCodes.has(code)
+          code => !foundBoxCodes.has(code)
         );
         throw new CoolCommException(`箱码不存在: ${notFoundCodes.join(',')}`);
       }
@@ -907,13 +931,15 @@ export class InventoryTransferService extends BaseService {
         where: { codeValue: In(productCodes) },
       });
 
+      // 用 Set 去重后比较，避免 DB 中同产品码有多条记录时长度校验误判
+      const foundProductCodes = new Set(
+        productCodesEntity.map((e: ItemCodeCodeEntity) => e.codeValue)
+      );
+
       // 验证所有产品码都存在
-      if (productCodesEntity.length !== productCodes.length) {
-        const foundCodes = new Set(
-          productCodesEntity.map((e: ItemCodeCodeEntity) => e.codeValue)
-        );
+      if (foundProductCodes.size !== productCodes.length) {
         const notFoundCodes = productCodes.filter(
-          code => !foundCodes.has(code)
+          code => !foundProductCodes.has(code)
         );
         throw new CoolCommException(`产品码不存在: ${notFoundCodes.join(',')}`);
       }
