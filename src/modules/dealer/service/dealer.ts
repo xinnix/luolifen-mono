@@ -5,7 +5,7 @@ import {
   CoolTransaction,
 } from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
-import { Repository, DataSource, QueryRunner, Like, In } from 'typeorm';
+import { Repository, DataSource, QueryRunner, In } from 'typeorm';
 import { DealerDealerEntity } from '../entity/dealer';
 import { BaseSysUserService } from '../../base/service/sys/user';
 import { BaseSysRoleService } from '../../base/service/sys/role';
@@ -333,35 +333,101 @@ export class DealerDealerService extends BaseService {
     return result;
   }
   async import(param: any) {
-    let result = [];
     const { data, type } = param;
-    if (type === 'dealer') {
-      //循环 add
-      for (const item of data) {
-        item.isImport = 1;
-        const res = await this.add(item);
-        result.push(res);
+    const successList: any[] = [];
+    const failList: { row: number; name: string; dealerCode: string; reason: string }[] = [];
+    const seenDealerCodes = new Set<string>();
+
+    for (let i = 0; i < data.length; i++) {
+      const item = data[i];
+      const rowNumber = i + 2; // Excel 第1行是表头，数据从第2行开始
+
+      // 1. 检查经销商编号是否为空
+      if (!item.dealerCode) {
+        failList.push({
+          row: rowNumber,
+          name: item.name || '',
+          dealerCode: item.dealerCode || '',
+          reason: '经销商编号为空',
+        });
+        continue;
       }
-    } else if (type === 'store') {
-      for (const item of data) {
-        item.isImport = 1;
-        item.isStore = 1;
-        //先根据parentName查询出parentId
+
+      // 2. 检查导入批次内 dealerCode 重复
+      if (seenDealerCodes.has(item.dealerCode)) {
+        failList.push({
+          row: rowNumber,
+          name: item.name,
+          dealerCode: item.dealerCode,
+          reason: '导入文件中存在重复的经销商编号',
+        });
+        continue;
+      }
+
+      // 3. 检查数据库中 dealerCode 是否已存在
+      const existing = await this.dealerDealerEntity.findOne({
+        where: { dealerCode: item.dealerCode },
+      });
+      if (existing) {
+        failList.push({
+          row: rowNumber,
+          name: item.name,
+          dealerCode: item.dealerCode,
+          reason: '经销商编号已存在于系统中',
+        });
+        continue;
+      }
+
+      // 4. 门店导入时根据上级 dealerCode 查询上级经销商
+      if (type === 'store') {
+        if (!item.parentDealerCode) {
+          failList.push({
+            row: rowNumber,
+            name: item.name,
+            dealerCode: item.dealerCode,
+            reason: '缺少上级经销商编号',
+          });
+          continue;
+        }
         const parent = await this.dealerDealerEntity.findOne({
-          where: {
-            name: Like(
-              `%${item.parentName.substring(0, item.parentName.length - 5)}%`
-            ),
-          },
+          where: { dealerCode: item.parentDealerCode },
         });
         if (!parent) {
-          throw new CoolCommException('上级经销商不存在');
+          failList.push({
+            row: rowNumber,
+            name: item.name,
+            dealerCode: item.dealerCode,
+            reason: `上级经销商编号"${item.parentDealerCode}"不存在`,
+          });
+          continue;
         }
         item.parentId = parent.id;
-        const res = await this.add(item);
-        result.push(res);
+      }
+
+      // 5. 创建经销商
+      item.isImport = 1;
+      if (type === 'store') {
+        item.isStore = 1;
+      }
+
+      try {
+        await this.add(item);
+        seenDealerCodes.add(item.dealerCode);
+        successList.push({ name: item.name, dealerCode: item.dealerCode });
+      } catch (e: any) {
+        failList.push({
+          row: rowNumber,
+          name: item.name,
+          dealerCode: item.dealerCode,
+          reason: e.message || '保存失败',
+        });
       }
     }
-    return { success: true, message: '导入成功', list: result };
+
+    return {
+      successCount: successList.length,
+      failCount: failList.length,
+      failList,
+    };
   }
 }

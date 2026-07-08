@@ -67,10 +67,60 @@ export class ProductProductService extends BaseService {
         brandName: data.brandName,
       };
     });
-    try {
-      await this.productProductEntity.save(products);
-    } catch (e) {
-      throw new CoolCommException('导入失败，有商品编码已存在' + e.message);
+
+    const successList: any[] = [];
+    const failList: { row: number; name: string; catNumber: string; reason: string }[] = [];
+    const seenCatNumbers = new Set<string>();
+
+    for (let i = 0; i < products.length; i++) {
+      const p = products[i];
+      const rowNumber = i + 2; // Excel 第1行是表头，数据从第2行开始
+
+      // 1. 检查导入批次内重复
+      if (seenCatNumbers.has(p.catNumber)) {
+        failList.push({
+          row: rowNumber,
+          name: p.name,
+          catNumber: p.catNumber,
+          reason: '导入文件中存在重复的货号',
+        });
+        continue;
+      }
+
+      // 2. 检查数据库中是否已存在该货号
+      const existing = await this.productProductEntity.findOne({
+        where: { catNumber: p.catNumber },
+      });
+
+      if (existing) {
+        failList.push({
+          row: rowNumber,
+          name: p.name,
+          catNumber: p.catNumber,
+          reason: '货号已存在于系统中',
+        });
+        continue;
+      }
+
+      // 3. 保存产品
+      try {
+        await this.productProductEntity.save(p);
+        seenCatNumbers.add(p.catNumber);
+        successList.push(p);
+      } catch (e: any) {
+        failList.push({
+          row: rowNumber,
+          name: p.name,
+          catNumber: p.catNumber,
+          reason: e.message || '保存失败',
+        });
+      }
     }
+
+    return {
+      successCount: successList.length,
+      failCount: failList.length,
+      failList,
+    };
   }
 }

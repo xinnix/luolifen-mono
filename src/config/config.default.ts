@@ -14,6 +14,12 @@ export default {
   koa: {
     port: availablePort(8001),
   },
+  // 请求体解析大小限制（koa-bodyparser 配置）
+  bodyParser: {
+    formLimit: '10mb',
+    jsonLimit: '10mb',
+    textLimit: '10mb',
+  },
   // 开启异步上下文管理
   asyncContextManager: {
     enable: true,
