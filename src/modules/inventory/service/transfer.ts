@@ -881,19 +881,26 @@ export class InventoryTransferService extends BaseService {
     // 查询箱码实体
     let boxCodesEntity: ItemCodePackLogEntity[] = [];
     if (packedBoxCodes.length > 0) {
-      boxCodesEntity = await manager.find(this.itemCodePacklogEntity.target, {
-        where: { boxCode: In(packedBoxCodes) },
+      const rawBoxEntities = await manager.find(this.itemCodePacklogEntity.target, {
+        where: {
+          boxCode: In(packedBoxCodes),
+          status: 1, // 只取已确认入库的箱码
+        },
       });
 
-      // 用 Set 去重后比较，避免 DB 中同箱码有多条记录时长度校验误判
-      const foundBoxCodes = new Set(
-        boxCodesEntity.map((e: ItemCodePackLogEntity) => e.boxCode)
-      );
+      // 按 boxCode 去重，取第一条记录
+      const boxCodeMap = new Map<string, ItemCodePackLogEntity>();
+      for (const entity of rawBoxEntities) {
+        if (!boxCodeMap.has(entity.boxCode)) {
+          boxCodeMap.set(entity.boxCode, entity);
+        }
+      }
+      boxCodesEntity = Array.from(boxCodeMap.values());
 
       // 验证所有箱码都存在
-      if (foundBoxCodes.size !== packedBoxCodes.length) {
+      if (boxCodesEntity.length !== packedBoxCodes.length) {
         const notFoundCodes = packedBoxCodes.filter(
-          code => !foundBoxCodes.has(code)
+          code => !boxCodeMap.has(code)
         );
         throw new CoolCommException(`箱码不存在: ${notFoundCodes.join(',')}`);
       }
@@ -927,19 +934,26 @@ export class InventoryTransferService extends BaseService {
     // 查询产品码实体
     let productCodesEntity: ItemCodeCodeEntity[] = [];
     if (productCodes.length > 0) {
-      productCodesEntity = await manager.find(this.itemCodeCodeEntity.target, {
+      const rawProductEntities = await manager.find(this.itemCodeCodeEntity.target, {
         where: { codeValue: In(productCodes) },
       });
 
-      // 用 Set 去重后比较，避免 DB 中同产品码有多条记录时长度校验误判
-      const foundProductCodes = new Set(
-        productCodesEntity.map((e: ItemCodeCodeEntity) => e.codeValue)
-      );
+      // 按 codeValue 去重，取第一条记录
+      const productCodeMap = new Map<string, ItemCodeCodeEntity>();
+      for (const entity of rawProductEntities) {
+        if (!productCodeMap.has(entity.codeValue)) {
+          productCodeMap.set(entity.codeValue, entity);
+        }
+      }
+      productCodesEntity = Array.from(productCodeMap.values());
 
       // 验证所有产品码都存在
-      if (foundProductCodes.size !== productCodes.length) {
+      if (productCodesEntity.length !== productCodes.length) {
+        const foundCodes = new Set(
+          productCodesEntity.map((e: ItemCodeCodeEntity) => e.codeValue)
+        );
         const notFoundCodes = productCodes.filter(
-          code => !foundProductCodes.has(code)
+          code => !foundCodes.has(code)
         );
         throw new CoolCommException(`产品码不存在: ${notFoundCodes.join(',')}`);
       }
