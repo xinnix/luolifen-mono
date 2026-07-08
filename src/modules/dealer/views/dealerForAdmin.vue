@@ -25,6 +25,13 @@
 			<!-- 导出按钮 -->
 			<cl-export-btn :columns="exportColumns" :data="onExportData" />
 
+			<!-- 数据统计 -->
+			<div class="stats-bar">
+				<span class="stats-item">一级经销商：<b>{{ stats.dealers }}</b></span>
+				<el-divider direction="vertical" />
+				<span class="stats-item">门店：<b>{{ stats.stores }}</b></span>
+			</div>
+
 			<cl-flex1 />
 			<!-- 条件搜索 -->
 			<cl-search ref="Search" />
@@ -105,6 +112,8 @@ const tableId = ref(0);
 const isSearchMode = ref(false);
 // 跟踪上一组搜索参数，用于检测是否需要重建表格
 const prevState: Record<string, any> = { brandId: null, isSearch: false };
+// 数据统计
+const stats = reactive({ dealers: 0, stores: 0 });
 
 async function loadBrandList() {
 	try {
@@ -434,19 +443,19 @@ const Search = useSearch({
 		// 	}
 		// },
 		// {
-			// label: t('状态'),
-			// prop: 'status',
-			// component: {
-				// name: 'el-select',
-				// props: {
-					// placeholder: t('请选择状态'),
-					// clearable: true,
-					// onChange: value => {
-						// Crud.value?.refresh({ status: value });
-					// }
-				// },
-				// options: options.status
-			// }
+		// label: t('状态'),
+		// prop: 'status',
+		// component: {
+		// name: 'el-select',
+		// props: {
+		// placeholder: t('请选择状态'),
+		// clearable: true,
+		// onChange: value => {
+		// Crud.value?.refresh({ status: value });
+		// }
+		// },
+		// options: options.status
+		// }
 		// },
 		{
 			label: t('代理品牌'),
@@ -547,6 +556,7 @@ async function handleNormalMode(render: (data: any[]) => void) {
 			hasChildren: x.level < 2
 		}));
 	render(roots);
+	loadStats();
 }
 
 /**
@@ -634,6 +644,7 @@ async function handleSearchMode(render: (data: any[]) => void) {
 
 	// 4. 渲染
 	render(roots);
+	loadStats();
 
 	// 5. 展开从根到匹配项的所有路径
 	await nextTick();
@@ -691,6 +702,23 @@ async function loadChildren(row: any, treeNode: any, resolve: (data: any[]) => v
 	} catch (error) {
 		console.error('加载子节点失败:', error);
 		resolve([]);
+	}
+}
+
+/**
+ * 根据当前筛选条件加载统计面板数据
+ */
+async function loadStats() {
+	try {
+		const params: Record<string, any> = {};
+		if (searchParams.brandId) params.brandId = searchParams.brandId;
+		if (searchParams.status !== null && searchParams.status !== '') params.status = searchParams.status;
+		if (searchParams.keyWord) params.keyWord = searchParams.keyWord;
+		const res = await service.dealer.dealer.stats(params);
+		stats.dealers = res.dealers || 0;
+		stats.stores = res.stores || 0;
+	} catch (error) {
+		console.error('加载统计数据失败:', error);
 	}
 }
 
@@ -930,6 +958,27 @@ function downloadFailReport(failList: { row: number; name: string; dealerCode: s
 </script>
 
 <style scoped>
+.stats-bar {
+	display: inline-flex;
+	align-items: center;
+	background: #f5f7fa;
+	border-radius: 4px;
+	padding: 0 12px;
+	margin: 0 8px;
+	font-size: 13px;
+	color: #606266;
+	height: 28px;
+}
+
+.stats-item {
+	margin-right: 2px;
+}
+
+.stats-item b {
+	font-size: 14px;
+	color: #303133;
+}
+
 .search-highlight {
 	background-color: #fff7e6 !important;
 }
