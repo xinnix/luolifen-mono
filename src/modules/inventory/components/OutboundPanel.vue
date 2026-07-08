@@ -75,9 +75,10 @@
 							<el-col :span="8">
 								<el-form-item label="目标经销商" required>
 									<el-tree-select v-if="isHeadDealer && selectedType === 0" v-model="selectedDealerId"
-										:data="dealerTreeData" :default-expanded-keys="dealerTreeExpandedKeys"
-										:render-after-expand="false" filterable check-strictly clearable
-										placeholder="请选择下级经销商（地区/门店）" style="width: 100%"
+										lazy :load="loadDealerTreeLazy" node-key="id"
+										:props="{ isLeaf: 'isLeaf', label: 'label' }" :cache-data="dealerTreeCacheData"
+										filterable check-strictly clearable highlight-current
+										placeholder="搜索或展开选择下级经销商（地区/门店）" style="width: 100%"
 										:loading="dealerSearchLoading" @change="handleDealerSelectChange" />
 									<el-select v-else v-model="selectedDealerId" :placeholder="selectedType === 0
 										? '请选择下级经销商'
@@ -730,41 +731,52 @@ const typeOptions = computed(() => {
 	}
 });
 
-// 总部树形发货：扁平经销商列表 → el-tree-select 嵌套树（按 parentId 归组）
-function buildDealerTree(dealers: { id: number; name: string; parentId?: number }[]) {
-	const map = new Map<number, any>();
-	dealers.forEach(d => {
-		map.set(d.id, { label: d.name, value: d.id, children: [] as any[] });
-	});
-	const roots: any[] = [];
-	dealers.forEach(d => {
-		const node = map.get(d.id)!;
-		const parent = d.parentId != null ? map.get(d.parentId) : null;
-		if (parent) {
-			parent.children.push(node);
-		} else {
-			roots.push(node);
-		}
-	});
-	// 叶子节点去掉空 children，避免显示多余的展开箭头
-	const clean = (node: any) => {
-		if (node.children.length === 0) {
-			delete node.children;
-		} else {
-			node.children.forEach(clean);
-		}
-	};
-	roots.forEach(clean);
-	return roots;
+const dealerInfoCache = ref(new Map<number, { name: string; brandIds?: (number | string)[] | string; parentId?: number; level?: number }>());
+
+// el-tree-select 通过 cacheData 将未加载的树节点注册到内部 ElSelect 的选项池，
+// 这样暂存恢复时，即使树节点未加载也能正确显示经销商名称
+const dealerTreeCacheData = ref<any[]>([]);
+
+// 懒加载经销商树：按 parentId 逐级加载
+async function loadDealerTreeLazy(node: any, resolve: (data: any[]) => void) {
+	try {
+		const parentId = node.level === 0 ? props.userInfo?.dealerId : node.data.id;
+		const res = await props.service.dealer.dealer.list({ parentId });
+		const filtered = filterDealersByBrand(res || []);
+		const children = filtered.map((d: any) => ({
+			id: d.id,
+			label: d.name,
+			value: d.id,
+			brandIds: d.brandIds,
+			parentId: d.parentId,
+			level: d.level,
+			isLeaf: d.level >= 2 || d.isStore === 1,
+		}));
+		// 缓存已加载的经销商信息
+		children.forEach(c => {
+			dealerInfoCache.value.set(c.id, { name: c.label, brandIds: c.brandIds, parentId: c.parentId, level: c.level });
+		});
+		// 同步写入 dealerTreeCacheData，使 ElSelect 能正确显示名称
+		children.forEach(c => {
+			if (!dealerTreeCacheData.value.some(d => d.id === c.id)) {
+				dealerTreeCacheData.value.push(c);
+			}
+		});
+		resolve(children);
+	} catch (error) {
+		console.error('加载经销商树子节点失败:', error);
+		resolve([]);
+	}
 }
 
-// 总部普通出库时的树形数据（由扁平 dealerOptions 派生）
-const dealerTreeData = computed(() => buildDealerTree(dealerOptions.value));
-// 默认展开第一层（地区），门店折叠；搜索时 el-tree-select 会自动展开匹配路径
-const dealerTreeExpandedKeys = computed(() => dealerTreeData.value.map(n => n.value));
-
 const selectedDealerName = computed(() => {
-	return dealerOptions.value.find(d => d.id === selectedDealerId.value)?.name || null;
+	if (selectedDealerId.value == null) return null;
+	// 先查 dealerOptions（直接加载的一级地区列表）
+	const fromOptions = dealerOptions.value.find(d => d.id === selectedDealerId.value);
+	if (fromOptions) return fromOptions.name;
+	// 再查懒加载缓存（展开加载的地区/门店）
+	const fromCache = dealerInfoCache.value.get(selectedDealerId.value);
+	return fromCache?.name || null;
 });
 
 // 统一解析 brandIds（逗号分隔字符串 / 字符串数组 / 数字数组）为数字数组
@@ -791,12 +803,22 @@ function parseBrandIds(brandIds: (number | string)[] | string | undefined | null
 }
 
 const selectedDealerBrands = computed(() => {
-	const selectedDealer = dealerOptions.value.find(d => d.id === selectedDealerId.value);
-	if (!selectedDealer || !selectedDealer.brandIds) {
-		return [];
+	if (selectedDealerId.value == null) return [];
+
+	let brandIdsRaw: (number | string)[] | string | undefined;
+	// 先查 dealerOptions（直接加载的一级地区列表）
+	const fromOptions = dealerOptions.value.find(d => d.id === selectedDealerId.value);
+	if (fromOptions) {
+		brandIdsRaw = fromOptions.brandIds;
+	} else {
+		// 再查懒加载缓存（展开加载的地区/门店）
+		const fromCache = dealerInfoCache.value.get(selectedDealerId.value);
+		brandIdsRaw = fromCache?.brandIds;
 	}
 
-	const brandIdArray = parseBrandIds(selectedDealer.brandIds);
+	if (!brandIdsRaw) return [];
+
+	const brandIdArray = parseBrandIds(brandIdsRaw);
 
 	// 根据 brandIds 匹配品牌名称
 	const matchedBrands = brandIdArray
@@ -826,7 +848,11 @@ function checkBrandMatch(productBrandId: number): boolean {
 		return false;
 	}
 
-	const selectedDealer = dealerOptions.value.find(d => d.id === selectedDealerId.value);
+	let selectedDealer = dealerOptions.value.find(d => d.id === selectedDealerId.value);
+	if (!selectedDealer) {
+		const cached = dealerInfoCache.value.get(selectedDealerId.value);
+		if (cached) selectedDealer = cached;
+	}
 	if (!selectedDealer || !selectedDealer.brandIds) {
 		return false;
 	}
@@ -1055,9 +1081,9 @@ async function handleTypeSelectChange(typeId: number) {
 		try {
 			let res: any;
 			if (isHeadDealer.value) {
-				// 总部：获取整棵下级子树（地区+门店），支持越级直发门店
-				res = await props.service.dealer.dealer.getChildrenDealers({
-					dealerId: props.userInfo?.dealerId
+				// 总部：只加载一级子节点（地区），门店通过树懒加载展开加载
+				res = await props.service.dealer.dealer.list({
+					parentId: props.userInfo?.dealerId
 				});
 			} else {
 				// 非总部：仅直接下级
@@ -1073,6 +1099,11 @@ async function handleTypeSelectChange(typeId: number) {
 				parentId: d.parentId,
 				brandIds: d.brandIds || []
 			}));
+			// 缓存已加载的一级经销商信息（供懒加载树和品牌显示使用）
+			dealerOptions.value.forEach(d => {
+				dealerInfoCache.value.set(d.id, { name: d.name, brandIds: d.brandIds, parentId: d.parentId });
+				dealerTreeCacheData.value.push({ id: d.id, label: d.name, value: d.id });
+			});
 			// 总部树形选择不预选（避免误选地区）；非总部保持默认选第一个
 			selectedDealerId.value = isHeadDealer.value ? undefined : dealerOptions.value[0]?.id;
 		} catch (error) {
@@ -2022,9 +2053,11 @@ async function confirmOutbound() {
 		return;
 	}
 
+	// 懒加载模式下，树只展示有效经销商；同时检查缓存和 dealerOptions
 	if (
 		selectedType.value === 0 &&
-		!dealerOptions.value.some(d => d.id === selectedDealerId.value)
+		!dealerOptions.value.some(d => d.id === selectedDealerId.value) &&
+		!dealerInfoCache.value.has(selectedDealerId.value)
 	) {
 		ElMessage.warning('普通出库只能选择下级经销商');
 		return;
@@ -2281,6 +2314,9 @@ function resetForm() {
 	isEditingDraft.value = false;
 	currentDraftId.value = null;
 	isTransferInfoCollapsed.value = false;
+
+	dealerInfoCache.value = new Map();
+	dealerTreeCacheData.value = [];
 
 	lastAutoSaveTime.value = null;
 	isAutoSaving.value = false;
@@ -2541,11 +2577,12 @@ function beforeImportExcel(file: File) {
 }
 
 // 对外暴露的方法 - 用于编辑暂存单
-function editDraft(draftData: any) {
+async function editDraft(draftData: any) {
 	isEditingDraft.value = true;
 	currentDraftId.value = draftData.id;
 	selectedType.value = draftData.type || 0;
-	selectedDealerId.value = draftData.toDealerId;
+	// 先保存目标经销商 ID，因为 handleTypeSelectChange 会重置它
+	const targetDealerId = draftData.toDealerId;
 	outboundOrderNumber.value = draftData.transferOrderNumber || '';
 
 	if (draftData.scannedMetadata) {
@@ -2554,7 +2591,34 @@ function editDraft(draftData: any) {
 		scannedItems.value = [];
 	}
 
-	handleTypeSelectChange(selectedType.value);
+	await handleTypeSelectChange(selectedType.value);
+
+	// 先查询并缓存经销商信息，再设置 selectedDealerId（确保 render-value 能取到名称）
+	if (targetDealerId && !dealerInfoCache.value.has(targetDealerId)) {
+		try {
+			const info = await props.service.dealer.dealer.info({ id: targetDealerId });
+			if (info) {
+				dealerInfoCache.value.set(targetDealerId, {
+					name: info.name,
+					brandIds: info.brandIds,
+					parentId: info.parentId,
+					level: info.level
+				});
+				// 同步写入 cacheData，使 ElSelect 能显示未加载的经销商名称
+				dealerTreeCacheData.value.push({
+					id: info.id,
+					label: info.name,
+					value: info.id
+				});
+			}
+		} catch (error) {
+			console.error('获取经销商信息失败:', error);
+		}
+	}
+	// 恢复目标经销商 ID（handleTypeSelectChange 内部会清空它），此时缓存已有数据
+	console.log('[editDraft] dealerTreeCacheData:', dealerTreeCacheData.value.length, 'items');
+	selectedDealerId.value = targetDealerId;
+
 	startAutoSave();
 }
 
