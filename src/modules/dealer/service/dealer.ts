@@ -332,6 +332,42 @@ export class DealerDealerService extends BaseService {
 
     return result;
   }
+  /**
+   * 根据筛选条件统计一级经销商和门店数量
+   */
+  async stats(params: { brandId?: number; status?: number; keyWord?: string }) {
+    const buildQb = (level1: boolean) => {
+      let condition: string;
+      if (level1) {
+        condition = 'a.isDeleted = 0 AND a.level = 1';
+      } else {
+        condition = 'a.isDeleted = 0 AND a.isStore = 1';
+      }
+      const qb = this.dealerDealerEntity
+        .createQueryBuilder('a')
+        .where(condition);
+
+      const bid = Number(params.brandId);
+      if (Number.isFinite(bid) && bid > 0) {
+        qb.andWhere(`FIND_IN_SET(${bid}, a.brandIds)`);
+      }
+      if (params.status !== undefined && params.status !== null) {
+        qb.andWhere('a.status = :status', { status: params.status });
+      }
+      if (params.keyWord) {
+        qb.andWhere('(a.name LIKE :kw OR a.dealerCode LIKE :kw)', { kw: `%${params.keyWord}%` });
+      }
+      return qb;
+    };
+
+    const [dealers, stores] = await Promise.all([
+      buildQb(true).getCount(),
+      buildQb(false).getCount(),
+    ]);
+
+    return { dealers, stores };
+  }
+
   async import(param: any) {
     const { data, type } = param;
     const successList: any[] = [];

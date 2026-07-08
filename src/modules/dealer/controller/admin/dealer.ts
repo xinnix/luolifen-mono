@@ -72,4 +72,8 @@ export class AdminDealerDealerController extends BaseController {
   async import(@Body() data: any) {
     return this.ok(await this.dealerDealerService.import(data));
   }
+  @Post('/stats')
+  async stats(@Body() params: { brandId?: number; status?: number; keyWord?: string }) {
+    return this.ok(await this.dealerDealerService.stats(params));
+  }
 }
