@@ -2135,7 +2135,8 @@ function stopAutoSave() {
 }
 
 // 执行自动保存，返回 true 表示实际执行了保存，false 表示被跳过
-async function performAutoSave(): Promise<boolean> {
+// 手动保存时传入 force=true 可跳过 5 秒冷却限制
+async function performAutoSave(force = false): Promise<boolean> {
 	if (isAutoSaving.value) {
 		console.log('自动保存正在进行中，跳过本次保存');
 		return false;
@@ -2148,7 +2149,8 @@ async function performAutoSave(): Promise<boolean> {
 	}
 
 	// 防止短时间内重复保存（距离上次保存不足5秒）
-	if (lastAutoSaveTime.value) {
+	// force=true 表示手动保存，不受此限制
+	if (!force && lastAutoSaveTime.value) {
 		const timeDiff = Date.now() - lastAutoSaveTime.value.getTime();
 		if (timeDiff < 5000) {
 			console.log('距离上次保存时间过短，跳过本次保存');
@@ -2223,7 +2225,7 @@ async function manualSave() {
 	}
 
 	ElMessage.info('正在保存数据...');
-	const saved = await performAutoSave();
+	const saved = await performAutoSave(true); // force=true 跳过 5 秒冷却
 	if (saved) {
 		ElMessage.success('数据保存成功');
 	} else {
