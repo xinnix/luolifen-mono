@@ -777,7 +777,7 @@ async function onDealerImport(data: any, { done, close }) {
 			name: item['经销商名称']?.trim() || '',
 			level: 1,
 			isStore: 0,
-			status: item['帐号状态']?.trim() == '正常' ? 1 : 0,
+			status: item['帐号状态']?.trim() == '启用' ? 1 : 0,
 			address: item.address || item['详细地址']?.trim() || '',
 			contact: item.contact || item['负责人']?.trim() || '',
 			phone: item.phone || item['手机号']?.trim() || '',
