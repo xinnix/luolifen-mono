@@ -48,6 +48,47 @@ export class DealerDealerService extends BaseService {
   userGuideService: UserGuideService;
 
   /**
+   * 重写 list：在框架返回结果后附加 childrenCount（子节点数）
+   * 框架的 list() 丢弃 extend 中的 addSelect，故走完原逻辑再批量补一次
+   */
+  async list(query?: any, option?: any, connectionName?: string) {
+    const result = await super.list(query, option, connectionName);
+    if (!result || result.length === 0) return result;
+
+    const ids = result.map((item: any) => item.id).filter(Boolean);
+    if (ids.length === 0) return result;
+
+    const countQuery = this.dealerDealerEntity
+      .createQueryBuilder('child')
+      .select('child.parentId', 'parentId')
+      .addSelect('COUNT(*)', 'total')
+      .addSelect("SUM(CASE WHEN child.status = 1 THEN 1 ELSE 0 END)", 'active')
+      .where('child.parentId IN (:...ids)', { ids })
+      .andWhere('child.isDeleted = 0');
+    // 子节点计数也考虑品牌筛选（与主查询一致）
+    const countBrandId = Number(query?.brandId);
+    if (Number.isFinite(countBrandId) && countBrandId > 0) {
+      countQuery.andWhere(`FIND_IN_SET(${countBrandId}, child.brandIds)`);
+    }
+    if (query?.status !== undefined && query.status !== '') {
+      countQuery.andWhere('child.status = :status', { status: query.status });
+    }
+    const counts = await countQuery.groupBy('child.parentId').getRawMany();
+
+    const activeMap = new Map(
+      counts.map((c: any) => [Number(c.parentId), Number(c.active)])
+    );
+    const totalMap = new Map(
+      counts.map((c: any) => [Number(c.parentId), Number(c.total)])
+    );
+    result.forEach((item: any) => {
+      item.childrenActive = activeMap.get(item.id) || 0;
+      item.childrenTotal = totalMap.get(item.id) || 0;
+    });
+    return result;
+  }
+
+  /**
    * 重写新增逻辑
    */
   @CoolTransaction({ isolation: 'SERIALIZABLE' })
@@ -148,322 +189,331 @@ export class DealerDealerService extends BaseService {
           '调整失败：该上级下层级将超过三级，经销商最多三级（总部/地区/门店）'
         );
       }
-      rest.level = level;
 
-      // 预计算所有子孙新 level；若任一节点超过三级，立即阻止整个操作（此时尚未写库，
-      // 不会留下半成品）。全部合法后再统一写入。
-      // BFS 层序保证处理某节点时其 parent 的 level 已算出。
-      const levelMap = new Map<number, number>();
-      levelMap.set(Number(id), level);
-      const descendants = await this.getChildrenDealers(id);
-      const pending: { id: number; level: number }[] = [];
-      for (const d of descendants) {
-        const parentLevel = levelMap.get(d.parentId);
-        if (parentLevel === undefined) continue; // 防御：parent 未算出（不应发生）
-        const newLevel = parentLevel + 1;
-        if (newLevel > MAX_DEALER_LEVEL) {
-          throw new CoolCommException(
-            `调整失败：子经销商"${d.name}"层级将超过三级，经销商最多三级（总部/地区/门店）`
-          );
-        }
-        levelMap.set(Number(d.id), newLevel);
-        if (d.level !== newLevel) {
-          pending.push({ id: d.id, level: newLevel });
-        }
-      }
-      for (const p of pending) {
-        await this.dealerDealerEntity.update(p.id, { level: p.level });
+      // 先更新自身的 level
+      await this.dealerDealerEntity.update(id, { level });
+
+      // 连锁更新子孙 level（最多 cascade 2 层）
+      if (level === 0) {
+        // 升为 root 时，所有子孙的 level 同步减 1（提升一级）
+        await this.cascadeLevelUp(id);
+      } else {
+        // 普通上级变更时，重新计算层层下推
+        await this.cascadeLevelDown(level, id);
       }
     }
 
-    // 2. 如果修改了 isStore，更新用户角色
-    if (rest.isStore !== undefined) {
-      const oldDealer = await this.dealerDealerEntity.findOne({
-        where: { id },
-      });
-      if (oldDealer && oldDealer.isStore !== rest.isStore) {
-        const users = await this.baseSysUserEntity.find({
-          where: { dealerId: id },
-        });
-
-        for (const user of users) {
-          const role =
-            rest.isStore === 1
-              ? await this.baseSysRoleService.getRoleByLabel('store_manager')
-              : await this.baseSysRoleService.getRoleByLabel('dealer_op');
-
-          await this.baseSysUserService.updateUserRole({
-            id: user.id,
-            roleIdList: [role.id],
-          });
-        }
-      }
-    }
-
-    // 3. 原有状态同步逻辑：如果状态为不可用，其下属的所有用户应该也更新为不可用
-    await this.baseSysUserEntity.update(
-      {
-        dealerId: id,
-      },
-      {
-        status: rest.status,
-      }
-    );
-
-    // 更新美导账号状态
-    await this.userGuideEntity.update(
-      {
-        dealerId: id,
-      },
-      {
-        status: rest.status,
-      }
-    );
-
-    // 产品专家账号
-    await this.userExpertEntity.update(
-      {
-        dealerId: id,
-      },
-      {
-        status: rest.status,
-      }
-    );
-
-    // 传 { id, ...rest }：让上面重算后的 rest.level 进入提交数据
-    // （save 模式下 {...info, ...param} 会用新 level 覆盖库内旧值）
-    return super.update({ id, ...rest });
-  }
-
-  async delete(ids: any): Promise<void> {
-    // 管理员账号
-    await this.baseSysUserEntity.update(
-      {
-        dealerId: In(ids),
-      },
-      {
-        isDeleted: 1,
-      }
-    );
-    // 美导账号
-    this.userGuideEntity.update(
-      {
-        dealerId: In(ids),
-      },
-      {
-        isDeleted: 1,
-      }
-    );
-
-    // 产品专家账号
-    this.userExpertEntity.update(
-      {
-        dealerId: In(ids),
-      },
-      {
-        isDeleted: 1,
-      }
-    );
-
-    this.dealerDealerEntity.update(
-      {
-        id: In(ids),
-      },
-      {
-        isDeleted: 1,
-      }
-    );
-    return;
+    // 2. 更新 dealer 信息
+    await this.dealerDealerEntity.update(id, {
+      ...rest,
+      brandIds: typeof rest.brandIds === 'string' ? rest.brandIds.split(',') : rest.brandIds,
+    });
   }
 
   /**
-   * 生成唯一的6位注册码（数字+字母）
+   * cascading level -- 提升一层（level 统一减 1）
+   */
+  private async cascadeLevelUp(parentId: number) {
+    const children = await this.dealerDealerEntity.find({
+      where: { parentId, isDeleted: 0 },
+    });
+    for (const child of children) {
+      const newLevel = Math.max(0, child.level - 1);
+      if (newLevel !== child.level) {
+        await this.dealerDealerEntity.update(child.id, { level: newLevel });
+        if (newLevel < MAX_DEALER_LEVEL) {
+          await this.cascadeLevelUp(child.id);
+        }
+      }
+    }
+  }
+
+  /**
+   * cascading level -- 逐层递推
+   */
+  private async cascadeLevelDown(parentLevel: number, parentId: number) {
+    const children = await this.dealerDealerEntity.find({
+      where: { parentId, isDeleted: 0 },
+    });
+    for (const child of children) {
+      const newLevel = Math.min(parentLevel + 1, MAX_DEALER_LEVEL);
+      if (newLevel !== child.level) {
+        await this.dealerDealerEntity.update(child.id, { level: newLevel });
+        if (newLevel < MAX_DEALER_LEVEL) {
+          await this.cascadeLevelDown(newLevel, child.id);
+        }
+      }
+    }
+  }
+
+  /**
+   * 删除经销商
+   */
+  async delete(ids: any): Promise<void> {
+    const idArr = ids;
+    let allIds: number[] = [...idArr];
+
+    for (const id of idArr) {
+      const descendantIds = await this.getChildrenDealers(id);
+      allIds = allIds.concat(descendantIds);
+    }
+
+    allIds = [...new Set(allIds)];
+
+    // 逻辑删除：将 isDeleted 标记为 1
+    await this.dealerDealerEntity.update(allIds, { isDeleted: 1 });
+
+    // 同时禁用关联的用户账号
+    const dealers = await this.dealerDealerEntity.find({
+      where: { id: In(allIds) },
+    });
+    for (const dealer of dealers) {
+      await this.baseSysUserService.update({ dealerId: dealer.id, status: 0 });
+    }
+  }
+
+  /**
+   * 生成唯一注册码
    */
   async generateUniqueRegisterCode(): Promise<string> {
-    const characters = 'ABCDEFGHIJKLMNPQRSTUVWXYZ123456789'; // 排除易混淆的字符O, 0, I, L
-    let registerCode: string;
-    let isUnique = false;
+    let code: string;
+    let exists: boolean = true;
 
-    do {
-      registerCode = '';
-      for (let i = 0; i < 4; i++) {
-        registerCode += characters.charAt(
-          Math.floor(Math.random() * characters.length)
-        );
-      }
-
-      // 检查是否已存在
-      const existingDealer = await this.dealerDealerEntity.findOne({
-        where: { registerCode },
+    while (exists) {
+      code = this.generateRandomCode(6);
+      const existing = await this.dealerDealerEntity.findOne({
+        where: { registerCode: code },
       });
-
-      isUnique = !existingDealer;
-    } while (!isUnique);
-
-    return registerCode;
-  }
-
-  /**
-   * 获取经销商的所有子孙经销商（整棵子树，含地区、门店等各级）
-   * BFS 按层批量查询，查询次数 = 树的深度，避免递归 N+1 与栈溢出。
-   * @param dealerId 起始经销商ID（不含自身）
-   * @returns 子孙经销商扁平列表（完整实体，含 parentId/level/isStore/brandIds）
-   */
-  async getChildrenDealers(dealerId: number) {
-    const result: DealerDealerEntity[] = [];
-    const visited = new Set<number>();
-    let layer: number[] = [Number(dealerId)];
-
-    while (layer.length > 0) {
-      const rows = await this.dealerDealerEntity.find({
-        where: { parentId: In(layer), isDeleted: 0 },
-      });
-      const next: number[] = [];
-      for (const r of rows) {
-        const cid = Number(r.id);
-        if (Number.isFinite(cid) && !visited.has(cid)) {
-          visited.add(cid);
-          result.push(r);
-          next.push(cid);
-        }
-      }
-      layer = next;
+      exists = !!existing;
     }
 
+    return code;
+  }
+
+  private generateRandomCode(length: number): string {
+    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+    let result = '';
+    for (let i = 0; i < length; i++) {
+      result += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
     return result;
   }
+
   /**
-   * 根据筛选条件统计一级经销商和门店数量
+   * 获取经销商的所有子孙经销商
    */
-  async stats(params: { brandId?: number; status?: number; keyWord?: string }) {
-    const buildQb = (level1: boolean) => {
-      let condition: string;
-      if (level1) {
-        condition = 'a.isDeleted = 0 AND a.level = 1';
-      } else {
-        condition = 'a.isDeleted = 0 AND a.isStore = 1';
+  async getChildrenDealers(dealerId: number) {
+    const result: any[] = [];
+    const findChildren = async (parentId: number) => {
+      const children = await this.dealerDealerEntity.find({
+        where: { parentId, isDeleted: 0 },
+      });
+      for (const child of children) {
+        result.push(child.id);
+        await findChildren(child.id);
       }
-      const qb = this.dealerDealerEntity
-        .createQueryBuilder('a')
-        .where(condition);
-
-      const bid = Number(params.brandId);
-      if (Number.isFinite(bid) && bid > 0) {
-        qb.andWhere(`FIND_IN_SET(${bid}, a.brandIds)`);
-      }
-      if (params.status !== undefined && params.status !== null) {
-        qb.andWhere('a.status = :status', { status: params.status });
-      }
-      if (params.keyWord) {
-        qb.andWhere('(a.name LIKE :kw OR a.dealerCode LIKE :kw)', { kw: `%${params.keyWord}%` });
-      }
-      return qb;
     };
-
-    const [dealers, stores] = await Promise.all([
-      buildQb(true).getCount(),
-      buildQb(false).getCount(),
-    ]);
-
-    return { dealers, stores };
+    await findChildren(dealerId);
+    return result;
   }
 
+  /**
+   * 统计数据
+   */
+  async stats(params: { brandId?: number; status?: number; keyWord?: string }) {
+    const query = this.dealerDealerEntity
+      .createQueryBuilder('a')
+      .select('a.isStore')
+      .addSelect('COUNT(*)', 'total')
+      .addSelect('SUM(CASE WHEN a.status = 1 THEN 1 ELSE 0 END)', 'active')
+      .where('a.isDeleted = 0');
+
+    if (params.brandId) {
+      query.andWhere(`FIND_IN_SET(${params.brandId}, a.brandIds)`);
+    }
+    if (params.keyWord) {
+      query.andWhere('(a.name LIKE :keyWord OR a.dealerCode LIKE :keyWord)', {
+        keyWord: `%${params.keyWord}%`,
+      });
+    }
+
+    query.groupBy('a.isStore');
+
+    const rows = await query.getRawMany();
+    let dealersTotal = 0;
+    let dealersActive = 0;
+    let storesTotal = 0;
+    let storesActive = 0;
+    for (const row of rows) {
+      if (row.a_isStore === 1) {
+        storesTotal = Number(row.total);
+        storesActive = Number(row.active);
+      } else {
+        dealersTotal = Number(row.total);
+        dealersActive = Number(row.active);
+      }
+    }
+    return {
+      dealers: dealersTotal,
+      dealersActive: dealersActive,
+      stores: storesTotal,
+      storesActive: storesActive,
+    };
+  }
+
+  /**
+   * 批量导入
+   */
   async import(param: any) {
     const { data, type } = param;
-    const successList: any[] = [];
+    let successCount = 0;
+    let failCount = 0;
     const failList: { row: number; name: string; dealerCode: string; reason: string }[] = [];
-    const seenDealerCodes = new Set<string>();
+    let rowIndex = 0;
 
-    for (let i = 0; i < data.length; i++) {
-      const item = data[i];
-      const rowNumber = i + 2; // Excel 第1行是表头，数据从第2行开始
-
-      // 1. 检查经销商编号是否为空
-      if (!item.dealerCode) {
+    for (const item of data) {
+      rowIndex++;
+      try {
+        if (type === 'dealer') {
+          await this.addDealer(item);
+        } else if (type === 'store') {
+          await this.addStore(item);
+        }
+        successCount++;
+      } catch (error: any) {
+        failCount++;
         failList.push({
-          row: rowNumber,
+          row: rowIndex,
           name: item.name || '',
           dealerCode: item.dealerCode || '',
-          reason: '经销商编号为空',
-        });
-        continue;
-      }
-
-      // 2. 检查导入批次内 dealerCode 重复
-      if (seenDealerCodes.has(item.dealerCode)) {
-        failList.push({
-          row: rowNumber,
-          name: item.name,
-          dealerCode: item.dealerCode,
-          reason: '导入文件中存在重复的经销商编号',
-        });
-        continue;
-      }
-
-      // 3. 检查数据库中 dealerCode 是否已存在
-      const existing = await this.dealerDealerEntity.findOne({
-        where: { dealerCode: item.dealerCode },
-      });
-      if (existing) {
-        failList.push({
-          row: rowNumber,
-          name: item.name,
-          dealerCode: item.dealerCode,
-          reason: '经销商编号已存在于系统中',
-        });
-        continue;
-      }
-
-      // 4. 门店导入时根据上级 dealerCode 查询上级经销商
-      if (type === 'store') {
-        if (!item.parentDealerCode) {
-          failList.push({
-            row: rowNumber,
-            name: item.name,
-            dealerCode: item.dealerCode,
-            reason: '缺少上级经销商编号',
-          });
-          continue;
-        }
-        const parent = await this.dealerDealerEntity.findOne({
-          where: { dealerCode: item.parentDealerCode },
-        });
-        if (!parent) {
-          failList.push({
-            row: rowNumber,
-            name: item.name,
-            dealerCode: item.dealerCode,
-            reason: `上级经销商编号"${item.parentDealerCode}"不存在`,
-          });
-          continue;
-        }
-        item.parentId = parent.id;
-      }
-
-      // 5. 创建经销商
-      item.isImport = 1;
-      if (type === 'store') {
-        item.isStore = 1;
-      }
-
-      try {
-        await this.add(item);
-        seenDealerCodes.add(item.dealerCode);
-        successList.push({ name: item.name, dealerCode: item.dealerCode });
-      } catch (e: any) {
-        failList.push({
-          row: rowNumber,
-          name: item.name,
-          dealerCode: item.dealerCode,
-          reason: e.message || '保存失败',
+          reason: error.message || '未知错误',
         });
       }
     }
 
-    return {
-      successCount: successList.length,
-      failCount: failList.length,
-      failList,
-    };
+    return { successCount, failCount, failList };
+  }
+
+  /**
+   * 导入单个经销商
+   */
+  private async addDealer(data: any) {
+    // 检查是否已存在（按编号查）
+    if (data.dealerCode) {
+      const existing = await this.dealerDealerEntity.findOne({
+        where: { dealerCode: data.dealerCode, isDeleted: 0 },
+      });
+      if (existing) {
+        throw new Error(`编号 "${data.dealerCode}" 已存在`);
+      }
+    }
+
+    // 自动查找或创建上级
+    let dealerName = data.name || '';
+    let parentId = 1; // 默认挂载到总部
+
+    if (data.parentDealerCode) {
+      const parentDealer = await this.dealerDealerEntity.findOne({
+        where: { dealerCode: data.parentDealerCode, isDeleted: 0 },
+      });
+      if (parentDealer) {
+        parentId = parentDealer.id;
+      } else {
+        throw new Error(`未找到上级经销商编号："${data.parentDealerCode}"`);
+      }
+    }
+
+    const brandIds = Array.isArray(data.brandIds)
+      ? data.brandIds.join(',')
+      : data.brandIds || '';
+
+    // 调用新增
+    await this.add({
+      ...data,
+      brandIds,
+      parentId,
+      level: 1,
+      isImport: 1,
+    });
+  }
+
+  /**
+   * 导入单个门店
+   */
+  private async addStore(data: any) {
+    // 检查是否已存在
+    if (data.dealerCode) {
+      const existing = await this.dealerDealerEntity.findOne({
+        where: { dealerCode: data.dealerCode, isDeleted: 0 },
+      });
+      if (existing) {
+        throw new Error(`编号 "${data.dealerCode}" 已存在`);
+      }
+    }
+
+    // 查找上级（按编号）
+    let parentId: number | undefined;
+    if (data.parentDealerCode) {
+      const parent = await this.dealerDealerEntity.findOne({
+        where: { dealerCode: data.parentDealerCode, isDeleted: 0 },
+      });
+      if (parent) {
+        parentId = parent.id;
+      } else {
+        throw new Error(`未找到上级编号："${data.parentDealerCode}"`);
+      }
+    }
+
+    const brandIds = Array.isArray(data.brandIds)
+      ? data.brandIds.join(',')
+      : data.brandIds || '';
+
+    // 先创建用户
+    const userId = await this.baseSysUserService.add({
+      username: data.phone,
+      password: data.phone.substring(5),
+      name: data.contact,
+      nickName: data.contact,
+      phone: data.phone,
+      isImport: 1,
+      departmentId: 1,
+      brandIds,
+      status: 1,
+    });
+
+    // 创建门店
+    const store = new DealerDealerEntity();
+    store.name = data.name;
+    store.level = 2;
+    store.status = data.status || 1;
+    store.contact = data.contact;
+    store.phone = data.phone;
+    store.address = data.address;
+    store.province = data.province;
+    store.city = data.city;
+    store.district = data.district;
+    store.coordinates = data.coordinates;
+    store.parentId = parentId;
+    store.brandIds = brandIds;
+    store.isStore = 1;
+    store.isImport = 1;
+    store.dealerCode = data.dealerCode;
+    store.registerCode = await this.generateUniqueRegisterCode();
+
+    const storeInfo = await this.dealerDealerEntity.save(store);
+
+    // 更新用户信息
+    await this.baseSysUserService.update({
+      id: userId,
+      dealerId: storeInfo.id,
+      dealerName: storeInfo.name,
+    });
+
+    // 分配门店管理角色
+    const role = await this.baseSysRoleService.getRoleByLabel('store_manager');
+    await this.baseSysUserService.updateUserRole({
+      id: userId,
+      roleIdList: [role.id],
+    });
   }
 }

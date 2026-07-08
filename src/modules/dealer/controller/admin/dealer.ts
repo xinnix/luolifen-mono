@@ -19,6 +19,7 @@ import { SelectQueryBuilder } from 'typeorm';
     },
     extend: async (find: SelectQueryBuilder<DealerDealerEntity>, ctx?: any) => {
       find.andWhere('a.isDeleted = 0');
+
       // 品牌筛选：brandIds 是逗号分隔字符串，用 FIND_IN_SET 精确匹配
       // （fieldLike 的 LIKE '%1%' 会误匹配 11、21，故弃用）
       const reqBrandId = Number(ctx?.request?.body?.brandId);
