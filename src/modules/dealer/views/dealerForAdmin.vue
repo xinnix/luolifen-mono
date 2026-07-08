@@ -433,21 +433,21 @@ const Search = useSearch({
 		// 		options: options.level
 		// 	}
 		// },
-		{
-			label: t('状态'),
-			prop: 'status',
-			component: {
-				name: 'el-select',
-				props: {
-					placeholder: t('请选择状态'),
-					clearable: true,
-					onChange: value => {
-						Crud.value?.refresh({ status: value });
-					}
-				},
-				options: options.status
-			}
-		},
+		// {
+			// label: t('状态'),
+			// prop: 'status',
+			// component: {
+				// name: 'el-select',
+				// props: {
+					// placeholder: t('请选择状态'),
+					// clearable: true,
+					// onChange: value => {
+						// Crud.value?.refresh({ status: value });
+					// }
+				// },
+				// options: options.status
+			// }
+		// },
 		{
 			label: t('代理品牌'),
 			prop: 'brandId',
