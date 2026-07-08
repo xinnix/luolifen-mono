@@ -25,7 +25,13 @@
 			</cl-table>
 		</cl-row>
 
-		<!-- 新增、编辑 -->
+			<cl-row>
+				<cl-flex1 />
+				<!-- 分页控件 -->
+				<cl-pagination />
+			</cl-row>
+
+			<!-- 新增、编辑 -->
 		<cl-upsert ref="Upsert" />
 	</cl-crud>
 </template>
