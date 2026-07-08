@@ -27,9 +27,9 @@
 
 			<!-- 数据统计 -->
 			<div class="stats-bar">
-				<span class="stats-item">一级经销商：<b>{{ stats.dealers }}</b></span>
+				<span class="stats-item">一级经销商：<b>{{ stats.dealersActive }}/{{ stats.dealers }}</b></span>
 				<el-divider direction="vertical" />
-				<span class="stats-item">门店：<b>{{ stats.stores }}</b></span>
+				<span class="stats-item">门店：<b>{{ stats.storesActive }}/{{ stats.stores }}</b></span>
 			</div>
 
 			<cl-flex1 />
@@ -43,7 +43,7 @@
 				:tree-props="{ children: 'children', hasChildren: 'hasChildren' }" :load="loadChildren"
 				:row-class-name="highlightRow">
 				<template #column-name="{ scope }">
-					<span :style="nameStyle(scope.row.level)">{{ scope.row.name }}</span>
+					<span :style="nameStyle(scope.row.level)">{{ scope.row.name }}<span v-if="scope.row.hasChildren && scope.row.childrenTotal !== undefined" class="child-count"> {{ scope.row.childrenActive }}/{{ scope.row.childrenTotal }}</span></span>
 				</template>
 				<template #column-brandIds="{ scope }">
 					<div class="flex gap-1">
@@ -113,7 +113,7 @@ const isSearchMode = ref(false);
 // 跟踪上一组搜索参数，用于检测是否需要重建表格
 const prevState: Record<string, any> = { brandId: null, isSearch: false };
 // 数据统计
-const stats = reactive({ dealers: 0, stores: 0 });
+const stats = reactive({ dealers: 0, dealersActive: 0, stores: 0, storesActive: 0 });
 
 async function loadBrandList() {
 	try {
@@ -556,6 +556,7 @@ async function handleNormalMode(render: (data: any[]) => void) {
 			hasChildren: x.level < 2
 		}));
 	render(roots);
+		console.log("[DEBUG] handleNormalMode roots:", roots.map(r => ({id: r.id, name: r.name, childrenCount: r.childrenCount})));
 	loadStats();
 }
 
@@ -699,6 +700,7 @@ async function loadChildren(row: any, treeNode: any, resolve: (data: any[]) => v
 			hasChildren: child.level < 2
 		}));
 		resolve(children);
+		console.log("[DEBUG] loadChildren for", row.id, row.name, "got", children.length, "children, sample childrenCount:", children[0]?.childrenCount);
 	} catch (error) {
 		console.error('加载子节点失败:', error);
 		resolve([]);
@@ -716,7 +718,9 @@ async function loadStats() {
 		if (searchParams.keyWord) params.keyWord = searchParams.keyWord;
 		const res = await service.dealer.dealer.stats(params);
 		stats.dealers = res.dealers || 0;
+		stats.dealersActive = res.dealersActive || 0;
 		stats.stores = res.stores || 0;
+		stats.storesActive = res.storesActive || 0;
 	} catch (error) {
 		console.error('加载统计数据失败:', error);
 	}
@@ -985,5 +989,20 @@ function downloadFailReport(failList: { row: number; name: string; dealerCode: s
 
 .search-highlight>td.el-table__cell {
 	background-color: #fff7e6 !important;
+}
+
+.child-count {
+	font-size: 12px;
+	color: #909399;
+	font-weight: 400;
+	margin-left: 2px;
+}
+
+.child-count::before {
+	content: '[';
+}
+
+.child-count::after {
+	content: ']';
 }
 </style>
