@@ -18,6 +18,7 @@ import { BaseSysUserEntity } from '../../base/entity/sys/user';
 import { InventoryStockEntity } from '../../inventory/entity/stock';
 import { InventoryAdjustEntity } from '../../inventory/entity/adjust';
 import { DealerDealerEntity } from '../../dealer/entity/dealer';
+import * as crypto from 'crypto';
 /**
  * 码信息
  */
@@ -766,5 +767,32 @@ export class ItemCodeCodeService extends BaseService {
         total
       }
     };
+  }
+
+  /**
+   * 对 code 进行 AES 加密并转为 base64url
+   * 与 batch.ts 中的 encryptCode 逻辑保持一致
+   */
+  encryptCode(code: string) {
+    const base64ToBase64URL = base64 => {
+      return base64
+        .replace(/\+/g, '-')
+        .replace(/\//g, '_')
+        .replace(/=+$/, '');
+    };
+    const key = '1234567890123456';
+    const iv = '1234567890123456';
+    const cipher = crypto.createCipheriv('aes-128-cbc', key, iv);
+    let encrypted = cipher.update(code, 'utf8', 'base64');
+    encrypted += cipher.final('base64');
+    return base64ToBase64URL(encrypted);
+  }
+
+  /**
+   * 获取码的二维码 URL（含加密参数）
+   */
+  async getQrUrl(code: string): Promise<string> {
+    const encrypted = this.encryptCode(code);
+    return `https://yima.luolifen.cn/verify/${encrypted}`;
   }
 }

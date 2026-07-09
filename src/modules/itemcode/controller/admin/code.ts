@@ -154,4 +154,12 @@ export class AdminItemCodeCodeController extends BaseController {
   async pageUnboxed(@Body() params: any) {
     return this.ok(await this.itemCodeCodeService.pageUnboxed(params));
   }
+
+  /**
+   * 获取码的二维码 URL
+   */
+  @Post('/getQrUrl')
+  async getQrUrl(@Body('code') code: string) {
+    return this.ok(await this.itemCodeCodeService.getQrUrl(code));
+  }
 }
