@@ -25,6 +25,26 @@
 
 		<!-- 新增、编辑 -->
 		<cl-upsert ref="Upsert" />
+
+		<!-- 二维码弹窗 -->
+		<el-dialog v-model="qrDialogVisible" title="二维码" width="400px" :destroy-on-close="true" align-center>
+			<div class="qr-dialog-content" style="text-align: center;">
+				<el-image
+					v-if="qrDataUrl"
+					:src="qrDataUrl"
+					fit="contain"
+					style="width: 280px; height: 280px;"
+				/>
+				<el-skeleton v-else :rows="1" animated style="width: 280px; height: 280px; margin: 0 auto;" />
+				<div style="margin-top: 12px; color: #666; font-size: 14px;">
+					{{ t('码值') }}：{{ qrCodeValue }}
+				</div>
+			</div>
+			<template #footer>
+				<el-button @click="qrDialogVisible = false">关闭</el-button>
+				<el-button type="primary" @click="downloadQrCode">下载二维码</el-button>
+			</template>
+		</el-dialog>
 	</cl-crud>
 </template>
 
@@ -38,6 +58,7 @@ import { useCool } from '/@/cool';
 import { useI18n } from 'vue-i18n';
 import { reactive, ref, onMounted } from 'vue';
 import { useUserStore } from '../../base/store/user';
+import QRCode from 'qrcode';
 
 const { service } = useCool();
 const { t } = useI18n();
@@ -70,6 +91,51 @@ function buildBrandOptions() {
 		opts = opts.filter((x: any) => userBrandIds.includes(String(x.value)));
 	}
 	return opts;
+}
+
+// 二维码相关状态
+const qrDialogVisible = ref(false);
+const qrDataUrl = ref('');
+const qrCodeValue = ref('');
+
+/**
+ * 显示二维码
+ */
+async function showQrCode(row: any) {
+	qrCodeValue.value = row.codeValue;
+	qrDataUrl.value = '';
+	qrDialogVisible.value = true;
+
+	try {
+		// 调用后端获取二维码 URL
+		const url: string = await service.itemcode.code.getQrUrl({
+			code: row.codeValue
+		});
+		// 生成二维码图片
+		qrDataUrl.value = await QRCode.toDataURL(url, {
+			width: 280,
+			margin: 2,
+			color: {
+				dark: '#333333',
+				light: '#ffffff'
+			}
+		});
+	} catch (error) {
+		console.error('生成二维码失败:', error);
+	}
+}
+
+/**
+ * 下载二维码图片
+ */
+function downloadQrCode() {
+	if (!qrDataUrl.value) return;
+	const link = document.createElement('a');
+	link.href = qrDataUrl.value;
+	link.download = `二维码_${qrCodeValue.value}.png`;
+	document.body.appendChild(link);
+	link.click();
+	document.body.removeChild(link);
 }
 
 // 选项
@@ -315,8 +381,21 @@ const Table = useTable({
 			minWidth: 170,
 			sortable: 'custom',
 			component: { name: 'cl-date-text' }
+		},
+		{
+			type: 'op',
+			width: 100,
+			buttons: [
+				{
+					label: t('二维码'),
+					type: 'primary',
+					size: 'small',
+					onClick({ scope }) {
+						showQrCode(scope.row);
+					}
+				}
+			]
 		}
-		// { type: "op", buttons: ["edit", "delete"] },
 	]
 });
 
