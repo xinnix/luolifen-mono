@@ -108,6 +108,10 @@ const searchParams = reactive<Record<string, any>>({
 });
 // 切换品牌时递增，强制重建 <cl-table> 以清除 el-table 懒加载缓存
 const tableId = ref(0);
+// 上级经销商树懒加载缓存（供 el-tree-select 展示已加载节点名称）
+const dealerTreeCacheData = ref<any[]>([]);
+// 上级经销商树加载状态
+const parentDealerLoading = ref(false);
 // 检索模式：搜索时切换为扁平树（非懒加载）并展开匹配路径
 const isSearchMode = ref(false);
 // 跟踪上一组搜索参数，用于检测是否需要重建表格
@@ -296,13 +300,20 @@ const Upsert = useUpsert({
 			prop: 'parentId',
 			hidden: ({ scope }) => scope.level === 0,
 			component: {
-				name: 'cl-select',
+				name: 'el-tree-select',
 				props: {
-					tree: true,
-					current: true,
-					labelKey: 'name',
-					valueKey: 'id',
-					checkStrictly: true
+					lazy: true,
+					load: loadDealerTreeLazy,
+					nodeKey: 'id',
+					props: { isLeaf: 'isLeaf', label: 'label' },
+					cacheData: dealerTreeCacheData.value,
+					filterable: true,
+					checkStrictly: true,
+					clearable: true,
+					highlightCurrent: true,
+					placeholder: '搜索或展开选择上级经销商',
+					style: 'width: 100%',
+					loading: parentDealerLoading
 				}
 			},
 			span: 12,
@@ -335,6 +346,22 @@ const Upsert = useUpsert({
 				return { label: x.name, value: x.id + '' };
 			})
 		);
+
+		// 编辑时预缓存上级经销商信息，使 el-tree-select 能正确显示名称
+		if (data.parentId) {
+			try {
+				const parent = await service.dealer.dealer.info({ id: data.parentId });
+				if (parent && !dealerTreeCacheData.value.some(d => d.id === parent.id)) {
+					dealerTreeCacheData.value.push({
+						id: parent.id,
+						label: parent.name,
+						value: parent.id
+					});
+				}
+			} catch (_) {
+				// 上级可能已被删除，忽略
+			}
+		}
 	},
 	async onSubmit(data, { next, close, done }) {
 		console.log('=== onSubmit 调用 ===');
@@ -704,6 +731,50 @@ async function loadChildren(row: any, treeNode: any, resolve: (data: any[]) => v
 	} catch (error) {
 		console.error('加载子节点失败:', error);
 		resolve([]);
+	}
+}
+
+/**
+ * 上级经销商树懒加载（el-tree-select 使用）
+ * 只在当前选中品牌的经销商范围内加载，参考 OutboundPanel 的实现
+ */
+async function loadDealerTreeLazy(node: any, resolve: (data: any[]) => void) {
+	parentDealerLoading.value = true;
+	try {
+		const params: Record<string, any> = {};
+		if (node.level > 0) {
+			params.parentId = node.data.id;
+		}
+		// 按当前选中的品牌过滤（总部编辑时只看到该品牌的经销商树）
+		if (selectedBrand.value) {
+			params.brandId = selectedBrand.value;
+		}
+		const res = await service.dealer.dealer.list(params);
+		let children = (res || []).map((d: any) => ({
+			id: d.id,
+			label: d.name,
+			value: d.id,
+			brandIds: d.brandIds,
+			parentId: d.parentId,
+			level: d.level,
+			isLeaf: d.level >= 2 || d.isStore === 1,
+		}));
+		// 根节点：后端不传 parentId 时可能返回所有层级，只保留 level=0 的顶层节点
+		if (node.level === 0) {
+			children = children.filter(d => d.level === 0);
+		}
+		// 缓存已加载节点，使 el-tree-select 能正确显示选中节点名称
+		children.forEach(c => {
+			if (!dealerTreeCacheData.value.some(d => d.id === c.id)) {
+				dealerTreeCacheData.value.push(c);
+			}
+		});
+		resolve(children);
+	} catch (error) {
+		console.error('加载上级经销商树子节点失败:', error);
+		resolve([]);
+	} finally {
+		parentDealerLoading.value = false;
 	}
 }
 
