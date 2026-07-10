@@ -113,10 +113,25 @@
 						</view>
 					</view>
 				</view>
+
+			<!-- 出货品牌选择 -->
+			<view v-if="selectedDealerId && availableBrands.length > 0" class="info-row">
+				<view class="label-group">
+					<uni-icons type="flag" size="16" color="#6b7280" />
+					<text class="label">出货品牌</text>
+				</view>
+				<picker @change="handleBrandChange" :value="selectedBrandIndex" :range="availableBrands" range-key="name" class="picker-wrapper">
+					<view class="picker-value">
+						<text class="picker-text" v-if="!selectedBrandName">请选择出货品牌</text>
+						<text class="picker-text" v-else>{{ selectedBrandName }}</text>
+						<uni-icons type="arrowdown" size="14" color="#9ca3af" />
+					</view>
+				</picker>
 			</view>
 		</view>
+	</view>
 
-		<!-- 商品明细区域 -->
+	<!-- 商品明细区域 -->
 		<view class="goods-section">
 			<view class="section-header">
 				<view class="header-left">
@@ -441,6 +456,12 @@ const dealerSearchLoading = ref(false);
 const selectedDealerBrands = ref<any[]>([]);
 const brandsLoading = ref(false);
 
+// 出货品牌选择
+const selectedBrandId = ref<number | undefined>(undefined);
+const selectedBrandName = ref('');
+const selectedBrandIndex = ref(-1);
+const availableBrands = ref<{ id: number; name: string }[]>([]);
+
 // 当前用户经销商信息
 const currentDealer = ref<any>(null);
 
@@ -567,13 +588,18 @@ const groupedGoods = computed(() => {
 
 // 是否可以确认发货
 const canConfirm = computed(() => {
-	return selectedDealerId.value && scannedGoods.value.length > 0;
+	return selectedDealerId.value && selectedBrandId.value && scannedGoods.value.length > 0;
 });
 
 // 跳转到扫码页面
 function goToScanPage() {
 	if (!selectedDealerId.value) {
 		showScanResult("error", "请先选择目标经销商");
+		return;
+	}
+
+	if (!selectedBrandId.value) {
+		showScanResult("error", "请先选择出货品牌");
 		return;
 	}
 
@@ -658,6 +684,20 @@ function handleDealerChange(e: any) {
 	loadDealerBrands();
 }
 
+// 处理出货品牌选择变化
+function handleBrandChange(e: any) {
+	const index = e.detail.value;
+	selectedBrandIndex.value = index;
+	selectedBrandId.value = availableBrands.value[index]?.id;
+	selectedBrandName.value = availableBrands.value[index]?.name || "";
+
+	console.log("出货品牌选择变化:", {
+		index,
+		brandId: selectedBrandId.value,
+		brandName: selectedBrandName.value,
+	});
+}
+
 // 加载经销商品牌信息
 async function loadDealerBrands() {
 	if (!selectedDealerId.value) {
@@ -665,7 +705,14 @@ async function loadDealerBrands() {
 		return;
 	}
 
-	brandsLoading.value = true;
+		brandsLoading.value = true;
+	// 重置品牌选择
+	selectedBrandId.value = undefined;
+	selectedBrandName.value = '';
+	selectedBrandIndex.value = -1;
+	availableBrands.value = [];
+
+brandsLoading.value = true;
 	try {
 		const dealerInfo = await service.dealer.dealer.info({
 			id: selectedDealerId.value
@@ -685,9 +732,19 @@ async function loadDealerBrands() {
 
 				// 过滤出该经销商代理的品牌
 				// 注意：dealerInfo.brandIds 是字符串数组，而品牌id是数字，需要转换比较
-				selectedDealerBrands.value = (brands || []).filter((b: any) =>
+				const filteredBrands = (brands || []).filter((b: any) =>
 					dealerInfo.brandIds.map(String).includes(String(b.id))
 				);
+				selectedDealerBrands.value = filteredBrands;
+				// 同步填充品牌选择器的可选品牌
+				availableBrands.value = filteredBrands.map((b: any) => ({ id: b.id, name: b.name }));
+
+				// 如果只有一个品牌，自动选中
+				if (availableBrands.value.length === 1) {
+					selectedBrandId.value = availableBrands.value[0].id;
+					selectedBrandName.value = availableBrands.value[0].name;
+					selectedBrandIndex.value = 0;
+				}
 				console.log('过滤后的品牌:', selectedDealerBrands.value);
 			} catch (err) {
 				console.error('获取品牌列表失败:', err);
@@ -817,6 +874,14 @@ function onScanReturn(scannedItems: any[], statistics: any) {
 	console.log("接收到扫码数据:", scannedItems, statistics);
 
 	if (scannedItems && scannedItems.length > 0) {
+		// 校验扫码商品品牌是否与所选品牌一致
+		const mismatchItem = scannedItems.find((item: any) => item.brandId && item.brandId !== selectedBrandId.value);
+		if (mismatchItem) {
+			const mismatchBrandName = mismatchItem.brandName || '未知品牌';
+			showScanResult("error", `商品品牌"${mismatchBrandName}"与所选品牌"${selectedBrandName.value}"不一致`);
+			return;
+		}
+
 		// 按照新格式直接保存扫码原始数据，不进行格式转换
 		// 保持扫码页面的原始数据格式，便于数据的完整性和一致性
 		scannedGoods.value = scannedItems.map((item) => ({
@@ -945,6 +1010,8 @@ async function executeOutbound() {
 			toDealerName: selectedDealerName.value, // 目标经销商名称
 			scannedItems: processedScannedItems, // 处理后的扫码数据
 			type: selectedType.value, // 出库类型：0-正常出库，1-退货
+			brandId: selectedBrandId.value, // 出货品牌ID
+			brandName: selectedBrandName.value, // 出货品牌名称
 		};
 
 		console.log("发送出库数据:", outboundData);
