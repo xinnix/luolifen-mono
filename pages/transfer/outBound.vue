@@ -58,6 +58,22 @@
 					</picker>
 				</view>
 
+				<!-- 出货品牌选择（基于当前管理员品牌，必选） -->
+				<view class="info-row">
+					<view class="label-group">
+						<uni-icons type="flag" size="16" color="#6b7280" />
+						<text class="label">出货品牌</text>
+						<text style="color: #ef4444; margin-left: 4rpx;">*</text>
+					</view>
+					<picker @change="handleBrandChange" :value="selectedBrandIndex" :range="adminBrands" range-key="name" class="picker-wrapper">
+						<view class="picker-value">
+							<text class="picker-text" v-if="!selectedBrandName">请选择出货品牌</text>
+							<text class="picker-text" v-else>{{ selectedBrandName }}</text>
+							<uni-icons type="arrowdown" size="14" color="#9ca3af" />
+						</view>
+					</picker>
+				</view>
+
 				<view class="info-row">
 					<view class="label-group">
 						<uni-icons type="person" size="16" color="#6b7280" />
@@ -113,21 +129,6 @@
 						</view>
 					</view>
 				</view>
-
-			<!-- 出货品牌选择 -->
-			<view v-if="selectedDealerId && availableBrands.length > 0" class="info-row">
-				<view class="label-group">
-					<uni-icons type="flag" size="16" color="#6b7280" />
-					<text class="label">出货品牌</text>
-				</view>
-				<picker @change="handleBrandChange" :value="selectedBrandIndex" :range="availableBrands" range-key="name" class="picker-wrapper">
-					<view class="picker-value">
-						<text class="picker-text" v-if="!selectedBrandName">请选择出货品牌</text>
-						<text class="picker-text" v-else>{{ selectedBrandName }}</text>
-						<uni-icons type="arrowdown" size="14" color="#9ca3af" />
-					</view>
-				</picker>
-			</view>
 		</view>
 	</view>
 
@@ -460,7 +461,7 @@ const brandsLoading = ref(false);
 const selectedBrandId = ref<number | undefined>(undefined);
 const selectedBrandName = ref('');
 const selectedBrandIndex = ref(-1);
-const availableBrands = ref<{ id: number; name: string }[]>([]);
+const adminBrands = ref<{ id: number; name: string }[]>([]);
 
 // 当前用户经销商信息
 const currentDealer = ref<any>(null);
@@ -688,8 +689,8 @@ function handleDealerChange(e: any) {
 function handleBrandChange(e: any) {
 	const index = e.detail.value;
 	selectedBrandIndex.value = index;
-	selectedBrandId.value = availableBrands.value[index]?.id;
-	selectedBrandName.value = availableBrands.value[index]?.name || "";
+	selectedBrandId.value = adminBrands.value[index]?.id;
+	selectedBrandName.value = adminBrands.value[index]?.name || "";
 
 	console.log("出货品牌选择变化:", {
 		index,
@@ -698,21 +699,14 @@ function handleBrandChange(e: any) {
 	});
 }
 
-// 加载经销商品牌信息
+// 加载经销商品牌信息（仅用于展示目标经销商代理品牌）
 async function loadDealerBrands() {
 	if (!selectedDealerId.value) {
 		selectedDealerBrands.value = [];
 		return;
 	}
 
-		brandsLoading.value = true;
-	// 重置品牌选择
-	selectedBrandId.value = undefined;
-	selectedBrandName.value = '';
-	selectedBrandIndex.value = -1;
-	availableBrands.value = [];
-
-brandsLoading.value = true;
+	brandsLoading.value = true;
 	try {
 		const dealerInfo = await service.dealer.dealer.info({
 			id: selectedDealerId.value
@@ -721,37 +715,21 @@ brandsLoading.value = true;
 		console.log('经销商信息:', dealerInfo);
 		console.log('品牌IDs:', dealerInfo.brandIds);
 
-		// 获取品牌详情列表
 		if (dealerInfo.brandIds && dealerInfo.brandIds.length > 0) {
 			try {
-				// 批量获取品牌信息
 				const brands = await service.brand.brand.list({
-					status: 1 // 只获取启用的品牌
+					status: 1
 				});
-				console.log('所有品牌列表:', brands);
 
-				// 过滤出该经销商代理的品牌
-				// 注意：dealerInfo.brandIds 是字符串数组，而品牌id是数字，需要转换比较
 				const filteredBrands = (brands || []).filter((b: any) =>
 					dealerInfo.brandIds.map(String).includes(String(b.id))
 				);
 				selectedDealerBrands.value = filteredBrands;
-				// 同步填充品牌选择器的可选品牌
-				availableBrands.value = filteredBrands.map((b: any) => ({ id: b.id, name: b.name }));
-
-				// 如果只有一个品牌，自动选中
-				if (availableBrands.value.length === 1) {
-					selectedBrandId.value = availableBrands.value[0].id;
-					selectedBrandName.value = availableBrands.value[0].name;
-					selectedBrandIndex.value = 0;
-				}
-				console.log('过滤后的品牌:', selectedDealerBrands.value);
 			} catch (err) {
 				console.error('获取品牌列表失败:', err);
 				selectedDealerBrands.value = [];
 			}
 		} else {
-			console.log('经销商没有品牌信息');
 			selectedDealerBrands.value = [];
 		}
 	} catch (error) {
@@ -759,6 +737,31 @@ brandsLoading.value = true;
 		selectedDealerBrands.value = [];
 	} finally {
 		brandsLoading.value = false;
+	}
+}
+
+// 加载当前管理员（发货方）的品牌列表，自动选中默认值
+async function loadAdminBrands() {
+	if (!currentDealer.value?.brandIds?.length) {
+		adminBrands.value = [];
+		return;
+	}
+
+	try {
+		const brands = await service.brand.brand.list({ status: 1 });
+		adminBrands.value = (brands || [])
+			.filter((b: any) => currentDealer.value.brandIds.map(String).includes(String(b.id)))
+			.map((b: any) => ({ id: b.id, name: b.name }));
+
+		// 自动选中第一个品牌作为默认值
+		if (adminBrands.value.length > 0) {
+			selectedBrandId.value = adminBrands.value[0].id;
+			selectedBrandName.value = adminBrands.value[0].name;
+			selectedBrandIndex.value = 0;
+		}
+	} catch (err) {
+		console.error('加载管理员品牌列表失败:', err);
+		adminBrands.value = [];
 	}
 }
 
@@ -1089,6 +1092,9 @@ async function initData() {
 
 		// 初始化用户经销商信息
 		await initCurrentDealer();
+
+		// 加载当前管理员的品牌列表作为出货品牌默认选项
+		await loadAdminBrands();
 
 		// 如果获取到用户信息，则加载经销商选项
 		if (currentDealer.value) {

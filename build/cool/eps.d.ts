@@ -148,6 +148,26 @@ declare namespace Eps {
 		serviceEmail?: string;
 
 		/**
+		 * 客服链接
+		 */
+		serviceLink?: string;
+
+		/**
+		 * 企业微信客服 corpId
+		 */
+		corpId?: string;
+
+		/**
+		 * 积分关联模式 0-不关联 1-关联
+		 */
+		isScoreLinked?: number;
+
+		/**
+		 * 绑定关系查询接口渠道标识(如 meishifen)
+		 */
+		boundApiChannel?: string;
+
+		/**
 		 * 是否删除
 		 */
 		isDeleted?: number;
@@ -411,6 +431,11 @@ declare namespace Eps {
 		isAddSalerPointAfterUserGet?: number;
 
 		/**
+		 * 导购关联模式 0-不关联 1-关联
+		 */
+		isGuideLinkedMode?: number;
+
+		/**
 		 * 区域经销商高库存阈值
 		 */
 		regionalDealerHighStockThreshold?: number;
@@ -464,6 +489,21 @@ declare namespace Eps {
 		 * 企业微信应用 id
 		 */
 		agentId?: string;
+
+		/**
+		 * 商城appid
+		 */
+		shopAppid?: string;
+
+		/**
+		 * 商城链接
+		 */
+		shopLink?: string;
+
+		/**
+		 * 商城头图
+		 */
+		shopBannerImg?: string;
 
 		/**
 		 * 创建时间
@@ -879,6 +919,16 @@ declare namespace Eps {
 		exceptionMeta?: json;
 
 		/**
+		 * 品牌ID
+		 */
+		brandId?: number;
+
+		/**
+		 * 品牌名称
+		 */
+		brandName?: string;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: Date;
@@ -1211,6 +1261,16 @@ declare namespace Eps {
 		 * 撤销人名称
 		 */
 		revertOperatorName?: string;
+
+		/**
+		 * 已提前出库的产品码列表（延迟收包场景）
+		 */
+		alreadyDepartedCodes?: string;
+
+		/**
+		 * 核对类型 0-正常收包 1-延迟收包(部分码已提前出库)
+		 */
+		reconcileType?: number;
 
 		/**
 		 * 创建时间
@@ -1822,6 +1882,11 @@ declare namespace Eps {
 		salePoint?: number;
 
 		/**
+		 * 是否电商产品 0-否 1-是
+		 */
+		isEcommerce?: number;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: string;
@@ -1953,6 +2018,11 @@ declare namespace Eps {
 		userId?: number;
 
 		/**
+		 * 品牌ID
+		 */
+		brandId?: number;
+
+		/**
 		 * 手机号
 		 */
 		phone?: string;
@@ -1966,6 +2036,26 @@ declare namespace Eps {
 		 * 累计积分
 		 */
 		totalPoints?: number;
+
+		/**
+		 * 所属经销商ID
+		 */
+		dealerId?: number;
+
+		/**
+		 * 所属经销商名称
+		 */
+		dealerName?: string;
+
+		/**
+		 * 绑定美容师ID（userId）
+		 */
+		boundExpertId?: number;
+
+		/**
+		 * 绑定美容师名称
+		 */
+		boundExpertName?: string;
 
 		/**
 		 * 创建时间
@@ -2527,6 +2617,16 @@ declare namespace Eps {
 
 	interface BrandBrand {
 		/**
+		 * findByCodePrefix
+		 */
+		findByCodePrefix(data?: any): Promise<any>;
+
+		/**
+		 * findByAppId
+		 */
+		findByAppId(data?: any): Promise<any>;
+
+		/**
 		 * 删除
 		 */
 		delete(data?: any): Promise<any>;
@@ -2564,6 +2664,8 @@ declare namespace Eps {
 		 * 权限标识
 		 */
 		permission: {
+			findByCodePrefix: string;
+			findByAppId: string;
 			delete: string;
 			update: string;
 			info: string;
@@ -2576,6 +2678,8 @@ declare namespace Eps {
 		 * 权限状态
 		 */
 		_permission: {
+			findByCodePrefix: boolean;
+			findByAppId: boolean;
 			delete: boolean;
 			update: boolean;
 			info: boolean;
@@ -4284,6 +4388,11 @@ declare namespace Eps {
 		addUserPointsByCode(data?: any): Promise<any>;
 
 		/**
+		 * listByUserId
+		 */
+		listByUserId(data?: any): Promise<any>;
+
+		/**
 		 * 删除
 		 */
 		delete(data?: any): Promise<any>;
@@ -4324,6 +4433,7 @@ declare namespace Eps {
 			getAccountInfoByUserId: string;
 			addSalerPointsByCode: string;
 			addUserPointsByCode: string;
+			listByUserId: string;
 			delete: string;
 			update: string;
 			info: string;
@@ -4339,6 +4449,7 @@ declare namespace Eps {
 			getAccountInfoByUserId: boolean;
 			addSalerPointsByCode: boolean;
 			addUserPointsByCode: boolean;
+			listByUserId: boolean;
 			delete: boolean;
 			update: boolean;
 			info: boolean;
@@ -4569,6 +4680,11 @@ declare namespace Eps {
 		register(data?: any): Promise<any>;
 
 		/**
+		 * 获取当前产品专家的门店信息
+		 */
+		dealer(data?: any): Promise<any>;
+
+		/**
 		 * 删除
 		 */
 		delete(data?: any): Promise<any>;
@@ -4607,6 +4723,7 @@ declare namespace Eps {
 		 */
 		permission: {
 			register: string;
+			dealer: string;
 			delete: string;
 			update: string;
 			info: string;
@@ -4620,6 +4737,7 @@ declare namespace Eps {
 		 */
 		_permission: {
 			register: boolean;
+			dealer: boolean;
 			delete: boolean;
 			update: boolean;
 			info: boolean;
