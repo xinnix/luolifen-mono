@@ -203,9 +203,11 @@ export class DealerDealerService extends BaseService {
       }
     }
 
-    // 2. 更新 dealer 信息
+    // 2. 过滤非数据库字段并更新 dealer 信息
+    const { longitude, latitude, createTime, ...validFields } = rest;
     await this.dealerDealerEntity.update(id, {
-      ...rest,
+      ...validFields,
+      updateTime: new Date(),
       brandIds: typeof rest.brandIds === 'string' ? rest.brandIds.split(',') : rest.brandIds,
     });
   }
