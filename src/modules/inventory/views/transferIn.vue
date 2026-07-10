@@ -373,6 +373,7 @@ const Table = useTable({
 			]
 		},
 		{ label: t('发货经销商'), prop: 'fromDealerName', minWidth: 120 },
+		{ label: t('品牌'), prop: 'brandName', minWidth: 100, formatter: (row: any) => row.brandName || '-' },
 		{ label: t('目标经销商'), prop: 'toDealerName', minWidth: 120 },
 		{
 			label: t('出库时间'),

@@ -1424,11 +1424,18 @@ const confirmReturnInbound = async () => {
 			}
 		)
 
+		// 从第一个扫描商品推断品牌
+		const firstItem = scannedItems.value.find((item: any) => item.brandId);
+		const returnBrandId = firstItem?.brandId;
+		const returnBrandName = firstItem?.brandName || brandsData.value.find((b: any) => b.id === returnBrandId)?.name || '';
+
 		const res = await service.inventory.transfer.quickReturnInbound({
 
 			transferOrderNumber: returnOrderNumber.value,
 			fromDealerId: selectedSourceDealerId.value,
-			scannedItems: scannedItems.value
+			scannedItems: scannedItems.value,
+			brandId: returnBrandId,
+			brandName: returnBrandName
 
 		})
 

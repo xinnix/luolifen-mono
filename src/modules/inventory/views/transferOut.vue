@@ -404,6 +404,7 @@ const Table = useTable({
 				}
 			]
 		},
+		{ label: t('品牌'), prop: 'brandName', minWidth: 100, formatter: (row: any) => row.brandName || '-' },
 		{
 			label: t('目标经销商'),
 			prop: 'toDealerName',

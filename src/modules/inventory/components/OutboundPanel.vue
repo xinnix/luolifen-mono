@@ -1534,6 +1534,29 @@ async function fetchCodeDetails(code: string, codeType: string, source: string, 
 				);
 			}
 
+			// 总部且已选择品牌：检查扫码的商品品牌是否与所选品牌一致（箱码）
+			if (isHeadDealer && selectedBrandId.value && packlog.brandId && packlog.brandId !== selectedBrandId.value) {
+				isSuccess = false;
+				const selectedBrandName = brandsData.value.find(b => b.id === selectedBrandId.value)?.name || '所选品牌';
+				const scannedBrandName = brandsData.value.find(b => b.id === packlog.brandId)?.name || packlog.brandName || '未知品牌';
+
+				playErrorSound();
+				ElMessageBox.alert(
+					`该商品品牌与所选品牌不一致，无法出库！\n\n所选品牌：${selectedBrandName}\n商品品牌：${scannedBrandName}`,
+					'品牌不一致',
+					{
+						confirmButtonText: '确定',
+						type: 'warning',
+						confirmButtonClass: 'el-button--warning'
+					}
+				);
+
+				// 移除已添加的项目
+				scannedItems.value.splice(itemIndex, 1);
+				playErrorSound();
+				return;
+			}
+
 			// 检查品牌是否匹配经销商代理品牌
 			if (packlog.brandId && !checkBrandMatch(packlog.brandId)) {
 				isSuccess = false;
@@ -1637,6 +1660,29 @@ async function fetchCodeDetails(code: string, codeType: string, source: string, 
 			// 	isSuccess = false;
 			// 	throw new Error('该产品码不在本经销商，无法添加');
 			// }
+
+			// 总部且已选择品牌：检查扫码的商品品牌是否与所选品牌一致（产品码）
+			if (isHeadDealer && selectedBrandId.value && codeInfo.brandId && codeInfo.brandId !== selectedBrandId.value) {
+				isSuccess = false;
+				const selectedBrandName = brandsData.value.find(b => b.id === selectedBrandId.value)?.name || '所选品牌';
+				const scannedBrandName = brandsData.value.find(b => b.id === codeInfo.brandId)?.name || codeInfo.brandName || '未知品牌';
+
+				playErrorSound();
+				ElMessageBox.alert(
+					`该商品品牌与所选品牌不一致，无法出库！\n\n所选品牌：${selectedBrandName}\n商品品牌：${scannedBrandName}`,
+					'品牌不一致',
+					{
+						confirmButtonText: '确定',
+						type: 'warning',
+						confirmButtonClass: 'el-button--warning'
+					}
+				);
+
+				// 移除已添加的项目
+				scannedItems.value.splice(itemIndex, 1);
+				playErrorSound();
+				return;
+			}
 
 			// 检查品牌是否匹配经销商代理品牌
 			if (codeInfo.brandId && !checkBrandMatch(codeInfo.brandId)) {
@@ -2158,13 +2204,26 @@ async function confirmOutbound() {
 		type: 'warning'
 	})
 		.then(async () => {
+			// 确定品牌：总部使用选择的品牌，非总部从第一个扫描商品推断
+			let outboundBrandId = selectedBrandId.value;
+			let outboundBrandName = brandsData.value.find(b => b.id === outboundBrandId)?.name || '';
+			if (!outboundBrandId) {
+				const firstItem = scannedItems.value.find(item => item.brandId);
+				if (firstItem) {
+					outboundBrandId = firstItem.brandId;
+					outboundBrandName = brandsData.value.find(b => b.id === firstItem.brandId)?.name || firstItem.brandName || '';
+				}
+			}
+
 			const outboundData = {
 				id: isEditingDraft.value ? currentDraftId.value : undefined,
 				transferOrderNumber: outboundOrderNumber.value,
 				toDealerId: selectedDealerId.value,
 				toDealerName: selectedDealerName.value,
 				scannedItems: scannedItems.value,
-				type: selectedType.value
+				type: selectedType.value,
+				brandId: outboundBrandId,
+				brandName: outboundBrandName
 			};
 			ElMessage.info('正在提交出库请求...');
 			try {
