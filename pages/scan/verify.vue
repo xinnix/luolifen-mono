@@ -108,9 +108,9 @@
 							活动时间：{{ verifyResult?.activeTimeRange }}
 						</view>
 					</view>
-					<!-- 销售人员积分领取按钮 -->
+					<!-- 产品专家·自家门店→销售奖励 -->
 					<view class="points-section"
-						v-else-if="(user.info as any)?.identity == 'expert' && verifyResult?.salePoint > 0 && verifyResult?.isInStore === 1">
+						v-else-if="(user.info as any)?.identity == 'expert' && verifyResult?.salePoint > 0 && verifyResult?.isInStore === 1 && isOwnDealer">
 						<button class="score-btn" :class="{ 'active-promotion': verifyResult?.isInActive }"
 							@click="showSalerConfirmDialog">
 							<view class="points-content">
@@ -120,6 +120,26 @@
 
 									<text class="active-points">销售奖励 +{{ verifyResult?.activeSalePoint }}</text>
 									<text class="original-points"> {{ verifyResult?.salePoint }}</text>
+								</view>
+							</view>
+						</button>
+						<view class="activity-time" v-if="verifyResult?.isInActive">
+							<view>此商品正进行积分活动</view>
+							活动时间：{{ verifyResult?.activeTimeRange }}
+						</view>
+					</view>
+					<!-- 产品专家·非自家门店→领取用户积分 -->
+					<view class="points-section"
+						v-else-if="(user.info as any)?.identity == 'expert' && verifyResult?.buyPoint > 0 && verifyResult?.isInStore === 1 && !isOwnDealer">
+						<button class="score-btn" :class="{ 'active-promotion': verifyResult?.isInActive }"
+							@click="handleGetPoints">
+							<view class="points-content">
+								<uni-icons type="gift-filled" size="20" color="#ffffff" />
+								<text v-if="!verifyResult?.isInActive">领取积分 +{{ verifyResult?.buyPoint }}</text>
+								<view class="points-active-content" v-else>
+
+									<text class="active-points">领取积分 +{{ verifyResult?.activeBuyPoint }}</text>
+									<text class="original-points">{{ verifyResult?.buyPoint }}</text>
 								</view>
 							</view>
 						</button>
@@ -399,7 +419,7 @@
 
 <script setup lang="ts">
 import { onLoad, onShow } from "@dcloudio/uni-app";
-import { ref } from "vue";
+import { ref, computed } from "vue";
 import { useUserStore } from "/@/cool/store/user";
 import { service, useCool } from "/@/cool";
 import { router } from "/@/cool/router";
@@ -418,6 +438,15 @@ const earnedPoints = ref(0);
 const failureReason = ref("");
 const globalConfig = ref<any>(null);
 const customerServicePhone = ref("");
+
+// 产品专家门店归属判断
+const expertDealerId = ref<number | null>(null);
+const isOwnDealer = computed(() => {
+	const expertId = expertDealerId.value;
+	const codeDealerId = verifyResult.value?.currentDealerId;
+	if (expertId == null || codeDealerId == null) return false;
+	return Number(expertId) === Number(codeDealerId);
+});
 
 // 位置信息相关状态
 interface LocationInfo {
@@ -893,6 +922,17 @@ async function confirmSalerPoints() {
 }
 
 onLoad(async (options) => {
+	// 产品专家扫码时，获取其所属门店ID用于门店归属判断
+	if ((user.info as any)?.identity === 'expert' && (user.info as any)?.identityId) {
+		try {
+			const expertInfo = await service.user.expert.info({ id: (user.info as any).identityId });
+			expertDealerId.value = expertInfo?.dealerId || null;
+			console.log('产品专家门店ID:', expertDealerId.value);
+		} catch (e) {
+			console.log('获取产品专家信息失败', e);
+		}
+	}
+
 	if (options?.q) {
 		const q = decodeURIComponent(options.q); // 获取到二维码原始链接内容
 		const scancode_time = parseInt(options?.scancode_time); // 获取用户扫码时间 UNIX 时间戳
