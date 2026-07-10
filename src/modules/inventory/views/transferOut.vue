@@ -209,6 +209,33 @@ const { service } = useCool();
 const { t } = useI18n();
 const selectedStatus = ref<number>(0);
 
+// 品牌列表 & 选中的品牌
+const brandList = ref<any[]>([]);
+const selectedBrand = ref<number | undefined>(undefined);
+
+// 加载品牌列表
+async function loadBrandList() {
+	try {
+		const res = await service.brand.brand.list();
+		brandList.value = res || [];
+	} catch (error) {
+		console.error('加载品牌列表失败:', error);
+	}
+}
+
+// 按当前管理员可管理品牌过滤下拉选项（超管 / 未配置品牌 → 全部品牌）
+function buildBrandOptions() {
+	const userBrandIds = user.info?.brandIds;
+	let opts = brandList.value.map((x: any) => ({
+		label: x.name,
+		value: x.id,
+	}));
+	if (userBrandIds && userBrandIds.length > 0) {
+		opts = opts.filter((x: any) => userBrandIds.includes(String(x.value)));
+	}
+	return opts;
+}
+
 // 出库弹窗相关状态
 const outboundDialogVisible = ref(false);
 const OutboundPanelRef = ref();
@@ -587,6 +614,27 @@ const dateRange = ref<[string, string] | null>(null);
 // cl-search
 const Search = useSearch({
 	items: [
+		{
+			label: t('所属品牌'),
+			prop: 'brandId',
+			component: {
+				name: 'el-select',
+				props: {
+					clearable: true,
+					filterable: true,
+					placeholder: t('请选择品牌'),
+					onChange(val: number) {
+						selectedBrand.value = val;
+						Crud.value?.refresh({
+							fromDealerId: user.info?.dealerId,
+							status: selectedStatus.value,
+							brandId: val
+						});
+					}
+				},
+				options: []
+			}
+		},
 		{
 			label: t('状态'),
 			prop: 'status',
@@ -1128,6 +1176,22 @@ async function updateExceptionCount() {
 
 // 在 setup 中初始化
 onMounted(async () => {
+	// 加载品牌列表并初始化品牌筛选
+	await loadBrandList();
+	const brandOptions = buildBrandOptions();
+	Search.value?.setOptions('brandId', brandOptions);
+	if (brandOptions.length > 0) {
+		selectedBrand.value = brandOptions[0].value;
+		Search.value?.setForm('brandId', brandOptions[0].value);
+	}
+
+	// 首次加载按默认品牌过滤
+	refresh({
+		fromDealerId: user.info?.dealerId,
+		status: selectedStatus.value,
+		brandId: selectedBrand.value,
+	});
+
 	// 默认设置为正常出库的搜索逻辑
 	currentDealer.value = await service.dealer.dealer.info({
 		id: user.info?.dealerId
