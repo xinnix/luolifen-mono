@@ -1519,6 +1519,10 @@ async function fetchCodeDetails(code: string, codeType: string, source: string, 
 				if (existingIndex !== -1) {
 					conflictProducts.push(productCode);
 					scannedItems.value.splice(existingIndex, 1);
+					// 被删除的产品码索引在 box 临时项之前时，itemIndex 需要同步减一
+					if (existingIndex < itemIndex) {
+						itemIndex--;
+					}
 				} else {
 					remainingProducts.push(productCode);
 				}
