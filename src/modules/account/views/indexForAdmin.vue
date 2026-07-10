@@ -31,11 +31,13 @@
 			<cl-table ref="Table">
 				<template #column-brandIds="{ scope }">
 					<div class="flex flex-wrap gap-1">
-						<el-tag v-for="brand in getUserBrands(scope.row.brandIds)" :key="brand.id" size="small"
+						<el-tag
+v-for="brand in getUserBrands(scope.row.brandIds)" :key="brand.id" size="small"
 							effect="light" type="primary">
 							{{ brand.name }}
 						</el-tag>
-						<span v-if="
+						<span
+v-if="
 							!scope.row.brandIds ||
 							getUserBrands(scope.row.brandIds).length === 0
 						" class="text-gray-400">
@@ -89,9 +91,12 @@ import * as XLSX from 'xlsx';
 const { service, refs, setRefs } = useCool();
 const { t } = useI18n();
 const brandList = ref<any[]>([]);
-const dealerList = ref<any[]>([]);
 // 导出加载状态
 const exportLoading = ref(false);
+// 经销商树懒加载缓存（供 el-tree-select 展示选中节点名称）
+const dealerTreeCacheData = ref<any[]>([]);
+// 经销商树加载状态
+const parentDealerLoading = ref(false);
 
 // const { ViewGroup } = useViewGroup({
 // 	title: t('用户列表')
@@ -334,17 +339,20 @@ const Upsert = useUpsert({
 			span: 12,
 			required: true,
 			component: {
-				name: 'el-select',
-				options: [],
+				name: 'el-tree-select',
 				props: {
+					lazy: true,
+					load: loadDealerTreeLazy,
+					nodeKey: 'id',
+					props: { isLeaf: 'isLeaf', label: 'label' },
+					cacheData: dealerTreeCacheData.value,
 					filterable: true,
-					remote: true,
-					'remote-method': (query: string) => {
-						searchDealers(query);
-					},
-					placeholder: t('请选择或搜索经销商'),
+					checkStrictly: true,
 					clearable: true,
-					'reserve-keyword': false
+					highlightCurrent: true,
+					placeholder: t('请选择或搜索经销商'),
+					style: 'width: 100%',
+					loading: parentDealerLoading
 				}
 			}
 		},
@@ -423,12 +431,12 @@ const Upsert = useUpsert({
 		delete data.dealerName;
 		next({
 			// departmentId: ViewGroup.value?.selected?.id,
-			dealerName: dealerList.value.find(i => i.id == data.dealerId).name,
+			dealerName: dealerTreeCacheData.value.find(i => i.id == data.dealerId)?.label || '',
 			...data
 		});
 	},
 
-	async onOpen() {
+	async onOpen(data) {
 		service.brand.brand.list().then(res => {
 			Upsert.value?.setOptions(
 				'brandIds',
@@ -454,8 +462,21 @@ const Upsert = useUpsert({
 			);
 		});
 
-		// 加载经销商列表
-		loadAllDealers();
+		// 编辑时预缓存经销商信息，使 el-tree-select 能正确显示名称
+		if (data.dealerId) {
+			try {
+				const dealer = await service.dealer.dealer.info({ id: data.dealerId });
+				if (dealer && !dealerTreeCacheData.value.some(d => d.id === dealer.id)) {
+					dealerTreeCacheData.value.push({
+						id: dealer.id,
+						label: dealer.name,
+						value: dealer.id
+					});
+				}
+			} catch (_) {
+				// 经销商可能已被删除，忽略
+			}
+		}
 	},
 
 	plugins: [Plugins.Form.setFocus('name')]
@@ -673,37 +694,39 @@ async function exportUserExcel() {
 	}
 }
 
-// 搜索经销商
-async function searchDealers(query: string) {
+// 经销商树懒加载（el-tree-select 使用）
+async function loadDealerTreeLazy(node: any, resolve: (data: any[]) => void) {
+	parentDealerLoading.value = true;
 	try {
-		const res = await service.dealer.dealer.list({
-			keyWord: query,
-			status: 1 // 只获取启用状态的经销商
-		});
-		const options = res.map((dealer: any) => ({
-			label: dealer.name,
-			value: dealer.id
+		const params: Record<string, any> = {};
+		if (node.level > 0) {
+			params.parentId = node.data.id;
+		}
+		const res = await service.dealer.dealer.list(params);
+		let children = (res || []).map((d: any) => ({
+			id: d.id,
+			label: d.name,
+			value: d.id,
+			parentId: d.parentId,
+			level: d.level,
+			isLeaf: d.level >= 2 || d.isStore === 1
 		}));
-		Upsert.value?.setOptions('dealerId', options);
-	} catch (error) {
-		console.error('搜索经销商失败:', error);
-	}
-}
-
-// 加载所有经销商（初始化时）
-async function loadAllDealers() {
-	try {
-		const res = await service.dealer.dealer.list({
-			status: 1 // 只获取启用状态的经销商
+		// 根节点：只保留 level=0 的顶层节点
+		if (node.level === 0) {
+			children = children.filter(d => d.level === 0);
+		}
+		// 缓存已加载节点，使 el-tree-select 能正确显示选中节点名称
+		children.forEach(c => {
+			if (!dealerTreeCacheData.value.some(d => d.id === c.id)) {
+				dealerTreeCacheData.value.push(c);
+			}
 		});
-		dealerList.value = res;
-		const options = res.map((dealer: any) => ({
-			label: dealer.name,
-			value: dealer.id
-		}));
-		Upsert.value?.setOptions('dealerId', options);
+		resolve(children);
 	} catch (error) {
-		console.error('加载经销商列表失败:', error);
+		console.error('加载经销商树子节点失败:', error);
+		resolve([]);
+	} finally {
+		parentDealerLoading.value = false;
 	}
 }
 </script>
