@@ -535,6 +535,26 @@ declare namespace Eps {
 		serviceEmail?: string;
 
 		/**
+		 * 客服链接
+		 */
+		serviceLink?: string;
+
+		/**
+		 * 企业微信客服 corpId
+		 */
+		corpId?: string;
+
+		/**
+		 * 积分关联模式 0-不关联 1-关联
+		 */
+		isScoreLinked?: number;
+
+		/**
+		 * 绑定关系查询接口渠道标识(如 meishifen)
+		 */
+		boundApiChannel?: string;
+
+		/**
 		 * 是否删除
 		 */
 		isDeleted?: number;
@@ -1785,6 +1805,16 @@ declare namespace Eps {
 		 * 异常元数据(记录异常详情)
 		 */
 		exceptionMeta?: json;
+
+		/**
+		 * 品牌ID
+		 */
+		brandId?: number;
+
+		/**
+		 * 品牌名称
+		 */
+		brandName?: string;
 
 		/**
 		 * 创建时间
@@ -3113,6 +3143,11 @@ declare namespace Eps {
 		salePoint?: number;
 
 		/**
+		 * 是否电商产品 0-否 1-是
+		 */
+		isEcommerce?: number;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: string;
@@ -3497,6 +3532,26 @@ declare namespace Eps {
 		totalPoints?: number;
 
 		/**
+		 * 所属经销商ID
+		 */
+		dealerId?: number;
+
+		/**
+		 * 所属经销商名称
+		 */
+		dealerName?: string;
+
+		/**
+		 * 绑定美容师ID（userId）
+		 */
+		boundExpertId?: number;
+
+		/**
+		 * 绑定美容师名称
+		 */
+		boundExpertName?: string;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: string;
@@ -3505,6 +3560,31 @@ declare namespace Eps {
 		 * 更新时间
 		 */
 		updateTime?: string;
+
+		/**
+		 * 昵称
+		 */
+		nickName?: string;
+
+		/**
+		 * 手机号
+		 */
+		userPhone?: string;
+
+		/**
+		 * 头像
+		 */
+		avatarUrl?: string;
+
+		/**
+		 * 身份类型 user expert guide
+		 */
+		identity?: string;
+
+		/**
+		 * 名称
+		 */
+		brandName?: string;
 
 		/**
 		 * 任意键值
@@ -3997,16 +4077,6 @@ declare namespace Eps {
 		 * 更新时间
 		 */
 		updateTime?: string;
-
-		/**
-		 * 当前积分
-		 */
-		currentPoints?: number;
-
-		/**
-		 * 累计积分
-		 */
-		totalPoints?: number;
 
 		/**
 		 * 名称
@@ -5324,6 +5394,11 @@ declare namespace Eps {
 		delete(data?: any): Promise<any>;
 
 		/**
+		 * stats
+		 */
+		stats(data?: any): Promise<any>;
+
+		/**
 		 * 单个信息
 		 */
 		info(data?: any): Promise<DealerDealerEntity>;
@@ -5355,6 +5430,7 @@ declare namespace Eps {
 			import: string;
 			update: string;
 			delete: string;
+			stats: string;
 			info: string;
 			list: string;
 			page: string;
@@ -5369,6 +5445,7 @@ declare namespace Eps {
 			import: boolean;
 			update: boolean;
 			delete: boolean;
+			stats: boolean;
 			info: boolean;
 			list: boolean;
 			page: boolean;
@@ -6350,6 +6427,11 @@ declare namespace Eps {
 		batchCheck(data?: any): Promise<any>;
 
 		/**
+		 * getQrUrl
+		 */
+		getQrUrl(data?: any): Promise<any>;
+
+		/**
 		 * 删除
 		 */
 		delete(data?: any): Promise<any>;
@@ -6393,6 +6475,7 @@ declare namespace Eps {
 			bindWithStock: string;
 			pageUnboxed: string;
 			batchCheck: string;
+			getQrUrl: string;
 			delete: string;
 			update: string;
 			info: string;
@@ -6411,6 +6494,7 @@ declare namespace Eps {
 			bindWithStock: boolean;
 			pageUnboxed: boolean;
 			batchCheck: boolean;
+			getQrUrl: boolean;
 			delete: boolean;
 			update: boolean;
 			info: boolean;
@@ -7561,6 +7645,11 @@ declare namespace Eps {
 
 	interface UserAccount {
 		/**
+		 * bindExpert
+		 */
+		bindExpert(data?: any): Promise<any>;
+
+		/**
 		 * adjust
 		 */
 		adjust(data?: any): Promise<any>;
@@ -7603,6 +7692,7 @@ declare namespace Eps {
 		 * 权限标识
 		 */
 		permission: {
+			bindExpert: string;
 			adjust: string;
 			delete: string;
 			update: string;
@@ -7616,6 +7706,7 @@ declare namespace Eps {
 		 * 权限状态
 		 */
 		_permission: {
+			bindExpert: boolean;
 			adjust: boolean;
 			delete: boolean;
 			update: boolean;
