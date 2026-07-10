@@ -96,6 +96,8 @@ interface OutBoundParams {
   logisticsNo?: string;
   logisticsCompany?: string;
   transferOrderNumber: string;
+  brandId?: number;
+  brandName?: string;
 }
 
 /**
@@ -177,6 +179,8 @@ export class InventoryTransferService extends BaseService {
       logisticsNo,
       logisticsCompany,
       transferOrderNumber,
+      brandId,
+      brandName,
     } = params;
 
     const manager = queryRunner
@@ -355,6 +359,10 @@ export class InventoryTransferService extends BaseService {
       }
     });
 
+    // 推断品牌：优先使用参数传入的品牌，否则从第一个扫描项推断
+    const computedBrandId = brandId || scannedMetadata.find((item: any) => item.brandId)?.brandId;
+    const computedBrandName = brandName || (computedBrandId ? scannedMetadata.find((item: any) => item.brandId === computedBrandId)?.brandName || '' : '');
+
     // 创建快捷退货转运记录
     const transfer = new InventoryTransferEntity();
     transfer.transferOrderNumber = transferOrderNumber;
@@ -378,6 +386,8 @@ export class InventoryTransferService extends BaseService {
     transfer.receiverId = operatorId; // 同一人操作
     transfer.receiverName = operatorName;
     transfer.remark = remark;
+    transfer.brandId = computedBrandId;
+    transfer.brandName = computedBrandName;
     transfer.transferStartTime = new Date();
     transfer.transferConfirmTime = new Date(Date.now() + 1000); // 加 1s
     await manager.save(this.transferEntity.target, transfer);
@@ -605,6 +615,8 @@ export class InventoryTransferService extends BaseService {
       logisticsNo,
       logisticsCompany,
       transferOrderNumber,
+      brandId,
+      brandName,
     } = params;
 
     const manager = queryRunner
@@ -668,6 +680,8 @@ export class InventoryTransferService extends BaseService {
       boxCodes: packedBoxCodes,
       productCodes,
       unpackedBoxCodes: unpackProductBoxCodes,
+      brandId,
+      brandName,
     });
 
     // 9. 更新产品码状态
@@ -1023,6 +1037,8 @@ export class InventoryTransferService extends BaseService {
       boxCodes: string[];
       productCodes: string[];
       unpackedBoxCodes: string[];
+      brandId?: number;
+      brandName?: string;
     }
   ): Promise<InventoryTransferEntity> {
     let transfer: InventoryTransferEntity;

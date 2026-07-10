@@ -104,6 +104,8 @@ export class AppInventoryTransferController extends BaseController {
       logisticsNo,
       logisticsCompany,
       transferOrderNumber,
+      brandId,
+      brandName,
     } = body;
     const senderId = this.ctx.staff.adminId;
 
@@ -122,6 +124,8 @@ export class AppInventoryTransferController extends BaseController {
       logisticsNo,
       logisticsCompany,
       transferOrderNumber,
+      brandId,
+      brandName,
     });
 
     // 在事务提交后发送事件
@@ -188,6 +192,8 @@ export class AppInventoryTransferController extends BaseController {
       logisticsNo,
       logisticsCompany,
       transferOrderNumber,
+      brandId,
+      brandName,
     } = body;
     const operatorId = this.ctx.staff.adminId;
 
@@ -207,6 +213,8 @@ export class AppInventoryTransferController extends BaseController {
       logisticsNo,
       logisticsCompany,
       transferOrderNumber,
+      brandId,
+      brandName,
     });
 
     // 发送快捷退货完成事件

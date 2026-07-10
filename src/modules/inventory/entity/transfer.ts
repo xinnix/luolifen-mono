@@ -113,4 +113,10 @@ export class InventoryTransferEntity extends BaseEntity {
 
   @Column({ comment: '异常元数据(记录异常详情)', type: 'json', nullable: true })
   exceptionMeta: any;
+
+  @Column({ comment: '品牌ID', nullable: true })
+  brandId: number;
+
+  @Column({ comment: '品牌名称', nullable: true })
+  brandName: string;
 }

@@ -57,6 +57,8 @@ export class AdminInventoryTransferController extends BaseController {
       logisticsNo,
       logisticsCompany,
       transferOrderNumber,
+      brandId,
+      brandName,
     } = body;
     const senderId = this.ctx.admin.userId;
 
@@ -75,6 +77,8 @@ export class AdminInventoryTransferController extends BaseController {
       logisticsNo,
       logisticsCompany,
       transferOrderNumber,
+      brandId,
+      brandName,
     });
 
     // 在事务提交后发送事件
