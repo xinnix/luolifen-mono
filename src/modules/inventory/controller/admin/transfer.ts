@@ -16,7 +16,7 @@ import { InventoryTransferEntity } from '../../entity/transfer';
   entity: InventoryTransferEntity,
   service: InventoryTransferService,
   pageQueryOp: {
-    fieldEq: ['status', 'type', 'fromDealerId', 'toDealerId', 'hasException', 'exceptionStatus'],
+    fieldEq: ['status', 'type', 'fromDealerId', 'toDealerId', 'hasException', 'exceptionStatus', 'brandId'],
     keyWordLikeFields: [
       'transferOrderNumber',
       'toDealerName',
