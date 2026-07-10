@@ -8,7 +8,8 @@
 
             <div class="card__container">
                 <div class="ranking-list">
-                    <div class="ranking-item" v-for="(item, index) in currentRankingData" :key="item.id"
+                    <div
+class="ranking-item" v-for="(item, index) in currentRankingData" :key="item.id"
                         :class="{ 'top-three': index < 3 }">
                         <div class="rank-number" :class="getRankClass(index)">
                             {{ index + 1 }}

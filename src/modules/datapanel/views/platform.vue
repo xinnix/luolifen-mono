@@ -111,9 +111,11 @@
                             <div class="stat-item">
                                 <div class="label">本月生产数量</div>
                                 <div class="value">
-                                    <span class="trend"
+                                    <span
+class="trend"
                                         :class="productionStats.monthlyProductsCountGrowth > 0 ? 'up' : 'down'">
-                                        <span class="triangle-arrow"
+                                        <span
+class="triangle-arrow"
                                             :class="productionStats.monthlyProductsCountGrowth > 0 ? 'up' : 'down'">
                                             {{ productionStats.monthlyProductsCountGrowth > 0 ? '▲' : '▼' }}
                                         </span>
@@ -125,9 +127,11 @@
                             <div class="stat-item">
                                 <div class="label">本月生产总值（元）</div>
                                 <div class="value">
-                                    <span class="trend"
+                                    <span
+class="trend"
                                         :class="productionStats.monthlyProductsValueGrowth > 0 ? 'up' : 'down'">
-                                        <span class="triangle-arrow"
+                                        <span
+class="triangle-arrow"
                                             :class="productionStats.monthlyProductsValueGrowth > 0 ? 'up' : 'down'">
                                             {{ productionStats.monthlyProductsValueGrowth > 0 ? '▲' : '▼' }}
                                         </span>

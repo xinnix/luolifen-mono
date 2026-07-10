@@ -3,7 +3,7 @@
         <div class="platform-card__header">
             <h3 class="title">流转统计</h3>
             <div class="extra">
-                <el-icon><Connection /></el-icon>
+                <el-icon><connection /></el-icon>
             </div>
         </div>
         <div class="platform-card__content">
@@ -12,7 +12,7 @@
                     <div class="metric-value">{{ formatNumber(stats.inCirculation) }}</div>
                     <div class="metric-label">流转中</div>
                     <div class="metric-trend positive">
-                        <el-icon><CaretTop /></el-icon>
+                        <el-icon><caret-top /></el-icon>
                         {{ stats.circulationGrowth }}%
                     </div>
                 </div>
@@ -20,7 +20,7 @@
                     <div class="metric-value">{{ formatNumber(stats.totalTransfers) }}</div>
                     <div class="metric-label">总流转量</div>
                     <div class="metric-trend positive">
-                        <el-icon><CaretTop /></el-icon>
+                        <el-icon><caret-top /></el-icon>
                         {{ stats.transferGrowth }}%
                     </div>
                 </div>
@@ -28,8 +28,8 @@
                     <div class="metric-value">{{ stats.averageSpeed }}天</div>
                     <div class="metric-label">平均流转速度</div>
                     <div class="metric-trend" :class="stats.speedImprovement >= 0 ? 'positive' : 'negative'">
-                        <el-icon v-if="stats.speedImprovement >= 0"><CaretTop /></el-icon>
-                        <el-icon v-else><CaretBottom /></el-icon>
+                        <el-icon v-if="stats.speedImprovement >= 0"><caret-top /></el-icon>
+                        <el-icon v-else><caret-bottom /></el-icon>
                         {{ Math.abs(stats.speedImprovement) }}%
                     </div>
                 </div>

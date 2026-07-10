@@ -26,9 +26,9 @@
                     <div class="flow-data">
                         <div class="flow-value">{{ formatNumber(product.flowCount) }}</div>
                         <div class="flow-trend" :class="getTrendClass(product.trend)">
-                            <el-icon v-if="product.trend > 0"><CaretTop /></el-icon>
-                            <el-icon v-else-if="product.trend < 0"><CaretBottom /></el-icon>
-                            <el-icon v-else><Minus /></el-icon>
+                            <el-icon v-if="product.trend > 0"><caret-top /></el-icon>
+                            <el-icon v-else-if="product.trend < 0"><caret-bottom /></el-icon>
+                            <el-icon v-else><minus /></el-icon>
                             {{ Math.abs(product.trend) }}%
                         </div>
                     </div>

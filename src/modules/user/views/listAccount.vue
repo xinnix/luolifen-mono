@@ -68,7 +68,7 @@ const manageableBrandOptions = ref<any[]>([]);
  */
 function buildBrandOptions() {
 	const ids = getAdminBrandIds();
-	let opts = brandList.value.map((x: any) => ({
+	const opts = brandList.value.map((x: any) => ({
 		label: x.name,
 		value: x.id
 	}));

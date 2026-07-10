@@ -16,7 +16,8 @@
                     </template>
 
                     <div class="search-section">
-                        <el-input v-model="searchCode" placeholder="请输入要查询的产品码或箱码" clearable size="large"
+                        <el-input
+v-model="searchCode" placeholder="请输入要查询的产品码或箱码" clearable size="large"
                             class="search-input" @keyup.enter="searchTrace">
                             <template #prefix>
                                 <el-icon>
@@ -24,7 +25,8 @@
                                 </el-icon>
                             </template>
                         </el-input>
-                        <el-button type="primary" size="large" :loading="loading" @click="searchTrace"
+                        <el-button
+type="primary" size="large" :loading="loading" @click="searchTrace"
                             class="search-btn">
                             <el-icon v-if="!loading">
                                 <search />
@@ -74,11 +76,13 @@
                                     <span class="desc-value">{{ tracingResult.buyer?.nickname || '微信用户' }}</span>
                                 </div>
                             </el-descriptions-item>
-                            <el-descriptions-item label="购买人电话" v-if="tracingResult.buyer?.phone"
+                            <el-descriptions-item
+label="购买人电话" v-if="tracingResult.buyer?.phone"
                                 label-class-name="desc-label">
                                 <span class="desc-value">{{ tracingResult.buyer?.phone }}</span>
                             </el-descriptions-item>
-                            <el-descriptions-item label="推荐人" v-if="tracingResult.recommender"
+                            <el-descriptions-item
+label="推荐人" v-if="tracingResult.recommender"
                                 label-class-name="desc-label">
                                 <div class="recommender-info">
                                     <span class="desc-value">{{ tracingResult.recommender?.name }}</span>
@@ -120,7 +124,8 @@
 
                     <div v-loading="loading" class="timeline-content">
                         <el-timeline v-if="timelineEvents.length > 0" class="custom-timeline">
-                            <el-timeline-item v-for="(item, index) in timelineEvents" :key="index"
+                            <el-timeline-item
+v-for="(item, index) in timelineEvents" :key="index"
                                 :timestamp="item.timestamp" :type="item.type || 'primary'" :icon="item.icon"
                                 placement="top" size="large"
                                 :class="['timeline-item', { 'current-node': item.isCurrent }]">
@@ -128,7 +133,8 @@
                                     <div class="event-header">
                                         <h4 class="event-title">
                                             {{ item.title }}
-                                            <el-tag v-if="item.isCurrent" type="success" size="small"
+                                            <el-tag
+v-if="item.isCurrent" type="success" size="small"
                                                 class="current-tag">
                                                 <el-icon><location-filled /></el-icon>
                                                 当前位置
@@ -198,7 +204,8 @@
                                 <warning-filled />
                             </el-icon>
                             <span class="cancelled-title">撤销记录</span>
-                            <el-tag v-if="cancelledTransfers.length > 0" type="warning" size="small"
+                            <el-tag
+v-if="cancelledTransfers.length > 0" type="warning" size="small"
                                 class="cancelled-count">
                                 共 {{ cancelledTransfers.length }} 条
                             </el-tag>

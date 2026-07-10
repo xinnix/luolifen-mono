@@ -55,7 +55,8 @@
 				<el-table-column label="时间" prop="createTime" align="center" width="160" />
 			</el-table>
 			<div style="margin-top: 16px; text-align: right;">
-				<el-pagination v-model:current-page="logsPagination.page" v-model:page-size="logsPagination.size"
+				<el-pagination
+v-model:current-page="logsPagination.page" v-model:page-size="logsPagination.size"
 					:total="logsPagination.total" :page-sizes="[20, 50, 100, 200]"
 					layout="total, sizes, prev, pager, next, jumper" @size-change="fetchStockRecords"
 					@current-change="fetchStockRecords" />
@@ -78,7 +79,8 @@
 					<span>{{ adjustData.currentStockQuantity + adjustData.adjustQuantity }}</span>
 				</el-form-item>
 				<el-form-item label="调整数量" prop="adjustQuantity" :rules="[{ required: true, message: '请输入调整数量' }]">
-					<el-input-number v-model="adjustData.adjustQuantity" :min="-adjustData.currentStockQuantity"
+					<el-input-number
+v-model="adjustData.adjustQuantity" :min="-adjustData.currentStockQuantity"
 						controls-position="right" placeholder="正数为入库，负数为出库" />
 				</el-form-item>
 				<el-form-item label="调整原因" prop="reason" :rules="[{ required: true, message: '请输入调整原因' }]">

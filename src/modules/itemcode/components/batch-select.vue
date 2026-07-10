@@ -1,5 +1,6 @@
 <template>
-	<cl-select-table v-model="value" :title="t('选择码批次')" :service="service.itemcode.batch" :columns="columns"
+	<cl-select-table
+v-model="value" :title="t('选择码批次')" :service="service.itemcode.batch" :columns="columns"
 		:multiple="multiple" :dict="{ text: 'operatorname' }" pickerType="text" />
 </template>
 

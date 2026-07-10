@@ -6,7 +6,8 @@
 			<!-- 出库按钮 -->
 			<el-button type="success" @click="openOutboundDialog">出库</el-button>
 			<!-- 异常转运徽章：只在有异常时显示 -->
-			<div v-if="unhandledExceptionCount > 0"
+			<div
+v-if="unhandledExceptionCount > 0"
 				class="exception-badge-wrapper"
 				@click="filterUnhandledExceptions"
 				:class="{ 'active': isExceptionFilterActive }">
@@ -37,7 +38,8 @@
 		<cl-upsert ref="Upsert" />
 
 		<!-- 出库面板组件 -->
-		<outbound-panel v-model:visible="outboundDialogVisible" :user-info="user.info" :current-dealer="currentDealer"
+		<outbound-panel
+v-model:visible="outboundDialogVisible" :user-info="user.info" :current-dealer="currentDealer"
 			:service="service" @success="handleOutboundSuccess" @refresh="refresh" ref="OutboundPanelRef" />
 	</cl-crud>
 
@@ -66,7 +68,8 @@
 					<template #header>
 						<div class="card-header">
 							<span class="header-title">物流信息</span>
-							<el-button v-if="logisticsForm.logisticsNo && !isEditingLogistics" type="text"
+							<el-button
+v-if="logisticsForm.logisticsNo && !isEditingLogistics" type="text"
 								@click="startEditLogistics" class="edit-btn">
 								<el-icon>
 									<edit />
@@ -79,7 +82,8 @@
 						<el-row :gutter="20">
 							<el-col :span="12">
 								<el-form-item label="物流单号" required>
-									<el-input v-model="logisticsForm.logisticsNo" placeholder="请输入或扫描物流单号"
+									<el-input
+v-model="logisticsForm.logisticsNo" placeholder="请输入或扫描物流单号"
 										@change="handleLogisticsNoInput" @input="handleLogisticsNoChange"
 										:disabled="!isEditingLogistics && !!logisticsForm.logisticsNo" clearable>
 										<!-- <template #append v-if="logisticsForm.logisticsNo && !isEditingLogistics">
@@ -93,7 +97,8 @@
 							</el-col>
 							<el-col :span="12">
 								<el-form-item label="物流公司">
-									<el-input v-model="logisticsForm.logisticsCompany" placeholder="请输入物流公司名称"
+									<el-input
+v-model="logisticsForm.logisticsCompany" placeholder="请输入物流公司名称"
 										:disabled="!isEditingLogistics && !!logisticsForm.logisticsNo"
 										clearable></el-input>
 								</el-form-item>
@@ -142,7 +147,8 @@
 
 						<!-- 物流轨迹时间线 -->
 						<el-timeline v-else>
-							<el-timeline-item v-for="(item, index) in logisticsTracking" :key="index"
+							<el-timeline-item
+v-for="(item, index) in logisticsTracking" :key="index"
 								:timestamp="item.time" :type="index === 0 ? 'primary' : 'info'" placement="top">
 								<div class="tracking-item">
 									<div class="tracking-status" :class="{ 'current': index === 0 }">

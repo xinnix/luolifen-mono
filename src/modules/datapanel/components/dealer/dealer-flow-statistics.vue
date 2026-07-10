@@ -47,7 +47,8 @@
                         }}%</span>
                     </div>
                     <div class="ratio-bar">
-                        <div class="ratio-fill inbound"
+                        <div
+class="ratio-fill inbound"
                             :style="{ width: `${stats.monthlyInbound / totalFlow * 100}%` }"></div>
                     </div>
                 </div>
@@ -59,7 +60,8 @@
                         }}%</span>
                     </div>
                     <div class="ratio-bar">
-                        <div class="ratio-fill outbound"
+                        <div
+class="ratio-fill outbound"
                             :style="{ width: `${stats.monthlyOutbound / totalFlow * 100}%` }"></div>
                     </div>
                 </div>
@@ -79,14 +81,16 @@
                             <span>入库最多产品</span>
                         </div>
                         <div class="product-list">
-                            <div v-for="(item, index) in topInboundProducts.slice(0, 3)" :key="index"
+                            <div
+v-for="(item, index) in topInboundProducts.slice(0, 3)" :key="index"
                                 class="product-item">
                                 <div class="product-info">
                                     <div class="product-name">{{ item.productName }}</div>
                                     <div class="product-quantity">{{ item.quantity }} {{ item.unit }}</div>
                                 </div>
                                 <div class="product-bar">
-                                    <div class="bar-fill inbound"
+                                    <div
+class="bar-fill inbound"
                                         :style="{ width: `${getPercentage(item.quantity, getMaxInboundQuantity())}%` }">
                                     </div>
                                 </div>
@@ -104,14 +108,16 @@
                             <span>出库最多产品</span>
                         </div>
                         <div class="product-list">
-                            <div v-for="(item, index) in topOutboundProducts.slice(0, 3)" :key="index"
+                            <div
+v-for="(item, index) in topOutboundProducts.slice(0, 3)" :key="index"
                                 class="product-item">
                                 <div class="product-info">
                                     <div class="product-name">{{ item.productName }}</div>
                                     <div class="product-quantity">{{ item.quantity }} {{ item.unit }}</div>
                                 </div>
                                 <div class="product-bar">
-                                    <div class="bar-fill outbound"
+                                    <div
+class="bar-fill outbound"
                                         :style="{ width: `${getPercentage(item.quantity, getMaxOutboundQuantity())}%` }">
                                     </div>
                                 </div>

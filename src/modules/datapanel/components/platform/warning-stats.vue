@@ -17,7 +17,8 @@
                 <div class="metric-item">
                     <div class="metric-value warning">{{ props.warningStats.lowStockWarnings }}</div>
                     <div class="metric-label">低库存预警</div>
-                    <div class="metric-trend"
+                    <div
+class="metric-trend"
                         :class="props.warningStats.lowStockWarningChange >= 0 ? 'negative' : 'positive'">
                         <el-icon v-if="props.warningStats.lowStockWarningChange >= 0"><caret-top /></el-icon>
                         <el-icon v-else><caret-bottom /></el-icon>
@@ -27,7 +28,8 @@
                 <div class="metric-item">
                     <div class="metric-value info">{{ props.warningStats.slowMovingWarnings }}</div>
                     <div class="metric-label">滞销预警</div>
-                    <div class="metric-trend"
+                    <div
+class="metric-trend"
                         :class="props.warningStats.slowMovingWarningChange >= 0 ? 'negative' : 'positive'">
                         <el-icon v-if="props.warningStats.slowMovingWarningChange >= 0"><caret-top /></el-icon>
                         <el-icon v-else><caret-bottom /></el-icon>

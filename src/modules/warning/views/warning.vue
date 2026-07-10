@@ -67,7 +67,8 @@
 								<span class="codes-count">共 {{ handleForm.meta.underScannedCount }} 个</span>
 							</div>
 							<div class="codes-list">
-								<el-tag v-for="code in handleForm.meta.underScannedCodes" :key="code" type="warning"
+								<el-tag
+v-for="code in handleForm.meta.underScannedCodes" :key="code" type="warning"
 									class="code-tag">
 									{{ code }}
 								</el-tag>
@@ -82,7 +83,8 @@
 								<span class="codes-count">共 {{ handleForm.meta.extraCodesCount }} 个</span>
 							</div>
 							<div class="codes-list">
-								<el-tag v-for="code in handleForm.meta.extraCodes" :key="code" type="danger"
+								<el-tag
+v-for="code in handleForm.meta.extraCodes" :key="code" type="danger"
 									class="code-tag">
 									{{ code }}
 								</el-tag>
@@ -92,7 +94,8 @@
 				</template>
 
 				<el-form-item label="处理备注">
-					<el-input v-model="handleForm.remark" type="textarea" :rows="4" placeholder="请输入处理备注（选填）"
+					<el-input
+v-model="handleForm.remark" type="textarea" :rows="4" placeholder="请输入处理备注（选填）"
 						maxlength="500" show-word-limit />
 				</el-form-item>
 			</el-form>

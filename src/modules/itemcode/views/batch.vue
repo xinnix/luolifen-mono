@@ -55,7 +55,8 @@
 				</div>
 
 				<div class="download-actions">
-					<el-alert title="下载提示" type="info" :closable="false" description="请先复制密码，然后点击下载按钮。下载的压缩包需要使用密码解压。"
+					<el-alert
+title="下载提示" type="info" :closable="false" description="请先复制密码，然后点击下载按钮。下载的压缩包需要使用密码解压。"
 						show-icon>
 					</el-alert>
 					<div class="download-buttons">

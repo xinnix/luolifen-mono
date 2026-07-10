@@ -23,7 +23,8 @@
 				/>
 			</el-select>
 			<!-- 经销商筛选 -->
-			<el-tree-select v-model="selectedDealerId" :data="dealerTreeData" :props="{
+			<el-tree-select
+v-model="selectedDealerId" :data="dealerTreeData" :props="{
 				label: 'name',
 				children: 'children',
 				value: 'id'

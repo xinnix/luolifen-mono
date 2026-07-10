@@ -52,7 +52,8 @@
                             <span>高库存产品</span>
                         </div>
                         <div class="product-list">
-                            <div v-for="product in highestProducts.slice(0, 5)" :key="product.productId"
+                            <div
+v-for="product in highestProducts.slice(0, 5)" :key="product.productId"
                                 class="product-item">
                                 <div class="product-info">
                                     <div class="product-name">{{ product.productName }}</div>
@@ -72,7 +73,8 @@
                             <span>低库存产品</span>
                         </div>
                         <div class="product-list">
-                            <div v-for="product in lowestProducts.slice(0, 5)" :key="product.productId"
+                            <div
+v-for="product in lowestProducts.slice(0, 5)" :key="product.productId"
                                 class="product-item">
                                 <div class="product-info">
                                     <div class="product-name">{{ product.productName }}</div>

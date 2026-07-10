@@ -27,7 +27,8 @@
                 </div>
 
                 <!-- 核验模式界面 -->
-                <div v-if="isCheckMode && props.isInbound && props.transferData?.status === 0"
+                <div
+v-if="isCheckMode && props.isInbound && props.transferData?.status === 0"
                     class="check-mode-panel mb-4">
                     <div class="check-mode-header">
                         <div class="mode-info">
@@ -61,7 +62,8 @@
                                 <span>核验进度</span>
                                 <span class="progress-stats">{{ scannedCount }}/{{ totalCodesCount }}</span>
                             </div>
-                            <el-progress :percentage="progressPercentage" :color="progressColor" :stroke-width="6"
+                            <el-progress
+:percentage="progressPercentage" :color="progressColor" :stroke-width="6"
                                 class="mb-2" />
                             <div class="progress-details">
                                 <el-tag type="success" size="small">整箱: {{ scannedBoxCount }}</el-tag>
@@ -78,7 +80,8 @@
                         <!-- 扫码输入 -->
                         <div class="scan-section mb-3">
                             <div class="scan-input-row mb-3">
-                                <el-input v-model="scanCodeInput" placeholder="请扫描或输入条码" clearable
+                                <el-input
+v-model="scanCodeInput" placeholder="请扫描或输入条码" clearable
                                     @keyup.enter="handleScanCode" class="scan-input" size="large">
                                     <template #prefix>
                                         <el-icon>
@@ -180,9 +183,11 @@
                             <div class="card-content">
                                 <div class="table-container">
                                     <template v-if="productDetails.length > 0">
-                                        <el-table :data="productDetails" size="default" stripe
+                                        <el-table
+:data="productDetails" size="default" stripe
                                             style="width: 100%; font-size: 14px" :height="480">
-                                            <el-table-column prop="catNumber" label="货号" width="120"
+                                            <el-table-column
+prop="catNumber" label="货号" width="120"
                                                 show-overflow-tooltip>
                                                 <template #default="{ row }">
                                                     <span class="product-id">{{
@@ -190,7 +195,8 @@
                                                     }}</span>
                                                 </template>
                                             </el-table-column>
-                                            <el-table-column prop="productName" label="产品名" min-width="140"
+                                            <el-table-column
+prop="productName" label="产品名" min-width="140"
                                                 show-overflow-tooltip>
                                                 <template #default="{ row }">
                                                     <span class="product-name">{{ row.productName || '未知产品'
@@ -199,7 +205,8 @@
                                                         }}</span>
                                                 </template>
                                             </el-table-column>
-                                            <el-table-column prop="packedBoxCount" label="整箱数" width="90"
+                                            <el-table-column
+prop="packedBoxCount" label="整箱数" width="90"
                                                 align="center">
                                                 <template #default="{ row }">
                                                     <el-tag type="success" size="small" effect="light">
@@ -207,7 +214,8 @@
                                                     </el-tag>
                                                 </template>
                                             </el-table-column>
-                                            <el-table-column prop="unpackedProductCount" label="散件数" width="90"
+                                            <el-table-column
+prop="unpackedProductCount" label="散件数" width="90"
                                                 align="center">
                                                 <template #default="{ row }">
                                                     <el-tag type="info" size="small" effect="light">
@@ -215,7 +223,8 @@
                                                     </el-tag>
                                                 </template>
                                             </el-table-column>
-                                            <el-table-column prop="totalProductCount" label="总数量" width="90"
+                                            <el-table-column
+prop="totalProductCount" label="总数量" width="90"
                                                 align="center">
                                                 <template #default="{ row }">
                                                     <el-tag type="warning" size="small" effect="light">
@@ -246,7 +255,8 @@
                                 <el-tag v-if="filteredCodes.length > 0" type="info" size="small" class="count-tag">
                                     {{ filteredCodes.length }} 个码
                                 </el-tag>
-                                <el-button v-if="filteredCodes.length > 0" type="danger" size="small"
+                                <el-button
+v-if="filteredCodes.length > 0" type="danger" size="small"
                                     style="margin-left: 16px" @click="exportTransferDetailExcel">
                                     <el-icon style="margin-right: 4px">
                                         <download />
@@ -257,7 +267,8 @@
                             <div class="card-content">
                                 <!-- 搜索框 -->
                                 <div class="search-container mb-3">
-                                    <el-input v-model="codeSearchQuery" placeholder="输入箱码或产品码搜索" clearable
+                                    <el-input
+v-model="codeSearchQuery" placeholder="输入箱码或产品码搜索" clearable
                                         @input="handleCodeSearch" size="default">
                                         <template #prefix>
                                             <el-icon>
@@ -273,12 +284,14 @@
                                         <el-collapse v-model="activeCodeItems" class="code-collapse">
                                             <template v-for="item in filteredCodes" :key="item.code">
                                                 <!-- 箱码使用折叠面板 -->
-                                                <el-collapse-item v-if="item.type === 'box'" :name="item.code"
+                                                <el-collapse-item
+v-if="item.type === 'box'" :name="item.code"
                                                     class="box-collapse-item"
                                                     :class="{ 'verified': isCodeVerified(item.code) && isCheckMode }">
                                                     <template #title>
                                                         <div class="collapse-title">
-                                                            <el-tag :type="item.status === 1
+                                                            <el-tag
+:type="item.status === 1
                                                                 ? 'success'
                                                                 : 'warning'
                                                                 " size="small" class="status-tag">
@@ -304,7 +317,8 @@
                                                                     item.productCodes?.length || 0
                                                                 }}件
                                                             </el-tag>
-                                                            <el-icon v-if="isCodeVerified(item.code) && isCheckMode"
+                                                            <el-icon
+v-if="isCodeVerified(item.code) && isCheckMode"
                                                                 class="verified-icon">
                                                                 <check />
                                                             </el-icon>
@@ -344,10 +358,12 @@
                                                                 箱内产品码：
                                                             </h5>
                                                             <div class="codes-grid">
-                                                                <div v-for="code in item.productCodes" :key="code"
+                                                                <div
+v-for="code in item.productCodes" :key="code"
                                                                     class="code-item"
                                                                     :class="{ 'verified': isCodeVerified(code) && isCheckMode }">
-                                                                    <span v-if="
+                                                                    <span
+v-if="
                                                                         codeSearchQuery &&
                                                                         code
                                                                             .toLowerCase()
@@ -356,7 +372,8 @@
                                                                             )
                                                                     " class="highlighted-code">{{ code }}</span>
                                                                     <span v-else class="normal-code">{{ code }}</span>
-                                                                    <el-icon v-if="isCodeVerified(code) && isCheckMode"
+                                                                    <el-icon
+v-if="isCodeVerified(code) && isCheckMode"
                                                                         class="verified-icon">
                                                                         <check />
                                                                     </el-icon>
@@ -371,7 +388,8 @@
                                         <!-- 单独的产品码 -->
                                         <div class="single-codes">
                                             <template v-for="item in filteredCodes" :key="item.code">
-                                                <div v-if="item.type !== 'box'" class="single-code-item"
+                                                <div
+v-if="item.type !== 'box'" class="single-code-item"
                                                     :class="{ 'verified': isCodeVerified(item.code) && isCheckMode }">
                                                     <div class="single-code-header">
                                                         <div class="collapse-title">
@@ -389,7 +407,8 @@
                                                                         ? ' [米多]'
                                                                         : ''
                                                                 }}</span>
-                                                            <el-icon v-if="isCodeVerified(item.code) && isCheckMode"
+                                                            <el-icon
+v-if="isCodeVerified(item.code) && isCheckMode"
                                                                 class="verified-icon">
                                                                 <check />
                                                             </el-icon>
@@ -414,7 +433,8 @@
     </el-drawer>
 
     <!-- 核验信息弹窗 -->
-    <el-dialog v-model="showCheckResultDialog" title="核验结果" width="600px" :close-on-click-modal="false"
+    <el-dialog
+v-model="showCheckResultDialog" title="核验结果" width="600px" :close-on-click-modal="false"
         custom-class="check-result-dialog">
         <!-- 核验统计概览 -->
         <div class="verification-summary">

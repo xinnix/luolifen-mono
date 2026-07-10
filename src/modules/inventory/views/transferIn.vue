@@ -13,7 +13,8 @@
 				快捷退货入库
 			</el-button>
 			<!-- 异常转运徽章：只在有异常时显示 -->
-			<div v-if="unhandledExceptionCount > 0" class="exception-badge-wrapper" @click="filterUnhandledExceptions"
+			<div
+v-if="unhandledExceptionCount > 0" class="exception-badge-wrapper" @click="filterUnhandledExceptions"
 				:class="{ 'active': isExceptionFilterActive }">
 				<el-badge :value="unhandledExceptionCount" type="danger">
 					<el-button :type="isExceptionFilterActive ? 'danger' : ''">
@@ -48,7 +49,8 @@
 	</cl-crud>
 
 	<!-- 流转单详情面板组件 -->
-	<transfer-detail-panel v-model:visible="detailDrawerVisible" :transfer-data="currentTransfer" :is-inbound="true"
+	<transfer-detail-panel
+v-model:visible="detailDrawerVisible" :transfer-data="currentTransfer" :is-inbound="true"
 		@confirmed="handleConfirmed" />
 
 	<!-- 快捷退货入库面板组件 -->
@@ -80,7 +82,8 @@
 							</el-input>
 						</el-form-item>
 						<el-form-item label="物流公司">
-							<el-input v-model="logisticsForm.logisticsCompany" placeholder="系统自动识别物流公司" clearable
+							<el-input
+v-model="logisticsForm.logisticsCompany" placeholder="系统自动识别物流公司" clearable
 								disabled>
 							</el-input>
 						</el-form-item>
@@ -116,7 +119,8 @@
 
 						<!-- 轨迹时间线 -->
 						<el-timeline v-else class="tracking-timeline">
-							<el-timeline-item v-for="(item, index) in logisticsTracking" :key="index"
+							<el-timeline-item
+v-for="(item, index) in logisticsTracking" :key="index"
 								:timestamp="item.time" :type="index === 0 ? 'primary' : 'info'"
 								:color="index === 0 ? '#409EFF' : '#909399'" :size="index === 0 ? 'large' : 'normal'">
 								<template #dot v-if="index === 0">

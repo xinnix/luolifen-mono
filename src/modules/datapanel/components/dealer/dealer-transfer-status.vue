@@ -38,7 +38,8 @@
             <div class="pending-transfers">
                 <h4 class="section-title">待处理</h4>
                 <div class="transfer-list" v-if="stats.pendingTransfers.length > 0">
-                    <div v-for="transfer in pendingTransfers.slice(0, 5)" :key="transfer.transferOrderNumber"
+                    <div
+v-for="transfer in pendingTransfers.slice(0, 5)" :key="transfer.transferOrderNumber"
                         class="transfer-item" :class="transfer.type">
                         <span class="transfer-id">{{ transfer.transferOrderNumber }}</span>
                         <span class="transfer-type" :class="transfer.type">

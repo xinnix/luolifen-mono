@@ -2,7 +2,8 @@
     <div class="map-picker">
         <!-- 地址搜索输入框 -->
         <div class="address-search mb-2">
-            <el-autocomplete v-model="searchKeyword" :fetch-suggestions="handleAddressSearch"
+            <el-autocomplete
+v-model="searchKeyword" :fetch-suggestions="handleAddressSearch"
                 :placeholder="t('输入地址进行搜索')" clearable @select="handleAddressSelect" @clear="handleSearchClear"
                 style="width: 100%" :debounce="500">
                 <template #default="{ item }">

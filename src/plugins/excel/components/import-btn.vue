@@ -14,7 +14,8 @@
 				</div>
 
 				<div class="inner">
-					<cl-upload drag :limit-size="limitSize" :accept="accept" :disabled="disabled" :auto-upload="false"
+					<cl-upload
+drag :limit-size="limitSize" :accept="accept" :disabled="disabled" :auto-upload="false"
 						:before-upload="onUpload" :size="[220, '100%']" />
 				</div>
 			</div>
@@ -30,7 +31,8 @@
 				</div>
 
 				<div class="cl-table">
-					<el-table border :data="list" max-height="600px" @selection-change="table.onSelectionChange"
+					<el-table
+border :data="list" max-height="600px" @selection-change="table.onSelectionChange"
 						@row-click="
 							row => {
 								row._edit = true;
@@ -38,10 +40,12 @@
 						">
 						<el-table-column type="selection" width="60px" align="center" fixed="left" />
 
-						<el-table-column :label="$t('序号')" type="index" width="80px" align="center" fixed="left"
+						<el-table-column
+:label="$t('序号')" type="index" width="80px" align="center" fixed="left"
 							:index="table.onIndex" />
 
-						<el-table-column v-for="item in table.header" :key="item" :prop="item" :label="item"
+						<el-table-column
+v-for="item in table.header" :key="item" :prop="item" :label="item"
 							min-width="160px" align="center">
 							<template #default="scope">
 								<span v-if="!scope.row._edit">{{ scope.row[item] }}</span>
@@ -63,7 +67,8 @@
 				</div>
 
 				<div class="pagination">
-					<el-pagination v-model:current-page="pagination.page" background layout="total, prev, pager, next"
+					<el-pagination
+v-model:current-page="pagination.page" background layout="total, prev, pager, next"
 						:total="upload.list.length" :page-size="pagination.size"
 						@current-change="pagination.onCurrentChange" />
 				</div>

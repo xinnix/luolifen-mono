@@ -1,5 +1,6 @@
 <template>
-	<div class="app-slider" :class="{
+	<div
+class="app-slider" :class="{
 		'is-collapse': app.isFold
 	}">
 		<div class="app-slider__logo">
@@ -37,7 +38,8 @@
 				</div>
 			</div>
 
-			<div class="user-info-card__company"
+			<div
+class="user-info-card__company"
 				v-if="(user.info?.dealerName || !user.info?.dealerName) && !isUserCardCollapsed">
 				<div class="company-info" :class="{ 'is-headquarters': !user.info?.dealerName }">
 					<el-icon>

@@ -8,7 +8,8 @@
 			<!-- 删除按钮 -->
 			<cl-multi-delete-btn />
 			<!-- 导入按钮 -->
-			<cl-import-btn ref="importRef" template="/美导导入模板.xlsx" :on-config="onImportConfig"
+			<cl-import-btn
+ref="importRef" template="/美导导入模板.xlsx" :on-config="onImportConfig"
 				:on-submit="onImportSubmit" />
 			<!-- 导出按钮 -->
 			<cl-export-btn :columns="Table?.columns" />

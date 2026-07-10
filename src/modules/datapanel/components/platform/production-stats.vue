@@ -3,7 +3,7 @@
         <div class="platform-card__header">
             <h3 class="title">生产统计</h3>
             <div class="extra">
-                <el-icon><TrendCharts /></el-icon>
+                <el-icon><trend-charts /></el-icon>
             </div>
         </div>
         <div class="platform-card__content">
@@ -12,7 +12,7 @@
                     <div class="metric-value">{{ formatNumber(stats.totalProducts) }}</div>
                     <div class="metric-label">总产品数</div>
                     <div class="metric-trend positive">
-                        <el-icon><CaretTop /></el-icon>
+                        <el-icon><caret-top /></el-icon>
                         {{ stats.productGrowth }}%
                     </div>
                 </div>
@@ -20,7 +20,7 @@
                     <div class="metric-value">{{ formatNumber(stats.totalCodes) }}</div>
                     <div class="metric-label">总产品码</div>
                     <div class="metric-trend positive">
-                        <el-icon><CaretTop /></el-icon>
+                        <el-icon><caret-top /></el-icon>
                         {{ stats.codeGrowth }}%
                     </div>
                 </div>
@@ -28,8 +28,8 @@
                     <div class="metric-value">{{ formatNumber(stats.todayProduction) }}</div>
                     <div class="metric-label">今日新增</div>
                     <div class="metric-trend" :class="stats.todayGrowth >= 0 ? 'positive' : 'negative'">
-                        <el-icon v-if="stats.todayGrowth >= 0"><CaretTop /></el-icon>
-                        <el-icon v-else><CaretBottom /></el-icon>
+                        <el-icon v-if="stats.todayGrowth >= 0"><caret-top /></el-icon>
+                        <el-icon v-else><caret-bottom /></el-icon>
                         {{ Math.abs(stats.todayGrowth) }}%
                     </div>
                 </div>

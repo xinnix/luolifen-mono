@@ -39,7 +39,8 @@
 
 		<cl-row>
 			<!-- 数据表格 - 分层动态加载 -->
-			<cl-table ref="Table" :key="tableId" :lazy="!isSearchMode" row-key="id"
+			<cl-table
+ref="Table" :key="tableId" :lazy="!isSearchMode" row-key="id"
 				:tree-props="{ children: 'children', hasChildren: 'hasChildren' }" :load="loadChildren"
 				:row-class-name="highlightRow">
 				<template #column-name="{ scope }">
@@ -47,7 +48,8 @@
 				</template>
 				<template #column-brandIds="{ scope }">
 					<div class="flex gap-1">
-						<el-tag v-for="brand in getBrandIds(scope.row.brandIds)" :key="brand" size="small"
+						<el-tag
+v-for="brand in getBrandIds(scope.row.brandIds)" :key="brand" size="small"
 							effect="light">
 							{{ getBrandName(brand) }}
 						</el-tag>
@@ -60,20 +62,24 @@
 		<cl-upsert ref="Upsert" />
 		<view v-show="false">
 			<!-- 经销商导入组件 -->
-			<cl-import-btn ref="dealerImportRef" template="/经销商导入模板.xlsx" :on-config="onDealerImportConfig"
+			<cl-import-btn
+ref="dealerImportRef" template="/经销商导入模板.xlsx" :on-config="onDealerImportConfig"
 				:on-submit="onDealerImport" />
 
 			<!-- 门店导入组件 -->
-			<cl-import-btn ref="storeImportRef" template="/门店导入模板.xlsx" :on-config="onDealerImportConfig"
+			<cl-import-btn
+ref="storeImportRef" template="/门店导入模板.xlsx" :on-config="onDealerImportConfig"
 				:on-submit="onStoreImport" />
 		</view>
 	</cl-crud>
 
 	<!-- 导入进度弹窗 -->
-	<el-dialog v-model="importProgress.visible" title="导入进度" :close-on-click-modal="false" width="420px"
+	<el-dialog
+v-model="importProgress.visible" title="导入进度" :close-on-click-modal="false" width="420px"
 		:show-close="false" append-to-body>
 		<div style="text-align:center;padding:24px 0">
-			<el-progress type="circle" :percentage="importProgress.percent" :status="importProgress.status"
+			<el-progress
+type="circle" :percentage="importProgress.percent" :status="importProgress.status"
 				:width="120" />
 			<p style="margin-top:16px;color:#606266;font-size:14px">{{ importProgress.text }}</p>
 		</div>

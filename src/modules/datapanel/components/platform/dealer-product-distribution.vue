@@ -11,7 +11,7 @@
                     <el-option label="西南" value="southwest" />
                 </el-select>
                 <el-button size="small" @click="toggleView">
-                    <el-icon><Grid /></el-icon>
+                    <el-icon><grid /></el-icon>
                     {{ viewMode === 'chart' ? '列表' : '图表' }}
                 </el-button>
             </div>

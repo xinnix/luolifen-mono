@@ -38,7 +38,8 @@
 					<span>{{ adjustData.currentStockQuantity + adjustData.adjustQuantity }}</span>
 				</el-form-item>
 				<el-form-item label="调整数量" prop="adjustQuantity" :rules="[{ required: true, message: '请输入调整数量' }]">
-					<el-input-number v-model="adjustData.adjustQuantity" :min="-adjustData.currentStockQuantity"
+					<el-input-number
+v-model="adjustData.adjustQuantity" :min="-adjustData.currentStockQuantity"
 						controls-position="right" placeholder="正数为入库，负数为出库" />
 				</el-form-item>
 				<el-form-item label="调整原因" prop="reason" :rules="[{ required: true, message: '请输入调整原因' }]">
@@ -61,7 +62,8 @@
 					<span>{{ warningAdjustData.currentWarningValue }}</span>
 				</el-form-item>
 				<el-form-item label="新预警值" prop="newWarningValue" :rules="[{ required: true, message: '请输入新的预警值' }]">
-					<el-input-number v-model="warningAdjustData.newWarningValue" :min="0" controls-position="right"
+					<el-input-number
+v-model="warningAdjustData.newWarningValue" :min="0" controls-position="right"
 						placeholder="请输入新的库存预警值" />
 				</el-form-item>
 			</el-form>

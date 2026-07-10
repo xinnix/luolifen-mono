@@ -36,7 +36,8 @@
 					<el-input v-model="handleForm.dealerName" disabled />
 				</el-form-item>
 				<el-form-item label="处理备注">
-					<el-input v-model="handleForm.remark" type="textarea" :rows="4" placeholder="请输入处理备注（选填）"
+					<el-input
+v-model="handleForm.remark" type="textarea" :rows="4" placeholder="请输入处理备注（选填）"
 						maxlength="500" show-word-limit />
 				</el-form-item>
 			</el-form>

@@ -25,11 +25,13 @@
 				<!-- 服务品牌列自定义显示 -->
 				<template #column-brandIds="{ scope }">
 					<div class="flex flex-wrap gap-1">
-						<el-tag v-for="brand in getUserBrands(scope.row.brandIds)" :key="brand.id" size="small"
+						<el-tag
+v-for="brand in getUserBrands(scope.row.brandIds)" :key="brand.id" size="small"
 							effect="light" type="primary">
 							{{ brand.name }}
 						</el-tag>
-						<span v-if="
+						<span
+v-if="
 							!scope.row.brandIds ||
 							getUserBrands(scope.row.brandIds).length === 0
 						" class="text-gray-400">

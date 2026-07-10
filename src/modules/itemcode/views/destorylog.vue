@@ -14,7 +14,8 @@
 			<!-- 数据表格 -->
 			<cl-table ref="Table">
 				<template #slot-revert="{ scope }">
-					<el-button v-if="scope.row.status == 1" type="danger" size="small"
+					<el-button
+v-if="scope.row.status == 1" type="danger" size="small"
 						@click="revertDestory(scope.row.id)">撤销</el-button>
 				</template>
 			</cl-table>
@@ -32,14 +33,16 @@
 	<el-drawer v-model="drawerVisible" title="产品码批量销毁" size="50%" :close-on-click-modal="false">
 		<!-- 扫码/输入产品码区域 -->
 		<div class="scan-input-area">
-			<el-input v-model="inputCode" placeholder="请输入或扫码产品码，回车添加" @keyup.enter="handleAddCode" clearable
+			<el-input
+v-model="inputCode" placeholder="请输入或扫码产品码，回车添加" @keyup.enter="handleAddCode" clearable
 				style="width: 320px; margin-right: 12px;" />
 			<el-button type="primary" @click="handleAddCode">添加</el-button>
 			<el-button @click="clearAllCodes" type="info">清空</el-button>
 		</div>
 		<!-- 销毁原因输入框 -->
 		<div class="reason-area" style="margin: 12px 0 0 0;">
-			<el-input v-model="destroyReason" type="textarea" :rows="2" maxlength="100" show-word-limit
+			<el-input
+v-model="destroyReason" type="textarea" :rows="2" maxlength="100" show-word-limit
 				placeholder="请填写销毁原因（必填）" />
 		</div>
 		<!-- 产品码明细表格 -->
@@ -95,7 +98,8 @@
 		<!-- 操作按钮 -->
 		<div style="margin-top: 24px; text-align: right;">
 			<el-button @click="drawerVisible = false">关闭</el-button>
-			<el-button type="danger" :disabled="!codeDetails.length || loading" @click="confirmBatchDestory"
+			<el-button
+type="danger" :disabled="!codeDetails.length || loading" @click="confirmBatchDestory"
 				:loading="loading">销毁</el-button>
 		</div>
 	</el-drawer>

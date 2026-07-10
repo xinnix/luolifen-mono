@@ -3,7 +3,7 @@
         <div class="platform-card__header">
             <h3 class="title">经销商库存</h3>
             <div class="extra">
-                <el-icon><Shop /></el-icon>
+                <el-icon><shop /></el-icon>
             </div>
         </div>
         <div class="platform-card__content">
@@ -12,7 +12,7 @@
                     <div class="metric-value">{{ stats.totalDealers }}</div>
                     <div class="metric-label">经销商数量</div>
                     <div class="metric-trend positive">
-                        <el-icon><CaretTop /></el-icon>
+                        <el-icon><caret-top /></el-icon>
                         {{ stats.dealerGrowth }}%
                     </div>
                 </div>
@@ -20,8 +20,8 @@
                     <div class="metric-value">{{ formatNumber(stats.totalInventory) }}</div>
                     <div class="metric-label">总库存量</div>
                     <div class="metric-trend" :class="stats.inventoryChange >= 0 ? 'positive' : 'negative'">
-                        <el-icon v-if="stats.inventoryChange >= 0"><CaretTop /></el-icon>
-                        <el-icon v-else><CaretBottom /></el-icon>
+                        <el-icon v-if="stats.inventoryChange >= 0"><caret-top /></el-icon>
+                        <el-icon v-else><caret-bottom /></el-icon>
                         {{ Math.abs(stats.inventoryChange) }}%
                     </div>
                 </div>
@@ -29,8 +29,8 @@
                     <div class="metric-value">{{ formatNumber(stats.averageInventory) }}</div>
                     <div class="metric-label">平均库存</div>
                     <div class="metric-trend" :class="stats.avgChange >= 0 ? 'positive' : 'negative'">
-                        <el-icon v-if="stats.avgChange >= 0"><CaretTop /></el-icon>
-                        <el-icon v-else><CaretBottom /></el-icon>
+                        <el-icon v-if="stats.avgChange >= 0"><caret-top /></el-icon>
+                        <el-icon v-else><caret-bottom /></el-icon>
                         {{ Math.abs(stats.avgChange) }}%
                     </div>
                 </div>

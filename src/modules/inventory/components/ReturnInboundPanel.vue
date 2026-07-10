@@ -1,6 +1,7 @@
 <template>
 	<!-- 退货入库弹窗 -->
-	<el-dialog v-model="visible" title="快捷退货入库" width="95%" :close-on-click-modal="false"
+	<el-dialog
+v-model="visible" title="快捷退货入库" width="95%" :close-on-click-modal="false"
 		:before-close="handleDialogClose" class="return-inbound-dialog" :lock-scroll="true" destroy-on-close top="2vh">
 		<div class="return-inbound-container">
 			<!-- 区域1：退货信息 -->
@@ -54,7 +55,8 @@
 							</el-col>
 							<el-col :span="8">
 								<el-form-item label="来源经销商" required>
-									<el-select v-model="selectedSourceDealerId" placeholder="请选择来源经销商" clearable
+									<el-select
+v-model="selectedSourceDealerId" placeholder="请选择来源经销商" clearable
 										filterable style="width: 100%" @change="handleSourceDealerSelectChange"
 										:loading="dealerSearchLoading">
 										<template #prefix>
@@ -62,7 +64,8 @@
 												<user />
 											</el-icon>
 										</template>
-										<el-option v-for="dealer in sourceDealerOptions" :key="dealer.id"
+										<el-option
+v-for="dealer in sourceDealerOptions" :key="dealer.id"
 											:label="dealer.name" :value="dealer.id" />
 									</el-select>
 									<!-- 快捷退货模式，不显示品牌信息 -->
@@ -109,7 +112,8 @@
 							<div class="section-content">
 								<!-- 扫码输入区域 -->
 								<div class="scan-input-area">
-									<el-input v-model="scanInput" :placeholder="getScanPlaceholder()" clearable
+									<el-input
+v-model="scanInput" :placeholder="getScanPlaceholder()" clearable
 										size="large" @keyup.enter="handleScan" :disabled="!selectedSourceDealerId"
 										class="scan-input">
 										<template #prepend>
@@ -119,7 +123,8 @@
 										</template>
 									</el-input>
 									<div class="action-buttons">
-										<el-button :type="getScanButtonType()" size="default" @click="handleScan"
+										<el-button
+:type="getScanButtonType()" size="default" @click="handleScan"
 											:disabled="getScanButtonDisabled()" class="scan-btn">
 											<el-icon>
 												<plus v-if="scanMode === 'normal'" />
@@ -127,7 +132,8 @@
 											</el-icon>
 											{{ getScanButtonText() }}
 										</el-button>
-										<el-upload :show-file-list="false" accept=".xlsx,.xls"
+										<el-upload
+:show-file-list="false" accept=".xlsx,.xls"
 											:before-upload="beforeImportExcel" v-if="scanMode === 'normal'">
 											<el-button size="default" class="import-btn">
 												<el-icon>
@@ -141,7 +147,8 @@
 
 								<!-- 扫码反馈信息 -->
 								<div v-if="lastScannedItem" class="scan-feedback">
-									<div class="feedback-content" :class="{
+									<div
+class="feedback-content" :class="{
 										'feedback-undo': lastScannedItem.action === 'undo',
 										'feedback-success': lastScannedItem.action !== 'undo',
 										'feedback-error': lastScannedItem.error
@@ -159,7 +166,8 @@
 
 								<!-- 操作提示 -->
 								<div class="operation-tips">
-									<el-alert :title="getOperationTip()" type="info" :show-icon="false"
+									<el-alert
+:title="getOperationTip()" type="info" :show-icon="false"
 										:closable="false" size="small" />
 								</div>
 
@@ -190,7 +198,8 @@
 											}}</el-tag>
 										</div>
 									</div>
-									<el-button v-if="scannedItems.length > 0" type="danger" size="small" link
+									<el-button
+v-if="scannedItems.length > 0" type="danger" size="small" link
 										@click="clearAllScanned" class="clear-btn">
 										<el-icon>
 											<delete />
@@ -202,22 +211,26 @@
 							<div class="section-content">
 								<div class="scan-list" ref="scanListRef">
 									<template v-if="scannedItems.length > 0">
-										<div v-for="(item, index) in [...scannedItems].reverse()" :key="item.code"
+										<div
+v-for="(item, index) in [...scannedItems].reverse()" :key="item.code"
 											class="scan-item">
 											<!-- 箱码项 -->
 											<div v-if="item.type === 'box'" class="box-item">
-												<div class="box-header" @click="
+												<div
+class="box-header" @click="
 													toggleBoxExpansion(
 														scannedItems.length - 1 - index
 													)
 													">
 													<div class="box-info">
-														<el-icon class="expand-icon" :class="{
+														<el-icon
+class="expand-icon" :class="{
 															expanded: item.isExpanded
 														}">
 															<arrow-right />
 														</el-icon>
-														<el-tag :type="item.status === 1
+														<el-tag
+:type="item.status === 1
 															? 'success'
 															: 'warning'
 															" size="small">
@@ -238,17 +251,20 @@
 															item.productCodes?.length || 0
 														}}件</span>
 														<!-- 状态指示器 -->
-														<el-icon v-if="item.status === 'loading'"
+														<el-icon
+v-if="item.status === 'loading'"
 															class="is-spinning status-icon">
 															<loading />
 														</el-icon>
-														<el-icon v-if="item.loadError" class="error-icon"
+														<el-icon
+v-if="item.loadError" class="error-icon"
 															:title="item.errorMessage">
 															<close />
 														</el-icon>
 													</div>
 													<div class="box-actions">
-														<el-button v-if="item.loadError" type="warning" size="small"
+														<el-button
+v-if="item.loadError" type="warning" size="small"
 															@click.stop="
 																handleItemRetry(
 																	item,
@@ -260,7 +276,8 @@
 															</el-icon>
 															重试
 														</el-button>
-														<el-button type="danger" size="small" link @click.stop="
+														<el-button
+type="danger" size="small" link @click.stop="
 															removeItem(
 																scannedItems.length - 1 - index
 															)
@@ -273,7 +290,8 @@
 													</div>
 												</div>
 												<!-- 箱内产品码展开区域 -->
-												<div v-if="
+												<div
+v-if="
 													item.isExpanded &&
 													item.productCodes?.length > 0
 												" class="box-products">
@@ -281,11 +299,13 @@
 														箱内产品码列表：
 													</div>
 													<div class="products-grid">
-														<div v-for="(
+														<div
+v-for="(
 															code, pIndex
 														) in item.productCodes" :key="code" class="product-code-chip">
 															<span class="code">{{ code }}</span>
-															<el-button type="danger" size="small" link @click="
+															<el-button
+type="danger" size="small" link @click="
 																removeProductFromBox(
 																	scannedItems.length -
 																	1 -
@@ -315,17 +335,20 @@
 														货号: {{ item.catNumber }}
 													</span>
 													<!-- 状态指示器 -->
-													<el-icon v-if="item.status === 'loading'"
+													<el-icon
+v-if="item.status === 'loading'"
 														class="is-spinning status-icon">
 														<loading />
 													</el-icon>
-													<el-icon v-if="item.loadError" class="error-icon"
+													<el-icon
+v-if="item.loadError" class="error-icon"
 														:title="item.errorMessage">
 														<close />
 													</el-icon>
 												</div>
 												<div class="product-actions">
-													<el-button v-if="item.loadError" type="warning" size="small" @click="
+													<el-button
+v-if="item.loadError" type="warning" size="small" @click="
 														handleItemRetry(
 															item,
 															scannedItems.length - 1 - index
@@ -336,7 +359,8 @@
 														</el-icon>
 														重试
 													</el-button>
-													<el-button type="danger" size="small" link @click="
+													<el-button
+type="danger" size="small" link @click="
 														handleItemDelete(
 															item,
 															scannedItems.length - 1 - index
@@ -351,7 +375,8 @@
 											</div>
 										</div>
 									</template>
-									<el-empty v-else :description="getEmptyDescription()" :image-size="60"
+									<el-empty
+v-else :description="getEmptyDescription()" :image-size="60"
 										class="scan-empty">
 										<template #image>
 											<el-icon size="60">
@@ -383,9 +408,11 @@
 							<div class="section-content">
 								<div class="stats-table-container">
 									<template v-if="statistics.products.length > 0">
-										<el-table :data="statistics.products" size="small" stripe height="100%"
+										<el-table
+:data="statistics.products" size="small" stripe height="100%"
 											class="stats-table">
-											<el-table-column prop="catNumber" label="货号" width="120"
+											<el-table-column
+prop="catNumber" label="货号" width="120"
 												show-overflow-tooltip>
 												<template #default="{ row }">
 													<span class="cat-number">{{
@@ -393,7 +420,8 @@
 													}}</span>
 												</template>
 											</el-table-column>
-											<el-table-column prop="productName" label="名称" min-width="80"
+											<el-table-column
+prop="productName" label="名称" min-width="80"
 												show-overflow-tooltip>
 												<template #default="{ row }">
 													<span class="product-name">
@@ -408,7 +436,8 @@
 													</el-tag>
 												</template>
 											</el-table-column>
-											<el-table-column prop="unpackedProductCount" label="散件" width="45"
+											<el-table-column
+prop="unpackedProductCount" label="散件" width="45"
 												align="center">
 												<template #default="{ row }">
 													<el-tag type="info" size="small" effect="light">
@@ -416,7 +445,8 @@
 													</el-tag>
 												</template>
 											</el-table-column>
-											<el-table-column prop="totalProductCount" label="总计" width="45"
+											<el-table-column
+prop="totalProductCount" label="总计" width="45"
 												align="center">
 												<template #default="{ row }">
 													<el-tag type="warning" size="small" effect="light">
@@ -445,7 +475,8 @@
 		<template #footer>
 			<div class="dialog-footer">
 				<el-button @click="handleDialogClose" size="large">取消</el-button>
-				<el-button type="primary" @click="confirmReturnInbound"
+				<el-button
+type="primary" @click="confirmReturnInbound"
 					:disabled="!selectedSourceDealerId || scannedItems.length === 0" size="large">
 					确认退货入库
 				</el-button>

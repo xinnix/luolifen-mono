@@ -47,7 +47,8 @@
             </div>
 
             <div class="alert-list">
-                <div v-for="alert in currentAlerts" :key="alert.id" class="alert-item"
+                <div
+v-for="alert in currentAlerts" :key="alert.id" class="alert-item"
                     :class="[`alert-${alert.level}`]">
                     <div class="alert-checkbox" v-if="showBatchActions">
                         <el-checkbox v-model="alert.selected" />

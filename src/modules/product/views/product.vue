@@ -112,7 +112,7 @@ async function onSubmit(data: any, { done, close }) {
 	const BATCH_SIZE = 20;
 	let allSuccess = 0;
 	let allFail = 0;
-	let allFailList: { row: number; name: string; catNumber: string; reason: string }[] = [];
+	const allFailList: { row: number; name: string; catNumber: string; reason: string }[] = [];
 
 	// 关闭导入文件弹窗，打开进度弹窗
 	close();

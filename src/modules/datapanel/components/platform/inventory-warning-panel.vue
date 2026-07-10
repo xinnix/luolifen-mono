@@ -5,7 +5,7 @@
             <div class="extra">
                 <el-badge :value="totalWarnings" :max="99" type="danger">
                     <el-button size="small" @click="refreshWarnings">
-                        <el-icon><Refresh /></el-icon>
+                        <el-icon><refresh /></el-icon>
                     </el-button>
                 </el-badge>
             </div>
@@ -37,9 +37,9 @@
                     :class="[`warning-${warning.level}`]"
                 >
                     <div class="warning-icon">
-                        <el-icon v-if="warning.level === 'urgent'"><WarningFilled /></el-icon>
-                        <el-icon v-else-if="warning.level === 'high'"><Warning /></el-icon>
-                        <el-icon v-else><InfoFilled /></el-icon>
+                        <el-icon v-if="warning.level === 'urgent'"><warning-filled /></el-icon>
+                        <el-icon v-else-if="warning.level === 'high'"><warning /></el-icon>
+                        <el-icon v-else><info-filled /></el-icon>
                     </div>
                     <div class="warning-content">
                         <div class="warning-title">{{ warning.title }}</div>

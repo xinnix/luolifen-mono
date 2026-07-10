@@ -5,31 +5,38 @@
         <div class="filter-section">
             <el-form :inline="true" :model="filterForm" class="filter-form">
                 <el-form-item label="品牌">
-                    <el-select v-model="filterForm.brandId" placeholder="请选择品牌" clearable filterable
+                    <el-select
+v-model="filterForm.brandId" placeholder="请选择品牌" clearable filterable
                         style="width: 200px">
-                        <el-option v-for="brand in brandOptions" :key="brand.id" :label="brand.name"
+                        <el-option
+v-for="brand in brandOptions" :key="brand.id" :label="brand.name"
                             :value="brand.id" />
                     </el-select>
                 </el-form-item>
 
                 <el-form-item label="经销商">
-                    <el-select v-model="filterForm.soldDealerId" placeholder="请选择经销商" clearable filterable
+                    <el-select
+v-model="filterForm.soldDealerId" placeholder="请选择经销商" clearable filterable
                         style="width: 200px">
-                        <el-option v-for="dealer in dealerOptions" :key="dealer.id" :label="dealer.name"
+                        <el-option
+v-for="dealer in dealerOptions" :key="dealer.id" :label="dealer.name"
                             :value="dealer.id" />
                     </el-select>
                 </el-form-item>
 
                 <el-form-item label="产品">
-                    <el-select v-model="filterForm.productId" placeholder="请选择产品" clearable filterable remote
+                    <el-select
+v-model="filterForm.productId" placeholder="请选择产品" clearable filterable remote
                         :remote-method="searchProducts" :loading="productSearchLoading" style="width: 250px">
-                        <el-option v-for="product in productOptions" :key="product.id"
+                        <el-option
+v-for="product in productOptions" :key="product.id"
                             :label="`${product.name} (${product.catNumber || '无货号'})`" :value="product.id" />
                     </el-select>
                 </el-form-item>
 
                 <el-form-item label="售出时间">
-                    <el-date-picker v-model="filterForm.dateRange" type="daterange" range-separator="至"
+                    <el-date-picker
+v-model="filterForm.dateRange" type="daterange" range-separator="至"
                         start-placeholder="开始日期" end-placeholder="结束日期" style="width: 280px"
                         value-format="YYYY-MM-DD" />
                 </el-form-item>
@@ -174,7 +181,8 @@
 
             <!-- 分页 -->
             <div class="pagination-section">
-                <el-pagination v-model:current-page="pagination.page" v-model:page-size="pagination.size"
+                <el-pagination
+v-model:current-page="pagination.page" v-model:page-size="pagination.size"
                     :page-sizes="[10, 20, 50, 100]" :total="pagination.total"
                     layout="total, sizes, prev, pager, next, jumper" @size-change="handleSizeChange"
                     @current-change="handleCurrentChange" />

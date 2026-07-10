@@ -12,7 +12,8 @@
 
 			<el-form ref="formRef" :model="formData" label-width="200px" class="conf-form">
 				<el-form-item :label="t('经销商自动收货时长（天）')" prop="confirmTransferInDays">
-					<el-input-number v-model="formData.confirmTransferInDays" :min="1" :max="365" placeholder="请输入天数"
+					<el-input-number
+v-model="formData.confirmTransferInDays" :min="1" :max="365" placeholder="请输入天数"
 						style="width: 200px" />
 					<span class="form-tip">{{ t("设置经销商自动确认收货的天数，范围1-365天") }}</span>
 				</el-form-item>
@@ -21,7 +22,8 @@
 				<el-divider content-position="left">{{ t("积分配置") }}</el-divider>
 
 				<el-form-item :label="t('导购关联模式')" prop="isGuideLinkedMode">
-					<el-switch v-model="formData.isGuideLinkedMode" :active-value="1" :inactive-value="0"
+					<el-switch
+v-model="formData.isGuideLinkedMode" :active-value="1" :inactive-value="0"
 						active-text="关联" inactive-text="不关联" />
 					<span class="form-tip">{{ t("开启后导购员扫码领奖需关联消费者扫码才能到账") }}</span>
 				</el-form-item>
@@ -30,37 +32,43 @@
 				<el-divider content-position="left">{{ t("库存阈值配置") }}</el-divider>
 
 				<el-form-item :label="t('区域经销商高库存阈值')" prop="regionalDealerHighStockThreshold">
-					<el-input-number v-model="formData.regionalDealerHighStockThreshold" :min="1" :max="999999"
+					<el-input-number
+v-model="formData.regionalDealerHighStockThreshold" :min="1" :max="999999"
 						placeholder="请输入阈值" style="width: 200px" />
 					<span class="form-tip">{{ t("设置区域经销商高库存预警阈值") }}</span>
 				</el-form-item>
 
 				<el-form-item :label="t('区域经销商低库存阈值')" prop="regionalDealerLowStockThreshold">
-					<el-input-number v-model="formData.regionalDealerLowStockThreshold" :min="1" :max="999999"
+					<el-input-number
+v-model="formData.regionalDealerLowStockThreshold" :min="1" :max="999999"
 						placeholder="请输入阈值" style="width: 200px" />
 					<span class="form-tip">{{ t("设置区域经销商低库存预警阈值") }}</span>
 				</el-form-item>
 
 				<el-form-item :label="t('门店高库存阈值')" prop="storeHighStockThreshold">
-					<el-input-number v-model="formData.storeHighStockThreshold" :min="1" :max="999999"
+					<el-input-number
+v-model="formData.storeHighStockThreshold" :min="1" :max="999999"
 						placeholder="请输入阈值" style="width: 200px" />
 					<span class="form-tip">{{ t("设置门店高库存预警阈值") }}</span>
 				</el-form-item>
 
 				<el-form-item :label="t('门店低库存阈值')" prop="storeLowStockThreshold">
-					<el-input-number v-model="formData.storeLowStockThreshold" :min="1" :max="999999"
+					<el-input-number
+v-model="formData.storeLowStockThreshold" :min="1" :max="999999"
 						placeholder="请输入阈值" style="width: 200px" />
 					<span class="form-tip">{{ t("设置门店低库存预警阈值") }}</span>
 				</el-form-item>
 
 				<el-form-item :label="t('产品滞销天数阈值')" prop="productSlowMovingDaysThreshold">
-					<el-input-number v-model="formData.productSlowMovingDaysThreshold" :min="1" :max="365"
+					<el-input-number
+v-model="formData.productSlowMovingDaysThreshold" :min="1" :max="365"
 						placeholder="请输入天数" style="width: 200px" />
 					<span class="form-tip">{{ t("设置产品滞销预警天数阈值，范围1-365天") }}</span>
 				</el-form-item>
 
 				<el-form-item :label="t('产品退货期限')" prop="productReturnDaysThreshold">
-					<el-input-number v-model="formData.productReturnDaysThreshold" :min="1" :max="365"
+					<el-input-number
+v-model="formData.productReturnDaysThreshold" :min="1" :max="365"
 						placeholder="请输入天数" style="width: 200px" />
 					<span class="form-tip">{{ t("设置产品退货期限，范围1-365天") }}</span>
 				</el-form-item>
@@ -74,7 +82,8 @@
 				</el-form-item>
 
 				<el-form-item :label="t('客服微信链接')" prop="customerServiceWechatLink">
-					<el-input v-model="formData.customerServiceWechatLink" placeholder="请输入客服微信链接"
+					<el-input
+v-model="formData.customerServiceWechatLink" placeholder="请输入客服微信链接"
 						style="width: 300px" />
 					<span class="form-tip">{{ t("设置企微客服链接") }}</span>
 				</el-form-item>

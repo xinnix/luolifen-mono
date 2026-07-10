@@ -9,7 +9,7 @@
                     <el-option label="近90天" value="90d" />
                 </el-select>
                 <el-button size="small" @click="refreshData">
-                    <el-icon><Refresh /></el-icon>
+                    <el-icon><refresh /></el-icon>
                 </el-button>
             </div>
         </div>
