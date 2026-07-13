@@ -538,38 +538,30 @@ const Crud = useCrud(
 	{
 		service: service.dealer.dealer,
 		onRefresh(params: any, { render }) {
-			// 检测品牌/搜索模式是否变更，需要重建表格清除 el-table 懒加载内部缓存
-			const brandChanged = params.brandId !== undefined && params.brandId !== searchParams.brandId;
-
 			// 更新搜索过滤参数
 			if (params.brandId !== undefined) searchParams.brandId = params.brandId;
 			if (params.status !== undefined) searchParams.status = params.status;
 			if (params.keyWord !== undefined) searchParams.keyWord = params.keyWord;
 
 			const isSearch = !!searchParams.keyWord;
-			const modeChanged = isSearch !== prevState.isSearch;
-			// 检测是否需要重建表格（品牌切换 or 搜索模式切换）
-			const needRecreate = brandChanged || modeChanged;
 
-			// 先记录状态，再决定路由
+			// 强制重建表格以清除 el-table 懒加载内部缓存
+			// cl-table 使用 lazy + tree-props 模式，子节点数据由 el-table 内部缓存
+			// 编辑/删除后 crud.refresh() 触发 onRefresh 查询根节点并 render，
+			// 但不重建表格的话 el-table 的 lazy 子节点缓存不会失效，展开后仍显示旧数据
+			isSearchMode.value = isSearch;
+			tableId.value++;
 			prevState.isSearch = isSearch;
 			if (params.brandId !== undefined) {
 				prevState.brandId = searchParams.brandId;
 			}
 
-			if (needRecreate) {
-				isSearchMode.value = isSearch;
-				tableId.value++;
-			}
-
-			// 搜索模式 → 全量查询+展开；普通模式 → 懒加载根节点
+			// 先 nextTick 等待表格重建完成，再加载数据
 			if (isSearch) {
-				const doSearch = () => handleSearchMode(render);
-				return needRecreate ? nextTick().then(() => doSearch()) : doSearch();
+				return nextTick().then(() => handleSearchMode(render));
 			}
 
-			const doNormal = () => handleNormalMode(render);
-			return needRecreate ? nextTick().then(() => doNormal()) : doNormal();
+			return nextTick().then(() => handleNormalMode(render));
 		}
 	}
 );
