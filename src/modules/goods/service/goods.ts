@@ -32,6 +32,11 @@ export class GoodsGoodsService extends BaseService {
     return goods;
   }
 
+  async update(params: any) {
+    delete params.initStock;
+    return await super.update(params);
+  }
+
   async delete(ids: any): Promise<void> {
     await this.goodsGoodsEntity.update(ids, { isDeleted: true });
   }
