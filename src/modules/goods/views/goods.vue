@@ -227,12 +227,8 @@ const Upsert = useUpsert({
 
 	async onOpened(data) {
 		if (Upsert.value.mode === "update") {
-			// 编辑时：当前未启用库存时才显示初库（用户可能想启用并设初库）
-			if (data.stockEnabled) {
-				Upsert.value.hideItem("initStock");
-			} else {
-				Upsert.value.showItem("initStock");
-			}
+			// 编辑时始终不显示初库，保存后通过库存管理按钮手动调整
+			Upsert.value.hideItem("initStock");
 		} else {
 			// 新增时：initStock 的显隐由 stockEnabled 控制
 			if (data.stockEnabled) {
@@ -359,9 +355,9 @@ const Table = useTable({
 		{
 			type: "op",
 			width: 320,
-			buttons: ({ scope: row }) => {
+			buttons: ({ scope }) => {
 				const btns = ["edit", "delete"];
-				if (row.stockEnabled) {
+				if (scope.row.stockEnabled) {
 					btns.push({
 						label: t("库存管理"),
 						type: "primary",
