@@ -5,16 +5,12 @@
 			<cl-refresh-btn />
 			<!-- 出库按钮 -->
 			<el-button type="success" @click="openOutboundDialog">出库</el-button>
-			<!-- 异常转运徽章：只在有异常时显示 -->
-			<div
-v-if="unhandledExceptionCount > 0"
-				class="exception-badge-wrapper"
-				@click="filterUnhandledExceptions"
+			<!-- 异常徽章：只在有异常时显示 -->
+			<div v-if="unhandledExceptionCount > 0" class="exception-badge-wrapper" @click="filterUnhandledExceptions"
 				:class="{ 'active': isExceptionFilterActive }">
 				<el-badge :value="unhandledExceptionCount" type="danger">
 					<el-button :type="isExceptionFilterActive ? 'danger' : ''">
-						<el-icon><warning /></el-icon>
-						异常转运
+						异常
 					</el-button>
 				</el-badge>
 			</div>
@@ -38,8 +34,7 @@ v-if="unhandledExceptionCount > 0"
 		<cl-upsert ref="Upsert" />
 
 		<!-- 出库面板组件 -->
-		<outbound-panel
-v-model:visible="outboundDialogVisible" :user-info="user.info" :current-dealer="currentDealer"
+		<outbound-panel v-model:visible="outboundDialogVisible" :user-info="user.info" :current-dealer="currentDealer"
 			:service="service" @success="handleOutboundSuccess" @refresh="refresh" ref="OutboundPanelRef" />
 	</cl-crud>
 
@@ -47,17 +42,11 @@ v-model:visible="outboundDialogVisible" :user-info="user.info" :current-dealer="
 	<transfer-detail-panel v-model:visible="detailDrawerVisible" :transfer-data="currentTransfer" />
 
 	<!-- 异常详情弹窗 -->
-	<exception-detail-dialog
-		v-model:visible="exceptionDetailVisible"
-		:exception-data="currentException"
-	/>
+	<exception-detail-dialog v-model:visible="exceptionDetailVisible" :exception-data="currentException" />
 
 	<!-- 解决异常弹窗 -->
-	<resolve-exception-dialog
-		v-model:visible="resolveExceptionVisible"
-		:transfer-data="resolveTransferData"
-		@success="handleResolveSuccess"
-	/>
+	<resolve-exception-dialog v-model:visible="resolveExceptionVisible" :transfer-data="resolveTransferData"
+		@success="handleResolveSuccess" />
 
 	<!-- 添加物流信息弹窗 -->
 	<el-dialog v-model="logisticsDialogVisible" title="物流信息" width="900px" :close-on-click-modal="false">
@@ -68,8 +57,7 @@ v-model:visible="outboundDialogVisible" :user-info="user.info" :current-dealer="
 					<template #header>
 						<div class="card-header">
 							<span class="header-title">物流信息</span>
-							<el-button
-v-if="logisticsForm.logisticsNo && !isEditingLogistics" type="text"
+							<el-button v-if="logisticsForm.logisticsNo && !isEditingLogistics" type="text"
 								@click="startEditLogistics" class="edit-btn">
 								<el-icon>
 									<edit />
@@ -82,8 +70,7 @@ v-if="logisticsForm.logisticsNo && !isEditingLogistics" type="text"
 						<el-row :gutter="20">
 							<el-col :span="12">
 								<el-form-item label="物流单号" required>
-									<el-input
-v-model="logisticsForm.logisticsNo" placeholder="请输入或扫描物流单号"
+									<el-input v-model="logisticsForm.logisticsNo" placeholder="请输入或扫描物流单号"
 										@change="handleLogisticsNoInput" @input="handleLogisticsNoChange"
 										:disabled="!isEditingLogistics && !!logisticsForm.logisticsNo" clearable>
 										<!-- <template #append v-if="logisticsForm.logisticsNo && !isEditingLogistics">
@@ -97,8 +84,7 @@ v-model="logisticsForm.logisticsNo" placeholder="请输入或扫描物流单号"
 							</el-col>
 							<el-col :span="12">
 								<el-form-item label="物流公司">
-									<el-input
-v-model="logisticsForm.logisticsCompany" placeholder="请输入物流公司名称"
+									<el-input v-model="logisticsForm.logisticsCompany" placeholder="请输入物流公司名称"
 										:disabled="!isEditingLogistics && !!logisticsForm.logisticsNo"
 										clearable></el-input>
 								</el-form-item>
@@ -147,8 +133,7 @@ v-model="logisticsForm.logisticsCompany" placeholder="请输入物流公司名�
 
 						<!-- 物流轨迹时间线 -->
 						<el-timeline v-else>
-							<el-timeline-item
-v-for="(item, index) in logisticsTracking" :key="index"
+							<el-timeline-item v-for="(item, index) in logisticsTracking" :key="index"
 								:timestamp="item.time" :type="index === 0 ? 'primary' : 'info'" placement="top">
 								<div class="tracking-item">
 									<div class="tracking-status" :class="{ 'current': index === 0 }">
@@ -621,7 +606,7 @@ const dateRange = ref<[string, string] | null>(null);
 const Search = useSearch({
 	items: [
 		{
-			label: t('所属品牌'),
+			label: t('品牌'),
 			prop: 'brandId',
 			component: {
 				name: 'el-select',
@@ -636,6 +621,8 @@ const Search = useSearch({
 							status: selectedStatus.value,
 							brandId: val
 						});
+						// 切换品牌时同步更新异常数量
+						updateExceptionCount(val);
 					}
 				},
 				options: []
@@ -1084,10 +1071,14 @@ function filterUnhandledExceptions() {
 
 	// 使用 nextTick 确保 UI 更新后再刷新列表
 	nextTick(async () => {
-		// 先重置搜索表单，确保下拉框显示正确
+		// 先重置搜索表单（仅更新状态），再恢复品牌筛选
 		await Search.value?.reset({
 			status: selectedStatus.value
 		});
+		// reset 会清空所有搜索字段，恢复品牌下拉选择
+		if (selectedBrand.value) {
+			Search.value?.setForm('brandId', selectedBrand.value);
+		}
 
 		// 再刷新列表
 		if (isExceptionFilterActive.value) {
@@ -1095,14 +1086,16 @@ function filterUnhandledExceptions() {
 				fromDealerId: user.info?.dealerId,
 				status: 1,
 				hasException: 1,
-				exceptionStatus: 1
+				exceptionStatus: 1,
+				brandId: selectedBrand.value
 			});
 		} else {
 			Crud.value?.refresh({
 				fromDealerId: user.info?.dealerId,
 				status: 0,
 				hasException: undefined,
-				exceptionStatus: undefined
+				exceptionStatus: undefined,
+				brandId: selectedBrand.value
 			});
 		}
 	});
@@ -1150,7 +1143,8 @@ async function handleResolveSuccess() {
 			fromDealerId: user.info?.dealerId,
 			status: 0,
 			hasException: undefined,
-			exceptionStatus: undefined
+			exceptionStatus: undefined,
+			brandId: selectedBrand.value
 		});
 	} else {
 		// 否则正常刷新列表
@@ -1158,19 +1152,24 @@ async function handleResolveSuccess() {
 	}
 }
 
-// 更新未处理异常数量
-async function updateExceptionCount() {
+// 更新未处理异常数量（支持按当前选中的品牌过滤）
+async function updateExceptionCount(brandId?: number | undefined) {
 	try {
-		console.log('[出库页面] 开始统计异常数量, dealerId:', user.info?.dealerId);
-		// 只统计已完成的流转单中的异常，因为异常只有在收货确认后才会产生
-		const result = await service.inventory.transfer.page({
+		console.log('[出库页面] 开始统计异常数量, dealerId:', user.info?.dealerId, 'brandId:', brandId);
+		const params: any = {
 			fromDealerId: user.info?.dealerId,
-			status: 1, // 只统计已完成的流转单
+			status: 1,
 			hasException: 1,
-			exceptionStatus: 1, // 未处理的异常
-			size: 1, // 只需要获取总数
+			exceptionStatus: 1,
+			size: 1,
 			page: 1
-		});
+		};
+		// 根据当前选中的品牌过滤，保证徽章数字与列表数据同步
+		const brand = brandId ?? selectedBrand.value;
+		if (brand) {
+			params.brandId = brand;
+		}
+		const result = await service.inventory.transfer.page(params);
 		console.log('[出库页面] 异常统计结果:', result);
 		// 修正：从 pagination 中读取 total
 		unhandledExceptionCount.value = result.pagination?.total || 0;
@@ -1210,7 +1209,7 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-/* ===== 异常转运徽章样式 ===== */
+/* ===== 异常徽章样式 ===== */
 .exception-badge-wrapper {
 	cursor: pointer;
 	transition: all 0.3s ease;
@@ -1226,9 +1225,12 @@ onMounted(async () => {
 }
 
 @keyframes pulse {
-	0%, 100% {
+
+	0%,
+	100% {
 		box-shadow: 0 0 0 0 rgba(245, 108, 108, 0.4);
 	}
+
 	50% {
 		box-shadow: 0 0 0 8px rgba(245, 108, 108, 0);
 	}
