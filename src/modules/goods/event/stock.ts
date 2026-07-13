@@ -97,11 +97,18 @@ export class GoodsStockEvent {
         totalProductionQuantity: 0,
       });
     }
+    // 未启用库存管理的商品跳过库存处理
+    const goods = await this.goodsGoodsEntity.findOne({ where: { id: goodsId } });
+    if (goods && !goods.stockEnabled) return;
+
     const beforeStockQuantity = stock.currentStockQuantity;
     if (changeType === 'increase') {
       stock.totalStockQuantity += quantity;
       stock.currentStockQuantity += quantity;
     } else if (changeType === 'decrease') {
+      if (stock.currentStockQuantity < quantity) {
+        throw new CoolCommException('库存不足');
+      }
       stock.currentStockQuantity -= quantity;
     }
 
@@ -120,12 +127,12 @@ export class GoodsStockEvent {
       operatorName: operatorName || '系统',
     });
 
-    if (beforeStockQuantity > 0 && stock.currentStockQuantity == 0) {
+    if (stock.currentStockQuantity <= 0) {
       this.goodsGoodsEntity.update(goodsId, {
         status: 0,
       });
     }
-    if (beforeStockQuantity == 0 && stock.currentStockQuantity > 0) {
+    if (beforeStockQuantity <= 0 && stock.currentStockQuantity > 0) {
       this.goodsGoodsEntity.update(goodsId, {
         status: 1,
       });

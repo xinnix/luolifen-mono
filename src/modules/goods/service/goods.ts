@@ -20,13 +20,15 @@ export class GoodsGoodsService extends BaseService {
     const operator = await this.baseSysUserEntity.findOne({
       where: { id: params.operatorId },
     });
-    this.coolEventManager.emit('goods.stock.increase', {
-      goodsId: goods.id,
-      quantity: params.initStock,
-      reason: '商品初始库存',
-      operatorId: params.operatorId,
-      operatorName: operator?.name,
-    });
+    if (params.stockEnabled) {
+      this.coolEventManager.emit('goods.stock.increase', {
+        goodsId: goods.id,
+        quantity: params.initStock,
+        reason: '商品初始库存',
+        operatorId: params.operatorId,
+        operatorName: operator?.name,
+      });
+    }
     return goods;
   }
 

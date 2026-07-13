@@ -43,6 +43,9 @@ export class GoodsGoodsEntity extends BaseEntity {
   @Column({ comment: '库存量', type: 'int', default: 0 })
   stock: number;
 
+  @Column({ comment: '是否启用库存管理', default: false })
+  stockEnabled: boolean;
+
   @Column({ comment: '启用状态', dict: ['禁用', '启用'], default: 1 })
   status: number;
 
