@@ -1169,7 +1169,7 @@ async function handleTypeSelectChange(typeId: number) {
 		}
 		dealerSearchLoading.value = true;
 		try {
-				const listParams: any = { parentId: props.userInfo?.dealerId };
+				const listParams: any = { parentId: props.userInfo?.dealerId, status: 1 };
 				if (isHeadDealer.value) {
 					// 总部：传品牌ID给后端精确过滤（FIND_IN_SET）
 					listParams.brandId = selectedBrandId.value;
@@ -1200,7 +1200,8 @@ async function handleTypeSelectChange(typeId: number) {
 	} else if (typeId === 1) {
 		try {
 			const res = await props.service.dealer.dealer.list({
-				id: props.currentDealer?.parentId
+				id: props.currentDealer?.parentId,
+					status: 1
 			});
 			// 应用品牌过滤
 			const filteredRes = filterDealersByBrand(res);
@@ -1222,7 +1223,7 @@ async function handleTypeSelectChange(typeId: number) {
 		try {
 			const parentId = props.currentDealer?.parentId;
 			if (!parentId) throw new Error('未获取到当前经销商的上级');
-			const res = await props.service.dealer.dealer.list({ parentId });
+			const res = await props.service.dealer.dealer.list({ parentId, status: 1 });
 			const filtered = res.filter((d: any) => d.id !== props.userInfo?.dealerId);
 			// 应用品牌过滤
 			const filteredRes = filterDealersByBrand(filtered);
