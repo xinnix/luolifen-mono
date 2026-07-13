@@ -227,7 +227,12 @@ const Upsert = useUpsert({
 
 	async onOpened(data) {
 		if (Upsert.value.mode === "update") {
-			Upsert.value.hideItem("initStock");
+			// 编辑时：当前未启用库存时才显示初库（用户可能想启用并设初库）
+			if (data.stockEnabled) {
+				Upsert.value.hideItem("initStock");
+			} else {
+				Upsert.value.showItem("initStock");
+			}
 		} else {
 			// 新增时：initStock 的显隐由 stockEnabled 控制
 			if (data.stockEnabled) {
@@ -248,9 +253,9 @@ const Upsert = useUpsert({
 	},
 });
 
-// 监听库存管理开关，新增时动态显示/隐藏初库数量
+// 监听库存管理开关，动态显示/隐藏初库数量
 watch(() => Upsert.value?.form?.stockEnabled, (val) => {
-	if (Upsert.value?.mode === "add") {
+	if (Upsert.value?.mode === "add" || Upsert.value?.mode === "update") {
 		if (val) {
 			Upsert.value?.showItem("initStock");
 		} else {
@@ -354,18 +359,19 @@ const Table = useTable({
 		{
 			type: "op",
 			width: 320,
-			buttons: [
-				"edit",
-				"delete",
-				{
-					label: t("库存管理"),
-					type: "primary",
-					hidden: ({ scope }) => !scope.row.stockEnabled,
-					onClick: ({ scope }) => {
-						openStockManage(scope.row);
-					},
-				},
-			],
+			buttons: ({ scope: row }) => {
+				const btns = ["edit", "delete"];
+				if (row.stockEnabled) {
+					btns.push({
+						label: t("库存管理"),
+						type: "primary",
+						onClick: ({ scope }) => {
+							openStockManage(scope.row);
+						},
+					});
+				}
+				return btns;
+			},
 		},
 	],
 });
