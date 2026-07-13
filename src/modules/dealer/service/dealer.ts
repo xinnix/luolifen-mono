@@ -210,6 +210,28 @@ export class DealerDealerService extends BaseService {
       updateTime: new Date(),
       brandIds: typeof rest.brandIds === 'string' ? rest.brandIds.split(',') : rest.brandIds,
     });
+
+    // 3. 如果禁用经销商，级联禁用所有子孙经销商及其关联用户账号
+    if (rest.status === 0) {
+      const descendantIds = await this.getChildrenDealers(id);
+      if (descendantIds.length > 0) {
+        // 级联禁用子孙经销商
+        await this.dealerDealerEntity.update(descendantIds, { status: 0 });
+
+        // 禁用关联的用户账号
+        const dealers = await this.dealerDealerEntity.find({
+          where: { id: In(descendantIds) },
+        });
+        for (const dealer of dealers) {
+          const users = await this.baseSysUserEntity.find({
+            where: { dealerId: dealer.id, isDeleted: 0 },
+          });
+          for (const user of users) {
+            await this.baseSysUserService.update({ id: user.id, status: 0 });
+          }
+        }
+      }
+    }
   }
 
   /**
