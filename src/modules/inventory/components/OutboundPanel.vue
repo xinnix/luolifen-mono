@@ -800,7 +800,7 @@ const dealerTreeCacheData = ref<any[]>([]);
 async function loadDealerTreeLazy(node: any, resolve: (data: any[]) => void) {
 	try {
 		const parentId = node.level === 0 ? props.userInfo?.dealerId : node.data.id;
-		const params: any = { parentId };
+		const params: any = { parentId, status: 1 };
 		// 总部出库时按品牌筛选（后端 FIND_IN_SET 精确过滤）
 		if (selectedBrandId.value) {
 			params.brandId = selectedBrandId.value;
