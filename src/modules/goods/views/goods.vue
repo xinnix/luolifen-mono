@@ -253,9 +253,9 @@ const Upsert = useUpsert({
 	},
 });
 
-// 监听库存管理开关，动态显示/隐藏初库数量
+// 监听库存管理开关，新增时动态显示/隐藏初库数量
 watch(() => Upsert.value?.form?.stockEnabled, (val) => {
-	if (Upsert.value?.mode === "add" || Upsert.value?.mode === "update") {
+	if (Upsert.value?.mode === "add") {
 		if (val) {
 			Upsert.value?.showItem("initStock");
 		} else {
