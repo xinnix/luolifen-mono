@@ -103,7 +103,7 @@ defineOptions({
 import { useCrud, useTable, useUpsert, useSearch } from "@cool-vue/crud";
 import { useCool } from "/@/cool";
 import { useI18n } from "vue-i18n";
-import { onMounted, reactive, ref, nextTick } from "vue";
+import { onMounted, reactive, ref, nextTick, watch } from "vue";
 import { ElMessage, FormInstance } from "element-plus";
 import { useUserStore } from "../../base/store/user";
 
@@ -198,6 +198,12 @@ const Upsert = useUpsert({
 			required: true,
 		},
 		{
+			label: t("启用库存管理"),
+			prop: "stockEnabled",
+			component: { name: "el-switch" },
+			value: false,
+		},
+		{
 			label: t("初次上架数量"),
 			prop: "initStock",
 			value: 1,
@@ -223,7 +229,12 @@ const Upsert = useUpsert({
 		if (Upsert.value.mode === "update") {
 			Upsert.value.hideItem("initStock");
 		} else {
-			Upsert.value.showItem("initStock");
+			// 新增时：initStock 的显隐由 stockEnabled 控制
+			if (data.stockEnabled) {
+				Upsert.value.showItem("initStock");
+			} else {
+				Upsert.value.hideItem("initStock");
+			}
 		}
 		data.price = data.price / 100;
 		data.cost = data.cost / 100;
@@ -235,6 +246,17 @@ const Upsert = useUpsert({
 		data.cost = Number(data.cost) * 100;
 		next(data);
 	},
+});
+
+// 监听库存管理开关，新增时动态显示/隐藏初库数量
+watch(() => Upsert.value?.form?.stockEnabled, (val) => {
+	if (Upsert.value?.mode === "add") {
+		if (val) {
+			Upsert.value?.showItem("initStock");
+		} else {
+			Upsert.value?.hideItem("initStock");
+		}
+	}
 });
 
 // cl-table
@@ -273,7 +295,7 @@ const Table = useTable({
 			minWidth: 140,
 			sortable: "custom",
 			formatter(row: any, column, value, index: number) {
-				return row.currentStockQuantity || 0;
+				return row.stockEnabled ? (row.currentStockQuantity || 0) : '-';
 			}
 		},
 		{
@@ -282,8 +304,14 @@ const Table = useTable({
 			minWidth: 140,
 			sortable: "custom",
 			formatter(row: any, column, value, index: number) {
-				return row.totalStockQuantity || 0;
+				return row.stockEnabled ? (row.totalStockQuantity || 0) : '-';
 			}
+		},
+		{
+			label: t("库存管理"),
+			prop: "stockEnabled",
+			minWidth: 100,
+			formatter: (row) => (row.stockEnabled ? '启用' : '未启用'),
 		},
 		{
 			label: t("主图"),
@@ -332,6 +360,7 @@ const Table = useTable({
 				{
 					label: t("库存管理"),
 					type: "primary",
+					hidden: ({ scope }) => !scope.row.stockEnabled,
 					onClick: ({ scope }) => {
 						openStockManage(scope.row);
 					},
