@@ -265,12 +265,17 @@ export class DealerDealerService extends BaseService {
     // 逻辑删除：将 isDeleted 标记为 1
     await this.dealerDealerEntity.update(allIds, { isDeleted: 1 });
 
-    // 同时禁用关联的用户账号
+    // 同时禁用关联的用户账号（通过 dealerId 查找用户记录，再通过 id 更新）
     const dealers = await this.dealerDealerEntity.find({
       where: { id: In(allIds) },
     });
     for (const dealer of dealers) {
-      await this.baseSysUserService.update({ dealerId: dealer.id, status: 0 });
+      const users = await this.baseSysUserEntity.find({
+        where: { dealerId: dealer.id, isDeleted: 0 },
+      });
+      for (const user of users) {
+        await this.baseSysUserService.update({ id: user.id, status: 0 });
+      }
     }
   }
 
