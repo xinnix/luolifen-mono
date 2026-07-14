@@ -2,7 +2,7 @@
 	<!-- 出库弹窗 -->
 	<el-dialog
 v-model="visible" width="95%" :close-on-click-modal="false"
-		:before-close="handleDialogClose" class="outbound-dialog" :lock-scroll="true" destroy-on-close top="2vh" :show-close="false">
+		:before-close="handleDialogClose" class="outbound-dialog" :lock-scroll="true" destroy-on-close top="1vh" :show-close="false">
 			<template #header="{ close }">
 				<div class="custom-dialog-header">
 					<span class="dialog-header-title">{{ isEditingDraft ? '编辑暂存出库' : '出库操作' }}</span>
@@ -66,8 +66,8 @@ v-model="visible" width="95%" :close-on-click-modal="false"
 					</div>
 				</div>
 				<div v-show="!isTransferInfoCollapsed" class="section-content">
-					<el-form :model="formData" label-width="100px" class="transfer-form">
-						<el-row :gutter="24">
+					<el-form :model="formData" label-width="85px" class="transfer-form">
+						<el-row :gutter="10">
 							<el-col :span="isHeadDealer ? 6 : 8">
 								<el-form-item label="转运单号" required>
 									<el-input v-model="outboundOrderNumber" readonly class="readonly-input">
@@ -168,7 +168,7 @@ v-for="brand in selectedDealerBrands" :key="brand"
 
 			<!-- 区域2：三列布局（扫码操作 | 商品列表 | 货物统计） -->
 			<div class="main-content-section">
-				<el-row :gutter="16">
+				<el-row :gutter="10">
 					<!-- 左侧：扫码操作区域 -->
 					<el-col :span="8">
 						<div class="section-card scan-operation-section">
@@ -1577,20 +1577,45 @@ async function fetchCodeDetails(code: string, codeType: string, source: string, 
 
 				if (existingIndex !== -1) {
 					conflictProducts.push(productCode);
-					scannedItems.value.splice(existingIndex, 1);
-					// 被删除的产品码索引在 box 临时项之前时，itemIndex 需要同步减一
-					if (existingIndex < itemIndex) {
-						itemIndex--;
-					}
 				} else {
 					remainingProducts.push(productCode);
 				}
 			});
 
 			if (conflictProducts.length > 0) {
-				ElMessage.warning(
-					`箱码 ${code} 中有 ${conflictProducts.length} 个产品码之前已作为散件扫描，已自动合并到整箱中`
-				);
+				// 弹窗由用户确认是否合并
+				try {
+					await ElMessageBox.confirm(
+						`箱码 ${code} 中包含 ${conflictProducts.length} 个已作为散件扫描的产品码，是否将它们合并到整箱中？\n\n冲突产品码：${conflictProducts.join('、')}`,
+						'确认合并',
+						{
+							confirmButtonText: '确认合并',
+							cancelButtonText: '取消添加',
+							type: 'warning',
+							distinguishCancelAndClose: true
+						}
+					);
+					// 用户确认合并：移除已作为散件扫描的产品码
+					conflictProducts.forEach((productCode: string) => {
+						const idx = scannedItems.value.findIndex(
+							item => item.type === 'product' && item.code === productCode
+						);
+						if (idx !== -1) {
+							scannedItems.value.splice(idx, 1);
+							if (idx < itemIndex) {
+								itemIndex--;
+							}
+						}
+					});
+				} catch (action) {
+					if (action === 'cancel') {
+						// 用户取消合并：移除箱码，不进入列表
+						scannedItems.value.splice(itemIndex, 1);
+						playErrorSound();
+						isSuccess = false;
+						return;
+					}
+				}
 			}
 
 			// 总部且已选择品牌：检查扫码的商品品牌是否与所选品牌一致（箱码）
@@ -2998,7 +3023,7 @@ function handleDialogClose() {
 		align-items: center;
 		justify-content: space-between;
 		padding: 0;
-		margin-right: 16px;
+		margin-right: 8px;
 	}
 
 	.dialog-header-title {
@@ -3034,7 +3059,7 @@ function handleDialogClose() {
 	}
 
 	.outbound-dialog :deep(.el-dialog__header) {
-		padding: 16px 20px 0;
+		padding: 10px 16px 0;
 		margin: 0;
 		border-bottom: 1px solid #e5e7eb;
 	}
@@ -3042,8 +3067,8 @@ function handleDialogClose() {
 	.outbound-container {
 		display: flex;
 		flex-direction: column;
-		gap: 16px;
-		padding: 24px;
+		gap: 10px;
+		padding: 14px 18px;
 		height: 85vh;
 		max-height: 900px;
 		min-height: 700px;
@@ -3063,7 +3088,7 @@ function handleDialogClose() {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		padding: 16px 20px;
+		padding: 10px 16px;
 		border-bottom: 1px solid #f1f5f9;
 		background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
 		border-radius: 12px 12px 0 0;
@@ -3084,7 +3109,7 @@ function handleDialogClose() {
 	}
 
 	.section-content {
-		padding: 20px;
+		padding: 8px 12px;
 		flex: 1;
 	}
 
@@ -3107,14 +3132,14 @@ function handleDialogClose() {
 	.section-status {
 		display: flex;
 		align-items: center;
-		gap: 12px;
+		gap: 8px;
 	}
 
 	.auto-save-status {
 		display: flex;
 		align-items: center;
-		gap: 6px;
-		padding: 6px 12px;
+		gap: 4px;
+		padding: 4px 8px;
 		background: rgba(16, 185, 129, 0.1);
 		border: 1px solid rgba(16, 185, 129, 0.2);
 		border-radius: 6px;
@@ -3150,18 +3175,18 @@ function handleDialogClose() {
 	.dealer-brands-display {
 		display: flex;
 		align-items: center;
-		gap: 12px;
+		gap: 8px;
 		padding: 8px 12px;
 		background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
 		border: 1px solid #0ea5e9;
 		border-radius: 6px;
-		margin-top: 8px;
+		margin-top: 4px;
 	}
 
 	.brands-label {
 		display: flex;
 		align-items: center;
-		gap: 6px;
+		gap: 4px;
 		font-weight: 600;
 		color: #0369a1;
 		font-size: 14px;
@@ -3171,7 +3196,7 @@ function handleDialogClose() {
 	.brands-content {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 6px;
+		gap: 4px;
 		flex: 1;
 	}
 
@@ -3185,7 +3210,7 @@ function handleDialogClose() {
 	.brands-loading {
 		display: flex;
 		align-items: center;
-		gap: 6px;
+		gap: 4px;
 		color: #6b7280;
 		font-size: 14px;
 	}
@@ -3217,7 +3242,7 @@ function handleDialogClose() {
 		flex: 1;
 		display: flex;
 		flex-direction: column;
-		gap: 16px;
+		gap: 10px;
 		overflow: hidden;
 		min-height: 0;
 	}
@@ -3251,7 +3276,7 @@ function handleDialogClose() {
 		background: #fef3c7;
 		border: 1px solid #f59e0b;
 		border-radius: 8px;
-		padding: 12px;
+		padding: 8px 12px;
 		flex-shrink: 0;
 		min-height: 65px;
 	}
@@ -3260,7 +3285,7 @@ function handleDialogClose() {
 		display: flex;
 		align-items: center;
 		gap: 8px;
-		margin-bottom: 12px;
+		margin-bottom: 8px;
 		font-weight: 600;
 		color: #92400e;
 	}
@@ -3272,7 +3297,7 @@ function handleDialogClose() {
 	}
 
 	.bind-content {
-		margin-top: 8px;
+		margin-top: 4px;
 	}
 
 	.product-option {
@@ -3290,14 +3315,14 @@ function handleDialogClose() {
 		background: #f0f9ff;
 		border: 1px solid #0ea5e9;
 		border-radius: 8px;
-		padding: 16px;
+		padding: 8px 12px;
 		flex-shrink: 0;
 	}
 
 	.action-buttons {
 		display: flex;
 		gap: 8px;
-		margin-top: 12px;
+		margin-top: 4px;
 	}
 
 	.scan-input :deep(.el-input__inner) {
@@ -3316,7 +3341,7 @@ function handleDialogClose() {
 		display: flex;
 		align-items: center;
 		gap: 8px;
-		padding: 12px 16px;
+		padding: 8px 12px;
 		border-radius: 8px;
 		font-weight: 500;
 		transition: all 0.3s ease;
@@ -3334,18 +3359,18 @@ function handleDialogClose() {
 		background: #f0f9ff;
 		border: 1px solid #0ea5e9;
 		border-radius: 8px;
-		padding: 12px;
-		margin-top: 12px;
+		padding: 8px 12px;
+		margin-top: 4px;
 	}
 
 	.brands-header {
 		display: flex;
 		align-items: center;
-		gap: 6px;
+		gap: 4px;
 		font-weight: 600;
 		color: #0369a1;
 		font-size: 14px;
-		margin-bottom: 8px;
+		margin-bottom: 4px;
 	}
 
 	/* 列表头部统计样式 */
@@ -3366,11 +3391,11 @@ function handleDialogClose() {
 		background: #fafafa;
 		overflow-y: auto;
 		min-height: 0;
-		padding: 8px;
+		padding: 6px;
 	}
 
 	.scan-item {
-		margin-bottom: 8px;
+		margin-bottom: 4px;
 		background: white;
 		border-radius: 8px;
 		border: 1px solid #e5e7eb;
@@ -3389,7 +3414,7 @@ function handleDialogClose() {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		padding: 10px 12px;
+		padding: 6px 10px;
 		cursor: pointer;
 		gap: 8px;
 	}
@@ -3398,7 +3423,7 @@ function handleDialogClose() {
 	.box-info {
 		display: flex;
 		align-items: center;
-		gap: 6px;
+		gap: 4px;
 		flex: 1;
 		min-width: 0;
 		overflow: hidden;
@@ -3468,7 +3493,7 @@ function handleDialogClose() {
 
 	/* ===== 箱内产品码展开区域 ===== */
 	.box-products {
-		padding: 8px 12px 12px;
+		padding: 6px 12px 10px;
 		border-top: 1px solid #f1f5f9;
 		background: #f8fafc;
 	}
@@ -3477,13 +3502,13 @@ function handleDialogClose() {
 		font-size: 12px;
 		font-weight: 600;
 		color: #374151;
-		margin-bottom: 8px;
+		margin-bottom: 4px;
 	}
 
 	.products-grid {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 6px;
+		gap: 4px;
 	}
 
 	.product-code-chip {
@@ -3504,14 +3529,14 @@ function handleDialogClose() {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		padding: 10px 12px;
+		padding: 6px 10px;
 		gap: 8px;
 	}
 
 	.product-info {
 		display: flex;
 		align-items: center;
-		gap: 6px;
+		gap: 4px;
 		flex: 1;
 		min-width: 0;
 		overflow: hidden;
@@ -3545,8 +3570,8 @@ function handleDialogClose() {
 	.dialog-footer {
 		display: flex;
 		justify-content: flex-end;
-		gap: 12px;
-		padding: 16px 24px;
+		gap: 8px;
+		padding: 12px 20px;
 		border-top: 1px solid #e5e7eb;
 		background: #f9fafb;
 	}
