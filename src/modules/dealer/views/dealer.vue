@@ -34,6 +34,14 @@
 			<!-- 新增、编辑 -->
 		<cl-upsert ref="Upsert" />
 	</cl-crud>
+
+<!-- 登录账号管理弹窗 -->
+<dealer-user-manager
+	v-model:visible="userManagerVisible"
+	:dealer-id="userManagerDealer?.id"
+	:dealer-name="userManagerDealer?.name"
+	:dealer-brand-ids="userManagerDealer?.brandIds?.split(',')"
+/>
 </template>
 
 <script lang="ts" setup>
@@ -49,11 +57,21 @@ import { onMounted, reactive, ref } from "vue";
 import { useUserStore } from "/@/modules/base/store/user";
 import { ElMessage, ElMessageBox } from "element-plus";
 import MapPicker from '../components/map-picker.vue';
+import DealerUserManager from '../components/dealer-user-manager.vue';
 const { service } = useCool();
 const { t } = useI18n();
 const brandList = ref<any[]>([]);
 const curUserDealer = ref();
 const user = useUserStore();
+
+// 登录账号管理弹窗状态
+const userManagerVisible = ref(false);
+const userManagerDealer = ref<any>(null);
+
+function openUserManager(row: any) {
+	userManagerDealer.value = row;
+	userManagerVisible.value = true;
+}
 
 // 当前选中的品牌（默认第一个可管理品牌）
 const selectedBrand = ref<number | undefined>(undefined);
@@ -586,16 +604,15 @@ const Table = useTable({
 		},
 		{
 			type: "op",
-			width: 250,
+			width: 350,
 			buttons: [
-				// {
-				// 	label: t("新增"),
-				// 	hidden: !service.dealer.dealer._permission?.add,
-				// 	type: "success",
-				// 	onClick: ({ scope }) => {
-				// 		Crud.value?.rowAppend({ parentId: scope.row.id });
-				// 	},
-				// },
+				{
+					label: t("管理账号"),
+					type: "warning",
+					onClick: ({ scope }) => {
+						openUserManager(scope.row);
+					}
+				},
 				"edit",
 				"delete",
 			],
