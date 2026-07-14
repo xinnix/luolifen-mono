@@ -10,6 +10,7 @@
 			<topbar />
 			<process />
 			<views />
+			<minimized-draft-bar />
 		</div>
 	</div>
 </template>
@@ -22,6 +23,7 @@ defineOptions({
 import { useBase } from '/$/base';
 import Topbar from './components/topbar.vue';
 import Slider from './components/slider.vue';
+import MinimizedDraftBar from '/@/modules/inventory/components/MinimizedDraftBar.vue';
 import process from './components/process.vue';
 import Views from './components/views.vue';
 

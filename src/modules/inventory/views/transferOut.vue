@@ -35,7 +35,7 @@
 
 		<!-- 出库面板组件 -->
 		<outbound-panel v-model:visible="outboundDialogVisible" :user-info="user.info" :current-dealer="currentDealer"
-			:service="service" @success="handleOutboundSuccess" @refresh="refresh" ref="OutboundPanelRef" />
+			:service="service" @success="handleOutboundSuccess" @refresh="refresh" @minimize="handleMinimizeEvent" ref="OutboundPanelRef" />
 	</cl-crud>
 
 	<!-- 流转单详情面板组件 -->
@@ -165,7 +165,7 @@
 </template>
 
 <script lang="ts" setup>
-import { onMounted, nextTick } from 'vue';
+import { onMounted, onActivated, onUnmounted, nextTick } from 'vue';
 
 defineOptions({
 	name: 'inventory-transfer'
@@ -196,8 +196,11 @@ import TransferDetailPanel from '../components/TransferDetailPanel.vue';
 import ExceptionDetailDialog from '../components/exception-detail-dialog.vue';
 import ResolveExceptionDialog from '../components/resolve-exception-dialog.vue';
 
-const { service } = useCool();
+const { service, route, router } = useCool();
 const { t } = useI18n();
+
+const STORAGE_KEY = '__minimized_draft__';
+let lastMinimizedDraftId: number | null = null;
 const selectedStatus = ref<number>(0);
 
 // 品牌列表 & 选中的品牌
@@ -263,9 +266,89 @@ function openOutboundDialog() {
 function handleOutboundSuccess() {
 	ElMessage.success('出库操作完成！');
 	outboundDialogVisible.value = false;
+	// 清除缩小状态
+	if (lastMinimizedDraftId) {
+		removeMinimizedDraft(lastMinimizedDraftId);
+		lastMinimizedDraftId = null;
+	}
 }
 
-// cl-upsert
+	// 处理从 OutboundPanel 发来的缩小事件
+	function handleMinimizeEvent(info: { draftId: number; transferOrderNumber: string; toDealerName: string; itemCount: number }) {
+		// 读取已有草稿列表，追加新记录
+		let drafts: any[] = [];
+		try {
+			const raw = localStorage.getItem(STORAGE_KEY);
+			if (raw) {
+				drafts = JSON.parse(raw);
+				if (!Array.isArray(drafts)) drafts = [];
+			}
+		} catch { drafts = []; }
+
+		// 去重：同一草稿不重复添加
+		if (!drafts.some((d: any) => d.draftId === info.draftId)) {
+			drafts.push({
+				draftId: info.draftId,
+				transferOrderNumber: info.transferOrderNumber,
+				dealerName: info.toDealerName,
+				itemCount: info.itemCount,
+				brandName: (info as any).brandName || '',
+				timestamp: Date.now()
+			});
+		}
+
+		lastMinimizedDraftId = info.draftId;
+		localStorage.setItem(STORAGE_KEY, JSON.stringify(drafts));
+		ElMessage.success('出库数据已暂存，页面底部可恢复');
+		// 通知全局恢复条刷新
+		const event = new CustomEvent('minimized-draft:changed', { detail: drafts });
+		window.dispatchEvent(event);
+	}
+
+	// 移除指定草稿（completeOutbound / deleteDraft 后调用）
+	function removeMinimizedDraft(draftId: number) {
+		try {
+			const raw = localStorage.getItem(STORAGE_KEY);
+			if (!raw) return;
+			let drafts = JSON.parse(raw);
+			if (!Array.isArray(drafts)) { localStorage.removeItem(STORAGE_KEY); return; }
+			drafts = drafts.filter((d: any) => d.draftId !== draftId);
+			if (drafts.length > 0) {
+				localStorage.setItem(STORAGE_KEY, JSON.stringify(drafts));
+			} else {
+				localStorage.removeItem(STORAGE_KEY);
+			}
+			// 通知全局恢复条刷新
+			const event = new CustomEvent('minimized-draft:changed', { detail: drafts });
+			window.dispatchEvent(event);
+		} catch (error) {
+			console.error('移除暂存状态失败:', error);
+		}
+	}
+
+	// 恢复缩小暂存的草稿
+	async function restoreMinimizedDraft(draftId: number) {
+		removeMinimizedDraft(draftId);
+		outboundDialogVisible.value = true;
+		try {
+			const draftData = await service.inventory.transfer.info({ id: draftId });
+			if (!draftData) {
+				ElMessage.error('暂存数据不存在，可能已被删除');
+				outboundDialogVisible.value = false;
+				return;
+			}
+			setTimeout(() => {
+				OutboundPanelRef.value?.editDraft(draftData);
+			}, 100);
+			router.replace({ query: {} });
+		} catch (error: any) {
+			console.error('恢复暂存数据失败:', error);
+			ElMessage.error(`恢复暂存数据失败: ${error.message || '请稍后重试'}`);
+			outboundDialogVisible.value = false;
+		}
+	}
+
+// cl-upsert// cl-upsert
 const Upsert = useUpsert({
 	items: [
 		{
@@ -1015,6 +1098,7 @@ function deleteDraft(row: any) {
 			try {
 				await service.inventory.transfer.delete({ ids: [row.id] });
 				ElMessage.success('暂存单删除成功');
+				removeMinimizedDraft(row.id);
 				Crud.value?.refresh();
 			} catch (error: any) {
 				console.error('删除失败:', error);
@@ -1179,6 +1263,18 @@ async function updateExceptionCount(brandId?: number | undefined) {
 	}
 }
 
+// 处理从 MinimizedDraftBar 或其他地方发来的恢复草稿事件
+function handleRestoreDraftEvent(e: Event) {
+	const detail = (e as CustomEvent).detail;
+	if (detail && detail.draftId) {
+		const draftId = Number(detail.draftId);
+		if (!isNaN(draftId) && draftId > 0) {
+			console.log('[出库页面] 接收到恢复草稿事件, draftId:', draftId);
+			restoreMinimizedDraft(draftId);
+		}
+	}
+}
+
 // 在 setup 中初始化
 onMounted(async () => {
 	// 加载品牌列表并初始化品牌筛选
@@ -1204,6 +1300,35 @@ onMounted(async () => {
 	// 确保 dealerId 存在后再加载未处理异常数量
 	if (user.info?.dealerId) {
 		await updateExceptionCount();
+	}
+
+		// 检测 localStorage 标记：从缩小恢复条跳转回来，自动恢复草稿
+		const restoreDraftId = localStorage.getItem('__restore_draft__');
+		if (restoreDraftId) {
+			localStorage.removeItem('__restore_draft__');
+			const draftId = Number(restoreDraftId);
+			if (!isNaN(draftId) && draftId > 0) {
+				console.log('[出库页面] 检测到恢复草稿请求, draftId:', draftId);
+				await restoreMinimizedDraft(draftId);
+			}
+		}
+
+		// 注册自定义事件监听，用于接收从 MinimizedDraftBar 发来的恢复草稿事件
+		window.addEventListener('restore-minimized-draft', handleRestoreDraftEvent);
+	});
+
+// keep-alive 重新激活时检查 localStorage 恢复标记
+onActivated(async () => {
+	// 每次激活时重新注册事件监听（keep-alive 重新激活时 listener 可能丢失）
+	window.addEventListener('restore-minimized-draft', handleRestoreDraftEvent);
+	const restoreDraftId = localStorage.getItem('__restore_draft__');
+	if (restoreDraftId) {
+		localStorage.removeItem('__restore_draft__');
+		const draftId = Number(restoreDraftId);
+		if (!isNaN(draftId) && draftId > 0) {
+			console.log('[出库页面] 检测到恢复草稿请求, draftId:', draftId);
+			await restoreMinimizedDraft(draftId);
+		}
 	}
 });
 </script>

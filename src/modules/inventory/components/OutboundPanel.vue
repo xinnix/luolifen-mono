@@ -1,8 +1,21 @@
 <template>
 	<!-- 出库弹窗 -->
 	<el-dialog
-v-model="visible" :title="isEditingDraft ? '编辑暂存出库' : '出库操作'" width="95%" :close-on-click-modal="false"
-		:before-close="handleDialogClose" class="outbound-dialog" :lock-scroll="true" destroy-on-close top="2vh">
+v-model="visible" width="95%" :close-on-click-modal="false"
+		:before-close="handleDialogClose" class="outbound-dialog" :lock-scroll="true" destroy-on-close top="2vh" :show-close="false">
+			<template #header="{ close }">
+				<div class="custom-dialog-header">
+					<span class="dialog-header-title">{{ isEditingDraft ? '编辑暂存出库' : '出库操作' }}</span>
+					<div class="dialog-header-actions">
+						<el-button text size="small" class="header-minimize-btn" @click="handleMinimize" :disabled="!selectedDealerId || scannedItems.length === 0">
+							<el-icon><minus /></el-icon>
+						</el-button>
+						<el-button text size="small" class="header-close-btn" @click="close">
+							<el-icon><close /></el-icon>
+						</el-button>
+					</div>
+				</div>
+			</template>
 		<div class="outbound-container">
 			<!-- 区域1：转运信息 -->
 			<div class="section-card transfer-info-section" :class="{ collapsed: isTransferInfoCollapsed }">
@@ -722,6 +735,7 @@ const emit = defineEmits<{
 	'update:visible': [value: boolean];
 	success: [void];
 	refresh: [void];
+	minimize: [info: { draftId: number; transferOrderNumber: string; toDealerName: string; itemCount: number; brandName: string }];
 }>();
 
 // 计算属性：弹窗显示状态
@@ -2375,6 +2389,8 @@ async function performAutoSave(force = false): Promise<boolean> {
 			fromDealerName: props.userInfo?.dealerName,
 			toDealerId: selectedDealerId.value,
 			toDealerName: selectedDealerName.value,
+			brandId: selectedBrandId.value,
+			brandName: selectedBrandId.value ? (brandsData.value.find(b => b.id === selectedBrandId.value)?.name || '') : '',
 			scannedMetadata: validItems,
 			status: 2
 		};
@@ -2462,1332 +2478,1084 @@ function handleDialogClose() {
 	}
 }
 
-// 重置表单数据
-function resetForm() {
-	scannedItems.value = [];
-	scanInput.value = '';
-	activeCollapseItems.value = [];
-	selectedDealerId.value = undefined;
-	lastScannedItem.value = null;
-	outboundOrderNumber.value = '';
-	scanMode.value = 'normal';
-
-	dealerOptions.value = [];
-	selectedType.value = 0;
-	isEditingDraft.value = false;
-	currentDraftId.value = null;
-	isTransferInfoCollapsed.value = false;
-
-	dealerInfoCache.value = new Map();
-	dealerTreeCacheData.value = [];
-
-	lastAutoSaveTime.value = null;
-	isAutoSaving.value = false;
-}
-
-// 删除草稿
-async function deleteDraft() {
-	if (!currentDraftId.value) {
-		console.log('没有草稿ID，跳过删除');
-		return;
-	}
-
-	try {
-		await props.service.inventory.transfer.delete({ ids: [currentDraftId.value] });
-		console.log('草稿删除成功:', currentDraftId.value);
-		currentDraftId.value = null;
-		isEditingDraft.value = false;
-		emit('refresh');
-
-	} catch (error: any) {
-		console.error('删除草稿失败:', error);
-	}
-}
-
-// 暂存功能
-async function saveDraft(autoClose = false) {
-	if (!selectedDealerId.value || scannedItems.value.length === 0) {
-		ElMessage.warning('请先选择目标经销商并添加产品');
-		return;
-	}
-
-	const validItems = scannedItems.value.filter(
-		item => !item.loadError && item.status !== 'loading'
-	);
-
-	if (validItems.length === 0) {
-		ElMessage.warning('没有有效的商品数据可以暂存');
-		return;
-	}
-
-	const draftData = {
-		id: currentDraftId.value,
-		transferOrderNumber: outboundOrderNumber.value,
-		type: selectedType.value,
-		fromDealerId: props.userInfo?.dealerId,
-		fromDealerName: props.userInfo?.dealerName,
-		toDealerId: selectedDealerId.value,
-		toDealerName: selectedDealerName.value,
-		scannedMetadata: validItems,
-		status: 2
-	};
-
-	try {
-		ElMessage.info('正在保存暂存数据...');
-
-		if (isEditingDraft.value && currentDraftId.value) {
-			await props.service.inventory.transfer.update(draftData);
-			ElMessage.success('暂存数据更新成功');
-		} else {
-			const result = await props.service.inventory.transfer.add(draftData);
-			if (result && result.id) {
-				currentDraftId.value = result.id;
-			}
-			ElMessage.success('数据暂存成功');
-		}
-
-		emit('refresh');
-
-		if (autoClose) {
-			stopAutoSave();
-			resetForm();
-			visible.value = false;
-		}
-	} catch (error: any) {
-		console.error('暂存失败:', error);
-		ElMessage.error(`暂存失败: ${error.message || '请稍后重试'}`);
-	}
-}
-
-function beforeImportExcel(file: File) {
-	const reader = new FileReader();
-	reader.onload = async function (e) {
-		try {
-			const data = new Uint8Array(e.target?.result as ArrayBuffer);
-			const workbook = XLSX.read(data, { type: 'array' });
-			const sheetName = workbook.SheetNames[0];
-			const worksheet = workbook.Sheets[sheetName];
-			const json = XLSX.utils.sheet_to_json<any>(worksheet);
-			if (!json.length) {
-				ElMessage.warning('导入的文件没有数据');
-				return false;
-			}
-
-			// 收集所有码值进行批量校验
-			const allCodes: string[] = [];
-			console.log('json', json);
-			json.forEach(row => {
-				if (row['码值']) {
-					const code = row['码值'].toString().trim();
-					if (code && !allCodes.includes(code)) {
-						allCodes.push(code);
-					}
-				}
-			});
-
-			if (allCodes.length === 0) {
-				ElMessage.warning('未找到有效的码值数据');
-				return false;
-			}
-
-			// 过滤掉已经扫描过的码值
-			const newCodes = allCodes.filter(code => {
-				// 检查是否已经在列表中
-				const alreadyScanned = scannedItems.value.some(item => item.code === code);
-				if (alreadyScanned) {
-					return false;
-				}
-				// 检查是否在箱子中
-				const inBox = scannedItems.value.some(item => {
-					if (item.type === 'box' && item.productCodes) {
-						return item.productCodes.includes(code);
-					}
-					return false;
-				});
-				return !inBox;
-			});
-
-			if (newCodes.length === 0) {
-				ElMessage.warning('所有码值都已经扫描过了');
-				return false;
-			}
-
-			// 调用后端批量校验接口
-			ElMessage.info('正在校验码的有效性...');
-			const checkResult = await props.service.itemcode.code.batchCheck({ codes: newCodes });
-
-			if (checkResult.invalidCodes && checkResult.invalidCodes.length > 0) {
-				const errorMessages = checkResult.invalidCodes
-					.map(item => `${item.code}: ${item.reason}`)
-					.join('\n');
-
-				playErrorSound();
-				ElMessageBox.alert(
-					`以下码校验未通过，请检查后重新导入：\n${errorMessages}`,
-					'导入失败',
-					{ type: 'error' }
-				);
-				return false;
-			}
-
-			// 批量添加有效码值到扫描列表
-			let successCount = 0;
-			const skipCount = allCodes.length - newCodes.length;
-
-			for (const code of newCodes) {
-				try {
-					// 检查码格式
-					const productCodePattern = /^[A-Z][0-9A-Z]{7}$/;
-					const miduoCodePattern = /^[0-9]{8}$/;
-					const boxCodePattern = /^X\d{6}[A-Z]{2}\d{4}$/;
-
-					let isValidFormat = false;
-					let source = 'normal';
-					let codeType = '';
-
-					if (productCodePattern.test(code)) {
-						// 校验产品码
-						const codeWithoutCheck = code.slice(0, -1);
-						const providedCheck = code.slice(-1);
-						const calculatedCheck = generateCheckDigit(codeWithoutCheck);
-
-						if (providedCheck === calculatedCheck) {
-							isValidFormat = true;
-							codeType = 'product';
-						}
-					} else if (boxCodePattern.test(code)) {
-						// 校验箱码日期
-						const dateStr = code.substring(1, 7);
-						const year = '20' + dateStr.substring(0, 2);
-						const month = dateStr.substring(2, 4);
-						const day = dateStr.substring(4, 6);
-
-						const date = new Date(parseInt(year), parseInt(month) - 1, parseInt(day));
-						if (
-							date.toString() !== 'Invalid Date' &&
-							date.getFullYear() === parseInt(year) &&
-							date.getMonth() === parseInt(month) - 1 &&
-							date.getDate() === parseInt(day)
-						) {
-							isValidFormat = true;
-							codeType = 'box';
-						}
-					} else if (miduoCodePattern.test(code)) {
-						isValidFormat = true;
-						source = 'miduo';
-						codeType = 'product';
-					}
-
-					if (isValidFormat) {
-						// 添加到扫描列表，显示为加载状态
-						const tempItem = {
-							code: code,
-							source: source,
-							type: codeType,
-							productName: '加载中...',
-							productId: null,
-							status: 'loading',
-							productCodes: codeType === 'box' ? [] : null,
-							isExpanded: false,
-							loadError: false,
-							errorMessage: ''
-						};
-
-						scannedItems.value.push(tempItem);
-						successCount++;
-
-						// 异步获取详细信息
-						fetchCodeDetails(code, codeType, source, scannedItems.value.length - 1);
-					} else {
-						console.warn(`跳过无效格式的码: ${code}`);
-					}
-				} catch (error) {
-					console.error(`处理码 ${code} 时出错:`, error);
-				}
-			}
-
-			// 更新最后扫描项
-			if (successCount > 0) {
-				lastScannedItem.value = {
-					code: '批量导入',
-					type: 'import',
-					productName: `${successCount} 个码值`,
-					action: 'add'
-				};
-			}
-
-			// 显示结果消息
-			let message = `成功导入 ${successCount} 个码值`;
-			if (skipCount > 0) {
-				message += `，跳过 ${skipCount} 个重复码值`;
-			}
-			ElMessage.success(message);
-
-			// 播放成功音效
-			if (successCount > 0) {
-				playSuccessSound();
-				// 触发自动保存
-				debouncedAutoSave();
-			}
-		} catch (error) {
-			console.error('导入Excel失败:', error);
-			ElMessage.error('导入失败，请检查文件格式是否正确');
-		}
-	};
-
-	reader.readAsArrayBuffer(file);
-	return false;
-}
-
-// 对外暴露的方法 - 用于编辑暂存单
-async function editDraft(draftData: any) {
-	isEditingDraft.value = true;
-	currentDraftId.value = draftData.id;
-	selectedType.value = draftData.type || 0;
-	// 先保存目标经销商 ID，因为 handleTypeSelectChange 会重置它
-	const targetDealerId = draftData.toDealerId;
-	outboundOrderNumber.value = draftData.transferOrderNumber || '';
-
-	if (draftData.scannedMetadata) {
-		scannedItems.value = draftData.scannedMetadata;
-	} else {
-		scannedItems.value = [];
-	}
-
-	await handleTypeSelectChange(selectedType.value);
-
-	// 先查询并缓存经销商信息，再设置 selectedDealerId（确保 render-value 能取到名称）
-	if (targetDealerId && !dealerInfoCache.value.has(targetDealerId)) {
-		try {
-			const info = await props.service.dealer.dealer.info({ id: targetDealerId });
-			if (info) {
-				dealerInfoCache.value.set(targetDealerId, {
-					name: info.name,
-					brandIds: info.brandIds,
-					parentId: info.parentId,
-					level: info.level
-				});
-				// 同步写入 cacheData，使 ElSelect 能显示未加载的经销商名称
-				dealerTreeCacheData.value.push({
-					id: info.id,
-					label: info.name,
-					value: info.id
-				});
-			}
-		} catch (error) {
-			console.error('获取经销商信息失败:', error);
-		}
-	}
-	// 恢复目标经销商 ID（handleTypeSelectChange 内部会清空它），此时缓存已有数据
-	console.log('[editDraft] dealerTreeCacheData:', dealerTreeCacheData.value.length, 'items');
-	selectedDealerId.value = targetDealerId;
-
-	startAutoSave();
-}
-
-// 界面相关的计算属性和方法
-const formData = reactive({});
-
-// 获取扫码输入框占位符
-function getScanPlaceholder() {
-	switch (scanMode.value) {
-		case 'normal':
-			return '请扫描或输入箱码/产品码';
-		case 'undo':
-			return '请扫描要撤销的箱码/产品码';
-		case 'bind':
-			return '请先选择产品，然后扫描要绑定的产品码';
-		default:
-			return '';
-	}
-}
-
-// 获取扫码按钮类型
-function getScanButtonType() {
-	switch (scanMode.value) {
-		case 'normal':
-			return 'primary';
-		case 'undo':
-			return 'danger';
-		case 'bind':
-			return 'warning';
-		default:
-			return 'primary';
-	}
-}
-
-// 获取扫码按钮禁用状态
-function getScanButtonDisabled() {
-	if (!selectedDealerId.value) return true;
-	if (scanMode.value === 'undo' && scannedItems.value.length === 0) return true;
-	if (scanMode.value === 'bind' && !selectedProductForBinding.value) return true;
-	return false;
-}
-
-// 获取扫码按钮文字
-function getScanButtonText() {
-	switch (scanMode.value) {
-		case 'normal':
-			return '添加';
-		case 'undo':
-			return '撤销';
-		case 'bind':
-			return '绑定';
-		default:
-			return '扫描';
-	}
-}
-
-// 获取反馈文本
-function getFeedbackText(item: any) {
-	const actionText =
-		item.action === 'undo' ? '刚撤销：' : item.action === 'bind' ? '刚绑定：' : '刚添加：';
-	const typeText = item.type === 'box' ? '箱码' : item.type == 'miduo' ? '米多产品码' : '产品码';
-	const productText = `(${item.productName || '未知产品'}${item.source === 'miduo' ? ' [米多]' : ''})`;
-	const countText = item.type === 'box' ? ` - ${item.productCodes?.length || 0}件` : '';
-
-	return `${actionText}${typeText}: ${item.code} ${productText}${countText}`;
-}
-
-// 获取空状态描述
-function getEmptyDescription() {
-	const typeText = selectedType.value === 1 ? '退货' : selectedType.value === 2 ? '调拨' : '';
-	return `请选择目标经销商后开始扫码${typeText}商品`;
-}
-
-// 获取操作提示信息
-function getOperationTip() {
-	if (!selectedDealerId.value) {
-		return '请先选择目标经销商';
-	}
-
-	switch (scanMode.value) {
-		case 'normal':
-			return '录入模式：扫描箱码或产品码进行添加';
-		case 'undo':
-			if (scannedItems.value.length === 0) {
-				return '撤销模式：当前没有可撤销的项目';
-			}
-			return '撤销模式：扫描要移除的箱码或产品码';
-		case 'bind':
-			if (!selectedProductForBinding.value) {
-				return '绑定模式：请先选择要绑定的产品';
-			}
-			return `绑定模式：扫描产品码绑定到 ${currentBindingProduct.value?.name}`;
-		default:
-			return '';
-	}
-}
-
-// 切换转运信息面板折叠状态
-function toggleTransferInfoCollapse() {
-	isTransferInfoCollapsed.value = !isTransferInfoCollapsed.value;
-}
-
-// 处理商品项的删除/解绑操作
-async function handleItemDelete(item: any, itemIndex: number) {
-	if (item.isNewBinding) {
-		// 新绑定的商品，弹出解除绑定确认
-		try {
-			await ElMessageBox.confirm(
-				`确定要解除产品码 "${item.code}" 与产品 "${item.productName}" 的绑定吗？`,
-				'解除绑定确认',
-				{
-					confirmButtonText: '确定解绑',
-					cancelButtonText: '取消',
-					type: 'warning',
-					confirmButtonClass: 'el-button--danger'
-				}
-			);
-
-			// 用户确认后执行解绑操作
-			await undoBinding(item.code, itemIndex);
-		} catch {
-			// 用户取消操作，不做任何处理
-		}
-	} else {
-		// 普通商品，直接删除
-		removeItem(itemIndex);
-	}
-}
-
-// 处理商品项的重试操作
-async function handleItemRetry(item: any, itemIndex: number) {
-	// 只有网络错误才允许重试，其他错误应该已经从列表中移除了
-	if (!item.loadError) {
-		return;
-	}
-
-	if (item.isNewBinding) {
-		// 新绑定的商品，重新执行绑定操作
-		if (!selectedProductForBinding.value || !currentBindingProduct.value) {
-			ElMessage.warning('请先选择要绑定的产品');
+	// 处理缩小按钮点击：暂存数据并关闭弹窗，通知父组件显示恢复条
+	async function handleMinimize() {
+		if (!selectedDealerId.value || scannedItems.value.length === 0) {
+			ElMessage.warning('请先选择目标经销商并添加产品');
 			return;
 		}
 
-		// 重置错误状态
-		item.loadError = false;
-		item.errorMessage = '';
-		item.status = 'binding';
+		// 先捕获数据，因为 saveDraft 内部会 resetForm 清空
+		const minimizeInfo = {
+			transferOrderNumber: outboundOrderNumber.value,
+			toDealerName: selectedDealerName.value || '未知经销商',
+			itemCount: scannedItems.value.length,
+			brandName: selectedBrandId.value ? (brandsData.value.find(b => b.id === selectedBrandId.value)?.name || '') : ''
+		};
+		const draftId = await saveDraft(true);
+		if (draftId) {
+			emit('minimize', { draftId, ...minimizeInfo });
+		}
+
+	}
+
+	// 重置表单数据
+	function resetForm() {
+		scannedItems.value = [];
+		scanInput.value = '';
+		activeCollapseItems.value = [];
+		selectedDealerId.value = undefined;
+		lastScannedItem.value = null;
+		outboundOrderNumber.value = '';
+		scanMode.value = 'normal';
+
+		dealerOptions.value = [];
+		selectedType.value = 0;
+		isEditingDraft.value = false;
+		currentDraftId.value = null;
+		isTransferInfoCollapsed.value = false;
+
+		dealerInfoCache.value = new Map();
+		dealerTreeCacheData.value = [];
+
+		lastAutoSaveTime.value = null;
+		isAutoSaving.value = false;
+	}
+
+	// 删除草稿
+	async function deleteDraft() {
+		if (!currentDraftId.value) {
+			console.log('没有草稿ID，跳过删除');
+			return;
+		}
 
 		try {
-			// 重新执行绑定操作
-			await performBinding(item.code, currentBindingProduct.value, itemIndex);
+			await props.service.inventory.transfer.delete({ ids: [currentDraftId.value] });
+			console.log('草稿删除成功:', currentDraftId.value);
+			currentDraftId.value = null;
+			isEditingDraft.value = false;
+			emit('refresh');
 
-			// 绑定成功，更新状态
-			item.status = 'normal';
-			ElMessage.success(`产品码 ${item.code} 重新绑定成功`);
 		} catch (error: any) {
-			// 根据错误类型处理
-			if (isNetworkError(error)) {
-				// 网络错误，允许重试
-				item.loadError = true;
-				item.errorMessage = error.message || '重新绑定失败';
-				item.status = 'normal';
-				ElMessage.error(`重新绑定失败: ${error.message}`);
+			console.error('删除草稿失败:', error);
+		}
+	}
+
+	// 暂存功能
+	async function saveDraft(autoClose = false): Promise<number | null> {
+		if (!selectedDealerId.value || scannedItems.value.length === 0) {
+			ElMessage.warning('请先选择目标经销商并添加产品');
+			return null;
+		}
+
+		const validItems = scannedItems.value.filter(
+			item => !item.loadError && item.status !== 'loading'
+		);
+
+		if (validItems.length === 0) {
+			ElMessage.warning('没有有效的商品数据可以暂存');
+			return null;
+		}
+
+		const draftData = {
+			id: currentDraftId.value,
+			transferOrderNumber: outboundOrderNumber.value,
+			type: selectedType.value,
+			fromDealerId: props.userInfo?.dealerId,
+			fromDealerName: props.userInfo?.dealerName,
+			toDealerId: selectedDealerId.value,
+			toDealerName: selectedDealerName.value,
+			brandId: selectedBrandId.value,
+			brandName: selectedBrandId.value ? (brandsData.value.find(b => b.id === selectedBrandId.value)?.name || '') : '',
+			scannedMetadata: validItems,
+			status: 2
+		};
+
+		try {
+			let savedId: number | null = null;
+			ElMessage.info('正在保存暂存数据...');
+
+			if (isEditingDraft.value && currentDraftId.value) {
+				await props.service.inventory.transfer.update(draftData);
+				savedId = currentDraftId.value;
+				ElMessage.success('暂存数据更新成功');
 			} else {
-				// 其他业务错误，从列表中移除
-				ElMessage.error(`绑定失败: ${error.message || '未知错误'}`);
-				scannedItems.value.splice(itemIndex, 1);
+				const result = await props.service.inventory.transfer.add(draftData);
+				savedId = result?.id || null;
+				if (savedId) {
+					currentDraftId.value = savedId;
+				}
+				ElMessage.success('数据暂存成功');
+			}
+
+			emit('refresh');
+
+			if (autoClose) {
+				stopAutoSave();
+				resetForm();
+				visible.value = false;
+			}
+			return savedId;
+		} catch (error: any) {
+			console.error('暂存失败:', error);
+			ElMessage.error(`暂存失败: ${error.message || '请稍后重试'}`);
+			return null;
+		}
+	}
+
+	function beforeImportExcel(file: File) {
+		const reader = new FileReader();
+		reader.onload = async function (e) {
+			try {
+				const data = new Uint8Array(e.target?.result as ArrayBuffer);
+				const workbook = XLSX.read(data, { type: 'array' });
+				const sheetName = workbook.SheetNames[0];
+				const worksheet = workbook.Sheets[sheetName];
+				const json = XLSX.utils.sheet_to_json<any>(worksheet);
+				if (!json.length) {
+					ElMessage.warning('导入的文件没有数据');
+					return false;
+				}
+
+				// 收集所有码值进行批量校验
+				const allCodes: string[] = [];
+				console.log('json', json);
+				json.forEach(row => {
+					if (row['码值']) {
+						const code = row['码值'].toString().trim();
+						if (code && !allCodes.includes(code)) {
+							allCodes.push(code);
+						}
+					}
+				});
+
+				if (allCodes.length === 0) {
+					ElMessage.warning('未找到有效的码值数据');
+					return false;
+				}
+
+				// 过滤掉已经扫描过的码值
+				const newCodes = allCodes.filter(code => {
+					const alreadyScanned = scannedItems.value.some(item => item.code === code);
+					if (alreadyScanned) { return false; }
+					const inBox = scannedItems.value.some(item => {
+						if (item.type === 'box' && item.productCodes) {
+							return item.productCodes.includes(code);
+						}
+						return false;
+					});
+					return !inBox;
+				});
+
+				if (newCodes.length === 0) {
+					ElMessage.warning('所有码值都已经扫描过了');
+					return false;
+				}
+
+				ElMessage.info('正在校验码的有效性...');
+				const checkResult = await props.service.itemcode.code.batchCheck({ codes: newCodes });
+
+				if (checkResult.invalidCodes && checkResult.invalidCodes.length > 0) {
+					const errorMessages = checkResult.invalidCodes
+						.map(item => `${item.code}: ${item.reason}`)
+						.join('\n');
+
+					playErrorSound();
+					ElMessageBox.alert(
+						`以下码校验未通过，请检查后重新导入：\n${errorMessages}`,
+						'导入失败',
+						{ type: 'error' }
+					);
+					return false;
+				}
+
+				let successCount = 0;
+				const skipCount = allCodes.length - newCodes.length;
+
+				for (const code of newCodes) {
+					try {
+						const productCodePattern = /^[A-Z][0-9A-Z]{7}$/;
+						const miduoCodePattern = /^[0-9]{8}$/;
+						const boxCodePattern = /^X\d{6}[A-Z]{2}\d{4}$/;
+
+						let isValidFormat = false;
+						let source = 'normal';
+						let codeType = '';
+
+						if (productCodePattern.test(code)) {
+							const codeWithoutCheck = code.slice(0, -1);
+							const providedCheck = code.slice(-1);
+							const calculatedCheck = generateCheckDigit(codeWithoutCheck);
+							if (providedCheck === calculatedCheck) {
+								isValidFormat = true;
+								codeType = 'product';
+							}
+						} else if (boxCodePattern.test(code)) {
+							const dateStr = code.substring(1, 7);
+							const year = '20' + dateStr.substring(0, 2);
+							const month = dateStr.substring(2, 4);
+							const day = dateStr.substring(4, 6);
+							const date = new Date(parseInt(year), parseInt(month) - 1, parseInt(day));
+							if (date.toString() !== 'Invalid Date' && date.getFullYear() === parseInt(year) && date.getMonth() === parseInt(month) - 1 && date.getDate() === parseInt(day)) {
+								isValidFormat = true;
+								codeType = 'box';
+							}
+						} else if (miduoCodePattern.test(code)) {
+							isValidFormat = true;
+							source = 'miduo';
+							codeType = 'product';
+						}
+
+						if (isValidFormat) {
+							const tempItem = {
+								code: code,
+								source: source,
+								type: codeType,
+								productName: '加载中...',
+								productId: null,
+								status: 'loading',
+								productCodes: codeType === 'box' ? [] : null,
+								isExpanded: false,
+								loadError: false,
+								errorMessage: ''
+							};
+							scannedItems.value.push(tempItem);
+							successCount++;
+							fetchCodeDetails(code, codeType, source, scannedItems.value.length - 1);
+						} else {
+							console.warn(`跳过无效格式的码: ${code}`);
+						}
+					} catch (error) {
+						console.error(`处理码 ${code} 时出错:`, error);
+					}
+				}
+
+				if (successCount > 0) {
+					lastScannedItem.value = {
+						code: '批量导入',
+						type: 'import',
+						productName: `${successCount} 个码值`,
+						action: 'add'
+					};
+				}
+
+				let message = `成功导入 ${successCount} 个码值`;
+				if (skipCount > 0) {
+					message += `，跳过 ${skipCount} 个重复码值`;
+				}
+				ElMessage.success(message);
+
+				if (successCount > 0) {
+					playSuccessSound();
+					debouncedAutoSave();
+				}
+			} catch (error) {
+				console.error('导入Excel失败:', error);
+				ElMessage.error('导入失败，请检查文件格式是否正确');
+			}
+		};
+
+		reader.readAsArrayBuffer(file);
+		return false;
+	}
+
+	// 对外暴露的方法 - 用于编辑暂存单
+	async function editDraft(draftData: any) {
+		isEditingDraft.value = true;
+		currentDraftId.value = draftData.id;
+		selectedType.value = draftData.type || 0;
+		const targetDealerId = draftData.toDealerId;
+		outboundOrderNumber.value = draftData.transferOrderNumber || '';
+
+		// 恢复品牌筛选
+		if (draftData.brandId != null) {
+			selectedBrandId.value = draftData.brandId;
+		}
+
+		if (draftData.scannedMetadata) {
+			scannedItems.value = draftData.scannedMetadata;
+		} else {
+			scannedItems.value = [];
+		}
+
+		await handleTypeSelectChange(selectedType.value);
+
+		if (targetDealerId && !dealerInfoCache.value.has(targetDealerId)) {
+			try {
+				const info = await props.service.dealer.dealer.info({ id: targetDealerId });
+				if (info) {
+					dealerInfoCache.value.set(targetDealerId, {
+						name: info.name,
+						brandIds: info.brandIds,
+						parentId: info.parentId,
+						level: info.level
+					});
+					dealerTreeCacheData.value.push({
+						id: info.id,
+						label: info.name,
+						value: info.id
+					});
+				}
+			} catch (error) {
+				console.error('获取经销商信息失败:', error);
 			}
 		}
-	} else {
-		// 普通商品，重新获取码信息
-		retryFetchCodeInfo(itemIndex);
-	}
-}
+		console.log('[editDraft] dealerTreeCacheData:', dealerTreeCacheData.value.length, 'items');
+		selectedDealerId.value = targetDealerId;
 
-// 对外暴露的方法 - 用于新建出库
-function openNew() {
-	resetForm();
-	dealerSearchLoading.value = false;
-	outboundOrderNumber.value = generateOutboundOrderNumber();
-	visible.value = true;
-	handleTypeSelectChange(0);
-	startAutoSave();
-}
-
-// 暴露方法给父组件
-defineExpose({
-	editDraft,
-	openNew
-});
-
-// 在页面卸载时停止自动保存
-onUnmounted(() => {
-	stopAutoSave();
-});
-
-// 在页面隐藏时执行一次保存
-onBeforeUnmount(() => {
-	if (selectedDealerId.value && scannedItems.value.length > 0) {
-		debouncedAutoSave();
-	}
-});
-
-// 监听页面可见性变化，在页面隐藏时保存
-onMounted(() => {
-	try {
-		initAudioEffects();
-	} catch (error) {
-		console.log('初始化音效失败:', error);
+		startAutoSave();
 	}
 
-	document.addEventListener('visibilitychange', () => {
-		if (document.hidden && selectedDealerId.value && scannedItems.value.length > 0) {
+	// 界面相关的计算属性和方法
+	const formData = reactive({});
+
+	// 获取扫码输入框占位符
+	function getScanPlaceholder() {
+		switch (scanMode.value) {
+			case 'normal': return '请扫描或输入箱码/产品码';
+			case 'undo': return '请扫描要撤销的箱码/产品码';
+			case 'bind': return '请先选择产品，然后扫描要绑定的产品码';
+			default: return '';
+		}
+	}
+
+	// 获取扫码按钮类型
+	function getScanButtonType() {
+		switch (scanMode.value) {
+			case 'normal': return 'primary';
+			case 'undo': return 'danger';
+			case 'bind': return 'warning';
+			default: return 'primary';
+		}
+	}
+
+	// 获取扫码按钮禁用状态
+	function getScanButtonDisabled() {
+		if (!selectedDealerId.value) return true;
+		if (scanMode.value === 'undo' && scannedItems.value.length === 0) return true;
+		if (scanMode.value === 'bind' && !selectedProductForBinding.value) return true;
+		return false;
+	}
+
+	// 获取扫码按钮文字
+	function getScanButtonText() {
+		switch (scanMode.value) {
+			case 'normal': return '添加';
+			case 'undo': return '撤销';
+			case 'bind': return '绑定';
+			default: return '扫描';
+		}
+	}
+
+	// 获取反馈文本
+	function getFeedbackText(item: any) {
+		const actionText = item.action === 'undo' ? '刚撤销：' : item.action === 'bind' ? '刚绑定：' : '刚添加：';
+		const typeText = item.type === 'box' ? '箱码' : item.type == 'miduo' ? '米多产品码' : '产品码';
+		const productText = `(${item.productName || '未知产品'}${item.source === 'miduo' ? ' [米多]' : ''})`;
+		const countText = item.type === 'box' ? ` - ${item.productCodes?.length || 0}件` : '';
+		return `${actionText}${typeText}: ${item.code} ${productText}${countText}`;
+	}
+
+	// 获取空状态描述
+	function getEmptyDescription() {
+		const typeText = selectedType.value === 1 ? '退货' : selectedType.value === 2 ? '调拨' : '';
+		return `请选择目标经销商后开始扫码${typeText}商品`;
+	}
+
+	// 获取操作提示信息
+	function getOperationTip() {
+		if (!selectedDealerId.value) return '请先选择目标经销商';
+		switch (scanMode.value) {
+			case 'normal': return '录入模式：扫描箱码或产品码进行添加';
+			case 'undo':
+				if (scannedItems.value.length === 0) return '撤销模式：当前没有可撤销的项目';
+				return '撤销模式：扫描要移除的箱码或产品码';
+			case 'bind':
+				if (!selectedProductForBinding.value) return '绑定模式：请先选择要绑定的产品';
+				return `绑定模式：扫描产品码绑定到 ${currentBindingProduct.value?.name}`;
+			default: return '';
+		}
+	}
+
+	// 切换转运信息面板折叠状态
+	function toggleTransferInfoCollapse() {
+		isTransferInfoCollapsed.value = !isTransferInfoCollapsed.value;
+	}
+
+	// 处理商品项的删除/解绑操作
+	async function handleItemDelete(item: any, itemIndex: number) {
+		if (item.isNewBinding) {
+			try {
+				await ElMessageBox.confirm(
+					`确定要解除产品码 "${item.code}" 与产品 "${item.productName}" 的绑定吗？`,
+					'解除绑定确认',
+					{
+						confirmButtonText: '确定解绑',
+						cancelButtonText: '取消',
+						type: 'warning',
+						confirmButtonClass: 'el-button--danger'
+					}
+				);
+				await undoBinding(item.code, itemIndex);
+			} catch {
+				// 用户取消操作
+			}
+		} else {
+			removeItem(itemIndex);
+		}
+	}
+
+	// 处理商品项的重试操作
+	async function handleItemRetry(item: any, itemIndex: number) {
+		if (!item.loadError) return;
+
+		if (item.isNewBinding) {
+			if (!selectedProductForBinding.value || !currentBindingProduct.value) {
+				ElMessage.warning('请先选择要绑定的产品');
+				return;
+			}
+			item.loadError = false;
+			item.errorMessage = '';
+			item.status = 'binding';
+			try {
+				await performBinding(item.code, currentBindingProduct.value, itemIndex);
+				item.status = 'normal';
+				ElMessage.success(`产品码 ${item.code} 重新绑定成功`);
+			} catch (error: any) {
+				if (isNetworkError(error)) {
+					item.loadError = true;
+					item.errorMessage = error.message || '重新绑定失败';
+					item.status = 'normal';
+					ElMessage.error(`重新绑定失败: ${error.message}`);
+				} else {
+					ElMessage.error(`绑定失败: ${error.message || '未知错误'}`);
+					scannedItems.value.splice(itemIndex, 1);
+				}
+			}
+		} else {
+			retryFetchCodeInfo(itemIndex);
+		}
+	}
+
+
+	// 对外暴露的方法 - 用于新建出库
+	function openNew() {
+		resetForm();
+		dealerSearchLoading.value = false;
+		outboundOrderNumber.value = generateOutboundOrderNumber();
+		visible.value = true;
+		handleTypeSelectChange(0);
+		startAutoSave();
+	}
+
+	// 暴露方法给父组件
+	defineExpose({
+		editDraft,
+		openNew
+	});
+
+	// 在页面卸载时停止自动保存
+	onUnmounted(() => {
+		stopAutoSave();
+	});
+
+	// 在页面隐藏时执行一次保存
+	onBeforeUnmount(() => {
+		if (selectedDealerId.value && scannedItems.value.length > 0) {
 			debouncedAutoSave();
 		}
 	});
-});
-</script>
 
-<style scoped>
-/* ===== 全局基础样式 ===== */
-.outbound-dialog {
-	--el-dialog-padding-primary: 0;
-}
-
-.outbound-dialog :deep(.el-dialog__body) {
-	padding: 0;
-}
-
-.outbound-container {
-	display: flex;
-	flex-direction: column;
-	gap: 16px;
-	padding: 24px;
-	height: 85vh;
-	max-height: 900px;
-	min-height: 700px;
-	overflow: hidden;
-}
-
-/* ===== 分区卡片通用样式 ===== */
-.section-card {
-	background: #ffffff;
-	border: 1px solid #e5e7eb;
-	border-radius: 12px;
-	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
-	transition: all 0.3s ease;
-}
-
-.section-header {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	padding: 16px 20px;
-	border-bottom: 1px solid #f1f5f9;
-	background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
-	border-radius: 12px 12px 0 0;
-}
-
-.section-title {
-	display: flex;
-	align-items: center;
-	font-size: 16px;
-	font-weight: 600;
-	color: #1f2937;
-}
-
-.section-icon {
-	margin-right: 8px;
-	font-size: 18px;
-	color: #6366f1;
-}
-
-.section-content {
-	padding: 20px;
-	flex: 1;
-}
-
-/* ===== 区域1：转运信息样式 ===== */
-.transfer-info-section {
-	flex-shrink: 0;
-	transition: all 0.3s ease;
-}
-
-.transfer-info-section.collapsed {
-	min-height: auto;
-}
-
-.collapse-btn {
-	padding: 4px 8px;
-	min-width: auto;
-	margin-left: 8px;
-}
-
-.section-status {
-	display: flex;
-	align-items: center;
-	gap: 12px;
-}
-
-.auto-save-status {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	padding: 6px 12px;
-	background: rgba(16, 185, 129, 0.1);
-	border: 1px solid rgba(16, 185, 129, 0.2);
-	border-radius: 6px;
-	font-size: 12px;
-	color: #059669;
-}
-
-.save-text {
-	font-weight: 500;
-}
-
-.mode-tag {
-	font-weight: 600;
-	border: none;
-	padding: 4px 12px;
-}
-
-.transfer-form {
-	margin: 0;
-}
-
-.readonly-input {
-	background-color: #f9fafb;
-}
-
-.readonly-input :deep(.el-input__inner) {
-	background-color: #f9fafb;
-	color: #374151;
-	font-weight: 500;
-}
-
-/* 经销商品牌显示区域 */
-.dealer-brands-display {
-	display: flex;
-	align-items: center;
-	gap: 12px;
-	padding: 8px 12px;
-	background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
-	border: 1px solid #0ea5e9;
-	border-radius: 6px;
-	margin-top: 8px;
-}
-
-.brands-label {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	font-weight: 600;
-	color: #0369a1;
-	font-size: 14px;
-	flex-shrink: 0;
-}
-
-.brands-content {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 6px;
-	flex: 1;
-}
-
-.brand-tag {
-	font-weight: 500;
-	border: 1px solid #10b981;
-	background: #ecfdf5;
-	color: #059669;
-}
-
-.brands-loading {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	color: #6b7280;
-	font-size: 14px;
-}
-
-/* ===== 主内容区域样式 ===== */
-.main-content-section {
-	flex: 1;
-	min-height: 0;
-	/* 重要：允许flex收缩 */
-	overflow: hidden;
-}
-
-.main-content-section :deep(.el-row) {
-	height: 100%;
-}
-
-.main-content-section :deep(.el-col) {
-	height: 100%;
-}
-
-/* ===== 区域2：三列布局样式 ===== */
-
-/* 左侧：扫码操作区域 */
-.scan-operation-section {
-	height: 100%;
-	display: flex;
-	flex-direction: column;
-	min-height: 0;
-}
-
-.scan-operation-section .section-content {
-	flex: 1;
-	display: flex;
-	flex-direction: column;
-	gap: 16px;
-	overflow: hidden;
-	min-height: 0;
-}
-
-/* 中间：扫码列表区域 */
-.scan-list-section {
-	height: 100%;
-	display: flex;
-	flex-direction: column;
-	min-height: 0;
-}
-
-.scan-list-section .section-content {
-	flex: 1;
-	overflow: hidden;
-	min-height: 0;
-	padding: 0;
-}
-
-.section-toolbar {
-	display: flex;
-	align-items: center;
-}
-
-.mode-switcher {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-}
-
-.mode-label {
-	font-size: 14px;
-	color: #6b7280;
-	font-weight: 500;
-}
-
-.help-icon {
-	color: #9ca3af;
-	cursor: help;
-	font-size: 16px;
-	margin-left: 4px;
-}
-
-/* 快速绑定区域样式 */
-.bind-product-area {
-	background: #fef3c7;
-	border: 1px solid #f59e0b;
-	border-radius: 8px;
-	padding: 12px;
-	flex-shrink: 0;
-	min-height: 65px;
-	/* 进一步减少高度 */
-}
-
-.bind-header {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	margin-bottom: 12px;
-	font-weight: 600;
-	color: #92400e;
-}
-
-.bind-stats {
-	display: flex;
-	gap: 8px;
-	margin-left: auto;
-}
-
-.bind-content {
-	margin-top: 8px;
-}
-
-.product-option {
-	display: flex;
-	justify-content: space-between;
-	align-items: center;
-	width: 100%;
-}
-
-.product-name {
-	flex: 1;
-	text-align: left;
-}
-
-.product-code {
-	color: #6b7280;
-	font-size: 12px;
-	font-family: monospace;
-}
-
-.product-brand {
-	color: #059669;
-	font-size: 11px;
-	font-weight: 500;
-	margin-left: 4px;
-}
-
-/* 扫码输入区域样式 */
-.scan-input-area {
-	background: #f0f9ff;
-	border: 1px solid #0ea5e9;
-	border-radius: 8px;
-	padding: 16px;
-	flex-shrink: 0;
-}
-
-.action-buttons {
-	display: flex;
-	gap: 8px;
-	margin-top: 12px;
-}
-
-.input-wrapper {
-	flex: 1;
-}
-
-.scan-input :deep(.el-input__inner) {
-	font-size: 16px;
-	font-weight: 500;
-}
-
-.action-buttons {
-	display: flex;
-	gap: 8px;
-	flex-shrink: 0;
-}
-
-.scan-btn,
-.import-btn {
-	min-width: 80px;
-	font-weight: 600;
-}
-
-/* 扫码反馈区域样式 */
-.scan-feedback {
-	flex-shrink: 0;
-}
-
-.feedback-content {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	padding: 12px 16px;
-	border-radius: 8px;
-	font-weight: 500;
-	transition: all 0.3s ease;
-}
-
-.feedback-success {
-	background: #f0f9ff;
-	border: 1px solid #0ea5e9;
-	color: #0369a1;
-}
-
-.feedback-undo {
-	background: #fef2f2;
-	border: 1px solid #f87171;
-	color: #dc2626;
-}
-
-.feedback-icon {
-	font-size: 16px;
-}
-
-.feedback-text {
-	font-size: 14px;
-}
-
-/* 操作提示样式 */
-.operation-tips {
-	flex-shrink: 0;
-	margin-top: auto;
-}
-
-.operation-tips :deep(.el-alert) {
-	border: none;
-	padding: 8px 12px;
-}
-
-/* 用户可服务品牌区域样式 */
-.user-brands-section {
-	flex-shrink: 0;
-	background: #f0f9ff;
-	border: 1px solid #0ea5e9;
-	border-radius: 8px;
-	padding: 12px;
-	margin-top: 12px;
-}
-
-.brands-header {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	font-weight: 600;
-	color: #0369a1;
-	font-size: 14px;
-	margin-bottom: 8px;
-}
-
-.user-brands-section .brands-content {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 6px;
-}
-
-.user-brands-section .brand-tag {
-	font-weight: 500;
-	border: 1px solid #3b82f6;
-	background: #dbeafe;
-	color: #1d4ed8;
-}
-
-/* 列表头部统计样式 */
-.list-stats {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-}
-
-.scan-stats-inline {
-	display: flex;
-	gap: 4px;
-}
-
-.stats-content {
-	display: flex;
-	align-items: center;
-	gap: 12px;
-	color: #365314;
-}
-
-.stats-icon {
-	font-size: 16px;
-}
-
-.stats-label {
-	font-weight: 600;
-	font-size: 14px;
-}
-
-.stats-tags {
-	display: flex;
-	gap: 8px;
-}
-
-.stats-total {
-	margin-left: auto;
-	font-size: 12px;
-	color: #4d7c0f;
-	font-weight: 500;
-}
-
-/* 扫码列表样式 */
-.scan-list {
-	flex: 1;
-	background: #fafafa;
-	overflow-y: auto;
-	min-height: 0;
-	/* 重要：允许 flex 收缩 */
-	padding: 8px;
-}
-
-/* 扫码项样式 */
-.scan-item {
-	margin-bottom: 8px;
-	background: white;
-	border-radius: 8px;
-	border: 1px solid #e5e7eb;
-	transition: all 0.2s ease;
-	overflow: hidden;
-}
-
-.scan-item:hover {
-	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-	border-color: #d1d5db;
-}
-
-/* 箱码项样式 */
-.box-item {
-	position: relative;
-}
-
-.box-header {
-	display: flex;
-	justify-content: space-between;
-	align-items: center;
-	padding: 12px 16px;
-	background: #f8fafc;
-	border-bottom: 1px solid #e5e7eb;
-	cursor: pointer;
-	transition: background-color 0.2s ease;
-}
-
-.box-header:hover {
-	background: #f1f5f9;
-}
-
-.box-info {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	flex: 1;
-}
-
-.expand-icon {
-	transition: transform 0.3s ease;
-	color: #6b7280;
-}
-
-.expand-icon.expanded {
-	transform: rotate(90deg);
-}
-
-.code-text {
-	font-family: monospace;
-	font-weight: 600;
-	color: #1f2937;
-	background: #f3f4f6;
-	padding: 2px 6px;
-	border-radius: 4px;
-	font-size: 13px;
-}
-
-.product-text {
-	color: #6b7280;
-	font-size: 13px;
-}
-
-.count-text {
-	color: #059669;
-	font-weight: 600;
-	font-size: 12px;
-	background: #ecfdf5;
-	padding: 2px 6px;
-	border-radius: 4px;
-}
-
-.status-icon {
-	color: #3b82f6;
-	margin-left: 4px;
-}
-
-.error-icon {
-	color: #dc2626;
-	margin-left: 4px;
-}
-
-.box-actions {
-	display: flex;
-	gap: 4px;
-}
-
-/* 箱内产品码展开区域 */
-.box-products {
-	background: #fafbfc;
-	border-top: 1px solid #e5e7eb;
-	padding: 12px 16px;
-}
-
-.products-header {
-	font-size: 12px;
-	color: #6b7280;
-	font-weight: 600;
-	margin-bottom: 8px;
-	padding-bottom: 8px;
-	border-bottom: 1px solid #e5e7eb;
-}
-
-.products-grid {
-	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-	gap: 8px;
-}
-
-.product-code-chip {
-	display: flex;
-	justify-content: space-between;
-	align-items: center;
-	background: white;
-	border: 1px solid #e5e7eb;
-	border-radius: 6px;
-	padding: 6px 10px;
-	font-size: 12px;
-	transition: all 0.2s ease;
-}
-
-.product-code-chip:hover {
-	border-color: #d1d5db;
-	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-}
-
-.product-code-chip .code {
-	font-family: monospace;
-	color: #374151;
-	font-weight: 500;
-}
-
-/* 单个产品码项样式 */
-.product-item {
-	display: flex;
-	justify-content: space-between;
-	align-items: center;
-	padding: 12px 16px;
-}
-
-.product-info {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	flex: 1;
-}
-
-.product-actions {
-	display: flex;
-	gap: 4px;
-}
-
-.scan-empty {
-	padding: 40px 20px;
-}
-
-/* ===== 区域3：货物统计样式 ===== */
-.stats-section {
-	height: 100%;
-	display: flex;
-	flex-direction: column;
-	min-height: 0;
-	/* 重要：允许flex收缩 */
-}
-
-.section-summary {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-}
-
-.stats-table-container {
-	flex: 1;
-	border: 1px solid #e5e7eb;
-	border-radius: 8px;
-	overflow: hidden;
-	min-height: 0;
-	/* 重要：允许flex收缩 */
-}
-
-.stats-table {
-	border-radius: 8px;
-}
-
-.stats-table :deep(.el-table__header) {
-	background-color: #f8fafc;
-}
-
-.stats-table :deep(.el-table th) {
-	background-color: #f8fafc;
-	color: #374151;
-	font-weight: 600;
-	font-size: 13px;
-	border-color: #e5e7eb;
-}
-
-.stats-table :deep(.el-table td) {
-	font-size: 13px;
-	border-color: #f1f5f9;
-}
-
-.cat-number {
-	font-family: monospace;
-	font-weight: 600;
-	color: #6366f1;
-	background: #eef2ff;
-	padding: 2px 6px;
-	border-radius: 4px;
-	font-size: 12px;
-}
-
-.product-name {
-	color: #374151;
-	font-weight: 500;
-}
-
-.stats-empty {
-	padding: 40px 20px;
-}
-
-/* ===== 底部按钮区域 ===== */
-.dialog-footer {
-	display: flex;
-	justify-content: flex-end;
-	gap: 12px;
-	padding: 16px 24px;
-	border-top: 1px solid #e5e7eb;
-	background: #f9fafb;
-}
-
-/* ===== 通用组件样式优化 ===== */
-.el-button {
-	border-radius: 8px;
-	font-weight: 500;
-	transition: all 0.2s ease;
-}
-
-.el-tag {
-	border-radius: 6px;
-	font-weight: 500;
-	border: none;
-}
-
-.el-input,
-.el-select {
-	border-radius: 8px;
-}
-
-.el-input :deep(.el-input__inner) {
-	border-radius: 8px;
-	transition: all 0.2s ease;
-}
-
-.el-select :deep(.el-input__inner) {
-	border-radius: 8px;
-}
-
-/* ===== 动画效果 ===== */
-.is-spinning {
-	animation: spin 1s linear infinite;
-}
-
-@keyframes spin {
-	from {
-		transform: rotate(0deg);
+	// 监听页面可见性变化，在页面隐藏时保存
+	onMounted(() => {
+		try {
+			initAudioEffects();
+		} catch (error) {
+			console.log('初始化音效失败:', error);
+		}
+
+		document.addEventListener('visibilitychange', () => {
+			if (document.hidden && selectedDealerId.value && scannedItems.value.length > 0) {
+				debouncedAutoSave();
+			}
+		});
+	});
+	</script>
+
+	<style scoped>
+	/* ===== 全局基础样式 ===== */
+	.outbound-dialog {
+		--el-dialog-padding-primary: 0;
 	}
 
-	to {
-		transform: rotate(360deg);
+	.outbound-dialog :deep(.el-dialog__body) {
+		padding: 0;
 	}
-}
 
-/* ===== 滚动条样式 ===== */
-.outbound-container::-webkit-scrollbar,
-.scan-list::-webkit-scrollbar {
-	width: 6px;
-}
+	/* ===== 自定义标题栏样式 ===== */
+	.custom-dialog-header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 0;
+		margin-right: 16px;
+	}
 
-.outbound-container::-webkit-scrollbar-track,
-.scan-list::-webkit-scrollbar-track {
-	background: #f1f5f9;
-	border-radius: 3px;
-}
+	.dialog-header-title {
+		font-size: 16px;
+		font-weight: 600;
+		color: #1f2937;
+	}
 
-.outbound-container::-webkit-scrollbar-thumb,
-.scan-list::-webkit-scrollbar-thumb {
-	background: #cbd5e1;
-	border-radius: 3px;
-	transition: background 0.2s ease;
-}
+	.dialog-header-actions {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+	}
 
-.outbound-container::-webkit-scrollbar-thumb:hover,
-.scan-list::-webkit-scrollbar-thumb:hover {
-	background: #94a3b8;
-}
+	.header-minimize-btn,
+	.header-close-btn {
+		font-size: 16px;
+		color: #909399;
+		border: none;
+		padding: 4px;
+		min-width: auto;
+		height: auto;
+	}
 
-/* ===== 响应式设计 ===== */
-@media (max-width: 1400px) {
+	.header-minimize-btn:hover {
+		color: #6366f1;
+		background: #f0f0ff;
+	}
+
+	.header-close-btn:hover {
+		color: #f56c6c;
+		background: #fef0f0;
+	}
+
+	.outbound-dialog :deep(.el-dialog__header) {
+		padding: 16px 20px 0;
+		margin: 0;
+		border-bottom: 1px solid #e5e7eb;
+	}
+
 	.outbound-container {
-		padding: 16px;
-		gap: 12px;
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
+		padding: 24px;
+		height: 85vh;
+		max-height: 900px;
+		min-height: 700px;
+		overflow: hidden;
+	}
+
+	/* ===== 分区卡片通用样式 ===== */
+	.section-card {
+		background: #ffffff;
+		border: 1px solid #e5e7eb;
+		border-radius: 12px;
+		box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+		transition: all 0.3s ease;
+	}
+
+	.section-header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 16px 20px;
+		border-bottom: 1px solid #f1f5f9;
+		background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+		border-radius: 12px 12px 0 0;
+	}
+
+	.section-title {
+		display: flex;
+		align-items: center;
+		font-size: 16px;
+		font-weight: 600;
+		color: #1f2937;
+	}
+
+	.section-icon {
+		margin-right: 8px;
+		font-size: 18px;
+		color: #6366f1;
 	}
 
 	.section-content {
-		padding: 16px;
+		padding: 20px;
+		flex: 1;
 	}
 
-	.stats-section {
-		height: 350px;
+	/* ===== 区域1：转运信息样式 ===== */
+	.transfer-info-section {
+		flex-shrink: 0;
+		transition: all 0.3s ease;
 	}
-}
 
-@media (max-width: 1200px) {
-	.scan-input-row {
-		flex-direction: column;
+	.transfer-info-section.collapsed {
+		min-height: auto;
+	}
+
+	.collapse-btn {
+		padding: 4px 8px;
+		min-width: auto;
+		margin-left: 8px;
+	}
+
+	.section-status {
+		display: flex;
+		align-items: center;
 		gap: 12px;
 	}
 
-	.input-wrapper {
+	.auto-save-status {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		padding: 6px 12px;
+		background: rgba(16, 185, 129, 0.1);
+		border: 1px solid rgba(16, 185, 129, 0.2);
+		border-radius: 6px;
+		font-size: 12px;
+		color: #059669;
+	}
+
+	.save-text {
+		font-weight: 500;
+	}
+
+	.mode-tag {
+		font-weight: 600;
+		border: none;
+		padding: 4px 12px;
+	}
+
+	.transfer-form {
+		margin: 0;
+	}
+
+	.readonly-input {
+		background-color: #f9fafb;
+	}
+
+	.readonly-input :deep(.el-input__inner) {
+		background-color: #f9fafb;
+		color: #374151;
+		font-weight: 500;
+	}
+
+	/* 经销商品牌显示区域 */
+	.dealer-brands-display {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		padding: 8px 12px;
+		background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
+		border: 1px solid #0ea5e9;
+		border-radius: 6px;
+		margin-top: 8px;
+	}
+
+	.brands-label {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		font-weight: 600;
+		color: #0369a1;
+		font-size: 14px;
+		flex-shrink: 0;
+	}
+
+	.brands-content {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+		flex: 1;
+	}
+
+	.brand-tag {
+		font-weight: 500;
+		border: 1px solid #10b981;
+		background: #ecfdf5;
+		color: #059669;
+	}
+
+	.brands-loading {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		color: #6b7280;
+		font-size: 14px;
+	}
+
+	/* ===== 主内容区域样式 ===== */
+	.main-content-section {
+		flex: 1;
+		min-height: 0;
+		overflow: hidden;
+	}
+
+	.main-content-section :deep(.el-row) {
+		height: 100%;
+	}
+
+	.main-content-section :deep(.el-col) {
+		height: 100%;
+	}
+
+	/* ===== 区域2：三列布局样式 ===== */
+	.scan-operation-section {
+		height: 100%;
+		display: flex;
+		flex-direction: column;
+		min-height: 0;
+	}
+
+	.scan-operation-section .section-content {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
+		overflow: hidden;
+		min-height: 0;
+	}
+
+	.scan-list-section {
+		height: 100%;
+		display: flex;
+		flex-direction: column;
+		min-height: 0;
+	}
+
+	.scan-list-section .section-content {
+		flex: 1;
+		overflow: hidden;
+		min-height: 0;
+		padding: 0;
+	}
+
+	.section-toolbar {
+		display: flex;
+		align-items: center;
+	}
+
+	.mode-switcher {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+
+	.bind-product-area {
+		background: #fef3c7;
+		border: 1px solid #f59e0b;
+		border-radius: 8px;
+		padding: 12px;
+		flex-shrink: 0;
+		min-height: 65px;
+	}
+
+	.bind-header {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		margin-bottom: 12px;
+		font-weight: 600;
+		color: #92400e;
+	}
+
+	.bind-stats {
+		display: flex;
+		gap: 8px;
+		margin-left: auto;
+	}
+
+	.bind-content {
+		margin-top: 8px;
+	}
+
+	.product-option {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
 		width: 100%;
+	}
+
+	.product-name { flex: 1; text-align: left; }
+	.product-code { color: #6b7280; font-size: 12px; font-family: monospace; }
+	.product-brand { color: #059669; font-size: 11px; font-weight: 500; margin-left: 4px; }
+
+	.scan-input-area {
+		background: #f0f9ff;
+		border: 1px solid #0ea5e9;
+		border-radius: 8px;
+		padding: 16px;
+		flex-shrink: 0;
 	}
 
 	.action-buttons {
-		width: 100%;
-		justify-content: center;
+		display: flex;
+		gap: 8px;
+		margin-top: 12px;
+	}
+
+	.scan-input :deep(.el-input__inner) {
+		font-size: 16px;
+		font-weight: 500;
+	}
+
+	.scan-btn, .import-btn {
+		min-width: 80px;
+		font-weight: 600;
+	}
+
+	.scan-feedback { flex-shrink: 0; }
+
+	.feedback-content {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		padding: 12px 16px;
+		border-radius: 8px;
+		font-weight: 500;
+		transition: all 0.3s ease;
+	}
+
+	.feedback-success { background: #f0f9ff; border: 1px solid #0ea5e9; color: #0369a1; }
+	.feedback-undo { background: #fef2f2; border: 1px solid #f87171; color: #dc2626; }
+	.feedback-icon { font-size: 16px; }
+	.feedback-text { font-size: 14px; }
+
+	.operation-tips { flex-shrink: 0; margin-top: auto; }
+
+	.user-brands-section {
+		flex-shrink: 0;
+		background: #f0f9ff;
+		border: 1px solid #0ea5e9;
+		border-radius: 8px;
+		padding: 12px;
+		margin-top: 12px;
+	}
+
+	.brands-header {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		font-weight: 600;
+		color: #0369a1;
+		font-size: 14px;
+		margin-bottom: 8px;
+	}
+
+	/* 列表头部统计样式 */
+	.list-stats {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+
+	.scan-stats-inline {
+		display: flex;
+		gap: 4px;
+	}
+
+	/* ===== 扫码列表样式 ===== */
+	.scan-list {
+		flex: 1;
+		background: #fafafa;
+		overflow-y: auto;
+		min-height: 0;
+		padding: 8px;
+	}
+
+	.scan-item {
+		margin-bottom: 8px;
+		background: white;
+		border-radius: 8px;
+		border: 1px solid #e5e7eb;
+		transition: all 0.2s ease;
+		overflow: hidden;
+	}
+
+	.scan-item:hover {
+		box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+		border-color: #d1d5db;
+	}
+
+	/* ===== 已扫描列表条目内部样式 ===== */
+	/* 箱码项头部：flex 行布局将信息区和操作按钮分开 */
+	.box-header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 10px 12px;
+		cursor: pointer;
+		gap: 8px;
+	}
+
+	/* 箱码信息区：flex 行布局排列图标、标签、码值、产品名、件数、状态 */
+	.box-info {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+	}
+
+	/* 展开/收起箭头图标 */
+	.expand-icon {
+		font-size: 14px;
+		color: #9ca3af;
+		transition: transform 0.2s ease;
+		flex-shrink: 0;
+	}
+
+	.expand-icon.expanded {
+		transform: rotate(90deg);
+	}
+
+	/* 箱码值样式 */
+	.box-info .code-text {
+		font-family: 'SF Mono', 'Monaco', 'Menlo', monospace;
+		font-size: 13px;
+		font-weight: 600;
+		color: #1f2937;
+		flex-shrink: 0;
+	}
+
+	/* 产品名样式 */
+	.box-info .product-text {
+		font-size: 12px;
+		color: #6b7280;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		min-width: 0;
+	}
+
+	/* 件数标签 */
+	.count-text {
+		font-size: 11px;
+		font-weight: 600;
+		color: #6366f1;
+		background: #eef2ff;
+		padding: 1px 6px;
+		border-radius: 4px;
+		flex-shrink: 0;
+	}
+
+	/* 状态图标 */
+	.status-icon {
+		font-size: 14px;
+		flex-shrink: 0;
+	}
+
+	.error-icon {
+		font-size: 14px;
+		color: #f56c6c;
+		flex-shrink: 0;
+	}
+
+	/* 箱码操作按钮区 */
+	.box-actions {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		flex-shrink: 0;
+	}
+
+	/* ===== 箱内产品码展开区域 ===== */
+	.box-products {
+		padding: 8px 12px 12px;
+		border-top: 1px solid #f1f5f9;
+		background: #f8fafc;
+	}
+
+	.products-header {
+		font-size: 12px;
+		font-weight: 600;
+		color: #374151;
+		margin-bottom: 8px;
 	}
 
 	.products-grid {
-		grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
 	}
-}
-</style>
+
+	.product-code-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		padding: 4px 6px 4px 10px;
+		background: white;
+		border: 1px solid #e5e7eb;
+		border-radius: 6px;
+		font-family: 'SF Mono', 'Monaco', 'Menlo', monospace;
+		font-size: 11px;
+		color: #374151;
+	}
+
+	/* ===== 散件产品码项样式 ===== */
+	.product-item {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 10px 12px;
+		gap: 8px;
+	}
+
+	.product-info {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+	}
+
+	.product-info .code-text {
+		font-family: 'SF Mono', 'Monaco', 'Menlo', monospace;
+		font-size: 13px;
+		font-weight: 600;
+		color: #1f2937;
+		flex-shrink: 0;
+	}
+
+	.product-info .product-text {
+		font-size: 12px;
+		color: #6b7280;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		min-width: 0;
+	}
+
+	.product-actions {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		flex-shrink: 0;
+	}
+
+	/* ===== 底部按钮区域 ===== */
+	.dialog-footer {
+		display: flex;
+		justify-content: flex-end;
+		gap: 12px;
+		padding: 16px 24px;
+		border-top: 1px solid #e5e7eb;
+		background: #f9fafb;
+	}
+
+	/* ===== 通用组件样式优化 ===== */
+	.el-button { border-radius: 8px; font-weight: 500; transition: all 0.2s ease; }
+	.el-tag { border-radius: 6px; font-weight: 500; border: none; }
+
+	/* ===== 动画效果 ===== */
+	.is-spinning { animation: spin 1s linear infinite; }
+	@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+	</style>
