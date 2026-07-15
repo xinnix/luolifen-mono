@@ -1265,6 +1265,11 @@ declare namespace Eps {
 		stock?: number;
 
 		/**
+		 * 是否启用库存管理
+		 */
+		stockEnabled?: boolean;
+
+		/**
 		 * 启用状态
 		 */
 		status?: number;

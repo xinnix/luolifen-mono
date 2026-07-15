@@ -1,0 +1,292 @@
+/**
+ * useAutoSave
+ * 自动保存 + 草稿管理逻辑
+ *
+ * 设计：管理自动保存定时器、草稿 CRUD、表单重置。
+ * handleDialogClose / handleMinimize / confirmOutbound / editDraft / openNew
+ * 等因需要 emit 或跨 composable 调用，留在主组件中作为"胶水函数"。
+ */
+import { ref, onUnmounted, onBeforeUnmount, onMounted, type Ref } from 'vue';
+import { ElMessage } from 'element-plus';
+
+export function useAutoSave(
+  service: any,
+  scannedItems: Ref<any[]>,
+  selectedDealerId: Ref<number | undefined>,
+  selectedType: Ref<number>,
+  selectedDealerName: { value: string | null },
+  selectedBrandId: Ref<number | undefined>,
+  brandsData: Ref<{ id: number; name: string }[]>,
+  outboundOrderNumber: Ref<string>,
+) {
+  // ============ 状态 ============
+  const isEditingDraft = ref(false);
+  const currentDraftId = ref<number | null>(null);
+
+  const autoSaveTimer = ref<number | null>(null);
+  const autoSaveInterval = ref(5000);
+  const lastAutoSaveTime = ref<Date | null>(null);
+  const isAutoSaving = ref(false);
+  const saveEpoch = ref(0); // 从 let 改为 ref，async/await 后引用稳定
+  const saveDebounceTimer = ref<ReturnType<typeof setTimeout> | null>(null);
+
+  // ============ 自动保存函数 ============
+
+  function debouncedAutoSave() {
+    if (saveDebounceTimer.value) {
+      clearTimeout(saveDebounceTimer.value);
+    }
+    saveDebounceTimer.value = setTimeout(() => {
+      performAutoSave();
+    }, 1000);
+  }
+
+  function startAutoSave() {
+    stopAutoSave();
+
+    autoSaveTimer.value = setInterval(async () => {
+      if (selectedDealerId.value && scannedItems.value.length > 0 && !isAutoSaving.value) {
+        await performAutoSave();
+      }
+    }, autoSaveInterval.value);
+
+    console.log('自动保存已启动，间隔：', autoSaveInterval.value / 1000, '秒');
+  }
+
+  function stopAutoSave() {
+    if (autoSaveTimer.value) {
+      clearInterval(autoSaveTimer.value);
+      autoSaveTimer.value = null;
+      console.log('自动保存已停止');
+    }
+    if (saveDebounceTimer.value) {
+      clearTimeout(saveDebounceTimer.value);
+      saveDebounceTimer.value = null;
+    }
+  }
+
+  async function performAutoSave(force = false): Promise<boolean> {
+    if (isAutoSaving.value) {
+      console.log('自动保存正在进行中，跳过本次保存');
+      return false;
+    }
+
+    if (!selectedDealerId.value || scannedItems.value.length === 0) {
+      console.log('缺少必要条件，跳过自动保存');
+      return false;
+    }
+
+    if (!force && lastAutoSaveTime.value) {
+      const timeDiff = Date.now() - lastAutoSaveTime.value.getTime();
+      if (timeDiff < 5000) {
+        console.log('距离上次保存时间过短，跳过本次保存');
+        return false;
+      }
+    }
+
+    isAutoSaving.value = true;
+    console.log('开始执行自动保存...');
+
+    try {
+      const validItems = scannedItems.value.filter(
+        (item: any) => !item.loadError && item.status !== 'loading'
+      );
+
+      if (validItems.length === 0) {
+        console.log('没有有效的商品数据，跳过自动保存');
+        return false;
+      }
+
+      const draftData: any = {
+        id: currentDraftId.value,
+        transferOrderNumber: outboundOrderNumber.value,
+        type: selectedType.value,
+        fromDealerId: undefined, // 由调用方通过 userInfo 填充
+        fromDealerName: undefined, // 由调用方填充
+        toDealerId: selectedDealerId.value,
+        toDealerName: selectedDealerName.value,
+        brandId: selectedBrandId.value,
+        brandName: selectedBrandId.value ? (brandsData.value.find((b: any) => b.id === selectedBrandId.value)?.name || '') : '',
+        scannedMetadata: validItems,
+        status: 2,
+      };
+
+      const epoch = saveEpoch.value;
+
+      if (isEditingDraft.value && currentDraftId.value) {
+        console.log('更新暂存数据:', currentDraftId.value);
+        await service.inventory.transfer.update(draftData);
+        if (epoch !== saveEpoch.value) {
+          console.log('经销商已切换，丢弃更新结果');
+          return false;
+        }
+      } else {
+        console.log('创建新的暂存数据');
+        const result = await service.inventory.transfer.add(draftData);
+        if (epoch !== saveEpoch.value) {
+          console.log('经销商已切换，丢弃新建结果');
+          return false;
+        }
+        if (result && result.id) {
+          currentDraftId.value = result.id;
+          isEditingDraft.value = true;
+        }
+      }
+
+      lastAutoSaveTime.value = new Date();
+      console.log('自动保存成功，时间：', lastAutoSaveTime.value.toLocaleTimeString());
+      return true;
+    } catch (error: any) {
+      console.error('自动保存失败:', error);
+      return false;
+    } finally {
+      isAutoSaving.value = false;
+    }
+  }
+
+  async function manualSave() {
+    if (!selectedDealerId.value || scannedItems.value.length === 0) {
+      ElMessage.warning('请先选择目标经销商并添加产品');
+      return;
+    }
+
+    ElMessage.info('正在保存数据...');
+    const saved = await performAutoSave(true);
+    if (saved) {
+      ElMessage.success('数据保存成功');
+    } else {
+      ElMessage.warning('没有可保存的有效数据（所有项目可能仍在加载中或加载失败）');
+    }
+  }
+
+  // ============ 草稿 CRUD ============
+
+  function resetForm() {
+    scannedItems.value = [];
+    selectedDealerId.value = undefined;
+    selectedType.value = 0;
+    isEditingDraft.value = false;
+    currentDraftId.value = null;
+    lastAutoSaveTime.value = null;
+    isAutoSaving.value = false;
+  }
+
+  async function deleteDraft() {
+    if (!currentDraftId.value) {
+      console.log('没有草稿ID，跳过删除');
+      return;
+    }
+
+    try {
+      await service.inventory.transfer.delete({ ids: [currentDraftId.value] });
+      console.log('草稿删除成功:', currentDraftId.value);
+      currentDraftId.value = null;
+      isEditingDraft.value = false;
+    } catch (error: any) {
+      console.error('删除草稿失败:', error);
+    }
+  }
+
+  async function saveDraft(userInfo: any, emitRefresh: () => void, autoClose = false): Promise<number | null> {
+    if (!selectedDealerId.value || scannedItems.value.length === 0) {
+      ElMessage.warning('请先选择目标经销商并添加产品');
+      return null;
+    }
+
+    const validItems = scannedItems.value.filter(
+      (item: any) => !item.loadError && item.status !== 'loading'
+    );
+
+    if (validItems.length === 0) {
+      ElMessage.warning('没有有效的商品数据可以暂存');
+      return null;
+    }
+
+    const draftData: any = {
+      id: currentDraftId.value,
+      transferOrderNumber: outboundOrderNumber.value,
+      type: selectedType.value,
+      fromDealerId: userInfo?.dealerId,
+      fromDealerName: userInfo?.dealerName,
+      toDealerId: selectedDealerId.value,
+      toDealerName: selectedDealerName.value,
+      brandId: selectedBrandId.value,
+      brandName: selectedBrandId.value ? (brandsData.value.find((b: any) => b.id === selectedBrandId.value)?.name || '') : '',
+      scannedMetadata: validItems,
+      status: 2,
+    };
+
+    try {
+      let savedId: number | null = null;
+      ElMessage.info('正在保存暂存数据...');
+
+      if (isEditingDraft.value && currentDraftId.value) {
+        await service.inventory.transfer.update(draftData);
+        savedId = currentDraftId.value;
+        ElMessage.success('暂存数据更新成功');
+      } else {
+        const result = await service.inventory.transfer.add(draftData);
+        savedId = result?.id || null;
+        if (savedId) {
+          currentDraftId.value = savedId;
+          isEditingDraft.value = true;
+        }
+        ElMessage.success('数据暂存成功');
+      }
+
+      emitRefresh();
+
+      if (autoClose) {
+        stopAutoSave();
+        resetForm();
+      }
+
+      return savedId;
+    } catch (error: any) {
+      console.error('暂存失败:', error);
+      ElMessage.error(`暂存失败: ${error.message || '请稍后重试'}`);
+      return null;
+    }
+  }
+
+  // ============ 生命周期 ============
+
+  onUnmounted(() => {
+    stopAutoSave();
+  });
+
+  onBeforeUnmount(() => {
+    if (selectedDealerId.value && scannedItems.value.length > 0) {
+      debouncedAutoSave();
+    }
+  });
+
+  onMounted(() => {
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && selectedDealerId.value && scannedItems.value.length > 0) {
+        debouncedAutoSave();
+      }
+    });
+  });
+
+  // ============ 暴露 ============
+
+  return {
+    isEditingDraft,
+    currentDraftId,
+    autoSaveTimer,
+    autoSaveInterval,
+    lastAutoSaveTime,
+    isAutoSaving,
+    saveEpoch,
+    saveDebounceTimer,
+    debouncedAutoSave,
+    startAutoSave,
+    stopAutoSave,
+    performAutoSave,
+    manualSave,
+    resetForm,
+    deleteDraft,
+    saveDraft,
+  };
+}
