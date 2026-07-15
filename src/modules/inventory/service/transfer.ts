@@ -1166,13 +1166,14 @@ export class InventoryTransferService extends BaseService {
 
   /**
    * 撤销出库流转
+   * @param toStatus 撤销后的目标状态，默认 3（已撤销），传 2 表示变为暂存中可继续编辑
    */
   @CoolTransaction({ isolation: 'SERIALIZABLE' })
   async revokeOutBound(
-    params: { transferId: number; revokeId: number },
+    params: { transferId: number; revokeId: number; toStatus?: number },
     queryRunner?: QueryRunner
   ) {
-    const { transferId, revokeId } = params;
+    const { transferId, revokeId, toStatus } = params;
 
     const manager = queryRunner
       ? queryRunner.manager
@@ -1247,13 +1248,20 @@ export class InventoryTransferService extends BaseService {
       );
     }
 
-    // 4. 更新流转状态
-    await manager.update(this.transferEntity.target, transferId, {
-      status: 3,
-      revokeId,
-      revokeName: revoke.name,
-      revokeTime: new Date(),
-    });
+    // 3. 更新流转状态
+    const newStatus = toStatus ?? 3; // 默认 3（已撤销），传 2 表示暂存中
+    const updateData: any = {
+      status: newStatus,
+    };
+
+    if (newStatus === 3) {
+      // 完全撤销时记录撤销信息
+      updateData.revokeId = revokeId;
+      updateData.revokeName = revoke.name;
+      updateData.revokeTime = new Date();
+    }
+
+    await manager.update(this.transferEntity.target, transferId, updateData);
 
     return transfer;
   }

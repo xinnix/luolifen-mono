@@ -139,7 +139,7 @@ export class AppInventoryTransferController extends BaseController {
    */
   @Post('/revokeOutBound')
   async revokeOutBound(@Body() body: any) {
-    const { transferId } = body;
+    const { transferId, toStatus } = body;
     const revokeId = this.ctx.staff.adminId;
 
     // 验证必要参数
@@ -150,6 +150,7 @@ export class AppInventoryTransferController extends BaseController {
     const result = await this.inventoryTransferService.revokeOutBound({
       transferId,
       revokeId,
+      toStatus,
     });
 
     // 在事务提交后记录日志
