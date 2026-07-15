@@ -67,102 +67,128 @@ v-model="visible" width="95%" :close-on-click-modal="false"
 				</div>
 				<div v-show="!isTransferInfoCollapsed" class="section-content">
 					<el-form :model="formData" label-width="85px" class="transfer-form">
-						<el-row :gutter="10">
-							<el-col :span="isHeadDealer ? 6 : 8">
-								<el-form-item label="转运单号" required>
-									<el-input v-model="outboundOrderNumber" readonly class="readonly-input">
-										<template #prefix>
-											<el-icon>
-												<tickets />
-											</el-icon>
-										</template>
-									</el-input>
-								</el-form-item>
-							</el-col>
-							<el-col :span="isHeadDealer ? 6 : 8">
-								<el-form-item label="出库类型" required>
-									<el-select
-v-model="selectedType" placeholder="请选择出库类型" style="width: 100%"
-										@change="handleTypeSelectChange">
-										<el-option
-v-for="type in typeOptions" :key="type.id" :label="type.name"
-											:value="type.id" />
-									</el-select>
-								</el-form-item>
-							</el-col>
-							<!-- 总部：品牌筛选 -->
-							<el-col v-if="isHeadDealer" :span="6">
-								<el-form-item label="品牌筛选" required>
-									<el-select v-model="selectedBrandId" placeholder="请选择品牌（必选）" filterable style="width: 100%" @change="handleBrandFilterChange">
-										<el-option v-for="brand in userBrandOptions" :key="brand.id" :label="brand.name" :value="brand.id" />
-									</el-select>
-								</el-form-item>
-							</el-col>
-							<el-col :span="isHeadDealer ? 6 : 8">
-								<el-form-item label="目标经销商" required>
-									<el-tree-select
-v-if="isHeadDealer && selectedType === 0" v-model="selectedDealerId"
-										:key="'dealer-tree-' + (selectedBrandId || 'none')"
-										lazy :load="loadDealerTreeLazy" node-key="id"
-										:props="{ isLeaf: 'isLeaf', label: 'label' }" :cache-data="dealerTreeCacheData"
-										filterable check-strictly clearable highlight-current
-										:placeholder="selectedBrandId ? '搜索或展开选择下级经销商（地区/门店）' : '请先选择品牌'"
-										style="width: 100%"
-										:loading="dealerSearchLoading" :disabled="!selectedBrandId" @change="handleDealerSelectChange" />
-									<el-select
-v-else v-model="selectedDealerId" :placeholder="selectedType === 0
-										? (isHeadDealer ? '请先选择品牌' : '请选择下级经销商')
-										: selectedType === 1
-											? '请选择上级经销商'
-											: '请选择同级经销商'
-									" clearable filterable style="width: 100%"
-									:disabled="isHeadDealer && !selectedBrandId"
-									@change="handleDealerSelectChange" :loading="dealerSearchLoading">
-										<template #prefix>
-											<el-icon>
-												<user />
-											</el-icon>
-										</template>
-										<el-option
-v-for="dealer in dealerOptions" :key="dealer.id" :label="dealer.name"
-											:value="dealer.id" />
-									</el-select>
-									<!-- 显示选中经销商的代理品牌 -->
-									<div
-v-if="selectedDealerId" class="dealer-brands-display"
-										v-show="selectedDealerBrands.length > 0 || brandsLoading">
-										<div class="brands-label">
-											<el-icon>
-												<collection />
-											</el-icon>
-											<span>代理品牌：</span>
-										</div>
-										<div class="brands-content">
-											<!-- 加载状态 -->
-											<div v-if="brandsLoading" class="brands-loading">
-												<el-icon class="is-spinning">
-													<loading />
+							<el-row :gutter="10">
+								<el-col :span="isHeadDealer && selectedType === 2 ? 8 : isHeadDealer ? 6 : 8">
+									<el-form-item label="转运单号" required>
+										<el-input v-model="outboundOrderNumber" readonly class="readonly-input">
+											<template #prefix>
+												<el-icon>
+													<tickets />
 												</el-icon>
-												<span>加载中...</span>
-											</div>
-											<!-- 品牌标签 -->
-											<template v-else-if="selectedDealerBrands.length > 0">
-												<el-tag
-v-for="brand in selectedDealerBrands" :key="brand"
-													type="success" size="small" effect="light" class="brand-tag">
-													{{ brand }}
-												</el-tag>
 											</template>
-											<!-- 无品牌数据 -->
-											<el-tag v-else type="info" size="small" effect="light">
-												暂无品牌信息
-											</el-tag>
+										</el-input>
+									</el-form-item>
+								</el-col>
+								<el-col :span="isHeadDealer && selectedType === 2 ? 8 : isHeadDealer ? 6 : 8">
+									<el-form-item label="出库类型" required>
+										<el-select
+	v-model="selectedType" placeholder="请选择出库类型" style="width: 100%"
+											@change="handleTypeSelectChange">
+											<el-option
+	v-for="type in typeOptions" :key="type.id" :label="type.name"
+												:value="type.id" />
+										</el-select>
+									</el-form-item>
+								</el-col>
+								<!-- 总部：品牌筛选 -->
+								<el-col v-if="isHeadDealer" :span="isHeadDealer && selectedType === 2 ? 8 : 6">
+									<el-form-item label="品牌筛选" required>
+										<el-select v-model="selectedBrandId" placeholder="请选择品牌（必选）" filterable style="width: 100%" @change="handleBrandFilterChange">
+											<el-option v-for="brand in userBrandOptions" :key="brand.id" :label="brand.name" :value="brand.id" />
+										</el-select>
+									</el-form-item>
+								</el-col>
+								<!-- 非调拨模式时：目标经销商 -->
+								<el-col v-if="!(isHeadDealer && selectedType === 2)" :span="isHeadDealer ? 6 : 8">
+									<el-form-item label="目标经销商" required>
+										<el-tree-select
+	v-if="isHeadDealer && selectedType === 0" v-model="selectedDealerId"
+											:key="'dealer-tree-' + (selectedBrandId || 'none')"
+											lazy :load="loadDealerTreeLazy" node-key="id"
+											:props="{ isLeaf: 'isLeaf', label: 'label' }" :cache-data="dealerTreeCacheData"
+											filterable check-strictly clearable highlight-current
+											:placeholder="selectedBrandId ? '搜索或展开选择下级经销商（地区/门店）' : '请先选择品牌'"
+											style="width: 100%"
+											:loading="dealerSearchLoading" :disabled="!selectedBrandId" @change="handleDealerSelectChange" />
+										<el-select
+	v-else v-model="selectedDealerId" :placeholder="selectedType === 0
+											? (isHeadDealer ? '请先选择品牌' : '请选择下级经销商')
+											: selectedType === 1
+												? '请选择上级经销商'
+												: '请选择同级经销商'
+										" clearable filterable style="width: 100%"
+										:disabled="isHeadDealer && !selectedBrandId"
+										@change="handleDealerSelectChange" :loading="dealerSearchLoading">
+											<template #prefix>
+												<el-icon>
+													<user />
+												</el-icon>
+											</template>
+											<el-option
+	v-for="dealer in dealerOptions" :key="dealer.id" :label="dealer.name"
+												:value="dealer.id" />
+										</el-select>
+										<!-- 显示选中经销商的代理品牌 -->
+										<div
+	v-if="selectedDealerId" class="dealer-brands-display"
+											v-show="selectedDealerBrands.length > 0 || brandsLoading">
+											<div class="brands-label">
+												<el-icon>
+													<collection />
+												</el-icon>
+												<span>代理品牌：</span>
+											</div>
+											<div class="brands-content">
+												<!-- 加载状态 -->
+												<div v-if="brandsLoading" class="brands-loading">
+													<el-icon class="is-spinning">
+														<loading />
+													</el-icon>
+													<span>加载中...</span>
+												</div>
+												<!-- 品牌标签 -->
+												<template v-else-if="selectedDealerBrands.length > 0">
+													<el-tag
+	v-for="brand in selectedDealerBrands" :key="brand"
+														type="success" size="small" effect="light" class="brand-tag">
+														{{ brand }}
+													</el-tag>
+												</template>
+												<!-- 无品牌数据 -->
+												<el-tag v-else type="info" size="small" effect="light">
+													暂无品牌信息
+												</el-tag>
+											</div>
 										</div>
-									</div>
-								</el-form-item>
-							</el-col>
-						</el-row>
-					</el-form>
+									</el-form-item>
+								</el-col>
+							</el-row>
+							<!-- 调拨模式：源经销商 + 目的经销商（总部专用） -->
+							<el-row v-if="isHeadDealer && selectedType === 2" :gutter="10">
+								<el-col :span="12">
+									<el-form-item label="源经销商" required>
+										<el-select v-model="sourceDealerId" placeholder="请选择源经销商" filterable clearable style="width: 100%"
+											@change="handleSourceDealerChange" :loading="sourceDealerLoading">
+											<template #prefix>
+												<el-icon><user /></el-icon>
+											</template>
+											<el-option v-for="dealer in sourceDealerOptions" :key="dealer.id" :label="dealer.name" :value="dealer.id" />
+										</el-select>
+									</el-form-item>
+								</el-col>
+								<el-col :span="12">
+									<el-form-item label="目的经销商" required>
+										<el-select v-model="selectedDealerId" placeholder="请先选择源经销商" clearable filterable style="width: 100%"
+											:disabled="!sourceDealerId" @change="handleDealerSelectChange" :loading="dealerSearchLoading">
+											<template #prefix>
+												<el-icon><user /></el-icon>
+											</template>
+											<el-option v-for="dealer in dealerOptions" :key="dealer.id" :label="dealer.name" :value="dealer.id" />
+										</el-select>
+									</el-form-item>
+								</el-col>
+							</el-row>
+						</el-form>
 				</div>
 			</div>
 
@@ -472,6 +498,11 @@ const dealerOptions = ref<{ id: number; name: string; parentId?: number; brandId
 const dealerInfoCache = ref(new Map<number, { name: string; brandIds?: (number | string)[] | string; parentId?: number; level?: number }>());
 const dealerTreeCacheData = ref<any[]>([]);
 
+// 调拨模式：源经销商选择（总部专用）
+const sourceDealerId = ref<number | undefined>(undefined);
+const sourceDealerOptions = ref<{ id: number; name: string; parentId?: number; brandIds?: (number | string)[] | string }[]>([]);
+const sourceDealerLoading = ref(false);
+
 // 计算属性
 const isHeadDealer = computed(() => {
 	return props.userInfo?.dealerId == 1 || props.userInfo?.dealer?.level === 0;
@@ -479,12 +510,14 @@ const isHeadDealer = computed(() => {
 
 const typeOptions = computed(() => {
 	if (isHeadDealer.value) {
-		return [{ id: 0, name: '普通' }];
+		return [
+			{ id: 0, name: '普通' },
+			{ id: 2, name: '调拨' },
+		];
 	}
 	return [
 		{ id: 0, name: '普通' },
 		{ id: 1, name: '退货' },
-		{ id: 2, name: '调拨' },
 	];
 });
 
@@ -574,7 +607,8 @@ const { scanStatistics, hasMultipleBrands, bindingStatistics, statistics } = use
 		saveDraft,
 	} = useAutoSave(
 		props.service, scannedItems, selectedDealerId, selectedType, selectedDealerName,
-		selectedBrandId, brandsData, outboundOrderNumber
+		selectedBrandId, brandsData, outboundOrderNumber,
+		sourceDealerId
 	);
 
 
@@ -584,6 +618,7 @@ const { scanStatistics, hasMultipleBrands, bindingStatistics, statistics } = use
 		handleTypeSelectChange,
 		handleBrandFilterChange,
 		handleDealerSelectChange,
+		handleSourceDealerChange,
 	} = useDealerSelect({
 		service: props.service,
 		userInfo: toRef(props, 'userInfo'),
@@ -604,6 +639,9 @@ const { scanStatistics, hasMultipleBrands, bindingStatistics, statistics } = use
 		parseBrandIds,
 		scannedItems,
 		activeCollapseItems,
+		sourceDealerId,
+		sourceDealerOptions,
+		sourceDealerLoading,
 		onDealerChanging: {
 			stopAutoSave,
 			startAutoSave,
@@ -655,9 +693,20 @@ const { scanStatistics, hasMultipleBrands, bindingStatistics, statistics } = use
 
 // 确认出库
 async function confirmOutbound() {
-	if (!selectedDealerId.value) {
-		ElMessage.warning('请先选择目标经销商');
-		return;
+	if (selectedType.value === 2 && isHeadDealer.value) {
+		if (!sourceDealerId.value) {
+			ElMessage.warning('请先选择源经销商');
+			return;
+		}
+		if (!selectedDealerId.value) {
+			ElMessage.warning('请先选择目的经销商');
+			return;
+		}
+	} else {
+		if (!selectedDealerId.value) {
+			ElMessage.warning('请先选择目标经销商');
+			return;
+		}
 	}
 
 	// 懒加载模式下，树只展示有效经销商；同时检查缓存和 dealerOptions
@@ -720,6 +769,7 @@ async function confirmOutbound() {
 			const outboundData = {
 				id: isEditingDraft.value ? currentDraftId.value : undefined,
 				transferOrderNumber: outboundOrderNumber.value,
+				fromDealerId: selectedType.value === 2 && isHeadDealer.value ? sourceDealerId.value : undefined,
 				toDealerId: selectedDealerId.value,
 				toDealerName: selectedDealerName.value,
 				scannedItems: scannedItems.value,
@@ -967,6 +1017,7 @@ function handleDialogClose() {
 		currentDraftId.value = draftData.id;
 		selectedType.value = draftData.type || 0;
 		const targetDealerId = draftData.toDealerId;
+		const sourceDealerFromDraft = draftData.fromDealerId;
 		outboundOrderNumber.value = draftData.transferOrderNumber || '';
 
 		// 恢复品牌筛选
@@ -981,6 +1032,12 @@ function handleDialogClose() {
 		}
 
 		await handleTypeSelectChange(selectedType.value);
+
+		// 调拨模式：恢复源经销商和目的经销商
+		if (selectedType.value === 2 && sourceDealerFromDraft) {
+			sourceDealerId.value = sourceDealerFromDraft;
+			await handleSourceDealerChange(sourceDealerFromDraft);
+		}
 
 		if (targetDealerId && !dealerInfoCache.value.has(targetDealerId)) {
 			try {

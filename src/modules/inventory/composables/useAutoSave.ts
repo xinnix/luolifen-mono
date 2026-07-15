@@ -18,6 +18,7 @@ export function useAutoSave(
   selectedBrandId: Ref<number | undefined>,
   brandsData: Ref<{ id: number; name: string }[]>,
   outboundOrderNumber: Ref<string>,
+  sourceDealerId?: Ref<number | undefined>,
 ) {
   // ============ 状态 ============
   const isEditingDraft = ref(false);
@@ -101,8 +102,8 @@ export function useAutoSave(
         id: currentDraftId.value,
         transferOrderNumber: outboundOrderNumber.value,
         type: selectedType.value,
-        fromDealerId: undefined, // 由调用方通过 userInfo 填充
-        fromDealerName: undefined, // 由调用方填充
+        fromDealerId: selectedType.value === 2 && sourceDealerId?.value ? sourceDealerId.value : undefined,
+        fromDealerName: undefined, // 由调用方通过 userInfo 填充
         toDealerId: selectedDealerId.value,
         toDealerName: selectedDealerName.value,
         brandId: selectedBrandId.value,
@@ -206,7 +207,7 @@ export function useAutoSave(
       id: currentDraftId.value,
       transferOrderNumber: outboundOrderNumber.value,
       type: selectedType.value,
-      fromDealerId: userInfo?.dealerId,
+      fromDealerId: selectedType.value === 2 && sourceDealerId?.value ? sourceDealerId.value : (userInfo?.dealerId),
       fromDealerName: userInfo?.dealerName,
       toDealerId: selectedDealerId.value,
       toDealerName: selectedDealerName.value,

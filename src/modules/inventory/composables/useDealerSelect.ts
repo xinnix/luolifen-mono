@@ -47,6 +47,10 @@ export interface DealerSelectOptions {
     getEditingDraft: () => boolean;
     setEditingDraft: (v: boolean) => void;
   };
+  /** 源经销商选择（总部调拨用） */
+  sourceDealerId?: Ref<number | undefined>;
+  sourceDealerOptions?: Ref<{ id: number; name: string; parentId?: number; brandIds?: (number | string)[] | string }[]>;
+  sourceDealerLoading?: Ref<boolean>;
 }
 
 export function useDealerSelect(options: DealerSelectOptions) {
@@ -71,6 +75,9 @@ export function useDealerSelect(options: DealerSelectOptions) {
     scannedItems,
     activeCollapseItems,
     onDealerChanging,
+    sourceDealerId,
+    sourceDealerOptions,
+    sourceDealerLoading,
   } = options;
 
   // ============ 懒加载经销商树 ============
@@ -172,25 +179,67 @@ export function useDealerSelect(options: DealerSelectOptions) {
         dealerSearchLoading.value = false;
       }
     } else if (typeId === 2) {
-      dealerSearchLoading.value = true;
-      try {
-        const parentId = currentDealer?.parentId;
-        if (!parentId) throw new Error('未获取到当前经销商的上级');
-        const res = await service.dealer.dealer.list({ parentId, status: 1 });
-        const filtered = res.filter((d: any) => d.id !== userInfo.value?.dealerId);
-        const filteredRes = filterDealersByBrand(filtered);
-        selectedDealerId.value = filteredRes[0]?.id;
-        dealerOptions.value = filteredRes.map((d: any) => ({
-          id: d.id,
-          name: d.name,
-          brandIds: d.brandIds || []
-        }));
-      } catch (error) {
-        console.error('搜索同级经销商失败:', error);
-        dealerOptions.value = [];
-        ElMessage.error('搜索同级经销商失败');
-      } finally {
-        dealerSearchLoading.value = false;
+      if (isHeadDealer.value) {
+        // 总部调拨：加载所有子经销商作为源经销商选项
+        dealerSearchLoading.value = true;
+        if (sourceDealerLoading) sourceDealerLoading.value = true;
+        try {
+          if (selectedBrandId.value === undefined && userBrandOptions.value.length > 0) {
+            selectedBrandId.value = userBrandOptions.value[0].id;
+          }
+          const listParams: any = { parentId: userInfo.value?.dealerId, status: 1 };
+          if (selectedBrandId.value) {
+            listParams.brandId = selectedBrandId.value;
+          }
+          const res = await service.dealer.dealer.list(listParams);
+          const filteredRes = filterDealersByBrand(res, selectedBrandId.value);
+          if (sourceDealerOptions) {
+            sourceDealerOptions.value = filteredRes.map((d: any) => ({
+              id: d.id,
+              name: d.name,
+              parentId: d.parentId,
+              level: d.level,
+              brandIds: d.brandIds || [],
+            }));
+            sourceDealerOptions.value.forEach((d: any) => {
+              dealerInfoCache.value.set(d.id, { name: d.name, brandIds: d.brandIds, parentId: d.parentId, level: d.level });
+            });
+          }
+          // 不设置 selectedDealerId（等选完源经销商再加载目标经销商）
+          if (sourceDealerId) sourceDealerId.value = undefined;
+          selectedDealerId.value = undefined;
+          dealerOptions.value = [];
+        } catch (error) {
+          console.error('搜索源经销商失败:', error);
+          if (sourceDealerOptions) sourceDealerOptions.value = [];
+          dealerOptions.value = [];
+          ElMessage.error('搜索源经销商失败');
+        } finally {
+          dealerSearchLoading.value = false;
+          if (sourceDealerLoading) sourceDealerLoading.value = false;
+        }
+      } else {
+        // 下级经销商不应看到调拨，此处为兼容旧逻辑
+        dealerSearchLoading.value = true;
+        try {
+          const parentId = currentDealer?.parentId;
+          if (!parentId) throw new Error('未获取到当前经销商的上级');
+          const res = await service.dealer.dealer.list({ parentId, status: 1 });
+          const filtered = res.filter((d: any) => d.id !== userInfo.value?.dealerId);
+          const filteredRes = filterDealersByBrand(filtered);
+          selectedDealerId.value = filteredRes[0]?.id;
+          dealerOptions.value = filteredRes.map((d: any) => ({
+            id: d.id,
+            name: d.name,
+            brandIds: d.brandIds || []
+          }));
+        } catch (error) {
+          console.error('搜索同级经销商失败:', error);
+          dealerOptions.value = [];
+          ElMessage.error('搜索同级经销商失败');
+        } finally {
+          dealerSearchLoading.value = false;
+        }
       }
     }
   }
@@ -205,7 +254,91 @@ export function useDealerSelect(options: DealerSelectOptions) {
     dealerOptions.value = [];
     dealerInfoCache.value = new Map();
     dealerTreeCacheData.value = [];
+    if (sourceDealerId) sourceDealerId.value = undefined;
+    if (sourceDealerOptions) sourceDealerOptions.value = [];
     handleTypeSelectChange(selectedBrandId.value !== undefined ? selectedType.value : 0);
+  }
+
+  // ============ 源经销商选择变化（总部调拨用） ============
+
+  async function handleSourceDealerChange(sourceId: number | undefined) {
+    if (sourceDealerId) sourceDealerId.value = sourceId;
+
+    // 清空目标经销商和扫码列表
+    if (onDealerChanging) {
+      onDealerChanging.stopAutoSave();
+      onDealerChanging.incrementEpoch();
+      if (onDealerChanging.getDraftId()) {
+        onDealerChanging.deleteDraft();
+        onDealerChanging.setDraftId(null);
+        onDealerChanging.setEditingDraft(false);
+      }
+    }
+    selectedDealerId.value = undefined;
+    dealerOptions.value = [];
+    scannedItems.value = [];
+    activeCollapseItems.value = [];
+
+    if (!sourceId || !isHeadDealer.value) return;
+
+    // 加载目标经销商（源经销商的同级，不含源经销商自身）
+    dealerSearchLoading.value = true;
+    try {
+      // 获取源经销商的父级ID
+      let parentId: number | undefined;
+      const fromCache = dealerInfoCache.value.get(sourceId);
+      if (fromCache) {
+        parentId = fromCache.parentId;
+      } else {
+        // 如果不在缓存中，通过 API 获取
+        const info = await service.dealer.dealer.info({ id: sourceId });
+        if (info) {
+          parentId = info.parentId;
+          dealerInfoCache.value.set(sourceId, {
+            name: info.name,
+            brandIds: info.brandIds,
+            parentId: info.parentId,
+            level: info.level,
+          });
+        }
+      }
+
+      if (parentId) {
+        const params: any = { parentId, status: 1 };
+        if (selectedBrandId.value) {
+          params.brandId = selectedBrandId.value;
+        }
+        const res = await service.dealer.dealer.list(params);
+        // 过滤掉源经销商自身
+        const filtered = (res || []).filter((d: any) => d.id !== sourceId);
+        const filteredRes = filterDealersByBrand(filtered, selectedBrandId.value);
+        selectedDealerId.value = filteredRes[0]?.id;
+        dealerOptions.value = filteredRes.map((d: any) => ({
+          id: d.id,
+          name: d.name,
+          parentId: d.parentId,
+          brandIds: d.brandIds || [],
+        }));
+        dealerOptions.value.forEach((d: any) => {
+          dealerInfoCache.value.set(d.id, { name: d.name, brandIds: d.brandIds, parentId: d.parentId });
+        });
+        if (dealerOptions.value.length === 0) {
+          ElMessage.warning('该经销商没有可调拨的同级经销商');
+        }
+      } else {
+        ElMessage.warning('源经销商没有上级，无法加载同级经销商');
+      }
+    } catch (error) {
+      console.error('加载目标经销商失败:', error);
+      dealerOptions.value = [];
+      ElMessage.error('加载目标经销商失败');
+    } finally {
+      dealerSearchLoading.value = false;
+    }
+
+    if (onDealerChanging && sourceId) {
+      onDealerChanging.startAutoSave();
+    }
   }
 
   // ============ 经销商选择变化 ============
@@ -237,5 +370,6 @@ export function useDealerSelect(options: DealerSelectOptions) {
     handleTypeSelectChange,
     handleBrandFilterChange,
     handleDealerSelectChange,
+    handleSourceDealerChange,
   };
 }
