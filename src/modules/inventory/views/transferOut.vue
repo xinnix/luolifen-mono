@@ -1113,29 +1113,67 @@ function deleteDraft(row: any) {
 // 撤销流转中的转运单
 function revokeTransfer(row: any) {
 	ElMessageBox.confirm(
-		`确定要撤销这个流转中的转运单吗？撤销后相关产品将回到库存状态，此操作不可恢复。`,
+		'撤销后相关产品将回到库存状态。是否需要撤销后编辑详情？',
 		'确认撤销',
 		{
-			confirmButtonText: '确定撤销',
-			cancelButtonText: '继续保留',
-			type: 'error'
+			confirmButtonText: '撤销后编辑',
+			cancelButtonText: '直接撤销',
+			distinguishCancelAndClose: true,
+			type: 'warning'
 		}
 	)
 		.then(async () => {
+			// 撤销后编辑：撤销并转为暂存中（toStatus=2）
 			try {
-				ElMessage.info('正在撤销转运单...');
+				ElMessage.info('正在撤销并准备编辑...');
 				await service.inventory.transfer.revokeOutBound({
-					transferId: row.id
+					transferId: row.id,
+					toStatus: 2
 				});
-				ElMessage.success('转运单撤销成功，相关产品已回到库存状态');
+				ElMessage.success('转运单已撤销，正在加载编辑面板');
 				Crud.value?.refresh();
+				// 打开出库面板加载已撤销的数据进行编辑
+				outboundDialogVisible.value = true;
+				setTimeout(() => {
+					OutboundPanelRef.value?.editDraft(row);
+				}, 100);
 			} catch (error: any) {
 				console.error('撤销失败:', error);
 				ElMessage.error(`撤销失败: ${error.message || '请稍后重试'}`);
 			}
 		})
-		.catch(() => {
-			ElMessage.info('已取消操作');
+		.catch((action: string) => {
+			if (action === 'cancel') {
+				// 直接撤销（不编辑，设置为已撤销）
+				ElMessageBox.confirm(
+					`确定要撤销这个流转中的转运单吗？撤销后相关产品将回到库存状态，此操作不可恢复。`,
+					'确认直接撤销',
+					{
+						confirmButtonText: '确定撤销',
+						cancelButtonText: '取消',
+						type: 'error'
+					}
+				)
+					.then(async () => {
+						try {
+							ElMessage.info('正在撤销转运单...');
+							await service.inventory.transfer.revokeOutBound({
+								transferId: row.id
+							});
+							ElMessage.success('转运单撤销成功，相关产品已回到库存状态');
+							Crud.value?.refresh();
+						} catch (error: any) {
+							console.error('撤销失败:', error);
+							ElMessage.error(`撤销失败: ${error.message || '请稍后重试'}`);
+						}
+					})
+					.catch(() => {
+						ElMessage.info('已取消操作');
+					});
+			} else {
+				// 点击关闭按钮，取消所有操作
+				ElMessage.info('已取消操作');
+			}
 		});
 }
 
