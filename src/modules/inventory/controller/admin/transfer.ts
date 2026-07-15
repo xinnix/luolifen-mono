@@ -50,6 +50,7 @@ export class AdminInventoryTransferController extends BaseController {
   async outBound(@Body() body: any) {
     const {
       id,
+      fromDealerId,
       toDealerId,
       scannedItems,
       type,
@@ -69,6 +70,7 @@ export class AdminInventoryTransferController extends BaseController {
 
     const transfer = await this.inventoryTransferService.outBound({
       id,
+      fromDealerId,
       senderId,
       toDealerId,
       scannedItems,

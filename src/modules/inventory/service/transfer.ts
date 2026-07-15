@@ -607,6 +607,7 @@ export class InventoryTransferService extends BaseService {
   async outBound(params: any, queryRunner?: QueryRunner) {
     const {
       id,
+      fromDealerId: paramFromDealerId,
       toDealerId,
       scannedItems,
       type,
@@ -626,16 +627,40 @@ export class InventoryTransferService extends BaseService {
     // 1. 验证输入参数
     this.validateScannedItems(scannedItems);
 
-    // 2. 获取并验证出库方
-    const { sender, fromDealerId, fromDealer } = await this.validateSender(
-      manager,
-      senderId
-    );
+    // 2. 获取并验证出库操作员
+    const sender = await manager.findOne(this.baseSysUserEntity.target, {
+      where: { id: senderId },
+    });
+    if (!sender) {
+      throw new CoolCommException('出库方不存在');
+    }
 
-    // 3. 验证入库方
+    // 3. 确定源经销商：调拨（type=2）时使用前端传入的 fromDealerId，否则从操作员所属经销商推断
+    let fromDealerId: number;
+    let fromDealer: DealerDealerEntity;
+
+    if (type === TransferType.ALLOCATION && paramFromDealerId) {
+      fromDealerId = paramFromDealerId;
+      fromDealer = await manager.findOne(this.dealerDealerEntity.target, {
+        where: { id: fromDealerId },
+      });
+      if (!fromDealer) {
+        throw new CoolCommException('源经销商不存在');
+      }
+    } else {
+      fromDealerId = sender.dealerId;
+      fromDealer = await manager.findOne(this.dealerDealerEntity.target, {
+        where: { id: fromDealerId },
+      });
+      if (!fromDealer) {
+        throw new CoolCommException('出库方经销商不存在');
+      }
+    }
+
+    // 4. 验证入库方
     const toDealer = await this.validateReceiver(manager, toDealerId);
 
-    // 4. 验证出库方和入库方不能相同
+    // 5. 验证出库方和入库方不能相同
     if (fromDealerId === toDealerId) {
       throw new CoolCommException('入库方和出库方不能相同');
     }
