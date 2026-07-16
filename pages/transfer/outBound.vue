@@ -453,6 +453,29 @@ const selectedDealerName = ref("");
 const dealerOptions = ref<any[]>([]);
 const dealerSearchLoading = ref(false);
 
+// 全量经销商列表（未按品牌过滤），用于品牌变化时重新过滤
+const allDealers = ref<any[]>([]);
+
+/**
+ * 标准化 brandIds：后端 simple-array 可能返回字符串或 string[]，统一转为 string[]
+ */
+function normalizeBrandIds(brandIds: any): string[] {
+	if (!brandIds) return [];
+	if (typeof brandIds === 'string') return brandIds.split(',').filter(Boolean);
+	if (Array.isArray(brandIds)) return brandIds.map(String);
+	return [String(brandIds)];
+}
+
+/**
+ * 根据当前选中的品牌过滤经销商列表
+ */
+function filterDealersByBrand(dealers: any[]): any[] {
+	if (!selectedBrandId.value || !dealers.length) return dealers;
+	return dealers.filter((d: any) =>
+		normalizeBrandIds(d.brandIds).includes(String(selectedBrandId.value))
+	);
+}
+
 // 目标经销商品牌信息
 const selectedDealerBrands = ref<any[]>([]);
 const brandsLoading = ref(false);
@@ -697,6 +720,24 @@ function handleBrandChange(e: any) {
 		brandId: selectedBrandId.value,
 		brandName: selectedBrandName.value,
 	});
+
+	// 根据品牌重新过滤经销商列表
+	if (allDealers.value.length > 0) {
+		const filtered = filterDealersByBrand(allDealers.value);
+		dealerOptions.value = filtered.map((d: any) => ({ id: d.id, name: d.name }));
+
+		// 如果当前选中的经销商不在过滤后的列表中，清空选择
+		const currentSelectedStillValid = filtered.some(
+			(d: any) => d.id === selectedDealerId.value
+		);
+		if (!currentSelectedStillValid) {
+			selectedDealerId.value = undefined;
+			selectedDealerIndex.value = -1;
+			selectedDealerName.value = "";
+			selectedDealerBrands.value = [];
+			console.log("品牌变更，当前经销商不再有效，已清空选择");
+		}
+	}
 }
 
 // 加载经销商品牌信息（仅用于展示目标经销商代理品牌）
@@ -810,8 +851,17 @@ async function loadDealerOptions() {
 		}
 
 		// 过滤掉不可用的经销商（status=0）
-		dealerOptions.value = res
-			.filter((d: any) => d.status !== 0)
+		const availableDealers = res.filter((d: any) => d.status !== 0);
+
+		// 保存全量经销商列表，用于品牌切换时重新过滤
+		allDealers.value = availableDealers;
+
+		// 如果已选中品牌，按品牌过滤经销商列表
+		const filteredDealers = selectedBrandId.value
+			? filterDealersByBrand(availableDealers)
+			: availableDealers;
+
+		dealerOptions.value = filteredDealers
 			.map((d: any) => ({ id: d.id, name: d.name }));
 
 		// 自动选择第一个经销商
