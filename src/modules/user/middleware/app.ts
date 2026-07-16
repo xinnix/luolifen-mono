@@ -5,6 +5,11 @@ import * as jwt from 'jsonwebtoken';
 import * as _ from 'lodash';
 import { CoolCommException, CoolUrlTagData, TagTypes } from '@cool-midway/core';
 import { Utils } from '../../../comm/utils';
+import { InjectEntityModel } from '@midwayjs/typeorm';
+import { Repository } from 'typeorm';
+import { StaffStaffEntity } from '../../staff/entity/staff';
+import { DealerDealerEntity } from '../../dealer/entity/dealer';
+import { BaseSysUserEntity } from '../../base/entity/sys/user';
 
 /**
  * 用户
@@ -29,6 +34,15 @@ export class UserMiddleware implements IMiddleware<Context, NextFunction> {
 
   @Inject()
   utils: Utils;
+
+  @InjectEntityModel(StaffStaffEntity)
+  staffEntity: Repository<StaffStaffEntity>;
+
+  @InjectEntityModel(BaseSysUserEntity)
+  baseSysUserEntity: Repository<BaseSysUserEntity>;
+
+  @InjectEntityModel(DealerDealerEntity)
+  dealerEntity: Repository<DealerDealerEntity>;
 
   @Init()
   async init() {
@@ -75,6 +89,38 @@ export class UserMiddleware implements IMiddleware<Context, NextFunction> {
             ctx.staff = jwt.verify(staffToken, this.staffJwtConfig.secret);
             if (ctx.staff.isRefresh) {
               throw new CoolCommException('员工登录失效~', ctx.status);
+            }
+
+            // 查询员工账号状态
+            const staffInfo = await this.staffEntity.findOneBy({
+              id: ctx.staff.id,
+            });
+            if (!staffInfo || staffInfo.status === 0) {
+              ctx.status = 401;
+              throw new CoolCommException('员工账号已被禁用，请联系管理员~', ctx.status);
+            }
+
+            // 查询关联的管理员账号，获取经销商信息，检查经销商状态
+            if (staffInfo.adminId) {
+              const adminUser = await this.baseSysUserEntity.findOneBy({
+                id: staffInfo.adminId,
+              });
+              if (adminUser && adminUser.dealerId) {
+                const dealer = await this.dealerEntity.findOneBy({
+                  id: adminUser.dealerId,
+                });
+                if (
+                  !dealer ||
+                  dealer.status === 0 ||
+                  dealer.isDeleted === 1
+                ) {
+                  ctx.status = 401;
+                  throw new CoolCommException(
+                    '所属经销商已被禁用，请联系管理员~',
+                    ctx.status
+                  );
+                }
+              }
             }
           } else {
             ctx.status = 401;

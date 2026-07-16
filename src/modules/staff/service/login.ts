@@ -107,6 +107,8 @@ export class StaffLoginService extends BaseService {
         gender: wxUserInfo.gender,
       };
       await this.staffStaffEntity.insert(userInfo);
+    } else if (userInfo.status === 0) {
+      throw new CoolCommException('该账号已被禁用，请联系管理员');
     }
     return this.token({ id: userInfo.id });
   }
@@ -124,6 +126,9 @@ export class StaffLoginService extends BaseService {
       const userInfo = await this.staffStaffEntity.findOneBy({
         id: info['id'],
       });
+      if (!userInfo || userInfo.status === 0) {
+        throw new CoolCommException('该账号已被禁用，请联系管理员');
+      }
       return this.token({ id: userInfo.id });
     } catch (e) {
       throw new CoolCommException(
