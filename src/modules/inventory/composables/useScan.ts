@@ -481,9 +481,23 @@ export function useScan(
           loadError: true,
           errorMessage: error.message || '网络错误，请重试'
         };
+        // 更新反馈信息显示错误状态（含 errorMessage）
+        lastScannedItem.value = {
+          ...scannedItems.value[itemIndex],
+          action: 'add'
+        };
         ElMessage.error(`获取码 ${code} 详细信息失败: ${error.message || '网络错误，请稍后重试'}`);
         playErrorSound();
       } else {
+        // 在移除前捕获错误信息，反馈区域显示错误原因而非消失
+        lastScannedItem.value = {
+          code: code,
+          type: codeType || scannedItems.value[itemIndex]?.type,
+          source: source || scannedItems.value[itemIndex]?.source,
+          productName: error.message || '加载失败',
+          errorMessage: error.message || '未知错误',
+          action: 'add'
+        };
         ElMessage.error(`码 ${code} 查询失败: ${error.message || '未知错误'}`);
         scannedItems.value.splice(itemIndex, 1);
         playErrorSound();
@@ -491,9 +505,6 @@ export function useScan(
     } finally {
       if (isSuccess) {
         playSuccessSound();
-      } else {
-        // 获取失败时清除扫码反馈信息，避免一直显示"加载中..."
-        lastScannedItem.value = null;
       }
     }
   }

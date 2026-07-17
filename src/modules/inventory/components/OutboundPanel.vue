@@ -311,10 +311,12 @@ v-model="scanInput" :placeholder="getScanPlaceholder()" clearable
 									<div
 class="feedback-content" :class="{
 										'feedback-undo': lastScannedItem.action === 'undo',
-										'feedback-success': lastScannedItem.action !== 'undo'
+										'feedback-error': lastScannedItem.errorMessage,
+										'feedback-success': lastScannedItem.action !== 'undo' && !lastScannedItem.errorMessage
 									}">
 										<el-icon class="feedback-icon">
-											<minus v-if="lastScannedItem.action === 'undo'" />
+											<WarningFilled v-if="lastScannedItem.errorMessage" />
+											<minus v-else-if="lastScannedItem.action === 'undo'" />
 											<check v-else />
 										</el-icon>
 										<span class="feedback-text">
@@ -427,7 +429,8 @@ import {
 	Loading,
 	Check,
 	Connection,
-	Collection
+	Collection,
+	WarningFilled
 } from '@element-plus/icons-vue';
 import * as XLSX from 'xlsx';
 import Crud from '../../demo/views/test/crud.vue';
@@ -1118,6 +1121,12 @@ async function handleDialogClose() {
 	function getFeedbackText(item: any) {
 		const actionText = item.action === 'undo' ? '刚撤销：' : item.action === 'bind' ? '刚绑定：' : '刚添加：';
 		const typeText = item.type === 'box' ? '箱码' : item.type == 'miduo' ? '米多产品码' : '产品码';
+
+		// 如果包含错误信息，显示错误文本而非产品名
+		if (item.errorMessage) {
+			return `${actionText}${typeText}: ${item.code} - ${item.errorMessage}`;
+		}
+
 		const productText = `(${item.productName || '未知产品'}${item.source === 'miduo' ? ' [米多]' : ''})`;
 		const countText = item.type === 'box' ? ` - ${item.productCodes?.length || 0}件` : '';
 		return `${actionText}${typeText}: ${item.code} ${productText}${countText}`;
@@ -1575,6 +1584,7 @@ async function handleDialogClose() {
 
 	.feedback-success { background: #f0f9ff; border: 1px solid #0ea5e9; color: #0369a1; }
 	.feedback-undo { background: #fef2f2; border: 1px solid #f87171; color: #dc2626; }
+	.feedback-error { background: #fef2f2; border: 1px solid #ef4444; color: #991b1b; }
 	.feedback-icon { font-size: 16px; }
 	.feedback-text { font-size: 14px; }
 
