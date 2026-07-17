@@ -372,7 +372,7 @@ export function useDealerSelect(options: DealerSelectOptions) {
     if (onDealerChanging && scannedItems.value.length > 0) {
       try {
         await ElMessageBox.confirm(
-          '切换经销商将清空当前已扫描的商品，是否继续？',
+          '切换经销商是否需要清空已扫码列表？',
           '确认切换',
           { type: 'warning', confirmButtonText: '确认', cancelButtonText: '取消' }
         );
