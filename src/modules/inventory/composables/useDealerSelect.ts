@@ -368,7 +368,18 @@ export function useDealerSelect(options: DealerSelectOptions) {
   // ============ 经销商选择变化 ============
 
   async function handleDealerSelectChange(_selectedId: number | undefined) {
-    if (onDealerChanging) {
+    // 如果有已扫描数据，先确认是否继续
+    if (onDealerChanging && scannedItems.value.length > 0) {
+      try {
+        await ElMessageBox.confirm(
+          '切换经销商将清空当前已扫描的商品，是否继续？',
+          '确认切换',
+          { type: 'warning', confirmButtonText: '确认', cancelButtonText: '取消' }
+        );
+      } catch {
+        // 用户取消，不做任何操作
+        return;
+      }
       onDealerChanging.stopAutoSave();
       // 等待正在进行的自动保存完成，避免与 deleteDraft 竞态导致 500
       await onDealerChanging.waitForSaveComplete();
