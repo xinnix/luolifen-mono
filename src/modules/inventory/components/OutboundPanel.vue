@@ -411,7 +411,7 @@ type="primary" @click="confirmOutbound"
 </template>
 
 <script lang="ts" setup>
-import { computed, ref, reactive, onMounted, onUnmounted, onBeforeUnmount, watch, toRef } from 'vue';
+import { computed, ref, reactive, onMounted, watch, toRef } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import {
 	Plus,
@@ -598,6 +598,7 @@ const { scanStatistics, hasMultipleBrands, bindingStatistics, statistics } = use
 		isAutoSaving,
 		saveEpoch,
 		debouncedAutoSave,
+		waitForSaveComplete,
 		startAutoSave,
 		stopAutoSave,
 		performAutoSave,
@@ -646,6 +647,7 @@ const { scanStatistics, hasMultipleBrands, bindingStatistics, statistics } = use
 			stopAutoSave,
 			startAutoSave,
 			deleteDraft,
+			waitForSaveComplete,
 			incrementEpoch: () => { saveEpoch.value++; },
 			getDraftId: () => currentDraftId.value,
 			setDraftId: (id: number | null) => { currentDraftId.value = id; },
@@ -801,32 +803,38 @@ async function confirmOutbound() {
 // 手动保存
 
 // 处理弹窗关闭
-function handleDialogClose() {
+async function handleDialogClose() {
 	stopAutoSave();
+	// 等待正在进行的自动保存完成，避免与 deleteDraft/saveDraft 并发导致 500
+	await waitForSaveComplete();
 
 	const hasData = selectedDealerId.value && scannedItems.value.length > 0;
 
 	if (hasData && !isEditingDraft.value) {
-		ElMessageBox.confirm('当前有未保存的出库数据，是否要暂存？', '确认关闭', {
-			confirmButtonText: '暂存并关闭',
-			cancelButtonText: '直接关闭',
-			distinguishCancelAndClose: true,
-			type: 'warning'
-		})
-			.then(() => {
-				saveDraft(props.userInfo, () => emit('refresh'), true);
-			})
-			.catch((action: string) => {
-				if (action === 'cancel') {
-					resetForm();
-					visible.value = false;
-				}
+		try {
+			await ElMessageBox.confirm('当前有未保存的出库数据，是否要暂存？', '确认关闭', {
+				confirmButtonText: '暂存并关闭',
+				cancelButtonText: '直接关闭',
+				distinguishCancelAndClose: true,
+				type: 'warning'
 			});
+			// 用户点击"暂存并关闭"
+			await saveDraft(props.userInfo, () => emit('refresh'), true);
+		} catch (action: any) {
+			if (action === 'cancel') {
+				// 用户点击"直接关闭"——清除草稿并关闭弹窗
+				if (scannedItems.value.length === 0 && isEditingDraft.value && currentDraftId.value) {
+					await deleteDraft();
+				}
+				resetForm();
+				visible.value = false;
+			}
+			// 'close'（点击弹窗右上角 X）→ 不做任何操作，弹窗保持打开
+		}
 	} else {
 		// 如果列表为空但存在草稿，则删除草稿
 		if (scannedItems.value.length === 0 && isEditingDraft.value && currentDraftId.value) {
-			deleteDraft();
-
+			await deleteDraft();
 		}
 		resetForm();
 		visible.value = false;
@@ -1216,31 +1224,13 @@ function handleDialogClose() {
 		openNew
 	});
 
-	// 在页面卸载时停止自动保存
-	onUnmounted(() => {
-		stopAutoSave();
-	});
-
-	// 在页面隐藏时执行一次保存
-	onBeforeUnmount(() => {
-		if (selectedDealerId.value && scannedItems.value.length > 0) {
-			debouncedAutoSave();
-		}
-	});
-
-	// 监听页面可见性变化，在页面隐藏时保存
+	// 初始化音效（自动保存/可见性处理已迁移至 useAutoSave 中）
 	onMounted(() => {
 		try {
 			initAudioEffects();
 		} catch (error) {
 			console.log('初始化音效失败:', error);
 		}
-
-		document.addEventListener('visibilitychange', () => {
-			if (document.hidden && selectedDealerId.value && scannedItems.value.length > 0) {
-				debouncedAutoSave();
-			}
-		});
 	});
 	</script>
 	<style scoped>

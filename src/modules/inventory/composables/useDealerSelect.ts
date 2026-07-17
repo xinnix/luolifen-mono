@@ -8,7 +8,7 @@
  * 调用顺序：创建 refs + computeds → useBrand → useAutoSave → useDealerSelect → useBinding → useScan
  */
 import { type Ref } from 'vue';
-import { ElMessage } from 'element-plus';
+import { ElMessage, ElMessageBox } from 'element-plus';
 
 export interface DealerSelectOptions {
   service: any;
@@ -41,6 +41,7 @@ export interface DealerSelectOptions {
     stopAutoSave: () => void;
     startAutoSave: () => void;
     deleteDraft: () => Promise<void>;
+    waitForSaveComplete: () => Promise<void>;
     incrementEpoch: () => void;
     getDraftId: () => number | null;
     setDraftId: (id: number | null) => void;
@@ -247,6 +248,28 @@ export function useDealerSelect(options: DealerSelectOptions) {
   // ============ 品牌筛选变化 ============
 
   async function handleBrandFilterChange(brandId: number | undefined) {
+    // 如果有已扫描数据，先确认是否继续，并清理草稿避免残留
+    if (onDealerChanging && scannedItems.value.length > 0) {
+      try {
+        await ElMessageBox.confirm(
+          '切换品牌将清空当前已扫描的商品，是否继续？',
+          '确认切换',
+          { type: 'warning', confirmButtonText: '确认', cancelButtonText: '取消' }
+        );
+      } catch {
+        // 用户取消，不做任何操作
+        return;
+      }
+      onDealerChanging.stopAutoSave();
+      await onDealerChanging.waitForSaveComplete();
+      onDealerChanging.incrementEpoch();
+      if (onDealerChanging.getDraftId()) {
+        await onDealerChanging.deleteDraft();
+        onDealerChanging.setDraftId(null);
+        onDealerChanging.setEditingDraft(false);
+      }
+    }
+
     selectedBrandId.value = brandId;
     scannedItems.value = [];
     activeCollapseItems.value = [];
@@ -267,9 +290,10 @@ export function useDealerSelect(options: DealerSelectOptions) {
     // 清空目标经销商和扫码列表
     if (onDealerChanging) {
       onDealerChanging.stopAutoSave();
+      await onDealerChanging.waitForSaveComplete();
       onDealerChanging.incrementEpoch();
       if (onDealerChanging.getDraftId()) {
-        onDealerChanging.deleteDraft();
+        await onDealerChanging.deleteDraft();
         onDealerChanging.setDraftId(null);
         onDealerChanging.setEditingDraft(false);
       }
@@ -343,13 +367,15 @@ export function useDealerSelect(options: DealerSelectOptions) {
 
   // ============ 经销商选择变化 ============
 
-  function handleDealerSelectChange(_selectedId: number | undefined) {
+  async function handleDealerSelectChange(_selectedId: number | undefined) {
     if (onDealerChanging) {
       onDealerChanging.stopAutoSave();
+      // 等待正在进行的自动保存完成，避免与 deleteDraft 竞态导致 500
+      await onDealerChanging.waitForSaveComplete();
       onDealerChanging.incrementEpoch();
 
       if (onDealerChanging.getDraftId()) {
-        onDealerChanging.deleteDraft();
+        await onDealerChanging.deleteDraft();
         onDealerChanging.setDraftId(null);
         onDealerChanging.setEditingDraft(false);
       }

@@ -42,6 +42,15 @@ export function useAutoSave(
     }, 1000);
   }
 
+  // 等待正在进行的自动保存完成（防止竞态条件）
+  async function waitForSaveComplete(timeout = 10000): Promise<void> {
+    if (!isAutoSaving.value) return;
+    const start = Date.now();
+    while (isAutoSaving.value && Date.now() - start < timeout) {
+      await new Promise(r => setTimeout(r, 50));
+    }
+  }
+
   function startAutoSave() {
     stopAutoSave();
 
@@ -114,6 +123,12 @@ export function useAutoSave(
 
       const epoch = saveEpoch.value;
 
+      // API 调用前检查 epoch，避免经销商/品牌切换后仍发起无效请求导致 500
+      if (epoch !== saveEpoch.value) {
+        console.log('状态已变更，跳过本次自动保存请求');
+        return false;
+      }
+
       if (isEditingDraft.value && currentDraftId.value) {
         console.log('更新暂存数据:', currentDraftId.value);
         await service.inventory.transfer.update(draftData);
@@ -146,6 +161,9 @@ export function useAutoSave(
   }
 
   async function manualSave() {
+    // 等待正在进行的自动保存完成
+    await waitForSaveComplete();
+
     if (!selectedDealerId.value || scannedItems.value.length === 0) {
       ElMessage.warning('请先选择目标经销商并添加产品');
       return;
@@ -189,6 +207,9 @@ export function useAutoSave(
   }
 
   async function saveDraft(userInfo: any, emitRefresh: () => void, autoClose = false): Promise<number | null> {
+    // 等待正在进行的自动保存完成，避免并发请求导致 500
+    await waitForSaveComplete();
+
     if (!selectedDealerId.value || scannedItems.value.length === 0) {
       ElMessage.warning('请先选择目标经销商并添加产品');
       return null;
@@ -258,7 +279,8 @@ export function useAutoSave(
 
   onBeforeUnmount(() => {
     if (selectedDealerId.value && scannedItems.value.length > 0) {
-      debouncedAutoSave();
+      // 直接执行保存而非防抖——防抖会在 onUnmounted 中被 stopAutoSave 取消
+      performAutoSave();
     }
   });
 
@@ -282,6 +304,7 @@ export function useAutoSave(
     saveEpoch,
     saveDebounceTimer,
     debouncedAutoSave,
+    waitForSaveComplete,
     startAutoSave,
     stopAutoSave,
     performAutoSave,
