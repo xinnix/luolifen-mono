@@ -661,6 +661,8 @@ const { scanStatistics, hasMultipleBrands, bindingStatistics, statistics } = use
 	const {
 		handleScan,
 		fetchCodeDetails,
+		validateCodeForImport,
+		downloadImportErrors,
 		hasIncompleteItems,
 		retryFetchCodeInfo,
 		handleUndoScan,
@@ -880,9 +882,8 @@ async function handleDialogClose() {
 					return false;
 				}
 
-				// 收集所有码值进行批量校验
+				// 收集所有码值
 				const allCodes: string[] = [];
-				console.log('json', json);
 				json.forEach(row => {
 					if (row['码值']) {
 						const code = row['码值'].toString().trim();
@@ -915,92 +916,107 @@ async function handleDialogClose() {
 					return false;
 				}
 
+				const skipCount = allCodes.length - newCodes.length;
 				ElMessage.info('正在校验码的有效性...');
-				const checkResult = await props.service.itemcode.code.batchCheck({ codes: newCodes });
 
+				// 1. 批量基础校验
+				const checkResult = await props.service.itemcode.code.batchCheck({ codes: newCodes });
+				const allErrors: { code: string; reason: string }[] = [];
 				if (checkResult.invalidCodes && checkResult.invalidCodes.length > 0) {
-					const errorMessages = checkResult.invalidCodes
+					allErrors.push(...checkResult.invalidCodes);
+				}
+
+				// 获取通过 batchCheck 的码
+				const batchInvalidCodes = new Set(allErrors.map(e => e.code));
+				const codesToValidate = newCodes.filter(code => !batchInvalidCodes.has(code));
+
+				// 2. 逐个校验（格式 + 业务逻辑），不修改列表
+				const validItems: any[] = [];
+				for (const code of codesToValidate) {
+					const productCodePattern = /^[A-Z][0-9A-Z]{7}$/;
+					const miduoCodePattern = /^[0-9]{8}$/;
+					const boxCodePattern = /^X\d{6}[A-Z]{2}\d{4}$/;
+
+					let isValidFormat = false;
+					let source = 'normal';
+					let codeType = '';
+
+					if (productCodePattern.test(code)) {
+						const codeWithoutCheck = code.slice(0, -1);
+						const providedCheck = code.slice(-1);
+						const calculatedCheck = generateCheckDigit(codeWithoutCheck);
+						if (providedCheck === calculatedCheck) {
+							isValidFormat = true;
+							codeType = 'product';
+						} else {
+							allErrors.push({ code, reason: '产品码校验码不匹配，请检查输入是否正确' });
+						}
+					} else if (boxCodePattern.test(code)) {
+						const dateStr = code.substring(1, 7);
+						const year = '20' + dateStr.substring(0, 2);
+						const month = dateStr.substring(2, 4);
+						const day = dateStr.substring(4, 6);
+						const date = new Date(parseInt(year), parseInt(month) - 1, parseInt(day));
+						if (
+							date.toString() !== 'Invalid Date' &&
+							date.getFullYear() === parseInt(year) &&
+							date.getMonth() === parseInt(month) - 1 &&
+							date.getDate() === parseInt(day)
+						) {
+							isValidFormat = true;
+							codeType = 'box';
+						} else {
+							allErrors.push({ code, reason: '箱码中的日期无效' });
+						}
+					} else if (miduoCodePattern.test(code)) {
+						isValidFormat = true;
+						source = 'miduo';
+						codeType = 'product';
+					} else {
+						allErrors.push({ code, reason: '无效的码格式' });
+					}
+
+					if (!isValidFormat) continue;
+
+					// 3. 异步业务校验（不修改列表）
+					const result = await validateCodeForImport(code, codeType, source);
+					if (result.valid && result.itemData) {
+						validItems.push(result.itemData);
+					} else {
+						allErrors.push({ code, reason: result.error || '未知错误' });
+					}
+				}
+
+				// 4. 统一处理错误——有错不导入任何码
+				if (allErrors.length > 0) {
+					playErrorSound();
+					downloadImportErrors(allErrors);
+					const errorMessages = allErrors
 						.map(item => `${item.code}: ${item.reason}`)
 						.join('\n');
-
-					playErrorSound();
-					ElMessageBox.alert(
-						`以下码校验未通过，请检查后重新导入：\n${errorMessages}`,
+					await ElMessageBox.alert(
+						`以下码校验未通过，已下载问题码报告，请检查后重新导入：\n${errorMessages}`,
 						'导入失败',
-						{ type: 'error' }
+						{ type: 'error', confirmButtonText: '确定', dangerouslyUseHTMLString: false }
 					);
 					return false;
 				}
 
-				let successCount = 0;
-				const skipCount = allCodes.length - newCodes.length;
-
-				for (const code of newCodes) {
-					try {
-						const productCodePattern = /^[A-Z][0-9A-Z]{7}$/;
-						const miduoCodePattern = /^[0-9]{8}$/;
-						const boxCodePattern = /^X\d{6}[A-Z]{2}\d{4}$/;
-
-						let isValidFormat = false;
-						let source = 'normal';
-						let codeType = '';
-
-						if (productCodePattern.test(code)) {
-							const codeWithoutCheck = code.slice(0, -1);
-							const providedCheck = code.slice(-1);
-							const calculatedCheck = generateCheckDigit(codeWithoutCheck);
-							if (providedCheck === calculatedCheck) {
-								isValidFormat = true;
-								codeType = 'product';
-							}
-						} else if (boxCodePattern.test(code)) {
-							const dateStr = code.substring(1, 7);
-							const year = '20' + dateStr.substring(0, 2);
-							const month = dateStr.substring(2, 4);
-							const day = dateStr.substring(4, 6);
-							const date = new Date(parseInt(year), parseInt(month) - 1, parseInt(day));
-							if (date.toString() !== 'Invalid Date' && date.getFullYear() === parseInt(year) && date.getMonth() === parseInt(month) - 1 && date.getDate() === parseInt(day)) {
-								isValidFormat = true;
-								codeType = 'box';
-							}
-						} else if (miduoCodePattern.test(code)) {
-							isValidFormat = true;
-							source = 'miduo';
-							codeType = 'product';
-						}
-
-						if (isValidFormat) {
-							const tempItem = {
-								code: code,
-								source: source,
-								type: codeType,
-								productName: '加载中...',
-								productId: null,
-								status: 'loading',
-								productCodes: codeType === 'box' ? [] : null,
-								isExpanded: false,
-								loadError: false,
-								errorMessage: ''
-							};
-							scannedItems.value.push(tempItem);
-							successCount++;
-							fetchCodeDetails(code, codeType, source, scannedItems.value.length - 1);
-						} else {
-							console.warn(`跳过无效格式的码: ${code}`);
-						}
-					} catch (error) {
-						console.error(`处理码 ${code} 时出错:`, error);
+				// 5. 全部校验通过后，才统一加入列表
+				const successCount = validItems.length;
+				for (const item of validItems) {
+					if (!item.status) {
+						item.status = 'loaded';
 					}
+					scannedItems.value.push(item);
 				}
 
-				if (successCount > 0) {
-					lastScannedItem.value = {
-						code: '批量导入',
-						type: 'import',
-						productName: `${successCount} 个码值`,
-						action: 'add'
-					};
-				}
+				lastScannedItem.value = {
+					code: '批量导入',
+					type: 'import',
+					productName: `${successCount} 个码值`,
+					action: 'add'
+				};
 
 				let message = `成功导入 ${successCount} 个码值`;
 				if (skipCount > 0) {
@@ -1008,10 +1024,8 @@ async function handleDialogClose() {
 				}
 				ElMessage.success(message);
 
-				if (successCount > 0) {
-					playSuccessSound();
-					debouncedAutoSave();
-				}
+				playSuccessSound();
+				debouncedAutoSave();
 			} catch (error) {
 				console.error('导入Excel失败:', error);
 				ElMessage.error('导入失败，请检查文件格式是否正确');
@@ -1020,7 +1034,7 @@ async function handleDialogClose() {
 
 		reader.readAsArrayBuffer(file);
 		return false;
-	}
+		}
 
 	// 对外暴露的方法 - 用于编辑暂存单
 	async function editDraft(draftData: any) {
@@ -1033,42 +1047,42 @@ async function handleDialogClose() {
 
 		// 恢复品牌筛选
 		if (draftData.brandId != null) {
-			selectedBrandId.value = draftData.brandId;
+		selectedBrandId.value = draftData.brandId;
 		}
 
 		if (draftData.scannedMetadata) {
-			scannedItems.value = draftData.scannedMetadata;
+		scannedItems.value = draftData.scannedMetadata;
 		} else {
-			scannedItems.value = [];
+		scannedItems.value = [];
 		}
 
 		await handleTypeSelectChange(selectedType.value);
 
 		// 调拨模式：恢复源经销商和目的经销商
 		if (selectedType.value === 2 && sourceDealerFromDraft) {
-			sourceDealerId.value = sourceDealerFromDraft;
-			await handleSourceDealerChange(sourceDealerFromDraft);
+		sourceDealerId.value = sourceDealerFromDraft;
+		await handleSourceDealerChange(sourceDealerFromDraft);
 		}
 
 		if (targetDealerId && !dealerInfoCache.value.has(targetDealerId)) {
-			try {
-				const info = await props.service.dealer.dealer.info({ id: targetDealerId });
-				if (info) {
-					dealerInfoCache.value.set(targetDealerId, {
-						name: info.name,
-						brandIds: info.brandIds,
-						parentId: info.parentId,
-						level: info.level
-					});
-					dealerTreeCacheData.value.push({
-						id: info.id,
-						label: info.name,
-						value: info.id
-					});
-				}
-			} catch (error) {
-				console.error('获取经销商信息失败:', error);
+		try {
+			const info = await props.service.dealer.dealer.info({ id: targetDealerId });
+			if (info) {
+				dealerInfoCache.value.set(targetDealerId, {
+					name: info.name,
+					brandIds: info.brandIds,
+					parentId: info.parentId,
+					level: info.level
+				});
+				dealerTreeCacheData.value.push({
+					id: info.id,
+					label: info.name,
+					value: info.id
+				});
 			}
+		} catch (error) {
+			console.error('获取经销商信息失败:', error);
+		}
 		}
 		console.log('[editDraft] dealerTreeCacheData:', dealerTreeCacheData.value.length, 'items');
 		selectedDealerId.value = targetDealerId;

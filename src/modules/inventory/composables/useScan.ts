@@ -509,6 +509,140 @@ export function useScan(
     }
   }
 
+  // ============ 批量导入校验（纯校验，不修改列表） ============
+
+  /**
+   * 单个码的导入校验——不修改 scannedItems，不弹交互对话框。
+   * 适用于 Excel 批量导入时先校验再统一添加。
+   * 冲突自动合并（箱码与已有的散件产品码冲突时，移除散件保留箱码）。
+   */
+  async function validateCodeForImport(
+    code: string,
+    codeType: string,
+    source: string,
+  ): Promise<{ valid: boolean; error?: string; itemData?: any }> {
+    try {
+      if (codeType === 'box') {
+        const packlog = await service.itemcode.packlog.getInfoByBoxCode({ boxCode: code });
+        if (!packlog || (packlog.source == 'normal' && !packlog.productCodes?.length)) {
+          return { valid: false, error: '该箱码未关联任何产品' };
+        }
+        if (packlog.status === 0) return { valid: false, error: '该箱码未确认入库' };
+        if (packlog.status === 2) return { valid: false, error: '人工撤销该装箱，无法入库' };
+        if (packlog.status === 3) return { valid: false, error: '该箱装箱失败无法入库' };
+        if (packlog.packStatus === 2) return { valid: false, error: '该箱码已拆箱，不能整箱扫码' };
+        if (packlog.transferStatus === 1) return { valid: false, error: '该箱码正在流转中，无法重复出库' };
+        if (packlog.currentDealerId !== currentDealerId) return { valid: false, error: '该箱码不在本经销商，无法添加' };
+
+        // 品牌一致性检查
+        if (isHeadDealer.value && selectedBrandId.value && packlog.brandId && packlog.brandId !== selectedBrandId.value) {
+          return { valid: false, error: '商品品牌与所选品牌不一致' };
+        }
+        if (packlog.brandId && !checkBrandMatch(packlog.brandId)) {
+          return { valid: false, error: '出货品牌不符合代理商代理品牌' };
+        }
+        if (packlog.brandId && !checkUserBrandMatch(packlog.brandId)) {
+          return { valid: false, error: '商品品牌超出用户可出货品牌范围' };
+        }
+
+        // 冲突产品自动合并
+        const conflictProducts: string[] = [];
+        (packlog.productCodes || []).forEach((productCode: string) => {
+          const existingIndex = scannedItems.value.findIndex(
+            item => item.type === 'product' && item.code === productCode
+          );
+          if (existingIndex !== -1) {
+            conflictProducts.push(productCode);
+          }
+        });
+        // 执行合并：移除已有的散件
+        conflictProducts.forEach((productCode: string) => {
+          const idx = scannedItems.value.findIndex(
+            item => item.type === 'product' && item.code === productCode
+          );
+          if (idx !== -1) {
+            scannedItems.value.splice(idx, 1);
+          }
+        });
+
+        return {
+          valid: true,
+          itemData: {
+            code,
+            type: 'box',
+            packlogId: packlog.id,
+            status: packlog.status,
+            productName: packlog.productName || '未知产品',
+            productId: packlog.productId,
+            catNumber: packlog.catNumber,
+            productCodes: packlog.productCodes,
+            brandId: packlog.brandId,
+            brandName: packlog.brandName,
+            isExpanded: false,
+            loadError: false,
+            errorMessage: '',
+            source: packlog.source || 'normal'
+          }
+        };
+      } else if (codeType === 'product') {
+        const codeInfo = await service.itemcode.code.getInfoByCode({ code, source });
+        if (!codeInfo) return { valid: false, error: '未找到该码信息' };
+        if (codeInfo.isSold) return { valid: false, error: '该产品码已售出，无法添加' };
+        if (codeInfo.transferStatus === 1) return { valid: false, error: '该产品码在流转中，无法添加' };
+
+        if (isHeadDealer.value && selectedBrandId.value && codeInfo.brandId && codeInfo.brandId !== selectedBrandId.value) {
+          return { valid: false, error: '商品品牌与所选品牌不一致' };
+        }
+        if (codeInfo.brandId && !checkBrandMatch(codeInfo.brandId)) {
+          return { valid: false, error: '出货品牌不符合代理商代理品牌' };
+        }
+        if (codeInfo.brandId && !checkUserBrandMatch(codeInfo.brandId)) {
+          return { valid: false, error: '商品品牌超出用户可出货品牌范围' };
+        }
+
+        return {
+          valid: true,
+          itemData: {
+            code,
+            type: 'product',
+            productName: codeInfo.productName,
+            productId: codeInfo.productId,
+            catNumber: codeInfo.catNumber,
+            brandId: codeInfo.brandId,
+            brandName: codeInfo.brandName,
+            loadError: false,
+            errorMessage: '',
+            source: codeInfo.source || 'normal'
+          }
+        };
+      }
+      return { valid: false, error: '未知的码类型' };
+    } catch (error: any) {
+      if (isNetworkError(error)) {
+        return { valid: false, error: `网络错误：${error.message || '请稍后重试'}` };
+      }
+      return { valid: false, error: error.message || '未知错误' };
+    }
+  }
+
+  // ============ 导出校验结果到 CSV 文件 ============
+
+  function downloadImportErrors(errors: { code: string; reason: string }[]) {
+    const BOM = '﻿';
+    const header = '问题码\t失败原因\n';
+    const rows = errors.map(e => `${e.code}\t${e.reason}`).join('\n');
+    const content = BOM + header + rows;
+    const blob = new Blob([content], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = '导入问题码报告.csv';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  }
+
   // ============ 检查 ============
 
   function hasIncompleteItems(): boolean {
@@ -690,6 +824,8 @@ export function useScan(
   return {
     handleScan,
     fetchCodeDetails,
+    validateCodeForImport,
+    downloadImportErrors,
     hasIncompleteItems,
     retryFetchCodeInfo,
     handleUndoScan,
