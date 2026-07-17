@@ -608,7 +608,7 @@ const { scanStatistics, hasMultipleBrands, bindingStatistics, statistics } = use
 		saveDraft,
 	} = useAutoSave(
 		props.service, scannedItems, selectedDealerId, selectedType, selectedDealerName,
-		selectedBrandId, brandsData, outboundOrderNumber,
+		selectedBrandId, brandsData, outboundOrderNumber, toRef(props, 'userInfo'),
 		sourceDealerId
 	);
 
