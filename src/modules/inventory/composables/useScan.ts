@@ -491,6 +491,9 @@ export function useScan(
     } finally {
       if (isSuccess) {
         playSuccessSound();
+      } else {
+        // 获取失败时清除扫码反馈信息，避免一直显示"加载中..."
+        lastScannedItem.value = null;
       }
     }
   }
