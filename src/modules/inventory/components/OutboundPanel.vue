@@ -93,7 +93,7 @@ v-model="visible" width="95%" :close-on-click-modal="false"
 								<!-- 总部：品牌筛选 -->
 								<el-col v-if="isHeadDealer" :span="isHeadDealer && selectedType === 2 ? 8 : 6">
 									<el-form-item label="品牌筛选" required>
-										<el-select v-model="selectedBrandId" placeholder="请选择品牌（必选）" filterable style="width: 100%" @change="handleBrandFilterChange">
+										<el-select :model-value="selectedBrandId" placeholder="请选择品牌（必选）" filterable style="width: 100%" @update:model-value="handleBrandFilterChange">
 											<el-option v-for="brand in userBrandOptions" :key="brand.id" :label="brand.name" :value="brand.id" />
 										</el-select>
 									</el-form-item>
