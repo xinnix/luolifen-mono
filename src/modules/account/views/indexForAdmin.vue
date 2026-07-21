@@ -462,20 +462,22 @@ const Upsert = useUpsert({
 			);
 		});
 
-		// 编辑时预缓存经销商信息，使 el-tree-select 能正确显示名称
-		if (data.dealerId) {
-			try {
-				const dealer = await service.dealer.dealer.info({ id: data.dealerId });
-				if (dealer && !dealerTreeCacheData.value.some(d => d.id === dealer.id)) {
+		// 编辑时预缓存经销商信息，使 el-tree-select 能正确显示名称（见下方 onOpened）
+	},
+
+	onOpened(data) {
+		// cl-upsert 的 onOpen 调用时未传 data 参数且表单数据尚未绑定，
+		// 因此需在 onOpened（表单已绑定）时缓存编辑数据的经销商名称
+		if (data?.dealerId) {
+			service.dealer.dealer.info({ id: data.dealerId }).then((dealer) => {
+				if (dealer && !dealerTreeCacheData.value.some(d => d.id == data.dealerId)) {
 					dealerTreeCacheData.value.push({
 						id: dealer.id,
 						label: dealer.name,
 						value: dealer.id
 					});
 				}
-			} catch (_) {
-				// 经销商可能已被删除，忽略
-			}
+			}).catch(() => {});
 		}
 	},
 
