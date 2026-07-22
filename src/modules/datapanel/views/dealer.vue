@@ -1,16 +1,50 @@
 <template>
     <el-scrollbar>
         <div class="dealer-dashboard">
-            <!-- 页面标题和操作按钮 -->
-            <!-- <div class="dashboard-header">
-                <h2>经销商数据面板</h2>
-                <el-button type="primary" @click="generateDailyReport" :loading="generating">
-                    <el-icon>
-                        <calendar />
-                    </el-icon>
-                    生成日报
-                </el-button>
-            </div> -->
+            <!-- 加载状态 -->
+            <div v-if="loading" class="loading-overlay">
+                <el-loading-directive :loading="true" element-loading-text="数据加载中..." />
+            </div>
+
+            <!-- 错误提示 -->
+            <div v-if="loadingError" class="error-message">
+                <el-alert :title="loadingError" type="error" show-icon :closable="false">
+                    <template #default>
+                        <el-button type="primary" size="small" @click="loadAllData">重新加载</el-button>
+                    </template>
+                </el-alert>
+            </div>
+
+            <!-- 页面标题和操作栏 -->
+            <div class="dashboard-header">
+                <div class="header-left">
+                    <h2 class="header-title">
+                        <el-icon><data-analysis /></el-icon>
+                        经销商数据面板
+                    </h2>
+                    <span class="header-dealer" v-if="user.info?.dealerName">
+                        <el-tag size="small" type="info" effect="plain" round>
+                            {{ user.info.dealerName }}
+                        </el-tag>
+                    </span>
+                </div>
+                <div class="header-right">
+                    <span class="update-time" v-if="lastUpdated">
+                        <el-icon><clock /></el-icon>
+                        上次更新：{{ lastUpdated }}
+                    </span>
+                    <el-tooltip content="核心数据每日凌晨2点预计算，非实时刷新" placement="top">
+                        <el-tag size="small" type="warning" effect="light" class="data-cycle-tag">
+                            <el-icon style="margin-right: 2px;"><timer /></el-icon>
+                            T+1 更新
+                        </el-tag>
+                    </el-tooltip>
+                    <el-button size="small" @click="loadAllData" :loading="loading">
+                        <el-icon><refresh /></el-icon>
+                        刷新
+                    </el-button>
+                </div>
+            </div>
 
             <!-- 核心指标卡片 -->
             <el-row :gutter="16" class="metrics-row">
@@ -26,7 +60,7 @@
                 </el-col>
             </el-row>
 
-            <!-- 库存状态与转运监控 -->
+            <!-- 库存趋势与分类分布 -->
             <el-row :gutter="16" class="main-content-row">
                 <el-col :xl="16" :lg="16" :md="24" :xs="24">
                     <dealer-inventory-trend-chart :trend-data="trendData" />
@@ -35,8 +69,6 @@
                     <dealer-category-distribution :category-data="categoryData" />
                 </el-col>
             </el-row>
-
-
         </div>
     </el-scrollbar>
 </template>
@@ -44,8 +76,7 @@
 <script lang="ts" setup>
 import { ref, onMounted } from 'vue';
 import { useCool } from '/@/cool';
-import { ElMessage } from 'element-plus';
-import { Calendar } from '@element-plus/icons-vue';
+import { Refresh, Clock, DataAnalysis, Timer } from '@element-plus/icons-vue';
 import DealerInventoryOverview from '../components/dealer/dealer-inventory-overview.vue';
 import DealerFlowStatistics from '../components/dealer/dealer-flow-statistics.vue';
 import DealerTransferStatus from '../components/dealer/dealer-transfer-status.vue';
@@ -59,6 +90,7 @@ defineOptions({
 
 const { service } = useCool();
 const user = useUserStore()
+
 // 响应式数据
 const overviewData = ref(null);
 const inventoryExtremes = ref(null);
@@ -66,7 +98,15 @@ const flowData = ref(null);
 const transferData = ref(null);
 const trendData = ref(null);
 const categoryData = ref(null);
-const generating = ref(false); // 生成日报状态
+const loading = ref(false);
+const loadingError = ref<string | null>(null);
+const lastUpdated = ref<string | null>(null);
+
+function formatNow() {
+    const d = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
 
 // 获取概览数据
 const loadOverviewData = async () => {
@@ -77,6 +117,7 @@ const loadOverviewData = async () => {
         overviewData.value = res;
     } catch (error) {
         console.error('加载概览数据失败:', error);
+        throw error;
     }
 };
 
@@ -87,6 +128,7 @@ const loadInventoryExtremes = async () => {
         inventoryExtremes.value = res;
     } catch (error) {
         console.error('加载库存极值数据失败:', error);
+        throw error;
     }
 };
 
@@ -100,6 +142,7 @@ const loadFlowData = async () => {
         flowData.value = res;
     } catch (error) {
         console.error('加载流水统计数据失败:', error);
+        throw error;
     }
 };
 
@@ -112,18 +155,19 @@ const loadTransferData = async () => {
         transferData.value = res;
     } catch (error) {
         console.error('加载转运状态数据失败:', error);
+        throw error;
     }
 };
 
 // 获取库存趋势数据
 const loadTrendData = async () => {
     try {
-
         const days = 30;
         const res = await service.datapanel.dealerDashboard.inventoryTrend({ dealerId: user.info?.dealerId, days });
         trendData.value = res;
     } catch (error) {
         console.error('加载库存趋势数据失败:', error);
+        throw error;
     }
 };
 
@@ -138,40 +182,34 @@ const loadCategoryData = async () => {
         categoryData.value = res;
     } catch (error) {
         console.error('加载分类分布数据失败:', error);
+        throw error;
     }
 };
 
 // 加载所有数据
 const loadAllData = async () => {
-    await Promise.all([
-        loadOverviewData(),
-        loadFlowData(),
-        loadTransferData(),
-        loadTrendData(),
-        loadCategoryData(),
-    ]);
+    loading.value = true;
+    loadingError.value = null;
+    try {
+        await Promise.all([
+            loadOverviewData(),
+            loadFlowData(),
+            loadTransferData(),
+            loadTrendData(),
+            loadCategoryData(),
+        ]);
+        lastUpdated.value = formatNow();
+    } catch (error) {
+        loadingError.value = '数据加载失败，请重试';
+    } finally {
+        loading.value = false;
+    }
 };
 
 onMounted(() => {
     loadAllData();
 });
 
-// 生成日报的方法
-const generateDailyReport = async () => {
-    try {
-        generating.value = true;
-        const dealerId = 1; // 这里应该从路由或用户信息中获取
-        const res = await service.datapanel.dealerDashboard.generateDailyReport({ dealerId });
-        ElMessage.success('日报生成成功');
-        // 重新加载数据
-        await loadAllData();
-    } catch (error) {
-        console.error('生成日报失败:', error);
-        ElMessage.error('生成日报失败，请稍后重试');
-    } finally {
-        generating.value = false;
-    }
-};
 
 </script>
 
@@ -180,19 +218,70 @@ const generateDailyReport = async () => {
     padding: 20px;
     background-color: var(--el-bg-color-page);
     min-height: 100vh;
+    position: relative;
 
+    .loading-overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(255, 255, 255, 0.75);
+        z-index: 9999;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .error-message {
+        margin-bottom: 20px;
+        .el-alert { border-radius: 10px; }
+    }
+
+    // ====== Page header ======
     .dashboard-header {
         display: flex;
         justify-content: space-between;
         align-items: center;
         margin-bottom: 20px;
-        padding-bottom: 15px;
-        border-bottom: 1px solid var(--el-border-color-light);
+        padding: 16px 20px;
+        background: var(--el-bg-color);
+        border-radius: 12px;
+        border: 1px solid var(--el-border-color-extra-light);
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
 
-        h2 {
-            margin: 0;
-            font-size: 20px;
-            color: var(--el-text-color-primary);
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+
+            .header-title {
+                margin: 0;
+                font-size: 18px;
+                font-weight: 600;
+                color: var(--el-text-color-primary);
+                display: flex;
+                align-items: center;
+                gap: 8px;
+            }
+        }
+
+        .header-right {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+
+            .update-time {
+                font-size: 12px;
+                color: var(--el-text-color-secondary);
+                display: flex;
+                align-items: center;
+                gap: 4px;
+                white-space: nowrap;
+            }
+
+            .data-cycle-tag {
+                .el-icon {
+                    vertical-align: middle;
+                }
+            }
         }
     }
 
@@ -204,8 +293,6 @@ const generateDailyReport = async () => {
         margin-bottom: 20px;
     }
 
-    // 卡片样式由各个组件自己处理
-
     // 响应式调整
     @media (max-width: 768px) {
         padding: 12px;
@@ -213,8 +300,16 @@ const generateDailyReport = async () => {
         .dashboard-header {
             flex-direction: column;
             align-items: flex-start;
-            gap: 10px;
-            margin-bottom: 15px;
+            gap: 12px;
+
+            .header-right {
+                flex-wrap: wrap;
+                width: 100%;
+
+                .update-time {
+                    width: 100%;
+                }
+            }
         }
 
         .metrics-row,
