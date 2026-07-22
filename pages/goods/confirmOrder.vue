@@ -82,7 +82,7 @@
                     <view class="payment-left">
                         <uni-icons type="wallet" size="20" color="#333" class="payment-icon" />
                         <text class="payment-label">积分支付</text>
-                        <text class="payment-desc">(可用积分{{ userAccount?.currentPoints || 0 }})</text>
+                        <text class="payment-desc">(可用积分{{ displayCurrentPoints }})</text>
                     </view>
                     <view class="payment-check" v-if="payType === 'points'">
                         <uni-icons type="checkbox-filled" size="20" color="#000" />
@@ -91,7 +91,7 @@
                 <!-- 积分不足提示 -->
                 <view class="points-warning" v-if="isPointsInsufficient">
                     <uni-icons type="info" size="16" color="#ff4444" />
-                    <text class="warning-text">当前积分不足，还需{{ totalPoints - (userAccount?.currentPoints || 0) }}积分</text>
+                    <text class="warning-text">{{ insufficientDetail || '积分不足，请确认各品牌账户余额' }}</text>
                 </view>
             </view>
 
@@ -151,7 +151,7 @@
                         </view>
                         <view class="info-row">
                             <text class="info-label">可用积分</text>
-                            <text class="info-value">{{ userAccount?.currentPoints || 0 }}</text>
+                            <text class="info-value">{{ displayCurrentPoints || 0 }}</text>
                         </view>
                         <view class="info-row">
                             <text class="info-label">消耗积分</text>
@@ -170,7 +170,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+import { ref, computed, reactive } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
 import { useUserStore } from '/@/cool/store/user';
 import { router, useCool } from '/@/cool';
@@ -188,7 +188,10 @@ const userLocation = ref<{ latitude: number; longitude: number } | null>(null); 
 
 const user = useUserStore();
 const { service } = useCool();
-const userAccount = ref<Eps.UserAccountEntity | null>(null);
+
+// 按品牌存储积分账户信息（key: brandId, value: UserAccountEntity）
+const brandAccounts = ref<Record<number, Eps.UserAccountEntity>>({});
+
 const goods = ref<Eps.GoodsGoodsEntity | null>(null);
 const currentShop = ref<Eps.DealerDealerEntity | null>(null);
 const ui = useUi();
@@ -212,10 +215,77 @@ const totalCash = computed(() => {
     return goodsList.value.reduce((sum, item) => sum + (item.price || 0) * (item.count || 1), 0);
 });
 
-// 判断积分是否不足
+// 按品牌分组计算所需积分
+function getBrandPointsMap() {
+    const map = new Map<number, number>();
+    for (const item of goodsList.value) {
+        const brandId = item.brandId;
+        if (brandId != null) {
+            const points = (item.costPoints || item.points || 0) * (item.count || 1);
+            map.set(brandId, (map.get(brandId) || 0) + points);
+        }
+    }
+    return map;
+}
+
+/**
+ * 获取所有商品涉及品牌的积分账户
+ * 并行请求所有品牌的积分余额
+ */
+async function loadAllBrandAccounts() {
+    const brandPointsMap = getBrandPointsMap();
+    const brandIds = Array.from(brandPointsMap.keys());
+    if (!user.info?.id || brandIds.length === 0) return;
+
+    const results = await Promise.all(
+        brandIds.map(brandId =>
+            service.user.account.getAccountInfoByUserId({
+                userId: user.info.id,
+                brandId,
+            })
+        )
+    );
+
+    const accounts: Record<number, Eps.UserAccountEntity> = {};
+    brandIds.forEach((brandId, index) => {
+        accounts[brandId] = results[index];
+    });
+    brandAccounts.value = accounts;
+}
+
+// 计算首个品牌的可展示积分（兼容旧 UI 展示）
+const displayCurrentPoints = computed(() => {
+    const firstBrandId = goodsList.value[0]?.brandId;
+    if (firstBrandId != null && brandAccounts.value[firstBrandId]) {
+        return brandAccounts.value[firstBrandId].currentPoints || 0;
+    }
+    return 0;
+});
+
+// 判断积分是否不足（按品牌逐一校验）
 const isPointsInsufficient = computed(() => {
-    const available = userAccount.value?.currentPoints || 0;
-    return available < totalPoints.value;
+    const brandPointsMap = getBrandPointsMap();
+    for (const [brandId, neededPoints] of brandPointsMap) {
+        const account = brandAccounts.value[brandId];
+        const available = account?.currentPoints || 0;
+        if (available < neededPoints) {
+            return true;
+        }
+    }
+    return false;
+});
+
+// 获取第一个积分不足的品牌提示文本
+const insufficientDetail = computed(() => {
+    const brandPointsMap = getBrandPointsMap();
+    for (const [brandId, neededPoints] of brandPointsMap) {
+        const account = brandAccounts.value[brandId];
+        const available = account?.currentPoints || 0;
+        if (available < neededPoints) {
+            return `该品牌积分不足，还需${neededPoints - available}积分`;
+        }
+    }
+    return '';
 });
 
 // 判断是否可以提交订单
@@ -487,14 +557,8 @@ onLoad(async (options: any) => {
         }];
     }
 
-    // 按首件礼品品牌取该品牌积分余额（跨品牌以后端分组扣减为准）
-    const firstBrandId = goodsList.value[0]?.brandId;
-    if (user.info?.id && firstBrandId) {
-        userAccount.value = await service.user.account.getAccountInfoByUserId({
-            userId: user.info.id,
-            brandId: firstBrandId,
-        });
-    }
+    // 按品牌分组查询所有涉及品牌的积分余额
+    await loadAllBrandAccounts();
 
     await getMyStore();
 

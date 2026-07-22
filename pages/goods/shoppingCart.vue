@@ -113,9 +113,11 @@ import { onLoad, onShow } from '@dcloudio/uni-app';
 import { router, useCool } from '/@/cool';
 import { useUserStore } from '/@/cool/store/user';
 import { useUi } from '/@/uni_modules/cool-ui';
+import { useBrandStore } from '/@/cool/store/brand';
 
 const { service } = useCool();
 const user = useUserStore();
+const brand = useBrandStore();
 const ui = useUi();
 
 // 购物车列表
@@ -216,10 +218,21 @@ async function updateCartItem(item: any) {
 async function loadCartList() {
     try {
         ui.showLoading();
-        const res = await service.goods.shoppingCart.list({
-            userId: user.info?.id
-        });
-        cartList.value = res || [];
+
+        const currentBrandId = brand.currentBrandId;
+        if (currentBrandId) {
+            // 按当前品牌过滤
+            const res = await service.goods.shoppingCart.getCartListByBrand({
+                brandId: currentBrandId,
+            });
+            cartList.value = res || [];
+        } else {
+            // 没有品牌筛选时取全部（兼容旧逻辑）
+            const res = await service.goods.shoppingCart.list({
+                userId: user.info?.id
+            });
+            cartList.value = res || [];
+        }
     } catch (error) {
         console.error('加载购物车失败:', error);
         uni.showToast({
@@ -291,7 +304,7 @@ function goCheckout() {
     const selectedItems = cartList.value.filter(item => item.isSelected);
     if (selectedItems.length === 0) return;
 
-    // 将选中的商品信息传递到订单确认页
+    // 将选中的商品信息传递到订单确认页，带上品牌ID
     const goodsInfo = selectedItems.map(item => ({
         id: item.goodsId,
         name: item.goodsName,
@@ -300,7 +313,8 @@ function goCheckout() {
         points: item.costPoints,
         costPoints: item.costPoints,
         payType: item.payType,
-        pic: item.goodsPic
+        pic: item.goodsPic,
+        brandId: item.brandId  // 传递品牌ID，用于按品牌校验积分
     }));
 
     uni.navigateTo({
