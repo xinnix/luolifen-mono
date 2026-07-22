@@ -1,15 +1,8 @@
-import {
-  Provide,
-  Controller,
-  Get,
-  Inject,
-  Query,
-  Post,
-  Body,
-} from '@midwayjs/core';
+import { Provide, Controller, Get, Inject, Query, Post, Body } from '@midwayjs/core';
 import { CoolController, BaseController } from '@cool-midway/core';
-import { Repository, Between } from 'typeorm';
+import { Repository, Between, In } from 'typeorm';
 import { InjectEntityModel } from '@midwayjs/typeorm';
+import { Context } from '@midwayjs/koa';
 import { DatapanelPlatformMonthlyReportEntity } from '../../entity/platformMonthlyReport';
 import { DatapanelBrandFlowDataEntity } from '../../entity/brandFlowData';
 import { DatapanelProductFlowRankingEntity } from '../../entity/productFlowRanking';
@@ -21,6 +14,7 @@ import { BrandBrandEntity } from '../../../brand/entity/brand';
 import { DealerDealerEntity } from '../../../dealer/entity/dealer';
 import { InventoryStockEntity } from '../../../inventory/entity/stock';
 import { WarningWarningEntity } from '../../../warning/entity/warning';
+import { BaseSysUserEntity } from '../../../base/entity/sys/user';
 import { PlatformDataCalculationService } from '../../service/platformDataCalculationService';
 
 @Provide()
@@ -49,31 +43,45 @@ export class AdminDatapanelPlatformDashboardController extends BaseController {
   @InjectEntityModel(WarningWarningEntity)
   warningWarningRepository: Repository<WarningWarningEntity>;
 
+  @InjectEntityModel(BrandBrandEntity)
+  brandBrandRepository: Repository<BrandBrandEntity>;
+
+  @InjectEntityModel(BaseSysUserEntity)
+  baseSysUserEntity: Repository<BaseSysUserEntity>;
+
+  @Inject()
+  ctx: Context;
+
   @Inject()
   platformDataCalculationService: PlatformDataCalculationService;
 
   /**
-   * 获取生产统计数据
+   * 获取生产统计数据（支持品牌筛选）
    */
   @Get('/productionStats')
-  async getProductionStats() {
+  async getProductionStats(
+    @Query('brandId') brandId?: number,
+  ) {
     const now = new Date();
     const currentMonthStart = startOfMonth(now);
     const currentMonthEnd = endOfMonth(now);
     const lastMonthStart = startOfMonth(subMonths(now, 1));
     const lastMonthEnd = endOfMonth(subMonths(now, 1));
 
-    // 累计生产数量 - status为1的itemcode记录
+    // 累计生产数量
+    const countWhere: any = { status: 1 };
+    if (brandId) countWhere.brandId = brandId;
     const totalProductsCount = await this.itemCodeCodeRepository.count({
-      where: { status: 1 },
+      where: countWhere,
     });
 
-    // 生产总值 - 基于产品价格计算
+    // 生产总值
     const productionValueQuery = await this.itemCodeCodeRepository
       .createQueryBuilder('code')
       .leftJoin(ProductProductEntity, 'product', 'product.id = code.productId')
       .select('SUM(product.price)', 'totalValue')
       .where('code.status = :status', { status: 1 })
+      .andWhere(brandId ? 'code.brandId = :brandId' : '1=1', { brandId })
       .getRawOne();
 
     const totalProductsValue = productionValueQuery?.totalValue || 0;
@@ -82,12 +90,14 @@ export class AdminDatapanelPlatformDashboardController extends BaseController {
     const avgProductValue =
       totalProductsCount > 0 ? totalProductsValue / totalProductsCount : 0;
 
-    // 本月生产数量 - 基于bindTime筛选
+    // 本月生产数量
+    const monthWhere: any = {
+      status: 1,
+      bindTime: Between(currentMonthStart, currentMonthEnd),
+    };
+    if (brandId) monthWhere.brandId = brandId;
     const curMonthProductionCount = await this.itemCodeCodeRepository.count({
-      where: {
-        status: 1,
-        bindTime: Between(currentMonthStart, currentMonthEnd),
-      },
+      where: monthWhere,
     });
 
     // 本月生产总值
@@ -98,16 +108,19 @@ export class AdminDatapanelPlatformDashboardController extends BaseController {
       .where('code.status = :status', { status: 1 })
       .andWhere('code.bindTime >= :start', { start: currentMonthStart })
       .andWhere('code.bindTime <= :end', { end: currentMonthEnd })
+      .andWhere(brandId ? 'code.brandId = :brandId' : '1=1', { brandId })
       .getRawOne();
 
     const curMonthProductionValue = curMonthValueQuery?.totalValue || 0;
 
     // 上月生产数量
+    const lastMonthWhere: any = {
+      status: 1,
+      bindTime: Between(lastMonthStart, lastMonthEnd),
+    };
+    if (brandId) lastMonthWhere.brandId = brandId;
     const lastMonthProductionCount = await this.itemCodeCodeRepository.count({
-      where: {
-        status: 1,
-        bindTime: Between(lastMonthStart, lastMonthEnd),
-      },
+      where: lastMonthWhere,
     });
 
     // 上月生产总值
@@ -118,6 +131,7 @@ export class AdminDatapanelPlatformDashboardController extends BaseController {
       .where('code.status = :status', { status: 1 })
       .andWhere('code.bindTime >= :start', { start: lastMonthStart })
       .andWhere('code.bindTime <= :end', { end: lastMonthEnd })
+      .andWhere(brandId ? 'code.brandId = :brandId' : '1=1', { brandId })
       .getRawOne();
 
     const lastMonthProductionValue = lastMonthValueQuery?.totalValue || 0;
@@ -137,30 +151,58 @@ export class AdminDatapanelPlatformDashboardController extends BaseController {
           100
         : 0;
 
-    // 各品牌生产数量统计（用于饼状图）
-    const brandProductionStats = await this.itemCodeCodeRepository
-      .createQueryBuilder('code')
-      .leftJoin(BrandBrandEntity, 'brand', 'brand.id = code.brandId')
-      .select('brand.name', 'brandName')
-      .addSelect('COUNT(code.id)', 'count')
-      .where('code.status = :status', { status: 1 })
-      .groupBy('code.brandId')
-      .orderBy('COUNT(code.id)', 'DESC')
-      .getRawMany();
+    // 品牌分布 / 产品分布（饼图）
+    let brandDistribution;
+    if (brandId) {
+      // 选中品牌时，显示该品牌下的产品分布
+      const productStats = await this.itemCodeCodeRepository
+        .createQueryBuilder('code')
+        .leftJoin(ProductProductEntity, 'product', 'product.id = code.productId')
+        .select('product.name', 'productName')
+        .addSelect('COUNT(code.id)', 'count')
+        .addSelect('SUM(product.price)', 'value')
+        .where('code.status = :status', { status: 1 })
+        .andWhere('code.brandId = :brandId', { brandId })
+        .groupBy('product.id, product.name')
+        .orderBy('COUNT(code.id)', 'DESC')
+        .getRawMany();
 
-    // 计算品牌生产比例
-    const brandDistribution = brandProductionStats.map(item => ({
-      name: item.brandName || '未知品牌',
-      count: parseInt(item.count),
-      value: parseFloat(item.totalValue) || 0,
-      percent:
-        totalProductsCount > 0
-          ? Math.round((parseInt(item.count) / totalProductsCount) * 100)
-          : 0,
-    }));
+      brandDistribution = productStats.map(item => ({
+        name: item.productName || '未知产品',
+        count: parseInt(item.count),
+        value: parseFloat(item.value) || 0,
+        percent:
+          totalProductsCount > 0
+            ? Math.round((parseInt(item.count) / totalProductsCount) * 100)
+            : 0,
+      }));
+    } else {
+      // 全部品牌时，显示品牌比例
+      const brandStats = await this.itemCodeCodeRepository
+        .createQueryBuilder('code')
+        .leftJoin(BrandBrandEntity, 'brand', 'brand.id = code.brandId')
+        .leftJoin(ProductProductEntity, 'product', 'product.id = code.productId')
+        .select('brand.name', 'brandName')
+        .addSelect('COUNT(code.id)', 'count')
+        .addSelect('SUM(product.price)', 'value')
+        .where('code.status = :status', { status: 1 })
+        .groupBy('code.brandId')
+        .orderBy('COUNT(code.id)', 'DESC')
+        .getRawMany();
+
+      brandDistribution = brandStats.map(item => ({
+        name: item.brandName || '未知品牌',
+        count: parseInt(item.count),
+        value: parseFloat(item.value) || 0,
+        percent:
+          totalProductsCount > 0
+            ? Math.round((parseInt(item.count) / totalProductsCount) * 100)
+            : 0,
+      }));
+    }
 
     // 生产数量排名前十的产品
-    const topProducedProducts = await this.itemCodeCodeRepository
+    const topQuery = this.itemCodeCodeRepository
       .createQueryBuilder('code')
       .leftJoin(ProductProductEntity, 'product', 'product.id = code.productId')
       .select('product.name', 'productName')
@@ -168,13 +210,18 @@ export class AdminDatapanelPlatformDashboardController extends BaseController {
       .addSelect('COUNT(code.id)', 'count')
       .addSelect('SUM(product.price)', 'totalValue')
       .addSelect('product.price', 'unitPrice')
-      .where('code.status = :status', { status: 1 })
+      .where('code.status = :status', { status: 1 });
+
+    if (brandId) {
+      topQuery.andWhere('code.brandId = :brandId', { brandId });
+    }
+
+    const topProducedProducts = await topQuery
       .groupBy('product.id, product.name, product.brandName, product.price')
       .orderBy('COUNT(code.id)', 'DESC')
       .limit(10)
       .getRawMany();
 
-    // 格式化产品排名数据
     const productRanking = topProducedProducts.map(item => ({
       name: item.productName || '未知产品',
       category: item.brandName || '未知品牌',
@@ -199,32 +246,72 @@ export class AdminDatapanelPlatformDashboardController extends BaseController {
   }
 
   /**
-   * 获取生产趋势，通过获取月报数据
+   * 获取生产趋势（支持品牌和时间筛选）
    */
   @Get('/productionTrand')
-  async getProductionTrand() {
-    // 获取当前日期
+  async getProductionTrand(
+    @Query('brandId') brandId?: number,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+  ) {
     const now = new Date();
 
-    // 计算12个月前的日期
-    const twelveMonthsAgo = subMonths(now, 12);
+    if (brandId) {
+      // 品牌筛选时，从 itemcode 表实时按月统计
+      const rangeStart = startDate
+        ? new Date(startDate)
+        : subMonths(now, 12);
+      const rangeEnd = endDate ? new Date(endDate) : now;
 
-    // 获取近12个月的月报数据
+      const monthlyData = await this.itemCodeCodeRepository
+        .createQueryBuilder('code')
+        .leftJoin(ProductProductEntity, 'product', 'product.id = code.productId')
+        .select(`DATE_FORMAT(code.bindTime, '%Y-%m')`, 'month')
+        .addSelect('COUNT(code.id)', 'bindProductsCount')
+        .addSelect('SUM(product.price)', 'bindProductsValue')
+        .addSelect(
+          `SUM(CASE WHEN code.isSold = 1 THEN code.productQuantity * product.price ELSE 0 END)`,
+          'salesValue',
+        )
+        .addSelect(
+          `SUM(CASE WHEN code.isSold = 1 THEN 1 ELSE 0 END)`,
+          'salesCount',
+        )
+        .where('code.status = :status', { status: 1 })
+        .andWhere('code.bindTime >= :start', { start: rangeStart })
+        .andWhere('code.bindTime <= :end', { end: rangeEnd })
+        .andWhere('code.brandId = :brandId', { brandId })
+        .groupBy(`DATE_FORMAT(code.bindTime, '%Y-%m')`)
+        .orderBy('month', 'ASC')
+        .getRawMany();
+
+      return this.ok(monthlyData.map(item => ({
+        month: item.month,
+        genCodesCount: 0,
+        bindProductsCount: parseInt(item.bindProductsCount) || 0,
+        bindProductsValue: parseFloat(item.bindProductsValue) || 0,
+        salesCount: parseInt(item.salesCount) || 0,
+        salesValue: parseFloat(item.salesValue) || 0,
+      })));
+    }
+
+    // 全部品牌：使用月报表（预聚合数据）
+    const twelveMonthsAgo = subMonths(now, 12);
+    const rangeStart = startDate ? new Date(startDate) : twelveMonthsAgo;
+    const rangeEnd = endDate ? new Date(endDate) : now;
+
     const monthlyReports = await this.platformMonthlyReportRepository.find({
       where: {
         reportDate: Between(
-          format(twelveMonthsAgo, 'yyyy-MM-dd'),
-          format(now, 'yyyy-MM-dd')
+          format(rangeStart, 'yyyy-MM-dd'),
+          format(rangeEnd, 'yyyy-MM-dd'),
         ),
       },
-      order: {
-        reportDate: 'ASC',
-      },
+      order: { reportDate: 'ASC' },
     });
 
-    // 格式化数据为前端需要的格式
     const formattedData = monthlyReports.map(report => ({
-      month: report.reportDate.substring(0, 7), // 提取YYYY-MM格式
+      month: report.reportDate.substring(0, 7),
       genCodesCount: report.genCodesCount,
       bindProductsCount: report.bindProductsCount,
       bindProductsValue: report.bindProductsValue,
@@ -236,17 +323,22 @@ export class AdminDatapanelPlatformDashboardController extends BaseController {
   }
 
   /**
-   * 获取经销商统计
+   * 获取经销商统计（支持品牌筛选）
    */
   @Get('/dealerStats')
-  async getDealerStats() {
-    const totalDealerCount = await this.dealerDealerEntityRepository.count();
-    const areaDealerCount = await this.dealerDealerEntityRepository.count({
-      where: { level: 1 },
-    });
-    const shopDealerCount = await this.dealerDealerEntityRepository.count({
-      where: { level: 2 },
-    });
+  async getDealerStats(@Query('brandId') brandId?: number) {
+    // 构建基础查询，FIND_IN_SET 过滤经销商代理品牌
+    const baseQuery = this.dealerDealerEntityRepository
+      .createQueryBuilder('dealer');
+    if (brandId) {
+      baseQuery.andWhere('FIND_IN_SET(:brandId, dealer.brandIds) > 0', { brandId });
+    }
+
+    const totalDealerCount = await baseQuery.getCount();
+    const areaDealerCount = await baseQuery.clone()
+      .andWhere('dealer.level = :level', { level: 1 }).getCount();
+    const shopDealerCount = await baseQuery.clone()
+      .andWhere('dealer.level = :level', { level: 2 }).getCount();
 
     return {
       totalDealerCount: totalDealerCount - 1,
@@ -256,10 +348,14 @@ export class AdminDatapanelPlatformDashboardController extends BaseController {
     };
   }
 
+  /**
+   * 获取经销商累计进货排行（支持品牌筛选）
+   */
   @Get('/dealerAccStoreRank')
-  async getDealerAccStoreRank() {
-    // 获取经销商累计进货排行
-    const dealerRankingData = await this.inventoryStockRepository
+  async getDealerAccStoreRank(
+    @Query('brandId') brandId?: number,
+  ) {
+    const query = this.inventoryStockRepository
       .createQueryBuilder('stock')
       .leftJoin(ProductProductEntity, 'product', 'product.id = stock.productId')
       .leftJoin(DealerDealerEntity, 'dealer', 'dealer.id = stock.dealerId')
@@ -268,14 +364,19 @@ export class AdminDatapanelPlatformDashboardController extends BaseController {
       .addSelect('SUM(stock.totalProductionQuantity)', 'totalQuantity')
       .addSelect(
         'SUM(stock.totalProductionQuantity * product.price)',
-        'totalValue'
+        'totalValue',
       )
-      .where('dealer.level = :level', { level: 1 })
+      .where('dealer.level = :level', { level: 1 });
+
+    if (brandId) {
+      query.andWhere('product.brandId = :brandId', { brandId });
+    }
+
+    const dealerRankingData = await query
       .groupBy('stock.dealerId, stock.dealerName')
       .orderBy('SUM(stock.totalProductionQuantity)', 'DESC')
       .getRawMany();
 
-    // 格式化数据
     const dealerRanking = dealerRankingData.map(item => ({
       dealerId: item.dealerId,
       dealerName: item.dealerName || '未知经销商',
@@ -285,7 +386,7 @@ export class AdminDatapanelPlatformDashboardController extends BaseController {
       avgValue:
         parseInt(item.totalQuantity) > 0
           ? Math.round(
-              parseFloat(item.totalValue) / parseInt(item.totalQuantity)
+              parseFloat(item.totalValue) / parseInt(item.totalQuantity),
             )
           : 0,
     }));
@@ -296,10 +397,14 @@ export class AdminDatapanelPlatformDashboardController extends BaseController {
     });
   }
 
+  /**
+   * 获取门店售卖排行（支持品牌筛选）
+   */
   @Get('/storeSaleRank')
-  async getStoreSaleRank() {
-    // 获取门店销售排行 - 基于已售出的产品码统计
-    const storeRankingData = await this.itemCodeCodeRepository
+  async getStoreSaleRank(
+    @Query('brandId') brandId?: number,
+  ) {
+    const query = this.itemCodeCodeRepository
       .createQueryBuilder('code')
       .leftJoin(ProductProductEntity, 'product', 'product.id = code.productId')
       .select('code.currentDealerId', 'dealerId')
@@ -311,14 +416,19 @@ export class AdminDatapanelPlatformDashboardController extends BaseController {
       .addSelect('SUM(code.productQuantity * product.price)', 'totalValue')
       .addSelect('product.price', 'unitPrice')
       .where('code.isSold = :isSold', { isSold: 1 })
-      .andWhere('code.currentDealerId IS NOT NULL')
+      .andWhere('code.currentDealerId IS NOT NULL');
+
+    if (brandId) {
+      query.andWhere('code.brandId = :brandId', { brandId });
+    }
+
+    const storeRankingData = await query
       .groupBy(
-        'code.currentDealerId, code.currentDealerName, code.productId, product.name, product.price'
+        'code.currentDealerId, code.currentDealerName, code.productId, product.name, product.price',
       )
       .orderBy('SUM(code.productQuantity * product.price)', 'DESC')
       .getRawMany();
 
-    // 按经销商汇总数据
     const dealerSalesMap = new Map();
 
     storeRankingData.forEach(item => {
@@ -348,7 +458,6 @@ export class AdminDatapanelPlatformDashboardController extends BaseController {
       });
     });
 
-    // 转换为数组并排序
     const storeRanking = Array.from(dealerSalesMap.values())
       .sort((a, b) => b.totalValue - a.totalValue)
       .map(dealer => ({
@@ -365,43 +474,47 @@ export class AdminDatapanelPlatformDashboardController extends BaseController {
     });
   }
 
+  /**
+   * 获取预警统计（支持品牌筛选）
+   */
   @Get('/warningStats')
-  async getWarningStats() {
-    // 获取预警统计数据
+  async getWarningStats(@Query('brandId') brandId?: number) {
     const now = new Date();
     const yesterday = format(subDays(now, 1), 'yyyy-MM-dd');
 
-    // 统计窜货预警（未处理）
+    // 品牌筛选：查找代理该品牌的经销商ID集合
+    let dealerIds: number[] | undefined;
+    if (brandId) {
+      const dealers = await this.dealerDealerEntityRepository
+        .createQueryBuilder('dealer')
+        .where('FIND_IN_SET(:brandId, dealer.brandIds) > 0', { brandId })
+        .select('dealer.id')
+        .getRawMany();
+      dealerIds = dealers.map(d => Number(d.dealer_id)).filter(n => n > 0);
+    }
+
+    // 构建品牌相关的 dealerId 过滤条件
+    const dealerWhere = dealerIds ? { dealerId: In(dealerIds) } : {};
+
     const crossAreaWarnings = await this.warningWarningRepository.count({
-      where: {
-        warningType: 'CROSS_AREA',
-        status: 0, // 未处理
-      },
+      where: { warningType: 'CROSS_AREA', status: 0, ...dealerWhere },
     });
 
-    // 统计低库存预警（未处理）
     const lowStockWarnings = await this.warningWarningRepository.count({
-      where: {
-        warningType: 'STOCK_LOW',
-        status: 0, // 未处理
-      },
+      where: { warningType: 'STOCK_LOW', status: 0, ...dealerWhere },
     });
 
-    // 统计滞销预警（未处理）
     const slowMovingWarnings = await this.warningWarningRepository.count({
-      where: {
-        warningType: 'SLOW_MOVING',
-        status: 0, // 未处理
-      },
+      where: { warningType: 'SLOW_MOVING', status: 0, ...dealerWhere },
     });
 
-    // 计算昨天的预警数量（用于计算变化率）
     const yesterdayCrossArea = await this.warningWarningRepository.count({
       where: {
         warningType: 'CROSS_AREA',
+        ...dealerWhere,
         triggerTime: Between(
           new Date(yesterday + ' 00:00:00'),
-          new Date(yesterday + ' 23:59:59')
+          new Date(yesterday + ' 23:59:59'),
         ),
       },
     });
@@ -409,9 +522,10 @@ export class AdminDatapanelPlatformDashboardController extends BaseController {
     const yesterdayLowStock = await this.warningWarningRepository.count({
       where: {
         warningType: 'STOCK_LOW',
+        ...dealerWhere,
         triggerTime: Between(
           new Date(yesterday + ' 00:00:00'),
-          new Date(yesterday + ' 23:59:59')
+          new Date(yesterday + ' 23:59:59'),
         ),
       },
     });
@@ -419,31 +533,27 @@ export class AdminDatapanelPlatformDashboardController extends BaseController {
     const yesterdaySlowMoving = await this.warningWarningRepository.count({
       where: {
         warningType: 'SLOW_MOVING',
+        ...dealerWhere,
         triggerTime: Between(
           new Date(yesterday + ' 00:00:00'),
-          new Date(yesterday + ' 23:59:59')
+          new Date(yesterday + ' 23:59:59'),
         ),
       },
     });
 
-    // 计算变化率
     const calculateChangeRate = (current: number, previous: number) => {
       if (previous === 0) return current > 0 ? 100 : 0;
       return Math.round(((current - previous) / previous) * 100 * 100) / 100;
     };
 
-    // 获取预警列表（最近10条未处理的预警）
+    // 预警列表（最近10条未处理的）
+    const warningListWhere: any = { status: 0, ...dealerWhere };
     const warningList = await this.warningWarningRepository.find({
-      where: {
-        status: 0, // 未处理
-      },
-      order: {
-        triggerTime: 'DESC',
-      },
+      where: warningListWhere,
+      order: { triggerTime: 'DESC' },
       take: 10,
     });
 
-    // 格式化预警列表
     const formattedWarningList = warningList.map(warning => ({
       id: warning.id,
       dealerId: warning.dealerId,
@@ -453,7 +563,6 @@ export class AdminDatapanelPlatformDashboardController extends BaseController {
       detail: warning.detail,
       triggerTime: warning.triggerTime,
       status: warning.status,
-      // 预警类型标签
       typeLabel:
         warning.warningType === 'STOCK_LOW'
           ? '低库存'
@@ -466,7 +575,6 @@ export class AdminDatapanelPlatformDashboardController extends BaseController {
           : warning.warningType === 'RECEIPT_EXCEPTION'
           ? '收货异常'
           : '其他',
-      // 等级标签
       levelLabel:
         warning.level === 1 ? '紧急' : warning.level === 2 ? '重要' : '一般',
     }));
@@ -477,18 +585,55 @@ export class AdminDatapanelPlatformDashboardController extends BaseController {
       slowMovingWarnings,
       crossAreaWarningChange: calculateChangeRate(
         crossAreaWarnings,
-        yesterdayCrossArea
+        yesterdayCrossArea,
       ),
       lowStockWarningChange: calculateChangeRate(
         lowStockWarnings,
-        yesterdayLowStock
+        yesterdayLowStock,
       ),
       slowMovingWarningChange: calculateChangeRate(
         slowMovingWarnings,
-        yesterdaySlowMoving
+        yesterdaySlowMoving,
       ),
       warningList: formattedWarningList,
     });
+  }
+
+  /**
+   * 获取品牌列表（按当前用户可管理的品牌过滤）
+   */
+  @Get('/brandList')
+  async getBrandList() {
+    // 获取当前用户的品牌权限
+    const admin = this.ctx?.admin as any;
+    let userBrandIds: number[] = [];
+    if (admin && admin.username !== 'admin') {
+      const user = await this.baseSysUserEntity.findOne({ where: { id: admin.userId } });
+      userBrandIds = (user?.brandIds || [])
+        .map(id => Number(id))
+        .filter(n => Number.isFinite(n) && n > 0);
+    }
+
+    let brands;
+    if (userBrandIds.length > 0) {
+      brands = await this.brandBrandRepository.find({
+        where: { id: In(userBrandIds), status: 1, isDeleted: 0 },
+        order: { name: 'ASC' },
+      });
+    } else {
+      // 超管或无品牌限制 → 返回全部启用品牌
+      brands = await this.brandBrandRepository.find({
+        where: { status: 1, isDeleted: 0 },
+        order: { name: 'ASC' },
+      });
+    }
+
+    return this.ok(
+      brands.map(b => ({
+        label: b.name,
+        value: b.id,
+      })),
+    );
   }
 
   /**
@@ -513,12 +658,8 @@ export class AdminDatapanelPlatformDashboardController extends BaseController {
   //   });
   //   if (!latestReport) {
   //     return this.ok({
-  //       totalBrands: 0,
-  //       activeBrands: 0,
-  //       brandRatio: 0,
-  //       avgInventory: 0,
-  //       turnoverRate: 0,
-  //       inventoryTrend: 0,
+  //       totalBrands: 0, activeBrands: 0, brandRatio: 0,
+  //       avgInventory: 0, turnoverRate: 0, inventoryTrend: 0,
   //     });
   //   }
   //   return this.ok({
@@ -535,7 +676,7 @@ export class AdminDatapanelPlatformDashboardController extends BaseController {
   //  * 获取预警统计数据
   //  */
   // @Get('/warning-stats')
-  // async getWarningStats() {
+  // async getWarningStats_() {
   //   const yesterday = format(subDays(new Date(), 1), 'yyyy-MM-dd');
   //   const latestReport = await this.platformDailyReportRepository.findOne({
   //     where: { reportDate: yesterday },
@@ -543,12 +684,8 @@ export class AdminDatapanelPlatformDashboardController extends BaseController {
   //   });
   //   if (!latestReport) {
   //     return this.ok({
-  //       urgentWarnings: 0,
-  //       highWarnings: 0,
-  //       normalWarnings: 0,
-  //       lowStockWarnings: 0,
-  //       slowMovingWarnings: 0,
-  //       overstockWarnings: 0,
+  //       urgentWarnings: 0, highWarnings: 0, normalWarnings: 0,
+  //       lowStockWarnings: 0, slowMovingWarnings: 0, overstockWarnings: 0,
   //       warningTrend: 0,
   //     });
   //   }
@@ -571,22 +708,17 @@ export class AdminDatapanelPlatformDashboardController extends BaseController {
   //   const endDate = new Date();
   //   const startDate = subDays(endDate, days - 1);
   //   const brandFlowData = await this.brandFlowDataRepository.find({
-  //     where: {
-  //       dataDate: `>= ${format(startDate, 'yyyy-MM-dd')}`,
-  //     },
+  //     where: { dataDate: `>= ${format(startDate, 'yyyy-MM-dd')}` },
   //     order: { dataDate: 'ASC', brandName: 'ASC' },
   //   });
-  //   // 按品牌分组数据
   //   const brandData = {};
   //   brandFlowData.forEach(item => {
   //     if (!brandData[item.brandName]) {
   //       brandData[item.brandName] = [];
   //     }
   //     brandData[item.brandName].push({
-  //       date: item.dataDate,
-  //       flowCount: item.dailyFlowCount,
-  //       flowAmount: item.dailyFlowAmount,
-  //       efficiency: item.flowEfficiency,
+  //       date: item.dataDate, flowCount: item.dailyFlowCount,
+  //       flowAmount: item.dailyFlowAmount, efficiency: item.flowEfficiency,
   //       marketShare: item.marketShare,
   //     });
   //   });
@@ -598,12 +730,10 @@ export class AdminDatapanelPlatformDashboardController extends BaseController {
   // @Get('/turnover-rate-analysis')
   // async getTurnoverRateAnalysis() {
   //   const yesterday = format(subDays(new Date(), 1), 'yyyy-MM-dd');
-  //   // 获取平台整体动销率
   //   const latestReport = await this.platformDailyReportRepository.findOne({
   //     where: { reportDate: yesterday },
   //     order: { createTime: 'DESC' },
   //   });
-  //   // 获取品牌动销率排行
   //   const brandFlowData = await this.brandFlowDataRepository.find({
   //     where: { dataDate: yesterday },
   //     order: { brandTurnoverRate: 'DESC' },
@@ -611,123 +741,69 @@ export class AdminDatapanelPlatformDashboardController extends BaseController {
   //   });
   //   const overallRate = latestReport?.overallTurnoverRate || 0;
   //   const brandRanking = brandFlowData.map((item, index) => ({
-  //     rank: index + 1,
-  //     brandName: item.brandName,
-  //     turnoverRate: item.brandTurnoverRate,
-  //     marketShare: item.marketShare,
+  //     rank: index + 1, brandName: item.brandName,
+  //     turnoverRate: item.brandTurnoverRate, marketShare: item.marketShare,
   //     trend: item.flowTrend,
   //   }));
-  //   return this.ok({
-  //     overallRate,
-  //     brandRanking,
-  //     rateChange: latestReport?.salesTrend || 0,
-  //   });
+  //   return this.ok({ overallRate, brandRanking, rateChange: latestReport?.salesTrend || 0 });
   // }
   // /**
   //  * 获取产品流转排行数据
   //  */
   // @Get('/product-flow-ranking')
-  // async getProductFlowRanking(
-  //   @Query('rankingType') rankingType = 'hot',
-  //   @Query('limit') limit = 10
-  // ) {
+  // async getProductFlowRanking(@Query('rankingType') rankingType = 'hot', @Query('limit') limit = 10) {
   //   const yesterday = format(subDays(new Date(), 1), 'yyyy-MM-dd');
   //   const rankings = await this.productFlowRankingRepository.find({
-  //     where: {
-  //       dataDate: yesterday,
-  //       rankingType,
-  //     },
+  //     where: { dataDate: yesterday, rankingType },
   //     order: { rankPosition: 'ASC' },
   //     take: parseInt(limit.toString()),
   //   });
-  //   const products = rankings.map(item => ({
-  //     rank: item.rankPosition,
-  //     productName: item.productName,
-  //     brandName: item.brandName,
-  //     category: item.productCategory,
-  //     salesVolume: item.monthlySales,
-  //     flowCount: item.monthlyFlowCount,
-  //     turnoverRate: item.turnoverRate,
-  //     marketShare: item.marketShare,
-  //     rankChange: item.rankChange,
-  //     trend: item.salesGrowthRate,
-  //     warning: item.hasWarning
-  //       ? {
-  //           type: item.warningType,
-  //           level: item.warningLevel,
-  //         }
-  //       : null,
-  //   }));
-  //   return this.ok(products);
+  //   return this.ok(rankings.map(item => ({
+  //     rank: item.rankPosition, productName: item.productName,
+  //     brandName: item.brandName, category: item.productCategory,
+  //     salesVolume: item.monthlySales, flowCount: item.monthlyFlowCount,
+  //     turnoverRate: item.turnoverRate, marketShare: item.marketShare,
+  //     rankChange: item.rankChange, trend: item.salesGrowthRate,
+  //     warning: item.hasWarning ? { type: item.warningType, level: item.warningLevel } : null,
+  //   })));
   // }
   // /**
   //  * ===== 前端平台数据页适配接口 =====
-  //  * 生产概览（含当月数据、环比、近12月趋势）
+  //  * 生产概览
   //  */
   // @Get('/frontend/production-overview')
   // async getFrontendProductionOverview() {
-  //   const data =
-  //     await this.platformFrontendAdapterService.getProductionOverview();
+  //   const data = await this.platformFrontendAdapterService.getProductionOverview();
   //   return this.ok(data);
   // }
-  // /**
-  //  * 分类占比（平台维度，按当月销量占比估算）
-  //  */
   // @Get('/frontend/category-ratio')
   // async getFrontendCategoryRatio() {
   //   const data = await this.platformFrontendAdapterService.getCategoryRatio();
   //   return this.ok(data);
   // }
-  // /**
-  //  * 产量排行 TopN（按当月流转数量近似产量）
-  //  */
   // @Get('/frontend/product-production-top')
   // async getFrontendProductProductionTop(@Query('limit') limit = 10) {
-  //   const data =
-  //     await this.platformFrontendAdapterService.getProductProductionTop(
-  //       Number(limit)
-  //     );
+  //   const data = await this.platformFrontendAdapterService.getProductProductionTop(Number(limit));
   //   return this.ok(data);
   // }
-  // /**
-  //  * 次级经销商排行（库存价值）
-  //  */
   // @Get('/frontend/dealer-ranking')
   // async getFrontendDealerRanking(@Query('limit') limit = 10) {
-  //   const data = await this.platformFrontendAdapterService.getDealerRanking(
-  //     Number(limit)
-  //   );
+  //   const data = await this.platformFrontendAdapterService.getDealerRanking(Number(limit));
   //   return this.ok(data);
   // }
-  // /**
-  //  * 门店销售排行（本月销量/销售额）
-  //  */
   // @Get('/frontend/store-sales-ranking')
   // async getFrontendStoreSalesRanking(@Query('limit') limit = 10) {
-  //   const data = await this.platformFrontendAdapterService.getStoreSalesRanking(
-  //     Number(limit)
-  //   );
+  //   const data = await this.platformFrontendAdapterService.getStoreSalesRanking(Number(limit));
   //   return this.ok(data);
   // }
-  // /**
-  //  * 前端适配：最新预警展示
-  //  */
   // @Get('/frontend/warning-latest')
   // async getFrontendWarningLatest(@Query('level') level?: string) {
-  //   const data = await this.platformFrontendAdapterService.getLatestWarnings(
-  //     level
-  //   );
+  //   const data = await this.platformFrontendAdapterService.getLatestWarnings(level);
   //   return this.ok(data);
   // }
-  // /**
-  //  * 前端适配：经销商预警排行
-  //  */
   // @Get('/frontend/warning-dealer-ranking')
   // async getFrontendWarningDealerRanking(@Query('limit') limit = 10) {
-  //   const data =
-  //     await this.platformFrontendAdapterService.getWarningDealerRanking(
-  //       Number(limit)
-  //     );
+  //   const data = await this.platformFrontendAdapterService.getWarningDealerRanking(Number(limit));
   //   return this.ok(data);
   // }
   // /**
@@ -742,62 +818,28 @@ export class AdminDatapanelPlatformDashboardController extends BaseController {
   //   });
   //   if (!latestReport) {
   //     return this.ok({
-  //       summary: {
-  //         urgentCount: 0,
-  //         highCount: 0,
-  //         normalCount: 0,
-  //         totalCount: 0,
-  //       },
-  //       warnings: [],
-  //       trends: {
-  //         urgentTrend: 0,
-  //         highTrend: 0,
-  //         normalTrend: 0,
-  //       },
+  //       summary: { urgentCount: 0, highCount: 0, normalCount: 0, totalCount: 0 },
+  //       warnings: [], trends: { urgentTrend: 0, highTrend: 0, normalTrend: 0 },
   //     });
   //   }
-  //   // 模拟预警详情数据
   //   const warnings = [
-  //     {
-  //       id: 1,
-  //       level: 'urgent',
-  //       type: 'low_stock',
-  //       title: '多个产品库存告急',
-  //       description: '23个产品库存低于安全线',
-  //       count: latestReport.lowStockWarnings,
-  //       actionRequired: true,
-  //     },
-  //     {
-  //       id: 2,
-  //       level: 'high',
-  //       type: 'slow_moving',
-  //       title: '滞销产品预警',
-  //       description: '56个产品销售缓慢需要关注',
-  //       count: latestReport.slowMovingWarnings,
-  //       actionRequired: true,
-  //     },
-  //     {
-  //       id: 3,
-  //       level: 'normal',
-  //       type: 'overstock',
-  //       title: '库存积压提醒',
-  //       description: '34个产品库存偏高',
-  //       count: latestReport.overstockWarnings,
-  //       actionRequired: false,
-  //     },
+  //     { id: 1, level: 'urgent', type: 'low_stock', title: '多个产品库存告急',
+  //       description: '23个产品库存低于安全线', count: latestReport.lowStockWarnings,
+  //       actionRequired: true },
+  //     { id: 2, level: 'high', type: 'slow_moving', title: '滞销产品预警',
+  //       description: '56个产品销售缓慢需要关注', count: latestReport.slowMovingWarnings,
+  //       actionRequired: true },
+  //     { id: 3, level: 'normal', type: 'overstock', title: '库存积压提醒',
+  //       description: '34个产品库存偏高', count: latestReport.overstockWarnings,
+  //       actionRequired: false },
   //   ];
-  //   const filteredWarnings = level
-  //     ? warnings.filter(w => w.level === level)
-  //     : warnings;
+  //   const filteredWarnings = level ? warnings.filter(w => w.level === level) : warnings;
   //   return this.ok({
   //     summary: {
   //       urgentCount: latestReport.urgentWarnings,
   //       highCount: latestReport.highWarnings,
   //       normalCount: latestReport.normalWarnings,
-  //       totalCount:
-  //         latestReport.urgentWarnings +
-  //         latestReport.highWarnings +
-  //         latestReport.normalWarnings,
+  //       totalCount: latestReport.urgentWarnings + latestReport.highWarnings + latestReport.normalWarnings,
   //     },
   //     warnings: filteredWarnings,
   //     trends: {
@@ -818,40 +860,22 @@ export class AdminDatapanelPlatformDashboardController extends BaseController {
   //     order: { totalInventoryValue: 'DESC' },
   //   });
   //   if (viewType === 'map') {
-  //     // 地图视图数据
-  //     const mapData = dealerDistributions.map(item => ({
-  //       dealerId: item.dealerId,
-  //       dealerName: item.dealerName,
-  //       province: item.province,
-  //       city: item.city,
-  //       longitude: item.longitude,
-  //       latitude: item.latitude,
-  //       inventoryValue: item.totalInventoryValue,
-  //       salesVolume: item.monthlySales,
-  //       dealerLevel: item.dealerLevel,
-  //       operationStatus: item.operationStatus,
-  //     }));
-  //     return this.ok({ mapData });
-  //   } else {
-  //     // 列表视图数据
-  //     const listData = dealerDistributions.map(item => ({
-  //       dealerId: item.dealerId,
-  //       dealerName: item.dealerName,
-  //       regionName: item.regionName,
-  //       inventoryCount: item.totalInventoryCount,
-  //       inventoryValue: item.totalInventoryValue,
-  //       monthlySales: item.monthlySales,
-  //       marketShare: item.marketShare,
-  //       dealerLevel: item.dealerLevel,
-  //       serviceScore: item.serviceScore,
-  //       totalAlerts: item.totalAlerts,
-  //       trends: {
-  //         inventoryTrend: item.inventoryTrend,
-  //         salesTrend: item.salesTrend,
-  //       },
-  //     }));
-  //     return this.ok({ listData });
+  //     return this.ok({ mapData: dealerDistributions.map(item => ({
+  //       dealerId: item.dealerId, dealerName: item.dealerName,
+  //       province: item.province, city: item.city,
+  //       longitude: item.longitude, latitude: item.latitude,
+  //       inventoryValue: item.totalInventoryValue, salesVolume: item.monthlySales,
+  //       dealerLevel: item.dealerLevel, operationStatus: item.operationStatus,
+  //     })) });
   //   }
+  //   return this.ok({ listData: dealerDistributions.map(item => ({
+  //     dealerId: item.dealerId, dealerName: item.dealerName, regionName: item.regionName,
+  //     inventoryCount: item.totalInventoryCount, inventoryValue: item.totalInventoryValue,
+  //     monthlySales: item.monthlySales, marketShare: item.marketShare,
+  //     dealerLevel: item.dealerLevel, serviceScore: item.serviceScore,
+  //     totalAlerts: item.totalAlerts,
+  //     trends: { inventoryTrend: item.inventoryTrend, salesTrend: item.salesTrend },
+  //   })) });
   // }
   // /**
   //  * 获取区域分布统计
@@ -863,8 +887,7 @@ export class AdminDatapanelPlatformDashboardController extends BaseController {
   //     where: { reportDate: yesterday },
   //     order: { createTime: 'DESC' },
   //   });
-  //   const regionData = latestReport?.regionDistribution || [];
-  //   return this.ok(regionData);
+  //   return this.ok(latestReport?.regionDistribution || []);
   // }
   // /**
   //  * 获取品牌对比分析
@@ -872,29 +895,22 @@ export class AdminDatapanelPlatformDashboardController extends BaseController {
   // @Get('/brand-comparison')
   // async getBrandComparison(@Query('period') period = '30d') {
   //   const days = period === '7d' ? 7 : period === '30d' ? 30 : 90;
-  //   const endDate = new Date();
-  //   const startDate = subDays(endDate, days - 1);
+  //   const yesterday = format(subDays(new Date(), 1), 'yyyy-MM-dd');
   //   const brandData = await this.brandFlowDataRepository.find({
-  //     where: {
-  //       dataDate: format(subDays(new Date(), 1), 'yyyy-MM-dd'),
-  //     },
+  //     where: { dataDate: yesterday },
   //     order: { marketShare: 'DESC' },
   //   });
-  //   const comparison = brandData.map(item => ({
-  //     brandName: item.brandName,
-  //     marketShare: item.marketShare,
-  //     salesVolume: item.salesVolume,
-  //     salesAmount: item.salesAmount,
-  //     flowEfficiency: item.flowEfficiency,
-  //     dealerCoverage: item.dealerCoverage,
+  //   return this.ok(brandData.map(item => ({
+  //     brandName: item.brandName, marketShare: item.marketShare,
+  //     salesVolume: item.salesVolume, salesAmount: item.salesAmount,
+  //     flowEfficiency: item.flowEfficiency, dealerCoverage: item.dealerCoverage,
   //     activeDealers: item.activeDealers,
   //     trends: {
   //       marketShareTrend: item.marketShareTrend,
   //       salesTrend: item.salesGrowthRate,
   //       efficiencyTrend: item.efficiencyTrend,
   //     },
-  //   }));
-  //   return this.ok(comparison);
+  //   })));
   // }
   // /**
   //  * 获取平台总览数据（仪表板首页用）
@@ -908,22 +924,9 @@ export class AdminDatapanelPlatformDashboardController extends BaseController {
   //   });
   //   if (!latestReport) {
   //     return this.ok({
-  //       summary: {
-  //         totalProducts: 0,
-  //         totalDealers: 0,
-  //         totalSales: 0,
-  //         totalRevenue: 0,
-  //       },
-  //       trends: {
-  //         productionTrend: 0,
-  //         salesTrend: 0,
-  //         dealerTrend: 0,
-  //         revenueTrend: 0,
-  //       },
-  //       alerts: {
-  //         totalWarnings: 0,
-  //         urgentWarnings: 0,
-  //       },
+  //       summary: { totalProducts: 0, totalDealers: 0, totalSales: 0, totalRevenue: 0 },
+  //       trends: { productionTrend: 0, salesTrend: 0, dealerTrend: 0, revenueTrend: 0 },
+  //       alerts: { totalWarnings: 0, urgentWarnings: 0 },
   //     });
   //   }
   //   return this.ok({
@@ -937,15 +940,13 @@ export class AdminDatapanelPlatformDashboardController extends BaseController {
   //       productionTrend: latestReport.productionTrend,
   //       salesTrend: latestReport.salesTrend,
   //       dealerTrend: latestReport.circulationTrend,
-  //       revenueTrend: latestReport.salesTrend * 1.2, // 简单估算
+  //       revenueTrend: latestReport.salesTrend * 1.2,
   //     },
   //     alerts: {
-  //       totalWarnings:
-  //         latestReport.urgentWarnings +
-  //         latestReport.highWarnings +
-  //         latestReport.normalWarnings,
+  //       totalWarnings: latestReport.urgentWarnings + latestReport.highWarnings + latestReport.normalWarnings,
   //       urgentWarnings: latestReport.urgentWarnings,
   //     },
   //   });
   // }
 }
+
