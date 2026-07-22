@@ -288,6 +288,11 @@ const scanMode = ref<"normal" | "undo">("normal");
 const lastScanResult = ref<{ type: "success" | "error"; message: string } | null>(null);
 const totalExpected = ref<number | null>(null);
 const user = useUserStore();
+
+// 扫码防抖
+const SCAN_DEBOUNCE_MS = 800; // 同一码值在800ms内忽略重复触发
+let lastScannedCode = "";
+let lastScanTime = 0;
 // 页面参数
 const orderNumber = ref("");
 const dealerName = ref("");
@@ -764,6 +769,15 @@ function handleManualInput() {
 
 // 扫码结果处理
 function handleScanResult(code: string) {
+	// 扫码防抖：同一码值在短时间内重复触发时忽略
+	const now = Date.now();
+	if (code === lastScannedCode && now - lastScanTime < SCAN_DEBOUNCE_MS) {
+		console.log(`扫码防抖: 忽略重复码 ${code}，距上次扫描仅 ${now - lastScanTime}ms`);
+		return;
+	}
+	lastScannedCode = code;
+	lastScanTime = now;
+
 	console.log("扫码结果处理:", code, "模式:", scanMode.value);
 	if (scanMode.value === "undo") {
 		handleUndoScan(code);
@@ -852,6 +866,13 @@ async function handleNormalScan(code: string) {
 				}
 			}
 
+			// 二次检查重复（防止异步竞态导致重复扫码）
+			if (scannedItems.value.some((item) => item.code === code)) {
+				showScanResult("error", `码 ${code} 已扫描`);
+				playErrorSound();
+				return;
+			}
+
 			// 按照指定格式组织米多码数据
 			scannedItems.value.push({
 				code: code,
@@ -935,6 +956,13 @@ async function handleNormalScan(code: string) {
 				);
 			}
 
+			// 二次检查重复（防止异步竞态导致重复扫码）
+			if (scannedItems.value.some((item) => item.code === code)) {
+				showScanResult("error", `码 ${code} 已扫描`);
+				playErrorSound();
+				return;
+			}
+
 			// 按照指定格式组织箱码数据
 			scannedItems.value.push({
 				code: code,
@@ -980,6 +1008,13 @@ async function handleNormalScan(code: string) {
 						return;
 					}
 				}
+			}
+
+			// 二次检查重复（防止异步竞态导致重复扫码）
+			if (scannedItems.value.some((item) => item.code === code)) {
+				showScanResult("error", `码 ${code} 已扫描`);
+				playErrorSound();
+				return;
 			}
 
 			// 按照指定格式组织产品码数据
