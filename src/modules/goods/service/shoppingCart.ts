@@ -94,4 +94,27 @@ export class GoodsShoppingCartService extends BaseService {
       where: { userId },
     });
   }
+
+  /**
+   * 按品牌获取购物车列表
+   */
+  async listByUserIdAndBrand(userId: number, brandId: number) {
+    return await this.shoppingCartEntity
+      .createQueryBuilder('a')
+      .leftJoin(GoodsGoodsEntity, 'goods', 'goods.id = a.goodsId')
+      .select([
+        'a.*',
+        'goods.name as goodsName',
+        'goods.squarePic as goodsPic',
+        'goods.costPoints as costPoints',
+        'goods.price as price',
+        'goods.description as goodsDescription',
+        'goods.brandId as brandId',
+        'goods.status as goodsStatus',
+        'goods.stock as stock',
+      ])
+      .where('a.userId = :userId', { userId })
+      .andWhere('goods.brandId = :brandId', { brandId })
+      .getRawMany();
+  }
 }

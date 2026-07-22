@@ -1,4 +1,4 @@
-import { Body, Get, Inject, Post } from '@midwayjs/core';
+import { Body, Get, Inject, Post, Query } from '@midwayjs/core';
 import { CoolController, BaseController } from '@cool-midway/core';
 import { GoodsShoppingCartEntity } from '../../entity/shoppingCart';
 import { GoodsShoppingCartService } from '../../service/shoppingCart';
@@ -19,6 +19,9 @@ import { Context } from '@midwayjs/koa';
       'goods.costPoints as costPoints',
       'goods.price as price',
       'goods.description as goodsDescription',
+      'goods.brandId as brandId',
+      'goods.status as goodsStatus',
+      'goods.stock as stock',
     ],
     fieldEq: [
       {
@@ -93,5 +96,16 @@ export class AppGoodsShoppingCartController extends BaseController {
   async getCartCount() {
     const userId = this.ctx.user.id;
     return this.ok(await this.goodsShoppingCartService.getCartCount(userId));
+  }
+
+  /**
+   * 按品牌获取购物车列表
+   */
+  @Get('/getCartListByBrand')
+  async getCartListByBrand(@Query('brandId') brandId: number) {
+    const userId = this.ctx.user.id;
+    return this.ok(
+      await this.goodsShoppingCartService.listByUserIdAndBrand(userId, brandId)
+    );
   }
 }
