@@ -1,11 +1,12 @@
 <template>
     <el-scrollbar>
         <div class="platform-dashboard">
-            <!-- 加载状态和错误提示 -->
+            <!-- 加载状态 -->
             <div v-if="loading" class="loading-overlay">
                 <el-loading-directive :loading="true" element-loading-text="数据加载中..." />
             </div>
 
+            <!-- 错误提示 -->
             <div v-if="loadingError" class="error-message">
                 <el-alert :title="loadingError" type="error" show-icon :closable="false">
                     <template #default>
@@ -14,259 +15,208 @@
                 </el-alert>
             </div>
 
-            <!-- 操作工具栏 -->
-            <!-- <div class="toolbar-container">
-                <el-card class="toolbar-card">
-                    <div class="toolbar-content">
-                        <div class="toolbar-section">
-                            <div class="toolbar-label">
-                                <el-icon>
-                                    <calendar />
-                                </el-icon>
-                                <span>数据管理</span>
-                            </div>
-                            <div class="toolbar-actions">
-                                <el-date-picker v-model="reportDate" type="date" placeholder="选择报告日期"
-                                    format="YYYY-MM-DD" value-format="YYYY-MM-DD" size="default"
-                                    :disabled="generateLoading" style="margin-right: 12px;" />
-                                <el-button type="primary" :loading="generateLoading" @click="generateMonthlyReport"
-                                    :disabled="!reportDate">
-                                    <el-icon>
-                                        <calendar />
-                                    </el-icon>
-                                    生成月报
-                                </el-button>
-                            </div>
-                        </div>
-                    </div>
-                </el-card>
-            </div> -->
-
             <!-- 筛选器 -->
-            <!-- <div class="filter-container">
-                <el-card class="filter-card">
-                    
-                    <div class="filter-row">
-                        <div class="filter-content">
-                            
-                            <div class="filter-section time-filter-section">
-                                <div class="filter-label">
-                                    <el-icon>
-                                        <calendar />
-                                    </el-icon>
-                                    <span>时间筛选</span>
-                                </div>
-                                <el-date-picker v-model="dateRange" type="daterange" range-separator="至"
-                                    start-placeholder="开始日期" end-placeholder="结束日期" format="YYYY-MM-DD"
-                                    value-format="YYYY-MM-DD" @change="onDateRangeChange" class="date-range-picker"
-                                    size="default" :disabled="loading" />
-                            </div>
-
-                          
-                            <div class="filter-section brand-filter-section">
-                                <div class="filter-label">
-                                    <el-icon>
-                                        <collection />
-                                    </el-icon>
-                                    <span>品牌筛选</span>
-                                </div>
-
-                                <el-select v-model="selectedBrand" placeholder="请选择品牌" size="default"
-                                    @change="onBrandChange" class="brand-selector" :disabled="loading">
-                                    <el-option v-for="brand in brandList" :key="brand.value" :label="brand.label"
-                                        :value="brand.value" />
-                                </el-select>
-                            </div>
+            <div class="filter-container">
+                <el-card class="filter-card" shadow="never" :body-style="{ padding: 0 }">
+                    <div class="filter-inner">
+                        <div class="filter-item">
+                            <el-icon class="filter-item-icon"><collection /></el-icon>
+                            <span class="filter-item-label">品牌</span>
+                            <el-select v-model="selectedBrand" placeholder="选择品牌" size="default"
+                                :disabled="loading" style="width: 160px;">
+                                <el-option v-for="b in brandList" :key="b.value" :label="b.label" :value="b.value" />
+                            </el-select>
                         </div>
                     </div>
                 </el-card>
-            </div> -->
+            </div>
 
-            <!-- 预警展示：预警统计 + 库存预警列表 -->
-
-            <!-- 生产数据：指标 + 分类比例 + 生产排行 -->
-            <el-row :gutter="16" class="metrics-row">
+            <!-- 生产数据 + 经销商概览 -->
+            <el-row :gutter="16" class="section-row">
                 <el-col :xl="8" :lg="12" :md="24" :xs="24">
-                    <el-card class="platform-card metric-card">
-                        <div class="platform-card__header">
-                            <h3 class="title">生产概览</h3>
-                            <div class="extra">
-                                <!-- <el-tag type="info">模拟数据</el-tag> -->
+                    <el-card class="dash-card" shadow="never">
+                        <template #header>
+                            <div class="card-header">
+                                <span class="card-title">生产概览</span>
                             </div>
-                        </div>
-                        <div class="platform-card__content">
-                            <div class="stat-item">
-                                <div class="label">累计生产数量</div>
-                                <div class="value">{{ productionStats?.totalProductsCount?.toLocaleString() || '0' }}
+                        </template>
+                        <div class="production-grid">
+                            <div class="prod-block">
+                                <div class="prod-block-icon prod-block-icon--primary">
+                                    <el-icon :size="22"><box /></el-icon>
+                                </div>
+                                <div class="prod-block-body">
+                                    <div class="prod-block-label">累计生产数量</div>
+                                    <div class="prod-block-value">{{ productionStats?.totalProductsCount?.toLocaleString() || '0' }}</div>
                                 </div>
                             </div>
-                            <div class="stat-item">
-                                <div class="label">生产总值（元）</div>
-                                <div class="value">{{ formatCurrency(productionStats?.totalProductsValue || 0) }}</div>
-                            </div>
-                            <div class="stat-item">
-                                <div class="label">平均单价（元）</div>
-                                <div class="value">{{ formatCurrency(productionStats?.avgProductValue || 0) }}</div>
-                            </div>
-                            <div class="stat-item">
-                                <div class="label">本月生产数量</div>
-                                <div class="value">
-                                    <span
-class="trend"
-                                        :class="productionStats.monthlyProductsCountGrowth > 0 ? 'up' : 'down'">
-                                        <span
-class="triangle-arrow"
-                                            :class="productionStats.monthlyProductsCountGrowth > 0 ? 'up' : 'down'">
-                                            {{ productionStats.monthlyProductsCountGrowth > 0 ? '▲' : '▼' }}
-                                        </span>
-                                        {{ productionStats.monthlyProductsCountGrowth.toFixed(2) }}%
-                                    </span>
-                                    {{ productionStats?.curMonthProductionCount.toLocaleString() }}
+                            <div class="prod-block">
+                                <div class="prod-block-icon prod-block-icon--success">
+                                    <el-icon :size="22"><coin /></el-icon>
+                                </div>
+                                <div class="prod-block-body">
+                                    <div class="prod-block-label">生产总值</div>
+                                    <div class="prod-block-value">{{ formatCurrency(productionStats?.totalProductsValue || 0) }}</div>
                                 </div>
                             </div>
-                            <div class="stat-item">
-                                <div class="label">本月生产总值（元）</div>
-                                <div class="value">
-                                    <span
-class="trend"
-                                        :class="productionStats.monthlyProductsValueGrowth > 0 ? 'up' : 'down'">
-                                        <span
-class="triangle-arrow"
-                                            :class="productionStats.monthlyProductsValueGrowth > 0 ? 'up' : 'down'">
-                                            {{ productionStats.monthlyProductsValueGrowth > 0 ? '▲' : '▼' }}
+                            <div class="prod-block">
+                                <div class="prod-block-icon prod-block-icon--warning">
+                                    <el-icon :size="22"><price-tag /></el-icon>
+                                </div>
+                                <div class="prod-block-body">
+                                    <div class="prod-block-label">平均单价</div>
+                                    <div class="prod-block-value">{{ formatCurrency(productionStats?.avgProductValue || 0) }}</div>
+                                </div>
+                            </div>
+                            <div class="prod-block">
+                                <div class="prod-block-icon prod-block-icon--info">
+                                    <el-icon :size="22"><trend-chart /></el-icon>
+                                </div>
+                                <div class="prod-block-body">
+                                    <div class="prod-block-label">本月生产数量</div>
+                                    <div class="prod-block-value">
+                                        {{ productionStats?.curMonthProductionCount?.toLocaleString() }}
+                                        <span class="prod-trend" :class="productionStats.monthlyProductsCountGrowth > 0 ? 'up' : 'down'">
+                                            {{ productionStats.monthlyProductsCountGrowth > 0 ? '↑' : '↓' }}
+                                            {{ Math.abs(productionStats.monthlyProductsCountGrowth).toFixed(1) }}%
                                         </span>
-                                        {{ productionStats.monthlyProductsValueGrowth.toFixed(2) }}%
-                                    </span>
-                                    {{ formatCurrency(productionStats.curMonthProductionValue) }}
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="prod-block prod-block--full">
+                                <div class="prod-block-icon prod-block-icon--danger">
+                                    <el-icon :size="22"><money /></el-icon>
+                                </div>
+                                <div class="prod-block-body">
+                                    <div class="prod-block-label">本月生产总值</div>
+                                    <div class="prod-block-value">
+                                        {{ formatCurrency(productionStats.curMonthProductionValue) }}
+                                        <span class="prod-trend" :class="productionStats.monthlyProductsValueGrowth > 0 ? 'up' : 'down'">
+                                            {{ productionStats.monthlyProductsValueGrowth > 0 ? '↑' : '↓' }}
+                                            {{ Math.abs(productionStats.monthlyProductsValueGrowth).toFixed(1) }}%
+                                        </span>
+                                    </div>
                                 </div>
                             </div>
                         </div>
                     </el-card>
                 </el-col>
                 <el-col :xl="8" :lg="12" :md="24" :xs="24">
-                    <el-card class="platform-card chart-card">
-                        <div class="platform-card__header">
-                            <h3 class="title">品牌比例</h3>
-                        </div>
-                        <div class="platform-card__content">
-                            <v-chart :option="categoryPieOption" autoresize style="height: 320px; width: 100%;" />
+                    <el-card class="dash-card" shadow="never">
+                        <template #header>
+                            <div class="card-header">
+                                <span class="card-title">产品比例</span>
+                            </div>
+                        </template>
+                        <div class="chart-wrapper">
+                            <v-chart :option="categoryPieOption" autoresize style="height: 340px; width: 100%;" />
                         </div>
                     </el-card>
                 </el-col>
-                <el-col :xl="8" :lg="24" :md="24" :xs="24">
-                    <el-card class="platform-card chart-card">
-                        <div class="platform-card__header">
-                            <h3 class="title">生产数量排行（Top10）</h3>
-                        </div>
-                        <div class="platform-card__content">
-                            <v-chart :option="productBarOption" autoresize style="height: 320px; width: 100%;" />
+                <el-col :xl="8" :lg="12" :md="24" :xs="24">
+                    <el-card class="dash-card dealer-overview-card" shadow="never">
+                        <template #header>
+                            <div class="card-header">
+                                <span class="card-title">经销商数据概览</span>
+                            </div>
+                        </template>
+                        <div class="dealer-grid">
+                            <div class="dealer-stat-block dealer-stat-block--area">
+                                <div class="dealer-stat-icon">
+                                    <el-icon :size="28"><office-building /></el-icon>
+                                </div>
+                                <div class="dealer-stat-label">经销商</div>
+                                <div class="dealer-stat-value">{{ dealerStats.areaDealerCount }}</div>
+                            </div>
+                            <div class="dealer-stat-block dealer-stat-block--shop">
+                                <div class="dealer-stat-icon">
+                                    <el-icon :size="28"><shop /></el-icon>
+                                </div>
+                                <div class="dealer-stat-label">门店</div>
+                                <div class="dealer-stat-value">{{ dealerStats.shopDealerCount }}</div>
+                            </div>
+                            <div v-if="dealerStats.areaDealerCount > 0" class="dealer-ratio">
+                                <el-icon><connection /></el-icon>
+                                经销商均辐射
+                                <strong>{{ (dealerStats.shopDealerCount / dealerStats.areaDealerCount).toFixed(1) }}</strong>
+                                门店
+                            </div>
                         </div>
                     </el-card>
                 </el-col>
             </el-row>
 
-            <!-- 月度生产趋势（近12月） + 预警统计与实时预警 -->
-            <el-row :gutter="16" class="charts-row">
-                <el-col :xl="16" :lg="16" :md="24" :xs="24">
-                    <el-card class="platform-card chart-card">
-                        <div class="platform-card__header">
-                            <h3 class="title">月度生产趋势（近12月）</h3>
-                            <!-- <div class="extra">
-                                <el-tag type="success">环比：{{ mom.countPct }} / {{ mom.valuePct }}</el-tag>
-                            </div> -->
-                        </div>
-                        <div class="platform-card__content">
-                            <v-chart :option="monthlyOption" autoresize style="height: 320px; width: 100%;" />
+            <!-- 月度生产趋势 + 预警统计 -->
+            <el-row :gutter="16" class="section-row">
+                <el-col :xl="12" :lg="12" :md="24" :xs="24">
+                    <el-card class="dash-card" shadow="never">
+                        <template #header>
+                            <div class="card-header">
+                                <span class="card-title">月度生产趋势（近12月）</span>
+                                <div class="card-extra" v-if="monthlyData.length > 1">
+                                    <el-tag size="small" :type="mom.countUp ? 'success' : 'danger'" effect="plain" round>
+                                        数量 {{ mom.countPct }}
+                                    </el-tag>
+                                    <el-tag size="small" :type="mom.valueUp ? 'success' : 'danger'" effect="plain" round>
+                                        产值 {{ mom.valuePct }}
+                                    </el-tag>
+                                </div>
+                            </div>
+                        </template>
+                        <div class="chart-wrapper">
+                            <v-chart :option="monthlyOption" autoresize style="height: 340px; width: 100%;" />
                         </div>
                     </el-card>
                 </el-col>
-                <el-col :xl="8" :lg="8" :md="24" :xs="24">
+                <el-col :xl="12" :lg="12" :md="24" :xs="24">
                     <warning-stats :warningStats="warningStats" />
                 </el-col>
             </el-row>
 
-            <!-- 经销商数据概览 & 经销商累计进货数量排行 & 门店售卖排行 -->
-            <el-row :gutter="16" class="analysis-row">
-                <!-- 经销商数据概览 -->
+            <!-- 经销商排行 & 门店排行 & 生产排行 -->
+            <el-row :gutter="16" class="section-row">
                 <el-col :xl="8" :lg="8" :md="24" :xs="24">
-                    <el-card class="platform-card metric-card">
-                        <div class="platform-card__header">
-                            <h3 class="title">经销商数据概览</h3>
-                            <div class="extra">
-                                <!-- <el-tag type="info">实时统计</el-tag> -->
+                    <el-card class="dash-card dash-chart-card" shadow="never">
+                        <template #header>
+                            <div class="card-header">
+                                <span class="card-title">生产数量排行（Top10）</span>
                             </div>
+                        </template>
+                        <div class="chart-wrapper" v-if="productionStats.productRanking.length">
+                            <v-chart :option="productBarOption" autoresize style="height: 340px; width: 100%;" />
                         </div>
-                        <div class="platform-card__content">
-                            <div class="stat-item">
-                                <div class="label">经销商总数</div>
-                                <div class="value">{{ dealerStats.totalDealerCount }}</div>
-                            </div>
-                            <div class="stat-item">
-                                <div class="label">二级经销商数</div>
-                                <div class="value">{{ dealerStats.areaDealerCount }}</div>
-                            </div>
-                            <div class="stat-item">
-                                <div class="label">门店数</div>
-                                <div class="value">{{ dealerStats.shopDealerCount }}</div>
-                            </div>
-                            <div class="stat-item">
-                                <div class="label">活跃经销商数</div>
-                                <div class="value">{{ dealerStats.activeDealerCount }}</div>
-                            </div>
-                            <!-- <div class="stat-item">
-                                <div class="label">活跃门店数</div>
-                                <div class="value">{{ dealerStats.activeShopDealerCount }}</div>
-                            </div> -->
-                        </div>
+                        <div v-else class="chart-empty">暂无数据</div>
                     </el-card>
                 </el-col>
-
-                <!-- 二级经销商累计进货与库存产值 -->
                 <el-col :xl="8" :lg="8" :md="24" :xs="24">
-                    <el-card class="platform-card table-card">
-                        <div class="platform-card__header">
-                            <h3 class="title">经销商累计进货数与价值</h3>
+                    <el-card class="dash-card dash-chart-card" shadow="never">
+                        <template #header>
+                            <div class="card-header">
+                                <span class="card-title">经销商累计进货排行</span>
+                            </div>
+                        </template>
+                        <div class="chart-wrapper" v-if="dealerAccStoreRanking.length">
+                            <v-chart :option="dealerBarOption" autoresize style="height: 340px; width: 100%;" />
                         </div>
-                        <div class="platform-card__content">
-                            <el-table :data="dealerAccStoreRanking" size="small" height="360" stripe>
-                                <el-table-column type="index" label="#" width="56" />
-                                <el-table-column prop="dealer" label="经销商" min-width="120" />
-                                <el-table-column prop="purchaseQty" label="累计进货数量" width="120" />
-                                <el-table-column prop="inventoryValue" label="累计库存产值（元）" width="160">
-                                    <template #default="{ row }">
-                                        {{ formatCurrency(row.inventoryValue) }}
-                                    </template>
-                                </el-table-column>
-                            </el-table>
-                        </div>
+                        <div v-else class="chart-empty">暂无数据</div>
                     </el-card>
                 </el-col>
-
-                <!-- 门店售卖数量与产值排行 -->
                 <el-col :xl="8" :lg="8" :md="24" :xs="24">
-                    <el-card class="platform-card table-card">
-                        <div class="platform-card__header">
-                            <h3 class="title">门店售卖数量与产值排行</h3>
+                    <el-card class="dash-card dash-chart-card" shadow="never">
+                        <template #header>
+                            <div class="card-header">
+                                <span class="card-title">门店售卖排行</span>
+                            </div>
+                        </template>
+                        <div class="chart-wrapper" v-if="storeSalesRanking.length">
+                            <v-chart :option="storeBarOption" autoresize style="height: 340px; width: 100%;" />
                         </div>
-                        <div class="platform-card__content">
-                            <el-table :data="storeSalesRanking" size="small" height="360" stripe>
-                                <el-table-column type="index" label="#" width="56" />
-                                <el-table-column prop="store" label="门店" min-width="120" />
-                                <el-table-column prop="salesQty" label="售卖数量" width="120" />
-                                <el-table-column prop="salesValue" label="售卖产值（元）" width="140">
-                                    <template #default="{ row }">
-                                        {{ formatCurrency(row.salesValue) }}
-                                    </template>
-                                </el-table-column>
-                            </el-table>
-                        </div>
+                        <div v-else class="chart-empty">暂无数据</div>
                     </el-card>
                 </el-col>
             </el-row>
-
         </div>
     </el-scrollbar>
-
 </template>
 
 <script lang="ts" setup>
@@ -279,11 +229,16 @@ import { use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
 import { LineChart, PieChart, BarChart } from 'echarts/charts'
 import { GridComponent, TooltipComponent, LegendComponent } from 'echarts/components'
-import { ArrowUp, ArrowDown, Collection, Calendar } from '@element-plus/icons-vue'
+import {
+    ArrowUp, ArrowDown, Collection,
+    OfficeBuilding, Shop, Box, Coin,
+    PriceTag, TrendCharts, Money, Connection,
+} from '@element-plus/icons-vue'
 import { service } from '/@/cool'
 use([CanvasRenderer, LineChart, PieChart, BarChart, GridComponent, TooltipComponent, LegendComponent])
 
 defineOptions({ name: 'platform-dashboard' })
+
 interface WarningStats {
     crossAreaWarnings: number;
     lowStockWarnings: number;
@@ -303,48 +258,30 @@ const warningStats = ref<WarningStats>({
     slowMovingWarningChange: 0,
     warningList: []
 })
-// 品牌数据管理
-const brandList = ref([
-    { label: '全部品牌', value: '' },
-    { label: '螺蛳粉', value: 'luosifen' },
-    { label: '酸辣粉', value: 'suanlafen' },
-    { label: '米线', value: 'mixian' },
-    { label: '方便面', value: 'fangbianmian' },
-    { label: '其他', value: 'other' }
-])
 
-const selectedBrand = ref<string>('')
+const brandList = ref<{ label: string; value: number }[]>([])
+const selectedBrand = ref<number | string>('')
 
-// 时间筛选数据管理
-const dateRange = ref<string[]>([])
-
-const getBrandLabel = (value: string) => {
-    const brand = brandList.value.find(b => b.value === value)
-    return brand ? brand.label : '全部品牌'
+const getFilterParams = () => {
+    const p: Record<string, any> = {}
+    if (selectedBrand.value && typeof selectedBrand.value === 'number') {
+        p.brandId = selectedBrand.value
+    }
+    return p
 }
 
-// 格式化日期范围显示
-const formatDateRange = (range: string[]) => {
-    if (!range || range.length !== 2 || !range[0] || !range[1]) return '全部时间'
-    return `${range[0]} 至 ${range[1]}`
+const loadBrandList = async () => {
+    try {
+        const brands = await service.datapanel.platformDashboard.brandList()
+        brandList.value = (brands || []).map(b => ({ label: b.label, value: b.value }))
+        if (brandList.value.length > 0 && !selectedBrand.value) {
+            selectedBrand.value = brandList.value[0].value
+        }
+    } catch (err) {
+        console.error('加载品牌列表失败:', err)
+    }
 }
 
-// 品牌切换处理
-const onBrandChange = () => {
-    console.log('品牌切换:', selectedBrand.value, getBrandLabel(selectedBrand.value))
-    // 重新加载所有数据
-    loadAllData()
-}
-
-// 时间范围切换处理
-const onDateRangeChange = (value: string[] | null) => {
-    console.log('时间范围切换:', value)
-    dateRange.value = value || []
-    // 重新加载所有数据
-    loadAllData()
-}
-
-// 定义数据类型接口
 interface BrandDistribution {
     name: string;
     percent: number;
@@ -367,7 +304,6 @@ interface ProductionStats {
     productRanking: ProductRanking[];
 }
 
-// 模拟：生产数据概览
 const productionStats = ref<ProductionStats>({
     totalProductsCount: 0,
     totalProductsValue: 0,
@@ -380,65 +316,16 @@ const productionStats = ref<ProductionStats>({
     productRanking: [],
 })
 
-// 模拟：分类比例（百分比）
-const categoryDistribution = ref([
-    { name: '腕表', percent: 32 },
-    { name: '配饰', percent: 24 },
-    { name: '鞋履', percent: 18 },
-    { name: '服饰', percent: 14 },
-    { name: '其他', percent: 12 },
-])
-
-// 模拟：生产数量 Top10
-const topProducedProducts = ref([
-    { name: '雅致系列腕表 A1', category: '腕表', count: 8230, value: 12_500_000 },
-    { name: '经典皮带 B2', category: '配饰', count: 7120, value: 4_260_000 },
-    { name: '运动跑鞋 C3', category: '鞋履', count: 6950, value: 6_480_000 },
-    { name: '商务衬衫 D4', category: '服饰', count: 5880, value: 3_350_000 },
-    { name: '真皮钱包 E5', category: '配饰', count: 5630, value: 2_970_000 },
-    { name: '时尚腕表 F6', category: '腕表', count: 5410, value: 8_210_000 },
-    { name: '休闲板鞋 G7', category: '鞋履', count: 5170, value: 4_080_000 },
-    { name: '休闲外套 H8', category: '服饰', count: 4930, value: 3_640_000 },
-    { name: '金属项链 I9', category: '配饰', count: 4820, value: 2_310_000 },
-    { name: '复古腕表 J10', category: '腕表', count: 4610, value: 7_540_000 },
-])
-
-// 模拟：经销商数据统计
 const dealerStats = ref({
-    totalDealerCount: 156,        // 经销商总数
-    areaDealerCount: 89,     // 二级经销商数
-    shopDealerCount: 1_248,       // 门店数
-    activeDealerCount: 142,       // 活跃经销商数
-    activeShopDealerCount: 1186,      // 活跃门店数
+    totalDealerCount: 0,
+    areaDealerCount: 0,
+    shopDealerCount: 0,
+    activeDealerCount: 0,
+    activeShopDealerCount: 0,
 })
 
-// 模拟：二级经销商累计进货与库存产值排行
-const dealerAccStoreRanking = ref([
-    { dealer: '星海贸易', purchaseQty: 18230, inventoryValue: 15_420_000 },
-    { dealer: '远洋商贸', purchaseQty: 16780, inventoryValue: 13_860_000 },
-    { dealer: '恒昌经销', purchaseQty: 15410, inventoryValue: 12_730_000 },
-    { dealer: '华鹏供应链', purchaseQty: 14890, inventoryValue: 12_110_000 },
-    { dealer: '大华商贸', purchaseQty: 13950, inventoryValue: 10_980_000 },
-    { dealer: '金瑞渠道', purchaseQty: 13220, inventoryValue: 10_360_000 },
-    { dealer: '拓远贸易', purchaseQty: 12430, inventoryValue: 9_740_000 },
-    { dealer: '浩瀚经销', purchaseQty: 11650, inventoryValue: 9_120_000 },
-    { dealer: '瑞丰商贸', purchaseQty: 10980, inventoryValue: 8_570_000 },
-    { dealer: '诚达供应', purchaseQty: 10320, inventoryValue: 8_090_000 },
-])
-
-// 模拟：门店售卖数量与产值排行
-const storeSalesRanking = ref([
-    { store: '上海-淮海中路旗舰店', salesQty: 8230, salesValue: 9_860_000 },
-    { store: '北京-三里屯店', salesQty: 7920, salesValue: 9_120_000 },
-    { store: '深圳-万象城店', salesQty: 7510, salesValue: 8_740_000 },
-    { store: '广州-天河城店', salesQty: 7060, salesValue: 8_210_000 },
-    { store: '杭州-湖滨银泰店', salesQty: 6680, salesValue: 7_930_000 },
-    { store: '成都-远洋太古里店', salesQty: 6420, salesValue: 7_510_000 },
-    { store: '南京-德基广场店', salesQty: 6150, salesValue: 7_080_000 },
-    { store: '西安-赛格国际店', salesQty: 5870, salesValue: 6_760_000 },
-    { store: '苏州-中心商场店', salesQty: 5630, salesValue: 6_430_000 },
-    { store: '重庆-解放碑店', salesQty: 5410, salesValue: 6_180_000 },
-])
+const dealerAccStoreRanking = ref<any[]>([])
+const storeSalesRanking = ref<any[]>([])
 
 function formatCurrency(val: number) {
     const money = val / 100
@@ -449,59 +336,47 @@ function formatCurrency(val: number) {
     }).format(money)
 }
 
-// Top10 生产数量条形图（展示占比）
 const productBarOption = computed(() => {
     const total = productionStats.value.productRanking.reduce((sum, p) => sum + p?.count, 0)
-    // 按数量降序，横向条形图显示占比
     const sorted = [...productionStats.value.productRanking].sort((a, b) => b.count - a.count)
     const names = sorted.map(p => p.name)
     const data = sorted.map(p => ({ value: p.count, percent: total ? Math.round((p.count / total) * 100) : 0 }))
+    const maxVal = Math.max(...data.map(d => d.value), 1)
     return {
-        grid: { left: 120, right: 40, top: 20, bottom: 20 },
+        grid: { left: 120, right: 40, top: 16, bottom: 16 },
         tooltip: {
             trigger: 'axis',
             axisPointer: { type: 'shadow' },
             formatter: (params: any) => {
                 const p = Array.isArray(params) ? params[0] : params
-                const percent = p.data?.percent ?? 0
-                return `${p.name}<br/>数量：${p.value.toLocaleString()}<br/>占比：${percent}%`
+                return `${p.name}<br/>数量：${p.value.toLocaleString()}<br/>占比：${p.data?.percent ?? 0}%`
             }
         },
-        xAxis: { type: 'value' },
-        yAxis: { type: 'category', data: names, inverse: true },
+        xAxis: { type: 'value', splitLine: { lineStyle: { type: 'dashed', color: '#eee' } } },
+        yAxis: { type: 'category', data: names, inverse: true, axisLine: { show: false }, axisTick: { show: false } },
         series: [
             {
                 type: 'bar',
                 data,
-                barWidth: 18,
+                barWidth: 16,
                 label: {
                     show: true,
                     position: 'right',
                     formatter: (p: any) => `${p.value.toLocaleString()} (${p.data.percent}%)`
                 },
                 itemStyle: {
-                    color: '#409EFF'
+                    color: (p: any) => {
+                        const colors = ['#5b8ff9', '#5ad8a6', '#f6bd16', '#f66b6b', '#7266e8', '#a0d7e4', '#ff9845', '#fd9ad5', '#b1e77a', '#a0a7e6']
+                        return colors[p.dataIndex % colors.length]
+                    },
+                    borderRadius: [0, 4, 4, 0],
                 }
             }
         ]
     }
 })
 
-// 模拟：近12个月生产数据（数量与产值）
-const monthlyData = ref([
-    { month: '2024-11', count: 9800, value: 7_850_000 },
-    { month: '2024-12', count: 10_200, value: 8_120_000 },
-    { month: '2025-01', count: 9_450, value: 7_680_000 },
-    { month: '2025-02', count: 8_900, value: 7_120_000 },
-    { month: '2025-03', count: 10_850, value: 8_970_000 },
-    { month: '2025-04', count: 11_230, value: 9_240_000 },
-    { month: '2025-05', count: 12_020, value: 9_980_000 },
-    { month: '2025-06', count: 12_450, value: 10_210_000 },
-    { month: '2025-07', count: 11_980, value: 9_860_000 },
-    { month: '2025-08', count: 12_730, value: 10_540_000 },
-    { month: '2025-09', count: 13_120, value: 10_980_000 },
-    { month: '2025-10', count: 13_580, value: 11_320_000 },
-])
+const monthlyData = ref<any[]>([])
 
 const months = computed(() => monthlyData.value.map(m => m.month))
 const currentMonth = computed(() => {
@@ -515,14 +390,8 @@ const prevMonth = computed(() => {
 
 const mom = computed(() => {
     if (!currentMonth.value || !prevMonth.value || monthlyData.value.length < 2) {
-        return {
-            countUp: true,
-            valueUp: true,
-            countPct: '+0.0%',
-            valuePct: '+0.0%',
-        }
+        return { countUp: true, valueUp: true, countPct: '+0.0%', valuePct: '+0.0%' }
     }
-
     const countDelta = currentMonth.value.count - prevMonth.value.count
     const valueDelta = currentMonth.value.value - prevMonth.value.value
     const countPct = prevMonth.value.count ? (countDelta / prevMonth.value.count) * 100 : 0
@@ -536,59 +405,174 @@ const mom = computed(() => {
 })
 
 const monthlyOption = computed(() => ({
-    grid: { left: 40, right: 40, top: 30, bottom: 30 },
-    tooltip: { trigger: 'axis' },
-    legend: { data: ['生产数量', '生产产值（万元）'] },
-    xAxis: { type: 'category', data: months.value },
+    grid: { left: 44, right: 52, top: 24, bottom: 28 },
+    tooltip: {
+        trigger: 'axis',
+        axisPointer: { type: 'cross' },
+        backgroundColor: 'rgba(255,255,255,0.95)',
+        borderWidth: 0,
+        borderRadius: 8,
+        padding: [10, 14],
+        shadowBlur: 8,
+        shadowColor: 'rgba(0,0,0,0.08)',
+    },
+    legend: {
+        data: ['生产数量', '生产产值'],
+        bottom: 0,
+        icon: 'circle',
+        itemWidth: 8,
+        itemHeight: 8,
+    },
+    xAxis: {
+        type: 'category',
+        data: months.value,
+        axisLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: { color: '#999' },
+    },
     yAxis: [
-        { type: 'value', name: '数量', axisLabel: { formatter: (v: number) => v.toLocaleString() } },
-        { type: 'value', name: '产值（万元）', axisLabel: { formatter: (v: number) => v.toLocaleString() } },
+        {
+            type: 'value',
+            name: '数量',
+            splitLine: { lineStyle: { type: 'dashed', color: '#f0f0f0' } },
+            axisLabel: { color: '#999' },
+        },
+        {
+            type: 'value',
+            name: '产值（万元）',
+            splitLine: { show: false },
+            axisLabel: { color: '#999' },
+        },
     ],
-    series: [
-        { name: '生产数量', type: 'line', smooth: true, data: monthlyData.value.map(m => m.count) },
-        { name: '生产产值（万元）', type: 'line', smooth: true, yAxisIndex: 1, data: monthlyData.value.map(m => Math.round(m.value / 10_000)) },
-    ],
-}))
-
-// 分类比例饼图（环形）
-const categoryPieOption = computed(() => ({
-    tooltip: { trigger: 'item' },
-    legend: { top: 'bottom' },
     series: [
         {
-            name: '分类比例',
-            type: 'pie',
-            radius: ['40%', '70%'],
-            center: ['50%', '45%'],
-            itemStyle: { borderColor: '#fff', borderWidth: 2 },
-            label: { formatter: '{b}: {d}%' },
-            data: productionStats.value.brandDistribution.map(c => ({ name: c.name, value: c.percent })),
+            name: '生产数量',
+            type: 'line',
+            smooth: true,
+            symbol: 'circle',
+            symbolSize: 6,
+            lineStyle: { width: 3, color: '#5b8ff9' },
+            areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: 'rgba(91,143,249,0.2)' }, { offset: 1, color: 'rgba(91,143,249,0.02)' }] } },
+            data: monthlyData.value.map(m => m.count),
+        },
+        {
+            name: '生产产值',
+            type: 'line',
+            smooth: true,
+            symbol: 'circle',
+            symbolSize: 6,
+            lineStyle: { width: 3, color: '#5ad8a6' },
+            areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: 'rgba(90,216,166,0.2)' }, { offset: 1, color: 'rgba(90,216,166,0.02)' }] } },
+            yAxisIndex: 1,
+            data: monthlyData.value.map(m => Math.round(m.value / 10_000)),
         },
     ],
 }))
 
-// 数据加载状态管理
+const categoryPieOption = computed(() => {
+    const raw = productionStats.value.brandDistribution || []
+    const sorted = [...raw].sort((a, b) => (b.percent || 0) - (a.percent || 0))
+    let chartData: { name: string; value: number }[]
+    if (sorted.length > 5) {
+        const top5 = sorted.slice(0, 5)
+        const other = sorted.slice(5)
+        const otherPercent = other.reduce((s, c) => s + (c.percent || 0), 0)
+        chartData = [
+            ...top5.map(c => ({ name: c.name, value: c.percent })),
+            { name: '其他', value: otherPercent },
+        ]
+    } else {
+        chartData = sorted.map(c => ({ name: c.name, value: c.percent }))
+    }
+    return {
+        tooltip: { trigger: 'item', formatter: '{b}: {d}%' },
+        legend: { bottom: 0, icon: 'circle', itemWidth: 8, itemHeight: 8 },
+        series: [
+            {
+                type: 'pie',
+                radius: ['45%', '70%'],
+                center: ['50%', '45%'],
+                itemStyle: { borderColor: '#fff', borderWidth: 2, borderRadius: 4 },
+                label: { formatter: '{b}: {d}%' },
+                labelLine: { length: 8, length2: 12 },
+                data: chartData,
+                color: ['#5b8ff9', '#5ad8a6', '#f6bd16', '#f66b6b', '#7266e8', '#d0d0d0'],
+            },
+        ],
+    }
+})
+
+// 经销商累计进货排行条形图
+const dealerBarOption = computed(() => {
+    const data = dealerAccStoreRanking.value.slice(0, 10)
+    const names = data.map(d => d.dealer)
+    const values = data.map(d => d.purchaseQty)
+    const maxVal = Math.max(...values, 1)
+    return {
+        grid: { left: 120, right: 60, top: 16, bottom: 16 },
+        tooltip: {
+            trigger: 'axis',
+            axisPointer: { type: 'shadow' },
+            formatter: (params: any) => {
+                const p = Array.isArray(params) ? params[0] : params
+                const row = data[p.dataIndex]
+                return `${row.dealer}<br/>进货数量：${row.purchaseQty.toLocaleString()}<br/>库存产值：${formatCurrency(row.inventoryValue)}`
+            }
+        },
+        xAxis: { type: 'value', splitLine: { lineStyle: { type: 'dashed', color: '#f0f0f0' } }, axisLabel: { formatter: (v: number) => v >= 10000 ? (v / 10000).toFixed(1) + '万' : v.toLocaleString() } },
+        yAxis: { type: 'category', data: names, inverse: true, axisLine: { show: false }, axisTick: { show: false }, axisLabel: { fontSize: 11, width: 80, overflow: 'truncate' } },
+        series: [{
+            type: 'bar',
+            data: values,
+            barWidth: 16,
+            label: { show: true, position: 'right', formatter: (p: any) => p.value >= 10000 ? (p.value / 10000).toFixed(1) + '万' : p.value.toLocaleString(), fontSize: 11 },
+            itemStyle: { color: '#5b8ff9', borderRadius: [0, 4, 4, 0] },
+        }],
+    }
+})
+
+// 门店售卖排行条形图
+const storeBarOption = computed(() => {
+    const data = storeSalesRanking.value.slice(0, 10)
+    const names = data.map(d => d.store)
+    const values = data.map(d => d.salesQty)
+    return {
+        grid: { left: 120, right: 60, top: 16, bottom: 16 },
+        tooltip: {
+            trigger: 'axis',
+            axisPointer: { type: 'shadow' },
+            formatter: (params: any) => {
+                const p = Array.isArray(params) ? params[0] : params
+                const row = data[p.dataIndex]
+                return `${row.store}<br/>售卖数量：${row.salesQty.toLocaleString()}<br/>售卖产值：${formatCurrency(row.salesValue)}`
+            }
+        },
+        xAxis: { type: 'value', splitLine: { lineStyle: { type: 'dashed', color: '#f0f0f0' } }, axisLabel: { formatter: (v: number) => v >= 10000 ? (v / 10000).toFixed(1) + '万' : v.toLocaleString() } },
+        yAxis: { type: 'category', data: names, inverse: true, axisLine: { show: false }, axisTick: { show: false }, axisLabel: { fontSize: 11, width: 80, overflow: 'truncate' } },
+        series: [{
+            type: 'bar',
+            data: values,
+            barWidth: 16,
+            label: { show: true, position: 'right', formatter: (p: any) => p.value >= 10000 ? (p.value / 10000).toFixed(1) + '万' : p.value.toLocaleString(), fontSize: 11 },
+            itemStyle: { color: '#5ad8a6', borderRadius: [0, 4, 4, 0] },
+        }],
+    }
+})
+
 const loading = ref(false)
 const loadingError = ref<string | null>(null)
-
-// 生成月报相关状态
 const reportDate = ref<string>('')
 const generateLoading = ref(false)
 
-// 生成月报方法
 const generateMonthlyReport = async () => {
     if (!reportDate.value) {
         ElMessage.warning('请选择报告日期')
         return
     }
-
     generateLoading.value = true
     try {
-        await service.datapanel.platformDashboard.generateMonthlyReport({
-            reportDate: reportDate.value
-        })
+        await service.datapanel.platformDashboard.generateMonthlyReport({ reportDate: reportDate.value })
         ElMessage.success('月报生成成功')
-        // 生成成功后重新加载数据
         await loadAllData()
     } catch (error) {
         console.error('生成月报失败:', error)
@@ -598,40 +582,19 @@ const generateMonthlyReport = async () => {
     }
 }
 
-// 筛选参数接口
-interface FilterParams {
-    brand: string
-    dateRange: string[]
-}
-
-// 获取当前筛选参数
-const getFilterParams = (): FilterParams => ({
-    brand: selectedBrand.value,
-    dateRange: dateRange.value
-})
-
-// 数据加载函数 - 重新设计以支持时间和品牌筛选
 const loadAllData = async () => {
-    const params = getFilterParams()
-    console.log('根据筛选条件重新加载所有数据:', params)
-
+    console.log('根据筛选条件重新加载所有数据:', getFilterParams())
     loading.value = true
     loadingError.value = null
-
     try {
-        // 并行加载所有数据
         await Promise.all([
-            loadProductionData(params),
-            loadCategoryData(params),
-            loadTopProductsData(params),
-            loadMonthlyData(params),
-            loadDealerStats(params),
-            loadStoreData(params),
-            loadDealerAccStoreRank(params),
-            loadWarningStats(params),
+            loadProductionData(),
+            loadMonthlyData(),
+            loadDealerStats(),
+            loadStoreData(),
+            loadDealerAccStoreRank(),
+            loadWarningStats(),
         ])
-
-        console.log('所有数据加载完成')
     } catch (error) {
         console.error('数据加载失败:', error)
         loadingError.value = '数据加载失败，请重试'
@@ -640,225 +603,57 @@ const loadAllData = async () => {
     }
 }
 
-const loadMonthlyData = async (params: FilterParams) => {
-    // 根据品牌和时间范围加载月报数据
-    const res = await service.datapanel.platformDashboard.productionTrand()
-    monthlyData.value = res.map(item => ({
+const loadMonthlyData = async () => {
+    const res = await service.datapanel.platformDashboard.productionTrand(getFilterParams())
+    monthlyData.value = (res || []).map(item => ({
         month: item.month,
         count: item.bindProductsCount,
         value: item.bindProductsValue / 10000,
     }))
-    console.log('加载月报数据:', monthlyData.value)
 }
-const loadWarningStats = async (params: FilterParams) => {
-    // 根据品牌和时间范围加载预警统计数据
-    const res = await service.datapanel.platformDashboard.warningStats()
+
+const loadWarningStats = async () => {
+    const res = await service.datapanel.platformDashboard.warningStats(getFilterParams())
     warningStats.value = res
 }
-const loadDealerAccStoreRank = async (params: FilterParams) => {
-    // 根据品牌和时间范围加载经销商累计进货排行
-    const brandMultiplier = getBrandMultiplier(params.brand)
-    const timeMultiplier = getTimeMultiplier(params.dateRange)
-    const res = await service.datapanel.platformDashboard.dealerAccStoreRank({
-        brand: params.brand,
-        dateRange: params.dateRange,
-    })
 
-    dealerAccStoreRanking.value = res.dealerRanking.map(item => ({
+const loadDealerAccStoreRank = async () => {
+    const res = await service.datapanel.platformDashboard.dealerAccStoreRank(getFilterParams())
+    dealerAccStoreRanking.value = (res?.dealerRanking || []).map(item => ({
         ...item,
         dealer: item.dealerName,
         purchaseQty: Math.round(item.totalQuantity),
         inventoryValue: Math.round(item.totalValue),
-
     }))
 }
 
-const loadProductionData = async (params: FilterParams) => {
-    // 根据品牌和时间范围加载生产数据
-    const brandMultiplier = getBrandMultiplier(params.brand)
-    const timeMultiplier = getTimeMultiplier(params.dateRange)
-
-
-    productionStats.value = await service.datapanel.platformDashboard.productionStats({
-        brand: params.brand,
-        dateRange: params.dateRange,
-    })
+const loadProductionData = async () => {
+    productionStats.value = await service.datapanel.platformDashboard.productionStats(getFilterParams())
 }
 
-const loadCategoryData = async (params: FilterParams) => {
-    // 根据品牌和时间范围调整分类比例
-    if (params.brand === 'luosifen') {
-        categoryDistribution.value = [
-            { name: '经典装', percent: 45 },
-            { name: '豪华装', percent: 25 },
-            { name: '礼盒装', percent: 15 },
-            { name: '组合装', percent: 10 },
-            { name: '其他', percent: 5 },
-        ]
-    } else if (params.brand === 'suanlafen') {
-        categoryDistribution.value = [
-            { name: '麻辣味', percent: 40 },
-            { name: '酸辣味', percent: 30 },
-            { name: '香辣味', percent: 20 },
-            { name: '微辣味', percent: 7 },
-            { name: '其他', percent: 3 },
-        ]
-    } else if (params.brand === 'mixian') {
-        categoryDistribution.value = [
-            { name: '过桥米线', percent: 35 },
-            { name: '鸡汤米线', percent: 28 },
-            { name: '酸汤米线', percent: 22 },
-            { name: '清汤米线', percent: 10 },
-            { name: '其他', percent: 5 },
-        ]
-    } else if (params.brand === 'fangbianmian') {
-        categoryDistribution.value = [
-            { name: '红烧牛肉面', percent: 38 },
-            { name: '香辣牛肉面', percent: 25 },
-            { name: '老坛酸菜面', percent: 20 },
-            { name: '海鲜面', percent: 12 },
-            { name: '其他', percent: 5 },
-        ]
-    } else {
-        categoryDistribution.value = [
-            { name: '螺蛳粉', percent: 32 },
-            { name: '酸辣粉', percent: 24 },
-            { name: '米线', percent: 18 },
-            { name: '方便面', percent: 14 },
-            { name: '其他', percent: 12 },
-        ]
-    }
+const loadDealerStats = async () => {
+    dealerStats.value = await service.datapanel.platformDashboard.dealerStats(getFilterParams())
 }
 
-const loadDealerStats = async (params: FilterParams) => {
-    // 根据品牌和时间范围加载经销商统计数据
-    dealerStats.value = await service.datapanel.platformDashboard.dealerStats()
-}
-
-const loadTopProductsData = async (params: FilterParams) => {
-    // 根据品牌和时间范围加载Top产品数据
-    const brandMultiplier = getBrandMultiplier(params.brand)
-    const timeMultiplier = getTimeMultiplier(params.dateRange)
-    const totalMultiplier = brandMultiplier * timeMultiplier
-
-    if (params.brand === 'luosifen') {
-        topProducedProducts.value = [
-            { name: '螺蛳粉经典装300g', category: '经典装', count: Math.round(12230 * totalMultiplier), value: Math.round(18_500_000 * totalMultiplier) },
-            { name: '螺蛳粉豪华装500g', category: '豪华装', count: Math.round(10120 * totalMultiplier), value: Math.round(15_260_000 * totalMultiplier) },
-            { name: '螺蛳粉礼盒装', category: '礼盒装', count: Math.round(8950 * totalMultiplier), value: Math.round(13_480_000 * totalMultiplier) },
-            { name: '螺蛳粉组合装', category: '组合装', count: Math.round(7880 * totalMultiplier), value: Math.round(11_350_000 * totalMultiplier) },
-            { name: '螺蛳粉标准装', category: '经典装', count: Math.round(7630 * totalMultiplier), value: Math.round(9_970_000 * totalMultiplier) },
-            { name: '螺蛳粉爆款装', category: '豪华装', count: Math.round(6410 * totalMultiplier), value: Math.round(9_210_000 * totalMultiplier) },
-            { name: '螺蛳粉家庭装', category: '组合装', count: Math.round(6170 * totalMultiplier), value: Math.round(8_080_000 * totalMultiplier) },
-            { name: '螺蛳粉迷你装', category: '经典装', count: Math.round(5930 * totalMultiplier), value: Math.round(7_640_000 * totalMultiplier) },
-            { name: '螺蛳粉特色装', category: '礼盒装', count: Math.round(5820 * totalMultiplier), value: Math.round(7_310_000 * totalMultiplier) },
-            { name: '螺蛳粉限量装', category: '豪华装', count: Math.round(5610 * totalMultiplier), value: Math.round(8_540_000 * totalMultiplier) },
-        ]
-    } else if (params.brand === 'suanlafen') {
-        topProducedProducts.value = [
-            { name: '酸辣粉麻辣味', category: '麻辣味', count: Math.round(10230 * totalMultiplier), value: Math.round(12_500_000 * totalMultiplier) },
-            { name: '酸辣粉酸辣味', category: '酸辣味', count: Math.round(9120 * totalMultiplier), value: Math.round(11_260_000 * totalMultiplier) },
-            { name: '酸辣粉香辣味', category: '香辣味', count: Math.round(7950 * totalMultiplier), value: Math.round(9_480_000 * totalMultiplier) },
-            { name: '酸辣粉微辣味', category: '微辣味', count: Math.round(6880 * totalMultiplier), value: Math.round(8_350_000 * totalMultiplier) },
-            { name: '酸辣粉经典装', category: '麻辣味', count: Math.round(6630 * totalMultiplier), value: Math.round(7_970_000 * totalMultiplier) },
-            { name: '酸辣粉豪华装', category: '酸辣味', count: Math.round(6410 * totalMultiplier), value: Math.round(7_210_000 * totalMultiplier) },
-            { name: '酸辣粉家庭装', category: '香辣味', count: Math.round(6170 * totalMultiplier), value: Math.round(6_080_000 * totalMultiplier) },
-            { name: '酸辣粉迷你装', category: '微辣味', count: Math.round(5930 * totalMultiplier), value: Math.round(5_640_000 * totalMultiplier) },
-            { name: '酸辣粉特色装', category: '麻辣味', count: Math.round(5820 * totalMultiplier), value: Math.round(5_310_000 * totalMultiplier) },
-            { name: '酸辣粉限量装', category: '酸辣味', count: Math.round(5610 * totalMultiplier), value: Math.round(4_540_000 * totalMultiplier) },
-        ]
-    } else {
-        // 使用原始数据但应用倍数
-        const baseProducts = [
-            { name: '雅致系列腕表 A1', category: '腕表', count: 8230, value: 12_500_000 },
-            { name: '经典皮带 B2', category: '配饰', count: 7120, value: 4_260_000 },
-            { name: '运动跑鞋 C3', category: '鞋履', count: 6950, value: 6_480_000 },
-            { name: '商务衬衫 D4', category: '服饰', count: 5880, value: 3_350_000 },
-            { name: '真皮钱包 E5', category: '配饰', count: 5630, value: 2_970_000 },
-            { name: '时尚腕表 F6', category: '腕表', count: 5410, value: 8_210_000 },
-            { name: '休闲板鞋 G7', category: '鞋履', count: 5170, value: 4_080_000 },
-            { name: '休闲外套 H8', category: '服饰', count: 4930, value: 3_640_000 },
-            { name: '金属项链 I9', category: '配饰', count: 4820, value: 2_310_000 },
-            { name: '复古腕表 J10', category: '腕表', count: 4610, value: 7_540_000 },
-        ]
-
-        topProducedProducts.value = baseProducts.map(product => ({
-            ...product,
-            count: Math.round(product.count * totalMultiplier),
-            value: Math.round(product.value * totalMultiplier)
-        }))
-    }
-}
-
-
-
-
-const loadStoreData = async (params: FilterParams) => {
-    // 根据品牌和时间范围调整门店数据
-    const brandMultiplier = getBrandMultiplier(params.brand)
-    const timeMultiplier = getTimeMultiplier(params.dateRange)
-    const totalMultiplier = brandMultiplier * timeMultiplier
-
-    const baseData = [
-        { store: '上海-淮海中路旗舰店', salesQty: 8230, salesValue: 9_860_000 },
-        { store: '北京-三里屯店', salesQty: 7920, salesValue: 9_120_000 },
-        { store: '深圳-万象城店', salesQty: 7510, salesValue: 8_740_000 },
-        { store: '广州-天河城店', salesQty: 7060, salesValue: 8_210_000 },
-        { store: '杭州-湖滨银泰店', salesQty: 6680, salesValue: 7_930_000 },
-        { store: '成都-远洋太古里店', salesQty: 6420, salesValue: 7_510_000 },
-        { store: '南京-德基广场店', salesQty: 6150, salesValue: 7_080_000 },
-        { store: '西安-赛格国际店', salesQty: 5870, salesValue: 6_760_000 },
-        { store: '苏州-中心商场店', salesQty: 5630, salesValue: 6_430_000 },
-        { store: '重庆-解放碑店', salesQty: 5410, salesValue: 6_180_000 },
-    ]
-
-    const res = await service.datapanel.platformDashboard.storeSaleRank()
-    storeSalesRanking.value = res.storeRanking.map(store => ({
+const loadStoreData = async () => {
+    const res = await service.datapanel.platformDashboard.storeSaleRank(getFilterParams())
+    storeSalesRanking.value = (res?.storeRanking || []).map(store => ({
         ...store,
         store: store.dealerName,
         salesQty: Math.round(store.totalQuantity),
-        salesValue: Math.round(store.totalValue)
+        salesValue: Math.round(store.totalValue),
     }))
 }
 
-const getBrandMultiplier = (brand: string) => {
-    // 根据不同品牌返回不同的数据倍数
-    switch (brand) {
-        case 'luosifen': return 1.2
-        case 'suanlafen': return 0.8
-        case 'mixian': return 0.6
-        case 'fangbianmian': return 1.5
-        case 'other': return 0.4
-        default: return 1.0 // 全部品牌
-    }
-}
-
-const getTimeMultiplier = (dateRange: string[]) => {
-    // 根据时间范围返回数据倍数
-    if (!dateRange || dateRange.length !== 2 || !dateRange[0] || !dateRange[1]) {
-        return 1.0 // 全部时间
-    }
-
-    const startDate = new Date(dateRange[0])
-    const endDate = new Date(dateRange[1])
-    const daysDiff = Math.ceil((endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24))
-
-    // 根据时间跨度调整倍数
-    if (daysDiff <= 7) return 0.2      // 一周内
-    if (daysDiff <= 30) return 0.5     // 一个月内
-    if (daysDiff <= 90) return 0.8     // 三个月内
-    if (daysDiff <= 180) return 0.9    // 半年内
-    return 1.0 // 半年以上或全部时间
-}
-
-// 监听筛选条件变化，自动重新加载数据
-watch([selectedBrand, dateRange], () => {
+watch(selectedBrand, () => {
     loadAllData()
 }, { deep: true })
 
-// 初始化数据
-onMounted(() => {
-    loadAllData()
+onMounted(async () => {
+    await loadBrandList()
+    if (!selectedBrand.value || typeof selectedBrand.value !== 'number') {
+        loadAllData()
+    }
 })
 </script>
 
@@ -869,330 +664,280 @@ onMounted(() => {
     min-height: 100vh;
     position: relative;
 
-    // 加载状态覆盖层
     .loading-overlay {
         position: fixed;
-        top: 0;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        background: rgba(255, 255, 255, 0.8);
+        inset: 0;
+        background: rgba(255, 255, 255, 0.75);
         z-index: 9999;
         display: flex;
         align-items: center;
         justify-content: center;
     }
 
-    // 错误提示样式
     .error-message {
         margin-bottom: 20px;
-
-        .el-alert {
-            border-radius: 8px;
-        }
+        .el-alert { border-radius: 10px; }
     }
 
-    /* 移除库存预警分行，预警信息与趋势并排显示 */
-
-    .metrics-row {
-        margin-bottom: 20px;
+    .section-row {
+        margin-bottom: 16px;
     }
 
-    .charts-row {
-        margin-bottom: 20px;
-    }
-
-    .analysis-row {
-        margin-bottom: 20px;
-    }
-
-    // 通用卡片样式
-    .platform-card {
+    // ====== Card system ======
+    .dash-card {
         background: var(--el-bg-color);
-        border-radius: 12px;
+        border-radius: 14px;
         border: 1px solid var(--el-border-color-extra-light);
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
-        transition: all 0.3s ease;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+        transition: box-shadow 0.25s ease;
         height: 100%;
 
         &:hover {
-            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
-            transform: translateY(-2px);
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
         }
 
-        &__header {
-            padding: 20px 24px 16px;
-            border-bottom: 1px solid var(--el-border-color-extra-light);
+        .el-card__header {
+            padding: 18px 24px 0;
+            border-bottom: none;
+        }
+
+        .card-header {
             display: flex;
             align-items: center;
             justify-content: space-between;
+            padding-bottom: 14px;
+            border-bottom: 1px solid var(--el-border-color-extra-light);
 
-            .title {
-                font-size: 16px;
+            .card-title {
+                font-size: 15px;
                 font-weight: 600;
                 color: var(--el-text-color-primary);
-                margin: 0;
             }
 
-            .extra {
+            .card-extra {
+                display: flex;
+                gap: 6px;
+            }
+        }
+
+        .chart-wrapper {
+            padding: 8px 4px 4px;
+        }
+    }
+
+    .chart-empty {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 340px;
+        color: var(--el-text-color-secondary);
+        font-size: 14px;
+    }
+
+    // ====== Production grid ======
+    .production-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+        padding: 4px 0;
+
+        .prod-block {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            padding: 14px 16px;
+            border-radius: 12px;
+            background: var(--el-fill-color-lighter);
+            transition: background 0.2s;
+
+            &:hover { background: var(--el-fill-color-light); }
+
+            &--full { grid-column: 1 / -1; }
+
+            .prod-block-icon {
+                width: 44px;
+                height: 44px;
+                border-radius: 12px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                flex-shrink: 0;
+
+                &--primary { background: #eef4ff; color: var(--el-color-primary); }
+                &--success { background: #edfaf2; color: var(--el-color-success); }
+                &--warning { background: #fef7e8; color: var(--el-color-warning); }
+                &--info { background: #f0f2f5; color: var(--el-color-info); }
+                &--danger { background: #fef0f0; color: var(--el-color-danger); }
+            }
+
+            .prod-block-body {
+                flex: 1;
+                min-width: 0;
+            }
+
+            .prod-block-label {
+                font-size: 12px;
+                color: var(--el-text-color-secondary);
+                margin-bottom: 2px;
+            }
+
+            .prod-block-value {
+                font-size: 20px;
+                font-weight: 700;
+                color: var(--el-text-color-primary);
                 display: flex;
                 align-items: center;
                 gap: 8px;
+                flex-wrap: wrap;
+            }
+
+            .prod-trend {
+                font-size: 12px;
+                font-weight: 600;
+                white-space: nowrap;
+
+                &.up { color: var(--el-color-success); }
+                &.down { color: var(--el-color-danger); }
             }
         }
+    }
 
-        &__content {
-            padding: 20px 24px;
+    // ====== Dealer overview ======
+    .dealer-overview-card {
+        .dealer-grid {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            padding: 4px 0;
 
-            .stat-item {
+            .dealer-stat-block {
                 display: flex;
                 align-items: center;
-                justify-content: space-between;
-                margin-bottom: 16px;
+                gap: 16px;
+                padding: 20px;
+                border-radius: 12px;
+                transition: transform 0.2s;
 
-                &:last-child {
-                    margin-bottom: 0;
+                &:hover { transform: translateY(-2px); }
+
+                .dealer-stat-icon {
+                    width: 52px;
+                    height: 52px;
+                    border-radius: 50%;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    flex-shrink: 0;
                 }
 
-                .label {
+                .dealer-stat-label {
                     font-size: 14px;
-                    color: var(--el-text-color-regular);
-                }
-
-                .value {
-                    font-size: 20px;
-                    font-weight: 600;
-                    color: var(--el-text-color-primary);
-                    display: inline-flex;
-                    align-items: center;
-                }
-
-                .trend {
-                    font-size: 12px;
-                    margin-right: 8px;
-                    display: inline-flex;
-                    align-items: center;
-                    gap: 4px;
                     font-weight: 500;
+                    color: var(--el-text-color-secondary);
                 }
 
-                .trend.up {
-                    color: var(--el-color-success);
+                .dealer-stat-value {
+                    margin-left: auto;
+                    font-size: 28px;
+                    font-weight: 700;
+                    line-height: 1.2;
                 }
 
-                .trend.down {
-                    color: var(--el-color-danger);
+                &--area {
+                    background: linear-gradient(135deg, #eef4ff 0%, #e0eaff 100%);
+                    .dealer-stat-icon { background: var(--el-color-primary); color: #fff; }
+                    .dealer-stat-value { color: var(--el-color-primary); }
                 }
 
-                .triangle-arrow {
-                    font-size: 10px;
-                    font-weight: bold;
+                &--shop {
+                    background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
+                    .dealer-stat-icon { background: var(--el-color-success); color: #fff; }
+                    .dealer-stat-value { color: var(--el-color-success); }
+                }
+            }
+
+            .dealer-ratio {
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                gap: 6px;
+                padding: 12px;
+                background: var(--el-fill-color-light);
+                border-radius: 10px;
+                font-size: 13px;
+                color: var(--el-text-color-secondary);
+
+                strong {
+                    font-size: 18px;
+                    color: var(--el-color-warning);
                 }
 
-                .triangle-arrow.up {
-                    color: var(--el-color-success);
-                }
-
-                .triangle-arrow.down {
-                    color: var(--el-color-danger);
-                }
+                .el-icon { color: var(--el-color-primary); }
             }
         }
     }
 
-    // 指标卡片特殊样式
-    .metric-card {
-        .platform-card__content {
-            .value {
-                font-size: 24px;
-                color: var(--el-color-primary);
-            }
-        }
-    }
-
-    // 表格卡片样式
-    .table-card {
-        .platform-card__content {
-            padding: 0;
-        }
-    }
-
-    // 筛选器样式
+    // ====== Filter bar ======
     .filter-container {
         margin-bottom: 20px;
 
         .filter-card {
-            background: white;
+            background: var(--el-bg-color);
             border: 1px solid var(--el-border-color-light);
-            border-radius: 8px;
-            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-            transition: all 0.3s ease;
-            overflow: hidden;
-
-            &:hover {
-                box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-            }
-
-            .el-card__body {
-                padding: 0;
-            }
+            border-radius: 12px;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
         }
 
-        // 筛选行样式
-        .filter-row {
+        .filter-inner {
             display: flex;
-            flex-direction: row;
-            justify-content: flex-end;
-
-            .filter-content {
-                display: flex;
-                align-items: center;
-
-                padding: 20px 24px;
-                gap: 32px;
-
-                // 筛选部分样式
-                .filter-section {
-                    display: flex;
-                    align-items: center;
-                    flex-direction: row;
-                    justify-content: flex-start;
-                    gap: 16px;
-
-                    .filter-label {
-                        display: flex;
-                        align-items: center;
-                        gap: 8px;
-                        color: var(--el-text-color-primary);
-                        font-size: 15px;
-                        font-weight: 600;
-                        white-space: nowrap;
-
-                        .el-icon {
-                            font-size: 16px;
-                            color: var(--el-color-primary);
-                        }
-                    }
-
-                    .filter-info {
-                        .brand-tag {
-                            border-radius: 6px;
-                            padding: 4px 12px;
-                            font-weight: 500;
-                            font-size: 13px;
-                            transition: all 0.3s ease;
-
-                            &:hover {
-                                transform: scale(1.05);
-                            }
-                        }
-                    }
-
-                    .date-range-picker {
-                        width: 280px;
-
-                        .el-input__wrapper {
-                            border-radius: 6px;
-                            transition: all 0.3s ease;
-
-                            &:hover {
-                                box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-                            }
-                        }
-                    }
-
-                    .brand-selector {
-                        width: 200px;
-
-                        .el-input__wrapper {
-                            border-radius: 6px;
-                            transition: all 0.3s ease;
-
-                            &:hover {
-                                box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-                            }
-                        }
-                    }
-                }
-
-                // 时间筛选部分
-                .time-filter-section {
-                    flex: 0 0 auto;
-                }
-
-                // 品牌筛选部分
-                .brand-filter-section {
-                    flex: 1;
-                    justify-content: flex-end;
-                }
-            }
+            align-items: center;
+            padding: 14px 24px;
+            gap: 0;
         }
 
-        // 响应式调整
-        @media (max-width: 768px) {
-            .filter-row .filter-content {
-                flex-direction: column;
-                gap: 16px;
-                padding: 20px;
+        .filter-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
 
-                .filter-section {
-                    width: 100%;
-                    justify-content: center;
-
-                    .filter-label {
-                        justify-content: center;
-                    }
-
-                    .date-range-picker,
-                    .brand-selector {
-                        width: 100%;
-                        max-width: 300px;
-                    }
-                }
+            .filter-item-icon {
+                font-size: 16px;
+                color: var(--el-color-primary);
             }
-        }
 
-        @media (max-width: 480px) {
-            .filter-row .filter-content {
-                padding: 16px;
-                gap: 12px;
-
-                .filter-section {
-                    .filter-label {
-                        font-size: 14px;
-
-                        .el-icon {
-                            font-size: 16px;
-                        }
-                    }
-
-                    .date-range-picker,
-                    .brand-selector {
-                        width: 100%;
-                    }
-                }
+            .filter-item-label {
+                font-size: 14px;
+                font-weight: 500;
+                color: var(--el-text-color-regular);
+                white-space: nowrap;
             }
         }
     }
 
-    // 响应式调整
+    // ====== Responsive ======
     @media (max-width: 768px) {
         padding: 12px;
 
-        .metrics-row,
-        .charts-row,
-        .analysis-row {
-            margin-bottom: 16px;
+        .filter-inner {
+            flex-direction: column;
+            align-items: stretch;
+            gap: 12px;
+
+            .filter-item {
+                flex-wrap: wrap;
+            }
         }
 
-        .platform-card {
-            &__header {
-                padding: 16px 20px 12px;
-            }
+        .production-grid {
+            grid-template-columns: 1fr;
+        }
+    }
 
-            &__content {
-                padding: 16px 20px;
-            }
+    @media (max-width: 480px) {
+        padding: 8px;
+
+        .filter-item {
+            .el-date-picker { width: 100%; }
         }
     }
 }
