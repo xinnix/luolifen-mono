@@ -249,9 +249,10 @@ export class AdminInventoryTransferController extends BaseController {
    */
   @Post('/getTraceInfo')
   async getTraceInfo(@Body() body: any) {
-    const { code } = body;
+    const { code, brandId } = body;
     const traceInfo = await this.inventoryTransferService.getTraceInfo({
       code,
+      brandId,
     });
     return this.ok(traceInfo);
   }

@@ -1550,8 +1550,8 @@ export class InventoryTransferService extends BaseService {
     return true;
   }
 
-  async getTraceInfo(params: { code: string }) {
-    const { code } = params;
+  async getTraceInfo(params: { code: string; brandId?: number }) {
+    const { code, brandId } = params;
     // 先通过模式判断是箱码还是产品码
     // 检查码格式
     const productCodePattern = /^[A-Z][0-9A-Z]{7}$/; // 产品码：1位字母 + 11位数字
@@ -1672,6 +1672,17 @@ export class InventoryTransferService extends BaseService {
         order: { createTime: 'ASC' }, // 按创建时间升序排列
       });
     }
+
+    // 品牌校验：如果传入了 brandId，检查溯源产品的品牌是否匹配
+    if (brandId) {
+      const tracedBrandId = boxCodePattern.test(code)
+        ? packlog?.brandId
+        : itemcode?.brandId;
+      if (tracedBrandId && tracedBrandId !== brandId) {
+        throw new CoolCommException('溯源产品品牌不符');
+      }
+    }
+
     return {
       code,
       isBoxCode: boxCodePattern.test(code),
