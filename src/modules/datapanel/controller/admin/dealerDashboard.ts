@@ -89,8 +89,8 @@ export class AdminDatapanelDealerDashboardController extends BaseController {
       // 模拟数据
       return this.ok({
         totalSku: 1380,
-        totalInventory: 15700, // 修改为15.7K
-        totalInventoryValue: 3250000, // 显示为¥325.0万
+        totalInventory: 15700,
+        totalInventoryValue: 3250000,
         stockDistribution: { normal: 1159, low: 118, out: 3 },
         trends: {
           skuGrowth: 8.5,
@@ -107,6 +107,8 @@ export class AdminDatapanelDealerDashboardController extends BaseController {
           { name: '阿玛尼红管唇釉', inventory: 12 },
           { name: '娇兰帝皇蜂姿眼霜', inventory: 15 },
         ],
+        reportDate: null,
+        generatedAt: null,
       });
     }
 
@@ -122,6 +124,8 @@ export class AdminDatapanelDealerDashboardController extends BaseController {
       },
       highStockProducts,
       lowStockProducts,
+      reportDate: latestReport.reportDate,
+      generatedAt: latestReport.generatedAt,
     });
   }
 
