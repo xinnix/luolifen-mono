@@ -17,7 +17,7 @@ import { SelectQueryBuilder } from 'typeorm';
   api: ['add', 'delete', 'update', 'info', 'list', 'page'],
   entity: UserAccountEntity,
   pageQueryOp: {
-    fieldEq: ['a.userId', 'a.brandId'],
+    fieldEq: ['a.userId'],
     select: [
       'a.*',
       'b.nickName',
@@ -51,21 +51,38 @@ import { SelectQueryBuilder } from 'typeorm';
         });
       }
 
-      // 品牌权限过滤：非超管仅返回其品牌范围内的账户
+      // 品牌数据隔离：超管 / 未配置 brandIds 的非超管 → 不限；其余仅看本人品牌
+      let permittedBrandIds: number[] | null = null; // null 表示不限
       if (admin && admin.username !== 'admin') {
         const userService = await ctx.requestContext.getAsync(
           BaseSysUserService
         );
         const userInfo = await userService.person(admin.userId);
-        const adminBrandIds =
-          userInfo?.brandIds?.filter(Boolean).map(Number).filter(Boolean) || [];
-        if (adminBrandIds.length > 0) {
-          find.andWhere('a.brandId IN (:...brandIds)', {
-            brandIds: adminBrandIds,
-          });
-        } else {
-          find.andWhere('1 = 0');
+        const ids = (userInfo.brandIds || [])
+          .map((id: any) => Number(id))
+          .filter((n: number) => Number.isFinite(n) && n > 0);
+        if (ids.length > 0) {
+          permittedBrandIds = ids;
         }
+      }
+
+      // 前端下拉选的品牌（POST body.brandId），0/空视为未选
+      const reqBrandId = Number(ctx?.request?.body?.brandId);
+      const hasReqBrandId = Number.isFinite(reqBrandId) && reqBrandId > 0;
+      if (hasReqBrandId) {
+        // 指定品牌必须在权限范围内，越权则置空
+        if (permittedBrandIds && !permittedBrandIds.includes(reqBrandId)) {
+          find.andWhere('1 = 0');
+        } else {
+          find.andWhere(`a.brandId = ${reqBrandId}`);
+        }
+      } else if (permittedBrandIds) {
+        // 未指定品牌但存在权限限制 → 仅本人品牌。
+        // 注意：cool-midway page 通过 getSql()+sqlParams 执行原生查询，
+        // extend 内若使用参数化 andWhere，参数不会被 sqlParams 收集，
+        // 会造成占位符与参数数量错位，故用内联。
+        // permittedBrandIds 已是过滤后的正整数，无注入风险。
+        find.andWhere(`a.brandId IN (${permittedBrandIds.join(',')})`);
       }
     },
   },
