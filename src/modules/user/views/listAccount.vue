@@ -100,11 +100,6 @@ const options = reactive({
 const Table = useTable({
 	columns: [
 		{
-			label: t('ID'),
-			prop: 'id',
-			minWidth: 100
-		},
-		{
 			label: t('用户ID'),
 			prop: 'userId',
 			minWidth: 100
@@ -134,12 +129,6 @@ const Table = useTable({
 			label: t('手机号'),
 			prop: 'userPhone',
 			minWidth: 120
-		},
-		{
-			label: t('身份'),
-			prop: 'identity',
-			dict: options.identity,
-			minWidth: 100
 		},
 		{
 			label: t('当前积分'),
