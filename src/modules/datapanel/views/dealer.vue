@@ -74,7 +74,7 @@
 </template>
 
 <script lang="ts" setup>
-import { ref, onMounted } from 'vue';
+import { ref, onMounted, watch } from 'vue';
 import { useCool } from '/@/cool';
 import { Refresh, Clock, DataAnalysis, Timer } from '@element-plus/icons-vue';
 import DealerInventoryOverview from '../components/dealer/dealer-inventory-overview.vue';
@@ -102,11 +102,21 @@ const loading = ref(false);
 const loadingError = ref<string | null>(null);
 const lastUpdated = ref<string | null>(null);
 
-function formatNow() {
-    const d = new Date();
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
+// 从概览数据中提取真实的数据时间
+watch(() => overviewData.value, (data) => {
+    if (!data) return;
+    if (data.generatedAt) {
+        // generatedAt 是后端 DB 的 datetime，格式如 "2024-01-16T02:00:00.000Z"
+        const d = new Date(data.generatedAt);
+        const pad = (n: number) => String(n).padStart(2, '0');
+        lastUpdated.value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    } else if (data.reportDate) {
+        // 有 reportDate 但没有 generatedAt（模拟数据回退）
+        lastUpdated.value = data.reportDate;
+    } else {
+        lastUpdated.value = null;
+    }
+});
 
 // 获取概览数据
 const loadOverviewData = async () => {
@@ -198,7 +208,6 @@ const loadAllData = async () => {
             loadTrendData(),
             loadCategoryData(),
         ]);
-        lastUpdated.value = formatNow();
     } catch (error) {
         loadingError.value = '数据加载失败，请重试';
     } finally {
