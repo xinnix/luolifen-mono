@@ -16,6 +16,14 @@
                     </template>
 
                     <div class="search-section">
+                        <el-select
+v-model="selectedBrand" :placeholder="brandClearable ? '选择品牌筛选（可选）' : '请选择品牌（必选）'"
+                            :clearable="brandClearable" size="large" class="brand-select"
+                            @change="onBrandChange">
+                            <el-option
+v-for="item in brandOptions" :key="item.value" :label="item.label"
+                                :value="item.value" />
+                        </el-select>
                         <el-input
 v-model="searchCode" placeholder="请输入要查询的产品码或箱码" clearable size="large"
                             class="search-input" @keyup.enter="searchTrace">
@@ -273,9 +281,10 @@ v-if="cancelledTransfers.length > 0" type="warning" size="small"
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed } from 'vue';
+import { ref, reactive, computed, onMounted } from 'vue';
 import { ElMessage } from 'element-plus';
 import { useCool } from '/@/cool';
+import { useUserStore } from '../../base/store/user';
 import {
     ArrowUpBold,
     ArrowDownBold,
@@ -364,6 +373,45 @@ interface TracingResult {
 }
 
 const { service } = useCool();
+const user = useUserStore();
+
+// 非超管不允许清空品牌筛选（必须选择品牌才能追踪）
+const brandClearable = !user.info?.brandIds?.length;
+
+const brandList = ref<any[]>([]);
+// 当前选中的品牌（默认第一个服务品牌）
+const selectedBrand = ref<number | undefined>(undefined);
+
+// 品牌列表加载
+async function loadBrandList() {
+    try {
+        const res = await service.brand.brand.list();
+        brandList.value = res || [];
+    } catch (error) {
+        console.error('加载品牌列表失败:', error);
+    }
+}
+
+// 按当前管理员可管理品牌过滤下拉选项（超管 / 未配置品牌 → 全部品牌）
+function buildBrandOptions() {
+    const userBrandIds = user.info?.brandIds;
+    let opts = brandList.value.map((x: any) => ({
+        label: x.name,
+        value: x.id
+    }));
+    if (userBrandIds && userBrandIds.length > 0) {
+        opts = opts.filter((x: any) => userBrandIds.includes(String(x.value)));
+    }
+    return opts;
+}
+
+const brandOptions = computed(() => buildBrandOptions());
+
+// 品牌变更时自动触发查询
+function onBrandChange() {
+    // 如果已有查询结果，不清除，用户需重新点击查询
+}
+
 const searchCode = ref('');
 const loading = ref(false);
 const tracingResult = ref<TracingResult | null>(null);
@@ -379,12 +427,22 @@ async function searchTrace() {
         ElMessage.warning('请输入要查询的条码');
         return;
     }
+    // 非超管必须选择品牌
+    const userBrandIds = user.info?.brandIds;
+    if (userBrandIds && userBrandIds.length > 0 && !selectedBrand.value) {
+        ElMessage.warning('请先选择品牌');
+        return;
+    }
     loading.value = true;
     tracingResult.value = null;
     try {
-        const res = await service.inventory.transfer.getTraceInfo({
+        const params: any = {
             code: searchCode.value
-        });
+        };
+        if (selectedBrand.value) {
+            params.brandId = selectedBrand.value;
+        }
+        const res = await service.inventory.transfer.getTraceInfo(params);
         console.log('res', res);
         if (res && res.transfers) {
             res.transfers.sort((a, b) => new Date(a.transferStartTime).getTime() - new Date(b.transferStartTime).getTime());
@@ -396,7 +454,12 @@ async function searchTrace() {
     } catch (error: any) {
         tracingResult.value = null;
         console.error("查询溯源信息失败:", error);
-        ElMessage.error(`查询失败: ${error.message || '请稍后重试'}`);
+        // 品牌不匹配时提示友好信息
+        if (error.message && error.message.includes('溯源产品品牌不符')) {
+            ElMessage.warning(error.message);
+        } else {
+            ElMessage.error(`查询失败: ${error.message || '请稍后重试'}`);
+        }
     } finally {
         loading.value = false;
     }
@@ -644,6 +707,15 @@ const timelineEvents = computed(() => {
 
     return events;
 });
+
+// 初始化加载品牌列表并设置默认品牌（非超管默认选中第一个）
+onMounted(async () => {
+    await loadBrandList();
+    const opts = buildBrandOptions();
+    if (opts.length > 0) {
+        selectedBrand.value = opts[0].value;
+    }
+});
 </script>
 
 <style lang="scss" scoped>
@@ -709,7 +781,17 @@ const timelineEvents = computed(() => {
             .search-section {
                 display: flex;
                 flex-direction: column;
-                gap: 16px;
+                gap: 12px;
+
+                .brand-select {
+                    width: 100%;
+
+                    :deep(.el-input__inner) {
+                        font-size: 16px;
+                        height: 48px;
+                        border-radius: 8px;
+                    }
+                }
 
                 .search-input {
                     :deep(.el-input__inner) {
