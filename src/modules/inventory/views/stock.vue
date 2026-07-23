@@ -713,7 +713,6 @@ async function openProductCodes(row: any) {
 
 	// 默认显示整箱标签页
 	activeTab.value = 'boxed';
-	await searchBoxedList();
 }
 
 // 重置所有筛选条件
@@ -913,6 +912,7 @@ async function loadBoxProductCodes(boxRow: any) {
 				try {
 					const response = await service.itemcode.code.page({
 						codeValue: codeValue,
+						isSold: 0,
 						page: 1,
 						size: 1
 					});
