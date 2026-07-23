@@ -934,7 +934,12 @@ async function handleTypeSelectChange(typeId: number) {
 				}
 			}
 
-			selectedDealerId.value = allDealers[0]?.id;
+			// 退货时默认选择上级经销商（如果有），没有则选择总部
+			const parentId = currentDealer.value?.parentId;
+			const defaultDealer = parentId
+				? allDealers.find(d => d.id === parentId)
+				: undefined;
+			selectedDealerId.value = defaultDealer?.id || allDealers[0]?.id;
 			dealerOptions.value = allDealers.map((d: any) => ({ id: d.id, name: d.name }));
 		} catch (error) {
 			console.error("搜索经销商失败:", error);

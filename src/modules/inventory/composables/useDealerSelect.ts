@@ -13,7 +13,7 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 export interface DealerSelectOptions {
   service: any;
   userInfo: Ref<any>;
-  currentDealer: any;
+  currentDealer: Ref<any | null>;
   /** 品牌筛选 ID（由主组件创建） */
   selectedBrandId: Ref<number | undefined>;
   /** 出库类型（由主组件创建） */
@@ -124,7 +124,7 @@ export function useDealerSelect(options: DealerSelectOptions) {
     await fetchBrandsData();
 
     if (typeId === 0) {
-      if (isHeadDealer.value && !selectedBrandId.value) {
+      if (!selectedBrandId.value) {
         if (userBrandOptions.value.length > 0) {
           selectedBrandId.value = userBrandOptions.value[0].id;
         } else {
@@ -136,11 +136,11 @@ export function useDealerSelect(options: DealerSelectOptions) {
       dealerSearchLoading.value = true;
       try {
         const listParams: any = { parentId: userInfo.value?.dealerId, status: 1 };
-        if (isHeadDealer.value) {
+        if (selectedBrandId.value) {
           listParams.brandId = selectedBrandId.value;
         }
         const res = await service.dealer.dealer.list(listParams);
-        const resultList = isHeadDealer.value ? (res || []) : filterDealersByBrand(res);
+        const resultList = filterDealersByBrand(res || [], selectedBrandId.value);
         dealerOptions.value = resultList.map((d: any) => ({
           id: d.id,
           name: d.name,
@@ -175,10 +175,10 @@ export function useDealerSelect(options: DealerSelectOptions) {
         }
 
         // 2. 加载上级经销商（如果存在且不是总部）
-        if (currentDealer?.parentId && currentDealer.parentId !== 1) {
+        if (currentDealer.value?.parentId && currentDealer.value.parentId !== 1) {
           try {
             const parentRes = await service.dealer.dealer.list({
-              id: currentDealer.parentId,
+              id: currentDealer.value.parentId,
               status: 1
             });
             if (parentRes && parentRes.length > 0) {
@@ -190,7 +190,11 @@ export function useDealerSelect(options: DealerSelectOptions) {
         }
 
         const filteredRes = filterDealersByBrand(allDealers);
-        selectedDealerId.value = filteredRes[0]?.id;
+        // 退货时默认选择上级经销商（如果有），没有则选择总部
+        const defaultDealer = currentDealer.value?.parentId
+          ? filteredRes.find(d => d.id === currentDealer.value.parentId)
+          : undefined;
+        selectedDealerId.value = defaultDealer?.id || filteredRes[0]?.id;
         dealerOptions.value = filteredRes.map((d: any) => ({
           id: d.id,
           name: d.name,
@@ -247,7 +251,7 @@ export function useDealerSelect(options: DealerSelectOptions) {
         // 下级经销商不应看到调拨，此处为兼容旧逻辑
         dealerSearchLoading.value = true;
         try {
-          const parentId = currentDealer?.parentId;
+          const parentId = currentDealer.value?.parentId;
           if (!parentId) throw new Error('未获取到当前经销商的上级');
           const res = await service.dealer.dealer.list({ parentId, status: 1 });
           const filtered = res.filter((d: any) => d.id !== userInfo.value?.dealerId);

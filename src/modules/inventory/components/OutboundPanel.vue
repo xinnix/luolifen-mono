@@ -66,9 +66,9 @@ v-model="visible" width="95%" :close-on-click-modal="false"
 					</div>
 				</div>
 				<div v-show="!isTransferInfoCollapsed" class="section-content">
-					<el-form :model="formData" label-width="85px" class="transfer-form">
+					<el-form :model="formData" label-width="95px" class="transfer-form">
 							<el-row :gutter="10">
-								<el-col :span="isHeadDealer && selectedType === 2 ? 8 : isHeadDealer ? 6 : 8">
+								<el-col :span="isHeadDealer && selectedType === 2 ? 8 : 6">
 									<el-form-item label="转运单号" required>
 										<el-input v-model="outboundOrderNumber" readonly class="readonly-input">
 											<template #prefix>
@@ -79,7 +79,7 @@ v-model="visible" width="95%" :close-on-click-modal="false"
 										</el-input>
 									</el-form-item>
 								</el-col>
-								<el-col :span="isHeadDealer && selectedType === 2 ? 8 : isHeadDealer ? 6 : 8">
+								<el-col :span="isHeadDealer && selectedType === 2 ? 8 : 6">
 									<el-form-item label="出库类型" required>
 										<el-select
 	v-model="selectedType" placeholder="请选择出库类型" style="width: 100%"
@@ -90,8 +90,8 @@ v-model="visible" width="95%" :close-on-click-modal="false"
 										</el-select>
 									</el-form-item>
 								</el-col>
-								<!-- 总部：品牌筛选 -->
-								<el-col v-if="isHeadDealer" :span="isHeadDealer && selectedType === 2 ? 8 : 6">
+								<!-- 品牌筛选 -->
+								<el-col :span="isHeadDealer && selectedType === 2 ? 8 : 6">
 									<el-form-item label="品牌筛选" required>
 										<el-select :model-value="selectedBrandId" placeholder="请选择品牌（必选）" filterable style="width: 100%" @update:model-value="handleBrandFilterChange">
 											<el-option v-for="brand in userBrandOptions" :key="brand.id" :label="brand.name" :value="brand.id" />
@@ -99,7 +99,7 @@ v-model="visible" width="95%" :close-on-click-modal="false"
 									</el-form-item>
 								</el-col>
 								<!-- 非调拨模式时：目标经销商 -->
-								<el-col v-if="!(isHeadDealer && selectedType === 2)" :span="isHeadDealer ? 6 : 8">
+								<el-col v-if="!(isHeadDealer && selectedType === 2)" :span="6">
 									<el-form-item label="目标经销商" required>
 										<el-tree-select
 	v-if="isHeadDealer && selectedType === 0" v-model="selectedDealerId"
@@ -112,12 +112,12 @@ v-model="visible" width="95%" :close-on-click-modal="false"
 											:loading="dealerSearchLoading" :disabled="!selectedBrandId" @change="handleDealerSelectChange" />
 										<el-select
 	v-else v-model="selectedDealerId" :placeholder="selectedType === 0
-											? (isHeadDealer ? '请先选择品牌' : '请选择下级经销商')
+											? (!selectedBrandId ? '请先选择品牌' : '请选择下级经销商')
 											: selectedType === 1
 												? '请选择上级经销商'
 												: '请选择同级经销商'
 										" clearable filterable style="width: 100%"
-										:disabled="isHeadDealer && !selectedBrandId"
+										:disabled="!selectedBrandId"
 										@change="handleDealerSelectChange" :loading="dealerSearchLoading">
 											<template #prefix>
 												<el-icon>
@@ -479,7 +479,7 @@ const outboundOrderNumber = ref<string>('');
 const scanMode = ref<'normal' | 'undo' | 'bind'>('normal');
 
 
-// 品牌筛选状态（总部可选，按品牌筛选经销商）
+// 品牌筛选状态（所有级别通用，按品牌筛选经销商）
 const selectedBrandId = ref<number | undefined>(undefined);
 
 // 快速绑定相关状态
@@ -626,7 +626,7 @@ const { scanStatistics, hasMultipleBrands, bindingStatistics, statistics } = use
 	} = useDealerSelect({
 		service: props.service,
 		userInfo: toRef(props, 'userInfo'),
-		currentDealer: props.currentDealer,
+		currentDealer: toRef(props, "currentDealer"),
 		selectedBrandId,
 		selectedType,
 		selectedDealerId,
