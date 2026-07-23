@@ -906,13 +906,36 @@ async function handleTypeSelectChange(typeId: number) {
 			dealerSearchLoading.value = false;
 		}
 	} else if (typeId === 1) { // 退货
-		// 只获取上级经销商
+		// 退货时只能选择总部和自己的上级
 		try {
-			const res = await service.dealer.dealer.list({
-				id: currentDealer.value?.parentId
-			});
-			selectedDealerId.value = res[0]?.id;
-			dealerOptions.value = res.map((d: any) => ({ id: d.id, name: d.name }));
+			const allDealers: any[] = [];
+
+			// 1. 加载总部（dealerId === 1）
+			try {
+				const hqRes = await service.dealer.dealer.list({ id: 1 });
+				if (hqRes && hqRes.length > 0) {
+					allDealers.push(hqRes[0]);
+				}
+			} catch (e) {
+				console.error('获取总部信息失败:', e);
+			}
+
+			// 2. 加载上级经销商（如果存在且不是总部）
+			if (currentDealer.value?.parentId && currentDealer.value.parentId !== 1) {
+				try {
+					const parentRes = await service.dealer.dealer.list({
+						id: currentDealer.value.parentId
+					});
+					if (parentRes && parentRes.length > 0) {
+						allDealers.push(parentRes[0]);
+					}
+				} catch (e) {
+					console.error('获取上级经销商信息失败:', e);
+				}
+			}
+
+			selectedDealerId.value = allDealers[0]?.id;
+			dealerOptions.value = allDealers.map((d: any) => ({ id: d.id, name: d.name }));
 		} catch (error) {
 			console.error("搜索经销商失败:", error);
 			dealerOptions.value = [];

@@ -161,11 +161,35 @@ export function useDealerSelect(options: DealerSelectOptions) {
       }
     } else if (typeId === 1) {
       try {
-        const res = await service.dealer.dealer.list({
-          id: currentDealer?.parentId,
-          status: 1
-        });
-        const filteredRes = filterDealersByBrand(res);
+        // 退货时只能选择总部和自己的上级
+        const allDealers: any[] = [];
+
+        // 1. 加载总部（dealerId === 1）
+        try {
+          const hqRes = await service.dealer.dealer.list({ id: 1, status: 1 });
+          if (hqRes && hqRes.length > 0) {
+            allDealers.push(hqRes[0]);
+          }
+        } catch (e) {
+          console.error('获取总部信息失败:', e);
+        }
+
+        // 2. 加载上级经销商（如果存在且不是总部）
+        if (currentDealer?.parentId && currentDealer.parentId !== 1) {
+          try {
+            const parentRes = await service.dealer.dealer.list({
+              id: currentDealer.parentId,
+              status: 1
+            });
+            if (parentRes && parentRes.length > 0) {
+              allDealers.push(parentRes[0]);
+            }
+          } catch (e) {
+            console.error('获取上级经销商信息失败:', e);
+          }
+        }
+
+        const filteredRes = filterDealersByBrand(allDealers);
         selectedDealerId.value = filteredRes[0]?.id;
         dealerOptions.value = filteredRes.map((d: any) => ({
           id: d.id,
