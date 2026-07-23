@@ -825,29 +825,38 @@ async function loadDealerOptions() {
 				parentId: currentDealer.value?.id,
 			});
 		} else if (selectedType.value === 1) {
-			// 退货：获取上级经销商
-			if (currentDealer.value?.parentId) {
+			// 退货时只能选择总部和自己的上级
+			const allDealers: any[] = [];
+
+			// 1. 加载总部（dealerId === 1）
+			try {
+				const hqInfo = await service.dealer.dealer.info({ id: 1 });
+				if (hqInfo && hqInfo.id && hqInfo.name && hqInfo.status !== 0) {
+					allDealers.push(hqInfo);
+				} else {
+					console.warn("总部信息无效或已禁用:", hqInfo);
+				}
+			} catch (error) {
+				console.error("获取总部信息失败:", error);
+			}
+
+			// 2. 加载上级经销商（如果存在且不是总部）
+			if (currentDealer.value?.parentId && currentDealer.value.parentId !== 1) {
 				try {
-					// 退货时获取上级经销商，需要查询上级的信息
 					const parentInfo = await service.dealer.dealer.info({
 						id: currentDealer.value.parentId,
 					});
-
-					// 确保返回的是有效的经销商信息且状态可用
 					if (parentInfo && parentInfo.id && parentInfo.name && parentInfo.status !== 0) {
-						res = [parentInfo];
+						allDealers.push(parentInfo);
 					} else {
 						console.warn("上级经销商信息无效或已禁用:", parentInfo);
-						res = [];
 					}
 				} catch (error) {
 					console.error("获取上级经销商信息失败:", error);
-					res = [];
 				}
-			} else {
-				console.warn("当前经销商没有上级经销商，无法进行退货操作");
-				res = [];
 			}
+
+			res = allDealers;
 		}
 
 		// 过滤掉不可用的经销商（status=0）
@@ -876,7 +885,7 @@ async function loadDealerOptions() {
 			// 如果没有可选经销商，显示相应提示
 			if (selectedType.value === 1) {
 				uni.showToast({
-					title: "当前经销商没有上级，无法退货",
+					title: "没有可退货的目标经销商",
 					icon: "none",
 					duration: 2000,
 				});
