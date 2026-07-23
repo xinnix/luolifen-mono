@@ -1,6 +1,7 @@
 <template>
 	<view class="outbound-page">
-		<!-- 页面标题 -->
+		<!-- 顶部导航栏 -->
+
 		<!-- 基本信息卡片 -->
 		<view class="info-card">
 			<view class="card-header" :class="selectedType === 1 ? 'return-mode' : 'normal-mode'">
@@ -8,37 +9,39 @@
 					<view class="header-icon">
 						<uni-icons
 							:type="selectedType === 1 ? 'undo' : 'shopping-cart'"
-							size="20"
+							size="18"
 							color="#fff"
 						/>
 					</view>
 					<text class="card-title">基本信息</text>
 				</view>
 				<view v-if="selectedType === 1" class="mode-tag return-tag">
-					<uni-icons type="undo" size="12" color="#fff" />
+					<uni-icons type="undo" size="11" color="#fff" />
 					<text>退货模式</text>
 				</view>
 				<view v-else class="mode-tag normal-tag">
-					<uni-icons type="checkmarkempty" size="12" color="#fff" />
+					<uni-icons type="checkmarkempty" size="11" color="#fff" />
 					<text>正常出库</text>
 				</view>
 			</view>
 
 			<view class="info-content">
+				<!-- 转运单号 -->
 				<view class="info-row">
 					<view class="label-group">
-						<uni-icons type="list" size="16" color="#6b7280" />
+						<uni-icons type="list" size="14" color="#6b7280" />
 						<text class="label">转运单号</text>
 					</view>
 					<view class="value-group" @click="copyTransferNo">
-						<text class="value">{{ outboundOrderNumber }}</text>
-						<uni-icons type="copy" size="16" color="#3b82f6" />
+						<text class="value mono">{{ outboundOrderNumber }}</text>
+						<uni-icons type="copy" size="14" color="#3b82f6" />
 					</view>
 				</view>
 
+				<!-- 出库类型 -->
 				<view class="info-row">
 					<view class="label-group">
-						<uni-icons type="gear" size="16" color="#6b7280" />
+						<uni-icons type="gear" size="14" color="#6b7280" />
 						<text class="label">出库类型</text>
 					</view>
 					<picker
@@ -53,30 +56,39 @@
 								typeOptions.find((t) => t.id === selectedType)?.name ||
 								"请选择出库类型"
 							}}</text>
-							<uni-icons type="arrowdown" size="14" color="#9ca3af" />
+							<uni-icons type="arrowdown" size="12" color="#9ca3af" />
 						</view>
 					</picker>
 				</view>
 
-				<!-- 出货品牌选择（基于当前管理员品牌，必选） -->
+				<!-- 出货品牌 -->
 				<view class="info-row">
 					<view class="label-group">
-						<uni-icons type="flag" size="16" color="#6b7280" />
+						<uni-icons type="flag" size="14" color="#6b7280" />
 						<text class="label">出货品牌</text>
-						<text style="color: #ef4444; margin-left: 4rpx;">*</text>
+						<text class="required-star">*</text>
 					</view>
-					<picker @change="handleBrandChange" :value="selectedBrandIndex" :range="adminBrands" range-key="name" class="picker-wrapper">
+					<picker
+						@change="handleBrandChange"
+						:value="selectedBrandIndex"
+						:range="adminBrands"
+						range-key="name"
+						class="picker-wrapper"
+					>
 						<view class="picker-value">
-							<text class="picker-text" v-if="!selectedBrandName">请选择出货品牌</text>
+							<text class="picker-text" v-if="!selectedBrandName"
+								>请选择出货品牌</text
+							>
 							<text class="picker-text" v-else>{{ selectedBrandName }}</text>
-							<uni-icons type="arrowdown" size="14" color="#9ca3af" />
+							<uni-icons type="arrowdown" size="12" color="#9ca3af" />
 						</view>
 					</picker>
 				</view>
 
+				<!-- 目标经销商 -->
 				<view class="info-row">
 					<view class="label-group">
-						<uni-icons type="person" size="16" color="#6b7280" />
+						<uni-icons type="person" size="14" color="#6b7280" />
 						<text class="label">目标经销商</text>
 					</view>
 					<picker
@@ -91,7 +103,9 @@
 							class="picker-value"
 							:class="{ disabled: dealerSearchLoading || dealerOptions.length === 0 }"
 						>
-							<text class="picker-text" v-if="dealerSearchLoading">加载中...</text>
+							<text class="picker-text" v-if="dealerSearchLoading">
+								<text>加载中...</text>
+							</text>
 							<text class="picker-text" v-else>{{
 								selectedDealerName ||
 								(dealerOptions && dealerOptions.length === 0
@@ -101,155 +115,117 @@
 							<uni-icons
 								v-if="!dealerSearchLoading"
 								type="arrowdown"
-								size="14"
+								size="12"
 								color="#9ca3af"
 							/>
-							<uni-icons v-else type="spinner-cycle" size="14" color="#9ca3af" />
+							<uni-icons v-else type="spinner-cycle" size="12" color="#9ca3af" />
 						</view>
 					</picker>
 				</view>
 
-				<!-- 经销商品牌信息 -->
-				<view v-if="selectedDealerId" class="brands-row">
-					<view class="label-group">
-						<uni-icons type="tag" size="16" color="#6b7280" />
-						<text class="label">代理品牌</text>
+				<!-- 经销商品牌标签 -->
+				<view
+					v-if="selectedDealerId && selectedDealerBrands.length > 0"
+					class="brands-section"
+				>
+					<view class="brands-header">
+						<uni-icons type="tag" size="12" color="#6b7280" />
+						<text class="brands-label">代理品牌</text>
 					</view>
-					<view class="brands-content">
-						<text v-if="brandsLoading" class="brands-loading">加载中...</text>
-						<text v-else-if="selectedDealerBrands.length === 0" class="brands-empty">暂无品牌信息</text>
-						<view v-else class="brands-list">
-							<text
-								v-for="brand in selectedDealerBrands"
-								:key="brand.id"
-								class="brand-tag"
-							>
-								{{ brand.name }}
-							</text>
-						</view>
+					<view class="brands-tags">
+						<text
+							v-for="brand in selectedDealerBrands"
+							:key="brand.id"
+							class="brand-tag"
+						>
+							{{ brand.name }}
+						</text>
 					</view>
 				</view>
+			</view>
 		</view>
-	</view>
 
-	<!-- 商品明细区域 -->
+		<!-- 产品明细区域 -->
 		<view class="goods-section">
 			<view class="section-header">
 				<view class="header-left">
 					<view class="section-icon">
-						<uni-icons type="list" size="18" color="#3b82f6" />
+						<uni-icons type="list" size="16" color="#3b82f6" />
 					</view>
 					<view class="section-info">
 						<text class="section-title">产品明细</text>
-						<text class="section-desc">扫码添加商品到出库清单</text>
 					</view>
 				</view>
 				<view class="scan-btn" @click="goToScanPage" v-if="selectedDealerId">
-					<uni-icons type="scan" size="16" color="#fff" />
-					<text>添加商品</text>
+					<uni-icons type="scan" size="14" color="#fff" />
+					<text>扫码添加</text>
 				</view>
 			</view>
 
 			<!-- 统计信息卡片 -->
-			<!-- <view class="stats-card">
-                <view class="stats-header">
-                    <text class="stats-title">总数统计</text>
-                    <text class="stats-count">{{ stats.totalQuantity }} 件</text>
-                </view>
-                <view class="stats-grid">
-                    <view class="stat-item">
-                        <view class="stat-icon box-icon">
-                            <uni-icons type="wallet" size="20" color="#10B981"></uni-icons>
-                        </view>
-                        <view class="stat-info">
-                            <text class="stat-value">{{ stats.totalBoxes }}</text>
-                            <text class="stat-label">整箱</text>
-                        </view>
-                    </view>
-                    <view class="stat-item">
-                        <view class="stat-icon loose-icon">
-                            <uni-icons type="gear" size="20" color="#F59E0B"></uni-icons>
-                        </view>
-                        <view class="stat-info">
-                            <text class="stat-value">{{ stats.totalLoose }}</text>
-                            <text class="stat-label">散件</text>
-                        </view>
-                    </view>
-                    <view class="stat-item">
-                        <view class="stat-icon product-icon">
-                            <uni-icons type="shop" size="20" color="#3B82F6"></uni-icons>
-                        </view>
-                        <view class="stat-info">
-                            <text class="stat-value">{{ stats.totalProducts }}</text>
-                            <text class="stat-label">品种</text>
-                        </view>
-                    </view>
-                    <view class="stat-item">
-                        <view class="stat-icon total-icon">
-                            <uni-icons type="star" size="20" color="#8B5CF6"></uni-icons>
-                        </view>
-                        <view class="stat-info">
-                            <text class="stat-value">{{ stats.totalQuantity }}</text>
-                            <text class="stat-label">总计</text>
-                        </view>
-                    </view>
-                </view>
-            </view> -->
+			<view class="stats-card">
+				<view class="stat-item">
+					<text class="stat-value primary">{{ stats.totalProducts }}</text>
+					<text class="stat-label">品种</text>
+				</view>
+				<view class="stat-divider"></view>
+				<view class="stat-item">
+					<text class="stat-value success">{{ stats.totalBoxes }}</text>
+					<text class="stat-label">整箱</text>
+				</view>
+				<view class="stat-divider"></view>
+				<view class="stat-item">
+					<text class="stat-value warning">{{ stats.totalLoose }}</text>
+					<text class="stat-label">散件</text>
+				</view>
+				<view class="stat-divider"></view>
+				<view class="stat-item">
+					<text class="stat-value purple">{{ stats.totalQuantity }}</text>
+					<text class="stat-label">总计</text>
+				</view>
+			</view>
 
 			<!-- 商品明细表格 -->
 			<view class="goods-table-container" v-if="scannedGoods.length > 0">
 				<view class="table-card">
 					<view class="table-header">
-						<view class="col col-code">
-							<text class="header-text">货号</text>
-						</view>
-						<view class="col col-name">
-							<text class="header-text">商品名称</text>
-						</view>
-
-						<view class="col col-total">
-							<text class="header-text">总计</text>
-						</view>
+						<text class="th col-code">货号</text>
+						<text class="th col-name">商品名称</text>
+						<text class="th col-box">箱</text>
+						<text class="th col-loose">散</text>
+						<text class="th col-total">合计</text>
 					</view>
-					<view class="table-body">
+					<scroll-view scroll-y class="table-body-scroll">
 						<view
 							v-for="(item, index) in groupedGoods"
 							:key="index"
 							class="table-row"
 							:class="{ even: index % 2 === 1 }"
 						>
-							<view class="col col-code">
-								<text class="code-text">{{ item.productCode || "-" }}</text>
-							</view>
-							<view class="col col-name">
-								<text class="name-text" :title="item.name">{{
-									item.name || "未知商品"
-								}}</text>
-							</view>
-
-							<view class="col col-total">
-								<text class="count-text total-count">{{
-									item.totalCount || 0
-								}}</text>
-							</view>
+							<text class="td col-code mono">{{ item.productCode || "-" }}</text>
+							<text class="td col-name" :title="item.name">{{
+								item.name || "未知商品"
+							}}</text>
+							<text class="td col-box box-count">{{ item.boxCount || 0 }}</text>
+							<text class="td col-loose loose-count">{{ item.looseCount || 0 }}</text>
+							<text class="td col-total total-count">{{ item.totalCount || 0 }}</text>
 						</view>
-					</view>
+					</scroll-view>
 					<view class="table-footer">
 						<view class="footer-left">
-							<view class="total-info">
-								<text class="footer-text"
-									>货品总量：{{ stats.totalQuantity }} 件</text
-								>
-							</view>
+							<text class="footer-text"
+								>共 {{ groupedGoods.length }} 种 /
+								{{ stats.totalQuantity }} 件</text
+							>
 						</view>
-						<view class="footer-right">
+						<view class="footer-actions">
 							<view class="action-btn clear-btn" @click="clearAllGoods">
-								<uni-icons type="trash" size="14" color="#fff" />
+								<uni-icons type="trash" size="13" color="#fff" />
 								<text>清空</text>
 							</view>
-							<view class="action-btn view-detail-btn" @click="showDetailModal">
-								<uni-icons type="eye" size="14" color="#fff" />
-								<text>查看明细</text>
+							<view class="action-btn detail-btn" @click="showDetailModal">
+								<uni-icons type="eye" size="13" color="#fff" />
+								<text>明细</text>
 							</view>
 						</view>
 					</view>
@@ -258,31 +234,37 @@
 
 			<!-- 空状态 -->
 			<view v-else class="empty-state">
-				<view class="empty-icon">
-					<uni-icons type="scan" size="64" color="#d1d5db" />
+				<view class="empty-icon-wrap">
+					<uni-icons type="scan" size="72" color="#cbd5e1" />
 				</view>
-				<text class="empty-text">暂无扫码商品</text>
+				<text class="empty-title">暂无商品</text>
+				<text class="empty-tip">选择经销商后点击扫码添加开始出库</text>
 			</view>
 		</view>
 
 		<!-- 商品详情弹窗 -->
-		<view v-if="showDetail" class="detail-modal" @click="closeDetailModal">
-			<view class="modal-content" @click.stop>
-				<view class="modal-header">
-					<text class="modal-title">商品详情</text>
-					<uni-icons type="close" size="20" color="#666" @click="closeDetailModal" />
+		<view v-if="showDetail" class="detail-overlay" @click="closeDetailModal">
+			<view class="detail-modal" @click.stop>
+				<view class="detail-modal-header">
+					<text class="detail-modal-title">商品明细</text>
+					<uni-icons type="close" size="18" color="#666" @click="closeDetailModal" />
 				</view>
-				<view class="modal-body">
+				<scroll-view scroll-y class="detail-modal-body">
 					<view v-for="(item, index) in scannedGoods" :key="index" class="detail-item">
-						<view class="item-header" @click="item.expanded = !item.expanded">
-							<view class="item-info">
-								<text class="item-name">{{ item.productName || "未知商品" }}</text>
-								<text class="item-type">{{
-									item.type === "box" ? "整箱" : "散件"
+						<view class="detail-item-header" @click="item.expanded = !item.expanded">
+							<view class="detail-item-info">
+								<text class="detail-item-name">{{
+									item.productName || "未知商品"
 								}}</text>
+								<text
+									class="detail-item-badge"
+									:class="item.type === 'box' ? 'badge-box' : 'badge-loose'"
+								>
+									{{ item.type === "box" ? "箱" : "散" }}
+								</text>
 							</view>
-							<view class="item-actions">
-								<text class="item-count"
+							<view class="detail-item-meta">
+								<text class="detail-item-qty"
 									>{{
 										item.type === "box" ? item.productCodes?.length || 0 : 1
 									}}件</text
@@ -290,50 +272,54 @@
 								<uni-icons
 									v-if="item.type === 'box' && item.productCodes?.length > 0"
 									:type="item.expanded ? 'arrowup' : 'arrowdown'"
-									size="16"
-									color="#666"
+									size="14"
+									color="#999"
 								/>
 							</view>
 						</view>
-						<!-- 箱码内部产品展开 -->
 						<view
 							v-if="item.expanded && item.productCodes?.length > 0"
-							class="inner-codes"
+							class="detail-inner"
 						>
 							<view
 								v-for="(code, codeIndex) in item.productCodes"
 								:key="codeIndex"
-								class="inner-code-item"
+								class="detail-inner-code"
 							>
-								<text class="code-text">{{ code }}</text>
+								<text class="inner-code-text">{{ code }}</text>
 							</view>
 						</view>
 					</view>
-				</view>
+				</scroll-view>
 			</view>
 		</view>
 
 		<!-- 底部确认按钮 -->
-		<view class="bottom-actions">
-			<view class="confirm-btn" :class="{ disabled: !canConfirm }" @click="confirmOutbound">
-				<view class="btn-content">
-					<uni-icons type="checkmarkempty" size="20" color="#fff" />
-					<view class="btn-text">
-						<text class="btn-title">确认发货</text>
-						<text class="btn-subtitle">{{ stats.totalQuantity }}件商品</text>
-					</view>
+		<view class="bottom-bar">
+			<view class="bottom-bar-inner">
+				<view class="bottom-summary">
+					<text class="bottom-total">{{ stats.totalQuantity }}</text>
+					<text class="bottom-unit">件商品</text>
+				</view>
+				<view
+					class="confirm-btn"
+					:class="{ disabled: !canConfirm }"
+					@click="confirmOutbound"
+				>
+					<uni-icons type="checkmarkempty" size="18" color="#fff" />
+					<text class="confirm-text">确认发货</text>
 				</view>
 			</view>
 		</view>
 
 		<!-- 扫码结果提示 -->
-		<view v-if="scanResult.show" class="scan-result" :class="scanResult.type">
+		<view v-if="scanResult.show" class="scan-toast" :class="scanResult.type">
 			<uni-icons
 				:type="scanResult.type === 'success' ? 'checkmarkempty' : 'closempty'"
-				size="16"
+				size="14"
 				color="#fff"
 			/>
-			<text style="margin-left: 8px">{{ scanResult.message }}</text>
+			<text class="scan-toast-text">{{ scanResult.message }}</text>
 		</view>
 	</view>
 </template>
@@ -461,7 +447,7 @@ const allDealers = ref<any[]>([]);
  */
 function normalizeBrandIds(brandIds: any): string[] {
 	if (!brandIds) return [];
-	if (typeof brandIds === 'string') return brandIds.split(',').filter(Boolean);
+	if (typeof brandIds === "string") return brandIds.split(",").filter(Boolean);
 	if (Array.isArray(brandIds)) return brandIds.map(String);
 	return [String(brandIds)];
 }
@@ -472,7 +458,7 @@ function normalizeBrandIds(brandIds: any): string[] {
 function filterDealersByBrand(dealers: any[]): any[] {
 	if (!selectedBrandId.value || !dealers.length) return dealers;
 	return dealers.filter((d: any) =>
-		normalizeBrandIds(d.brandIds).includes(String(selectedBrandId.value))
+		normalizeBrandIds(d.brandIds).includes(String(selectedBrandId.value)),
 	);
 }
 
@@ -482,7 +468,7 @@ const brandsLoading = ref(false);
 
 // 出货品牌选择
 const selectedBrandId = ref<number | undefined>(undefined);
-const selectedBrandName = ref('');
+const selectedBrandName = ref("");
 const selectedBrandIndex = ref(-1);
 const adminBrands = ref<{ id: number; name: string }[]>([]);
 
@@ -728,7 +714,7 @@ function handleBrandChange(e: any) {
 
 		// 如果当前选中的经销商不在过滤后的列表中，清空选择
 		const currentSelectedStillValid = filtered.some(
-			(d: any) => d.id === selectedDealerId.value
+			(d: any) => d.id === selectedDealerId.value,
 		);
 		if (!currentSelectedStillValid) {
 			selectedDealerId.value = undefined;
@@ -750,31 +736,31 @@ async function loadDealerBrands() {
 	brandsLoading.value = true;
 	try {
 		const dealerInfo = await service.dealer.dealer.info({
-			id: selectedDealerId.value
+			id: selectedDealerId.value,
 		});
 
-		console.log('经销商信息:', dealerInfo);
-		console.log('品牌IDs:', dealerInfo.brandIds);
+		console.log("经销商信息:", dealerInfo);
+		console.log("品牌IDs:", dealerInfo.brandIds);
 
 		if (dealerInfo.brandIds && dealerInfo.brandIds.length > 0) {
 			try {
 				const brands = await service.brand.brand.list({
-					status: 1
+					status: 1,
 				});
 
 				const filteredBrands = (brands || []).filter((b: any) =>
-					dealerInfo.brandIds.map(String).includes(String(b.id))
+					dealerInfo.brandIds.map(String).includes(String(b.id)),
 				);
 				selectedDealerBrands.value = filteredBrands;
 			} catch (err) {
-				console.error('获取品牌列表失败:', err);
+				console.error("获取品牌列表失败:", err);
 				selectedDealerBrands.value = [];
 			}
 		} else {
 			selectedDealerBrands.value = [];
 		}
 	} catch (error) {
-		console.error('加载经销商品牌信息失败:', error);
+		console.error("加载经销商品牌信息失败:", error);
 		selectedDealerBrands.value = [];
 	} finally {
 		brandsLoading.value = false;
@@ -801,7 +787,7 @@ async function loadAdminBrands() {
 			selectedBrandIndex.value = 0;
 		}
 	} catch (err) {
-		console.error('加载管理员品牌列表失败:', err);
+		console.error("加载管理员品牌列表失败:", err);
 		adminBrands.value = [];
 	}
 }
@@ -870,8 +856,7 @@ async function loadDealerOptions() {
 			? filterDealersByBrand(availableDealers)
 			: availableDealers;
 
-		dealerOptions.value = filteredDealers
-			.map((d: any) => ({ id: d.id, name: d.name }));
+		dealerOptions.value = filteredDealers.map((d: any) => ({ id: d.id, name: d.name }));
 
 		// 自动选择经销商（退货时优先选上级）
 		if (dealerOptions.value.length > 0) {
@@ -879,7 +864,7 @@ async function loadDealerOptions() {
 			// 退货时默认选择上级经销商
 			if (selectedType.value === 1 && currentDealer.value?.parentId) {
 				const parentIndex = dealerOptions.value.findIndex(
-					(d: any) => d.id === currentDealer.value.parentId
+					(d: any) => d.id === currentDealer.value.parentId,
 				);
 				if (parentIndex >= 0) {
 					selectedIndex = parentIndex;
@@ -947,10 +932,15 @@ function onScanReturn(scannedItems: any[], statistics: any) {
 
 	if (scannedItems && scannedItems.length > 0) {
 		// 校验扫码商品品牌是否与所选品牌一致
-		const mismatchItem = scannedItems.find((item: any) => item.brandId && item.brandId !== selectedBrandId.value);
+		const mismatchItem = scannedItems.find(
+			(item: any) => item.brandId && item.brandId !== selectedBrandId.value,
+		);
 		if (mismatchItem) {
-			const mismatchBrandName = mismatchItem.brandName || '未知品牌';
-			showScanResult("error", `商品品牌"${mismatchBrandName}"与所选品牌"${selectedBrandName.value}"不一致`);
+			const mismatchBrandName = mismatchItem.brandName || "未知品牌";
+			showScanResult(
+				"error",
+				`商品品牌"${mismatchBrandName}"与所选品牌"${selectedBrandName.value}"不一致`,
+			);
 			return;
 		}
 
@@ -1246,897 +1236,627 @@ function clearAllGoods() {
 </script>
 
 <style lang="scss" scoped>
-// 全局变量定义
-$primary-color: #3b82f6;
-$primary-light: #60a5fa;
-$primary-dark: #1d4ed8;
-$success-color: #10b981;
-$success-light: #34d399;
-$warning-color: #f59e0b;
-$warning-light: #fbbf24;
-$error-color: #ef4444;
-$error-light: #f87171;
-$text-primary: #111827;
-$text-secondary: #374151;
+// ===== 颜色变量 =====
+$primary: #3b82f6;
+$primary-dark: #2563eb;
+$success: #10b981;
+$warning: #f59e0b;
+$danger: #ef4444;
+$purple: #8b5cf6;
+
+$text-primary: #1f2937;
+$text-secondary: #4b5563;
 $text-tertiary: #6b7280;
 $text-quaternary: #9ca3af;
-$border-color: #e5e7eb;
+
+$border: #e5e7eb;
 $border-light: #f3f4f6;
-$background-light: #f9fafb;
-$background-white: #ffffff;
-$background-gray: #f3f4f6;
-$shadow-xs: 0 1rpx 2rpx rgba(0, 0, 0, 0.05);
-$shadow-sm: 0 2rpx 4rpx rgba(0, 0, 0, 0.06);
-$shadow-md: 0 4rpx 12rpx rgba(0, 0, 0, 0.08);
-$shadow-lg: 0 8rpx 24rpx rgba(0, 0, 0, 0.12);
-$shadow-xl: 0 16rpx 48rpx rgba(0, 0, 0, 0.16);
-$border-radius-xs: 6rpx;
-$border-radius-sm: 8rpx;
-$border-radius-md: 12rpx;
-$border-radius-lg: 16rpx;
-$border-radius-xl: 20rpx;
-$border-radius-2xl: 24rpx;
+$bg-page: #f5f6fa;
+$bg-white: #ffffff;
+$bg-gray: #f9fafb;
 
-// 字体规范
-$font-size-xs: 20rpx;
-$font-size-sm: 24rpx;
-$font-size-base: 28rpx;
-$font-size-lg: 32rpx;
-$font-size-xl: 36rpx;
-$font-size-2xl: 40rpx;
-$font-size-3xl: 48rpx;
-
-$font-weight-normal: 400;
-$font-weight-medium: 500;
-$font-weight-semibold: 600;
-$font-weight-bold: 700;
-
-// 间距规范
-$spacing-xs: 8rpx;
-$spacing-sm: 12rpx;
-$spacing-md: 16rpx;
-$spacing-lg: 20rpx;
-$spacing-xl: 24rpx;
-$spacing-2xl: 32rpx;
-$spacing-3xl: 40rpx;
-$spacing-4xl: 48rpx;
-
+// ===== 页面容器 =====
 .outbound-page {
 	min-height: 100vh;
-	background: $background-light;
-	padding-bottom: 160rpx;
+	background: $bg-page;
+	padding-bottom: 180rpx;
+	padding-top: 20rpx;
 }
 
-// 页面标题
-.page-header {
-	background: linear-gradient(135deg, $primary-color 0%, $primary-dark 100%);
-	padding: $spacing-4xl $spacing-2xl $spacing-3xl;
-	color: $background-white;
-	text-align: center;
-	position: relative;
-	overflow: hidden;
-
-	&::before {
-		content: "";
-		position: absolute;
-		top: -50%;
-		right: -20%;
-		width: 200%;
-		height: 200%;
-		background: radial-gradient(circle, rgba(255, 255, 255, 0.1) 0%, transparent 70%);
-		pointer-events: none;
-	}
-
-	.page-title {
-		font-size: $font-size-3xl;
-		font-weight: $font-weight-bold;
-		margin-bottom: $spacing-sm;
-		position: relative;
-		z-index: 1;
-	}
-
-	.page-subtitle {
-		font-size: $font-size-base;
-		opacity: 0.9;
-		position: relative;
-		z-index: 1;
-	}
-}
-
-.top-nav {
+// ===== 顶部导航栏 =====
+.nav-bar {
+	display: flex;
+	align-items: center;
+	background: linear-gradient(135deg, $primary 0%, $primary-dark 100%);
+	padding: 96rpx 32rpx 24rpx;
 	position: sticky;
 	top: 0;
-	z-index: 100;
-	background: $background-white;
-	padding: $spacing-2xl;
+	z-index: 99;
+
+	.nav-back {
+		width: 56rpx;
+		height: 56rpx;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		margin-right: 16rpx;
+		background: rgba(255, 255, 255, 0.15);
+		border-radius: 50%;
+	}
+
+	.nav-center {
+		flex: 1;
+		.nav-title {
+			color: #fff;
+			font-size: 36rpx;
+			font-weight: 600;
+		}
+	}
+
+	.nav-right {
+		.nav-order {
+			color: rgba(255, 255, 255, 0.8);
+			font-size: 22rpx;
+			font-family: "Courier New", monospace;
+			background: rgba(255, 255, 255, 0.15);
+			padding: 8rpx 20rpx;
+			border-radius: 24rpx;
+		}
+	}
+}
+
+// ===== 信息卡片 =====
+.info-card {
+	margin: 24rpx 24rpx 0;
+	background: $bg-white;
+	border-radius: 20rpx;
+	box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.06);
+	overflow: hidden;
+}
+
+.card-header {
 	display: flex;
 	justify-content: space-between;
 	align-items: center;
-	border-bottom: 1px solid $border-color;
+	padding: 28rpx 32rpx;
 
-	.nav-title {
-		font-size: $font-size-xl;
-		font-weight: $font-weight-semibold;
-		color: $text-primary;
+	&.normal-mode {
+		background: linear-gradient(135deg, $primary 0%, $primary-dark 100%);
+	}
+
+	&.return-mode {
+		background: linear-gradient(135deg, $warning 0%, #d97706 100%);
+	}
+
+	.header-content {
+		display: flex;
+		align-items: center;
+		gap: 16rpx;
+
+		.header-icon {
+			width: 44rpx;
+			height: 44rpx;
+			background: rgba(255, 255, 255, 0.2);
+			border-radius: 50%;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+		}
+
+		.card-title {
+			color: #fff;
+			font-size: 30rpx;
+			font-weight: 600;
+		}
+	}
+
+	.mode-tag {
+		padding: 8rpx 20rpx;
+		border-radius: 30rpx;
+		font-size: 22rpx;
+		font-weight: 500;
+		display: flex;
+		align-items: center;
+		gap: 8rpx;
+		background: rgba(255, 255, 255, 0.2);
+
+		text {
+			color: #fff;
+		}
 	}
 }
 
-.info-card {
-	margin: $spacing-2xl;
-	background: $background-white;
-	border-radius: $border-radius-xl;
-	padding: 0;
-	box-shadow: $shadow-lg;
-	border: 1px solid $border-light;
-	overflow: hidden;
+.info-content {
+	padding: 20rpx 32rpx 28rpx;
+}
 
-	.card-header {
+.info-row {
+	display: flex;
+	align-items: center;
+	padding: 24rpx 0;
+	border-bottom: 2rpx solid $border-light;
+
+	&:last-of-type {
+		border-bottom: none;
+	}
+
+	.label-group {
 		display: flex;
-		justify-content: space-between;
 		align-items: center;
-		padding: $spacing-2xl;
-		position: relative;
+		gap: 10rpx;
+		width: 180rpx;
+		flex-shrink: 0;
 
-		&.normal-mode {
-			background: linear-gradient(135deg, $primary-color 0%, $primary-dark 100%);
+		.label {
+			color: $text-secondary;
+			font-size: 26rpx;
+			font-weight: 500;
 		}
 
-		&.return-mode {
-			background: linear-gradient(135deg, $warning-color 0%, #d97706 100%);
-		}
-
-		.header-content {
-			display: flex;
-			align-items: center;
-			gap: $spacing-md;
-
-			.header-icon {
-				width: 40rpx;
-				height: 40rpx;
-				background: rgba(255, 255, 255, 0.2);
-				border-radius: 50%;
-				display: flex;
-				align-items: center;
-				justify-content: center;
-			}
-
-			.card-title {
-				font-size: $font-size-xl;
-				font-weight: $font-weight-bold;
-				color: $background-white;
-			}
-		}
-
-		.mode-tag {
-			padding: $spacing-sm $spacing-lg;
-			border-radius: $border-radius-2xl;
-			font-size: $font-size-sm;
-			font-weight: $font-weight-semibold;
-			display: flex;
-			align-items: center;
-			gap: $spacing-xs;
-			background: rgba(255, 255, 255, 0.2);
-			backdrop-filter: blur(10rpx);
-
-			text {
-				color: $background-white;
-			}
+		.required-star {
+			color: $danger;
+			font-size: 26rpx;
 		}
 	}
 
-	.info-content {
-		padding: $spacing-2xl;
-	}
-
-	.info-row {
+	.value-group {
+		flex: 1;
 		display: flex;
 		align-items: center;
-		margin-bottom: $spacing-2xl;
-		padding: $spacing-lg;
-		background: $background-gray;
-		border-radius: $border-radius-lg;
-		border: 1px solid $border-light;
-		transition: all 0.2s ease;
-		position: relative;
+		justify-content: flex-end;
+		gap: 12rpx;
 
-		&:last-child {
-			margin-bottom: 0;
-		}
+		.value {
+			font-size: 26rpx;
+			font-weight: 500;
+			color: $text-primary;
 
-		&:hover {
-			background: #f8fafc;
-			border-color: $primary-light;
-		}
-
-		.label-group {
-			display: flex;
-			align-items: center;
-			gap: $spacing-sm;
-			width: 200rpx;
-			flex-shrink: 0;
-
-			.label {
-				color: $text-secondary;
-				font-weight: $font-weight-semibold;
-				font-size: $font-size-base;
-			}
-		}
-
-		.value-group {
-			flex: 1;
-			display: flex;
-			align-items: center;
-			justify-content: space-between;
-			cursor: pointer;
-			padding: $spacing-sm 0;
-
-			.value {
-				color: $text-primary;
-				font-weight: $font-weight-semibold;
-				font-size: $font-size-base;
+			&.mono {
 				font-family: "Courier New", monospace;
 			}
 		}
-
-		.picker-wrapper {
-			flex: 1;
-			display: flex;
-			align-items: center;
-			justify-content: flex-end;
-			min-height: 60rpx;
-			position: relative;
-			z-index: 1;
-		}
-
-		.picker-value {
-			flex: 1;
-			display: flex;
-			align-items: center;
-			justify-content: space-between;
-			padding: $spacing-md $spacing-lg;
-			cursor: pointer;
-			transition: all 0.2s ease;
-			min-height: 60rpx;
-			background: $background-white;
-			border-radius: $border-radius-md;
-			border: 1px solid $border-color;
-			box-shadow: $shadow-xs;
-
-			&:hover {
-				border-color: $primary-color;
-				box-shadow: $shadow-sm;
-			}
-
-			.picker-text {
-				color: $text-primary;
-				font-weight: $font-weight-medium;
-				font-size: $font-size-base;
-			}
-
-			&.disabled {
-				background: $background-gray;
-				border-color: $border-light;
-				cursor: not-allowed;
-
-				.picker-text {
-					color: $text-quaternary;
-				}
-
-				&:hover {
-					border-color: $border-light;
-					box-shadow: $shadow-xs;
-				}
-			}
-		}
 	}
 
-	.brands-row {
+	.picker-wrapper {
+		flex: 1;
+	}
+
+	.picker-value {
 		display: flex;
-		align-items: flex-start;
-		padding: $spacing-md $spacing-lg;
-		background: $background-gray;
-		border-radius: $border-radius-md;
-		border: 1px solid $border-light;
-		margin-top: $spacing-md;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 8rpx;
 
-		.label-group {
-			display: flex;
-			align-items: center;
-			gap: $spacing-sm;
-			width: 200rpx;
-			flex-shrink: 0;
-
-			.label {
-				color: $text-secondary;
-				font-weight: $font-weight-semibold;
-				font-size: $font-size-base;
-			}
+		.picker-text {
+			font-size: 26rpx;
+			font-weight: 500;
+			color: $text-primary;
 		}
 
-		.brands-content {
-			flex: 1;
-			display: flex;
-			align-items: center;
-			flex-wrap: wrap;
-			gap: $spacing-sm;
-
-			.brands-loading,
-			.brands-empty {
+		&.disabled {
+			.picker-text {
 				color: $text-quaternary;
-				font-size: $font-size-sm;
-			}
-
-			.brands-list {
-				display: flex;
-				flex-wrap: wrap;
-				gap: $spacing-sm;
-
-				.brand-tag {
-					display: inline-block;
-					padding: 6rpx 16rpx;
-					background: #667eea;
-					color: $background-white;
-					font-size: $font-size-sm;
-					font-weight: $font-weight-medium;
-					border-radius: $border-radius-md;
-					box-shadow: 0 2rpx 8rpx rgba(102, 126, 234, 0.2);
-					transition: all 0.2s ease;
-
-					&:hover {
-						transform: translateY(-2rpx);
-						box-shadow: 0 4rpx 12rpx rgba(102, 126, 234, 0.3);
-					}
-				}
 			}
 		}
 	}
 }
 
+// ===== 经销商品牌 =====
+.brands-section {
+	margin-top: 16rpx;
+	padding: 20rpx 24rpx;
+	background: #f0f9ff;
+	border-radius: 14rpx;
+	border: 2rpx solid #dbeafe;
+
+	.brands-header {
+		display: flex;
+		align-items: center;
+		gap: 8rpx;
+		margin-bottom: 12rpx;
+
+		.brands-label {
+			font-size: 22rpx;
+			color: $text-tertiary;
+		}
+	}
+
+	.brands-tags {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 10rpx;
+
+		.brand-tag {
+			padding: 6rpx 18rpx;
+			background: $primary;
+			color: #fff;
+			font-size: 22rpx;
+			border-radius: 20rpx;
+			font-weight: 500;
+		}
+	}
+}
+
+// ===== 产品明细区域 =====
 .goods-section {
-	margin: $spacing-2xl;
-	background: $background-white;
-	border-radius: $border-radius-xl;
-	padding: $spacing-2xl;
-	box-shadow: $shadow-lg;
-	border: 1px solid $border-light;
+	margin: 24rpx;
+	background: $bg-white;
+	border-radius: 20rpx;
+	box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.06);
+	padding: 28rpx 28rpx 20rpx;
 
 	.section-header {
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
-		margin-bottom: $spacing-2xl;
-		padding-bottom: $spacing-xl;
-		border-bottom: 2rpx solid $border-light;
+		margin-bottom: 20rpx;
 
 		.header-left {
 			display: flex;
 			align-items: center;
-			gap: $spacing-md;
+			gap: 14rpx;
 
 			.section-icon {
 				width: 48rpx;
 				height: 48rpx;
-				background: linear-gradient(135deg, $primary-color 0%, $primary-dark 100%);
+				background: linear-gradient(135deg, $primary 0%, $primary-dark 100%);
 				border-radius: 50%;
 				display: flex;
 				align-items: center;
 				justify-content: center;
-				box-shadow: $shadow-sm;
 			}
 
 			.section-info {
 				.section-title {
-					font-size: $font-size-xl;
-					font-weight: $font-weight-bold;
+					font-size: 30rpx;
+					font-weight: 600;
 					color: $text-primary;
-					margin-bottom: $spacing-xs;
-					display: block;
-				}
-
-				.section-desc {
-					font-size: $font-size-sm;
-					color: $text-tertiary;
-					display: block;
 				}
 			}
 		}
 
 		.scan-btn {
-			background: linear-gradient(135deg, $primary-color 0%, $primary-dark 100%);
-			color: $background-white;
-			padding: $spacing-md $spacing-xl;
-			border-radius: $border-radius-2xl;
-			font-size: $font-size-base;
-			font-weight: $font-weight-semibold;
+			background: linear-gradient(135deg, $primary 0%, $primary-dark 100%);
+			color: #fff;
+			padding: 16rpx 28rpx;
+			border-radius: 30rpx;
+			font-size: 24rpx;
+			font-weight: 500;
 			display: flex;
 			align-items: center;
-			gap: $spacing-xs;
-			cursor: pointer;
-			transition: all 0.2s ease;
-			box-shadow: $shadow-md;
+			gap: 8rpx;
+			box-shadow: 0 4rpx 12rpx rgba(59, 130, 246, 0.3);
 
 			&:active {
-				transform: scale(0.95);
-				box-shadow: $shadow-sm;
-			}
-		}
-	}
-
-	.stats-card {
-		margin-bottom: $spacing-2xl;
-		padding: $spacing-2xl;
-		background: #fafbfc;
-		border-radius: $border-radius-lg;
-		border: 1px solid $border-color;
-		box-shadow: $shadow-md;
-
-		.stats-header {
-			display: flex;
-			justify-content: space-between;
-			align-items: center;
-			margin-bottom: $spacing-2xl;
-			padding-bottom: $spacing-xl;
-			border-bottom: 2rpx solid $border-color;
-
-			.stats-title {
-				font-size: $font-size-xl;
-				font-weight: $font-weight-semibold;
-				color: $text-primary;
-			}
-
-			.stats-count {
-				font-size: $font-size-lg;
-				font-weight: $font-weight-semibold;
-				color: $primary-color;
-				background: #eff6ff;
-				padding: $spacing-sm $spacing-lg;
-				border-radius: $border-radius-lg;
-			}
-		}
-
-		.stats-grid {
-			display: grid;
-			grid-template-columns: repeat(4, 1fr);
-			gap: $spacing-lg;
-
-			.stat-item {
-				text-align: center;
-				padding: $spacing-xl $spacing-md;
-				background: $background-white;
-				border-radius: $border-radius-lg;
-				border: 1px solid $border-color;
-				transition: all 0.2s ease;
-				box-shadow: $shadow-sm;
-
-				&:hover {
-					transform: translateY(-4rpx);
-					box-shadow: 0 8rpx 24rpx rgba(0, 0, 0, 0.1);
-				}
-
-				.stat-icon {
-					margin-bottom: $spacing-sm;
-
-					&.box-icon {
-						color: $success-color;
-					}
-
-					&.loose-icon {
-						color: $warning-color;
-					}
-
-					&.product-icon {
-						color: $primary-color;
-					}
-
-					&.total-icon {
-						color: #8b5cf6;
-					}
-				}
-
-				.stat-info {
-					.stat-value {
-						display: block;
-						font-size: $font-size-2xl;
-						font-weight: $font-weight-bold;
-						color: $text-primary;
-						margin-bottom: $spacing-xs;
-					}
-
-					.stat-label {
-						display: block;
-						font-size: $font-size-sm;
-						color: $text-secondary;
-						font-weight: $font-weight-medium;
-					}
-				}
-			}
-		}
-	}
-
-	.goods-table-container {
-		.table-card {
-			border: 1px solid $border-light;
-			border-radius: $border-radius-xl;
-			overflow: hidden;
-			background: $background-white;
-			box-shadow: $shadow-md;
-			margin-bottom: $spacing-2xl;
-
-			.table-header {
-				display: flex;
-				background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
-				padding: $spacing-lg 0;
-				border-bottom: 2rpx solid $border-color;
-
-				.col {
-					display: flex;
-					align-items: center;
-					padding: 0 $spacing-sm;
-
-					&.col-code {
-						justify-content: flex-start;
-						text-align: left;
-					}
-
-					&.col-name {
-						justify-content: flex-start;
-						text-align: left;
-					}
-
-					&.col-total {
-						justify-content: flex-end;
-						text-align: right;
-					}
-
-					.header-text {
-						font-size: $font-size-sm;
-						font-weight: $font-weight-bold;
-						color: $text-secondary;
-					}
-				}
-			}
-
-			.table-body {
-				.table-row {
-					display: flex;
-					padding: $spacing-lg 0;
-					border-bottom: 1px solid $border-light;
-					transition: all 0.2s ease;
-
-					&:hover {
-						background: #f8fafc;
-						transform: translateY(-1rpx);
-						box-shadow: $shadow-xs;
-					}
-
-					&.even {
-						background: #fafbfc;
-
-						&:hover {
-							background: #f1f5f9;
-						}
-					}
-
-					&:last-child {
-						border-bottom: none;
-					}
-
-					.col {
-						display: flex;
-						align-items: center;
-						padding: 0 $spacing-sm;
-						overflow: hidden;
-						text-overflow: ellipsis;
-						white-space: nowrap;
-
-						&.col-code {
-							justify-content: flex-start;
-							text-align: left;
-						}
-
-						&.col-name {
-							justify-content: flex-start;
-							text-align: left;
-						}
-
-						&.col-total {
-							justify-content: flex-end;
-							text-align: right;
-						}
-
-						.code-text {
-							font-family: "Courier New", monospace;
-							font-weight: $font-weight-bold;
-							font-size: $font-size-sm;
-							color: $primary-color;
-							background: rgba(59, 130, 246, 0.1);
-							padding: $spacing-xs $spacing-sm;
-							border-radius: $border-radius-sm;
-							border: 1px solid rgba(59, 130, 246, 0.2);
-						}
-
-						.name-text {
-							font-weight: $font-weight-medium;
-							font-size: $font-size-sm;
-							color: $text-primary;
-							text-align: left;
-							justify-content: flex-start;
-							line-height: 1.4;
-						}
-
-						.count-text {
-							font-weight: $font-weight-bold;
-							font-size: $font-size-sm;
-							padding: $spacing-xs $spacing-sm;
-							border-radius: $border-radius-sm;
-							min-width: 40rpx;
-							text-align: right;
-							justify-content: flex-end;
-
-							&.total-count {
-								color: $primary-color;
-								background: rgba(59, 130, 246, 0.1);
-								border: 1px solid rgba(59, 130, 246, 0.2);
-							}
-						}
-					}
-				}
-			}
-
-			.table-footer {
-				display: flex;
-				justify-content: space-between;
-				align-items: center;
-				padding: $spacing-2xl;
-				background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
-				border-top: 2rpx solid $border-color;
-
-				.footer-left {
-					.total-info {
-						.footer-text {
-							font-size: $font-size-base;
-							font-weight: $font-weight-semibold;
-							color: $text-primary;
-						}
-					}
-				}
-
-				.footer-right {
-					display: flex;
-					gap: $spacing-md;
-
-					.action-btn {
-						padding: $spacing-sm $spacing-lg;
-						border-radius: $border-radius-md;
-						font-size: $font-size-sm;
-						font-weight: $font-weight-semibold;
-						display: flex;
-						align-items: center;
-						gap: $spacing-xs;
-						transition: all 0.2s ease;
-						cursor: pointer;
-
-						&.clear-btn {
-							background: linear-gradient(135deg, $error-color 0%, #dc2626 100%);
-							color: $background-white;
-							box-shadow: $shadow-sm;
-
-							&:active {
-								transform: translateY(1rpx);
-								box-shadow: $shadow-xs;
-							}
-						}
-
-						&.view-detail-btn {
-							background: linear-gradient(
-								135deg,
-								$primary-color 0%,
-								$primary-dark 100%
-							);
-							color: $background-white;
-							box-shadow: $shadow-sm;
-
-							&:active {
-								transform: translateY(1rpx);
-								box-shadow: $shadow-xs;
-							}
-						}
-					}
-				}
-			}
-
-			.col-code {
-				width: 25%;
-			}
-
-			.col-name {
-				width: 55%;
-			}
-
-			.col-total {
-				width: 20%;
-			}
-		}
-	}
-
-	.empty-state {
-		text-align: center;
-		padding: $spacing-4xl $spacing-3xl;
-		background: $background-white;
-		border-radius: $border-radius-xl;
-		border: 2rpx dashed $border-color;
-		margin: $spacing-2xl 0;
-
-		.empty-icon {
-			margin-bottom: $spacing-2xl;
-			opacity: 0.6;
-		}
-
-		.empty-text {
-			font-size: $font-size-xl;
-			font-weight: $font-weight-semibold;
-			margin-bottom: $spacing-lg;
-			color: $text-secondary;
-		}
-
-		.empty-tip {
-			font-size: $font-size-base;
-			color: $text-tertiary;
-			margin-bottom: $spacing-2xl;
-			line-height: 1.5;
-		}
-
-		.empty-action {
-			.empty-btn {
-				background: linear-gradient(135deg, $primary-color 0%, $primary-dark 100%);
-				color: $background-white;
-				padding: $spacing-md $spacing-2xl;
-				border-radius: $border-radius-2xl;
-				font-size: $font-size-base;
-				font-weight: $font-weight-semibold;
-				display: inline-flex;
-				align-items: center;
-				gap: $spacing-xs;
-				cursor: pointer;
-				transition: all 0.2s ease;
-				box-shadow: $shadow-sm;
-
-				&:active {
-					transform: scale(0.95);
-					box-shadow: $shadow-xs;
-				}
+				opacity: 0.85;
+				transform: scale(0.96);
 			}
 		}
 	}
 }
 
-.bottom-actions {
+// ===== 统计信息行 =====
+.stats-card {
+	display: flex;
+	align-items: center;
+	justify-content: space-around;
+	padding: 24rpx 16rpx;
+	margin-bottom: 20rpx;
+	background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+	border-radius: 16rpx;
+	border: 2rpx solid $border-light;
+
+	.stat-item {
+		flex: 1;
+		text-align: center;
+
+		.stat-value {
+			display: block;
+			font-size: 36rpx;
+			font-weight: 700;
+			margin-bottom: 4rpx;
+
+			&.primary {
+				color: $primary;
+			}
+			&.success {
+				color: $success;
+			}
+			&.warning {
+				color: $warning;
+			}
+			&.purple {
+				color: $purple;
+			}
+		}
+
+		.stat-label {
+			font-size: 22rpx;
+			color: $text-tertiary;
+		}
+	}
+
+	.stat-divider {
+		width: 2rpx;
+		height: 48rpx;
+		background: $border;
+	}
+}
+
+// ===== 商品表格 =====
+.goods-table-container {
+	margin-bottom: 20rpx;
+}
+
+.table-card {
+	border: 2rpx solid $border-light;
+	border-radius: 16rpx;
+	overflow: hidden;
+}
+
+.table-header {
+	display: flex;
+	background: #f8fafc;
+	padding: 20rpx 16rpx;
+	border-bottom: 2rpx solid $border;
+	font-size: 22rpx;
+	font-weight: 600;
+	color: $text-secondary;
+}
+
+.th {
+	text-align: center;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.table-body-scroll {
+	max-height: 600rpx;
+}
+
+.table-row {
+	display: flex;
+	padding: 18rpx 16rpx;
+	border-bottom: 2rpx solid $border-light;
+	font-size: 24rpx;
+
+	&.even {
+		background: $bg-gray;
+	}
+
+	&:last-child {
+		border-bottom: none;
+	}
+}
+
+.td {
+	text-align: center;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+
+	&.mono {
+		font-family: "Courier New", monospace;
+	}
+}
+
+.col-code {
+	width: 20%;
+}
+.col-name {
+	width: 32%;
+}
+.col-box {
+	width: 16%;
+}
+.col-loose {
+	width: 16%;
+}
+.col-total {
+	width: 16%;
+}
+
+.box-count {
+	color: $success;
+	font-weight: 600;
+}
+
+.loose-count {
+	color: $warning;
+	font-weight: 600;
+}
+
+.total-count {
+	color: $primary;
+	font-weight: 700;
+	font-size: 26rpx;
+}
+
+// 表格尾
+.table-footer {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	padding: 20rpx 24rpx;
+	background: #f8fafc;
+	border-top: 2rpx solid $border;
+
+	.footer-text {
+		font-size: 24rpx;
+		color: $text-tertiary;
+		font-weight: 500;
+	}
+
+	.footer-actions {
+		display: flex;
+		gap: 16rpx;
+
+		.action-btn {
+			padding: 12rpx 24rpx;
+			border-radius: 20rpx;
+			font-size: 22rpx;
+			font-weight: 500;
+			display: flex;
+			align-items: center;
+			gap: 6rpx;
+
+			&:active {
+				opacity: 0.8;
+				transform: scale(0.96);
+			}
+
+			&.clear-btn {
+				background: linear-gradient(135deg, $danger 0%, #dc2626 100%);
+				color: #fff;
+			}
+
+			&.detail-btn {
+				background: linear-gradient(135deg, $primary 0%, $primary-dark 100%);
+				color: #fff;
+			}
+		}
+	}
+}
+
+// ===== 空状态 =====
+.empty-state {
+	text-align: center;
+	padding: 80rpx 32rpx;
+
+	.empty-icon-wrap {
+		margin-bottom: 24rpx;
+		opacity: 0.4;
+	}
+
+	.empty-title {
+		font-size: 30rpx;
+		font-weight: 600;
+		color: $text-secondary;
+		margin-bottom: 12rpx;
+		display: block;
+	}
+
+	.empty-tip {
+		font-size: 24rpx;
+		color: $text-quaternary;
+		display: block;
+	}
+}
+
+// ===== 底部操作栏 =====
+.bottom-bar {
 	position: fixed;
 	bottom: 0;
 	left: 0;
 	right: 0;
-	background: $background-white;
-	padding: $spacing-xl $spacing-2xl calc($spacing-xl + env(safe-area-inset-bottom));
-	border-top: 1px solid $border-light;
+	background: $bg-white;
+	padding: 20rpx 24rpx calc(20rpx + env(safe-area-inset-bottom));
+	border-top: 2rpx solid $border;
 	z-index: 100;
-	box-shadow: $shadow-xl;
+	box-shadow: 0 -8rpx 30rpx rgba(0, 0, 0, 0.06);
+
+	.bottom-bar-inner {
+		display: flex;
+		align-items: center;
+		gap: 20rpx;
+	}
+
+	.bottom-summary {
+		display: flex;
+		align-items: baseline;
+		gap: 6rpx;
+		flex-shrink: 0;
+
+		.bottom-total {
+			font-size: 40rpx;
+			font-weight: 700;
+			color: $primary;
+		}
+
+		.bottom-unit {
+			font-size: 24rpx;
+			color: $text-tertiary;
+		}
+	}
 
 	.confirm-btn {
-		background: linear-gradient(135deg, $success-color 0%, #059669 100%);
-		color: $background-white;
-		padding: $spacing-xl $spacing-2xl;
-		border-radius: $border-radius-xl;
-		font-size: $font-size-lg;
-		font-weight: $font-weight-semibold;
+		flex: 1;
+		background: linear-gradient(135deg, $success 0%, #059669 100%);
+		color: #fff;
+		padding: 22rpx;
+		border-radius: 18rpx;
+		font-size: 30rpx;
+		font-weight: 600;
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		cursor: pointer;
-		transition: all 0.2s ease;
-		box-shadow: $shadow-lg;
-		min-height: 96rpx;
-		position: relative;
-		overflow: hidden;
-
-		&::before {
-			content: "";
-			position: absolute;
-			top: 0;
-			left: -100%;
-			width: 100%;
-			height: 100%;
-			background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
-			transition: left 0.5s;
-		}
+		gap: 12rpx;
+		box-shadow: 0 6rpx 20rpx rgba(16, 185, 129, 0.35);
 
 		&:active {
+			opacity: 0.9;
 			transform: scale(0.98);
-			box-shadow: $shadow-md;
-
-			&::before {
-				left: 100%;
-			}
 		}
 
 		&.disabled {
 			background: $text-quaternary;
-			color: $background-white;
-			cursor: not-allowed;
 			box-shadow: none;
 
 			&:active {
 				transform: none;
-			}
-
-			&::before {
-				display: none;
-			}
-		}
-
-		.btn-content {
-			display: flex;
-			align-items: center;
-			gap: $spacing-md;
-			position: relative;
-			z-index: 1;
-
-			.btn-text {
-				display: flex;
-				flex-direction: column;
-				align-items: flex-start;
-				gap: $spacing-xs;
-
-				.btn-title {
-					font-size: $font-size-lg;
-					font-weight: $font-weight-bold;
-				}
-
-				.btn-subtitle {
-					font-size: $font-size-sm;
-					opacity: 0.9;
-				}
+				opacity: 1;
 			}
 		}
 	}
 }
 
-.scan-result {
+// ===== 扫码结果 Toast =====
+.scan-toast {
 	position: fixed;
-	top: 100px;
+	top: 180rpx;
 	left: 50%;
 	transform: translateX(-50%);
-	padding: 12px 20px;
-	border-radius: 6px;
+	padding: 18rpx 32rpx;
+	border-radius: 40rpx;
 	display: flex;
 	align-items: center;
+	gap: 10rpx;
 	z-index: 1000;
-	animation: slideDown 0.3s ease;
+	animation: toastIn 0.3s ease;
+	box-shadow: 0 8rpx 24rpx rgba(0, 0, 0, 0.15);
+	font-size: 26rpx;
+	color: #fff;
 
 	&.success {
-		background: #10b981;
-		color: #fff;
+		background: $success;
 	}
 
 	&.error {
-		background: #ef4444;
+		background: $danger;
+	}
+
+	.scan-toast-text {
 		color: #fff;
 	}
 }
 
-@keyframes slideDown {
+@keyframes toastIn {
 	from {
 		opacity: 0;
-		transform: translateX(-50%) translateY(-20px);
+		transform: translateX(-50%) translateY(-30rpx) scale(0.9);
 	}
-
 	to {
 		opacity: 1;
-		transform: translateX(-50%) translateY(0);
+		transform: translateX(-50%) translateY(0) scale(1);
 	}
 }
 
-// 详情弹窗样式
-.detail-modal {
+// ===== 详情弹窗 =====
+.detail-overlay {
 	position: fixed;
 	top: 0;
 	left: 0;
@@ -2148,253 +1868,138 @@ $spacing-4xl: 48rpx;
 	align-items: center;
 	justify-content: center;
 	padding: 40rpx;
+	animation: overlayIn 0.2s ease;
+}
 
-	.modal-content {
-		background: #ffffff;
-		border-radius: 20rpx;
-		width: 90%;
-		max-width: 1000rpx;
-		max-height: 80vh;
-		overflow: hidden;
+@keyframes overlayIn {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}
+
+.detail-modal {
+	background: $bg-white;
+	border-radius: 24rpx;
+	width: 92%;
+	max-width: 700rpx;
+	max-height: 80vh;
+	display: flex;
+	flex-direction: column;
+	box-shadow: 0 20rpx 60rpx rgba(0, 0, 0, 0.2);
+	animation: modalIn 0.25s ease;
+}
+
+@keyframes modalIn {
+	from {
+		opacity: 0;
+		transform: scale(0.92) translateY(40rpx);
+	}
+	to {
+		opacity: 1;
+		transform: scale(1) translateY(0);
+	}
+}
+
+.detail-modal-header {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	padding: 28rpx 36rpx;
+	border-bottom: 2rpx solid $border-light;
+
+	.detail-modal-title {
+		font-size: 32rpx;
+		font-weight: 600;
+		color: $text-primary;
+	}
+}
+
+.detail-modal-body {
+	padding: 20rpx 28rpx;
+	max-height: 65vh;
+}
+
+.detail-item {
+	border: 2rpx solid $border-light;
+	border-radius: 14rpx;
+	margin-bottom: 16rpx;
+	overflow: hidden;
+
+	.detail-item-header {
+		padding: 22rpx 24rpx;
 		display: flex;
-		flex-direction: column;
-		box-shadow: 0 8rpx 32rpx rgba(0, 0, 0, 0.15);
+		justify-content: space-between;
+		align-items: center;
 
-		.modal-header {
-			display: flex;
-			justify-content: space-between;
-			align-items: center;
-			padding: 32rpx 40rpx;
-			border-bottom: 1px solid #e5e7eb;
-			background: #f8fafc;
+		&:active {
+			background: $bg-gray;
+		}
+	}
 
-			.modal-title {
-				font-size: 36rpx;
-				font-weight: 600;
-				color: #1f2937;
-			}
+	.detail-item-info {
+		flex: 1;
+		display: flex;
+		align-items: center;
+		gap: 12rpx;
+
+		.detail-item-name {
+			font-size: 26rpx;
+			font-weight: 500;
+			color: $text-primary;
 		}
 
-		.modal-body {
-			padding: 24rpx 32rpx;
+		.detail-item-badge {
+			font-size: 20rpx;
+			padding: 4rpx 14rpx;
+			border-radius: 12rpx;
+			font-weight: 500;
+			flex-shrink: 0;
 
-			.detail-item {
-				border: 1px solid #e5e7eb;
-				border-radius: 12rpx;
-				margin-bottom: 20rpx;
-				background: #ffffff;
-
-				.item-header {
-					padding: 24rpx 32rpx;
-					display: flex;
-					justify-content: space-between;
-					align-items: center;
-					cursor: pointer;
-					transition: background-color 0.2s ease;
-
-					&:hover {
-						background: #f9fafb;
-					}
-
-					.item-info {
-						flex: 1;
-
-						.item-name {
-							display: block;
-							font-size: 28rpx;
-							font-weight: 500;
-							color: #1f2937;
-							margin-bottom: 8rpx;
-						}
-
-						.item-type {
-							display: inline-block;
-							font-size: 22rpx;
-							padding: 4rpx 12rpx;
-							border-radius: 8rpx;
-							background: #f3f4f6;
-							color: #6b7280;
-							font-weight: 500;
-						}
-					}
-
-					.item-actions {
-						display: flex;
-						align-items: center;
-						gap: 16rpx;
-
-						.item-count {
-							font-size: 28rpx;
-							color: #3b82f6;
-							font-weight: 600;
-						}
-					}
-				}
-
-				.inner-codes {
-					border-top: 1px solid #e5e7eb;
-					padding: 24rpx 32rpx;
-					background: #f9fafb;
-
-					.inner-code-item {
-						padding: 8rpx 0;
-						font-size: 24rpx;
-						color: #6b7280;
-						border-bottom: 1px solid #f1f3f4;
-
-						&:last-child {
-							border-bottom: none;
-						}
-
-						.code-text {
-							font-family: "Courier New", monospace;
-							font-weight: 500;
-						}
-					}
-				}
+			&.badge-box {
+				background: #d1fae5;
+				color: #065f46;
 			}
+
+			&.badge-loose {
+				background: #fef3c7;
+				color: #92400e;
+			}
+		}
+	}
+
+	.detail-item-meta {
+		display: flex;
+		align-items: center;
+		gap: 12rpx;
+
+		.detail-item-qty {
+			font-size: 26rpx;
+			color: $primary;
+			font-weight: 600;
 		}
 	}
 }
 
-@media (max-width: 750rpx) {
-	.outbound-page {
-		.stats-card {
-			padding: 24rpx;
+.detail-inner {
+	border-top: 2rpx solid $border-light;
+	padding: 16rpx 24rpx;
+	background: $bg-gray;
 
-			.stats-header {
-				margin-bottom: 24rpx;
-				padding-bottom: 16rpx;
+	.detail-inner-code {
+		padding: 10rpx 0;
+		border-bottom: 2rpx solid $border-light;
 
-				.stats-title {
-					font-size: 32rpx;
-				}
-
-				.stats-count {
-					font-size: 28rpx;
-					padding: 8rpx 12rpx;
-				}
-			}
-
-			.stats-grid {
-				grid-template-columns: repeat(2, 1fr) !important;
-				gap: 16rpx !important;
-
-				.stat-item {
-					padding: 20rpx 12rpx;
-
-					.stat-info {
-						.stat-value {
-							font-size: 40rpx;
-						}
-
-						.stat-label {
-							font-size: 22rpx;
-						}
-					}
-				}
-			}
+		&:last-child {
+			border-bottom: none;
 		}
 
-		.goods-table-container .table-card {
-			margin-bottom: 24rpx;
-
-			.table-header,
-			.table-body .table-row {
-				padding: 20rpx 0;
-
-				.col {
-					padding: 0 12rpx;
-					font-size: 24rpx;
-				}
-
-				.col-code {
-					width: 15%;
-				}
-
-				.col-name {
-					width: 28%;
-				}
-
-				.col-box {
-					width: 12%;
-				}
-
-				.col-loose {
-					width: 12%;
-				}
-
-				.col-total {
-					width: 21%;
-				}
-			}
-
-			.table-body .table-row {
-				.col {
-					&.box-count,
-					&.loose-count,
-					&.total-count {
-						font-size: 28rpx;
-					}
-				}
-			}
-
-			.table-footer {
-				flex-direction: column;
-				gap: 20rpx;
-				align-items: stretch;
-				padding: 24rpx;
-
-				.footer-left {
-					text-align: center;
-
-					.footer-text {
-						font-size: 28rpx;
-					}
-				}
-
-				.footer-right {
-					justify-content: center;
-					gap: 16rpx;
-
-					.clear-btn,
-					.view-detail-btn {
-						flex: 1;
-						justify-content: center;
-						padding: 12rpx 24rpx;
-						font-size: 24rpx;
-					}
-				}
-			}
-		}
-
-		.empty-state {
-			padding: 80rpx 32rpx;
-
-			.empty-text {
-				font-size: 32rpx;
-			}
-
-			.empty-tip {
-				font-size: 26rpx;
-			}
-		}
-	}
-
-	.detail-modal .modal-content {
-		width: 95%;
-		max-height: 85vh;
-
-		.modal-header {
-			padding: 24rpx 32rpx;
-
-			.modal-title {
-				font-size: 32rpx;
-			}
-		}
-
-		.modal-body {
-			padding: 24rpx 32rpx;
+		.inner-code-text {
+			font-size: 22rpx;
+			color: $text-tertiary;
+			font-family: "Courier New", monospace;
 		}
 	}
 }
