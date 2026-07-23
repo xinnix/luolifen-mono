@@ -749,6 +749,9 @@ export class ItemCodeCodeService extends BaseService {
     // 排除已销毁的码（与 code.page、扫码 getInfoByCode 保持一致）
     queryBuilder.andWhere('code.isDestroyed = 0');
 
+    // 排除已售出的码（库存详情不应展示已出售的散件）
+    queryBuilder.andWhere('code.isSold = 0');
+
     // 排序
     queryBuilder.orderBy('code.updateTime', 'DESC');
 

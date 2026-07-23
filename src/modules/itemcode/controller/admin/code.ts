@@ -69,6 +69,7 @@ export class MockProductionDataDTO {
       'currentDealerId',
       'transferStatus',
       'status',
+      'isSold',
       'brandId',
     ],
     fieldLike: ['codeValue'],
