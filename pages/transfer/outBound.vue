@@ -873,11 +873,21 @@ async function loadDealerOptions() {
 		dealerOptions.value = filteredDealers
 			.map((d: any) => ({ id: d.id, name: d.name }));
 
-		// 自动选择第一个经销商
+		// 自动选择经销商（退货时优先选上级）
 		if (dealerOptions.value.length > 0) {
-			selectedDealerId.value = dealerOptions.value[0].id;
-			selectedDealerIndex.value = 0;
-			selectedDealerName.value = dealerOptions.value[0].name;
+			let selectedIndex = 0;
+			// 退货时默认选择上级经销商
+			if (selectedType.value === 1 && currentDealer.value?.parentId) {
+				const parentIndex = dealerOptions.value.findIndex(
+					(d: any) => d.id === currentDealer.value.parentId
+				);
+				if (parentIndex >= 0) {
+					selectedIndex = parentIndex;
+				}
+			}
+			selectedDealerId.value = dealerOptions.value[selectedIndex].id;
+			selectedDealerIndex.value = selectedIndex;
+			selectedDealerName.value = dealerOptions.value[selectedIndex].name;
 
 			// 加载默认选中经销商的品牌信息
 			loadDealerBrands();
