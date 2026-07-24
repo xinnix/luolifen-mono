@@ -1,7 +1,7 @@
 <template>
     <div class="platform-card">
         <div class="platform-card__header">
-            <h3 class="title">产品分类分布</h3>
+            <h3 class="title">产品库存比例</h3>
             <div class="extra">
                 <el-icon><pie-chart /></el-icon>
             </div>
@@ -132,16 +132,40 @@ const updateChart = async () => {
     await nextTick();
     if (chartInstance) {
         const isEmpty = chartCategoryData.value.length === 0;
+
         const option = {
-            series: isEmpty ? [] : [{
-                data: chartCategoryData.value.map(item => ({
-                    value: item.count,
-                    name: item.name,
-                    itemStyle: {
-                        color: item.color
+            tooltip: isEmpty ? { show: false } : {
+                trigger: 'item',
+                formatter: '{a} <br/>{b}: {c} ({d}%)'
+            },
+            series: isEmpty ? [] : [
+                {
+                    name: '产品分类',
+                    type: 'pie',
+                    radius: ['30%', '70%'],
+                    center: ['50%', '50%'],
+                    data: chartCategoryData.value.map(item => ({
+                        value: item.count,
+                        name: item.name,
+                        itemStyle: {
+                            color: item.color
+                        }
+                    })),
+                    emphasis: {
+                        itemStyle: {
+                            shadowBlur: 10,
+                            shadowOffsetX: 0,
+                            shadowColor: 'rgba(0, 0, 0, 0.5)'
+                        }
+                    },
+                    labelLine: {
+                        show: false
+                    },
+                    label: {
+                        show: false
                     }
-                }))
-            }],
+                }
+            ],
             graphic: isEmpty ? [
                 {
                     type: 'text',
@@ -153,9 +177,9 @@ const updateChart = async () => {
                         fill: '#999'
                     }
                 }
-            ] : undefined,
-            tooltip: isEmpty ? { show: false } : undefined,
+            ] : undefined
         };
+
         chartInstance.setOption(option);
     }
 };
@@ -167,7 +191,6 @@ watch(() => props.categoryData, () => {
 
 onMounted(() => {
     initChart();
-    loadData();
     window.addEventListener('resize', handleResize);
 });
 

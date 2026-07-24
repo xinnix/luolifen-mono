@@ -33,10 +33,10 @@
                         <el-icon><clock /></el-icon>
                         上次更新：{{ lastUpdated }}
                     </span>
-                    <el-tooltip content="核心数据每日凌晨2点预计算，非实时刷新" placement="top">
+                    <el-tooltip content="库存趋势变化率、月度进出库汇总、库存趋势图为每日凌晨2点预计算；库存核心指标、转运数据为实时/近实时数据" placement="top">
                         <el-tag size="small" type="warning" effect="light" class="data-cycle-tag">
                             <el-icon style="margin-right: 2px;"><timer /></el-icon>
-                            T+1 更新
+                            部分 T+1
                         </el-tag>
                     </el-tooltip>
                     <el-button size="small" @click="loadAllData" :loading="loading">
