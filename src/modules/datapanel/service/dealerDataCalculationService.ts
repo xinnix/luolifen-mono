@@ -1,6 +1,7 @@
 import { Provide } from '@midwayjs/core';
+import { CoolCache } from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
-import { Between, Repository } from 'typeorm';
+import { Between, LessThanOrEqual, Repository } from 'typeorm';
 import { DatapanelDealerDailyReportEntity } from '../entity/dealerDailyReport';
 import { DatapanelDealerTrendDataEntity } from '../entity/dealerTrendData';
 import { DatapanelProductSalesAnalysisEntity } from '../entity/productSalesAnalysis';
@@ -54,9 +55,6 @@ export class DealerDataCalculationService {
   @InjectEntityModel(InventoryTransferEntity)
   inventoryTransferEntity: Repository<InventoryTransferEntity>;
 
-  @InjectEntityModel(DatapanelDealerDailyReportEntity)
-  datapanelDealerDailyReportEntity: Repository<DatapanelDealerDailyReportEntity>;
-
   /**
    * 生成经销商日报数据
    */
@@ -101,6 +99,42 @@ export class DealerDataCalculationService {
     dailyReport.generatedAt = new Date();
 
     return await this.dealerDailyReportRepository.save(dailyReport);
+  }
+
+  /**
+   * 实时查询经销商概览指标（带 60 秒缓存）
+   * 替代日报表作为概览数据源，提高数据时效性
+   */
+  @CoolCache(60000)
+  async getOverviewMetrics(dealerId: number) {
+    const inventoryStocks = await this.inventoryStockEntity
+      .createQueryBuilder('stock')
+      .leftJoinAndSelect(
+        ProductProductEntity,
+        'product',
+        'stock.productId = product.id'
+      )
+      .select(['stock.*', 'product.price as price'])
+      .where('stock.dealerId = :dealerId', { dealerId })
+      .andWhere('stock.currentStockQuantity > :quantity', { quantity: 0 })
+      .getRawMany();
+
+    const totalInventory = inventoryStocks.reduce(
+      (acc, stock) => acc + (Number(stock.currentStockQuantity) || 0),
+      0
+    );
+    const totalInventoryValue = inventoryStocks.reduce(
+      (acc, stock) =>
+        acc +
+        (Number(stock.currentStockQuantity) || 0) * (Number(stock.price) || 0),
+      0
+    );
+
+    return {
+      totalSku: inventoryStocks.length,
+      totalInventory,
+      totalInventoryValue,
+    };
   }
 
   /**
@@ -174,12 +208,12 @@ export class DealerDataCalculationService {
       .getRawMany();
     // 计算总库存数量
     const totalInventory = inventoryStocks.reduce(
-      (acc, stock) => acc + stock.currentStockQuantity,
+      (acc, stock) => acc + (Number(stock.currentStockQuantity) || 0),
       0
     );
     // 计算总库存价值
     const totalInventoryValue = inventoryStocks.reduce(
-      (acc, stock) => acc + stock.currentStockQuantity * stock.price,
+      (acc, stock) => acc + (Number(stock.currentStockQuantity) || 0) * (Number(stock.price) || 0),
       0
     );
 
@@ -210,7 +244,6 @@ export class DealerDataCalculationService {
       })
       .getRawOne();
 
-    // 暂时返回模拟计算结果
     return {
       totalSku: inventoryStocks.length,
       totalInventory,
@@ -222,17 +255,19 @@ export class DealerDataCalculationService {
 
   // 私有方法：计算转运指标
   private async calculateTransferMetrics(dealerId: number, reportDate: string) {
-    //从 inventoryTransfer 里找到当前状态为 1 （运输中）的订单数量
+    // 出库中订单数：当日结束时（23:59:59）仍处于流转中的订单
+    // 即：transferStartTime <= 当天结束，且在当天结束时 status 仍为 0（流转中）
+    // 注：不含当天已完成/已撤销的（status != 0）
     const transferOutTransit = await this.inventoryTransferEntity.find({
       where: {
         fromDealerId: dealerId,
-        transferStartTime: Between(
-          dayjs(reportDate).startOf('day').toDate(),
+        status: 0,
+        transferStartTime: LessThanOrEqual(
           dayjs(reportDate).endOf('day').toDate()
         ),
-        status: 0,
       },
     });
+    // 确认收货单数：当天完成确认的订单
     const transferCompleted = await this.inventoryTransferEntity.find({
       where: {
         fromDealerId: dealerId,
@@ -274,32 +309,36 @@ export class DealerDataCalculationService {
   ) {
     //对比前一天数据，先拿到前一天日报
     const lastDay = dayjs(reportDate).subtract(1, 'day').format('YYYY-MM-DD');
-    const lastDayReport = await this.datapanelDealerDailyReportEntity.findOne({
+    const lastDayReport = await this.dealerDailyReportRepository.findOne({
       where: {
         dealerId,
         reportDate: lastDay,
       },
     });
-    // 计算趋势数据
-    const skuGrowthRate =
-      lastDayReport?.totalSku && inventoryData.totalSku
-        ? ((inventoryData.totalSku - lastDayReport.totalSku) /
-            lastDayReport.totalSku) *
-          100
-        : 0;
-    const inventoryChangeRate =
-      lastDayReport?.totalInventory && inventoryData.totalInventory
-        ? ((inventoryData.totalInventory - lastDayReport.totalInventory) /
-            lastDayReport.totalInventory) *
-          100
-        : 0;
-    const inventoryValueChangeRate =
-      lastDayReport?.totalInventoryValue && inventoryData.totalInventoryValue
-        ? ((inventoryData.totalInventoryValue -
-            lastDayReport.totalInventoryValue) /
-            lastDayReport.totalInventoryValue) *
-          100
-        : 0;
+    // 计算趋势数据（百分比增长率）
+    const calcGrowthRate = (
+      current: number,
+      previous: number | undefined
+    ): number => {
+      if (!previous || previous === 0) {
+        if (current > 0) return 100; // 从0到有，记为100%增长
+        return 0; // 都没有，无变化
+      }
+      if (current === 0) return -100; // 从有到无，记为-100%
+      return ((current - previous) / previous) * 100;
+    };
+    const skuGrowthRate = calcGrowthRate(
+      inventoryData.totalSku,
+      lastDayReport?.totalSku
+    );
+    const inventoryChangeRate = calcGrowthRate(
+      inventoryData.totalInventory,
+      lastDayReport?.totalInventory
+    );
+    const inventoryValueChangeRate = calcGrowthRate(
+      inventoryData.totalInventoryValue,
+      lastDayReport?.totalInventoryValue
+    );
     return {
       skuGrowthRate,
       inventoryChangeRate,

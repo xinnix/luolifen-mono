@@ -72,14 +72,18 @@ export class AdminDatapanelDealerDashboardController extends BaseController {
 
   /**
    * 获取经销商概览数据
+   * 实时查询库存数据（带 60s 缓存），趋势从日报表获取
    */
   @Get('/overview')
   async getDealerOverview(@Query('dealerId') dealerId: number) {
     const today = format(new Date(), 'yyyy-MM-dd');
     const yesterday = format(subDays(new Date(), 1), 'yyyy-MM-dd');
 
-    // 获取最新的日报数据
-    const latestReport = await this.dealerDailyReportRepository.findOne({
+    // 实时查询库存指标（带缓存）
+    const realtime = await this.dealerDataCalculationService.getOverviewMetrics(dealerId);
+
+    // 获取趋势数据（从前一天日报对比）
+    const lastReport = await this.dealerDailyReportRepository.findOne({
       where: { dealerId, reportDate: yesterday },
       order: { createTime: 'DESC' },
     });
@@ -88,39 +92,22 @@ export class AdminDatapanelDealerDashboardController extends BaseController {
     const highStockProducts = await this.getHighStockProducts(dealerId);
     const lowStockProducts = await this.getLowStockProducts(dealerId);
 
-    if (!latestReport) {
-      // 日报不存在时，从实时库存表直接查询
-      const realtime = await this.getRealtimeInventoryMetrics(dealerId);
-      return this.ok({
-        totalSku: realtime.totalSku,
-        totalInventory: realtime.totalInventory,
-        totalInventoryValue: realtime.totalInventoryValue,
-        trends: {
-          skuGrowth: 0,
-          inventoryChange: 0,
-          valueChange: 0,
-        },
-        highStockProducts,
-        lowStockProducts,
-        reportDate: today,
-        generatedAt: new Date().toISOString(),
-      });
-    }
-
     return this.ok({
-      totalSku: latestReport.totalSku,
-      totalInventory: latestReport.totalInventory,
-      totalInventoryValue: latestReport.totalInventoryValue,
+      totalSku: realtime.totalSku,
+      totalInventory: realtime.totalInventory,
+      totalInventoryValue: realtime.totalInventoryValue,
 
       trends: {
-        skuGrowth: latestReport.skuGrowthRate,
-        inventoryChange: latestReport.inventoryChangeRate,
-        valueChange: 12.6, // 使用固定值，因为实体中没有valueChangeRate属性
+        skuGrowth: lastReport?.skuGrowthRate || 0,
+        inventoryChange: lastReport?.inventoryChangeRate || 0,
+        valueChange: lastReport?.inventoryValueChangeRate
+          ? Number(lastReport.inventoryValueChangeRate)
+          : 0,
       },
       highStockProducts,
       lowStockProducts,
-      reportDate: latestReport.reportDate,
-      generatedAt: latestReport.generatedAt,
+      reportDate: today,
+      generatedAt: new Date().toISOString(),
     });
   }
 
@@ -176,44 +163,6 @@ export class AdminDatapanelDealerDashboardController extends BaseController {
       console.error('获取库存最低产品数据失败', error);
       return [];
     }
-  }
-
-  /**
-   * 实时查询库存指标
-   * 当日报表不存在时作为降级方案使用
-   */
-  private async getRealtimeInventoryMetrics(dealerId: number) {
-    const inventoryStocks = await this.inventoryStockEntity
-      .createQueryBuilder('stock')
-      .leftJoinAndSelect(
-        ProductProductEntity,
-        'product',
-        'stock.productId = product.id'
-      )
-      .select([
-        'stock.*',
-        'product.price as price',
-      ])
-      .where('stock.dealerId = :dealerId', { dealerId })
-      .andWhere('stock.currentStockQuantity > :quantity', { quantity: 0 })
-      .getRawMany();
-
-    const totalInventory = inventoryStocks.reduce(
-      (acc, stock) => acc + Number(stock.currentStockQuantity || 0),
-      0
-    );
-    const totalInventoryValue = inventoryStocks.reduce(
-      (acc, stock) =>
-        acc +
-        Number(stock.currentStockQuantity || 0) * Number(stock.price || 0),
-      0
-    );
-
-    return {
-      totalSku: inventoryStocks.length,
-      totalInventory,
-      totalInventoryValue,
-    };
   }
 
   /**
