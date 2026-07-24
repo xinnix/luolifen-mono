@@ -5,6 +5,7 @@ import { Repository, Not, IsNull, In, SelectQueryBuilder } from 'typeorm';
 import { UserExpertEntity } from '../../entity/expert';
 import { DealerDealerEntity } from '../../../dealer/entity/dealer';
 import { UserExpertService } from '../../service/expert';
+import { DealerDealerService } from '../../../dealer/service/dealer';
 /**
  * 用户信息
  */
@@ -27,14 +28,27 @@ import { UserExpertService } from '../../service/expert';
       }
 
       // 品牌筛选：通过 dealerId 关联经销商，查找品牌Ids中包含该品牌的经销商
-      // 注意：cool-midway page 通过 getSql()+sqlParams 执行原生查询，
-      // extend 内若使用参数化 andWhere，参数不会被 sqlParams 收集，
-      // 会造成占位符与参数数量错位（LIMIT 报语法错），故用内联。
-      // brandId 已经过 Number 校验，无注入风险。
+      // 注意：cool-midway page 通过 getSql()+sqlParams 执行原生查询。
+      // extend 内不可使用含 FROM 的子查询（getSql().split('FROM')
+      // 取最后一段会截错），也不可使用参数化 andWhere（参数不会被
+      // sqlParams 收集，导致 LIMIT 占位符错位），故先查出 dealerId 再内联。
       if (Number.isFinite(brandId) && brandId > 0) {
-        find.andWhere(
-          `a.dealerId IN (SELECT d.id FROM dealer_dealer d WHERE FIND_IN_SET(${brandId}, d.brandIds))`
+        const dealerService = await ctx.requestContext.getAsync(
+          DealerDealerService
         );
+        const rows = await dealerService.dealerDealerEntity
+          .createQueryBuilder('d')
+          .select('d.id')
+          .where('FIND_IN_SET(:brandId, d.brandIds) > 0', { brandId })
+          .getRawMany();
+        const ids = rows
+          .map((r: any) => Number(r?.d_id))
+          .filter((n: number) => n > 0);
+        if (ids.length > 0) {
+          find.andWhere(`a.dealerId IN (${ids.join(',')})`);
+        } else {
+          find.andWhere('1 = 0');
+        }
       }
     },
   },
