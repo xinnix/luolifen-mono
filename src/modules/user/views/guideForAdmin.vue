@@ -9,7 +9,7 @@
 			<cl-multi-delete-btn />
 			<!-- 导入按钮 -->
 			<cl-import-btn
-ref="importRef" template="/美导导入模板.xlsx" :on-config="onImportConfig"
+	ref="importRef" template="/美导导入模板.xlsx" :on-config="onImportConfig"
 				:on-submit="onImportSubmit" />
 			<!-- 导出按钮 -->
 			<cl-export-btn :columns="Table?.columns" />
@@ -54,10 +54,46 @@ import { useCrud, useTable, useUpsert, useSearch } from "@cool-vue/crud";
 import { useCool } from "/@/cool";
 import { useI18n } from "vue-i18n";
 import { ElMessage } from 'element-plus';
-import { ref } from 'vue';
+import { ref, onMounted } from 'vue';
+import { useUserStore } from '/@/modules/base/store/user';
 
 const { service } = useCool();
 const { t } = useI18n();
+const user = useUserStore();
+
+// 品牌列表
+const brandList = ref<any[]>([]);
+const selectedBrand = ref<number | undefined>(undefined);
+
+/**
+ * 解析当前管理员的品牌权限为数字数组
+ * brandIds 可能为 string[]（TypeORM simple-array 已解析）或原始字符串
+ */
+function getAdminBrandIds(): number[] {
+	const raw = user.info?.brandIds;
+	if (!raw) return [];
+	if (Array.isArray(raw)) {
+		return raw.map(Number).filter(id => Number.isFinite(id));
+	}
+	if (typeof raw === 'string') {
+		return raw.split(',').map(s => Number(s.trim())).filter(id => Number.isFinite(id));
+	}
+	return [];
+}
+
+/**
+ * 构建品牌下拉选项，按当前管理员品牌权限过滤
+ * 超管 / 未配置 brandIds → 全部品牌
+ */
+function buildBrandOptions() {
+	const ids = getAdminBrandIds();
+	const opts = brandList.value.map((x: any) => ({
+		label: x.name,
+		value: x.id
+	}));
+	if (ids.length === 0) return opts;
+	return opts.filter((x: any) => ids.includes(Number(x.value)));
+}
 
 // 导入相关
 const importRef = ref();
@@ -121,7 +157,45 @@ const Table = useTable({
 });
 
 // cl-search
-const Search = useSearch();
+const Search = useSearch({
+	items: [
+		{
+			label: t("同步状态"),
+			prop: "syncStatus",
+			component: {
+				name: "el-select",
+				props: {
+					clearable: true,
+					placeholder: "同步状态",
+					onChange(val: any) {
+						refresh({ syncStatus: val || undefined });
+					}
+				},
+				options: [
+					{ label: "全部", value: "" },
+					{ label: "已同步", value: "synced" },
+					{ label: "未同步", value: "unsynced" }
+				]
+			}
+		},
+		{
+			label: t("品牌"),
+			prop: "brandId",
+			component: {
+				name: "el-select",
+				props: {
+					clearable: true,
+					filterable: true,
+					placeholder: "请选择品牌",
+					onChange(val: any) {
+						refresh({ brandId: val || undefined });
+					}
+				},
+				options: []
+			}
+		}
+	]
+});
 
 // cl-crud
 const Crud = useCrud(
@@ -228,4 +302,18 @@ async function onImportSubmit(data: any, { done, close }) {
 		done();
 	}
 }
+
+// 挂载时加载品牌列表
+onMounted(async () => {
+	try {
+		const res = await service.brand.brand.list();
+		brandList.value = res || [];
+	} catch (error) {
+		console.error('加载品牌列表失败:', error);
+	}
+
+	// 构建可管理品牌下拉选项
+	const brandOptions = buildBrandOptions();
+	Search.value?.setOptions('brandId', brandOptions);
+});
 </script>

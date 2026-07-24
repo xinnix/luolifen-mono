@@ -7,7 +7,7 @@
 				<cl-add-btn />
 			<!-- 导入按钮 -->
 			<cl-import-btn
-ref="importRef" template="/老销售员导入模板.xlsx" :on-config="onImportConfig"
+	ref="importRef" template="/老销售员导入模板.xlsx" :on-config="onImportConfig"
 				:on-submit="onImportSubmit" />
 			<!-- 导出按钮 -->
 			<cl-export-btn :columns="Table?.columns" />
@@ -52,11 +52,47 @@ import { useCrud, useTable, useUpsert, useSearch } from "@cool-vue/crud";
 import { useCool } from "/@/cool";
 import { useI18n } from "vue-i18n";
 import { ElMessage } from 'element-plus';
-import { ref, onMounted, computed } from 'vue';
+import { ref, computed, onMounted } from 'vue';
+import { useUserStore } from '/@/modules/base/store/user';
 import StoreSelect from '../components/store-select.vue';
 
 const { service } = useCool();
 const { t } = useI18n();
+const user = useUserStore();
+
+// 品牌列表
+const brandList = ref<any[]>([]);
+const selectedBrand = ref<number | undefined>(undefined);
+
+/**
+ * 解析当前管理员的品牌权限为数字数组
+ * brandIds 可能为 string[]（TypeORM simple-array 已解析）或原始字符串
+ */
+function getAdminBrandIds(): number[] {
+	const raw = user.info?.brandIds;
+	if (!raw) return [];
+	if (Array.isArray(raw)) {
+		return raw.map(Number).filter(id => Number.isFinite(id));
+	}
+	if (typeof raw === 'string') {
+		return raw.split(',').map(s => Number(s.trim())).filter(id => Number.isFinite(id));
+	}
+	return [];
+}
+
+/**
+ * 构建品牌下拉选项，按当前管理员品牌权限过滤
+ * 超管 / 未配置 brandIds → 全部品牌
+ */
+function buildBrandOptions() {
+	const ids = getAdminBrandIds();
+	const opts = brandList.value.map((x: any) => ({
+		label: x.name,
+		value: x.id
+	}));
+	if (ids.length === 0) return opts;
+	return opts.filter((x: any) => ids.includes(Number(x.value)));
+}
 
 // 导入相关
 const importRef = ref();
@@ -138,6 +174,41 @@ const dealerOptions = computed(() => dealerList.value.map(d => ({ label: d.name,
 // cl-search
 const Search = useSearch({
 	items: [
+		{
+			label: t("同步状态"),
+			prop: "syncStatus",
+			component: {
+				name: "el-select",
+				props: {
+					clearable: true,
+					placeholder: "同步状态",
+					onChange(val: any) {
+						refresh({ syncStatus: val || undefined });
+					}
+				},
+				options: [
+					{ label: "全部", value: "" },
+					{ label: "已同步", value: "synced" },
+					{ label: "未同步", value: "unsynced" }
+				]
+			}
+		},
+		{
+			label: t("品牌"),
+			prop: "brandId",
+			component: {
+				name: "el-select",
+				props: {
+					clearable: true,
+					filterable: true,
+					placeholder: "请选择品牌",
+					onChange(val: any) {
+						refresh({ brandId: val || undefined });
+					}
+				},
+				options: []
+			}
+		},
 		{
 			label: t("姓名"),
 			prop: "name",
@@ -264,31 +335,6 @@ async function onImportSubmit(data: any, { done, close }) {
 				createBy: (item['创建人/邀请人'] || item.createBy || '系统导入').toString().trim()
 			};
 
-			// 基础数据验证
-			// if (!processed.name) {
-			// 	throw new Error(`第${index + 1}行：姓名不能为空`);
-			// }
-			// if (!processed.phone) {
-			// 	throw new Error(`第${index + 1}行：手机号不能为空`);
-			// }
-
-			// 手机号格式验证
-			// const phonePattern = /^1[3-9]\d{9}$/;
-			// if (!phonePattern.test(processed.phone)) {
-			// 	throw new Error(`第${index + 1}行：手机号格式不正确`);
-			// }
-
-			// // 处理状态字段
-			// if (typeof processed.status === 'string') {
-			// 	if (processed.status === '正常' || processed.status === '启用') {
-			// 		processed.status = 1;
-			// 	} else if (processed.status === '禁用' || processed.status === '停用') {
-			// 		processed.status = 0;
-			// 	} else {
-			// 		processed.status = parseInt(processed.status) || 1;
-			// 	}
-			// }
-
 			return processed;
 		});
 
@@ -316,4 +362,18 @@ async function onImportSubmit(data: any, { done, close }) {
 		done();
 	}
 }
+
+// 挂载时加载品牌列表
+onMounted(async () => {
+	try {
+		const res = await service.brand.brand.list();
+		brandList.value = res || [];
+	} catch (error) {
+		console.error('加载品牌列表失败:', error);
+	}
+
+	// 构建可管理品牌下拉选项
+	const brandOptions = buildBrandOptions();
+	Search.value?.setOptions('brandId', brandOptions);
+});
 </script>
