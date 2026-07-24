@@ -1,7 +1,7 @@
 import { Body, Inject, Post } from '@midwayjs/core';
 import { CoolController, BaseController } from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
-import { Repository, Like, Not, IsNull, In } from 'typeorm';
+import { Repository, Not, IsNull, In, SelectQueryBuilder } from 'typeorm';
 import { UserExpertEntity } from '../../entity/expert';
 import { DealerDealerEntity } from '../../../dealer/entity/dealer';
 import { UserExpertService } from '../../service/expert';
@@ -15,6 +15,28 @@ import { UserExpertService } from '../../service/expert';
   pageQueryOp: {
     fieldEq: ['status', 'dealerId', 'name', 'phone'],
     keyWordLikeFields: ['name', 'phone', 'dealerName'],
+    extend: async (find: SelectQueryBuilder<UserExpertEntity>, ctx?: any) => {
+      const syncStatus = ctx?.request?.body?.syncStatus;
+      const brandId = Number(ctx?.request?.body?.brandId);
+
+      // 同步状态筛选
+      if (syncStatus === 'synced') {
+        find.andWhere('a.dealerId IS NOT NULL');
+      } else if (syncStatus === 'unsynced') {
+        find.andWhere('a.dealerId IS NULL');
+      }
+
+      // 品牌筛选：通过 dealerId 关联经销商，查找品牌Ids中包含该品牌的经销商
+      // 注意：cool-midway page 通过 getSql()+sqlParams 执行原生查询，
+      // extend 内若使用参数化 andWhere，参数不会被 sqlParams 收集，
+      // 会造成占位符与参数数量错位（LIMIT 报语法错），故用内联。
+      // brandId 已经过 Number 校验，无注入风险。
+      if (Number.isFinite(brandId) && brandId > 0) {
+        find.andWhere(
+          `a.dealerId IN (SELECT d.id FROM dealer_dealer d WHERE FIND_IN_SET(${brandId}, d.brandIds))`
+        );
+      }
+    },
   },
 })
 export class AdminUserExpertController extends BaseController {
