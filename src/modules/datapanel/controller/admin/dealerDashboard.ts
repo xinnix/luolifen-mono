@@ -67,6 +67,9 @@ export class AdminDatapanelDealerDashboardController extends BaseController {
   @InjectEntityModel(InventoryTransferEntity)
   inventoryTransferEntity: Repository<InventoryTransferEntity>;
 
+  @InjectEntityModel(ProductProductEntity)
+  productEntity: Repository<ProductProductEntity>;
+
   /**
    * 获取经销商概览数据
    */
@@ -86,29 +89,21 @@ export class AdminDatapanelDealerDashboardController extends BaseController {
     const lowStockProducts = await this.getLowStockProducts(dealerId);
 
     if (!latestReport) {
-      // 模拟数据
+      // 日报不存在时，从实时库存表直接查询
+      const realtime = await this.getRealtimeInventoryMetrics(dealerId);
       return this.ok({
-        totalSku: 1380,
-        totalInventory: 15700,
-        totalInventoryValue: 3250000,
-        stockDistribution: { normal: 1159, low: 118, out: 3 },
+        totalSku: realtime.totalSku,
+        totalInventory: realtime.totalInventory,
+        totalInventoryValue: realtime.totalInventoryValue,
         trends: {
-          skuGrowth: 8.5,
-          inventoryChange: 15.8,
-          valueChange: 12.6,
+          skuGrowth: 0,
+          inventoryChange: 0,
+          valueChange: 0,
         },
-        topSellingProducts: [
-          { name: '雅诗兰黛小棕瓶精华', inventory: 2900 },
-          { name: 'SK-II神仙水', inventory: 1700 },
-          { name: '兰蔻小黑瓶精华', inventory: 3200 },
-        ],
-        mostInventoryProducts: [
-          { name: '迪奥烈艳蓝金唇膏', inventory: 8 },
-          { name: '阿玛尼红管唇釉', inventory: 12 },
-          { name: '娇兰帝皇蜂姿眼霜', inventory: 15 },
-        ],
-        reportDate: null,
-        generatedAt: null,
+        highStockProducts,
+        lowStockProducts,
+        reportDate: today,
+        generatedAt: new Date().toISOString(),
       });
     }
 
@@ -181,6 +176,44 @@ export class AdminDatapanelDealerDashboardController extends BaseController {
       console.error('获取库存最低产品数据失败', error);
       return [];
     }
+  }
+
+  /**
+   * 实时查询库存指标
+   * 当日报表不存在时作为降级方案使用
+   */
+  private async getRealtimeInventoryMetrics(dealerId: number) {
+    const inventoryStocks = await this.inventoryStockEntity
+      .createQueryBuilder('stock')
+      .leftJoinAndSelect(
+        ProductProductEntity,
+        'product',
+        'stock.productId = product.id'
+      )
+      .select([
+        'stock.*',
+        'product.price as price',
+      ])
+      .where('stock.dealerId = :dealerId', { dealerId })
+      .andWhere('stock.currentStockQuantity > :quantity', { quantity: 0 })
+      .getRawMany();
+
+    const totalInventory = inventoryStocks.reduce(
+      (acc, stock) => acc + Number(stock.currentStockQuantity || 0),
+      0
+    );
+    const totalInventoryValue = inventoryStocks.reduce(
+      (acc, stock) =>
+        acc +
+        Number(stock.currentStockQuantity || 0) * Number(stock.price || 0),
+      0
+    );
+
+    return {
+      totalSku: inventoryStocks.length,
+      totalInventory,
+      totalInventoryValue,
+    };
   }
 
   /**
