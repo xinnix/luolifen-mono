@@ -706,13 +706,17 @@ async function openProductCodes(row: any) {
 	productCodesData.productName = row.productName;
 	productCodesData.productId = row.productId;
 	productCodesData.dealerId = row.dealerId;
-	productCodesVisible.value = true;
 
 	// 重置所有状态
 	resetAllFilters();
 
 	// 默认显示整箱标签页
 	activeTab.value = 'boxed';
+
+	productCodesVisible.value = true;
+
+	// 首次打开立即请求整箱数据，避免首次打开时整箱列表空白
+	await searchBoxedList();
 }
 
 // 重置所有筛选条件
