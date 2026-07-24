@@ -52,12 +52,14 @@ const initChart = async () => {
 
     chartInstance = echarts.init(chartContainer.value);
 
+    const isEmpty = chartCategoryData.value.length === 0;
+
     const option = {
-        tooltip: {
+        tooltip: isEmpty ? { show: false } : {
             trigger: 'item',
             formatter: '{a} <br/>{b}: {c} ({d}%)'
         },
-        series: [
+        series: isEmpty ? [] : [
             {
                 name: '产品分类',
                 type: 'pie',
@@ -84,7 +86,19 @@ const initChart = async () => {
                     show: false
                 }
             }
-        ]
+        ],
+        graphic: isEmpty ? [
+            {
+                type: 'text',
+                left: 'center',
+                top: 'middle',
+                style: {
+                    text: '暂无数据',
+                    fontSize: 14,
+                    fill: '#999'
+                }
+            }
+        ] : undefined
     };
 
     chartInstance.setOption(option);
@@ -102,13 +116,7 @@ const loadData = () => {
             color: colors[index % colors.length]
         }));
     } else {
-        // 使用默认数据
-        chartCategoryData.value = [
-            { name: '智能手机', count: 4280, percentage: 27.3, color: colors[0] },
-            { name: '笔记本电脑', count: 3650, percentage: 23.3, color: colors[1] },
-            { name: '音频设备', count: 2980, percentage: 19.0, color: colors[2] },
-            { name: '其他', count: 5290, percentage: 30.4, color: colors[3] }
-        ];
+        chartCategoryData.value = [];
     }
 
     updateChart();
@@ -123,8 +131,9 @@ const handleResize = () => {
 const updateChart = async () => {
     await nextTick();
     if (chartInstance) {
+        const isEmpty = chartCategoryData.value.length === 0;
         const option = {
-            series: [{
+            series: isEmpty ? [] : [{
                 data: chartCategoryData.value.map(item => ({
                     value: item.count,
                     name: item.name,
@@ -132,7 +141,20 @@ const updateChart = async () => {
                         color: item.color
                     }
                 }))
-            }]
+            }],
+            graphic: isEmpty ? [
+                {
+                    type: 'text',
+                    left: 'center',
+                    top: 'middle',
+                    style: {
+                        text: '暂无数据',
+                        fontSize: 14,
+                        fill: '#999'
+                    }
+                }
+            ] : undefined,
+            tooltip: isEmpty ? { show: false } : undefined,
         };
         chartInstance.setOption(option);
     }

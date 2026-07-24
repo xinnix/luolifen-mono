@@ -50,8 +50,10 @@ const initChart = async () => {
 
     chartInstance = echarts.init(chartContainer.value);
 
+    const isEmpty = chartTrendData.value.length === 0;
+
     const option = {
-        tooltip: {
+        tooltip: isEmpty ? undefined : {
             trigger: 'axis',
             axisPointer: {
                 type: 'cross',
@@ -68,7 +70,7 @@ const initChart = async () => {
             }
         },
         legend: {
-            data: ['库存量', '入库', '出库'],
+            data: isEmpty ? [] : ['库存量', '入库', '出库'],
             top: 10
         },
         grid: {
@@ -78,12 +80,24 @@ const initChart = async () => {
             top: '15%',
             containLabel: true
         },
-        xAxis: {
+        xAxis: isEmpty ? {
+            type: 'category',
+            data: [],
+            axisLabel: { show: false },
+            axisTick: { show: false },
+            splitLine: { show: false },
+        } : {
             type: 'category',
             data: chartTrendData.value.map(item => item.date),
             boundaryGap: false
         },
-        yAxis: [
+        yAxis: isEmpty ? {
+            type: 'value',
+            name: '数量',
+            splitLine: { show: false },
+            axisLabel: { show: false },
+            axisTick: { show: false },
+        } : [
             {
                 type: 'value',
                 name: '数量',
@@ -93,7 +107,7 @@ const initChart = async () => {
                 }
             }
         ],
-        series: [
+        series: isEmpty ? [] : [
             {
                 name: '库存量',
                 type: 'line',
@@ -128,7 +142,19 @@ const initChart = async () => {
                     color: '#fac858'
                 }
             }
-        ]
+        ],
+        graphic: isEmpty ? [
+            {
+                type: 'text',
+                left: 'center',
+                top: 'middle',
+                style: {
+                    text: '暂无数据',
+                    fontSize: 14,
+                    fill: '#999'
+                }
+            }
+        ] : undefined
     };
 
     chartInstance.setOption(option);
@@ -136,7 +162,7 @@ const initChart = async () => {
 
 const loadChartData = () => {
     const days = selectedPeriod.value === '7d' ? 7 : selectedPeriod.value === '30d' ? 30 : 90;
-    
+
     if (props.trendData && props.trendData.length > 0) {
         // 根据选择的时间段过滤数据
         const filteredData = props.trendData.slice(-days);
@@ -147,24 +173,7 @@ const loadChartData = () => {
             outbound: item.outbound
         }));
     } else {
-        // 使用默认数据
-        const mockData: any[] = [];
-        const baseDate = new Date();
-
-        for (let i = days - 1; i >= 0; i--) {
-            const date = new Date(baseDate);
-            date.setDate(date.getDate() - i);
-            const dateStr = `${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-
-            mockData.push({
-                date: dateStr,
-                inventory: Math.floor(Math.random() * 500) + 1500 + Math.sin(i * 0.1) * 200,
-                inbound: Math.floor(Math.random() * 200) + 50,
-                outbound: Math.floor(Math.random() * 180) + 40
-            });
-        }
-
-        chartTrendData.value = mockData;
+        chartTrendData.value = [];
     }
 
     updateChart();
@@ -173,21 +182,53 @@ const loadChartData = () => {
 const updateChart = () => {
     if (!chartInstance) return;
 
+    const isEmpty = chartTrendData.value.length === 0;
+
     const option = {
-        xAxis: {
-            data: chartTrendData.value.map(item => item.date)
+        xAxis: isEmpty ? {
+            data: [],
+            axisLabel: { show: false },
+            axisTick: { show: false },
+            splitLine: { show: false },
+        } : {
+            data: chartTrendData.value.map(item => item.date),
+            boundaryGap: false,
+            axisLabel: { show: true },
+            axisTick: { show: true },
+            splitLine: { show: true },
         },
-        series: [
+        yAxis: isEmpty ? {
+            type: 'value',
+            name: '数量',
+            splitLine: { show: false },
+            axisLabel: { show: false },
+            axisTick: { show: false },
+        } : [
             {
-                data: chartTrendData.value.map(item => item.inventory)
-            },
-            {
-                data: chartTrendData.value.map(item => item.inbound)
-            },
-            {
-                data: chartTrendData.value.map(item => item.outbound)
+                type: 'value',
+                name: '数量',
+                position: 'left',
+                axisLabel: { formatter: '{value}' }
             }
-        ]
+        ],
+        series: isEmpty ? [] : [
+            { data: chartTrendData.value.map(item => item.inventory) },
+            { data: chartTrendData.value.map(item => item.inbound) },
+            { data: chartTrendData.value.map(item => item.outbound) }
+        ],
+        graphic: isEmpty ? [
+            {
+                type: 'text',
+                left: 'center',
+                top: 'middle',
+                style: { text: '暂无数据', fontSize: 14, fill: '#999' }
+            }
+        ] : undefined,
+        legend: {
+            data: isEmpty ? [] : ['库存量', '入库', '出库'],
+            top: 10
+        },
+        tooltip: isEmpty ? { show: false } : undefined,
     };
 
     chartInstance.setOption(option);
