@@ -348,11 +348,50 @@ export class DealerDataCalculationService {
 
   // 其他私有方法的实现...
   private async calculateInventoryTrend(dealerId: number, dataDate: string) {
+    // 查询当前经销商当日的库存、入库、出库数据
+    const inventoryStocks = await this.inventoryStockEntity
+      .createQueryBuilder('stock')
+      .select('SUM(stock.currentStockQuantity)', 'inventoryCount')
+      .where('stock.dealerId = :dealerId', { dealerId })
+      .andWhere('stock.currentStockQuantity > 0')
+      .getRawOne();
+
+    const inboundResult = await this.inventoryAdjustEntity
+      .createQueryBuilder('adjust')
+      .select('SUM(adjust.adjustQuantity)', 'inboundCount')
+      .where('adjust.dealerId = :dealerId', { dealerId })
+      .andWhere('adjust.adjustType = :adjustType', { adjustType: 1 })
+      .andWhere('adjust.createTime >= :dataDate', {
+        dataDate: dayjs(dataDate).startOf('day').toISOString(),
+      })
+      .andWhere('adjust.createTime < :nextDate', {
+        nextDate: dayjs(dataDate).endOf('day').toISOString(),
+      })
+      .getRawOne();
+
+    const outboundResult = await this.inventoryAdjustEntity
+      .createQueryBuilder('adjust')
+      .select('SUM(adjust.adjustQuantity)', 'outboundCount')
+      .where('adjust.dealerId = :dealerId', { dealerId })
+      .andWhere('adjust.adjustType = :adjustType', { adjustType: 2 })
+      .andWhere('adjust.createTime >= :dataDate', {
+        dataDate: dayjs(dataDate).startOf('day').toISOString(),
+      })
+      .andWhere('adjust.createTime < :nextDate', {
+        nextDate: dayjs(dataDate).endOf('day').toISOString(),
+      })
+      .getRawOne();
+
+    // 从日报表中获取当日的销售数据
+    const dailyReport = await this.dealerDailyReportRepository.findOne({
+      where: { dealerId, reportDate: dataDate },
+    });
+
     return {
-      inventoryCount: 3420,
-      inboundCount: 245,
-      outboundCount: 198,
-      salesCount: 198,
+      inventoryCount: Number(inventoryStocks?.inventoryCount || 0),
+      inboundCount: Number(inboundResult?.inboundCount || 0),
+      outboundCount: Number(outboundResult?.outboundCount || 0),
+      salesCount: dailyReport ? (dailyReport.dailyInbound + dailyReport.dailyOutbound) : 0,
     };
   }
 

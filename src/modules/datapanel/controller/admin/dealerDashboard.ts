@@ -351,34 +351,6 @@ export class AdminDatapanelDealerDashboardController extends BaseController {
       order: { reportDate: 'ASC' },
     });
 
-    // 如果没有真实数据，返回模拟数据
-    if (trendData.length === 0) {
-      const mockData = [];
-      for (let i = days - 1; i >= 0; i--) {
-        const date = subDays(endDate, i);
-        const dayOfWeek = date.getDay();
-        const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
-        const weekendFactor = isWeekend ? 0.7 : 1.0;
-
-        mockData.push({
-          date: format(date, 'yyyy-MM-dd'),
-          inventory: Math.floor(
-            14000 + Math.sin(i * 0.1) * 1500 + Math.random() * 800
-          ),
-          inbound: Math.floor(
-            (120 + Math.sin(i * 0.15) * 40 + Math.random() * 60) * weekendFactor
-          ),
-          outbound: Math.floor(
-            (100 + Math.sin(i * 0.12) * 35 + Math.random() * 50) * weekendFactor
-          ),
-          sales: Math.floor(
-            (80 + Math.sin(i * 0.18) * 25 + Math.random() * 40) * weekendFactor
-          ),
-        });
-      }
-      return this.ok(mockData);
-    }
-
     const chartData = trendData.map(item => ({
       date: item.reportDate,
       inventory: item.totalInventory,
@@ -404,13 +376,7 @@ export class AdminDatapanelDealerDashboardController extends BaseController {
       .getRawMany();
 
     if (productData.length === 0) {
-      // 模拟数据
-      return this.ok([
-        { name: '智能手机', value: 4280 },
-        { name: '笔记本电脑', value: 3650 },
-        { name: '音频设备', value: 2980 },
-        { name: '其他', value: 5290 },
-      ]);
+      return this.ok([]);
     }
     // 先计算百分比
     const totalQuantity = productData.reduce(
