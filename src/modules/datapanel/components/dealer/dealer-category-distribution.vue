@@ -56,6 +56,7 @@ const initChart = async () => {
 
     const option = {
         tooltip: isEmpty ? { show: false } : {
+            show: true,
             trigger: 'item',
             formatter: '{a} <br/>{b}: {c} ({d}%)'
         },
@@ -92,13 +93,14 @@ const initChart = async () => {
                 type: 'text',
                 left: 'center',
                 top: 'middle',
+                silent: true,
                 style: {
                     text: '暂无数据',
                     fontSize: 14,
                     fill: '#999'
                 }
             }
-        ] : undefined
+        ] : []
     };
 
     chartInstance.setOption(option);
@@ -133,8 +135,14 @@ const updateChart = async () => {
     if (chartInstance) {
         const isEmpty = chartCategoryData.value.length === 0;
 
+        // 当有数据时，先 clear 再 setOption 确保旧 graphic 被完全清除
+        if (!isEmpty) {
+            chartInstance.clear();
+        }
+
         const option = {
             tooltip: isEmpty ? { show: false } : {
+                show: true,
                 trigger: 'item',
                 formatter: '{a} <br/>{b}: {c} ({d}%)'
             },
@@ -171,16 +179,17 @@ const updateChart = async () => {
                     type: 'text',
                     left: 'center',
                     top: 'middle',
+                    silent: true,
                     style: {
                         text: '暂无数据',
                         fontSize: 14,
                         fill: '#999'
                     }
                 }
-            ] : undefined
+            ] : []
         };
 
-        chartInstance.setOption(option);
+        chartInstance.setOption(option, { replaceMerge: ['graphic'] });
     }
 };
 
