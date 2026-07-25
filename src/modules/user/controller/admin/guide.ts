@@ -19,6 +19,17 @@ import { DealerDealerService } from '../../../dealer/service/dealer';
     extend: async (find: SelectQueryBuilder<UserGuideEntity>, ctx?: any) => {
       const syncStatus = ctx?.request?.body?.syncStatus;
       const brandId = Number(ctx?.request?.body?.brandId);
+      const name = ctx?.request?.body?.name;
+      const phone = ctx?.request?.body?.phone;
+
+      // 姓名模糊搜索（不使用 fieldLike，避免 Cool-Admin getSql() 参数错位）
+      if (name) {
+        find.andWhere(`a.name LIKE '%${name}%'`);
+      }
+      // 手机号模糊搜索
+      if (phone) {
+        find.andWhere(`a.phone LIKE '%${phone}%'`);
+      }
 
       // 同步状态筛选
       if (syncStatus === 'synced') {
