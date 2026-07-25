@@ -4,7 +4,7 @@
 			<!-- 刷新按钮 -->
 			<cl-refresh-btn />
 				<!-- 新增按钮 -->
-				<cl-add-btn />
+				<!-- <cl-add-btn /> -->
 			<!-- 导入按钮 -->
 			<cl-import-btn
 	ref="importRef" template="/老销售员导入模板.xlsx" :on-config="onImportConfig"
@@ -196,13 +196,15 @@ const Search = useSearch({
 		{
 			label: t("品牌"),
 			prop: "brandId",
+			value: selectedBrand,
 			component: {
 				name: "el-select",
 				props: {
-					clearable: true,
+					clearable: false,
 					filterable: true,
 					placeholder: "请选择品牌",
 					onChange(val: any) {
+						selectedBrand.value = val || undefined;
 						refresh({ brandId: val || undefined });
 					}
 				},
@@ -375,5 +377,15 @@ onMounted(async () => {
 	// 构建可管理品牌下拉选项
 	const brandOptions = buildBrandOptions();
 	Search.value?.setOptions('brandId', brandOptions);
+
+	// 默认选中第一个可管理品牌（与 dealerForAdmin 逻辑一致）
+	const firstRealBrand = brandOptions.find((x: any) => x.value !== undefined);
+	if (firstRealBrand) {
+		selectedBrand.value = firstRealBrand.value;
+		Search.value?.setForm('brandId', firstRealBrand.value);
+		Crud.value?.refresh({ brandId: firstRealBrand.value });
+	} else {
+		Crud.value?.refresh({});
+	}
 });
 </script>

@@ -3,8 +3,7 @@
 		<cl-row>
 			<!-- 刷新按钮 -->
 			<cl-refresh-btn />
-			<!-- 新增按钮 -->
-			<cl-add-btn />
+			<!-- <cl-add-btn /> -->
 			<!-- 删除按钮 -->
 			<cl-multi-delete-btn />
 			<!-- 导入按钮 -->
@@ -181,17 +180,55 @@ const Search = useSearch({
 		{
 			label: t("品牌"),
 			prop: "brandId",
+			value: selectedBrand,
 			component: {
 				name: "el-select",
 				props: {
-					clearable: true,
+					clearable: false,
 					filterable: true,
 					placeholder: "请选择品牌",
 					onChange(val: any) {
+						selectedBrand.value = val || undefined;
 						refresh({ brandId: val || undefined });
 					}
 				},
 				options: []
+			}
+		},
+		{
+			label: t("姓名"),
+			prop: "name",
+			component: {
+				name: "el-input", props: {
+					clearable: true, placeholder: "请输入姓名", onChange(value) {
+						if (!value)
+							Crud.value?.refresh({ name: null });
+					},
+				}
+			}
+		},
+		{
+			label: t("手机号"),
+			prop: "phone",
+			component: {
+				name: "el-input", props: {
+					clearable: true, placeholder: "请输入手机号", onChange(value) {
+						if (!value)
+							Crud.value?.refresh({ phone: null });
+					}
+				}
+			}
+		},
+		{
+			label: t("经销商"),
+			prop: "keyWord",
+			component: {
+				name: "el-input", props: {
+					clearable: true, placeholder: "请输入经销商名称", onChange(value) {
+						if (!value)
+							Crud.value?.refresh({ keyWord: null });
+					}
+				}
 			}
 		}
 	]
@@ -315,5 +352,15 @@ onMounted(async () => {
 	// 构建可管理品牌下拉选项
 	const brandOptions = buildBrandOptions();
 	Search.value?.setOptions('brandId', brandOptions);
+
+	// 默认选中第一个可管理品牌（与 dealerForAdmin 逻辑一致）
+	const firstRealBrand = brandOptions.find((x: any) => x.value !== undefined);
+	if (firstRealBrand) {
+		selectedBrand.value = firstRealBrand.value;
+		Search.value?.setForm('brandId', firstRealBrand.value);
+		Crud.value?.refresh({ brandId: firstRealBrand.value });
+	} else {
+		Crud.value?.refresh({});
+	}
 });
 </script>
