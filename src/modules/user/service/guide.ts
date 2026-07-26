@@ -44,7 +44,7 @@ export class UserGuideService extends BaseService {
       return super.add(param);
     }
     // 先拿到{name,phone}
-    const { name, phone } = param;
+    const { name, phone, dealerId: inputDealerId } = param;
     const operatorId = this.ctx.admin.userId;
     const operator = await this.baseSysUserEntity.findOne({
       where: {
@@ -70,11 +70,26 @@ export class UserGuideService extends BaseService {
     if (isExist) {
       throw new CoolCommException('该手机号已被绑定为美导');
     }
+
+    // 确定 dealerId：优先使用前端传入的，再回退到操作人的
+    let dealerId: number;
+    if (inputDealerId) {
+      dealerId = inputDealerId;
+    } else if (operator?.dealerId) {
+      dealerId = operator.dealerId;
+    } else {
+      throw new CoolCommException('缺少经销商信息');
+    }
+
     const dealer = await this.dealerDealerEntity.findOne({
       where: {
-        id: operator.dealerId,
+        id: dealerId,
       },
     });
+
+    if (!dealer) {
+      throw new CoolCommException('经销商不存在');
+    }
 
     const guide = await this.userGuideEntity.save({
       name,
