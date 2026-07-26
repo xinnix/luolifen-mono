@@ -184,7 +184,7 @@ const Search = useSearch({
 			component: {
 				name: "el-select",
 				props: {
-					clearable: false,
+					clearable: true,
 					filterable: true,
 					placeholder: "请选择品牌",
 					onChange(val: any) {

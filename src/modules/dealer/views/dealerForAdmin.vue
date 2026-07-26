@@ -99,7 +99,7 @@ import { useUserStore } from '/@/modules/base/store/user';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import * as XLSX from 'xlsx';
 import { ArrowDown } from '@element-plus/icons-vue';
-const { service } = useCool();
+const { service, router } = useCool();
 const { t } = useI18n();
 const brandList = ref<any[]>([]);
 const curUserDealer = ref();
@@ -451,8 +451,21 @@ const Table = useTable({
 		},
 		{
 			type: 'op',
-			width: 220,
-			buttons: ['edit', 'delete']
+			width: 280,
+			buttons({ scope }) {
+				return [
+					{
+						label: '详情',
+						type: 'primary',
+						size: 'small',
+						onClick: () => {
+							router.push('/dealer/detail/' + scope.row.id);
+						}
+					},
+					'edit',
+					'delete'
+				];
+			}
 		}
 	]
 });
