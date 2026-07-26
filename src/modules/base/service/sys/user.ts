@@ -88,13 +88,13 @@ export class BaseSysUserService extends BaseService {
     if (!_.isEmpty(result.list)) {
       const userIds = result.list.map(e => e.id);
       const roles: BaseSysRoleEntity[] = await this.nativeQuery(
-        'SELECT b.name, a.userId FROM base_sys_user_role a LEFT JOIN base_sys_role b ON a.roleId = b.id WHERE a.userId in (?) ',
+        'SELECT b.name, a.userId, a.roleId FROM base_sys_user_role a LEFT JOIN base_sys_role b ON a.roleId = b.id WHERE a.userId in (?) ',
         [userIds]
       );
       result.list.forEach(e => {
         const arr = roles.filter(a => a.userId == e.id);
 
-        e['roleIds'] = arr.map(a => a.userId);
+        e['roleIdList'] = arr.map(a => Number(a.roleId));
         e['roleName'] = arr.map(a => a.name).join(',');
       });
     }
