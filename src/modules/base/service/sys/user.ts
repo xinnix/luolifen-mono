@@ -87,7 +87,7 @@ export class BaseSysUserService extends BaseService {
     // 匹配角色
     if (!_.isEmpty(result.list)) {
       const userIds = result.list.map(e => e.id);
-      const roles: BaseSysRoleEntity[] = await this.nativeQuery(
+      const roles: any[] = await this.nativeQuery(
         'SELECT b.name, a.userId, a.roleId FROM base_sys_user_role a LEFT JOIN base_sys_role b ON a.roleId = b.id WHERE a.userId in (?) ',
         [userIds]
       );
