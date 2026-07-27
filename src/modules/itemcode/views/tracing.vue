@@ -85,9 +85,62 @@ type="primary" size="large" :loading="loading" @click="searchTrace"
                         </div>
                     </div>
 
+                    <!-- 生命周期状态条 -->
+                    <div v-if="tracingResult" class="lifecycle-bar">
+                        <div class="step-row">
+                            <div
+                                v-for="(step, si) in lifecycleSteps"
+                                :key="si"
+                                class="step-item"
+                                :class="{
+                                    reached: step.reached,
+                                    current: step.current,
+                                    future: !step.reached && !step.current
+                                }">
+                                <div class="step-icon">
+                                    <el-icon><component :is="step.icon" /></el-icon>
+                                </div>
+                                <div class="step-label">{{ step.label }}</div>
+                                <div v-if="step.current" class="step-marker">
+                                    <el-icon><location-filled /></el-icon>
+                                </div>
+                            </div>
+                            <template v-for="(step, si) in lifecycleSteps" :key="'wrap-' + si">
+                                <div v-if="si < lifecycleSteps.length - 1" class="step-connector"
+                                    :class="{ reached: step.reached }" />
+                            </template>
+                        </div>
+                        <div class="stage-hint">
+                            <el-tag
+                                :type="(currentStageData?.tagType || 'info') as any"
+                                size="small"
+                                effect="dark"
+                                class="stage-tag">
+                                <el-icon style="margin-right: 4px;">
+                                    <component :is="currentStageData?.icon" />
+                                </el-icon>
+                                {{ currentStageData?.label || '未知状态' }}
+                            </el-tag>
+                            <span class="stage-desc">{{ currentStageText }}</span>
+                        </div>
+                    </div>
+
+                    <!-- 当前所在位置卡片 -->
+                    <div v-if="tracingResult && currentLocationText" class="location-card">
+                        <el-icon class="location-pin">
+                            <location-filled />
+                        </el-icon>
+                        <span class="location-text">当前位置：</span>
+                        <span class="location-value">{{ currentLocationText }}</span>
+                    </div>
+
                     <el-descriptions :column="1" border size="default" class="info-descriptions">
-                        <el-descriptions-item label="查询码" label-class-name="desc-label">
-                            <el-tag type="info" size="default" class="code-tag">{{ tracingResult.code }}</el-tag>
+                        <el-descriptions-item label="查询条码" label-class-name="desc-label">
+                            <div class="code-display">
+                                <el-tag :type="tracingResult.isBoxCode ? 'warning' : 'info'" size="default" class="code-tag">{{ tracingResult.code }}</el-tag>
+                                <el-tag v-if="tracingResult.isBoxCode" size="small" type="warning" effect="plain" class="code-type-tag">箱码</el-tag>
+                                <el-tag v-else size="small" type="info" effect="plain" class="code-type-tag">产品码</el-tag>
+                            </div>
                         </el-descriptions-item>
                         <el-descriptions-item label="品牌名称" label-class-name="desc-label">
                             <span class="desc-value">{{ brandName }}</span>
@@ -95,32 +148,51 @@ type="primary" size="large" :loading="loading" @click="searchTrace"
                         <el-descriptions-item label="产品名称" label-class-name="desc-label">
                             <span class="desc-value">{{ productName }}</span>
                         </el-descriptions-item>
-                        <el-descriptions-item label="当前状态" label-class-name="desc-label">
-
-                            {{ currentStatusDescription }}
-
+                        <el-descriptions-item label="包装形态" label-class-name="desc-label">
+                            <div class="package-info">
+                                <template v-if="!tracingResult.isBoxCode">
+                                    <el-tag v-if="tracingResult.kitInfo?.belongsToKit" size="small" type="warning" class="package-tag">
+                                        套盒 {{ tracingResult.kitInfo.kitCode }}
+                                    </el-tag>
+                                    <el-tag v-if="tracingResult.packlog?.packStatus === 1" size="small" type="warning" class="package-tag">
+                                        箱装 {{ tracingResult.itemcode?.relatedBoxCode || '' }}
+                                    </el-tag>
+                                    <el-tag v-if="!tracingResult.kitInfo?.belongsToKit && tracingResult.packlog?.packStatus !== 1" size="small" type="info" class="package-tag">
+                                        散件
+                                    </el-tag>
+                                </template>
+                                <template v-else>
+                                    <el-tag size="small" :type="tracingResult.packlog?.packStatus === 2 ? 'danger' : 'success'" class="package-tag">
+                                        {{ tracingResult.packlog?.packStatus === 2 ? '已拆包' : '整包' }}
+                                    </el-tag>
+                                </template>
+                            </div>
                         </el-descriptions-item>
 
                         <!-- 销售信息展示 -->
                         <template v-if="tracingResult.itemcode?.soldTime">
                             <el-descriptions-item label="售出时间" label-class-name="desc-label">
-                                <span class="desc-value">{{ tracingResult.itemcode.soldTime }}</span>
+                                <div class="sold-info">
+                                    <el-icon><shopping-cart /></el-icon>
+                                    <span class="desc-value">{{ formatTime(tracingResult.itemcode.soldTime) }}</span>
+                                </div>
                             </el-descriptions-item>
                             <el-descriptions-item label="购买人" label-class-name="desc-label">
                                 <div class="buyer-info">
                                     <el-icon class="buyer-icon">
                                         <user />
                                     </el-icon>
-                                    <span class="desc-value">{{ tracingResult.buyer?.nickname || '微信用户' }}</span>
+                                    <span class="desc-value">{{ tracingResult.buyer?.nickname || "微信用户" }}</span>
                                 </div>
                             </el-descriptions-item>
                             <el-descriptions-item
-label="购买人电话" v-if="tracingResult.buyer?.phone"
+                                label="购买人电话" v-if="tracingResult.buyer?.phone"
                                 label-class-name="desc-label">
+                                <el-icon><iphone /></el-icon>
                                 <span class="desc-value">{{ tracingResult.buyer?.phone }}</span>
                             </el-descriptions-item>
                             <el-descriptions-item
-label="推荐人" v-if="tracingResult.recommender"
+                                label="推荐人" v-if="tracingResult.recommender"
                                 label-class-name="desc-label">
                                 <div class="recommender-info">
                                     <span class="desc-value">{{ tracingResult.recommender?.name }}</span>
@@ -131,9 +203,7 @@ label="推荐人" v-if="tracingResult.recommender"
                             </el-descriptions-item>
                         </template>
                     </el-descriptions>
-                </el-card>
-
-                <!-- 空状态 -->
+                </el-card>  <!-- 空状态 -->
                 <el-card v-else-if="!loading" class="empty-card" shadow="never">
                     <el-empty description="请输入条码进行查询" :image-size="120" class="search-empty">
                         <template #image>
@@ -153,10 +223,13 @@ label="推荐人" v-if="tracingResult.recommender"
                             <el-icon class="timeline-icon">
                                 <clock />
                             </el-icon>
-                            <span class="timeline-title">流转历史</span>
+                            <span class="timeline-title">产品流转轨迹</span>
                             <el-tag v-if="timelineEvents.length > 0" type="info" size="small" class="event-count">
                                 共 {{ timelineEvents.length }} 个事件
                             </el-tag>
+                        </div>
+                        <div v-if="timelineEvents.length > 0" class="timeline-subtitle">
+                            按时间倒序排列，最新事件显示在最上方
                         </div>
                     </template>
 
@@ -242,6 +315,9 @@ v-if="item.isCurrent" type="success" size="small"
                                 <warning-filled />
                             </el-icon>
                             <span class="cancelled-title">撤销记录</span>
+                            <el-tooltip content="已被取消或撤销的转运单，不参与当前实际物流" placement="top">
+                                <el-icon class="cancelled-info-icon"><info-filled /></el-icon>
+                            </el-tooltip>
                             <el-tag
 v-if="cancelledTransfers.length > 0" type="warning" size="small"
                                 class="cancelled-count">
@@ -329,7 +405,8 @@ import {
     ChatDotRound,
     LocationFilled,
     WarningFilled,
-    Right
+    Right,
+    Iphone
 } from '@element-plus/icons-vue';
 
 defineOptions({
@@ -375,6 +452,7 @@ interface ItemCode {
     buyerPhone?: string;
     recommenderName?: string;
     recommenderPhone?: string;
+    currentDealerName?: string;
 }
 
 interface PackLog {
@@ -389,6 +467,7 @@ interface PackLog {
     status: number; // 1: 整包, 2: 已拆包
     packTime?: string;
     packOperator?: string;
+    currentDealerName?: string;
 }
 
 interface TracingResult {
@@ -507,10 +586,10 @@ async function searchTrace() {
 // 获取事件类型文本
 function getEventTypeText(type: string) {
     const typeMap = {
-        'success': '已完成',
-        'primary': '已确认',
-        'warning': '待处理',
-        'info': '信息'
+        'success': '✅ 已完成',
+        'primary': '🔵 已确认',
+        'warning': '⏳ 待处理',
+        'info': 'ℹ️ 信息'
     };
     return typeMap[type] || '未知';
 }
@@ -535,73 +614,138 @@ const brandName = computed(() => {
     }
 });
 
-// 计算当前状态描述
-const currentStatusDescription = computed(() => {
-    if (!tracingResult.value) return '未知状态';
+// 格式化时间
+function formatTime(date: string | Date | undefined | null): string {
+    if (!date) return '';
+    const d = new Date(date);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    const h = String(d.getHours()).padStart(2, '0');
+    const min = String(d.getMinutes()).padStart(2, '0');
+    return `${y}-${m}-${day} ${h}:${min}`;
+}
 
-    if (tracingResult.value.itemcode?.soldTime) {
-        return `已售出`;
-    }
-    let desc = '';
+// ---- 生命周期状态计算 ----
 
-    if (!tracingResult.value?.transfers || tracingResult.value.transfers.length === 0) {
-        if (tracingResult.value?.isBoxCode) {
-            desc = tracingResult.value.packlog ? '已收包入库 (无有效流转记录)' : '未知箱码状态';
-        } else {
-            desc = tracingResult.value?.itemcode ? '已生产入库 (无有效流转记录)' : '未知产品码状态';
-        }
-    }
+// 当前产品所处的生命周期阶段（0-4）
+const lifecycleStage = computed(() => {
+    if (!tracingResult.value) return 0;
+    const r = tracingResult.value;
 
-    // 由于后端已经过滤了撤销和取消的流转单，这里的transfers只包含有效记录
-    const latestTransfer = tracingResult.value.transfers[tracingResult.value.transfers.length - 1];
-    if (latestTransfer) {
-        if (latestTransfer.status === 0) {
-            desc = `正在发往经销商 [${latestTransfer.toDealerName || '未知'}]`;
-        } else if (latestTransfer.status === 1) {
-            desc = `已送达经销商 [${latestTransfer.toDealerName || '未知'}]`;
-        } else {
-            // 理论上不应该出现其他状态，因为后端已过滤
-            desc = '状态异常';
-        }
+    // 已售出是最高阶段
+    if (r.itemcode?.soldTime) return 5;
 
-    }
+    // 有已完成（status===1）的流转记录 → 已入库
+    if (r.transfers && r.transfers.some(t => t.status === 1)) return 4;
 
+    // 有流转中（status===0）的流转记录 → 出库中
+    if (r.transfers && r.transfers.some(t => t.status === 0)) return 3;
 
+    // 有打包记录 → 已打包
+    if (r.packlog) return 2;
 
-    if (tracingResult.value.isBoxCode) {
-        desc += `, 箱码状态: ${tracingResult.value.packlog?.packStatus === 2 ? '已拆包' : '整包'}`;
-    } else {
-        if (tracingResult.value.kitInfo?.belongsToKit) {
-            desc += `, 属于套盒 [${tracingResult.value.kitInfo.kitCode}] (内含${tracingResult.value.kitInfo.productQuantity}件)`;
-        }
-        if (tracingResult.value.packlog?.packStatus === 1) {
-            desc += `, 位于箱码 [${tracingResult.value.itemcode?.relatedBoxCode || '未知'}] 内`;
-        } else if (!tracingResult.value.kitInfo?.belongsToKit) {
-            desc += ', 散件';
-        }
-    }
+    // 有码信息 → 已生产入库
+    if (r.itemcode) return 1;
 
-    return desc;
+    return 0;
 });
 
-// 当前状态标签类型
-const currentStatusTagType = computed(() => {
-    if (!tracingResult.value) return 'info';
+// 生命周期各阶段定义
+const lifecycleSteps = computed(() => {
+    if (!tracingResult.value) return [];
+    const stage = lifecycleStage.value;
 
-    if (tracingResult.value.itemcode?.soldTime) {
-        return 'success';
+    // 箱码和产品码有不同的生命周期
+    if (tracingResult.value.isBoxCode) {
+        return [
+            { label: '收包入库', icon: Box, reached: stage >= 1, current: stage === 1 },
+            { label: '出库', icon: ArrowUpBold, reached: stage >= 2, current: stage === 2 },
+            { label: '到货入库', icon: ArrowDownBold, reached: stage >= 3, current: stage === 3 },
+            { label: '已售出', icon: ShoppingCart, reached: stage >= 4, current: stage === 4 },
+        ].slice(0, 4);
     }
 
-    if (!tracingResult.value?.transfers || tracingResult.value.transfers.length === 0) {
-        return 'info';
+    return [
+        { label: '生产入库', icon: Goods, reached: stage >= 1, current: stage === 1 },
+        { label: '已打包', icon: Box, reached: stage >= 2, current: stage === 2 },
+        { label: '出库', icon: ArrowUpBold, reached: stage >= 3, current: stage === 3 },
+        { label: '到货入库', icon: ArrowDownBold, reached: stage >= 4, current: stage === 4 },
+        { label: '已售出', icon: ShoppingCart, reached: stage >= 5, current: stage === 5 },
+    ];
+});
+
+// 当前阶段的数据（标签、图标、颜色）
+const currentStageData = computed(() => {
+    if (!tracingResult.value) return null;
+    const stage = lifecycleStage.value;
+    const r = tracingResult.value;
+
+    if (stage === 5) return { label: '已售出', icon: ShoppingCart, tagType: 'success' };
+    if (stage >= 4) return { label: '已入库', icon: ArrowDownBold, tagType: 'success' };
+    if (stage >= 3) {
+        const transfer = r.transfers && r.transfers.find(t => t.status === 0) || (r.transfers && r.transfers[r.transfers.length - 1]);
+        return { label: '出库中', icon: ArrowUpBold, tagType: 'warning', transfer };
     }
-    const latestTransfer = tracingResult.value.transfers[tracingResult.value.transfers.length - 1];
-    if (latestTransfer.status === 1) {
-        return 'success';
-    } else if (latestTransfer.status === 0) {
-        return 'warning';
+    if (stage >= 2) return { label: '已打包', icon: Box, tagType: 'info' };
+    if (stage >= 1) return { label: '在库', icon: Goods, tagType: 'info' };
+    return { label: '未知', icon: Goods, tagType: 'info' };
+});
+
+// 当前阶段详细文本
+const currentStageText = computed(() => {
+    if (!tracingResult.value) return '';
+    const r = tracingResult.value;
+
+    if (r.itemcode?.soldTime) {
+        return `已于 ${formatTime(r.itemcode.soldTime)} 售出给 ${r.buyer?.nickname || '微信用户'}`;
     }
-    return 'info';
+
+    if (r.transfers && r.transfers.length > 0) {
+        const last = r.transfers[r.transfers.length - 1];
+        if (last.status === 0) {
+            return `从 ${last.fromDealerName} 发往 ${last.toDealerName}，转运中`;
+        }
+        if (last.status === 1) {
+            return `已由 ${last.receiverName || '经销商'} 签收，位于 ${last.toDealerName}`;
+        }
+    }
+
+    if (r.isBoxCode) {
+        return r.packlog ? '已完成收包，在库待流转' : '箱码信息待确认';
+    }
+    return r.itemcode ? '已生产入库，在库待流转' : '';
+});
+
+// 当前位置文本
+const currentLocationText = computed(() => {
+    if (!tracingResult.value) return '';
+    const r = tracingResult.value;
+
+    // 已售出：显示购买方位置
+    if (r.itemcode?.soldTime) return '';
+
+    // 有已完成在途中的流转
+    if (r.transfers && r.transfers.length > 0) {
+        const last = r.transfers[r.transfers.length - 1];
+        if (last.status === 1) {
+            // 已完成
+            return `${last.toDealerName}`;
+        }
+        if (last.status === 0) {
+            // 流转中
+            return `${last.fromDealerName} → ${last.toDealerName}`;
+        }
+    }
+
+    // 无流转记录，显示初始位置
+    if (r.isBoxCode && r.packlog) {
+        return r.packlog.currentDealerName || '总部';
+    }
+    if (r.itemcode) {
+        return r.itemcode.currentDealerName || '总部';
+    }
+    return '';
 });
 
 // 生成时间线事件
@@ -612,12 +756,16 @@ const timelineEvents = computed(() => {
 
     // 1. 最后阶段：添加销售事件（如果已售出）
     if (tracingResult.value.itemcode?.soldTime) {
+        let buyerInfo = `${tracingResult.value.buyer?.nickname || '微信用户'}`;
+        if (tracingResult.value.buyer?.phone) {
+            buyerInfo += ` (${tracingResult.value.buyer?.phone})`;
+        }
         events.push({
             timestamp: tracingResult.value.itemcode.soldTime,
-            title: '已售出',
-            content: `购买人: ${tracingResult.value.buyer?.nickname || '微信用户'}${tracingResult.value.buyer?.phone ? ` (${tracingResult.value.buyer?.phone})` : ''}`,
-            operator: tracingResult.value.recommender ? `推荐人: ${tracingResult.value.recommender?.name}` : '',
-            remark: tracingResult.value.recommender ? `推荐人电话: ${tracingResult.value.recommender?.phone}` : '',
+            title: '🛒 已售出',
+            content: `购买人: ${buyerInfo}`,
+            operator: tracingResult.value.recommender?.name || '',
+            remark: tracingResult.value.recommender?.phone ? `推荐人电话: ${tracingResult.value.recommender?.phone}` : '',
             type: 'success',
             icon: ShoppingCart,
             isCurrent: true // 已售出是最终状态
@@ -627,10 +775,13 @@ const timelineEvents = computed(() => {
     // 2. 中间阶段：添加流转事件
     if (tracingResult.value.transfers) {
         tracingResult.value.transfers.forEach((transfer, index) => {
-            let transferStatus = '';
-            if (transfer.productCodes) {
-                const isInProductCodes = transfer.productCodes.indexOf(tracingResult.value?.code || '') > -1;
-                transferStatus = isInProductCodes ? '(散货)' : '(装箱)';
+            // 在productCodes字段中追踪的是散货还是装箱
+            const isPacked = !!(transfer.boxCodes && transfer.boxCodes.indexOf(tracingResult.value?.code || '') > -1);
+            const isUnpacked = !!(transfer.productCodes && transfer.productCodes.indexOf(tracingResult.value?.code || '') > -1);
+            let modeLabel = '';
+            if (transfer.productCodes || transfer.boxCodes) {
+                if (index === 0) { /* first event: always packed */ }
+                modeLabel = isPacked ? '装箱' : (isUnpacked ? '散货' : '');
             }
 
             // 获取转运类型标识和样式
@@ -651,7 +802,7 @@ const timelineEvents = computed(() => {
                         bgColor = '#409eff';
                         break;
                     default: 
-                        typeLabel = '正常';
+                        typeLabel = '正常流转';
                         typeClass = 'normal-type';
                         bgColor = '#67c23a';
                         break;
@@ -675,11 +826,14 @@ const timelineEvents = computed(() => {
                 typeTagsHtml = `<span class="transfer-type-tag ${typeInfo.quickReturnInfo.class}" style="background-color: ${typeInfo.quickReturnInfo.bgColor}; color: white; padding: 2px 6px; border-radius: 4px; font-size: 12px; margin-right: 4px; font-weight: bold;">${typeInfo.quickReturnInfo.label}</span>` + typeTagsHtml;
             }
 
+            // 运单方向描述
+            const direction = `${transfer.fromDealerName} → ${transfer.toDealerName}`;
+
             // 出库事件
             events.push({
                 timestamp: transfer.transferStartTime,
-                title: `从 [${transfer.fromDealerName}] 出库${transferStatus}`,
-                content: `<div>发往 [${transfer.toDealerName}]</div><div style="margin-top: 4px;">${typeTagsHtml}</div>`,
+                title: `🚚 从 ${transfer.fromDealerName} 出库`,
+                content: `<div>发往 <strong>${transfer.toDealerName}</strong></div><div style="margin-top: 6px;">${typeTagsHtml}${modeLabel ? ' <span class="transfer-type-tag" style="background-color: #909399; color: white; padding: 2px 6px; border-radius: 4px; font-size: 12px; margin-left: 4px;">' + modeLabel + '</span>' : ''}</div>`,
                 operator: transfer.senderName,
                 remark: transfer.logisticsNo ? `物流单号: ${transfer.logisticsNo} (${transfer.logisticsCompany || '未知物流'})` : (transfer.remark || ''),
                 transferOrderNumber: transfer.transferOrderNumber,
@@ -696,8 +850,8 @@ const timelineEvents = computed(() => {
 
                 events.push({
                     timestamp: transfer.transferConfirmTime,
-                    title: `抵达 [${transfer.toDealerName}]${transferStatus}`,
-                    content: `<div>由经销商确认入库</div><div style="margin-top: 4px;">${typeTagsHtml}</div>`,
+                    title: `📦 已到达 ${transfer.toDealerName}`,
+                    content: `<div>由 <strong>${transfer.receiverName || '经销商'}</strong> 确认签收</div><div style="margin-top: 6px;">${typeTagsHtml}${modeLabel ? ' <span class="transfer-type-tag" style="background-color: #909399; color: white; padding: 2px 6px; border-radius: 4px; font-size: 12px; margin-left: 4px;">' + modeLabel + '</span>' : ''}</div>`,
                     operator: transfer.receiverName || '系统',
                     remark: transfer.remark || '',
                     transferOrderNumber: transfer.transferOrderNumber,
@@ -720,17 +874,16 @@ const timelineEvents = computed(() => {
     if (tracingResult.value.packlog?.packTime) {
         events.push({
             timestamp: tracingResult.value.packlog.packTime,
-            title: '商品打包',
-            content: `箱码: ${tracingResult.value.packlog.boxCode}`,
+            title: '📋 打包装箱',
+            content: `箱码: <strong>${tracingResult.value.packlog.boxCode}</strong>`,
             operator: tracingResult.value.packlog.packOperator || '系统',
-            remark: `包含 ${tracingResult.value.packlog.productCodes?.length || 0} 个产品码`,
+            remark: `本箱包含 ${tracingResult.value.packlog.productCodes?.length || 0} 个产品码`,
             type: 'info',
             icon: Box,
-            isCurrent: false
+            isCurrent: false,
+            sortOrder: 0
         });
-    }
-
-    // 按时间戳排序，最新的在最上面
+    }    // 按时间戳排序，最新的在最上面
     // 对于相同时间戳的事件，确保出库事件在入库事件之前
     events.sort((a, b) => {
         const timeA = new Date(a.timestamp).getTime();
@@ -849,6 +1002,192 @@ onMounted(async () => {
                     font-size: 16px;
                     font-weight: 500;
                 }
+            }
+
+            // 生命周期状态条
+            .lifecycle-bar {
+                margin-bottom: 16px;
+                padding: 16px;
+                background: #f8faff;
+                border: 1px solid #e8edf5;
+                border-radius: 10px;
+
+                .step-row {
+                    display: flex;
+                    align-items: center;
+                    justify-content: space-between;
+                    margin-bottom: 12px;
+                    position: relative;
+
+                    .step-item {
+                        display: flex;
+                        flex-direction: column;
+                        align-items: center;
+                        gap: 6px;
+                        position: relative;
+                        z-index: 1;
+
+                        .step-icon {
+                            width: 36px;
+                            height: 36px;
+                            border-radius: 50%;
+                            display: flex;
+                            align-items: center;
+                            justify-content: center;
+                            font-size: 16px;
+                            transition: all 0.3s ease;
+
+                            .el-icon { font-size: 16px; }
+                        }
+
+                        .step-label {
+                            font-size: 11px;
+                            color: #909399;
+                            white-space: nowrap;
+                            font-weight: 500;
+                        }
+
+                        .step-marker {
+                            position: absolute;
+                            top: -6px;
+                            right: -6px;
+                            color: #67c23a;
+                            font-size: 14px;
+                            animation: pulse-marker 1.5s ease-in-out infinite;
+                        }
+
+                        // 状态：已到达
+                        &.reached {
+                            .step-icon {
+                                background: #e6f7e6;
+                                color: #67c23a;
+                                border: 2px solid #67c23a;
+                            }
+                            .step-label { color: #67c23a; font-weight: 600; }
+                        }
+
+                        // 状态：当前位置
+                        &.current {
+                            .step-icon {
+                                background: #67c23a;
+                                color: #fff;
+                                border: 2px solid #67c23a;
+                                box-shadow: 0 2px 8px rgba(103, 194, 58, 0.4);
+                                transform: scale(1.08);
+                            }
+                            .step-label { color: #67c23a; font-weight: 600; }
+                        }
+
+                        // 状态：未到达
+                        &.future {
+                            .step-icon {
+                                background: #f5f7fa;
+                                color: #c0c4cc;
+                                border: 2px solid #e4e7ed;
+                            }
+                            .step-label { color: #c0c4cc; }
+                        }
+                    }
+
+                    .step-connector {
+                        flex: 1;
+                        height: 2px;
+                        background: #e4e7ed;
+                        margin: 0 4px;
+                        position: relative;
+                        top: -12px;
+
+                        &.reached {
+                            background: #67c23a;
+                        }
+                    }
+                }
+
+                .stage-hint {
+                    display: flex;
+                    align-items: center;
+                    gap: 10px;
+                    padding-top: 12px;
+                    border-top: 1px dashed #e8edf5;
+
+                    .stage-tag {
+                        flex-shrink: 0;
+                        display: flex;
+                        align-items: center;
+                        font-size: 12px;
+                        padding: 4px 10px;
+                    }
+
+                    .stage-desc {
+                        font-size: 13px;
+                        color: #606266;
+                        line-height: 1.5;
+                    }
+                }
+            }
+
+            // 当前位置卡片
+            .location-card {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                margin-bottom: 16px;
+                padding: 10px 14px;
+                background: linear-gradient(135deg, #f0f9ff 0%, #e6f7ff 100%);
+                border: 1px solid #bae7ff;
+                border-radius: 8px;
+
+                .location-pin {
+                    font-size: 16px;
+                    color: #409eff;
+                    flex-shrink: 0;
+                }
+                .location-text {
+                    font-size: 13px;
+                    font-weight: 500;
+                    color: #606266;
+                    flex-shrink: 0;
+                }
+                .location-value {
+                    font-size: 14px;
+                    font-weight: 600;
+                    color: #409eff;
+                }
+            }
+
+            // 查询码行内标签
+            .code-display {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+
+                .code-tag {
+                    font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+                    font-size: 13px;
+                    font-weight: 500;
+                }
+                .code-type-tag {
+                    font-size: 11px;
+                }
+            }
+
+            // 包装形态标签组
+            .package-info {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 4px;
+
+                .package-tag {
+                    font-size: 12px;
+                }
+            }
+
+            // 售出信息
+            .sold-info {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                color: #67c23a;
             }
 
             .info-descriptions {
@@ -1478,6 +1817,25 @@ onMounted(async () => {
     }
 }
 
+// 时间线副标题
+.timeline-subtitle {
+    font-size: 12px;
+    color: #909399;
+    padding: 0 0 4px 28px;
+    margin-top: -8px;
+}
+
+// 撤销记录信息图标
+.cancelled-info-icon {
+    font-size: 14px;
+    color: #c0c4cc;
+    cursor: help;
+    flex-shrink: 0;
+    &:hover {
+        color: #909399;
+    }
+}
+
 :deep(.el-descriptions__table) {
     border-radius: 8px;
     overflow: hidden;
@@ -1489,6 +1847,18 @@ onMounted(async () => {
 
 :deep(.el-timeline-item__content) {
     padding-left: 20px;
+}
+
+// 生命周期当前位置跳动动画
+@keyframes pulse-marker {
+    0%, 100% {
+        opacity: 1;
+        transform: scale(1);
+    }
+    50% {
+        opacity: 0.6;
+        transform: scale(1.3);
+    }
 }
 
 // 当前节点脉冲动画
