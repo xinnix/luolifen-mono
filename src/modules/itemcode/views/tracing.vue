@@ -85,55 +85,6 @@ type="primary" size="large" :loading="loading" @click="searchTrace"
                         </div>
                     </div>
 
-                    <!-- 生命周期状态条 -->
-                    <div v-if="tracingResult" class="lifecycle-bar">
-                        <div class="step-row">
-                            <div
-                                v-for="(step, si) in lifecycleSteps"
-                                :key="si"
-                                class="step-item"
-                                :class="{
-                                    reached: step.reached,
-                                    current: step.current,
-                                    future: !step.reached && !step.current
-                                }">
-                                <div class="step-icon">
-                                    <el-icon><component :is="step.icon" /></el-icon>
-                                </div>
-                                <div class="step-label">{{ step.label }}</div>
-                                <div v-if="step.current" class="step-marker">
-                                    <el-icon><location-filled /></el-icon>
-                                </div>
-                            </div>
-                            <template v-for="(step, si) in lifecycleSteps" :key="'wrap-' + si">
-                                <div v-if="si < lifecycleSteps.length - 1" class="step-connector"
-                                    :class="{ reached: step.reached }" />
-                            </template>
-                        </div>
-                        <div class="stage-hint">
-                            <el-tag
-                                :type="(currentStageData?.tagType || 'info') as any"
-                                size="small"
-                                effect="dark"
-                                class="stage-tag">
-                                <el-icon style="margin-right: 4px;">
-                                    <component :is="currentStageData?.icon" />
-                                </el-icon>
-                                {{ currentStageData?.label || '未知状态' }}
-                            </el-tag>
-                            <span class="stage-desc">{{ currentStageText }}</span>
-                        </div>
-                    </div>
-
-                    <!-- 当前所在位置卡片 -->
-                    <div v-if="tracingResult && currentLocationText" class="location-card">
-                        <el-icon class="location-pin">
-                            <location-filled />
-                        </el-icon>
-                        <span class="location-text">当前位置：</span>
-                        <span class="location-value">{{ currentLocationText }}</span>
-                    </div>
-
                     <el-descriptions :column="1" border size="default" class="info-descriptions">
                         <el-descriptions-item label="查询条码" label-class-name="desc-label">
                             <div class="code-display">
@@ -237,7 +188,7 @@ type="primary" size="large" :loading="loading" @click="searchTrace"
                         <el-timeline v-if="timelineEvents.length > 0" class="custom-timeline">
                             <el-timeline-item
 v-for="(item, index) in timelineEvents" :key="index"
-                                :timestamp="item.timestamp" :type="item.type || 'primary'" :icon="item.icon"
+                                :timestamp="item.timestamp" :type="item.type || 'primary'" 
                                 placement="top" size="large"
                                 :class="['timeline-item', { 'current-node': item.isCurrent }]">
                                 <el-card class="event-card" :class="{ 'current-event': item.isCurrent }" shadow="hover">
@@ -311,13 +262,7 @@ v-if="item.isCurrent" type="success" size="small"
                 <el-card class="cancelled-card" shadow="never">
                     <template #header>
                         <div class="cancelled-header">
-                            <el-icon class="cancelled-icon">
-                                <warning-filled />
-                            </el-icon>
                             <span class="cancelled-title">撤销记录</span>
-                            <el-tooltip content="已被取消或撤销的转运单，不参与当前实际物流" placement="top">
-                                <el-icon class="cancelled-info-icon"><info-filled /></el-icon>
-                            </el-tooltip>
                             <el-tag
 v-if="cancelledTransfers.length > 0" type="warning" size="small"
                                 class="cancelled-count">
@@ -329,46 +274,37 @@ v-if="cancelledTransfers.length > 0" type="warning" size="small"
                     <div v-loading="loading" class="cancelled-content">
                         <div v-if="cancelledTransfers.length > 0" class="cancelled-list">
                             <div v-for="(transfer, index) in cancelledTransfers" :key="index" class="cancelled-item">
-                                <el-card class="cancelled-transfer-card" shadow="hover">
-                                    <div class="cancelled-transfer-header">
-                                        <h4 class="cancelled-transfer-title">
-                                            转运单号：{{ transfer.transferOrderNumber }}
-                                        </h4>
-                                        <el-tag type="danger" size="small" class="cancelled-tag">
-                                            已撤销
+                                <div class="cancelled-transfer-header">
+                                    <div class="cancelled-num">
+                                        <el-tag type="warning" size="small" class="cancelled-order-tag">
+                                            {{ transfer.transferOrderNumber }}
                                         </el-tag>
                                     </div>
+                                    <el-tag type="danger" size="small" class="cancelled-status-tag">
+                                        已撤销
+                                    </el-tag>
+                                </div>
 
-                                    <div class="cancelled-transfer-content">
-                                        <p class="cancelled-route">
-                                            <el-icon class="route-icon">
-                                                <right />
-                                            </el-icon>
-                                            <span>{{ transfer.fromDealerName }} → {{ transfer.toDealerName }}</span>
-                                        </p>
+                                <div class="cancelled-route">
+                                    <span class="route-from">{{ transfer.fromDealerName }}</span>
+                                    <span class="route-arrow">→</span>
+                                    <span class="route-to">{{ transfer.toDealerName }}</span>
+                                </div>
 
-                                        <p class="cancelled-time">
-                                            <el-icon class="time-icon">
-                                                <clock />
-                                            </el-icon>
-                                            <span>创建时间：{{ transfer.createTime }}</span>
-                                        </p>
-
-                                        <p v-if="transfer.remark" class="cancelled-remark">
-                                            <el-icon class="remark-icon">
-                                                <chat-dot-round />
-                                            </el-icon>
-                                            <span>撤销原因：{{ transfer.remark }}</span>
-                                        </p>
-
-                                        <p class="cancelled-operator">
-                                            <el-icon class="operator-icon">
-                                                <user />
-                                            </el-icon>
-                                            <span>操作人：{{ transfer.senderName }}</span>
-                                        </p>
+                                <div class="cancelled-details">
+                                    <div class="detail-row">
+                                        <span class="detail-label">创建时间</span>
+                                        <span class="detail-value">{{ transfer.createTime }}</span>
                                     </div>
-                                </el-card>
+                                    <div class="detail-row">
+                                        <span class="detail-label">操作人</span>
+                                        <span class="detail-value">{{ transfer.senderName }}</span>
+                                    </div>
+                                    <div v-if="transfer.remark" class="detail-row detail-row-full">
+                                        <span class="detail-label">撤销原因</span>
+                                        <span class="detail-value">{{ transfer.remark }}</span>
+                                    </div>
+                                </div>
                             </div>
                         </div>
 
@@ -586,10 +522,10 @@ async function searchTrace() {
 // 获取事件类型文本
 function getEventTypeText(type: string) {
     const typeMap = {
-        'success': '✅ 已完成',
-        'primary': '🔵 已确认',
-        'warning': '⏳ 待处理',
-        'info': 'ℹ️ 信息'
+        'success': '已完成',
+        'primary': '已确认',
+        'warning': '待处理',
+        'info': '信息'
     };
     return typeMap[type] || '未知';
 }
@@ -626,128 +562,6 @@ function formatTime(date: string | Date | undefined | null): string {
     return `${y}-${m}-${day} ${h}:${min}`;
 }
 
-// ---- 生命周期状态计算 ----
-
-// 当前产品所处的生命周期阶段（0-4）
-const lifecycleStage = computed(() => {
-    if (!tracingResult.value) return 0;
-    const r = tracingResult.value;
-
-    // 已售出是最高阶段
-    if (r.itemcode?.soldTime) return 5;
-
-    // 有已完成（status===1）的流转记录 → 已入库
-    if (r.transfers && r.transfers.some(t => t.status === 1)) return 4;
-
-    // 有流转中（status===0）的流转记录 → 出库中
-    if (r.transfers && r.transfers.some(t => t.status === 0)) return 3;
-
-    // 有打包记录 → 已打包
-    if (r.packlog) return 2;
-
-    // 有码信息 → 已生产入库
-    if (r.itemcode) return 1;
-
-    return 0;
-});
-
-// 生命周期各阶段定义
-const lifecycleSteps = computed(() => {
-    if (!tracingResult.value) return [];
-    const stage = lifecycleStage.value;
-
-    // 箱码和产品码有不同的生命周期
-    if (tracingResult.value.isBoxCode) {
-        return [
-            { label: '收包入库', icon: Box, reached: stage >= 1, current: stage === 1 },
-            { label: '出库', icon: ArrowUpBold, reached: stage >= 2, current: stage === 2 },
-            { label: '到货入库', icon: ArrowDownBold, reached: stage >= 3, current: stage === 3 },
-            { label: '已售出', icon: ShoppingCart, reached: stage >= 4, current: stage === 4 },
-        ].slice(0, 4);
-    }
-
-    return [
-        { label: '生产入库', icon: Goods, reached: stage >= 1, current: stage === 1 },
-        { label: '已打包', icon: Box, reached: stage >= 2, current: stage === 2 },
-        { label: '出库', icon: ArrowUpBold, reached: stage >= 3, current: stage === 3 },
-        { label: '到货入库', icon: ArrowDownBold, reached: stage >= 4, current: stage === 4 },
-        { label: '已售出', icon: ShoppingCart, reached: stage >= 5, current: stage === 5 },
-    ];
-});
-
-// 当前阶段的数据（标签、图标、颜色）
-const currentStageData = computed(() => {
-    if (!tracingResult.value) return null;
-    const stage = lifecycleStage.value;
-    const r = tracingResult.value;
-
-    if (stage === 5) return { label: '已售出', icon: ShoppingCart, tagType: 'success' };
-    if (stage >= 4) return { label: '已入库', icon: ArrowDownBold, tagType: 'success' };
-    if (stage >= 3) {
-        const transfer = r.transfers && r.transfers.find(t => t.status === 0) || (r.transfers && r.transfers[r.transfers.length - 1]);
-        return { label: '出库中', icon: ArrowUpBold, tagType: 'warning', transfer };
-    }
-    if (stage >= 2) return { label: '已打包', icon: Box, tagType: 'info' };
-    if (stage >= 1) return { label: '在库', icon: Goods, tagType: 'info' };
-    return { label: '未知', icon: Goods, tagType: 'info' };
-});
-
-// 当前阶段详细文本
-const currentStageText = computed(() => {
-    if (!tracingResult.value) return '';
-    const r = tracingResult.value;
-
-    if (r.itemcode?.soldTime) {
-        return `已于 ${formatTime(r.itemcode.soldTime)} 售出给 ${r.buyer?.nickname || '微信用户'}`;
-    }
-
-    if (r.transfers && r.transfers.length > 0) {
-        const last = r.transfers[r.transfers.length - 1];
-        if (last.status === 0) {
-            return `从 ${last.fromDealerName} 发往 ${last.toDealerName}，转运中`;
-        }
-        if (last.status === 1) {
-            return `已由 ${last.receiverName || '经销商'} 签收，位于 ${last.toDealerName}`;
-        }
-    }
-
-    if (r.isBoxCode) {
-        return r.packlog ? '已完成收包，在库待流转' : '箱码信息待确认';
-    }
-    return r.itemcode ? '已生产入库，在库待流转' : '';
-});
-
-// 当前位置文本
-const currentLocationText = computed(() => {
-    if (!tracingResult.value) return '';
-    const r = tracingResult.value;
-
-    // 已售出：显示购买方位置
-    if (r.itemcode?.soldTime) return '';
-
-    // 有已完成在途中的流转
-    if (r.transfers && r.transfers.length > 0) {
-        const last = r.transfers[r.transfers.length - 1];
-        if (last.status === 1) {
-            // 已完成
-            return `${last.toDealerName}`;
-        }
-        if (last.status === 0) {
-            // 流转中
-            return `${last.fromDealerName} → ${last.toDealerName}`;
-        }
-    }
-
-    // 无流转记录，显示初始位置
-    if (r.isBoxCode && r.packlog) {
-        return r.packlog.currentDealerName || '总部';
-    }
-    if (r.itemcode) {
-        return r.itemcode.currentDealerName || '总部';
-    }
-    return '';
-});
-
 // 生成时间线事件
 const timelineEvents = computed(() => {
     if (!tracingResult.value) return [];
@@ -762,7 +576,7 @@ const timelineEvents = computed(() => {
         }
         events.push({
             timestamp: tracingResult.value.itemcode.soldTime,
-            title: '🛒 已售出',
+            title: '已售出',
             content: `购买人: ${buyerInfo}`,
             operator: tracingResult.value.recommender?.name || '',
             remark: tracingResult.value.recommender?.phone ? `推荐人电话: ${tracingResult.value.recommender?.phone}` : '',
@@ -832,7 +646,7 @@ const timelineEvents = computed(() => {
             // 出库事件
             events.push({
                 timestamp: transfer.transferStartTime,
-                title: `🚚 从 ${transfer.fromDealerName} 出库`,
+                title: `从 ${transfer.fromDealerName} 出库`,
                 content: `<div>发往 <strong>${transfer.toDealerName}</strong></div><div style="margin-top: 6px;">${typeTagsHtml}${modeLabel ? ' <span class="transfer-type-tag" style="background-color: #909399; color: white; padding: 2px 6px; border-radius: 4px; font-size: 12px; margin-left: 4px;">' + modeLabel + '</span>' : ''}</div>`,
                 operator: transfer.senderName,
                 remark: transfer.logisticsNo ? `物流单号: ${transfer.logisticsNo} (${transfer.logisticsCompany || '未知物流'})` : (transfer.remark || ''),
@@ -850,7 +664,7 @@ const timelineEvents = computed(() => {
 
                 events.push({
                     timestamp: transfer.transferConfirmTime,
-                    title: `📦 已到达 ${transfer.toDealerName}`,
+                    title: `已到达 ${transfer.toDealerName}`,
                     content: `<div>由 <strong>${transfer.receiverName || '经销商'}</strong> 确认签收</div><div style="margin-top: 6px;">${typeTagsHtml}${modeLabel ? ' <span class="transfer-type-tag" style="background-color: #909399; color: white; padding: 2px 6px; border-radius: 4px; font-size: 12px; margin-left: 4px;">' + modeLabel + '</span>' : ''}</div>`,
                     operator: transfer.receiverName || '系统',
                     remark: transfer.remark || '',
@@ -874,7 +688,7 @@ const timelineEvents = computed(() => {
     if (tracingResult.value.packlog?.packTime) {
         events.push({
             timestamp: tracingResult.value.packlog.packTime,
-            title: '📋 打包装箱',
+            title: '打包装箱',
             content: `箱码: <strong>${tracingResult.value.packlog.boxCode}</strong>`,
             operator: tracingResult.value.packlog.packOperator || '系统',
             remark: `本箱包含 ${tracingResult.value.packlog.productCodes?.length || 0} 个产品码`,
@@ -1001,157 +815,6 @@ onMounted(async () => {
                     border-radius: 8px;
                     font-size: 16px;
                     font-weight: 500;
-                }
-            }
-
-            // 生命周期状态条
-            .lifecycle-bar {
-                margin-bottom: 16px;
-                padding: 16px;
-                background: #f8faff;
-                border: 1px solid #e8edf5;
-                border-radius: 10px;
-
-                .step-row {
-                    display: flex;
-                    align-items: center;
-                    justify-content: space-between;
-                    margin-bottom: 12px;
-                    position: relative;
-
-                    .step-item {
-                        display: flex;
-                        flex-direction: column;
-                        align-items: center;
-                        gap: 6px;
-                        position: relative;
-                        z-index: 1;
-
-                        .step-icon {
-                            width: 36px;
-                            height: 36px;
-                            border-radius: 50%;
-                            display: flex;
-                            align-items: center;
-                            justify-content: center;
-                            font-size: 16px;
-                            transition: all 0.3s ease;
-
-                            .el-icon { font-size: 16px; }
-                        }
-
-                        .step-label {
-                            font-size: 11px;
-                            color: #909399;
-                            white-space: nowrap;
-                            font-weight: 500;
-                        }
-
-                        .step-marker {
-                            position: absolute;
-                            top: -6px;
-                            right: -6px;
-                            color: #67c23a;
-                            font-size: 14px;
-                            animation: pulse-marker 1.5s ease-in-out infinite;
-                        }
-
-                        // 状态：已到达
-                        &.reached {
-                            .step-icon {
-                                background: #e6f7e6;
-                                color: #67c23a;
-                                border: 2px solid #67c23a;
-                            }
-                            .step-label { color: #67c23a; font-weight: 600; }
-                        }
-
-                        // 状态：当前位置
-                        &.current {
-                            .step-icon {
-                                background: #67c23a;
-                                color: #fff;
-                                border: 2px solid #67c23a;
-                                box-shadow: 0 2px 8px rgba(103, 194, 58, 0.4);
-                                transform: scale(1.08);
-                            }
-                            .step-label { color: #67c23a; font-weight: 600; }
-                        }
-
-                        // 状态：未到达
-                        &.future {
-                            .step-icon {
-                                background: #f5f7fa;
-                                color: #c0c4cc;
-                                border: 2px solid #e4e7ed;
-                            }
-                            .step-label { color: #c0c4cc; }
-                        }
-                    }
-
-                    .step-connector {
-                        flex: 1;
-                        height: 2px;
-                        background: #e4e7ed;
-                        margin: 0 4px;
-                        position: relative;
-                        top: -12px;
-
-                        &.reached {
-                            background: #67c23a;
-                        }
-                    }
-                }
-
-                .stage-hint {
-                    display: flex;
-                    align-items: center;
-                    gap: 10px;
-                    padding-top: 12px;
-                    border-top: 1px dashed #e8edf5;
-
-                    .stage-tag {
-                        flex-shrink: 0;
-                        display: flex;
-                        align-items: center;
-                        font-size: 12px;
-                        padding: 4px 10px;
-                    }
-
-                    .stage-desc {
-                        font-size: 13px;
-                        color: #606266;
-                        line-height: 1.5;
-                    }
-                }
-            }
-
-            // 当前位置卡片
-            .location-card {
-                display: flex;
-                align-items: center;
-                gap: 8px;
-                margin-bottom: 16px;
-                padding: 10px 14px;
-                background: linear-gradient(135deg, #f0f9ff 0%, #e6f7ff 100%);
-                border: 1px solid #bae7ff;
-                border-radius: 8px;
-
-                .location-pin {
-                    font-size: 16px;
-                    color: #409eff;
-                    flex-shrink: 0;
-                }
-                .location-text {
-                    font-size: 13px;
-                    font-weight: 500;
-                    color: #606266;
-                    flex-shrink: 0;
-                }
-                .location-value {
-                    font-size: 14px;
-                    font-weight: 600;
-                    color: #409eff;
                 }
             }
 
@@ -1323,11 +986,6 @@ onMounted(async () => {
                     padding: 20px 20px 0 20px;
                     flex-shrink: 0;
 
-                    .cancelled-icon {
-                        font-size: 18px;
-                        color: #e6a23c;
-                    }
-
                     .cancelled-title {
                         font-size: 16px;
                         font-weight: 600;
@@ -1351,93 +1009,78 @@ onMounted(async () => {
                         gap: 16px;
 
                         .cancelled-item {
-                            .cancelled-transfer-card {
-                                border: 1px solid #f0f0f0;
-                                border-radius: 8px;
-                                transition: all 0.3s ease;
-                                padding: 16px;
+                            background: #fff;
+                            border: 1px solid #f0f0f0;
+                            border-radius: 8px;
+                            padding: 14px;
+                            transition: border-color 0.2s ease;
 
-                                :deep(.el-card__body) {
-                                    padding: 0;
+                            &:hover {
+                                border-color: #e6a23c;
+                            }
+
+                            .cancelled-transfer-header {
+                                display: flex;
+                                justify-content: space-between;
+                                align-items: center;
+                                margin-bottom: 12px;
+
+                                .cancelled-order-tag {
+                                    font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+                                    font-size: 11px;
+                                }
+                            }
+
+                            .cancelled-route {
+                                display: flex;
+                                align-items: center;
+                                gap: 8px;
+                                margin-bottom: 12px;
+                                padding: 8px 10px;
+                                background: #fafafa;
+                                border-radius: 6px;
+
+                                .route-from,
+                                .route-to {
+                                    font-size: 13px;
+                                    font-weight: 500;
+                                    color: #303133;
                                 }
 
-                                &:hover {
-                                    border-color: #e6a23c;
-                                    box-shadow: 0 4px 12px rgba(230, 162, 60, 0.15);
+                                .route-arrow {
+                                    font-size: 14px;
+                                    color: #bfbfbf;
                                 }
+                            }
 
-                                .cancelled-transfer-header {
+                            .cancelled-details {
+                                .detail-row {
                                     display: flex;
-                                    justify-content: space-between;
-                                    align-items: flex-start;
-                                    margin-bottom: 16px;
+                                    padding: 3px 0;
+                                    font-size: 13px;
+                                    line-height: 1.6;
 
-                                    .cancelled-transfer-title {
-                                        font-size: 14px;
-                                        font-weight: 600;
-                                        color: #303133;
-                                        margin: 0;
-                                        line-height: 1.4;
-                                    }
-
-                                    .cancelled-tag {
+                                    .detail-label {
+                                        width: 70px;
                                         flex-shrink: 0;
+                                        color: #bfbfbf;
+                                        font-size: 12px;
                                     }
-                                }
 
-                                .cancelled-transfer-content {
-
-                                    .cancelled-route,
-                                    .cancelled-time,
-                                    .cancelled-remark,
-                                    .cancelled-operator {
-                                        display: flex;
-                                        align-items: center;
-                                        gap: 8px;
-                                        margin: 0 0 12px 0;
+                                    .detail-value {
+                                        flex: 1;
+                                        color: #303133;
                                         font-size: 13px;
-                                        color: #606266;
-                                        line-height: 1.6;
-
-                                        &:last-child {
-                                            margin-bottom: 0;
-                                        }
-
-                                        .route-icon,
-                                        .time-icon,
-                                        .remark-icon,
-                                        .operator-icon {
-                                            font-size: 14px;
-                                            color: #909399;
-                                            flex-shrink: 0;
-                                        }
-
-                                        span {
-                                            word-break: break-all;
-                                        }
+                                        font-weight: 500;
+                                        word-break: break-all;
                                     }
 
-                                    .cancelled-route {
-                                        .route-icon {
-                                            color: #e6a23c;
-                                        }
-                                    }
+                                    &.detail-row-full {
+                                        flex-direction: column;
 
-                                    .cancelled-time {
-                                        .time-icon {
-                                            color: #409eff;
-                                        }
-                                    }
-
-                                    .cancelled-remark {
-                                        .remark-icon {
-                                            color: #f56c6c;
-                                        }
-                                    }
-
-                                    .cancelled-operator {
-                                        .operator-icon {
-                                            color: #67c23a;
+                                        .detail-label {
+                                            width: auto;
+                                            margin-bottom: 2px;
                                         }
                                     }
                                 }
@@ -1537,13 +1180,13 @@ onMounted(async () => {
             .timeline-item {
                 &.current-node {
                     :deep(.el-timeline-item__icon) {
+                        width: 14px !important;
+                        height: 14px !important;
+                        border-radius: 50% !important;
                         background: #67c23a !important;
-                        border-color: #67c23a !important;
-                        color: #fff !important;
-                        animation: pulse 2s infinite;
-                        display: flex !important;
-                        align-items: center !important;
-                        justify-content: center !important;
+                        border: none !important;
+                        margin: 4px 0;
+                        display: block !important;
                     }
 
                     :deep(.el-timeline-item__tail) {
@@ -1552,20 +1195,13 @@ onMounted(async () => {
                 }
 
                 :deep(.el-timeline-item__icon) {
-                    font-size: 14px !important;
-                    width: 20px !important;
-                    height: 20px !important;
-                    display: flex !important;
-                    align-items: center !important;
-                    justify-content: center !important;
+                    width: 10px !important;
+                    height: 10px !important;
                     border-radius: 50% !important;
-                    background: #409eff !important;
-                    border: 2px solid #409eff !important;
-                    color: #fff !important;
-
-                    .el-icon {
-                        font-size: 12px !important;
-                    }
+                    background: #c0c4cc !important;
+                    border: none !important;
+                    margin: 6px 2px;
+                    display: block !important;
                 }
 
                 :deep(.el-timeline-item__timestamp) {
@@ -1713,7 +1349,6 @@ onMounted(async () => {
                                     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
                                     
                                     &.quick-return-type {
-                                        animation: pulse 2s infinite;
                                         font-weight: bold;
                                         box-shadow: 0 2px 6px rgba(230, 162, 60, 0.3);
                                     }
@@ -1821,21 +1456,10 @@ onMounted(async () => {
 .timeline-subtitle {
     font-size: 12px;
     color: #909399;
-    padding: 0 0 4px 28px;
-    margin-top: -8px;
+    padding: 6px 0 4px 28px;
 }
 
 // 撤销记录信息图标
-.cancelled-info-icon {
-    font-size: 14px;
-    color: #c0c4cc;
-    cursor: help;
-    flex-shrink: 0;
-    &:hover {
-        color: #909399;
-    }
-}
-
 :deep(.el-descriptions__table) {
     border-radius: 8px;
     overflow: hidden;
@@ -1849,30 +1473,5 @@ onMounted(async () => {
     padding-left: 20px;
 }
 
-// 生命周期当前位置跳动动画
-@keyframes pulse-marker {
-    0%, 100% {
-        opacity: 1;
-        transform: scale(1);
-    }
-    50% {
-        opacity: 0.6;
-        transform: scale(1.3);
-    }
-}
 
-// 当前节点脉冲动画
-@keyframes pulse {
-    0% {
-        box-shadow: 0 0 0 0 rgba(103, 194, 58, 0.7);
-    }
-
-    70% {
-        box-shadow: 0 0 0 10px rgba(103, 194, 58, 0);
-    }
-
-    100% {
-        box-shadow: 0 0 0 0 rgba(103, 194, 58, 0);
-    }
-}
 </style>
