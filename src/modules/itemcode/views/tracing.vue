@@ -182,6 +182,7 @@ type="primary" size="large" :loading="loading" @click="searchTrace"
                         <div v-if="timelineEvents.length > 0" class="timeline-subtitle">
                             按时间倒序排列，最新事件显示在最上方
                         </div>
+                        
                     </template>
 
                     <div v-loading="loading" class="timeline-content">
@@ -191,7 +192,7 @@ v-for="(item, index) in timelineEvents" :key="index"
                                 :timestamp="item.timestamp" :type="item.type || 'primary'" 
                                 placement="top" size="large"
                                 :class="['timeline-item', { 'current-node': item.isCurrent }]">
-                                <el-card class="event-card" :class="{ 'current-event': item.isCurrent }" shadow="hover">
+                                <div class="event-card" :class="{ 'current-event': item.isCurrent }">
                                     <div class="event-header">
                                         <h4 class="event-title">
                                             {{ item.title }}
@@ -242,7 +243,7 @@ v-if="item.isCurrent" type="success" size="small"
                                             <span class="remark-text">{{ item.remark }}</span>
                                         </p>
                                     </div>
-                                </el-card>
+                                </div>
                             </el-timeline-item>
                         </el-timeline>
 
@@ -1211,25 +1212,19 @@ onMounted(async () => {
                 }
 
                 .event-card {
+                    background: #fff;
+                    border: 1px solid #f0f0f0;
                     border-radius: 8px;
-                    border: 1px solid #ebeef5;
-                    transition: all 0.3s ease;
+                    padding: 14px;
                     margin-bottom: 16px;
-                    padding: 16px;
+                    transition: border-color 0.2s ease;
 
                     &.current-event {
                         border-color: #67c23a;
-                        background: linear-gradient(135deg, #f0f9ff 0%, #ecfdf5 100%);
-                        box-shadow: 0 4px 12px rgba(103, 194, 58, 0.15);
                     }
 
                     &:hover {
                         border-color: #409eff;
-                        box-shadow: 0 4px 12px rgba(64, 158, 255, 0.1);
-                    }
-
-                    :deep(.el-card__body) {
-                        padding: 0 !important;
                     }
 
                     .event-header {
@@ -1473,5 +1468,70 @@ onMounted(async () => {
     padding-left: 20px;
 }
 
+
+
+
+// 套盒提示区域样式
+.kit-alert {
+    margin-bottom: 16px;
+    border-radius: 8px;
+    :deep(.el-alert__title) {
+        font-size: 14px;
+        line-height: 1.6;
+    }
+}
+
+.kit-product-list {
+    margin-bottom: 16px;
+    padding: 12px;
+    background: #fdf6ec;
+    border: 1px solid #faecd8;
+    border-radius: 8px;
+    .kit-product-list-header {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-bottom: 10px;
+        font-size: 13px;
+        font-weight: 500;
+        color: #e6a23c;
+    }
+    .kit-codes-wrapper {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+    .kit-code-tag {
+        font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+        font-size: 11px;
+    }
+}
+
+// 时间线副标题
+
+
+// 查询码行内标签
+.code-display {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.code-type-tag { font-size: 11px; }
+
+// 包装形态标签组
+.package-info {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+.package-tag { font-size: 12px; }
+
+// 售出信息
+.sold-info {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: #67c23a;
+}
 
 </style>
