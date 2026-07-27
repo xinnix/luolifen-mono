@@ -55,6 +55,36 @@ type="primary" size="large" :loading="loading" @click="searchTrace"
                         </div>
                     </template>
 
+                    <!-- 套盒提示 -->
+                    <el-alert
+                        v-if="tracingResult.kitInfo?.belongsToKit"
+                        :title="`该条码【${tracingResult.code}】属于套盒【${tracingResult.kitInfo.kitCode}】，以下展示该套盒的流转信息`"
+                        type="warning"
+                        show-icon
+                        :closable="false"
+                        class="kit-alert"
+                    />
+
+                    <!-- 套盒内产品列表 -->
+                    <div
+                        v-if="tracingResult.kitInfo?.belongsToKit && tracingResult.kitInfo.attachmentCodeValues && tracingResult.kitInfo.attachmentCodeValues.length > 0"
+                        class="kit-product-list">
+                        <div class="kit-product-list-header">
+                            <el-icon><box /></el-icon>
+                            <span>套盒内含产品 ({{ tracingResult.kitInfo.productQuantity }}件):</span>
+                        </div>
+                        <div class="kit-codes-wrapper">
+                            <el-tag
+                                v-for="(pc, pi) in tracingResult.kitInfo.attachmentCodeValues"
+                                :key="pi"
+                                size="small"
+                                :type="pc === tracingResult.kitInfo.originalCode ? 'warning' : 'info'"
+                                class="kit-code-tag">
+                                {{ pc }}
+                            </el-tag>
+                        </div>
+                    </div>
+
                     <el-descriptions :column="1" border size="default" class="info-descriptions">
                         <el-descriptions-item label="查询码" label-class-name="desc-label">
                             <el-tag type="info" size="default" class="code-tag">{{ tracingResult.code }}</el-tag>
@@ -370,6 +400,15 @@ interface TracingResult {
     packlog: PackLog | null;
     buyer: any | null;
     recommender: any | null;
+    kitInfo: KitInfo | null;
+}
+
+interface KitInfo {
+    belongsToKit: boolean;
+    originalCode: string;
+    kitCode: string;
+    attachmentCodeValues: string[];
+    productQuantity: number;
 }
 
 const { service } = useCool();
@@ -532,9 +571,12 @@ const currentStatusDescription = computed(() => {
     if (tracingResult.value.isBoxCode) {
         desc += `, 箱码状态: ${tracingResult.value.packlog?.packStatus === 2 ? '已拆包' : '整包'}`;
     } else {
+        if (tracingResult.value.kitInfo?.belongsToKit) {
+            desc += `, 属于套盒 [${tracingResult.value.kitInfo.kitCode}] (内含${tracingResult.value.kitInfo.productQuantity}件)`;
+        }
         if (tracingResult.value.packlog?.packStatus === 1) {
             desc += `, 位于箱码 [${tracingResult.value.itemcode?.relatedBoxCode || '未知'}] 内`;
-        } else {
+        } else if (!tracingResult.value.kitInfo?.belongsToKit) {
             desc += ', 散件';
         }
     }
@@ -1396,18 +1438,43 @@ onMounted(async () => {
 }
 
 // 快捷退货标签脉冲动画
-@keyframes pulse {
-    0% {
-        transform: scale(1);
-        box-shadow: 0 2px 6px rgba(230, 162, 60, 0.3);
+// 套盒提示区域样式
+.kit-alert {
+    margin-bottom: 16px;
+    border-radius: 8px;
+
+    :deep(.el-alert__title) {
+        font-size: 14px;
+        line-height: 1.6;
     }
-    50% {
-        transform: scale(1.05);
-        box-shadow: 0 4px 12px rgba(230, 162, 60, 0.5);
+}
+
+.kit-product-list {
+    margin-bottom: 16px;
+    padding: 12px;
+    background: #fdf6ec;
+    border: 1px solid #faecd8;
+    border-radius: 8px;
+
+    .kit-product-list-header {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-bottom: 10px;
+        font-size: 13px;
+        font-weight: 500;
+        color: #e6a23c;
     }
-    100% {
-        transform: scale(1);
-        box-shadow: 0 2px 6px rgba(230, 162, 60, 0.3);
+
+    .kit-codes-wrapper {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
+    .kit-code-tag {
+        font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+        font-size: 11px;
     }
 }
 
