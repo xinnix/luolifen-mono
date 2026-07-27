@@ -1564,6 +1564,15 @@ export class InventoryTransferService extends BaseService {
     let buyer: UserInfoEntity | null = null;
     let recommender: UserInfoEntity | null = null;
 
+    // 套盒关联信息：当输入的码属于某个套盒时记录
+    let kitInfo: {
+      belongsToKit: boolean;
+      originalCode: string;
+      kitCode: string;
+      attachmentCodeValues: string[];
+      productQuantity: number;
+    } | null = null;
+
     if (productCodePattern.test(code) || miduoCodePattern.test(code)) {
       // 产品码
       // 找到产品码对应的条目
@@ -1575,12 +1584,22 @@ export class InventoryTransferService extends BaseService {
       if (!itemcode) {
         throw new CoolCommException('产品码不存在');
       }
+      // 检查该码是否属于某个套盒（有父级码值）
       if (itemcode.parentCodeValue) {
         const parentItemcode = await this.itemCodeCodeEntity.findOne({
           where: {
             codeValue: itemcode.parentCodeValue,
           },
         });
+        if (parentItemcode) {
+          kitInfo = {
+            belongsToKit: true,
+            originalCode: code,
+            kitCode: itemcode.parentCodeValue,
+            attachmentCodeValues: parentItemcode.attachmentCodeValues || [],
+            productQuantity: parentItemcode.productQuantity || 1,
+          };
+        }
         itemcode = parentItemcode;
       }
       if (itemcode.isSold) {
@@ -1624,22 +1643,42 @@ export class InventoryTransferService extends BaseService {
         order: { createTime: 'ASC' }, // 按创建时间升序排列
       });
 
-      // 如果已拆包，则查询该产品码的流转情况
+      // 如果已拆包，则查询该产品码的流转情况（如果属于套盒，同时查询套盒码）
       const unpackedTransfers = await this.transferEntity.find({
-        where: {
-          productCodes: Like(`%${code}%`),
-          status: In([0, 1]), // 只查询待确认和已确认的流转单，排除取消(2)和撤销(3)
-        },
-        order: { createTime: 'ASC' }, // 按创建时间升序排列
+        where: [
+          {
+            productCodes: Like(`%${code}%`),
+            status: In([0, 1]),
+          },
+          ...(kitInfo
+            ? [
+                {
+                  productCodes: Like(`%${kitInfo.kitCode}%`),
+                  status: In([0, 1]),
+                },
+              ]
+            : []),
+        ],
+        order: { createTime: 'ASC' },
       });
 
       // 查询撤销的转运单（已拆包）
       const unpackedCancelledTransfers = await this.transferEntity.find({
-        where: {
-          productCodes: Like(`%${code}%`),
-          status: 3, // 只查询撤销状态的转运单
-        },
-        order: { createTime: 'ASC' }, // 按创建时间升序排列
+        where: [
+          {
+            productCodes: Like(`%${code}%`),
+            status: 3,
+          },
+          ...(kitInfo
+            ? [
+                {
+                  productCodes: Like(`%${kitInfo.kitCode}%`),
+                  status: 3,
+                },
+              ]
+            : []),
+        ],
+        order: { createTime: 'ASC' },
       });
 
       transfers = [...packedTransfers, ...unpackedTransfers];
@@ -1692,6 +1731,7 @@ export class InventoryTransferService extends BaseService {
       packlog,
       buyer,
       recommender,
+      kitInfo,
     };
   }
 
