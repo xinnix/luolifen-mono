@@ -334,6 +334,8 @@ export class AdminDatapanelDealerDashboardController extends BaseController {
 
   /**
    * 获取库存趋势图表数据
+   * 优先读取预计算的经销商日报表；若日报表无数据（例如定时任务尚未生成），
+   * 则实时从库存调整记录中按天聚合，避免图表长时间显示"暂无数据"。
    */
   @Get('/inventoryTrend')
   async getInventoryTrend(
@@ -351,15 +353,89 @@ export class AdminDatapanelDealerDashboardController extends BaseController {
       order: { reportDate: 'ASC' },
     });
 
-    const chartData = trendData.map(item => ({
-      date: item.reportDate,
-      inventory: item.totalInventory,
-      inbound: item.dailyInbound,
-      outbound: item.dailyOutbound,
-      sales: 0,
-    }));
+    if (trendData.length > 0) {
+      return this.ok(
+        trendData.map(item => ({
+          date: item.reportDate,
+          inventory: item.totalInventory,
+          inbound: item.dailyInbound,
+          outbound: item.dailyOutbound,
+          sales: 0,
+        }))
+      );
+    }
 
-    return this.ok(chartData);
+    // 日报表暂无数据，回退到实时聚合（不依赖凌晨 2 点的定时任务）
+    return this.ok(await this.buildTrendFromAdjust(dealerId, startDate, endDate));
+  }
+
+  /**
+   * 从库存调整记录实时聚合库存流转趋势
+   * 入库/出库按天精确汇总；库存量取当前库存总量作为基线（历史快照不可还原）
+   */
+  private async buildTrendFromAdjust(
+    dealerId: number,
+    startDate: Date,
+    endDate: Date
+  ) {
+    // 按天聚合入库(adjustType=1)/出库(adjustType=2)数量
+    const rows = await this.inventoryAdjustEntity
+      .createQueryBuilder('adjust')
+      .select('DATE(adjust.createTime)', 'date')
+      .addSelect(
+        "SUM(CASE WHEN adjust.adjustType = 1 THEN adjust.adjustQuantity ELSE 0 END)",
+        'inbound'
+      )
+      .addSelect(
+        "SUM(CASE WHEN adjust.adjustType = 2 THEN adjust.adjustQuantity ELSE 0 END)",
+        'outbound'
+      )
+      .where('adjust.dealerId = :dealerId', { dealerId })
+      .andWhere('adjust.createTime >= :startDate', { startDate })
+      .andWhere('adjust.createTime <= :endDate', { endDate })
+      .groupBy('DATE(adjust.createTime)')
+      .orderBy('date', 'ASC')
+      .getRawMany();
+
+    // 完全没有进出库记录时，确实无数据可展示
+    if (!rows || rows.length === 0) {
+      return [];
+    }
+
+    // 当前库存总量（作为库存量曲线的基线）
+    const stockTotal = await this.inventoryStockEntity
+      .createQueryBuilder('stock')
+      .select('SUM(stock.currentStockQuantity)', 'total')
+      .where('stock.dealerId = :dealerId', { dealerId })
+      .andWhere('stock.currentStockQuantity > 0')
+      .getRawOne();
+    const totalInventory = Number(stockTotal?.total || 0);
+
+    // 以"调整记录最早日期 ~ endDate"补全连续日期序列，无活动的日期记为 0
+    const firstDate = new Date(rows[0].date);
+    const dailyMap = new Map<string, { inbound: number; outbound: number }>();
+    for (const row of rows) {
+      dailyMap.set(format(new Date(row.date), 'yyyy-MM-dd'), {
+        inbound: Number(row.inbound) || 0,
+        outbound: Number(row.outbound) || 0,
+      });
+    }
+
+    const result: any[] = [];
+    const cursor = firstDate;
+    while (cursor <= endDate) {
+      const key = format(cursor, 'yyyy-MM-dd');
+      const item = dailyMap.get(key) || { inbound: 0, outbound: 0 };
+      result.push({
+        date: key,
+        inventory: totalInventory,
+        inbound: item.inbound,
+        outbound: item.outbound,
+        sales: 0,
+      });
+      cursor.setDate(cursor.getDate() + 1);
+    }
+    return result;
   }
 
   /**
