@@ -3,7 +3,7 @@
         <div class="platform-card__header">
             <h3 class="title">库存流转趋势</h3>
             <div class="extra">
-                <el-select v-model="selectedPeriod" size="small" @change="loadChartData">
+                <el-select v-model="selectedPeriod" size="small" @change="onPeriodChange">
                     <el-option label="近7天" value="7d" />
                     <el-option label="近30天" value="30d" />
                     <el-option label="近90天" value="90d" />
@@ -38,11 +38,24 @@ const props = defineProps<{
     trendData?: any;
 }>();
 
+// 切换时间段时通知父组件按新的 days 重新拉取数据
+const emit = defineEmits<{
+    (e: 'period-change', days: number): void;
+}>();
+
 const chartContainer = ref<HTMLElement>();
 let chartInstance: echarts.ECharts | null = null;
 const selectedPeriod = ref('30d');
 const chartTrendData = ref<TrendData[]>([]);
 const loading = ref(false);
+
+const periodToDays = (period: string) =>
+    period === '7d' ? 7 : period === '30d' ? 30 : 90;
+
+const onPeriodChange = () => {
+    // 通知父组件重新请求对应区间的数据，数据返回后 watch 会触发图表更新
+    emit('period-change', periodToDays(selectedPeriod.value));
+};
 
 const initChart = async () => {
     await nextTick();
@@ -161,12 +174,9 @@ const initChart = async () => {
 };
 
 const loadChartData = () => {
-    const days = selectedPeriod.value === '7d' ? 7 : selectedPeriod.value === '30d' ? 30 : 90;
-
     if (props.trendData && props.trendData.length > 0) {
-        // 根据选择的时间段过滤数据
-        const filteredData = props.trendData.slice(-days);
-        chartTrendData.value = filteredData.map(item => ({
+        // 父组件已按选中的时间段拉取对应区间的数据，这里直接渲染
+        chartTrendData.value = props.trendData.map(item => ({
             date: item.date.slice(5), // 去掉年份部分，保留MM-DD格式
             inventory: item.inventory,
             inbound: item.inbound,

@@ -63,7 +63,7 @@
             <!-- 库存趋势与分类分布 -->
             <el-row :gutter="16" class="main-content-row">
                 <el-col :xl="16" :lg="16" :md="24" :xs="24">
-                    <dealer-inventory-trend-chart :trend-data="trendData" />
+                    <dealer-inventory-trend-chart :trend-data="trendData" @period-change="onTrendPeriodChange" />
                 </el-col>
                 <el-col :xl="8" :lg="8" :md="24" :xs="24">
                     <dealer-category-distribution :category-data="categoryData" />
@@ -170,14 +170,22 @@ const loadTransferData = async () => {
 };
 
 // 获取库存趋势数据
-const loadTrendData = async () => {
+const loadTrendData = async (days = 30) => {
     try {
-        const days = 30;
         const res = await service.datapanel.dealerDashboard.inventoryTrend({ dealerId: user.info?.dealerId, days });
         trendData.value = res;
     } catch (error) {
         console.error('加载库存趋势数据失败:', error);
         throw error;
+    }
+};
+
+// 切换库存流转趋势的时间段时，按新的天数重新拉取数据
+const onTrendPeriodChange = async (days: number) => {
+    try {
+        await loadTrendData(days);
+    } catch (error) {
+        // loadTrendData 内部已打印日志，此处忽略，避免未捕获的 Promise 异常
     }
 };
 
