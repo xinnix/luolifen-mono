@@ -8,7 +8,7 @@ import {
   Post,
 } from '@midwayjs/core';
 import { CoolController, BaseController } from '@cool-midway/core';
-import { MoreThan, Repository } from 'typeorm';
+import { Between, Repository } from 'typeorm';
 import { InjectEntityModel } from '@midwayjs/typeorm';
 import { DatapanelDealerDailyReportEntity } from '../../entity/dealerDailyReport';
 import { DatapanelDealerTrendDataEntity } from '../../entity/dealerTrendData';
@@ -335,7 +335,9 @@ export class AdminDatapanelDealerDashboardController extends BaseController {
   /**
    * 获取库存趋势图表数据
    * 优先读取预计算的经销商日报表；若日报表无数据（例如定时任务尚未生成），
-   * 则实时从库存调整记录中按天聚合，避免图表长时间显示"暂无数据"。
+   * 则实时从库存调整记录中按天聚合。
+   * 无论哪种来源，最终都会按所选天数补全为连续的日期序列，保证坐标轴随
+   * 近7天/近30天/近90天正确切换（缺失日期进出库记为 0，库存量沿用上一个已知值）。
    */
   @Get('/inventoryTrend')
   async getInventoryTrend(
@@ -344,41 +346,55 @@ export class AdminDatapanelDealerDashboardController extends BaseController {
   ) {
     const endDate = new Date();
     const startDate = subDays(endDate, days - 1);
+    const startStr = format(startDate, 'yyyy-MM-dd');
+    const endStr = format(endDate, 'yyyy-MM-dd');
 
-    const trendData = await this.dealerDailyReportRepository.find({
-      where: {
-        dealerId,
-        reportDate: MoreThan(format(startDate, 'yyyy-MM-dd')),
-      },
+    // 1. 读取区间内的日报（可能只有部分日期有记录）
+    const reports = await this.dealerDailyReportRepository.find({
+      where: { dealerId, reportDate: Between(startStr, endStr) },
       order: { reportDate: 'ASC' },
     });
 
-    if (trendData.length > 0) {
-      return this.ok(
-        trendData.map(item => ({
-          date: item.reportDate,
-          inventory: item.totalInventory,
-          inbound: item.dailyInbound,
-          outbound: item.dailyOutbound,
-          sales: 0,
-        }))
-      );
+    const points = new Map<
+      string,
+      { inventory: number; inbound: number; outbound: number }
+    >();
+    for (const r of reports) {
+      points.set(r.reportDate, {
+        inventory: Number(r.totalInventory) || 0,
+        inbound: Number(r.dailyInbound) || 0,
+        outbound: Number(r.dailyOutbound) || 0,
+      });
     }
 
-    // 日报表暂无数据，回退到实时聚合（不依赖凌晨 2 点的定时任务）
-    return this.ok(await this.buildTrendFromAdjust(dealerId, startDate, endDate));
+    // 2. 日报表完全没有数据 → 回退到库存调整记录实时聚合
+    if (points.size === 0) {
+      const adjustPoints = await this.aggregateAdjustByDay(
+        dealerId,
+        startDate,
+        endDate
+      );
+      for (const [k, v] of adjustPoints) points.set(k, v);
+    }
+
+    // 3. 完全没有任何数据 → 返回空，前端显示"暂无数据"
+    if (points.size === 0) {
+      return this.ok([]);
+    }
+
+    // 4. 按选中区间补全连续日期序列
+    return this.ok(this.buildContinuousSeries(points, startDate, endDate));
   }
 
   /**
-   * 从库存调整记录实时聚合库存流转趋势
-   * 入库/出库按天精确汇总；库存量取当前库存总量作为基线（历史快照不可还原）
+   * 按天聚合库存调整记录的入库(adjustType=1)/出库(adjustType=2)数量
+   * 库存量取当前库存总量作为基线（历史快照不可还原）
    */
-  private async buildTrendFromAdjust(
+  private async aggregateAdjustByDay(
     dealerId: number,
     startDate: Date,
     endDate: Date
-  ) {
-    // 按天聚合入库(adjustType=1)/出库(adjustType=2)数量
+  ): Promise<Map<string, { inventory: number; inbound: number; outbound: number }>> {
     const rows = await this.inventoryAdjustEntity
       .createQueryBuilder('adjust')
       .select('DATE(adjust.createTime)', 'date')
@@ -397,12 +413,6 @@ export class AdminDatapanelDealerDashboardController extends BaseController {
       .orderBy('date', 'ASC')
       .getRawMany();
 
-    // 完全没有进出库记录时，确实无数据可展示
-    if (!rows || rows.length === 0) {
-      return [];
-    }
-
-    // 当前库存总量（作为库存量曲线的基线）
     const stockTotal = await this.inventoryStockEntity
       .createQueryBuilder('stock')
       .select('SUM(stock.currentStockQuantity)', 'total')
@@ -411,28 +421,56 @@ export class AdminDatapanelDealerDashboardController extends BaseController {
       .getRawOne();
     const totalInventory = Number(stockTotal?.total || 0);
 
-    // 以"调整记录最早日期 ~ endDate"补全连续日期序列，无活动的日期记为 0
-    const firstDate = new Date(rows[0].date);
-    const dailyMap = new Map<string, { inbound: number; outbound: number }>();
-    for (const row of rows) {
-      dailyMap.set(format(new Date(row.date), 'yyyy-MM-dd'), {
+    const map = new Map<
+      string,
+      { inventory: number; inbound: number; outbound: number }
+    >();
+    for (const row of rows || []) {
+      map.set(format(new Date(row.date), 'yyyy-MM-dd'), {
+        inventory: totalInventory,
         inbound: Number(row.inbound) || 0,
         outbound: Number(row.outbound) || 0,
       });
     }
+    return map;
+  }
+
+  /**
+   * 将稀疏的数据点补全为 [startDate, endDate] 的连续日期序列
+   * 缺失日期：进出库记为 0，库存量沿用上一个已知值（向前/向后填充）
+   */
+  private buildContinuousSeries(
+    points: Map<string, { inventory: number; inbound: number; outbound: number }>,
+    startDate: Date,
+    endDate: Date
+  ) {
+    const sortedDates = [...points.keys()].sort();
+    // 区间起始之前没有数据时，用最早一个已知库存量向回填充
+    let carryInventory = points.get(sortedDates[0])?.inventory ?? 0;
 
     const result: any[] = [];
-    const cursor = firstDate;
+    const cursor = new Date(startDate);
     while (cursor <= endDate) {
       const key = format(cursor, 'yyyy-MM-dd');
-      const item = dailyMap.get(key) || { inbound: 0, outbound: 0 };
-      result.push({
-        date: key,
-        inventory: totalInventory,
-        inbound: item.inbound,
-        outbound: item.outbound,
-        sales: 0,
-      });
+      const p = points.get(key);
+      if (p) {
+        carryInventory = p.inventory;
+        result.push({
+          date: key,
+          inventory: p.inventory,
+          inbound: p.inbound,
+          outbound: p.outbound,
+          sales: 0,
+        });
+      } else {
+        result.push({
+          date: key,
+          inventory: carryInventory,
+          inbound: 0,
+          outbound: 0,
+          sales: 0,
+        });
+      }
       cursor.setDate(cursor.getDate() + 1);
     }
     return result;
