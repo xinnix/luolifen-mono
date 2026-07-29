@@ -112,6 +112,7 @@ export class GoodsShoppingCartService extends BaseService {
         'goods.brandId as brandId',
         'goods.status as goodsStatus',
         'goods.stock as stock',
+        'goods.stockEnabled as stockEnabled',
       ])
       .where('a.userId = :userId', { userId })
       .andWhere('goods.brandId = :brandId', { brandId })

@@ -22,6 +22,7 @@ import { Context } from '@midwayjs/koa';
       'goods.brandId as brandId',
       'goods.status as goodsStatus',
       'goods.stock as stock',
+      'goods.stockEnabled as stockEnabled',
     ],
     fieldEq: [
       {
