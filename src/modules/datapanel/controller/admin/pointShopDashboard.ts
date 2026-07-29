@@ -260,7 +260,9 @@ export class AdminDatapanelPointShopDashboardController extends BaseController {
     const rows: any[] = await qb.getRawMany();
     const map = new Map<string, { orderCount: number; points: number }>();
     for (const row of rows) {
-      const key = String(row.d).slice(0, 10); // YYYY-MM-DD
+      // DATE() 经 mysql2 返回 Date 对象（或完整时间串），需统一归一为 yyyy-MM-dd，
+      // 否则与下方 format(day, 'yyyy-MM-dd') 的 key 对不上，导致整条趋势恒为 0
+      const key = format(new Date(row.d), 'yyyy-MM-dd');
       map.set(key, {
         orderCount: Number(row.orderCount) || 0,
         points: Number(row.points) || 0,
