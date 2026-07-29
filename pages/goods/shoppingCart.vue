@@ -34,15 +34,15 @@
                                 <uni-icons type="minus" size="16" :color="item.quantity <= 1 ? '#ccc' : '#333'" />
                             </view>
                             <text class="stepper-value">{{ item.quantity }}</text>
-                            <view class="stepper-btn" :class="{ disabled: item.quantity >= item.stock }"
+                            <view class="stepper-btn" :class="{ disabled: item.stockEnabled && item.quantity >= item.stock }"
                                 @click="increaseQuantity(item)">
                                 <uni-icons type="plus" size="16"
-                                    :color="item.quantity >= item.stock ? '#ccc' : '#333'" />
+                                    :color="item.stockEnabled && item.quantity >= item.stock ? '#ccc' : '#333'" />
                             </view>
                         </view>
                     </view>
-                    <!-- 库存不足提示 -->
-                    <view class="stock-warning" v-if="item.stock <= 0">
+                    <!-- 库存不足提示（仅启用库存管理时才判断库存） -->
+                    <view class="stock-warning" v-if="item.stockEnabled && item.stock <= 0">
                         <text class="warning-text">库存不足</text>
                     </view>
                     <view class="stock-warning" v-else-if="item.goodsStatus === 0">
@@ -152,9 +152,9 @@ const selectedCount = computed(() => {
     return cartList.value.filter(item => item.isSelected).length;
 });
 
-// 是否有无效商品（库存不足或已下架）
+// 是否有无效商品（库存不足或已下架）——未启用库存管理的商品不判断库存
 const hasInvalidGoods = computed(() => {
-    return cartList.value.some(item => item.isSelected && (item.stock <= 0 || item.goodsStatus === 0));
+    return cartList.value.some(item => item.isSelected && ((item.stockEnabled && item.stock <= 0) || item.goodsStatus === 0));
 });
 
 // 计算总积分（主要计算逻辑）
@@ -190,7 +190,8 @@ async function decreaseQuantity(item: any) {
 
 // 增加数量
 async function increaseQuantity(item: any) {
-    if (item.quantity >= item.stock) {
+    // 仅启用库存管理时才校验库存，否则视为无限库存
+    if (item.stockEnabled && item.quantity >= item.stock) {
         uni.showToast({
             title: '库存不足',
             icon: 'none'
