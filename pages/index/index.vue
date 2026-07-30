@@ -28,6 +28,7 @@
             </view>
 
             <!-- 已登录状态：品牌积分卡片横滑 -->
+            <template v-if="user.token">
 <swiper v-if="brand.brandAccounts.length" class="brand-swiper" :current="brand.currentBrandIndex"
                 :indicator-dots="false" :duration="400" :previous-margin="'32rpx'" :next-margin="'32rpx'"
                 @change="onBrandChange" style="width: 100%; height: 380rpx;">
@@ -74,6 +75,7 @@
                     </view>
                 </view>
             </view>
+            </template>
         </view>
 
 
