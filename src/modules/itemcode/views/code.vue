@@ -457,7 +457,66 @@ const Search = useSearch({
 // cl-crud
 const Crud = useCrud(
 	{
-		service: service.itemcode.code
+		service: service.itemcode.code,
+
+		// 当码装在套盒里时，流转状态、是否到店、是否售出、当前位置、关联箱码继承自套盒码
+		onRefresh(params, { render, done }) {
+			service.itemcode.code.page(params).then((res: any) => {
+				const list: any[] = Array.isArray(res) ? res : res.list || [];
+				const pagination = Array.isArray(res) ? undefined : res.pagination;
+
+				// 收集当前页所有不重复的父级套盒码
+				const parentCodes = [
+					...new Set(list.map((r) => r.parentCodeValue).filter(Boolean))
+				] as string[];
+
+				if (parentCodes.length > 0) {
+					// 并行查询父级套盒码信息
+					Promise.all(
+						parentCodes.map((code) =>
+							service.itemcode.code.getInfoByCode({ code }).catch(() => null)
+						)
+					).then((parentInfos) => {
+						const parentMap: Record<string, any> = {};
+
+						parentCodes.forEach((code, i) => {
+							if (parentInfos[i]) {
+								parentMap[code] = parentInfos[i];
+							}
+						});
+
+						// 用父级数据覆盖子码的关联字段
+						list.forEach((row: any) => {
+							const parent = row.parentCodeValue
+								? parentMap[row.parentCodeValue]
+								: null;
+
+							if (parent) {
+								row.transferStatus = parent.transferStatus;
+								row.isInStore = parent.isInStore;
+								row.isSold = parent.isSold;
+								row.currentDealerName = parent.currentDealerName;
+								row.relatedBoxCode = parent.relatedBoxCode;
+							}
+						});
+
+						render({ list, pagination });
+						done();
+					});
+				} else {
+					if (Array.isArray(res)) {
+						render(list);
+					} else {
+						render(res);
+					}
+
+					done();
+				}
+			}).catch((err: any) => {
+				console.error('加载码列表失败:', err);
+				done();
+			});
+		}
 	},
 	app => {
 		app.refresh();
