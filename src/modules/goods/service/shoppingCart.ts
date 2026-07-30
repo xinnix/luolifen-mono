@@ -17,6 +17,9 @@ export class GoodsShoppingCartService extends BaseService {
   @InjectEntityModel(GoodsGoodsEntity)
   goodsEntity: Repository<GoodsGoodsEntity>;
 
+  @InjectEntityModel(GoodsStockEntity)
+  goodsStockEntity: Repository<GoodsStockEntity>;
+
   /**
    * 添加商品到购物车
    */
@@ -37,9 +40,24 @@ export class GoodsShoppingCartService extends BaseService {
       where: { userId, goodsId },
     });
 
+    // 若启用库存管理，校验库存上限
+    let stockLimit: number | null = null;
+    if (goods.stockEnabled) {
+      const stock = await this.goodsStockEntity.findOne({
+        where: { goodsId },
+      });
+      if (stock) {
+        stockLimit = stock.currentStockQuantity;
+      }
+    }
+
     if (existCart) {
       // 如果已存在，更新数量
-      existCart.quantity += quantity;
+      let newQuantity = existCart.quantity + quantity;
+      if (stockLimit !== null && newQuantity > stockLimit) {
+        newQuantity = Math.max(0, stockLimit);
+      }
+      existCart.quantity = newQuantity;
 
       return await this.shoppingCartEntity.save(existCart);
     }
@@ -48,7 +66,7 @@ export class GoodsShoppingCartService extends BaseService {
     const cartItem = new GoodsShoppingCartEntity();
     cartItem.userId = userId;
     cartItem.goodsId = goodsId;
-    cartItem.quantity = quantity;
+    cartItem.quantity = stockLimit !== null ? Math.min(quantity, stockLimit) : quantity;
 
     return await this.shoppingCartEntity.save(cartItem);
   }
