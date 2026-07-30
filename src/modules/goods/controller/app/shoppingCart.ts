@@ -2,6 +2,7 @@ import { Body, Get, Inject, Post, Query } from '@midwayjs/core';
 import { CoolController, BaseController } from '@cool-midway/core';
 import { GoodsShoppingCartEntity } from '../../entity/shoppingCart';
 import { GoodsShoppingCartService } from '../../service/shoppingCart';
+import { GoodsStockEntity } from '../../entity/stock';
 import { Context } from '@midwayjs/koa';
 
 /**
@@ -21,7 +22,7 @@ import { Context } from '@midwayjs/koa';
       'goods.description as goodsDescription',
       'goods.brandId as brandId',
       'goods.status as goodsStatus',
-      'goods.stock as stock',
+      'COALESCE(stock.currentStockQuantity, 0) as stock',
       'goods.stockEnabled as stockEnabled',
     ],
     fieldEq: [
@@ -38,6 +39,12 @@ import { Context } from '@midwayjs/koa';
         entity: 'GoodsGoodsEntity',
         alias: 'goods',
         condition: 'goods.id=a.goodsId',
+      },
+      {
+        type: 'leftJoin',
+        entity: GoodsStockEntity,
+        alias: 'stock',
+        condition: 'stock.goodsId = a.goodsId',
       },
     ],
   },

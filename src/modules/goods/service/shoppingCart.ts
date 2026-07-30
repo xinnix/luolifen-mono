@@ -4,6 +4,7 @@ import { InjectEntityModel } from '@midwayjs/typeorm';
 import { Repository } from 'typeorm';
 import { GoodsShoppingCartEntity } from '../entity/shoppingCart';
 import { GoodsGoodsEntity } from '../entity/goods';
+import { GoodsStockEntity } from '../entity/stock';
 
 /**
  * 购物车服务
@@ -102,6 +103,7 @@ export class GoodsShoppingCartService extends BaseService {
     return await this.shoppingCartEntity
       .createQueryBuilder('a')
       .leftJoin(GoodsGoodsEntity, 'goods', 'goods.id = a.goodsId')
+      .leftJoin(GoodsStockEntity, 'stock', 'stock.goodsId = a.goodsId')
       .select([
         'a.*',
         'goods.name as goodsName',
@@ -111,7 +113,7 @@ export class GoodsShoppingCartService extends BaseService {
         'goods.description as goodsDescription',
         'goods.brandId as brandId',
         'goods.status as goodsStatus',
-        'goods.stock as stock',
+        'COALESCE(stock.currentStockQuantity, 0) as stock',
         'goods.stockEnabled as stockEnabled',
       ])
       .where('a.userId = :userId', { userId })
