@@ -43,7 +43,10 @@
                     </view>
                     <!-- 库存不足提示（仅启用库存管理时才判断库存） -->
                     <view class="stock-warning" v-if="item.stockEnabled && item.stock <= 0">
-                        <text class="warning-text">库存不足</text>
+                        <text class="warning-text">库存不足，暂时无法购买</text>
+                    </view>
+                    <view class="stock-warning" v-else-if="item.stockEnabled && item.quantity > item.stock">
+                        <text class="warning-text">库存不足，当前库存仅 {{ item.stock }} 件，请减少购买数量</text>
                     </view>
                     <view class="stock-warning" v-else-if="item.goodsStatus === 0">
                         <text class="warning-text">商品已下架</text>
@@ -154,7 +157,10 @@ const selectedCount = computed(() => {
 
 // 是否有无效商品（库存不足或已下架）——未启用库存管理的商品不判断库存
 const hasInvalidGoods = computed(() => {
-    return cartList.value.some(item => item.isSelected && ((item.stockEnabled && item.stock <= 0) || item.goodsStatus === 0));
+    return cartList.value.some(item => item.isSelected && (
+        (item.stockEnabled && (item.stock <= 0 || item.quantity > item.stock)) ||
+        item.goodsStatus === 0
+    ));
 });
 
 // 计算总积分（主要计算逻辑）
@@ -193,7 +199,7 @@ async function increaseQuantity(item: any) {
     // 仅启用库存管理时才校验库存，否则视为无限库存
     if (item.stockEnabled && item.quantity >= item.stock) {
         uni.showToast({
-            title: '库存不足',
+            title: '库存仅剩 ' + item.stock + ' 件',
             icon: 'none'
         });
         return;
@@ -255,10 +261,23 @@ function handleCheckout() {
     } else {
         // 正常模式下结算
         if (hasInvalidGoods.value) {
-            uni.showToast({
-                title: '存在无效商品，请移除后再结算',
-                icon: 'none'
-            });
+            // 找到具体原因的提示
+            const invalidItems = cartList.value.filter(item => item.isSelected && (
+                (item.stockEnabled && (item.stock <= 0 || item.quantity > item.stock)) ||
+                item.goodsStatus === 0
+            ));
+            const overstock = invalidItems.find(item => item.stockEnabled && item.quantity > item.stock);
+            if (overstock) {
+                uni.showToast({
+                    title: '「' + overstock.goodsName + '」库存仅剩 ' + overstock.stock + ' 件，请调整数量',
+                    icon: 'none'
+                });
+            } else {
+                uni.showToast({
+                    title: '存在无效商品，请移除后再结算',
+                    icon: 'none'
+                });
+            }
             return;
         }
         goCheckout();
