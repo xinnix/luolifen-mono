@@ -214,15 +214,22 @@ const Upsert = useUpsert({
 	},
 
 	async onOpen() {
-		service.base.sys.role.list().then(res => {
-			Upsert.value?.setOptions(
-				'roleIdList',
-				res.map(e => ({
+		// 只展示与当前经销商 level 一致的角色（0 总部 / 1 地区 / 2 门店），并排除超级管理员角色（id=1）
+		const [roles, dealer] = await Promise.all([
+			service.base.sys.role.list(),
+			service.dealer.dealer.info({ id: props.dealerId })
+		]);
+
+		const level = dealer?.level;
+		Upsert.value?.setOptions(
+			'roleIdList',
+			(roles || [])
+				.filter(e => e.id !== 1 && (level === undefined || e.level === level))
+				.map(e => ({
 					label: e.name || '',
 					value: e.id
 				}))
-			);
-		});
+		);
 	},
 
 	plugins: [Plugins.Form.setFocus('username')]
