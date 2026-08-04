@@ -124,11 +124,14 @@ export class UserGuidePerformanceService extends BaseService {
     const queryBuilder = this.userGuidePerformanceRecordEntity
       .createQueryBuilder('record')
       .leftJoinAndSelect('user_guide', 'guide', 'guide.id = record.guideId')
+      // 关联产品码，取码最后所在的门店/经销商
+      .leftJoinAndSelect('item_code_code', 'c', 'c.codeValue = record.code')
       .select([
         'record.*',
         'guide.name as guideName',
         'guide.guideCode as guideCode',
         'guide.dealerName as dealerName',
+        'c.currentDealerName as storeName',
       ]);
 
     // 按美导名称筛选（带转义和空格处理）

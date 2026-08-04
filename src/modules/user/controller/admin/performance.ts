@@ -2,6 +2,7 @@ import { CoolController, BaseController } from '@cool-midway/core';
 import { UserGuidePerformanceRecordEntity } from '../../entity/guidePerformanceRecord';
 import { UserGuidePerformanceService } from '../../service/performance';
 import { UserGuideEntity } from '../../entity/guide';
+import { ItemCodeCodeEntity } from '../../../itemcode/entity/code';
 import { join } from 'path';
 
 /**
@@ -18,12 +19,18 @@ import { join } from 'path';
       'g.name as guideName',
       'g.dealerName as dealerName',
       'g.guideCode  as guideCode',
+      'c.currentDealerName as storeName',
     ],
     join: [
       {
         entity: UserGuideEntity,
         alias: 'g',
         condition: 'a.guideId = g.id',
+      },
+      {
+        entity: ItemCodeCodeEntity,
+        alias: 'c',
+        condition: 'a.code = c.codeValue',
       },
     ],
   },
@@ -34,12 +41,18 @@ import { join } from 'path';
       'g.name as guideName',
       'g.dealerName as dealerName',
       'g.guideCode  as guideCode',
+      'c.currentDealerName as storeName',
     ],
     join: [
       {
         entity: UserGuideEntity,
         alias: 'g',
         condition: 'a.guideId = g.id',
+      },
+      {
+        entity: ItemCodeCodeEntity,
+        alias: 'c',
+        condition: 'a.code = c.codeValue',
       },
     ],
   },
