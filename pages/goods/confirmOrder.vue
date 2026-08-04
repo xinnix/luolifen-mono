@@ -1,6 +1,23 @@
 <template>
     <cl-page>
         <view class="confirm-order-page">
+            <!-- 配送方式选择 -->
+            <view class="delivery-type-card">
+                <view class="delivery-type-tabs">
+                    <view class="delivery-tab" :class="{ active: deliveryType === 'pickup' }"
+                        @click="selectDeliveryType('pickup')">
+                        <uni-icons type="shop" size="20" :color="deliveryType === 'pickup' ? '#C67C5C' : '#999'" />
+                        <text class="tab-text">门店自提</text>
+                    </view>
+                    <view class="delivery-tab" :class="{ active: deliveryType === 'express' }"
+                        @click="selectDeliveryType('express')">
+                        <uni-icons type="paperplane" size="20"
+                            :color="deliveryType === 'express' ? '#C67C5C' : '#999'" />
+                        <text class="tab-text">快递配送</text>
+                    </view>
+                </view>
+            </view>
+
             <!-- 店铺信息 (默认门店自提) -->
             <view class="shop-info-card" v-if="deliveryType === 'pickup'">
                 <view class="pickup-badge pickup-badge--floating">
