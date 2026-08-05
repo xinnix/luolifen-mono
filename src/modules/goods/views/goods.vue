@@ -149,6 +149,10 @@ const options = reactive({
 		{ label: t("禁用"), value: 0, type: "danger" },
 		{ label: t("启用"), value: 1, type: "success" },
 	],
+	pickupType: [
+		{ label: t("发货给门店"), value: 0 },
+		{ label: t("发货给用户"), value: 1 },
+	],
 });
 
 // cl-upsert
@@ -170,6 +174,18 @@ const Upsert = useUpsert({
 				options: [],
 			},
 			span: 12,
+			required: true,
+		},
+		{
+			label: t("发货方式"),
+			prop: "pickupType",
+			component: {
+				name: "el-select",
+				props: { clearable: false },
+				options: options.pickupType,
+			},
+			span: 12,
+			value: 0,
 			required: true,
 		},
 
@@ -325,6 +341,12 @@ const Table = useTable({
 			prop: "payType",
 			minWidth: 120,
 			dict: options.payType,
+		},
+		{
+			label: t("发货方式"),
+			prop: "pickupType",
+			minWidth: 120,
+			dict: options.pickupType,
 		},
 		{
 			label: t("启用状态"),
