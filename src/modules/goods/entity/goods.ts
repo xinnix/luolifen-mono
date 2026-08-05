@@ -60,7 +60,7 @@ export class GoodsGoodsEntity extends BaseEntity {
 
   appId: string;
 
-  @Column({ comment: '领取方式', dict: ['到店', '邮寄'], default: 0 })
+  @Column({ comment: '发货方式 0发货给门店(自提) 1发货给用户(邮寄)', dict: ['发货给门店', '发货给用户'], default: 0 })
   pickupType: number;
 
   // 是否可积分兑换
