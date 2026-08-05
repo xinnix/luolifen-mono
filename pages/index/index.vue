@@ -97,6 +97,8 @@
                 </view>
                 <text class="function-text">订单中心</text>
             </view>
+            <!-- 购物车入口（暂注释：购物车功能暂隐藏，需恢复时放开本块） -->
+            <!--
             <view class="function-item" @click="goShoppingCart">
                 <view class="function-icon">
                     <uni-icons type="cart" size="30" color="#EFE0B9" />
@@ -104,6 +106,7 @@
                 </view>
                 <text class="function-text">购物车</text>
             </view>
+            -->
             <view class="function-item" @click="goScoreDetail">
                 <view class="function-icon">
                     <uni-icons fontFamily="CustomFont" size="25" color="#EFE0B9">{{ '\ue70c' }}</uni-icons>
@@ -171,6 +174,10 @@
                 <view class="goods-item" v-for="(item, idx) in list" :key="item.id">
                     <view class="goods-item-inner" @click="goGoodsDetail(item)">
                         <image :src="item.squarePic" class="goods-img" mode="aspectFill" />
+                        <!-- 提货方式标签：由礼品「发货方式」属性决定（1=发货给用户/邮寄，0=发货给门店/自提） -->
+                        <view class="goods-delivery-tag" :class="{ 'is-express': item.pickupType === 1 }">
+                            <text>{{ item.pickupType === 1 ? '邮寄到家' : '门店自提' }}</text>
+                        </view>
                         <view class="goods-info">
                             <view class="goods-title">{{ item.name }}</view>
                             <view class="goods-points">
@@ -184,10 +191,12 @@
                             </view>
                         </view>
                     </view>
-                    <!-- 加入购物车按钮 -->
+                    <!-- 加入购物车按钮（暂注释：购物车功能暂隐藏，需恢复时放开本块） -->
+                    <!--
                     <view class="cart-btn" @click.stop="addToCart(item)">
                         <uni-icons type="cart" size="20" color="#fff" />
                     </view>
+                    -->
                 </view>
             </view>
         </view>
@@ -456,13 +465,13 @@ onShow(async () => {
         })
         orderBadgeCount.value = unExchangeOrderCount;
 
-        // 获取购物车商品数量
-        try {
-            const cartCount = await service.goods.shoppingCart.getCartCount()
-            cartBadgeCount.value = cartCount || 0;
-        } catch (error) {
-            console.error('获取购物车数量失败:', error);
-        }
+        // 获取购物车商品数量（暂注释：购物车功能暂隐藏，需恢复时放开）
+        // try {
+        //     const cartCount = await service.goods.shoppingCart.getCartCount()
+        //     cartBadgeCount.value = cartCount || 0;
+        // } catch (error) {
+        //     console.error('获取购物车数量失败:', error);
+        // }
     }
 
     refresh({
@@ -497,20 +506,20 @@ function brandTheme(idx: number) {
 
 // 切换品牌卡片 → 联动礼品列表、海报、清理购物车
 async function handleBrandSwitch() {
-    // 如果购物车有商品，切换品牌时清空并提醒
-    if (cartBadgeCount.value > 0) {
-        try {
-            await service.goods.shoppingCart.clearCart();
-            cartBadgeCount.value = 0;
-            uni.showToast({
-                title: '已切换品牌，购物车已清空',
-                icon: 'none',
-                duration: 2000
-            });
-        } catch (error) {
-            console.error('清空购物车失败:', error);
-        }
-    }
+    // 切换品牌清空购物车（暂注释：购物车功能暂隐藏，需恢复时放开）
+    // if (cartBadgeCount.value > 0) {
+    //     try {
+    //         await service.goods.shoppingCart.clearCart();
+    //         cartBadgeCount.value = 0;
+    //         uni.showToast({
+    //             title: '已切换品牌，购物车已清空',
+    //             icon: 'none',
+    //             duration: 2000
+    //         });
+    //     } catch (error) {
+    //         console.error('清空购物车失败:', error);
+    //     }
+    // }
     refresh({ page: 1 });
     loadPosters(false);
 }
@@ -530,7 +539,8 @@ async function switchBrandByDot(idx: number) {
 
 // 角标数量
 const orderBadgeCount = ref(5);
-const cartBadgeCount = ref(0); // 购物车商品数量
+// 暂注释：购物车角标，需恢复购物车功能时放开
+// const cartBadgeCount = ref(0); // 购物车商品数量
 const pointBadgeCount = ref(0);
 const serviceBadgeCount = ref(0);
 
@@ -568,12 +578,13 @@ function goOrders() {
     router.push('/pages/goods/orderList');
 }
 
-function goShoppingCart() {
-    // 跳转到购物车
-    uni.navigateTo({
-        url: '/pages/goods/shoppingCart'
-    });
-}
+// 跳转购物车（暂注释：购物车功能暂隐藏，需恢复时放开）
+// function goShoppingCart() {
+//     // 跳转到购物车
+//     uni.navigateTo({
+//         url: '/pages/goods/shoppingCart'
+//     });
+// }
 
 // 打开当前品牌卡片对应的客服
 async function goService() {
@@ -800,31 +811,31 @@ async function goToShop() {
     });
 }
 
-// 添加商品到购物车
-async function addToCart(item: any) {
-    try {
-        await service.goods.shoppingCart.addToCart({
-            goodsId: item.id,
-            quantity: 1
-        });
+// 添加商品到购物车（暂注释：购物车功能暂隐藏，需恢复时放开）
+// async function addToCart(item: any) {
+//     try {
+//         await service.goods.shoppingCart.addToCart({
+//             goodsId: item.id,
+//             quantity: 1
+//         });
 
-        uni.showToast({
-            title: '已加入购物车',
-            icon: 'success',
-            duration: 1500
-        });
+//         uni.showToast({
+//             title: '已加入购物车',
+//             icon: 'success',
+//             duration: 1500
+//         });
 
-        // 更新购物车数量
-        const cartCount = await service.goods.shoppingCart.getCartCount();
-        cartBadgeCount.value = cartCount || 0;
-    } catch (error: any) {
-        uni.showToast({
-            title: error.message || '加入购物车失败',
-            icon: 'none',
-            duration: 2000
-        });
-    }
-}
+//         // 更新购物车数量
+//         const cartCount = await service.goods.shoppingCart.getCartCount();
+//         cartBadgeCount.value = cartCount || 0;
+//     } catch (error: any) {
+//         uni.showToast({
+//             title: error.message || '加入购物车失败',
+//             icon: 'none',
+//             duration: 2000
+//         });
+//     }
+// }
 
 </script>
 
@@ -1379,6 +1390,23 @@ async function addToCart(item: any) {
             .goods-item-inner {
                 width: 100%;
                 position: relative;
+            }
+
+            .goods-delivery-tag {
+                position: absolute;
+                top: 12rpx;
+                left: 12rpx;
+                z-index: 2;
+                padding: 4rpx 14rpx;
+                border-radius: 20rpx;
+                background: rgba(198, 124, 92, 0.9);
+                color: #fff;
+                font-size: 20rpx;
+                line-height: 1.4;
+
+                &.is-express {
+                    background: rgba(127, 168, 118, 0.9);
+                }
             }
 
             .goods-img {

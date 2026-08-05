@@ -1,7 +1,8 @@
 <template>
     <cl-page>
         <view class="confirm-order-page">
-            <!-- 配送方式选择 -->
+            <!-- 配送方式选择（暂注释：配送方式已由礼品「发货方式」属性锁定，用户不可切换；需恢复时放开本注释块） -->
+            <!--
             <view class="delivery-type-card">
                 <view class="delivery-type-tabs">
                     <view class="delivery-tab" :class="{ active: deliveryType === 'pickup' }"
@@ -17,6 +18,7 @@
                     </view>
                 </view>
             </view>
+            -->
 
             <!-- 店铺信息 (默认门店自提) -->
             <view class="shop-info-card" v-if="deliveryType === 'pickup'">
@@ -194,10 +196,12 @@ import { router, useCool } from '/@/cool';
 import { useUi } from '/@/uni_modules/cool-ui';
 
 const payType = ref<string>('points');
-const pickupType = ref<string>('pickup');
+// 暂注释：独立 pickupType 字符串已由 deliveryType 直接驱动（提交字段名仍为 pickupType）
+// const pickupType = ref<string>('pickup');
 const showDialog = ref(false);
 const goodsList = ref<any[]>([]);
-const fromCart = ref(false);
+// 暂注释：购物车批量下单逻辑，需恢复时放开
+// const fromCart = ref(false);
 const deliveryType = ref<'pickup' | 'express'>('pickup'); // 配送方式：pickup-自提，express-快递
 const selectedAddress = ref<any>(null); // 选中的收货地址
 const userCity = ref<string>(''); // 用户所在城市
@@ -485,15 +489,15 @@ function goShopSelect() {
     });
 }
 
-// 选择配送方式
-function selectDeliveryType(type: 'pickup' | 'express') {
-    deliveryType.value = type;
-    if (type === 'express') {
-        pickupType.value = 'express'; // 快递配送
-    } else {
-        pickupType.value = 'pickup'; // 门店自提
-    }
-}
+// 选择配送方式（暂注释：配送方式由礼品「发货方式」属性锁定，用户不可切换；需恢复时放开）
+// function selectDeliveryType(type: 'pickup' | 'express') {
+//     deliveryType.value = type;
+//     if (type === 'express') {
+//         pickupType.value = 'express'; // 快递配送
+//     } else {
+//         pickupType.value = 'pickup'; // 门店自提
+//     }
+// }
 
 // 进入地址选择页面
 function goAddressSelect() {
@@ -551,14 +555,17 @@ async function confirmSubmitOrder() {
 }
 
 onLoad(async (options: any) => {
-    const { id, from, goodsInfo } = options;
+    const { id } = options;
     const appId = uni.getAccountInfoSync().miniProgram.appId;
 
-    // 判断是从购物车来还是单个商品
-    if (from === 'cart' && goodsInfo) {
-        fromCart.value = true;
-        goodsList.value = JSON.parse(decodeURIComponent(goodsInfo));
-    } else if (id) {
+    // 单个商品购买（购物车批量下单已暂注释，需恢复时放开下面被注释的 from/goodsInfo 分支）
+    // const { from, goodsInfo } = options;
+    // // 判断是从购物车来还是单个商品
+    // if (from === 'cart' && goodsInfo) {
+    //     fromCart.value = true;
+    //     goodsList.value = JSON.parse(decodeURIComponent(goodsInfo));
+    // } else
+    if (id) {
         // 单个商品购买
         goods.value = await service.goods.goods.info({ id });
         goodsList.value = [{
@@ -573,6 +580,9 @@ onLoad(async (options: any) => {
             brandId: goods.value.brandId
         }];
     }
+
+    // 按礼品「发货方式」属性锁定配送方式：1=发货给用户→快递配送，0=发货给门店→门店自提（用户不可切换）
+    deliveryType.value = goods.value?.pickupType === 1 ? 'express' : 'pickup';
 
     // 按品牌分组查询所有涉及品牌的积分余额
     await loadAllBrandAccounts();
@@ -620,7 +630,7 @@ async function submitOrder() {
 
         // 准备提交参数
         const submitData: any = {
-            pickupType: pickupType.value,
+            pickupType: deliveryType.value,
             payType: payType.value === 'points' ? 0 : 1,
             goodsInfo: goodsList.value.map(item => ({
                 id: item.id,
@@ -630,7 +640,7 @@ async function submitOrder() {
         };
 
         // 根据配送方式填充接收者信息
-        if (pickupType.value === 'pickup') {
+        if (deliveryType.value === 'pickup') {
             // 自提:使用经销商信息
             submitData.dealerId = currentShop.value?.id;
             submitData.dealerName = currentShop.value?.name;

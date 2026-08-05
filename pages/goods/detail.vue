@@ -23,6 +23,11 @@
 					<text class="old-price">¥{{ ((product.price || 0) / 100).toFixed(2) }}</text>
 				</view>
 			</view>
+			<!-- 发货方式提示：由礼品「发货方式」属性决定（1=发货给用户/邮寄，0=发货给门店/自提） -->
+			<view class="product-delivery">
+				<text class="delivery-label">发货方式：</text>
+				<text class="delivery-value">{{ product.pickupType === 1 ? '邮寄到家' : '门店自提' }}</text>
+			</view>
 		</view>
 
 		<!-- 产品长图介绍 -->
@@ -37,8 +42,9 @@
 
 		<!-- 使用 confirmBar 组件 -->
 		<view class="confirm-bar-container">
+			<!-- 暂注释：购物车功能暂隐藏，原 @addCart="handleAddCart" 已去掉、showCartBtn 置 false，恢复时加上并改回 true -->
 			<ConfirmBar :points="product.costPoints" :availablePoints="userAccount?.currentPoints" btnText="立即兑换"
-				:showCartBtn="true" @confirm="goConfirmOrder" @addCart="handleAddCart" />
+				:showCartBtn="false" @confirm="goConfirmOrder" />
 		</view>
 	</view>
 </template>
@@ -67,38 +73,38 @@ function goConfirmOrder() {
 	});
 }
 
-// 加入购物车
-async function handleAddCart() {
-	try {
-		if (!product.value?.id) {
-			uni.showToast({
-				title: '商品信息异常',
-				icon: 'none'
-			});
-			return;
-		}
+// 加入购物车（暂注释：购物车功能暂隐藏，需恢复时放开）
+// async function handleAddCart() {
+// 	try {
+// 		if (!product.value?.id) {
+// 			uni.showToast({
+// 				title: '商品信息异常',
+// 				icon: 'none'
+// 			});
+// 			return;
+// 		}
 
-		ui.showLoading();
-		await service.goods.shoppingCart.addToCart({
-			userId: user.info?.id,
-			goodsId: product.value.id,
-			quantity: 1
-		});
+// 		ui.showLoading();
+// 		await service.goods.shoppingCart.addToCart({
+// 			userId: user.info?.id,
+// 			goodsId: product.value.id,
+// 			quantity: 1
+// 		});
 
-		uni.showToast({
-			title: '已加入购物车',
-			icon: 'success'
-		});
-	} catch (error) {
-		console.error('加入购物车失败:', error);
-		uni.showToast({
-			title: '加入购物车失败',
-			icon: 'none'
-		});
-	} finally {
-		ui.hideLoading();
-	}
-}
+// 		uni.showToast({
+// 			title: '已加入购物车',
+// 			icon: 'success'
+// 		});
+// 	} catch (error) {
+// 		console.error('加入购物车失败:', error);
+// 		uni.showToast({
+// 			title: '加入购物车失败',
+// 			icon: 'none'
+// 		});
+// 	} finally {
+// 		ui.hideLoading();
+// 	}
+// }
 
 async function loadAccount() {
 	if (user.info?.id && product.value?.brandId) {
@@ -241,6 +247,24 @@ onShow(async () => {
 				font-size: 24rpx;
 				color: #999;
 				text-decoration: line-through;
+			}
+		}
+
+		.product-delivery {
+			display: flex;
+			align-items: center;
+			gap: 8rpx;
+			margin-top: 20rpx;
+
+			.delivery-label {
+				font-size: 26rpx;
+				color: #999;
+			}
+
+			.delivery-value {
+				font-size: 26rpx;
+				color: #C67C5C;
+				font-weight: 500;
 			}
 		}
 	}
