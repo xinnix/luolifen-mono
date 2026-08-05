@@ -1306,6 +1306,9 @@ function handleRestoreDraftEvent(e: Event) {
 	const detail = (e as CustomEvent).detail;
 	if (detail && detail.draftId) {
 		const draftId = Number(detail.draftId);
+		const flow = detail.flow || 'outbound';
+		// 只处理出库草稿（含出库退货），快捷退货草稿交由入库页面处理
+		if (flow === 'quick-return') return;
 		if (!isNaN(draftId) && draftId > 0) {
 			console.log('[出库页面] 接收到恢复草稿事件, draftId:', draftId);
 			restoreMinimizedDraft(draftId);

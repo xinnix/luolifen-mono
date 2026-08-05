@@ -7,7 +7,7 @@
 					<span class="card-count">{{ draft.itemCount }}件</span>
 				</div>
 				<div class="card-row card-middle">
-					<span class="card-label">目标：</span>
+					<span class="card-label">{{ draft.flow === 'quick-return' ? '来源：' : '目标：' }}</span>
 					<span class="card-value">{{ draft.dealerName || '-' }}</span>
 				</div>
 				<div v-if="draft.brandName" class="card-row card-bottom">
@@ -39,6 +39,7 @@ interface DraftItem {
 	dealerName: string;
 	itemCount: number;
 	brandName?: string;
+	flow?: 'outbound' | 'quick-return'; // 出库草稿 / 快捷退货草稿
 	timestamp: number;
 }
 
@@ -49,9 +50,10 @@ const router = useRouter();
 const drafts = ref<DraftItem[]>([]);
 const loadingId = ref<number | null>(null);
 
-// 仅在出库页面（transferOut）展示缩小恢复卡片
+// 在出库（transferOut）或入库（transferIn）页面展示缩小恢复卡片
 const visible = computed(() => {
-	return router.currentRoute.value.path.startsWith('/inventory/transferOut');
+	const p = router.currentRoute.value.path;
+	return p.startsWith('/inventory/transferOut') || p.startsWith('/inventory/transferIn');
 });
 
 let eventHandler: ((e: Event) => void) | null = null;
@@ -97,17 +99,18 @@ async function handleRestore(draft: DraftItem) {
 
 	loadingId.value = draft.draftId;
 	try {
-		// 先通过自定义事件通知已挂载的 transferOut 页面
+		// 先通过自定义事件通知已挂载的对应页面
 		window.dispatchEvent(
-			new CustomEvent('restore-minimized-draft', { detail: { draftId: draft.draftId } })
+			new CustomEvent('restore-minimized-draft', { detail: { draftId: draft.draftId, flow: draft.flow || 'outbound' } })
 		);
-		// 再写标记并导航（处理未在 transferOut 页面的情况）
+		// 再写标记并导航（处理未在对应页面的情况）
 		localStorage.setItem('__restore_draft__', String(draft.draftId));
-		// 尝试导航到出库页面（路由会根据菜单配置自动匹配）
-		await router.push('/inventory/transferOut');
+		// 快捷退货草稿跳转入库页面，出库草稿跳转出库页面
+		const target = draft.flow === 'quick-return' ? '/inventory/transferIn' : '/inventory/transferOut';
+		await router.push(target);
 	} catch (error) {
-		console.error('导航到出库页面失败:', error);
-		ElMessage.error('导航失败，请手动进入出库页面');
+		console.error('导航到对应页面失败:', error);
+		ElMessage.error('导航失败，请手动进入对应页面');
 	} finally {
 		loadingId.value = null;
 	}
