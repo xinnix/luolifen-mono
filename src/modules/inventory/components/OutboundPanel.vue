@@ -511,6 +511,14 @@ const isHeadDealer = computed(() => {
 	return props.userInfo?.dealerId == 1 || props.userInfo?.dealer?.level === 0;
 });
 
+// 出库源经销商：调拨模式为所选源经销商，其余模式为当前账户所属经销商
+// 扫码校验码是否在本经销商时，应与此一致（与后端 fromDealerId 逻辑对应）
+const fromDealerId = computed(() =>
+	isHeadDealer.value && selectedType.value === 2
+		? sourceDealerId.value
+		: props.userInfo?.dealerId
+);
+
 const typeOptions = computed(() => {
 	if (isHeadDealer.value) {
 		return [
@@ -674,7 +682,7 @@ const { scanStatistics, hasMultipleBrands, bindingStatistics, statistics } = use
 		props.service, scannedItems, scanInput, lastScannedItem, scanMode,
 		selectedDealerId, selectedBrandId, isHeadDealer, brandsData, selectedDealerName,
 		checkBrandMatch, checkUserBrandMatch, generateCheckDigit, isNetworkError,
-		playSuccessSound, playErrorSound, activeCollapseItems, props.userInfo?.dealerId
+		playSuccessSound, playErrorSound, activeCollapseItems, fromDealerId.value
 	);
 
 
