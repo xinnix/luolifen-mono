@@ -9,7 +9,7 @@ export class UserAccountRecordEntity extends BaseEntity {
   @Column({ comment: '用户id' })
   userId: number;
 
-  @Column({ comment: '会员电话' })
+  @Column({ comment: '会员电话', nullable: true })
   phone: string;
 
   @Column({ comment: '积分账户id', nullable: true })

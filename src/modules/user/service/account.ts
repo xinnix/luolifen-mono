@@ -188,12 +188,15 @@ export class UserAccountService extends BaseService {
 
     const userAccountRecord = new UserAccountRecordEntity();
     userAccountRecord.userId = userId;
-    userAccountRecord.phone = userInfo.phone;
+    // phone 可空兜底，避免无手机号用户插入 NOT NULL 列失败
+    userAccountRecord.phone = userInfo.phone || '';
     userAccountRecord.points = points;
     userAccountRecord.createTime = new Date();
     userAccountRecord.code = detail.code || '';
     userAccountRecord.source = detail.source || '';
     userAccountRecord.description = detail.description || '';
+    // 记录品牌，否则前端按品牌过滤时看不到流水
+    userAccountRecord.brandId = brandId;
     await userAccountRecord.save();
 
     let userYz = await this.userYzEntity.findOneBy({
@@ -252,21 +255,30 @@ export class UserAccountService extends BaseService {
     }
   }
 
-  async updateUserPointsLocal({
-    userId,
-    points,
-    detail,
-  }: {
-    userId: number;
-    points: number;
-    detail?: any;
-  }) {
+  /**
+   * 本地更新用户积分（账户余额 + 积分流水）
+   * 余额与流水在同一事务内写入，避免“余额已变、流水缺失”的不一致；
+   * 账户读取用悲观行锁，避免并发扫码互相覆盖余额（丢失更新）；
+   * phone 做可空兜底，避免无手机号用户插入 NOT NULL 列失败。
+   */
+  @CoolTransaction({ isolation: 'SERIALIZABLE' })
+  async updateUserPointsLocal(
+    {
+      userId,
+      points,
+      detail,
+    }: {
+      userId: number;
+      points: number;
+      detail?: any;
+    },
+    queryRunner?: QueryRunner
+  ) {
     try {
       const brandId = detail?.brandId;
       if (!brandId) {
         throw new CoolCommException('积分操作缺少品牌ID');
       }
-      const account = await this.getAccountInfoByUserId(userId, brandId);
       //找到User
       const userInfo = await this.userInfoEntity.findOneBy({
         id: userId,
@@ -275,15 +287,18 @@ export class UserAccountService extends BaseService {
         throw new CoolCommException('用户不存在');
       }
 
-      account.currentPoints += points;
-      if (points > 0) {
-        account.totalPoints += points;
-      }
-      await this.userAccountEntity.save(account);
+      // 事务内悲观锁累加积分（同一行并发时串行化，且读到最新余额）
+      await this.addPointsToAccountWithLock(
+        queryRunner,
+        userId,
+        brandId,
+        points,
+        userInfo.phone || ''
+      );
 
       const userAccountRecord = new UserAccountRecordEntity();
       userAccountRecord.userId = userId;
-      userAccountRecord.phone = userInfo.phone;
+      userAccountRecord.phone = userInfo.phone || '';
       userAccountRecord.points = points;
       userAccountRecord.type = points > 0 ? 0 : 1;
       userAccountRecord.createTime = new Date();
@@ -293,11 +308,78 @@ export class UserAccountService extends BaseService {
       userAccountRecord.description = detail.description || '';
       userAccountRecord.brandId = brandId;
       userAccountRecord.status = 1;
-      await userAccountRecord.save();
+      await queryRunner.manager.save(UserAccountRecordEntity, userAccountRecord);
     } catch (error) {
       console.error('本地积分更新失败:', error.message);
       throw new CoolCommException(`积分更新失败：${error.message}`);
     }
+  }
+
+  /**
+   * 事务内对用户品牌积分账户做“读-加-写”，用悲观行锁（SELECT ... FOR UPDATE）防止并发丢失更新。
+   * 并发时后到的事务会等前一个提交后，读到最新余额再累加，而不是覆盖旧值。
+   * 账户不存在则自动创建（锁上的空区会被后续请求复用，不会重复创建）。
+   */
+  private async addPointsToAccountWithLock(
+    queryRunner: QueryRunner,
+    userId: number,
+    brandId: number,
+    points: number,
+    phone: string
+  ) {
+    let account = await queryRunner.manager.findOne(UserAccountEntity, {
+      where: { userId, brandId },
+      lock: { mode: 'pessimistic_write' },
+    });
+    if (!account) {
+      // 首次建立账户
+      account = new UserAccountEntity();
+      account.userId = userId;
+      account.brandId = brandId;
+      account.phone = phone;
+      account.currentPoints = 0;
+      account.totalPoints = 0;
+    }
+    account.currentPoints += points;
+    if (points > 0) {
+      account.totalPoints += points;
+    }
+    await queryRunner.manager.save(UserAccountEntity, account);
+  }
+
+  /**
+   * 激活挂起的销售积分记录（加积分到账户 + 标记到账）
+   * 事务 + 行锁：同一码被并发扫描时只会激活一次，防止重复加分
+   */
+  @CoolTransaction({ isolation: 'SERIALIZABLE' })
+  async activatePendingSalePoints(
+    pendingRecordId: number,
+    queryRunner?: QueryRunner
+  ) {
+    const pendingRecord = await queryRunner.manager.findOne(
+      UserAccountRecordEntity,
+      {
+        where: { id: pendingRecordId, source: 'SALE_RECOMMEND', status: 0 },
+        lock: { mode: 'pessimistic_write' },
+      }
+    );
+    if (!pendingRecord) {
+      // 已被其他并发请求激活
+      return;
+    }
+    if (!pendingRecord.brandId) {
+      throw new CoolCommException('挂起积分记录缺少品牌ID');
+    }
+    await this.addPointsToAccountWithLock(
+      queryRunner,
+      pendingRecord.userId,
+      pendingRecord.brandId,
+      pendingRecord.points,
+      pendingRecord.phone || ''
+    );
+    pendingRecord.status = 1;
+    pendingRecord.updateTime = new Date();
+    await queryRunner.manager.save(UserAccountRecordEntity, pendingRecord);
   }
 
   // 临时把有赞积分注释掉，现在用户也在系统内积分
@@ -566,18 +648,8 @@ export class UserAccountService extends BaseService {
           status: 0,
         });
         if (pendingRecord) {
-          // 激活挂起记录：加积分到账户 + 改状态
-          const pendingAccount = await this.getAccountInfoByUserId(
-            pendingRecord.userId,
-            product.brandId
-          );
-          pendingAccount.currentPoints += pendingRecord.points;
-          pendingAccount.totalPoints += pendingRecord.points;
-          await this.userAccountEntity.save(pendingAccount);
-
-          pendingRecord.status = 1;
-          pendingRecord.updateTime = new Date();
-          await this.userAccountRecordEntity.save(pendingRecord);
+          // 激活挂起记录：加积分到账户 + 改状态（事务+行锁，防止并发重复激活重复加分）
+          await this.activatePendingSalePoints(pendingRecord.id);
         }
       } else {
         // 独立模式：各自独立获取积分
