@@ -1290,7 +1290,7 @@ declare namespace Eps {
 		brandId?: number;
 
 		/**
-		 * 领取方式
+		 * 发货方式 0发货给门店(自提) 1发货给用户(邮寄)
 		 */
 		pickupType?: number;
 
@@ -4166,6 +4166,11 @@ declare namespace Eps {
 		guideCode?: string;
 
 		/**
+		 * 所在经销商名称
+		 */
+		storeName?: string;
+
+		/**
 		 * 任意键值
 		 */
 		[key: string]: any;
@@ -5264,6 +5269,11 @@ declare namespace Eps {
 		dealerStats(data?: any): Promise<any>;
 
 		/**
+		 * brandList
+		 */
+		brandList(data?: any): Promise<any>;
+
+		/**
 		 * 删除
 		 */
 		delete(data?: any): Promise<any>;
@@ -5308,6 +5318,7 @@ declare namespace Eps {
 			storeSaleRank: string;
 			warningStats: string;
 			dealerStats: string;
+			brandList: string;
 			delete: string;
 			update: string;
 			info: string;
@@ -5327,6 +5338,7 @@ declare namespace Eps {
 			storeSaleRank: boolean;
 			warningStats: boolean;
 			dealerStats: boolean;
+			brandList: boolean;
 			delete: boolean;
 			update: boolean;
 			info: boolean;
@@ -7655,6 +7667,11 @@ declare namespace Eps {
 		bindExpert(data?: any): Promise<any>;
 
 		/**
+		 * transfer
+		 */
+		transfer(data?: any): Promise<any>;
+
+		/**
 		 * adjust
 		 */
 		adjust(data?: any): Promise<any>;
@@ -7698,6 +7715,7 @@ declare namespace Eps {
 		 */
 		permission: {
 			bindExpert: string;
+			transfer: string;
 			adjust: string;
 			delete: string;
 			update: string;
@@ -7712,6 +7730,7 @@ declare namespace Eps {
 		 */
 		_permission: {
 			bindExpert: boolean;
+			transfer: boolean;
 			adjust: boolean;
 			delete: boolean;
 			update: boolean;

@@ -179,6 +179,45 @@
 					</div>
 				</div>
 			</el-tab-pane>
+			<!-- Tab 5: 客户管理 -->
+			<el-tab-pane label="客户管理" name="customer">
+				<div class="tab-content">
+					<div class="tab-toolbar">
+						<el-input v-model="customerKeyWord" placeholder="手机号/昵称" clearable size="small"
+							style="width: 220px;" @keyup.enter="handleCustomerSearch" @clear="handleCustomerSearch" />
+						<el-select v-model="customerBrandId" placeholder="全部品牌" clearable size="small" style="width: 160px;">
+							<el-option v-for="b in brandList" :key="b.id" :label="b.name" :value="b.id" />
+						</el-select>
+						<el-button type="primary" size="small" @click="handleCustomerSearch">搜索</el-button>
+						<el-button size="small" @click="fetchCustomerList">刷新</el-button>
+						<el-button type="warning" size="small" @click="openCustomerTransfer">客户转移</el-button>
+					</div>
+					<el-table :data="customerList" v-loading="customerLoading" border stripe size="small" @sort-change="handleCustomerSort">
+						<el-table-column prop="userId" label="用户ID" min-width="100" />
+						<el-table-column prop="brandName" label="品牌" min-width="120" />
+						<el-table-column label="头像" width="60" align="center">
+							<template #default="{ row }">
+								<el-avatar :size="28" :src="row.avatarUrl" />
+							</template>
+						</el-table-column>
+						<el-table-column label="昵称" min-width="130">
+							<template #default="{ row }">{{ row.nickName || '微信用户' }}</template>
+						</el-table-column>
+						<el-table-column prop="userPhone" label="手机号" min-width="120" />
+						<el-table-column prop="currentPoints" label="当前积分" min-width="100" />
+						<el-table-column prop="totalPoints" label="累计积分" min-width="100" />
+						<el-table-column prop="createTime" label="创建时间" min-width="170" sortable="custom" />
+					</el-table>
+					<div class="tab-pagination">
+						<el-pagination
+							v-model:current-page="customerPage" v-model:page-size="customerSize"
+							:total="customerTotal" :page-sizes="[10, 20, 50]"
+							layout="total, sizes, prev, pager, next, jumper"
+							@size-change="fetchCustomerList" @current-change="fetchCustomerList"
+						/>
+					</div>
+				</div>
+			</el-tab-pane>
 		</el-tabs>
 
 		<!-- ====== 账号管理对话框 ====== -->
@@ -292,6 +331,27 @@
 				<el-button type="primary" :loading="expertDlg.submitting" @click="submitExpert">确认</el-button>
 			</template>
 		</el-dialog>
+		<!-- ====== 客户转移对话框 ====== -->
+		<el-dialog v-model="transferDlg.visible" title="客户转移" width="480px">
+			<div style="margin-bottom: 16px; color: var(--el-text-color-regular); line-height: 1.6;">
+				将把该经销商的全部客户账户（当前共 <b>{{ transferDlg.count }}</b> 个）转移到所选门店，此操作不可撤销。
+			</div>
+			<el-form label-width="90px">
+				<el-form-item label="目标门店" required>
+					<el-tree-select
+						v-model="transferDlg.toDealerId"
+						lazy :load="loadDealerTreeLazy" node-key="id"
+						:props="{ isLeaf: 'isLeaf', label: 'label' }" :cache-data="dealerTreeCacheData"
+						filterable check-strictly clearable highlight-current
+						placeholder="搜索或展开选择目标门店" style="width: 100%"
+					/>
+				</el-form-item>
+			</el-form>
+			<template #footer>
+				<el-button @click="transferDlg.visible = false">取消</el-button>
+				<el-button type="primary" :loading="transferDlg.submitting" @click="submitCustomerTransfer">确认转移</el-button>
+			</template>
+		</el-dialog>
 		</div>
 		</el-scrollbar>
 	</div>
@@ -304,6 +364,7 @@ import { useI18n } from 'vue-i18n';
 import { computed, onMounted, reactive, ref, nextTick } from 'vue';
 import { ElMessage, ElMessageBox, type FormInstance } from 'element-plus';
 import { ArrowLeft } from '@element-plus/icons-vue';
+import { useUserStore } from '/@/modules/base/store/user';
 
 const props = defineProps({
 	id: { type: String, required: true }
@@ -312,6 +373,7 @@ const props = defineProps({
 const { service } = useCool();
 const { t } = useI18n();
 const router = useRouter();
+const user = useUserStore();
 
 const dealerId = computed(() => Number(props.id));
 const activeTab = ref('basic');
@@ -545,14 +607,129 @@ async function toggleExpertStatus(row: any) {
 	} catch (err: any) { ElMessage.error(err.message || '操作失败'); }
 }
 
+// ============ 客户管理 ============
+const customerList = ref<any[]>([]);
+const customerLoading = ref(false);
+const customerPage = ref(1);
+const customerSize = ref(20);
+const customerTotal = ref(0);
+const customerKeyWord = ref('');
+const customerBrandId = ref<number | undefined>(undefined);
+const customerSort = ref<{ prop: string; order: string } | null>(null);
+
+async function fetchCustomerList() {
+	customerLoading.value = true;
+	try {
+		const params: any = {
+			dealerId: dealerId.value,
+			page: customerPage.value,
+			size: customerSize.value
+		};
+		if (customerKeyWord.value.trim()) params.keyWord = customerKeyWord.value.trim();
+		if (customerBrandId.value) params.brandId = customerBrandId.value;
+		if (customerSort.value) {
+			params.order = customerSort.value.prop;
+			params.sort = customerSort.value.order === 'ascending' ? 'asc' : 'desc';
+		}
+		const r = await service.user.account.page(params);
+		customerList.value = r.list || [];
+		customerTotal.value = r.pagination?.total || 0;
+	} catch (err: any) { ElMessage.error(err.message || '获取客户列表失败'); } finally { customerLoading.value = false; }
+}
+
+function handleCustomerSearch() {
+	customerPage.value = 1;
+	fetchCustomerList();
+}
+
+function handleCustomerSort({ prop, order }: { prop: string; order: string }) {
+	customerSort.value = order ? { prop, order } : null;
+	customerPage.value = 1;
+	fetchCustomerList();
+}
+
+// ============ 客户转移 ============
+// 懒加载经销商树：仅在展开时按需获取子级（参考 OutboundPanel）
+const dealerTreeCacheData = ref<any[]>([]);
+const transferDlg = reactive({
+	visible: false,
+	submitting: false,
+	count: 0,
+	toDealerId: undefined as number | undefined
+});
+
+async function loadDealerTreeLazy(node: any, resolve: (data: any[]) => void) {
+	try {
+		const parentId = node.level === 0 ? user.info?.dealerId : node.data.id;
+		const res = await service.dealer.dealer.list({ parentId, status: 1 });
+		const children = (res || []).map((d: any) => ({
+			id: d.id,
+			label: d.name,
+			value: d.id,
+			parentId: d.parentId,
+			level: d.level,
+			isLeaf: d.level >= 2 || d.isStore === 1
+		}));
+		children.forEach((c: any) => {
+			if (!dealerTreeCacheData.value.some((x: any) => x.id === c.id)) {
+				dealerTreeCacheData.value.push(c);
+			}
+		});
+		resolve(children);
+	} catch (error) {
+		console.error('加载经销商树失败:', error);
+		resolve([]);
+	}
+}
+
+async function openCustomerTransfer() {
+	transferDlg.visible = true;
+	transferDlg.toDealerId = undefined;
+	transferDlg.submitting = false;
+	// 重置懒加载经销商树缓存
+	dealerTreeCacheData.value = [];
+	// 确保管理员信息已加载（树根为用户所属经销商）
+	if (!user.info) {
+		try { await user.get(); } catch (_) { }
+	}
+	// 统计当前经销商客户账户数
+	try {
+		const r = await service.user.account.page({ dealerId: dealerId.value, page: 1, size: 1 });
+		transferDlg.count = r.pagination?.total || 0;
+	} catch (_) { transferDlg.count = 0; }
+}
+
+async function submitCustomerTransfer() {
+	if (!transferDlg.toDealerId) { ElMessage.warning('请选择目标门店'); return; }
+	if (transferDlg.toDealerId === dealerId.value) { ElMessage.warning('目标门店不能与原经销商相同'); return; }
+	try {
+		await ElMessageBox.confirm(
+			`确定将当前经销商的全部客户账户转移到所选门店？此操作不可撤销。`,
+			'客户转移',
+			{ type: 'warning', confirmButtonText: '确认转移', cancelButtonText: '取消' }
+		);
+	} catch (_) { return; }
+	transferDlg.submitting = true;
+	try {
+		const res = await (service.user.account as any).transfer({
+			fromDealerId: dealerId.value,
+			toDealerId: transferDlg.toDealerId
+		});
+		ElMessage.success(`成功转移 ${res?.count ?? 0} 个客户账户`);
+		transferDlg.visible = false;
+		await fetchCustomerList();
+	} catch (err: any) { ElMessage.error(err.message || '客户转移失败'); } finally { transferDlg.submitting = false; }
+}
+
 // ============ Tab 切换 ============
 async function handleTabChange(tabName: string | number) {
 	if (tabName === 'basic') return;
 	await nextTick();
-	const key = tabName as 'account' | 'guide' | 'expert';
+	const key = tabName as 'account' | 'guide' | 'expert' | 'customer';
 	if (key === 'account') await fetchAccountList();
 	else if (key === 'guide') await fetchGuideList();
 	else if (key === 'expert') await fetchExpertList();
+	else if (key === 'customer') await fetchCustomerList();
 }
 
 onMounted(async () => {

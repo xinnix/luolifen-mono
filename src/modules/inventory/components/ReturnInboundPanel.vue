@@ -79,7 +79,7 @@ v-model="visible" width="95%" :close-on-click-modal="false"
 v-model="selectedSourceDealerId" filterable remote clearable
 										:remote-method="remoteSearchSourceDealers" :loading="dealerSearchLoading"
 										:disabled="!selectedBrandId"
-										:placeholder="selectedBrandId ? '搜索或展开选择下级经销商（地区/门店）' : '请先选择品牌'"
+										:placeholder="selectedBrandId ? '搜索或展开选择经销商（可选中任意层级）' : '请先选择品牌'"
 										style="width: 100%" ref="sourceDealerSelectRef"
 										@visible-change="handleDealerDropdownVisible" @change="handleSourceDealerSelectChange">
 									<!-- 隐藏选项：保证下拉区域始终可见，并让选中项回显名称 -->
@@ -762,10 +762,9 @@ async function remoteSearchSourceDealers(query: string) {
 	}
 }
 
-// 点击树节点选择经销商（父节点点击展开进入下级，叶子节点直接选中；
-// 非叶子经销商可通过全局搜索选择）
-function handleSourceDealerNodeClick(data: any, node: any) {
-	if (!node.isLeaf) return
+// 点击树节点选择经销商（根节点/父节点/叶子节点均可直接选中；
+// 需要展开查看下级时，点击节点前的箭头图标即可，不会触发选中）
+function handleSourceDealerNodeClick(data: any) {
 	selectedSourceDealerId.value = data.id
 	// 关闭下拉
 	sourceDealerSelectRef.value?.blur()
@@ -984,6 +983,7 @@ const handleScan = async () => {
 
 		if (providedCheck !== calculatedCheck) {
 			ElMessage.warning(`产品码 ${code} 校验失败，请检查输入是否正确`)
+			playErrorSound()
 			scanInput.value = ''
 			return
 		}
@@ -1004,6 +1004,7 @@ const handleScan = async () => {
 			date.getDate() !== parseInt(day)
 		) {
 			ElMessage.warning(`箱码 ${code} 中的日期无效`)
+			playErrorSound()
 			scanInput.value = ''
 			return
 		}
