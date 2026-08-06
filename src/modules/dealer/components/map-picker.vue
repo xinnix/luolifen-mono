@@ -408,6 +408,7 @@ function clearLocation() {
 
 <style lang="scss" scoped>
 .map-picker {
+    width: 100%;
     border: 1px solid var(--el-border-color);
     border-radius: 4px;
     overflow: hidden;

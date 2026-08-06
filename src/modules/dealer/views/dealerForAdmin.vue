@@ -84,6 +84,9 @@ type="circle" :percentage="importProgress.percent" :status="importProgress.statu
 			<p style="margin-top:16px;color:#606266;font-size:14px">{{ importProgress.text }}</p>
 		</div>
 	</el-dialog>
+
+	<!-- 新增下级弹窗 -->
+	<dealer-add-child v-model:visible="addChildVisible" :parent="addChildParent" @success="refresh" />
 </template>
 
 <script lang="ts" setup>
@@ -99,6 +102,7 @@ import { useUserStore } from '/@/modules/base/store/user';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import * as XLSX from 'xlsx';
 import { ArrowDown } from '@element-plus/icons-vue';
+import DealerAddChild from '../components/dealer-add-child.vue';
 const { service, router } = useCool();
 const { t } = useI18n();
 const brandList = ref<any[]>([]);
@@ -171,6 +175,16 @@ const importProgress = reactive({
 	text: '',
 	status: ''
 });
+
+// 新增下级弹窗状态
+const addChildVisible = ref(false);
+const addChildParent = ref<any>(null);
+
+// 打开新增下级弹窗
+function openAddChild(row: any) {
+	addChildParent.value = row;
+	addChildVisible.value = true;
+}
 
 const exportColumns = computed(() => {
 	return [
@@ -451,7 +465,7 @@ const Table = useTable({
 		},
 		{
 			type: 'op',
-			width: 280,
+			width: 360,
 			buttons({ scope }) {
 				return [
 					{
@@ -460,6 +474,15 @@ const Table = useTable({
 						size: 'small',
 						onClick: () => {
 							router.push('/dealer/detail/' + scope.row.id);
+						}
+					},
+					{
+						label: '新增下级',
+						type: 'success',
+						size: 'small',
+						hidden: scope.row.level >= 2,
+						onClick: () => {
+							openAddChild(scope.row);
 						}
 					},
 					'edit',
@@ -591,7 +614,8 @@ async function handleNormalMode(render: (data: any[]) => void) {
 		.filter((x: any) => !x.parentId || x.level === 0)
 		.map((x: any) => ({
 			...x,
-			hasChildren: x.level < 2
+			// 门店（含总部直属门店）不可再展开
+			hasChildren: x.level < 2 && x.isStore !== 1
 		}));
 	render(roots);
 		console.log("[DEBUG] handleNormalMode roots:", roots.map(r => ({id: r.id, name: r.name, childrenCount: r.childrenCount})));
@@ -734,8 +758,8 @@ async function loadChildren(row: any, treeNode: any, resolve: (data: any[]) => v
 		const res = await service.dealer.dealer.list(params);
 		const children = (res || []).map((child: any) => ({
 			...child,
-			// level < 2 的节点可能有下级，显示展开箭头
-			hasChildren: child.level < 2
+			// 门店（含总部直属门店）不可再展开；level < 2 的非门店节点可能有下级，显示展开箭头
+			hasChildren: child.level < 2 && child.isStore !== 1
 		}));
 		resolve(children);
 		console.log("[DEBUG] loadChildren for", row.id, row.name, "got", children.length, "children, sample childrenCount:", children[0]?.childrenCount);
