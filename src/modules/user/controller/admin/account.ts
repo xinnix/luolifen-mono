@@ -17,7 +17,7 @@ import { SelectQueryBuilder } from 'typeorm';
   api: ['add', 'delete', 'update', 'info', 'list', 'page'],
   entity: UserAccountEntity,
   pageQueryOp: {
-    fieldEq: ['a.userId'],
+    fieldEq: ['a.userId', 'a.dealerId'],
     select: [
       'a.*',
       'b.nickName',
@@ -123,5 +123,13 @@ export class AdminUserAccountController extends BaseController {
       expertName
     );
     return this.ok();
+  }
+
+  /**
+   * 客户转移：把某经销商的全部客户转移到目标门店
+   */
+  @Post('/transfer')
+  async transfer(@Body() body) {
+    return this.ok(await this.userAccountService.transferCustomers(body));
   }
 }

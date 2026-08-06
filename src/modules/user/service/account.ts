@@ -1,6 +1,6 @@
 import { Init, Inject, Provide } from '@midwayjs/core';
-import { BaseService, CoolCommException } from '@cool-midway/core';
-import { Equal, Repository, Not, In, IsNull } from 'typeorm';
+import { BaseService, CoolCommException, CoolTransaction } from '@cool-midway/core';
+import { Equal, Repository, Not, In, IsNull, QueryRunner } from 'typeorm';
 import { InjectEntityModel } from '@midwayjs/typeorm';
 import axios from 'axios';
 import { UserAccountEntity } from '../entity/account';
@@ -14,6 +14,7 @@ import { UserWxEntity } from '../entity/wx';
 import { UserInfoEntity } from '../entity/info';
 import { UserExpertEntity } from '../entity/expert';
 import { ConfConfEntity } from '../../globalConf/entity/conf';
+import { DealerDealerEntity } from '../../dealer/entity/dealer';
 import { ItemCodeBatchService } from '../../itemcode/service/batch';
 import { YouzanService } from './youzan';
 import { UserYzEntity } from '../entity/yz';
@@ -95,6 +96,40 @@ export class UserAccountService extends BaseService {
       }
       return res;
     }
+  }
+
+  /**
+   * 客户转移：把某经销商的全部客户积分账户转移到目标门店
+   * @param param { fromDealerId 原经销商ID, toDealerId 目标门店ID }
+   */
+  @CoolTransaction({ isolation: 'SERIALIZABLE' })
+  async transferCustomers(param: any, queryRunner?: QueryRunner) {
+    const { fromDealerId, toDealerId } = param || {};
+    if (!fromDealerId || !toDealerId) {
+      throw new CoolCommException('缺少必要参数');
+    }
+    if (Number(fromDealerId) === Number(toDealerId)) {
+      throw new CoolCommException('目标门店不能与原经销商相同');
+    }
+    const target = await queryRunner.manager.findOne(DealerDealerEntity, {
+      where: { id: toDealerId },
+    });
+    if (!target) {
+      throw new CoolCommException('目标门店不存在');
+    }
+    const count = await queryRunner.manager.count(UserAccountEntity, {
+      where: { dealerId: fromDealerId },
+    });
+    if (count === 0) {
+      throw new CoolCommException('该经销商下没有可转移的客户账户');
+    }
+    // 批量更新该经销商名下所有品牌账户的归属（dealerName 为冗余字段，同步改）
+    await queryRunner.manager.update(
+      UserAccountEntity,
+      { dealerId: fromDealerId },
+      { dealerId: toDealerId, dealerName: target.name }
+    );
+    return { count };
   }
 
   /**
