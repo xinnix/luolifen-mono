@@ -40,7 +40,11 @@ export class UserExpertService extends BaseService {
       return super.add(param);
     }
     const { name, phone, dealerId: inputDealerId } = param;
-    const operatorId = this.ctx.staff?.adminId || this.ctx.admin.userId;
+    // 操作人：员工取绑定的管理员ID，管理员取自身ID；ctx.admin 仅在管理后台请求中存在
+    const operatorId = this.ctx.staff?.adminId || this.ctx.admin?.userId;
+    if (!operatorId) {
+      throw new CoolCommException('缺少门店信息,请先绑定经销商管理员');
+    }
     const operator = await this.baseSysUserEntity.findOne({
       where: {
         id: operatorId,

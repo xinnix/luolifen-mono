@@ -1,4 +1,4 @@
-import { CoolController, BaseController } from '@cool-midway/core';
+import { CoolController, BaseController, CoolCommException } from '@cool-midway/core';
 import { Body, Get, Inject, Post, Query } from '@midwayjs/core';
 import { StaffStaffService } from '../../service/info';
 import { StaffStaffEntity } from '../../entity/staff';
@@ -19,6 +19,10 @@ export class AppStaffInfoController extends BaseController {
 
   @Get('/person', { summary: '获取用户信息' })
   async person() {
+    // 请求可能携带用户 token（非员工 token），此时 ctx.staff 为空，避免读取 id 崩溃
+    if (!this.ctx.staff) {
+      throw new CoolCommException('登录失效~', 401);
+    }
     return this.ok(await this.staffStaffService.person(this.ctx.staff.id));
   }
 
