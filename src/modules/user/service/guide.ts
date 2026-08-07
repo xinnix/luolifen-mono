@@ -115,8 +115,8 @@ export class UserGuideService extends BaseService {
         identityId: param.id,
       },
     });
-    if (user) {
-      user.identity = param.status === 1 ? 'expert' : 'user';
+    if (user && param.status !== undefined) {
+      user.identity = param.status === 1 ? 'guide' : 'user';
       await this.userInfoEntity.save(user);
     }
 

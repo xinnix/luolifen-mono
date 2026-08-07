@@ -120,7 +120,7 @@ export class UserExpertService extends BaseService {
         identityId: param.id,
       },
     });
-    if (user) {
+    if (user && param.status !== undefined) {
       user.identity = param.status === 1 ? 'expert' : 'user';
       await this.userInfoEntity.save(user);
     }
