@@ -100,7 +100,6 @@ import { ctx } from "virtual:ctx";
 import { computed, reactive, ref } from "vue";
 import { onReady } from "@dcloudio/uni-app";
 import { useApp, useCool, useStore, useWx } from "/@/cool";
-import { useUi } from "/$/cool-ui";
 import { config } from "/@/config";
 import { cloneDeep, isEmpty } from "lodash-es";
 import { useI18n } from "vue-i18n";
@@ -108,7 +107,6 @@ import { useI18n } from "vue-i18n";
 const { service, router, refs, setRefs, storage, upload } = useCool();
 const { user } = useStore();
 const app = useApp();
-const ui = useUi();
 const wx = useWx();
 const { t } = useI18n();
 
@@ -151,6 +149,7 @@ async function wxLogin() {
 	}
 	// #ifdef MP-WEIXIN
 	loading.value = true;
+	bindError.value = ""; // 清空之前的错误信息
 	// 拿到小程序 appid
 	const appId = uni.getAccountInfoSync().miniProgram.appId;
 
@@ -179,7 +178,7 @@ async function wxLogin() {
 		const userHasPhone = !!user.info?.phone;
 
 		if (userHasPhone) {
-			ui.showToast("微信授权成功，正在自动登录...");
+			uni.showToast({ title: "微信授权成功，正在自动登录...", icon: "none" });
 			// 如果已有手机号，直接完成登录
 			setTimeout(() => {
 				// 检查是否需要关联管理员账号
@@ -190,10 +189,12 @@ async function wxLogin() {
 			wxLoginData.value = { appId, ...res };
 			// 进入第二步：获取手机号
 			loginStep.value = 2;
-			ui.showToast("微信授权成功，请授权手机号");
+			uni.showToast({ title: "微信授权成功，请授权手机号", icon: "none" });
 		}
 	} catch (err: any) {
-		ui.showToast(err.message || "微信登录失败");
+		const message = err.message || "微信登录失败";
+		bindError.value = message; // 持久展示错误原因
+		uni.showToast({ title: message, icon: "none" });
 	}
 
 	loading.value = false;
@@ -205,7 +206,7 @@ async function getPhoneNumber(e: any) {
 	const { detail } = e;
 
 	if (detail.errMsg !== "getPhoneNumber:ok") {
-		ui.showToast("获取手机号失败，请重试");
+		uni.showToast({ title: "获取手机号失败，请重试", icon: "none" });
 		return;
 	}
 
@@ -228,7 +229,7 @@ async function getPhoneNumber(e: any) {
 			throw new Error("用户信息获取失败");
 		}
 
-		ui.showToast("手机号绑定成功");
+		uni.showToast({ title: "手机号绑定成功", icon: "none" });
 
 		// 重新获取用户信息
 		await user.get();
@@ -236,7 +237,7 @@ async function getPhoneNumber(e: any) {
 		// 检查是否需要关联管理员账号
 		checkAdminBinding();
 	} catch (err: any) {
-		ui.showToast(err.message || "手机号绑定失败");
+		uni.showToast({ title: err.message || "手机号绑定失败", icon: "none" });
 	} finally {
 		loading.value = false;
 	}
@@ -251,7 +252,7 @@ async function bindAdmin() {
 		const res = await service.staff.info.bindAdmin({});
 
 		if (res) {
-			ui.showToast("关联管理员账号成功");
+			uni.showToast({ title: "关联管理员账号成功", icon: "none" });
 			// 重新获取用户信息
 			await user.get();
 		}
@@ -261,7 +262,7 @@ async function bindAdmin() {
 	} catch (err: any) {
 		const errorMessage = err.message || "关联管理员账号失败";
 		bindError.value = errorMessage; // 将错误信息存储到响应式变量
-		ui.showToast(errorMessage);
+		uni.showToast({ title: errorMessage, icon: "none" });
 	}
 
 	bindingAdmin.value = false;
@@ -296,7 +297,7 @@ async function reqLogin(key: LoginType, data: any) {
 		// 检测是否需要编辑
 		edit.check();
 	} catch (err: any) {
-		ui.showTips(err.message);
+		uni.showModal({ title: t("提示"), content: err.message, showCancel: false });
 		wx.getCode();
 	}
 }
@@ -339,17 +340,17 @@ const edit = reactive({
 				edit.form.avatarUrl = url;
 			})
 			.catch((err) => {
-				ui.showToast(err.message);
+				uni.showToast({ title: err.message, icon: "none" });
 			});
 	},
 
 	save() {
 		if (!edit.form.avatarUrl) {
-			return ui.showToast(t("请上传头像"));
+			return uni.showToast({ title: t("请上传头像"), icon: "none" });
 		}
 
 		if (!edit.form.nickName) {
-			return ui.showToast(t("请输入昵称"));
+			return uni.showToast({ title: t("请输入昵称"), icon: "none" });
 		}
 
 		user.update(edit.form);

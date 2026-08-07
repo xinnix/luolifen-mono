@@ -117,7 +117,8 @@ function uploadAvatar(e?: { detail: { avatarUrl: string } }) {
 }
 
 onReady(() => {
-	user.get();
+	// get 失败时内部已 logout 并跳转登录页，这里吞掉避免未处理异常
+	user.get().catch(() => {});
 });
 </script>
 

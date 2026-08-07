@@ -233,7 +233,8 @@ const workStats = reactive({
 
 async function refresh() {
 	if (user.token) {
-		await user.get();
+		// get 失败时内部已 logout 并跳转登录页，这里吞掉避免未处理异常
+		await user.get().catch(() => {});
 		// 这里可以调用API获取实际的工作统计数据
 		// await loadWorkStats();
 	} else {

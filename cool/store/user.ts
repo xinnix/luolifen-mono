@@ -24,7 +24,7 @@ const useUserStore = defineStore("user", function () {
 
 	// 刷新标识
 	async function refreshToken() {
-		return service.user.login
+		return service.staff.login
 			.refreshToken({
 				refreshToken: storage.get("refreshToken"),
 			})
@@ -74,8 +74,15 @@ const useUserStore = defineStore("user", function () {
 				}
 				return res;
 			})
-			.catch(() => {
-				logout();
+			.catch((err) => {
+				// 会话失效的跳转由 request.ts 处理；登录页内 logout 会 reLaunch 销毁页面，导致错误提示渲染不出来，
+				// 所以登录页只清空状态，错误透传给调用方展示
+				if (router.path == router.pages.login) {
+					clear();
+				} else {
+					logout();
+				}
+				throw err;
 			});
 	}
 

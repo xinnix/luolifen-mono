@@ -75,7 +75,8 @@ function bindAdmin() {
 }
 
 onLoad(async () => {
-	await user.get();
+	// get 失败时内部已 logout 并跳转登录页，这里吞掉避免未处理异常
+	await user.get().catch(() => {});
 	if (user.info?.adminId) {
 		service.base.user.getAdminInfo({
 			adminId: user.info.adminId
