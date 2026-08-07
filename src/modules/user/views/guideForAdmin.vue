@@ -3,7 +3,8 @@
 		<cl-row>
 			<!-- 刷新按钮 -->
 			<cl-refresh-btn />
-			<!-- <cl-add-btn /> -->
+			<!-- 新增按钮 -->
+			<cl-add-btn />
 			<!-- 删除按钮 -->
 			<cl-multi-delete-btn />
 			<!-- 导入按钮 -->
@@ -107,7 +108,7 @@ const Upsert = useUpsert({
 		{
 			label: t("美导姓名"),
 			prop: "name",
-			component: { name: "el-input", props: { clearable: true } },
+			component: { name: "el-input", props: { clearable: true, placeholder: "请输入美导姓名" } },
 			span: 12,
 			required: true,
 		},
