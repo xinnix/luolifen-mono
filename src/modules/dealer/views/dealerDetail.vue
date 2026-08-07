@@ -106,44 +106,7 @@
 				</div>
 			</el-tab-pane>
 
-			<!-- Tab 3: 美导管理 -->
-			<el-tab-pane label="美导管理" name="guide">
-				<div class="tab-content">
-					<div class="tab-toolbar">
-						<el-button type="primary" size="small" @click="openGuideDialog()">新增</el-button>
-						<el-button size="small" @click="fetchGuideList">刷新</el-button>
-					</div>
-					<el-table :data="guideList" v-loading="guideLoading" border stripe size="small">
-						<el-table-column prop="guideCode" label="业务员编号" min-width="130" />
-						<el-table-column prop="name" label="姓名" min-width="100" />
-						<el-table-column prop="phone" label="手机" min-width="120" />
-						<el-table-column prop="dealerName" label="所属经销商" min-width="120" />
-						<el-table-column prop="status" label="状态" width="80" align="center">
-							<template #default="{ row }">
-								<el-switch :model-value="row.status === 1" @change="toggleGuideStatus(row)" />
-							</template>
-						</el-table-column>
-						<el-table-column prop="createType" label="创建方式" min-width="90" />
-						<el-table-column prop="createTime" label="创建时间" min-width="160" />
-						<el-table-column label="操作" width="160" fixed="right">
-							<template #default="{ row }">
-								<el-button type="primary" link size="small" @click="openGuideDialog(row)">编辑</el-button>
-								<el-button type="danger" link size="small" @click="deleteGuide(row)">删除</el-button>
-							</template>
-						</el-table-column>
-					</el-table>
-					<div class="tab-pagination">
-						<el-pagination
-							v-model:current-page="guidePage" v-model:page-size="guideSize"
-							:total="guideTotal" :page-sizes="[10, 20, 50]"
-							layout="total, sizes, prev, pager, next, jumper"
-							@size-change="fetchGuideList" @current-change="fetchGuideList"
-						/>
-					</div>
-				</div>
-			</el-tab-pane>
-
-			<!-- Tab 4: 产品专家管理 -->
+			<!-- Tab 3: 产品专家管理 -->
 			<el-tab-pane label="产品专家管理" name="expert">
 				<div class="tab-content">
 					<div class="tab-toolbar">
@@ -179,7 +142,7 @@
 					</div>
 				</div>
 			</el-tab-pane>
-			<!-- Tab 5: 客户管理 -->
+			<!-- Tab 4: 客户管理 -->
 			<el-tab-pane label="客户管理" name="customer">
 				<div class="tab-content">
 					<div class="tab-toolbar">
@@ -294,22 +257,6 @@
 			<template #footer>
 				<el-button @click="acctDlg.visible = false">取消</el-button>
 				<el-button type="primary" :loading="acctDlg.submitting" @click="submitAccount">确认</el-button>
-			</template>
-		</el-dialog>
-
-		<!-- ====== 美导对话框 ====== -->
-		<el-dialog v-model="guideDlg.visible" :title="guideDlg.isEdit ? '编辑美导' : '新增美导'" width="450px">
-			<el-form ref="guideFormRef" :model="guideDlg.form" label-width="100px">
-				<el-form-item label="美导姓名" prop="name" :rules="[{ required: true, message: '请输入姓名' }]">
-					<el-input v-model="guideDlg.form.name" clearable />
-				</el-form-item>
-				<el-form-item label="手机号" prop="phone" :rules="[{ required: true, message: '请输入手机号' }]">
-					<el-input v-model="guideDlg.form.phone" clearable />
-				</el-form-item>
-			</el-form>
-			<template #footer>
-				<el-button @click="guideDlg.visible = false">取消</el-button>
-				<el-button type="primary" :loading="guideDlg.submitting" @click="submitGuide">确认</el-button>
 			</template>
 		</el-dialog>
 
@@ -497,61 +444,6 @@ async function toggleAccountStatus(row: any) {
 	} catch (err: any) { ElMessage.error(err.message || '操作失败'); }
 }
 
-// ============ 美导管理 ============
-const guideList = ref<any[]>([]);
-const guideLoading = ref(false);
-const guidePage = ref(1);
-const guideSize = ref(20);
-const guideTotal = ref(0);
-const guideFormRef = ref<FormInstance>();
-const guideDlg = reactive({
-	visible: false, isEdit: false, submitting: false,
-	form: { name: '', phone: '', id: null as number | null }
-});
-
-async function fetchGuideList() {
-	guideLoading.value = true;
-	try {
-		const r = await service.user.guide.page({ dealerId: dealerId.value, page: guidePage.value, size: guideSize.value });
-		guideList.value = r.list || [];
-		guideTotal.value = r.pagination?.total || 0;
-	} catch (err: any) { ElMessage.error(err.message || '获取美导列表失败'); } finally { guideLoading.value = false; }
-}
-
-function openGuideDialog(row?: any) {
-	guideDlg.isEdit = !!row;
-	guideDlg.form = row ? { name: row.name, phone: row.phone, id: row.id } : { name: '', phone: '', id: null };
-	guideDlg.visible = true;
-}
-
-async function submitGuide() {
-	const valid = await guideFormRef.value?.validate().catch(() => false);
-	if (!valid) return;
-	guideDlg.submitting = true;
-	try {
-		const d: any = { ...guideDlg.form, dealerId: dealerId.value, dealerName: dealerInfo.value?.name || '' };
-		if (guideDlg.isEdit) await service.user.guide.update(d);
-		else await service.user.guide.add(d);
-		ElMessage.success(guideDlg.isEdit ? '更新成功' : '新增成功');
-		guideDlg.visible = false; await fetchGuideList();
-	} catch (err: any) { ElMessage.error(err.message || '操作失败'); } finally { guideDlg.submitting = false; }
-}
-
-async function deleteGuide(row: any) {
-	try {
-		await ElMessageBox.confirm(t('确定删除该美导？'), t('提示'), { type: 'warning' });
-		await service.user.guide.delete({ ids: [row.id] });
-		ElMessage.success('删除成功'); await fetchGuideList();
-	} catch (_) { }
-}
-
-async function toggleGuideStatus(row: any) {
-	try {
-		await service.user.guide.update({ id: row.id, status: row.status === 1 ? 0 : 1 });
-		ElMessage.success('状态已更新'); await fetchGuideList();
-	} catch (err: any) { ElMessage.error(err.message || '操作失败'); }
-}
-
 // ============ 产品专家管理 ============
 const expertList = ref<any[]>([]);
 const expertLoading = ref(false);
@@ -725,9 +617,8 @@ async function submitCustomerTransfer() {
 async function handleTabChange(tabName: string | number) {
 	if (tabName === 'basic') return;
 	await nextTick();
-	const key = tabName as 'account' | 'guide' | 'expert' | 'customer';
+	const key = tabName as 'account' | 'expert' | 'customer';
 	if (key === 'account') await fetchAccountList();
-	else if (key === 'guide') await fetchGuideList();
 	else if (key === 'expert') await fetchExpertList();
 	else if (key === 'customer') await fetchCustomerList();
 }
