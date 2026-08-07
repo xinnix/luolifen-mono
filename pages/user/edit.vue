@@ -2,13 +2,13 @@
 	<cl-page>
 		<view class="edit-profile-page">
 			<!-- 顶部导航 -->
-			<view class="header">
+			<!-- <view class="header">
 				<view class="header-left" @click="goBack">
 					<uni-icons type="arrowleft" size="24" color="#222" />
 				</view>
-				<text class="title">编辑资料</text>
+				<text class="title">修改个人信息</text>
 				<view class="header-right"></view>
-			</view>
+			</view> -->
 
 			<!-- 表单内容 -->
 			<view class="form-container">
@@ -58,6 +58,18 @@
 						<button class="bind-phone-btn" open-type="getPhoneNumber" @getphonenumber="getPhoneNumber">
 							{{ userPhone ? '重新绑定' : '绑定手机号' }}
 						</button>
+					</view>
+				</view>
+
+				<!-- 身份展示（产品专家/导购，由后端绑定） -->
+				<view class="form-item identity-item" v-if="identityText">
+					<view class="form-label">身份</view>
+					<view class="identity-content">
+						<text class="identity-badge" :class="{ 'is-guide': identityText === '导购' }">{{ identityText
+							}}</text>
+						<text v-if="identityText === '产品专家' && expertInfo" class="identity-detail">
+							编号：{{ expertInfo.salerCode }}　所属门店：{{ expertInfo.storeName || expertInfo.dealerName }}
+						</text>
 					</view>
 				</view>
 
@@ -140,6 +152,15 @@ const form = reactive({
 	birthday: "",
 	slogan: ""
 });
+
+// 身份展示：expert-产品专家 / guide-导购，其余不显示
+const identityText = computed(() => {
+	const identity = (user.info as any)?.identity;
+	if (identity === 'expert') return '产品专家';
+	if (identity === 'guide') return '导购';
+	return '';
+});
+const expertInfo = ref<any>(null); // 产品专家详情（编号/门店）
 
 // 性别选项 - 统一使用整数
 const genderOptions = [{
@@ -371,6 +392,16 @@ onReady(() => {
 	form.birthday = user.info?.birthday || "";
 	form.avatarUrl = user.info?.avatarUrl || user.info?.avatar || "";
 
+	// 产品专家：拉取专家详情用于展示编号与所属门店
+	if ((user.info as any)?.identity === 'expert' && (user.info as any)?.identityId) {
+		service.user.expert
+			.info({ id: (user.info as any).identityId })
+			.then((res: any) => {
+				expertInfo.value = res;
+			})
+			.catch((err: any) => console.error('[修改个人信息] 获取专家信息失败:', err));
+	}
+
 	console.log('onReady - 初始化用户信息:', {
 		原始性别值: user.info?.gender,
 		转换后性别数字: form.gender,
@@ -550,6 +581,37 @@ onReady(() => {
 			&::after {
 				border: none;
 			}
+		}
+	}
+}
+
+/* 身份展示 */
+.identity-item {
+	.identity-content {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 12rpx;
+
+		.identity-badge {
+			padding: 8rpx 24rpx;
+			border-radius: 24rpx;
+			background: linear-gradient(135deg, #C67C5C 0%, #B5695D 100%);
+			/* 品牌金色，产品专家 */
+			color: #fff;
+			font-size: 24rpx;
+			font-weight: 500;
+
+			&.is-guide {
+				background: linear-gradient(135deg, #6B7FD7 0%, #5A6BC0 100%);
+				/* 导购蓝 */
+			}
+		}
+
+		.identity-detail {
+			font-size: 26rpx;
+			color: #999;
 		}
 	}
 }

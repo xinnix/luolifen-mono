@@ -127,6 +127,12 @@
                 </view>
                 <text class="function-text">扫码验真</text>
             </view>
+            <view class="function-item" @click="goEdit">
+                <view class="function-icon">
+                    <uni-icons type="person" size="30" color="#EFE0B9" />
+                </view>
+                <text class="function-text">个人信息</text>
+            </view>
         </view>
 
         <!-- 商城小程序跳转 Banner -->
