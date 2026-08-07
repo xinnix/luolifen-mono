@@ -354,6 +354,15 @@ const saveExpert = async () => {
 			return;
 		}
 
+		// 新增前校验：员工需已绑定经销商管理员（有门店），否则后端无法确定归属门店
+		if (!isEdit.value && !user.info?.dealerId) {
+			uni.showToast({
+				title: "当前账号未绑定门店，无法新增专家",
+				icon: "none",
+			});
+			return;
+		}
+
 		saving.value = true;
 
 		const data: any = {
