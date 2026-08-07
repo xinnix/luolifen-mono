@@ -681,6 +681,8 @@ onMounted(async () => {
 
     .section-row {
         margin-bottom: 16px;
+        // 列换行时，为折行的卡片行提供纵向间距，避免与上方卡片紧贴
+        row-gap: 16px;
     }
 
     // ====== Card system ======
