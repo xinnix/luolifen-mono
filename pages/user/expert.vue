@@ -49,6 +49,12 @@
 					<view class="card-header">
 						<view class="expert-info">
 							<text class="expert-name">{{ item.name || "未设置" }}</text>
+							<view
+								class="status-badge"
+								:class="item.boundUserId ? 'status-active' : 'status-disabled'"
+							>
+								{{ item.boundUserId ? "已关联" : "未关联" }}
+							</view>
 							<view class="status-badge" :class="getStatusClass(item.status)">
 								{{ getStatusText(item.status) }}
 							</view>
