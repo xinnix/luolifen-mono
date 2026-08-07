@@ -111,6 +111,36 @@ export class UserExpertService extends BaseService {
     return expert;
   }
 
+  async page(query: any, option?: any, connectionName?: any) {
+    const result = await super.page(query, option, connectionName);
+    const list = result?.list || [];
+    if (list.length > 0) {
+      const ids = list.map((item: any) => Number(item.id)).filter(Boolean);
+      if (ids.length > 0) {
+        // 查所有 identity=expert 且指向这些专家的微信用户账号，用于展示微信关联状态
+        const bound = await this.userInfoEntity
+          .createQueryBuilder('ui')
+          .select('ui.identityId', 'identityId')
+          .addSelect('ui.id', 'boundUserId')
+          .addSelect('ui.nickName', 'nickName')
+          .where('ui.identity = :identity', { identity: 'expert' })
+          .andWhere('ui.identityId IN (:...ids)', { ids })
+          .getRawMany();
+        const map = new Map<number, any>();
+        for (const row of bound) {
+          const expertId = Number(row.identityId);
+          if (!map.has(expertId)) map.set(expertId, row);
+        }
+        list.forEach((item: any) => {
+          const b = map.get(Number(item.id));
+          item.boundUserId = b ? Number(b.boundUserId) : null;
+          item.boundUserNickName = b?.nickName || null;
+        });
+      }
+    }
+    return result;
+  }
+
   generateSalerCode() {
     return Math.random().toString(36).substring(2, 8).toUpperCase();
   }
