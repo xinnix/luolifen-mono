@@ -171,12 +171,22 @@ export class DealerDealerService extends BaseService {
   async update(param): Promise<void> {
     const { id, ...rest } = param;
 
-    // 1. 如果修改了 parentId，重新计算自身 level，并连锁重算子孙 level
-    if (rest.parentId !== undefined) {
+    // 1. 判断上级是否真的发生变化，避免误触发 level 连锁重算
+    //    前端编辑表单（旧 upsert）会连同 parentId 一起提交，根节点时为 null；
+    //    若沿用 "rest.parentId !== undefined" 判断，会把"根节点保持 null"误判为
+    //    "升为根节点"，从而执行 cascadeLevelUp 把整棵子树的 level 全部减 1（数据灾难）。
+    //    故先读取当前记录，仅在 parentId 实际变化时才重算 level。
+    const current = await this.dealerDealerEntity.findOne({ where: { id } });
+    const currentParentId = current?.parentId ?? null;
+    // rest.parentId 未提交时视为保持不变
+    const newParentId =
+      rest.parentId === undefined ? currentParentId : rest.parentId || null;
+
+    if (newParentId !== currentParentId) {
       let level = 0;
-      if (rest.parentId) {
+      if (newParentId) {
         const parent = await this.dealerDealerEntity.findOne({
-          where: { id: rest.parentId },
+          where: { id: newParentId },
         });
         if (parent) {
           level = parent.level + 1;
