@@ -29,6 +29,11 @@
 						{{ scope.row.dealerId ? '已同步' : '未同步' }}
 					</el-tag>
 				</template>
+				<template #column-boundUserId="{ scope }">
+					<el-tag :type="scope.row.boundUserId ? 'success' : 'info'" size="small">
+						{{ scope.row.boundUserId ? '已关联' : '未关联' }}
+					</el-tag>
+				</template>
 			</cl-table>
 		</cl-row>
 
@@ -145,6 +150,7 @@ const Table = useTable({
 		{ label: t("地区"), prop: "area", minWidth: 120 },
 		{ label: t("详细地址"), prop: "address", minWidth: 120 },
 		{ label: t("所属门店"), prop: "storeName", minWidth: 120 },
+		{ label: t("微信关联"), prop: "boundUserId", minWidth: 110 },
 		{
 			label: t("同步状态"),
 			prop: "dealerId",

@@ -44,7 +44,7 @@ ref="Table" :key="tableId" :lazy="!isSearchMode" row-key="id"
 				:tree-props="{ children: 'children', hasChildren: 'hasChildren' }" :load="loadChildren"
 				:row-class-name="highlightRow">
 				<template #column-name="{ scope }">
-					<span :style="nameStyle(scope.row.level)">{{ scope.row.name }}<span v-if="scope.row.hasChildren && scope.row.childrenTotal !== undefined" class="child-count"> {{ scope.row.childrenActive }}/{{ scope.row.childrenTotal }}</span></span>
+					<span :style="nameStyle(scope.row)">{{ scope.row.name }}<span v-if="scope.row.hasChildren && scope.row.childrenTotal !== undefined" class="child-count"> {{ scope.row.childrenActive }}/{{ scope.row.childrenTotal }}</span></span>
 				</template>
 				<template #column-brandIds="{ scope }">
 					<div class="flex gap-1">
@@ -58,19 +58,17 @@ v-for="brand in getBrandIds(scope.row.brandIds)" :key="brand" size="small"
 			</cl-table>
 		</cl-row>
 
-		<!-- 新增、编辑 -->
-		<cl-upsert ref="Upsert" />
 		<view v-show="false">
 			<!-- 经销商导入组件 -->
 			<cl-import-btn
 ref="dealerImportRef" template="/经销商导入模板.xlsx" :on-config="onDealerImportConfig"
 				:on-submit="onDealerImport" />
 
-			<!-- 门店导入组件 -->
-			<cl-import-btn
+				<!-- 门店导入组件 -->
+				<cl-import-btn
 ref="storeImportRef" template="/门店导入模板.xlsx" :on-config="onDealerImportConfig"
 				:on-submit="onStoreImport" />
-		</view>
+			</view>
 	</cl-crud>
 
 	<!-- 导入进度弹窗 -->
@@ -87,6 +85,9 @@ type="circle" :percentage="importProgress.percent" :status="importProgress.statu
 
 	<!-- 新增下级弹窗 -->
 	<dealer-add-child v-model:visible="addChildVisible" :parent="addChildParent" @success="refresh" />
+
+	<!-- 编辑弹窗 -->
+	<dealer-edit v-model:visible="editVisible" :dealer="editDealer" :brand-id="selectedBrand" @success="refresh" />
 </template>
 
 <script lang="ts" setup>
@@ -94,7 +95,7 @@ defineOptions({
 	name: 'dealer-dealer'
 });
 
-import { useCrud, useTable, useUpsert, useSearch } from '@cool-vue/crud';
+import { useCrud, useTable, useSearch } from '@cool-vue/crud';
 import { useCool } from '/@/cool';
 import { useI18n } from 'vue-i18n';
 import { computed, nextTick, onMounted, reactive, ref } from 'vue';
@@ -103,10 +104,10 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import * as XLSX from 'xlsx';
 import { ArrowDown } from '@element-plus/icons-vue';
 import DealerAddChild from '../components/dealer-add-child.vue';
+import DealerEdit from '../components/dealer-edit.vue';
 const { service, router } = useCool();
 const { t } = useI18n();
 const brandList = ref<any[]>([]);
-const curUserDealer = ref();
 const user = useUserStore();
 // 当前选中的品牌（默认第一个可管理品牌）
 const selectedBrand = ref<number | undefined>(undefined);
@@ -118,10 +119,6 @@ const searchParams = reactive<Record<string, any>>({
 });
 // 切换品牌时递增，强制重建 <cl-table> 以清除 el-table 懒加载缓存
 const tableId = ref(0);
-// 上级经销商树懒加载缓存（供 el-tree-select 展示已加载节点名称）
-const dealerTreeCacheData = ref<any[]>([]);
-// 上级经销商树加载状态
-const parentDealerLoading = ref(false);
 // 检索模式：搜索时切换为扁平树（非懒加载）并展开匹配路径
 const isSearchMode = ref(false);
 // 跟踪上一组搜索参数，用于检测是否需要重建表格
@@ -154,19 +151,6 @@ function buildBrandOptions() {
 // 导入相关
 const dealerImportRef = ref();
 const storeImportRef = ref();
-// 选项
-const options = reactive({
-	level: [
-		{ label: t('总部'), value: 0, type: 'success' },
-		{ label: t('区域'), value: 1, type: 'primary' },
-		{ label: t('门店'), value: 2, type: 'warning' }
-		// { label: t("三级"), value: 3 },
-	],
-	status: [
-		{ label: t('禁用'), value: 0, type: 'danger' },
-		{ label: t('启用'), value: 1, type: 'success' }
-	]
-});
 
 // 导入进度状态
 const importProgress = reactive({
@@ -184,6 +168,16 @@ const addChildParent = ref<any>(null);
 function openAddChild(row: any) {
 	addChildParent.value = row;
 	addChildVisible.value = true;
+}
+
+// 编辑弹窗状态
+const editVisible = ref(false);
+const editDealer = ref<any>(null);
+
+// 打开编辑弹窗
+function openEdit(row: any) {
+	editDealer.value = row;
+	editVisible.value = true;
 }
 
 const exportColumns = computed(() => {
@@ -245,169 +239,6 @@ function onDealerImportConfig(Form: ClForm.Ref) {
 		}
 	];
 }
-// cl-upsert
-const Upsert = useUpsert({
-	items: [
-		{
-			label: t('名称'),
-			prop: 'name',
-			component: { name: 'el-input', props: { clearable: true } },
-			span: 12,
-			required: true
-		},
-		{
-			label: t('是否为门店'),
-			prop: 'isStore',
-			component: {
-				name: 'el-radio-group',
-				options: [
-					{ label: '否', value: 0 },
-					{ label: '是', value: 1 }
-				]
-			},
-			value: 0,
-			span: 12,
-			required: true,
-		},
-		{
-			label: t('状态'),
-			prop: 'status',
-			component: { name: 'el-radio-group', options: options.status },
-			value: 1,
-			required: true
-		},
-		{
-			label: t('地址'),
-			prop: 'address',
-			component: { name: 'el-input', props: { clearable: true } },
-			span: 12
-		},
-
-		// {
-		// 	label: t("邮箱"),
-		// 	prop: "email",
-		// 	component: { name: "el-input", props: { clearable: true } },
-		// 	span: 12,
-		// },
-		{
-			label: t('联系人'),
-			prop: 'contact',
-			component: { name: 'el-input', props: { clearable: true } },
-			span: 12
-		},
-		{
-			label: t('电话'),
-			prop: 'phone',
-			component: { name: 'el-input', props: { clearable: true } },
-			span: 12
-		},
-
-		// {
-		// 	label: t("营业执照"),
-		// 	prop: "businessLicense",
-		// 	component: {
-		// 		name: "cl-upload",
-		// 		props: {
-		// 			limit: 1,
-		// 			listType: "picture-card"
-		// 		}
-		// 	},
-		// 	span: 12,
-		// },
-
-		{
-			label: t('选择上级'),
-			prop: 'parentId',
-			hidden: ({ scope }) => scope.level === 0,
-			component: {
-				name: 'el-tree-select',
-				props: {
-					lazy: true,
-					load: loadDealerTreeLazy,
-					nodeKey: 'id',
-					props: { isLeaf: 'isLeaf', label: 'label' },
-					cacheData: dealerTreeCacheData.value,
-					filterable: true,
-					checkStrictly: true,
-					clearable: true,
-					highlightCurrent: true,
-					placeholder: '搜索或展开选择上级经销商',
-					style: 'width: 100%',
-					loading: parentDealerLoading
-				}
-			},
-			span: 12,
-			required: true
-		},
-		{
-			label: t('代理品牌'),
-			prop: 'brandIds',
-			component: {
-				name: 'el-select',
-				props: {
-					multiple: true,
-					clearable: true
-				},
-				options: []
-			},
-			span: 12
-		}
-	],
-	async onOpened(data) {
-		// 从后端拿到 brands
-		brandList.value = await service.brand.brand.list({
-			status: 1
-		});
-
-		// 设置品牌选项
-		Upsert.value.setOptions(
-			'brandIds',
-			brandList.value.map(x => {
-				return { label: x.name, value: x.id + '' };
-			})
-		);
-
-		// 编辑时预缓存上级经销商信息，使 el-tree-select 能正确显示名称
-		if (data.parentId) {
-			try {
-				const parent = await service.dealer.dealer.info({ id: data.parentId });
-				if (parent && !dealerTreeCacheData.value.some(d => d.id === parent.id)) {
-					dealerTreeCacheData.value.push({
-						id: parent.id,
-						label: parent.name,
-						value: parent.id
-					});
-				}
-			} catch (_) {
-				// 上级可能已被删除，忽略
-			}
-		}
-	},
-	async onSubmit(data, { next, close, done }) {
-		console.log('=== onSubmit 调用 ===');
-		console.log('data:', data);
-		console.log('回调函数对象:', { next, close, done });
-
-		// 提交前处理brandIds格式
-		if (data.brandIds && Array.isArray(data.brandIds)) {
-			console.log('brandIds 原始值:', data.brandIds);
-			// 将数组转换为逗号分隔的字符串
-			data.brandIds = data.brandIds.join(',');
-			console.log('brandIds 转换后:', data.brandIds);
-		}
-
-		console.log('调用 next(data)');
-		try {
-			const result = await next(data);
-			console.log('next 返回结果:', result);
-			return result;
-		} catch (error) {
-			console.error('next 调用错误:', error);
-			throw error;
-		}
-	},
-	submitClose: false
-});
 
 // cl-table - 树形懒加载表格
 const Table = useTable({
@@ -480,12 +311,19 @@ const Table = useTable({
 						label: '新增下级',
 						type: 'success',
 						size: 'small',
-						hidden: scope.row.level >= 2,
+						hidden: scope.row.isStore === 1 || scope.row.level >= 2,
 						onClick: () => {
 							openAddChild(scope.row);
 						}
 					},
-					'edit',
+					{
+						label: '编辑',
+						type: 'primary',
+						size: 'small',
+						onClick: () => {
+							openEdit(scope.row);
+						}
+					},
 					'delete'
 				];
 			}
@@ -496,36 +334,6 @@ const Table = useTable({
 // cl-search
 const Search = useSearch({
 	items: [
-		// {
-		// 	label: t('级别'),
-		// 	prop: 'level',
-		// 	component: {
-		// 		name: 'el-select',
-		// 		props: {
-		// 			placeholder: t('请选择级别'),
-		// 			clearable: true,
-		// 			onChange: value => {
-		// 				Crud.value?.refresh({ level: value });
-		// 			}
-		// 		},
-		// 		options: options.level
-		// 	}
-		// },
-		// {
-		// label: t('状态'),
-		// prop: 'status',
-		// component: {
-		// name: 'el-select',
-		// props: {
-		// placeholder: t('请选择状态'),
-		// clearable: true,
-		// onChange: value => {
-		// Crud.value?.refresh({ status: value });
-		// }
-		// },
-		// options: options.status
-		// }
-		// },
 		{
 			label: t('代理品牌'),
 			prop: 'brandId',
@@ -610,12 +418,15 @@ async function handleNormalMode(render: (data: any[]) => void) {
 	if (searchParams.brandId) rootParams.brandId = searchParams.brandId;
 	if (searchParams.status !== null && searchParams.status !== '') rootParams.status = searchParams.status;
 	const res = await service.dealer.dealer.list(rootParams);
+	// 根节点判定只依据 parentId（不要依赖 level）：
+	// 数据中曾存在 level=0 但 parentId 非空的记录，若用 level 判定会把它们误当成根节点，
+	// 既在顶层重复展示，又在展开父节点时再次出现，导致树形重复渲染
 	const roots = (res || [])
-		.filter((x: any) => !x.parentId || x.level === 0)
+		.filter((x: any) => !x.parentId)
 		.map((x: any) => ({
 			...x,
-			// 门店（含总部直属门店）不可再展开
-			hasChildren: x.level < 2 && x.isStore !== 1
+			// 仅当存在实际子节点时才显示展开箭头，避免空节点出现可展开图标
+			hasChildren: (x.childrenTotal || 0) > 0
 		}));
 	render(roots);
 		console.log("[DEBUG] handleNormalMode roots:", roots.map(r => ({id: r.id, name: r.name, childrenCount: r.childrenCount})));
@@ -758,58 +569,14 @@ async function loadChildren(row: any, treeNode: any, resolve: (data: any[]) => v
 		const res = await service.dealer.dealer.list(params);
 		const children = (res || []).map((child: any) => ({
 			...child,
-			// 门店（含总部直属门店）不可再展开；level < 2 的非门店节点可能有下级，显示展开箭头
-			hasChildren: child.level < 2 && child.isStore !== 1
+			// 与根节点判定一致：仅当存在实际子节点时才可展开
+			hasChildren: (child.childrenTotal || 0) > 0
 		}));
 		resolve(children);
 		console.log("[DEBUG] loadChildren for", row.id, row.name, "got", children.length, "children, sample childrenCount:", children[0]?.childrenCount);
 	} catch (error) {
 		console.error('加载子节点失败:', error);
 		resolve([]);
-	}
-}
-
-/**
- * 上级经销商树懒加载（el-tree-select 使用）
- * 只在当前选中品牌的经销商范围内加载，参考 OutboundPanel 的实现
- */
-async function loadDealerTreeLazy(node: any, resolve: (data: any[]) => void) {
-	parentDealerLoading.value = true;
-	try {
-		const params: Record<string, any> = {};
-		if (node.level > 0) {
-			params.parentId = node.data.id;
-		}
-		// 按当前选中的品牌过滤（总部编辑时只看到该品牌的经销商树）
-		if (selectedBrand.value) {
-			params.brandId = selectedBrand.value;
-		}
-		const res = await service.dealer.dealer.list(params);
-		let children = (res || []).map((d: any) => ({
-			id: d.id,
-			label: d.name,
-			value: d.id,
-			brandIds: d.brandIds,
-			parentId: d.parentId,
-			level: d.level,
-			isLeaf: d.level >= 2 || d.isStore === 1,
-		}));
-		// 根节点：后端不传 parentId 时可能返回所有层级，只保留 level=0 的顶层节点
-		if (node.level === 0) {
-			children = children.filter(d => d.level === 0);
-		}
-		// 缓存已加载节点，使 el-tree-select 能正确显示选中节点名称
-		children.forEach(c => {
-			if (!dealerTreeCacheData.value.some(d => d.id === c.id)) {
-				dealerTreeCacheData.value.push(c);
-			}
-		});
-		resolve(children);
-	} catch (error) {
-		console.error('加载上级经销商树子节点失败:', error);
-		resolve([]);
-	} finally {
-		parentDealerLoading.value = false;
 	}
 }
 
@@ -885,15 +652,18 @@ function getBrandName(brandId: string | number) {
 	return brand?.name || brandId;
 }
 
-// 按级别区分名称样式：0 总部 / 1 地区 / 2 门店
-// 颜色与 options.level 的 type 语义一致（success/primary/warning），总部加粗
-function nameStyle(level: number) {
-	const map: Record<number, { color: string; fontWeight?: number }> = {
-		0: { color: '#67c23a', fontWeight: 600 },
-		1: { color: '#409eff' },
-		2: { color: '#e6a23c' }
-	};
-	return map[level] ?? { color: '#606266' };
+// 按行实际位置区分名称样式，不直接依赖 level 颜色映射：
+// 数据中可能存在 level 与父级不一致的记录（如 level=0 却挂在父级下），
+// 若用 level 取色会导致这些记录被误标为"总部"。
+// 规则：真正无上级的总部(level=0 且无 parentId)绿色加粗；门店橙色；其余(区域/一级经销商)蓝色
+function nameStyle(row: any) {
+	if (row.level === 0 && !row.parentId) {
+		return { color: '#67c23a', fontWeight: 600 };
+	}
+	if (row.isStore === 1) {
+		return { color: '#e6a23c' };
+	}
+	return { color: '#409eff' };
 }
 
 // 处理导入命令

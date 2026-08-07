@@ -119,6 +119,14 @@
 						<el-table-column prop="phone" label="手机" min-width="120" />
 						<el-table-column prop="storeName" label="所属门店" min-width="130" />
 						<el-table-column prop="dealerName" label="所属经销商" min-width="120" />
+					<el-table-column label="微信关联" min-width="110" align="center">
+						<template #default="{ row }">
+							<el-tooltip v-if="row.boundUserId" :content="row.boundUserNickName || ''" placement="top">
+								<el-tag type="success" size="small">已关联</el-tag>
+							</el-tooltip>
+							<el-tag v-else type="info" size="small">未关联</el-tag>
+						</template>
+					</el-table-column>
 						<el-table-column prop="status" label="状态" width="80" align="center">
 							<template #default="{ row }">
 								<el-switch :model-value="row.status === 1" @change="toggleExpertStatus(row)" />
@@ -268,9 +276,6 @@
 				</el-form-item>
 				<el-form-item label="手机号" prop="phone" :rules="[{ required: true, message: '请输入手机号' }]">
 					<el-input v-model="expertDlg.form.phone" clearable />
-				</el-form-item>
-				<el-form-item label="所属门店">
-					<el-input v-model="expertDlg.form.storeName" clearable />
 				</el-form-item>
 			</el-form>
 			<template #footer>
