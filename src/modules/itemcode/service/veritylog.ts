@@ -44,7 +44,7 @@ export class ItemcodeVerifyLogService extends BaseService {
    */
   async verifyCode(
     code: string,
-    location: {
+    location?: {
       latitude: number;
       longitude: number;
     },
@@ -52,6 +52,13 @@ export class ItemcodeVerifyLogService extends BaseService {
   ) {
     // 对 code 进行解密
     const decryptedCode = this.itemCodeBatchService.decryptCode(code);
+
+    // 位置信息为可选项：用户可能拒绝授权模糊位置或获取失败，不影响验真主流程
+    // 有坐标时用于窜货(门店距离)判断，无坐标时日志中经纬度记为空
+    const latitude: number | null =
+      location && typeof location.latitude === 'number' ? location.latitude : null;
+    const longitude: number | null =
+      location && typeof location.longitude === 'number' ? location.longitude : null;
 
     // 先找到码信息
     const codeInfo = await this.itemCodeCodeEntity.findOne({
@@ -81,8 +88,8 @@ export class ItemcodeVerifyLogService extends BaseService {
           verifyCount: 1,
           verifyUserIds: userId ? [userId.toString()] : [],
           verifyTime: new Date(),
-          latitude: location.latitude,
-          longitude: location.longitude,
+          latitude,
+          longitude,
         });
       }
       throw new CoolCommException('未找到该码信息');
@@ -110,14 +117,14 @@ export class ItemcodeVerifyLogService extends BaseService {
       if (!store) {
         throw new CoolCommException('门店不存在');
       }
-      if (store.coordinates) {
-        const [latitude, longitude] = store.coordinates;
+      if (store.coordinates && latitude != null && longitude != null) {
+        const [storeLatitude, storeLongitude] = store.coordinates;
         //要判断认证坐标和门店的距离
         const distance = this.distance(
-          location.latitude,
-          location.longitude,
-          Number(latitude),
-          Number(longitude)
+          latitude,
+          longitude,
+          Number(storeLatitude),
+          Number(storeLongitude)
         );
         if (distance > 100) {
           await this.coolEventManager.emit('warning.create', {
@@ -162,8 +169,8 @@ export class ItemcodeVerifyLogService extends BaseService {
         productName: codeInfo.productName,
         brandId: codeInfo.brandId,
         brandName: codeInfo.brandName,
-        latitude: location.latitude,
-        longitude: location.longitude,
+        latitude,
+        longitude,
         verifyResult: 1,
         verifyCount: 1,
         verifyUserIds: userId ? [userId.toString()] : [],
