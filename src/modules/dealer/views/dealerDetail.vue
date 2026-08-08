@@ -133,9 +133,10 @@
 							</template>
 						</el-table-column>
 						<el-table-column prop="createTime" label="创建时间" min-width="160" />
-						<el-table-column label="操作" width="160" fixed="right">
+						<el-table-column label="操作" width="220" fixed="right">
 							<template #default="{ row }">
 								<el-button type="primary" link size="small" @click="openExpertDialog(row)">编辑</el-button>
+								<el-button type="warning" link size="small" @click="openExpertMigrate(row)">迁移</el-button>
 								<el-button type="danger" link size="small" @click="deleteExpert(row)">删除</el-button>
 							</template>
 						</el-table-column>
@@ -154,7 +155,8 @@
 			<el-tab-pane label="客户管理" name="customer">
 				<div class="tab-content">
 					<div class="tab-toolbar">
-						<el-input v-model="customerKeyWord" placeholder="手机号/昵称" clearable size="small"
+						<el-input
+v-model="customerKeyWord" placeholder="手机号/昵称" clearable size="small"
 							style="width: 220px;" @keyup.enter="handleCustomerSearch" @clear="handleCustomerSearch" />
 						<el-select v-model="customerBrandId" placeholder="全部品牌" clearable size="small" style="width: 160px;">
 							<el-option v-for="b in brandList" :key="b.id" :label="b.name" :value="b.id" />
@@ -211,7 +213,8 @@
 				</el-row>
 				<el-row :gutter="20">
 					<el-col :span="12">
-						<el-form-item label="用户名" prop="username" :rules="[
+						<el-form-item
+label="用户名" prop="username" :rules="[
 							{ required: true, message: '请输入用户名' },
 							{ pattern: /^[a-zA-Z0-9_]{3,20}$/, message: '用户名由3-20位字母、数字、下划线组成' }
 						]">
@@ -281,6 +284,27 @@
 			<template #footer>
 				<el-button @click="expertDlg.visible = false">取消</el-button>
 				<el-button type="primary" :loading="expertDlg.submitting" @click="submitExpert">确认</el-button>
+			</template>
+		</el-dialog>
+		<!-- ====== 产品专家迁移对话框 ====== -->
+		<el-dialog v-model="expertMigrateDlg.visible" title="产品专家迁移" width="480px">
+			<div style="margin-bottom: 16px; color: var(--el-text-color-regular); line-height: 1.6;">
+				将把产品专家 <b>{{ expertMigrateDlg.expertName }}</b> 迁移到所选门店，迁移后该专家的所属门店与所属经销商将同步更新。
+			</div>
+			<el-form label-width="90px">
+				<el-form-item label="目标门店" required>
+					<el-tree-select
+						v-model="expertMigrateDlg.toDealerId"
+						lazy :load="loadDealerTreeLazy" node-key="id"
+						:props="{ isLeaf: 'isLeaf', label: 'label' }" :cache-data="dealerTreeCacheData"
+						filterable check-strictly clearable highlight-current
+						placeholder="搜索或展开选择目标门店" style="width: 100%"
+					/>
+				</el-form-item>
+			</el-form>
+			<template #footer>
+				<el-button @click="expertMigrateDlg.visible = false">取消</el-button>
+				<el-button type="primary" :loading="expertMigrateDlg.submitting" @click="submitExpertMigrate">确认迁移</el-button>
 			</template>
 		</el-dialog>
 		<!-- ====== 客户转移对话框 ====== -->
@@ -502,6 +526,53 @@ async function toggleExpertStatus(row: any) {
 		await service.user.expert.update({ id: row.id, status: row.status === 1 ? 0 : 1 });
 		ElMessage.success('状态已更新'); await fetchExpertList();
 	} catch (err: any) { ElMessage.error(err.message || '操作失败'); }
+}
+
+// ============ 产品专家迁移 ============
+const expertMigrateDlg = reactive({
+	visible: false,
+	submitting: false,
+	expertId: undefined as number | undefined,
+	expertName: '',
+	fromDealerId: undefined as number | undefined,
+	toDealerId: undefined as number | undefined
+});
+
+async function openExpertMigrate(row: any) {
+	expertMigrateDlg.visible = true;
+	expertMigrateDlg.expertId = row.id;
+	expertMigrateDlg.expertName = row.name || '';
+	expertMigrateDlg.fromDealerId = row.dealerId;
+	expertMigrateDlg.toDealerId = undefined;
+	expertMigrateDlg.submitting = false;
+	// 重置懒加载经销商树缓存
+	dealerTreeCacheData.value = [];
+	// 确保管理员信息已加载（树根为用户所属经销商）
+	if (!user.info) {
+		try { await user.get(); } catch (_) { }
+	}
+}
+
+async function submitExpertMigrate() {
+	if (!expertMigrateDlg.toDealerId) { ElMessage.warning('请选择目标门店'); return; }
+	if (expertMigrateDlg.toDealerId === expertMigrateDlg.fromDealerId) { ElMessage.warning('目标门店不能与原门店相同'); return; }
+	try {
+		await ElMessageBox.confirm(
+			`确定将产品专家「${expertMigrateDlg.expertName}」迁移到所选门店？`,
+			'产品专家迁移',
+			{ type: 'warning', confirmButtonText: '确认迁移', cancelButtonText: '取消' }
+		);
+	} catch (_) { return; }
+	expertMigrateDlg.submitting = true;
+	try {
+		await (service.user.expert as any).migrate({
+			id: expertMigrateDlg.expertId,
+			toDealerId: expertMigrateDlg.toDealerId
+		});
+		ElMessage.success('迁移成功');
+		expertMigrateDlg.visible = false;
+		await fetchExpertList();
+	} catch (err: any) { ElMessage.error(err.message || '迁移失败'); } finally { expertMigrateDlg.submitting = false; }
 }
 
 // ============ 客户管理 ============
