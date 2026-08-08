@@ -16,7 +16,7 @@ import { InventoryTransferEntity } from '../../entity/transfer';
   entity: InventoryTransferEntity,
   service: InventoryTransferService,
   pageQueryOp: {
-    fieldEq: ['status', 'type', 'fromDealerId', 'toDealerId', 'hasException', 'exceptionStatus', 'brandId'],
+    fieldEq: ['status', 'type', 'hasException', 'exceptionStatus', 'brandId'],
     keyWordLikeFields: [
       'transferOrderNumber',
       'toDealerName',
@@ -24,12 +24,56 @@ import { InventoryTransferEntity } from '../../entity/transfer';
     ],
     where: async ctx => {
       // 获取body参数
-      const { startTime, endTime } = ctx.request.body;
-      return [
+      const { startTime, endTime, fromDealerId, toDealerId } = ctx.request.body;
+      const conditions = [
         // 满足条件才会执行
         ['a.createTime >= :startTime', { startTime }, startTime && endTime],
         ['a.createTime <= :endTime', { endTime }, startTime && endTime],
       ];
+
+      // 经销商范围：区域经销商（level=1）展开为自身 + 下辖门店，
+      // 使其在出库/入库列表能看到下辖门店的单据
+      const transferService = await ctx.requestContext.getAsync(
+        InventoryTransferService
+      );
+      const buildDealerCondition = async (
+        column: string,
+        dealerId: any,
+        keyPrefix: string
+      ) => {
+        const ids = await transferService.expandDealerScopeForQuery(
+          Number(dealerId)
+        );
+        const placeholders = ids
+          .map((_, index) => `:${keyPrefix}${index}`)
+          .join(', ');
+        const params = ids.reduce((acc: any, id, index) => {
+          acc[`${keyPrefix}${index}`] = id;
+          return acc;
+        }, {});
+        return [`${column} IN (${placeholders})`, params];
+      };
+
+      if (fromDealerId != null && fromDealerId !== '') {
+        conditions.push(
+          await buildDealerCondition(
+            'a.fromDealerId',
+            fromDealerId,
+            'fromDealerId'
+          )
+        );
+      }
+      if (toDealerId != null && toDealerId !== '') {
+        conditions.push(
+          await buildDealerCondition(
+            'a.toDealerId',
+            toDealerId,
+            'toDealerId'
+          )
+        );
+      }
+
+      return conditions;
     },
   },
 })

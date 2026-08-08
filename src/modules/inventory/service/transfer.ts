@@ -665,6 +665,16 @@ export class InventoryTransferService extends BaseService {
       throw new CoolCommException('入库方和出库方不能相同');
     }
 
+    // 5.1 调拨授权校验：非总部仅允许在自身下辖门店之间调拨
+    if (type === TransferType.ALLOCATION) {
+      await this.assertAllocationAuthority(
+        manager,
+        sender,
+        fromDealerId,
+        toDealerId
+      );
+    }
+
     // 5. 处理扫描项数据（单次遍历完成所有处理）
     const {
       packedBoxCodes,
@@ -805,6 +815,74 @@ export class InventoryTransferService extends BaseService {
     }
 
     return toDealer;
+  }
+
+  /**
+   * 调拨授权校验
+   * 总部（dealerId=1 或 level=0）任意调拨；区域经销商（level=1）仅限自身下辖门店之间；
+   * 门店（level=2）无权调拨。
+   */
+  private async assertAllocationAuthority(
+    manager: any,
+    sender: BaseSysUserEntity,
+    fromDealerId: number,
+    toDealerId: number
+  ): Promise<void> {
+    // 总部：任意调拨（现有行为）
+    if (sender.dealerId === DealerType.HEADQUARTERS) {
+      return;
+    }
+
+    const senderDealer = await manager.findOne(this.dealerDealerEntity.target, {
+      where: { id: sender.dealerId },
+    });
+    if (!senderDealer) {
+      throw new CoolCommException('出库方经销商不存在');
+    }
+    // 总部级别（level === 0）也放行
+    if (senderDealer.level === 0) {
+      return;
+    }
+
+    if (senderDealer.level === 1) {
+      const fromDealer = await manager.findOne(this.dealerDealerEntity.target, {
+        where: { id: fromDealerId },
+      });
+      const toDealer = await manager.findOne(this.dealerDealerEntity.target, {
+        where: { id: toDealerId },
+      });
+      if (!fromDealer || !toDealer) {
+        throw new CoolCommException('源或目的经销商不存在');
+      }
+      if (
+        fromDealer.parentId !== sender.dealerId ||
+        toDealer.parentId !== sender.dealerId
+      ) {
+        throw new CoolCommException('只能在自身下辖门店之间进行调拨');
+      }
+      return;
+    }
+
+    // 门店等：无权调拨
+    throw new CoolCommException('当前经销商无权进行调拨操作');
+  }
+
+  /**
+   * 列表查询的经销商范围展开
+   * 区域经销商（level=1）返回其自身及其下辖门店 id，供出库/入库列表按范围过滤；
+   * 其余级别返回单元素，等价于精确匹配。
+   */
+  async expandDealerScopeForQuery(dealerId: number): Promise<number[]> {
+    const dealer = await this.dealerDealerEntity.findOne({
+      where: { id: dealerId, isDeleted: 0 },
+    });
+    if (dealer && dealer.level === 1) {
+      const children = await this.dealerDealerEntity.find({
+        where: { parentId: dealerId, isDeleted: 0 },
+      });
+      return [dealerId, ...children.map(c => c.id)];
+    }
+    return [dealerId];
   }
 
   /**
@@ -965,7 +1043,7 @@ export class InventoryTransferService extends BaseService {
         throw new CoolCommException(
           `箱码${notInDealerBoxes
             .map((item: ItemCodePackLogEntity) => item.boxCode)
-            .join(',')}不在当前经销商`
+            .join(',')}不属于源经销商`
         );
       }
     }
@@ -1018,7 +1096,7 @@ export class InventoryTransferService extends BaseService {
         throw new CoolCommException(
           `产品码${notInDealerProducts
             .map((item: ItemCodeCodeEntity) => item.codeValue)
-            .join(',')}不在当前经销商`
+            .join(',')}不属于源经销商`
         );
       }
     }
@@ -1193,7 +1271,32 @@ export class InventoryTransferService extends BaseService {
     const revoke = await manager.findOne(this.baseSysUserEntity.target, {
       where: { id: revokeId },
     });
-    if (!revoke || revoke.dealerId !== transfer.fromDealerId) {
+    if (!revoke) {
+      throw new CoolCommException('当前状态不可撤销');
+    }
+
+    // 允许撤销：源经销商本人，或源经销商所属的区域经销商（下辖门店）
+    let canRevoke = revoke.dealerId === transfer.fromDealerId;
+    if (!canRevoke) {
+      const revokeDealer = await manager.findOne(
+        this.dealerDealerEntity.target,
+        {
+          where: { id: revoke.dealerId },
+        }
+      );
+      const fromDealer = await manager.findOne(this.dealerDealerEntity.target, {
+        where: { id: transfer.fromDealerId },
+      });
+      if (
+        revokeDealer &&
+        revokeDealer.level === 1 &&
+        fromDealer &&
+        fromDealer.parentId === revoke.dealerId
+      ) {
+        canRevoke = true;
+      }
+    }
+    if (!canRevoke) {
       throw new CoolCommException('当前状态不可撤销');
     }
 
