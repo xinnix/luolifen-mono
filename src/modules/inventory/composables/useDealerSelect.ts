@@ -26,6 +26,8 @@ export interface DealerSelectOptions {
   dealerTreeCacheData: Ref<any[]>;
   /** 由主组件创建的 computed */
   isHeadDealer: Ref<boolean>;
+  /** 是否允许调拨（总部或区域经销商），由主组件创建的 computed */
+  canTransfer: Ref<boolean>;
   selectedDealerName: Ref<string | null>;
   /** useBrand 提供的函数 */
   userBrandOptions: Ref<{ id: number; name: string }[]>;
@@ -67,6 +69,7 @@ export function useDealerSelect(options: DealerSelectOptions) {
     dealerInfoCache,
     dealerTreeCacheData,
     isHeadDealer,
+    canTransfer,
     selectedDealerName,
     userBrandOptions,
     filterDealersByBrand,
@@ -208,8 +211,8 @@ export function useDealerSelect(options: DealerSelectOptions) {
         dealerSearchLoading.value = false;
       }
     } else if (typeId === 2) {
-      if (isHeadDealer.value) {
-        // 总部调拨：加载所有子经销商作为源经销商选项
+      if (canTransfer.value) {
+        // 调拨：总部加载各区域经销商、区域经销商加载其下辖门店，作为源经销商选项
         dealerSearchLoading.value = true;
         if (sourceDealerLoading) sourceDealerLoading.value = true;
         try {
@@ -248,7 +251,7 @@ export function useDealerSelect(options: DealerSelectOptions) {
           if (sourceDealerLoading) sourceDealerLoading.value = false;
         }
       } else {
-        // 下级经销商不应看到调拨，此处为兼容旧逻辑
+        // 门店等无调拨权限的经销商不应看到调拨，此处为兼容旧逻辑
         dealerSearchLoading.value = true;
         try {
           const parentId = currentDealer.value?.parentId;
@@ -331,7 +334,7 @@ export function useDealerSelect(options: DealerSelectOptions) {
     scannedItems.value = [];
     activeCollapseItems.value = [];
 
-    if (!sourceId || !isHeadDealer.value) return;
+    if (!sourceId || !canTransfer.value) return;
 
     // 加载目标经销商（源经销商的同级，不含源经销商自身）
     dealerSearchLoading.value = true;

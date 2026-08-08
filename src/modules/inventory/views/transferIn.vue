@@ -54,7 +54,8 @@ v-model:visible="detailDrawerVisible" :transfer-data="currentTransfer" :is-inbou
 		@confirmed="handleConfirmed" />
 
 	<!-- 快捷退货入库面板组件 -->
-	<return-inbound-panel v-model="returnInboundPanelVisible" @success="handleReturnInboundSuccess"
+	<return-inbound-panel
+v-model="returnInboundPanelVisible" @success="handleReturnInboundSuccess"
 		@minimize="handleMinimizeEvent" ref="ReturnInboundPanelRef" />
 
 	<!-- 异常详情弹窗 -->

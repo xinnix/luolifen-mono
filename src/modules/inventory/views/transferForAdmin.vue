@@ -1288,7 +1288,7 @@ async function fetchCodeDetails(code: string, codeType: string, itemIndex: numbe
 
 			// 检查箱码当前的经销商是否是发货经销商
 			if (packlog.currentDealerId !== user.info?.dealerId) {
-				throw new Error('该箱码不在本经销商，无法添加');
+				throw new Error('该箱码不属于源经销商，无法添加');
 			}
 
 			// 检查箱内产品码是否已作为散件扫描
@@ -1345,7 +1345,7 @@ async function fetchCodeDetails(code: string, codeType: string, itemIndex: numbe
 				throw new Error('该产品码在流转中，无法添加');
 			}
 			if (codeInfo.currentDealerId !== user.info?.dealerId) {
-				throw new Error('该产品码不在本经销商，无法添加');
+				throw new Error('该产品码不属于源经销商，无法添加');
 			}
 
 			// 更新列表中的项目
