@@ -177,6 +177,63 @@ export class UserExpertService extends BaseService {
   }
 
   /**
+   * 迁移产品专家到目标门店
+   * @param param { id 专家ID, toDealerId 目标门店ID }
+   */
+  async migrate(param: any) {
+    const { id, toDealerId } = param || {};
+    if (!id || !toDealerId) {
+      throw new CoolCommException('缺少必要参数');
+    }
+    if (Number(toDealerId) <= 0) {
+      throw new CoolCommException('目标门店不合法');
+    }
+    const expert = await this.userExpertEntity.findOne({
+      where: {
+        id,
+      },
+    });
+    if (!expert) {
+      throw new CoolCommException('产品专家不存在');
+    }
+    if (Number(expert.dealerId) === Number(toDealerId)) {
+      throw new CoolCommException('目标门店与原门店相同，无需迁移');
+    }
+    const target = await this.dealerDealerEntity.findOne({
+      where: {
+        id: toDealerId,
+      },
+    });
+    if (!target) {
+      throw new CoolCommException('目标门店不存在');
+    }
+    // 产品专家归属门店，目标必须是门店
+    if (target.isStore !== 1 && target.level < 2) {
+      throw new CoolCommException('目标必须是门店');
+    }
+    // 上级经销商（dealerName 为冗余字段，同步改）
+    const parent = target.parentId
+      ? await this.dealerDealerEntity.findOne({
+          where: {
+            id: target.parentId,
+          },
+        })
+      : null;
+    await this.userExpertEntity.update(expert.id, {
+      dealerId: target.id,
+      storeName: target.name + '-' + target.dealerCode,
+      dealerName: parent ? parent.name + '-' + parent.dealerCode : target.name + '-' + target.dealerCode,
+      area: [target.province, target.city, target.district].filter(Boolean).join('/'),
+      address: target.address,
+    });
+    return this.userExpertEntity.findOne({
+      where: {
+        id: expert.id,
+      },
+    });
+  }
+
+  /**
    * 描述
    */
   async register(

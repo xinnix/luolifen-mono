@@ -75,6 +75,14 @@ export class AdminUserExpertController extends BaseController {
   userExpertService: UserExpertService;
 
   /**
+   * 迁移产品专家到目标门店
+   */
+  @Post('/migrate')
+  async migrate(@Body() body: any) {
+    return this.ok(await this.userExpertService.migrate(body));
+  }
+
+  /**
    * 同步绑定经销商ID
    */
   @Post('/syncDealerId')
