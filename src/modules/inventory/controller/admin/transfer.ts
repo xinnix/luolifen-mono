@@ -297,6 +297,7 @@ export class AdminInventoryTransferController extends BaseController {
     const traceInfo = await this.inventoryTransferService.getTraceInfo({
       code,
       brandId,
+      adminUserId: this.ctx.admin.userId,
     });
     return this.ok(traceInfo);
   }

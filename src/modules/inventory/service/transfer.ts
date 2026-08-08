@@ -1653,8 +1653,12 @@ export class InventoryTransferService extends BaseService {
     return true;
   }
 
-  async getTraceInfo(params: { code: string; brandId?: number }) {
-    const { code, brandId } = params;
+  async getTraceInfo(params: {
+    code: string;
+    brandId?: number;
+    adminUserId?: number;
+  }) {
+    const { code, brandId, adminUserId } = params;
     // 先通过模式判断是箱码还是产品码
     // 检查码格式
     const productCodePattern = /^[A-Z][0-9A-Z]{7}$/; // 产品码：1位字母 + 11位数字
@@ -1825,6 +1829,71 @@ export class InventoryTransferService extends BaseService {
       }
     }
 
+    // ===== 经销商溯源范围控制 =====
+    // 经销商身份一律由登录态（adminUserId）解析，不信任前端传入的 dealerId。
+    // 总部（level=0）保持全局溯源；区域/门店进入经销商溯源：只能查经手过的码，
+    // 且链路从第一环经手事件起截取、保留到链路终点。
+    let traceMode: 'global' | 'dealer' = 'global';
+    let traceDealerName = '';
+    let scopeIds: number[] | null = null;
+
+    if (adminUserId) {
+      const user = await this.baseSysUserEntity.findOne({
+        where: { id: adminUserId },
+      });
+      const dealerId = user?.dealerId;
+      if (dealerId) {
+        const dealer = await this.dealerDealerEntity.findOne({
+          where: { id: dealerId, isDeleted: 0 },
+        });
+        traceDealerName = user?.dealerName || dealer?.name || '';
+        if (dealer && dealer.level !== 0) {
+          traceMode = 'dealer';
+          // 区域（level=1）= 自身 + 下属门店；门店 = 自身
+          scopeIds = await this.expandDealerScopeForQuery(dealerId);
+        }
+      }
+    }
+
+    if (scopeIds) {
+      const scope = new Set(scopeIds);
+      // 访问控制：该码必须“经手”过当前经销商范围
+      // （撤销单 status=3 从未实际移动货，不视为经手，不授予访问权）
+      const handled =
+        transfers.some(
+          t => scope.has(t.fromDealerId) || scope.has(t.toDealerId)
+        ) ||
+        (itemcode?.currentDealerId != null &&
+          scope.has(itemcode.currentDealerId)) ||
+        (packlog?.currentDealerId != null &&
+          scope.has(packlog.currentDealerId));
+      if (!handled) {
+        throw new CoolCommException('该条码未经您经手，无权查询溯源信息');
+      }
+
+      // 按时间正序（transferStartTime，缺失回退 createTime），
+      // 从第一环经手事件起截取，保留到链路终点（前端“当前位置/售出”逻辑据此保持正确）
+      const ts = (t: InventoryTransferEntity) =>
+        t.transferStartTime
+          ? new Date(t.transferStartTime).getTime()
+          : new Date(t.createTime).getTime();
+      transfers.sort((a, b) => ts(a) - ts(b));
+      const startIdx = transfers.findIndex(
+        t => scope.has(t.fromDealerId) || scope.has(t.toDealerId)
+      );
+      transfers =
+        startIdx > 0
+          ? transfers.slice(startIdx)
+          : startIdx === -1
+            ? []
+            : transfers;
+
+      // 撤销单仅保留与本经销商范围相关的，避免泄露他人撤销记录
+      cancelledTransfers = cancelledTransfers.filter(
+        t => scope.has(t.fromDealerId) || scope.has(t.toDealerId)
+      );
+    }
+
     return {
       code,
       isBoxCode: boxCodePattern.test(code),
@@ -1835,6 +1904,8 @@ export class InventoryTransferService extends BaseService {
       buyer,
       recommender,
       kitInfo,
+      traceMode,
+      traceDealerName,
     };
   }
 
