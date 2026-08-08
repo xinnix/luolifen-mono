@@ -899,6 +899,11 @@ async function handleDialogClose() {
 
 
 	function beforeImportExcel(file: File) {
+		// 调拨模式：导入归属校验依赖源经销商，必须先选择源经销商
+		if (selectedType.value === 2 && canTransfer.value && !sourceDealerId.value) {
+			ElMessage.warning('调拨模式请先选择源经销商，再导入码');
+			return false;
+		}
 		const reader = new FileReader();
 		reader.onload = async function (e) {
 			try {
