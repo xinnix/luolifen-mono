@@ -22,7 +22,8 @@
                         <div class="filter-item">
                             <el-icon class="filter-item-icon"><collection /></el-icon>
                             <span class="filter-item-label">品牌</span>
-                            <el-select v-model="selectedBrand" placeholder="选择品牌" size="default"
+                            <el-select
+v-model="selectedBrand" placeholder="选择品牌" size="default"
                                 :disabled="loading" style="width: 160px;">
                                 <el-option v-for="b in brandList" :key="b.value" :label="b.label" :value="b.value" />
                             </el-select>
