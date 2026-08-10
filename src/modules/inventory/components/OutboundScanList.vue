@@ -49,12 +49,14 @@
 									<el-icon v-if="item.loadError" class="error-icon" :title="item.errorMessage"><close /></el-icon>
 								</div>
 								<div class="box-actions">
-									<el-button v-if="item.loadError" type="warning" size="small"
+									<el-button
+v-if="item.loadError" type="warning" size="small"
 										@click.stop="onItemRetry(item, scannedItems.length - 1 - displayIndex)"
 										:title="'仅适用于网络问题：' + (item.errorMessage || '')">
 										<el-icon><refresh /></el-icon>{{ item.isNewBinding ? '重新绑定' : '重试' }}
 									</el-button>
-									<el-button type="danger" size="small" link
+									<el-button
+type="danger" size="small" link
 										@click.stop="onRemoveItem(scannedItems.length - 1 - displayIndex)">
 										<el-icon><delete /></el-icon>移除
 									</el-button>
@@ -66,7 +68,8 @@
 								<div class="products-grid">
 									<div v-for="(code, pIndex) in item.productCodes" :key="code" class="product-code-chip">
 										<span class="code">{{ code }}</span>
-										<el-button type="danger" size="small" link
+										<el-button
+type="danger" size="small" link
 											@click="onRemoveProductFromBox(scannedItems.length - 1 - displayIndex, pIndex)">
 											<el-icon><close /></el-icon>
 										</el-button>
@@ -86,12 +89,14 @@
 								<el-icon v-if="item.loadError" class="error-icon" :title="item.errorMessage"><close /></el-icon>
 							</div>
 							<div class="product-actions">
-								<el-button v-if="item.loadError" type="warning" size="small"
+								<el-button
+v-if="item.loadError" type="warning" size="small"
 									@click="onItemRetry(item, scannedItems.length - 1 - displayIndex)"
 									:title="'仅适用于网络问题：' + (item.errorMessage || '')">
 									<el-icon><refresh /></el-icon>{{ item.isNewBinding ? '重新绑定' : '重试' }}
 								</el-button>
-								<el-button type="danger" size="small" link
+								<el-button
+type="danger" size="small" link
 									@click="onItemDelete(item, scannedItems.length - 1 - displayIndex)">
 									<el-icon><delete /></el-icon>{{ item.isNewBinding ? '解绑' : '删除' }}
 								</el-button>

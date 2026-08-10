@@ -26,7 +26,7 @@ export function useScan(
   playSuccessSound: () => void,
   playErrorSound: () => void,
   activeCollapseItems: Ref<string[]>,
-  currentDealerId: number | undefined,
+  fromDealerId: Ref<number | undefined>,
 ) {
   // ============ 主扫码入口 ============
 
@@ -198,9 +198,9 @@ export function useScan(
           throw new Error('该箱码正在流转中，无法重复出库');
         }
 
-        if (packlog.currentDealerId !== currentDealerId) {
+        if (packlog.currentDealerId !== fromDealerId.value) {
           isSuccess = false;
-          throw new Error('该箱码不在本经销商，无法添加');
+          throw new Error('该箱码不属于源经销商，无法添加');
         }
 
         const conflictProducts: string[] = [];
@@ -367,6 +367,10 @@ export function useScan(
           isSuccess = false;
           throw new Error('该产品码在流转中，无法添加');
         }
+        if (codeInfo.currentDealerId !== fromDealerId.value) {
+          isSuccess = false;
+          throw new Error('该产品码不属于源经销商，无法添加');
+        }
 
         // 总部且已选择品牌：检查扫码的商品品牌是否与所选品牌一致（产品码）
         if (isHeadDealer.value && selectedBrandId.value && codeInfo.brandId && codeInfo.brandId !== selectedBrandId.value) {
@@ -532,7 +536,7 @@ export function useScan(
         if (packlog.status === 3) return { valid: false, error: '该箱装箱失败无法入库' };
         if (packlog.packStatus === 2) return { valid: false, error: '该箱码已拆箱，不能整箱扫码' };
         if (packlog.transferStatus === 1) return { valid: false, error: '该箱码正在流转中，无法重复出库' };
-        if (packlog.currentDealerId !== currentDealerId) return { valid: false, error: '该箱码不在本经销商，无法添加' };
+        if (packlog.currentDealerId !== fromDealerId.value) return { valid: false, error: '该箱码不属于源经销商，无法添加' };
 
         // 品牌一致性检查
         if (isHeadDealer.value && selectedBrandId.value && packlog.brandId && packlog.brandId !== selectedBrandId.value) {
@@ -589,6 +593,7 @@ export function useScan(
         if (!codeInfo) return { valid: false, error: '未找到该码信息' };
         if (codeInfo.isSold) return { valid: false, error: '该产品码已售出，无法添加' };
         if (codeInfo.transferStatus === 1) return { valid: false, error: '该产品码在流转中，无法添加' };
+        if (codeInfo.currentDealerId !== fromDealerId.value) return { valid: false, error: '该产品码不属于源经销商，无法添加' };
 
         if (isHeadDealer.value && selectedBrandId.value && codeInfo.brandId && codeInfo.brandId !== selectedBrandId.value) {
           return { valid: false, error: '商品品牌与所选品牌不一致' };

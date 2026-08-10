@@ -22,7 +22,8 @@
                         <div class="filter-item">
                             <el-icon class="filter-item-icon"><collection /></el-icon>
                             <span class="filter-item-label">品牌</span>
-                            <el-select v-model="selectedBrand" placeholder="选择品牌" size="default"
+                            <el-select
+v-model="selectedBrand" placeholder="选择品牌" size="default"
                                 :disabled="loading" style="width: 160px;">
                                 <el-option v-for="b in brandList" :key="b.value" :label="b.label" :value="b.value" />
                             </el-select>
@@ -681,6 +682,8 @@ onMounted(async () => {
 
     .section-row {
         margin-bottom: 16px;
+        // 列换行时，为折行的卡片行提供纵向间距，避免与上方卡片紧贴
+        row-gap: 16px;
     }
 
     // ====== Card system ======

@@ -182,7 +182,14 @@ type="primary" size="large" :loading="loading" @click="searchTrace"
                         <div v-if="timelineEvents.length > 0" class="timeline-subtitle">
                             按时间倒序排列，最新事件显示在最上方
                         </div>
-                        
+                        <el-alert
+                            v-if="isDealerTrace"
+                            :title="traceScopeTitle"
+                            type="warning"
+                            show-icon
+                            :closable="false"
+                            class="scope-alert"
+                        />
                     </template>
 
                     <div v-loading="loading" class="timeline-content">
@@ -417,6 +424,8 @@ interface TracingResult {
     buyer: any | null;
     recommender: any | null;
     kitInfo: KitInfo | null;
+    traceMode?: 'global' | 'dealer'; // global-全局溯源 dealer-经销商溯源
+    traceDealerName?: string; // 经销商溯源时当前查询经销商的名称
 }
 
 interface KitInfo {
@@ -476,6 +485,15 @@ const cancelledTransfers = computed(() => {
     return tracingResult.value?.cancelledTransfers || [];
 });
 
+// 当前查询结果是否为经销商溯源（后端已按经销商范围截取链路）
+const isDealerTrace = computed(() => tracingResult.value?.traceMode === 'dealer');
+
+const traceScopeTitle = computed(() => {
+    if (!isDealerTrace.value) return '';
+    const name = tracingResult.value?.traceDealerName || '当前经销商';
+    return `溯源范围：经销商【${name}】经手链路（自您接手起至最终去向）`;
+});
+
 // 查询溯源信息
 async function searchTrace() {
     if (!searchCode.value) {
@@ -509,8 +527,10 @@ async function searchTrace() {
     } catch (error: any) {
         tracingResult.value = null;
         console.error("查询溯源信息失败:", error);
-        // 品牌不匹配时提示友好信息
-        if (error.message && error.message.includes('溯源产品品牌不符')) {
+        // 无权限 / 品牌不匹配时提示友好信息
+        if (error.message && error.message.includes('未经您经手')) {
+            ElMessage.warning('该条码未经您经手，无法查询溯源信息');
+        } else if (error.message && error.message.includes('溯源产品品牌不符')) {
             ElMessage.warning(error.message);
         } else {
             ElMessage.error(`查询失败: ${error.message || '请稍后重试'}`);
@@ -729,6 +749,11 @@ onMounted(async () => {
 </script>
 
 <style lang="scss" scoped>
+// 溯源模式提示
+.scope-alert {
+    margin-top: 8px;
+}
+
 .tracing-container {
     padding: 20px;
     background: #f5f7fa;

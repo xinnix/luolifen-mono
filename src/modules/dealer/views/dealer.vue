@@ -3,10 +3,10 @@
 		<cl-row>
 			<!-- 刷新按钮 -->
 			<cl-refresh-btn />
-			<!-- 新增按钮 -->
+			<!-- 暂时隐藏：新增、删除等编辑按钮，仅支持刷新、查看
 			<cl-add-btn />
-			<!-- 删除按钮 -->
 			<cl-multi-delete-btn />
+			-->
 			<cl-flex1 />
 			<!-- 条件搜索 -->
 			<cl-search ref="Search" />
@@ -523,7 +523,6 @@ const Upsert = useUpsert({
 // cl-table
 const Table = useTable({
 	columns: [
-		{ type: "selection" },
 		{ label: t("编号"), prop: "dealerCode", minWidth: 120, align: "left" },
 		{ label: t("名称"), prop: "name", minWidth: 120, align: "left" },
 		// { label: t("上级"), prop: "parentName", minWidth: 140 },
@@ -567,7 +566,8 @@ const Table = useTable({
 			label: t("状态"),
 			prop: "status",
 			minWidth: 80,
-			component: { name: "cl-switch", props: { activeValue: 1, inactiveValue: 0 } },
+			// 只读展示状态，不再支持行内切换
+			dict: options.status,
 		}, {
 			label: t("代理品牌"),
 			prop: "brandIds",
@@ -604,17 +604,25 @@ const Table = useTable({
 		},
 		{
 			type: "op",
-			width: 350,
+			width: 100,
 			buttons: [
+				// 暂时隐藏：管理账号、编辑、删除，仅保留查看
+				// {
+				// 	label: t("管理账号"),
+				// 	type: "warning",
+				// 	onClick: ({ scope }) => {
+				// 		openUserManager(scope.row);
+				// 	}
+				// },
+				// "edit",
+				// "delete",
 				{
-					label: t("管理账号"),
-					type: "warning",
+					label: t("查看"),
+					type: "info",
 					onClick: ({ scope }) => {
-						openUserManager(scope.row);
+						Crud.value?.rowInfo(scope.row);
 					}
 				},
-				"edit",
-				"delete",
 			],
 		},
 	],

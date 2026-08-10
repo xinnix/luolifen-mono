@@ -114,6 +114,7 @@ const Table = useTable({
 		{ label: t("扫码美导"), prop: "guideName", minWidth: 120 },
 		{ label: t("美导编码"), prop: "guideCode", minWidth: 120 },
 		{ label: t("所属经销商"), prop: "dealerName", minWidth: 120 },
+		{ label: t("扫码所在门店"), prop: "storeName", minWidth: 120 },
 		{ label: t("产品码"), prop: "code", minWidth: 120 },
 		{ label: t("产品名称"), prop: "productName", minWidth: 120 },
 		{ label: t("品牌"), prop: "brandName", minWidth: 120 },

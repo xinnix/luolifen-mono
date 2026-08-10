@@ -68,7 +68,7 @@ v-model="visible" width="95%" :close-on-click-modal="false"
 				<div v-show="!isTransferInfoCollapsed" class="section-content">
 					<el-form :model="formData" label-width="95px" class="transfer-form">
 							<el-row :gutter="10">
-								<el-col :span="isHeadDealer && selectedType === 2 ? 8 : 6">
+								<el-col :span="canTransfer && selectedType === 2 ? 8 : 6">
 									<el-form-item label="转运单号" required>
 										<el-input v-model="outboundOrderNumber" readonly class="readonly-input">
 											<template #prefix>
@@ -79,7 +79,7 @@ v-model="visible" width="95%" :close-on-click-modal="false"
 										</el-input>
 									</el-form-item>
 								</el-col>
-								<el-col :span="isHeadDealer && selectedType === 2 ? 8 : 6">
+								<el-col :span="canTransfer && selectedType === 2 ? 8 : 6">
 									<el-form-item label="出库类型" required>
 										<el-select
 	v-model="selectedType" placeholder="请选择出库类型" style="width: 100%"
@@ -91,7 +91,7 @@ v-model="visible" width="95%" :close-on-click-modal="false"
 									</el-form-item>
 								</el-col>
 								<!-- 品牌筛选 -->
-								<el-col :span="isHeadDealer && selectedType === 2 ? 8 : 6">
+								<el-col :span="canTransfer && selectedType === 2 ? 8 : 6">
 									<el-form-item label="品牌筛选" required>
 										<el-select :model-value="selectedBrandId" placeholder="请选择品牌（必选）" filterable style="width: 100%" @update:model-value="handleBrandFilterChange">
 											<el-option v-for="brand in userBrandOptions" :key="brand.id" :label="brand.name" :value="brand.id" />
@@ -99,7 +99,7 @@ v-model="visible" width="95%" :close-on-click-modal="false"
 									</el-form-item>
 								</el-col>
 								<!-- 非调拨模式时：目标经销商 -->
-								<el-col v-if="!(isHeadDealer && selectedType === 2)" :span="6">
+								<el-col v-if="!(canTransfer && selectedType === 2)" :span="6">
 									<el-form-item label="目标经销商" required>
 										<el-tree-select
 	v-if="isHeadDealer && selectedType === 0" v-model="selectedDealerId"
@@ -164,10 +164,11 @@ v-model="visible" width="95%" :close-on-click-modal="false"
 								</el-col>
 							</el-row>
 							<!-- 调拨模式：源经销商 + 目的经销商（总部专用） -->
-							<el-row v-if="isHeadDealer && selectedType === 2" :gutter="10">
+							<el-row v-if="canTransfer && selectedType === 2" :gutter="10">
 								<el-col :span="12">
-									<el-form-item label="源经销商" required>
-										<el-select v-model="sourceDealerId" placeholder="请选择源经销商" filterable clearable style="width: 100%"
+									<el-form-item :label="sourceDealerLabel" required>
+										<el-select
+v-model="sourceDealerId" placeholder="请选择源经销商" filterable clearable style="width: 100%"
 											@change="handleSourceDealerChange" :loading="sourceDealerLoading">
 											<template #prefix>
 												<el-icon><user /></el-icon>
@@ -177,8 +178,9 @@ v-model="visible" width="95%" :close-on-click-modal="false"
 									</el-form-item>
 								</el-col>
 								<el-col :span="12">
-									<el-form-item label="目的经销商" required>
-										<el-select v-model="selectedDealerId" placeholder="请先选择源经销商" clearable filterable style="width: 100%"
+									<el-form-item :label="targetDealerLabel" required>
+										<el-select
+v-model="selectedDealerId" placeholder="请先选择源经销商" clearable filterable style="width: 100%"
 											:disabled="!sourceDealerId" @change="handleDealerSelectChange" :loading="dealerSearchLoading">
 											<template #prefix>
 												<el-icon><user /></el-icon>
@@ -315,7 +317,7 @@ class="feedback-content" :class="{
 										'feedback-success': lastScannedItem.action !== 'undo' && !lastScannedItem.errorMessage
 									}">
 										<el-icon class="feedback-icon">
-											<WarningFilled v-if="lastScannedItem.errorMessage" />
+											<warning-filled v-if="lastScannedItem.errorMessage" />
 											<minus v-else-if="lastScannedItem.action === 'undo'" />
 											<check v-else />
 										</el-icon>
@@ -368,7 +370,7 @@ v-for="brand in userServiceableBrands" :key="brand.id"
 
 											<!-- 中间：已扫描商品列表 -->
 						<el-col :span="8">
-							<OutboundScanList
+							<outbound-scan-list
 								:scanned-items="scannedItems"
 								:scan-statistics="scanStatistics"
 								:has-multiple-brands="hasMultipleBrands"
@@ -385,7 +387,7 @@ v-for="brand in userServiceableBrands" :key="brand.id"
 
 						<!-- 右侧：货物统计 -->
 						<el-col :span="8">
-							<OutboundStatisticsTable :statistics="statistics" />
+							<outbound-statistics-table :statistics="statistics" />
 						</el-col>
 				</el-row>
 			</div>
@@ -511,10 +513,37 @@ const isHeadDealer = computed(() => {
 	return props.userInfo?.dealerId == 1 || props.userInfo?.dealer?.level === 0;
 });
 
+// 区域经销商（level === 1）：拥有下辖门店，可进行门店间调拨
+const isRegionalDealer = computed(() => {
+	return props.userInfo?.dealer?.level === 1;
+});
+
+// 是否允许调拨：总部或区域经销商
+const canTransfer = computed(() => isHeadDealer.value || isRegionalDealer.value);
+
+// 调拨模式下源/目的字段标签：区域经销商操作对象为其下辖门店
+const sourceDealerLabel = computed(() => (isRegionalDealer.value ? '源门店' : '源经销商'));
+const targetDealerLabel = computed(() => (isRegionalDealer.value ? '目的门店' : '目的经销商'));
+
+// 出库源经销商：调拨模式为所选源经销商，其余模式为当前账户所属经销商
+// 扫码校验码是否在本经销商时，应与此一致（与后端 fromDealerId 逻辑对应）
+const fromDealerId = computed(() =>
+	canTransfer.value && selectedType.value === 2
+		? sourceDealerId.value
+		: props.userInfo?.dealerId
+);
+
 const typeOptions = computed(() => {
 	if (isHeadDealer.value) {
 		return [
 			{ id: 0, name: '普通' },
+			{ id: 2, name: '调拨' },
+		];
+	}
+	if (isRegionalDealer.value) {
+		return [
+			{ id: 0, name: '普通' },
+			{ id: 1, name: '退货' },
 			{ id: 2, name: '调拨' },
 		];
 	}
@@ -635,6 +664,7 @@ const { scanStatistics, hasMultipleBrands, bindingStatistics, statistics } = use
 		dealerInfoCache,
 		dealerTreeCacheData,
 		isHeadDealer,
+		canTransfer,
 		selectedDealerName,
 		userBrandOptions,
 		filterDealersByBrand,
@@ -674,7 +704,7 @@ const { scanStatistics, hasMultipleBrands, bindingStatistics, statistics } = use
 		props.service, scannedItems, scanInput, lastScannedItem, scanMode,
 		selectedDealerId, selectedBrandId, isHeadDealer, brandsData, selectedDealerName,
 		checkBrandMatch, checkUserBrandMatch, generateCheckDigit, isNetworkError,
-		playSuccessSound, playErrorSound, activeCollapseItems, props.userInfo?.dealerId
+		playSuccessSound, playErrorSound, activeCollapseItems, fromDealerId
 	);
 
 
@@ -700,7 +730,7 @@ const { scanStatistics, hasMultipleBrands, bindingStatistics, statistics } = use
 
 // 确认出库
 async function confirmOutbound() {
-	if (selectedType.value === 2 && isHeadDealer.value) {
+	if (selectedType.value === 2 && canTransfer.value) {
 		if (!sourceDealerId.value) {
 			ElMessage.warning('请先选择源经销商');
 			return;
@@ -776,7 +806,7 @@ async function confirmOutbound() {
 			const outboundData = {
 				id: isEditingDraft.value ? currentDraftId.value : undefined,
 				transferOrderNumber: outboundOrderNumber.value,
-				fromDealerId: selectedType.value === 2 && isHeadDealer.value ? sourceDealerId.value : undefined,
+				fromDealerId: selectedType.value === 2 && canTransfer.value ? sourceDealerId.value : undefined,
 				toDealerId: selectedDealerId.value,
 				toDealerName: selectedDealerName.value,
 				scannedItems: scannedItems.value,
@@ -869,6 +899,11 @@ async function handleDialogClose() {
 
 
 	function beforeImportExcel(file: File) {
+		// 调拨模式：导入归属校验依赖源经销商，必须先选择源经销商
+		if (selectedType.value === 2 && canTransfer.value && !sourceDealerId.value) {
+			ElMessage.warning('调拨模式请先选择源经销商，再导入码');
+			return false;
+		}
 		const reader = new FileReader();
 		reader.onload = async function (e) {
 			try {

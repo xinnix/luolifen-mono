@@ -1,8 +1,21 @@
 <template>
 	<!-- 退货入库弹窗 -->
 	<el-dialog
-v-model="visible" title="快捷退货入库" width="95%" :close-on-click-modal="false"
-		:before-close="handleDialogClose" class="return-inbound-dialog" :lock-scroll="true" destroy-on-close top="2vh">
+v-model="visible" width="95%" :close-on-click-modal="false"
+		:before-close="handleDialogClose" class="return-inbound-dialog" :lock-scroll="true" destroy-on-close top="2vh" :show-close="false">
+		<template #header="{ close }">
+			<div class="custom-dialog-header">
+				<span class="dialog-header-title">{{ isEditingDraft ? '编辑暂存退货' : '快捷退货入库' }}</span>
+				<div class="dialog-header-actions">
+					<el-button text size="small" class="header-minimize-btn" @click="handleMinimize" :disabled="!selectedSourceDealerId || scannedItems.length === 0">
+						<el-icon><minus /></el-icon>
+					</el-button>
+					<el-button text size="small" class="header-close-btn" @click="close">
+						<el-icon><close /></el-icon>
+					</el-button>
+				</div>
+			</div>
+		</template>
 		<div class="return-inbound-container">
 			<!-- 区域1：退货信息 -->
 			<div class="section-card return-info-section" :class="{ collapsed: isReturnInfoCollapsed }">
@@ -31,7 +44,7 @@ v-model="visible" title="快捷退货入库" width="95%" :close-on-click-modal="
 				<div v-show="!isReturnInfoCollapsed" class="section-content">
 					<el-form :model="formData" label-width="100px" class="return-form">
 						<el-row :gutter="24">
-							<el-col :span="8">
+							<el-col :span="6">
 								<el-form-item label="退货单号" required>
 									<el-input v-model="returnOrderNumber" readonly class="readonly-input">
 										<template #prefix>
@@ -42,7 +55,7 @@ v-model="visible" title="快捷退货入库" width="95%" :close-on-click-modal="
 									</el-input>
 								</el-form-item>
 							</el-col>
-							<el-col :span="8">
+							<el-col :span="6">
 								<el-form-item label="退货类型" required>
 									<el-input value="退货" readonly class="readonly-input">
 										<template #prefix>
@@ -53,22 +66,40 @@ v-model="visible" title="快捷退货入库" width="95%" :close-on-click-modal="
 									</el-input>
 								</el-form-item>
 							</el-col>
-							<el-col :span="8">
+							<el-col :span="6">
+								<el-form-item label="品牌筛选" required>
+									<el-select :model-value="selectedBrandId" placeholder="请选择品牌（必选）" filterable style="width: 100%" @update:model-value="handleBrandFilterChange">
+										<el-option v-for="brand in userBrandOptions" :key="brand.id" :label="brand.name" :value="brand.id" />
+									</el-select>
+								</el-form-item>
+							</el-col>
+							<el-col :span="6">
 								<el-form-item label="来源经销商" required>
 									<el-select
-v-model="selectedSourceDealerId" placeholder="请选择来源经销商" clearable
-										filterable style="width: 100%" @change="handleSourceDealerSelectChange"
-										:loading="dealerSearchLoading">
-										<template #prefix>
-											<el-icon>
-												<user />
-											</el-icon>
-										</template>
-										<el-option
-v-for="dealer in sourceDealerOptions" :key="dealer.id"
-											:label="dealer.name" :value="dealer.id" />
+v-model="selectedSourceDealerId" filterable remote clearable
+										:remote-method="remoteSearchSourceDealers" :loading="dealerSearchLoading"
+										:disabled="!selectedBrandId"
+										:placeholder="selectedBrandId ? '搜索或展开选择经销商（可选中任意层级）' : '请先选择品牌'"
+										style="width: 100%" ref="sourceDealerSelectRef"
+										@visible-change="handleDealerDropdownVisible" @change="handleSourceDealerSelectChange">
+									<!-- 隐藏选项：保证下拉区域始终可见，并让选中项回显名称 -->
+									<el-option :value="selectedSourceDealerId ?? '__none__'" :label="selectedSourceDealerName" class="dealer-hidden-option" />
+									<!-- 浏览模式：懒加载经销商树 -->
+									<el-tree
+v-if="!isDealerSearching" ref="sourceDealerTreeRef" :key="'source-dealer-tree-' + (selectedBrandId || 'none')"
+										lazy :load="loadSourceDealerTreeLazy" node-key="id"
+										:props="{ isLeaf: 'isLeaf', label: 'label' }"
+										highlight-current expand-on-click-node :current-node-key="selectedSourceDealerId"
+										class="dealer-tree-in-select" @node-click="handleSourceDealerNodeClick" />
+									<template v-else>
+										<!-- 搜索模式：全局搜索 → 平铺列表 -->
+										<el-option v-for="d in sourceDealerOptions" :key="d.id" :label="d.name" :value="d.id">
+											<span>{{ d.name }}</span>
+										</el-option>
+										<!-- 无匹配结果提示 -->
+										<el-option v-if="!dealerSearchLoading && sourceDealerOptions.length === 0" :value="'__no_result__'" :label="'未找到匹配的经销商'" disabled />
+									</template>
 									</el-select>
-									<!-- 快捷退货模式，不显示品牌信息 -->
 								</el-form-item>
 							</el-col>
 						</el-row>
@@ -486,7 +517,7 @@ type="primary" @click="confirmReturnInbound"
 </template>
 
 <script lang="ts" setup>
-import { ref, reactive, computed, watch, nextTick, onMounted } from 'vue'
+import { ref, reactive, computed, watch, nextTick, onMounted, toRef } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
 	Document,
@@ -496,7 +527,6 @@ import {
 	ArrowDown,
 	Tickets,
 	RefreshLeft,
-	User,
 	Collection,
 	Camera,
 	Plus,
@@ -510,16 +540,13 @@ import {
 } from '@element-plus/icons-vue'
 import { useCool } from '/@/cool'
 import { useUserStore } from '../../base/store/user'
+import { useBrand } from '../composables/useBrand'
 import { playSuccessSound, playErrorSound, initAudioEffects } from '/@/utils/audioEffects'
 
 // Props
 interface Props {
 	modelValue: boolean
 }
-// 品牌数据
-const brandsData = ref<{ id: number; name: string }[]>([]);
-const brandsLoading = ref(false);
-
 // 全局配置
 const globalConf = ref<any>(null);
 
@@ -536,7 +563,7 @@ function generateOutboundOrderNumber(): string {
 const { service } = useCool()
 const user = useUserStore()
 // Emits
-const emit = defineEmits(['update:modelValue', 'success'])
+const emit = defineEmits(['update:modelValue', 'success', 'minimize'])
 
 // 弹窗显示状态
 const visible = computed({
@@ -554,11 +581,41 @@ const formData = reactive({
 // 退货单号（自动生成）
 const returnOrderNumber = ref('')
 
-// 来源经销商相关
+// 暂存（缩小）相关状态
+const isEditingDraft = ref(false)
+const currentDraftId = ref<number | null>(null)
+const isRestoringDraft = ref(false)
+
+// 来源经销商相关（树状懒加载浏览 + 全局搜索平铺列表）
 const selectedSourceDealerId = ref<number | undefined>(undefined)
 const sourceDealerOptions = ref<any[]>([])
 const dealerSearchLoading = ref(false)
-// 快捷退货不需要品牌相关变量
+const dealerTreeCacheData = ref<any[]>([])
+const isDealerSearching = ref(false)
+const sourceDealerSelectRef = ref()
+const sourceDealerTreeRef = ref()
+
+// 品牌筛选相关（参考 OutboundPanel：筛选当前用户可管理的品牌）
+const selectedBrandId = ref<number | undefined>(undefined)
+const dealerInfoCache = ref(new Map<number, any>())
+
+// 品牌组合式函数：提供当前用户可管理品牌选项、品牌数据
+const {
+	brandsData,
+	fetchBrandsData,
+	userBrandOptions
+} = useBrand(service, toRef(user, 'info'), sourceDealerOptions, dealerInfoCache, selectedSourceDealerId)
+
+// 当前选中的来源经销商名称（树节点缓存 / 全局搜索结果）
+const selectedSourceDealerName = computed(() => {
+	if (selectedSourceDealerId.value == null) return ''
+	const cached = dealerInfoCache.value.get(selectedSourceDealerId.value)
+	if (cached) return cached.name || ''
+	const node = dealerTreeCacheData.value.find((d: any) => d.id === selectedSourceDealerId.value)
+	if (node) return node.label || ''
+	const result = sourceDealerOptions.value.find((d: any) => d.id === selectedSourceDealerId.value)
+	return result ? result.name || '' : ''
+})
 
 // 扫码相关
 const scanMode = ref('normal') // normal: 录入模式, undo: 撤销模式
@@ -647,30 +704,111 @@ const generateReturnOrderNumber = () => {
 	returnOrderNumber.value = `RT${year}${month}${day}${hour}${minute}${second}${random}`
 }
 
-// 获取来源经销商列表
-const fetchSourceDealers = async () => {
+// 懒加载来源经销商树（按品牌加载，参考 OutboundPanel 的 loadDealerTreeLazy）
+async function loadSourceDealerTreeLazy(node: any, resolve: (data: any[]) => void) {
 	try {
-		dealerSearchLoading.value = true
-		const res = await service.dealer.dealer.list({
-			parentId: user.info?.dealerId
+		const parentId = node.level === 0 ? user.info?.dealerId : node.data.id
+		const params: any = { parentId, status: 1 }
+		if (selectedBrandId.value) {
+			params.brandId = selectedBrandId.value
+		}
+		const res = await service.dealer.dealer.list(params)
+		const children = (res || []).map((d: any) => ({
+			id: d.id,
+			label: d.name,
+			value: d.id,
+			brandIds: d.brandIds,
+			parentId: d.parentId,
+			level: d.level,
+			isLeaf: d.level >= 2 || d.isStore === 1
+		}))
+		children.forEach((c: any) => {
+			dealerInfoCache.value.set(c.id, { name: c.label, brandIds: c.brandIds, parentId: c.parentId, level: c.level })
 		})
-
-		sourceDealerOptions.value = res || []
-
+		children.forEach((c: any) => {
+			if (!dealerTreeCacheData.value.some((d: any) => d.id === c.id)) {
+				dealerTreeCacheData.value.push(c)
+			}
+		})
+		resolve(children)
 	} catch (error) {
-		console.error('获取经销商列表失败:', error)
-		ElMessage.error('获取经销商列表失败')
+		console.error('加载来源经销商树子节点失败:', error)
+		resolve([])
+	}
+}
+
+// 全局搜索来源经销商（输入时触发，返回平铺列表）
+async function remoteSearchSourceDealers(query: string) {
+	const keyword = (query || '').trim()
+	if (!keyword) {
+		// 清空搜索 → 回到树浏览模式
+		isDealerSearching.value = false
+		sourceDealerOptions.value = []
+		return
+	}
+	isDealerSearching.value = true
+	dealerSearchLoading.value = true
+	try {
+		const res = await service.dealer.dealer.list({
+			keyWord: keyword,
+			brandId: selectedBrandId.value
+		})
+		sourceDealerOptions.value = res || []
+	} catch (e) {
+		console.error('搜索来源经销商失败:', e)
+		sourceDealerOptions.value = []
 	} finally {
 		dealerSearchLoading.value = false
 	}
 }
 
-// 快捷退货不需要品牌验证，只验证货物是否属于来源经销商
+// 点击树节点选择经销商（根节点/父节点/叶子节点均可直接选中；
+// 需要展开查看下级时，点击节点前的箭头图标即可，不会触发选中）
+function handleSourceDealerNodeClick(data: any) {
+	selectedSourceDealerId.value = data.id
+	// 关闭下拉
+	sourceDealerSelectRef.value?.blur()
+}
+
+// 下拉可见性变化：关闭时清理搜索状态
+function handleDealerDropdownVisible(visible: boolean) {
+	if (!visible) {
+		isDealerSearching.value = false
+		sourceDealerOptions.value = []
+	}
+}
+
+// 品牌筛选变化（参考 OutboundPanel）
+const handleBrandFilterChange = async (brandId: number | undefined) => {
+	if (brandId === selectedBrandId.value) return
+
+	// 切换品牌将清空当前已扫描的商品
+	if (scannedItems.value.length > 0) {
+		try {
+			await ElMessageBox.confirm(
+				'切换品牌将清空当前已扫描的商品，是否继续？',
+				'确认切换',
+				{ type: 'warning', confirmButtonText: '确认', cancelButtonText: '取消' }
+			)
+		} catch {
+			return
+		}
+	}
+
+	selectedBrandId.value = brandId
+	scannedItems.value = []
+	lastScannedItem.value = null
+	selectedSourceDealerId.value = undefined
+	isDealerSearching.value = false
+	sourceDealerOptions.value = []
+	// 品牌变化后重建经销商树（lazy 树按品牌加载）
+	dealerInfoCache.value = new Map()
+	dealerTreeCacheData.value = []
+}
 
 // 处理来源经销商选择变化
 const handleSourceDealerSelectChange = async (dealerId: number | undefined) => {
-	// 快捷退货模式下，只需要记录选择的经销商，不需要获取品牌信息
-	// 无需额外处理
+	// 仅记录所选经销商，货物归属校验在扫码/提交时处理
 }
 
 // 切换退货信息折叠状态
@@ -845,6 +983,7 @@ const handleScan = async () => {
 
 		if (providedCheck !== calculatedCheck) {
 			ElMessage.warning(`产品码 ${code} 校验失败，请检查输入是否正确`)
+			playErrorSound()
 			scanInput.value = ''
 			return
 		}
@@ -865,6 +1004,7 @@ const handleScan = async () => {
 			date.getDate() !== parseInt(day)
 		) {
 			ElMessage.warning(`箱码 ${code} 中的日期无效`)
+			playErrorSound()
 			scanInput.value = ''
 			return
 		}
@@ -1259,28 +1399,6 @@ function handleUndoScan(code: string) {
 		scanInput.value = '';
 	}
 }
-// 获取品牌数据
-async function fetchBrandsData() {
-	if (brandsData.value.length > 0) {
-		return; // 已经获取过了，避免重复请求
-	}
-
-	brandsLoading.value = true;
-	try {
-		const res = await service.brand.brand.list();
-		brandsData.value = res.map((brand: any) => ({
-			id: brand.id,
-			name: brand.name
-		}));
-		console.log('品牌数据获取成功:', brandsData.value);
-	} catch (error) {
-		console.error('获取品牌数据失败:', error);
-		ElMessage.error('获取品牌数据失败');
-	} finally {
-		brandsLoading.value = false;
-	}
-}
-
 // 获取全局配置
 async function fetchGlobalConf() {
 	try {
@@ -1445,7 +1563,7 @@ const confirmReturnInbound = async () => {
 			`确定要提交退货入库吗？
 
 退货单号：${returnOrderNumber.value}
-来源经销商：${sourceDealerOptions.value.find(d => d.id === selectedSourceDealerId.value)?.name}
+来源经销商：${selectedSourceDealerName.value}
 退货商品：${statistics.value.totalProducts} 件`,
 			'确认退货入库',
 			{
@@ -1455,10 +1573,16 @@ const confirmReturnInbound = async () => {
 			}
 		)
 
-		// 从第一个扫描商品推断品牌
-		const firstItem = scannedItems.value.find((item: any) => item.brandId);
-		const returnBrandId = firstItem?.brandId;
-		const returnBrandName = firstItem?.brandName || brandsData.value.find((b: any) => b.id === returnBrandId)?.name || '';
+		// 确定品牌：优先使用筛选的品牌，否则从第一个扫描商品推断（参考 OutboundPanel）
+		let returnBrandId = selectedBrandId.value;
+		let returnBrandName = brandsData.value.find((b: any) => b.id === returnBrandId)?.name || '';
+		if (!returnBrandId) {
+			const firstItem = scannedItems.value.find((item: any) => item.brandId);
+			if (firstItem) {
+				returnBrandId = firstItem.brandId;
+				returnBrandName = brandsData.value.find((b: any) => b.id === firstItem.brandId)?.name || firstItem.brandName || '';
+			}
+		}
 
 		const res = await service.inventory.transfer.quickReturnInbound({
 
@@ -1473,7 +1597,10 @@ const confirmReturnInbound = async () => {
 
 		ElMessage.success('退货入库成功')
 		emit('success', res.data)
-		handleDialogClose()
+		// 成功后清理暂存草稿并直接关闭弹窗（不经过关闭确认）
+		await deleteDraft()
+		resetForm()
+		visible.value = false
 
 	} catch (error) {
 		if (error !== 'cancel') {
@@ -1483,24 +1610,110 @@ const confirmReturnInbound = async () => {
 	}
 }
 
-// 处理弹窗关闭
-const handleDialogClose = () => {
-	if (scannedItems.value.length > 0) {
-		ElMessageBox.confirm(
-			'关闭后将丢失当前数据，确定要关闭吗？',
-			'确认关闭',
-			{
-				confirmButtonText: '确定',
-				cancelButtonText: '取消',
-				type: 'warning'
+// 保存暂存草稿（缩小暂存，参考 OutboundPanel）
+async function saveDraft(): Promise<number | null> {
+	if (!selectedSourceDealerId.value || scannedItems.value.length === 0) return null
+
+	const validItems = scannedItems.value.filter(
+		(item: any) => !item.loadError && item.status !== 'loading'
+	)
+	if (validItems.length === 0) {
+		ElMessage.warning('没有有效的商品数据可以暂存')
+		return null
+	}
+
+	const draftData: any = {
+		id: currentDraftId.value,
+		transferOrderNumber: returnOrderNumber.value,
+		type: 1, // 退货
+		fromDealerId: selectedSourceDealerId.value,
+		fromDealerName: selectedSourceDealerName.value,
+		toDealerId: user.info?.dealerId,
+		toDealerName: user.info?.dealerName,
+		brandId: selectedBrandId.value,
+		brandName: selectedBrandId.value ? (brandsData.value.find((b: any) => b.id === selectedBrandId.value)?.name || '') : '',
+		scannedMetadata: validItems,
+		status: 2 // 暂存中
+	}
+
+	try {
+		let savedId: number | null = null
+		if (isEditingDraft.value && currentDraftId.value) {
+			await service.inventory.transfer.update(draftData)
+			savedId = currentDraftId.value
+		} else {
+			const result = await service.inventory.transfer.add(draftData)
+			savedId = result?.id || null
+			if (savedId) {
+				currentDraftId.value = savedId
+				isEditingDraft.value = true
 			}
-		).then(() => {
+		}
+		return savedId
+	} catch (error: any) {
+		console.error('暂存失败:', error)
+		ElMessage.error(`暂存失败: ${error.message || '请稍后重试'}`)
+		return null
+	}
+}
+
+// 删除暂存草稿
+async function deleteDraft() {
+	if (!currentDraftId.value) return
+	try {
+		await service.inventory.transfer.delete({ ids: [currentDraftId.value] })
+		currentDraftId.value = null
+		isEditingDraft.value = false
+	} catch (error: any) {
+		console.error('删除草稿失败:', error)
+	}
+}
+
+// 缩小按钮：暂存当前数据并通知父组件显示恢复条（参考 OutboundPanel）
+async function handleMinimize() {
+	if (!selectedSourceDealerId.value || scannedItems.value.length === 0) {
+		ElMessage.warning('请先选择来源经销商并添加商品')
+		return
+	}
+
+	// 先捕获数据，因为保存后会清空
+	const minimizeInfo = {
+		transferOrderNumber: returnOrderNumber.value,
+		fromDealerName: selectedSourceDealerName.value,
+		itemCount: scannedItems.value.length,
+		brandName: selectedBrandId.value ? (brandsData.value.find((b: any) => b.id === selectedBrandId.value)?.name || '') : ''
+	}
+
+	const draftId = await saveDraft()
+	if (draftId) {
+		emit('minimize', { draftId, ...minimizeInfo })
+		resetForm()
+		visible.value = false
+	}
+}
+
+// 处理弹窗关闭
+const handleDialogClose = async () => {
+	if (scannedItems.value.length > 0) {
+		try {
+			await ElMessageBox.confirm(
+				'关闭后将丢失当前数据，确定要关闭吗？',
+				'确认关闭',
+				{
+					confirmButtonText: '确定',
+					cancelButtonText: '取消',
+					type: 'warning'
+				}
+			)
+			// 用户确认关闭：若存在暂存草稿则删除，避免残留
+			await deleteDraft()
 			resetForm()
 			visible.value = false
-		}).catch(() => {
+		} catch {
 			// 用户取消
-		})
+		}
 	} else {
+		await deleteDraft()
 		resetForm()
 		visible.value = false
 	}
@@ -1508,26 +1721,104 @@ const handleDialogClose = () => {
 
 // 重置表单
 const resetForm = () => {
+	selectedBrandId.value = undefined
 	selectedSourceDealerId.value = undefined
 	scannedItems.value = []
 	lastScannedItem.value = null
 	scanInput.value = ''
 	scanMode.value = 'normal'
 	isReturnInfoCollapsed.value = false
+	isEditingDraft.value = false
+	currentDraftId.value = null
 	generateReturnOrderNumber()
 }
 
 
 
 // 监听弹窗显示状态
-watch(visible, (newVal) => {
+watch(visible, async (newVal) => {
 	if (newVal) {
+		// 恢复草稿时由 editDraft 负责初始化，跳过默认重置
+		if (isRestoringDraft.value) {
+			fetchGlobalConf()
+			return
+		}
 		resetForm()
-		fetchSourceDealers()
+		await fetchBrandsData()
+		// 默认选中当前用户可管理的第一个品牌（参考 OutboundPanel）
+		if (selectedBrandId.value === undefined && userBrandOptions.value.length > 0) {
+			selectedBrandId.value = userBrandOptions.value[0].id
+		}
+		// 来源经销商为懒加载树，无需预取，展开时按品牌加载
 		fetchGlobalConf()
-		// 快捷退货不需要获取品牌信息
 	}
 })
+
+// 恢复暂存草稿（编辑暂存退货，参考 OutboundPanel 的 editDraft）
+async function editDraft(draftData: any) {
+	isRestoringDraft.value = true
+	visible.value = true
+	try {
+		await fetchBrandsData()
+
+		isEditingDraft.value = true
+		currentDraftId.value = draftData.id
+		if (draftData.transferOrderNumber) {
+			returnOrderNumber.value = draftData.transferOrderNumber
+		} else {
+			generateReturnOrderNumber()
+		}
+
+		// 恢复品牌：优先使用草稿品牌，否则默认当前用户第一个可管理品牌
+		if (draftData.brandId != null) {
+			selectedBrandId.value = draftData.brandId
+		} else if (userBrandOptions.value.length > 0) {
+			selectedBrandId.value = userBrandOptions.value[0].id
+		}
+
+		// 恢复扫码列表
+		scannedItems.value = draftData.scannedMetadata || []
+
+		// 恢复来源经销商（把草稿经销商注册进树缓存，保证 el-tree-select 正确显示）
+		if (draftData.fromDealerId != null) {
+			selectedSourceDealerId.value = draftData.fromDealerId
+			if (!dealerInfoCache.value.has(draftData.fromDealerId)) {
+				try {
+					const info = await service.dealer.dealer.info({ id: draftData.fromDealerId })
+					if (info && info.id != null) {
+						dealerInfoCache.value.set(info.id, { name: info.name, brandIds: info.brandIds, parentId: info.parentId, level: info.level })
+						if (!dealerTreeCacheData.value.some((d: any) => d.id === info.id)) {
+							dealerTreeCacheData.value.push({
+								id: info.id,
+								label: info.name,
+								value: info.id,
+								brandIds: info.brandIds,
+								parentId: info.parentId,
+								level: info.level,
+								isLeaf: (info.level ?? 0) >= 2 || info.isStore === 1
+							})
+						}
+					}
+				} catch (e) {
+					console.error('获取来源经销商信息失败:', e)
+				}
+			}
+		}
+	} finally {
+		isRestoringDraft.value = false
+	}
+}
+
+// 新建快捷退货入库
+function openNew() {
+	visible.value = true
+}
+
+// 对外暴露的方法 - 用于新建 / 恢复草稿
+defineExpose({
+	editDraft,
+	openNew
+});
 
 // 组件挂载时初始化
 onMounted(() => {
@@ -1541,6 +1832,66 @@ onMounted(() => {
 <style scoped>
 .return-inbound-dialog {
 	--el-dialog-padding-primary: 20px;
+}
+
+/* ===== 自定义标题栏样式（参考 OutboundPanel） ===== */
+.return-inbound-dialog :deep(.el-dialog__header) {
+	padding: 10px 16px 0;
+	margin: 0;
+	border-bottom: 1px solid #e5e7eb;
+}
+
+.custom-dialog-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 0;
+	margin-right: 8px;
+}
+
+.dialog-header-title {
+	font-size: 16px;
+	font-weight: 600;
+	color: #1f2937;
+}
+
+.dialog-header-actions {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.header-minimize-btn,
+.header-close-btn {
+	font-size: 16px;
+	color: #909399;
+	border: none;
+	padding: 4px;
+	min-width: auto;
+	height: auto;
+}
+
+.header-minimize-btn:hover {
+	color: #6366f1;
+	background: #f0f0ff;
+}
+
+.header-close-btn:hover {
+	color: #f56c6c;
+	background: #fef0f0;
+}
+
+/* ===== 来源经销商下拉：隐藏回显选项 + 树浏览 ===== */
+.dealer-hidden-option {
+	display: none;
+}
+
+/* 树放在 el-select 下拉列表中 */
+.dealer-tree-in-select {
+	width: 100%;
+	max-height: 260px;
+	overflow-y: auto;
+	padding: 4px 0;
 }
 
 .return-inbound-container {

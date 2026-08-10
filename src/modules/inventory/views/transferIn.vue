@@ -54,7 +54,9 @@ v-model:visible="detailDrawerVisible" :transfer-data="currentTransfer" :is-inbou
 		@confirmed="handleConfirmed" />
 
 	<!-- 快捷退货入库面板组件 -->
-	<return-inbound-panel v-model="returnInboundPanelVisible" @success="handleReturnInboundSuccess" />
+	<return-inbound-panel
+v-model="returnInboundPanelVisible" @success="handleReturnInboundSuccess"
+		@minimize="handleMinimizeEvent" ref="ReturnInboundPanelRef" />
 
 	<!-- 异常详情弹窗 -->
 	<exception-detail-dialog v-model:visible="exceptionDetailVisible" :exception-data="currentException" />
@@ -153,7 +155,7 @@ defineOptions({
 import { useCrud, useTable, useUpsert, useSearch } from '@cool-vue/crud';
 import { useCool } from '/@/cool';
 import { useI18n } from 'vue-i18n';
-import { ref, reactive, computed, nextTick } from 'vue';
+import { ref, reactive, computed, nextTick, onMounted, onActivated, onUnmounted } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import {
 	Document,
@@ -201,12 +203,107 @@ function openReturnInboundPanel() {
 // 处理退货入库成功
 function handleReturnInboundSuccess(data: any) {
 	ElMessage.success('退货入库成功');
+	// 清除缩小状态
+	if (lastMinimizedDraftId) {
+		removeMinimizedDraft(lastMinimizedDraftId);
+		lastMinimizedDraftId = null;
+	}
 	// 刷新列表
 	Crud.value?.refresh();
 	// 更新异常数量
 	setTimeout(() => {
 		updateExceptionCount();
 	}, 500);
+}
+
+// 缩小暂存相关（参考 transferOut.vue）
+const STORAGE_KEY = '__minimized_draft__';
+let lastMinimizedDraftId: number | null = null;
+const ReturnInboundPanelRef = ref();
+
+// 处理从 ReturnInboundPanel 发来的缩小事件
+function handleMinimizeEvent(info: { draftId: number; transferOrderNumber: string; fromDealerName: string; itemCount: number }) {
+	// 读取已有草稿列表，追加新记录
+	let drafts: any[] = [];
+	try {
+		const raw = localStorage.getItem(STORAGE_KEY);
+		if (raw) {
+			drafts = JSON.parse(raw);
+			if (!Array.isArray(drafts)) drafts = [];
+		}
+	} catch { drafts = []; }
+
+	// 去重：同一草稿不重复添加
+	if (!drafts.some((d: any) => d.draftId === info.draftId)) {
+		drafts.push({
+			draftId: info.draftId,
+			transferOrderNumber: info.transferOrderNumber,
+			dealerName: info.fromDealerName,
+			itemCount: info.itemCount,
+			brandName: (info as any).brandName || '',
+			flow: 'quick-return', // 快捷退货草稿（与出库页面的普通/退货草稿区分）
+			timestamp: Date.now()
+		});
+	}
+
+	lastMinimizedDraftId = info.draftId;
+	localStorage.setItem(STORAGE_KEY, JSON.stringify(drafts));
+	ElMessage.success('退货数据已暂存，页面底部可恢复');
+	// 通知全局恢复条刷新
+	const event = new CustomEvent('minimized-draft:changed', { detail: drafts });
+	window.dispatchEvent(event);
+}
+
+// 移除指定草稿（退货成功后 / 恢复后调用）
+function removeMinimizedDraft(draftId: number) {
+	try {
+		const raw = localStorage.getItem(STORAGE_KEY);
+		if (!raw) return;
+		let drafts = JSON.parse(raw);
+		if (!Array.isArray(drafts)) { localStorage.removeItem(STORAGE_KEY); return; }
+		drafts = drafts.filter((d: any) => d.draftId !== draftId);
+		if (drafts.length > 0) {
+			localStorage.setItem(STORAGE_KEY, JSON.stringify(drafts));
+		} else {
+			localStorage.removeItem(STORAGE_KEY);
+		}
+		// 通知全局恢复条刷新
+		const event = new CustomEvent('minimized-draft:changed', { detail: drafts });
+		window.dispatchEvent(event);
+	} catch (error) {
+		console.error('移除暂存状态失败:', error);
+	}
+}
+
+// 恢复缩小暂存的草稿
+async function restoreMinimizedDraft(draftId: number) {
+	removeMinimizedDraft(draftId);
+	try {
+		const draftData = await service.inventory.transfer.info({ id: draftId });
+		if (!draftData) {
+			ElMessage.error('暂存数据不存在，可能已被删除');
+			return;
+		}
+		// editDraft 内部会打开弹窗并恢复数据
+		ReturnInboundPanelRef.value?.editDraft(draftData);
+	} catch (error: any) {
+		console.error('恢复暂存数据失败:', error);
+		ElMessage.error(`恢复暂存数据失败: ${error.message || '请稍后重试'}`);
+	}
+}
+
+// 处理从 MinimizedDraftBar 发来的恢复草稿事件（仅处理快捷退货草稿）
+function handleRestoreDraftEvent(e: Event) {
+	const detail = (e as CustomEvent).detail;
+	if (detail && detail.draftId) {
+		const draftId = Number(detail.draftId);
+		const flow = detail.flow || 'outbound';
+		// 只处理快捷退货草稿，出库草稿交由出库页面处理
+		if (!isNaN(draftId) && draftId > 0 && flow === 'quick-return') {
+			console.log('[入库页面] 接收到恢复草稿事件, draftId:', draftId);
+			restoreMinimizedDraft(draftId);
+		}
+	}
 }
 
 
@@ -1338,6 +1435,42 @@ function handleRevoke(row: any) {
 			// 用户取消操作
 		});
 }
+
+// 恢复草稿事件监听与初始化（参考 transferOut.vue）
+onMounted(() => {
+	// 注册自定义事件监听，用于接收从 MinimizedDraftBar 发来的恢复草稿事件
+	window.addEventListener('restore-minimized-draft', handleRestoreDraftEvent);
+
+	// 检测 localStorage 标记：从缩小恢复条跳转回来，自动恢复草稿
+	const restoreDraftId = localStorage.getItem('__restore_draft__');
+	if (restoreDraftId) {
+		localStorage.removeItem('__restore_draft__');
+		const draftId = Number(restoreDraftId);
+		if (!isNaN(draftId) && draftId > 0) {
+			console.log('[入库页面] 检测到恢复草稿请求, draftId:', draftId);
+			restoreMinimizedDraft(draftId);
+		}
+	}
+});
+
+// keep-alive 重新激活时检查 localStorage 恢复标记
+onActivated(() => {
+	// 每次激活时重新注册事件监听（keep-alive 重新激活时 listener 可能丢失）
+	window.addEventListener('restore-minimized-draft', handleRestoreDraftEvent);
+	const restoreDraftId = localStorage.getItem('__restore_draft__');
+	if (restoreDraftId) {
+		localStorage.removeItem('__restore_draft__');
+		const draftId = Number(restoreDraftId);
+		if (!isNaN(draftId) && draftId > 0) {
+			console.log('[入库页面] 检测到恢复草稿请求, draftId:', draftId);
+			restoreMinimizedDraft(draftId);
+		}
+	}
+});
+
+onUnmounted(() => {
+	window.removeEventListener('restore-minimized-draft', handleRestoreDraftEvent);
+});
 </script>
 
 <style scoped>
