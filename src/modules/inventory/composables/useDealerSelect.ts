@@ -21,8 +21,8 @@ export interface DealerSelectOptions {
   /** dealer 状态 ref（由主组件创建） */
   selectedDealerId: Ref<number | undefined>;
   dealerSearchLoading: Ref<boolean>;
-  dealerOptions: Ref<{ id: number; name: string; parentId?: number; brandIds?: number[] | string }[]>;
-  dealerInfoCache: Ref<Map<number, { name: string; brandIds?: (number | string)[] | string; parentId?: number; level?: number }>>;
+  dealerOptions: Ref<{ id: number; name: string; dealerCode?: string; parentId?: number; brandIds?: number[] | string }[]>;
+  dealerInfoCache: Ref<Map<number, { name: string; dealerCode?: string; brandIds?: (number | string)[] | string; parentId?: number; level?: number }>>;
   dealerTreeCacheData: Ref<any[]>;
   /** 由主组件创建的 computed */
   isHeadDealer: Ref<boolean>;
@@ -52,7 +52,7 @@ export interface DealerSelectOptions {
   };
   /** 源经销商选择（总部调拨用） */
   sourceDealerId?: Ref<number | undefined>;
-  sourceDealerOptions?: Ref<{ id: number; name: string; parentId?: number; brandIds?: (number | string)[] | string }[]>;
+  sourceDealerOptions?: Ref<{ id: number; name: string; dealerCode?: string; parentId?: number; brandIds?: (number | string)[] | string }[]>;
   sourceDealerLoading?: Ref<boolean>;
 }
 
@@ -94,17 +94,23 @@ export function useDealerSelect(options: DealerSelectOptions) {
         params.brandId = selectedBrandId.value;
       }
       const res = await service.dealer.dealer.list(params);
-      const children = (res || []).map((d: any) => ({
-        id: d.id,
-        label: d.name,
-        value: d.id,
-        brandIds: d.brandIds,
-        parentId: d.parentId,
-        level: d.level,
-        isLeaf: d.level >= 2 || d.isStore === 1,
-      }));
+      const children = (res || []).map((d: any) => {
+        // 树节点 label 拼接经销商编号，便于用户核认；name 保留纯名称供缓存/提交使用
+        const label = d.dealerCode ? `${d.name} (${d.dealerCode})` : d.name;
+        return {
+          id: d.id,
+          name: d.name,
+          label,
+          value: d.id,
+          dealerCode: d.dealerCode,
+          brandIds: d.brandIds,
+          parentId: d.parentId,
+          level: d.level,
+          isLeaf: d.level >= 2 || d.isStore === 1,
+        };
+      });
       children.forEach((c: any) => {
-        dealerInfoCache.value.set(c.id, { name: c.label, brandIds: c.brandIds, parentId: c.parentId, level: c.level });
+        dealerInfoCache.value.set(c.id, { name: c.name, dealerCode: c.dealerCode, brandIds: c.brandIds, parentId: c.parentId, level: c.level });
       });
       children.forEach((c: any) => {
         if (!dealerTreeCacheData.value.some(d => d.id === c.id)) {
@@ -147,12 +153,13 @@ export function useDealerSelect(options: DealerSelectOptions) {
         dealerOptions.value = resultList.map((d: any) => ({
           id: d.id,
           name: d.name,
+          dealerCode: d.dealerCode,
           parentId: d.parentId,
           brandIds: d.brandIds || []
         }));
         dealerOptions.value.forEach((d: any) => {
-          dealerInfoCache.value.set(d.id, { name: d.name, brandIds: d.brandIds, parentId: d.parentId });
-          dealerTreeCacheData.value.push({ id: d.id, label: d.name, value: d.id });
+          dealerInfoCache.value.set(d.id, { name: d.name, dealerCode: d.dealerCode, brandIds: d.brandIds, parentId: d.parentId });
+          dealerTreeCacheData.value.push({ id: d.id, label: d.dealerCode ? `${d.name} (${d.dealerCode})` : d.name, value: d.id });
         });
         selectedDealerId.value = isHeadDealer.value ? undefined : dealerOptions.value[0]?.id;
       } catch (error) {
@@ -201,6 +208,7 @@ export function useDealerSelect(options: DealerSelectOptions) {
         dealerOptions.value = filteredRes.map((d: any) => ({
           id: d.id,
           name: d.name,
+          dealerCode: d.dealerCode,
           brandIds: d.brandIds || []
         }));
       } catch (error) {
@@ -229,12 +237,13 @@ export function useDealerSelect(options: DealerSelectOptions) {
             sourceDealerOptions.value = filteredRes.map((d: any) => ({
               id: d.id,
               name: d.name,
+              dealerCode: d.dealerCode,
               parentId: d.parentId,
               level: d.level,
               brandIds: d.brandIds || [],
             }));
             sourceDealerOptions.value.forEach((d: any) => {
-              dealerInfoCache.value.set(d.id, { name: d.name, brandIds: d.brandIds, parentId: d.parentId, level: d.level });
+              dealerInfoCache.value.set(d.id, { name: d.name, dealerCode: d.dealerCode, brandIds: d.brandIds, parentId: d.parentId, level: d.level });
             });
           }
           // 不设置 selectedDealerId（等选完源经销商再加载目标经销商）
@@ -263,6 +272,7 @@ export function useDealerSelect(options: DealerSelectOptions) {
           dealerOptions.value = filteredRes.map((d: any) => ({
             id: d.id,
             name: d.name,
+            dealerCode: d.dealerCode,
             brandIds: d.brandIds || []
           }));
         } catch (error) {
@@ -351,6 +361,7 @@ export function useDealerSelect(options: DealerSelectOptions) {
           parentId = info.parentId;
           dealerInfoCache.value.set(sourceId, {
             name: info.name,
+            dealerCode: info.dealerCode,
             brandIds: info.brandIds,
             parentId: info.parentId,
             level: info.level,
@@ -371,11 +382,12 @@ export function useDealerSelect(options: DealerSelectOptions) {
         dealerOptions.value = filteredRes.map((d: any) => ({
           id: d.id,
           name: d.name,
+          dealerCode: d.dealerCode,
           parentId: d.parentId,
           brandIds: d.brandIds || [],
         }));
         dealerOptions.value.forEach((d: any) => {
-          dealerInfoCache.value.set(d.id, { name: d.name, brandIds: d.brandIds, parentId: d.parentId });
+          dealerInfoCache.value.set(d.id, { name: d.name, dealerCode: d.dealerCode, brandIds: d.brandIds, parentId: d.parentId });
         });
         if (dealerOptions.value.length === 0) {
           ElMessage.warning('该经销商没有可调拨的同级经销商');

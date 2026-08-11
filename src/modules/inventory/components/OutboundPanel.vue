@@ -125,7 +125,7 @@ v-model="visible" width="95%" :close-on-click-modal="false"
 												</el-icon>
 											</template>
 											<el-option
-	v-for="dealer in dealerOptions" :key="dealer.id" :label="dealer.name"
+	v-for="dealer in dealerOptions" :key="dealer.id" :label="formatDealerName(dealer.name, dealer.dealerCode)"
 												:value="dealer.id" />
 										</el-select>
 										<!-- 显示选中经销商的代理品牌 -->
@@ -173,7 +173,7 @@ v-model="sourceDealerId" placeholder="请选择源经销商" filterable clearabl
 											<template #prefix>
 												<el-icon><user /></el-icon>
 											</template>
-											<el-option v-for="dealer in sourceDealerOptions" :key="dealer.id" :label="dealer.name" :value="dealer.id" />
+											<el-option v-for="dealer in sourceDealerOptions" :key="dealer.id" :label="formatDealerName(dealer.name, dealer.dealerCode)" :value="dealer.id" />
 										</el-select>
 									</el-form-item>
 								</el-col>
@@ -185,7 +185,7 @@ v-model="selectedDealerId" placeholder="请先选择源经销商" clearable filt
 											<template #prefix>
 												<el-icon><user /></el-icon>
 											</template>
-											<el-option v-for="dealer in dealerOptions" :key="dealer.id" :label="dealer.name" :value="dealer.id" />
+											<el-option v-for="dealer in dealerOptions" :key="dealer.id" :label="formatDealerName(dealer.name, dealer.dealerCode)" :value="dealer.id" />
 										</el-select>
 									</el-form-item>
 								</el-col>
@@ -499,13 +499,13 @@ const isTransferInfoCollapsed = ref<boolean>(false);
 // 经销商选择相关状态
 const selectedDealerId = ref<number | undefined>(undefined);
 const dealerSearchLoading = ref(false);
-const dealerOptions = ref<{ id: number; name: string; parentId?: number; brandIds?: number[] | string }[]>([]);
-const dealerInfoCache = ref(new Map<number, { name: string; brandIds?: (number | string)[] | string; parentId?: number; level?: number }>());
+const dealerOptions = ref<{ id: number; name: string; dealerCode?: string; parentId?: number; brandIds?: number[] | string }[]>([]);
+const dealerInfoCache = ref(new Map<number, { name: string; dealerCode?: string; brandIds?: (number | string)[] | string; parentId?: number; level?: number }>());
 const dealerTreeCacheData = ref<any[]>([]);
 
 // 调拨模式：源经销商选择（总部专用）
 const sourceDealerId = ref<number | undefined>(undefined);
-const sourceDealerOptions = ref<{ id: number; name: string; parentId?: number; brandIds?: (number | string)[] | string }[]>([]);
+const sourceDealerOptions = ref<{ id: number; name: string; dealerCode?: string; parentId?: number; brandIds?: (number | string)[] | string }[]>([]);
 const sourceDealerLoading = ref(false);
 
 // 计算属性
@@ -1105,13 +1105,14 @@ async function handleDialogClose() {
 			if (info) {
 				dealerInfoCache.value.set(targetDealerId, {
 					name: info.name,
+					dealerCode: info.dealerCode,
 					brandIds: info.brandIds,
 					parentId: info.parentId,
 					level: info.level
 				});
 				dealerTreeCacheData.value.push({
 					id: info.id,
-					label: info.name,
+					label: info.dealerCode ? `${info.name} (${info.dealerCode})` : info.name,
 					value: info.id
 				});
 			}
@@ -1127,6 +1128,11 @@ async function handleDialogClose() {
 
 	// 界面相关的计算属性和方法
 	const formData = reactive({});
+
+	// 经销商展示名称：名称后拼接经销商编号，便于用户核认（编号为空时不显示）
+	function formatDealerName(name: string, dealerCode?: string | null): string {
+		return dealerCode ? `${name} (${dealerCode})` : name;
+	}
 
 	// 获取扫码输入框占位符
 	function getScanPlaceholder() {
