@@ -27,6 +27,12 @@
 								<el-tag :type="levelTagType" size="small">{{ levelLabel[dealerInfo.level] }}</el-tag>
 							</el-descriptions-item>
 							<el-descriptions-item label="是否门店">{{ dealerInfo.isStore === 1 ? '是' : '否' }}</el-descriptions-item>
+							<el-descriptions-item label="抖音共管店">{{ dealerInfo.isCoManaged === 1 ? '是' : '否' }}</el-descriptions-item>
+							<el-descriptions-item label="战略店">{{ dealerInfo.isStrategicStore === 1 ? '是' : '否' }}</el-descriptions-item>
+							<el-descriptions-item label="连锁店">
+								{{ dealerInfo.isChainStore === 1 ? '是' : '否' }}
+								<el-tag v-if="dealerInfo.isChainStore === 1 && dealerInfo.chainStoreName" size="small" style="margin-left: 4px;">{{ dealerInfo.chainStoreName }}</el-tag>
+							</el-descriptions-item>
 							<el-descriptions-item label="状态">
 								<el-tag :type="dealerInfo.status === 1 ? 'success' : 'danger'" size="small">{{ dealerInfo.status === 1 ? '启用' : '禁用' }}</el-tag>
 							</el-descriptions-item>

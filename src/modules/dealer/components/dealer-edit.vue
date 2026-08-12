@@ -112,6 +112,35 @@
 						</el-radio-group>
 					</el-form-item>
 				</el-col>
+				<el-col :span="12">
+					<el-form-item label="抖音共管店" prop="isCoManaged">
+						<el-radio-group v-model="form.isCoManaged">
+							<el-radio :value="1">是</el-radio>
+							<el-radio :value="0">否</el-radio>
+						</el-radio-group>
+					</el-form-item>
+				</el-col>
+				<el-col :span="12">
+					<el-form-item label="战略店" prop="isStrategicStore">
+						<el-radio-group v-model="form.isStrategicStore">
+							<el-radio :value="1">是</el-radio>
+							<el-radio :value="0">否</el-radio>
+						</el-radio-group>
+					</el-form-item>
+				</el-col>
+				<el-col :span="12">
+					<el-form-item label="连锁店" prop="isChainStore">
+						<el-radio-group v-model="form.isChainStore">
+							<el-radio :value="1">是</el-radio>
+							<el-radio :value="0">否</el-radio>
+						</el-radio-group>
+					</el-form-item>
+				</el-col>
+				<el-col v-if="form.isChainStore === 1" :span="12">
+					<el-form-item label="连锁店名称" prop="chainStoreName">
+						<el-input v-model="form.chainStoreName" placeholder="请输入连锁店名称" clearable />
+					</el-form-item>
+				</el-col>
 			</el-row>
 		</el-form>
 
@@ -185,6 +214,10 @@ const form = reactive({
 	parentId: null as number | null,
 	isStore: 0,
 	status: 1,
+	isCoManaged: 0,
+	isStrategicStore: 0,
+	isChainStore: 0,
+	chainStoreName: '',
 	level: 0
 });
 
@@ -246,6 +279,10 @@ async function init() {
 	form.parentId = dealer.parentId || null;
 	form.isStore = dealer.isStore === 1 ? 1 : 0;
 	form.status = dealer.status === 0 ? 0 : 1;
+	form.isCoManaged = dealer.isCoManaged === 1 ? 1 : 0;
+	form.isStrategicStore = dealer.isStrategicStore === 1 ? 1 : 0;
+	form.isChainStore = dealer.isChainStore === 1 ? 1 : 0;
+	form.chainStoreName = dealer.chainStoreName || '';
 	form.level = Number(dealer.level) || 0;
 
 	// 地图选址：优先使用经纬度
@@ -382,7 +419,11 @@ async function submit() {
 		phone: form.phone.trim(),
 		brandIds: form.brandIds.join(','),
 		isStore: form.isStore,
-		status: form.status
+		status: form.status,
+		isCoManaged: form.isCoManaged,
+		isStrategicStore: form.isStrategicStore,
+		isChainStore: form.isChainStore,
+		chainStoreName: form.chainStoreName.trim()
 	};
 
 	// 仅当上级实际发生变化时才提交 parentId：

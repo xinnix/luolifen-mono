@@ -81,6 +81,35 @@
 						</el-select>
 					</el-form-item>
 				</el-col>
+				<el-col :span="12">
+					<el-form-item label="抖音共管店" prop="isCoManaged">
+						<el-radio-group v-model="form.isCoManaged">
+							<el-radio :value="1">是</el-radio>
+							<el-radio :value="0">否</el-radio>
+						</el-radio-group>
+					</el-form-item>
+				</el-col>
+				<el-col :span="12">
+					<el-form-item label="战略店" prop="isStrategicStore">
+						<el-radio-group v-model="form.isStrategicStore">
+							<el-radio :value="1">是</el-radio>
+							<el-radio :value="0">否</el-radio>
+						</el-radio-group>
+					</el-form-item>
+				</el-col>
+				<el-col :span="12">
+					<el-form-item label="连锁店" prop="isChainStore">
+						<el-radio-group v-model="form.isChainStore">
+							<el-radio :value="1">是</el-radio>
+							<el-radio :value="0">否</el-radio>
+						</el-radio-group>
+					</el-form-item>
+				</el-col>
+				<el-col v-if="form.isChainStore === 1" :span="12">
+					<el-form-item label="连锁店名称" prop="chainStoreName">
+						<el-input v-model="form.chainStoreName" placeholder="请输入连锁店名称" clearable />
+					</el-form-item>
+				</el-col>
 			</el-row>
 		</el-form>
 
@@ -143,7 +172,11 @@ const form = reactive({
 	brandIds: [] as number[],
 	cityValue: [] as string[],
 	location: null as any,
-	childType: 'dealer' as 'dealer' | 'store'
+	childType: 'dealer' as 'dealer' | 'store',
+	isCoManaged: 0,
+	isStrategicStore: 0,
+	isChainStore: 0,
+	chainStoreName: ''
 });
 
 // 下级类型：区域经销商（level 1）下只能新增门店（自动确定）；总部（level 0）可自行选择区域经销商或直属门店
@@ -192,6 +225,10 @@ function reset() {
 	form.cityValue = [];
 	form.location = null;
 	form.childType = props.parent?.level === 1 ? 'store' : 'dealer';
+	form.isCoManaged = 0;
+	form.isStrategicStore = 0;
+	form.isChainStore = 0;
+	form.chainStoreName = '';
 	submitting.value = false;
 	formRef.value?.clearValidate?.();
 }
@@ -235,7 +272,11 @@ async function submit() {
 		status: 1,
 		parentId: props.parent.id,
 		level: childLevel.value,
-		isStore: childIsStore.value ? 1 : 0
+		isStore: childIsStore.value ? 1 : 0,
+		isCoManaged: form.isCoManaged,
+		isStrategicStore: form.isStrategicStore,
+		isChainStore: form.isChainStore,
+		chainStoreName: form.chainStoreName.trim()
 	};
 
 	submitting.value = true;

@@ -694,6 +694,10 @@ async function onDealerImport(data: any, { done, close }) {
 			city: item['经销商地址']?.split(' ')[1] || '',
 			district: item['经销商地址']?.split(' ')[2] || '',
 			parentId: 1,
+			isCoManaged: item['是否抖音共管店']?.trim() === '是' ? 1 : 0,
+			isStrategicStore: item['是否战略店']?.trim() === '是' ? 1 : 0,
+			isChainStore: item['是否连锁店']?.trim() === '是' ? 1 : 0,
+			chainStoreName: item['连锁店名称']?.trim() || '',
 			brandIds: data.brandId || ''
 		};
 
@@ -732,6 +736,10 @@ async function onStoreImport(data: any, { done, close }) {
 			district: item.district || item['区']?.trim() || '',
 			phone: item.phone || item['联系手机']?.trim() || '',
 			brandIds: data.brandId || '',
+			isCoManaged: item['是否抖音共管店']?.trim() === '是' ? 1 : 0,
+			isStrategicStore: item['是否战略店']?.trim() === '是' ? 1 : 0,
+			isChainStore: item['是否连锁店']?.trim() === '是' ? 1 : 0,
+			chainStoreName: item['连锁店名称']?.trim() || '',
 			// 所属上级字段格式如 "G044-广西依美社化妆品有限公司(经销商)"，取 "-" 前 dealerCode 部分
 			parentDealerCode: (item['所属上级1']?.trim() || '').split('-')[0] || ''
 		};
