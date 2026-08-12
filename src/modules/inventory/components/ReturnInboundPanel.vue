@@ -83,7 +83,7 @@ v-model="selectedSourceDealerId" filterable remote clearable
 										style="width: 100%" ref="sourceDealerSelectRef"
 										@visible-change="handleDealerDropdownVisible" @change="handleSourceDealerSelectChange">
 									<!-- 隐藏选项：保证下拉区域始终可见，并让选中项回显名称 -->
-									<el-option :value="selectedSourceDealerId ?? '__none__'" :label="selectedSourceDealerName" class="dealer-hidden-option" />
+									<el-option :value="selectedSourceDealerId ?? '__none__'" :label="selectedSourceDealerDisplay" class="dealer-hidden-option" />
 									<!-- 浏览模式：懒加载经销商树 -->
 									<el-tree
 v-if="!isDealerSearching" ref="sourceDealerTreeRef" :key="'source-dealer-tree-' + (selectedBrandId || 'none')"
@@ -93,8 +93,8 @@ v-if="!isDealerSearching" ref="sourceDealerTreeRef" :key="'source-dealer-tree-' 
 										class="dealer-tree-in-select" @node-click="handleSourceDealerNodeClick" />
 									<template v-else>
 										<!-- 搜索模式：全局搜索 → 平铺列表 -->
-										<el-option v-for="d in sourceDealerOptions" :key="d.id" :label="d.name" :value="d.id">
-											<span>{{ d.name }}</span>
+										<el-option v-for="d in sourceDealerOptions" :key="d.id" :label="formatDealerName(d.name, d.dealerCode)" :value="d.id">
+											<span>{{ formatDealerName(d.name, d.dealerCode) }}</span>
 										</el-option>
 										<!-- 无匹配结果提示 -->
 										<el-option v-if="!dealerSearchLoading && sourceDealerOptions.length === 0" :value="'__no_result__'" :label="'未找到匹配的经销商'" disabled />
@@ -617,6 +617,23 @@ const selectedSourceDealerName = computed(() => {
 	return result ? result.name || '' : ''
 })
 
+// 经销商展示名称：名称后拼接经销商编号，便于用户核认（编号为空时不显示）
+const formatDealerName = (name: string, dealerCode?: string | null) => {
+	return dealerCode ? `${name} (${dealerCode})` : name
+}
+
+// 当前选中的来源经销商展示名称（含编号），用于下拉回显与确认弹窗
+const selectedSourceDealerDisplay = computed(() => {
+	if (selectedSourceDealerId.value == null) return ''
+	const cached = dealerInfoCache.value.get(selectedSourceDealerId.value)
+	if (cached && cached.name) return formatDealerName(cached.name, cached.dealerCode)
+	const node = dealerTreeCacheData.value.find((d: any) => d.id === selectedSourceDealerId.value)
+	if (node) return node.label || ''
+	const result = sourceDealerOptions.value.find((d: any) => d.id === selectedSourceDealerId.value)
+	if (result) return formatDealerName(result.name, result.dealerCode)
+	return ''
+})
+
 // 扫码相关
 const scanMode = ref('normal') // normal: 录入模式, undo: 撤销模式
 const scanInput = ref('')
@@ -713,17 +730,23 @@ async function loadSourceDealerTreeLazy(node: any, resolve: (data: any[]) => voi
 			params.brandId = selectedBrandId.value
 		}
 		const res = await service.dealer.dealer.list(params)
-		const children = (res || []).map((d: any) => ({
-			id: d.id,
-			label: d.name,
-			value: d.id,
-			brandIds: d.brandIds,
-			parentId: d.parentId,
-			level: d.level,
-			isLeaf: d.level >= 2 || d.isStore === 1
-		}))
+		const children = (res || []).map((d: any) => {
+			// 树节点 label 拼接经销商编号，便于用户核认；name 保留纯名称供缓存/提交使用
+			const label = d.dealerCode ? `${d.name} (${d.dealerCode})` : d.name
+			return {
+				id: d.id,
+				name: d.name,
+				label,
+				value: d.id,
+				dealerCode: d.dealerCode,
+				brandIds: d.brandIds,
+				parentId: d.parentId,
+				level: d.level,
+				isLeaf: d.level >= 2 || d.isStore === 1
+			}
+		})
 		children.forEach((c: any) => {
-			dealerInfoCache.value.set(c.id, { name: c.label, brandIds: c.brandIds, parentId: c.parentId, level: c.level })
+			dealerInfoCache.value.set(c.id, { name: c.name, dealerCode: c.dealerCode, brandIds: c.brandIds, parentId: c.parentId, level: c.level })
 		})
 		children.forEach((c: any) => {
 			if (!dealerTreeCacheData.value.some((d: any) => d.id === c.id)) {
@@ -1531,7 +1554,7 @@ const confirmReturnInbound = async () => {
 			`确定要提交退货入库吗？
 
 退货单号：${returnOrderNumber.value}
-来源经销商：${selectedSourceDealerName.value}
+来源经销商：${selectedSourceDealerDisplay.value}
 退货商品：${statistics.value.totalProducts} 件`,
 			'确认退货入库',
 			{
@@ -1754,11 +1777,11 @@ async function editDraft(draftData: any) {
 				try {
 					const info = await service.dealer.dealer.info({ id: draftData.fromDealerId })
 					if (info && info.id != null) {
-						dealerInfoCache.value.set(info.id, { name: info.name, brandIds: info.brandIds, parentId: info.parentId, level: info.level })
+						dealerInfoCache.value.set(info.id, { name: info.name, dealerCode: info.dealerCode, brandIds: info.brandIds, parentId: info.parentId, level: info.level })
 						if (!dealerTreeCacheData.value.some((d: any) => d.id === info.id)) {
 							dealerTreeCacheData.value.push({
 								id: info.id,
-								label: info.name,
+								label: info.dealerCode ? `${info.name} (${info.dealerCode})` : info.name,
 								value: info.id,
 								brandIds: info.brandIds,
 								parentId: info.parentId,

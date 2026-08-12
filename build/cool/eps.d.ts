@@ -7936,6 +7936,11 @@ declare namespace Eps {
 		syncDealerId(data?: any): Promise<any>;
 
 		/**
+		 * migrate
+		 */
+		migrate(data?: any): Promise<any>;
+
+		/**
 		 * 删除
 		 */
 		delete(data?: any): Promise<any>;
@@ -7974,6 +7979,7 @@ declare namespace Eps {
 		 */
 		permission: {
 			syncDealerId: string;
+			migrate: string;
 			delete: string;
 			update: string;
 			info: string;
@@ -7987,6 +7993,7 @@ declare namespace Eps {
 		 */
 		_permission: {
 			syncDealerId: boolean;
+			migrate: boolean;
 			delete: boolean;
 			update: boolean;
 			info: boolean;
