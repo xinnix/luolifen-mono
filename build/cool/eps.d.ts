@@ -883,6 +883,26 @@ declare namespace Eps {
 		isDeleted?: number;
 
 		/**
+		 * 是否抖音共管店 0:否 1:是
+		 */
+		isCoManaged?: number;
+
+		/**
+		 * 是否战略店 0:否 1:是
+		 */
+		isStrategicStore?: number;
+
+		/**
+		 * 是否连锁店 0:否 1:是
+		 */
+		isChainStore?: number;
+
+		/**
+		 * 连锁店名称
+		 */
+		chainStoreName?: string;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: string;
@@ -1113,6 +1133,11 @@ declare namespace Eps {
 		isGuideLinkedMode?: number;
 
 		/**
+		 * 美导扫码记录业绩距离限制（米），0表示不限制
+		 */
+		guidePerformanceDistanceLimit?: number;
+
+		/**
 		 * 区域经销商高库存阈值
 		 */
 		regionalDealerHighStockThreshold?: number;
@@ -1141,6 +1166,11 @@ declare namespace Eps {
 		 * 产品退货期限
 		 */
 		productReturnDaysThreshold?: number;
+
+		/**
+		 * 产品积分期限（天），超过期限后扫码无法积分和记录业绩
+		 */
+		productPointsValidityDays?: number;
 
 		/**
 		 * 客服电话
