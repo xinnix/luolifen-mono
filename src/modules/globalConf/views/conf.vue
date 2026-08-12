@@ -28,6 +28,23 @@ v-model="formData.isGuideLinkedMode" :active-value="1" :inactive-value="0"
 					<span class="form-tip">{{ t("开启后导购员扫码领奖需关联消费者扫码才能到账") }}</span>
 				</el-form-item>
 
+				<el-form-item :label="t('产品积分期限（天）')" prop="productPointsValidityDays">
+					<el-input-number
+v-model="formData.productPointsValidityDays" :min="1" :max="3650"
+						placeholder="请输入天数" style="width: 200px" />
+					<span class="form-tip">{{ t("设置产品码可积分/记录业绩的有效期限（天），超过期限后扫码无法积分和记录业绩") }}</span>
+				</el-form-item>
+
+				<!-- 美导业绩配置 -->
+				<el-divider content-position="left">{{ t("美导业绩配置") }}</el-divider>
+
+				<el-form-item :label="t('美导记录业绩距离限制（米）')" prop="guidePerformanceDistanceLimit">
+					<el-input-number
+v-model="formData.guidePerformanceDistanceLimit" :min="0" :max="100000"
+						placeholder="请输入距离（米）" style="width: 200px" />
+					<span class="form-tip">{{ t("设置美导扫码记录业绩时距码所在门店的最大距离，0表示不限制") }}</span>
+				</el-form-item>
+
 				<!-- 库存阈值配置 -->
 				<el-divider content-position="left">{{ t("库存阈值配置") }}</el-divider>
 
@@ -147,12 +164,14 @@ const formData = reactive({
 	confirmTransferInDays: 7,
 	isGuideLinkedMode: 0,
 	// isAddSalerPointAfterUserGet: 1,
+	guidePerformanceDistanceLimit: 800,
 	regionalDealerHighStockThreshold: 1000,
 	regionalDealerLowStockThreshold: 100,
 	storeHighStockThreshold: 500,
 	storeLowStockThreshold: 50,
-	productSlowMovingDaysThreshold: 270,
-	productReturnDaysThreshold: 30,
+	productSlowMovingDaysThreshold: 30,
+	productReturnDaysThreshold: 270,
+	productPointsValidityDays: 1095,
 	customerServicePhone: "",
 	customerServiceWechatLink: "",
 	corpId: "",
@@ -173,12 +192,14 @@ async function loadConfig() {
 			formData.confirmTransferInDays = config.confirmTransferInDays || 7;
 			// formData.isAddSalerPointAfterUserGet = config.isAddSalerPointAfterUserGet || 1;
 				formData.isGuideLinkedMode = config.isGuideLinkedMode || 0;
+			formData.guidePerformanceDistanceLimit = config.guidePerformanceDistanceLimit ?? 800;
 			formData.regionalDealerHighStockThreshold = config.regionalDealerHighStockThreshold || 1000;
 			formData.regionalDealerLowStockThreshold = config.regionalDealerLowStockThreshold || 100;
 			formData.storeHighStockThreshold = config.storeHighStockThreshold || 500;
 			formData.storeLowStockThreshold = config.storeLowStockThreshold || 50;
 			formData.productSlowMovingDaysThreshold = config.productSlowMovingDaysThreshold || 30;
-			formData.productReturnDaysThreshold = config.productReturnDaysThreshold || 30;
+			formData.productReturnDaysThreshold = config.productReturnDaysThreshold || 270;
+			formData.productPointsValidityDays = config.productPointsValidityDays ?? 1095;
 			formData.customerServicePhone = config.customerServicePhone || "";
 			formData.customerServiceWechatLink = config.customerServiceWechatLink || "";
 			formData.corpId = config.corpId || "";
@@ -203,12 +224,14 @@ async function handleSave() {
 			confirmTransferInDays: formData.confirmTransferInDays,
 			// isAddSalerPointAfterUserGet: formData.isAddSalerPointAfterUserGet,
 				isGuideLinkedMode: formData.isGuideLinkedMode,
+				guidePerformanceDistanceLimit: formData.guidePerformanceDistanceLimit,
 			regionalDealerHighStockThreshold: formData.regionalDealerHighStockThreshold,
 			regionalDealerLowStockThreshold: formData.regionalDealerLowStockThreshold,
 			storeHighStockThreshold: formData.storeHighStockThreshold,
 			storeLowStockThreshold: formData.storeLowStockThreshold,
 			productSlowMovingDaysThreshold: formData.productSlowMovingDaysThreshold,
 			productReturnDaysThreshold: formData.productReturnDaysThreshold,
+			productPointsValidityDays: formData.productPointsValidityDays,
 			customerServicePhone: formData.customerServicePhone,
 			customerServiceWechatLink: formData.customerServiceWechatLink,
 			corpId: formData.corpId,

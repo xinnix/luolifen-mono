@@ -1157,26 +1157,10 @@ async function fetchCodeDetails(code: string, codeType: string, source: string, 
 					if (firstCodeInfo && firstCodeInfo.transferStartTime) {
 						const returnCheck = checkReturnDeadline(firstCodeInfo.transferStartTime);
 						if (returnCheck && returnCheck.isOverdue) {
-							const warningMsg = `该箱码已超过退货期限！\n\n` +
-								`总部出库时间：${new Date(firstCodeInfo.transferStartTime).toLocaleDateString()}\n` +
-								`已出库天数：${returnCheck.daysDiff}天\n` +
-								`退货期限：${returnCheck.threshold}天\n` +
-								`超期天数：${returnCheck.daysDiff - returnCheck.threshold}天\n\n` +
-								`确定要继续退货吗？`;
-
-							try {
-								await ElMessageBox.confirm(warningMsg, '退货期限警告', {
-									confirmButtonText: '确定退货',
-									cancelButtonText: '取消',
-									type: 'warning'
-								});
-							} catch (error) {
-								// 用户取消了操作
-								isSuccess = false;
-								scannedItems.value.splice(itemIndex, 1);
-								ElMessage.info('已取消退货操作');
-								return;
-							}
+							isSuccess = false;
+							throw new Error(
+								`该箱码已超过退货期限（${returnCheck.threshold}天，已出库${returnCheck.daysDiff}天），不能退货`
+							);
 						}
 					}
 				} catch (err) {
@@ -1219,26 +1203,10 @@ async function fetchCodeDetails(code: string, codeType: string, source: string, 
 			if (codeInfo.transferStartTime) {
 				const returnCheck = checkReturnDeadline(codeInfo.transferStartTime);
 				if (returnCheck && returnCheck.isOverdue) {
-					const warningMsg = `该产品码已超过退货期限！\n\n` +
-						`总部出库时间：${new Date(codeInfo.transferStartTime).toLocaleDateString()}\n` +
-						`已出库天数：${returnCheck.daysDiff}天\n` +
-						`退货期限：${returnCheck.threshold}天\n` +
-						`超期天数：${returnCheck.daysDiff - returnCheck.threshold}天\n\n` +
-						`确定要继续退货吗？`;
-
-					try {
-						await ElMessageBox.confirm(warningMsg, '退货期限警告', {
-							confirmButtonText: '确定退货',
-							cancelButtonText: '取消',
-							type: 'warning'
-						});
-					} catch (error) {
-						// 用户取消了操作
-						isSuccess = false;
-						scannedItems.value.splice(itemIndex, 1);
-						ElMessage.info('已取消退货操作');
-						return;
-					}
+					isSuccess = false;
+					throw new Error(
+						`该产品码已超过退货期限（${returnCheck.threshold}天，已出库${returnCheck.daysDiff}天），不能退货`
+					);
 				}
 			}
 		}
