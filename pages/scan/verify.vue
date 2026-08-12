@@ -151,8 +151,13 @@
 					<!-- 导购人员积分记录按钮 -->
 					<view class="points-section"
 						v-else-if="(user.info as any)?.identity == 'guide' && verifyResult?.isSold === 1">
+						<!-- 不可记录业绩时的范围提示 -->
+						<view class="guide-range-tip" v-if="guideRangeStatus !== 'ok'">
+							<uni-icons type="info-filled" size="20" color="var(--warning-color)" />
+							<text>{{ guideRangeMessage }}</text>
+						</view>
 						<button class="score-btn" :class="{ 'active-promotion': verifyResult?.isInActive }"
-							@click="showGuideConfirmDialog">
+							@click="showGuideConfirmDialog" v-if="canGuideRecordPerformance">
 							<view class="points-content">
 								<uni-icons type="wallet-filled" size="20" color="#ffffff" />
 								<text>记录业绩</text>
@@ -458,6 +463,9 @@ interface LocationInfo {
 const locationInfo = ref<LocationInfo | null>(null);
 const locationPermissionGranted = ref(false);
 
+// 本次扫码捕获到的定位（美导记录业绩时的距离校验用）
+const scanLocation = ref<LocationInfo | null>(null);
+
 // 位置获取工具函数
 // 使用 getFuzzyLocation API 获取模糊位置，保护用户隐私
 // 位置获取是可选的，不会影响产品验真的主要流程
@@ -529,6 +537,39 @@ const locationUtils = {
 		});
 	},
 };
+
+// 美导记录业绩的距离限制（全局配置，0表示不限制）
+const guideDistanceLimit = computed(
+	() => Number(globalConfig.value?.guidePerformanceDistanceLimit) || 0
+);
+
+// 美导记录业绩的可用状态：ok-可记录 not-in-store-码不在门店 out-of-range-超出范围 no-guide-location-无法获取定位
+const guideRangeStatus = computed<
+	'ok' | 'not-in-store' | 'out-of-range' | 'no-guide-location'
+>(() => {
+	if ((user.info as any)?.identity !== 'guide') return 'ok';
+	// 前提条件：码不在门店 → 禁止记录（与距离阈值无关）
+	if (verifyResult.value?.isInStore !== 1) return 'not-in-store';
+	const limit = guideDistanceLimit.value;
+	if (limit <= 0) return 'ok'; // 距离未限制
+	if (!scanLocation.value) return 'no-guide-location'; // 无法确认位置 → 禁止
+	const distKm = verifyResult.value?.storeDistanceKm;
+	if (distKm == null) return 'ok'; // 门店无坐标 → 放行
+	if (distKm * 1000 > limit) return 'out-of-range';
+	return 'ok';
+});
+
+// 美导是否可以点「记录业绩」
+const canGuideRecordPerformance = computed(() => guideRangeStatus.value === 'ok');
+
+// 美导不可记录业绩时的提示文案
+const guideRangeMessage = computed(() => {
+	if (guideRangeStatus.value === 'not-in-store') return '该码不在门店，无法记录业绩';
+	if (guideRangeStatus.value === 'no-guide-location')
+		return '无法获取您的位置信息，请开启定位权限后重新扫码再记录业绩';
+	const distKm = verifyResult.value?.storeDistanceKm;
+	return `您当前不在可记录业绩的范围内（距码所在门店约${distKm.toFixed(1)}公里），无法记录业绩`;
+});
 
 // 获取全局配置
 async function loadGlobalConfig() {
@@ -644,6 +685,9 @@ async function performVerification() {
 			// 位置获取失败不影响验真流程
 		}
 
+		// 记录本次扫码定位（美导记录业绩时的距离校验用）
+		scanLocation.value = userLocation;
+
 		// 构建验真请求参数
 		const verifyParams: any = {
 			code: code.value,
@@ -741,8 +785,8 @@ async function confirmGuidePerformance() {
 		await service.user.performance.add({
 			userId: user.info?.id,
 			code: verifyResult?.value.code,
-			latitude: verifyResult?.value.location?.latitude,
-			longitude: verifyResult?.value.location?.longitude,
+			latitude: scanLocation.value?.latitude,
+			longitude: scanLocation.value?.longitude,
 			productId: verifyResult.value?.productId,
 			productName: verifyResult.value?.productName,
 			brandId: verifyResult.value?.brandId,
@@ -2097,6 +2141,35 @@ page {
 	.uni-icons {
 		flex-shrink: 0;
 		color: #d58512;
+	}
+}
+
+/* 美导不可记录业绩时的范围提示样式 */
+.guide-range-tip {
+	width: 100%;
+	background: var(--warning-bg);
+	border: 1rpx solid var(--warning-color);
+	border-radius: var(--radius-md);
+	padding: 24rpx 28rpx;
+	margin: 32rpx 0 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 12rpx;
+	box-sizing: border-box;
+	box-shadow: var(--shadow-sm);
+
+	text {
+		color: var(--warning-color);
+		font-size: 28rpx;
+		font-weight: 600;
+		letter-spacing: 0.5rpx;
+		line-height: 1.4;
+	}
+
+	.uni-icons {
+		flex-shrink: 0;
+		color: var(--warning-color);
 	}
 }
 
