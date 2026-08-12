@@ -8,6 +8,7 @@ import { InjectEntityModel } from '@midwayjs/typeorm';
 import { In, Like, QueryRunner, Repository } from 'typeorm';
 import { InventoryTransferEntity } from '../entity/transfer';
 import { ItemCodeCodeEntity } from '../../itemcode/entity/code';
+import { ConfConfEntity } from '../../globalConf/entity/conf';
 import { CoolEventManager } from '@cool-midway/core';
 import { InventoryStockEntity } from '../entity/stock';
 import { InventoryAdjustEntity } from '../entity/adjust';
@@ -289,6 +290,49 @@ export class InventoryTransferService extends BaseService {
           .map(item => item.codeValue)
           .join(',')}不在源经销商`
       );
+    }
+
+    // 退货期限校验：产品超期后不能退货
+    const conf = await manager.getRepository(ConfConfEntity).findOne({ where: {} });
+    const returnThreshold = conf?.productReturnDaysThreshold;
+    if (returnThreshold) {
+      const allReturnItemCodes: string[] = [];
+      for (const metadata of scannedMetadata) {
+        if (metadata.type === 'box') {
+          allReturnItemCodes.push(...(metadata.productCodes || []));
+        } else if (metadata.type === 'product') {
+          allReturnItemCodes.push(metadata.code);
+        }
+      }
+
+      if (allReturnItemCodes.length > 0) {
+        const returnCodeEntities = await manager.find(this.itemCodeCodeEntity.target, {
+          where: { codeValue: In(allReturnItemCodes) },
+        });
+
+        const overdueItems = returnCodeEntities
+          .filter(item => item.transferStartTime)
+          .map(item => ({
+            code: item.codeValue,
+            daysDiff: Math.floor(
+              (Date.now() - new Date(item.transferStartTime).getTime()) /
+                (1000 * 60 * 60 * 24)
+            ),
+          }))
+          .filter(item => item.daysDiff > returnThreshold);
+
+        if (overdueItems.length > 0) {
+          const detail = overdueItems
+            .slice(0, 20)
+            .map(item => `${item.code}(${item.daysDiff}天)`)
+            .join(', ');
+          throw new CoolCommException(
+            `以下产品码已超过退货期限（${returnThreshold}天）：${detail}${
+              overdueItems.length > 20 ? ' 等' : ''
+            }，超期产品不能退货`
+          );
+        }
+      }
     }
 
     // 找到产品对应的箱码（用于拆包状态更新）

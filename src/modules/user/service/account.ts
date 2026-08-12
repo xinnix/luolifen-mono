@@ -14,6 +14,7 @@ import { UserWxEntity } from '../entity/wx';
 import { UserInfoEntity } from '../entity/info';
 import { UserExpertEntity } from '../entity/expert';
 import { ConfConfEntity } from '../../globalConf/entity/conf';
+import { ConfConfService } from '../../globalConf/service/conf';
 import { DealerDealerEntity } from '../../dealer/entity/dealer';
 import { ItemCodeBatchService } from '../../itemcode/service/batch';
 import { YouzanService } from './youzan';
@@ -51,6 +52,9 @@ export class UserAccountService extends BaseService {
 
   @InjectEntityModel(ConfConfEntity)
   confConfEntity: Repository<ConfConfEntity>;
+
+  @Inject()
+  confConfService: ConfConfService;
 
   @Inject()
   itemCodeBatchService: ItemCodeBatchService;
@@ -503,6 +507,12 @@ export class UserAccountService extends BaseService {
     if (!product) {
       throw new CoolCommException('产品不存在');
     }
+
+    // 产品码是否已超过积分期限
+    if (await this.confConfService.isProductCodeExpired(itemCode)) {
+      throw new CoolCommException('该产品码已超过积分期限，无法领取积分');
+    }
+
     let buyPoint = product.buyPoint;
     let salePoint = product.salePoint;
 
@@ -705,6 +715,12 @@ export class UserAccountService extends BaseService {
     if (!product) {
       throw new CoolCommException('产品不存在');
     }
+
+    // 产品码是否已超过积分期限
+    if (await this.confConfService.isProductCodeExpired(itemCode)) {
+      throw new CoolCommException('该产品码已超过积分期限，无法领取销售积分');
+    }
+
     let salePoint = product.salePoint;
 
     const productPoint = await this.productPointEntity.findOneBy({

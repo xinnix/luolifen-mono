@@ -60,6 +60,9 @@ export class ItemcodeVerifyLogService extends BaseService {
     const longitude: number | null =
       location && typeof location.longitude === 'number' ? location.longitude : null;
 
+    // 扫码位置距码所在门店的距离（公里），用于美导记录业绩的距离限制
+    let storeDistanceKm: number | null = null;
+
     // 先找到码信息
     const codeInfo = await this.itemCodeCodeEntity.findOne({
       where: { codeValue: decryptedCode },
@@ -126,6 +129,7 @@ export class ItemcodeVerifyLogService extends BaseService {
           Number(storeLatitude),
           Number(storeLongitude)
         );
+        storeDistanceKm = distance;
         if (distance > 100) {
           await this.coolEventManager.emit('warning.create', {
             dealerId: 1, // 窜货预警处理单位都是总部
@@ -208,6 +212,7 @@ export class ItemcodeVerifyLogService extends BaseService {
         : '',
       isInStore: codeInfo.isInStore,
       isSold: codeInfo.isSold,
+      storeDistanceKm,
       codeValue: decryptedCode,
       currentDealerId: codeInfo.currentDealerId,
       currentDealerName: codeInfo.currentDealerName,

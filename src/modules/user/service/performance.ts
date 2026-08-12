@@ -7,6 +7,10 @@ import { DealerDealerEntity } from '../../dealer/entity/dealer';
 import { UserWxEntity } from '../entity/wx';
 import { UserGuideEntity } from '../entity/guide';
 import { UserGuidePerformanceRecordEntity } from '../entity/guidePerformanceRecord';
+import { ConfConfEntity } from '../../globalConf/entity/conf';
+import { ConfConfService } from '../../globalConf/service/conf';
+import { ItemCodeCodeEntity } from '../../itemcode/entity/code';
+import { ItemCodeVerifyLogEntity } from '../../itemcode/entity/verifylog';
 
 /**
  * 美导业绩查询参数
@@ -53,6 +57,18 @@ export class UserGuidePerformanceService extends BaseService {
 
   @InjectEntityModel(UserGuidePerformanceRecordEntity)
   userGuidePerformanceRecordEntity: Repository<UserGuidePerformanceRecordEntity>;
+
+  @InjectEntityModel(ConfConfEntity)
+  confConfEntity: Repository<ConfConfEntity>;
+
+  @Inject()
+  confConfService: ConfConfService;
+
+  @InjectEntityModel(ItemCodeCodeEntity)
+  itemCodeCodeEntity: Repository<ItemCodeCodeEntity>;
+
+  @InjectEntityModel(ItemCodeVerifyLogEntity)
+  itemCodeVerifyLogEntity: Repository<ItemCodeVerifyLogEntity>;
 
   @Inject()
   ctx;
@@ -220,11 +236,81 @@ export class UserGuidePerformanceService extends BaseService {
     if (!guide) {
       throw new CoolCommException('美导不存在');
     }
+    // 记录业绩前置校验：该码必须已在门店，且美导扫码位置距码所在门店在设定范围内
+    const codeInfo = await this.itemCodeCodeEntity.findOne({
+      where: { codeValue: code },
+    });
+    // 码不在门店 → 禁止记录（与距离阈值无关）
+    if (!codeInfo || codeInfo.isInStore !== 1) {
+      throw new CoolCommException('该码不在门店，无法记录业绩');
+    }
+    // 产品码是否已超过积分期限
+    if (await this.confConfService.isProductCodeExpired(codeInfo)) {
+      throw new CoolCommException('该产品码已超过积分期限，无法记录业绩');
+    }
+    const conf = await this.confConfEntity.findOne({
+      where: {},
+    });
+    const limitMeters = conf?.guidePerformanceDistanceLimit || 0;
+    if (limitMeters > 0) {
+      // 美导扫码位置：优先用前端传入，缺失则回退到该码最近一次验真日志中的坐标
+      let lat = param.latitude;
+      let lng = param.longitude;
+      if (lat == null || lng == null) {
+        const log = await this.itemCodeVerifyLogEntity.findOne({
+          where: { code },
+          order: { verifyTime: 'DESC' },
+        });
+        lat = log?.latitude;
+        lng = log?.longitude;
+      }
+      if (lat == null || lng == null) {
+        throw new CoolCommException('无法获取您的位置信息，请开启定位权限后重新扫码再记录业绩');
+      }
+      if (codeInfo.currentDealerId) {
+        const store = await this.dealerDealerEntity.findOne({
+          where: { id: codeInfo.currentDealerId },
+        });
+        if (store?.coordinates) {
+          const [storeLat, storeLng] = store.coordinates;
+          const distanceKm = this.distance(
+            Number(lat),
+            Number(lng),
+            Number(storeLat),
+            Number(storeLng)
+          );
+          if (distanceKm * 1000 > limitMeters) {
+            throw new CoolCommException(
+              `您不在可记录业绩的范围内（距码所在门店约${distanceKm.toFixed(1)}公里），无法记录业绩`
+            );
+          }
+        }
+        // 门店无坐标 → 无法测量距离，放行
+      }
+    }
     //创建业绩记录
     const record = await this.userGuidePerformanceRecordEntity.save({
       ...param,
       guideId: guide.id,
     });
     return record;
+  }
+
+  distance(lat1: number, lon1: number, lat2: number, lon2: number) {
+    const R = 6371; // 地球半径，单位为公里
+    const dLat = this.toRadians(lat2 - lat1);
+    const dLon = this.toRadians(lon2 - lon1);
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(this.toRadians(lat1)) *
+        Math.cos(this.toRadians(lat2)) *
+        Math.sin(dLon / 2) *
+        Math.sin(dLon / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    const distance = R * c; // 单位为公里
+    return distance;
+  }
+  toRadians(degrees: number) {
+    return degrees * (Math.PI / 180);
   }
 }
