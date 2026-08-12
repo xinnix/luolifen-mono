@@ -66,4 +66,16 @@ export class DealerDealerEntity extends BaseEntity {
 
   @Column({ comment: '是否被删除', default: 0 })
   isDeleted: number;
+
+  @Column({ comment: '是否抖音共管店 0:否 1:是', default: 0 })
+  isCoManaged: number;
+
+  @Column({ comment: '是否战略店 0:否 1:是', default: 0 })
+  isStrategicStore: number;
+
+  @Column({ comment: '是否连锁店 0:否 1:是', default: 0 })
+  isChainStore: number;
+
+  @Column({ comment: '连锁店名称', length: 255, nullable: true })
+  chainStoreName: string;
 }

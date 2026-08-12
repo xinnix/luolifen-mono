@@ -140,6 +140,10 @@ export class DealerDealerService extends BaseService {
     dealer.brandIds = param.brandIds;
     dealer.isStore = param.isStore || 0; // 从前端获取，不再自动推断
     dealer.isImport = param.isImport || 0;
+    dealer.isCoManaged = param.isCoManaged || 0;
+    dealer.isStrategicStore = param.isStrategicStore || 0;
+    dealer.isChainStore = param.isChainStore || 0;
+    dealer.chainStoreName = param.chainStoreName;
     dealer.dealerCode = param.dealerCode;
     dealer.registerCode = await this.generateUniqueRegisterCode();
     const dealerInfo = await queryRunner.manager.save(
@@ -536,6 +540,10 @@ export class DealerDealerService extends BaseService {
     store.brandIds = brandIds;
     store.isStore = 1;
     store.isImport = 1;
+    store.isCoManaged = data.isCoManaged || 0;
+    store.isStrategicStore = data.isStrategicStore || 0;
+    store.isChainStore = data.isChainStore || 0;
+    store.chainStoreName = data.chainStoreName;
     store.dealerCode = data.dealerCode;
     store.registerCode = await this.generateUniqueRegisterCode();
 
