@@ -33,7 +33,7 @@
 			class="camera-scan-container fixed-scan-area"
 		>
 			<!-- 摄像头组件 -->
-			<view class="camera-wrapper">
+			<view v-if="cameraAuthorized" class="camera-wrapper">
 				<camera
 					device-position="back"
 					mode="scanCode"
@@ -53,6 +53,15 @@
 						<cover-view class="scan-tips">请将条码对准扫描框</cover-view>
 					</cover-view>
 				</camera>
+			</view>
+
+			<!-- 未获得摄像头权限：引导占位（点击重新申请/去设置） -->
+			<view v-else-if="status === 'denied'" class="camera-wrapper">
+				<view class="permission-placeholder" @click="requestCameraPermission">
+					<uni-icons type="camera-filled" size="64" color="#94A3B8"></uni-icons>
+					<text class="permission-title">未获得摄像头权限</text>
+					<text class="permission-desc">点击开启摄像头权限进行核对</text>
+				</view>
 			</view>
 
 			<!-- 融合的核对面板：输入框 + 统计信息 -->
@@ -409,7 +418,10 @@ import { onLoad } from "@dcloudio/uni-app";
 import { ref, computed, nextTick } from "vue";
 import { service } from "/@/cool";
 import { useUserStore } from "/@/cool/store/user";
+import { useCameraPermission } from "/@/hooks/useCameraPermission";
 const user = useUserStore();
+// 摄像头权限管理（用户拒绝后引导去设置页重新开启）
+const { status, cameraAuthorized, requestCameraPermission } = useCameraPermission();
 // 响应式数据
 const transfer = ref<any>(null);
 const allCodes = ref<any[]>([]);
@@ -721,6 +733,13 @@ function handleCameraScan(e: any) {
 // 摄像头错误处理
 function handleCameraError(e: any) {
 	console.error("摄像头错误:", e.detail);
+
+	// 摄像头启动失败通常是因为权限未开启，主动引导用户重新授权/去设置
+	if (!cameraAuthorized.value) {
+		requestCameraPermission();
+		return;
+	}
+
 	uni.showToast({
 		title: "摄像头启动失败",
 		icon: "none",
@@ -938,15 +957,8 @@ onLoad((options) => {
 
 	// 异步获取数据
 	loadTransferData(id);
-	uni.authorize({
-		scope: "scope.camera",
-		success: () => {
-			console.log("授权成功");
-		},
-		fail: () => {
-			console.log("授权失败");
-		},
-	});
+	// 请求摄像头权限（被拒后自动引导用户去设置页重新开启）
+	requestCameraPermission();
 });
 
 async function loadTransferData(id: string) {
@@ -1084,6 +1096,30 @@ async function loadTransferData(id: string) {
 		.camera-view {
 			width: 100%;
 			height: 100%;
+		}
+
+		.permission-placeholder {
+			width: 100%;
+			height: 100%;
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			justify-content: center;
+			gap: 12rpx;
+			background: #f1f5f9;
+
+			.permission-title {
+				font-size: 28rpx;
+				color: #475569;
+				font-weight: 600;
+			}
+
+			.permission-desc {
+				font-size: 24rpx;
+				color: #94a3b8;
+				padding: 0 40rpx;
+				text-align: center;
+			}
 		}
 
 		.scan-overlay {

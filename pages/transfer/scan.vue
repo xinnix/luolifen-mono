@@ -64,7 +64,9 @@
 
 			<!-- 摄像头扫码区域 -->
 			<view class="camera-container">
+				<!-- 已获得摄像头权限：渲染摄像头 -->
 				<camera
+					v-if="cameraAuthorized"
 					device-position="back"
 					mode="scanCode"
 					flash="off"
@@ -83,6 +85,17 @@
 						<cover-view class="scan-tips">请将条码对准扫描框</cover-view>
 					</cover-view>
 				</camera>
+
+				<!-- 未获得摄像头权限：权限引导占位（点击重新申请/去设置） -->
+				<view
+					v-else-if="status === 'denied'"
+					class="permission-placeholder"
+					@click="requestCameraPermission"
+				>
+					<uni-icons type="camera-filled" size="64" color="#94A3B8"></uni-icons>
+					<text class="permission-title">未获得摄像头权限</text>
+					<text class="permission-desc">点击开启摄像头权限，或使用下方手动输入</text>
+				</view>
 			</view>
 
 			<!-- 手动输入区域 -->
@@ -272,6 +285,7 @@
 import { ref, computed, onMounted } from "vue";
 import { service } from "/@/cool";
 import { useUserStore } from "/@/cool/store/user";
+import { useCameraPermission } from "/@/hooks/useCameraPermission";
 
 // 页面参数
 const props = defineProps<{
@@ -288,6 +302,9 @@ const scanMode = ref<"normal" | "undo">("normal");
 const lastScanResult = ref<{ type: "success" | "error"; message: string } | null>(null);
 const totalExpected = ref<number | null>(null);
 const user = useUserStore();
+
+// 摄像头权限管理（用户拒绝后引导去设置页重新开启）
+const { status, cameraAuthorized, requestCameraPermission } = useCameraPermission();
 
 // 扫码防抖
 const SCAN_DEBOUNCE_MS = 800; // 同一码值在800ms内忽略重复触发
@@ -689,20 +706,8 @@ onMounted(() => {
 	// 加载经销商品牌信息
 	loadDealerBrandInfo();
 
-	// 请求摄像头权限
-	uni.authorize({
-		scope: "scope.camera",
-		success: () => {
-			console.log("摄像头授权成功");
-		},
-		fail: () => {
-			console.log("摄像头授权失败");
-			uni.showToast({
-				title: "需要摄像头权限才能扫码",
-				icon: "none",
-			});
-		},
-	});
+	// 请求摄像头权限（被拒后自动引导用户去设置页重新开启）
+	requestCameraPermission();
 });
 
 // 设置扫码模式
@@ -725,6 +730,13 @@ function handleCameraScan(e: any) {
 // 摄像头错误处理
 function handleCameraError(e: any) {
 	console.error("摄像头错误:", e.detail);
+
+	// 摄像头启动失败通常是因为权限未开启，主动引导用户重新授权/去设置
+	if (!cameraAuthorized.value) {
+		requestCameraPermission();
+		return;
+	}
+
 	uni.showToast({
 		title: "摄像头启动失败",
 		icon: "none",
@@ -1431,6 +1443,30 @@ function goBack() {
 		.camera-view {
 			width: 100%;
 			height: 100%;
+		}
+
+		.permission-placeholder {
+			width: 100%;
+			height: 100%;
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			justify-content: center;
+			gap: 12rpx;
+			background: #f1f5f9;
+
+			.permission-title {
+				font-size: 28rpx;
+				color: #475569;
+				font-weight: 600;
+			}
+
+			.permission-desc {
+				font-size: 24rpx;
+				color: #94a3b8;
+				padding: 0 40rpx;
+				text-align: center;
+			}
 		}
 
 		.scan-overlay {
