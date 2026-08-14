@@ -1069,49 +1069,6 @@ function returnToContinueCheck() {
     // checkCompleted.value = false;
 }
 
-// 异常上报
-async function reportException() {
-    try {
-        const { value: reason } = await ElMessageBox.prompt('请描述遇到的异常情况', '异常上报', {
-            confirmButtonText: '提交',
-            cancelButtonText: '取消',
-            inputPlaceholder: '请详细描述异常情况...',
-            inputType: 'textarea',
-            inputValidator: (value: string) => {
-                if (!value || value.trim().length === 0) {
-                    return '异常描述不能为空';
-                }
-                if (value.trim().length < 5) {
-                    return '异常描述至少需要5个字符';
-                }
-                return true;
-            }
-        });
-
-        if (reason) {
-            ElMessage.info('正在提交异常上报...');
-
-            // 收集异常数据
-            const underScannedCodes = getUnderScannedCodes();
-            const extraCodesArray = Array.from(extraCodes.value);
-
-            await service.inventory.transfer.reportException({
-                transferId: props.transferData?.id,
-                description: reason.trim(),
-                underScannedCodes,
-                extraCodes: extraCodesArray
-            });
-
-            ElMessage.success('异常上报提交成功，我们会尽快处理');
-        }
-    } catch (error: any) {
-        if (error !== 'cancel') {
-            console.error('异常上报失败:', error);
-            ElMessage.error(`异常上报失败: ${error.message || '请稍后重试'}`);
-        }
-    }
-}
-
 // 确认收货
 async function confirmReceipt() {
     try {
