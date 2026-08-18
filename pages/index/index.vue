@@ -1,5 +1,14 @@
 <template>
     <view class="member-page">
+        <!-- 入口 loading：判断完成前仅显示 loading，避免先渲染首页内容 -->
+        <view v-if="entryLoading" class="entry-loading">
+            <view class="entry-loading__spinner">
+                <uni-icons type="loop" size="40" color="#C67C5C" />
+            </view>
+        </view>
+
+        <!-- 首页主体内容：判断完成（有品牌积分账户）后才渲染 -->
+        <template v-if="!entryLoading">
         <!-- 顶部导航 -->
         <view class="header">
             <!-- <view class="header-left">
@@ -265,13 +274,14 @@
                 <text class="qr-tip" :class="{ 'qr-tip-show': isMemberModalVisible }">请向店员出示此会员码</text>
             </view>
         </view>
+        </template>
     </view>
 </template>
 
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue';
 import { router, useCool, usePager } from '/@/cool';
-import { onLoad, onReady, onShow } from '@dcloudio/uni-app';
+import { onHide, onLoad, onReady, onShow } from '@dcloudio/uni-app';
 import { useUserStore } from '/@/cool/store/user';
 import ScoreDialog from './components/ScoreDialog.vue';
 import { useConfStore } from '/@/cool/store/conf';
@@ -373,7 +383,24 @@ async function onMsgDialogConfirm() {
 // 从其他小程序跳转的品牌 ID（暂存，登录后处理）
 const pendingBrandId = ref<number | undefined>(undefined);
 
+// 入口分流守卫：本次会话内仅引导一次到扫码验真页，避免重复/循环跳转
+const hasGuidedToVerify = ref(false);
+
+// 正在跳转提示：onLoad 引导跳转后、verify 覆盖前的窗口期，onShow 跳过加载并保持遮罩
+const jumpingToVerify = ref(false);
+
+// 页面是否曾被覆盖（如被 verify 覆盖后返回）：用于区分"首次进入"与"从扫码页返回"
+const pageWasHidden = ref(false);
+
+// 入口 loading：在品牌账户判断完成前用遮罩覆盖，避免首页内容先露出后再跳转
+const entryLoading = ref(true);
+
 onShow(async () => {
+    // 刚由 onLoad 引导跳转微信页面，verify 尚未覆盖完成：跳过加载并保持遮罩，避免内容先露出
+    if (jumpingToVerify.value) {
+        return;
+    }
+
     // 处理从其他小程序跳转过来的品牌（使用来源小程序的 appId 反查品牌）
     if (!pendingBrandId.value) {
         // 先尝试从 storage 恢复（跨页面重建）
@@ -403,6 +430,7 @@ onShow(async () => {
 
     // 如果用户已登录，才获取用户信息
     if (user.token) {
+        try {
         await user.get();
         const res = await service.msg.msg.list({
             status: 0,
@@ -478,6 +506,29 @@ onShow(async () => {
         // } catch (error) {
         //     console.error('获取购物车数量失败:', error);
         // }
+        } catch (e) {
+            console.error('[入口] 首页数据加载失败，继续执行分流:', e);
+        }
+    }
+
+    // 入口分流：未登录 或 登录但无品牌积分账户 → 引导进入扫码验真/兑好礼页；
+    // 仅会话内引导一次，避免重复/循环跳转；有账户的用户正常留在商城首页。
+    console.log('[入口分流] token:', !!user.token, '品牌账户数:', brand.brandAccounts.length, 'hasGuidedToVerify:', hasGuidedToVerify.value);
+    const shouldGuideToScan = !user.token || brand.brandAccounts.length === 0;
+    console.log('[入口分流] shouldGuideToScan:', shouldGuideToScan);
+    if (!hasGuidedToVerify.value && shouldGuideToScan) {
+        hasGuidedToVerify.value = true;
+        console.log('[入口分流] 引导进入扫码验真页');
+        uni.navigateTo({
+            url: '/pages/scan/verify',
+        });
+        // 跳转中：保持 loading 遮罩，绝不在跳转前关闭
+    } else if (!shouldGuideToScan || pageWasHidden.value) {
+        // 有账户，或已从 verify 覆盖返回（可安全展示首页）→ 关闭 loading
+        entryLoading.value = false;
+    } else {
+        // 已引导但页面尚未被覆盖（onShow 抢跑于 onLoad 跳转）→ 保持 loading，等待跳转
+        console.log('[入口分流] 跳转窗口期，保持 loading');
     }
 
     refresh({
@@ -485,12 +536,41 @@ onShow(async () => {
 
 
 })
+// 页面被 verify 覆盖时复位跳转标记，下次返回 onShow 恢复正常加载
+onHide(() => {
+    jumpingToVerify.value = false;
+    pageWasHidden.value = true;
+})
+
 onLoad(async () => {
-    if (user.token) {
-        user.get();
-    }
     await conf.getConf();
-    // 海报改在 onShow 里按当前品牌加载（依赖 brandAccounts）
+    // 提前入口分流：未登录 或 已登录但无品牌积分账户 → 引导进入扫码验真/兑好礼页；
+    // 判断期间 loading 遮罩保持显示，避免商城首页内容先露出再跳转。
+    try {
+        if (user.token && !user.info?.id) {
+            await user.get();
+        }
+        if (!user.token) {
+            // 未登录 → 引导扫码页
+            hasGuidedToVerify.value = true;
+            jumpingToVerify.value = true;
+            uni.navigateTo({ url: '/pages/scan/verify' });
+            return;
+        }
+        const acc = await service.user.account.listByUserId({ userId: user.info?.id });
+        brand.setBrandAccounts(acc);
+        if (acc.length === 0) {
+            // 已登录但无品牌积分账户 → 引导扫码页
+            hasGuidedToVerify.value = true;
+            jumpingToVerify.value = true;
+            uni.navigateTo({ url: '/pages/scan/verify' });
+            return;
+        }
+    } catch (e) {
+        console.error('[入口分流] 提前判断失败，按有账户展示首页:', e);
+    }
+    // 有品牌积分账户（或判断失败兜底）→ 关闭 loading 展示首页
+    entryLoading.value = false;
 })
 
 defineExpose({
@@ -849,6 +929,38 @@ async function goToShop() {
 .member-page {
     background: #fff;
     min-height: 100vh;
+}
+
+// 入口 loading 遮罩：全屏铺底，居中转圈
+.entry-loading {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 9999;
+    background: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    &__spinner {
+        .uni-icons {
+            animation: entry-loading-rotate 1s linear infinite;
+        }
+    }
+}
+
+// 首页主体内容通过 <template v-if="!entryLoading"> 在判断完成前不渲染，避免先曝光再跳转
+
+@keyframes entry-loading-rotate {
+    from {
+        transform: rotate(0deg);
+    }
+
+    to {
+        transform: rotate(360deg);
+    }
 }
 
 .header {
