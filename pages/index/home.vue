@@ -39,25 +39,27 @@
 
 		</view>
 
-		<!-- 精选礼遇产品 横向滑动 -->
-		<view class="section-title">精选礼遇</view>
-		<view class="section-divider">
-			<image src="/static/section-divider.png" mode="widthFix" style="width: 250rpx;height: auto;" />
-		</view>
-		<scroll-view class="product-scroll" scroll-x>
-			<view class="product-list">
-				<view class="product-card" v-for="item in goodsList" :key="item.id" @click="goProduct(item.id)">
-					<image class="product-img" :src="item.mainPic" mode="aspectFill" />
-					<view class="product-name">{{ item.name }}</view>
-					<view class="product-info">
-						<!-- <text class="product-price">￥{{ item.price }}</text> -->
-						<text class="product-score">{{ item.costPoints }} 积分</text>
+		<!-- 精选礼遇产品 横向滑动（无品牌账户时不展示） -->
+		<view v-if="hasBrandAccount">
+			<view class="section-title">精选礼遇</view>
+			<view class="section-divider">
+				<image src="/static/section-divider.png" mode="widthFix" style="width: 250rpx;height: auto;" />
+			</view>
+			<scroll-view class="product-scroll" scroll-x>
+				<view class="product-list">
+					<view class="product-card" v-for="item in goodsList" :key="item.id" @click="goProduct(item.id)">
+						<image class="product-img" :src="item.mainPic" mode="aspectFill" />
+						<view class="product-name">{{ item.name }}</view>
+						<view class="product-info">
+							<!-- <text class="product-price">￥{{ item.price }}</text> -->
+							<text class="product-score">{{ item.costPoints }} 积分</text>
 
 
+						</view>
 					</view>
 				</view>
-			</view>
-		</scroll-view>
+			</scroll-view>
+		</view>
 
 		<!-- 品牌特色 -->
 		<view class="section-title">品牌特色</view>
@@ -91,11 +93,13 @@ import { useI18n } from "vue-i18n";
 const { router, service } = useCool();
 const ui = useUi();
 const app = useApp();
-const { dict } = useStore();
+const { dict, user } = useStore();
 const { t } = useI18n();
 
 const sidebarVisible = ref(false);
 const goodsList = ref<Eps.GoodsGoodsEntity[] | null>(null);
+// 当前用户是否有品牌账户：无品牌账户时不展示礼品列表
+const hasBrandAccount = ref(false);
 const newsList = ref([
 	{ id: 1, img: '/static/news1.png', url: '/pages/news/detail?id=1' },
 ]);
@@ -122,6 +126,19 @@ function goMall() {
 	router.push({ path: '/pages/goods/index' });
 }
 onMounted(async () => {
+	// 无品牌账户时不展示礼品列表
+	if (user.token) {
+		if (!user.info?.id) {
+			await user.get();
+		}
+		const accounts = await service.user.account.listByUserId({
+			userId: user.info?.id,
+		});
+		hasBrandAccount.value = (accounts || []).length > 0;
+	}
+
+	if (!hasBrandAccount.value) return;
+
 	const res = await service.goods.goods.list({
 		isRecommend: true,
 		status: 1,
