@@ -67,10 +67,17 @@ function getPhoneNumber(e: any) {
 }
 
 function bindAdmin() {
-	service.staff.info.bindAdmin({
-
+	uni.showLoading({ title: "关联中..." });
+	service.staff.info.bindAdmin({}).then(res => {
+		// 重新签发 token，使 token 携带最新的 adminId，避免旧 token 里 adminId 为空导致后续出库报"出库方不存在"
+		return user.refreshToken().catch(() => {}).then(() => user.get());
 	}).then(res => {
+		uni.hideLoading();
+		uni.showToast({ title: "关联管理员账户成功", icon: "none" });
 		console.log(res);
+	}).catch(err => {
+		uni.hideLoading();
+		uni.showToast({ title: err?.message || "关联管理员账户失败", icon: "none" });
 	});
 }
 

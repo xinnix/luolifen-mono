@@ -253,6 +253,10 @@ async function bindAdmin() {
 
 		if (res) {
 			uni.showToast({ title: "关联管理员账号成功", icon: "none" });
+			// 关键：重新签发 token，使 token 携带最新的 adminId。
+			// 否则旧 token 里的 adminId 仍是绑定前的空值，后续扫码发货会报"出库方不存在"。
+			// refreshToken 后端会用库里最新的 adminId 重新生成 token。
+			await user.refreshToken().catch(() => {});
 			// 重新获取用户信息
 			await user.get();
 		}
