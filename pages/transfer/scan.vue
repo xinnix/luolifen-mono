@@ -1047,7 +1047,17 @@ async function handleNormalScan(code: string) {
 		}
 	} catch (error: any) {
 		console.error("扫码处理失败:", error);
-		showScanResult("error", `处理码 ${code} 失败: ${error.message || "请稍后重试"}`);
+		// 区分服务/网络异常与业务错误，给出更具体的提示（参考 OutboundPanel）
+		if (isNetworkError(error)) {
+			// 服务/网络异常：后端未返回有效业务响应（多为 502 网关错误），给出可操作性提示
+			showScanResult(
+				"error",
+				`处理码 ${code} 失败：服务或网络异常，请确认网络正常、后端服务已启动后重试。`
+			);
+		} else {
+			// 业务错误：直接透出后端返回的具体原因
+			showScanResult("error", `处理码 ${code} 失败：${error.message || "请稍后重试"}`);
+		}
 		playErrorSound();
 	}
 }
@@ -1142,9 +1152,42 @@ function handleUndoScan(code: string) {
 		playSuccessSound();
 	} catch (error: any) {
 		console.error("撤销扫码失败:", error);
-		showScanResult("error", `撤销码 ${code} 失败: ${error.message || "请稍后重试"}`);
+		if (isNetworkError(error)) {
+			showScanResult(
+				"error",
+				`撤销码 ${code} 失败：服务或网络异常，请确认网络正常、后端服务已启动后重试。`
+			);
+		} else {
+			showScanResult("error", `撤销码 ${code} 失败: ${error.message || "请稍后重试"}`);
+		}
 		playErrorSound();
 	}
+}
+
+// 判断错误是否为服务/网络层异常（参考 OutboundPanel 的 isNetworkError 处理方式）
+// 这类错误并非业务校验失败，而是后端服务或网络不可用，应给出可操作性提示
+function isNetworkError(error: any): boolean {
+	if (!error) return false;
+	// request.ts 会为 5xx/网关错误标记 type === "network"
+	if (error.type === "network") return true;
+
+	const errorMessage = String(error.message || error || "");
+	const keywords = [
+		"服务异常",
+		"网络错误",
+		"network error",
+		"timeout",
+		"超时",
+		"connection",
+		"request failed",
+		"服务器连接失败",
+		"连接超时",
+		"请求超时",
+		"fail",
+	];
+	return keywords.some((keyword) =>
+		errorMessage.toLowerCase().includes(keyword.toLowerCase())
+	);
 }
 
 // 显示扫码结果

@@ -55,10 +55,12 @@ export default function request(options: any) {
 						}
 					}
 
-					// 服务异常
+					// 服务异常（网关/后端不可用，通常为 502 Bad Gateway）
 					if (res.statusCode === 502) {
 						return reject({
 							message: t("服务异常"),
+							status: res.statusCode,
+							type: "network",
 						});
 					}
 
@@ -66,6 +68,16 @@ export default function request(options: any) {
 					if (res.statusCode === 404) {
 						return reject({
 							message: `[404] ${options.url}`,
+							status: res.statusCode,
+						});
+					}
+
+					// 服务端返回其他 5xx（500/503 等）也属于服务异常
+					if (res.statusCode >= 500) {
+						return reject({
+							message: t("服务异常"),
+							status: res.statusCode,
+							type: "network",
 						});
 					}
 
@@ -76,15 +88,19 @@ export default function request(options: any) {
 								resolve(data);
 								break;
 							default:
-								reject({ message, code });
+								reject({ message, code, status: res.statusCode });
 						}
 					} else {
-						reject({ message: t("服务异常") });
+						reject({
+							message: t("服务异常"),
+							status: res.statusCode,
+							type: "network",
+						});
 					}
 				},
 
 				fail(err: any) {
-					reject({ message: err.errMsg });
+					reject({ message: err.errMsg, type: "network" });
 				},
 			});
 		}
