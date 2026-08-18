@@ -109,6 +109,13 @@ export class UserMiddleware implements IMiddleware<Context, NextFunction> {
             const adminUser = await this.baseSysUserEntity.findOneBy({
               id: staffInfo.adminId,
             });
+            // 关联的管理员账号已不存在（被删除/数据不一致），及时提示，避免后续出现“出库方不存在”等难定位报错
+            if (!adminUser) {
+              throw new CoolCommException(
+                '关联的管理员账号不存在，请联系管理员重新绑定账户~',
+                401
+              );
+            }
             if (adminUser && adminUser.dealerId) {
               const dealer = await this.dealerEntity.findOneBy({
                 id: adminUser.dealerId,
@@ -120,7 +127,12 @@ export class UserMiddleware implements IMiddleware<Context, NextFunction> {
                 );
               }
             }
+          } else {
+            // staff 未关联管理员，若访问需要经销商身份的接口，在业务层再给出更具体的提示
+            ctx.staffAdminMissing = true;
           }
+          // 把数据库中最新的关联管理员 ID 挂到 ctx 上，业务层优先使用它而非 token 中可能过期的 adminId
+          ctx.staffAdminId = staffInfo.adminId ?? null;
         }
       }
       await next();

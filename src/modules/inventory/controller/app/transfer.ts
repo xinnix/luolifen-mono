@@ -107,11 +107,20 @@ export class AppInventoryTransferController extends BaseController {
       brandId,
       brandName,
     } = body;
-    const senderId = this.ctx.staff.adminId;
+    // 优先使用中间件从数据库读取的最新关联管理员 ID（token 中的 adminId 可能已过期），其次回退到 token 里的值
+    const senderId = this.ctx.staffAdminId ?? this.ctx.staff.adminId;
 
     // 验证必要参数
     if (!toDealerId) {
       throw new CoolCommException('缺少必要参数');
+    }
+
+    // 出库操作员身份校验：staff 关联的管理员账号缺失（未绑定 / 账号被删除 / token 陈旧）
+    // 提前给出明确提示，避免落到 service 层变成难定位的“出库方不存在”
+    if (!senderId || this.ctx.staffAdminMissing) {
+      throw new CoolCommException(
+        '出库方账号异常：当前员工未绑定有效的管理员账号，或登录信息已过期，请重新登录/重新绑定后重试'
+      );
     }
 
     const transfer = await this.inventoryTransferService.outBound({
