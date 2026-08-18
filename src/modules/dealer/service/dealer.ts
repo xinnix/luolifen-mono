@@ -298,8 +298,12 @@ export class DealerDealerService extends BaseService {
 
     allIds = [...new Set(allIds)];
 
-    // 逻辑删除：将 isDeleted 标记为 1
-    await this.dealerDealerEntity.update(allIds, { isDeleted: 1 });
+    // 逻辑删除：将 isDeleted 标记为 1，同时清空 dealerCode 释放唯一索引，
+    // 以便后续导入可复用该编号（dealerCode 为 nullable，多个 NULL 不冲突）
+    await this.dealerDealerEntity.update(allIds, {
+      isDeleted: 1,
+      dealerCode: null,
+    });
 
     // 同时禁用关联的用户账号（通过 dealerId 查找用户记录，再通过 id 更新）
     const dealers = await this.dealerDealerEntity.find({
