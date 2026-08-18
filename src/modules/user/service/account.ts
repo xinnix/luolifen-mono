@@ -314,7 +314,14 @@ export class UserAccountService extends BaseService {
       userAccountRecord.status = 1;
       await queryRunner.manager.save(UserAccountRecordEntity, userAccountRecord);
     } catch (error) {
-      console.error('本地积分更新失败:', error.message);
+      console.error('本地积分更新失败:', error.message, {
+        userId,
+        brandId: detail?.brandId,
+        source: detail?.source,
+        code: detail?.code,
+        orderNum: detail?.orderNum,
+        points,
+      });
       throw new CoolCommException(`积分更新失败：${error.message}`);
     }
   }
@@ -588,7 +595,18 @@ export class UserAccountService extends BaseService {
 
       const boundAccount = await this.getUserBoundExpert(userId, product.brandId);
       if (boundAccount?.boundExpertId) {
-        beauticianUserId = boundAccount.boundExpertId;
+        // 校验绑定美容师在 user_info 中确实存在，避免脏绑定派发给不存在的用户
+        const boundUser = await this.userInfoEntity.findOneBy({
+          id: boundAccount.boundExpertId,
+        });
+        if (boundUser) {
+          beauticianUserId = boundAccount.boundExpertId;
+        } else {
+          console.error(
+            '本地绑定美容师在 user_info 中不存在，跳过派发销售积分:',
+            { boundExpertId: boundAccount.boundExpertId, brandId: product.brandId, userId }
+          );
+        }
       } else {
         // 没有本地绑定，fallback 到外部 API
         const userInfo = await this.userInfoEntity.findOneBy({ id: userId });
@@ -659,7 +677,16 @@ export class UserAccountService extends BaseService {
         });
         if (pendingRecord) {
           // 激活挂起记录：加积分到账户 + 改状态（事务+行锁，防止并发重复激活重复加分）
-          await this.activatePendingSalePoints(pendingRecord.id);
+          // 挂起的是美容师的销售积分，激活失败不能影响消费者已到账的购买积分
+          try {
+            await this.activatePendingSalePoints(pendingRecord.id);
+          } catch (error) {
+            console.error(
+              '激活挂起销售积分失败(不影响消费者积分):',
+              error.message,
+              { pendingRecordId: pendingRecord.id, code }
+            );
+          }
         }
       } else {
         // 独立模式：各自独立获取积分
