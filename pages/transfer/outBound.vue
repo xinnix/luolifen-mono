@@ -86,41 +86,32 @@
 				</view>
 
 				<!-- 目标经销商 -->
-				<view class="info-row">
+				<view class="info-row" @click="openDealerPicker">
 					<view class="label-group">
 						<uni-icons type="person" size="14" color="#6b7280" />
 						<text class="label">目标经销商</text>
 					</view>
-					<picker
-						@change="handleDealerChange"
-						:value="selectedDealerIndex"
-						:range="dealerOptions"
-						range-key="name"
-						:disabled="dealerSearchLoading || dealerOptions.length === 0"
-						class="picker-wrapper"
+					<view
+						class="picker-value"
+						:class="{ disabled: dealerSearchLoading || dealerOptions.length === 0 }"
 					>
-						<view
-							class="picker-value"
-							:class="{ disabled: dealerSearchLoading || dealerOptions.length === 0 }"
-						>
-							<text class="picker-text" v-if="dealerSearchLoading">
-								<text>加载中...</text>
-							</text>
-							<text class="picker-text" v-else>{{
-								selectedDealerName ||
-								(dealerOptions && dealerOptions.length === 0
-									? "暂无可选经销商"
-									: "请选择经销商")
-							}}</text>
-							<uni-icons
-								v-if="!dealerSearchLoading"
-								type="arrowdown"
-								size="12"
-								color="#9ca3af"
-							/>
-							<uni-icons v-else type="spinner-cycle" size="12" color="#9ca3af" />
-						</view>
-					</picker>
+						<text class="picker-text" v-if="dealerSearchLoading">
+							<text>加载中...</text>
+						</text>
+						<text class="picker-text" v-else>{{
+							selectedDealerName ||
+							(dealerOptions && dealerOptions.length === 0
+								? "暂无可选经销商"
+								: "请选择经销商")
+						}}</text>
+						<uni-icons
+							v-if="!dealerSearchLoading"
+							type="arrowdown"
+							size="12"
+							color="#9ca3af"
+						/>
+						<uni-icons v-else type="spinner-cycle" size="12" color="#9ca3af" />
+					</view>
 				</view>
 
 				<!-- 经销商品牌标签 -->
@@ -239,6 +230,73 @@
 				</view>
 				<text class="empty-title">暂无商品</text>
 				<text class="empty-tip">选择经销商后点击扫码添加开始出库</text>
+			</view>
+		</view>
+
+		<!-- 经销商选择弹窗 -->
+		<view v-if="showDealerPicker" class="detail-overlay" @click="closeDealerPicker">
+			<view class="detail-modal dealer-modal" @click.stop>
+				<view class="detail-modal-header">
+					<text class="detail-modal-title">选择目标经销商</text>
+					<uni-icons type="close" size="18" color="#666" @click="closeDealerPicker" />
+				</view>
+
+				<!-- 搜索框 -->
+				<view class="dealer-search-box">
+					<view class="dealer-search-input">
+						<uni-icons type="search" size="16" color="#9ca3af" />
+						<input
+							class="dealer-search-field"
+							v-model="dealerKeyword"
+							placeholder="输入经销商名称搜索"
+							placeholder-class="dealer-search-placeholder"
+							confirm-type="search"
+						/>
+						<uni-icons
+							v-if="dealerKeyword"
+							type="closeempty"
+							size="16"
+							color="#9ca3af"
+							@click="clearDealerKeyword"
+						/>
+					</view>
+				</view>
+
+				<!-- 经销商列表 -->
+				<scroll-view scroll-y class="dealer-modal-body">
+					<view class="dealer-list">
+						<view
+							v-if="filteredDealerOptions.length === 0"
+							class="dealer-empty"
+						>
+							<text class="dealer-empty-text">{{
+								dealerKeyword ? "未找到匹配的经销商" : "暂无可选经销商"
+							}}</text>
+						</view>
+						<view
+							v-for="dealer in filteredDealerOptions"
+							:key="dealer.id"
+							class="dealer-item"
+							:class="{ active: dealer.id === selectedDealerId }"
+							@click="selectDealer(dealer)"
+						>
+							<text class="dealer-item-name">{{ dealer.name }}</text>
+							<uni-icons
+								v-if="dealer.id === selectedDealerId"
+								type="checkmarkempty"
+								size="18"
+								color="#3b82f6"
+							/>
+						</view>
+					</view>
+				</scroll-view>
+
+				<!-- 底部操作 -->
+				<view class="dealer-modal-footer">
+					<view class="dealer-footer-btn cancel-btn" @click="closeDealerPicker">
+						取消
+					</view>
+				</view>
 			</view>
 		</view>
 
@@ -438,6 +496,20 @@ const selectedDealerIndex = ref(-1);
 const selectedDealerName = ref("");
 const dealerOptions = ref<any[]>([]);
 const dealerSearchLoading = ref(false);
+
+// 经销商搜索弹窗
+const showDealerPicker = ref(false);
+const dealerKeyword = ref("");
+
+// 弹窗内经过搜索过滤的经销商列表
+const filteredDealerOptions = computed(() => {
+	if (!dealerKeyword.value) return dealerOptions.value;
+	const kw = dealerKeyword.value.trim().toLowerCase();
+	if (!kw) return dealerOptions.value;
+	return dealerOptions.value.filter((d: any) =>
+		(d.name || "").toLowerCase().includes(kw),
+	);
+});
 
 // 全量经销商列表（未按品牌过滤），用于品牌变化时重新过滤
 const allDealers = ref<any[]>([]);
@@ -677,20 +749,38 @@ async function handleTypeChange(e: any) {
 	await loadDealerOptions();
 }
 
-// 处理目标经销商选择变化
-function handleDealerChange(e: any) {
-	const index = e.detail.value;
-	selectedDealerIndex.value = index;
-	selectedDealerId.value = dealerOptions.value[index]?.id;
-	selectedDealerName.value = dealerOptions.value[index]?.name || "";
+// 打开经销商选择弹窗
+function openDealerPicker() {
+	if (dealerSearchLoading.value || dealerOptions.value.length === 0) return;
+	dealerKeyword.value = "";
+	showDealerPicker.value = true;
+}
+
+// 关闭经销商选择弹窗
+function closeDealerPicker() {
+	showDealerPicker.value = false;
+}
+
+// 清空搜索关键词
+function clearDealerKeyword() {
+	dealerKeyword.value = "";
+}
+
+// 在弹窗中选择经销商
+function selectDealer(dealer: any) {
+	selectedDealerId.value = dealer.id;
+	selectedDealerName.value = dealer.name || "";
+	selectedDealerIndex.value = dealerOptions.value.findIndex(
+		(d: any) => d.id === dealer.id,
+	);
 
 	console.log("经销商选择变化:", {
-		index,
 		dealerId: selectedDealerId.value,
 		dealerName: selectedDealerName.value,
 	});
 
-	// 加载经销商品牌信息
+	// 关闭弹窗并加载经销商品牌信息
+	showDealerPicker.value = false;
 	loadDealerBrands();
 }
 
@@ -1868,6 +1958,7 @@ $bg-gray: #f9fafb;
 	align-items: center;
 	justify-content: center;
 	padding: 40rpx;
+	box-sizing: border-box;
 	animation: overlayIn 0.2s ease;
 }
 
@@ -2001,6 +2092,113 @@ $bg-gray: #f9fafb;
 			color: $text-tertiary;
 			font-family: "Courier New", monospace;
 		}
+	}
+}
+
+// ===== 经销商选择弹窗 =====
+.dealer-modal {
+	width: 92%;
+	max-width: 700rpx;
+	box-sizing: border-box;
+}
+
+.dealer-search-box {
+	padding: 20rpx 28rpx;
+	border-bottom: 2rpx solid $border-light;
+
+	.dealer-search-input {
+		display: flex;
+		align-items: center;
+		gap: 12rpx;
+		background: $bg-gray;
+		border-radius: 32rpx;
+		padding: 14rpx 24rpx;
+
+		.dealer-search-field {
+			flex: 1;
+			font-size: 26rpx;
+			color: $text-primary;
+		}
+
+		.dealer-search-placeholder {
+			color: $text-quaternary;
+		}
+	}
+}
+
+.dealer-modal-body {
+	flex: 1;
+	max-height: 55vh;
+}
+
+.dealer-list {
+	box-sizing: border-box;
+	padding: 12rpx 16rpx;
+}
+
+.dealer-empty {
+	padding: 60rpx 0;
+	display: flex;
+	justify-content: center;
+	align-items: center;
+
+	.dealer-empty-text {
+		font-size: 26rpx;
+		color: $text-quaternary;
+	}
+}
+
+.dealer-item {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	box-sizing: border-box;
+	padding: 26rpx 24rpx;
+	border-radius: 14rpx;
+	margin-bottom: 8rpx;
+
+	&:active {
+		background: $bg-gray;
+	}
+
+	&.active {
+		background: rgba(59, 130, 246, 0.08);
+
+		.dealer-item-name {
+			color: $primary;
+			font-weight: 600;
+		}
+	}
+
+	.dealer-item-name {
+		flex: 1;
+		font-size: 28rpx;
+		color: $text-primary;
+	}
+}
+
+.dealer-modal-footer {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 24rpx;
+	padding: 20rpx 28rpx 28rpx;
+	border-top: 2rpx solid $border-light;
+
+	.dealer-footer-btn {
+		flex: 1;
+		height: 76rpx;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		border-radius: 38rpx;
+		font-size: 28rpx;
+		font-weight: 500;
+	}
+
+	.cancel-btn {
+		background: $bg-gray;
+		color: $text-secondary;
 	}
 }
 </style>
