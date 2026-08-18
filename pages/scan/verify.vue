@@ -18,7 +18,7 @@
 						<uni-icons type="scan" size="48" color="var(--text-tertiary)" />
 					</view>
 					<view class="main-title">护肤蜜友</view>
-					<view class="sub-title">放心扫，开心兑</view>
+					<view class="sub-title">扫码验真 · 兑好礼</view>
 					<view class="dealer-name" v-if="user.info?.dealerName">服务门店：{{ user.info?.dealerName }}</view>
 					<view class="initial-tip">
 						<view class="tip-item">
@@ -27,15 +27,16 @@
 						</view>
 						<view class="tip-item">
 							<uni-icons type="gift" size="20" color="#e06a2b" />
-							<text>获取积分奖励</text>
+							<text>扫码攒积分 · 兑精美好礼</text>
 						</view>
 					</view>
 					<button class="scan-btn" @click="startScan">
 						<uni-icons type="scan" size="20" color="#ffffff" />
 						<text>开始扫码</text>
 					</button>
-					<!-- 积分商城按钮 - 仅expert用户可见 -->
-					<button class="mall-btn" @click="navigateToMall" style=" margin-top: 20rpx;">
+					<!-- 积分商城按钮 - 仅已登录且有品牌积分账户的用户可见 -->
+					<button class="mall-btn" @click="navigateToMall" v-if="user.token && brand.brandAccounts.length > 0"
+						style=" margin-top: 20rpx;">
 						<uni-icons type="shop" size="22" color="var(--primary-color)" />
 						<text>返回商城</text>
 					</button>
@@ -422,10 +423,12 @@
 import { onLoad, onShow } from "@dcloudio/uni-app";
 import { ref, computed } from "vue";
 import { useUserStore } from "/@/cool/store/user";
+import { useBrandStore } from "/@/cool/store/brand";
 import { service, useCool } from "/@/cool";
 import { router } from "/@/cool/router";
 import { useUi } from "/@/uni_modules/cool-ui";
 const user = useUserStore();
+const brand = useBrandStore();
 const verifyResult = ref();
 const isCommonUser = ref(true);
 const code = ref("");
@@ -439,6 +442,8 @@ const earnedPoints = ref(0);
 const failureReason = ref("");
 const globalConfig = ref<any>(null);
 const customerServicePhone = ref("");
+// 点击"开始扫码"时若未登录，先引导登录一次，登录成功返回后自动继续扫码
+const pendingAutoScan = ref(false);
 
 // 产品专家门店归属判断
 const expertDealerId = ref<number | null>(null);
@@ -632,6 +637,16 @@ onShow(async () => {
 	// 获取全局配置
 	await loadGlobalConfig();
 
+	// 点击"开始扫码"时引导登录，登录成功返回后自动继续扫码
+	if (pendingAutoScan.value) {
+		pendingAutoScan.value = false;
+		if (user.token) {
+			// 延迟到页面渲染稳定后再调起扫码
+			setTimeout(() => startScan(), 300);
+		}
+		// 未登录成功（取消登录）则放弃自动扫码
+	}
+
 	// 检查位置权限状态（不阻塞页面显示）
 	locationUtils
 		.checkLocationPermission()
@@ -645,6 +660,18 @@ onShow(async () => {
 	// 只有当有code时才进行验证
 	if (code.value) {
 		await performVerification();
+	}
+
+	// 已登录时同步品牌积分账户（用于"返回商城"按钮的展示判断）
+	if (user.token) {
+		try {
+			const accounts = await service.user.account.listByUserId({
+				userId: user.info?.id,
+			});
+			brand.setBrandAccounts(accounts);
+		} catch (e) {
+			console.log("获取品牌积分账户失败:", e);
+		}
 	}
 
 	if ((user.info as any)?.identity === "1") {
@@ -712,6 +739,13 @@ async function performVerification() {
 
 // 开始扫码
 function startScan() {
+	// 未登录时先引导登录一次，登录成功返回后自动继续扫码
+	if (!user.token) {
+		pendingAutoScan.value = true;
+		router.login();
+		return;
+	}
+
 	code.value = "";
 	uni.scanCode({
 		success: async (res) => {
