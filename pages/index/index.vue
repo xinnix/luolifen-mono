@@ -281,7 +281,7 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue';
 import { router, useCool, usePager } from '/@/cool';
-import { onHide, onLoad, onReady, onShow } from '@dcloudio/uni-app';
+import { onHide, onLoad, onReady, onShow, onUnload } from '@dcloudio/uni-app';
 import { useUserStore } from '/@/cool/store/user';
 import ScoreDialog from './components/ScoreDialog.vue';
 import { useConfStore } from '/@/cool/store/conf';
@@ -394,6 +394,18 @@ const pageWasHidden = ref(false);
 
 // 入口 loading：在品牌账户判断完成前用遮罩覆盖，避免首页内容先露出后再跳转
 const entryLoading = ref(true);
+
+// 登录成功后复位入口分流守卫：登录前可能因无 token 抢先置位了跳转标记，
+// 登录返回首页 onShow 时需重新评估"是否无品牌账户需引导到扫码验真页"。
+uni.$on('afterLogin', () => {
+    console.log('[入口分流] afterLogin，复位引导标记，返回时重新评估品牌账户分流');
+    hasGuidedToVerify.value = false;
+    pageWasHidden.value = false;
+});
+// 页面卸载时解绑事件，避免跨页面重复监听
+onUnload(() => {
+    uni.$off('afterLogin');
+});
 
 onShow(async () => {
     // 刚由 onLoad 引导跳转微信页面，verify 尚未覆盖完成：跳过加载并保持遮罩，避免内容先露出
@@ -519,7 +531,7 @@ onShow(async () => {
     if (!hasGuidedToVerify.value && shouldGuideToScan) {
         hasGuidedToVerify.value = true;
         console.log('[入口分流] 引导进入扫码验真页');
-        uni.navigateTo({
+        uni.redirectTo({
             url: '/pages/scan/verify',
         });
         // 跳转中：保持 loading 遮罩，绝不在跳转前关闭
@@ -554,7 +566,7 @@ onLoad(async () => {
             // 未登录 → 引导扫码页
             hasGuidedToVerify.value = true;
             jumpingToVerify.value = true;
-            uni.navigateTo({ url: '/pages/scan/verify' });
+            uni.redirectTo({ url: '/pages/scan/verify' });
             return;
         }
         const acc = await service.user.account.listByUserId({ userId: user.info?.id });
@@ -563,7 +575,7 @@ onLoad(async () => {
             // 已登录但无品牌积分账户 → 引导扫码页
             hasGuidedToVerify.value = true;
             jumpingToVerify.value = true;
-            uni.navigateTo({ url: '/pages/scan/verify' });
+            uni.redirectTo({ url: '/pages/scan/verify' });
             return;
         }
     } catch (e) {

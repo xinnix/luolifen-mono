@@ -47,6 +47,9 @@ if (ctx.subPackages) {
 // 钩子函数
 const fn: { [key: string]: (...args: any[]) => any } = {};
 
+// 登录成功后要返回的页面（由路由守卫或 login() 记录，用于"引导登录"场景回跳）
+let loginReturn: { path: string; query?: any } | null = null;
+
 // 路由
 const router = {
 	// 底部导航
@@ -279,11 +282,26 @@ const router = {
 	login(options?: { reLaunch: boolean }) {
 		const { reLaunch = false } = options || {};
 
+		// reLaunch 清栈（如登出）时不再回跳；否则记录当前页为登录返回页（守卫已显式设置时不覆盖）
+		if (reLaunch) {
+			loginReturn = null;
+		} else if (!loginReturn) {
+			const cur = this.info();
+			if (cur && cur.path != this.pages.login) {
+				loginReturn = { path: cur.path, query: cur.query };
+			}
+		}
+
 		this.push({
 			path: this.pages.login,
 			mode: reLaunch ? "reLaunch" : "navigateTo",
 			isGuard: false,
 		});
+	},
+
+	// 记录登录成功后要返回的页面
+	setLoginReturn(path: string, query?: any) {
+		loginReturn = { path, query };
 	},
 
 	// 登录成功后操作
@@ -295,8 +313,20 @@ const router = {
 		console.log("[路由调试] nextLogin - 登录页索引:", index);
 
 		if (index <= 0) {
-			console.log("[路由调试] 找不到登录页或登录页是首页，直接跳转首页");
-			this.home();
+			// 找不到登录页或登录页是首页 → 优先返回记录的引导登录页，否则回首页
+			if (loginReturn?.path) {
+				console.log("[路由调试] 登录成功，返回引导页:", loginReturn.path);
+				const target = loginReturn;
+				loginReturn = null;
+				this.push({
+					path: target.path,
+					query: target.query,
+					mode: "reLaunch",
+				});
+			} else {
+				console.log("[路由调试] 找不到登录页或登录页是首页，直接跳转首页");
+				this.home();
+			}
 		} else {
 			console.log("[路由调试] 返回到登录页，delta:", pages.length - index);
 			router.back({

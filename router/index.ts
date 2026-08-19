@@ -19,6 +19,7 @@ router.beforeEach((to, next) => {
 		if (user.token) {
 			next();
 		} else {
+			router.setLoginReturn(to.path, to.query);
 			router.login();
 		}
 	}
