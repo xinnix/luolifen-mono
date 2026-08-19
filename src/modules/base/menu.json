@@ -721,6 +721,43 @@
                         "childMenus": []
                     }
                 ]
+            },
+            {
+                "name": "数据重置",
+                "router": "/resetdb/db",
+                "perms": null,
+                "type": 1,
+                "icon": "icon-refresh",
+                "orderNum": 7,
+                "viewPath": "modules/resetdb/views/reset.vue",
+                "keepAlive": false,
+                "isShow": true,
+                "childMenus": [
+                    {
+                        "name": "查询",
+                        "router": null,
+                        "perms": "resetdb:db:list",
+                        "type": 2,
+                        "icon": null,
+                        "orderNum": 0,
+                        "viewPath": null,
+                        "keepAlive": false,
+                        "isShow": true,
+                        "childMenus": []
+                    },
+                    {
+                        "name": "重置",
+                        "router": null,
+                        "perms": "resetdb:db:reset",
+                        "type": 2,
+                        "icon": null,
+                        "orderNum": 1,
+                        "viewPath": null,
+                        "keepAlive": false,
+                        "isShow": true,
+                        "childMenus": []
+                    }
+                ]
             }
         ]
     },
