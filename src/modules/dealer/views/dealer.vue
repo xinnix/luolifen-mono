@@ -299,11 +299,11 @@ const Upsert = useUpsert({
 							address: form.address || form.detailAddress || ''
 						};
 					}
-					// 兼容 coordinates 数组格式
+					// 兼容 coordinates 数组格式（坐标统一存为 [纬度, 经度]）
 					else if (form.coordinates && Array.isArray(form.coordinates) && form.coordinates.length >= 2) {
 						locationData = {
-							lng: parseFloat(form.coordinates[0]),
-							lat: parseFloat(form.coordinates[1]),
+							lat: parseFloat(form.coordinates[0]),
+							lng: parseFloat(form.coordinates[1]),
 							address: form.address || form.detailAddress || ''
 						};
 					}
@@ -312,11 +312,11 @@ const Upsert = useUpsert({
 					return locationData;
 				},
 				submit(value, { form, prop }) {
-					// 提交时将地图选择的信息分解为各个字段
+					// 提交时将地图选择的信息分解为各个字段（坐标统一存为 [纬度, 经度]）
 					if (value && value.lng && value.lat) {
 						form.longitude = value.lng.toString();
 						form.latitude = value.lat.toString();
-						form.coordinates = [value.lng, value.lat];
+						form.coordinates = [value.lat, value.lng];
 
 						// 更新地址信息
 						if (value.address) {
@@ -473,7 +473,7 @@ const Upsert = useUpsert({
 			next(data);
 		} else {
 			// 新建模式：弹窗提示
-			ElMessageBox.confirm('创建后，代理商初始账号为提供的手机号，密码为手机号后六位', '提示', {
+			ElMessageBox.confirm('创建后，代理商初始账号为品牌代码+手机号，密码为手机号后六位', '提示', {
 				confirmButtonText: '确定',
 				cancelButtonText: '取消',
 				type: 'warning',

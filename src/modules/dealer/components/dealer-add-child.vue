@@ -265,7 +265,7 @@ async function submit() {
 		district: form.cityValue[2],
 		address: form.location.address || form.name.trim(),
 		detailAddress: form.location.address || '',
-		coordinates: [form.location.lng, form.location.lat],
+		coordinates: [form.location.lat, form.location.lng],
 		contact: form.contact.trim(),
 		phone: form.phone.trim(),
 		brandIds: form.brandIds.join(','),

@@ -285,12 +285,12 @@ async function init() {
 	form.chainStoreName = dealer.chainStoreName || '';
 	form.level = Number(dealer.level) || 0;
 
-	// 地图选址：优先使用经纬度
+	// 地图选址：优先使用经纬度（坐标统一存为 [纬度, 经度]）
 	const coord = parseCoordinates(dealer.coordinates);
 	if (coord) {
 		form.location = {
-			lng: coord[0],
-			lat: coord[1],
+			lat: coord[0],
+			lng: coord[1],
 			address: dealer.address || dealer.detailAddress || ''
 		};
 	} else {
@@ -414,7 +414,7 @@ async function submit() {
 		district: form.cityValue[2],
 		address: form.location.address || form.name.trim(),
 		detailAddress: form.location.address || '',
-		coordinates: [form.location.lng, form.location.lat],
+		coordinates: [form.location.lat, form.location.lng],
 		contact: form.contact.trim(),
 		phone: form.phone.trim(),
 		brandIds: form.brandIds.join(','),
