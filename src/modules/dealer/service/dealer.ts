@@ -7,6 +7,7 @@ import {
 import { InjectEntityModel } from '@midwayjs/typeorm';
 import { Repository, DataSource, QueryRunner, In } from 'typeorm';
 import { DealerDealerEntity } from '../entity/dealer';
+import { BrandBrandEntity } from '../../brand/entity/brand';
 import { BaseSysUserService } from '../../base/service/sys/user';
 import { BaseSysRoleService } from '../../base/service/sys/role';
 import { BaseSysUserEntity } from '../../base/entity/sys/user';
@@ -28,6 +29,9 @@ export class DealerDealerService extends BaseService {
 
   @InjectEntityModel(BaseSysUserEntity)
   baseSysUserEntity: Repository<BaseSysUserEntity>;
+
+  @InjectEntityModel(BrandBrandEntity)
+  brandBrandEntity: Repository<BrandBrandEntity>;
 
   @InjectEntityModel(UserGuideEntity)
   userGuideEntity: Repository<UserGuideEntity>;
@@ -89,6 +93,39 @@ export class DealerDealerService extends BaseService {
   }
 
   /**
+   * 根据 brandIds 解析品牌代码前缀（如 "G"）
+   * 取第一个品牌的 codePrefix 用作管理账号用户名前缀；解析不到时返回 ''，
+   * 调用方可据此回退为纯电话用户名。
+   * brandIds 可能为逗号分隔字符串或数组。
+   */
+  private async resolveBrandCode(brandIds: any): Promise<string> {
+    let ids: string[] = [];
+    if (Array.isArray(brandIds)) {
+      ids = brandIds.map(String);
+    } else if (brandIds) {
+      ids = String(brandIds)
+        .split(',')
+        .map((id) => id.trim())
+        .filter(Boolean);
+    }
+    const firstId = ids[0];
+    if (!firstId) return '';
+    const brand = await this.brandBrandEntity.findOne({
+      where: { id: Number(firstId), isDeleted: 0 },
+    });
+    return brand?.codePrefix || '';
+  }
+
+  /**
+   * 生成经销商/门店管理账号的用户名：品牌代码前缀 + 电话
+   */
+  private async buildDealerUsername(brandIds: any, phone: string): Promise<string> {
+    const code = await this.resolveBrandCode(brandIds);
+    // 无品牌时回退为纯电话，保持旧行为
+    return code ? `${code}${phone}` : phone;
+  }
+
+  /**
    * 重写新增逻辑
    */
   @CoolTransaction({ isolation: 'SERIALIZABLE' })
@@ -111,8 +148,9 @@ export class DealerDealerService extends BaseService {
     }
 
     // 2. 创建用户
+    const username = await this.buildDealerUsername(param.brandIds, param.phone);
     const userId = await this.baseSysUserService.add({
-      username: param.phone,
+      username,
       password: param.phone.substring(5),
       name: param.contact,
       nickName: param.contact,
@@ -516,8 +554,9 @@ export class DealerDealerService extends BaseService {
       : data.brandIds || '';
 
     // 先创建用户
+    const username = await this.buildDealerUsername(brandIds, data.phone);
     const userId = await this.baseSysUserService.add({
-      username: data.phone,
+      username,
       password: data.phone.substring(5),
       name: data.contact,
       nickName: data.contact,
