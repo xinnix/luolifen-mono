@@ -496,10 +496,33 @@ export class DealerDealerService extends BaseService {
    * 统计数据
    */
   async stats(params: { brandId?: number; status?: number; keyWord?: string }) {
+    // 一级经销商：isStore = 0 且 level = 1（排除总部 level=0 及其他层级，避免总部被误计入"一级经销商"）
+    // 门店：isStore = 1（level 2）
+    const counts = await Promise.all([
+      // 一级经销商统计
+      this.buildStatsQuery(params)
+        .andWhere('a.isStore = 0')
+        .andWhere('a.level = 1')
+        .getRawOne(),
+      // 门店统计
+      this.buildStatsQuery(params)
+        .andWhere('a.isStore = 1')
+        .getRawOne(),
+    ]);
+
+    return {
+      dealers: Number(counts[0]?.total || 0),
+      dealersActive: Number(counts[0]?.active || 0),
+      stores: Number(counts[1]?.total || 0),
+      storesActive: Number(counts[1]?.active || 0),
+    };
+  }
+
+  /** 构建统计公共查询（含品牌/关键字筛选） */
+  private buildStatsQuery(params: { brandId?: number; keyWord?: string }) {
     const query = this.dealerDealerEntity
       .createQueryBuilder('a')
-      .select('a.isStore')
-      .addSelect('COUNT(*)', 'total')
+      .select('COUNT(*)', 'total')
       .addSelect('SUM(CASE WHEN a.status = 1 THEN 1 ELSE 0 END)', 'active')
       .where('a.isDeleted = 0');
 
@@ -511,29 +534,7 @@ export class DealerDealerService extends BaseService {
         keyWord: `%${params.keyWord}%`,
       });
     }
-
-    query.groupBy('a.isStore');
-
-    const rows = await query.getRawMany();
-    let dealersTotal = 0;
-    let dealersActive = 0;
-    let storesTotal = 0;
-    let storesActive = 0;
-    for (const row of rows) {
-      if (row.a_isStore === 1) {
-        storesTotal = Number(row.total);
-        storesActive = Number(row.active);
-      } else {
-        dealersTotal = Number(row.total);
-        dealersActive = Number(row.active);
-      }
-    }
-    return {
-      dealers: dealersTotal,
-      dealersActive: dealersActive,
-      stores: storesTotal,
-      storesActive: storesActive,
-    };
+    return query;
   }
 
   /**
