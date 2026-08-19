@@ -17,7 +17,12 @@ import { SelectQueryBuilder } from 'typeorm';
   api: ['add', 'delete', 'update', 'info', 'list', 'page'],
   entity: UserAccountEntity,
   pageQueryOp: {
-    fieldEq: ['a.userId', 'a.dealerId'],
+    // 注意：a.dealerId 不走 fieldEq（fieldEq 会产生参数化 :alias 占位符，
+    // 而 cool-midway page 的 sqlParams 不与 getSql() 占位符对齐，且 sqlParams
+    // 为实例共享、仅在 nativeQuery 末尾才清空，list/page 调用不会在开头重置，
+    // 一旦有残留/并发就会导致 LIMIT 占位符错位报 ER_PARSE_ERROR）。
+    // 故经销商过滤在 extend 内用内联处理（参考 info.ts）。
+    fieldEq: ['a.userId'],
     select: [
       'a.*',
       'b.nickName',
@@ -44,11 +49,24 @@ import { SelectQueryBuilder } from 'typeorm';
       const admin = ctx?.admin;
 
       // 关键字搜索：在用户信息的 phone / nickName 中搜索
+      // 注意：cool-midway page 通过 getSql()+sqlParams 执行原生查询，
+      // extend 内若使用参数化 andWhere，参数不会被 sqlParams 收集，
+      // 会造成占位符与参数数量错位（LIMIT 占位符错位报 ER_PARSE_ERROR），
+      // 故用内联（转义单引号与 \ 防止注入）。
       const keyword = ctx?.request?.body?.keyWord;
       if (keyword) {
-        find.andWhere('(b.phone LIKE :keyword OR b.nickName LIKE :keyword)', {
-          keyword: `%${keyword}%`,
-        });
+        const kw = String(keyword).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        find.andWhere(
+          `(b.phone LIKE '%${kw}%' OR b.nickName LIKE '%${kw}%')`
+        );
+      }
+
+      // 经销商过滤（前端 POST body.dealerId，经销商详情"客户管理"用）：
+      // 使用内联值而非参数化 andWhere，避免 sqlParams 错位（见上方注释）。
+      // 值为 0/数字时均需支持（经销商详情页可能临时以 0 请求）。
+      const reqDealerId = Number(ctx?.request?.body?.dealerId);
+      if (Number.isFinite(reqDealerId)) {
+        find.andWhere(`a.dealerId = ${reqDealerId}`);
       }
 
       // 品牌数据隔离：超管 / 未配置 brandIds 的非超管 → 不限；其余仅看本人品牌
