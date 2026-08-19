@@ -14,13 +14,25 @@ import { DealerDealerService } from '../../../dealer/service/dealer';
   entity: UserExpertEntity,
   service: UserExpertService,
   pageQueryOp: {
-    fieldEq: ['status', 'dealerId'],
+    // 注意：dealerId 不走 fieldEq（fieldEq 会产生参数化占位符，而 cool-midway
+    // page 的 sqlParams 不与 getSql() 占位符对齐，且 sqlParams 为实例共享、仅
+    // 在 nativeQuery 末尾清空，list/page 调用不会在开头重置，一旦有残留/并发
+    // 就会导致 LIMIT 占位符错位报 ER_PARSE_ERROR）。故经销商过滤在 extend 内
+    // 用内联处理（见下方 extend，参考 info.ts / account.ts）。
+    fieldEq: ['status'],
     keyWordLikeFields: ['name', 'phone', 'dealerName'],
     extend: async (find: SelectQueryBuilder<UserExpertEntity>, ctx?: any) => {
       const syncStatus = ctx?.request?.body?.syncStatus;
       const brandId = Number(ctx?.request?.body?.brandId);
       const name = ctx?.request?.body?.name;
       const phone = ctx?.request?.body?.phone;
+
+      // 经销商过滤（前端 POST body.dealerId，经销商详情"产品专家"用）：
+      // 内联值而非参数化 andWhere，避免 sqlParams 错位（见上方注释）。
+      const reqDealerId = Number(ctx?.request?.body?.dealerId);
+      if (Number.isFinite(reqDealerId)) {
+        find.andWhere(`a.dealerId = ${reqDealerId}`);
+      }
 
       // 姓名模糊搜索（不使用 fieldLike，避免 Cool-Admin getSql() 参数错位）
       if (name) {
