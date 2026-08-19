@@ -431,6 +431,14 @@ async function handleNormalMode(render: (data: any[]) => void) {
 	render(roots);
 		console.log("[DEBUG] handleNormalMode roots:", roots.map(r => ({id: r.id, name: r.name, childrenCount: r.childrenCount})));
 	loadStats();
+
+	// 默认展开第一级：展开所有根节点，触发懒加载加载其子节点（一级经销商）
+	await nextTick();
+	for (const root of roots) {
+		if (root.hasChildren) {
+			Table.value?.toggleRowExpansion(root, true);
+		}
+	}
 }
 
 /**
