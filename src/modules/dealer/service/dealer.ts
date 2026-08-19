@@ -1,4 +1,4 @@
-import { Inject, Provide } from '@midwayjs/core';
+import { Inject, Config, Provide } from '@midwayjs/core';
 import {
   BaseService,
   CoolCommException,
@@ -6,6 +6,7 @@ import {
 } from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
 import { Repository, DataSource, QueryRunner, In } from 'typeorm';
+import axios from 'axios';
 import { DealerDealerEntity } from '../entity/dealer';
 import { BrandBrandEntity } from '../../brand/entity/brand';
 import { BaseSysUserService } from '../../base/service/sys/user';
@@ -50,6 +51,9 @@ export class DealerDealerService extends BaseService {
 
   @Inject()
   userGuideService: UserGuideService;
+
+  @Config('module.dealer.amap')
+  amapConfig: { webKey?: string };
 
   /**
    * 重写 list：在框架返回结果后附加 childrenCount（子节点数）
@@ -126,6 +130,86 @@ export class DealerDealerService extends BaseService {
   }
 
   /**
+   * 归一化坐标为 [纬度, 经度]（纬度在前，与窜货/业绩距离判断代码一致）
+   * - 传入合法坐标：兼容数组或逗号字符串（含空白/多余分隔），原样保持顺序，返回两个数字字符串
+   *   （Excel 门店导入的「经纬度」列本身即「先纬度后经度」，无需换序）
+   * - 传入缺失/无效坐标（含 "0,0" 这类无数据哨兵）：用「省/市/区 + 详细地址」高德地理编码反查，
+   *   高德返回 "经度,纬度"，需交换为 [纬度, 经度]
+   * - 仍失败或未配置 Web服务 key：返回 null（不抛错，避免整行导入失败；消费方会跳过无坐标门店）
+   */
+  private async normalizeCoordinates(
+    coordinates: any,
+    province?: string,
+    city?: string,
+    district?: string,
+    address?: string
+  ): Promise<string[] | null> {
+    const parsed = this.parseCoordinates(coordinates);
+    if (parsed) return parsed;
+
+    // 用地址反查
+    const fullAddress = [province, city, district, address]
+      .map((s) => (s ? String(s).trim() : ''))
+      .filter(Boolean)
+      .join('');
+    if (!fullAddress) return null;
+
+    const webKey = this.amapConfig?.webKey;
+    if (!webKey) return null;
+
+    try {
+      const res = await axios.get('https://restapi.amap.com/v3/geocode/geo', {
+        params: {
+          key: webKey,
+          address: fullAddress,
+          city: city || '',
+        },
+        timeout: 5000,
+      });
+      const data = res.data;
+      // 高德返回 location 格式为 "经度,纬度"
+      if (data && data.status === '1' && data.geocodes && data.geocodes.length > 0) {
+        const location: string = data.geocodes[0].location;
+        const [lng, lat] = String(location).split(',').map((s) => Number(s.trim()));
+        if (this.isValidCoord(lng) && this.isValidCoord(lat)) {
+          return [String(lat), String(lng)];
+        }
+      }
+    } catch (error) {
+      this.baseCtx?.logger.error('门店坐标地址反查失败:', error);
+    }
+    return null;
+  }
+
+  /**
+   * 解析传入坐标字符串/数组为合法的 [纬度, 经度] 数组；无效返回 null
+   * "0,0" 视为无数据，返回 null 以触发地址反查
+   */
+  private parseCoordinates(coordinates: any): string[] | null {
+    if (coordinates === null || coordinates === undefined) return null;
+    let parts: string[] = [];
+    if (Array.isArray(coordinates)) {
+      parts = coordinates.map((c) => String(c));
+    } else if (typeof coordinates === 'string') {
+      parts = coordinates.trim().split(/[,，]/);
+    } else {
+      return null;
+    }
+    const nums = parts.map((s) => Number(s.trim())).filter((n) => !isNaN(n));
+    if (nums.length < 2) return null;
+    const lat = nums[0];
+    const lng = nums[1];
+    // "0,0" 或非法范围视为无效
+    if (!this.isValidCoord(lat) || !this.isValidCoord(lng)) return null;
+    if (lat === 0 && lng === 0) return null;
+    return [String(lat), String(lng)];
+  }
+
+  private isValidCoord(n: number): boolean {
+    return isFinite(n) && Math.abs(n) <= 180;
+  }
+
+  /**
    * 重写新增逻辑
    */
   @CoolTransaction({ isolation: 'SERIALIZABLE' })
@@ -172,7 +256,13 @@ export class DealerDealerService extends BaseService {
     dealer.district = param.district;
     dealer.address = param.address;
     dealer.detailAddress = param.address;
-    dealer.coordinates = param.coordinates;
+    dealer.coordinates = await this.normalizeCoordinates(
+      param.coordinates,
+      param.province,
+      param.city,
+      param.district,
+      param.address
+    );
     dealer.phone = param.phone;
     dealer.parentId = param.parentId;
     dealer.brandIds = param.brandIds;
@@ -578,7 +668,13 @@ export class DealerDealerService extends BaseService {
     store.province = data.province;
     store.city = data.city;
     store.district = data.district;
-    store.coordinates = data.coordinates;
+    store.coordinates = await this.normalizeCoordinates(
+      data.coordinates,
+      data.province,
+      data.city,
+      data.district,
+      data.address
+    );
     store.parentId = parentId;
     store.brandIds = brandIds;
     store.isStore = 1;

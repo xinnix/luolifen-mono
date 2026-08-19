@@ -15,5 +15,11 @@ export default () => {
     globalMiddlewares: [],
     // 可选，模块加载顺序，默认为0，值越大越优先加载
     order: 0,
+    // 高德地图配置
+    amap: {
+      // 高德 Web服务 key（地理编码/逆地理编码用，需在高德开放平台申请「Web服务」key）
+      // 注：前端 JS key 不能用于后端服务端调用；key 为空时自动补坐标功能优雅降级（不补、不报错）
+      webKey: '11f5efb9906e839302e9ad457933bc88',
+    },
   } as ModuleConfig;
 };
