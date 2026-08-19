@@ -441,7 +441,13 @@ function openAccountDialog(row?: any) {
 }
 
 async function loadRoles() {
-	try { roleOptions.value = await service.base.sys.role.list() || []; } catch (_) { }
+	try {
+		// 按当前经销商的级别（level）获取对应级别的角色，并排除超级管理员（id=1）
+		const params: any = {};
+		if (dealerInfo.value?.level !== undefined) params.level = dealerInfo.value.level;
+		const list = await service.base.sys.role.list(params) || [];
+		roleOptions.value = list.filter((e: any) => e.id !== 1);
+	} catch (_) { roleOptions.value = []; }
 }
 
 async function submitAccount() {
