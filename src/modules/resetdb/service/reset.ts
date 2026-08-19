@@ -7,9 +7,13 @@ import { RecycleDataEntity } from '../../recycle/entity/data';
 
 /**
  * 表清单：按域分组的可重置表
- * 说明：base_sys_*（权限/系统表）、brand_conf（品牌密钥）、conf_conf（全局配置）、
- * plugin_info/task_info（框架注册表）、recycle_data（回收站，由重置逻辑自动清空）、
- * demo_goods（脚手架死表）等永不参与勾选重置。
+ * 说明：
+ * - 永不参与勾选重置：brand_conf（品牌密钥）、conf_conf（全局配置）、
+ *   plugin_info/task_info（框架注册表）、recycle_data（回收站，由重置逻辑自动清空）、
+ *   demo_goods（脚手架死表），以及其余 base_sys_* 权限/菜单/部门表。
+ * - base_sys_user / base_sys_user_role：可重置，但会保留超级管理员(roleId=1)账号及其角色绑定，
+ *   避免清空后无法登录。
+ * - dealer_dealer：可重置，但保留 id=1 的罗丽芬总部。
  */
 const TABLE_GROUPS: {
   key: string;
@@ -27,7 +31,7 @@ const TABLE_GROUPS: {
       { name: 'product_spec', comment: '产品规格' },
       { name: 'product_tag', comment: '产品标签' },
       { name: 'product_point', comment: '产品积分规则' },
-      { name: 'dealer_dealer', comment: '经销商(总部/地区/门店)' },
+      { name: 'dealer_dealer', comment: '经销商(保留id=1罗丽芬总部)' },
       { name: 'dealer_brand', comment: '经销商-品牌关系' },
       { name: 'goods_goods', comment: '积分兑换礼品' },
       { name: 'coupon_coupon', comment: '优惠券' },
@@ -126,7 +130,23 @@ const TABLE_GROUPS: {
       { name: 'task_log', comment: '任务日志' },
     ],
   },
+  {
+    key: 'sysuser',
+    name: '系统用户 / 角色',
+    desc: '后台管理员及角色绑定（重置时保留超级管理员账号，避免无法登录）',
+    tables: [
+      { name: 'base_sys_user', comment: '后台管理员(保留超级管理员)' },
+      { name: 'base_sys_user_role', comment: '管理员-角色绑定(保留超级管理员)' },
+    ],
+  },
 ];
+
+// 重置时需要保留关键行的表（改用 DELETE 而非 TRUNCATE）
+const PROTECTED_TABLES: Set<string> = new Set([
+  'base_sys_user',
+  'base_sys_user_role',
+  'dealer_dealer',
+]);
 
 // 可重置表名集合(用于白名单校验)
 const RESETABLE_TABLES: Set<string> = new Set(
@@ -205,6 +225,64 @@ export class ResetDbService extends BaseService {
   }
 
   /**
+   * 获得需保留的超级管理员 userId 列表：
+   * 拥有 roleId=1（超级管理员角色）的用户，另加当前登录管理员兜底，确保执行者不会被清除。
+   */
+  private async getSuperAdminUserIds(): Promise<number[]> {
+    const res: any[] = await this.dataSource.query(
+      'SELECT userId FROM base_sys_user_role WHERE roleId = 1'
+    );
+    const ids = new Set<number>();
+    (res || []).forEach(r => {
+      const id = Number(r.userId);
+      if (id > 0) ids.add(id);
+    });
+    if (this.ctx.admin?.userId) {
+      ids.add(Number(this.ctx.admin.userId));
+    }
+    return [...ids];
+  }
+
+  /**
+   * 重置单张表。对需要保留关键行的表使用 DELETE，其余使用 TRUNCATE（重置自增ID）。
+   * @param name 表名
+   * @param superAdminIds 需保留的超级管理员 userId
+   */
+  private async resetTable(name: string, superAdminIds: number[]): Promise<void> {
+    if (name === 'base_sys_user') {
+      if (superAdminIds.length === 0) {
+        throw new Error('未找到超级管理员，拒绝清空管理员表');
+      }
+      await this.dataSource.query(
+        `DELETE FROM base_sys_user WHERE id NOT IN (${superAdminIds
+          .map(() => '?')
+          .join(',')})`,
+        superAdminIds
+      );
+      return;
+    }
+    if (name === 'base_sys_user_role') {
+      if (superAdminIds.length === 0) {
+        throw new Error('未找到超级管理员，拒绝清空角色绑定表');
+      }
+      await this.dataSource.query(
+        `DELETE FROM base_sys_user_role WHERE userId NOT IN (${superAdminIds
+          .map(() => '?')
+          .join(',')})`,
+        superAdminIds
+      );
+      return;
+    }
+    if (name === 'dealer_dealer') {
+      // 保留 id=1 的罗丽芬总部
+      await this.dataSource.query('DELETE FROM dealer_dealer WHERE id <> 1');
+      return;
+    }
+    // TRUNCATE 会重置 AUTO_INCREMENT(id 从 1 重新开始)
+    await this.dataSource.query(`TRUNCATE TABLE \`${name}\``);
+  }
+
+  /**
    * 执行重置
    * @param tables 需要清空的表名数组
    */
@@ -222,13 +300,16 @@ export class ResetDbService extends BaseService {
       throw new Error('未选择可重置的数据表');
     }
 
+    // 若勾选了需保留行的表，先取超级管理员
+    const needProtect = valid.some(t => PROTECTED_TABLES.has(t));
+    const superAdminIds = needProtect ? await this.getSuperAdminUserIds() : [];
+
     const success: string[] = [];
     const failed: { name: string; message: string }[] = [];
 
     for (const name of valid) {
       try {
-        // TRUNCATE 会重置 AUTO_INCREMENT(id 从 1 重新开始)
-        await this.dataSource.query(`TRUNCATE TABLE \`${name}\``);
+        await this.resetTable(name, superAdminIds);
         success.push(name);
       } catch (e: any) {
         failed.push({ name, message: e?.message || String(e) });
