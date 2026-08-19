@@ -71,13 +71,6 @@ const Upsert = useUpsert({
 			span: 12,
 		},
 		{
-			label: t("成本"),
-			prop: "price",
-			component: { name: "el-input", props: { clearable: true } },
-			span: 12,
-			required: true,
-		},
-		{
 			label: t("有效期天数"),
 			prop: "validDays",
 			component: { name: "el-input", props: { clearable: true } },
@@ -93,7 +86,6 @@ const Table = useTable({
 		{ type: "selection" },
 		{ label: t("优惠券名称"), prop: "name", minWidth: 120 },
 		{ label: t("描述"), prop: "description", minWidth: 120 },
-		{ label: t("成本"), prop: "price", minWidth: 120 },
 		{ label: t("有效期天数"), prop: "validDays", minWidth: 120 },
 		{
 			label: t("激活"),

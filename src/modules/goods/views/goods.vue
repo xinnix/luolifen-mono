@@ -198,14 +198,6 @@ const Upsert = useUpsert({
 			required: true,
 		},
 		{
-			label: t("成本价格"),
-			prop: "cost",
-			hook: "number",
-			component: { name: "el-input-number", props: { min: 0 } },
-			span: 12,
-			required: true,
-		},
-		{
 			label: t("兑换积分"),
 			prop: "costPoints",
 			hook: "number",
@@ -254,13 +246,11 @@ const Upsert = useUpsert({
 			}
 		}
 		data.price = data.price / 100;
-		data.cost = data.cost / 100;
 		// 填充品牌下拉（按管理员品牌权限过滤）
 		Upsert.value?.setOptions("brandId", buildBrandOptions());
 	},
 	onSubmit(data, { done, next, close }) {
 		data.price = Number(data.price) * 100;
-		data.cost = Number(data.cost) * 100;
 		next(data);
 	},
 });
@@ -298,7 +288,6 @@ const Table = useTable({
 			},
 		},
 		{ label: t("展示价格"), prop: "price", minWidth: 140, formatter: (row) => '¥' + (row.price / 100).toFixed(2) },
-		{ label: t("成本价格"), prop: "cost", minWidth: 140, formatter: (row) => '¥' + (row.cost / 100).toFixed(2) },
 
 		{
 			label: t("兑换积分"),

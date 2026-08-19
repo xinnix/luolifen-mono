@@ -37,12 +37,6 @@ const columns = ref([
 	{ label: t("数量"), prop: "quantity", minWidth: 140, sortable: "custom" },
 	{ label: t("单位"), prop: "unit", minWidth: 140 },
 	{
-		label: t("成本价"),
-		prop: "costPrice",
-		minWidth: 140,
-		sortable: "custom",
-	},
-	{
 		label: t("销售价"),
 		prop: "sellingPrice",
 		minWidth: 140,
