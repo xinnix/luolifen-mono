@@ -53,6 +53,22 @@ export class ProductProductService extends BaseService {
     return product;
   }
 
+  /**
+   * 归一化"是否电商产品"的值，兼容 Excel 中以数字、字符串、布尔等不同形式填写的值
+   * 1/'1'/'是'/true → 1，0/'0'/'否'/false/空 → 0
+   */
+  private normalizeIsEcommerce(value: any): number {
+    if (value === undefined || value === null || value === '') return 0;
+    if (typeof value === 'number') return value === 0 ? 0 : 1;
+    if (typeof value === 'boolean') return value ? 1 : 0;
+    const s = String(value).trim().toLowerCase();
+    if (['1', '0', 'true', 'false', '是', '否', 'yes', 'no', 'y', 'n'].includes(s)) {
+      return ['1', 'true', '是', 'yes', 'y'].includes(s) ? 1 : 0;
+    }
+    // 其他任意非空值视为"是"(1)
+    return 1;
+  }
+
   async import(data: any) {
     const products = data.list.map((item: any) => {
       return {
@@ -62,6 +78,8 @@ export class ProductProductService extends BaseService {
         productno: item['产品条码'],
         buyPoint: item['购买积分'] || 0,
         salePoint: item['销售积分'] || 0,
+        // 归一化为 0/1，兼容表格中填数字或字符串的情况
+        isEcommerce: this.normalizeIsEcommerce(item['是否电商产品']),
         status: 1,
         brandId: data.brandId,
         brandName: data.brandName,
