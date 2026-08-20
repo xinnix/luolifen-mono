@@ -3,6 +3,8 @@
 		<cl-row>
 			<!-- 刷新按钮 -->
 			<cl-refresh-btn />
+			<!-- 新增按钮 -->
+			<cl-add-btn />
 			<cl-flex1 />
 
 			<!-- 搜索 -->
@@ -19,6 +21,9 @@
 			<!-- 分页控件 -->
 			<cl-pagination />
 		</cl-row>
+
+		<!-- 新增 -->
+		<cl-upsert ref="Upsert" />
 	</cl-crud>
 </template>
 
@@ -27,7 +32,7 @@ defineOptions({
 	name: 'user-list-account'
 });
 
-import { useCrud, useSearch, useTable } from '@cool-vue/crud';
+import { useCrud, useSearch, useTable, useUpsert } from '@cool-vue/crud';
 import { useI18n } from 'vue-i18n';
 import { useCool } from '/@/cool';
 import { reactive, ref, onMounted } from 'vue';
@@ -40,15 +45,16 @@ const user = useUserStore();
 // 当前选中品牌（默认第一个可管理品牌）
 const selectedBrand = ref<number | undefined>(undefined);
 
-// 当前登录管理员是否为总部
+// 全部品牌（用于名称映射 & 兜底）
 const brandList = ref<any[]>([]);
 
+// 当前管理员可管理的品牌 ids（按所属经销商的代理品牌解析）
+const agentBrandIds = ref<number[]>([]);
+
 /**
- * 解析当前管理员的品牌权限为数字数组
- * brandIds 可能为 string[]（TypeORM simple-array 已解析）或原始字符串
+ * 把品牌 ids（可能为 string[] 或逗号分隔字符串）规整为数字数组
  */
-function getAdminBrandIds(): number[] {
-	const raw = user.info?.brandIds;
+function toNumArray(raw: any): number[] {
 	if (!raw) return [];
 	if (Array.isArray(raw)) {
 		return raw.map(Number).filter(id => Number.isFinite(id));
@@ -59,21 +65,40 @@ function getAdminBrandIds(): number[] {
 	return [];
 }
 
-// 可管理的品牌列表（下拉选项用）
-const manageableBrandOptions = ref<any[]>([]);
+/**
+ * 解析当前管理员可管理的品牌 ids：
+ * 优先取「当前管理员所属经销商的代理品牌」，其次回退到管理员自身品牌权限，再兜底全部品牌
+ */
+async function resolveAgentBrandIds(): Promise<number[]> {
+	// 1) 当前管理员所属经销商的代理品牌（需求方指定）
+	const dealerId = Number(user.info?.dealerId);
+	if (Number.isFinite(dealerId) && dealerId > 0) {
+		try {
+			const dealer: any = await service.dealer.dealer.info({ id: dealerId });
+			const dealerBrands = toNumArray(dealer?.brandIds);
+			if (dealerBrands.length > 0) return dealerBrands;
+		} catch (error) {
+			console.error('获取当前经销商代理品牌失败:', error);
+		}
+	}
+	// 2) 回退：管理员自身品牌权限
+	const adminBrands = toNumArray(user.info?.brandIds);
+	if (adminBrands.length > 0) return adminBrands;
+	// 3) 兜底：全部品牌（超管等）
+	return brandList.value.map((x: any) => x.id);
+}
 
 /**
- * 构建品牌下拉选项，按当前管理员品牌权限过滤
- * 超管 / 未配置 brandIds → 全部品牌
+ * 构建品牌下拉选项，按传入的可管理品牌 ids 过滤
  */
-function buildBrandOptions() {
-	const ids = getAdminBrandIds();
+function buildBrandOptions(ids: number[]) {
 	const opts = brandList.value.map((x: any) => ({
 		label: x.name,
 		value: x.id
 	}));
-	if (ids.length === 0) return opts;
-	return opts.filter((x: any) => ids.includes(Number(x.value)));
+	if (!ids || ids.length === 0) return opts;
+	const allowed = new Set(ids);
+	return opts.filter((x: any) => allowed.has(Number(x.value)));
 }
 
 const options = reactive({
@@ -94,6 +119,52 @@ const options = reactive({
 			type: 'warning'
 		}
 	]
+});
+
+// cl-upsert（新增品牌客户）
+const Upsert = useUpsert({
+	items: [
+		{
+			label: t('姓名'),
+			prop: 'name',
+			component: { name: 'el-input', props: { clearable: true } },
+			span: 12,
+			required: true
+		},
+		{
+			label: t('手机号'),
+			prop: 'phone',
+			component: { name: 'el-input', props: { clearable: true } },
+			span: 12,
+			rules: {
+				required: true,
+				message: '请输入手机号',
+				pattern: /^1\d{10}$/
+			}
+		},
+		{
+			label: t('品牌'),
+			prop: 'brandId',
+			component: {
+				name: 'el-select',
+				props: {
+					filterable: true,
+					placeholder: t('请选择品牌'),
+					options: []
+				}
+			},
+			required: true
+		}
+	],
+
+	// 弹窗每次打开时刷新品牌选项，并设置默认品牌（缺省取第一个可管理品牌）
+	onOpened() {
+		const opts = buildBrandOptions(agentBrandIds.value);
+		Upsert.value?.setOptions('brandId', opts);
+		if (opts.length > 0) {
+			Upsert.value?.setForm('brandId', opts[0].value);
+		}
+	}
 });
 
 // cl-table
@@ -118,17 +189,29 @@ const Table = useTable({
 			}
 		},
 		{
-			label: t('昵称'),
+			label: t('昵称/姓名'),
 			prop: 'nickName',
 			minWidth: 130,
 			formatter: (row: any) => {
-				return row.nickName || '微信用户';
+				return row.name || row.nickName || '微信用户';
 			}
 		},
 		{
 			label: t('手机号'),
 			prop: 'userPhone',
-			minWidth: 120
+			minWidth: 120,
+			formatter: (row: any) => {
+				return row.userPhone || row.phone || '-';
+			}
+		},
+		{
+			label: t('关联状态'),
+			prop: 'isBound',
+			minWidth: 100,
+			dict: [
+				{ label: '已关联', value: 1, type: 'success' },
+				{ label: '未关联', value: 0, type: 'info' }
+			]
 		},
 		{
 			label: t('当前积分'),
@@ -226,9 +309,13 @@ onMounted(async () => {
 		console.error('加载品牌列表失败:', error);
 	}
 
+	// 解析当前管理员可管理的品牌 ids（按所属经销商代理品牌）
+	agentBrandIds.value = await resolveAgentBrandIds();
+
 	// 构建可管理品牌下拉选项
-	const brandOptions = buildBrandOptions();
+	const brandOptions = buildBrandOptions(agentBrandIds.value);
 	Search.value?.setOptions('brandId', brandOptions);
+	Upsert.value?.setOptions('brandId', brandOptions);
 
 	// 默认选中第一个可管理品牌
 	if (brandOptions.length > 0) {
