@@ -14,7 +14,7 @@ import { SelectQueryBuilder } from 'typeorm';
  * LEFT JOIN brand_brand 展示品牌名称。非总部管理员仅可见其品牌权限范围内的账户。
  */
 @CoolController({
-  api: ['add', 'delete', 'update', 'info', 'list', 'page'],
+  api: ['delete', 'update', 'info', 'list', 'page'],
   entity: UserAccountEntity,
   pageQueryOp: {
     // 注意：a.dealerId 不走 fieldEq（fieldEq 会产生参数化 :alias 占位符，
@@ -108,6 +108,15 @@ import { SelectQueryBuilder } from 'typeorm';
 export class AdminUserAccountController extends BaseController {
   @Inject()
   userAccountService: UserAccountService;
+
+  /**
+   * 新增品牌客户账户（后台手动新增）
+   * 支持：门店归属自动落到当前管理员自己的门店；手机号已注册则立即关联，未注册则待注册后自动关联
+   */
+  @Post('/add')
+  async customAdd(@Body() body) {
+    return this.ok(await this.userAccountService.addBrandCustomer(body));
+  }
 
   /**
    * 手动调整某用户某品牌积分（自动写一条 source=MANUAL 的流水）

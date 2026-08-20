@@ -7,14 +7,20 @@ import { Column, Entity, Index } from 'typeorm';
 @Entity('user_account')
 @Index(['userId', 'brandId'], { unique: true })
 export class UserAccountEntity extends BaseEntity {
-  @Column({ comment: '用户ID' })
+  @Column({ comment: '用户ID（未注册时为空，注册授权手机号后回填）', nullable: true })
   userId: number;
 
   @Column({ comment: '品牌ID' })
   brandId: number;
 
+  @Column({ comment: '姓名（后台新增时录入，未关联时作为显示名）', nullable: true })
+  name: string;
+
   @Column({ comment: '手机号', nullable: true })
   phone: string;
+
+  @Column({ comment: '是否关联小程序用户', default: 0 })
+  isBound: number;
 
   @Column({ comment: '当前积分', default: 0 })
   currentPoints: number;

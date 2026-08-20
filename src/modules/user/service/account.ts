@@ -16,6 +16,7 @@ import { UserExpertEntity } from '../entity/expert';
 import { ConfConfEntity } from '../../globalConf/entity/conf';
 import { ConfConfService } from '../../globalConf/service/conf';
 import { DealerDealerEntity } from '../../dealer/entity/dealer';
+import { BaseSysUserEntity } from '../../base/entity/sys/user';
 import { ItemCodeBatchService } from '../../itemcode/service/batch';
 import { YouzanService } from './youzan';
 import { UserYzEntity } from '../entity/yz';
@@ -49,6 +50,12 @@ export class UserAccountService extends BaseService {
 
   @InjectEntityModel(UserExpertEntity)
   userExpertEntity: Repository<UserExpertEntity>;
+
+  @InjectEntityModel(DealerDealerEntity)
+  dealerDealerEntity: Repository<DealerDealerEntity>;
+
+  @InjectEntityModel(BaseSysUserEntity)
+  baseSysUserEntity: Repository<BaseSysUserEntity>;
 
   @InjectEntityModel(ConfConfEntity)
   confConfEntity: Repository<ConfConfEntity>;
@@ -161,6 +168,83 @@ export class UserAccountService extends BaseService {
         brandName: brand?.name || '',
         brandLogo: brand?.logo || '',
       };
+    });
+  }
+
+  /**
+   * 后台新增品牌客户账户
+   * - 门店/经销商管理员新增时，把账户关联到自己门店下（dealerId/dealerName）
+   * - 情形A：手机号已在小程序注册并授权 → 立即匹配 userId、isBound=1
+   * - 情形B：手机号未注册 → userId 为空、isBound=0，待用户注册授权后自动关联
+   * - 同一品牌下同一手机号不可重复建账户（新增前检查用户是否已有账户）
+   */
+  async addBrandCustomer(param: {
+    name: string;
+    phone: string;
+    brandId: number;
+    dealerId?: number;
+  }) {
+    const { name, phone, brandId, dealerId: inputDealerId } = param;
+    if (!name || !phone || !brandId) {
+      throw new CoolCommException('姓名、手机号、品牌为必填项');
+    }
+    if (!/^1\d{10}$/.test(phone)) {
+      throw new CoolCommException('手机号格式不正确');
+    }
+    // 校验品牌存在
+    const brand = await this.brandBrandEntity.findOne({
+      where: { id: brandId },
+    });
+    if (!brand) {
+      throw new CoolCommException('品牌不存在');
+    }
+    // 重复校验：同一品牌下同一手机号唯一（无论是否已关联）
+    const exists = await this.userAccountEntity.findOne({
+      where: { phone, brandId },
+    });
+    if (exists) {
+      throw new CoolCommException('该手机号在此品牌下已有账户');
+    }
+    // 经销商归属（门店）：优先请求体显式 dealerId（总部店铺详情页可指认门店），
+    // 否则回退到当前登录管理员自己的门店；两者皆无则不落门店
+    const operatorId = this.ctx.staff?.adminId || this.ctx.admin?.userId;
+    const operator = operatorId
+      ? await this.baseSysUserEntity.findOne({ where: { id: operatorId } })
+      : null;
+    let dealerId = inputDealerId || operator?.dealerId;
+    let dealerName = '';
+    if (dealerId) {
+      const dealer = await this.dealerDealerEntity.findOne({
+        where: { id: dealerId },
+      });
+      if (!dealer) {
+        throw new CoolCommException('经销商不存在');
+      }
+      dealerId = dealer.id;
+      dealerName = dealer.name;
+    }
+    // 情形A：手机号已匹配到注册小程序用户 → 立即关联
+    const user = await this.userInfoEntity.findOneBy({ phone });
+    let userId: number | null = null;
+    let isBound = 0;
+    if (user) {
+      userId = user.id;
+      isBound = 1;
+      // 用户尚无真实姓名时，把后台录入的姓名回填为真实姓名
+      if (!user.realName) {
+        await this.userInfoEntity.update({ id: user.id }, { realName: name });
+      }
+    }
+    return this.userAccountEntity.save({
+      name,
+      phone,
+      brandId,
+      userId,
+      isBound,
+      dealerId: dealerId || null,
+      dealerName,
+      currentPoints: 0,
+      totalPoints: 0,
     });
   }
 

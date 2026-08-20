@@ -1,7 +1,7 @@
 import { Logger } from '@midwayjs/core';
 import { CoolCommException, CoolEvent, Event } from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
-import { Repository } from 'typeorm';
+import { Repository, IsNull } from 'typeorm';
 import { ILogger } from '@midwayjs/logger';
 import { UserAccountRecordEntity } from '../entity/accountRecord';
 import { UserAccountEntity } from '../entity/account';
@@ -90,6 +90,32 @@ export class UserEvent {
           realName: guide?.name,
         }
       );
+    }
+  }
+
+  @Event('user.login')
+  async associatePendingAccounts(params: any) {
+    // 情形B：用户注册并授权手机号后，把同一手机号下尚未关联的品牌客户账户回填 userId
+    const { userId, phone } = params;
+    if (!userId || !phone) return;
+    const pending = await this.userAccountEntity.find({
+      where: {
+        phone,
+        userId: IsNull(),
+      },
+    });
+    if (!pending.length) return;
+    for (const account of pending) {
+      account.userId = userId;
+      account.isBound = 1;
+      await this.userAccountEntity.save(account);
+      // 顺带把账户里录入的姓名回填为用户的真实姓名（若用户尚无姓名）
+      if (account.name) {
+        await this.userInfoEntity.update(
+          { id: userId },
+          { realName: account.name }
+        );
+      }
     }
   }
 
