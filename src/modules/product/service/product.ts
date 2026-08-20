@@ -89,12 +89,15 @@ export class ProductProductService extends BaseService {
     const successList: any[] = [];
     const failList: { row: number; name: string; catNumber: string; reason: string }[] = [];
     const seenCatNumbers = new Set<string>();
+    // 新增条数 / 覆盖条数
+    let addCount = 0;
+    let updateCount = 0;
 
     for (let i = 0; i < products.length; i++) {
       const p = products[i];
       const rowNumber = i + 2; // Excel 第1行是表头，数据从第2行开始
 
-      // 1. 检查导入批次内重复
+      // 1. 检查导入批次内重复（同一文件中重复，无法判定以哪行覆盖，按失败处理）
       if (seenCatNumbers.has(p.catNumber)) {
         failList.push({
           row: rowNumber,
@@ -111,19 +114,39 @@ export class ProductProductService extends BaseService {
       });
 
       if (existing) {
-        failList.push({
-          row: rowNumber,
-          name: p.name,
-          catNumber: p.catNumber,
-          reason: '货号已存在于系统中',
-        });
+        // 已存在 → 覆盖：保留已有 id 及未由 Excel 提供的字段（如 status、主图、详情图等），
+        // 仅更新导入列对应的字段内容
+        try {
+          await this.productProductEntity.save({
+            ...existing,
+            name: p.name,
+            price: p.price,
+            productno: p.productno,
+            buyPoint: p.buyPoint,
+            salePoint: p.salePoint,
+            isEcommerce: p.isEcommerce,
+            brandId: p.brandId,
+            brandName: p.brandName,
+          });
+          seenCatNumbers.add(p.catNumber);
+          updateCount++;
+          successList.push(p);
+        } catch (e: any) {
+          failList.push({
+            row: rowNumber,
+            name: p.name,
+            catNumber: p.catNumber,
+            reason: '覆盖失败：' + (e.message || '保存失败'),
+          });
+        }
         continue;
       }
 
-      // 3. 保存产品
+      // 3. 不存在 → 新增产品
       try {
         await this.productProductEntity.save(p);
         seenCatNumbers.add(p.catNumber);
+        addCount++;
         successList.push(p);
       } catch (e: any) {
         failList.push({
@@ -137,6 +160,8 @@ export class ProductProductService extends BaseService {
 
     return {
       successCount: successList.length,
+      addCount,
+      updateCount,
       failCount: failList.length,
       failList,
     };
