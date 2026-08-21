@@ -539,27 +539,79 @@ export class DealerDealerService extends BaseService {
 
   /**
    * 批量导入
+   *
+   * 参考产品导入的覆盖逻辑：以编号（dealerCode）作为唯一标识，
+   * - 缺少编号 → 判定为失败（经销商和门店都必须有编号，给出提示）
+   * - 导入批次内出现重复编号 → 判定为失败（无法确定以哪行覆盖）
+   * - 数据库中已存在该编号 → 覆盖（保留已有 id 及未由 Excel 提供的字段，仅更新导入列字段）
+   * - 不存在 → 新增
    */
   async import(param: any) {
     const { data, type } = param;
-    let successCount = 0;
-    let failCount = 0;
+    const successList: any[] = [];
     const failList: { row: number; name: string; dealerCode: string; reason: string }[] = [];
-    let rowIndex = 0;
+    const seenCodes = new Set<string>();
+    // 新增条数 / 覆盖条数
+    let addCount = 0;
+    let updateCount = 0;
 
-    for (const item of data) {
-      rowIndex++;
-      try {
-        if (type === 'dealer') {
-          await this.addDealer(item);
-        } else if (type === 'store') {
-          await this.addStore(item);
-        }
-        successCount++;
-      } catch (error: any) {
-        failCount++;
+    for (let i = 0; i < data.length; i++) {
+      const item = data[i];
+      const rowNumber = i + 1;
+
+      // 1. 每个经销商/门店都必须有编号；无编号的行无法匹配覆盖，按失败处理并给出提示
+      if (!item.dealerCode) {
         failList.push({
-          row: rowIndex,
+          row: rowNumber,
+          name: item.name || '',
+          dealerCode: '',
+          reason: '缺少编号，经销商和门店都必须填写编号',
+        });
+        continue;
+      }
+
+      // 2. 检查导入批次内重复（同一文件中重复，无法判定以哪行覆盖，按失败处理）
+      if (seenCodes.has(item.dealerCode)) {
+        failList.push({
+          row: rowNumber,
+          name: item.name || '',
+          dealerCode: item.dealerCode,
+          reason: '导入文件中存在重复的编号',
+        });
+        continue;
+      }
+
+      try {
+        // 3. 检查数据库中是否已存在该编号
+        const existing = await this.dealerDealerEntity.findOne({
+          where: { dealerCode: item.dealerCode, isDeleted: 0 },
+        });
+
+        if (existing) {
+          // 已存在 → 覆盖：保留已有 id 及未由 Excel 提供的字段（如 registerCode、salesArea 等），
+          // 仅更新导入列对应的字段内容
+          if (type === 'dealer') {
+            await this.overwriteDealer(item, existing);
+          } else {
+            await this.overwriteStore(item, existing);
+          }
+          seenCodes.add(item.dealerCode);
+          updateCount++;
+          successList.push(item);
+        } else {
+          // 4. 不存在 → 新增
+          if (type === 'dealer') {
+            await this.addDealer(item);
+          } else {
+            await this.addStore(item);
+          }
+          seenCodes.add(item.dealerCode);
+          addCount++;
+          successList.push(item);
+        }
+      } catch (error: any) {
+        failList.push({
+          row: rowNumber,
           name: item.name || '',
           dealerCode: item.dealerCode || '',
           reason: error.message || '未知错误',
@@ -567,23 +619,127 @@ export class DealerDealerService extends BaseService {
       }
     }
 
-    return { successCount, failCount, failList };
+    return {
+      successCount: successList.length,
+      addCount,
+      updateCount,
+      failCount: failList.length,
+      failList,
+    };
+  }
+
+  /**
+   * 覆盖单个经销商：保持已有 id 及未由 Excel 提供的字段，仅更新导入列对应字段
+   */
+  private async overwriteDealer(data: any, existing: DealerDealerEntity) {
+    // 上级：按 parentDealerCode 解析（与新增逻辑一致，未指定时保持不变）
+    let parentId: number = existing.parentId ?? 1;
+    if (data.parentDealerCode) {
+      const parent = await this.dealerDealerEntity.findOne({
+        where: { dealerCode: data.parentDealerCode, isDeleted: 0 },
+      });
+      if (parent) {
+        parentId = parent.id;
+      } else {
+        throw new Error(`未找到上级经销商编号："${data.parentDealerCode}"`);
+      }
+    }
+
+    const brandIds = Array.isArray(data.brandIds)
+      ? data.brandIds.join(',')
+      : data.brandIds || existing.brandIds || '';
+
+    const coordinates = await this.normalizeCoordinates(
+      data.coordinates,
+      data.province,
+      data.city,
+      data.district,
+      data.address
+    );
+
+    await this.dealerDealerEntity.save({
+      ...existing,
+      name: data.name ?? existing.name,
+      level: data.level ?? existing.level ?? 1,
+      isStore: data.isStore ?? existing.isStore ?? 0,
+      status: data.status !== undefined ? data.status : existing.status,
+      contact: data.contact ?? existing.contact,
+      phone: data.phone ?? existing.phone,
+      address: data.address ?? existing.address,
+      detailAddress: data.address ?? existing.detailAddress,
+      province: data.province ?? existing.province,
+      city: data.city ?? existing.city,
+      district: data.district ?? existing.district,
+      // 无法解析新坐标时保留已有坐标，避免覆盖清空
+      coordinates: coordinates || existing.coordinates,
+      parentId,
+      brandIds,
+      isCoManaged: data.isCoManaged ?? existing.isCoManaged,
+      isStrategicStore: data.isStrategicStore ?? existing.isStrategicStore,
+      isChainStore: data.isChainStore ?? existing.isChainStore,
+      chainStoreName: data.chainStoreName ?? existing.chainStoreName,
+      isImport: 1,
+    });
+  }
+
+  /**
+   * 覆盖单个门店：保持已有 id 及未由 Excel 提供的字段，仅更新导入列对应字段
+   */
+  private async overwriteStore(data: any, existing: DealerDealerEntity) {
+    // 上级：按 parentDealerCode 解析（与新增逻辑一致，未指定时保持不变）
+    let parentId: number | undefined = existing.parentId;
+    if (data.parentDealerCode) {
+      const parent = await this.dealerDealerEntity.findOne({
+        where: { dealerCode: data.parentDealerCode, isDeleted: 0 },
+      });
+      if (parent) {
+        parentId = parent.id;
+      } else {
+        throw new Error(`未找到上级编号："${data.parentDealerCode}"`);
+      }
+    }
+
+    const brandIds = Array.isArray(data.brandIds)
+      ? data.brandIds.join(',')
+      : data.brandIds || existing.brandIds || '';
+
+    const coordinates = await this.normalizeCoordinates(
+      data.coordinates,
+      data.province,
+      data.city,
+      data.district,
+      data.address
+    );
+
+    await this.dealerDealerEntity.save({
+      ...existing,
+      name: data.name ?? existing.name,
+      level: data.level ?? existing.level ?? 2,
+      isStore: data.isStore ?? existing.isStore ?? 1,
+      status: data.status !== undefined ? data.status : existing.status,
+      contact: data.contact ?? existing.contact,
+      phone: data.phone ?? existing.phone,
+      address: data.address ?? existing.address,
+      detailAddress: data.address ?? existing.detailAddress,
+      province: data.province ?? existing.province,
+      city: data.city ?? existing.city,
+      district: data.district ?? existing.district,
+      // 无法解析新坐标时保留已有坐标，避免覆盖清空
+      coordinates: coordinates || existing.coordinates,
+      parentId,
+      brandIds,
+      isCoManaged: data.isCoManaged ?? existing.isCoManaged,
+      isStrategicStore: data.isStrategicStore ?? existing.isStrategicStore,
+      isChainStore: data.isChainStore ?? existing.isChainStore,
+      chainStoreName: data.chainStoreName ?? existing.chainStoreName,
+      isImport: 1,
+    });
   }
 
   /**
    * 导入单个经销商
    */
   private async addDealer(data: any) {
-    // 检查是否已存在（按编号查）
-    if (data.dealerCode) {
-      const existing = await this.dealerDealerEntity.findOne({
-        where: { dealerCode: data.dealerCode, isDeleted: 0 },
-      });
-      if (existing) {
-        throw new Error(`编号 "${data.dealerCode}" 已存在`);
-      }
-    }
-
     // 自动查找或创建上级
     let dealerName = data.name || '';
     let parentId = 1; // 默认挂载到总部
@@ -617,16 +773,6 @@ export class DealerDealerService extends BaseService {
    * 导入单个门店
    */
   private async addStore(data: any) {
-    // 检查是否已存在
-    if (data.dealerCode) {
-      const existing = await this.dealerDealerEntity.findOne({
-        where: { dealerCode: data.dealerCode, isDeleted: 0 },
-      });
-      if (existing) {
-        throw new Error(`编号 "${data.dealerCode}" 已存在`);
-      }
-    }
-
     // 查找上级（按编号）
     let parentId: number | undefined;
     if (data.parentDealerCode) {
