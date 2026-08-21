@@ -64,6 +64,20 @@
 
 			<!-- 摄像头扫码区域 -->
 			<view class="camera-container">
+				<!-- #ifdef APP-PLUS -->
+				<!-- App端 <camera> 组件不支持，点击调起原生扫码（uni.scanCode） -->
+				<view class="app-scan-entry" @click="startAppScan">
+					<view class="scan-frame">
+						<view class="scan-corner scan-corner-tl"></view>
+						<view class="scan-corner scan-corner-tr"></view>
+						<view class="scan-corner scan-corner-bl"></view>
+						<view class="scan-corner scan-corner-br"></view>
+					</view>
+					<text class="scan-tips">点击开始扫码</text>
+				</view>
+				<!-- #endif -->
+
+				<!-- #ifndef APP-PLUS -->
 				<!-- 已获得摄像头权限：渲染摄像头 -->
 				<camera
 					v-if="cameraAuthorized"
@@ -96,6 +110,7 @@
 					<text class="permission-title">未获得摄像头权限</text>
 					<text class="permission-desc">点击开启摄像头权限，或使用下方手动输入</text>
 				</view>
+				<!-- #endif -->
 			</view>
 
 			<!-- 手动输入区域 -->
@@ -706,8 +721,11 @@ onMounted(() => {
 	// 加载经销商品牌信息
 	loadDealerBrandInfo();
 
+	// #ifndef APP-PLUS
 	// 请求摄像头权限（被拒后自动引导用户去设置页重新开启）
+	// App端由 uni.scanCode 调起原生扫码时自行申请权限，无需提前弹框
 	requestCameraPermission();
+	// #endif
 });
 
 // 设置扫码模式
@@ -715,6 +733,29 @@ function setScanMode(mode: "normal" | "undo") {
 	scanMode.value = mode;
 	manualInput.value = "";
 	lastScanResult.value = null;
+}
+
+// App端：调起原生扫码界面（<camera> 组件在 App 端不支持）
+function startAppScan() {
+	uni.scanCode({
+		onlyFromCamera: true,
+		scanType: ["barCode", "qrCode"],
+		success: (res) => {
+			// 清理码值，与 handleCameraScan 保持一致的清理规则
+			const cleanedCode = (res.result || "")
+				.trim()
+				.replace(/[\s\r\n\t\u00A0\u2000-\u200B\u2028\u2029\uFEFF]/g, "");
+			if (cleanedCode) {
+				handleScanResult(cleanedCode);
+			}
+		},
+		fail: (err: any) => {
+			// 用户主动取消返回不提示
+			if (!/cancel/i.test(err?.errMsg || "")) {
+				uni.showToast({ title: "扫码失败，请重试", icon: "none" });
+			}
+		},
+	});
 }
 
 // 摄像头扫码处理
@@ -1486,6 +1527,68 @@ function goBack() {
 		.camera-view {
 			width: 100%;
 			height: 100%;
+		}
+
+		// App端：原生扫码入口（<camera> 组件在 App 端不支持）
+		.app-scan-entry {
+			width: 100%;
+			height: 100%;
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			justify-content: center;
+
+			.scan-frame {
+				position: relative;
+				width: 400rpx;
+				height: 150rpx;
+				border: 2rpx solid rgba(255, 255, 255, 0.3);
+
+				.scan-corner {
+					position: absolute;
+					width: 40rpx;
+					height: 40rpx;
+					border: 4rpx solid #2563eb;
+
+					&.scan-corner-tl {
+						top: -4rpx;
+						left: -4rpx;
+						border-right: none;
+						border-bottom: none;
+					}
+
+					&.scan-corner-tr {
+						top: -4rpx;
+						right: -4rpx;
+						border-left: none;
+						border-bottom: none;
+					}
+
+					&.scan-corner-bl {
+						bottom: -4rpx;
+						left: -4rpx;
+						border-right: none;
+						border-top: none;
+					}
+
+					&.scan-corner-br {
+						bottom: -4rpx;
+						right: -4rpx;
+						border-left: none;
+						border-top: none;
+					}
+				}
+			}
+
+			.scan-tips {
+				margin-top: 40rpx;
+				color: #ffffff;
+				font-size: 24rpx;
+				text-align: center;
+				background: rgba(0, 0, 0, 0.6);
+				padding: 16rpx 32rpx;
+				border-radius: 12rpx;
+			}
 		}
 
 		.permission-placeholder {

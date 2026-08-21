@@ -11,6 +11,40 @@
 
 		<!-- 底部操作区域 -->
 		<view class="bottom-section">
+			<!-- #ifdef APP-PLUS -->
+			<!-- 安卓 App：账号密码登录 -->
+			<view class="account-login">
+				<view class="field">
+					<text class="field-label">账号</text>
+					<input
+						v-model="accountForm.username"
+						class="field-input"
+						placeholder="请输入管理员账号"
+						placeholder-class="field-placeholder"
+					/>
+				</view>
+				<view class="field">
+					<text class="field-label">密码</text>
+					<input
+						v-model="accountForm.password"
+						class="field-input"
+						password
+						placeholder="请输入密码"
+						placeholder-class="field-placeholder"
+						@confirm="accountLogin"
+					/>
+				</view>
+				<button
+					class="login-btn account-btn"
+					:disabled="accountLoading"
+					@click="accountLogin"
+				>
+					{{ accountLoading ? "登录中..." : "登录" }}
+				</button>
+			</view>
+			<!-- #endif -->
+
+			<!-- #ifndef APP-PLUS -->
 			<!-- 第一步：微信登录 -->
 			<button v-if="loginStep === 1" class="login-btn" @click="wxLogin" :disabled="loading">
 				{{ loading ? "登录中..." : "登录" }}
@@ -63,6 +97,7 @@
 			<view class="error-tips" v-if="bindError">
 				<text class="error-text">{{ bindError }}</text>
 			</view>
+			<!-- #endif -->
 		</view>
 
 		<!-- 信息完善弹窗 -->
@@ -98,7 +133,6 @@
 <script lang="ts" setup>
 import { ctx } from "virtual:ctx";
 import { computed, reactive, ref } from "vue";
-import { onReady } from "@dcloudio/uni-app";
 import { useApp, useCool, useStore, useWx } from "/@/cool";
 import { config } from "/@/config";
 import { cloneDeep, isEmpty } from "lodash-es";
@@ -120,6 +154,8 @@ const bindError = ref("");
 // 手机号
 const phone = ref(storage.get("phone") || "");
 
+type LoginType = "mini" | "mp" | "uniPhone" | "account" | "";
+
 // 登录类型
 const type = ref<LoginType>("");
 
@@ -135,7 +171,40 @@ const loginStep = ref(1);
 // 微信登录返回的临时数据
 const wxLoginData = ref<any>(null);
 
-type LoginType = "mini" | "mp" | "uniPhone" | "";
+// ===== 安卓 App：账号密码登录 =====
+const accountLoading = ref(false);
+const accountForm = reactive({
+	username: "",
+	password: "",
+});
+
+// 账号密码登录
+async function accountLogin() {
+	if (!accountForm.username || !accountForm.password) {
+		uni.showToast({ title: "请输入账号和密码", icon: "none" });
+		return;
+	}
+	accountLoading.value = true;
+	try {
+		const result = await service.staff.login.account({
+			username: accountForm.username,
+			password: accountForm.password,
+		});
+		// 设置token
+		user.setToken(result);
+		// 获取用户信息（含 dealerId/dealerName/admin）
+		await user.get();
+		uni.showToast({ title: "登录成功", icon: "none" });
+		// 记录登录方式并跳转
+		type.value = "account";
+		nextLogin();
+	} catch (err: any) {
+		uni.showToast({ title: err.message || "登录失败，请重试", icon: "none" });
+	} finally {
+		accountLoading.value = false;
+	}
+}
+// ===== 账号密码登录结束 =====
 
 function goBack() {
 	uni.navigateBack();
@@ -546,6 +615,47 @@ function goToPrivacyPolicy() {
 	background: #333;
 	border-radius: 4rpx;
 	margin: 0 auto 40rpx;
+}
+
+// 安卓 App：账号密码登录样式
+.account-login {
+	width: 100%;
+
+	.field {
+		display: flex;
+		align-items: center;
+		background: #fff;
+		border: 2rpx solid #ffe0e3;
+		border-radius: 48rpx;
+		padding: 0 32rpx;
+		height: 96rpx;
+		margin-bottom: 24rpx;
+		box-shadow: 0 4rpx 16rpx rgba(255, 71, 87, 0.08);
+
+		.field-label {
+			width: 120rpx;
+			font-size: 28rpx;
+			color: #ff4757;
+			font-weight: 600;
+			flex-shrink: 0;
+		}
+
+		.field-input {
+			flex: 1;
+			height: 100%;
+			font-size: 30rpx;
+			color: #333;
+		}
+
+		.field-placeholder {
+			color: #c0c0c0;
+			font-size: 28rpx;
+		}
+	}
+
+	.account-btn {
+		margin-top: 16rpx;
+	}
 }
 
 // 信息完善弹窗样式

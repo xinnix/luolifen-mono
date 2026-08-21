@@ -32,6 +32,22 @@
 			v-if="isCheckMode && !isTransferCompleted"
 			class="camera-scan-container fixed-scan-area"
 		>
+			<!-- #ifdef APP-PLUS -->
+			<!-- App端 <camera> 组件不支持，点击调起原生扫码（uni.scanCode） -->
+			<view class="camera-wrapper">
+				<view class="app-scan-entry" @click="startScan">
+					<view class="scan-frame">
+						<view class="scan-corner scan-corner-tl"></view>
+						<view class="scan-corner scan-corner-tr"></view>
+						<view class="scan-corner scan-corner-bl"></view>
+						<view class="scan-corner scan-corner-br"></view>
+					</view>
+					<text class="scan-tips">点击开始扫码</text>
+				</view>
+			</view>
+			<!-- #endif -->
+
+			<!-- #ifndef APP-PLUS -->
 			<!-- 摄像头组件 -->
 			<view v-if="cameraAuthorized" class="camera-wrapper">
 				<camera
@@ -63,6 +79,7 @@
 					<text class="permission-desc">点击开启摄像头权限进行核对</text>
 				</view>
 			</view>
+			<!-- #endif -->
 
 			<!-- 融合的核对面板：输入框 + 统计信息 -->
 			<view class="integrated-check-panel">
@@ -957,8 +974,11 @@ onLoad((options) => {
 
 	// 异步获取数据
 	loadTransferData(id);
+	// #ifndef APP-PLUS
 	// 请求摄像头权限（被拒后自动引导用户去设置页重新开启）
+	// App端由 uni.scanCode 调起原生扫码时自行申请权限，无需提前弹框
 	requestCameraPermission();
+	// #endif
 });
 
 async function loadTransferData(id: string) {
@@ -1096,6 +1116,68 @@ async function loadTransferData(id: string) {
 		.camera-view {
 			width: 100%;
 			height: 100%;
+		}
+
+		// App端：原生扫码入口（<camera> 组件在 App 端不支持）
+		.app-scan-entry {
+			width: 100%;
+			height: 100%;
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			justify-content: center;
+
+			.scan-frame {
+				position: relative;
+				width: 320rpx;
+				height: 120rpx;
+				border: 2rpx solid rgba(255, 255, 255, 0.3);
+
+				.scan-corner {
+					position: absolute;
+					width: 32rpx;
+					height: 32rpx;
+					border: 3rpx solid #2563eb;
+
+					&.scan-corner-tl {
+						top: -3rpx;
+						left: -3rpx;
+						border-right: none;
+						border-bottom: none;
+					}
+
+					&.scan-corner-tr {
+						top: -3rpx;
+						right: -3rpx;
+						border-left: none;
+						border-bottom: none;
+					}
+
+					&.scan-corner-bl {
+						bottom: -3rpx;
+						left: -3rpx;
+						border-right: none;
+						border-top: none;
+					}
+
+					&.scan-corner-br {
+						bottom: -3rpx;
+						right: -3rpx;
+						border-left: none;
+						border-top: none;
+					}
+				}
+			}
+
+			.scan-tips {
+				margin-top: 32rpx;
+				color: #ffffff;
+				font-size: 24rpx;
+				text-align: center;
+				background: rgba(0, 0, 0, 0.6);
+				padding: 16rpx 32rpx;
+				border-radius: 12rpx;
+			}
 		}
 
 		.permission-placeholder {

@@ -33,12 +33,6 @@
 						<text class="summary-label">总库存</text>
 						<text class="summary-value">{{ stockSummary.totalStock }}</text>
 					</view>
-					<view class="summary-item">
-						<text class="summary-label">库存价值</text>
-						<text class="summary-value value"
-							>￥{{ formatPrice(stockSummary.totalValue) }}</text
-						>
-					</view>
 				</view>
 			</view>
 
@@ -74,11 +68,6 @@
 									>
 									<text class="brand-name"
 										>品牌: {{ item.brandName || "-" }}</text
-									>
-									<text class="product-value"
-										>库存价值: ￥{{
-											formatPrice(calculateItemValue(item))
-										}}</text
 									>
 								</view>
 							</view>
@@ -135,7 +124,6 @@ interface StockItem {
 	catNumber?: string;
 	dealerName: string;
 	brandName?: string;
-	price?: number; // 产品单价（分）
 	createTime?: string;
 	updateTime?: string;
 }
@@ -154,7 +142,6 @@ const totalCount = ref(0);
 const stockSummary = ref({
 	productCount: 0,
 	totalStock: 0,
-	totalValue: 0, // 总库存价值（元）
 });
 
 // 过滤后的库存列表（现在直接使用stockList，因为搜索在后端处理）
@@ -162,26 +149,8 @@ const filteredStockList = computed(() => {
 	return stockList.value;
 });
 
-// 计算单个商品库存价值
-const calculateItemValue = (item: StockItem): number => {
-	if (!item.price || !item.currentStockQuantity) {
-		return 0;
-	}
-	// 价格从分转换为元
-	return (item.currentStockQuantity * item.price) / 100;
-};
-
-// 格式化价格显示
-const formatPrice = (price: number): string => {
-    if (price === 0) {
-        return "0.00";
-    }
-    return price.toFixed(2);
-};
-
 // 将接口返回的数据转换为本地 StockItem 结构，避免可选字段导致类型不兼容
 const toStockItem = (e: any): StockItem => {
-    const priceValue = typeof e?.price === "number" ? e.price : Number(e?.price);
     return {
         id: typeof e?.id === "number" ? e.id : undefined,
         productId: typeof e?.productId === "number" ? e.productId : undefined,
@@ -194,7 +163,6 @@ const toStockItem = (e: any): StockItem => {
         catNumber: e?.catNumber,
         dealerName: String(e?.dealerName ?? ""),
         brandName: e?.brandName,
-        price: Number.isFinite(priceValue) ? priceValue : undefined,
         createTime: e?.createTime,
         updateTime: e?.updateTime,
     };
@@ -316,15 +284,9 @@ const calculateSummary = () => {
 		0
 	);
 
-	// 计算总库存价值
-	const totalValue = stockList.value.reduce((sum, item) => {
-		return sum + calculateItemValue(item);
-	}, 0);
-
 	stockSummary.value = {
 		productCount: stockList.value.length,
 		totalStock,
-		totalValue,
 	};
 };
 
@@ -437,7 +399,7 @@ onPullDownRefresh(async () => {
 		padding: 32rpx;
 		box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.06);
 		display: grid;
-		grid-template-columns: 1fr 1fr 1fr;
+		grid-template-columns: 1fr 1fr;
 		gap: 24rpx;
 
 		.summary-item {
@@ -458,11 +420,6 @@ onPullDownRefresh(async () => {
 
 				&.warning {
 					color: #ef4444;
-				}
-
-				&.value {
-					color: #059669;
-					font-size: 32rpx;
 				}
 			}
 		}
@@ -569,19 +526,13 @@ onPullDownRefresh(async () => {
 						gap: 6rpx;
 
 						.product-number,
-						.brand-name,
-						.product-value {
+						.brand-name {
 							font-size: 22rpx;
 							color: #6b7280;
 						}
 
 						.product-number {
 							font-family: monospace;
-						}
-
-						.product-value {
-							color: #059669;
-							font-weight: 600;
 						}
 					}
 				}

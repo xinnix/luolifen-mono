@@ -16,11 +16,9 @@
         "modules" : {
             "VideoPlayer" : {},
             "Share" : {},
-            "Payment" : {},
             "OAuth" : {},
             "Geolocation" : {},
-            "Camera" : {},
-            "Push" : {}
+            "Camera" : {}
         },
         "distribute" : {
             "android" : {
@@ -89,7 +87,7 @@
                 },
                 "geolocation" : {
                     "system" : {
-                        "__platform__" : [ "ios", "android" ]
+                        "__platform__" : [ "android" ]
                     }
                 },
                 "push" : {
