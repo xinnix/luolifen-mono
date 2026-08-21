@@ -430,24 +430,6 @@ const Table = useTable({
 				}, row.currentStockQuantity);
 			}
 		},
-		{
-			label: t('单价(元)'),
-			prop: 'price',
-			minWidth: 100,
-			sortable: 'custom',
-			formatter(row) {
-				return (row.price / 100).toFixed(2);
-			}
-		},
-		{
-			label: t('库存价值(元)'),
-			prop: 'totalPrice',
-			minWidth: 100,
-			formatter(row) {
-				return (row.currentStockQuantity * row.price / 100).toFixed(2);
-			}
-
-		},
 		// {
 		// 	label: t('最低库存预警值'),
 		// 	prop: 'minimumStockWarningValue',

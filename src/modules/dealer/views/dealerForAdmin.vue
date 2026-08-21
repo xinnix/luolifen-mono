@@ -778,6 +778,8 @@ async function importBatchData(data: any[], type: string) {
 	const BATCH_SIZE = 20;
 	let allSuccess = 0;
 	let allFail = 0;
+	let allAdd = 0;
+	let allUpdate = 0;
 	const allFailList: { row: number; name: string; dealerCode: string; reason: string }[] = [];
 
 	// 打开进度弹窗
@@ -799,6 +801,8 @@ async function importBatchData(data: any[], type: string) {
 			});
 			allSuccess += res.successCount || 0;
 			allFail += res.failCount || 0;
+			allAdd += res.addCount || 0;
+			allUpdate += res.updateCount || 0;
 			if (res.failList) allFailList.push(...res.failList);
 		} catch (error: any) {
 			allFail += batch.length;
@@ -815,7 +819,7 @@ async function importBatchData(data: any[], type: string) {
 	if (allFail > 0) {
 		importProgress.percent = 100;
 		importProgress.status = 'exception';
-		importProgress.text = `导入完成：成功 ${allSuccess}/${total}，失败 ${allFail}/${total}`;
+		importProgress.text = `导入完成：新增 ${allAdd}，覆盖 ${allUpdate}，失败 ${allFail}/${total}`;
 		downloadFailReport(allFailList, type);
 		// 2 秒后关闭进度弹窗
 		setTimeout(() => {
@@ -824,7 +828,7 @@ async function importBatchData(data: any[], type: string) {
 		}, 2000);
 	} else {
 		importProgress.visible = false;
-		ElMessage.success(`${type === 'dealer' ? '经销商' : '门店'}导入成功 ${allSuccess}/${total} 条`);
+		ElMessage.success(`${type === 'dealer' ? '经销商' : '门店'}导入成功：新增 ${allAdd} 条，覆盖 ${allUpdate} 条`);
 	}
 
 	// 刷新列表
