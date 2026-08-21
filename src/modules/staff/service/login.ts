@@ -5,7 +5,7 @@ import { Equal, Repository } from 'typeorm';
 import { StaffStaffEntity } from '../entity/staff';
 import { StaffWxService } from './wx';
 import * as jwt from 'jsonwebtoken';
-import { BaseSysLoginService } from '../../base/service/sys/login';
+import { BaseSysUserEntity } from '../../base/entity/sys/user';
 import { v1 as uuid } from 'uuid';
 import * as md5 from 'md5';
 import { PluginService } from '../../plugin/service/info';
@@ -18,14 +18,14 @@ export class StaffLoginService extends BaseService {
   @InjectEntityModel(StaffStaffEntity)
   staffStaffEntity: Repository<StaffStaffEntity>;
 
+  @InjectEntityModel(BaseSysUserEntity)
+  baseSysUserEntity: Repository<BaseSysUserEntity>;
+
   @Inject()
   staffWxService: StaffWxService;
 
   @Config('module.staff.jwt')
   jwtConfig;
-
-  @Inject()
-  baseSysLoginService: BaseSysLoginService;
 
   @Inject()
   pluginService: PluginService;
@@ -44,6 +44,9 @@ export class StaffLoginService extends BaseService {
     }
     return this.staffStaffEntity.save({
       ...wxUserInfo,
+      // 实体 isDeleted 无默认值，新建必须显式置 0，否则落库为 NULL，
+      // 后续按 isDeleted=0 的查询（如账号登录按手机号合并）会匹配不到
+      isDeleted: wxInfo?.isDeleted ?? 0,
     });
   }
 
@@ -86,6 +89,63 @@ export class StaffLoginService extends BaseService {
   }
 
   /**
+   * 账号密码登录（安卓 App / 非微信环境）
+   * 复用后台管理员(base_sys_user)的账号体系校验，登录后仍签发 staff token，
+   * 使 staff 端现有接口与鉴权中间件无需改动。
+   * @param params { username, password }
+   */
+  async accountLogin(params: { username: string; password: string }) {
+    // 1、用后台管理员表校验账号密码
+    const user = await this.baseSysUserEntity.findOneBy({
+      username: params.username,
+      isDeleted: 0,
+    });
+    if (!user || user.status === 0 || user.password !== md5(params.password)) {
+      throw new CoolCommException('账户或密码不正确');
+    }
+
+    // 2、找/建 staff 记录并绑定 adminId（决策：登录时自动创建）
+    let staff = await this.staffStaffEntity.findOneBy({
+      adminId: user.id,
+      isDeleted: 0,
+    });
+    if (!staff) {
+      // 若该手机号已存在独立 staff 记录（如之前微信登录创建过但未绑定），先尝试按手机号匹配合并
+      if (user.phone) {
+        const byPhone = await this.staffStaffEntity.findOneBy({
+          phone: user.phone,
+          isDeleted: 0,
+        });
+        if (byPhone && !byPhone.adminId) {
+          await this.staffStaffEntity.update(
+            { id: byPhone.id },
+            { adminId: user.id, phone: user.phone }
+          );
+          staff = await this.staffStaffEntity.findOneBy({ id: byPhone.id });
+        }
+      }
+      if (!staff) {
+        staff = await this.staffStaffEntity.save({
+          openid: '',
+          unionid: `admin-${user.id}`,
+          nickname: user.nickName || user.username,
+          avatar: user.headImg || '',
+          phone: user.phone || '',
+          adminId: user.id,
+          status: 1,
+          isDeleted: 0,
+        });
+      }
+    }
+    if (staff.status === 0) {
+      throw new CoolCommException('该账号已被禁用，请联系管理员');
+    }
+
+    // 3、签发 staff token（现有通用方法）
+    return this.token({ id: staff.id });
+  }
+
+  /**
    * 微信登录 获得token
    * @param wxUserInfo 微信用户信息
    * @returns
@@ -105,6 +165,7 @@ export class StaffLoginService extends BaseService {
         nickname: wxUserInfo.nickName,
         avatar: wxUserInfo.avatarUrl,
         gender: wxUserInfo.gender,
+        isDeleted: 0,
       };
       await this.staffStaffEntity.insert(userInfo);
     } else if (userInfo.status === 0) {

@@ -5,9 +5,8 @@ import {
   TagTypes,
   CoolTag,
 } from '@cool-midway/core';
-import { Body, Get, Inject, Post, Query } from '@midwayjs/core';
+import { Body, Inject, Post } from '@midwayjs/core';
 import { StaffLoginService } from '../../service/login';
-import { BaseSysLoginService } from '../../../base/service/sys/login';
 
 /**
  * 登录
@@ -17,9 +16,6 @@ import { BaseSysLoginService } from '../../../base/service/sys/login';
 export class AppStaffLoginController extends BaseController {
   @Inject()
   staffLoginService: StaffLoginService;
-
-  @Inject()
-  baseSysLoginService: BaseSysLoginService;
 
   @CoolTag(TagTypes.IGNORE_TOKEN)
   @Post('/mini', { summary: '小程序登录' })
@@ -34,6 +30,12 @@ export class AppStaffLoginController extends BaseController {
         signature,
       })
     );
+  }
+
+  @CoolTag(TagTypes.IGNORE_TOKEN)
+  @Post('/account', { summary: '账号密码登录（安卓 App）' })
+  async account(@Body() body) {
+    return this.ok(await this.staffLoginService.accountLogin(body));
   }
 
   @CoolTag(TagTypes.IGNORE_TOKEN)
