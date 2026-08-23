@@ -896,6 +896,9 @@ async function handleNormalScan(code: string) {
 			if (codeInfo.isSold) {
 				throw new Error("该米多码已售出，无法添加");
 			}
+			if (codeInfo.isQualityIssue && outboundType.value !== 1) {
+				throw new Error("该米多码为质量问题货品，仅可退货");
+			}
 			if (codeInfo.transferStatus === 1) {
 				throw new Error("该米多码在流转中，无法添加");
 			}
@@ -1040,6 +1043,9 @@ async function handleNormalScan(code: string) {
 			}
 			if (codeInfo.isSold) {
 				throw new Error("该产品码已售出，无法添加");
+			}
+			if (codeInfo.isQualityIssue && outboundType.value !== 1) {
+				throw new Error("该产品码为质量问题货品，仅可退货");
 			}
 			if (codeInfo.transferStatus === 1) {
 				throw new Error("该产品码在流转中，无法添加");
