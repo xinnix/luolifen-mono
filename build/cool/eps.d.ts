@@ -337,6 +337,26 @@ declare namespace Eps {
 		isDeleted?: number;
 
 		/**
+		 * 是否抖音共管店 0:否 1:是
+		 */
+		isCoManaged?: number;
+
+		/**
+		 * 是否战略店 0:否 1:是
+		 */
+		isStrategicStore?: number;
+
+		/**
+		 * 是否连锁店 0:否 1:是
+		 */
+		isChainStore?: number;
+
+		/**
+		 * 连锁店名称
+		 */
+		chainStoreName?: string;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: string;
@@ -436,6 +456,11 @@ declare namespace Eps {
 		isGuideLinkedMode?: number;
 
 		/**
+		 * 美导扫码记录业绩距离限制（米），0表示不限制
+		 */
+		guidePerformanceDistanceLimit?: number;
+
+		/**
 		 * 区域经销商高库存阈值
 		 */
 		regionalDealerHighStockThreshold?: number;
@@ -464,6 +489,11 @@ declare namespace Eps {
 		 * 产品退货期限
 		 */
 		productReturnDaysThreshold?: number;
+
+		/**
+		 * 产品积分期限（天），超过期限后扫码无法积分和记录业绩
+		 */
+		productPointsValidityDays?: number;
 
 		/**
 		 * 客服电话
@@ -588,6 +618,11 @@ declare namespace Eps {
 		stock?: number;
 
 		/**
+		 * 是否启用库存管理
+		 */
+		stockEnabled?: boolean;
+
+		/**
 		 * 启用状态
 		 */
 		status?: number;
@@ -608,7 +643,7 @@ declare namespace Eps {
 		brandId?: number;
 
 		/**
-		 * 领取方式
+		 * 发货方式 0发货给门店(自提) 1发货给用户(邮寄)
 		 */
 		pickupType?: number;
 
@@ -673,6 +708,153 @@ declare namespace Eps {
 		 * 备注
 		 */
 		remark?: string;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: string;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: string;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
+	interface InventoryReturnRecordsEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 码值
+		 */
+		codeValue?: string;
+
+		/**
+		 * 退货单号
+		 */
+		returnOrderNumber?: string;
+
+		/**
+		 * 关联产品ID
+		 */
+		productId?: number;
+
+		/**
+		 * 关联产品名称
+		 */
+		productName?: string;
+
+		/**
+		 * 关联产品货号
+		 */
+		catNumber?: string;
+
+		/**
+		 * 关联品牌ID
+		 */
+		brandId?: number;
+
+		/**
+		 * 关联品牌名称
+		 */
+		brandName?: string;
+
+		/**
+		 * 原售出门店ID
+		 */
+		soldDealerId?: number;
+
+		/**
+		 * 原售出门店名称
+		 */
+		soldDealerName?: string;
+
+		/**
+		 * 退货处理门店ID
+		 */
+		dealerId?: number;
+
+		/**
+		 * 退货处理门店名称
+		 */
+		dealerName?: string;
+
+		/**
+		 * 购买人ID
+		 */
+		buyerId?: number;
+
+		/**
+		 * 购买人名称
+		 */
+		buyerName?: string;
+
+		/**
+		 * 推荐人ID
+		 */
+		recommenderId?: number;
+
+		/**
+		 * 推荐人名称
+		 */
+		recommenderName?: string;
+
+		/**
+		 * 是否回收积分 0-否 1-是
+		 */
+		isPointsReclaimed?: number;
+
+		/**
+		 * 回收积分用户数
+		 */
+		reclaimedUserCount?: number;
+
+		/**
+		 * 回收积分总数
+		 */
+		reclaimedPointsTotal?: number;
+
+		/**
+		 * 是否质量问题退货 0-否 1-是
+		 */
+		isQualityIssue?: number;
+
+		/**
+		 * 质量问题时间
+		 */
+		qualityIssueTime?: Date;
+
+		/**
+		 * 原售出时间
+		 */
+		soldTime?: Date;
+
+		/**
+		 * 备注
+		 */
+		remark?: string;
+
+		/**
+		 * 操作人ID
+		 */
+		operatorId?: number;
+
+		/**
+		 * 操作人名称
+		 */
+		operatorName?: string;
+
+		/**
+		 * 状态 0-正常 1-已撤销
+		 */
+		status?: number;
 
 		/**
 		 * 创建时间
@@ -899,6 +1081,11 @@ declare namespace Eps {
 		isQuickReturn?: number;
 
 		/**
+		 * 收货方式 scan-扫码核验 manual-confirm-整单人工确认 auto-系统自动确认
+		 */
+		receiptMode?: string;
+
+		/**
 		 * 是否有异常 0-正常 1-有异常
 		 */
 		hasException?: number;
@@ -917,6 +1104,11 @@ declare namespace Eps {
 		 * 异常元数据(记录异常详情)
 		 */
 		exceptionMeta?: json;
+
+		/**
+		 * 收货结果元数据(实际收货码/箱结果/收货统计)
+		 */
+		receiptMeta?: json;
 
 		/**
 		 * 品牌ID
@@ -1074,6 +1266,31 @@ declare namespace Eps {
 		 * 销毁人ID
 		 */
 		destroyerId?: number;
+
+		/**
+		 * 是否质量问题退货 0-否 1-是
+		 */
+		isQualityIssue?: number;
+
+		/**
+		 * 质量问题时间
+		 */
+		qualityIssueTime?: Date;
+
+		/**
+		 * 收货异常挂起 0-否 1-是
+		 */
+		exceptionPending?: number;
+
+		/**
+		 * 收货异常挂起所属转运单ID
+		 */
+		exceptionTransferId?: number;
+
+		/**
+		 * 挂起类型 missing-缺货 extra-多货
+		 */
+		exceptionType?: string;
 
 		/**
 		 * 父级码值
@@ -2013,7 +2230,7 @@ declare namespace Eps {
 		id?: number;
 
 		/**
-		 * 用户ID
+		 * 用户ID（未注册时为空，注册授权手机号后回填）
 		 */
 		userId?: number;
 
@@ -2023,9 +2240,19 @@ declare namespace Eps {
 		brandId?: number;
 
 		/**
+		 * 姓名（后台新增时录入，未关联时作为显示名）
+		 */
+		name?: string;
+
+		/**
 		 * 手机号
 		 */
 		phone?: string;
+
+		/**
+		 * 是否关联小程序用户
+		 */
+		isBound?: number;
 
 		/**
 		 * 当前积分
@@ -3347,6 +3574,11 @@ declare namespace Eps {
 
 	interface GoodsShoppingCart {
 		/**
+		 * getCartListByBrand
+		 */
+		getCartListByBrand(data?: any): Promise<any>;
+
+		/**
 		 * deleteCartItems
 		 */
 		deleteCartItems(data?: any): Promise<any>;
@@ -3409,6 +3641,7 @@ declare namespace Eps {
 		 * 权限标识
 		 */
 		permission: {
+			getCartListByBrand: string;
 			deleteCartItems: string;
 			updateCartItem: string;
 			getCartCount: string;
@@ -3426,6 +3659,7 @@ declare namespace Eps {
 		 * 权限状态
 		 */
 		_permission: {
+			getCartListByBrand: boolean;
 			deleteCartItems: boolean;
 			updateCartItem: boolean;
 			getCartCount: boolean;
@@ -3438,6 +3672,39 @@ declare namespace Eps {
 			page: boolean;
 			add: boolean;
 		};
+
+		request: Service["request"];
+	}
+
+	interface InventoryReturn {
+		/**
+		 * getReturnInfo
+		 */
+		getReturnInfo(data?: any): Promise<any>;
+
+		/**
+		 * createReturn
+		 */
+		createReturn(data?: any): Promise<any>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: InventoryReturnRecordsEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: { getReturnInfo: string; createReturn: string; page: string };
+
+		/**
+		 * 权限状态
+		 */
+		_permission: { getReturnInfo: boolean; createReturn: boolean; page: boolean };
 
 		request: Service["request"];
 	}
@@ -4335,6 +4602,11 @@ declare namespace Eps {
 		refreshToken(data?: any): Promise<any>;
 
 		/**
+		 * 账号密码登录（安卓 App）
+		 */
+		account(data?: any): Promise<any>;
+
+		/**
 		 * 小程序登录
 		 */
 		mini(data?: any): Promise<any>;
@@ -4342,12 +4614,12 @@ declare namespace Eps {
 		/**
 		 * 权限标识
 		 */
-		permission: { refreshToken: string; mini: string };
+		permission: { refreshToken: string; account: string; mini: string };
 
 		/**
 		 * 权限状态
 		 */
-		_permission: { refreshToken: boolean; mini: boolean };
+		_permission: { refreshToken: boolean; account: boolean; mini: boolean };
 
 		request: Service["request"];
 	}
@@ -4974,7 +5246,7 @@ declare namespace Eps {
 		dict: { info: DictInfo };
 		globalConf: { conf: GlobalConfConf };
 		goods: { goods: GoodsGoods; shoppingCart: GoodsShoppingCart };
-		inventory: { stock: InventoryStock; transfer: InventoryTransfer };
+		inventory: { return: InventoryReturn; stock: InventoryStock; transfer: InventoryTransfer };
 		itemcode: { code: ItemcodeCode; packlog: ItemcodePacklog; verify: ItemcodeVerify };
 		msg: { msg: MsgMsg };
 		news: { news: NewsNews };
@@ -4996,5 +5268,5 @@ declare namespace Eps {
 		};
 	};
 
-	type DictKey = "brand" | "occupation";
+	type DictKey = string;
 }

@@ -84,6 +84,18 @@
 					"style": {
 						"navigationBarTitleText": "发货列表"
 					}
+				},
+				{
+					"path": "returnHandle",
+					"style": {
+						"navigationBarTitleText": "退货处理"
+					}
+				},
+				{
+					"path": "returnList",
+					"style": {
+						"navigationBarTitleText": "用户退货"
+					}
 				}
 			]
 		},
