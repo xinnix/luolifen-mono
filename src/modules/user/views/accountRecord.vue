@@ -67,7 +67,8 @@ const options = reactive({
 	source: [
 		{ label: t('兑换礼物'), value: 'EXCHANGE_GIFT' },
 		{ label: t('购买产品'), value: 'BUY_PRODUCT' },
-		{ label: t('销售推荐'), value: 'SALE_RECOMMEND' }
+		{ label: t('销售推荐'), value: 'SALE_RECOMMEND' },
+		{ label: t('退货回收'), value: 'RETURN' }
 	]
 });
 
