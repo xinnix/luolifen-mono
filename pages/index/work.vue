@@ -14,7 +14,7 @@
 						:src="user.info?.admin?.headImg || user.info?.headImg"
 						class="avatar-img"
 					></image>
-					<uni-icons v-else type="person-filled" size="24" color="#2563EB"></uni-icons>
+					<uni-icons v-else type="person-filled" size="40" color="#2563EB"></uni-icons>
 				</view>
 				<view class="user-info">
 					<view class="user-name">{{
@@ -27,18 +27,9 @@
 						<text class="role-text">{{
 							user.info?.admin?.roleName || user.info?.roleName || "未知角色"
 						}}</text>
-						<text class="separator">·</text>
 						<text class="dealer-text">{{
 							user.info?.admin?.dealerName || user.info?.dealerName || "未知经销商"
 						}}</text>
-						<!-- <text class="separator">·</text>
-						<text class="dealer-text"
-							>邀请码：{{
-								user.info?.admin?.dealer?.registerCode ||
-								user.info?.dealerCode ||
-								"未知注册码"
-							}}</text
-						> -->
 					</view>
 				</view>
 				<view class="status-indicator">
@@ -52,46 +43,63 @@
 			<!-- 功能按钮区域 -->
 			<view class="function-section">
 				<view class="function-grid">
-					<view class="function-item" @click="goToReceiveList">
+					<view class="function-item receive" @click="goToReceiveList">
 						<view class="function-icon">
-							<uni-icons type="compose" size="32" color="#2563EB"></uni-icons>
+							<uni-icons
+								type="download"
+								size="40"
+								color="#2563EB"
+							></uni-icons>
 						</view>
 						<view class="function-content">
 							<text class="function-title">收货管理</text>
 							<text class="function-desc">查看和处理收货流转单</text>
 						</view>
-						<view class="function-arrow">
-							<uni-icons type="right" size="20" color="#9CA3AF"></uni-icons>
-						</view>
 					</view>
 
-					<view class="function-item" @click="goToDeliverList">
+					<view class="function-item deliver" @click="goToDeliverList">
 						<view class="function-icon">
-							<uni-icons type="paperplane" size="32" color="#2563EB"></uni-icons>
+							<uni-icons
+								type="paperplane"
+								size="40"
+								color="#059669"
+							></uni-icons>
 						</view>
 						<view class="function-content">
 							<text class="function-title">发货管理</text>
 							<text class="function-desc">扫码发货和查看发货记录</text>
 						</view>
-						<view class="function-arrow">
-							<uni-icons type="right" size="20" color="#9CA3AF"></uni-icons>
+					</view>
+
+					<view
+						class="function-item return"
+						@click="goToReturnList"
+						v-if="user.info?.admin?.dealer?.isStore === 1"
+					>
+						<view class="function-icon">
+							<uni-icons type="undo" size="40" color="#DC2626"></uni-icons>
+						</view>
+						<view class="function-content">
+							<text class="function-title">用户退货</text>
+							<text class="function-desc">处理消费者退货、回收积分</text>
 						</view>
 					</view>
 
 					<view
-						class="function-item"
+						class="function-item expert"
 						@click="goToProductExpert"
 						v-if="user.info?.admin?.roleName.includes('店长')"
 					>
 						<view class="function-icon">
-							<uni-icons type="auth" size="32" color="#2563EB"></uni-icons>
+							<uni-icons
+								type="staff"
+								size="40"
+								color="#7C3AED"
+							></uni-icons>
 						</view>
 						<view class="function-content">
 							<text class="function-title">产品专家管理</text>
-							<text class="function-desc">新增、删除经销商下属产品专家</text>
-						</view>
-						<view class="function-arrow">
-							<uni-icons type="right" size="20" color="#9CA3AF"></uni-icons>
+							<text class="function-desc">新增、删除产品专家</text>
 						</view>
 					</view>
 				</view>
@@ -127,6 +135,13 @@ const goToProductExpert = () => {
 const goToDeliverList = () => {
 	uni.navigateTo({
 		url: "/pages/transfer/outBoundList",
+	});
+};
+
+// 跳转到用户退货（退货记录列表，列表内可扫码退货）
+const goToReturnList = () => {
+	uni.navigateTo({
+		url: "/pages/transfer/returnList",
 	});
 };
 
@@ -172,21 +187,21 @@ onLoad(() => {});
 	}
 }
 
-// 用户信息卡片
+// 用户信息卡片（与下方方形按钮同规格：16rpx 圆角、96rpx 头像、胶囊标签）
 .user-info-card {
 	background: #ffffff;
 	margin: 24rpx;
-	padding: 16rpx 20rpx;
-	border-radius: 12rpx;
+	padding: 28rpx 24rpx;
+	border-radius: 16rpx;
 	border: 1px solid #e5e7eb;
 	box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.05);
 	display: flex;
 	align-items: center;
-	gap: 16rpx;
+	gap: 20rpx;
 
 	.user-avatar {
-		width: 60rpx;
-		height: 60rpx;
+		width: 96rpx;
+		height: 96rpx;
 		border-radius: 50%;
 		background: #eff6ff;
 		display: flex;
@@ -207,39 +222,40 @@ onLoad(() => {});
 		flex: 1;
 		display: flex;
 		flex-direction: column;
-		gap: 4rpx;
-		padding: 10rpx;
+		gap: 12rpx;
+		min-width: 0;
 
 		.user-name {
-			font-size: 26rpx;
+			font-size: 32rpx;
 			font-weight: 600;
 			color: #1f2937;
 			line-height: 1.2;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
 		}
 
 		.user-meta {
 			display: flex;
 			align-items: center;
-			gap: 8rpx;
-			font-size: 20rpx;
-			color: #6b7280;
+			gap: 12rpx;
+			flex-wrap: wrap;
 
 			.role-text {
-				background: #f3f4f6;
-				color: #6b7280;
-				padding: 2rpx 8rpx;
-				border-radius: 6rpx;
-				font-size: 18rpx;
-			}
-
-			.separator {
-				color: #d1d5db;
-				font-weight: bold;
+				background: #eff6ff;
+				color: #2563eb;
+				padding: 6rpx 16rpx;
+				border-radius: 999rpx;
+				font-size: 22rpx;
+				font-weight: 500;
 			}
 
 			.dealer-text {
-				color: #9ca3af;
-				font-size: 18rpx;
+				background: #f3f4f6;
+				color: #6b7280;
+				padding: 6rpx 16rpx;
+				border-radius: 999rpx;
+				font-size: 22rpx;
 			}
 		}
 	}
@@ -251,8 +267,8 @@ onLoad(() => {});
 		flex-shrink: 0;
 
 		.status-dot {
-			width: 10rpx;
-			height: 10rpx;
+			width: 12rpx;
+			height: 12rpx;
 			border-radius: 50%;
 			background: #059669;
 			animation: pulse 2s infinite;
@@ -260,11 +276,11 @@ onLoad(() => {});
 	}
 
 	.logout-action {
-		padding: 8rpx 12rpx;
-		border-radius: 8rpx;
-		border: 1px solid #ef4444;
+		padding: 12rpx 24rpx;
+		border-radius: 999rpx;
+		border: 1px solid #fca5a5;
 		color: #ef4444;
-		font-size: 20rpx;
+		font-size: 22rpx;
 		flex-shrink: 0;
 	}
 
@@ -284,36 +300,40 @@ onLoad(() => {});
 	}
 }
 
-// 功能区域
+// 功能区域（方形大按钮，一行两个）
 .function-section {
 	margin: 24rpx;
 
 	.function-grid {
-		display: flex;
-		flex-direction: column;
-		gap: 16rpx;
+		display: grid;
+		grid-template-columns: repeat(2, 1fr);
+		gap: 20rpx;
 	}
 
 	.function-item {
 		background: #ffffff;
-		border-radius: 12rpx;
-		padding: 24rpx;
+		border-radius: 16rpx;
 		border: 1px solid #e5e7eb;
+		height: 340rpx;
 		display: flex;
+		flex-direction: column;
 		align-items: center;
+		justify-content: center;
 		gap: 16rpx;
+		padding: 24rpx 20rpx;
+		text-align: center;
+		box-sizing: border-box;
 		transition: all 0.2s ease;
 
 		&:active {
-			transform: translateY(1rpx);
-			box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.1);
+			transform: scale(0.97);
+			box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.08);
 		}
 
 		.function-icon {
-			width: 60rpx;
-			height: 60rpx;
-			border-radius: 12rpx;
-			background: #f3f4f6;
+			width: 96rpx;
+			height: 96rpx;
+			border-radius: 28rpx;
 			display: flex;
 			align-items: center;
 			justify-content: center;
@@ -321,25 +341,37 @@ onLoad(() => {});
 		}
 
 		.function-content {
-			flex: 1;
 			display: flex;
 			flex-direction: column;
-			gap: 4rpx;
-
-			.function-title {
-				font-size: 28rpx;
-				font-weight: 600;
-				color: #1f2937;
-			}
-
-			.function-desc {
-				font-size: 22rpx;
-				color: #6b7280;
-			}
+			gap: 8rpx;
 		}
 
-		.function-arrow {
-			flex-shrink: 0;
+		.function-title {
+			font-size: 30rpx;
+			font-weight: 600;
+			color: #1f2937;
+		}
+
+		.function-desc {
+			font-size: 22rpx;
+			color: #6b7280;
+		}
+
+		// 各功能配色（图标底色）
+		&.receive .function-icon {
+			background: #eff6ff;
+		}
+
+		&.deliver .function-icon {
+			background: #ecfdf5;
+		}
+
+		&.return .function-icon {
+			background: #fef2f2;
+		}
+
+		&.expert .function-icon {
+			background: #f5f3ff;
 		}
 	}
 }
