@@ -85,9 +85,14 @@
 						<uni-icons type="info-filled" size="20" color="var(--warning-color)" />
 						<text>门店未签收，不参与活动抽奖</text>
 					</view>
+					<!-- 质量问题提示：该产品已退回，不可领取积分 -->
+					<view class="not-in-store-tip" v-if="verifyResult?.isQualityIssue">
+						<uni-icons type="info-filled" size="20" color="var(--warning-color)" />
+						<text>该产品存在质量问题，无法领取积分</text>
+					</view>
 					<!-- 普通用户积分领取按钮 -->
 					<view class="points-section"
-						v-if="(user.info as any)?.identity == 'user' && verifyResult?.buyPoint > 0 && verifyResult?.isInStore === 1">
+						v-if="(user.info as any)?.identity == 'user' && verifyResult?.buyPoint > 0 && verifyResult?.isInStore === 1 && !verifyResult?.isQualityIssue">
 						<button class="score-btn" :class="{ 'active-promotion': verifyResult?.isInActive }"
 							@click="handleGetPoints">
 							<view class="points-content">
@@ -107,7 +112,7 @@
 					</view>
 					<!-- 产品专家·自家门店→销售奖励 -->
 					<view class="points-section"
-						v-else-if="(user.info as any)?.identity == 'expert' && verifyResult?.salePoint > 0 && verifyResult?.isInStore === 1 && isOwnDealer">
+						v-else-if="(user.info as any)?.identity == 'expert' && verifyResult?.salePoint > 0 && verifyResult?.isInStore === 1 && isOwnDealer && !verifyResult?.isQualityIssue">
 						<button class="score-btn" :class="{ 'active-promotion': verifyResult?.isInActive }"
 							@click="showSalerConfirmDialog">
 							<view class="points-content">
@@ -127,7 +132,7 @@
 					</view>
 					<!-- 产品专家·非自家门店→领取用户积分 -->
 					<view class="points-section"
-						v-else-if="(user.info as any)?.identity == 'expert' && verifyResult?.buyPoint > 0 && verifyResult?.isInStore === 1 && !isOwnDealer">
+						v-else-if="(user.info as any)?.identity == 'expert' && verifyResult?.buyPoint > 0 && verifyResult?.isInStore === 1 && !isOwnDealer && !verifyResult?.isQualityIssue">
 						<button class="score-btn" :class="{ 'active-promotion': verifyResult?.isInActive }"
 							@click="handleGetPoints">
 							<view class="points-content">
