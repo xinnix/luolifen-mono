@@ -288,6 +288,10 @@ export class ItemCodeCodeService extends BaseService {
           invalidCodes.push({ code, reason: '已售出' });
           continue;
         }
+        if (entity.isQualityIssue) {
+          invalidCodes.push({ code, reason: '质量问题产品，无法出库销售' });
+          continue;
+        }
         if (entity.transferStatus === 1) {
           invalidCodes.push({ code, reason: '流转中' });
           continue;

@@ -443,6 +443,69 @@ export class UserAccountService extends BaseService {
   }
 
   /**
+   * 事务内扣减积分（退货回收用，允许余额为负）。
+   * 调用方必须已开启事务并传入 queryRunner；与 addPointsToAccountWithLock 对称：
+   * 悲观行锁 -> 扣减（不拦截负余额）-> 写一条逆向流水（source=RETURN）。
+   * @param points 需扣减的积分数（正数）
+   */
+  async deductUserPointsInTransaction(
+    {
+      userId,
+      points,
+      detail,
+    }: {
+      userId: number;
+      points: number;
+      detail?: any;
+    },
+    queryRunner: QueryRunner
+  ) {
+    const brandId = detail?.brandId;
+    if (!brandId) {
+      throw new CoolCommException('积分操作缺少品牌ID');
+    }
+    const userInfo = await this.userInfoEntity.findOneBy({
+      id: userId,
+    });
+    if (!userInfo) {
+      throw new CoolCommException('用户不存在');
+    }
+
+    // 悲观行锁读取（与加分同款），避免并发丢失更新
+    let account = await queryRunner.manager.findOne(UserAccountEntity, {
+      where: { userId, brandId },
+      lock: { mode: 'pessimistic_write' },
+    });
+    if (!account) {
+      // 有领取记录一般必有账户，此处兜底创建
+      account = new UserAccountEntity();
+      account.userId = userId;
+      account.brandId = brandId;
+      account.phone = userInfo.phone || '';
+      account.currentPoints = 0;
+      account.totalPoints = 0;
+    }
+    account.currentPoints -= points; // 允许为负
+    await queryRunner.manager.save(UserAccountEntity, account);
+
+    const record = new UserAccountRecordEntity();
+    record.userId = userId;
+    record.phone = userInfo.phone || '';
+    record.points = -points; // 负数
+    record.type = 1; // 减少
+    record.createTime = new Date();
+    record.code = detail.code || '';
+    record.orderNum = detail.orderNum || '';
+    record.source = detail.source || 'RETURN';
+    record.description = detail.description || '';
+    record.brandId = brandId;
+    record.status = 1;
+    await queryRunner.manager.save(UserAccountRecordEntity, record);
+
+    return { currentPoints: account.currentPoints };
+  }
+
+  /**
    * 激活挂起的销售积分记录（加积分到账户 + 标记到账）
    * 事务 + 行锁：同一码被并发扫描时只会激活一次，防止重复加分
    */
@@ -475,6 +538,29 @@ export class UserAccountService extends BaseService {
     pendingRecord.status = 1;
     pendingRecord.updateTime = new Date();
     await queryRunner.manager.save(UserAccountRecordEntity, pendingRecord);
+  }
+
+  /**
+   * 产品码最近一次退货回收边界（RETURN 负流水中 id 最大的一条）。
+   * 领取记录 id 小于该边界，说明其积分已被退货回收，不再视作有效领取，
+   * 也不阻挡复售后的重新领取。
+   */
+  private async getReturnReclaimBoundary(code: string): Promise<number | null> {
+    const lastReturn = await this.userAccountRecordEntity.findOne({
+      where: { code, source: 'RETURN' },
+      order: { id: 'DESC' },
+    });
+    return lastReturn?.id ?? null;
+  }
+
+  /**
+   * 领取记录是否已被退货回收
+   */
+  private async isClaimReclaimed(
+    record: Pick<UserAccountRecordEntity, 'id' | 'code'>
+  ): Promise<boolean> {
+    const boundary = await this.getReturnReclaimBoundary(record.code);
+    return boundary !== null && record.id < boundary;
   }
 
   // 临时把有赞积分注释掉，现在用户也在系统内积分
@@ -599,6 +685,11 @@ export class UserAccountService extends BaseService {
       throw new CoolCommException('产品不存在');
     }
 
+    // 质量问题货品不可二次销售
+    if (itemCode.isQualityIssue) {
+      throw new CoolCommException('该产品存在质量问题，无法领取积分');
+    }
+
     // 产品码是否已超过积分期限
     if (await this.confConfService.isProductCodeExpired(itemCode)) {
       throw new CoolCommException('该产品码已超过积分期限，无法领取积分');
@@ -616,13 +707,12 @@ export class UserAccountService extends BaseService {
       salePoint = productPoint.salePoint;
     }
 
-    const isExist = await this.userAccountRecordEntity.findOneBy({
-      userId,
-      code,
-      source: 'BUY_PRODUCT',
-      status: 1,
+    const isExist = await this.userAccountRecordEntity.findOne({
+      where: { userId, code, source: 'BUY_PRODUCT', status: 1 },
+      order: { id: 'DESC' },
     });
-    if (isExist) {
+    // 该码退货后复售、同一用户再次购买时允许重新领取（旧记录已被 RETURN 流水回收）
+    if (isExist && !(await this.isClaimReclaimed(isExist))) {
       throw new CoolCommException('该产品销售奖励已被领取');
     }
 
@@ -712,11 +802,13 @@ export class UserAccountService extends BaseService {
       }
 
       if (beauticianUserId) {
-        const saleClaimed = await this.userAccountRecordEntity.findOneBy({
-          code,
-          source: 'SALE_RECOMMEND',
-          status: 1,
+        const saleClaims = await this.userAccountRecordEntity.find({
+          where: { code, source: 'SALE_RECOMMEND', status: 1 },
         });
+        const boundary = await this.getReturnReclaimBoundary(code);
+        const saleClaimed = saleClaims.some(
+          (r) => boundary === null || r.id > boundary
+        );
         if (!saleClaimed && salePoint > 0) {
           await this.distributeSalePointsToExpert(
             beauticianUserId,
@@ -827,6 +919,11 @@ export class UserAccountService extends BaseService {
       throw new CoolCommException('产品不存在');
     }
 
+    // 质量问题货品不可二次销售
+    if (itemCode.isQualityIssue) {
+      throw new CoolCommException('该产品存在质量问题，无法领取销售积分');
+    }
+
     // 产品码是否已超过积分期限
     if (await this.confConfService.isProductCodeExpired(itemCode)) {
       throw new CoolCommException('该产品码已超过积分期限，无法领取销售积分');
@@ -842,13 +939,12 @@ export class UserAccountService extends BaseService {
       salePoint = productPoint.salePoint;
     }
 
-    const isExist = await this.userAccountRecordEntity.findOneBy({
-      userId,
-      code,
-      source: 'SALE_RECOMMEND',
-      status: 1,
+    const isExist = await this.userAccountRecordEntity.findOne({
+      where: { userId, code, source: 'SALE_RECOMMEND', status: 1 },
+      order: { id: 'DESC' },
     });
-    if (isExist) {
+    // 该码退货后复售、同一美容师再次推荐时允许重新领取（旧记录已被 RETURN 流水回收）
+    if (isExist && !(await this.isClaimReclaimed(isExist))) {
       throw new CoolCommException('该产品销售奖励已被领取');
     }
 
@@ -857,11 +953,13 @@ export class UserAccountService extends BaseService {
       // ======== 电商产品逻辑 ========
       // 美容师任何时候扫码都直接到账（会员再扫也得积分）
       // 但同一码的销售积分只允许被领取一次（无论哪个美容师）
-      const codeClaimed = await this.userAccountRecordEntity.findOneBy({
-        code,
-        source: 'SALE_RECOMMEND',
-        status: 1,
+      const saleClaims = await this.userAccountRecordEntity.find({
+        where: { code, source: 'SALE_RECOMMEND', status: 1 },
       });
+      const boundary = await this.getReturnReclaimBoundary(code);
+      const codeClaimed = saleClaims.some(
+        (r) => boundary === null || r.id > boundary
+      );
       if (codeClaimed) {
         throw new CoolCommException('该产品销售奖励已被领取');
       }
@@ -879,10 +977,18 @@ export class UserAccountService extends BaseService {
 
         if (!buyerRecord) {
           // 创建挂起记录前，检查该码是否已有其他用户的挂起/已领取记录
-          const codePendingExist = await this.userAccountRecordEntity.findOneBy({
-            code,
-            source: 'SALE_RECOMMEND',
+          const existingSaleRecords = await this.userAccountRecordEntity.find({
+            where: { code, source: 'SALE_RECOMMEND' },
           });
+          const pendingBoundary = await this.getReturnReclaimBoundary(code);
+          // 仅挂起中(0)、或未被退货回收的有效领取(1)才阻挡；
+          // 已失效(2，被取代的推荐/退货作废的挂起)不阻挡复售后重新推荐
+          const codePendingExist = existingSaleRecords.some(
+            (r) =>
+              r.status === 0 ||
+              (r.status === 1 &&
+                (pendingBoundary === null || r.id > pendingBoundary))
+          );
           if (codePendingExist) {
             throw new CoolCommException('该产品销售奖励已被领取');
           }

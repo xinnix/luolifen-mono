@@ -212,6 +212,7 @@ export class ItemcodeVerifyLogService extends BaseService {
         : '',
       isInStore: codeInfo.isInStore,
       isSold: codeInfo.isSold,
+      isQualityIssue: codeInfo.isQualityIssue,
       storeDistanceKm,
       codeValue: decryptedCode,
       currentDealerId: codeInfo.currentDealerId,

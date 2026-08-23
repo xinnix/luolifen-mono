@@ -103,6 +103,14 @@ export class ItemCodeCodeEntity extends BaseEntity {
   @Column({ comment: '销毁人ID', nullable: true })
   destroyerId: number;
 
+  //是否质量问题退货
+  @Column({ comment: '是否质量问题退货 0-否 1-是', default: 0 })
+  isQualityIssue: number;
+
+  //质量问题时间
+  @Column({ comment: '质量问题时间', nullable: true })
+  qualityIssueTime: Date;
+
   @Column({ comment: '父级码值', nullable: true })
   parentCodeValue: string;
 

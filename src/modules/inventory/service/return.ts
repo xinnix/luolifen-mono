@@ -1,0 +1,503 @@
+import { Inject, Provide, Logger, ILogger } from '@midwayjs/core';
+import {
+  BaseService,
+  CoolCommException,
+  CoolTransaction,
+} from '@cool-midway/core';
+import { InjectEntityModel } from '@midwayjs/typeorm';
+import { In, MoreThan, QueryRunner, Repository } from 'typeorm';
+import { ItemCodeCodeEntity } from '../../itemcode/entity/code';
+import { InventorySoldRecordsEntity } from '../entity/soldRecords';
+import { InventoryReturnRecordsEntity } from '../entity/returnRecords';
+import { InventoryStockEntity } from '../entity/stock';
+import { InventoryAdjustEntity } from '../entity/adjust';
+import { UserAccountEntity } from '../../user/entity/account';
+import { UserAccountRecordEntity } from '../../user/entity/accountRecord';
+import { UserInfoEntity } from '../../user/entity/info';
+import { BaseSysUserEntity } from '../../base/entity/sys/user';
+import { DealerDealerEntity } from '../../dealer/entity/dealer';
+import { ProductProductEntity } from '../../product/entity/product';
+import { UserAccountService } from '../../user/service/account';
+
+/**
+ * 用户退货服务
+ */
+@Provide()
+export class InventoryReturnService extends BaseService {
+  @InjectEntityModel(ItemCodeCodeEntity)
+  itemCodeCodeEntity: Repository<ItemCodeCodeEntity>;
+
+  @InjectEntityModel(InventorySoldRecordsEntity)
+  inventorySoldRecordEntity: Repository<InventorySoldRecordsEntity>;
+
+  @InjectEntityModel(InventoryReturnRecordsEntity)
+  inventoryReturnRecordEntity: Repository<InventoryReturnRecordsEntity>;
+
+  @InjectEntityModel(InventoryStockEntity)
+  inventoryStockEntity: Repository<InventoryStockEntity>;
+
+  @InjectEntityModel(InventoryAdjustEntity)
+  inventoryAdjustEntity: Repository<InventoryAdjustEntity>;
+
+  @InjectEntityModel(UserAccountEntity)
+  userAccountEntity: Repository<UserAccountEntity>;
+
+  @InjectEntityModel(UserAccountRecordEntity)
+  userAccountRecordEntity: Repository<UserAccountRecordEntity>;
+
+  @InjectEntityModel(UserInfoEntity)
+  userInfoEntity: Repository<UserInfoEntity>;
+
+  @InjectEntityModel(BaseSysUserEntity)
+  baseSysUserEntity: Repository<BaseSysUserEntity>;
+
+  @InjectEntityModel(DealerDealerEntity)
+  dealerDealerEntity: Repository<DealerDealerEntity>;
+
+  @InjectEntityModel(ProductProductEntity)
+  productProductEntity: Repository<ProductProductEntity>;
+
+  @Inject()
+  userAccountService: UserAccountService;
+
+  @Logger()
+  logger: ILogger;
+
+  /**
+   * 扫码后回显核查（只读）。真正的权威校验在 createReturn 事务内完成。
+   */
+  async getReturnInfo(params: {
+    codeValue: string;
+    operatorId?: number;
+  }) {
+    const { codeValue, operatorId } = params;
+
+    const operator = operatorId
+      ? await this.baseSysUserEntity.findOne({
+          where: { id: operatorId },
+        })
+      : null;
+    const operatorDealerId = operator?.dealerId;
+
+    const code = await this.itemCodeCodeEntity.findOne({
+      where: { codeValue },
+    });
+    if (!code) {
+      throw new CoolCommException('未找到该产品码');
+    }
+    if (code.isDestroyed) {
+      throw new CoolCommException('该产品码已被销毁');
+    }
+    if (code.parentCodeValue) {
+      throw new CoolCommException('该码属于套盒，无法单独退货');
+    }
+    if (code.type !== 'product') {
+      throw new CoolCommException('仅支持产品码退货');
+    }
+
+    let product: ProductProductEntity | null = null;
+    if (code.productId) {
+      product = await this.productProductEntity.findOne({
+        where: { id: code.productId },
+      });
+    }
+
+    let buyer: UserInfoEntity | null = null;
+    let recommender: UserInfoEntity | null = null;
+    if (code.buyerId) {
+      buyer = await this.userInfoEntity.findOne({ where: { id: code.buyerId } });
+    }
+    if (code.recommenderId) {
+      recommender = await this.userInfoEntity.findOne({
+        where: { id: code.recommenderId },
+      });
+    }
+
+    // 已领取积分（消费者购买积分 + 美容师销售积分）
+    // 仅统计最近一次退货之后的领取记录，历史轮次已由 RETURN 负流水回收过
+    const claimsAll = await this.userAccountRecordEntity.find({
+      where: {
+        code: codeValue,
+        status: 1,
+        points: MoreThan(0),
+        source: In(['BUY_PRODUCT', 'SALE_RECOMMEND']),
+      },
+    });
+    const lastReclaim = await this.userAccountRecordEntity.findOne({
+      where: { code: codeValue, source: 'RETURN' },
+      order: { id: 'DESC' },
+    });
+    const claimRecords = claimsAll.filter(
+      (r) => !lastReclaim || r.id > lastReclaim.id
+    );
+
+    const claimants: any[] = [];
+    let totalReclaimPoints = 0;
+    for (const r of claimRecords) {
+      const account = await this.userAccountEntity.findOne({
+        where: { userId: r.userId, brandId: r.brandId },
+      });
+      const user = await this.userInfoEntity.findOne({
+        where: { id: r.userId },
+      });
+      const currentPoints = account?.currentPoints ?? 0;
+      totalReclaimPoints += r.points;
+      claimants.push({
+        userId: r.userId,
+        userType: r.source === 'BUY_PRODUCT' ? 'consumer' : 'beautician',
+        name: user?.nickName || user?.realName || '',
+        phone: user?.phone || '',
+        points: r.points,
+        brandId: r.brandId,
+        currentPoints,
+        afterPoints: currentPoints - r.points, // 扣减后余额（允许为负）
+        goNegative: currentPoints < r.points,
+      });
+    }
+
+    // 挂起的销售积分（美容师先扫码、消费者未扫码）→ 退货时置失效而非扣分
+    const pendingCount = await this.userAccountRecordEntity.count({
+      where: { code: codeValue, source: 'SALE_RECOMMEND', status: 0 },
+    });
+
+    const lastReturn = await this.inventoryReturnRecordEntity.findOne({
+      where: { codeValue, status: 0 },
+      order: { id: 'DESC' },
+    });
+    // 复售后的新一轮退货放行：仅当最近一次退货发生在当前售出之后（同一轮售出已退过货）才拦截
+    const isSameCycleReturned =
+      !!lastReturn && (!code.soldTime || lastReturn.createTime > code.soldTime);
+
+    // 校验（优先级由高到低）
+    let canReturn = true;
+    let blockReason = '';
+    if (code.isSold !== 1) {
+      canReturn = false;
+      blockReason = '该产品未售出，无法退货';
+    } else if (code.transferStatus === 1) {
+      canReturn = false;
+      blockReason = '该码在途，无法退货';
+    } else if (
+      operatorDealerId &&
+      code.currentDealerId !== operatorDealerId
+    ) {
+      canReturn = false;
+      blockReason = '该产品非本门店售出，仅原售出门店可处理退货';
+    } else if (isSameCycleReturned) {
+      canReturn = false;
+      blockReason = '该产品已存在退货记录，请勿重复操作';
+    }
+
+    return {
+      codeInfo: {
+        codeValue: code.codeValue,
+        productId: code.productId,
+        productName: product?.name || code.productName,
+        catNumber: product?.catNumber || code.catNumber,
+        brandId: code.brandId,
+        brandName: code.brandName,
+        isSold: code.isSold,
+        soldTime: code.soldTime,
+        isQualityIssue: code.isQualityIssue,
+        currentDealerId: code.currentDealerId,
+        currentDealerName: code.currentDealerName,
+      },
+      product,
+      buyer,
+      recommender,
+      claimants,
+      totalReclaimPoints,
+      pendingCount,
+      hasActiveReturn: isSameCycleReturned,
+      canReturn,
+      blockReason,
+    };
+  }
+
+  /**
+   * 创建用户退货（原子事务）
+   * 非质量问题退货：回收消费者/美容师已领取积分（允许余额为负），货品重置未售并入库本店；
+   * 质量问题退货：不回收积分，货品标记质量问题（不可再售，只能退回上级）。
+   */
+  @CoolTransaction({ isolation: 'SERIALIZABLE' })
+  async createReturn(
+    params: {
+      codeValue: string;
+      isQualityIssue?: number;
+      remark?: string;
+      operatorId?: number;
+      operatorName?: string;
+    },
+    queryRunner?: QueryRunner
+  ) {
+    const {
+      codeValue,
+      isQualityIssue = 0,
+      remark,
+      operatorId,
+      operatorName,
+    } = params;
+
+    const manager = queryRunner
+      ? queryRunner.manager
+      : this.itemCodeCodeEntity.manager;
+
+    const returnOrderNumber = `R${Date.now()}${Math.floor(
+      Math.random() * 1000
+    )}`;
+
+    // 1. 解析操作员所属经销商（不信任前端传值）
+    const operator = await manager.findOne(this.baseSysUserEntity.target, {
+      where: { id: operatorId },
+    });
+    if (!operator) {
+      throw new CoolCommException('操作员不存在');
+    }
+    const dealerId = operator.dealerId;
+    const dealer = await manager.findOne(this.dealerDealerEntity.target, {
+      where: { id: dealerId },
+    });
+    if (!dealer) {
+      throw new CoolCommException('经销商不存在');
+    }
+
+    // 2. 悲观锁取产品码并校验
+    const code = await manager.findOne(this.itemCodeCodeEntity.target, {
+      where: { codeValue },
+      lock: { mode: 'pessimistic_write' },
+    });
+    if (!code) {
+      throw new CoolCommException('未找到该产品码');
+    }
+    if (code.isDestroyed) {
+      throw new CoolCommException('该产品码已被销毁');
+    }
+    if (code.parentCodeValue) {
+      throw new CoolCommException('该码属于套盒，无法单独退货');
+    }
+    if (code.type !== 'product') {
+      throw new CoolCommException('仅支持产品码退货');
+    }
+    if (code.isSold !== 1) {
+      throw new CoolCommException('该产品未售出，无法退货');
+    }
+    if (code.transferStatus === 1) {
+      throw new CoolCommException('该码在途，无法退货');
+    }
+    if (code.currentDealerId !== dealerId) {
+      throw new CoolCommException(
+        '该产品非本门店售出，仅原售出门店可处理退货'
+      );
+    }
+    const lastReturn = await manager.findOne(
+      this.inventoryReturnRecordEntity.target,
+      { where: { codeValue, status: 0 }, order: { id: 'DESC' } }
+    );
+    // 复售后的新一轮退货放行：仅当最近一次退货发生在当前售出之后（同一轮售出已退过货）才拦截
+    if (lastReturn && (!code.soldTime || lastReturn.createTime > code.soldTime)) {
+      throw new CoolCommException('该产品已存在退货记录，请勿重复操作');
+    }
+
+    let product: ProductProductEntity | null = null;
+    if (code.productId) {
+      product = await manager.findOne(this.productProductEntity.target, {
+        where: { id: code.productId },
+      });
+    }
+
+    let reclaimedPointsTotal = 0;
+    let reclaimedUserCount = 0;
+    const negativeWarnings: string[] = [];
+
+    // 3. 非质量问题退货：回收积分（允许余额为负）
+    if (!isQualityIssue) {
+      const claimsAll = await manager.find(
+        this.userAccountRecordEntity.target,
+        {
+          where: {
+            code: codeValue,
+            status: 1,
+            points: MoreThan(0),
+            source: In(['BUY_PRODUCT', 'SALE_RECOMMEND']),
+          },
+        }
+      );
+      // 只回收上一轮退货之后的领取记录：历史轮次已由 RETURN 负流水冲抵过。
+      // 领取记录保持 status=1（失效状态仅用于被取代/作废的推荐记录），
+      // 以最近一条 RETURN 流水的 id 作为新旧轮次边界。
+      const lastReclaim = await manager.findOne(
+        this.userAccountRecordEntity.target,
+        {
+          where: { code: codeValue, source: 'RETURN' },
+          order: { id: 'DESC' },
+        }
+      );
+      const claimRecords = claimsAll.filter(
+        (r) => !lastReclaim || r.id > lastReclaim.id
+      );
+
+      // 按 用户+品牌 分组累加回收量
+      const groupMap = new Map<
+        string,
+        { userId: number; brandId: number; points: number }
+      >();
+      for (const r of claimRecords) {
+        const key = `${r.userId}_${r.brandId}`;
+        const g = groupMap.get(key) || {
+          userId: r.userId,
+          brandId: r.brandId,
+          points: 0,
+        };
+        g.points += r.points;
+        groupMap.set(key, g);
+      }
+
+      // 挂起的销售积分置失效（从未到账，不扣分）
+      await manager.update(
+        this.userAccountRecordEntity.target,
+        { code: codeValue, source: 'SALE_RECOMMEND', status: 0 },
+        { status: 2, updateTime: new Date() }
+      );
+
+      // 逐组回收：锁行扣减（可负） + 写 RETURN 负流水 + 原领取记录置失效
+      for (const g of groupMap.values()) {
+        const result = await this.userAccountService.deductUserPointsInTransaction(
+          {
+            userId: g.userId,
+            points: g.points,
+            detail: {
+              brandId: g.brandId,
+              code: codeValue,
+              source: 'RETURN',
+              description: `退货回收：${product?.name || code.productName || ''}`,
+              orderNum: returnOrderNumber,
+            },
+          },
+          queryRunner
+        );
+        if (result.currentPoints < 0) {
+          const user = await this.userInfoEntity.findOneBy({
+            id: g.userId,
+          });
+          negativeWarnings.push(
+            `${
+              user?.nickName || user?.realName || user?.phone || `用户${g.userId}`
+            } 积分不足，扣减后余额为 ${result.currentPoints}`
+          );
+        }
+        reclaimedPointsTotal += g.points;
+        reclaimedUserCount += 1;
+        // 原领取记录保持 status=1：回收由上面的 RETURN 负流水冲抵，
+        // 不再把领取记录置为失效（失效仅用于被取代的推荐记录）
+      }
+    }
+
+    // 4. 重置产品码为未售出并归属本店
+    const updateData: any = {
+      isSold: 0,
+      soldTime: null,
+      buyerId: null,
+      recommenderId: null,
+      currentDealerId: dealerId,
+      currentDealerName: dealer.name,
+      isInStore: dealer.isStore,
+      transferStatus: 0,
+    };
+    if (isQualityIssue) {
+      updateData.isQualityIssue = 1;
+      updateData.qualityIssueTime = new Date();
+    }
+    await manager.update(
+      this.itemCodeCodeEntity.target,
+      { id: code.id },
+      updateData
+    );
+
+    // 5. 删除销售记录（codeValue 唯一，否则复售撞唯一键）
+    await manager.delete(this.inventorySoldRecordEntity.target, { codeValue });
+
+    // 6. 入库本店库存：只加当前库存，不动累计存量（避免走库存事件导致 totalProductionQuantity 虚增）
+    let stock = await manager.findOne(this.inventoryStockEntity.target, {
+      where: { productId: code.productId, dealerId },
+      lock: { mode: 'pessimistic_write' },
+    });
+    if (!stock) {
+      if (!product) {
+        throw new CoolCommException('产品不存在，无法入库');
+      }
+      stock = new InventoryStockEntity();
+      stock.productId = code.productId;
+      stock.dealerId = dealerId;
+      stock.currentStockQuantity = 0;
+      stock.totalProductionQuantity = 0;
+      stock.minimumStockWarningValue = 0;
+      stock.productName = product.name;
+      stock.productNo = product.productno;
+      stock.dealerName = dealer.name;
+    }
+    const beforeStockQuantity = stock.currentStockQuantity;
+    stock.currentStockQuantity += 1;
+    await manager.save(this.inventoryStockEntity.target, stock);
+    await manager.save(this.inventoryAdjustEntity.target, {
+      dealerId,
+      productId: code.productId,
+      adjustType: 1, // 入库
+      adjustQuantity: 1,
+      beforeStockQuantity,
+      afterStockQuantity: stock.currentStockQuantity,
+      reason: `消费者退货入库：${codeValue}`,
+      operatorId: operatorId || 0,
+      operatorName: operatorName || '系统',
+      createTime: new Date(),
+    });
+
+    // 7. 写退货记录
+    const buyer = code.buyerId
+      ? await this.userInfoEntity.findOneBy({ id: code.buyerId })
+      : null;
+    const recommender = code.recommenderId
+      ? await this.userInfoEntity.findOneBy({ id: code.recommenderId })
+      : null;
+
+    const record = new InventoryReturnRecordsEntity();
+    record.codeValue = codeValue;
+    record.returnOrderNumber = returnOrderNumber;
+    record.productId = code.productId;
+    record.productName = code.productName;
+    record.catNumber = code.catNumber;
+    record.brandId = code.brandId;
+    record.brandName = code.brandName;
+    record.soldDealerId = code.currentDealerId;
+    record.soldDealerName = code.currentDealerName;
+    record.dealerId = dealerId;
+    record.dealerName = dealer.name;
+    record.buyerId = code.buyerId;
+    record.buyerName = buyer?.nickName || buyer?.realName || buyer?.phone || '';
+    record.recommenderId = code.recommenderId;
+    record.recommenderName =
+      recommender?.nickName || recommender?.realName || '';
+    record.isPointsReclaimed = isQualityIssue ? 0 : reclaimedPointsTotal > 0 ? 1 : 0;
+    record.reclaimedUserCount = reclaimedUserCount;
+    record.reclaimedPointsTotal = reclaimedPointsTotal;
+    record.isQualityIssue = isQualityIssue ? 1 : 0;
+    record.qualityIssueTime = isQualityIssue ? new Date() : null;
+    record.soldTime = code.soldTime;
+    record.remark = remark || null;
+    record.operatorId = operatorId;
+    record.operatorName = operatorName || '';
+    record.status = 0;
+    record.createTime = new Date();
+    const saved = await manager.save(
+      this.inventoryReturnRecordEntity.target,
+      record
+    );
+
+    return {
+      ...saved,
+      reclaimedPointsTotal,
+      reclaimedUserCount,
+      negativeWarnings,
+      currentStockQuantity: stock.currentStockQuantity,
+    };
+  }
+}
