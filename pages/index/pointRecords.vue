@@ -93,7 +93,8 @@ const tabs = [
 const dict = ref([
   { label: '购买正品扫码', value: 'BUY_PRODUCT' },
   { label: '积分商城兑换', value: 'EXCHANGE_GIFT' },
-  { label: '推荐购买', value: 'SALE_RECOMMEND' }
+  { label: '推荐购买', value: 'SALE_RECOMMEND' },
+  { label: '退货回收', value: 'RETURN' }
 ]);
 
 // 过滤后的列表（按品牌 + 筛选标签双保险）
@@ -195,6 +196,9 @@ onMounted(async () => {
     } catch (e) {
       // 静默失败，使用已有数据
     }
+  } else if (brand.brandAccounts.length > 0 && !brand.currentBrandId) {
+    // 已有账户列表但未选中品牌（首页/扫码页可能只 set 了列表）→ 默认选中第一个
+    brand.switchBrandByIndex(0);
   }
   refresh();
   await loadPoints();

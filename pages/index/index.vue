@@ -494,7 +494,8 @@ onShow(async () => {
             pendingBrandId.value = undefined;
         } else {
             // 常规打开：首次加载时初始化品牌，返回时保持当前选中品牌不变
-            if (brand.brandAccounts.length === 0) {
+            if (brand.brandAccounts.length === 0 || !brand.currentBrandId) {
+                // 未选中品牌（如 onLoad 只 set 了列表未初始化）→ 默认选中第一个
                 brand.initBrand(accounts);
             } else {
                 // 非首次：更新列表但保持当前选中品牌不变
