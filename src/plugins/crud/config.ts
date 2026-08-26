@@ -22,7 +22,13 @@ export default (): Merge<ModuleConfig, CrudOptions> => {
 			style: {
 				table: {
 					// 插件列表
-					plugins: []
+					plugins: [],
+
+					// 列默认配置
+					column: {
+						// 操作列统一宽度(容纳两个文字按钮 + 「更多」)
+						opWidth: 160
+					}
 
 					// 右键菜单，为空则关闭
 					// contextMenu: []
