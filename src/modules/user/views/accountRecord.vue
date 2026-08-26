@@ -69,6 +69,10 @@ const options = reactive({
 		{ label: t('购买产品'), value: 'BUY_PRODUCT' },
 		{ label: t('销售推荐'), value: 'SALE_RECOMMEND' },
 		{ label: t('退货回收'), value: 'RETURN' }
+	],
+	pool: [
+		{ label: t('购买积分'), value: 0 },
+		{ label: t('销售积分'), value: 1 }
 	]
 });
 
@@ -179,6 +183,7 @@ const Table = useTable({
 			]
 		},
 		{ label: t('来源'), prop: 'source', minWidth: 120, dict: options.source },
+		{ label: t('积分池'), prop: 'pool', minWidth: 100, dict: options.pool },
 		// { label: t('备注'), prop: 'remark', minWidth: 120 },
 		// { label: t('订单ID'), prop: 'orderId', minWidth: 120 },
 		{ label: t('产品码'), prop: 'code', minWidth: 120 },

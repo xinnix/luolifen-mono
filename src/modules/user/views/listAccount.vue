@@ -224,6 +224,16 @@ const Table = useTable({
 			minWidth: 100
 		},
 		{
+			label: t('销售积分'),
+			prop: 'salePoints',
+			minWidth: 100
+		},
+		{
+			label: t('累计销售积分'),
+			prop: 'totalSalePoints',
+			minWidth: 100
+		},
+		{
 			label: t('所属经销商'),
 			prop: 'dealerName',
 			minWidth: 130,

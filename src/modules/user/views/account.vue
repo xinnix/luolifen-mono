@@ -110,6 +110,8 @@ const Table = useTable({
 		},
 		{ label: t("当前积分"), prop: "currentPoints", minWidth: 120 },
 		{ label: t("累计积分"), prop: "totalPoints", minWidth: 120 },
+		{ label: t("销售积分"), prop: "salePoints", minWidth: 120 },
+		{ label: t("累计销售积分"), prop: "totalSalePoints", minWidth: 120 },
 		{
 			label: t("创建时间"),
 			prop: "createTime",

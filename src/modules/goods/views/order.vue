@@ -56,6 +56,8 @@
 				<el-descriptions-item label="支付方式">{{ getPayTypeLabel(detailData.payType) }}</el-descriptions-item>
 				<el-descriptions-item label="实付金额">¥{{ (detailData.cash / 100).toFixed(2) }}</el-descriptions-item>
 				<el-descriptions-item label="使用积分">{{ detailData.points }}</el-descriptions-item>
+			<el-descriptions-item label="积分池">{{ detailData.pointsPool === 1 ? '销售积分' : '购买积分'
+				}}</el-descriptions-item>
 				<el-descriptions-item label="领取方式">{{ getPickupTypeLabel(detailData.pickupType)
 				}}</el-descriptions-item>
 				<el-descriptions-item label="自取门店">{{ detailData.dealerName }}</el-descriptions-item>
@@ -151,6 +153,7 @@ const detailData = reactive({
 	payType: 0,
 	cash: 0,
 	points: 0,
+	pointsPool: 0,
 	pickupType: 0,
 	address: '',
 	contact: '',

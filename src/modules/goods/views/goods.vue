@@ -158,6 +158,10 @@ const options = reactive({
 		{ label: t("发货给门店"), value: 0 },
 		{ label: t("发货给用户"), value: 1 },
 	],
+	targetType: [
+		{ label: t("普通礼品"), value: 0 },
+		{ label: t("产品专家礼品"), value: 1 },
+	],
 });
 
 // cl-upsert
@@ -209,6 +213,17 @@ const Upsert = useUpsert({
 			component: { name: "el-input-number", props: { min: 0 } },
 			span: 12,
 			required: true,
+		},
+		{
+			label: t("礼品类型"),
+			prop: "targetType",
+			component: {
+				name: "el-select",
+				props: { clearable: false },
+				options: options.targetType,
+			},
+			value: 0,
+			span: 12,
 		},
 		{
 			label: t("启用库存管理"),
@@ -299,6 +314,12 @@ const Table = useTable({
 			prop: "costPoints",
 			minWidth: 140,
 			sortable: "custom",
+		},
+		{
+			label: t("礼品类型"),
+			prop: "targetType",
+			minWidth: 120,
+			dict: options.targetType,
 		},
 		{
 			label: t("当前库存"),

@@ -227,6 +227,16 @@ const Table = useTable({
 			minWidth: 100
 		},
 		{
+			label: t('销售积分'),
+			prop: 'salePoints',
+			minWidth: 100
+		},
+		{
+			label: t('累计销售积分'),
+			prop: 'totalSalePoints',
+			minWidth: 100
+		},
+		{
 			label: t('创建时间'),
 			prop: 'createTime',
 			sortable: 'desc',
