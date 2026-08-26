@@ -196,6 +196,9 @@ import { router, useCool } from '/@/cool';
 import { useUi } from '/@/uni_modules/cool-ui';
 
 const payType = ref<string>('points');
+// 商城场景：''=普通商城（购买积分） / 'expert'=产品专家商城（销售积分），由入口页 query 透传
+const scene = ref('');
+const isExpertScene = computed(() => scene.value === 'expert');
 // 暂注释：独立 pickupType 字符串已由 deliveryType 直接驱动（提交字段名仍为 pickupType）
 // const pickupType = ref<string>('pickup');
 const showDialog = ref(false);
@@ -212,6 +215,12 @@ const { service } = useCool();
 
 // 按品牌存储积分账户信息（key: brandId, value: UserAccountEntity）
 const brandAccounts = ref<Record<number, Eps.UserAccountEntity>>({});
+
+// 当前商城场景下某品牌的可用积分：专家商城=销售积分 salePoints，普通商城=购买积分 currentPoints
+function poolBalance(account?: Eps.UserAccountEntity | null): number {
+    if (!account) return 0;
+    return isExpertScene.value ? (account.salePoints ?? 0) : (account.currentPoints ?? 0);
+}
 
 const goods = ref<Eps.GoodsGoodsEntity | null>(null);
 const currentShop = ref<Eps.DealerDealerEntity | null>(null);
@@ -278,7 +287,7 @@ async function loadAllBrandAccounts() {
 const displayCurrentPoints = computed(() => {
     const firstBrandId = goodsList.value[0]?.brandId;
     if (firstBrandId != null && brandAccounts.value[firstBrandId]) {
-        return brandAccounts.value[firstBrandId].currentPoints || 0;
+        return poolBalance(brandAccounts.value[firstBrandId]);
     }
     return 0;
 });
@@ -288,7 +297,7 @@ const isPointsInsufficient = computed(() => {
     const brandPointsMap = getBrandPointsMap();
     for (const [brandId, neededPoints] of brandPointsMap) {
         const account = brandAccounts.value[brandId];
-        const available = account?.currentPoints || 0;
+        const available = poolBalance(account);
         if (available < neededPoints) {
             return true;
         }
@@ -301,9 +310,9 @@ const insufficientDetail = computed(() => {
     const brandPointsMap = getBrandPointsMap();
     for (const [brandId, neededPoints] of brandPointsMap) {
         const account = brandAccounts.value[brandId];
-        const available = account?.currentPoints || 0;
+        const available = poolBalance(account);
         if (available < neededPoints) {
-            return `该品牌积分不足，还需${neededPoints - available}积分`;
+            return `该品牌${isExpertScene.value ? '销售' : ''}积分不足，还需${neededPoints - available}积分`;
         }
     }
     return '';
@@ -555,8 +564,10 @@ async function confirmSubmitOrder() {
 }
 
 onLoad(async (options: any) => {
-    const { id } = options;
+    const { id, scene: sceneParam } = options;
     const appId = uni.getAccountInfoSync().miniProgram.appId;
+    // 专家商城入口（scene=expert）：兑换走销售积分池
+    scene.value = sceneParam === 'expert' ? 'expert' : '';
 
     // 单个商品购买（购物车批量下单已暂注释，需恢复时放开下面被注释的 from/goodsInfo 分支）
     // const { from, goodsInfo } = options;
@@ -636,7 +647,9 @@ async function submitOrder() {
                 id: item.id,
                 name: item.name,
                 count: item.count || 1
-            }))
+            })),
+            // 积分池：产品专家商城=1（扣销售积分），普通商城=0（扣购买积分）
+            pointsPool: isExpertScene.value ? 1 : 0
         };
 
         // 根据配送方式填充接收者信息

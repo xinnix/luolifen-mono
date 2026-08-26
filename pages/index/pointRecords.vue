@@ -12,7 +12,7 @@
     <!-- 可用积分区域 -->
     <view class="points-header">
       <view class="available-points">
-        <text class="points-label">{{ currentBrandName }} 可用积分</text>
+        <text class="points-label">{{ currentBrandName }} {{ user.info?.identity === 'expert' ? '销售积分' : '可用积分' }}</text>
         <text class="points-value">{{ userPoints || 0 }}</text>
       </view>
     </view>
@@ -180,7 +180,7 @@ async function loadPoints() {
       userId: user.info.id,
       brandId: effectiveBrandId,
     });
-    userPoints.value = acc?.currentPoints || 0;
+    userPoints.value = acc ? (user.info?.identity === 'expert' ? acc.salePoints : acc.currentPoints) || 0 : 0;
   } catch (e) {
     userPoints.value = 0;
   }

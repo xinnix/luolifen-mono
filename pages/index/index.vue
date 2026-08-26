@@ -106,6 +106,13 @@
                 </view>
                 <text class="function-text">订单中心</text>
             </view>
+            <!-- 产品专家商城入口：仅产品专家角色可见 -->
+            <view class="function-item" v-if="isExpert" @click="goExpert">
+                <view class="function-icon">
+                    <uni-icons type="gift" size="30" color="#EFE0B9" />
+                </view>
+                <text class="function-text">产品专家</text>
+            </view>
             <!-- 购物车入口（暂注释：购物车功能暂隐藏，需恢复时放开本块） -->
             <!--
             <view class="function-item" @click="goShoppingCart">
@@ -279,7 +286,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { router, useCool, usePager } from '/@/cool';
 import { onHide, onLoad, onReady, onShow, onUnload } from '@dcloudio/uni-app';
 import { useUserStore } from '/@/cool/store/user';
@@ -298,6 +305,8 @@ const { service } = useCool();
 const { onRefresh, list } = usePager();
 const user = useUserStore();
 const brand = useBrandStore();
+// 产品专家身份（控制首页「产品专家」入口显隐）
+const isExpert = computed(() => (user.info as any)?.identity === 'expert');
 const showScoreDialog = ref(false);
 const showMemberModal = ref(false);
 const showPosterModal = ref(false);
@@ -648,7 +657,7 @@ function goExpertReg() {
     router.push('/pages/expert/reg');
 }
 function goExpert() {
-    router.push('/pages/expert/index');
+    router.push('/pages/expert/mall');
 }
 function goScoreDetail() {
     router.push('/pages/index/pointRecords');

@@ -195,6 +195,12 @@
 					"style": {
 						"navigationBarTitleText": "产品手册"
 					}
+				},
+				{
+					"path": "mall",
+					"style": {
+						"navigationBarTitleText": "产品专家商城"
+					}
 				}
 			]
 		},
