@@ -56,8 +56,9 @@ defineOptions({
 import { useCrud, useTable, useUpsert, useSearch } from '@cool-vue/crud';
 import { useCool } from '/@/cool';
 import { useI18n } from 'vue-i18n';
-import { reactive, ref, onMounted } from 'vue';
+import { reactive, ref, onMounted, h } from 'vue';
 import { useUserStore } from '../../base/store/user';
+import { ElTag } from 'element-plus';
 import QRCode from 'qrcode';
 
 const { service } = useCool();
@@ -166,6 +167,10 @@ const options = reactive({
 	isSold: [
 		{ label: t('未售出'), value: 0, type: 'danger' },
 		{ label: t('已售出'), value: 1, type: 'success' }
+	],
+	isQualityIssue: [
+		{ label: t('正常'), value: 0, type: 'success' },
+		{ label: t('质量问题'), value: 1, type: 'danger' }
 	]
 });
 
@@ -369,6 +374,31 @@ const Table = useTable({
 		// { label: t("推荐人ID"), prop: "recommenderId", minWidth: 120 },
 		{ label: t('是否售出'), prop: 'isSold', minWidth: 120, dict: options.isSold },
 		{
+			label: t('是否质量问题'),
+			prop: 'isQualityIssue',
+			minWidth: 120,
+			dict: options.isQualityIssue
+		},
+		{
+			label: t('销毁状态'),
+			prop: 'isDestroyed',
+			minWidth: 110,
+			render(row: any) {
+				if (row.isDestroyed) {
+					return h(ElTag, { type: 'danger', effect: 'plain', size: 'small' }, () =>
+						t('已销毁')
+					);
+				}
+				return '-';
+			}
+		},
+		{
+			label: t('销毁时间'),
+			prop: 'destroyedTime',
+			minWidth: 170,
+			formatter: (row: any) => row.destroyedTime || '-'
+		},
+		{
 			label: t('创建时间'),
 			prop: 'createTime',
 			minWidth: 170,
@@ -384,7 +414,8 @@ const Table = useTable({
 		},
 		{
 			type: 'op',
-			width: 100,
+			align: 'left',
+			headerAlign: 'left',
 			buttons: [
 				{
 					label: t('二维码'),
@@ -450,6 +481,23 @@ const Search = useSearch({
 					options: options.type
 				}
 			}
+		},
+		{
+			label: t('销毁状态'),
+			prop: 'isDestroyed',
+			value: 'all',
+			component: {
+				name: 'cl-select',
+				props: {
+					placeholder: t('全部'),
+					clearable: true,
+					options: [
+						{ label: t('全部'), value: 'all' },
+						{ label: t('未销毁'), value: 0 },
+						{ label: t('已销毁'), value: 1 }
+					]
+				}
+			}
 		}
 	]
 });
@@ -461,6 +509,15 @@ const Crud = useCrud(
 
 		// 当码装在套盒里时，流转状态、是否到店、是否售出、当前位置、关联箱码继承自套盒码
 		onRefresh(params, { render, done }) {
+			// 销毁状态筛选：'all'/为空 → 展示全部(含已销毁)；0 → 未销毁；1 → 已销毁
+			const destroyed = params.isDestroyed;
+			delete params.isDestroyed;
+			if (destroyed === 0 || destroyed === 1) {
+				params.isDestroyed = destroyed;
+			} else {
+				params.includeDestroyed = true;
+			}
+
 			service.itemcode.code.page(params).then((res: any) => {
 				const list: any[] = Array.isArray(res) ? res : res.list || [];
 				const pagination = Array.isArray(res) ? undefined : res.pagination;
@@ -518,8 +575,8 @@ const Crud = useCrud(
 			});
 		}
 	},
-	app => {
-		app.refresh();
+	(app) => {
+		// 首次刷新延迟到 onMounted：先加载品牌列表并设置默认品牌，避免首屏不带 brandId 拉全量数据
 	}
 );
 
