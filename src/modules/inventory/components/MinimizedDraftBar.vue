@@ -32,6 +32,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { Box, Close } from '@element-plus/icons-vue';
+import { getMinimizedDraftKey, getRestoreDraftKey } from '../composables/useMinimizedDraft';
 
 interface DraftItem {
 	draftId: number;
@@ -43,7 +44,6 @@ interface DraftItem {
 	timestamp: number;
 }
 
-const STORAGE_KEY = '__minimized_draft__';
 const TIMEOUT_MS = 12 * 60 * 60 * 1000; // 12小时超时
 
 const router = useRouter();
@@ -67,10 +67,10 @@ const visibleDrafts = computed(() => {
 let eventHandler: ((e: Event) => void) | null = null;
 let checkTimer: number | null = null;
 
-// 从 localStorage 读取草稿列表
+// 从 localStorage 读取草稿列表（key 按当前管理员隔离）
 function loadDrafts(): DraftItem[] {
 	try {
-		const raw = localStorage.getItem(STORAGE_KEY);
+		const raw = localStorage.getItem(getMinimizedDraftKey());
 		if (!raw) return [];
 
 		const list = JSON.parse(raw);
@@ -83,15 +83,15 @@ function loadDrafts(): DraftItem[] {
 		// 如果有过期项被过滤，写回
 		if (valid.length !== list.length) {
 			if (valid.length > 0) {
-				localStorage.setItem(STORAGE_KEY, JSON.stringify(valid));
+				localStorage.setItem(getMinimizedDraftKey(), JSON.stringify(valid));
 			} else {
-				localStorage.removeItem(STORAGE_KEY);
+				localStorage.removeItem(getMinimizedDraftKey());
 			}
 		}
 
 		return valid;
 	} catch {
-		localStorage.removeItem(STORAGE_KEY);
+		localStorage.removeItem(getMinimizedDraftKey());
 		return [];
 	}
 }
@@ -109,7 +109,7 @@ async function handleRestore(draft: DraftItem) {
 	try {
 		const flow = draft.flow || 'outbound';
 		// 先写标记（含 flow，供各页面按类型消费），再发事件通知已挂载的对应页面
-		localStorage.setItem('__restore_draft__', JSON.stringify({ draftId: draft.draftId, flow }));
+		localStorage.setItem(getRestoreDraftKey(), JSON.stringify({ draftId: draft.draftId, flow }));
 		window.dispatchEvent(
 			new CustomEvent('restore-minimized-draft', { detail: { draftId: draft.draftId, flow } })
 		);
@@ -128,9 +128,9 @@ async function handleRestore(draft: DraftItem) {
 function handleDismiss(draft: DraftItem) {
 	const list = loadDrafts().filter(d => d.draftId !== draft.draftId);
 	if (list.length > 0) {
-		localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+		localStorage.setItem(getMinimizedDraftKey(), JSON.stringify(list));
 	} else {
-		localStorage.removeItem(STORAGE_KEY);
+		localStorage.removeItem(getMinimizedDraftKey());
 	}
 	drafts.value = list;
 
@@ -145,9 +145,9 @@ onMounted(() => {
 	eventHandler = () => refresh();
 	window.addEventListener('minimized-draft:changed', eventHandler);
 
-	// 跨标签同步
+	// 跨标签同步（key 按当前管理员隔离）
 	window.addEventListener('storage', (e) => {
-		if (e.key === STORAGE_KEY) refresh();
+		if (e.key === getMinimizedDraftKey()) refresh();
 	});
 });
 

@@ -75,6 +75,7 @@ import {
 	Warning
 } from '@element-plus/icons-vue';
 import { useUserStore } from '../../base/store/user';
+import { getMinimizedDraftKey, getRestoreDraftKey } from '../composables/useMinimizedDraft';
 import * as XLSX from 'xlsx';
 import OutboundPanel from '../components/OutboundPanel.vue';
 import TransferDetailPanel from '../components/TransferDetailPanel.vue';
@@ -83,7 +84,7 @@ import ExceptionDetailDialog from '../components/exception-detail-dialog.vue';
 const { service, route, router } = useCool();
 const { t } = useI18n();
 
-const STORAGE_KEY = '__minimized_draft__';
+// 缩小草稿 key 按当前管理员隔离，避免跨账号看到彼此的缩小卡片
 let lastMinimizedDraftId: number | null = null;
 const selectedStatus = ref<number>(0);
 
@@ -158,7 +159,7 @@ function handleOutboundSuccess() {
 		// 读取已有草稿列表，追加新记录
 		let drafts: any[] = [];
 		try {
-			const raw = localStorage.getItem(STORAGE_KEY);
+			const raw = localStorage.getItem(getMinimizedDraftKey());
 			if (raw) {
 				drafts = JSON.parse(raw);
 				if (!Array.isArray(drafts)) drafts = [];
@@ -178,7 +179,7 @@ function handleOutboundSuccess() {
 		}
 
 		lastMinimizedDraftId = info.draftId;
-		localStorage.setItem(STORAGE_KEY, JSON.stringify(drafts));
+		localStorage.setItem(getMinimizedDraftKey(), JSON.stringify(drafts));
 		ElMessage.success('出库数据已暂存，页面底部可恢复');
 		// 通知全局恢复条刷新
 		const event = new CustomEvent('minimized-draft:changed', { detail: drafts });
@@ -188,15 +189,15 @@ function handleOutboundSuccess() {
 	// 移除指定草稿（completeOutbound / deleteDraft 后调用）
 	function removeMinimizedDraft(draftId: number) {
 		try {
-			const raw = localStorage.getItem(STORAGE_KEY);
+			const raw = localStorage.getItem(getMinimizedDraftKey());
 			if (!raw) return;
 			let drafts = JSON.parse(raw);
-			if (!Array.isArray(drafts)) { localStorage.removeItem(STORAGE_KEY); return; }
+			if (!Array.isArray(drafts)) { localStorage.removeItem(getMinimizedDraftKey()); return; }
 			drafts = drafts.filter((d: any) => d.draftId !== draftId);
 			if (drafts.length > 0) {
-				localStorage.setItem(STORAGE_KEY, JSON.stringify(drafts));
+				localStorage.setItem(getMinimizedDraftKey(), JSON.stringify(drafts));
 			} else {
-				localStorage.removeItem(STORAGE_KEY);
+				localStorage.removeItem(getMinimizedDraftKey());
 			}
 			// 通知全局恢复条刷新
 			const event = new CustomEvent('minimized-draft:changed', { detail: drafts });
@@ -209,7 +210,7 @@ function handleOutboundSuccess() {
 	// 消费「恢复草稿」标记：仅恢复出库/出库退货草稿，快捷退货草稿交由入库页面处理
 	// 返回恢复标记中对应的 draftId；标记缺失、无效或类型不匹配时返回 null（并保留标记给对应页面）
 	function readRestoreDraftMarker(): { draftId: number; flow: string } | null {
-		const raw = localStorage.getItem('__restore_draft__');
+		const raw = localStorage.getItem(getRestoreDraftKey());
 		if (!raw) return null;
 		let draftId = 0;
 		let flow = 'outbound';
@@ -225,7 +226,7 @@ function handleOutboundSuccess() {
 			draftId = Number(raw);
 		}
 		if (!draftId || isNaN(draftId) || draftId <= 0) {
-			localStorage.removeItem('__restore_draft__');
+			localStorage.removeItem(getRestoreDraftKey());
 			return null;
 		}
 		return { draftId, flow };
@@ -235,7 +236,7 @@ function handleOutboundSuccess() {
 	function consumeRestoreDraftMarker() {
 		const marker = readRestoreDraftMarker();
 		if (marker && marker.flow !== 'quick-return') {
-			localStorage.removeItem('__restore_draft__');
+			localStorage.removeItem(getRestoreDraftKey());
 			console.log('[出库页面] 检测到恢复草稿请求, draftId:', marker.draftId);
 			restoreMinimizedDraft(marker.draftId);
 		}
@@ -244,7 +245,7 @@ function handleOutboundSuccess() {
 	// 恢复缩小暂存的草稿
 	async function restoreMinimizedDraft(draftId: number) {
 		// 恢复成功后主动清除标记，避免残留导致重复/跨页误恢复
-		localStorage.removeItem('__restore_draft__');
+		localStorage.removeItem(getRestoreDraftKey());
 		removeMinimizedDraft(draftId);
 		outboundDialogVisible.value = true;
 		try {
