@@ -905,6 +905,8 @@ async function handleDialogClose() {
 		const draftId = await saveDraft(props.userInfo, () => emit('refresh'), true);
 		if (draftId) {
 			emit('minimize', { draftId, ...minimizeInfo });
+			// 缩小后关闭弹窗，避免空面板残留；下次打开会经 openNew 生成新单号
+			visible.value = false;
 		}
 
 	}

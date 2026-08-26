@@ -8,6 +8,7 @@
  */
 import { ref, onUnmounted, onBeforeUnmount, onMounted, type Ref } from 'vue';
 import { ElMessage } from 'element-plus';
+import { generateOutboundOrderNumber } from './useCodeValidation';
 
 export function useAutoSave(
   service: any,
@@ -189,6 +190,9 @@ export function useAutoSave(
     currentDraftId.value = null;
     lastAutoSaveTime.value = null;
     isAutoSaving.value = false;
+    // 预生成新的出库单号：缩小后面板会被重置但不会重新调用 openNew，
+    // 若不在此刷新，下一次缩小会复用同一单号，导致多个缩小单号一致
+    outboundOrderNumber.value = generateOutboundOrderNumber();
   }
 
   async function deleteDraft() {
