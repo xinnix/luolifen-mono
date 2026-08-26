@@ -16,6 +16,53 @@
 		<!-- 扫码区域 -->
 		<view class="scan-section">
 			<view class="camera-container">
+				<!-- #ifdef H5 -->
+				<!-- H5：内嵌实时预览 + 连续扫码（<camera> 组件 H5 不可用，改用 getUserMedia + ZXing 解码） -->
+				<view class="h5-camera">
+					<view id="h5-return-scan-host" class="h5-camera-host"></view>
+
+					<!-- 运行中：扫描框覆盖层 -->
+					<view v-if="h5State === 'running'" class="scan-overlay h5-overlay">
+						<view class="scan-frame">
+							<view class="scan-corner scan-corner-tl"></view>
+							<view class="scan-corner scan-corner-tr"></view>
+							<view class="scan-corner scan-corner-bl"></view>
+							<view class="scan-corner scan-corner-br"></view>
+						</view>
+						<view class="scan-tips">请将产品码对准扫描框，支持连续核查</view>
+					</view>
+
+					<!-- 未运行：点击开启（idle/starting/denied/error） -->
+					<view v-else class="h5-camera-mask" @click="h5Start">
+						<view v-if="h5State === 'starting'" class="h5-camera-idle">
+							<text class="scan-tips">正在启动摄像头…</text>
+						</view>
+						<view v-else-if="h5State === 'denied'" class="permission-placeholder">
+							<uni-icons type="camera-filled" size="64" color="#94A3B8"></uni-icons>
+							<text class="permission-title">未获得摄像头权限</text>
+							<text class="permission-desc">请在浏览器设置中允许摄像头后，点击此处重试</text>
+						</view>
+						<view v-else-if="h5State === 'error'" class="permission-placeholder">
+							<uni-icons type="info-filled" size="64" color="#94A3B8"></uni-icons>
+							<text class="permission-title">摄像头不可用</text>
+							<text class="permission-desc">未检测到可用摄像头，请使用下方手动输入</text>
+						</view>
+						<view v-else class="h5-camera-idle">
+							<view class="scan-frame">
+								<view class="scan-corner scan-corner-tl"></view>
+								<view class="scan-corner scan-corner-tr"></view>
+								<view class="scan-corner scan-corner-bl"></view>
+								<view class="scan-corner scan-corner-br"></view>
+							</view>
+							<text class="scan-tips">点击开启摄像头</text>
+							<text class="scan-tips-sub">开启后可连续核查退货条码</text>
+						</view>
+					</view>
+				</view>
+				<!-- #endif -->
+
+				<!-- #ifndef APP-PLUS || H5 -->
+				<!-- 微信小程序：<camera> 组件 -->
 				<camera
 					device-position="back"
 					mode="scanCode"
@@ -34,6 +81,7 @@
 						<cover-view class="scan-tips">请将产品码对准扫描框</cover-view>
 					</cover-view>
 				</camera>
+				<!-- #endif -->
 			</view>
 
 			<!-- 手动输入 -->
@@ -219,6 +267,7 @@
 import { ref, computed } from "vue";
 import { service } from "/@/cool";
 import { useUserStore } from "/@/cool/store/user";
+import { useH5Scanner } from "/@/hooks/useH5Scanner";
 
 const user = useUserStore();
 
@@ -238,6 +287,19 @@ const lastResult = ref<{ show: boolean; type: "success" | "error"; message: stri
 	type: "success",
 	message: "",
 });
+
+// H5：内嵌实时预览 + 连续扫码（hook 在非 H5 平台是 no-op 桩，不影响 App/小程序构建）
+const h5 = useH5Scanner({
+	containerId: "h5-return-scan-host",
+	onDecode: (text: string) => {
+		// 复用原生摄像头扫码处理（含清码、防抖、查询与结果显示），保证退回逻辑一致
+		handleCameraScan({ detail: { result: text } });
+	},
+});
+const h5State = h5.state;
+function h5Start() {
+	h5.start();
+}
 
 // 退货表单
 const isQualityIssue = ref(false);
@@ -439,69 +501,142 @@ function goBack() {
 	padding: 40rpx 0 24rpx;
 
 	.camera-container {
+		// 扫描框覆盖层（小程序 <camera> 与 H5 内嵌预览共用）
+		.scan-overlay {
+			position: absolute;
+			top: 0;
+			left: 0;
+			width: 100%;
+			height: 100%;
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			justify-content: center;
+
+			.scan-frame {
+				width: 300rpx;
+				height: 200rpx;
+				position: relative;
+				border: 2rpx dashed rgba(255, 255, 255, 0.5);
+				border-radius: 12rpx;
+
+				.scan-corner {
+					position: absolute;
+					width: 40rpx;
+					height: 40rpx;
+					border-color: #fff;
+					border-style: solid;
+
+					&-tl {
+						top: -2rpx;
+						left: -2rpx;
+						border-width: 4rpx 0 0 4rpx;
+						border-top-left-radius: 8rpx;
+					}
+					&-tr {
+						top: -2rpx;
+						right: -2rpx;
+						border-width: 4rpx 4rpx 0 0;
+						border-top-right-radius: 8rpx;
+					}
+					&-bl {
+						bottom: -2rpx;
+						left: -2rpx;
+						border-width: 0 0 4rpx 4rpx;
+						border-bottom-left-radius: 8rpx;
+					}
+					&-br {
+						bottom: -2rpx;
+						right: -2rpx;
+						border-width: 0 4rpx 4rpx 0;
+						border-bottom-right-radius: 8rpx;
+					}
+				}
+			}
+
+			.scan-tips {
+				color: #fff;
+				font-size: 22rpx;
+				opacity: 0.8;
+				margin-top: 16rpx;
+			}
+		}
+
 		.camera-view {
 			width: 100%;
 			height: 360rpx;
 			position: relative;
+		}
 
-			.scan-overlay {
+		// H5：内嵌实时预览 + 连续扫码（<camera> 组件 H5 不可用）
+		.h5-camera {
+			position: relative;
+			width: 100%;
+			height: 360rpx;
+			background: #000000;
+
+			.h5-camera-host {
+				width: 100%;
+				height: 100%;
+			}
+
+			// 未启动遮罩（点击开启 / 权限引导）
+			.h5-camera-mask {
 				position: absolute;
 				top: 0;
 				left: 0;
 				width: 100%;
 				height: 100%;
 				display: flex;
+				align-items: center;
+				justify-content: center;
+				background: rgba(0, 0, 0, 0.85);
+				cursor: pointer;
+				z-index: 2;
+			}
+
+			.h5-camera-idle {
+				display: flex;
 				flex-direction: column;
 				align-items: center;
 				justify-content: center;
+			}
 
-				.scan-frame {
-					width: 300rpx;
-					height: 200rpx;
-					position: relative;
-					border: 2rpx dashed rgba(255, 255, 255, 0.5);
-					border-radius: 12rpx;
+			.permission-placeholder {
+				width: 100%;
+				height: 100%;
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				justify-content: center;
+				gap: 12rpx;
+				background: #f1f5f9;
 
-					.scan-corner {
-						position: absolute;
-						width: 40rpx;
-						height: 40rpx;
-						border-color: #fff;
-						border-style: solid;
-
-						&-tl {
-							top: -2rpx;
-							left: -2rpx;
-							border-width: 4rpx 0 0 4rpx;
-							border-top-left-radius: 8rpx;
-						}
-						&-tr {
-							top: -2rpx;
-							right: -2rpx;
-							border-width: 4rpx 4rpx 0 0;
-							border-top-right-radius: 8rpx;
-						}
-						&-bl {
-							bottom: -2rpx;
-							left: -2rpx;
-							border-width: 0 0 4rpx 4rpx;
-							border-bottom-left-radius: 8rpx;
-						}
-						&-br {
-							bottom: -2rpx;
-							right: -2rpx;
-							border-width: 0 4rpx 4rpx 0;
-							border-bottom-right-radius: 8rpx;
-						}
-					}
+				.permission-title {
+					font-size: 28rpx;
+					color: #475569;
+					font-weight: 600;
 				}
 
-				.scan-tips {
-					color: #fff;
-					font-size: 22rpx;
-					opacity: 0.8;
-					margin-top: 16rpx;
+				.permission-desc {
+					font-size: 24rpx;
+					color: #94a3b8;
+					padding: 0 40rpx;
+					text-align: center;
 				}
+			}
+
+			.scan-tips-sub {
+				margin-top: 16rpx;
+				color: rgba(255, 255, 255, 0.7);
+				font-size: 22rpx;
+				text-align: center;
+			}
+
+			// H5 运行中覆盖层：事件穿透，避免挡住预览
+			.h5-overlay {
+				pointer-events: none;
+				z-index: 1;
 			}
 		}
 	}

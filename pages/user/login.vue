@@ -11,8 +11,8 @@
 
 		<!-- 底部操作区域 -->
 		<view class="bottom-section">
-			<!-- #ifdef APP-PLUS -->
-			<!-- 安卓 App：账号密码登录 -->
+			<!-- #ifdef APP-PLUS || H5 -->
+			<!-- 安卓 App / H5：账号密码登录 -->
 			<view class="account-login">
 				<view class="field">
 					<text class="field-label">账号</text>
@@ -44,8 +44,8 @@
 			</view>
 			<!-- #endif -->
 
-			<!-- #ifndef APP-PLUS -->
-			<!-- 第一步：微信登录 -->
+			<!-- #ifndef APP-PLUS || H5 -->
+			<!-- 第一步：微信登录（微信小程序） -->
 			<button v-if="loginStep === 1" class="login-btn" @click="wxLogin" :disabled="loading">
 				{{ loading ? "登录中..." : "登录" }}
 			</button>

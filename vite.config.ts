@@ -26,6 +26,12 @@ export default defineConfig(() => {
 				overlay: true,
 			},
 		},
+		optimizeDeps: {
+			// uni-app 页面是懒加载动态 import，vite 启动扫描发现不了 useH5Scanner 里的
+			// @zxing/library，会在首次进入扫码页时中途重新预构建，触发 504 Outdated
+			// Optimize Dep。声明在启动时预构建，避免该问题。
+			include: ["@zxing/library"],
+		},
 		resolve: {
 			alias: {
 				"/@": resolve("./"),

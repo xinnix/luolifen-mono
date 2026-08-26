@@ -47,8 +47,55 @@
 			</view>
 			<!-- #endif -->
 
-			<!-- #ifndef APP-PLUS -->
-			<!-- 摄像头组件 -->
+			<!-- #ifdef H5 -->
+			<!-- H5：内嵌实时预览 + 连续扫码（<camera> 组件 H5 不可用，改用 getUserMedia + ZXing 解码） -->
+			<view class="camera-wrapper">
+				<view class="h5-camera">
+					<view id="h5-codedetail-scan-host" class="h5-camera-host"></view>
+
+					<!-- 运行中：扫描框覆盖层 -->
+					<view v-if="h5State === 'running'" class="scan-overlay h5-overlay">
+						<view class="scan-frame">
+							<view class="scan-corner scan-corner-tl"></view>
+							<view class="scan-corner scan-corner-tr"></view>
+							<view class="scan-corner scan-corner-bl"></view>
+							<view class="scan-corner scan-corner-br"></view>
+						</view>
+						<view class="scan-tips">请将条码对准扫描框，支持连续核对</view>
+					</view>
+
+					<!-- 未运行：点击开启（idle/starting/denied/error） -->
+					<view v-else class="h5-camera-mask" @click="h5Start">
+						<view v-if="h5State === 'starting'" class="h5-camera-idle">
+							<text class="scan-tips">正在启动摄像头…</text>
+						</view>
+						<view v-else-if="h5State === 'denied'" class="permission-placeholder">
+							<uni-icons type="camera-filled" size="64" color="#94A3B8"></uni-icons>
+							<text class="permission-title">未获得摄像头权限</text>
+							<text class="permission-desc">请在浏览器设置中允许摄像头后，点击此处重试</text>
+						</view>
+						<view v-else-if="h5State === 'error'" class="permission-placeholder">
+							<uni-icons type="info-filled" size="64" color="#94A3B8"></uni-icons>
+							<text class="permission-title">摄像头不可用</text>
+							<text class="permission-desc">未检测到可用摄像头，请使用下方手动输入</text>
+						</view>
+						<view v-else class="h5-camera-idle">
+							<view class="scan-frame">
+								<view class="scan-corner scan-corner-tl"></view>
+								<view class="scan-corner scan-corner-tr"></view>
+								<view class="scan-corner scan-corner-bl"></view>
+								<view class="scan-corner scan-corner-br"></view>
+							</view>
+							<text class="scan-tips">点击开启摄像头</text>
+							<text class="scan-tips-sub">开启后可连续核对条码</text>
+						</view>
+					</view>
+				</view>
+			</view>
+			<!-- #endif -->
+
+			<!-- #ifndef APP-PLUS || H5 -->
+			<!-- 摄像头组件（微信小程序） -->
 			<view v-if="cameraAuthorized" class="camera-wrapper">
 				<camera
 					device-position="back"
@@ -433,13 +480,27 @@
 
 <script lang="ts" setup>
 import { onLoad } from "@dcloudio/uni-app";
-import { ref, computed, nextTick } from "vue";
+import { ref, computed, nextTick, watch } from "vue";
 import { service } from "/@/cool";
 import { useUserStore } from "/@/cool/store/user";
 import { useCameraPermission } from "/@/hooks/useCameraPermission";
+import { useH5Scanner } from "/@/hooks/useH5Scanner";
 const user = useUserStore();
 // 摄像头权限管理（用户拒绝后引导去设置页重新开启）
 const { status, cameraAuthorized, requestCameraPermission } = useCameraPermission();
+
+// H5：内嵌实时预览 + 连续扫码（hook 在非 H5 平台是 no-op 桩，不影响 App/小程序构建）
+const h5 = useH5Scanner({
+	containerId: "h5-codedetail-scan-host",
+	onDecode: (text: string) => {
+		// 复用原生摄像头扫码处理，扫完自动复位可继续扫下一个
+		handleScanResult(String(text).trim());
+	},
+});
+const h5State = h5.state;
+function h5Start() {
+	h5.start();
+}
 // 响应式数据
 const transfer = ref<any>(null);
 const allCodes = ref<any[]>([]);
@@ -627,6 +688,14 @@ const progressPercentage = computed(() => {
 const isTransferCompleted = computed(() => {
 	return transfer.value?.status === 1; // 1表示已确认（已完成）
 });
+
+// 核对模式区域隐藏（退出核对 / 核对完成）时释放 H5 摄像头，避免遗留占用
+watch(
+	() => isCheckMode.value && !isTransferCompleted.value,
+	(v) => {
+		if (!v) h5.stop();
+	}
+);
 
 // 核验相关计算属性
 const isCheckComplete = computed(() => {
@@ -998,9 +1067,10 @@ onLoad((options) => {
 
 	// 异步获取数据
 	loadTransferData(id);
-	// #ifndef APP-PLUS
+	// #ifndef APP-PLUS || H5
 	// 请求摄像头权限（被拒后自动引导用户去设置页重新开启）
 	// App端由 uni.scanCode 调起原生扫码时自行申请权限，无需提前弹框
+	// H5 权限由 useH5Scanner 在点击开启时由浏览器弹框处理
 	requestCameraPermission();
 	// #endif
 });
@@ -1140,6 +1210,64 @@ async function loadTransferData(id: string) {
 		.camera-view {
 			width: 100%;
 			height: 100%;
+		}
+
+		// H5：内嵌实时预览 + 连续扫码（<camera> 组件 H5 不可用）
+		.h5-camera {
+			position: relative;
+			width: 100%;
+			height: 100%;
+			background: #000000;
+
+			.h5-camera-host {
+				width: 100%;
+				height: 100%;
+			}
+
+			// 未启动遮罩（点击开启 / 权限引导）
+			.h5-camera-mask {
+				position: absolute;
+				top: 0;
+				left: 0;
+				width: 100%;
+				height: 100%;
+				display: flex;
+				align-items: center;
+				justify-content: center;
+				background: rgba(0, 0, 0, 0.85);
+				cursor: pointer;
+				z-index: 2;
+			}
+
+			.h5-camera-idle {
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				justify-content: center;
+			}
+
+			.scan-tips {
+				margin-top: 32rpx;
+				color: #ffffff;
+				font-size: 24rpx;
+				text-align: center;
+				background: rgba(0, 0, 0, 0.6);
+				padding: 12rpx 24rpx;
+				border-radius: 8rpx;
+			}
+
+			.scan-tips-sub {
+				margin-top: 16rpx;
+				color: rgba(255, 255, 255, 0.7);
+				font-size: 22rpx;
+				text-align: center;
+			}
+
+			// H5 运行中覆盖层：事件穿透，避免挡住预览
+			.h5-overlay {
+				pointer-events: none;
+				z-index: 1;
+			}
 		}
 
 		// App端：原生扫码入口（<camera> 组件在 App 端不支持）
