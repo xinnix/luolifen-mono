@@ -77,4 +77,8 @@ export class AdminDealerDealerController extends BaseController {
   async stats(@Body() params: { brandId?: number; status?: number; keyWord?: string }) {
     return this.ok(await this.dealerDealerService.stats(params));
   }
+  @Post('/search')
+  async search(@Body() params: { keyWord?: string; brandId?: number; parentId: number }) {
+    return this.ok(await this.dealerDealerService.search(params));
+  }
 }

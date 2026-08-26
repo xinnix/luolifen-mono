@@ -538,6 +538,37 @@ export class DealerDealerService extends BaseService {
   }
 
   /**
+   * 关键字检索当前经销商下的所有下级经销商（含门店，跨层级）。
+   * 用于发货/调拨面板的收货方检索：可选范围与懒加载树一致，但结果平铺返回（非树结构）。
+   * 命中条件：name / dealerCode 模糊匹配，品牌命中（FIND_IN_SET），状态启用，未删除。
+   */
+  async search(param: { keyWord?: string; brandId?: number; parentId: number }) {
+    const keyWord = (param.keyWord || '').trim();
+    if (!keyWord || !param.parentId) return [];
+
+    // 收集以 parentId 为根的子树（不含根本身，发货方不能发给自己）
+    const descendantIds = await this.getChildrenDealers(param.parentId);
+    if (descendantIds.length === 0) return [];
+
+    const qb = this.dealerDealerEntity
+      .createQueryBuilder('a')
+      .where('a.isDeleted = 0')
+      .andWhere('a.status = 1')
+      .andWhere('a.id IN (:...ids)', { ids: descendantIds })
+      .andWhere('(a.name LIKE :keyWord OR a.dealerCode LIKE :keyWord)', {
+        keyWord: `%${keyWord}%`,
+      });
+
+    const brandId = Number(param.brandId);
+    if (Number.isFinite(brandId) && brandId > 0) {
+      qb.andWhere(`FIND_IN_SET(${brandId}, a.brandIds)`);
+    }
+
+    qb.orderBy('a.level', 'ASC').addOrderBy('a.id', 'ASC');
+    return qb.getMany();
+  }
+
+  /**
    * 批量导入
    *
    * 参考产品导入的覆盖逻辑：以编号（dealerCode）作为唯一标识，
