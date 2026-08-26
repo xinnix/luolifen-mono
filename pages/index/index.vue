@@ -476,30 +476,13 @@ onShow(async () => {
         });
 
         if (pendingBrandId.value) {
-            // 从其他小程序跳转过来，有指定的品牌
+            // 从其他小程序跳转过来，有指定的品牌。
+            // 注意：不在此自动创建品牌账户——账户只允许在「扫码领取积分」或「后台创建客户」时落库，
+            // 未开通该品牌账户时保持现有账户不变（不会再出现 0 分空账户）。
             const targetId = pendingBrandId.value;
-            const existingAccount = accounts.find((a: any) => a.brandId === targetId);
-            let finalAccounts = accounts;
 
-            if (!existingAccount) {
-                // 没有该品牌的账户，自动创建一个积分为 0 的账户
-                try {
-                    await service.user.account.getAccountInfoByUserId({
-                        userId: user.info?.id,
-                        brandId: targetId,
-                    });
-                    console.log('[品牌跳转] 已自动创建品牌账户，brandId:', targetId);
-                    // 重新获取账户列表
-                    finalAccounts = await service.user.account.listByUserId({
-                        userId: user.info?.id,
-                    });
-                } catch (err) {
-                    console.error('[品牌跳转] 创建账户失败:', err);
-                }
-            }
-
-            // 初始化品牌并切换到指定品牌卡片
-            brand.initBrand(finalAccounts);
+            // 初始化品牌并切换到指定品牌卡片（有该品牌账户才切换，无则保持默认选中第一个）
+            brand.initBrand(accounts);
             const targetIdx = brand.brandAccounts.findIndex((a: any) => a.brandId === targetId);
             if (targetIdx !== -1) {
                 brand.switchBrandByIndex(targetIdx);
