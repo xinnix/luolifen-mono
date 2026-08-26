@@ -34,6 +34,8 @@ export class InventoryStockEvent {
   inventoryAdjustEntity: Repository<InventoryAdjustEntity>;
   @InjectEntityModel(ItemCodeCodeEntity)
   itemCodeCodeEntity: Repository<ItemCodeCodeEntity>;
+  @InjectEntityModel(ItemCodePackLogEntity)
+  itemCodePacklogEntity: Repository<ItemCodePackLogEntity>;
   @InjectEntityModel(ConfConfEntity)
   globalConfigEntity: Repository<ConfConfEntity>;
 
@@ -492,6 +494,40 @@ export class InventoryStockEvent {
       1,
       '售出：' + code.codeValue
     );
+
+    // 售出箱内单品时同步"拆箱"：把所属整箱标记为已拆包（纯拆箱动作，不清 relatedBoxCode）
+    // 与发货时单独发一件箱内产品触发的拆箱保持一致（见 transfer.updateBoxCodeStatus）
+    if (code.relatedBoxCode) {
+      try {
+        const result = await this.itemCodePacklogEntity
+          .createQueryBuilder()
+          .update(ItemCodePackLogEntity)
+          .set({
+            packStatus: 2, // 已拆包
+            unpackTime: new Date(),
+            unpackOperatorId: code.buyerId,
+            unpackOperatorName: '消费者扫码售出',
+          })
+          .where('boxCode = :boxCode', { boxCode: code.relatedBoxCode })
+          .andWhere('status = 1') // 已确认的箱
+          .andWhere('packStatus = 1') // 仅已打包的箱需拆；已拆或无效行不覆盖
+          .execute();
+
+        if (result.affected > 0) {
+          this.logger.info('售出触发拆箱', {
+            boxCode: code.relatedBoxCode,
+            codeValue: code.codeValue,
+          });
+        }
+      } catch (error) {
+        // 拆箱失败不能阻断已完成的售出，仅记录，避免箱体状态残留
+        this.logger.error('售出触发拆箱失败', {
+          boxCode: code.relatedBoxCode,
+          codeValue: code.codeValue,
+          error: error.message,
+        });
+      }
+    }
   }
 
   /**
