@@ -320,9 +320,9 @@
 					</view>
 
 					<view class="dialog-actions">
-						<button class="secondary-btn" @click="backToHome">
-							<uni-icons type="home" size="16" color="var(--text-secondary)" />
-							<text>返回首页</text>
+						<button class="secondary-btn" @click="continueVerify">
+							<uni-icons type="scan" size="16" color="var(--text-secondary)" />
+							<text>继续验真</text>
 						</button>
 						<button class="primary-btn" @click="navigateToMall">
 							<uni-icons type="shop" size="16" color="#ffffff" />
@@ -931,6 +931,12 @@ function backToHome() {
 		path: "/pages/scan/verify",
 		mode: "reLaunch",
 	});
+}
+
+// 继续验真：关闭弹窗并重置页面状态，直接进入扫码流程
+function continueVerify() {
+	resetToInitial();
+	startScan();
 }
 
 // 联系客服

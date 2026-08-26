@@ -1,167 +1,12 @@
 declare namespace Eps {
 	interface BrandBrandEntity {
 		/**
-		 * ID
-		 */
-		id?: number;
-
-		/**
-		 * 名称
-		 */
-		name?: string;
-
-		/**
-		 * Logo
-		 */
-		logo?: string;
-
-		/**
-		 * 成立时间
-		 */
-		foundingDate?: Date;
-
-		/**
-		 * 官网链接
-		 */
-		websiteLink?: string;
-
-		/**
-		 * 描述
-		 */
-		description?: string;
-
-		/**
-		 * 状态
-		 */
-		status?: number;
-
-		/**
-		 * 码值前缀
-		 */
-		codePrefix?: string;
-
-		/**
-		 * 是否删除
-		 */
-		isDeleted?: number;
-
-		/**
-		 * 创建时间
-		 */
-		createTime?: string;
-
-		/**
-		 * 更新时间
-		 */
-		updateTime?: string;
-
-		/**
 		 * 任意键值
 		 */
 		[key: string]: any;
 	}
 
 	interface BrandConfEntity {
-		/**
-		 * ID
-		 */
-		id?: number;
-
-		/**
-		 * 品牌id
-		 */
-		brandId?: number;
-
-		/**
-		 * 小程序 appId
-		 */
-		appId?: string;
-
-		/**
-		 * secret
-		 */
-		secret?: string;
-
-		/**
-		 * youzan kdt_id
-		 */
-		youzanKdtId?: string;
-
-		/**
-		 * 公众号 appId
-		 */
-		mpAppId?: string;
-
-		/**
-		 * 公众号 secret
-		 */
-		mpSecret?: string;
-
-		/**
-		 * 商户 id
-		 */
-		mchid?: string;
-
-		/**
-		 * 商户 publicKey
-		 */
-		publicKey?: string;
-
-		/**
-		 * 商户 privateKey
-		 */
-		privateKey?: string;
-
-		/**
-		 * apiV3Key
-		 */
-		apiV3Key?: string;
-
-		/**
-		 * 开屏图
-		 */
-		splashScreen?: string;
-
-		/**
-		 * 主背景图
-		 */
-		mainBg?: string;
-
-		/**
-		 * logo图
-		 */
-		logo?: string;
-
-		/**
-		 * 域名
-		 */
-		domain?: string;
-
-		/**
-		 * 客服电话
-		 */
-		servicePhone?: string;
-
-		/**
-		 * 客服邮箱
-		 */
-		serviceEmail?: string;
-
-		/**
-		 * 是否删除
-		 */
-		isDeleted?: number;
-
-		/**
-		 * 创建时间
-		 */
-		createTime?: string;
-
-		/**
-		 * 更新时间
-		 */
-		updateTime?: string;
-
 		/**
 		 * 任意键值
 		 */
@@ -170,162 +15,12 @@ declare namespace Eps {
 
 	interface CouponCouponEntity {
 		/**
-		 * ID
-		 */
-		id?: number;
-
-		/**
-		 * 优惠券名称
-		 */
-		name?: string;
-
-		/**
-		 * 描述
-		 */
-		description?: string;
-
-		/**
-		 * 面值
-		 */
-		price?: number;
-
-		/**
-		 * 有效期天数
-		 */
-		validDays?: number;
-
-		/**
-		 * 状态
-		 */
-		status?: number;
-
-		/**
-		 * 创建时间
-		 */
-		createTime?: string;
-
-		/**
-		 * 更新时间
-		 */
-		updateTime?: string;
-
-		/**
 		 * 任意键值
 		 */
 		[key: string]: any;
 	}
 
 	interface DealerDealerEntity {
-		/**
-		 * ID
-		 */
-		id?: number;
-
-		/**
-		 * 名称
-		 */
-		name?: string;
-
-		/**
-		 * 级别
-		 */
-		level?: number;
-
-		/**
-		 * 状态
-		 */
-		status?: number;
-
-		/**
-		 * 地址
-		 */
-		address?: string;
-
-		/**
-		 * 省
-		 */
-		province?: string;
-
-		/**
-		 * 市
-		 */
-		city?: string;
-
-		/**
-		 * 区
-		 */
-		district?: string;
-
-		/**
-		 * 详细地址
-		 */
-		detailAddress?: string;
-
-		/**
-		 * 销售区域
-		 */
-		salesArea?: string;
-
-		/**
-		 * 坐标
-		 */
-		coordinates?: string[];
-
-		/**
-		 * 联系人
-		 */
-		contact?: string;
-
-		/**
-		 * 电话
-		 */
-		phone?: string;
-
-		/**
-		 * 上级ID
-		 */
-		parentId?: number;
-
-		/**
-		 * 代理品牌
-		 */
-		brandIds?: string[];
-
-		/**
-		 * 是否是门店 0:否 1:是
-		 */
-		isStore?: number;
-
-		/**
-		 * 注册码
-		 */
-		registerCode?: string;
-
-		/**
-		 * 经销商编号
-		 */
-		dealerCode?: string;
-
-		/**
-		 * 是否是导入
-		 */
-		isImport?: number;
-
-		/**
-		 * 是否被删除
-		 */
-		isDeleted?: number;
-
-		/**
-		 * 创建时间
-		 */
-		createTime?: string;
-
-		/**
-		 * 更新时间
-		 */
-		updateTime?: string;
-
 		/**
 		 * 任意键值
 		 */
@@ -334,167 +29,12 @@ declare namespace Eps {
 
 	interface DemoGoodsEntity {
 		/**
-		 * ID
-		 */
-		id?: number;
-
-		/**
-		 * 标题
-		 */
-		title?: string;
-
-		/**
-		 * 价格
-		 */
-		price?: number;
-
-		/**
-		 * 描述
-		 */
-		description?: string;
-
-		/**
-		 * 主图
-		 */
-		mainImage?: string;
-
-		/**
-		 * 分类
-		 */
-		type?: number;
-
-		/**
-		 * 状态
-		 */
-		status?: number;
-
-		/**
-		 * 示例图
-		 */
-		exampleImages?: json;
-
-		/**
-		 * 库存
-		 */
-		stock?: number;
-
-		/**
-		 * 创建时间
-		 */
-		createTime?: string;
-
-		/**
-		 * 更新时间
-		 */
-		updateTime?: string;
-
-		/**
 		 * 任意键值
 		 */
 		[key: string]: any;
 	}
 
 	interface ConfConfEntity {
-		/**
-		 * ID
-		 */
-		id?: number;
-
-		/**
-		 * 经销商自动收货时长（天）
-		 */
-		confirmTransferInDays?: number;
-
-		/**
-		 * 销售积分是否用户扫码后获得
-		 */
-		isAddSalerPointAfterUserGet?: number;
-
-		/**
-		 * 导购关联模式 0-不关联 1-关联
-		 */
-		isGuideLinkedMode?: number;
-
-		/**
-		 * 区域经销商高库存阈值
-		 */
-		regionalDealerHighStockThreshold?: number;
-
-		/**
-		 * 区域经销商低库存阈值
-		 */
-		regionalDealerLowStockThreshold?: number;
-
-		/**
-		 * 门店高库存阈值
-		 */
-		storeHighStockThreshold?: number;
-
-		/**
-		 * 门店低库存阈值
-		 */
-		storeLowStockThreshold?: number;
-
-		/**
-		 * 产品滞销天数阈值
-		 */
-		productSlowMovingDaysThreshold?: number;
-
-		/**
-		 * 产品退货期限
-		 */
-		productReturnDaysThreshold?: number;
-
-		/**
-		 * 客服电话
-		 */
-		customerServicePhone?: string;
-
-		/**
-		 * 客服微信链接
-		 */
-		customerServiceWechatLink?: string;
-
-		/**
-		 * 企业id
-		 */
-		corpId?: string;
-
-		/**
-		 * 企业密钥
-		 */
-		corpSecret?: string;
-
-		/**
-		 * 企业微信应用 id
-		 */
-		agentId?: string;
-
-		/**
-		 * 商城appid
-		 */
-		shopAppid?: string;
-
-		/**
-		 * 商城链接
-		 */
-		shopLink?: string;
-
-		/**
-		 * 商城头图
-		 */
-		shopBannerImg?: string;
-
-		/**
-		 * 创建时间
-		 */
-		createTime?: string;
-
-		/**
-		 * 更新时间
-		 */
-		updateTime?: string;
-
 		/**
 		 * 任意键值
 		 */
@@ -503,126 +43,6 @@ declare namespace Eps {
 
 	interface GoodsGoodsEntity {
 		/**
-		 * ID
-		 */
-		id?: number;
-
-		/**
-		 * 名称
-		 */
-		name?: string;
-
-		/**
-		 * 描述
-		 */
-		description?: string;
-
-		/**
-		 * 类型0实物 1虚拟
-		 */
-		type?: number;
-
-		/**
-		 * 关联卡卷
-		 */
-		couponId?: number;
-
-		/**
-		 * 主图 w255 h312
-		 */
-		mainPic?: string;
-
-		/**
-		 * 方图
-		 */
-		squarePic?: string;
-
-		/**
-		 * 详情图 w344
-		 */
-		detailPic?: string;
-
-		/**
-		 * 现金价格 单位：分
-		 */
-		price?: number;
-
-		/**
-		 * 成本价 单位：分
-		 */
-		cost?: number;
-
-		/**
-		 * 花费现金 单位：分
-		 */
-		costCash?: number;
-
-		/**
-		 * 花费积分
-		 */
-		costPoints?: number;
-
-		/**
-		 * 库存量
-		 */
-		stock?: number;
-
-		/**
-		 * 启用状态
-		 */
-		status?: number;
-
-		/**
-		 * 支付方式 0积分兑换 1现金购买 2混合支付
-		 */
-		payType?: number;
-
-		/**
-		 * 是否精选
-		 */
-		isRecommend?: boolean;
-
-		/**
-		 * 所属品牌
-		 */
-		brandId?: number;
-
-		/**
-		 * 领取方式
-		 */
-		pickupType?: number;
-
-		/**
-		 * 是否可积分兑换
-		 */
-		pointsEnabled?: number;
-
-		/**
-		 * 是否可现金购买
-		 */
-		cashEnabled?: number;
-
-		/**
-		 * 是否可混合支付
-		 */
-		mixedEnabled?: number;
-
-		/**
-		 * 是否被删除
-		 */
-		isDeleted?: boolean;
-
-		/**
-		 * 创建时间
-		 */
-		createTime?: string;
-
-		/**
-		 * 更新时间
-		 */
-		updateTime?: string;
-
-		/**
 		 * 任意键值
 		 */
 		[key: string]: any;
@@ -630,40 +50,12 @@ declare namespace Eps {
 
 	interface GoodsShoppingCartEntity {
 		/**
-		 * ID
+		 * 任意键值
 		 */
-		id?: number;
+		[key: string]: any;
+	}
 
-		/**
-		 * 用户ID
-		 */
-		userId?: number;
-
-		/**
-		 * 商品ID
-		 */
-		goodsId?: number;
-
-		/**
-		 * 购买数量
-		 */
-		quantity?: number;
-
-		/**
-		 * 备注
-		 */
-		remark?: string;
-
-		/**
-		 * 创建时间
-		 */
-		createTime?: string;
-
-		/**
-		 * 更新时间
-		 */
-		updateTime?: string;
-
+	interface InventoryReturnRecordsEntity {
 		/**
 		 * 任意键值
 		 */
@@ -672,242 +64,12 @@ declare namespace Eps {
 
 	interface InventoryStockEntity {
 		/**
-		 * ID
-		 */
-		id?: number;
-
-		/**
-		 * 产品ID
-		 */
-		productId?: number;
-
-		/**
-		 * 经销商ID
-		 */
-		dealerId?: number;
-
-		/**
-		 * 累计存量
-		 */
-		totalProductionQuantity?: number;
-
-		/**
-		 * 当前库存量
-		 */
-		currentStockQuantity?: number;
-
-		/**
-		 * 最低库存预警值
-		 */
-		minimumStockWarningValue?: number;
-
-		/**
-		 * 产品名称
-		 */
-		productName?: string;
-
-		/**
-		 * 产品编号
-		 */
-		productNo?: string;
-
-		/**
-		 * 经销商名称
-		 */
-		dealerName?: string;
-
-		/**
-		 * 创建时间
-		 */
-		createTime?: string;
-
-		/**
-		 * 更新时间
-		 */
-		updateTime?: string;
-
-		/**
-		 * 品牌名称
-		 */
-		brandName?: string;
-
-		/**
-		 * 品牌ID
-		 */
-		brandId?: number;
-
-		/**
 		 * 任意键值
 		 */
 		[key: string]: any;
 	}
 
 	interface InventoryTransferEntity {
-		/**
-		 * ID
-		 */
-		id?: number;
-
-		/**
-		 * 流转单号
-		 */
-		transferOrderNumber?: string;
-
-		/**
-		 * 来源经销商ID
-		 */
-		fromDealerId?: number;
-
-		/**
-		 * 来源经销商名称
-		 */
-		fromDealerName?: string;
-
-		/**
-		 * 目标经销商ID
-		 */
-		toDealerId?: number;
-
-		/**
-		 * 目标经销商名称
-		 */
-		toDealerName?: string;
-
-		/**
-		 * 流转开始时间
-		 */
-		transferStartTime?: Date;
-
-		/**
-		 * 流转确认时间
-		 */
-		transferConfirmTime?: Date;
-
-		/**
-		 * 备注
-		 */
-		remark?: string;
-
-		/**
-		 * 状态 0-流转中 1-已完成 2-暂存中 3-已撤销
-		 */
-		status?: number;
-
-		/**
-		 * 发货人ID
-		 */
-		senderId?: number;
-
-		/**
-		 * 发货人名称
-		 */
-		senderName?: string;
-
-		/**
-		 * 发货人手机号
-		 */
-		senderPhone?: string;
-
-		/**
-		 * 确认人ID
-		 */
-		receiverId?: number;
-
-		/**
-		 * 确认人名称
-		 */
-		receiverName?: string;
-
-		/**
-		 * 物流单号
-		 */
-		logisticsNo?: string;
-
-		/**
-		 * 物流公司
-		 */
-		logisticsCompany?: string;
-
-		/**
-		 * 扫码明细
-		 */
-		scannedMetadata?: json;
-
-		/**
-		 * 箱码
-		 */
-		boxCodes?: string[];
-
-		/**
-		 * 产品码
-		 */
-		productCodes?: string[];
-
-		/**
-		 * 此次发货导致的箱码拆包的情况
-		 */
-		unpackedBoxCodes?: string[];
-
-		/**
-		 * 撤销人ID
-		 */
-		revokeId?: number;
-
-		/**
-		 * 撤销人名称
-		 */
-		revokeName?: string;
-
-		/**
-		 * 撤销时间
-		 */
-		revokeTime?: Date;
-
-		/**
-		 * 产品数据统计
-		 */
-		productStats?: json;
-
-		/**
-		 * 类型 0-正常 1-退货 2-调拨
-		 */
-		type?: number;
-
-		/**
-		 * 是否快捷退货 0-否 1-是
-		 */
-		isQuickReturn?: number;
-
-		/**
-		 * 是否有异常 0-正常 1-有异常
-		 */
-		hasException?: number;
-
-		/**
-		 * 异常状态 0-无异常 1-待处理 2-已解决
-		 */
-		exceptionStatus?: number;
-
-		/**
-		 * 异常解决时间
-		 */
-		exceptionResolvedTime?: Date;
-
-		/**
-		 * 异常元数据(记录异常详情)
-		 */
-		exceptionMeta?: json;
-
-		/**
-		 * 创建时间
-		 */
-		createTime?: Date;
-
-		/**
-		 * 更新时间
-		 */
-		updateTime?: Date;
-
 		/**
 		 * 任意键值
 		 */
@@ -916,342 +78,12 @@ declare namespace Eps {
 
 	interface ItemCodeCodeEntity {
 		/**
-		 * ID
-		 */
-		id?: number;
-
-		/**
-		 * 码值
-		 */
-		codeValue?: string;
-
-		/**
-		 * 类型
-		 */
-		type?: string;
-
-		/**
-		 * 来源
-		 */
-		source?: string;
-
-		/**
-		 * 状态
-		 */
-		status?: number;
-
-		/**
-		 * 生成批次ID
-		 */
-		batchId?: number;
-
-		/**
-		 * 关联产品ID
-		 */
-		productId?: number;
-
-		/**
-		 * 关联产品名称
-		 */
-		productName?: string;
-
-		/**
-		 * 关联产品货号
-		 */
-		catNumber?: string;
-
-		/**
-		 * 关联品牌ID
-		 */
-		brandId?: number;
-
-		/**
-		 * 关联品牌名称
-		 */
-		brandName?: string;
-
-		/**
-		 * 关联箱码
-		 */
-		relatedBoxCode?: string;
-
-		/**
-		 * 所含产品数量
-		 */
-		productQuantity?: number;
-
-		/**
-		 * 元数据
-		 */
-		metadata?: string;
-
-		/**
-		 * 所在经销商ID
-		 */
-		currentDealerId?: number;
-
-		/**
-		 * 所在经销商名称
-		 */
-		currentDealerName?: string;
-
-		/**
-		 * 流转状态0在仓库 1在途
-		 */
-		transferStatus?: number;
-
-		/**
-		 * 转运开始日期
-		 */
-		transferStartTime?: Date;
-
-		/**
-		 * 是否在门店
-		 */
-		isInStore?: number;
-
-		/**
-		 * 推荐人ID
-		 */
-		recommenderId?: number;
-
-		/**
-		 * 是否已售出
-		 */
-		isSold?: number;
-
-		/**
-		 * 售出时间
-		 */
-		soldTime?: Date;
-
-		/**
-		 * 购买人ID
-		 */
-		buyerId?: number;
-
-		/**
-		 * 是否已销毁
-		 */
-		isDestroyed?: number;
-
-		/**
-		 * 销毁时间
-		 */
-		destroyedTime?: Date;
-
-		/**
-		 * 销毁人ID
-		 */
-		destroyerId?: number;
-
-		/**
-		 * 父级码值
-		 */
-		parentCodeValue?: string;
-
-		/**
-		 * 附件码值
-		 */
-		attachmentCodeValues?: string[];
-
-		/**
-		 * 绑定时间
-		 */
-		bindTime?: Date;
-
-		/**
-		 * 创建时间
-		 */
-		createTime?: string;
-
-		/**
-		 * 更新时间
-		 */
-		updateTime?: string;
-
-		/**
 		 * 任意键值
 		 */
 		[key: string]: any;
 	}
 
 	interface ItemCodePackLogEntity {
-		/**
-		 * ID
-		 */
-		id?: number;
-
-		/**
-		 * 仓库号
-		 */
-		warehouseNo?: string;
-
-		/**
-		 * 批次号
-		 */
-		storageNo?: string;
-
-		/**
-		 * 产品编号
-		 */
-		productNo?: string;
-
-		/**
-		 * 箱码
-		 */
-		boxCode?: string;
-
-		/**
-		 * 产品ID
-		 */
-		productId?: number;
-
-		/**
-		 * 产品名称
-		 */
-		productName?: string;
-
-		/**
-		 * 产品货号
-		 */
-		catNumber?: string;
-
-		/**
-		 * 品牌ID
-		 */
-		brandId?: number;
-
-		/**
-		 * 品牌名称
-		 */
-		brandName?: string;
-
-		/**
-		 * 产品码列表
-		 */
-		productCodes?: string[];
-
-		/**
-		 * 产品数量
-		 */
-		productQuantity?: number;
-
-		/**
-		 * 封箱时间
-		 */
-		packTime?: Date;
-
-		/**
-		 * 状态 0-待确认 1-已确认 2-已撤销 3-绑定失败
-		 */
-		status?: number;
-
-		/**
-		 * 错误信息
-		 */
-		errorMessage?: string;
-
-		/**
-		 * 确认人ID
-		 */
-		confirmerId?: number;
-
-		/**
-		 * 确认人名称
-		 */
-		confirmerName?: string;
-
-		/**
-		 * 确认时间
-		 */
-		confirmTime?: Date;
-
-		/**
-		 * 备注
-		 */
-		remark?: string;
-
-		/**
-		 * 来源
-		 */
-		source?: string;
-
-		/**
-		 * 元数据
-		 */
-		metadata?: string;
-
-		/**
-		 * 当前所处经销商
-		 */
-		currentDealerId?: number;
-
-		/**
-		 * 当前所处经销商名称
-		 */
-		currentDealerName?: string;
-
-		/**
-		 * 转运状态
-		 */
-		transferStatus?: number;
-
-		/**
-		 * 打包状态0未打包 1已打包 2已拆包
-		 */
-		packStatus?: number;
-
-		/**
-		 * 拆包时间
-		 */
-		unpackTime?: Date;
-
-		/**
-		 * 拆包人ID
-		 */
-		unpackOperatorId?: number;
-
-		/**
-		 * 拆包人名称
-		 */
-		unpackOperatorName?: string;
-
-		/**
-		 * 撤销时间
-		 */
-		revertTime?: Date;
-
-		/**
-		 * 撤销人ID
-		 */
-		revertOperatorId?: number;
-
-		/**
-		 * 撤销人名称
-		 */
-		revertOperatorName?: string;
-
-		/**
-		 * 已提前出库的产品码列表（延迟收包场景）
-		 */
-		alreadyDepartedCodes?: string;
-
-		/**
-		 * 核对类型 0-正常收包 1-延迟收包(部分码已提前出库)
-		 */
-		reconcileType?: number;
-
-		/**
-		 * 创建时间
-		 */
-		createTime?: Date;
-
-		/**
-		 * 更新时间
-		 */
-		updateTime?: Date;
-
 		/**
 		 * 任意键值
 		 */
@@ -1260,132 +92,12 @@ declare namespace Eps {
 
 	interface ItemCodeVerifyLogEntity {
 		/**
-		 * ID
-		 */
-		id?: number;
-
-		/**
-		 * 一物一码
-		 */
-		code?: string;
-
-		/**
-		 * 产品ID
-		 */
-		productId?: number;
-
-		/**
-		 * 产品名称
-		 */
-		productName?: string;
-
-		/**
-		 * 品牌ID
-		 */
-		brandId?: number;
-
-		/**
-		 * 品牌名称
-		 */
-		brandName?: string;
-
-		/**
-		 * 验真时间
-		 */
-		verifyTime?: Date;
-
-		/**
-		 * 验真结果0-假1-真
-		 */
-		verifyResult?: number;
-
-		/**
-		 * 验真次数
-		 */
-		verifyCount?: number;
-
-		/**
-		 * 验证用户ids
-		 */
-		verifyUserIds?: string[];
-
-		/**
-		 * 经度
-		 */
-		longitude?: number;
-
-		/**
-		 * 纬度
-		 */
-		latitude?: number;
-
-		/**
-		 * 创建时间
-		 */
-		createTime?: Date;
-
-		/**
-		 * 更新时间
-		 */
-		updateTime?: Date;
-
-		/**
 		 * 任意键值
 		 */
 		[key: string]: any;
 	}
 
 	interface MsgMsgEntity {
-		/**
-		 * ID
-		 */
-		id?: number;
-
-		/**
-		 * 标题
-		 */
-		title?: string;
-
-		/**
-		 * 描述
-		 */
-		description?: string;
-
-		/**
-		 * 类型 积分
-		 */
-		type?: string;
-
-		/**
-		 * 用户id
-		 */
-		userId?: number;
-
-		/**
-		 * appId
-		 */
-		appId?: string;
-
-		/**
-		 * 状态 0未读 1已读
-		 */
-		status?: number;
-
-		/**
-		 * 数值
-		 */
-		value?: number;
-
-		/**
-		 * 创建时间
-		 */
-		createTime?: string;
-
-		/**
-		 * 更新时间
-		 */
-		updateTime?: string;
-
 		/**
 		 * 任意键值
 		 */
@@ -1394,242 +106,12 @@ declare namespace Eps {
 
 	interface NewsNewsEntity {
 		/**
-		 * ID
-		 */
-		id?: number;
-
-		/**
-		 * 标题
-		 */
-		title?: string;
-
-		/**
-		 * 媒体类型 1:图文 2:视频 3:公众号
-		 */
-		type?: number;
-
-		/**
-		 * 展示方式 1 弹窗 2 首页大图轮播 3首页底部横幅
-		 */
-		showType?: number;
-
-		/**
-		 * 主图
-		 */
-		mainPic?: string;
-
-		/**
-		 * 跳转链接
-		 */
-		link?: string;
-
-		/**
-		 * 排序
-		 */
-		sort?: number;
-
-		/**
-		 * 是否启用
-		 */
-		status?: number;
-
-		/**
-		 * 品牌
-		 */
-		brandId?: number;
-
-		/**
-		 * appId
-		 */
-		appId?: string;
-
-		/**
-		 * 创建时间
-		 */
-		createTime?: string;
-
-		/**
-		 * 更新时间
-		 */
-		updateTime?: string;
-
-		/**
 		 * 任意键值
 		 */
 		[key: string]: any;
 	}
 
 	interface OrderOrderEntity {
-		/**
-		 * ID
-		 */
-		id?: number;
-
-		/**
-		 * 订单号
-		 */
-		orderNum?: string;
-
-		/**
-		 * 名称
-		 */
-		name?: string;
-
-		/**
-		 * 描述
-		 */
-		description?: string;
-
-		/**
-		 * 关联用户ID
-		 */
-		userId?: number;
-
-		/**
-		 * 原价
-		 */
-		price?: number;
-
-		/**
-		 * 优惠金额
-		 */
-		discount?: number;
-
-		/**
-		 * 积分数量
-		 */
-		points?: number;
-
-		/**
-		 * 现金数量
-		 */
-		cash?: number;
-
-		/**
-		 * 订单状态
-		 */
-		status?: number;
-
-		/**
-		 * 负责兑换的经销商
-		 */
-		dealerId?: number;
-
-		/**
-		 * 负责兑换的经销商名称
-		 */
-		dealerName?: string;
-
-		/**
-		 * 商品类型
-		 */
-		goodsType?: number;
-
-		/**
-		 * 领取的方式 到店 邮寄
-		 */
-		pickupType?: string;
-
-		/**
-		 * 支付方式
-		 */
-		payType?: number;
-
-		/**
-		 * 领取的地址
-		 */
-		address?: string;
-
-		/**
-		 * 联系方式
-		 */
-		contact?: string;
-
-		/**
-		 * 联系电话
-		 */
-		phone?: string;
-
-		/**
-		 * 物流单号
-		 */
-		logisticsNumber?: string;
-
-		/**
-		 * 物流公司
-		 */
-		logisticsCompany?: string;
-
-		/**
-		 * 核销码
-		 */
-		verifyCode?: string;
-
-		/**
-		 * 核销时间
-		 */
-		verifyTime?: Date;
-
-		/**
-		 * 核销人Id
-		 */
-		verifyUserId?: number;
-
-		/**
-		 * 核销人名称
-		 */
-		verifyUserName?: string;
-
-		/**
-		 * 发货时间
-		 */
-		sendTime?: Date;
-
-		/**
-		 * 发货人Id
-		 */
-		sendUserId?: number;
-
-		/**
-		 * 发货人名称
-		 */
-		sendUserName?: string;
-
-		/**
-		 * 确认收货时间
-		 */
-		confirmTime?: Date;
-
-		/**
-		 * AppId
-		 */
-		appId?: string;
-
-		/**
-		 * 品牌ID
-		 */
-		brandId?: number;
-
-		/**
-		 * 二维码
-		 */
-		qrCode?: string;
-
-		/**
-		 * 礼品详情
-		 */
-		goodsInfo?: string;
-
-		/**
-		 * 创建时间
-		 */
-		createTime?: string;
-
-		/**
-		 * 更新时间
-		 */
-		updateTime?: string;
-
 		/**
 		 * 任意键值
 		 */
@@ -1638,137 +120,12 @@ declare namespace Eps {
 
 	interface PosterPosterEntity {
 		/**
-		 * ID
-		 */
-		id?: number;
-
-		/**
-		 * 标题
-		 */
-		title?: string;
-
-		/**
-		 * 媒体类型 1:图文 2:视频 3:公众号
-		 */
-		type?: number;
-
-		/**
-		 * 展示方式 1 弹窗 2 首页大图轮播 3首页底部横幅
-		 */
-		showType?: number;
-
-		/**
-		 * 主图
-		 */
-		mainPic?: string;
-
-		/**
-		 * 跳转链接
-		 */
-		link?: string;
-
-		/**
-		 * 排序
-		 */
-		sort?: number;
-
-		/**
-		 * 是否启用
-		 */
-		status?: number;
-
-		/**
-		 * 品牌
-		 */
-		brandId?: number;
-
-		/**
-		 * appId
-		 */
-		appId?: string;
-
-		/**
-		 * 创建时间
-		 */
-		createTime?: string;
-
-		/**
-		 * 更新时间
-		 */
-		updateTime?: string;
-
-		/**
 		 * 任意键值
 		 */
 		[key: string]: any;
 	}
 
 	interface ProductPointEntity {
-		/**
-		 * ID
-		 */
-		id?: number;
-
-		/**
-		 * 产品ID
-		 */
-		productId?: number;
-
-		/**
-		 * 品牌ID
-		 */
-		brandId?: number;
-
-		/**
-		 * 购买积分
-		 */
-		buyPoint?: number;
-
-		/**
-		 * 销售积分
-		 */
-		salePoint?: number;
-
-		/**
-		 * 状态
-		 */
-		status?: number;
-
-		/**
-		 * 是否活动
-		 */
-		isActivity?: number;
-
-		/**
-		 * 开始时间
-		 */
-		startTime?: Date;
-
-		/**
-		 * 结束时间
-		 */
-		endTime?: Date;
-
-		/**
-		 * 创建时间
-		 */
-		createTime?: string;
-
-		/**
-		 * 更新时间
-		 */
-		updateTime?: string;
-
-		/**
-		 * 名称
-		 */
-		productName?: string;
-
-		/**
-		 * 名称
-		 */
-		brandName?: string;
-
 		/**
 		 * 任意键值
 		 */
@@ -1777,127 +134,12 @@ declare namespace Eps {
 
 	interface ProductProductEntity {
 		/**
-		 * ID
-		 */
-		id?: number;
-
-		/**
-		 * 名称
-		 */
-		name?: string;
-
-		/**
-		 * 价格
-		 */
-		price?: number;
-
-		/**
-		 * 主图
-		 */
-		mainImage?: string;
-
-		/**
-		 * 详情图
-		 */
-		detailImages?: string;
-
-		/**
-		 * 品牌ID
-		 */
-		brandId?: number;
-
-		/**
-		 * 品牌名称
-		 */
-		brandName?: string;
-
-		/**
-		 * 状态
-		 */
-		status?: number;
-
-		/**
-		 * 规格s
-		 */
-		specs?: json;
-
-		/**
-		 * 正品码与产线关联
-		 */
-		productno?: string;
-
-		/**
-		 * 标签
-		 */
-		tags?: string[];
-
-		/**
-		 * 产品手册
-		 */
-		manual?: string;
-
-		/**
-		 * 货号
-		 */
-		catNumber?: string;
-
-		/**
-		 * 购买积分
-		 */
-		buyPoint?: number;
-
-		/**
-		 * 销售积分
-		 */
-		salePoint?: number;
-
-		/**
-		 * 创建时间
-		 */
-		createTime?: string;
-
-		/**
-		 * 更新时间
-		 */
-		updateTime?: string;
-
-		/**
 		 * 任意键值
 		 */
 		[key: string]: any;
 	}
 
 	interface ProductTagEntity {
-		/**
-		 * ID
-		 */
-		id?: number;
-
-		/**
-		 * 标签名称
-		 */
-		name?: string;
-
-		/**
-		 * 热度
-		 */
-		heat?: number;
-
-		/**
-		 * 状态 0:禁用 1:启用
-		 */
-		status?: number;
-
-		/**
-		 * 创建时间
-		 */
-		createTime?: Date;
-
-		/**
-		 * 更新时间
-		 */
-		updateTime?: Date;
-
 		/**
 		 * 任意键值
 		 */
@@ -1906,112 +148,12 @@ declare namespace Eps {
 
 	interface StaffStaffEntity {
 		/**
-		 * ID
-		 */
-		id?: number;
-
-		/**
-		 * openId
-		 */
-		openid?: string;
-
-		/**
-		 * unionId
-		 */
-		unionid?: string;
-
-		/**
-		 * 头像
-		 */
-		avatar?: string;
-
-		/**
-		 * 性别
-		 */
-		gender?: number;
-
-		/**
-		 * 昵称
-		 */
-		nickname?: string;
-
-		/**
-		 * 状态
-		 */
-		status?: number;
-
-		/**
-		 * 手机号
-		 */
-		phone?: string;
-
-		/**
-		 * 关联管理员ID
-		 */
-		adminId?: number;
-
-		/**
-		 * 是否删除
-		 */
-		isDeleted?: number;
-
-		/**
-		 * 创建时间
-		 */
-		createTime?: string;
-
-		/**
-		 * 更新时间
-		 */
-		updateTime?: string;
-
-		/**
 		 * 任意键值
 		 */
 		[key: string]: any;
 	}
 
 	interface UserAccountEntity {
-		/**
-		 * ID
-		 */
-		id?: number;
-
-		/**
-		 * 用户ID
-		 */
-		userId?: number;
-
-		/**
-		 * 品牌ID
-		 */
-		brandId?: number;
-
-		/**
-		 * 手机号
-		 */
-		phone?: string;
-
-		/**
-		 * 当前积分
-		 */
-		currentPoints?: number;
-
-		/**
-		 * 累计积分
-		 */
-		totalPoints?: number;
-
-		/**
-		 * 创建时间
-		 */
-		createTime?: string;
-
-		/**
-		 * 更新时间
-		 */
-		updateTime?: string;
-
 		/**
 		 * 任意键值
 		 */
@@ -2020,142 +162,12 @@ declare namespace Eps {
 
 	interface UserAccountRecordEntity {
 		/**
-		 * ID
-		 */
-		id?: number;
-
-		/**
-		 * 用户id
-		 */
-		userId?: number;
-
-		/**
-		 * 会员电话
-		 */
-		phone?: string;
-
-		/**
-		 * 积分账户id
-		 */
-		accountId?: number;
-
-		/**
-		 * 描述
-		 */
-		description?: string;
-
-		/**
-		 * 积分
-		 */
-		points?: number;
-
-		/**
-		 * 类型 0增加 1减少
-		 */
-		type?: number;
-
-		/**
-		 * 来源 0用户扫码 1销售推荐 2兑换产品
-		 */
-		source?: string;
-
-		/**
-		 * 备注
-		 */
-		remark?: string;
-
-		/**
-		 * 订单编号
-		 */
-		orderNum?: string;
-
-		/**
-		 * 品牌
-		 */
-		brandId?: number;
-
-		/**
-		 * code
-		 */
-		code?: string;
-
-		/**
-		 * 状态 0未到账 1已到账 2已失效
-		 */
-		status?: number;
-
-		/**
-		 * 创建时间
-		 */
-		createTime?: string;
-
-		/**
-		 * 更新时间
-		 */
-		updateTime?: string;
-
-		/**
 		 * 任意键值
 		 */
 		[key: string]: any;
 	}
 
 	interface UserAddressEntity {
-		/**
-		 * ID
-		 */
-		id?: number;
-
-		/**
-		 * 用户ID
-		 */
-		userId?: number;
-
-		/**
-		 * 联系人
-		 */
-		contact?: string;
-
-		/**
-		 * 手机号
-		 */
-		phone?: string;
-
-		/**
-		 * 省
-		 */
-		province?: string;
-
-		/**
-		 * 市
-		 */
-		city?: string;
-
-		/**
-		 * 区
-		 */
-		district?: string;
-
-		/**
-		 * 地址
-		 */
-		address?: string;
-
-		/**
-		 * 是否默认
-		 */
-		isDefault?: boolean;
-
-		/**
-		 * 创建时间
-		 */
-		createTime?: string;
-
-		/**
-		 * 更新时间
-		 */
-		updateTime?: string;
-
 		/**
 		 * 任意键值
 		 */
@@ -2164,162 +176,12 @@ declare namespace Eps {
 
 	interface UserCouponEntity {
 		/**
-		 * ID
-		 */
-		id?: number;
-
-		/**
-		 * 用户ID
-		 */
-		userId?: number;
-
-		/**
-		 * 优惠券ID
-		 */
-		couponId?: number;
-
-		/**
-		 * 领取时间
-		 */
-		receivedAt?: Date;
-
-		/**
-		 * 核销时间
-		 */
-		usedAt?: Date;
-
-		/**
-		 * 状态
-		 */
-		status?: number;
-
-		/**
-		 * 门店核销码
-		 */
-		verifyCode?: string;
-
-		/**
-		 * 创建时间
-		 */
-		createTime?: string;
-
-		/**
-		 * 更新时间
-		 */
-		updateTime?: string;
-
-		/**
 		 * 任意键值
 		 */
 		[key: string]: any;
 	}
 
 	interface UserExpertEntity {
-		/**
-		 * ID
-		 */
-		id?: number;
-
-		/**
-		 * openid
-		 */
-		openid?: string;
-
-		/**
-		 * 编号
-		 */
-		salerCode?: string;
-
-		/**
-		 * 姓名
-		 */
-		name?: string;
-
-		/**
-		 * 微信昵称
-		 */
-		nickName?: string;
-
-		/**
-		 * 手机号
-		 */
-		phone?: string;
-
-		/**
-		 * 地区
-		 */
-		area?: string;
-
-		/**
-		 * 详细地址
-		 */
-		address?: string;
-
-		/**
-		 * 所属经销商
-		 */
-		dealerName?: string;
-
-		/**
-		 * 所属经销Id
-		 */
-		dealerId?: number;
-
-		/**
-		 * 所属门店
-		 */
-		storeName?: string;
-
-		/**
-		 * 帐号状态0禁用 1 启用
-		 */
-		status?: number;
-
-		/**
-		 * 申请时间
-		 */
-		applyTime?: string;
-
-		/**
-		 * 审核时间
-		 */
-		auditTime?: string;
-
-		/**
-		 * 积分
-		 */
-		points?: number;
-
-		/**
-		 * 零钱余额
-		 */
-		money?: number;
-
-		/**
-		 * 创建方式
-		 */
-		createType?: string;
-
-		/**
-		 * 创建人
-		 */
-		createBy?: string;
-
-		/**
-		 * 是否删除
-		 */
-		isDeleted?: number;
-
-		/**
-		 * 创建时间
-		 */
-		createTime?: string;
-
-		/**
-		 * 更新时间
-		 */
-		updateTime?: string;
-
 		/**
 		 * 任意键值
 		 */
@@ -2328,177 +190,12 @@ declare namespace Eps {
 
 	interface UserInfoEntity {
 		/**
-		 * ID
-		 */
-		id?: number;
-
-		/**
-		 * 登录唯一ID
-		 */
-		unionid?: string;
-
-		/**
-		 * 头像
-		 */
-		avatarUrl?: string;
-
-		/**
-		 * 昵称
-		 */
-		nickName?: string;
-
-		/**
-		 * 手机号
-		 */
-		phone?: string;
-
-		/**
-		 * 性别
-		 */
-		gender?: number;
-
-		/**
-		 * 状态
-		 */
-		status?: number;
-
-		/**
-		 * 登录方式
-		 */
-		loginType?: number;
-
-		/**
-		 * 密码
-		 */
-		password?: string;
-
-		/**
-		 * 介绍
-		 */
-		description?: string;
-
-		/**
-		 * 真实姓名
-		 */
-		realName?: string;
-
-		/**
-		 * 生日
-		 */
-		birthday?: string;
-
-		/**
-		 * 会员码
-		 */
-		memberCode?: string;
-
-		/**
-		 * 宣言
-		 */
-		slogan?: string;
-
-		/**
-		 * 有赞openid
-		 */
-		yz_open_id?: string;
-
-		/**
-		 * 有赞kdt_id
-		 */
-		yz_kdt_id?: string;
-
-		/**
-		 * 经销商id
-		 */
-		dealerId?: number;
-
-		/**
-		 * 经销商名称
-		 */
-		dealerName?: string;
-
-		/**
-		 * 身份类型 user expert guide
-		 */
-		identity?: string;
-
-		/**
-		 * 身份id
-		 */
-		identityId?: number;
-
-		/**
-		 * 创建时间
-		 */
-		createTime?: string;
-
-		/**
-		 * 更新时间
-		 */
-		updateTime?: string;
-
-		/**
 		 * 任意键值
 		 */
 		[key: string]: any;
 	}
 
 	interface UserGuidePerformanceRecordEntity {
-		/**
-		 * ID
-		 */
-		id?: number;
-
-		/**
-		 * 美导id
-		 */
-		guideId?: number;
-
-		/**
-		 * code
-		 */
-		code?: string;
-
-		/**
-		 * code
-		 */
-		productId?: number;
-
-		/**
-		 * code
-		 */
-		productName?: string;
-
-		/**
-		 * code
-		 */
-		brandId?: number;
-
-		/**
-		 * code
-		 */
-		brandName?: string;
-
-		/**
-		 * 扫码坐标 经度
-		 */
-		longitude?: string;
-
-		/**
-		 * 扫码坐标 纬度
-		 */
-		latitude?: string;
-
-		/**
-		 * 创建时间
-		 */
-		createTime?: string;
-
-		/**
-		 * 更新时间
-		 */
-		updateTime?: string;
-
 		/**
 		 * 任意键值
 		 */
@@ -2509,22 +206,22 @@ declare namespace Eps {
 
 	interface BaseComm {
 		/**
-		 * 文件上传模式
+		 * uploadMode
 		 */
 		uploadMode(data?: any): Promise<any>;
 
 		/**
-		 * 文件上传
+		 * upload
 		 */
 		upload(data?: any): Promise<any>;
 
 		/**
-		 * 参数配置
+		 * param
 		 */
 		param(data?: any): Promise<any>;
 
 		/**
-		 * 实体信息与路径
+		 * eps
 		 */
 		eps(data?: any): Promise<any>;
 
@@ -2543,7 +240,7 @@ declare namespace Eps {
 
 	interface BaseUser {
 		/**
-		 * 获取管理员信息
+		 * getAdminInfo
 		 */
 		getAdminInfo(data?: any): Promise<any>;
 
@@ -2567,27 +264,32 @@ declare namespace Eps {
 		findByCodePrefix(data?: any): Promise<any>;
 
 		/**
-		 * 删除
+		 * findByAppId
+		 */
+		findByAppId(data?: any): Promise<any>;
+
+		/**
+		 * delete
 		 */
 		delete(data?: any): Promise<any>;
 
 		/**
-		 * 修改
+		 * update
 		 */
 		update(data?: any): Promise<any>;
 
 		/**
-		 * 单个信息
+		 * info
 		 */
 		info(data?: any): Promise<BrandBrandEntity>;
 
 		/**
-		 * 列表查询
+		 * list
 		 */
 		list(data?: any): Promise<BrandBrandEntity[]>;
 
 		/**
-		 * 分页查询
+		 * page
 		 */
 		page(data?: any): Promise<{
 			pagination: { size: number; page: number; total: number; [key: string]: any };
@@ -2596,7 +298,7 @@ declare namespace Eps {
 		}>;
 
 		/**
-		 * 新增
+		 * add
 		 */
 		add(data?: any): Promise<any>;
 
@@ -2605,6 +307,7 @@ declare namespace Eps {
 		 */
 		permission: {
 			findByCodePrefix: string;
+			findByAppId: string;
 			delete: string;
 			update: string;
 			info: string;
@@ -2618,6 +321,7 @@ declare namespace Eps {
 		 */
 		_permission: {
 			findByCodePrefix: boolean;
+			findByAppId: boolean;
 			delete: boolean;
 			update: boolean;
 			info: boolean;
@@ -2631,27 +335,27 @@ declare namespace Eps {
 
 	interface BrandConf {
 		/**
-		 * 删除
+		 * delete
 		 */
 		delete(data?: any): Promise<any>;
 
 		/**
-		 * 修改
+		 * update
 		 */
 		update(data?: any): Promise<any>;
 
 		/**
-		 * 单个信息
+		 * info
 		 */
 		info(data?: any): Promise<BrandConfEntity>;
 
 		/**
-		 * 列表查询
+		 * list
 		 */
 		list(data?: any): Promise<BrandConfEntity[]>;
 
 		/**
-		 * 分页查询
+		 * page
 		 */
 		page(data?: any): Promise<{
 			pagination: { size: number; page: number; total: number; [key: string]: any };
@@ -2660,7 +364,7 @@ declare namespace Eps {
 		}>;
 
 		/**
-		 * 新增
+		 * add
 		 */
 		add(data?: any): Promise<any>;
 
@@ -2717,27 +421,27 @@ declare namespace Eps {
 
 	interface DealerDealer {
 		/**
-		 * 删除
+		 * delete
 		 */
 		delete(data?: any): Promise<any>;
 
 		/**
-		 * 修改
+		 * update
 		 */
 		update(data?: any): Promise<any>;
 
 		/**
-		 * 单个信息
+		 * info
 		 */
 		info(data?: any): Promise<DealerDealerEntity>;
 
 		/**
-		 * 列表查询
+		 * list
 		 */
 		list(data?: any): Promise<DealerDealerEntity[]>;
 
 		/**
-		 * 分页查询
+		 * page
 		 */
 		page(data?: any): Promise<{
 			pagination: { size: number; page: number; total: number; [key: string]: any };
@@ -2746,7 +450,7 @@ declare namespace Eps {
 		}>;
 
 		/**
-		 * 新增
+		 * add
 		 */
 		add(data?: any): Promise<any>;
 
@@ -2779,12 +483,12 @@ declare namespace Eps {
 
 	interface OpenDemoCache {
 		/**
-		 * 设置缓存
+		 * set
 		 */
 		set(data?: any): Promise<any>;
 
 		/**
-		 * 获得缓存
+		 * get
 		 */
 		get(data?: any): Promise<any>;
 
@@ -2803,12 +507,12 @@ declare namespace Eps {
 
 	interface OpenDemoEvent {
 		/**
-		 * 全局事件，多进程都有效
+		 * global
 		 */
 		global(data?: any): Promise<any>;
 
 		/**
-		 * 普通事件，本进程生效
+		 * comm
 		 */
 		comm(data?: any): Promise<any>;
 
@@ -2827,37 +531,37 @@ declare namespace Eps {
 
 	interface OpenDemoGoods {
 		/**
-		 * entity分页查询
+		 * entityPage
 		 */
 		entityPage(data?: any): Promise<any>;
 
 		/**
-		 * sql分页查询
+		 * sqlPage
 		 */
 		sqlPage(data?: any): Promise<any>;
 
 		/**
-		 * 删除
+		 * delete
 		 */
 		delete(data?: any): Promise<any>;
 
 		/**
-		 * 修改
+		 * update
 		 */
 		update(data?: any): Promise<any>;
 
 		/**
-		 * 单个信息
+		 * info
 		 */
 		info(data?: any): Promise<DemoGoodsEntity>;
 
 		/**
-		 * 列表查询
+		 * list
 		 */
 		list(data?: any): Promise<DemoGoodsEntity[]>;
 
 		/**
-		 * 分页查询
+		 * page
 		 */
 		page(data?: any): Promise<{
 			pagination: { size: number; page: number; total: number; [key: string]: any };
@@ -2866,7 +570,7 @@ declare namespace Eps {
 		}>;
 
 		/**
-		 * 新增
+		 * add
 		 */
 		add(data?: any): Promise<any>;
 
@@ -2903,12 +607,12 @@ declare namespace Eps {
 
 	interface OpenDemoI18n {
 		/**
-		 * 翻译成英文
+		 * en
 		 */
 		en(data?: any): Promise<any>;
 
 		/**
-		 * 翻译成繁体
+		 * tw
 		 */
 		tw(data?: any): Promise<any>;
 
@@ -2927,7 +631,7 @@ declare namespace Eps {
 
 	interface OpenDemoPlugin {
 		/**
-		 * 调用插件
+		 * invoke
 		 */
 		invoke(data?: any): Promise<any>;
 
@@ -2956,7 +660,7 @@ declare namespace Eps {
 		getter(data?: any): Promise<any>;
 
 		/**
-		 * 发送队列数据
+		 * add
 		 */
 		add(data?: any): Promise<any>;
 
@@ -2975,17 +679,17 @@ declare namespace Eps {
 
 	interface OpenDemoRpc {
 		/**
-		 * 分布式事务
+		 * transaction
 		 */
 		transaction(data?: any): Promise<any>;
 
 		/**
-		 * 集群事件
+		 * event
 		 */
 		event(data?: any): Promise<any>;
 
 		/**
-		 * 远程调用
+		 * call
 		 */
 		call(data?: any): Promise<any>;
 
@@ -3004,7 +708,7 @@ declare namespace Eps {
 
 	interface OpenDemoSse {
 		/**
-		 * 事件流 服务端主动推送
+		 * call
 		 */
 		call(data?: any): Promise<any>;
 
@@ -3037,27 +741,27 @@ declare namespace Eps {
 
 	interface OpenDemoTransaction {
 		/**
-		 * 删除
+		 * delete
 		 */
 		delete(data?: any): Promise<any>;
 
 		/**
-		 * 修改
+		 * update
 		 */
 		update(data?: any): Promise<any>;
 
 		/**
-		 * 单个信息
+		 * info
 		 */
 		info(data?: any): Promise<DemoGoodsEntity>;
 
 		/**
-		 * 列表查询
+		 * list
 		 */
 		list(data?: any): Promise<DemoGoodsEntity[]>;
 
 		/**
-		 * 分页查询
+		 * page
 		 */
 		page(data?: any): Promise<{
 			pagination: { size: number; page: number; total: number; [key: string]: any };
@@ -3066,7 +770,7 @@ declare namespace Eps {
 		}>;
 
 		/**
-		 * 新增
+		 * add
 		 */
 		add(data?: any): Promise<any>;
 
@@ -3137,12 +841,12 @@ declare namespace Eps {
 
 	interface DictInfo {
 		/**
-		 * 获得所有字典类型
+		 * types
 		 */
 		types(data?: any): Promise<any>;
 
 		/**
-		 * 获得字典数据
+		 * data
 		 */
 		data(data?: any): Promise<any>;
 
@@ -3161,27 +865,27 @@ declare namespace Eps {
 
 	interface GlobalConfConf {
 		/**
-		 * 删除
+		 * delete
 		 */
 		delete(data?: any): Promise<any>;
 
 		/**
-		 * 修改
+		 * update
 		 */
 		update(data?: any): Promise<any>;
 
 		/**
-		 * 单个信息
+		 * info
 		 */
 		info(data?: any): Promise<ConfConfEntity>;
 
 		/**
-		 * 列表查询
+		 * list
 		 */
 		list(data?: any): Promise<ConfConfEntity[]>;
 
 		/**
-		 * 分页查询
+		 * page
 		 */
 		page(data?: any): Promise<{
 			pagination: { size: number; page: number; total: number; [key: string]: any };
@@ -3190,7 +894,7 @@ declare namespace Eps {
 		}>;
 
 		/**
-		 * 新增
+		 * add
 		 */
 		add(data?: any): Promise<any>;
 
@@ -3223,27 +927,27 @@ declare namespace Eps {
 
 	interface GoodsGoods {
 		/**
-		 * 删除
+		 * delete
 		 */
 		delete(data?: any): Promise<any>;
 
 		/**
-		 * 修改
+		 * update
 		 */
 		update(data?: any): Promise<any>;
 
 		/**
-		 * 单个信息
+		 * info
 		 */
 		info(data?: any): Promise<GoodsGoodsEntity>;
 
 		/**
-		 * 列表查询
+		 * list
 		 */
 		list(data?: any): Promise<GoodsGoodsEntity[]>;
 
 		/**
-		 * 分页查询
+		 * page
 		 */
 		page(data?: any): Promise<{
 			pagination: { size: number; page: number; total: number; [key: string]: any };
@@ -3252,7 +956,7 @@ declare namespace Eps {
 		}>;
 
 		/**
-		 * 新增
+		 * add
 		 */
 		add(data?: any): Promise<any>;
 
@@ -3285,6 +989,11 @@ declare namespace Eps {
 
 	interface GoodsShoppingCart {
 		/**
+		 * getCartListByBrand
+		 */
+		getCartListByBrand(data?: any): Promise<any>;
+
+		/**
 		 * deleteCartItems
 		 */
 		deleteCartItems(data?: any): Promise<any>;
@@ -3310,27 +1019,27 @@ declare namespace Eps {
 		clearCart(data?: any): Promise<any>;
 
 		/**
-		 * 删除
+		 * delete
 		 */
 		delete(data?: any): Promise<any>;
 
 		/**
-		 * 修改
+		 * update
 		 */
 		update(data?: any): Promise<any>;
 
 		/**
-		 * 单个信息
+		 * info
 		 */
 		info(data?: any): Promise<GoodsShoppingCartEntity>;
 
 		/**
-		 * 列表查询
+		 * list
 		 */
 		list(data?: any): Promise<GoodsShoppingCartEntity[]>;
 
 		/**
-		 * 分页查询
+		 * page
 		 */
 		page(data?: any): Promise<{
 			pagination: { size: number; page: number; total: number; [key: string]: any };
@@ -3339,7 +1048,7 @@ declare namespace Eps {
 		}>;
 
 		/**
-		 * 新增
+		 * add
 		 */
 		add(data?: any): Promise<any>;
 
@@ -3347,6 +1056,7 @@ declare namespace Eps {
 		 * 权限标识
 		 */
 		permission: {
+			getCartListByBrand: string;
 			deleteCartItems: string;
 			updateCartItem: string;
 			getCartCount: string;
@@ -3364,6 +1074,7 @@ declare namespace Eps {
 		 * 权限状态
 		 */
 		_permission: {
+			getCartListByBrand: boolean;
 			deleteCartItems: boolean;
 			updateCartItem: boolean;
 			getCartCount: boolean;
@@ -3380,29 +1091,62 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
+	interface InventoryReturn {
+		/**
+		 * getReturnInfo
+		 */
+		getReturnInfo(data?: any): Promise<any>;
+
+		/**
+		 * createReturn
+		 */
+		createReturn(data?: any): Promise<any>;
+
+		/**
+		 * page
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: InventoryReturnRecordsEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: { getReturnInfo: string; createReturn: string; page: string };
+
+		/**
+		 * 权限状态
+		 */
+		_permission: { getReturnInfo: boolean; createReturn: boolean; page: boolean };
+
+		request: Service["request"];
+	}
+
 	interface InventoryStock {
 		/**
-		 * 删除
+		 * delete
 		 */
 		delete(data?: any): Promise<any>;
 
 		/**
-		 * 修改
+		 * update
 		 */
 		update(data?: any): Promise<any>;
 
 		/**
-		 * 单个信息
+		 * info
 		 */
 		info(data?: any): Promise<InventoryStockEntity>;
 
 		/**
-		 * 列表查询
+		 * list
 		 */
 		list(data?: any): Promise<InventoryStockEntity[]>;
 
 		/**
-		 * 分页查询
+		 * page
 		 */
 		page(data?: any): Promise<{
 			pagination: { size: number; page: number; total: number; [key: string]: any };
@@ -3411,7 +1155,7 @@ declare namespace Eps {
 		}>;
 
 		/**
-		 * 新增
+		 * add
 		 */
 		add(data?: any): Promise<any>;
 
@@ -3474,27 +1218,27 @@ declare namespace Eps {
 		outBound(data?: any): Promise<any>;
 
 		/**
-		 * 删除
+		 * delete
 		 */
 		delete(data?: any): Promise<any>;
 
 		/**
-		 * 修改
+		 * update
 		 */
 		update(data?: any): Promise<any>;
 
 		/**
-		 * 单个信息
+		 * info
 		 */
 		info(data?: any): Promise<InventoryTransferEntity>;
 
 		/**
-		 * 列表查询
+		 * list
 		 */
 		list(data?: any): Promise<InventoryTransferEntity[]>;
 
 		/**
-		 * 分页查询
+		 * page
 		 */
 		page(data?: any): Promise<{
 			pagination: { size: number; page: number; total: number; [key: string]: any };
@@ -3503,7 +1247,7 @@ declare namespace Eps {
 		}>;
 
 		/**
-		 * 新增
+		 * add
 		 */
 		add(data?: any): Promise<any>;
 
@@ -3553,27 +1297,27 @@ declare namespace Eps {
 		getInfoByCode(data?: any): Promise<any>;
 
 		/**
-		 * 删除
+		 * delete
 		 */
 		delete(data?: any): Promise<any>;
 
 		/**
-		 * 修改
+		 * update
 		 */
 		update(data?: any): Promise<any>;
 
 		/**
-		 * 单个信息
+		 * info
 		 */
 		info(data?: any): Promise<ItemCodeCodeEntity>;
 
 		/**
-		 * 列表查询
+		 * list
 		 */
 		list(data?: any): Promise<ItemCodeCodeEntity[]>;
 
 		/**
-		 * 分页查询
+		 * page
 		 */
 		page(data?: any): Promise<{
 			pagination: { size: number; page: number; total: number; [key: string]: any };
@@ -3582,7 +1326,7 @@ declare namespace Eps {
 		}>;
 
 		/**
-		 * 新增
+		 * add
 		 */
 		add(data?: any): Promise<any>;
 
@@ -3622,27 +1366,27 @@ declare namespace Eps {
 		getInfoByBoxCode(data?: any): Promise<any>;
 
 		/**
-		 * 删除
+		 * delete
 		 */
 		delete(data?: any): Promise<any>;
 
 		/**
-		 * 修改
+		 * update
 		 */
 		update(data?: any): Promise<any>;
 
 		/**
-		 * 单个信息
+		 * info
 		 */
 		info(data?: any): Promise<ItemCodePackLogEntity>;
 
 		/**
-		 * 列表查询
+		 * list
 		 */
 		list(data?: any): Promise<ItemCodePackLogEntity[]>;
 
 		/**
-		 * 分页查询
+		 * page
 		 */
 		page(data?: any): Promise<{
 			pagination: { size: number; page: number; total: number; [key: string]: any };
@@ -3651,7 +1395,7 @@ declare namespace Eps {
 		}>;
 
 		/**
-		 * 新增
+		 * add
 		 */
 		add(data?: any): Promise<any>;
 
@@ -3691,27 +1435,27 @@ declare namespace Eps {
 		verifyCode(data?: any): Promise<any>;
 
 		/**
-		 * 删除
+		 * delete
 		 */
 		delete(data?: any): Promise<any>;
 
 		/**
-		 * 修改
+		 * update
 		 */
 		update(data?: any): Promise<any>;
 
 		/**
-		 * 单个信息
+		 * info
 		 */
 		info(data?: any): Promise<ItemCodeVerifyLogEntity>;
 
 		/**
-		 * 列表查询
+		 * list
 		 */
 		list(data?: any): Promise<ItemCodeVerifyLogEntity[]>;
 
 		/**
-		 * 分页查询
+		 * page
 		 */
 		page(data?: any): Promise<{
 			pagination: { size: number; page: number; total: number; [key: string]: any };
@@ -3720,7 +1464,7 @@ declare namespace Eps {
 		}>;
 
 		/**
-		 * 新增
+		 * add
 		 */
 		add(data?: any): Promise<any>;
 
@@ -3755,27 +1499,27 @@ declare namespace Eps {
 
 	interface MsgMsg {
 		/**
-		 * 删除
+		 * delete
 		 */
 		delete(data?: any): Promise<any>;
 
 		/**
-		 * 修改
+		 * update
 		 */
 		update(data?: any): Promise<any>;
 
 		/**
-		 * 单个信息
+		 * info
 		 */
 		info(data?: any): Promise<MsgMsgEntity>;
 
 		/**
-		 * 列表查询
+		 * list
 		 */
 		list(data?: any): Promise<MsgMsgEntity[]>;
 
 		/**
-		 * 分页查询
+		 * page
 		 */
 		page(data?: any): Promise<{
 			pagination: { size: number; page: number; total: number; [key: string]: any };
@@ -3784,7 +1528,7 @@ declare namespace Eps {
 		}>;
 
 		/**
-		 * 新增
+		 * add
 		 */
 		add(data?: any): Promise<any>;
 
@@ -3817,27 +1561,27 @@ declare namespace Eps {
 
 	interface NewsNews {
 		/**
-		 * 删除
+		 * delete
 		 */
 		delete(data?: any): Promise<any>;
 
 		/**
-		 * 修改
+		 * update
 		 */
 		update(data?: any): Promise<any>;
 
 		/**
-		 * 单个信息
+		 * info
 		 */
 		info(data?: any): Promise<NewsNewsEntity>;
 
 		/**
-		 * 列表查询
+		 * list
 		 */
 		list(data?: any): Promise<NewsNewsEntity[]>;
 
 		/**
-		 * 分页查询
+		 * page
 		 */
 		page(data?: any): Promise<{
 			pagination: { size: number; page: number; total: number; [key: string]: any };
@@ -3846,7 +1590,7 @@ declare namespace Eps {
 		}>;
 
 		/**
-		 * 新增
+		 * add
 		 */
 		add(data?: any): Promise<any>;
 
@@ -3879,42 +1623,42 @@ declare namespace Eps {
 
 	interface OrderOrder {
 		/**
-		 * 未兑换订单数量
+		 * unExchangeOrderCount
 		 */
 		unExchangeOrderCount(data?: any): Promise<any>;
 
 		/**
-		 * 提交订单
+		 * submitOrder
 		 */
 		submitOrder(data?: any): Promise<any>;
 
 		/**
-		 * 核销订单
+		 * verifyOrder
 		 */
 		verifyOrder(data?: any): Promise<any>;
 
 		/**
-		 * 删除
+		 * delete
 		 */
 		delete(data?: any): Promise<any>;
 
 		/**
-		 * 修改
+		 * update
 		 */
 		update(data?: any): Promise<any>;
 
 		/**
-		 * 单个信息
+		 * info
 		 */
 		info(data?: any): Promise<OrderOrderEntity>;
 
 		/**
-		 * 列表查询
+		 * list
 		 */
 		list(data?: any): Promise<OrderOrderEntity[]>;
 
 		/**
-		 * 分页查询
+		 * page
 		 */
 		page(data?: any): Promise<{
 			pagination: { size: number; page: number; total: number; [key: string]: any };
@@ -3923,7 +1667,7 @@ declare namespace Eps {
 		}>;
 
 		/**
-		 * 新增
+		 * add
 		 */
 		add(data?: any): Promise<any>;
 
@@ -3962,27 +1706,27 @@ declare namespace Eps {
 
 	interface PosterPoster {
 		/**
-		 * 删除
+		 * delete
 		 */
 		delete(data?: any): Promise<any>;
 
 		/**
-		 * 修改
+		 * update
 		 */
 		update(data?: any): Promise<any>;
 
 		/**
-		 * 单个信息
+		 * info
 		 */
 		info(data?: any): Promise<PosterPosterEntity>;
 
 		/**
-		 * 列表查询
+		 * list
 		 */
 		list(data?: any): Promise<PosterPosterEntity[]>;
 
 		/**
-		 * 分页查询
+		 * page
 		 */
 		page(data?: any): Promise<{
 			pagination: { size: number; page: number; total: number; [key: string]: any };
@@ -3991,7 +1735,7 @@ declare namespace Eps {
 		}>;
 
 		/**
-		 * 新增
+		 * add
 		 */
 		add(data?: any): Promise<any>;
 
@@ -4024,27 +1768,27 @@ declare namespace Eps {
 
 	interface ProductPoint {
 		/**
-		 * 删除
+		 * delete
 		 */
 		delete(data?: any): Promise<any>;
 
 		/**
-		 * 修改
+		 * update
 		 */
 		update(data?: any): Promise<any>;
 
 		/**
-		 * 单个信息
+		 * info
 		 */
 		info(data?: any): Promise<ProductPointEntity>;
 
 		/**
-		 * 列表查询
+		 * list
 		 */
 		list(data?: any): Promise<ProductPointEntity[]>;
 
 		/**
-		 * 分页查询
+		 * page
 		 */
 		page(data?: any): Promise<{
 			pagination: { size: number; page: number; total: number; [key: string]: any };
@@ -4053,7 +1797,7 @@ declare namespace Eps {
 		}>;
 
 		/**
-		 * 新增
+		 * add
 		 */
 		add(data?: any): Promise<any>;
 
@@ -4086,27 +1830,27 @@ declare namespace Eps {
 
 	interface ProductProduct {
 		/**
-		 * 删除
+		 * delete
 		 */
 		delete(data?: any): Promise<any>;
 
 		/**
-		 * 修改
+		 * update
 		 */
 		update(data?: any): Promise<any>;
 
 		/**
-		 * 单个信息
+		 * info
 		 */
 		info(data?: any): Promise<ProductProductEntity>;
 
 		/**
-		 * 列表查询
+		 * list
 		 */
 		list(data?: any): Promise<ProductProductEntity[]>;
 
 		/**
-		 * 分页查询
+		 * page
 		 */
 		page(data?: any): Promise<{
 			pagination: { size: number; page: number; total: number; [key: string]: any };
@@ -4115,7 +1859,7 @@ declare namespace Eps {
 		}>;
 
 		/**
-		 * 新增
+		 * add
 		 */
 		add(data?: any): Promise<any>;
 
@@ -4153,27 +1897,27 @@ declare namespace Eps {
 		getByIds(data?: any): Promise<any>;
 
 		/**
-		 * 删除
+		 * delete
 		 */
 		delete(data?: any): Promise<any>;
 
 		/**
-		 * 修改
+		 * update
 		 */
 		update(data?: any): Promise<any>;
 
 		/**
-		 * 单个信息
+		 * info
 		 */
 		info(data?: any): Promise<ProductTagEntity>;
 
 		/**
-		 * 列表查询
+		 * list
 		 */
 		list(data?: any): Promise<ProductTagEntity[]>;
 
 		/**
-		 * 分页查询
+		 * page
 		 */
 		page(data?: any): Promise<{
 			pagination: { size: number; page: number; total: number; [key: string]: any };
@@ -4182,7 +1926,7 @@ declare namespace Eps {
 		}>;
 
 		/**
-		 * 新增
+		 * add
 		 */
 		add(data?: any): Promise<any>;
 
@@ -4217,27 +1961,27 @@ declare namespace Eps {
 
 	interface StaffInfo {
 		/**
-		 * 更新用户信息
+		 * updatePerson
 		 */
 		updatePerson(data?: any): Promise<any>;
 
 		/**
-		 * 绑定小程序手机号
+		 * bindPhone
 		 */
 		bindPhone(data?: any): Promise<any>;
 
 		/**
-		 * 关联管理员账户
+		 * bindAdmin
 		 */
 		bindAdmin(data?: any): Promise<any>;
 
 		/**
-		 * 获取用户信息
+		 * person
 		 */
 		person(data?: any): Promise<any>;
 
 		/**
-		 * 注销
+		 * logoff
 		 */
 		logoff(data?: any): Promise<any>;
 
@@ -4268,31 +2012,36 @@ declare namespace Eps {
 
 	interface StaffLogin {
 		/**
-		 * 刷新token
+		 * refreshToken
 		 */
 		refreshToken(data?: any): Promise<any>;
 
 		/**
-		 * 小程序登录
+		 * account
+		 */
+		account(data?: any): Promise<any>;
+
+		/**
+		 * mini
 		 */
 		mini(data?: any): Promise<any>;
 
 		/**
 		 * 权限标识
 		 */
-		permission: { refreshToken: string; mini: string };
+		permission: { refreshToken: string; account: string; mini: string };
 
 		/**
 		 * 权限状态
 		 */
-		_permission: { refreshToken: boolean; mini: boolean };
+		_permission: { refreshToken: boolean; account: boolean; mini: boolean };
 
 		request: Service["request"];
 	}
 
 	interface Swagger {
 		/**
-		 * 获得Swagger JSON数据
+		 * json
 		 */
 		json(data?: any): Promise<any>;
 
@@ -4331,27 +2080,27 @@ declare namespace Eps {
 		listByUserId(data?: any): Promise<any>;
 
 		/**
-		 * 删除
+		 * delete
 		 */
 		delete(data?: any): Promise<any>;
 
 		/**
-		 * 修改
+		 * update
 		 */
 		update(data?: any): Promise<any>;
 
 		/**
-		 * 单个信息
+		 * info
 		 */
 		info(data?: any): Promise<UserAccountEntity>;
 
 		/**
-		 * 列表查询
+		 * list
 		 */
 		list(data?: any): Promise<UserAccountEntity[]>;
 
 		/**
-		 * 分页查询
+		 * page
 		 */
 		page(data?: any): Promise<{
 			pagination: { size: number; page: number; total: number; [key: string]: any };
@@ -4360,7 +2109,7 @@ declare namespace Eps {
 		}>;
 
 		/**
-		 * 新增
+		 * add
 		 */
 		add(data?: any): Promise<any>;
 
@@ -4401,27 +2150,27 @@ declare namespace Eps {
 
 	interface UserAccountRecord {
 		/**
-		 * 删除
+		 * delete
 		 */
 		delete(data?: any): Promise<any>;
 
 		/**
-		 * 修改
+		 * update
 		 */
 		update(data?: any): Promise<any>;
 
 		/**
-		 * 单个信息
+		 * info
 		 */
 		info(data?: any): Promise<UserAccountRecordEntity>;
 
 		/**
-		 * 列表查询
+		 * list
 		 */
 		list(data?: any): Promise<UserAccountRecordEntity[]>;
 
 		/**
-		 * 分页查询
+		 * page
 		 */
 		page(data?: any): Promise<{
 			pagination: { size: number; page: number; total: number; [key: string]: any };
@@ -4430,7 +2179,7 @@ declare namespace Eps {
 		}>;
 
 		/**
-		 * 新增
+		 * add
 		 */
 		add(data?: any): Promise<any>;
 
@@ -4463,32 +2212,32 @@ declare namespace Eps {
 
 	interface UserAddress {
 		/**
-		 * 默认地址
+		 * default
 		 */
 		default(data?: any): Promise<any>;
 
 		/**
-		 * 删除
+		 * delete
 		 */
 		delete(data?: any): Promise<any>;
 
 		/**
-		 * 修改
+		 * update
 		 */
 		update(data?: any): Promise<any>;
 
 		/**
-		 * 单个信息
+		 * info
 		 */
 		info(data?: any): Promise<UserAddressEntity>;
 
 		/**
-		 * 列表查询
+		 * list
 		 */
 		list(data?: any): Promise<UserAddressEntity[]>;
 
 		/**
-		 * 分页查询
+		 * page
 		 */
 		page(data?: any): Promise<{
 			pagination: { size: number; page: number; total: number; [key: string]: any };
@@ -4497,7 +2246,7 @@ declare namespace Eps {
 		}>;
 
 		/**
-		 * 新增
+		 * add
 		 */
 		add(data?: any): Promise<any>;
 
@@ -4532,7 +2281,7 @@ declare namespace Eps {
 
 	interface UserComm {
 		/**
-		 * 获取微信公众号配置
+		 * wxMpConfig
 		 */
 		wxMpConfig(data?: any): Promise<any>;
 
@@ -4551,27 +2300,27 @@ declare namespace Eps {
 
 	interface UserCoupon {
 		/**
-		 * 删除
+		 * delete
 		 */
 		delete(data?: any): Promise<any>;
 
 		/**
-		 * 修改
+		 * update
 		 */
 		update(data?: any): Promise<any>;
 
 		/**
-		 * 单个信息
+		 * info
 		 */
 		info(data?: any): Promise<UserCouponEntity>;
 
 		/**
-		 * 列表查询
+		 * list
 		 */
 		list(data?: any): Promise<UserCouponEntity[]>;
 
 		/**
-		 * 分页查询
+		 * page
 		 */
 		page(data?: any): Promise<{
 			pagination: { size: number; page: number; total: number; [key: string]: any };
@@ -4580,7 +2329,7 @@ declare namespace Eps {
 		}>;
 
 		/**
-		 * 新增
+		 * add
 		 */
 		add(data?: any): Promise<any>;
 
@@ -4618,27 +2367,32 @@ declare namespace Eps {
 		register(data?: any): Promise<any>;
 
 		/**
-		 * 删除
+		 * dealer
+		 */
+		dealer(data?: any): Promise<any>;
+
+		/**
+		 * delete
 		 */
 		delete(data?: any): Promise<any>;
 
 		/**
-		 * 修改
+		 * update
 		 */
 		update(data?: any): Promise<any>;
 
 		/**
-		 * 单个信息
+		 * info
 		 */
 		info(data?: any): Promise<UserExpertEntity>;
 
 		/**
-		 * 列表查询
+		 * list
 		 */
 		list(data?: any): Promise<UserExpertEntity[]>;
 
 		/**
-		 * 分页查询
+		 * page
 		 */
 		page(data?: any): Promise<{
 			pagination: { size: number; page: number; total: number; [key: string]: any };
@@ -4647,7 +2401,7 @@ declare namespace Eps {
 		}>;
 
 		/**
-		 * 新增
+		 * add
 		 */
 		add(data?: any): Promise<any>;
 
@@ -4656,6 +2410,7 @@ declare namespace Eps {
 		 */
 		permission: {
 			register: string;
+			dealer: string;
 			delete: string;
 			update: string;
 			info: string;
@@ -4669,6 +2424,7 @@ declare namespace Eps {
 		 */
 		_permission: {
 			register: boolean;
+			dealer: boolean;
 			delete: boolean;
 			update: boolean;
 			info: boolean;
@@ -4682,27 +2438,27 @@ declare namespace Eps {
 
 	interface UserInfo {
 		/**
-		 * 更新用户密码
+		 * updatePassword
 		 */
 		updatePassword(data?: any): Promise<any>;
 
 		/**
-		 * 绑定手机号
+		 * bindMiniPhone
 		 */
 		bindMiniPhone(data?: any): Promise<any>;
 
 		/**
-		 * 更新用户信息
+		 * updatePerson
 		 */
 		updatePerson(data?: any): Promise<any>;
 
 		/**
-		 * 获取用户信息
+		 * person
 		 */
 		person(data?: any): Promise<any>;
 
 		/**
-		 * 注销
+		 * logoff
 		 */
 		logoff(data?: any): Promise<any>;
 
@@ -4733,42 +2489,42 @@ declare namespace Eps {
 
 	interface UserLogin {
 		/**
-		 * 刷新token
+		 * refreshToken
 		 */
 		refreshToken(data?: any): Promise<any>;
 
 		/**
-		 * 绑定小程序手机号
+		 * miniPhone
 		 */
 		miniPhone(data?: any): Promise<any>;
 
 		/**
-		 * 一键手机号登录
+		 * uniPhone
 		 */
 		uniPhone(data?: any): Promise<any>;
 
 		/**
-		 * 密码登录
+		 * password
 		 */
 		password(data?: any): Promise<any>;
 
 		/**
-		 * 图片验证码
+		 * captcha
 		 */
 		captcha(data?: any): Promise<any>;
 
 		/**
-		 * 验证码
+		 * smsCode
 		 */
 		smsCode(data?: any): Promise<any>;
 
 		/**
-		 * 手机号登录
+		 * phone
 		 */
 		phone(data?: any): Promise<any>;
 
 		/**
-		 * 小程序登录
+		 * mini
 		 */
 		mini(data?: any): Promise<any>;
 
@@ -4805,27 +2561,27 @@ declare namespace Eps {
 
 	interface UserPerformance {
 		/**
-		 * 删除
+		 * delete
 		 */
 		delete(data?: any): Promise<any>;
 
 		/**
-		 * 修改
+		 * update
 		 */
 		update(data?: any): Promise<any>;
 
 		/**
-		 * 单个信息
+		 * info
 		 */
 		info(data?: any): Promise<UserGuidePerformanceRecordEntity>;
 
 		/**
-		 * 列表查询
+		 * list
 		 */
 		list(data?: any): Promise<UserGuidePerformanceRecordEntity[]>;
 
 		/**
-		 * 分页查询
+		 * page
 		 */
 		page(data?: any): Promise<{
 			pagination: { size: number; page: number; total: number; [key: string]: any };
@@ -4834,7 +2590,7 @@ declare namespace Eps {
 		}>;
 
 		/**
-		 * 新增
+		 * add
 		 */
 		add(data?: any): Promise<any>;
 
@@ -4905,7 +2661,7 @@ declare namespace Eps {
 		dict: { info: DictInfo };
 		globalConf: { conf: GlobalConfConf };
 		goods: { goods: GoodsGoods; shoppingCart: GoodsShoppingCart };
-		inventory: { stock: InventoryStock; transfer: InventoryTransfer };
+		inventory: { return: InventoryReturn; stock: InventoryStock; transfer: InventoryTransfer };
 		itemcode: { code: ItemcodeCode; packlog: ItemcodePacklog; verify: ItemcodeVerify };
 		msg: { msg: MsgMsg };
 		news: { news: NewsNews };
@@ -4927,5 +2683,5 @@ declare namespace Eps {
 		};
 	};
 
-	type DictKey = "brand" | "occupation";
+	undefined;
 }
