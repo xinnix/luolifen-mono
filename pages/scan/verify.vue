@@ -918,10 +918,14 @@ function hidePointsFailedDialog() {
 // 	}
 // }
 
-// 专家用户跳转到积分商城
+// 专家用户跳转到积分商城（专家跳专家商城）
 function navigateToMall() {
 	hidePointsSuccessDialog();
-	router.back();
+	if ((user.info as any)?.identity === 'expert') {
+		uni.redirectTo({ url: '/pages/expert/mall' });
+	} else {
+		router.back();
+	}
 }
 
 // 关闭弹窗并返回首页
