@@ -1,7 +1,7 @@
 <template>
-	<div v-if="visible" class="minimized-draft-bar">
+	<div v-if="visibleDrafts.length" class="minimized-draft-bar">
 		<transition-group name="slide-right">
-			<div v-for="draft in drafts" :key="draft.draftId" class="draft-card" @click="handleRestore(draft)">
+			<div v-for="draft in visibleDrafts" :key="draft.draftId" class="draft-card" @click="handleRestore(draft)">
 				<div class="card-row card-top">
 					<span class="card-order-no">{{ draft.transferOrderNumber || '-' }}</span>
 					<span class="card-count">{{ draft.itemCount }}件</span>
@@ -54,6 +54,14 @@ const loadingId = ref<number | null>(null);
 const visible = computed(() => {
 	const p = router.currentRoute.value.path;
 	return p.startsWith('/inventory/transferOut') || p.startsWith('/inventory/transferIn');
+});
+
+// 按当前页面过滤草稿：出库页只展示出库草稿，入库页只展示快捷退货草稿
+const isOutboundPage = computed(() => router.currentRoute.value.path.startsWith('/inventory/transferOut'));
+
+const visibleDrafts = computed(() => {
+	if (!visible.value) return [];
+	return drafts.value.filter((d) => (isOutboundPage.value ? d.flow !== 'quick-return' : d.flow === 'quick-return'));
 });
 
 let eventHandler: ((e: Event) => void) | null = null;
