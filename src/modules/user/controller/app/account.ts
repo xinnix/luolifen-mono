@@ -7,7 +7,8 @@ import { UserAccountService } from '../../service/account';
  * 用户信息
  */
 @CoolController({
-  api: ['add', 'delete', 'update', 'info', 'list', 'page'],
+  // 移除通用 add：禁止任意登录用户直接插入积分账户（账户只允许扫码领分/后台创建客户两个入口）
+  api: ['delete', 'update', 'info', 'list', 'page'],
   entity: UserAccountEntity,
   pageQueryOp: {
     fieldEq: ['a.status', 'a.gender', 'a.loginType'],

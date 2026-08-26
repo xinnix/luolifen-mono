@@ -77,7 +77,7 @@ export class UserAccountService extends BaseService {
     brandId?: number,
     dealerId?: number,
     dealerName?: string
-  ) {
+  ): Promise<UserAccountEntity | null> {
     if (!brandId) {
       throw new CoolCommException('缺少品牌ID');
     }
@@ -85,28 +85,19 @@ export class UserAccountService extends BaseService {
       userId: userId,
       brandId: brandId,
     });
-    const user = await this.userInfoEntity.findOneBy({
-      id: userId,
-    });
     if (!res) {
-      return await this.userAccountEntity.save({
-        userId,
-        brandId,
-        phone: user?.phone,
-        currentPoints: 0,
-        totalPoints: 0,
-        dealerId,
-        dealerName,
-      });
-    } else {
-      // 如果账户已存在但尚未绑定门店，且有门店信息可绑定
-      if (!res.dealerId && dealerId) {
-        res.dealerId = dealerId;
-        res.dealerName = dealerName;
-        await this.userAccountEntity.save(res);
-      }
-      return res;
+      // 只读查询，不在此创建账户。
+      // 账户只允许在「扫码领取积分」或「后台创建客户」两个入口落库；
+      // 首次扫码的账户由 updateUserPointsLocal 的锁定加分流程创建（并绑定门店）。
+      return null;
     }
+    // 如果账户已存在但尚未绑定门店，且有门店信息可绑定
+    if (!res.dealerId && dealerId) {
+      res.dealerId = dealerId;
+      res.dealerName = dealerName;
+      await this.userAccountEntity.save(res);
+    }
+    return res;
   }
 
   /**
@@ -355,10 +346,18 @@ export class UserAccountService extends BaseService {
       userId,
       points,
       detail,
+      allowCreate = false,
+      dealerId,
+      dealerName,
     }: {
       userId: number;
       points: number;
       detail?: any;
+      /** 账户不存在时是否允许新建（仅「扫码领取积分」的加分流程放开；扣减与后台调整要求账户已存在） */
+      allowCreate?: boolean;
+      /** 新建账户时绑定的门店归属（扫码领取购买积分时传码当前门店） */
+      dealerId?: number;
+      dealerName?: string;
     },
     queryRunner?: QueryRunner
   ) {
@@ -381,7 +380,8 @@ export class UserAccountService extends BaseService {
         userId,
         brandId,
         points,
-        userInfo.phone || ''
+        userInfo.phone || '',
+        { allowCreate, dealerId, dealerName }
       );
 
       const userAccountRecord = new UserAccountRecordEntity();
@@ -413,25 +413,34 @@ export class UserAccountService extends BaseService {
   /**
    * 事务内对用户品牌积分账户做“读-加-写”，用悲观行锁（SELECT ... FOR UPDATE）防止并发丢失更新。
    * 并发时后到的事务会等前一个提交后，读到最新余额再累加，而不是覆盖旧值。
-   * 账户不存在则自动创建（锁上的空区会被后续请求复用，不会重复创建）。
+   * 账户不存在时：仅「扫码领取积分」的加分流程（allowCreate=true 且 points>0）允许新建；
+   * 其余场景（扣减/后台调整）要求账户已存在，否则抛错。锁上的空区会被后续请求复用，不会重复创建。
    */
   private async addPointsToAccountWithLock(
     queryRunner: QueryRunner,
     userId: number,
     brandId: number,
     points: number,
-    phone: string
+    phone: string,
+    opts: { allowCreate?: boolean; dealerId?: number; dealerName?: string } = {}
   ) {
     let account = await queryRunner.manager.findOne(UserAccountEntity, {
       where: { userId, brandId },
       lock: { mode: 'pessimistic_write' },
     });
     if (!account) {
-      // 首次建立账户
+      // 账户创建只允许「扫码领取积分」的加分流程（allowCreate=true）发生；
+      // 扣减积分（points<0）与后台调整等场景要求账户已存在，不在此新建
+      if (!opts.allowCreate || points < 0) {
+        throw new CoolCommException('该用户在该品牌下暂无积分账户');
+      }
+      // 首次建立账户（同时绑定码当前门店归属，供后续窜货检测）
       account = new UserAccountEntity();
       account.userId = userId;
       account.brandId = brandId;
       account.phone = phone;
+      account.dealerId = opts.dealerId ?? null;
+      account.dealerName = opts.dealerName ?? null;
       account.currentPoints = 0;
       account.totalPoints = 0;
     }
@@ -477,13 +486,8 @@ export class UserAccountService extends BaseService {
       lock: { mode: 'pessimistic_write' },
     });
     if (!account) {
-      // 有领取记录一般必有账户，此处兜底创建
-      account = new UserAccountEntity();
-      account.userId = userId;
-      account.brandId = brandId;
-      account.phone = userInfo.phone || '';
-      account.currentPoints = 0;
-      account.totalPoints = 0;
+      // 退货回收只对已发过分的账户生效，不在此兜底创建账户（账户创建只允许扫码领分/后台创建客户）
+      throw new CoolCommException('该用户在该品牌下不存在积分账户，无法扣减积分');
     }
     account.currentPoints -= points; // 允许为负
     await queryRunner.manager.save(UserAccountEntity, account);
@@ -533,7 +537,8 @@ export class UserAccountService extends BaseService {
       pendingRecord.userId,
       pendingRecord.brandId,
       pendingRecord.points,
-      pendingRecord.phone || ''
+      pendingRecord.phone || '',
+      { allowCreate: true }
     );
     pendingRecord.status = 1;
     pendingRecord.updateTime = new Date();
@@ -726,7 +731,9 @@ export class UserAccountService extends BaseService {
       throw new CoolCommException('该产品码处于收货异常挂起状态，暂不可领取积分');
     }
 
-    // 按品牌账户维度绑定门店并检查窜货
+    // 按品牌账户维度检查窜货。
+    // 账户不存在（用户首次扫码）时无历史门店归属可比对，直接跳过；
+    // 新账户的门店绑定由下方加分落库时写入 currentDealerId。
     const brandAccount = await this.getAccountInfoByUserId(
       userId,
       product.brandId,
@@ -734,7 +741,7 @@ export class UserAccountService extends BaseService {
       itemCode.currentDealerName || undefined
     );
     if (
-      brandAccount.dealerId &&
+      brandAccount?.dealerId &&
       brandAccount.dealerId !== itemCode.currentDealerId
     ) {
       this.coolEventManager.emit('warning.create', {
@@ -752,12 +759,15 @@ export class UserAccountService extends BaseService {
       await this.updateUserPointsLocal({
         userId,
         points: buyPoint,
+        allowCreate: true,
         detail: {
           code: code,
           source: 'BUY_PRODUCT',
           description: product.name,
           brandId: product.brandId,
         },
+        dealerId: itemCode.currentDealerId || undefined,
+        dealerName: itemCode.currentDealerName || undefined,
       });
 
       // 标记产品码为已售出
@@ -833,12 +843,15 @@ export class UserAccountService extends BaseService {
         await this.updateUserPointsLocal({
           userId,
           points: buyPoint,
+          allowCreate: true,
           detail: {
             code: code,
             source: 'BUY_PRODUCT',
             description: product.name,
             brandId: product.brandId,
           },
+          dealerId: itemCode.currentDealerId || undefined,
+          dealerName: itemCode.currentDealerName || undefined,
         });
 
         // 标记产品码为已售出
@@ -874,12 +887,15 @@ export class UserAccountService extends BaseService {
         await this.updateUserPointsLocal({
           userId,
           points: buyPoint,
+          allowCreate: true,
           detail: {
             code: code,
             source: 'BUY_PRODUCT',
             description: product.name,
             brandId: product.brandId,
           },
+          dealerId: itemCode.currentDealerId || undefined,
+          dealerName: itemCode.currentDealerName || undefined,
         });
 
         // 标记产品码为已售出
@@ -1025,6 +1041,7 @@ export class UserAccountService extends BaseService {
     await this.updateUserPointsLocal({
       userId,
       points: salePoint,
+      allowCreate: true,
       detail: {
         code: code,
         source: 'SALE_RECOMMEND',
@@ -1056,6 +1073,9 @@ export class UserAccountService extends BaseService {
    */
   async setUserBoundExpert(userId: number, brandId: number, expertId: number, expertName: string): Promise<void> {
     const account = await this.getAccountInfoByUserId(userId, brandId);
+    if (!account) {
+      throw new CoolCommException('该用户在该品牌下暂无积分账户，请先在品牌客户中创建账户后再绑定美容师');
+    }
     account.boundExpertId = expertId;
     account.boundExpertName = expertName;
     await this.userAccountEntity.save(account);
@@ -1147,6 +1167,7 @@ export class UserAccountService extends BaseService {
       await this.updateUserPointsLocal({
         userId: expertId,
         points: salePoint,
+        allowCreate: true,
         detail: {
           code: code,
           source: 'SALE_RECOMMEND',
