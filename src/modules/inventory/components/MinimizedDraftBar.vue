@@ -107,12 +107,12 @@ async function handleRestore(draft: DraftItem) {
 
 	loadingId.value = draft.draftId;
 	try {
-		// 先通过自定义事件通知已挂载的对应页面
+		const flow = draft.flow || 'outbound';
+		// 先写标记（含 flow，供各页面按类型消费），再发事件通知已挂载的对应页面
+		localStorage.setItem('__restore_draft__', JSON.stringify({ draftId: draft.draftId, flow }));
 		window.dispatchEvent(
-			new CustomEvent('restore-minimized-draft', { detail: { draftId: draft.draftId, flow: draft.flow || 'outbound' } })
+			new CustomEvent('restore-minimized-draft', { detail: { draftId: draft.draftId, flow } })
 		);
-		// 再写标记并导航（处理未在对应页面的情况）
-		localStorage.setItem('__restore_draft__', String(draft.draftId));
 		// 快捷退货草稿跳转入库页面，出库草稿跳转出库页面
 		const target = draft.flow === 'quick-return' ? '/inventory/transferIn' : '/inventory/transferOut';
 		await router.push(target);

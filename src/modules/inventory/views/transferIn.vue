@@ -193,8 +193,44 @@ function removeMinimizedDraft(draftId: number) {
 	}
 }
 
+// 读取并解析「恢复草稿」标记：返回 { draftId, flow }；标记缺失或无效时返回 null
+function readRestoreDraftMarker(): { draftId: number; flow: string } | null {
+	const raw = localStorage.getItem('__restore_draft__');
+	if (!raw) return null;
+	let draftId = 0;
+	let flow = 'outbound';
+	try {
+		const parsed = JSON.parse(raw);
+		if (parsed && parsed.draftId) {
+			draftId = Number(parsed.draftId);
+			flow = parsed.flow || 'outbound';
+		} else {
+			draftId = Number(raw);
+		}
+	} catch {
+		draftId = Number(raw);
+	}
+	if (!draftId || isNaN(draftId) || draftId <= 0) {
+		localStorage.removeItem('__restore_draft__');
+		return null;
+	}
+	return { draftId, flow };
+}
+
+// 入库页面消费恢复标记（仅处理快捷退货草稿，出库草稿交由出库页面处理）
+function consumeRestoreDraftMarker() {
+	const marker = readRestoreDraftMarker();
+	if (marker && marker.flow === 'quick-return') {
+		localStorage.removeItem('__restore_draft__');
+		console.log('[入库页面] 检测到恢复草稿请求, draftId:', marker.draftId);
+		restoreMinimizedDraft(marker.draftId);
+	}
+}
+
 // 恢复缩小暂存的草稿
 async function restoreMinimizedDraft(draftId: number) {
+	// 恢复成功后主动清除标记，避免残留导致重复/跨页误恢复
+	localStorage.removeItem('__restore_draft__');
 	removeMinimizedDraft(draftId);
 	try {
 		const draftData = await service.inventory.transfer.info({ id: draftId });
@@ -760,31 +796,15 @@ onMounted(() => {
 	// 注册自定义事件监听，用于接收从 MinimizedDraftBar 发来的恢复草稿事件
 	window.addEventListener('restore-minimized-draft', handleRestoreDraftEvent);
 
-	// 检测 localStorage 标记：从缩小恢复条跳转回来，自动恢复草稿
-	const restoreDraftId = localStorage.getItem('__restore_draft__');
-	if (restoreDraftId) {
-		localStorage.removeItem('__restore_draft__');
-		const draftId = Number(restoreDraftId);
-		if (!isNaN(draftId) && draftId > 0) {
-			console.log('[入库页面] 检测到恢复草稿请求, draftId:', draftId);
-			restoreMinimizedDraft(draftId);
-		}
-	}
+	// 检测 localStorage 标记：从缩小恢复条跳转回来，自动恢复草稿（仅快捷退货草稿）
+	consumeRestoreDraftMarker();
 });
 
 // keep-alive 重新激活时检查 localStorage 恢复标记
 onActivated(() => {
 	// 每次激活时重新注册事件监听（keep-alive 重新激活时 listener 可能丢失）
 	window.addEventListener('restore-minimized-draft', handleRestoreDraftEvent);
-	const restoreDraftId = localStorage.getItem('__restore_draft__');
-	if (restoreDraftId) {
-		localStorage.removeItem('__restore_draft__');
-		const draftId = Number(restoreDraftId);
-		if (!isNaN(draftId) && draftId > 0) {
-			console.log('[入库页面] 检测到恢复草稿请求, draftId:', draftId);
-			restoreMinimizedDraft(draftId);
-		}
-	}
+	consumeRestoreDraftMarker();
 });
 
 onUnmounted(() => {
