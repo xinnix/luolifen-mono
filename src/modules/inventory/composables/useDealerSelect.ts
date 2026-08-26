@@ -443,6 +443,45 @@ export function useDealerSelect(options: DealerSelectOptions) {
     }
   }
 
+  // ============ 总部/普通模式：收货方关键字检索（平铺结果） ============
+
+  /**
+   * 从后端检索当前经销商下的所有下级（含门店，跨层级）收货方。
+   * 结果平铺返回供选择；同时把命中项缓存进 dealerInfoCache / dealerTreeCacheData，
+   * 保证选择后名称、代理品牌等展示能正常解析。
+   */
+  async function searchDealersForHead(keyWord: string): Promise<any[]> {
+    const kw = (keyWord || '').trim();
+    if (!kw) return [];
+    const params: any = { parentId: userInfo.value?.dealerId, status: 1, keyWord: kw };
+    if (selectedBrandId.value) {
+      params.brandId = selectedBrandId.value;
+    }
+    const res = await service.dealer.dealer.search(params);
+    const rows = (res || []).map((d: any) => ({
+      id: d.id,
+      name: d.name,
+      dealerCode: d.dealerCode,
+      level: d.level,
+      label: d.dealerCode ? `${d.name} (${d.dealerCode})` : d.name,
+      brandIds: d.brandIds,
+      parentId: d.parentId,
+    }));
+    rows.forEach((r: any) => {
+      dealerInfoCache.value.set(r.id, {
+        name: r.name,
+        dealerCode: r.dealerCode,
+        brandIds: r.brandIds,
+        parentId: r.parentId,
+        level: r.level,
+      });
+      if (!dealerTreeCacheData.value.some((x: any) => x.id === r.id)) {
+        dealerTreeCacheData.value.push({ id: r.id, label: r.label, value: r.id });
+      }
+    });
+    return rows;
+  }
+
   // ============ 暴露 ============
 
   return {
@@ -451,5 +490,6 @@ export function useDealerSelect(options: DealerSelectOptions) {
     handleBrandFilterChange,
     handleDealerSelectChange,
     handleSourceDealerChange,
+    searchDealersForHead,
   };
 }

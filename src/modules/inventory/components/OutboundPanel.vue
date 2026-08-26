@@ -101,15 +101,15 @@ v-model="visible" width="95%" :close-on-click-modal="false"
 								<!-- 非调拨模式时：收货方 -->
 								<el-col v-if="!(canTransfer && selectedType === 2)" :span="6">
 									<el-form-item label="收货方" required>
-										<el-tree-select
+										<dealer-search-tree-picker
 	v-if="isHeadDealer && selectedType === 0" v-model="selectedDealerId"
-											:key="'dealer-tree-' + (selectedBrandId || 'none')"
-											lazy :load="loadDealerTreeLazy" node-key="id"
-											:props="{ isLeaf: 'isLeaf', label: 'label' }" :cache-data="dealerTreeCacheData"
-											filterable check-strictly clearable highlight-current
+											:key="'dealer-picker-' + (selectedBrandId || 'none')"
 											:placeholder="selectedBrandId ? '搜索或展开选择下级经销商（地区/门店）' : '请先选择品牌'"
-											style="width: 100%"
-											:loading="dealerSearchLoading" :disabled="!selectedBrandId" @change="handleDealerSelectChange" />
+											:disabled="!selectedBrandId"
+											:load="loadDealerTreeLazy"
+											:search="searchDealersForHead"
+											:cache-data="dealerTreeCacheData"
+											@change="handleDealerSelectChange" />
 										<el-select
 	v-else v-model="selectedDealerId" :placeholder="selectedType === 0
 											? (!selectedBrandId ? '请先选择品牌' : '请选择下级经销商')
@@ -446,6 +446,7 @@ import { useScan } from '../composables/useScan';
 import { useDealerSelect } from '../composables/useDealerSelect';
 import OutboundStatisticsTable from './OutboundStatisticsTable.vue';
 import OutboundScanList from './OutboundScanList.vue';
+import DealerSearchTreePicker from './DealerSearchTreePicker.vue';
 
 // 定义props
 interface Props {
@@ -664,6 +665,7 @@ const { scanStatistics, hasMultipleBrands, bindingStatistics, statistics } = use
 		handleBrandFilterChange,
 		handleDealerSelectChange,
 		handleSourceDealerChange,
+		searchDealersForHead,
 	} = useDealerSelect({
 		service: props.service,
 		userInfo: toRef(props, 'userInfo'),
