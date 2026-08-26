@@ -69,39 +69,22 @@ export const useMenuStore = defineStore('menu', function () {
 
 	// 设置视图
 	function setRoutes(list: Menu.List) {
-		// 获取第一个菜单路径
-		const fp = getPath(group.value);
-
-		// 查找符合路由
-		const route = list.find(e => (e.meta!.isHome = e.path == fp));
-
-		// 过滤菜单
+		// 视图路由
 		routes.value = list.filter(e => e.type == 1);
 
-		if (route) {
-			// 移除旧路由
-			router.del('home');
-			router.del('homeRedirect');
+		// 移除旧的首页/重定向路由
+		router.del('home');
+		router.del('homeRedirect');
 
-			// 添加一个重定向
-			if (route.path != '/') {
-				const item = routes.value.find(e => e.name == 'homeRedirect');
-
-				if (item) {
-					item.path = route.path;
-				} else {
-					routes.value.push({
-						path: route.path,
-						redirect: '/',
-						name: 'homeRedirect'
-					} as any);
-				}
-			}
-
-			// 设置为首页
-			route.path = '/';
-			route.name = 'home';
-		}
+		// 首页固定为罗丽芬封面页，不依赖任何菜单与接口，避免低权限角色因首页接口无权限而 403
+		routes.value.push({
+			path: '/',
+			name: 'home',
+			meta: {
+				isHome: true
+			},
+			component: () => import('/$/base/views/cover/index.vue')
+		} as any);
 	}
 
 	// 设置菜单组
