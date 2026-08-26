@@ -300,7 +300,8 @@ const Table = useTable({
 		},
 		{
 			type: "op",
-			width: 240,
+			align: "left",
+			headerAlign: "left",
 			buttons: [
 				"edit",
 				"delete"

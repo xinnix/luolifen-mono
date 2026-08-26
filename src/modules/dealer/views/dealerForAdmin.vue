@@ -55,6 +55,10 @@ v-for="brand in getBrandIds(scope.row.brandIds)" :key="brand" size="small"
 						</el-tag>
 					</div>
 				</template>
+			<!-- 更多操作(新增下级 / 删除) -->
+			<template #slot-more="{ scope }">
+				<op-more :scope="scope" :items="dealerMoreItems(scope.row)" />
+			</template>
 			</cl-table>
 		</cl-row>
 
@@ -180,6 +184,29 @@ function openEdit(row: any) {
 	editVisible.value = true;
 }
 
+// 更多操作：新增下级 / 删除
+function dealerMoreItems(row: any) {
+	const items: any[] = [];
+
+	if (service.dealer.dealer._permission.add && row.isStore !== 1 && row.level < 2) {
+		items.push({
+			label: '新增下级',
+			type: 'success',
+			onClick: () => openAddChild(row)
+		});
+	}
+
+	if (service.dealer.dealer._permission.delete) {
+		items.push({
+			label: '删除',
+			type: 'danger',
+			onClick: () => Crud.value?.rowDelete(row)
+		});
+	}
+
+	return items;
+}
+
 const exportColumns = computed(() => {
 	return [
 		...(Table.value?.columns || []),
@@ -296,35 +323,26 @@ const Table = useTable({
 		},
 		{
 			type: 'op',
-			width: 360,
+			align: 'left',
+			headerAlign: 'left',
 			buttons({ scope }) {
+				// 常用度排序：详情 > 编辑 > 新增下级 / 删除（进入「更多」）
 				return [
 					{
 						label: '详情',
 						type: 'primary',
-						size: 'small',
 						onClick: () => {
 							router.push('/dealer/detail/' + scope.row.id);
 						}
 					},
 					{
-						label: '新增下级',
-						type: 'success',
-						size: 'small',
-						hidden: scope.row.isStore === 1 || scope.row.level >= 2,
-						onClick: () => {
-							openAddChild(scope.row);
-						}
-					},
-					{
 						label: '编辑',
 						type: 'primary',
-						size: 'small',
 						onClick: () => {
 							openEdit(scope.row);
 						}
 					},
-					'delete'
+					'slot-more'
 				];
 			}
 		}

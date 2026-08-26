@@ -26,13 +26,9 @@ v-permission="service.base.sys.user.permission.move" type="success"
 
 				<cl-row>
 					<cl-table ref="Table">
-						<!-- 单个转移 -->
-						<template #slot-btn="{ scope }">
-							<el-button
-v-permission="service.base.sys.user.permission.move" text
-								@click="toMove(scope.row)">
-								{{ $t('转移') }}
-							</el-button>
+						<!-- 更多操作(转移) -->
+						<template #slot-more="{ scope }">
+							<op-more :scope="scope" :items="moveMoreItems(scope.row)" />
 						</template>
 					</cl-table>
 				</cl-row>
@@ -151,8 +147,9 @@ const Table = useTable({
 		},
 		{
 			type: 'op',
-			buttons: ['slot-btn', 'edit', 'delete'],
-			width: 270
+			align: 'left',
+			headerAlign: 'left',
+			buttons: ['edit', 'delete', 'slot-more']
 		}
 	]
 });
@@ -323,6 +320,21 @@ function onUserAdd({ id }: Eps.BaseSysDepartmentEntity) {
 }
 
 // 移动成员
+// 更多操作：转移(按权限)
+function moveMoreItems(user: any) {
+	const items: any[] = [];
+
+	if (service.base.sys.user._permission.move) {
+		items.push({
+			label: '转移',
+			type: 'primary',
+			onClick: () => toMove(user)
+		});
+	}
+
+	return items;
+}
+
 async function toMove(item?: Eps.BaseSysDepartmentEntity) {
 	let ids: number[] = [];
 

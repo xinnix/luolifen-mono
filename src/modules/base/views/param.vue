@@ -96,7 +96,9 @@ const Table = useTable({
 			showOverflowTooltip: true
 		},
 		{
-			type: 'op'
+			type: 'op',
+			align: 'left',
+			headerAlign: 'left'
 		}
 	]
 });

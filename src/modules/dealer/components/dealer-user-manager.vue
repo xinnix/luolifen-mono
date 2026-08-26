@@ -119,7 +119,7 @@ const Table = useTable({
 			minWidth: 170,
 			component: { name: 'cl-date-text' }
 		},
-		{ type: 'op', buttons: ['edit', 'delete'], width: 180 }
+		{ type: 'op', align: 'left', headerAlign: 'left', buttons: ['edit', 'delete'] }
 	]
 });
 

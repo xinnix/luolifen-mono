@@ -188,8 +188,9 @@ const Table = useTable({
 		},
 		{
 			type: 'op',
-			buttons: ['edit', 'delete'],
-			width: 270
+			align: 'left',
+			headerAlign: 'left',
+			buttons: ['edit', 'delete']
 		}
 	]
 });

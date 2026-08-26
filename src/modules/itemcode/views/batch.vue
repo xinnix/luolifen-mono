@@ -364,7 +364,8 @@ const Table = useTable({
 		},
 		{
 			type: 'op',
-			width: 220,
+			align: 'left',
+			headerAlign: 'left',
 			buttons({ scope }) {
 				return [
 					{
@@ -470,8 +471,8 @@ const Crud = useCrud(
 			}
 		}
 	},
-	app => {
-		app.refresh();
+	(app) => {
+		// 首次刷新延迟到 onMounted：先加载品牌列表并设置默认品牌，避免首屏不带 brandId 拉全量数据
 	}
 );
 

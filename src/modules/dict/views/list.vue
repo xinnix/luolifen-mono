@@ -18,7 +18,12 @@
 
 				<cl-row>
 					<!-- 数据表格 -->
-					<cl-table ref="Table" />
+					<cl-table ref="Table">
+						<!-- 更多操作(新增子级) -->
+						<template #slot-more="{ scope }">
+							<op-more :scope="scope" :items="dictMoreItems(scope.row)" />
+						</template>
+					</cl-table>
 				</cl-row>
 
 				<cl-row>
@@ -230,19 +235,10 @@ const Table = useTable({
 		},
 		{
 			type: 'op',
-			width: 250,
-			buttons: [
-				{
-					label: t('新增'),
-					type: 'success',
-					hidden: !service.dict.info._permission.add,
-					onClick({ scope }) {
-						append(scope.row);
-					}
-				},
-				'edit',
-				'delete'
-			]
+			align: 'left',
+			headerAlign: 'left',
+			// 常用度排序：编辑 > 删除 > 新增（新增进「更多」）
+			buttons: ['edit', 'delete', 'slot-more']
 		}
 	],
 	plugins: [Plugins.Table.toTree()]
@@ -272,6 +268,21 @@ function append(row: any) {
 		parentId: row.id,
 		orderNum: 1
 	});
+}
+
+// 更多操作：新增子级
+function dictMoreItems(row: any) {
+	const items: any[] = [];
+
+	if (service.dict.info._permission.add) {
+		items.push({
+			label: t('新增'),
+			type: 'success',
+			onClick: () => append(row)
+		});
+	}
+
+	return items;
 }
 
 // 文件选择

@@ -1877,7 +1877,8 @@ const Table = useTable({
 		},
 		{
 			type: "op",
-			width: 320,
+			align: "left",
+			headerAlign: "left",
 			buttons({ scope }) {
 				const baseButtons: any[] = [];
 

@@ -60,6 +60,10 @@
 					}}</el-link>
 					<span v-else>{{ scope.row.router }}</span>
 				</template>
+			<!-- 更多操作(新增子级) -->
+			<template #slot-more="{ scope }">
+				<op-more :scope="scope" :items="menuMoreItems(scope.row)" />
+			</template>
 			</cl-table>
 		</cl-row>
 
@@ -213,20 +217,17 @@ const Table = useTable({
 		},
 		{
 			type: 'op',
-			width: 250,
+			align: 'left',
+			headerAlign: 'left',
 			buttons({ scope }) {
-				return [
-					{
-						label: t('新增'),
-						type: 'success',
-						hidden: !(service.base.sys.menu._permission.add && scope.row.type != 2),
-						onClick({ scope }) {
-							append(scope.row);
-						}
-					},
-					'edit',
-					'delete'
-				];
+				// 常用度排序：编辑 > 删除 > 新增（新增进「更多」）
+				const btns: any[] = ['edit', 'delete'];
+
+				if (service.base.sys.menu._permission.add && scope.row.type != 2) {
+					btns.push('slot-more');
+				}
+
+				return btns;
 			}
 		}
 	],
@@ -379,6 +380,21 @@ const Crud = useCrud(
 // 刷新
 function refresh(params?: any) {
 	Crud.value?.refresh(params);
+}
+
+// 更多操作：新增子级
+function menuMoreItems(row: any) {
+	const items: any[] = [];
+
+	if (service.base.sys.menu._permission.add && row.type != 2) {
+		items.push({
+			label: t('新增'),
+			type: 'success',
+			onClick: () => append(row)
+		});
+	}
+
+	return items;
 }
 
 // 子集新增

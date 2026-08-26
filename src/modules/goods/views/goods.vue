@@ -14,7 +14,12 @@
 
 		<cl-row>
 			<!-- 数据表格 -->
-			<cl-table ref="Table" />
+			<cl-table ref="Table">
+				<!-- 更多操作(库存管理) -->
+				<template #slot-more="{ scope }">
+					<op-more :scope="scope" :items="goodsMoreItems(scope.row)" />
+				</template>
+			</cl-table>
 		</cl-row>
 
 		<cl-row>
@@ -365,18 +370,16 @@ const Table = useTable({
 		},
 		{
 			type: "op",
-			width: 320,
+			align: "left",
+			headerAlign: "left",
 			buttons: ({ scope }) => {
-				const btns = ["edit", "delete"];
+				// 常用度排序：编辑 > 删除 > 库存管理（进「更多」）
+				const btns: any[] = ["edit", "delete"];
+
 				if (scope.row.stockEnabled) {
-					btns.push({
-						label: t("库存管理"),
-						type: "primary",
-						onClick: ({ scope }) => {
-							openStockManage(scope.row);
-						},
-					});
+					btns.push("slot-more");
 				}
+
 				return btns;
 			},
 		},
@@ -464,6 +467,21 @@ const logsPagination = reactive({
 	size: 20,
 	total: 0,
 });
+
+// 更多操作：库存管理
+function goodsMoreItems(row: any) {
+	const items: any[] = [];
+
+	if (row.stockEnabled) {
+		items.push({
+			label: t('库存管理'),
+			type: 'primary',
+			onClick: () => openStockManage(row)
+		});
+	}
+
+	return items;
+}
 
 // 打开库存管理面板
 async function openStockManage(row: any) {

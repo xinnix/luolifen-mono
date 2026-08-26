@@ -211,7 +211,7 @@ const Table = useTable({
 			sortable: "custom",
 			component: { name: "cl-date-text" },
 		},
-		{ type: "op", buttons: ["slot-revert"] },
+		{ type: "op", align: "left", headerAlign: "left", buttons: ["slot-revert"] },
 	],
 });
 

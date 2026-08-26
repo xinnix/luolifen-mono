@@ -55,6 +55,10 @@ v-if="
 								{{ $t('转移') }}
 							</el-button>
 						</template> -->
+			<!-- 更多操作(重置密码) -->
+			<template #slot-more="{ scope }">
+				<op-more :scope="scope" :items="passwordMoreItems(scope.row)" />
+			</template>
 			</cl-table>
 		</cl-row>
 
@@ -236,18 +240,9 @@ const Table = useTable({
 		},
 		{
 			type: 'op',
-			buttons: [
-				'edit',
-				{
-					label: '重置密码',
-					type: 'warning',
-					onClick: ({ scope }) => {
-						resetUserPassword(scope.row);
-					}
-				},
-				'delete'
-			],
-			width: 300
+			align: 'left',
+			headerAlign: 'left',
+			buttons: ['edit', 'delete', 'slot-more']
 		}
 	]
 });
@@ -576,6 +571,17 @@ function refresh(params?: any) {
 
 // 	refs.userMove.open(ids);
 // }
+
+// 更多操作：重置密码
+function passwordMoreItems(user: any) {
+	return [
+		{
+			label: '重置密码',
+			type: 'warning',
+			onClick: () => resetUserPassword(user)
+		}
+	];
+}
 
 // 重置用户密码
 async function resetUserPassword(user: any) {

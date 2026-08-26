@@ -232,6 +232,8 @@ const Table = useTable({
 
 		{
 			type: "op",
+			align: "left",
+			headerAlign: "left",
 			buttons({ scope }) {
 				const btns: any[] = []
 				if (scope.row.status == 1) {

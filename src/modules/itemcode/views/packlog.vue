@@ -442,7 +442,8 @@ const Table = useTable({
 		},
 		{
 			type: 'op',
-			width: 200,
+			align: 'left',
+			headerAlign: 'left',
 			buttons({ scope }) {
 				if (scope?.row?.status === 0) {
 					return [

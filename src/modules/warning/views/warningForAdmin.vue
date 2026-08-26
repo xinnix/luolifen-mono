@@ -294,6 +294,8 @@ const Table = useTable({
 		// },
 		{
 			type: "op",
+			align: "left",
+			headerAlign: "left",
 			buttons({ scope }) {
 				return [
 					{

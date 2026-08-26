@@ -774,11 +774,13 @@ const Table = useTable({
 		},
 		{
 			type: 'op',
+			align: 'left',
+			headerAlign: 'left',
 			buttons({ scope }) {
 				return [
 					{
 						label: '撤销',
-						type: 'button',
+						type: 'danger',
 						hidden: scope.row.status !== 1,
 						onClick: ({ scope }) => revertKitLog(scope.row)
 					}

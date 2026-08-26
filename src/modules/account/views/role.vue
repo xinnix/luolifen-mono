@@ -158,7 +158,9 @@ const Table = useTable({
 			minWidth: 170
 		},
 		{
-			type: 'op'
+			type: 'op',
+			align: 'left',
+			headerAlign: 'left'
 		}
 	]
 });

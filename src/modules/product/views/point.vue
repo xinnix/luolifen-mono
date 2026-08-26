@@ -195,7 +195,7 @@ const Table = useTable({
 			prop: "updateTime",
 			minWidth: 170,
 		},
-		{ type: "op", buttons: ["edit", "delete"] },
+		{ type: "op", align: "left", headerAlign: "left", buttons: ["edit", "delete"] },
 	],
 });
 

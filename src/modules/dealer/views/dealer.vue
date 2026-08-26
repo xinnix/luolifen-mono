@@ -604,7 +604,8 @@ const Table = useTable({
 		},
 		{
 			type: "op",
-			width: 100,
+			align: "left",
+			headerAlign: "left",
 			buttons: [
 				// 暂时隐藏：管理账号、编辑、删除，仅保留查看
 				// {
@@ -618,7 +619,7 @@ const Table = useTable({
 				// "delete",
 				{
 					label: t("查看"),
-					type: "info",
+					type: "primary",
 					onClick: ({ scope }) => {
 						Crud.value?.rowInfo(scope.row);
 					}

@@ -444,7 +444,8 @@ const Table = useTable({
 		},
 		{
 			type: 'op',
-			width: 280,
+			align: 'left',
+			headerAlign: 'left',
 			buttons: [
 				// {
 				// 	label: '调整',
@@ -456,6 +457,7 @@ const Table = useTable({
 
 				{
 					label: '变动记录',
+					type: 'primary',
 					onClick: ({ scope }) => {
 						openLog(scope.row);
 					}

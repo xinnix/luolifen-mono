@@ -89,7 +89,8 @@ const Table = useTable({
 		},
 		{
 			type: 'op',
-			width: 120,
+			align: 'left',
+			headerAlign: 'left',
 			buttons: [
 				{
 					label: t('恢复'),

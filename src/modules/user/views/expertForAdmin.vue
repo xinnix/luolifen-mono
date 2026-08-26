@@ -173,7 +173,7 @@ const Table = useTable({
 			sortable: "custom",
 			component: { name: "cl-date-text" },
 		},
-		{ type: "op", buttons: ["delete"] },
+		{ type: "op", align: "left", headerAlign: "left", buttons: ["delete"] },
 	],
 });
 const dealerOptions = computed(() => dealerList.value.map(d => ({ label: d.name, value: d.id })));

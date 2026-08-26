@@ -162,7 +162,7 @@ const Table = useTable({
 			sortable: "custom",
 			component: { name: "cl-date-text" },
 		},
-		{ type: "op", buttons: ["edit"] },
+		{ type: "op", align: "left", headerAlign: "left", buttons: ["edit"] },
 	],
 });
 
