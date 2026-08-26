@@ -3,7 +3,6 @@ import { CoolController, BaseController } from '@cool-midway/core';
 import { ItemCodeCodeEntity } from '../../entity/code';
 import { ItemCodeCodeService } from '../../service/code';
 import { BatchCheckRequestDTO, BatchCheckResponseDTO } from '../../dto/code';
-import { SelectQueryBuilder } from 'typeorm';
 /**
  * 模拟产线测试数据DTO
  */
@@ -71,10 +70,17 @@ export class MockProductionDataDTO {
       'status',
       'isSold',
       'brandId',
+      'isDestroyed',
     ],
     fieldLike: ['codeValue'],
-    extend: async (find: SelectQueryBuilder<ItemCodeCodeEntity>) => {
-      find.andWhere('isDestroyed = false');
+    extend: async (find, ctx) => {
+      // 销毁状态过滤：默认不展示已销毁码（与库存散件等其它调用保持一致）
+      // 前端显式传 isDestroyed=0/1 按参数过滤;传 includeDestroyed=true 时展示全部(含已销毁)
+      const body = ctx?.request?.body || {};
+      const explicit = body.isDestroyed === 0 || body.isDestroyed === 1;
+      if (!explicit && !body.includeDestroyed) {
+        find.andWhere('isDestroyed = false');
+      }
     },
   },
 })
