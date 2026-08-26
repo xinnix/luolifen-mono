@@ -2641,16 +2641,28 @@ export class InventoryTransferService extends BaseService {
     }
     const lists = this.exceptionLists(transfer);
     // 待解决码 = 全部清单中仍未解决的码（方案A：清单在 receiptMeta，剩余现算）
-    const pendingCodes = [
-      ...lists.missingAll.filter((c: string) => lists.missingRemaining.has(c)),
-      ...lists.extraAll.filter((c: string) => lists.extraRemaining.has(c)),
-    ];
-    const pending =
+    // 类型以清单归属为准（与 resolveException 校验同源）：老上报路径只在 exceptionMeta 记清单、
+    // 不落码表 exceptionType（为 null），按码表列判型会把缺失码误判成"多出"
+    const pendingType = new Map<string, 'missing' | 'extra'>();
+    for (const c of lists.missingAll) {
+      if (lists.missingRemaining.has(c)) pendingType.set(c, 'missing');
+    }
+    for (const c of lists.extraAll) {
+      if (lists.extraRemaining.has(c) && !pendingType.has(c)) {
+        pendingType.set(c, 'extra');
+      }
+    }
+    const pendingCodes = Array.from(pendingType.keys());
+    const pending = (
       pendingCodes.length > 0
         ? await this.itemCodeCodeEntity.find({
             where: { codeValue: In(pendingCodes) },
           })
-        : [];
+        : []
+    ).map(e => ({
+      ...e,
+      exceptionType: pendingType.get(e.codeValue) || e.exceptionType,
+    }));
 
     // 多收连箱挂起的整箱（快照 extraBoxes + 表内挂起态双确认），附每箱剩余未解决内码数
     const extraBoxMap = lists.extraBoxMap;
