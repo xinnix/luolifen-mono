@@ -22,7 +22,12 @@ v-if="unhandledExceptionCount > 0" class="exception-badge-wrapper" @click="filte
 
 		<cl-row>
 			<!-- 数据表格 -->
-			<cl-table ref="Table" />
+			<cl-table ref="Table">
+				<!-- 更多操作(异常详情) -->
+				<template #slot-more="{ scope }">
+					<op-more :scope="scope" :items="transferOutMoreItems(scope.row)" />
+				</template>
+			</cl-table>
 		</cl-row>
 
 		<cl-row>
@@ -41,135 +46,12 @@ v-model:visible="outboundDialogVisible" :user-info="user.info" :current-dealer="
 	</cl-crud>
 
 	<!-- 流转单详情面板组件 -->
-	<transfer-detail-panel v-model:visible="detailDrawerVisible" :transfer-data="currentTransfer" />
+	<transfer-detail-panel v-model:visible="detailDrawerVisible" :transfer-data="currentTransfer" @logistics-updated="refresh" />
 
-	<!-- 异常详情弹窗 -->
-	<exception-detail-dialog v-model:visible="exceptionDetailVisible" :exception-data="currentException" />
+	<!-- 异常详情/解决二合一弹窗（待处理时内嵌逐码解决） -->
+	<exception-detail-dialog v-model:visible="exceptionDetailVisible" :transfer-data="detailTransfer" @success="handleResolveSuccess" />
 
-	<!-- 解决异常弹窗 -->
-	<resolve-exception-dialog
-v-model:visible="resolveExceptionVisible" :transfer-data="resolveTransferData"
-		@success="handleResolveSuccess" />
-
-	<!-- 添加物流信息弹窗 -->
-	<el-dialog v-model="logisticsDialogVisible" title="物流信息" width="900px" :close-on-click-modal="false">
-		<div class="logistics-container">
-			<!-- 上半部分：物流信息表单 -->
-			<div class="logistics-form-section">
-				<el-card class="form-card" shadow="never">
-					<template #header>
-						<div class="card-header">
-							<span class="header-title">物流信息</span>
-							<el-button
-v-if="logisticsForm.logisticsNo && !isEditingLogistics" type="text"
-								@click="startEditLogistics" class="edit-btn">
-								<el-icon>
-									<edit />
-								</el-icon> 修改
-							</el-button>
-						</div>
-					</template>
-
-					<el-form :model="logisticsForm" label-width="100px" @submit.prevent>
-						<el-row :gutter="20">
-							<el-col :span="12">
-								<el-form-item label="物流单号" required>
-									<el-input
-v-model="logisticsForm.logisticsNo" placeholder="请输入或扫描物流单号"
-										@change="handleLogisticsNoInput" @input="handleLogisticsNoChange"
-										:disabled="!isEditingLogistics && !!logisticsForm.logisticsNo" clearable>
-										<!-- <template #append v-if="logisticsForm.logisticsNo && !isEditingLogistics">
-											<el-button @click="queryLogisticsTracking" type="primary"
-												:loading="isQuerying">
-												<el-icon><search-icon-btn /></el-icon> 查询
-											</el-button>
-										</template> -->
-									</el-input>
-								</el-form-item>
-							</el-col>
-							<el-col :span="12">
-								<el-form-item label="物流公司">
-									<el-input
-v-model="logisticsForm.logisticsCompany" placeholder="请输入物流公司名称"
-										:disabled="!isEditingLogistics && !!logisticsForm.logisticsNo"
-										clearable></el-input>
-								</el-form-item>
-							</el-col>
-						</el-row>
-
-						<!-- 操作按钮 -->
-						<div class="form-actions" v-if="isEditingLogistics || !logisticsForm.logisticsNo">
-							<el-button @click="cancelEditLogistics" v-if="isEditingLogistics">取消</el-button>
-							<el-button type="primary" @click="submitLogisticsInfo" :loading="isSubmitting">
-								{{ isEditingLogistics ? '保存修改' : '确定' }}
-							</el-button>
-						</div>
-					</el-form>
-				</el-card>
-			</div>
-
-			<!-- 下半部分：物流轨迹 -->
-			<div class="logistics-tracking-section" v-if="logisticsForm.logisticsNo && false">
-				<el-card class="tracking-card" shadow="never">
-					<template #header>
-						<div class="card-header">
-							<span class="header-title">物流轨迹</span>
-							<el-tag v-if="logisticsTracking.length > 0" type="success" size="small">
-								共 {{ logisticsTracking.length }} 条记录
-							</el-tag>
-						</div>
-					</template>
-
-					<!-- 物流轨迹内容 -->
-					<div class="tracking-content">
-						<!-- 加载状态 -->
-						<div v-if="isQuerying" class="loading-state">
-							<el-icon class="is-loading">
-								<loading />
-							</el-icon>
-							<span>正在查询物流信息...</span>
-						</div>
-
-						<!-- 无数据状态 -->
-						<div v-else-if="logisticsTracking.length === 0 && !isQuerying" class="empty-state">
-							<el-empty description="暂无物流轨迹信息">
-								<el-button type="primary" @click="queryLogisticsTracking">查询物流轨迹</el-button>
-							</el-empty>
-						</div>
-
-						<!-- 物流轨迹时间线 -->
-						<el-timeline v-else>
-							<el-timeline-item
-v-for="(item, index) in logisticsTracking" :key="index"
-								:timestamp="item.time" :type="index === 0 ? 'primary' : 'info'" placement="top">
-								<div class="tracking-item">
-									<div class="tracking-status" :class="{ 'current': index === 0 }">
-										{{ item.status }}
-									</div>
-									<div class="tracking-location" v-if="item.location">
-										<el-icon>
-											<location />
-										</el-icon>
-										{{ item.location }}
-									</div>
-									<div class="tracking-desc" v-if="item.description">
-										{{ item.description }}
-									</div>
-								</div>
-							</el-timeline-item>
-						</el-timeline>
-					</div>
-				</el-card>
-			</div>
-		</div>
-
-		<template #footer>
-			<span class="dialog-footer">
-				<el-button @click="logisticsDialogVisible = false">关闭</el-button>
-			</span>
-		</template>
-	</el-dialog>
-</template>
+	</template>
 
 <script lang="ts" setup>
 import { onMounted, onActivated, onUnmounted, nextTick } from 'vue';
@@ -181,7 +63,7 @@ defineOptions({
 import { useCrud, useTable, useUpsert, useSearch } from '@cool-vue/crud';
 import { useCool } from '/@/cool';
 import { useI18n } from 'vue-i18n';
-import { ref, reactive, computed } from 'vue';
+import { ref, computed } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import {
 	Search as SearchIcon,
@@ -190,10 +72,6 @@ import {
 	Box,
 	DataLine,
 	Tickets,
-	Edit,
-	Search as SearchIconBtn,
-	Loading,
-	Location,
 	Warning
 } from '@element-plus/icons-vue';
 import { useUserStore } from '../../base/store/user';
@@ -201,7 +79,6 @@ import * as XLSX from 'xlsx';
 import OutboundPanel from '../components/OutboundPanel.vue';
 import TransferDetailPanel from '../components/TransferDetailPanel.vue';
 import ExceptionDetailDialog from '../components/exception-detail-dialog.vue';
-import ResolveExceptionDialog from '../components/resolve-exception-dialog.vue';
 
 const { service, route, router } = useCool();
 const { t } = useI18n();
@@ -249,13 +126,9 @@ const exceptionStatusFilter = ref<number | null>(null);
 const unhandledExceptionCount = ref(0);
 const isExceptionFilterActive = ref(false);
 
-// 异常详情弹窗
+// 异常详情/解决二合一弹窗
 const exceptionDetailVisible = ref(false);
-const currentException = ref<any>(null);
-
-// 解决异常弹窗
-const resolveExceptionVisible = ref(false);
-const resolveTransferData = ref<any>(null);
+const detailTransfer = ref<any>(null);
 
 // 搜索关键词
 const keyword = ref<string>('');
@@ -366,14 +239,14 @@ const Upsert = useUpsert({
 			required: true
 		},
 		{
-			label: t('发货经销商'),
+			label: t('发货方'),
 			prop: 'fromDealerName',
 			component: { name: 'el-input', props: { clearable: true } },
 			span: 12,
 			required: true
 		},
 		{
-			label: t('目标经销商'),
+			label: t('收货方'),
 			prop: 'toDealerName',
 			component: { name: 'el-input', props: { clearable: true } },
 			span: 12,
@@ -512,14 +385,14 @@ const Table = useTable({
 				}
 			]
 		},
+		{ label: t('发货方'), prop: 'fromDealerName', minWidth: 120 },
 		{ label: t('品牌'), prop: 'brandName', minWidth: 100, formatter: (row: any) => row.brandName || '-' },
 		{
-			label: t('目标经销商'),
+			label: t('收货方'),
 			prop: 'toDealerName',
 			minWidth: 120,
 			formatter: (row: any) => row.toDealerName || '-'
 		},
-		{ label: t('发货经销商'), prop: 'fromDealerName', minWidth: 120 },
 		{ label: t('发货人'), prop: 'senderName', minWidth: 120 },
 		{
 			label: t('出库时间'),
@@ -570,7 +443,7 @@ const Table = useTable({
 			minWidth: 170,
 			formatter: (row: any) => row.transferConfirmTime || '-'
 		},
-
+		{ label: t('物流单号'), prop: 'logisticsNo', minWidth: 120 },
 		{
 			label: t('备注'),
 			prop: 'remark',
@@ -593,35 +466,14 @@ const Table = useTable({
 		},
 		{
 			type: 'op',
-			width: 320,
+			align: 'left',
+			headerAlign: 'left',
 			buttons({ scope }) {
 				const baseButtons: any[] = [];
 
-				// 异常处理按钮(有异常的流转单)
-				if (scope.row.hasException === 1) {
-					if (scope.row.exceptionStatus === 1) {
-						// 未解决的异常:显示解决异常按钮
-						baseButtons.push({
-							label: '解决异常',
-							type: 'warning',
-							onClick() {
-								openResolveExceptionDialog(scope.row);
-							}
-						});
-					}
-					// 显示异常详情按钮
-					baseButtons.push({
-						label: '异常详情',
-						type: 'info',
-						onClick() {
-							openExceptionDetailDialog(scope.row);
-						}
-					});
-				}
-
-				// 根据状态动态添加其他按钮
+				// 根据状态动态添加常驻按钮
 				if (scope.row.status === 2) {
-					// 暂存状态：显示继续编辑、取消和删除按钮
+					// 暂存状态：继续编辑、删除
 					baseButtons.push(
 						{
 							label: '继续编辑',
@@ -639,20 +491,13 @@ const Table = useTable({
 						}
 					);
 				} else if (scope.row.status === 0) {
-					// 流转中状态：显示撤销、货物明细和物流信息按钮
+					// 流转中状态：货物明细、撤销
 					baseButtons.push(
 						{
 							label: '货物明细',
 							type: 'primary',
 							onClick() {
 								showDetail(scope.row);
-							}
-						},
-						{
-							label: '物流信息',
-							type: 'warning',
-							onClick() {
-								openLogisticsDialog(scope.row);
 							}
 						},
 						{
@@ -664,7 +509,7 @@ const Table = useTable({
 						}
 					);
 				} else {
-					// 已完成状态：只显示查看按钮
+					// 已完成状态：货物明细
 					baseButtons.push(
 						{
 							label: '货物明细',
@@ -672,15 +517,23 @@ const Table = useTable({
 							onClick() {
 								showDetail(scope.row);
 							}
-						},
-						{
-							label: '物流信息',
-							type: 'warning',
-							onClick() {
-								openLogisticsDialog(scope.row);
-							}
 						}
 					);
+				}
+
+				// 异常处理(详情+解决二合一)：超两个按钮时收进「更多」
+				if (scope.row.exceptionStatus !== 0) {
+					if (baseButtons.length >= 2) {
+						baseButtons.push('slot-more');
+					} else {
+						baseButtons.splice(1, 0, {
+							label: '异常详情',
+							type: 'warning',
+							onClick() {
+								openExceptionDetailDialog(scope.row);
+							}
+						});
+					}
 				}
 
 				return baseButtons;
@@ -869,217 +722,6 @@ async function showDetail(row: any) {
 	detailDrawerVisible.value = true;
 }
 
-// 添加物流信息弹窗相关的响应式变量
-const logisticsDialogVisible = ref(false);
-const logisticsForm = reactive({
-	id: null as number | null,
-	logisticsNo: '',
-	logisticsCompany: ''
-});
-const logisticsTracking = ref<any[]>([]);
-const isEditingLogistics = ref(false);
-const isQuerying = ref(false);
-const isSubmitting = ref(false);
-const originalLogisticsForm = ref<any>(null);
-
-// 打开补充物流信息弹窗
-async function openLogisticsDialog(row: any) {
-	logisticsForm.id = row.id;
-	logisticsForm.logisticsNo = row.logisticsNo || '';
-	logisticsForm.logisticsCompany = row.logisticsCompany || '';
-	logisticsTracking.value = [];
-
-	// 重置编辑状态
-	isEditingLogistics.value = !logisticsForm.logisticsNo; // 如果没有物流单号，默认进入编辑状态
-	originalLogisticsForm.value = null;
-	isQuerying.value = false;
-	isSubmitting.value = false;
-
-	logisticsDialogVisible.value = true;
-
-	// 如果已有物流单号，自动查询物流轨迹
-	if (logisticsForm.logisticsNo) {
-		await queryLogisticsTracking();
-	}
-}
-
-// 获取物流轨迹
-async function fetchLogisticsTracking() {
-	// 暂时注释掉物流查询功能
-}
-
-// 查询物流轨迹
-async function queryLogisticsTracking() {
-	if (!logisticsForm.logisticsNo) {
-		ElMessage.warning('请先输入物流单号');
-		return;
-	}
-
-	isQuerying.value = true;
-	try {
-		// 模拟物流查询数据
-		await new Promise(resolve => setTimeout(resolve, 1500));
-
-		// 模拟物流轨迹数据
-		logisticsTracking.value = [
-			{
-				time: '2024-01-15 14:30:00',
-				status: '已签收',
-				location: '北京市朝阳区',
-				description: '快件已被签收，签收人：张三'
-			},
-			{
-				time: '2024-01-15 08:20:00',
-				status: '派送中',
-				location: '北京市朝阳区',
-				description: '快件正在派送中，派送员：李四 13800138000'
-			},
-			{
-				time: '2024-01-14 22:15:00',
-				status: '到达目的地',
-				location: '北京朝阳分拣中心',
-				description: '快件已到达目的地分拣中心'
-			},
-			{
-				time: '2024-01-14 15:45:00',
-				status: '运输中',
-				location: '天津转运中心',
-				description: '快件正在运输途中'
-			},
-			{
-				time: '2024-01-13 18:30:00',
-				status: '已发货',
-				location: '上海浦东分拣中心',
-				description: '快件已从发货地发出'
-			}
-		];
-
-		ElMessage.success('物流轨迹查询成功');
-	} catch (error: any) {
-		console.error('查询物流轨迹失败:', error);
-		ElMessage.error('查询物流轨迹失败，请稍后重试');
-	} finally {
-		isQuerying.value = false;
-	}
-}
-
-// 开始编辑物流信息
-function startEditLogistics() {
-	// 保存原始数据
-	originalLogisticsForm.value = {
-		logisticsNo: logisticsForm.logisticsNo,
-		logisticsCompany: logisticsForm.logisticsCompany
-	};
-	isEditingLogistics.value = true;
-}
-
-// 取消编辑物流信息
-function cancelEditLogistics() {
-	if (originalLogisticsForm.value) {
-		logisticsForm.logisticsNo = originalLogisticsForm.value.logisticsNo;
-		logisticsForm.logisticsCompany = originalLogisticsForm.value.logisticsCompany;
-	}
-	isEditingLogistics.value = false;
-	originalLogisticsForm.value = null;
-}
-
-// 修改物流单号
-function editLogisticsNo() {
-	logisticsForm.logisticsNo = '';
-	logisticsForm.logisticsCompany = '';
-	logisticsTracking.value = [];
-	isEditingLogistics.value = true;
-}
-
-// 处理物流单号输入变化
-function handleLogisticsNoChange(value: string) {
-	// 清理输入值，只保留数字和字母
-	const cleanValue = value.replace(/[^a-zA-Z0-9]/g, '');
-	if (cleanValue !== value) {
-		logisticsForm.logisticsNo = cleanValue;
-	}
-}
-
-// 处理物流单号回车确认
-function handleLogisticsNoInput() {
-	if (logisticsForm.logisticsNo && logisticsForm.logisticsNo.length >= 8) {
-		// 物流单号长度足够时，可以尝试自动识别物流公司
-		autoDetectLogisticsCompany();
-	}
-}
-
-// 自动识别物流公司（简单的规则匹配）
-function autoDetectLogisticsCompany() {
-	const trackingNo = logisticsForm.logisticsNo;
-	if (!trackingNo) return;
-
-	// 简单的物流公司识别规则
-	if (trackingNo.startsWith('SF') || trackingNo.startsWith('sf')) {
-		logisticsForm.logisticsCompany = '顺丰速运';
-	} else if (trackingNo.startsWith('YT') || trackingNo.startsWith('yt')) {
-		logisticsForm.logisticsCompany = '圆通速递';
-	} else if (trackingNo.startsWith('ZTO') || trackingNo.startsWith('zto')) {
-		logisticsForm.logisticsCompany = '中通快递';
-	} else if (trackingNo.startsWith('STO') || trackingNo.startsWith('sto')) {
-		logisticsForm.logisticsCompany = '申通快递';
-	} else if (trackingNo.startsWith('YD') || trackingNo.startsWith('yd')) {
-		logisticsForm.logisticsCompany = '韵达速递';
-	} else if (trackingNo.startsWith('JT') || trackingNo.startsWith('jt')) {
-		logisticsForm.logisticsCompany = '极兔速递';
-	} else if (trackingNo.startsWith('JD') || trackingNo.startsWith('jd')) {
-		logisticsForm.logisticsCompany = '京东物流';
-	} else if (trackingNo.startsWith('EMS') || trackingNo.startsWith('ems')) {
-		logisticsForm.logisticsCompany = '中国邮政EMS';
-	} else {
-		// 如果无法识别，提示用户手动输入
-		if (!logisticsForm.logisticsCompany) {
-			logisticsForm.logisticsCompany = '';
-		}
-	}
-}
-
-// 提交物流信息
-async function submitLogisticsInfo() {
-	if (!logisticsForm.id) {
-		ElMessage.error('缺少流转单ID');
-		return;
-	}
-	if (!logisticsForm.logisticsNo) {
-		ElMessage.warning('请填写物流单号');
-		return;
-	}
-	if (logisticsForm.logisticsNo.length < 8) {
-		ElMessage.warning('物流单号长度不能少于8位');
-		return;
-	}
-
-	isSubmitting.value = true;
-	try {
-		ElMessage.info('正在提交物流信息...');
-		await service.inventory.transfer.update({
-			id: logisticsForm.id,
-			logisticsNo: logisticsForm.logisticsNo,
-			logisticsCompany: logisticsForm.logisticsCompany
-		});
-		ElMessage.success('物流信息更新成功');
-
-		// 如果是编辑模式，退出编辑状态
-		if (isEditingLogistics.value) {
-			isEditingLogistics.value = false;
-			originalLogisticsForm.value = null;
-		}
-
-		// 自动查询物流轨迹
-		await queryLogisticsTracking();
-		Crud.value?.refresh(); // 刷新列表
-	} catch (error: any) {
-		console.error('更新物流信息失败:', error);
-		ElMessage.error(`更新物流信息失败: ${error.message || '请稍后重试'}`);
-	} finally {
-		isSubmitting.value = false;
-	}
-}
-
 // 编辑暂存单
 async function editDraft(row: any) {
 	try {
@@ -1214,7 +856,6 @@ function filterUnhandledExceptions() {
 			Crud.value?.refresh({
 				fromDealerId: user.info?.dealerId,
 				status: 1,
-				hasException: 1,
 				exceptionStatus: 1,
 				brandId: selectedBrand.value
 			});
@@ -1222,7 +863,6 @@ function filterUnhandledExceptions() {
 			Crud.value?.refresh({
 				fromDealerId: user.info?.dealerId,
 				status: 0,
-				hasException: undefined,
 				exceptionStatus: undefined,
 				brandId: selectedBrand.value
 			});
@@ -1239,25 +879,33 @@ function filterByExceptionStatus(status: number | null) {
 		selectedStatus.value = 1;
 	}
 	Crud.value?.refresh({
-		hasException: status === null ? undefined : 1,
 		exceptionStatus: status === null ? undefined : status,
 		status: status === 1 ? 1 : selectedStatus.value
 	});
 }
 
-// 打开异常详情弹窗
+// 打开异常详情弹窗（详情+待处理解决二合一，传整行：清单在 receiptMeta、报告/解决记录在 exceptionMeta）
+// 更多操作：异常详情
+function transferOutMoreItems(row: any) {
+	const items: any[] = [];
+
+	if (row.exceptionStatus !== 0) {
+		items.push({
+			label: '异常详情',
+			type: 'warning',
+			onClick: () => openExceptionDetailDialog(row)
+		});
+	}
+
+	return items;
+}
+
 function openExceptionDetailDialog(row: any) {
-	currentException.value = row.exceptionMeta;
+	detailTransfer.value = row;
 	exceptionDetailVisible.value = true;
 }
 
-// 打开解决异常弹窗
-function openResolveExceptionDialog(row: any) {
-	resolveTransferData.value = row;
-	resolveExceptionVisible.value = true;
-}
-
-// 处理解决异常成功
+// 处理异常解决成功（合并弹窗 emit success）
 async function handleResolveSuccess() {
 	ElMessage.success('异常已解决');
 	// 先更新异常数量
@@ -1271,7 +919,6 @@ async function handleResolveSuccess() {
 		Crud.value?.refresh({
 			fromDealerId: user.info?.dealerId,
 			status: 0,
-			hasException: undefined,
 			exceptionStatus: undefined,
 			brandId: selectedBrand.value
 		});
@@ -1288,7 +935,6 @@ async function updateExceptionCount(brandId?: number | undefined) {
 		const params: any = {
 			fromDealerId: user.info?.dealerId,
 			status: 1,
-			hasException: 1,
 			exceptionStatus: 1,
 			size: 1,
 			page: 1
@@ -1406,153 +1052,6 @@ onActivated(async () => {
 
 	50% {
 		box-shadow: 0 0 0 8px rgba(245, 108, 108, 0);
-	}
-}
-
-/* ===== 物流信息弹窗样式 ===== */
-.logistics-container {
-	display: flex;
-	flex-direction: column;
-	gap: 20px;
-	max-height: 70vh;
-}
-
-.logistics-form-section {
-	flex-shrink: 0;
-}
-
-.logistics-tracking-section {
-	flex: 1;
-	min-height: 0;
-}
-
-.form-card,
-.tracking-card {
-	border: 1px solid #e5e7eb;
-	border-radius: 12px;
-	overflow: hidden;
-}
-
-.card-header {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	font-weight: 600;
-	color: #374151;
-}
-
-.header-title {
-	font-size: 16px;
-	flex: 1;
-}
-
-.edit-btn {
-	color: #6366f1;
-	font-size: 14px;
-	padding: 4px 8px;
-}
-
-.edit-btn:hover {
-	color: #4f46e5;
-	background-color: #f0f9ff;
-}
-
-.form-actions {
-	margin-top: 20px;
-	text-align: right;
-}
-
-.form-actions .el-button {
-	margin-left: 12px;
-}
-
-.tracking-content {
-	max-height: 400px;
-	overflow-y: auto;
-	padding: 0 4px;
-}
-
-.loading-state {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	padding: 40px 20px;
-	color: #6b7280;
-	font-size: 14px;
-	gap: 8px;
-}
-
-.empty-state {
-	padding: 20px;
-}
-
-.tracking-item {
-	padding: 8px 0;
-}
-
-.tracking-status {
-	font-weight: 600;
-	color: #374151;
-	font-size: 15px;
-	margin-bottom: 4px;
-}
-
-.tracking-status.current {
-	color: #059669;
-}
-
-.tracking-location {
-	display: flex;
-	align-items: center;
-	gap: 4px;
-	color: #6b7280;
-	font-size: 13px;
-	margin-bottom: 2px;
-}
-
-.tracking-desc {
-	color: #9ca3af;
-	font-size: 13px;
-	line-height: 1.4;
-}
-
-/* Element Plus 时间线样式覆盖 */
-:deep(.el-timeline) {
-	padding-left: 0;
-}
-
-:deep(.el-timeline-item__timestamp) {
-	color: #6b7280;
-	font-size: 12px;
-	font-weight: 500;
-}
-
-:deep(.el-timeline-item__node) {
-	border-width: 3px;
-}
-
-:deep(.el-timeline-item__node--primary) {
-	background-color: #059669;
-	border-color: #059669;
-}
-
-:deep(.el-timeline-item__node--info) {
-	background-color: #e5e7eb;
-	border-color: #e5e7eb;
-}
-
-:deep(.el-timeline-item__content) {
-	padding-bottom: 16px;
-}
-
-/* 响应式设计 */
-@media (max-width: 768px) {
-	.logistics-container {
-		max-height: 80vh;
-	}
-
-	.tracking-content {
-		max-height: 300px;
 	}
 }
 

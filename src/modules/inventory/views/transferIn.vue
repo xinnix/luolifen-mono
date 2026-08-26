@@ -33,7 +33,12 @@ v-if="unhandledExceptionCount > 0" class="exception-badge-wrapper" @click="filte
 
 		<cl-row>
 			<!-- 数据表格 -->
-			<cl-table ref="Table" />
+			<cl-table ref="Table">
+				<!-- 更多操作(撤销) -->
+				<template #slot-more="{ scope }">
+					<op-more :scope="scope" :items="transferInMoreItems(scope.row)" />
+				</template>
+			</cl-table>
 		</cl-row>
 
 		<cl-row>
@@ -51,100 +56,15 @@ v-if="unhandledExceptionCount > 0" class="exception-badge-wrapper" @click="filte
 	<!-- 流转单详情面板组件 -->
 	<transfer-detail-panel
 v-model:visible="detailDrawerVisible" :transfer-data="currentTransfer" :is-inbound="true"
-		@confirmed="handleConfirmed" />
+		@confirmed="handleConfirmed" @logistics-updated="refresh" />
 
 	<!-- 快捷退货入库面板组件 -->
 	<return-inbound-panel
 v-model="returnInboundPanelVisible" @success="handleReturnInboundSuccess"
 		@minimize="handleMinimizeEvent" ref="ReturnInboundPanelRef" />
 
-	<!-- 异常详情弹窗 -->
-	<exception-detail-dialog v-model:visible="exceptionDetailVisible" :exception-data="currentException" />
-
-	<!-- 添加物流信息弹窗 -->
-	<el-dialog v-model="logisticsDialogVisible" title="物流信息" width="900px" :close-on-click-modal="false">
-		<div class="logistics-dialog-container">
-			<!-- 上半部分：物流信息表单 -->
-			<div class="logistics-form-section">
-				<el-card class="form-card" shadow="never">
-					<template #header>
-						<div class="card-header">
-							<span>物流信息</span>
-						</div>
-					</template>
-					<el-form :model="logisticsForm" label-width="100px" @submit.prevent>
-						<el-form-item label="物流单号" required>
-							<el-input v-model="logisticsForm.logisticsNo" placeholder="物流单号" disabled>
-								<template #append>
-									<el-button @click="copyLogisticsNo(logisticsForm.logisticsNo)" type="primary">
-
-										复制
-									</el-button>
-								</template>
-							</el-input>
-						</el-form-item>
-						<el-form-item label="物流公司">
-							<el-input
-v-model="logisticsForm.logisticsCompany" placeholder="系统自动识别物流公司" clearable
-								disabled>
-							</el-input>
-						</el-form-item>
-					</el-form>
-				</el-card>
-			</div>
-
-			<!-- 下半部分：物流轨迹 -->
-			<div class="logistics-tracking-section" v-if="logisticsForm.logisticsNo && false">
-				<el-card class="tracking-card" shadow="never">
-					<template #header>
-						<div class="card-header">
-							<span>物流轨迹</span>
-							<el-tag v-if="logisticsTracking.length > 0" type="success" size="small">
-								共 {{ logisticsTracking.length }} 条记录
-							</el-tag>
-						</div>
-					</template>
-
-					<div class="tracking-content">
-						<!-- 加载状态 -->
-						<div v-if="isQuerying" class="loading-state">
-							<loading class="loading-icon" />
-							<span>正在查询物流轨迹...</span>
-						</div>
-
-						<!-- 无数据状态 -->
-						<div v-else-if="logisticsTracking.length === 0 && !isQuerying" class="empty-state">
-							<el-empty description="暂无物流轨迹信息" :image-size="60">
-								<el-button type="primary" @click="queryLogisticsTracking">查询物流轨迹</el-button>
-							</el-empty>
-						</div>
-
-						<!-- 轨迹时间线 -->
-						<el-timeline v-else class="tracking-timeline">
-							<el-timeline-item
-v-for="(item, index) in logisticsTracking" :key="index"
-								:timestamp="item.time" :type="index === 0 ? 'primary' : 'info'"
-								:color="index === 0 ? '#409EFF' : '#909399'" :size="index === 0 ? 'large' : 'normal'">
-								<template #dot v-if="index === 0">
-									<location class="timeline-icon" />
-								</template>
-								<div class="timeline-content">
-									<div class="timeline-desc">{{ item.content }}</div>
-									<div v-if="item.location" class="timeline-location">{{ item.location }}</div>
-								</div>
-							</el-timeline-item>
-						</el-timeline>
-					</div>
-				</el-card>
-			</div>
-		</div>
-
-		<template #footer>
-			<span class="dialog-footer">
-				<el-button @click="logisticsDialogVisible = false">关闭</el-button>
-			</span>
-		</template>
-	</el-dialog>
+	<!-- 异常详情/解决二合一弹窗（待处理时内嵌逐码解决） -->
+	<exception-detail-dialog v-model:visible="exceptionDetailVisible" :transfer-data="currentTransfer" @success="handleResolveExceptionSuccess" />
 </template>
 
 <script lang="ts" setup>
@@ -155,12 +75,11 @@ defineOptions({
 import { useCrud, useTable, useUpsert, useSearch } from '@cool-vue/crud';
 import { useCool } from '/@/cool';
 import { useI18n } from 'vue-i18n';
-import { ref, reactive, computed, nextTick, onMounted, onActivated, onUnmounted } from 'vue';
+import { ref, computed, nextTick, onMounted, onActivated, onUnmounted } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import {
 	Document,
 	Download,
-	Location,
 	RefreshLeft,
 	Warning
 } from '@element-plus/icons-vue';
@@ -187,7 +106,6 @@ const isExceptionFilterActive = ref(false);
 
 // 异常详情弹窗
 const exceptionDetailVisible = ref(false);
-const currentException = ref<any>(null);
 
 // 搜索关键词
 const keyword = ref<string>('');
@@ -307,19 +225,6 @@ function handleRestoreDraftEvent(e: Event) {
 }
 
 
-function copyLogisticsNo(logisticsNo: string) {
-	navigator.clipboard.writeText(logisticsNo).then(() => {
-		ElMessage.success('复制成功');
-	});
-}
-
-
-
-
-
-
-
-
 // cl-upsert
 const Upsert = useUpsert({
 	items: [
@@ -331,14 +236,14 @@ const Upsert = useUpsert({
 			required: true
 		},
 		{
-			label: t('发货经销商'),
+			label: t('发货方'),
 			prop: 'fromDealerName',
 			component: { name: 'el-input', props: { clearable: true } },
 			span: 12,
 			required: true
 		},
 		{
-			label: t('目标经销商'),
+			label: t('收货方'),
 			prop: 'toDealerName',
 			component: { name: 'el-input', props: { clearable: true } },
 			span: 12,
@@ -478,9 +383,10 @@ const Table = useTable({
 				}
 			]
 		},
-		{ label: t('发货经销商'), prop: 'fromDealerName', minWidth: 120 },
+		{ label: t('发货方'), prop: 'fromDealerName', minWidth: 120 },
 		{ label: t('品牌'), prop: 'brandName', minWidth: 100, formatter: (row: any) => row.brandName || '-' },
-		{ label: t('目标经销商'), prop: 'toDealerName', minWidth: 120 },
+		{ label: t('收货方'), prop: 'toDealerName', minWidth: 120 },
+		{ label: t('发货人'), prop: 'senderName', minWidth: 120 },
 		{
 			label: t('出库时间'),
 			prop: 'transferStartTime',
@@ -488,9 +394,6 @@ const Table = useTable({
 			sortable: 'custom',
 			component: { name: 'cl-date-text' }
 		},
-
-		{ label: t('发货人'), prop: 'senderName', minWidth: 120 },
-
 		{
 			label: t('状态'),
 			prop: 'status',
@@ -506,6 +409,7 @@ const Table = useTable({
 				}
 			]
 		},
+		{ label: t('收货人'), prop: 'receiverName', minWidth: 120 },
 		{
 			label: t('入库时间'),
 			prop: 'transferConfirmTime',
@@ -513,7 +417,6 @@ const Table = useTable({
 			sortable: 'custom',
 			component: { name: 'cl-date-text' }
 		},
-		{ label: t('收货人'), prop: 'receiverName', minWidth: 120 },
 		{ label: t('物流单号'), prop: 'logisticsNo', minWidth: 120 },
 		// { label: t("物流公司"), prop: "logisticsCompany", minWidth: 120 },
 		{ label: t('备注'), prop: 'remark', minWidth: 120 },
@@ -533,27 +436,22 @@ const Table = useTable({
 		},
 		{
 			type: 'op',
-			width: 380,
+			align: 'left',
+			headerAlign: 'left',
 			buttons({ scope }) {
-				const buttons = [
+				// 常用度排序：查看详情 > 异常详情 > 撤销（撤销进「更多」）
+				const buttons: any[] = [
 					{
 						label: '查看详情',
 						type: 'primary',
 						onClick({ scope }) {
 							showDetail(scope.row);
 						}
-					},
-					{
-						label: '物流信息',
-						type: 'info',
-						onClick({ scope }) {
-							openLogisticsDialog(scope.row);
-						}
 					}
 				];
 
-				// 有异常的流转单显示异常详情按钮
-				if (scope.row.hasException === 1) {
+				// 有异常的流转单显示异常详情按钮（弹窗内嵌"待处理清单"解决，见组件内）
+				if (scope.row.exceptionStatus !== 0) {
 					buttons.push({
 						label: '异常详情',
 						type: 'warning',
@@ -563,15 +461,19 @@ const Table = useTable({
 					});
 				}
 
-				// 只有已完成且为快捷退货的转运单才显示撤销按钮
+				// 只有已完成且为快捷退货的转运单才撤销；已满两个可见时收起进更多
 				if (scope.row.status === 1 && scope.row.isQuickReturn === 1) {
-					buttons.push({
-						label: '撤销',
-						type: 'danger',
-						onClick({ scope }) {
-							handleRevoke(scope.row);
-						}
-					});
+					if (buttons.length >= 2) {
+						buttons.push('slot-more');
+					} else {
+						buttons.push({
+							label: '撤销',
+							type: 'danger',
+							onClick({ scope }) {
+								handleRevoke(scope.row);
+							}
+						});
+					}
 				}
 
 				return buttons;
@@ -720,83 +622,6 @@ function handleConfirmed() {
 	}, 500);
 }
 
-// 添加物流信息弹窗相关的响应式变量
-const logisticsDialogVisible = ref(false);
-const logisticsForm = reactive({
-	id: null as number | null,
-	logisticsNo: '',
-	logisticsCompany: ''
-});
-const logisticsTracking = ref<any[]>([]);
-const isQuerying = ref(false);
-
-// 打开补充物流信息弹窗
-function openLogisticsDialog(row: any) {
-	logisticsForm.id = row.id;
-	logisticsForm.logisticsNo = row.logisticsNo || '';
-	logisticsForm.logisticsCompany = row.logisticsCompany || '';
-	logisticsTracking.value = [];
-	isQuerying.value = false;
-	logisticsDialogVisible.value = true;
-
-	// 如果有物流单号，自动查询物流轨迹
-	if (logisticsForm.logisticsNo) {
-		queryLogisticsTracking();
-	}
-}
-
-// 查询物流轨迹
-async function queryLogisticsTracking() {
-	if (!logisticsForm.logisticsNo) {
-		ElMessage.warning('请先输入物流单号');
-		return;
-	}
-
-	try {
-		isQuerying.value = true;
-		// 模拟物流轨迹数据（实际项目中应调用真实的物流查询接口）
-		await new Promise(resolve => setTimeout(resolve, 1500)); // 模拟网络延迟
-
-		logisticsTracking.value = [
-			{
-				time: '2024-01-15 14:30:00',
-				content: '快件已签收，签收人：张三',
-				location: '北京市朝阳区'
-			},
-			{
-				time: '2024-01-15 09:15:00',
-				content: '快件正在派送中，派送员：李四 13800138000',
-				location: '北京市朝阳区营业部'
-			},
-			{
-				time: '2024-01-14 22:30:00',
-				content: '快件已到达北京市朝阳区营业部',
-				location: '北京市朝阳区营业部'
-			},
-			{
-				time: '2024-01-14 18:45:00',
-				content: '快件已从上海转运中心发出',
-				location: '上海转运中心'
-			},
-			{
-				time: '2024-01-13 15:20:00',
-				content: '快件已收寄',
-				location: '上海市浦东新区营业部'
-			}
-		];
-
-		ElMessage.success('物流轨迹查询成功');
-	} catch (error: any) {
-		console.error('查询物流轨迹失败:', error);
-		ElMessage.error('查询物流轨迹失败，请稍后重试');
-		logisticsTracking.value = [];
-	} finally {
-		isQuerying.value = false;
-	}
-}
-
-// 入库时物流信息为只读，不提供修改功能
-
 // 筛选未处理的异常
 function filterUnhandledExceptions() {
 	if (isExceptionFilterActive.value) {
@@ -821,14 +646,12 @@ function filterUnhandledExceptions() {
 			Crud.value?.refresh({
 				toDealerId: user.info?.dealerId,
 				status: 1,
-				hasException: 1,
 				exceptionStatus: 1
 			});
 		} else {
 			Crud.value?.refresh({
 				toDealerId: user.info?.dealerId,
 				status: 0,
-				hasException: undefined,
 				exceptionStatus: undefined
 			});
 		}
@@ -845,7 +668,6 @@ function filterByExceptionStatus(status: number | null) {
 	}
 	Crud.value?.refresh({
 		toDealerId: user.info?.dealerId,
-		hasException: status === null ? undefined : 1,
 		exceptionStatus: status === null ? undefined : status,
 		status: status === 1 ? 1 : selectedStatus.value
 	});
@@ -859,7 +681,6 @@ async function updateExceptionCount() {
 		const result = await service.inventory.transfer.page({
 			toDealerId: user.info?.dealerId,
 			status: 1, // 只统计已完成的流转单
-			hasException: 1,
 			exceptionStatus: 1, // 未处理的异常
 			size: 1, // 只需要获取总数
 			page: 1
@@ -873,13 +694,37 @@ async function updateExceptionCount() {
 	}
 }
 
-// 打开异常详情弹窗
+// 打开异常详情弹窗（详情+待处理解决二合一，传整行：方案A清单在 receiptMeta、报告/解决记录在 exceptionMeta）
 function openExceptionDetailDialog(row: any) {
-	currentException.value = row.exceptionMeta;
+	currentTransfer.value = row;
 	exceptionDetailVisible.value = true;
 }
 
+// 处理异常解决成功（合并弹窗 emit success）
+function handleResolveExceptionSuccess() {
+	ElMessage.success('异常已解决');
+	Crud.value?.refresh();
+	setTimeout(() => {
+		updateExceptionCount();
+	}, 500);
+}
+
 // 撤销快捷退货转运单
+// 更多操作：快捷退货撤销
+function transferInMoreItems(row: any) {
+	const items: any[] = [];
+
+	if (row.status === 1 && row.isQuickReturn === 1) {
+		items.push({
+			label: '撤销',
+			type: 'danger',
+			onClick: () => handleRevoke(row)
+		});
+	}
+
+	return items;
+}
+
 function handleRevoke(row: any) {
 	ElMessageBox.confirm(
 		`确定要撤销转运单 ${row.transferOrderNumber} 吗？\n\n撤销后：\n• 所有码将返回原经销商\n• 库存状态将回滚\n• 此操作不可逆转`,
@@ -1596,122 +1441,6 @@ onUnmounted(() => {
 	background: #94a3b8;
 }
 
-/* 物流信息弹窗样式 */
-.logistics-dialog-container {
-	display: flex;
-	flex-direction: column;
-	gap: 20px;
-	max-height: 70vh;
-}
-
-.logistics-form-section {
-	flex-shrink: 0;
-}
-
-.logistics-tracking-section {
-	flex: 1;
-	min-height: 0;
-}
-
-.form-card,
-.tracking-card {
-	border: 1px solid #e4e7ed;
-	border-radius: 8px;
-}
-
-.card-header {
-	display: flex;
-	justify-content: space-between;
-	align-items: center;
-	font-weight: 600;
-	color: #303133;
-}
-
-.form-actions {
-	display: flex;
-	gap: 12px;
-	justify-content: flex-end;
-	margin-top: 16px;
-}
-
-.tracking-content {
-	max-height: 400px;
-	overflow-y: auto;
-}
-
-.loading-state {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	gap: 8px;
-	padding: 40px 20px;
-	color: #909399;
-}
-
-.loading-icon {
-	width: 16px;
-	height: 16px;
-	animation: rotate 2s linear infinite;
-}
-
-@keyframes rotate {
-	from {
-		transform: rotate(0deg);
-	}
-
-	to {
-		transform: rotate(360deg);
-	}
-}
-
-.empty-state {
-	padding: 20px;
-}
-
-.tracking-timeline {
-	padding: 16px 0;
-}
-
-.timeline-icon {
-	width: 14px;
-	height: 14px;
-	color: #409eff;
-}
-
-.timeline-content {
-	padding-left: 8px;
-}
-
-.timeline-desc {
-	font-size: 14px;
-	color: #303133;
-	line-height: 1.5;
-	margin-bottom: 4px;
-}
-
-.timeline-location {
-	font-size: 12px;
-	color: #909399;
-}
-
-/* Element Plus 时间线样式覆盖 */
-.el-timeline-item__timestamp {
-	font-size: 12px !important;
-	color: #909399 !important;
-}
-
-.el-timeline-item__wrapper {
-	padding-left: 28px !important;
-}
-
-.el-timeline-item__tail {
-	left: 6px !important;
-}
-
-.el-timeline-item__node {
-	left: 2px !important;
-}
-
 /* 响应式设计 */
 @media (max-width: 1400px) {
 	.detail-drawer-content {
@@ -1747,14 +1476,6 @@ onUnmounted(() => {
 
 	.progress-info {
 		justify-content: center;
-	}
-
-	.logistics-dialog-container {
-		max-height: 60vh;
-	}
-
-	.tracking-content {
-		max-height: 300px;
 	}
 }
 </style>

@@ -85,6 +85,26 @@ type="primary" size="large" :loading="loading" @click="searchTrace"
                         </div>
                     </div>
 
+                    <!-- 收货异常挂起提示 -->
+                    <el-alert
+                        v-if="tracingResult.itemcode?.exceptionPending === 1"
+                        :title="`该码当前处于收货异常挂起状态（转运单ID: ${tracingResult.itemcode.exceptionTransferId || '-'}）`"
+                        type="error"
+                        show-icon
+                        :closable="false"
+                        class="kit-alert"
+                    />
+
+                    <!-- 整箱收货异常挂起提示（箱码查询） -->
+                    <el-alert
+                        v-if="tracingResult.isBoxCode && tracingResult.packlog?.exceptionPending === 1"
+                        :title="`该整箱当前处于收货异常挂起状态（转运单ID: ${tracingResult.packlog.exceptionTransferId || '-'}）`"
+                        type="error"
+                        show-icon
+                        :closable="false"
+                        class="kit-alert"
+                    />
+
                     <el-descriptions :column="1" border size="default" class="info-descriptions">
                         <el-descriptions-item label="查询条码" label-class-name="desc-label">
                             <div class="code-display">
@@ -380,6 +400,11 @@ interface Transfer {
     updateTime: string;
     type: number; // 0-正常 1-退货 2-调拨
     isQuickReturn: number; // 0-否 1-是
+    receiptMode?: string; // scan/manual-confirm/auto
+    receiptMeta?: any;
+    exceptionStatus?: number; // 0-无异常 1-待处理 2-已解决
+    exceptionMeta?: any;
+    codeTrace?: string; // 被查码在本单中的收货状态
 }
 
 interface ItemCode {
@@ -397,6 +422,10 @@ interface ItemCode {
     recommenderName?: string;
     recommenderPhone?: string;
     currentDealerName?: string;
+    currentDealerId?: number;
+    exceptionPending?: number; // 收货异常挂起 0-否 1-是
+    exceptionTransferId?: number;
+    exceptionType?: string; // missing-缺货 extra-多货
 }
 
 interface PackLog {
@@ -412,6 +441,9 @@ interface PackLog {
     packTime?: string;
     packOperator?: string;
     currentDealerName?: string;
+    exceptionPending?: number; // 收货异常挂起 0-否 1-是
+    exceptionTransferId?: number;
+    exceptionType?: string;
 }
 
 interface TracingResult {
@@ -583,6 +615,19 @@ function formatTime(date: string | Date | undefined | null): string {
     return `${y}-${m}-${day} ${h}:${min}`;
 }
 
+// 异常解决动作文案
+function resolveActionText(action: string, type: string) {
+  if (type === 'missing') {
+    if (action === 'back_to_source') return '退回发货方';
+    if (action === 'received_at_destination') return '追认到货（收货方）';
+    if (action === 'write_off') return '确认丢失写销';
+  } else {
+    if (action === 'receive_at_destination') return '收货方追认接收';
+    if (action === 'return_to_owner') return '退回原持有人';
+  }
+  return action;
+}
+
 // 生成时间线事件
 const timelineEvents = computed(() => {
     if (!tracingResult.value) return [];
@@ -682,17 +727,79 @@ const timelineEvents = computed(() => {
             if (transfer.status === 1 && transfer.transferConfirmTime) {
                 const isLastTransfer = index === tracingResult.value!.transfers.length - 1;
                 const isNotSold = !tracingResult.value!.itemcode?.soldTime;
+                const codeTrace = transfer.codeTrace || 'manual_received';
+                const modeLabelHtml = modeLabel ? ` <span class="transfer-type-tag" style="background-color: #909399; color: white; padding: 2px 6px; border-radius: 4px; font-size: 12px; margin-left: 4px;">${modeLabel}</span>` : '';
+
+                // 按被查码在本单中的实际收货状态渲染（诚实展示：声称≠到货）
+                let title = `已到达 ${transfer.toDealerName}`;
+                let desc = `由 <strong>${transfer.receiverName || '经销商'}</strong> 确认签收`;
+                let evtType = 'success';
+                let isCurrent = isLastTransfer && isNotSold;
+
+                if (codeTrace === 'in_transit') {
+                    // 流转中，不做入库事件
+                } else if (codeTrace === 'missing_pending') {
+                    title = `发货已确认，但该码未实际到货（异常挂起）`;
+                    desc = `<div>声称发往 <strong>${transfer.toDealerName}</strong>，实际未收到</div><div>当前位置：<strong>${transfer.fromDealerName}（发货方）</strong></div>`;
+                    evtType = 'warning';
+                    isCurrent = false;
+                } else if (codeTrace === 'extra_pending') {
+                    title = `多收货物（异常挂起）`;
+                    desc = `<div>该码不在转运单清单中，已挂起等待解决</div><div>当前位置：<strong>${transfer.toDealerName}（收货方）</strong></div>`;
+                    evtType = 'warning';
+                    isCurrent = false;
+                } else if (codeTrace === 'box_missing') {
+                    title = `整箱声称发货但实际未到（异常挂起）`;
+                    desc = `<div>箱内产品码挂起待处理</div><div>当前位置：<strong>${transfer.fromDealerName}（发货方）</strong></div>`;
+                    evtType = 'warning';
+                    isCurrent = false;
+                } else if (codeTrace === 'box_partial') {
+                    title = `整箱部分收到（已拆包）`;
+                    desc = `<div>箱内部分产品到货、部分缺失，已拆包挂起待处理</div>`;
+                    evtType = 'warning';
+                    isCurrent = false;
+                } else if (codeTrace === 'box_extra_pending') {
+                    title = `多收整箱（异常挂起）`;
+                    desc = `<div>该整箱不在转运单清单中，与箱内码一起挂起等待解决</div><div>当前位置：<strong>${transfer.toDealerName}（收货方）</strong></div>`;
+                    evtType = 'warning';
+                    isCurrent = false;
+                } else if (codeTrace === 'box_extra_resolved') {
+                    title = `多收整箱已处理`;
+                    desc = `<div>箱内挂起码已全部处理</div>`;
+                    evtType = 'success';
+                    isCurrent = false;
+                } else if (codeTrace === 'manual_received' || codeTrace === 'box_manual_received') {
+                    title = `整单人工确认到货（未逐码核验）`;
+                    desc = `由 <strong>${transfer.receiverName || '经销商'}</strong> 整单人工确认签收`;
+                    evtType = 'info';
+                } else if (codeTrace === 'auto_received' || codeTrace === 'box_auto_received') {
+                    title = `系统自动确认到货`;
+                    desc = `超期未人工确认，由系统自动确认收货 `;
+                    evtType = 'info';
+                } else if (codeTrace.startsWith('missing_resolved_')) {
+                    const action = codeTrace.replace('missing_resolved_', '');
+                    title = `异常处理：${resolveActionText(action, 'missing')}`;
+                    desc = `缺失码已处理：${resolveActionText(action, 'missing')}`;
+                    evtType = 'success';
+                    isCurrent = isLastTransfer && isNotSold;
+                } else if (codeTrace.startsWith('extra_resolved_')) {
+                    const action = codeTrace.replace('extra_resolved_', '');
+                    title = `异常处理：${resolveActionText(action, 'extra')}`;
+                    desc = `多出码已处理：${resolveActionText(action, 'extra')}`;
+                    evtType = 'success';
+                    isCurrent = false;
+                }
 
                 events.push({
                     timestamp: transfer.transferConfirmTime,
-                    title: `已到达 ${transfer.toDealerName}`,
-                    content: `<div>由 <strong>${transfer.receiverName || '经销商'}</strong> 确认签收</div><div style="margin-top: 6px;">${typeTagsHtml}${modeLabel ? ' <span class="transfer-type-tag" style="background-color: #909399; color: white; padding: 2px 6px; border-radius: 4px; font-size: 12px; margin-left: 4px;">' + modeLabel + '</span>' : ''}</div>`,
+                    title,
+                    content: `<div>${desc}</div><div style="margin-top: 6px;">${typeTagsHtml}${modeLabelHtml}</div>`,
                     operator: transfer.receiverName || '系统',
                     remark: transfer.remark || '',
                     transferOrderNumber: transfer.transferOrderNumber,
-                    type: 'success',
+                    type: evtType,
                     icon: ArrowDownBold,
-                    isCurrent: isLastTransfer && isNotSold, // 最后一个流转且未售出时标记为当前位置
+                    isCurrent,
                     sortOrder: 2 // 入库事件排序优先级
                 });
             } else if (transfer.status === 0) {

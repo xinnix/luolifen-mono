@@ -98,9 +98,9 @@ v-model="visible" width="95%" :close-on-click-modal="false"
 										</el-select>
 									</el-form-item>
 								</el-col>
-								<!-- 非调拨模式时：目标经销商 -->
+								<!-- 非调拨模式时：收货方 -->
 								<el-col v-if="!(canTransfer && selectedType === 2)" :span="6">
-									<el-form-item label="目标经销商" required>
+									<el-form-item label="收货方" required>
 										<el-tree-select
 	v-if="isHeadDealer && selectedType === 0" v-model="selectedDealerId"
 											:key="'dealer-tree-' + (selectedBrandId || 'none')"
@@ -518,6 +518,14 @@ const isRegionalDealer = computed(() => {
 	return props.userInfo?.dealer?.level === 1;
 });
 
+// 门店经销商（level === 2）：没有下级经销商，只能退货给总部/上级
+const isStore = computed(() => {
+	return (
+		props.userInfo?.dealer?.level === 2 ||
+		props.currentDealer?.level === 2
+	);
+});
+
 // 是否允许调拨：总部或区域经销商
 const canTransfer = computed(() => isHeadDealer.value || isRegionalDealer.value);
 
@@ -546,6 +554,10 @@ const typeOptions = computed(() => {
 			{ id: 1, name: '退货' },
 			{ id: 2, name: '调拨' },
 		];
+	}
+	if (isStore.value) {
+		// 门店：没有下级经销商，只保留退货选项
+		return [{ id: 1, name: '退货' }];
 	}
 	return [
 		{ id: 0, name: '普通' },
@@ -741,7 +753,7 @@ async function confirmOutbound() {
 		}
 	} else {
 		if (!selectedDealerId.value) {
-			ElMessage.warning('请先选择目标经销商');
+			ElMessage.warning('请先选择收货方');
 			return;
 		}
 	}
@@ -879,7 +891,7 @@ async function handleDialogClose() {
 	// 处理缩小按钮点击：暂存数据并关闭弹窗，通知父组件显示恢复条
 	async function handleMinimize() {
 		if (!selectedDealerId.value || scannedItems.value.length === 0) {
-			ElMessage.warning('请先选择目标经销商并添加产品');
+			ElMessage.warning('请先选择收货方并添加产品');
 			return;
 		}
 
@@ -1075,7 +1087,8 @@ async function handleDialogClose() {
 	async function editDraft(draftData: any) {
 		isEditingDraft.value = true;
 		currentDraftId.value = draftData.id;
-		selectedType.value = draftData.type || 0;
+		// 门店没有下级经销商，只能退货，暂存单类型强制为退货(1)
+		selectedType.value = isStore.value ? 1 : (draftData.type || 0);
 		const targetDealerId = draftData.toDealerId;
 		const sourceDealerFromDraft = draftData.fromDealerId;
 		outboundOrderNumber.value = draftData.transferOrderNumber || '';
@@ -1190,12 +1203,12 @@ async function handleDialogClose() {
 	// 获取空状态描述
 	function getEmptyDescription() {
 		const typeText = selectedType.value === 1 ? '退货' : selectedType.value === 2 ? '调拨' : '';
-		return `请选择目标经销商后开始扫码${typeText}商品`;
+		return `请选择收货方后开始扫码${typeText}商品`;
 	}
 
 	// 获取操作提示信息
 	function getOperationTip() {
-		if (!selectedDealerId.value) return '请先选择目标经销商';
+		if (!selectedDealerId.value) return '请先选择收货方';
 		switch (scanMode.value) {
 			case 'normal': return '录入模式：扫描箱码或产品码进行添加';
 			case 'undo':
@@ -1275,7 +1288,10 @@ async function handleDialogClose() {
 		dealerSearchLoading.value = false;
 		outboundOrderNumber.value = generateOutboundOrderNumber();
 		visible.value = true;
-		handleTypeSelectChange(0);
+		// 门店没有下级经销商，只允许退货，默认类型固定为退货(1)
+		const defaultType = isStore.value ? 1 : 0;
+		selectedType.value = defaultType;
+		handleTypeSelectChange(defaultType);
 		startAutoSave();
 	}
 

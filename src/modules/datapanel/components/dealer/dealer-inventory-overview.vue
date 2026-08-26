@@ -27,15 +27,6 @@
                         {{ Math.abs(stats.inventoryChange) }}%
                     </div>
                 </div>
-                <div class="metric-item">
-                    <div class="metric-value">{{ formatMoney(stats.totalValue) }}</div>
-                    <div class="metric-label">库存总值</div>
-                    <div class="metric-trend" :class="stats.valueChange >= 0 ? 'positive' : 'negative'">
-                        <el-icon v-if="stats.valueChange >= 0"><caret-top /></el-icon>
-                        <el-icon v-else><caret-bottom /></el-icon>
-                        {{ Math.abs(stats.valueChange) }}%
-                    </div>
-                </div>
             </div>
 
             <!-- 库存极值产品 -->
@@ -146,16 +137,6 @@ const formatNumber = (num: number): string => {
         return (num / 1000).toFixed(1) + 'K';
     }
     return num.toString();
-};
-
-const formatMoney = (num: number): string => {
-    const money = num / 100;
-    if (money >= 10000000000) {
-        return '¥' + (money / 10000000000).toFixed(1) + '亿';
-    } else if (money >= 1000000) {
-        return '¥' + (money / 1000000).toFixed(1) + '万';
-    }
-    return '¥' + money.toLocaleString();
 };
 
 // 计算库存指示器宽度

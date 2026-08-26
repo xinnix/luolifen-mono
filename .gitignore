@@ -18,3 +18,7 @@ yarn-error.log*
 *.sw*
 
 vite.config.ts.timestamp*
+
+# cool-admin 自动生成的 EPS 文件（dev 服务运行期间会持续重新生成）
+build/cool/eps.d.ts
+build/cool/eps.json

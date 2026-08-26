@@ -198,6 +198,12 @@ export function useScan(
           throw new Error('该箱码正在流转中，无法重复出库');
         }
 
+        // 收货异常挂起的箱无法添加（整箱被连码挂起）
+        if (packlog.exceptionPending === 1) {
+          isSuccess = false;
+          throw new Error('该箱码处于收货异常挂起状态，无法添加');
+        }
+
         if (packlog.currentDealerId !== fromDealerId.value) {
           isSuccess = false;
           throw new Error('该箱码不属于源经销商，无法添加');
@@ -366,6 +372,21 @@ export function useScan(
         if (codeInfo.transferStatus === 1) {
           isSuccess = false;
           throw new Error('该产品码在流转中，无法添加');
+        }
+        // 收货异常挂起的码无法添加
+        if (codeInfo.exceptionPending === 1) {
+          isSuccess = false;
+          throw new Error('该产品码处于收货异常挂起状态，无法添加');
+        }
+        // 发箱内码（散件）：所属整箱若挂起，同样无法添加
+        if (codeInfo.relatedBoxCode) {
+          const relatedPacklog = await service.itemcode.packlog.getInfoByBoxCode({
+            boxCode: codeInfo.relatedBoxCode
+          });
+          if (relatedPacklog && relatedPacklog.exceptionPending === 1) {
+            isSuccess = false;
+            throw new Error(`所属箱码${codeInfo.relatedBoxCode}处于收货异常挂起状态，无法添加`);
+          }
         }
         if (codeInfo.currentDealerId !== fromDealerId.value) {
           isSuccess = false;

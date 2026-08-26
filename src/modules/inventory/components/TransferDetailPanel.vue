@@ -169,6 +169,141 @@ v-model="scanCodeInput" placeholder="请扫描或输入条码" clearable
                             </div>
                         </div>
 
+                        <!-- 物流信息卡片 -->
+                        <div class="info-card">
+                            <div class="card-header">
+                                <el-icon class="header-icon">
+                                    <van />
+                                </el-icon>
+                                <span class="header-title">物流信息</span>
+                                <el-button
+                                    v-if="!props.isInbound && logisticsNo && !logisticsEditing" type="text"
+                                    size="small" class="header-edit-btn" @click="startEditLogistics">
+                                    <el-icon>
+                                        <edit />
+                                    </el-icon>
+                                    修改
+                                </el-button>
+                            </div>
+                            <div class="card-content">
+                                <!-- 编辑模式：出库侧录入/修改物流单号 -->
+                                <el-form
+                                    v-if="logisticsEditing" :model="logisticsForm" label-width="88px"
+                                    @submit.prevent>
+                                    <el-form-item label="物流单号">
+                                        <el-input
+                                            v-model="logisticsForm.logisticsNo" placeholder="请输入或扫描物流单号"
+                                            @change="handleLogisticsNoChange" @input="handleLogisticsNoInput"
+                                            clearable />
+                                    </el-form-item>
+                                    <el-form-item label="物流公司">
+                                        <el-input
+                                            v-model="logisticsForm.logisticsCompany" placeholder="请输入物流公司名称"
+                                            clearable />
+                                    </el-form-item>
+                                    <div class="logistics-form-actions">
+                                        <el-button size="small" @click="cancelEditLogistics">取消</el-button>
+                                        <el-button
+                                            size="small" type="primary" :loading="isSubmittingLogistics"
+                                            @click="submitLogisticsInfo">
+                                            保存
+                                        </el-button>
+                                    </div>
+                                </el-form>
+
+                                <!-- 展示模式 -->
+                                <template v-else>
+                                    <!-- 无物流单号 -->
+                                    <div v-if="!logisticsNo" class="logistics-empty">
+                                        <el-empty description="暂无物流信息" :image-size="48">
+                                            <el-button
+                                                v-if="!props.isInbound" type="primary" size="small"
+                                                @click="startEditLogistics">
+                                                录入物流信息
+                                            </el-button>
+                                        </el-empty>
+                                    </div>
+                                    <!-- 有物流单号：摘要（号码+当前位置）+ 可展开轨迹 -->
+                                    <template v-else>
+                                        <div class="logistics-summary">
+                                            <div class="logistics-row">
+                                                <span class="logistics-label">物流单号</span>
+                                                <span class="logistics-number">{{ logisticsNo }}</span>
+                                                <el-button
+                                                    type="text" size="small" class="copy-btn"
+                                                    @click="copyLogisticsNo(logisticsNo)">
+                                                    <el-icon>
+                                                        <copy-document />
+                                                    </el-icon>
+                                                    复制
+                                                </el-button>
+                                            </div>
+                                            <div v-if="logisticsCompany" class="logistics-row">
+                                                <span class="logistics-label">物流公司</span>
+                                                <span class="logistics-value">{{ logisticsCompany }}</span>
+                                            </div>
+                                            <div class="logistics-row">
+                                                <span class="logistics-label">当前位置</span>
+                                                <span class="logistics-value logistics-location">
+                                                    {{ currentLogisticsLocation }}
+                                                </span>
+                                            </div>
+                                        </div>
+                                        <div class="logistics-detail-toggle">
+                                            <el-button type="text" @click="toggleLogisticsDetail">
+                                                <el-icon>
+                                                    <arrow-down v-if="!logisticsExpanded" />
+                                                    <arrow-up v-else />
+                                                </el-icon>
+                                                {{ logisticsExpanded ? '收起物流流转详情' : '查看物流流转详情' }}
+                                            </el-button>
+                                        </div>
+
+                                        <!-- 展开的轨迹时间线 -->
+                                        <div v-if="logisticsExpanded" class="logistics-timeline-block">
+                                            <div v-if="isQueryingLogistics" class="timeline-loading">
+                                                <el-icon class="is-loading">
+                                                    <loading />
+                                                </el-icon>
+                                                <span>正在查询物流轨迹...</span>
+                                            </div>
+                                            <el-empty
+                                                v-else-if="logisticsTracking.length === 0" description="暂无物流轨迹信息"
+                                                :image-size="48">
+                                                <el-button
+                                                    type="primary" size="small" @click="queryLogisticsTracking">
+                                                    查询物流轨迹
+                                                </el-button>
+                                            </el-empty>
+                                            <el-timeline v-else class="logistics-timeline">
+                                                <el-timeline-item
+                                                    v-for="(item, index) in logisticsTracking" :key="index"
+                                                    :timestamp="item.time" :type="index === 0 ? 'primary' : 'info'"
+                                                    :color="index === 0 ? '#409EFF' : '#909399'">
+                                                    <div class="timeline-item">
+                                                        <div
+                                                            class="timeline-status"
+                                                            :class="{ 'current': index === 0 }">
+                                                            {{ item.status }}
+                                                        </div>
+                                                        <div v-if="item.location" class="timeline-location">
+                                                            <el-icon>
+                                                                <location />
+                                                            </el-icon>
+                                                            {{ item.location }}
+                                                        </div>
+                                                        <div v-if="item.description" class="timeline-desc">
+                                                            {{ item.description }}
+                                                        </div>
+                                                    </div>
+                                                </el-timeline-item>
+                                            </el-timeline>
+                                        </div>
+                                    </template>
+                                </template>
+                            </div>
+                        </div>
+
                         <!-- 产品明细卡片 -->
                         <div class="info-card">
                             <div class="card-header">
@@ -528,7 +663,7 @@ v-model="showCheckResultDialog" title="核验结果" width="600px" :close-on-cli
 </template>
 
 <script lang="ts" setup>
-import { ref, computed, watch, onMounted } from 'vue';
+import { ref, reactive, computed, watch, onMounted } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { useCool } from '/@/cool';
 import { useUserStore } from '../../base/store/user';
@@ -544,11 +679,18 @@ import {
     Close,
     Warning,
     ArrowLeft,
+    ArrowDown,
+    ArrowUp,
     DataAnalysis,
     TrendCharts,
     DocumentCopy,
     Delete,
-    InfoFilled
+    InfoFilled,
+    Van,
+    Edit,
+    Location,
+    Loading,
+    CopyDocument
 } from '@element-plus/icons-vue';
 import * as XLSX from 'xlsx';
 import { playSuccessSound, playErrorSound, initAudioEffects } from '/@/utils/audioEffects';
@@ -573,6 +715,7 @@ const props = withDefaults(defineProps<Props>(), {
 const emit = defineEmits<{
     'update:visible': [value: boolean];
     'confirmed': []; // 新增：确认收货后的事件
+    'logistics-updated': []; // 新增：物流信息更新后的事件（父页面刷新列表）
 }>();
 
 // 计算属性：弹窗显示状态
@@ -580,6 +723,224 @@ const visible = computed({
     get: () => props.visible,
     set: value => emit('update:visible', value)
 });
+
+// ===== 物流信息模块状态 =====
+const logisticsForm = reactive({
+    id: null as number | null,
+    logisticsNo: '',
+    logisticsCompany: ''
+});
+const logisticsEditing = ref(false); // 编辑模式（仅出库侧）
+const logisticsExpanded = ref(false); // 是否展开物流流转详情
+const originalLogistics = ref<any>(null); // 编辑前快照，用于取消还原
+const logisticsTracking = ref<any[]>([]);
+const isQueryingLogistics = ref(false);
+const isSubmittingLogistics = ref(false);
+
+// 面板开关时初始化物流模块
+watch(() => props.visible, (val) => {
+    if (val) {
+        initLogistics();
+    }
+});
+
+// 初始化物流模块（从 transferData 读取，有单号则自动查轨迹）
+function initLogistics() {
+    const d = props.transferData;
+    logisticsForm.id = d?.id ?? null;
+    logisticsForm.logisticsNo = d?.logisticsNo || '';
+    logisticsForm.logisticsCompany = d?.logisticsCompany || '';
+    logisticsTracking.value = [];
+    logisticsExpanded.value = false;
+    logisticsEditing.value = false;
+    isQueryingLogistics.value = false;
+    isSubmittingLogistics.value = false;
+    originalLogistics.value = null;
+    if (logisticsForm.logisticsNo) {
+        queryLogisticsTracking();
+    }
+}
+
+// 展示用的物流单号/公司（本地表单为准，保存后同步回写）
+const logisticsNo = computed(() => logisticsForm.logisticsNo || '');
+const logisticsCompany = computed(() => logisticsForm.logisticsCompany || '');
+
+// 当前位置 = 轨迹最新一条的 location（轨迹按最新在前排列）
+const currentLogisticsLocation = computed(() => {
+    if (logisticsTracking.value.length === 0) return '—';
+    return logisticsTracking.value[0]?.location || '—';
+});
+
+// 查询物流轨迹（模拟数据，实际项目应接入真实物流查询接口）
+async function queryLogisticsTracking() {
+    if (!logisticsForm.logisticsNo) {
+        ElMessage.warning('请先输入物流单号');
+        return;
+    }
+
+    isQueryingLogistics.value = true;
+    try {
+        await new Promise(resolve => setTimeout(resolve, 800));
+
+        logisticsTracking.value = [
+            {
+                time: '2024-01-15 14:30:00',
+                status: '已签收',
+                location: '北京市朝阳区',
+                description: '快件已被签收，签收人：张三'
+            },
+            {
+                time: '2024-01-15 08:20:00',
+                status: '派送中',
+                location: '北京市朝阳区',
+                description: '快件正在派送中，派送员：李四 13800138000'
+            },
+            {
+                time: '2024-01-14 22:15:00',
+                status: '到达目的地',
+                location: '北京朝阳分拣中心',
+                description: '快件已到达目的地分拣中心'
+            },
+            {
+                time: '2024-01-14 15:45:00',
+                status: '运输中',
+                location: '天津转运中心',
+                description: '快件正在运输途中'
+            },
+            {
+                time: '2024-01-13 18:30:00',
+                status: '已发货',
+                location: '上海浦东分拣中心',
+                description: '快件已从发货地发出'
+            }
+        ];
+
+        ElMessage.success('物流轨迹查询成功');
+    } catch (error: any) {
+        console.error('查询物流轨迹失败:', error);
+        ElMessage.error('查询物流轨迹失败，请稍后重试');
+    } finally {
+        isQueryingLogistics.value = false;
+    }
+}
+
+// 展开/收起物流流转详情；首次展开且有单号但未拉取轨迹时自动查询
+function toggleLogisticsDetail() {
+    logisticsExpanded.value = !logisticsExpanded.value;
+    if (logisticsExpanded.value && logisticsTracking.value.length === 0 && logisticsNo.value) {
+        queryLogisticsTracking();
+    }
+}
+
+// 复制物流单号
+function copyLogisticsNo(logisticsNoText: string) {
+    navigator.clipboard.writeText(logisticsNoText).then(() => {
+        ElMessage.success('复制成功');
+    }).catch(() => {
+        ElMessage.error('复制失败');
+    });
+}
+
+// ===== 出库侧编辑物流信息 =====
+function startEditLogistics() {
+    originalLogistics.value = {
+        logisticsNo: logisticsForm.logisticsNo,
+        logisticsCompany: logisticsForm.logisticsCompany
+    };
+    logisticsEditing.value = true;
+}
+
+function cancelEditLogistics() {
+    if (originalLogistics.value) {
+        logisticsForm.logisticsNo = originalLogistics.value.logisticsNo;
+        logisticsForm.logisticsCompany = originalLogistics.value.logisticsCompany;
+    }
+    logisticsEditing.value = false;
+    originalLogistics.value = null;
+}
+
+// 清理物流单号输入，只保留数字和字母
+function handleLogisticsNoChange(value: string) {
+    const cleanValue = value.replace(/[^a-zA-Z0-9]/g, '');
+    if (cleanValue !== value) {
+        logisticsForm.logisticsNo = cleanValue;
+    }
+}
+
+// 物流单号输入（回车/长度足够时尝试自动识别物流公司）
+function handleLogisticsNoInput() {
+    if (logisticsForm.logisticsNo && logisticsForm.logisticsNo.length >= 8) {
+        autoDetectLogisticsCompany();
+    }
+}
+
+// 自动识别物流公司（简单规则匹配）
+function autoDetectLogisticsCompany() {
+    const trackingNo = logisticsForm.logisticsNo;
+    if (!trackingNo) return;
+
+    if (trackingNo.startsWith('SF') || trackingNo.startsWith('sf')) {
+        logisticsForm.logisticsCompany = '顺丰速运';
+    } else if (trackingNo.startsWith('YT') || trackingNo.startsWith('yt')) {
+        logisticsForm.logisticsCompany = '圆通速递';
+    } else if (trackingNo.startsWith('ZTO') || trackingNo.startsWith('zto')) {
+        logisticsForm.logisticsCompany = '中通快递';
+    } else if (trackingNo.startsWith('STO') || trackingNo.startsWith('sto')) {
+        logisticsForm.logisticsCompany = '申通快递';
+    } else if (trackingNo.startsWith('YD') || trackingNo.startsWith('yd')) {
+        logisticsForm.logisticsCompany = '韵达速递';
+    } else if (trackingNo.startsWith('JT') || trackingNo.startsWith('jt')) {
+        logisticsForm.logisticsCompany = '极兔速递';
+    } else if (trackingNo.startsWith('JD') || trackingNo.startsWith('jd')) {
+        logisticsForm.logisticsCompany = '京东物流';
+    } else if (trackingNo.startsWith('EMS') || trackingNo.startsWith('ems')) {
+        logisticsForm.logisticsCompany = '中国邮政EMS';
+    } else if (!logisticsForm.logisticsCompany) {
+        logisticsForm.logisticsCompany = '';
+    }
+}
+
+// 提交物流信息
+async function submitLogisticsInfo() {
+    if (!logisticsForm.id) {
+        ElMessage.error('缺少流转单ID');
+        return;
+    }
+    if (!logisticsForm.logisticsNo) {
+        ElMessage.warning('请填写物流单号');
+        return;
+    }
+    if (logisticsForm.logisticsNo.length < 8) {
+        ElMessage.warning('物流单号长度不能少于8位');
+        return;
+    }
+
+    isSubmittingLogistics.value = true;
+    try {
+        await service.inventory.transfer.update({
+            id: logisticsForm.id,
+            logisticsNo: logisticsForm.logisticsNo,
+            logisticsCompany: logisticsForm.logisticsCompany
+        });
+        ElMessage.success('物流信息更新成功');
+
+        // 回写面板与父列表数据，即时刷新显示
+        if (props.transferData) {
+            props.transferData.logisticsNo = logisticsForm.logisticsNo;
+            props.transferData.logisticsCompany = logisticsForm.logisticsCompany;
+        }
+        logisticsEditing.value = false;
+        originalLogistics.value = null;
+        logisticsExpanded.value = true;
+        await queryLogisticsTracking();
+        emit('logistics-updated');
+    } catch (error: any) {
+        console.error('更新物流信息失败:', error);
+        ElMessage.error(`更新物流信息失败: ${error.message || '请稍后重试'}`);
+    } finally {
+        isSubmittingLogistics.value = false;
+    }
+}
 
 // 计算属性 - 码值统计信息
 const codeStatistics = computed(() => {
@@ -1012,8 +1373,8 @@ async function confirmReceiptWithException() {
             await service.inventory.transfer.confirmInboundWithException({
                 id: props.transferData?.id,
                 remark: '',
-                hasException: true,
                 exceptionDescription: description.trim(),
+                receiptMode: 'scan',
                 underScannedCodes,
                 extraCodes: extraCodesArray
             });
@@ -1085,13 +1446,14 @@ async function confirmReceipt() {
 
         if (result) {
             ElMessage.info('正在确认收货...');
+            // 核验模式且核验完成 → 扫码核验；否则为整单人工确认
+            const isScanReceipt = isCheckMode.value && isCheckComplete.value;
             // 调用确认收货的API
             await service.inventory.transfer.confirmTransfer({
                 id: props.transferData?.id,
-                scannedCodes: Array.from(scannedCodes.value),
-                confirmerId: user.info?.id,
-                confirmerName: user.info?.name,
-                isVerified: isCheckMode.value && isCheckComplete.value
+                receiptMode: isScanReceipt ? 'scan' : 'manual-confirm',
+                underScannedCodes: isScanReceipt ? [] : undefined,
+                extraCodes: isScanReceipt ? [] : undefined
             });
 
             ElMessage.success('收货确认成功');
@@ -1328,16 +1690,17 @@ onMounted(() => {
     font-size: 14px;
     font-weight: 600;
     border-radius: 8px;
-    background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
-    border: none;
-    box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+    background: #409eff;
+    border-color: #409eff;
+    color: #fff;
     transition: all 0.3s ease;
 }
 
-.scan-button:hover {
-    background: linear-gradient(135deg, #2563eb 0%, #1e40af 100%);
-    box-shadow: 0 6px 20px rgba(59, 130, 246, 0.4);
-    transform: translateY(-2px);
+.scan-button:hover,
+.scan-button:focus {
+    background: #66b1ff;
+    border-color: #66b1ff;
+    color: #fff;
 }
 
 .scan-result {
@@ -1379,40 +1742,164 @@ onMounted(() => {
 }
 
 .detail-drawer-content .info-card:hover {
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
-    transform: translateY(-1px);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
 }
 
 /* 卡片头部样式 */
 .detail-drawer-content .card-header {
-    background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
-    color: white;
-    padding: 16px 20px;
+    background: #f8fafc;
+    color: #1f2937;
+    padding: 14px 20px;
     display: flex;
     align-items: center;
     justify-content: space-between;
     font-weight: 600;
-    border-bottom: none;
+    border-bottom: 1px solid #e5e7eb;
+    border-left: 4px solid #4f46e5;
 }
 
 .detail-drawer-content .header-icon {
     margin-right: 10px;
     font-size: 18px;
-    opacity: 0.9;
+    color: #4f46e5;
 }
 
 .detail-drawer-content .header-title {
-    font-size: 16px;
+    font-size: 15px;
     font-weight: 600;
     flex: 1;
 }
 
 .detail-drawer-content .count-tag {
     margin-left: 12px;
-    background: rgba(255, 255, 255, 0.2);
-    border: 1px solid rgba(255, 255, 255, 0.3);
-    color: white;
+    background: #ffffff;
+    border: 1px solid #e5e7eb;
+    color: #6b7280;
     font-weight: 500;
+}
+
+/* ===== 物流信息模块样式 ===== */
+.header-edit-btn {
+    color: #4f46e5;
+    padding: 0;
+}
+
+.logistics-empty {
+    display: flex;
+    justify-content: center;
+}
+
+.logistics-summary {
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    background: #f8fafc;
+    padding: 12px 16px;
+}
+
+.logistics-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 0;
+    font-size: 14px;
+}
+
+.logistics-row + .logistics-row {
+    border-top: 1px solid #eef2f7;
+}
+
+.logistics-label {
+    flex-shrink: 0;
+    width: 72px;
+    color: #6b7280;
+    font-weight: 500;
+}
+
+.logistics-number {
+    font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+    font-size: 14px;
+    font-weight: 600;
+    color: #1f2937;
+}
+
+.logistics-value {
+    color: #1f2937;
+}
+
+.logistics-location {
+    color: #4f46e5;
+    font-weight: 500;
+}
+
+.copy-btn {
+    margin-left: auto;
+    padding: 0;
+}
+
+.logistics-detail-toggle {
+    margin-top: 12px;
+    text-align: center;
+}
+
+.logistics-timeline-block {
+    margin-top: 12px;
+    border-top: 1px solid #eef2f7;
+    padding-top: 12px;
+}
+
+.timeline-loading {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: #6b7280;
+    font-size: 13px;
+    padding: 16px 0;
+}
+
+.logistics-timeline {
+    padding-left: 4px;
+    margin-top: 8px;
+}
+
+.logistics-timeline :deep(.el-timeline-item__timestamp) {
+    color: #9ca3af;
+    font-size: 12px;
+    line-height: 1;
+}
+
+.timeline-item {
+    padding-bottom: 8px;
+}
+
+.timeline-status {
+    font-weight: 600;
+    color: #374151;
+}
+
+.timeline-status.current {
+    color: #409eff;
+}
+
+.timeline-location {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    color: #4f46e5;
+    font-size: 13px;
+    margin-top: 2px;
+}
+
+.timeline-desc {
+    color: #6b7280;
+    font-size: 13px;
+    margin-top: 2px;
+}
+
+.logistics-form-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 4px;
 }
 
 /* 卡片内容样式 */
@@ -1748,18 +2235,18 @@ onMounted(() => {
     font-size: 16px;
     font-weight: 600;
     border-radius: 8px;
-    background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
-    border: none;
-    color: white;
-    box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+    background: #409eff;
+    border-color: #409eff;
+    color: #fff;
     transition: all 0.3s ease;
     padding: 0 32px;
 }
 
-.check-complete-btn:hover {
-    background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
-    box-shadow: 0 6px 20px rgba(59, 130, 246, 0.4);
-    transform: translateY(-2px);
+.check-complete-btn:hover,
+.check-complete-btn:focus {
+    background: #66b1ff;
+    border-color: #66b1ff;
+    color: #fff;
 }
 
 .perfect-check-actions,
@@ -1773,18 +2260,18 @@ onMounted(() => {
     font-size: 16px;
     font-weight: 600;
     border-radius: 8px;
-    background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
-    border: none;
-    color: white;
-    box-shadow: 0 4px 12px rgba(245, 158, 11, 0.3);
+    background: #f59e0b;
+    border-color: #f59e0b;
+    color: #fff;
     transition: all 0.3s ease;
     padding: 0 24px;
 }
 
-.receipt-exception-btn:hover {
-    background: linear-gradient(135deg, #d97706 0%, #b45309 100%);
-    box-shadow: 0 6px 20px rgba(245, 158, 11, 0.4);
-    transform: translateY(-2px);
+.receipt-exception-btn:hover,
+.receipt-exception-btn:focus {
+    background: #fbbf24;
+    border-color: #fbbf24;
+    color: #fff;
 }
 
 .receipt-confirm-btn {
@@ -1793,22 +2280,23 @@ onMounted(() => {
     font-size: 16px;
     font-weight: 600;
     border-radius: 8px;
-    background: linear-gradient(135deg, #10b981 0%, #059669 100%);
-    border: none;
-    box-shadow: 0 4px 12px rgba(16, 185, 129, 0.3);
+    background: #10b981;
+    border-color: #10b981;
+    color: #fff;
     transition: all 0.3s ease;
 }
 
-.receipt-confirm-btn:hover:not(:disabled) {
-    background: linear-gradient(135deg, #059669 0%, #047857 100%);
-    box-shadow: 0 6px 20px rgba(16, 185, 129, 0.4);
-    transform: translateY(-2px);
+.receipt-confirm-btn:hover:not(:disabled),
+.receipt-confirm-btn:focus:not(:disabled) {
+    background: #34d399;
+    border-color: #34d399;
+    color: #fff;
 }
 
 .receipt-confirm-btn:disabled {
     background: #d1d5db;
+    border-color: #d1d5db;
     color: #9ca3af;
-    box-shadow: none;
     cursor: not-allowed;
 }
 
@@ -1818,17 +2306,17 @@ onMounted(() => {
     font-size: 14px;
     font-weight: 600;
     border-radius: 8px;
-    background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
-    border: none;
-    color: white;
-    box-shadow: 0 4px 12px rgba(245, 158, 11, 0.3);
+    background: #f59e0b;
+    border-color: #f59e0b;
+    color: #fff;
     transition: all 0.3s ease;
 }
 
-.report-exception-btn:hover {
-    background: linear-gradient(135deg, #d97706 0%, #b45309 100%);
-    box-shadow: 0 6px 20px rgba(245, 158, 11, 0.4);
-    transform: translateY(-2px);
+.report-exception-btn:hover,
+.report-exception-btn:focus {
+    background: #fbbf24;
+    border-color: #fbbf24;
+    color: #fff;
 }
 
 
@@ -1853,8 +2341,10 @@ onMounted(() => {
 <style>
 /* 核验结果弹窗样式 */
 .check-result-dialog .el-dialog__header {
-    background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
-    color: white;
+    background: #f8fafc;
+    color: #1f2937;
+    border-bottom: 1px solid #e5e7eb;
+    border-left: 4px solid #4f46e5;
     padding: 20px 24px;
     border-radius: 8px 8px 0 0;
 }
@@ -1862,6 +2352,7 @@ onMounted(() => {
 .check-result-dialog .el-dialog__title {
     font-size: 18px;
     font-weight: 600;
+    color: #1f2937;
 }
 
 .check-result-dialog .el-dialog__body {
@@ -1869,7 +2360,7 @@ onMounted(() => {
 }
 
 .verification-summary {
-    background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+    background: #f8fafc;
     border-radius: 12px;
     padding: 20px;
     margin-bottom: 20px;
@@ -1971,12 +2462,12 @@ onMounted(() => {
 }
 
 .extra-codes-detail {
-    background: linear-gradient(135deg, #fef7ed 0%, #fed7aa 100%);
+    background: #fff7ed;
     border: 1px solid #fb923c;
     border-radius: 12px;
     padding: 20px;
     margin-bottom: 20px;
-    box-shadow: 0 4px 12px rgba(251, 146, 60, 0.15);
+    box-shadow: 0 2px 8px rgba(251, 146, 60, 0.12);
     position: relative;
     overflow: hidden;
 }
@@ -2043,8 +2534,7 @@ onMounted(() => {
 
 .extra-code-tag:hover {
     transform: translateY(-2px) scale(1.02);
-    box-shadow: 0 6px 16px rgba(249, 115, 22, 0.4);
-    background: linear-gradient(135deg, #ea580c 0%, #dc2626 100%);
+    background: #ea580c;
 }
 
 .extra-code-tag:active {
@@ -2070,29 +2560,29 @@ onMounted(() => {
 }
 
 .dialog-btn-primary {
-    background: linear-gradient(135deg, #10b981 0%, #059669 100%);
-    border: none;
-    color: white;
-    box-shadow: 0 4px 12px rgba(16, 185, 129, 0.3);
+    background: #10b981;
+    border-color: #10b981;
+    color: #fff;
 }
 
-.dialog-btn-primary:hover {
-    background: linear-gradient(135deg, #059669 0%, #047857 100%);
-    box-shadow: 0 6px 20px rgba(16, 185, 129, 0.4);
-    transform: translateY(-2px);
+.dialog-btn-primary:hover,
+.dialog-btn-primary:focus {
+    background: #34d399;
+    border-color: #34d399;
+    color: #fff;
 }
 
 .dialog-btn-warning {
-    background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
-    border: none;
-    color: white;
-    box-shadow: 0 4px 12px rgba(245, 158, 11, 0.3);
+    background: #f59e0b;
+    border-color: #f59e0b;
+    color: #fff;
 }
 
-.dialog-btn-warning:hover {
-    background: linear-gradient(135deg, #d97706 0%, #b45309 100%);
-    box-shadow: 0 6px 20px rgba(245, 158, 11, 0.4);
-    transform: translateY(-2px);
+.dialog-btn-warning:hover,
+.dialog-btn-warning:focus {
+    background: #fbbf24;
+    border-color: #fbbf24;
+    color: #fff;
 }
 
 .dialog-btn-secondary {
@@ -2110,47 +2600,25 @@ onMounted(() => {
 /* 核验状态样式 */
 .verified {
     position: relative;
-    background: linear-gradient(135deg, #dcfce7 0%, #bbf7d0 100%);
-    border: 2px solid #22c55e;
+    background: #dcfce7;
+    border: 2px solid #86efac;
     border-radius: 8px;
-    transition: all 0.3s ease;
+    transition: border-color 0.3s ease;
 }
 
 .verified::before {
-    content: '';
-    position: absolute;
-    top: -2px;
-    left: -2px;
-    right: -2px;
-    bottom: -2px;
-    background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%);
-    border-radius: 10px;
-    z-index: -1;
-    opacity: 0.1;
-    animation: verifiedGlow 2s ease-in-out infinite alternate;
-}
-
-@keyframes verifiedGlow {
-    0% {
-        opacity: 0.1;
-        transform: scale(1);
-    }
-
-    100% {
-        opacity: 0.2;
-        transform: scale(1.02);
-    }
+    display: none;
 }
 
 .verified .code-item {
-    background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
-    border: 1px solid #22c55e;
+    background: #f0fdf4;
+    border: 1px solid #86efac;
     color: #15803d;
 }
 
 .verified .single-code-item {
-    background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
-    border: 1px solid #22c55e;
+    background: #f0fdf4;
+    border: 1px solid #86efac;
 }
 
 .verified .collapse-title {
@@ -2162,34 +2630,18 @@ onMounted(() => {
     color: #22c55e;
     font-size: 16px;
     margin-left: 8px;
-    animation: verifiedPulse 1.5s ease-in-out infinite;
-}
-
-@keyframes verifiedPulse {
-
-    0%,
-    100% {
-        opacity: 1;
-        transform: scale(1);
-    }
-
-    50% {
-        opacity: 0.7;
-        transform: scale(1.1);
-    }
 }
 
 .code-item.verified {
-    background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
-    border: 1px solid #22c55e;
+    background: #f0fdf4;
+    border: 1px solid #86efac;
     color: #15803d;
     font-weight: 600;
-    box-shadow: 0 2px 8px rgba(34, 197, 94, 0.2);
 }
 
 .box-collapse-item.verified :deep(.el-collapse-item__header) {
-    background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
-    border: 1px solid #22c55e;
+    background: #f0fdf4;
+    border: 1px solid #86efac;
     color: #15803d;
     font-weight: 600;
     border-radius: 8px;
@@ -2197,20 +2649,19 @@ onMounted(() => {
 }
 
 .single-code-item.verified {
-    background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
-    border: 1px solid #22c55e;
+    background: #f0fdf4;
+    border: 1px solid #86efac;
     color: #15803d;
     font-weight: 600;
-    box-shadow: 0 2px 8px rgba(34, 197, 94, 0.2);
 }
 
 /* 额外码显示区域样式 */
 .extra-codes-section {
-    border: 1px solid #f87171;
+    border: 1px solid #fca5a5;
     border-radius: 12px;
     padding: 16px;
     margin-bottom: 16px;
-    box-shadow: 0 4px 12px rgba(248, 113, 113, 0.15);
+    background: #fff7f7;
     position: relative;
     overflow: hidden;
 }
@@ -2222,7 +2673,7 @@ onMounted(() => {
     left: 0;
     right: 0;
     height: 3px;
-    background: linear-gradient(90deg, #ef4444 0%, #dc2626 100%);
+    background: #ef4444;
 }
 
 .extra-codes-header {
@@ -2249,10 +2700,8 @@ onMounted(() => {
 
 
 .extra-code-item:hover {
-    background: linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%);
+    background: #fef2f2;
     border-color: #f87171;
-    transform: translateY(-1px) scale(1.02);
-    box-shadow: 0 2px 8px rgba(248, 113, 113, 0.2);
 }
 
 .extra-code-item .code-text {
