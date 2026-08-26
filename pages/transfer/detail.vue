@@ -288,14 +288,17 @@ function shareOrder() {
 	});
 }
 
-// 确认入库
+// 确认入库（免扫描：整单人工线下确认到货）
 function confirmInbound() {
 	uni.showModal({
 		title: "确认入库",
 		content: "请仔细核对品类和数量后确定收货？",
 		success: async (res) => {
 			if (res.confirm) {
-				await service.inventory.transfer.confirmTransfer({ id: transfer.value.id });
+				await service.inventory.transfer.confirmTransfer({
+					id: transfer.value.id,
+					receiptMode: "manual-confirm",
+				});
 				uni.showToast({
 					title: "入库成功",
 					icon: "success",

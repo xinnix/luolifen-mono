@@ -902,6 +902,9 @@ async function handleNormalScan(code: string) {
 			if (codeInfo.transferStatus === 1) {
 				throw new Error("该米多码在流转中，无法添加");
 			}
+			if (codeInfo.exceptionPending === 1) {
+				throw new Error("该米多码处于收货异常挂起状态，无法添加");
+			}
 			console.log(codeInfo.currentDealerId, user.info?.admin.dealerId);
 			if (codeInfo.currentDealerId !== user.info?.admin.dealerId) {
 				throw new Error("该米多码不在本经销商，无法添加");
@@ -966,6 +969,11 @@ async function handleNormalScan(code: string) {
 			// 检查在途状态
 			if (packlog.transferStatus === 1) {
 				throw new Error("该箱码正在流转中，无法重复出库");
+			}
+
+			// 收货异常挂起的箱无法添加（整箱被连码挂起）
+			if (packlog.exceptionPending === 1) {
+				throw new Error("该箱码处于收货异常挂起状态，无法添加");
 			}
 
 			// 品牌权限检查（箱码本身包含品牌信息）
@@ -1049,6 +1057,21 @@ async function handleNormalScan(code: string) {
 			}
 			if (codeInfo.transferStatus === 1) {
 				throw new Error("该产品码在流转中，无法添加");
+			}
+			// 收货异常挂起的码无法添加
+			if (codeInfo.exceptionPending === 1) {
+				throw new Error("该产品码处于收货异常挂起状态，无法添加");
+			}
+			// 发箱内码（散件）：所属整箱若处于收货异常挂起，同样无法添加
+			if (codeInfo.relatedBoxCode) {
+				const relatedPacklog = await service.itemcode.packlog.getInfoByBoxCode({
+					boxCode: codeInfo.relatedBoxCode,
+				});
+				if (relatedPacklog && relatedPacklog.exceptionPending === 1) {
+					throw new Error(
+						`所属箱码${codeInfo.relatedBoxCode}处于收货异常挂起状态，无法添加`
+					);
+				}
 			}
 			if (codeInfo.currentDealerId !== user.info?.admin?.dealerId) {
 				throw new Error("该产品码不在本经销商，无法添加");

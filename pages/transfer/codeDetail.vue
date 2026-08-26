@@ -135,9 +135,9 @@
 				<!-- 核对状态提示 -->
 				<view v-if="lastScanResult" class="scan-result" :class="lastScanResult.type">
 					<uni-icons
-						:type="lastScanResult.type === 'success' ? 'checkmarkempty' : 'closeempty'"
+						:type="lastScanResult.type === 'success' ? 'checkmarkempty' : (lastScanResult.type === 'extra' ? 'info' : 'closeempty')"
 						size="16"
-						:color="lastScanResult.type === 'success' ? '#059669' : '#DC2626'"
+						:color="lastScanResult.type === 'success' ? '#059669' : (lastScanResult.type === 'extra' ? '#f59e0b' : '#DC2626')"
 					></uni-icons>
 					<text class="result-text">{{ lastScanResult.message }}</text>
 				</view>
@@ -400,14 +400,15 @@
 
 					<view v-if="extraCodes.length > 0" class="exception-item">
 						<text class="exception-title"
-							>额外扫描码 ({{ extraCodes.length }}个)：</text
+							>额外扫描码 ({{ extraCodes.length }}个)（点击可移除）：</text
 						>
 						<view class="exception-codes">
 							<text
 								v-for="code in extraCodes.slice(0, 5)"
 								:key="code"
-								class="exception-code"
-								>{{ code }}</text
+								class="exception-code extra-code"
+								@tap="removeExtraCode(code)"
+								>{{ code }} ✕</text
 							>
 							<text v-if="extraCodes.length > 5" class="more-codes">
 								...还有{{ extraCodes.length - 5 }}个
@@ -448,7 +449,7 @@ const showSearch = ref(false);
 // 扫码相关数据
 const testCodeInput = ref("");
 const scannedCodes = ref<Set<string>>(new Set());
-const lastScanResult = ref<{ type: "success" | "error"; message: string } | null>(null);
+const lastScanResult = ref<{ type: "success" | "error" | "extra"; message: string } | null>(null);
 const isCheckMode = ref(false);
 const checkCompleted = ref(false);
 const showCheckResultDialog = ref(false);
@@ -632,23 +633,25 @@ const isCheckComplete = computed(() => {
 	return scannedCount.value >= totalCodesCount.value && totalCodesCount.value > 0;
 });
 
-// 获取额外扫描的码（不在预期列表中的码）
-const extraCodes = computed(() => {
-	const expectedCodes = new Set<string>();
+// 额外扫描的码（多收）：不在转运单清单中的码，可手动移除，随收货确认提交服务端挂起
+const extraCodes = ref<string[]>([]);
 
-	// 收集所有预期的码
-	allCodes.value.forEach((item) => {
-		expectedCodes.add(item.code);
-		if (item.type === "box" && item.productCodes) {
-			item.productCodes.forEach((code: string) => {
-				expectedCodes.add(code);
-			});
-		}
-	});
+function isExtraCode(code: string): boolean {
+	return extraCodes.value.includes(code);
+}
 
-	// 找出额外扫描的码
-	return Array.from(scannedCodes.value).filter((code) => !expectedCodes.has(code));
-});
+function addExtraCode(code: string) {
+	if (!extraCodes.value.includes(code)) {
+		extraCodes.value.push(code);
+	}
+}
+
+function removeExtraCode(code: string) {
+	const idx = extraCodes.value.indexOf(code);
+	if (idx > -1) {
+		extraCodes.value.splice(idx, 1);
+	}
+}
 
 // 获取未扫描的码
 const underScannedCodes = computed(() => {
@@ -777,8 +780,8 @@ function handleTestCode() {
 }
 
 function handleScanResult(code: string) {
-	// 检查是否已经扫过（包括间接扫描）
-	if (isCodeScanned(code)) {
+	// 检查是否已经扫过（包括间接扫描 / 已记录的额外码）
+	if (isCodeScanned(code) || isExtraCode(code)) {
 		lastScanResult.value = {
 			type: "error",
 			message: `条码 ${code} 已经核对过了`,
@@ -839,10 +842,17 @@ function handleScanResult(code: string) {
 			lastScanResult.value = null;
 		}, 3000);
 	} else {
+		// 不在转运单清单中 → 记录为额外码（多收）：整箱/未拆箱箱内码等由服务端按"连箱挂起"处理
+		addExtraCode(code);
+		uni.vibrateShort({ type: "medium" });
 		lastScanResult.value = {
-			type: "error",
-			message: `条码 ${code} 不在当前转运单中`,
+			type: "extra",
+			message: `额外码 ${code} 已记录（不在转运单清单中），可在核验结果中移除`,
 		};
+
+		setTimeout(() => {
+			lastScanResult.value = null;
+		}, 3000);
 	}
 }
 
@@ -870,8 +880,9 @@ function exitCheckMode() {
 	isCheckMode.value = false;
 	showSearch.value = false;
 	lastScanResult.value = null;
-	// 清空已扫描的记录
+	// 清空已扫描的记录和额外码
 	scannedCodes.value.clear();
+	extraCodes.value = [];
 }
 
 // 核验完毕
@@ -888,7 +899,7 @@ function closeCheckResultDialog() {
 	}
 }
 
-// 收货并上报异常
+// 收货并上报异常（扫码核验：一次完成收货+异常挂起）
 async function confirmReceiptWithException() {
 	try {
 		const description = `发现异常情况：\n未扫描码数：${underScannedCodes.value.length}\n额外扫描码数：${extraCodes.value.length}\n\n`;
@@ -897,20 +908,28 @@ async function confirmReceiptWithException() {
 		const underScannedCodesArray = Array.from(underScannedCodes.value);
 		const extraCodesArray = Array.from(extraCodes.value);
 
-		// 先上报异常
-		await service.inventory.transfer.reportException({
-			transferId: transfer.value?.id,
-			description: description,
+		// 单次调用：扫码核验收货，缺失/多出的码由服务端挂起待处理
+		await service.inventory.transfer.confirmTransfer({
+			id: transfer.value?.id,
+			receiptMode: "scan",
 			underScannedCodes: underScannedCodesArray,
 			extraCodes: extraCodesArray,
+			exceptionDescription: description,
 		});
 		uni.showToast({
-			title: "异常已上报",
+			title: "收货确认成功",
+			icon: "success",
 		});
 
-		// 然后确认收货
-		setTimeout(async () => {
-			await confirmReceipt();
+		// 关闭核验结果弹窗并返回
+		showCheckResultDialog.value = false;
+		if (checkResultPopup.value) {
+			checkResultPopup.value.close();
+		}
+		setTimeout(() => {
+			uni.navigateBack({
+				delta: 2,
+			});
 		}, 1000);
 	} catch (error) {
 		console.error("确认收货并标记异常失败:", error);
@@ -921,7 +940,7 @@ async function confirmReceiptWithException() {
 	}
 }
 
-// 确认收货
+// 确认收货（完美核验：扫码核验模式，已收=全部声称码）
 function confirmReceipt() {
 	uni.showModal({
 		title: "确认收货",
@@ -929,8 +948,13 @@ function confirmReceipt() {
 		success: async (res) => {
 			if (res.confirm) {
 				try {
-					// 调用确认收货的API
-					await service.inventory.transfer.confirmTransfer({ id: transfer.value.id });
+					// 调用确认收货的API（扫码核验，无缺失/多出）
+					await service.inventory.transfer.confirmTransfer({
+						id: transfer.value.id,
+						receiptMode: "scan",
+						underScannedCodes: [],
+						extraCodes: [],
+					});
 					uni.showToast({
 						title: "收货确认成功",
 						icon: "success",
@@ -1416,6 +1440,11 @@ async function loadTransferData(id: string) {
 		&.error {
 			background: #fee2e2;
 			border-color: #fecaca;
+		}
+
+		&.extra {
+			background: #fef3c7;
+			border-color: #fde68a;
 		}
 	}
 }
@@ -2090,6 +2119,11 @@ async function loadTransferData(id: string) {
 						border-radius: 6rpx;
 						font-size: 24rpx;
 						font-family: monospace;
+					}
+
+					.exception-code.extra-code {
+						background: #fef3c7;
+						color: #b45309;
 					}
 
 					.more-codes {
