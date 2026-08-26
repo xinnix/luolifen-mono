@@ -27,6 +27,16 @@
 			<!-- 数据表格 -->
 			<cl-table ref="Table">
 
+				<!-- 产品ID：显示并支持一键复制 -->
+				<template #column-id="{ scope }">
+					<span class="product-id-wrap">
+						<span class="product-id">{{ scope.row.id }}</span>
+						<el-icon class="copy-icon" title="点击复制产品ID" @click.stop="copyId(scope.row.id)">
+							<CopyDocument />
+						</el-icon>
+					</span>
+				</template>
+
 				<!-- <template #column-tags="{ scope }">
 					<div class="tags-display">
 						<template v-if="scope.row.tags">
@@ -73,7 +83,7 @@ import { useCool } from "/@/cool";
 import { useI18n } from "vue-i18n";
 import { onMounted, reactive, ref } from "vue";
 import { ElMessage } from "element-plus";
-import { Download } from "@element-plus/icons-vue";
+import { CopyDocument, Download } from "@element-plus/icons-vue";
 import { Plugins } from "/#/crud";
 import * as XLSX from 'xlsx';
 import { useUserStore } from "../../base/store/user";
@@ -209,6 +219,12 @@ function onConfig(Form: ClForm.Ref) {
 		},
 	]
 
+}
+
+// 复制产品ID
+function copyId(id: number | string) {
+	navigator.clipboard?.writeText(String(id));
+	ElMessage.success(t("产品ID已复制"));
 }
 
 function onExportData() {
@@ -563,6 +579,7 @@ const Upsert = useUpsert({
 const Table = useTable({
 	columns: [
 		{ type: "selection" },
+		{ label: t("产品ID"), prop: "id", minWidth: 100, showOverflowTooltip: true },
 		{
 			label: t("品牌"), prop: "brandName", minWidth: 120, formatter(row) {
 				return row.brandName;
@@ -821,6 +838,28 @@ onMounted(async () => {
 </script>
 
 <style lang="scss" scoped>
+.product-id-wrap {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+
+	.product-id {
+		font-family: "SF Mono", "JetBrains Mono", Consolas, monospace;
+		font-size: 12px;
+		line-height: 1;
+	}
+
+	.copy-icon {
+		cursor: pointer;
+		color: #909399;
+		font-size: 13px;
+
+		&:hover {
+			color: #409eff;
+		}
+	}
+}
+
 .tags-display {
 	display: flex;
 	flex-wrap: wrap;
