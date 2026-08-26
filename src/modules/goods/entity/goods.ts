@@ -52,6 +52,9 @@ export class GoodsGoodsEntity extends BaseEntity {
   @Column({ comment: '支付方式 0积分兑换 1现金购买 2混合支付', default: 0 })
   payType: number;
 
+  @Column({ comment: '礼品类型 0普通 1产品专家', default: 0 })
+  targetType: number;
+
   @Column({ comment: '是否精选', default: false })
   isRecommend: boolean;
 

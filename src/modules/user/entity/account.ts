@@ -28,6 +28,12 @@ export class UserAccountEntity extends BaseEntity {
   @Column({ comment: '累计积分', default: 0 })
   totalPoints: number;
 
+  @Column({ comment: '销售积分', default: 0 })
+  salePoints: number;
+
+  @Column({ comment: '累计销售积分', default: 0 })
+  totalSalePoints: number;
+
   @Column({ comment: '所属经销商ID', nullable: true })
   dealerId: number;
 

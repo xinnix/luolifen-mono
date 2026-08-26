@@ -57,6 +57,9 @@ export class OrderOrderEntity extends BaseEntity {
   @Column({ comment: '支付方式', dict: ['积分', '现金'], default: 0 })
   payType: number;
 
+  @Column({ comment: '积分池 0购买 1销售', default: 0 })
+  pointsPool: number;
+
   @Column({ comment: '领取的地址', nullable: true })
   address: string;
 

@@ -156,6 +156,8 @@ export class UserAccountService extends BaseService {
         phone: a.phone,
         currentPoints: a.currentPoints,
         totalPoints: a.totalPoints,
+        salePoints: a.salePoints,
+        totalSalePoints: a.totalSalePoints,
         brandName: brand?.name || '',
         brandLogo: brand?.logo || '',
       };
@@ -349,6 +351,7 @@ export class UserAccountService extends BaseService {
       allowCreate = false,
       dealerId,
       dealerName,
+      pool = 0,
     }: {
       userId: number;
       points: number;
@@ -358,6 +361,8 @@ export class UserAccountService extends BaseService {
       /** 新建账户时绑定的门店归属（扫码领取购买积分时传码当前门店） */
       dealerId?: number;
       dealerName?: string;
+      /** 积分池 0购买 1销售（销售积分记入 salePoints，仅产品专家商城兑换可扣） */
+      pool?: number;
     },
     queryRunner?: QueryRunner
   ) {
@@ -369,6 +374,7 @@ export class UserAccountService extends BaseService {
         allowCreate,
         dealerId,
         dealerName,
+        pool,
       });
     } catch (error) {
       console.error('本地积分更新失败:', error.message, {
@@ -397,6 +403,7 @@ export class UserAccountService extends BaseService {
       allowCreate = false,
       dealerId,
       dealerName,
+      pool = 0,
     }: {
       userId: number;
       points: number;
@@ -404,6 +411,7 @@ export class UserAccountService extends BaseService {
       allowCreate?: boolean;
       dealerId?: number;
       dealerName?: string;
+      pool?: number;
     }
   ) {
     const brandId = detail?.brandId;
@@ -425,7 +433,7 @@ export class UserAccountService extends BaseService {
       brandId,
       points,
       userInfo.phone || '',
-      { allowCreate, dealerId, dealerName }
+      { allowCreate, dealerId, dealerName, pool }
     );
 
     const userAccountRecord = new UserAccountRecordEntity();
@@ -439,6 +447,7 @@ export class UserAccountService extends BaseService {
     userAccountRecord.source = detail.source || '';
     userAccountRecord.description = detail.description || '';
     userAccountRecord.brandId = brandId;
+    userAccountRecord.pool = pool;
     userAccountRecord.status = 1;
     await queryRunner.manager.save(UserAccountRecordEntity, userAccountRecord);
   }
@@ -455,7 +464,13 @@ export class UserAccountService extends BaseService {
     brandId: number,
     points: number,
     phone: string,
-    opts: { allowCreate?: boolean; dealerId?: number; dealerName?: string } = {}
+    opts: {
+      allowCreate?: boolean;
+      dealerId?: number;
+      dealerName?: string;
+      /** 积分池 0购买 1销售 */
+      pool?: number;
+    } = {}
   ) {
     let account = await queryRunner.manager.findOne(UserAccountEntity, {
       where: { userId, brandId },
@@ -476,10 +491,25 @@ export class UserAccountService extends BaseService {
       account.dealerName = opts.dealerName ?? null;
       account.currentPoints = 0;
       account.totalPoints = 0;
+      account.salePoints = 0;
+      account.totalSalePoints = 0;
     }
-    account.currentPoints += points;
-    if (points > 0) {
-      account.totalPoints += points;
+    const pool = opts.pool ?? 0;
+    if (pool === 1) {
+      // 销售池扣减在行锁内校验非负，防止专家商城兑换把销售积分扣成负数
+      if (points < 0 && account.salePoints + points < 0) {
+        throw new CoolCommException('销售积分不足，无法兑换');
+      }
+      account.salePoints += points;
+      if (points > 0) {
+        account.totalSalePoints += points;
+      }
+    } else {
+      // 购买池维持现状：不校验余额（历史允许为负）
+      account.currentPoints += points;
+      if (points > 0) {
+        account.totalPoints += points;
+      }
     }
     await queryRunner.manager.save(UserAccountEntity, account);
   }
@@ -534,6 +564,7 @@ export class UserAccountService extends BaseService {
     record.code = detail.code || '';
     record.orderNum = detail.orderNum || '';
     record.source = detail.source || 'RETURN';
+    record.pool = 0; // 退货回收只回收购买池
     record.description = detail.description || '';
     record.brandId = brandId;
     record.status = 1;
@@ -571,7 +602,7 @@ export class UserAccountService extends BaseService {
       pendingRecord.brandId,
       pendingRecord.points,
       pendingRecord.phone || '',
-      { allowCreate: true }
+      { allowCreate: true, pool: 1 }
     );
     pendingRecord.status = 1;
     pendingRecord.updateTime = new Date();
@@ -1099,6 +1130,7 @@ export class UserAccountService extends BaseService {
         userId,
         points: salePoint,
         allowCreate: true,
+        pool: 1,
         detail: {
           code,
           source: 'SALE_RECOMMEND',
@@ -1146,6 +1178,7 @@ export class UserAccountService extends BaseService {
         record.brandId = brandId;
         record.code = code;
         record.status = 0; // 未到账（挂起）
+        record.pool = 1; // 销售积分挂起记录标记销售池，激活时加进 salePoints
         await queryRunner.manager.save(UserAccountRecordEntity, record);
 
         return { pending: true };
@@ -1155,6 +1188,7 @@ export class UserAccountService extends BaseService {
         userId,
         points: salePoint,
         allowCreate: true,
+        pool: 1,
         detail: {
           code,
           source: 'SALE_RECOMMEND',
@@ -1168,6 +1202,7 @@ export class UserAccountService extends BaseService {
         userId,
         points: salePoint,
         allowCreate: true,
+        pool: 1,
         detail: {
           code,
           source: 'SALE_RECOMMEND',
@@ -1292,6 +1327,7 @@ export class UserAccountService extends BaseService {
         userId: expertId,
         points: salePoint,
         allowCreate: true,
+        pool: 1,
         detail: {
           code: code,
           source: 'SALE_RECOMMEND',

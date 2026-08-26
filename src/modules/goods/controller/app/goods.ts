@@ -23,13 +23,26 @@ import { SelectQueryBuilder } from 'typeorm';
   pageQueryOp: {
     keyWordLikeFields: ['name'],
     fieldEq: ['status', 'brandId'],
-    extend: async (find: SelectQueryBuilder<GoodsGoodsEntity>) => {
+    extend: async (find: SelectQueryBuilder<GoodsGoodsEntity>, ctx) => {
       find.andWhere('a.isDeleted = 0');
+      // 礼品类型过滤：默认只展示普通礼品（targetType=0）；产品专家商城传 targetType=1。
+      // 注意：extend 内禁止参数化占位符（sqlParams 错位历史坑），targetType 内联整数 0/1 无注入面；
+      // 也不能把 targetType 放进 fieldEq（会与 extend 双重作用）。
+      const targetType = Number(ctx?.request?.body?.targetType);
+      find.andWhere(
+        Number.isFinite(targetType) ? `a.targetType = ${targetType}` : 'a.targetType = 0'
+      );
     },
   },
   listQueryOp: {
     keyWordLikeFields: ['name'],
     fieldEq: ['status', 'brandId'],
+    extend: async (find: SelectQueryBuilder<GoodsGoodsEntity>, ctx) => {
+      const targetType = Number(ctx?.request?.body?.targetType);
+      find.andWhere(
+        Number.isFinite(targetType) ? `a.targetType = ${targetType}` : 'a.targetType = 0'
+      );
+    },
   },
 })
 export class AppGoodsGoodsController extends BaseController {

@@ -117,9 +117,27 @@ export class OrderOrderService extends BaseService {
     receiveContact?: string,
     receivePhone?: string,
     dealerId?: number,
-    dealerName?: string
+    dealerName?: string,
+    pointsPool: number = 0
   ) {
     try {
+      // 服务端守卫：跨池下单校验（防普通用户用销售池、或专家礼品走购买池）
+      if (Number(pointsPool) === 1) {
+        const userInfo = await this.userInfoEntity.findOne({
+          where: { id: userId },
+        });
+        if (!userInfo || userInfo.identity !== 'expert') {
+          throw new CoolCommException('仅产品专家可使用销售积分兑换');
+        }
+      }
+      for (const item of goodsInfo) {
+        const g = await this.goodsGoodsEntity.findOne({
+          where: { id: item.id },
+        });
+        if (!g || g.targetType !== Number(pointsPool)) {
+          throw new CoolCommException('礼品类型与积分池不匹配，无法下单');
+        }
+      }
       const order = new OrderOrderEntity();
       order.userId = userId;
       order.pickupType = pickupType;
@@ -192,15 +210,17 @@ export class OrderOrderService extends BaseService {
       // 判断支付方式
       if (payType === 0) {
         order.points = totalPoints;
+        order.pointsPool = pointsPool;
         order.cash = 0;
         order.price = totalCash;
         order.discount = totalCash;
         try {
-          // 按品牌分组扣减对应用户的品牌积分账户
+          // 按品牌分组扣减对应用户的品牌积分账户（销售池兑换 pointsPool=1 扣 salePoints）
           for (const [brandId, brandPoints] of brandPointsMap) {
             await this.userAccountService.updateUserPointsLocal({
               userId,
               points: -brandPoints,
+              pool: pointsPool,
               detail: {
                 brandId,
                 orderNum: order.orderNum,

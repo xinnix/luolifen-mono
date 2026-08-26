@@ -27,6 +27,9 @@ export class UserAccountRecordEntity extends BaseEntity {
   @Column({ comment: '来源 0用户扫码 1销售推荐 2兑换产品', default: 0 })
   source: string;
 
+  @Column({ comment: '积分池 0购买 1销售', default: 0 })
+  pool: number;
+
   @Column({ comment: '备注', default: '' })
   remark: string;
 
