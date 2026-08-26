@@ -93,9 +93,17 @@ export function usePager<T = any>(data: T[] = []) {
 		return {
 			data,
 			done,
-			next: (req: Promise<Res>) => {
+			next: (req: Promise<Res>, options?: { isValid?: (res: Res) => boolean }) => {
 				return new Promise((resolve, reject) => {
 					req.then((res: Res) => {
+						// 响应有效性校验：若提供且在发起后被更新的请求取代（如切换品牌），
+						// 直接丢弃过期响应，不写入列表/分页，避免"上一品牌数据"覆盖"当前品牌"
+						if (options?.isValid && !options.isValid(res)) {
+							done();
+							resolve(res);
+							return;
+						}
+
 						// 设置列表数据
 						if (data.page == 1) {
 							pager.list = res.list;

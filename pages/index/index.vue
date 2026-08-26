@@ -312,14 +312,29 @@ const currentPosterIndex = ref(0);
 const searchKeyword = ref('');
 let searchTimer: any = null;
 
+// 礼品列表"代际"序号：整页重载（第 1 页，如切品牌/首屏/下拉刷新/搜索）时自增；
+// 各请求记录发起时的代际，响应仅当仍是最新一代才允许写入列表，
+// 避免"上一个品牌的礼品"接口慢返回、晚于"当前品牌"响应而覆盖礼品列表
+let goodsListResetSeq = 0;
+
 function refresh(params?: any) {
     const { data, next } = onRefresh(params);
+
+    // 整页重载开启新一轮代际，此后旧代际的响应一律丢弃
+    if (data.page === 1) {
+        goodsListResetSeq++;
+    }
+    const gen = goodsListResetSeq;
+
     const brandId = brand.currentBrandId;
     next(service.goods.goods.page({
         ...data,
         status: 1,
         brandId,
-    }));
+    }), {
+        // 过期响应校验：发起后被更新的整页加载（如再次切换品牌）取代时丢弃
+        isValid: () => gen === goodsListResetSeq,
+    });
 }
 
 // 搜索防抖

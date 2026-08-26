@@ -28,6 +28,15 @@ const useBrandStore = defineStore("brand", function () {
 	 */
 	function setBrandAccounts(accounts: any[]) {
 		brandAccounts.value = accounts || [];
+
+		// 已有选中的品牌时保持选中不变：按 brandId 重新定位索引，
+		// 避免账户列表顺序变化（如新增账户排到前面）导致卡片与积分/礼品脱节
+		if (currentBrandId.value) {
+			const idx = brandAccounts.value.findIndex(
+				(b) => b.brandId === currentBrandId.value
+			);
+			currentBrandIndex.value = idx >= 0 ? idx : 0;
+		}
 	}
 
 	/**
