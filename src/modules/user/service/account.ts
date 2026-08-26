@@ -721,6 +721,11 @@ export class UserAccountService extends BaseService {
       throw new CoolCommException('该产品积分已被领取');
     }
 
+    // 检查码是否处于收货异常挂起状态
+    if (itemCode.exceptionPending === 1) {
+      throw new CoolCommException('该产品码处于收货异常挂起状态，暂不可领取积分');
+    }
+
     // 按品牌账户维度绑定门店并检查窜货
     const brandAccount = await this.getAccountInfoByUserId(
       userId,

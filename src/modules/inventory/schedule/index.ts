@@ -113,6 +113,7 @@ export class InventoryTransferSchedule implements CommonSchedule {
           receiverId: 0,
           receiverName: '系统自动确认',
           remark: newRemark,
+          receiptMode: 'auto',
         });
       this.coolEventManager.emit(
         'inventory.transfer.inbound',

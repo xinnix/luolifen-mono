@@ -114,6 +114,23 @@ export class ItemCodePackLogEntity extends BaseEntity {
   })
   alreadyDepartedCodes: string[];
 
-  @Column({ comment: '核对类型 0-正常收包 1-延迟收包(部分码已提前出库)', default: 0 })
+  @Column({
+    comment: '核对类型 0-正常收包 1-延迟收包(部分码已提前出库)',
+    default: 0,
+  })
   reconcileType: number;
+
+  //收货异常挂起
+  @Column({ comment: '收货异常挂起 0-否 1-是', default: 0 })
+  exceptionPending: number;
+
+  @Index()
+  @Column({ comment: '收货异常挂起所属转运单ID', nullable: true })
+  exceptionTransferId: number;
+
+  @Column({
+    comment: '挂起类型 extra-多货',
+    nullable: true,
+  })
+  exceptionType: string;
 }

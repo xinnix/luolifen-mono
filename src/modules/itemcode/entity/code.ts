@@ -111,6 +111,20 @@ export class ItemCodeCodeEntity extends BaseEntity {
   @Column({ comment: '质量问题时间', nullable: true })
   qualityIssueTime: Date;
 
+  //收货异常挂起
+  @Column({ comment: '收货异常挂起 0-否 1-是', default: 0 })
+  exceptionPending: number;
+
+  @Index()
+  @Column({ comment: '收货异常挂起所属转运单ID', nullable: true })
+  exceptionTransferId: number;
+
+  @Column({
+    comment: '挂起类型 missing-缺货 extra-多货',
+    nullable: true,
+  })
+  exceptionType: string;
+
   @Column({ comment: '父级码值', nullable: true })
   parentCodeValue: string;
 

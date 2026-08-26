@@ -194,27 +194,36 @@ export class InventoryStockEvent {
         toDealerId: transfer.toDealerId,
         createTime: new Date(),
       });
-      // 校验 productStats 是否存在
-      if (!transfer.productStats || typeof transfer.productStats !== 'object') {
-        this.logger.error('无效的 productStats', {
+      // 校验统计信息是否存在
+      // 扫码核验收货按实际收货数量入账；整单人工/自动确认按声称数量入账
+      const useScanStats =
+        transfer.receiptMode === 'scan' &&
+        transfer.receiptMeta &&
+        transfer.receiptMeta.receivedStats &&
+        typeof transfer.receiptMeta.receivedStats === 'object';
+      const statsSource = useScanStats
+        ? transfer.receiptMeta.receivedStats
+        : transfer.productStats;
+      if (!statsSource || typeof statsSource !== 'object') {
+        this.logger.error('无效的统计信息', {
           transferId: transfer.id,
-          productStats: transfer.productStats,
+          receiptMode: transfer.receiptMode,
         });
-        throw new CoolCommException('无效的 productStats');
+        throw new CoolCommException('无效的统计信息');
       }
-      // 遍历 productStats 更新库存
-      for (const productIdStr in transfer.productStats) {
+      // 遍历统计信息更新库存
+      for (const productIdStr in statsSource) {
         if (productIdStr === 'unknown') {
           continue;
         }
         // 确保遍历的是对象自身的属性，而不是原型链上的
         if (
           Object.prototype.hasOwnProperty.call(
-            transfer.productStats,
+            statsSource,
             productIdStr
           )
         ) {
-          const productInfo = transfer.productStats[productIdStr];
+          const productInfo = statsSource[productIdStr];
           const productId = parseInt(productIdStr, 10);
           // 确保 productInfo 和 quantity 存在且有效
           if (

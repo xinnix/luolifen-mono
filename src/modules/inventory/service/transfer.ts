@@ -72,6 +72,12 @@ enum PackStatus {
 }
 
 /**
+ * 箱码格式：X + 年月日(6位) + 字母(2位) + 序列号(4位)
+ * 产品码固定 8 位、米多码 8 位数字，长度即互斥
+ */
+const BOX_CODE_PATTERN = /^X\d{6}[A-Z]{2}\d{4}$/;
+
+/**
  * 扫描项类型
  */
 interface ScannedItem {
@@ -292,8 +298,69 @@ export class InventoryTransferService extends BaseService {
       );
     }
 
+    // 判断是否处于收货异常挂起状态（挂起码不能退货）
+    const productCodesPending = productCodesEntity.filter(
+      item => item.exceptionPending === 1
+    );
+    if (productCodesPending.length > 0) {
+      throw new CoolCommException(
+        `产品码${productCodesPending
+          .map(item => item.codeValue)
+          .join(',')}处于收货异常挂起状态，不能退货`
+      );
+    }
+
+    // 收货异常挂起的整箱不能退货（仅当前有效行：已确认、未拆包）
+    const boxCodesPending = boxCodesEntity.filter(
+      item =>
+        item.exceptionPending === 1 &&
+        item.status === 1 &&
+        item.packStatus === PackStatus.PACKED
+    );
+    if (boxCodesPending.length > 0) {
+      throw new CoolCommException(
+        `箱码${boxCodesPending
+          .map(item => item.boxCode)
+          .join(',')}处于收货异常挂起状态，不能退货`
+      );
+    }
+
+    // 发箱内码（散件）退给上级：所属整箱若挂起，一并拦截
+    const boxLinkedCodes = productCodesEntity.filter(
+      item => item.exceptionPending !== 1 && !!item.relatedBoxCode
+    );
+    const linkedBoxCodes = Array.from(
+      new Set(boxLinkedCodes.map(item => item.relatedBoxCode as string))
+    );
+    if (linkedBoxCodes.length > 0) {
+      const pendingLinkedRows = await manager.find(
+        this.itemCodePacklogEntity.target,
+        {
+          where: {
+            boxCode: In(linkedBoxCodes),
+            status: 1,
+            packStatus: PackStatus.PACKED,
+            exceptionPending: 1,
+          },
+        }
+      );
+      const pendingLinkedBoxes = new Set(pendingLinkedRows.map(r => r.boxCode));
+      const hitCodes = boxLinkedCodes.filter(item =>
+        pendingLinkedBoxes.has(item.relatedBoxCode as string)
+      );
+      if (hitCodes.length > 0) {
+        throw new CoolCommException(
+          `产品码${hitCodes
+            .map(item => item.codeValue)
+            .join(',')}所属箱码处于收货异常挂起状态，不能退货`
+        );
+      }
+    }
+
     // 退货期限校验：产品超期后不能退货
-    const conf = await manager.getRepository(ConfConfEntity).findOne({ where: {} });
+    const conf = await manager
+      .getRepository(ConfConfEntity)
+      .findOne({ where: {} });
     const returnThreshold = conf?.productReturnDaysThreshold;
     if (returnThreshold) {
       const allReturnItemCodes: string[] = [];
@@ -306,9 +373,12 @@ export class InventoryTransferService extends BaseService {
       }
 
       if (allReturnItemCodes.length > 0) {
-        const returnCodeEntities = await manager.find(this.itemCodeCodeEntity.target, {
-          where: { codeValue: In(allReturnItemCodes) },
-        });
+        const returnCodeEntities = await manager.find(
+          this.itemCodeCodeEntity.target,
+          {
+            where: { codeValue: In(allReturnItemCodes) },
+          }
+        );
 
         const overdueItems = returnCodeEntities
           .filter(item => item.transferStartTime)
@@ -404,8 +474,14 @@ export class InventoryTransferService extends BaseService {
     });
 
     // 推断品牌：优先使用参数传入的品牌，否则从第一个扫描项推断
-    const computedBrandId = brandId || scannedMetadata.find((item: any) => item.brandId)?.brandId;
-    const computedBrandName = brandName || (computedBrandId ? scannedMetadata.find((item: any) => item.brandId === computedBrandId)?.brandName || '' : '');
+    const computedBrandId =
+      brandId || scannedMetadata.find((item: any) => item.brandId)?.brandId;
+    const computedBrandName =
+      brandName ||
+      (computedBrandId
+        ? scannedMetadata.find((item: any) => item.brandId === computedBrandId)
+            ?.brandName || ''
+        : '');
 
     // 创建快捷退货转运记录
     const transfer = new InventoryTransferEntity();
@@ -736,6 +812,23 @@ export class InventoryTransferService extends BaseService {
       fromDealerId
     );
 
+    // 6.1 质量问题货品仅可退货（type=1），不可正常出库/调拨（含整箱内的产品码）
+    if (type !== TransferType.RETURN && itemCodes.length > 0) {
+      const shippedCodes = await manager.find(this.itemCodeCodeEntity.target, {
+        where: { codeValue: In(itemCodes) },
+      });
+      const qualityIssueCodes = shippedCodes.filter(
+        (item: ItemCodeCodeEntity) => item.isQualityIssue
+      );
+      if (qualityIssueCodes.length > 0) {
+        throw new CoolCommException(
+          `质量问题产品仅可退货，无法正常出库：${qualityIssueCodes
+            .map((item: ItemCodeCodeEntity) => item.codeValue)
+            .join(',')}`
+        );
+      }
+    }
+
     // 7. 获取拆包产品对应的箱码（复用已查询的产品码实体）
     const unpackProductBoxCodes =
       this.extractUnpackedBoxCodes(productCodesEntity);
@@ -1042,17 +1135,21 @@ export class InventoryTransferService extends BaseService {
     // 查询箱码实体
     let boxCodesEntity: ItemCodePackLogEntity[] = [];
     if (packedBoxCodes.length > 0) {
-      const rawBoxEntities = await manager.find(this.itemCodePacklogEntity.target, {
-        where: {
-          boxCode: In(packedBoxCodes),
-          status: 1, // 只取已确认入库的箱码
-        },
-      });
+      const rawBoxEntities = await manager.find(
+        this.itemCodePacklogEntity.target,
+        {
+          where: {
+            boxCode: In(packedBoxCodes),
+            status: 1, // 只取已确认入库的箱码
+          },
+        }
+      );
 
-      // 按 boxCode 去重，取第一条记录
+      // 按 boxCode 去重，取 id 最新一条（撤销重收后最新行才是当前有效箱）
       const boxCodeMap = new Map<string, ItemCodePackLogEntity>();
       for (const entity of rawBoxEntities) {
-        if (!boxCodeMap.has(entity.boxCode)) {
+        const cur = boxCodeMap.get(entity.boxCode);
+        if (!cur || entity.id > cur.id) {
           boxCodeMap.set(entity.boxCode, entity);
         }
       }
@@ -1064,6 +1161,30 @@ export class InventoryTransferService extends BaseService {
           code => !boxCodeMap.has(code)
         );
         throw new CoolCommException(`箱码不存在: ${notFoundCodes.join(',')}`);
+      }
+
+      // 已拆包的箱不能当整箱出库
+      const unpackedBoxes = boxCodesEntity.filter(
+        (item: ItemCodePackLogEntity) => item.packStatus === PackStatus.UNPACKED
+      );
+      if (unpackedBoxes.length > 0) {
+        throw new CoolCommException(
+          `箱码${unpackedBoxes
+            .map((item: ItemCodePackLogEntity) => item.boxCode)
+            .join(',')}已拆包，不能整箱出库`
+        );
+      }
+
+      // 收货异常挂起的箱不能整箱出库
+      const pendingBoxes = boxCodesEntity.filter(
+        (item: ItemCodePackLogEntity) => item.exceptionPending === 1
+      );
+      if (pendingBoxes.length > 0) {
+        throw new CoolCommException(
+          `箱码${pendingBoxes
+            .map((item: ItemCodePackLogEntity) => item.boxCode)
+            .join(',')}处于收货异常挂起状态，不能出库`
+        );
       }
 
       // 验证箱码在途状态
@@ -1095,9 +1216,12 @@ export class InventoryTransferService extends BaseService {
     // 查询产品码实体
     let productCodesEntity: ItemCodeCodeEntity[] = [];
     if (productCodes.length > 0) {
-      const rawProductEntities = await manager.find(this.itemCodeCodeEntity.target, {
-        where: { codeValue: In(productCodes) },
-      });
+      const rawProductEntities = await manager.find(
+        this.itemCodeCodeEntity.target,
+        {
+          where: { codeValue: In(productCodes) },
+        }
+      );
 
       // 按 codeValue 去重，取第一条记录
       const productCodeMap = new Map<string, ItemCodeCodeEntity>();
@@ -1130,6 +1254,57 @@ export class InventoryTransferService extends BaseService {
             .map((item: ItemCodeCodeEntity) => item.codeValue)
             .join(',')}已在运输状态，不能出库`
         );
+      }
+
+      // 验证产品码是否处于收货异常挂起状态
+      const pendingProducts = productCodesEntity.filter(
+        (item: ItemCodeCodeEntity) => item.exceptionPending === 1
+      );
+      if (pendingProducts.length > 0) {
+        throw new CoolCommException(
+          `产品码${pendingProducts
+            .map((item: ItemCodeCodeEntity) => item.codeValue)
+            .join(',')}处于收货异常挂起状态，不能出库`
+        );
+      }
+
+      // 发箱内码（散件）：所属整箱若处于收货异常挂起状态，一并拦截
+      const boxLinkedCodes = productCodesEntity.filter(
+        (item: ItemCodeCodeEntity) =>
+          item.exceptionPending !== 1 && !!item.relatedBoxCode
+      );
+      const linkedBoxCodes = Array.from(
+        new Set(
+          boxLinkedCodes.map(
+            (item: ItemCodeCodeEntity) => item.relatedBoxCode as string
+          )
+        )
+      );
+      if (linkedBoxCodes.length > 0) {
+        const pendingLinkedRows = await manager.find(
+          this.itemCodePacklogEntity.target,
+          {
+            where: {
+              boxCode: In(linkedBoxCodes),
+              status: 1,
+              packStatus: PackStatus.PACKED,
+              exceptionPending: 1,
+            },
+          }
+        );
+        const pendingLinkedBoxes = new Set(
+          pendingLinkedRows.map(r => r.boxCode)
+        );
+        const hitCodes = boxLinkedCodes.filter((item: ItemCodeCodeEntity) =>
+          pendingLinkedBoxes.has(item.relatedBoxCode as string)
+        );
+        if (hitCodes.length > 0) {
+          throw new CoolCommException(
+            `产品码${hitCodes
+              .map((item: ItemCodeCodeEntity) => item.codeValue)
+              .join(',')}所属箱码处于收货异常挂起状态，不能出库`
+          );
+        }
       }
 
       // 验证产品码归属
@@ -1414,39 +1589,86 @@ export class InventoryTransferService extends BaseService {
   }
 
   /**
+   * 组装声称发货的产品码列表（箱码展开为箱内产品码，去重）
+   */
+  private expandClaimedCodes(scannedMetadata: any[]): string[] {
+    const claimed = new Set<string>();
+    for (const metadata of scannedMetadata || []) {
+      if (metadata.type === 'box') {
+        for (const pc of metadata.productCodes || []) {
+          claimed.add(pc);
+        }
+      } else if (metadata.type === 'product') {
+        claimed.add(metadata.code);
+      }
+    }
+    return Array.from(claimed);
+  }
+
+  /**
    * 确认流转（入库确认，含异常上报）
-   * 将确认收货和异常上报合并为一次操作
+   * 将确认收货和异常上报合并为一次操作（扫码模式）
    */
   @CoolTransaction({ isolation: 'SERIALIZABLE' })
-  async confirmInboundWithException(params: {
-    id: number;
-    receiverId: number;
-    receiverName: string;
-    remark?: string;
-    // 异常相关参数
-    hasException?: boolean;
-    exceptionDescription?: string;
-    underScannedCodes?: string[];
-    extraCodes?: string[];
-  }, queryRunner?: QueryRunner) {
+  async confirmInboundWithException(
+    params: {
+      id: number;
+      receiverId: number;
+      receiverName: string;
+      remark?: string;
+      // 异常相关参数
+      exceptionDescription?: string;
+      underScannedCodes?: string[];
+      extraCodes?: string[];
+      receiptMode?: 'scan' | 'manual-confirm';
+    },
+    queryRunner?: QueryRunner
+  ) {
+    return this.doConfirmReceipt(queryRunner, {
+      ...params,
+      receiptMode: params.receiptMode || 'scan',
+    });
+  }
+
+  /**
+   * 收货核心逻辑（单事务）
+   *
+   * receiptMode:
+   * - scan         扫码核验：只收实际扫到的码；缺失/多出的码挂起待处理
+   * - manual-confirm 整单人工确认到货（免扫描，全量信任收货）
+   * - auto         系统自动确认到货（定时任务，全量信任收货）
+   */
+  private async doConfirmReceipt(
+    queryRunner: QueryRunner,
+    opts: {
+      id: number;
+      receiptMode: 'scan' | 'manual-confirm' | 'auto';
+      receiverId: number;
+      receiverName: string;
+      remark?: string;
+      exceptionDescription?: string;
+      underScannedCodes?: string[];
+      extraCodes?: string[];
+    }
+  ): Promise<InventoryTransferEntity> {
     const {
       id,
+      receiptMode,
       receiverId,
       receiverName,
       remark,
-      hasException,
       exceptionDescription,
       underScannedCodes = [],
       extraCodes = [],
-    } = params;
+    } = opts;
+    const manager = queryRunner
+      ? queryRunner.manager
+      : this.transferEntity.manager;
 
     // 查询流转记录
-    const transfer = await queryRunner.manager.findOne(
-      InventoryTransferEntity,
-      {
-        where: { id },
-      }
-    );
+    const transfer = await manager.findOne(InventoryTransferEntity, {
+      where: { id },
+    });
 
     if (!transfer) {
       throw new CoolCommException('流转记录不存在');
@@ -1458,7 +1680,7 @@ export class InventoryTransferService extends BaseService {
     }
 
     // 获取目标经销商信息
-    const toDealer = await queryRunner.manager.findOne(DealerDealerEntity, {
+    const toDealer = await manager.findOne(DealerDealerEntity, {
       where: { id: transfer.toDealerId },
     });
 
@@ -1466,26 +1688,250 @@ export class InventoryTransferService extends BaseService {
       throw new CoolCommException('目标经销商不存在');
     }
 
-    // 处理产品入库后产品码改变所在经销商的逻辑
-    const scannedMetadata = transfer.scannedMetadata;
+    // 声称的产品码（箱码展开为箱内产品码）
+    const claimed = this.expandClaimedCodes(transfer.scannedMetadata);
 
-    // 组装产品码数组，包括产品码和箱码中的产品码
-    const itemCodes = [];
-    for (const metadata of scannedMetadata) {
-      if (metadata.type === 'box') {
-        itemCodes.push(...metadata.productCodes);
-      } else if (metadata.type === 'product') {
-        itemCodes.push(metadata.code);
+    // ===== 整单人工/系统自动确认：全量收货（与历史行为一致） =====
+    if (receiptMode === 'manual-confirm' || receiptMode === 'auto') {
+      // 更新产品码状态
+      if (claimed.length > 0) {
+        await manager.update(
+          ItemCodeCodeEntity,
+          { codeValue: In(claimed) },
+          {
+            currentDealerId: transfer.toDealerId,
+            currentDealerName: transfer.toDealerName,
+            isInStore: toDealer.isStore, // 在仓库
+            transferStatus: 0, // 入库状态
+          }
+        );
+      }
+
+      // 更新箱码状态
+      const boxCodes = transfer.boxCodes;
+      if (boxCodes && boxCodes.length > 0) {
+        await manager.update(
+          ItemCodePackLogEntity,
+          { boxCode: In(boxCodes) },
+          {
+            currentDealerId: transfer.toDealerId,
+            currentDealerName: transfer.toDealerName,
+            transferStatus: 0, // 入库状态
+          }
+        );
+      }
+
+      await manager.update(InventoryTransferEntity, id, {
+        status: 1, // 更新为已完成
+        receiverId,
+        receiverName,
+        transferConfirmTime: new Date(),
+        remark,
+        receiptMode,
+        receiptMeta: { receiptMode } as any,
+      });
+
+      const updatedTransfer = await manager.findOne(InventoryTransferEntity, {
+        where: { id },
+      });
+
+      this.logger.info('收货确认成功（全量确认）', {
+        transferId: id,
+        transferOrderNumber: transfer.transferOrderNumber,
+        receiptMode,
+        receiverId,
+        receiverName,
+      });
+
+      return updatedTransfer;
+    }
+
+    // ===== 扫码核验模式：只收实际扫到的码 =====
+    // 缺失 = 声称 - 实际扫到；多出 = 实际扫到 - 声称
+    const claimedSet = new Set(claimed);
+    const missingSet = new Set(
+      (underScannedCodes || []).filter(c => claimedSet.has(c))
+    );
+    const received = claimed.filter(c => !missingSet.has(c));
+
+    // ===== 多出码：区分产品码/箱码；未拆箱的整箱是原子单位，连箱挂起 =====
+    // 有效箱判定：同一 boxCode 多行时取 id 最新且 status=1(已确认) 且 packStatus=1(已打包)
+    // extraBoxMap 快照（箱→挂起内码）在挂起时落盘，解决/溯源一律读快照，不从 relatedBoxCode 反推
+    const transferBoxSet = new Set(transfer.boxCodes || []);
+    const suspendedBoxes: string[] = [];
+    const extraBoxMap: Record<string, string[]> = {};
+    const extraList: string[] = [];
+
+    const isValidExtraCode = (entity?: ItemCodeCodeEntity): boolean => {
+      if (!entity) {
+        this.logger.warn('多出码不存在，忽略');
+        return false;
+      }
+      if (
+        entity.isSold ||
+        entity.isDestroyed ||
+        entity.currentDealerId == null
+      ) {
+        this.logger.warn('多出码已售/已销毁/无归属，无法挂起，忽略', {
+          code: entity.codeValue,
+          isSold: entity.isSold,
+          isDestroyed: entity.isDestroyed,
+          currentDealerId: entity.currentDealerId,
+        });
+        return false;
+      }
+      return true;
+    };
+
+    // 取每个箱码 id 最新且有效（已确认、已打包、有归属）的行
+    const pickValidBoxRows = (rows: ItemCodePackLogEntity[]) => {
+      const byBox = new Map<string, ItemCodePackLogEntity>();
+      for (const row of rows) {
+        const cur = byBox.get(row.boxCode);
+        if (!cur || row.id > cur.id) byBox.set(row.boxCode, row);
+      }
+      const result = new Map<string, ItemCodePackLogEntity>();
+      for (const [boxCode, row] of byBox) {
+        if (
+          row.status === 1 &&
+          row.packStatus === PackStatus.PACKED &&
+          row.currentDealerId != null
+        ) {
+          result.set(boxCode, row);
+        }
+      }
+      return result;
+    };
+
+    // 箱内码成员口径：productCodes 减已提前出库的码
+    const boxMemberCodes = (row: ItemCodePackLogEntity) =>
+      (row.productCodes || []).filter(
+        c => !(row.alreadyDepartedCodes || []).includes(c)
+      );
+
+    if (extraCodes && extraCodes.length > 0) {
+      const extraUnique = Array.from(new Set(extraCodes));
+
+      // 入口守卫：声称清单内的码不是多收（按缺失/部分收语义），进不了多收挂起
+      const claimedExtras = extraUnique.filter(c => claimedSet.has(c));
+      if (claimedExtras.length > 0) {
+        this.logger.warn('多出码同时在声称清单内，按收货核验处理，忽略', {
+          codes: claimedExtras,
+        });
+      }
+
+      const boxExtras = extraUnique.filter(
+        c => BOX_CODE_PATTERN.test(c) && !transferBoxSet.has(c)
+      );
+      const codeExtras = extraUnique.filter(
+        c => !BOX_CODE_PATTERN.test(c) && !claimedSet.has(c)
+      );
+
+      // ---- 整箱多收：挂箱 + 箱内全部有效内码 ----
+      const boxRows = boxExtras.length
+        ? await manager.find(ItemCodePackLogEntity, {
+            where: { boxCode: In(boxExtras) },
+          })
+        : [];
+      const validBoxByCode = pickValidBoxRows(boxRows);
+      for (const boxCode of boxExtras) {
+        const row = validBoxByCode.get(boxCode);
+        if (!row) {
+          this.logger.warn('多出箱码不存在/已拆包/未确认，忽略', { boxCode });
+          continue;
+        }
+        // 展开箱内码（减已提前出库码，再排除声称清单内的码）
+        const members = boxMemberCodes(row).filter(c => !claimedSet.has(c));
+        const memberEntities = members.length
+          ? await manager.find(ItemCodeCodeEntity, {
+              where: { codeValue: In(members) },
+            })
+          : [];
+        const memberEntityMap = new Map(
+          memberEntities.map(e => [e.codeValue, e])
+        );
+        const validMembers: string[] = [];
+        for (const mc of members) {
+          if (isValidExtraCode(memberEntityMap.get(mc))) validMembers.push(mc);
+        }
+        // ≥1 个内码挂起成功才挂箱（防"只有挂起箱、没有可解决码"的死挂起）
+        if (validMembers.length > 0) {
+          suspendedBoxes.push(boxCode);
+          extraBoxMap[boxCode] = validMembers;
+          extraList.push(...validMembers);
+        } else {
+          this.logger.warn('多出整箱内码均无法挂起，箱不挂起，忽略', {
+            boxCode,
+          });
+        }
+      }
+
+      // ---- 多收箱内码（产品码）：挂该码，并连"码所属的未拆箱"一起挂 ----
+      if (codeExtras.length > 0) {
+        const extraEntities = await manager.find(ItemCodeCodeEntity, {
+          where: { codeValue: In(codeExtras) },
+        });
+        const extraEntityMap = new Map(
+          extraEntities.map(e => [e.codeValue, e])
+        );
+        const otherBoxCodes = Array.from(
+          new Set(
+            codeExtras
+              .map(c => extraEntityMap.get(c)?.relatedBoxCode)
+              .filter((c): c is string => !!c)
+          )
+        );
+        const otherBoxRows = otherBoxCodes.length
+          ? await manager.find(ItemCodePackLogEntity, {
+              where: { boxCode: In(otherBoxCodes) },
+            })
+          : [];
+        const validOtherBoxes = pickValidBoxRows(otherBoxRows);
+
+        for (const code of codeExtras) {
+          const entity = extraEntityMap.get(code);
+          if (!isValidExtraCode(entity)) continue;
+          extraList.push(code);
+          // 码所属箱仍是有效整箱且确实含该码 → 连箱挂起（只挂这个码+箱，不展开其余内码）
+          const relatedBox = entity?.relatedBoxCode;
+          if (relatedBox) {
+            const row = validOtherBoxes.get(relatedBox);
+            if (
+              row &&
+              boxMemberCodes(row).includes(code) &&
+              !transferBoxSet.has(relatedBox)
+            ) {
+              if (!extraBoxMap[relatedBox]) {
+                suspendedBoxes.push(relatedBox);
+                extraBoxMap[relatedBox] = [];
+              }
+              extraBoxMap[relatedBox].push(code);
+            }
+          }
+        }
       }
     }
 
-    // 更新产品码状态
-    if (itemCodes.length > 0) {
-      await queryRunner.manager.update(
+    const missing = Array.from(missingSet);
+    const hasDiscrepancy =
+      missing.length > 0 || extraList.length > 0 || suspendedBoxes.length > 0;
+
+    // 查询涉及码的实体（产品ID映射，用于收货统计）
+    const involvedCodes = Array.from(
+      new Set([...received, ...missing, ...extraList])
+    );
+    const involvedEntities = involvedCodes.length
+      ? await manager.find(ItemCodeCodeEntity, {
+          where: { codeValue: In(involvedCodes) },
+        })
+      : [];
+    const entityByCode = new Map(involvedEntities.map(e => [e.codeValue, e]));
+
+    // 已收码 → 收货方在库
+    if (received.length > 0) {
+      await manager.update(
         ItemCodeCodeEntity,
-        {
-          codeValue: In(itemCodes),
-        },
+        { codeValue: In(received) },
         {
           currentDealerId: transfer.toDealerId,
           currentDealerName: transfer.toDealerName,
@@ -1495,68 +1941,172 @@ export class InventoryTransferService extends BaseService {
       );
     }
 
-    // 更新箱码状态
-    const boxCodes = transfer.boxCodes;
-    if (boxCodes && boxCodes.length > 0) {
-      await queryRunner.manager.update(
-        ItemCodePackLogEntity,
+    // 缺失码 → 挂起（归属保持发货方、在途状态不变，靠 exceptionPending + transferStatus=1 拦截再发货/售出）
+    if (missing.length > 0) {
+      await manager.update(
+        ItemCodeCodeEntity,
+        { codeValue: In(missing) },
         {
-          boxCode: In(boxCodes),
-        },
-        {
-          currentDealerId: transfer.toDealerId,
-          currentDealerName: transfer.toDealerName,
-          transferStatus: 0, // 入库状态
+          exceptionPending: 1,
+          exceptionTransferId: id,
+          exceptionType: 'missing',
         }
       );
     }
 
-    // 准备流转单更新数据
+    // 多出码 → 挂起（归属不变，靠 exceptionPending 拦截再发货/售出）
+    if (extraList.length > 0) {
+      await manager.update(
+        ItemCodeCodeEntity,
+        { codeValue: In(extraList) },
+        {
+          exceptionPending: 1,
+          exceptionTransferId: id,
+          exceptionType: 'extra',
+        }
+      );
+    }
+
+    // 多出整箱 → 箱挂起（原子单位，挂起期间整箱不可发出/退货）
+    if (suspendedBoxes.length > 0) {
+      await manager.update(
+        ItemCodePackLogEntity,
+        { boxCode: In(suspendedBoxes) },
+        {
+          exceptionPending: 1,
+          exceptionTransferId: id,
+          exceptionType: 'extra',
+        }
+      );
+    }
+
+    // 箱码按接收情况处理：全收→移收货方；部分→拆包留在发货方；全缺→留在发货方
+    const boxResults: Record<string, string> = {};
+    const boxCodes = transfer.boxCodes;
+    if (boxCodes && boxCodes.length > 0) {
+      // 构建 箱码→箱内产品码 映射（来自发货扫码明细）
+      const boxProductMap = new Map<string, string[]>();
+      for (const metadata of transfer.scannedMetadata || []) {
+        if (
+          metadata.type === 'box' &&
+          metadata.status !== BoxStatus.UNPACKED &&
+          metadata.code
+        ) {
+          boxProductMap.set(metadata.code, metadata.productCodes || []);
+        }
+      }
+      const receivedSet = new Set(received);
+      const boxesToMove: string[] = [];
+      for (const boxCode of boxCodes) {
+        const boxProducts = boxProductMap.get(boxCode) || [];
+        const receivedInBox = boxProducts.filter(c => receivedSet.has(c));
+        if (receivedInBox.length === boxProducts.length) {
+          boxesToMove.push(boxCode);
+          boxResults[boxCode] = 'received';
+        } else if (receivedInBox.length === 0) {
+          boxResults[boxCode] = 'missing';
+        } else {
+          // 部分收到：拆包留在发货方，自动阻止整箱再发货
+          await manager.update(
+            ItemCodePackLogEntity,
+            { boxCode },
+            {
+              packStatus: PackStatus.UNPACKED,
+              unpackTime: new Date(),
+              unpackOperatorId: receiverId,
+              unpackOperatorName: receiverName,
+            }
+          );
+          boxResults[boxCode] = 'partial';
+        }
+      }
+      if (boxesToMove.length > 0) {
+        await manager.update(
+          ItemCodePackLogEntity,
+          { boxCode: In(boxesToMove) },
+          {
+            currentDealerId: transfer.toDealerId,
+            currentDealerName: transfer.toDealerName,
+            transferStatus: 0, // 入库状态
+          }
+        );
+      }
+    }
+
+    // 统计实际收货（按产品，每码计 1，与 productStats 语义一致）
+    const receivedStats: Record<string, any> = {};
+    for (const code of received) {
+      const entity = entityByCode.get(code);
+      if (!entity || entity.productId == null) continue;
+      const key = entity.productId.toString();
+      if (!receivedStats[key]) {
+        receivedStats[key] = {
+          productName: entity.productName,
+          catNumber: entity.catNumber,
+          totalProductCount: 0,
+        };
+      }
+      receivedStats[key].totalProductCount += 1;
+    }
+
+    const receiptMeta: any = {
+      receiptMode: 'scan',
+      receivedCodes: received,
+      missingCodes: missing,
+      extraCodes: extraList,
+      extraBoxes: suspendedBoxes,
+      extraBoxMap,
+      receivedStats,
+      boxResults,
+    };
+
+    // 更新流转状态及确认信息
     const updateData: any = {
       status: 1, // 更新为已完成
       receiverId,
       receiverName,
       transferConfirmTime: new Date(),
       remark,
+      receiptMode,
+      receiptMeta,
     };
 
-    // 如果有异常，添加异常信息
-    if (hasException && exceptionDescription) {
-      const exceptionMeta: any = {
+    // 有缺失/多出则置为异常待处理
+    if (hasDiscrepancy) {
+      // 方案A：exceptionMeta 只存"报告元数据 + 逐码解决记录"；
+      // 缺失/多出清单、连箱挂起快照一律在 receiptMeta（不可变快照），剩余列表读取时现算
+      updateData.exceptionStatus = 1; // 待处理
+      updateData.exceptionMeta = {
         transferId: id,
         transferOrderNumber: transfer.transferOrderNumber,
         reporterId: receiverId,
         reporterName: receiverName,
-        description: exceptionDescription,
-        underScannedCodes,
-        extraCodes,
-        underScannedCount: underScannedCodes.length,
-        extraCodesCount: extraCodes.length,
+        description: exceptionDescription || '',
+        receiptMode: 'scan',
+        receivedCount: received.length,
         reportTime: new Date().toISOString(),
+        resolutions: {},
       };
-
-      updateData.hasException = 1;
-      updateData.exceptionStatus = 1; // 待处理
-      updateData.exceptionMeta = exceptionMeta;
+    } else {
+      updateData.exceptionStatus = 0;
+      updateData.exceptionMeta = null;
     }
 
-    // 更新流转状态及确认信息
-    await queryRunner.manager.update(InventoryTransferEntity, id, updateData);
+    await manager.update(InventoryTransferEntity, id, updateData);
 
     // 重新获取更新后的流转单信息
-    const updatedTransfer = await queryRunner.manager.findOne(
-      InventoryTransferEntity,
-      {
-        where: { id },
-      }
-    );
+    const updatedTransfer = await manager.findOne(InventoryTransferEntity, {
+      where: { id },
+    });
 
-    this.logger.info('收货确认成功', {
+    this.logger.info('收货确认成功（扫码核验）', {
       transferId: id,
       transferOrderNumber: transfer.transferOrderNumber,
       receiverId,
       receiverName,
-      hasException,
+      receivedCount: received.length,
+      missingCount: missing.length,
+      extraCount: extraList.length,
     });
 
     return updatedTransfer;
@@ -1575,104 +2125,18 @@ export class InventoryTransferService extends BaseService {
       receiverId: number;
       receiverName: string;
       remark?: string;
+      receiptMode?: 'scan' | 'manual-confirm' | 'auto';
+      underScannedCodes?: string[];
+      extraCodes?: string[];
+      exceptionDescription?: string;
     },
     queryRunner?: QueryRunner
   ) {
-    const { id, receiverId, receiverName, remark } = params;
-
-    // 使用事务查询流转记录
-    const transfer = await queryRunner.manager.findOne(
-      InventoryTransferEntity,
-      {
-        where: { id },
-      }
-    );
-
-    if (!transfer) {
-      throw new CoolCommException('流转记录不存在');
-    }
-
-    // 0-待确认 1-已确认 2-已取消
-    if (transfer.status !== 0) {
-      throw new CoolCommException('当前状态不可确认');
-    }
-
-    // 获取目标经销商信息
-    const toDealer = await queryRunner.manager.findOne(DealerDealerEntity, {
-      where: { id: transfer.toDealerId },
+    const { receiptMode = 'manual-confirm' } = params;
+    return this.doConfirmReceipt(queryRunner, {
+      ...params,
+      receiptMode,
     });
-
-    if (!toDealer) {
-      throw new CoolCommException('目标经销商不存在');
-    }
-
-    // 处理产品入库后产品码改变所在经销商的逻辑，入库时间等
-    const scannedMetadata = transfer.scannedMetadata;
-
-    // 组装产品码数组，包括产品码和箱码中的产品码
-    const itemCodes = [];
-    for (const metadata of scannedMetadata) {
-      if (metadata.type === 'box') {
-        itemCodes.push(...metadata.productCodes);
-      } else if (metadata.type === 'product') {
-        itemCodes.push(metadata.code);
-      }
-    }
-
-    // 更新产品码状态
-    if (itemCodes.length > 0) {
-      await queryRunner.manager.update(
-        ItemCodeCodeEntity,
-        {
-          codeValue: In(itemCodes),
-        },
-        {
-          currentDealerId: transfer.toDealerId,
-          currentDealerName: transfer.toDealerName,
-          isInStore: toDealer.isStore, // 在仓库
-          transferStatus: 0, // 入库状态
-        }
-      );
-    }
-
-    // 更新箱码状态
-    const boxCodes = transfer.boxCodes;
-    if (boxCodes && boxCodes.length > 0) {
-      await queryRunner.manager.update(
-        ItemCodePackLogEntity,
-        {
-          boxCode: In(boxCodes),
-        },
-        {
-          currentDealerId: transfer.toDealerId,
-          currentDealerName: transfer.toDealerName,
-          transferStatus: 0, // 入库状态
-        }
-      );
-    }
-
-    // 更新流转状态及确认信息
-    await queryRunner.manager.update(InventoryTransferEntity, id, {
-      status: 1, // 更新为已确认
-      receiverId,
-      receiverName,
-      transferConfirmTime: new Date(),
-      remark,
-    });
-
-    // 重新获取更新后的流转单信息，确保包含最新数据
-    const updatedTransfer = await queryRunner.manager.findOne(
-      InventoryTransferEntity,
-      {
-        where: { id },
-      }
-    );
-
-    // 发送流转确认事件，库存更新逻辑在事件监听器中处理
-    // 注意：事件发送不应该在事务内部，应该在事务提交后
-    // 这里我们先返回结果，事件发送在调用方处理
-
-    return updatedTransfer;
   }
 
   /**
@@ -1853,6 +2317,24 @@ export class InventoryTransferService extends BaseService {
         order: { createTime: 'ASC' }, // 按创建时间升序排列
       });
 
+      // 多收挂起它的收货单：receiptMeta.extraBoxes/extraBoxMap 中含该箱
+      // （引号定界 + 定长字母数字码，无注入/误配；箱码不会出现在 receivedCodes/extraCodes 等产品码字段）
+      const extraBoxTransfers = await this.transferEntity.find({
+        where: {
+          receiptMeta: Like(`%"${code}"%`),
+          status: In([0, 1]),
+        },
+        order: { createTime: 'ASC' },
+      });
+      transfers = [...transfers, ...extraBoxTransfers];
+      // 按 id 去重（防同单既声称又挂起重复出现）
+      const seenTransferIds = new Set<number>();
+      transfers = transfers.filter(t => {
+        if (seenTransferIds.has(t.id)) return false;
+        seenTransferIds.add(t.id);
+        return true;
+      });
+
       // 查询撤销的转运单（箱码）
       cancelledTransfers = await this.transferEntity.find({
         where: {
@@ -1929,12 +2411,22 @@ export class InventoryTransferService extends BaseService {
         startIdx > 0
           ? transfers.slice(startIdx)
           : startIdx === -1
-            ? []
-            : transfers;
+          ? []
+          : transfers;
 
       // 撤销单仅保留与本经销商范围相关的，避免泄露他人撤销记录
       cancelledTransfers = cancelledTransfers.filter(
         t => scope.has(t.fromDealerId) || scope.has(t.toDealerId)
+      );
+    }
+
+    // 为每个转运单计算被查码的收货状态（追踪诚实展示用：
+    // 区分"扫码收到/声称缺失/多出挂起/整单人工或自动确认"）
+    for (const transfer of transfers) {
+      (transfer as any).codeTrace = this.computeTransferCodeTrace(
+        transfer,
+        code,
+        boxCodePattern.test(code)
       );
     }
 
@@ -1950,6 +2442,118 @@ export class InventoryTransferService extends BaseService {
       kitInfo,
       traceMode,
       traceDealerName,
+    };
+  }
+
+  /**
+   * 计算某产品码/箱码在单笔流转单中的收货状态（追踪时间线渲染依据）
+   */
+  private computeTransferCodeTrace(
+    transfer: InventoryTransferEntity,
+    code: string,
+    isBoxCode: boolean
+  ): string {
+    if (transfer.status === 0) {
+      return 'in_transit';
+    }
+    const receiptMeta: any = transfer.receiptMeta || {};
+    const exceptionMeta: any = transfer.exceptionMeta || {};
+    const mode = transfer.receiptMode || 'manual-confirm';
+
+    if (isBoxCode) {
+      const boxResults: Record<string, string> = receiptMeta.boxResults || {};
+      if (mode === 'scan') {
+        if (boxResults[code]) return boxResults[code];
+        // 多收整箱：不在本单声称清单，靠挂起它时的快照判定
+        const suspendedBoxes: string[] = receiptMeta.extraBoxes || [];
+        if (Array.isArray(suspendedBoxes) && suspendedBoxes.includes(code)) {
+          return this.isBoxExtraResolved(transfer, code)
+            ? 'box_extra_resolved'
+            : 'box_extra_pending';
+        }
+        return 'box_missing';
+      }
+      return mode === 'auto' ? 'box_auto_received' : 'box_manual_received';
+    }
+
+    if (mode === 'manual-confirm') {
+      return 'manual_received';
+    }
+    if (mode === 'auto') {
+      return 'auto_received';
+    }
+
+    // scan 模式
+    const missingCodes: string[] =
+      receiptMeta.missingCodes ||
+      exceptionMeta.missingCodes ||
+      exceptionMeta.underScannedCodes ||
+      [];
+    const extraCodes: string[] =
+      receiptMeta.extraCodes || exceptionMeta.extraCodes || [];
+    const resolutions: Record<string, any> = exceptionMeta.resolutions || {};
+
+    if (missingCodes.indexOf(code) > -1) {
+      const res = resolutions[code];
+      return res ? `missing_resolved_${res.action}` : 'missing_pending';
+    }
+    if (extraCodes.indexOf(code) > -1) {
+      const res = resolutions[code];
+      return res ? `extra_resolved_${res.action}` : 'extra_pending';
+    }
+    return 'received';
+  }
+
+  /**
+   * 多收整箱是否已全部解决（读异常快照，不从 packlog 反推）
+   * 已解决 = extraBoxMap[box] 中没有一个码仍留在未解决 extraCodes 列表
+   */
+  private isBoxExtraResolved(
+    transfer: InventoryTransferEntity,
+    boxCode: string
+  ): boolean {
+    const lists = this.exceptionLists(transfer);
+    const members = lists.extraBoxMap[boxCode] || [];
+    if (members.length === 0) return false; // 无快照（老数据）视为未解决
+    return members.every(c => !lists.extraRemaining.has(c));
+  }
+
+  /**
+   * 归一化异常清单（方案A：剩余列表不落副本，一律从 receiptMeta 快照 − resolutions 现算）
+   * receiptMeta 为不可变收货快照；resolutions 逐码解决记录存在 exceptionMeta。
+   * 老数据（旧 reportException 无 receiptMeta）回退读 exceptionMeta.underScannedCodes/extraCodes。
+   */
+  private exceptionLists(transfer: InventoryTransferEntity): {
+    missingAll: string[];
+    extraAll: string[];
+    missingRemaining: Set<string>;
+    extraRemaining: Set<string>;
+    extraBoxMap: Record<string, string[]>;
+    extraBoxes: string[];
+  } {
+    const receiptMeta: any = transfer.receiptMeta || {};
+    const exceptionMeta: any = transfer.exceptionMeta || {};
+    const resolutions: Record<string, any> = exceptionMeta.resolutions || {};
+    const missingAll: string[] =
+      receiptMeta.missingCodes ||
+      exceptionMeta.missingCodes ||
+      exceptionMeta.underScannedCodes ||
+      [];
+    const extraAll: string[] =
+      receiptMeta.extraCodes || exceptionMeta.extraCodes || [];
+    const extraBoxMap: Record<string, string[]> =
+      receiptMeta.extraBoxMap || exceptionMeta.extraBoxMap || {};
+    return {
+      missingAll,
+      extraAll,
+      missingRemaining: new Set(missingAll.filter(c => !resolutions[c])),
+      extraRemaining: new Set(extraAll.filter(c => !resolutions[c])),
+      extraBoxMap,
+      extraBoxes: Array.isArray(receiptMeta.extraBoxes)
+        ? receiptMeta.extraBoxes
+        : Array.isArray(exceptionMeta.extraBoxes)
+        ? exceptionMeta.extraBoxes
+        : Object.keys(extraBoxMap),
     };
   }
 
@@ -2000,7 +2604,6 @@ export class InventoryTransferService extends BaseService {
     await this.transferEntity.update(
       { id: transferId },
       {
-        hasException: 1,
         exceptionStatus: 1, // 待处理
         exceptionMeta,
       }
@@ -2027,18 +2630,97 @@ export class InventoryTransferService extends BaseService {
   }
 
   /**
-   * 解决流转单异常
+   * 查询待解决的挂起产品码（供解决弹窗渲染）
    */
-  async resolveException(params: {
-    transferId: number;
-    resolverId: number;
-    resolverName: string;
-    resolveRemark?: string;
-  }) {
-    const { transferId, resolverId, resolverName, resolveRemark } = params;
+  async exceptionPendingCodes(params: { transferId: number }) {
+    const transfer = await this.transferEntity.findOne({
+      where: { id: params.transferId },
+    });
+    if (!transfer) {
+      throw new CoolCommException('流转单不存在');
+    }
+    const lists = this.exceptionLists(transfer);
+    // 待解决码 = 全部清单中仍未解决的码（方案A：清单在 receiptMeta，剩余现算）
+    const pendingCodes = [
+      ...lists.missingAll.filter((c: string) => lists.missingRemaining.has(c)),
+      ...lists.extraAll.filter((c: string) => lists.extraRemaining.has(c)),
+    ];
+    const pending =
+      pendingCodes.length > 0
+        ? await this.itemCodeCodeEntity.find({
+            where: { codeValue: In(pendingCodes) },
+          })
+        : [];
+
+    // 多收连箱挂起的整箱（快照 extraBoxes + 表内挂起态双确认），附每箱剩余未解决内码数
+    const extraBoxMap = lists.extraBoxMap;
+    const suspendedBoxList: string[] =
+      lists.extraBoxes.length > 0 ? lists.extraBoxes : Object.keys(extraBoxMap);
+    const pendingBoxRows =
+      suspendedBoxList.length > 0
+        ? await this.itemCodePacklogEntity.find({
+            where: {
+              boxCode: In(suspendedBoxList),
+              exceptionTransferId: params.transferId,
+              exceptionPending: 1,
+            },
+          })
+        : [];
+    const boxByCode = new Map<string, any>();
+    for (const b of pendingBoxRows) boxByCode.set(b.boxCode, b);
+    const pendingBoxes = Array.from(boxByCode.values()).map((b: any) => ({
+      ...b,
+      remainingCount: (extraBoxMap[b.boxCode] || []).filter(c =>
+        lists.extraRemaining.has(c)
+      ).length,
+    }));
+
+    return {
+      transfer,
+      pending,
+      pendingBoxes,
+      extraBoxMap: { ...extraBoxMap },
+    };
+  }
+
+  /**
+   * 解决流转单异常（逐码方案）
+   * 缺失码: back_to_source / received_at_destination / write_off
+   * 多出码: receive_at_destination / return_to_owner
+   * 支持分批处理：全部挂起码处理完后才置为已解决
+   */
+  @CoolTransaction({ isolation: 'SERIALIZABLE' })
+  async resolveException(
+    params: {
+      transferId: number;
+      resolverId: number;
+      resolverName: string;
+      resolveRemark?: string;
+      missingResolutions?: {
+        code: string;
+        action: 'back_to_source' | 'received_at_destination' | 'write_off';
+      }[];
+      extraResolutions?: {
+        code: string;
+        action: 'receive_at_destination' | 'return_to_owner';
+      }[];
+    },
+    queryRunner?: QueryRunner
+  ) {
+    const {
+      transferId,
+      resolverId,
+      resolverName,
+      resolveRemark,
+      missingResolutions = [],
+      extraResolutions = [],
+    } = params;
+    const manager = queryRunner
+      ? queryRunner.manager
+      : this.transferEntity.manager;
 
     // 查询流转单
-    const transfer = await this.transferEntity.findOne({
+    const transfer = await manager.findOne(InventoryTransferEntity, {
       where: { id: transferId },
     });
 
@@ -2046,7 +2728,7 @@ export class InventoryTransferService extends BaseService {
       throw new CoolCommException('流转单不存在');
     }
 
-    if (transfer.hasException === 0) {
+    if (transfer.exceptionStatus === 0) {
       throw new CoolCommException('该流转单无异常');
     }
 
@@ -2054,33 +2736,342 @@ export class InventoryTransferService extends BaseService {
       throw new CoolCommException('该异常已解决');
     }
 
-    // 更新流转单异常状态
+    const exceptionMeta = transfer.exceptionMeta || {};
+    // 方案A：全部清单（快照）+ 剩余清单（现算），不读 exceptionMeta 的列表副本
+    const lists = this.exceptionLists(transfer);
+    const resolutions: Record<string, any> = exceptionMeta.resolutions || {};
+
+    // 校验方案：覆盖真实挂起码、不重复、动作合法
+    const planMap = new Map<
+      string,
+      { type: 'missing' | 'extra'; action: string }
+    >();
+    for (const r of missingResolutions) {
+      if (!lists.missingRemaining.has(r.code)) {
+        throw new CoolCommException(`产品码${r.code}不在缺失挂起列表`);
+      }
+      if (planMap.has(r.code)) {
+        throw new CoolCommException(`产品码${r.code}重复处理`);
+      }
+      if (
+        !['back_to_source', 'received_at_destination', 'write_off'].includes(
+          r.action
+        )
+      ) {
+        throw new CoolCommException(`缺失码${r.code}的解决方式无效`);
+      }
+      planMap.set(r.code, { type: 'missing', action: r.action });
+    }
+    for (const r of extraResolutions) {
+      if (!lists.extraRemaining.has(r.code)) {
+        throw new CoolCommException(`产品码${r.code}不在多出挂起列表`);
+      }
+      if (planMap.has(r.code)) {
+        throw new CoolCommException(`产品码${r.code}重复处理`);
+      }
+      if (!['receive_at_destination', 'return_to_owner'].includes(r.action)) {
+        throw new CoolCommException(`多出码${r.code}的解决方式无效`);
+      }
+      planMap.set(r.code, { type: 'extra', action: r.action });
+    }
+    if (planMap.size === 0) {
+      throw new CoolCommException('请至少处理一个挂起的产品码');
+    }
+
+    // 加载涉及码实体
+    const codes = Array.from(planMap.keys());
+    const entities = await manager.find(ItemCodeCodeEntity, {
+      where: { codeValue: In(codes) },
+    });
+    const entityByCode = new Map(entities.map(e => [e.codeValue, e]));
+
+    // 经销商信息（回补库存用）
+    const fromDealer = await manager.findOne(DealerDealerEntity, {
+      where: { id: transfer.fromDealerId },
+    });
+    const toDealer = await manager.findOne(DealerDealerEntity, {
+      where: { id: transfer.toDealerId },
+    });
+
+    const resolvedAt = new Date();
+    const reason = `异常处理-${transfer.transferOrderNumber}`;
+
+    // 本单多收连箱挂起的快照：箱→挂起内码（解决时绝不从 relatedBoxCode 反推）
+    const extraBoxMap: Record<string, string[]> = lists.extraBoxMap;
+    const pendingCodeToBox = new Map<string, string>();
+    for (const [box, members] of Object.entries(extraBoxMap)) {
+      for (const c of members || []) pendingCodeToBox.set(c, box);
+    }
+    const unpackedBoxes = new Set<string>();
+
+    for (const code of codes) {
+      const entity = entityByCode.get(code);
+      if (!entity) {
+        throw new CoolCommException(`产品码${code}不存在`);
+      }
+      const plan = planMap.get(code);
+      const quantity = entity.productQuantity || 1;
+
+      if (plan.type === 'missing') {
+        if (plan.action === 'back_to_source') {
+          await manager.update(
+            ItemCodeCodeEntity,
+            { codeValue: code },
+            {
+              currentDealerId: transfer.fromDealerId,
+              currentDealerName: transfer.fromDealerName,
+              isInStore: fromDealer?.isStore,
+              transferStatus: 0,
+              exceptionPending: 0,
+              exceptionTransferId: null,
+              exceptionType: null,
+            }
+          );
+          await this.inventoryStockService.handleStockIncrease(
+            transfer.fromDealerId,
+            entity.productId,
+            quantity,
+            reason,
+            resolverName,
+            queryRunner
+          );
+        } else if (plan.action === 'received_at_destination') {
+          await manager.update(
+            ItemCodeCodeEntity,
+            { codeValue: code },
+            {
+              currentDealerId: transfer.toDealerId,
+              currentDealerName: transfer.toDealerName,
+              isInStore: toDealer?.isStore,
+              transferStatus: 0,
+              exceptionPending: 0,
+              exceptionTransferId: null,
+              exceptionType: null,
+            }
+          );
+          await this.inventoryStockService.handleStockIncrease(
+            transfer.toDealerId,
+            entity.productId,
+            quantity,
+            reason,
+            resolverName,
+            queryRunner
+          );
+        } else if (plan.action === 'write_off') {
+          // 写销：码从未进入收货方库存，不触发销毁事件避免误扣总部库存
+          await manager.update(
+            ItemCodeCodeEntity,
+            { codeValue: code },
+            {
+              isDestroyed: 1,
+              destroyedTime: resolvedAt,
+              destroyerId: resolverId,
+              transferStatus: 0,
+              exceptionPending: 0,
+              exceptionTransferId: null,
+              exceptionType: null,
+            }
+          );
+        }
+      } else {
+        // extra
+        if (plan.action === 'receive_at_destination') {
+          // 原持有人库存-1（若有归属且可追库存）
+          if (
+            entity.currentDealerId != null &&
+            entity.isSold !== 1 &&
+            entity.isDestroyed !== 1
+          ) {
+            await this.inventoryStockService.handleStockDecrease(
+              entity.currentDealerId,
+              entity.productId,
+              quantity,
+              resolverName,
+              reason,
+              queryRunner
+            );
+          }
+          await this.inventoryStockService.handleStockIncrease(
+            transfer.toDealerId,
+            entity.productId,
+            quantity,
+            reason,
+            resolverName,
+            queryRunner
+          );
+          await manager.update(
+            ItemCodeCodeEntity,
+            { codeValue: code },
+            {
+              currentDealerId: transfer.toDealerId,
+              currentDealerName: transfer.toDealerName,
+              isInStore: toDealer?.isStore,
+              transferStatus: 0,
+              exceptionPending: 0,
+              exceptionTransferId: null,
+              exceptionType: null,
+            }
+          );
+          // 判给收货方 → 该码所属整箱自动拆箱（原子单位溶解），并清箱挂起
+          const myBox = pendingCodeToBox.get(code);
+          if (myBox) {
+            // 幂等拆包：仅对仍未拆包的挂起箱生效（where 带 packStatus:1）
+            await manager.update(
+              ItemCodePackLogEntity,
+              {
+                boxCode: myBox,
+                exceptionTransferId: transferId,
+                exceptionPending: 1,
+                packStatus: PackStatus.PACKED,
+              },
+              {
+                packStatus: PackStatus.UNPACKED,
+                unpackTime: new Date(),
+                unpackOperatorId: resolverId,
+                unpackOperatorName: resolverName,
+                exceptionPending: 0,
+                exceptionTransferId: null,
+                exceptionType: null,
+              }
+            );
+            unpackedBoxes.add(myBox);
+          } else if (entity.relatedBoxCode) {
+            // 兜底（历史/非挂起箱）：镜像销毁流程，标记拆包
+            await manager.update(
+              ItemCodePackLogEntity,
+              { boxCode: entity.relatedBoxCode },
+              {
+                packStatus: PackStatus.UNPACKED,
+                unpackTime: new Date(),
+                unpackOperatorId: resolverId,
+                unpackOperatorName: resolverName,
+              }
+            );
+          }
+        } else if (plan.action === 'return_to_owner') {
+          await manager.update(
+            ItemCodeCodeEntity,
+            { codeValue: code },
+            {
+              exceptionPending: 0,
+              exceptionTransferId: null,
+              exceptionType: null,
+            }
+          );
+        }
+      }
+
+      resolutions[code] = {
+        type: plan.type,
+        action: plan.action,
+        resolvedBy: resolverName,
+        resolvedById: resolverId,
+        resolvedAt: resolvedAt.toISOString(),
+      };
+      this.logger.info('转运单异常逐码处理', {
+        transferId,
+        transferOrderNumber: transfer.transferOrderNumber,
+        code,
+        type: plan.type,
+        action: plan.action,
+        resolverId,
+        resolverName,
+      });
+    }
+
+    // 更新挂起清单（方案A：剩余 = 全部清单 − 累计 resolutions，解决后现算即可）
+    const newMissing = lists.missingAll.filter(c => !resolutions[c]);
+    const newExtra = lists.extraAll.filter(c => !resolutions[c]);
+
+    // ===== 统一清扫：箱挂起恢复 / 全缺箱修复（每次解决都执行） =====
+    // 1) 多收连箱挂起的箱：所属挂起内码全部解决后恢复为正常（不拆箱）；
+    //    本批判给收货方的箱已在拆包时清挂起，跳过
+    const newExtraSet = new Set(newExtra);
+    const suspendedBoxList: string[] =
+      lists.extraBoxes.length > 0 ? lists.extraBoxes : Object.keys(extraBoxMap);
+    for (const boxCode of suspendedBoxList) {
+      if (unpackedBoxes.has(boxCode)) continue;
+      const members = extraBoxMap[boxCode] || [];
+      const remaining = members.filter(c => newExtraSet.has(c));
+      if (remaining.length > 0) continue;
+      // where 带 exceptionTransferId + exceptionPending 防误清他单/已恢复的箱
+      await manager.update(
+        ItemCodePackLogEntity,
+        {
+          boxCode,
+          exceptionTransferId: transferId,
+          exceptionPending: 1,
+        },
+        {
+          exceptionPending: 0,
+          exceptionTransferId: null,
+          exceptionType: null,
+        }
+      );
+    }
+
+    // 2) 全缺箱修复：箱内码已全部解决后箱恢复可用——含"追认到货"则箱随码归收货方；
+    //    纯退回/写销则回发货方仓库（transferStatus=0，可再发）
+    const receiptMeta: any = transfer.receiptMeta || {};
+    const boxResults: Record<string, string> = receiptMeta.boxResults || {};
+    const boxProductMap = new Map<string, string[]>();
+    for (const metadata of transfer.scannedMetadata || []) {
+      if (
+        metadata.type === 'box' &&
+        metadata.status !== BoxStatus.UNPACKED &&
+        metadata.code
+      ) {
+        boxProductMap.set(metadata.code, metadata.productCodes || []);
+      }
+    }
+    const newMissingSet = new Set(newMissing);
+    for (const boxCode of Object.keys(boxResults)) {
+      if (boxResults[boxCode] !== 'missing') continue;
+      const members = boxProductMap.get(boxCode) || [];
+      if (members.length === 0) continue;
+      const anyMissingLeft = members.some(c => newMissingSet.has(c));
+      if (anyMissingLeft) continue;
+      const hasReceivedAtDest = members.some(
+        c => (resolutions[c] || {}).action === 'received_at_destination'
+      );
+      if (hasReceivedAtDest) {
+        await manager.update(
+          ItemCodePackLogEntity,
+          { boxCode },
+          {
+            currentDealerId: transfer.toDealerId,
+            currentDealerName: transfer.toDealerName,
+            transferStatus: 0,
+          }
+        );
+      } else {
+        await manager.update(
+          ItemCodePackLogEntity,
+          { boxCode },
+          { transferStatus: 0 }
+        );
+      }
+    }
+
     const updatedMeta: any = {
-      ...transfer.exceptionMeta,
+      ...exceptionMeta,
+      resolutions,
       resolveRecord: {
         resolverId,
         resolverName,
-        resolveTime: new Date().toISOString(),
+        resolveTime: resolvedAt.toISOString(),
         resolveRemark,
       },
     };
+    const updateData: any = { exceptionMeta: updatedMeta };
+    if (newMissing.length === 0 && newExtra.length === 0) {
+      updateData.exceptionStatus = 2; // 已解决
+      updateData.exceptionResolvedTime = resolvedAt;
+    }
+    await manager.update(InventoryTransferEntity, transferId, updateData);
 
-    await this.transferEntity.update(
-      { id: transferId },
-      {
-        exceptionStatus: 2, // 已解决
-        exceptionResolvedTime: new Date(),
-        exceptionMeta: updatedMeta,
-      }
-    );
-
-    this.logger.info('流转单异常已解决', {
-      transferId,
-      transferOrderNumber: transfer.transferOrderNumber,
-      resolverId,
-      resolverName,
+    return manager.findOne(InventoryTransferEntity, {
+      where: { id: transferId },
     });
-
-    return { success: true, message: '异常已解决' };
   }
 }

@@ -16,7 +16,7 @@ import { InventoryTransferEntity } from '../../entity/transfer';
   entity: InventoryTransferEntity,
   service: InventoryTransferService,
   pageQueryOp: {
-    fieldEq: ['status', 'type', 'hasException', 'exceptionStatus', 'brandId'],
+    fieldEq: ['status', 'type', 'exceptionStatus', 'brandId'],
     keyWordLikeFields: [
       'transferOrderNumber',
       'toDealerName',
@@ -184,13 +184,23 @@ export class AdminInventoryTransferController extends BaseController {
    */
   @Post('/confirmTransfer')
   async confirmTransfer(@Body() body: any) {
-    const { id } = body;
+    const {
+      id,
+      receiptMode,
+      underScannedCodes,
+      extraCodes,
+      exceptionDescription,
+    } = body;
     const userId = this.ctx.admin.userId;
     const name = this.ctx.admin.name;
     const confirmTransfer = await this.inventoryTransferService.confirmInbound({
       id,
       receiverId: userId,
       receiverName: name,
+      receiptMode,
+      underScannedCodes,
+      extraCodes,
+      exceptionDescription,
     });
 
     // 在事务提交后发送事件
@@ -211,10 +221,10 @@ export class AdminInventoryTransferController extends BaseController {
     const {
       id,
       remark,
-      hasException,
       exceptionDescription,
       underScannedCodes,
       extraCodes,
+      receiptMode,
     } = body;
     const userId = this.ctx.admin.userId;
     const userName = this.ctx.admin.name;
@@ -223,8 +233,8 @@ export class AdminInventoryTransferController extends BaseController {
       throw new CoolCommException('缺少流转单ID');
     }
 
-    // 如果有异常，验证异常描述
-    if (hasException && (!exceptionDescription || exceptionDescription.trim().length === 0)) {
+    // 该接口即"确认收货并上报异常"，调用时必须有异常描述
+    if (!exceptionDescription || exceptionDescription.trim().length === 0) {
       throw new CoolCommException('请描述异常情况');
     }
 
@@ -233,10 +243,10 @@ export class AdminInventoryTransferController extends BaseController {
       receiverId: userId,
       receiverName: userName,
       remark,
-      hasException,
       exceptionDescription: exceptionDescription?.trim(),
       underScannedCodes: underScannedCodes || [],
       extraCodes: extraCodes || [],
+      receiptMode,
     });
 
     // 在事务提交后发送事件
@@ -279,6 +289,9 @@ export class AdminInventoryTransferController extends BaseController {
       transferOrderNumber,
     });
 
+    // 快捷退货为整单确认性质，标记收货方式
+    transfer.receiptMode = 'manual-confirm';
+
     // 发送快捷退货完成事件
     await this.coolEventManager.emit(
       'inventory.transfer.quickReturn',
@@ -303,11 +316,27 @@ export class AdminInventoryTransferController extends BaseController {
   }
 
   /**
-   * 解决流转单异常
+   * 查询待解决的挂起产品码
+   */
+  @Post('/exceptionPendingCodes')
+  async exceptionPendingCodes(@Body() body: any) {
+    const { transferId } = body;
+    if (!transferId) {
+      throw new CoolCommException('缺少流转单ID');
+    }
+    const result = await this.inventoryTransferService.exceptionPendingCodes({
+      transferId,
+    });
+    return this.ok(result);
+  }
+
+  /**
+   * 解决流转单异常（逐码方案）
    */
   @Post('/resolveException')
   async resolveException(@Body() body: any) {
-    const { transferId, resolveRemark } = body;
+    const { transferId, resolveRemark, missingResolutions, extraResolutions } =
+      body;
     const resolverId = this.ctx.admin.userId;
     const resolverName = this.ctx.admin.name;
 
@@ -320,6 +349,8 @@ export class AdminInventoryTransferController extends BaseController {
       resolverId,
       resolverName,
       resolveRemark,
+      missingResolutions,
+      extraResolutions,
     });
 
     return this.ok(result);

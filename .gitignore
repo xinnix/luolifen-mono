@@ -21,3 +21,4 @@ data/*
 pnpm-lock.yaml
 public/uploads/*
 src/modules/order/certificate/*
+src/config/config.local.ts

@@ -19,6 +19,13 @@ import { InventoryStockEntity } from '../../inventory/entity/stock';
 import { InventoryAdjustEntity } from '../../inventory/entity/adjust';
 import { DealerDealerEntity } from '../../dealer/entity/dealer';
 import * as crypto from 'crypto';
+
+/**
+ * 箱码格式：X + 年月日(6位) + 字母(2位) + 序列号(4位)
+ * 产品码固定 8 位、米多码 8 位数字，长度即互斥
+ */
+const BOX_CODE_PATTERN = /^X\d{6}[A-Z]{2}\d{4}$/;
+
 /**
  * 码信息
  */
@@ -220,16 +227,23 @@ export class ItemCodeCodeService extends BaseService {
     const validCodes: BatchCheckResultItemDTO[] = [];
     const invalidCodes: BatchCheckResultItemDTO[] = [];
 
-    // 分离箱码和产品码
-    const boxCodes = uniqueCodes.filter(code => code.startsWith('X'));
-    const productCodes = uniqueCodes.filter(code => !code.startsWith('X'));
+    // 分离箱码和产品码（箱码：X + 年月日6位 + 字母2位 + 序列号4位；产品码固定8位，长度互斥）
+    const boxCodes = uniqueCodes.filter(code => BOX_CODE_PATTERN.test(code));
+    const productCodes = uniqueCodes.filter(
+      code => !BOX_CODE_PATTERN.test(code)
+    );
 
     // 查询箱码信息
     if (boxCodes.length > 0) {
       const boxEntities = await this.itemCodePacklogEntity.find({
         where: { boxCode: In(boxCodes) },
       });
-      const boxMap = new Map(boxEntities.map(e => [e.boxCode, e]));
+      // 同一 boxCode 多行时取 id 最新一条（撤销重收后最新行才是当前有效箱）
+      const boxMap = new Map<string, ItemCodePackLogEntity>();
+      for (const e of boxEntities) {
+        const cur = boxMap.get(e.boxCode);
+        if (!cur || e.id > cur.id) boxMap.set(e.boxCode, e);
+      }
 
       for (const code of boxCodes) {
         const entity = boxMap.get(code);
@@ -253,6 +267,10 @@ export class ItemCodeCodeService extends BaseService {
         }
         if (entity.transferStatus === 1) {
           invalidCodes.push({ code, reason: '该箱码正在流转中' });
+          continue;
+        }
+        if (entity.exceptionPending === 1) {
+          invalidCodes.push({ code, reason: '收货异常挂起' });
           continue;
         }
 
@@ -295,6 +313,29 @@ export class ItemCodeCodeService extends BaseService {
         if (entity.transferStatus === 1) {
           invalidCodes.push({ code, reason: '流转中' });
           continue;
+        }
+        if (entity.exceptionPending === 1) {
+          invalidCodes.push({ code, reason: '收货异常挂起' });
+          continue;
+        }
+
+        // 发箱内码：所属整箱若处于收货异常挂起状态，一并判无效
+        if (entity.relatedBoxCode) {
+          const pendingBox = await this.itemCodePacklogEntity
+            .createQueryBuilder()
+            .where('boxCode = :boxCode', { boxCode: entity.relatedBoxCode })
+            .andWhere('status = 1')
+            .andWhere('packStatus = 1')
+            .andWhere('exceptionPending = 1')
+            .orderBy('id', 'DESC')
+            .getOne();
+          if (pendingBox) {
+            invalidCodes.push({
+              code,
+              reason: `所属箱码${entity.relatedBoxCode}收货异常挂起`,
+            });
+            continue;
+          }
         }
 
         validCodes.push({
@@ -716,7 +757,14 @@ export class ItemCodeCodeService extends BaseService {
     page: number;
     size: number;
   }) {
-    const { productId, currentDealerId, transferStatus, codeValue, page, size } = params;
+    const {
+      productId,
+      currentDealerId,
+      transferStatus,
+      codeValue,
+      page,
+      size,
+    } = params;
 
     // 构建查询
     const queryBuilder = this.itemCodeCodeEntity.createQueryBuilder('code');
@@ -734,15 +782,21 @@ export class ItemCodeCodeService extends BaseService {
     }
 
     if (currentDealerId) {
-      queryBuilder.andWhere('code.currentDealerId = :currentDealerId', { currentDealerId });
+      queryBuilder.andWhere('code.currentDealerId = :currentDealerId', {
+        currentDealerId,
+      });
     }
 
     if (transferStatus !== undefined) {
-      queryBuilder.andWhere('code.transferStatus = :transferStatus', { transferStatus });
+      queryBuilder.andWhere('code.transferStatus = :transferStatus', {
+        transferStatus,
+      });
     }
 
     if (codeValue) {
-      queryBuilder.andWhere('code.codeValue LIKE :codeValue', { codeValue: `%${codeValue}%` });
+      queryBuilder.andWhere('code.codeValue LIKE :codeValue', {
+        codeValue: `%${codeValue}%`,
+      });
     }
 
     // 拆箱条件：relatedBoxCode 为空 OR packlog.packStatus = 2
@@ -771,8 +825,8 @@ export class ItemCodeCodeService extends BaseService {
       pagination: {
         page,
         size,
-        total
-      }
+        total,
+      },
     };
   }
 
@@ -782,10 +836,7 @@ export class ItemCodeCodeService extends BaseService {
    */
   encryptCode(code: string) {
     const base64ToBase64URL = base64 => {
-      return base64
-        .replace(/\+/g, '-')
-        .replace(/\//g, '_')
-        .replace(/=+$/, '');
+      return base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     };
     const key = '1234567890123456';
     const iv = '1234567890123456';

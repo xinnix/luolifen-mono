@@ -102,8 +102,11 @@ export class InventoryTransferEntity extends BaseEntity {
   @Column({ comment: '是否快捷退货 0-否 1-是', default: 0 })
   isQuickReturn: number;
 
-  @Column({ comment: '是否有异常 0-正常 1-有异常', default: 0 })
-  hasException: number;
+  @Column({
+    comment: '收货方式 scan-扫码核验 manual-confirm-整单人工确认 auto-系统自动确认',
+    nullable: true,
+  })
+  receiptMode: string;
 
   @Column({ comment: '异常状态 0-无异常 1-待处理 2-已解决', default: 0 })
   exceptionStatus: number;
@@ -113,6 +116,13 @@ export class InventoryTransferEntity extends BaseEntity {
 
   @Column({ comment: '异常元数据(记录异常详情)', type: 'json', nullable: true })
   exceptionMeta: any;
+
+  @Column({
+    comment: '收货结果元数据(实际收货码/箱结果/收货统计)',
+    type: 'json',
+    nullable: true,
+  })
+  receiptMeta: any;
 
   @Column({ comment: '品牌ID', nullable: true })
   brandId: number;

@@ -70,6 +70,8 @@ export class MockProductionDataDTO {
       'status',
       'isSold',
       'brandId',
+      'exceptionPending',
+      'exceptionType',
       'isDestroyed',
     ],
     fieldLike: ['codeValue'],

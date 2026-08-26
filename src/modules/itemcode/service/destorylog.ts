@@ -1,5 +1,5 @@
 import { Init, Inject, Provide } from '@midwayjs/core';
-import { BaseService } from '@cool-midway/core';
+import { BaseService, CoolCommException } from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { ItemCodeDestoryLogEntity } from '../entity/destorylog';
@@ -39,6 +39,20 @@ export class ItemCodeDestoryLogService extends BaseService {
     destoryLog.destoryCodes = codes;
     destoryLog.status = 1; //正常
     await this.itemCodeDestoryLogEntity.save(destoryLog);
+
+    // 收货异常挂起的码不可销毁（会与异常解决的状态/库存交错）
+    const pendingCodes = await this.itemCodeCodeEntity.find({
+      where: { codeValue: In(codes), exceptionPending: 1 },
+      select: ['codeValue'],
+    });
+    if (pendingCodes.length > 0) {
+      throw new CoolCommException(
+        `产品码${pendingCodes
+          .map(c => c.codeValue)
+          .join(',')}处于收货异常挂起状态，不能销毁`
+      );
+    }
+
     // 更新码状态
     await this.itemCodeCodeEntity.update(
       { codeValue: In(codes) },

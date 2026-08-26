@@ -173,13 +173,23 @@ export class AppInventoryTransferController extends BaseController {
    */
   @Post('/confirmTransfer')
   async confirmTransfer(@Body() body: any) {
-    const { id } = body;
+    const {
+      id,
+      receiptMode,
+      underScannedCodes,
+      extraCodes,
+      exceptionDescription,
+    } = body;
     const userId = this.ctx.staff.adminId;
     const name = this.ctx.staff.adminName;
     const confirmTransfer = await this.inventoryTransferService.confirmInbound({
       id,
       receiverId: userId,
       receiverName: name,
+      receiptMode,
+      underScannedCodes,
+      extraCodes,
+      exceptionDescription,
     });
     await this.coolEventManager.emit(
       'inventory.transfer.inbound',
@@ -226,6 +236,9 @@ export class AppInventoryTransferController extends BaseController {
       brandId,
       brandName,
     });
+
+    // 快捷退货为整单确认性质，标记收货方式
+    transfer.receiptMode = 'manual-confirm';
 
     // 发送快捷退货完成事件
     await this.coolEventManager.emit(
