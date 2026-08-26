@@ -362,41 +362,14 @@ export class UserAccountService extends BaseService {
     queryRunner?: QueryRunner
   ) {
     try {
-      const brandId = detail?.brandId;
-      if (!brandId) {
-        throw new CoolCommException('积分操作缺少品牌ID');
-      }
-      //找到User
-      const userInfo = await this.userInfoEntity.findOneBy({
-        id: userId,
-      });
-      if (!userInfo) {
-        throw new CoolCommException('用户不存在');
-      }
-
-      // 事务内悲观锁累加积分（同一行并发时串行化，且读到最新余额）
-      await this.addPointsToAccountWithLock(
-        queryRunner,
+      await this.awardUserPointsInTx(queryRunner, {
         userId,
-        brandId,
         points,
-        userInfo.phone || '',
-        { allowCreate, dealerId, dealerName }
-      );
-
-      const userAccountRecord = new UserAccountRecordEntity();
-      userAccountRecord.userId = userId;
-      userAccountRecord.phone = userInfo.phone || '';
-      userAccountRecord.points = points;
-      userAccountRecord.type = points > 0 ? 0 : 1;
-      userAccountRecord.createTime = new Date();
-      userAccountRecord.code = detail.code || '';
-      userAccountRecord.orderNum = detail.orderNum || '';
-      userAccountRecord.source = detail.source || '';
-      userAccountRecord.description = detail.description || '';
-      userAccountRecord.brandId = brandId;
-      userAccountRecord.status = 1;
-      await queryRunner.manager.save(UserAccountRecordEntity, userAccountRecord);
+        detail,
+        allowCreate,
+        dealerId,
+        dealerName,
+      });
     } catch (error) {
       console.error('本地积分更新失败:', error.message, {
         userId,
@@ -408,6 +381,66 @@ export class UserAccountService extends BaseService {
       });
       throw new CoolCommException(`积分更新失败：${error.message}`);
     }
+  }
+
+  /**
+   * 在给定事务内给用户品牌积分账户加分并写流水（调用方必须已开启事务）。
+   * 与 updateUserPointsLocal 共用同一实现；扫码领分在业务事务内调用，
+   * 保证「锁码复查 → 加分 → 置已售出」整体原子。
+   */
+  private async awardUserPointsInTx(
+    queryRunner: QueryRunner,
+    {
+      userId,
+      points,
+      detail,
+      allowCreate = false,
+      dealerId,
+      dealerName,
+    }: {
+      userId: number;
+      points: number;
+      detail?: any;
+      allowCreate?: boolean;
+      dealerId?: number;
+      dealerName?: string;
+    }
+  ) {
+    const brandId = detail?.brandId;
+    if (!brandId) {
+      throw new CoolCommException('积分操作缺少品牌ID');
+    }
+    // 找到用户（事务内读取）
+    const userInfo = await queryRunner.manager.findOne(UserInfoEntity, {
+      where: { id: userId },
+    });
+    if (!userInfo) {
+      throw new CoolCommException('用户不存在');
+    }
+
+    // 事务内悲观锁累加积分（同一行并发时串行化，且读到最新余额）
+    await this.addPointsToAccountWithLock(
+      queryRunner,
+      userId,
+      brandId,
+      points,
+      userInfo.phone || '',
+      { allowCreate, dealerId, dealerName }
+    );
+
+    const userAccountRecord = new UserAccountRecordEntity();
+    userAccountRecord.userId = userId;
+    userAccountRecord.phone = userInfo.phone || '';
+    userAccountRecord.points = points;
+    userAccountRecord.type = points > 0 ? 0 : 1;
+    userAccountRecord.createTime = new Date();
+    userAccountRecord.code = detail.code || '';
+    userAccountRecord.orderNum = detail.orderNum || '';
+    userAccountRecord.source = detail.source || '';
+    userAccountRecord.description = detail.description || '';
+    userAccountRecord.brandId = brandId;
+    userAccountRecord.status = 1;
+    await queryRunner.manager.save(UserAccountRecordEntity, userAccountRecord);
   }
 
   /**
@@ -673,16 +706,22 @@ export class UserAccountService extends BaseService {
   //   };
   // }
 
+  /**
+   * 消费者扫码领取购买积分。
+   * 并发安全：领取（锁码复查 → 加分 → 置已售出）在 claimBuyPointsInTx 的独立事务内原子完成，
+   * 同一码被并发扫描时只有首个请求能通过，其余在锁内读到 isSold=1 被拒绝，杜绝重复领分。
+   */
   async addUserPointsByCode(userId: number, EncryptedCode: string) {
     const code = this.itemCodeBatchService.decryptCode(EncryptedCode);
-    // 先判断code是否存在切是否已经售卖
+
+    // ===== 阶段一：无锁读取与前置校验（快速失败，可能含外部接口，不持锁） =====
     const itemCode = await this.itemCodeCodeEntity.findOneBy({
       codeValue: code,
     });
     if (!itemCode) {
       throw new CoolCommException('无效的积分码');
     }
-    // 找到code背后的产品
+    // 找到 code 背后的产品
     const product = await this.productProductEntity.findOneBy({
       id: itemCode.productId,
     });
@@ -700,6 +739,16 @@ export class UserAccountService extends BaseService {
       throw new CoolCommException('该产品码已超过积分期限，无法领取积分');
     }
 
+    // 快速失败（并发重复领取的权威拦截在阶段二锁内复查）
+    if (itemCode.isSold === 1) {
+      throw new CoolCommException('该产品积分已被领取');
+    }
+
+    // 收货异常挂起
+    if (itemCode.exceptionPending === 1) {
+      throw new CoolCommException('该产品码处于收货异常挂起状态，暂不可领取积分');
+    }
+
     let buyPoint = product.buyPoint;
     let salePoint = product.salePoint;
 
@@ -712,23 +761,13 @@ export class UserAccountService extends BaseService {
       salePoint = productPoint.salePoint;
     }
 
+    // 该码退货后复售、同一用户再次购买时允许重新领取（旧记录已被 RETURN 流水回收）
     const isExist = await this.userAccountRecordEntity.findOne({
       where: { userId, code, source: 'BUY_PRODUCT', status: 1 },
       order: { id: 'DESC' },
     });
-    // 该码退货后复售、同一用户再次购买时允许重新领取（旧记录已被 RETURN 流水回收）
     if (isExist && !(await this.isClaimReclaimed(isExist))) {
       throw new CoolCommException('该产品销售奖励已被领取');
-    }
-
-    // 检查码是否已售出
-    if (itemCode.isSold === 1) {
-      throw new CoolCommException('该产品积分已被领取');
-    }
-
-    // 检查码是否处于收货异常挂起状态
-    if (itemCode.exceptionPending === 1) {
-      throw new CoolCommException('该产品码处于收货异常挂起状态，暂不可领取积分');
     }
 
     // 按品牌账户维度检查窜货。
@@ -752,36 +791,9 @@ export class UserAccountService extends BaseService {
       });
     }
 
-    // 根据产品类型走不同积分逻辑
+    // 电商产品：确认是否给绑定美容师派发销售积分（优先本地绑定，fallback 外部接口）
+    let beauticianUserId: number | null = null;
     if (product.isEcommerce) {
-      // ======== 电商产品逻辑 ========
-      // 用户扫码 → 用户到账购买积分
-      await this.updateUserPointsLocal({
-        userId,
-        points: buyPoint,
-        allowCreate: true,
-        detail: {
-          code: code,
-          source: 'BUY_PRODUCT',
-          description: product.name,
-          brandId: product.brandId,
-        },
-        dealerId: itemCode.currentDealerId || undefined,
-        dealerName: itemCode.currentDealerName || undefined,
-      });
-
-      // 标记产品码为已售出
-      itemCode.isSold = 1;
-      itemCode.soldTime = new Date();
-      itemCode.buyerId = userId;
-      await this.itemCodeCodeEntity.save(itemCode);
-
-      // 触发产品码售出事件
-      this.coolEventManager.emit('itemcode.code.sold', itemCode);
-
-      // 检查用户是否有绑定美容师 → 自动派发销售积分（优先查本地绑定）
-      let beauticianUserId: number | null = null;
-
       const boundAccount = await this.getUserBoundExpert(userId, product.brandId);
       if (boundAccount?.boundExpertId) {
         // 校验绑定美容师在 user_info 中确实存在，避免脏绑定派发给不存在的用户
@@ -815,7 +827,23 @@ export class UserAccountService extends BaseService {
           }
         }
       }
+    }
 
+    // ===== 阶段二：原子领取（独立事务锁码，串行化并发，防重复领分） =====
+    const locked = await this.claimBuyPointsInTx({
+      userId,
+      code,
+      buyPoint,
+      brandId: product.brandId,
+      productName: product.name,
+      dealerId: itemCode.currentDealerId || undefined,
+      dealerName: itemCode.currentDealerName || undefined,
+    });
+
+    // ===== 阶段三：领取已提交后的下发（不再持锁；失败不影响消费者已到账积分） =====
+    this.coolEventManager.emit('itemcode.code.sold', locked);
+
+    if (product.isEcommerce) {
       if (beauticianUserId) {
         const saleClaims = await this.userAccountRecordEntity.find({
           where: { code, source: 'SALE_RECOMMEND', status: 1 },
@@ -835,34 +863,8 @@ export class UserAccountService extends BaseService {
         }
       }
     } else {
-      // ======== 非电商产品（读取品牌级配置） ========
       const isScoreLinked = await this.getBrandScoreLinked(product.brandId);
-
       if (isScoreLinked) {
-        // 关联模式：先给消费者正常到账
-        await this.updateUserPointsLocal({
-          userId,
-          points: buyPoint,
-          allowCreate: true,
-          detail: {
-            code: code,
-            source: 'BUY_PRODUCT',
-            description: product.name,
-            brandId: product.brandId,
-          },
-          dealerId: itemCode.currentDealerId || undefined,
-          dealerName: itemCode.currentDealerName || undefined,
-        });
-
-        // 标记产品码为已售出
-        itemCode.isSold = 1;
-        itemCode.soldTime = new Date();
-        itemCode.buyerId = userId;
-        await this.itemCodeCodeEntity.save(itemCode);
-
-        // 触发产品码售出事件
-        this.coolEventManager.emit('itemcode.code.sold', itemCode);
-
         // 检查是否有挂起的销售积分记录（美容师先扫码）
         const pendingRecord = await this.userAccountRecordEntity.findOneBy({
           code,
@@ -882,30 +884,6 @@ export class UserAccountService extends BaseService {
             );
           }
         }
-      } else {
-        // 独立模式：各自独立获取积分
-        await this.updateUserPointsLocal({
-          userId,
-          points: buyPoint,
-          allowCreate: true,
-          detail: {
-            code: code,
-            source: 'BUY_PRODUCT',
-            description: product.name,
-            brandId: product.brandId,
-          },
-          dealerId: itemCode.currentDealerId || undefined,
-          dealerName: itemCode.currentDealerName || undefined,
-        });
-
-        // 标记产品码为已售出
-        itemCode.isSold = 1;
-        itemCode.soldTime = new Date();
-        itemCode.buyerId = userId;
-        await this.itemCodeCodeEntity.save(itemCode);
-
-        // 触发产品码售出事件
-        this.coolEventManager.emit('itemcode.code.sold', itemCode);
       }
     }
 
@@ -916,6 +894,74 @@ export class UserAccountService extends BaseService {
   }
 
   /**
+   * 消费者扫码领分的原子领取：同一事务内「锁 item_code → 复查未售出/异常挂起/质量问题 → 加分 → 置已售出」。
+   * 并发扫同一码时只有首个请求能拿到 item_code 行锁通过复查；其余在锁释放后读到已提交的 isSold=1 被拒绝。
+   */
+  @CoolTransaction({ isolation: 'SERIALIZABLE' })
+  async claimBuyPointsInTx(
+    {
+      userId,
+      code,
+      buyPoint,
+      brandId,
+      productName,
+      dealerId,
+      dealerName,
+    }: {
+      userId: number;
+      code: string;
+      buyPoint: number;
+      brandId: number;
+      productName: string;
+      dealerId?: number;
+      dealerName?: string;
+    },
+    queryRunner?: QueryRunner
+  ): Promise<ItemCodeCodeEntity> {
+    // 锁码：该码所有领取操作的串行化点
+    const locked = await queryRunner.manager.findOne(ItemCodeCodeEntity, {
+      where: { codeValue: code },
+      lock: { mode: 'pessimistic_write' },
+    });
+    if (!locked) {
+      throw new CoolCommException('无效的积分码');
+    }
+    // 锁内权威复查（并发时后到者在此读到已提交的 isSold=1 而拦截）
+    if (locked.isSold === 1) {
+      throw new CoolCommException('该产品积分已被领取');
+    }
+    if (locked.exceptionPending === 1) {
+      throw new CoolCommException('该产品码处于收货异常挂起状态，暂不可领取积分');
+    }
+    if (locked.isQualityIssue) {
+      throw new CoolCommException('该产品存在质量问题，无法领取积分');
+    }
+
+    // 用户积分到账（同一事务；账户不存在时按扫码领分入口创建并绑定门店）
+    await this.awardUserPointsInTx(queryRunner, {
+      userId,
+      points: buyPoint,
+      allowCreate: true,
+      detail: {
+        code: code,
+        source: 'BUY_PRODUCT',
+        description: productName,
+        brandId: brandId,
+      },
+      dealerId,
+      dealerName,
+    });
+
+    // 标记产品码为已售出
+    locked.isSold = 1;
+    locked.soldTime = new Date();
+    locked.buyerId = userId;
+    await queryRunner.manager.save(ItemCodeCodeEntity, locked);
+
+    return locked;
+  }
+
+  /**
    * 获取品牌级积分关联模式配置
    */
   private async getBrandScoreLinked(brandId: number): Promise<number> {
@@ -923,16 +969,22 @@ export class UserAccountService extends BaseService {
     return brandConf?.isScoreLinked ?? 0;
   }
 
+  /**
+   * 美容师/专家扫码领取销售积分。
+   * 并发安全：同一码的销售积分只允许一份有效领取/挂起，判定在 claimSalePointsInTx 的
+   * 独立事务内以 item_code 行锁串行化，并发重复扫码只有一个通过复查。
+   */
   async addSalerPointsByCode(userId: number, EncryptedCode: string) {
     const code = this.itemCodeBatchService.decryptCode(EncryptedCode);
-    // 先判断code是否存在切是否已经售卖
+
+    // ===== 阶段一：无锁读取与前置校验（快速失败，不持锁） =====
     const itemCode = await this.itemCodeCodeEntity.findOneBy({
       codeValue: code,
     });
     if (!itemCode) {
       throw new CoolCommException('无效的积分码');
     }
-    // 找到code背后的产品
+    // 找到 code 背后的产品
     const product = await this.productProductEntity.findOneBy({
       id: itemCode.productId,
     });
@@ -951,7 +1003,6 @@ export class UserAccountService extends BaseService {
     }
 
     let salePoint = product.salePoint;
-
     const productPoint = await this.productPointEntity.findOneBy({
       productId: itemCode.productId,
       status: 1,
@@ -960,20 +1011,80 @@ export class UserAccountService extends BaseService {
       salePoint = productPoint.salePoint;
     }
 
+    // ===== 阶段二：原子领取/挂起（独立事务锁码，锁内复查后到者被拦截） =====
+    const result = await this.claimSalePointsInTx({
+      userId,
+      code,
+      salePoint,
+      brandId: product.brandId,
+      productName: product.name,
+      isEcommerce: !!product.isEcommerce,
+      isScoreLinked: (await this.getBrandScoreLinked(product.brandId)) === 1,
+    });
+
+    if (result.pending) {
+      return {
+        code: itemCode.codeValue,
+        points: salePoint,
+        status: 'pending',
+      };
+    }
+    return {
+      code: itemCode.codeValue,
+      points: salePoint,
+    };
+  }
+
+  /**
+   * 销售积分的原子领取/挂起。同一事务内锁 item_code 作串行化点，锁内复查：
+   * - 电商产品：同一码销售积分只允许一份有效领取（无论哪个美容师），直接到账；
+   * - 关联模式且消费者未扫码：只允许一条挂起，其余美容师被拦截；
+   * - 关联模式·消费者已扫码 / 独立模式：直接到账。
+   */
+  @CoolTransaction({ isolation: 'SERIALIZABLE' })
+  async claimSalePointsInTx(
+    {
+      userId,
+      code,
+      salePoint,
+      brandId,
+      productName,
+      isEcommerce,
+      isScoreLinked,
+    }: {
+      userId: number;
+      code: string;
+      salePoint: number;
+      brandId: number;
+      productName: string;
+      isEcommerce: boolean;
+      isScoreLinked: boolean;
+    },
+    queryRunner?: QueryRunner
+  ): Promise<{ pending?: boolean }> {
+    // 锁码：该码所有领取/挂起操作的串行化点
+    const locked = await queryRunner.manager.findOne(ItemCodeCodeEntity, {
+      where: { codeValue: code },
+      lock: { mode: 'pessimistic_write' },
+    });
+    if (!locked) {
+      throw new CoolCommException('无效的积分码');
+    }
+    if (locked.isQualityIssue) {
+      throw new CoolCommException('该产品存在质量问题，无法领取销售积分');
+    }
+
+    // 锁内复查：同一美容师同码已有有效领取（旧记录已被退货回收则不阻挡）
     const isExist = await this.userAccountRecordEntity.findOne({
       where: { userId, code, source: 'SALE_RECOMMEND', status: 1 },
       order: { id: 'DESC' },
     });
-    // 该码退货后复售、同一美容师再次推荐时允许重新领取（旧记录已被 RETURN 流水回收）
     if (isExist && !(await this.isClaimReclaimed(isExist))) {
       throw new CoolCommException('该产品销售奖励已被领取');
     }
 
-    // 根据产品类型走不同积分逻辑
-    if (product.isEcommerce) {
-      // ======== 电商产品逻辑 ========
-      // 美容师任何时候扫码都直接到账（会员再扫也得积分）
-      // 但同一码的销售积分只允许被领取一次（无论哪个美容师）
+    if (isEcommerce) {
+      // ======== 电商产品逻辑：同一码销售积分只允许领取一次（无论哪个美容师） ========
       const saleClaims = await this.userAccountRecordEntity.find({
         where: { code, source: 'SALE_RECOMMEND', status: 1 },
       });
@@ -984,75 +1095,88 @@ export class UserAccountService extends BaseService {
       if (codeClaimed) {
         throw new CoolCommException('该产品销售奖励已被领取');
       }
-    } else {
-      // ======== 非电商产品（读取品牌级配置） ========
-      const isScoreLinked = await this.getBrandScoreLinked(product.brandId);
-
-      if (isScoreLinked) {
-        // 关联模式：检查消费者是否已扫码
-        const buyerRecord = await this.userAccountRecordEntity.findOneBy({
+      await this.awardUserPointsInTx(queryRunner, {
+        userId,
+        points: salePoint,
+        allowCreate: true,
+        detail: {
           code,
-          source: 'BUY_PRODUCT',
-          status: 1,
-        });
-
-        if (!buyerRecord) {
-          // 创建挂起记录前，检查该码是否已有其他用户的挂起/已领取记录
-          const existingSaleRecords = await this.userAccountRecordEntity.find({
-            where: { code, source: 'SALE_RECOMMEND' },
-          });
-          const pendingBoundary = await this.getReturnReclaimBoundary(code);
-          // 仅挂起中(0)、或未被退货回收的有效领取(1)才阻挡；
-          // 已失效(2，被取代的推荐/退货作废的挂起)不阻挡复售后重新推荐
-          const codePendingExist = existingSaleRecords.some(
-            (r) =>
-              r.status === 0 ||
-              (r.status === 1 &&
-                (pendingBoundary === null || r.id > pendingBoundary))
-          );
-          if (codePendingExist) {
-            throw new CoolCommException('该产品销售奖励已被领取');
-          }
-
-          const userInfo = await this.userInfoEntity.findOneBy({ id: userId });
-          const record = new UserAccountRecordEntity();
-          record.userId = userId;
-          record.phone = userInfo?.phone || '';
-          record.points = salePoint;
-          record.type = 0;
-          record.source = 'SALE_RECOMMEND';
-          record.description = product.name;
-          record.brandId = product.brandId;
-          record.code = code;
-          record.status = 0; // 未到账（挂起）
-          await record.save();
-
-          return {
-            code: itemCode.codeValue,
-            points: salePoint,
-            status: 'pending',
-          };
+          source: 'SALE_RECOMMEND',
+          description: productName,
+          brandId,
+        },
+      });
+    } else if (isScoreLinked) {
+      // ======== 关联模式 ========
+      const buyerRecord = await queryRunner.manager.findOne(
+        UserAccountRecordEntity,
+        {
+          where: { code, source: 'BUY_PRODUCT', status: 1 },
         }
-        // 消费者已扫码 → 正常到账（继续走原有流程）
-      }
-      // 独立模式 or 消费者已扫码 → 直接到账
-    }
+      );
 
-    await this.updateUserPointsLocal({
-      userId,
-      points: salePoint,
-      allowCreate: true,
-      detail: {
-        code: code,
-        source: 'SALE_RECOMMEND',
-        description: product.name,
-        brandId: product.brandId,
-      },
-    });
-    return {
-      code: itemCode.codeValue,
-      points: salePoint,
-    };
+      if (!buyerRecord) {
+        // 创建挂起记录前，检查该码是否已有其他美容师的挂起/有效领取记录
+        const existingSaleRecords = await this.userAccountRecordEntity.find({
+          where: { code, source: 'SALE_RECOMMEND' },
+        });
+        const pendingBoundary = await this.getReturnReclaimBoundary(code);
+        // 仅挂起中(0)、或未被退货回收的有效领取(1)才阻挡；
+        // 已失效(2，被取代的推荐/退货作废的挂起)不阻挡复售后重新推荐
+        const codePendingExist = existingSaleRecords.some(
+          (r) =>
+            r.status === 0 ||
+            (r.status === 1 &&
+              (pendingBoundary === null || r.id > pendingBoundary))
+        );
+        if (codePendingExist) {
+          throw new CoolCommException('该产品销售奖励已被领取');
+        }
+
+        const userInfo = await queryRunner.manager.findOne(UserInfoEntity, {
+          where: { id: userId },
+        });
+        const record = new UserAccountRecordEntity();
+        record.userId = userId;
+        record.phone = userInfo?.phone || '';
+        record.points = salePoint;
+        record.type = 0;
+        record.source = 'SALE_RECOMMEND';
+        record.description = productName;
+        record.brandId = brandId;
+        record.code = code;
+        record.status = 0; // 未到账（挂起）
+        await queryRunner.manager.save(UserAccountRecordEntity, record);
+
+        return { pending: true };
+      }
+      // 消费者已扫码 → 正常到账
+      await this.awardUserPointsInTx(queryRunner, {
+        userId,
+        points: salePoint,
+        allowCreate: true,
+        detail: {
+          code,
+          source: 'SALE_RECOMMEND',
+          description: productName,
+          brandId,
+        },
+      });
+    } else {
+      // ======== 独立模式：直接到账 ========
+      await this.awardUserPointsInTx(queryRunner, {
+        userId,
+        points: salePoint,
+        allowCreate: true,
+        detail: {
+          code,
+          source: 'SALE_RECOMMEND',
+          description: productName,
+          brandId,
+        },
+      });
+    }
+    return {};
   }
 
   /**
