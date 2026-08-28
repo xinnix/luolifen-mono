@@ -48,8 +48,8 @@ const selectedBrand = ref<number | undefined>(undefined);
 // 全部品牌（用于名称映射 & 兜底）
 const brandList = ref<any[]>([]);
 
-// 当前管理员可管理的品牌 ids（按所属经销商的代理品牌解析）
-const agentBrandIds = ref<number[]>([]);
+// 当前管理员可管理的品牌 ids（超管 / 未配置 → 空数组，视为不限品牌）
+const adminBrandIds = ref<number[]>([]);
 
 /**
  * 把品牌 ids（可能为 string[] 或逗号分隔字符串）规整为数字数组
@@ -66,26 +66,11 @@ function toNumArray(raw: any): number[] {
 }
 
 /**
- * 解析当前管理员可管理的品牌 ids：
- * 优先取「当前管理员所属经销商的代理品牌」，其次回退到管理员自身品牌权限，再兜底全部品牌
+ * 解析当前管理员可管理的品牌 ids：管理员自身品牌权限（与其它页面、后端 user/account 隔离一致）
+ * 超管 / 未配置 brandIds → 空数组（buildBrandOptions 视为全部品牌）
  */
-async function resolveAgentBrandIds(): Promise<number[]> {
-	// 1) 当前管理员所属经销商的代理品牌（需求方指定）
-	const dealerId = Number(user.info?.dealerId);
-	if (Number.isFinite(dealerId) && dealerId > 0) {
-		try {
-			const dealer: any = await service.dealer.dealer.info({ id: dealerId });
-			const dealerBrands = toNumArray(dealer?.brandIds);
-			if (dealerBrands.length > 0) return dealerBrands;
-		} catch (error) {
-			console.error('获取当前经销商代理品牌失败:', error);
-		}
-	}
-	// 2) 回退：管理员自身品牌权限
-	const adminBrands = toNumArray(user.info?.brandIds);
-	if (adminBrands.length > 0) return adminBrands;
-	// 3) 兜底：全部品牌（超管等）
-	return brandList.value.map((x: any) => x.id);
+function resolveAdminBrandIds(): number[] {
+	return toNumArray(user.info?.brandIds);
 }
 
 /**
@@ -159,7 +144,7 @@ const Upsert = useUpsert({
 
 	// 弹窗每次打开时刷新品牌选项，并设置默认品牌（缺省取第一个可管理品牌）
 	onOpened() {
-		const opts = buildBrandOptions(agentBrandIds.value);
+		const opts = buildBrandOptions(adminBrandIds.value);
 		Upsert.value?.setOptions('brandId', opts);
 		if (opts.length > 0) {
 			Upsert.value?.setForm('brandId', opts[0].value);
@@ -311,21 +296,26 @@ onMounted(async () => {
 		console.error('获取管理员信息失败:', error);
 	}
 
-	// 加载所有品牌
+	// 加载所有品牌（仅启用品牌）
 	try {
-		const res = await service.brand.brand.list();
+		const res = await service.brand.brand.list({ status: 1 });
 		brandList.value = res || [];
 	} catch (error) {
 		console.error('加载品牌列表失败:', error);
 	}
 
-	// 解析当前管理员可管理的品牌 ids（按所属经销商代理品牌）
-	agentBrandIds.value = await resolveAgentBrandIds();
+	// 解析当前管理员可管理的品牌 ids（管理员自身品牌权限）
+	adminBrandIds.value = resolveAdminBrandIds();
 
 	// 构建可管理品牌下拉选项
-	const brandOptions = buildBrandOptions(agentBrandIds.value);
+	const brandOptions = buildBrandOptions(adminBrandIds.value);
 	Search.value?.setOptions('brandId', brandOptions);
 	Upsert.value?.setOptions('brandId', brandOptions);
+
+	// 可选品牌 ≤1 → 隐藏品牌筛选（用户不感知多品牌，数据固定该品牌）
+	if (brandOptions.length <= 1) {
+		Search.value?.hideItem('brandId');
+	}
 
 	// 默认选中第一个可管理品牌
 	if (brandOptions.length > 0) {

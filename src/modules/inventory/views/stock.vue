@@ -1030,8 +1030,8 @@ onMounted(async () => {
 	await nextTick(); // 确保DOM完全渲染
 
 	try {
-		// 加载品牌列表
-		brandList.value = await service.brand.brand.list();
+		// 加载品牌列表（仅启用品牌）
+		brandList.value = await service.brand.brand.list({ status: 1 });
 
 		// 设置搜索组件的品牌选项
 		let brandOptions = brandList.value.map(x => ({
@@ -1049,6 +1049,10 @@ onMounted(async () => {
 		await nextTick();
 		if (Search.value) {
 			Search.value.setOptions('brandId', brandOptions);
+			// 可选品牌 ≤1 → 隐藏品牌筛选（用户不感知多品牌，数据固定该品牌）
+			if (brandOptions.length <= 1) {
+				Search.value.hideItem('brandId');
+			}
 			// 默认选中第一个服务品牌，并按其过滤列表
 			if (brandOptions.length > 0) {
 				Search.value.setForm('brandId', brandOptions[0].value);

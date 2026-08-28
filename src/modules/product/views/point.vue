@@ -63,7 +63,7 @@ function buildBrandOptions() {
 // 加载品牌列表
 async function loadBrandList() {
 	try {
-		const res = await service.brand.brand.list();
+		const res = await service.brand.brand.list({ status: 1 });
 		brandList.value = res || [];
 	} catch (error) {
 		console.error("加载品牌列表失败:", error);
@@ -74,6 +74,10 @@ onMounted(async () => {
 	await loadBrandList();
 	const brandOptions = buildBrandOptions();
 	Search.value?.setOptions('brandId', brandOptions);
+	// 可选品牌 ≤1 → 隐藏品牌筛选（用户不感知多品牌，数据固定该品牌）
+	if (brandOptions.length <= 1) {
+		Search.value?.hideItem('brandId');
+	}
 	if (brandOptions.length > 0) {
 		selectedBrand.value = brandOptions[0].value;
 		Search.value?.setForm('brandId', brandOptions[0].value);

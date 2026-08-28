@@ -292,9 +292,12 @@ import { useI18n } from 'vue-i18n';
 import { ref, reactive, onMounted } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { Plus, Delete, ArrowDown } from '@element-plus/icons-vue';
-const brandList = ref<any[]>([]);
+import { useUserStore } from '../../base/store/user';
 const { service } = useCool();
 const { t } = useI18n();
+const user = useUserStore();
+// 非超管（仅服务部分品牌）不允许清空品牌筛选
+const brandClearable = !user.info?.brandIds?.length;
 
 // 类型定义
 interface CodeInfo {
@@ -799,7 +802,7 @@ const Search = useSearch({
 			component: {
 				name: 'el-select',
 				props: {
-					clearable: true,
+					clearable: brandClearable,
 					placeholder: t('请选择品牌'),
 					filterable: true,
 					onChange(value) {
@@ -869,19 +872,7 @@ const Search = useSearch({
 				]
 			}
 		}
-	],
-	async onLoad(data) {
-		brandList.value = await service.brand.brand.list();
-		Search.value?.setOptions(
-			'brandName',
-			brandList.value.map((item: any) => {
-				return {
-					label: item.name,
-					value: item.name
-				};
-			})
-		);
-	}
+	]
 });
 
 // cl-crud
@@ -890,7 +881,7 @@ const Crud = useCrud(
 		service: service.itemcode.kitlog
 	},
 	app => {
-		app.refresh();
+		// 首次刷新延迟到 onMounted：先加载品牌并设置默认品牌，避免首屏不带品牌条件拉全量数据
 	}
 );
 
@@ -918,8 +909,32 @@ function refresh(params?: any) {
 	Crud.value?.refresh(params);
 }
 
-// 在组件挂载时初始化音效
-onMounted(() => {
+// 加载品牌并构建可管理品牌下拉；初始化音效；触发首屏加载
+onMounted(async () => {
+	try {
+		const res = await service.brand.brand.list({ status: 1 });
+		// 品牌下拉限定在本人可管理品牌范围内（超管 / 未配置 → 全部品牌）
+		const userBrandIds = user.info?.brandIds;
+		const opts = (res || [])
+			.filter((x: any) => !userBrandIds || userBrandIds.length === 0 || userBrandIds.includes(String(x.id)))
+			.map((item: any) => ({ label: item.name, value: item.name }));
+		Search.value?.setOptions('brandName', opts);
+		// 可选品牌 ≤1 → 隐藏品牌筛选（用户不感知多品牌，数据固定该品牌）
+		if (opts.length <= 1) {
+			Search.value?.hideItem('brandName');
+		}
+		// 默认选中第一个可管理品牌，首屏按该品牌过滤
+		if (opts.length > 0) {
+			Search.value?.setForm('brandName', opts[0].value);
+			refresh({ brandName: opts[0].value, page: 1 });
+		} else {
+			refresh({});
+		}
+	} catch (error) {
+		console.error('加载品牌列表失败:', error);
+		refresh({});
+	}
+	// 在组件挂载时初始化音效
 	try {
 		initAudioEffects();
 	} catch (error) {

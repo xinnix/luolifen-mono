@@ -16,8 +16,9 @@
                     </template>
 
                     <div class="search-section">
+                        <!-- 可选品牌 ≤1 → 隐藏品牌筛选（用户不感知多品牌，数据固定该品牌） -->
                         <el-select
-v-model="selectedBrand" :placeholder="brandClearable ? '选择品牌筛选（可选）' : '请选择品牌（必选）'"
+v-if="brandOptions.length > 1" v-model="selectedBrand" :placeholder="brandClearable ? '选择品牌筛选（可选）' : '请选择品牌（必选）'"
                             :clearable="brandClearable" size="large" class="brand-select"
                             @change="onBrandChange">
                             <el-option
@@ -481,7 +482,7 @@ const selectedBrand = ref<number | undefined>(undefined);
 // 品牌列表加载
 async function loadBrandList() {
     try {
-        const res = await service.brand.brand.list();
+        const res = await service.brand.brand.list({ status: 1 });
         brandList.value = res || [];
     } catch (error) {
         console.error('加载品牌列表失败:', error);
