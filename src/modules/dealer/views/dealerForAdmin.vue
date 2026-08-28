@@ -236,6 +236,9 @@ async function onExportData(data: any) {
 			...item,
 			level: levelNames[item.level] || `${item.level}级经销商`,
 			isStore: item.isStore === 1 ? '是' : '否',
+			isCoManaged: item.isCoManaged === 1 ? '是' : '否',
+			isStrategicStore: item.isStrategicStore === 1 ? '是' : '否',
+			isChainStore: item.isChainStore === 1 ? '是' : '否',
 			status: item.status === 1 ? t('启用') : t('禁用'),
 			brandNames: item.brandIds
 				.split(',')
@@ -281,6 +284,30 @@ const Table = useTable({
 			minWidth: 100,
 			formatter(row: any) {
 				return row.isStore === 1 ? '是' : '否';
+			}
+		},
+		{
+			label: t('抖音共管店'),
+			prop: 'isCoManaged',
+			minWidth: 100,
+			formatter(row: any) {
+				return row.isCoManaged === 1 ? '是' : '否';
+			}
+		},
+		{
+			label: t('战略店'),
+			prop: 'isStrategicStore',
+			minWidth: 90,
+			formatter(row: any) {
+				return row.isStrategicStore === 1 ? '是' : '否';
+			}
+		},
+		{
+			label: t('连锁店'),
+			prop: 'isChainStore',
+			minWidth: 90,
+			formatter(row: any) {
+				return row.isChainStore === 1 ? '是' : '否';
 			}
 		},
 		{ label: t('联系人'), prop: 'contact', minWidth: 100 },
