@@ -63,7 +63,7 @@
 			</view>
 
 			<!-- 摄像头扫码区域 -->
-			<view class="camera-container">
+			<view class="camera-container" :class="{ 'camera-area-collapsed': cameraCollapsed }">
 				<!-- #ifdef APP-PLUS -->
 				<!-- App端 <camera> 组件不支持，点击调起原生扫码（uni.scanCode） -->
 				<view class="app-scan-entry" @click="startAppScan">
@@ -79,7 +79,15 @@
 
 				<!-- #ifdef H5 -->
 				<!-- H5：内嵌实时预览 + 连续扫码（<camera> 组件 H5 不可用，改用 getUserMedia + ZXing 解码） -->
-				<view class="h5-camera">
+				<view class="h5-camera-panel">
+					<view class="h5-camera-toolbar">
+						<text class="h5-camera-toolbar-label">摄像头扫码</text>
+						<view class="h5-camera-toolbar-btn" @click="toggleCameraCollapse">
+							<text class="h5-camera-toolbar-btn-text">{{ cameraCollapsed ? "展开区域" : "收起区域" }}</text>
+							<uni-icons :type="cameraCollapsed ? 'arrow-up' : 'arrow-down'" size="12" color="#64748B"></uni-icons>
+						</view>
+					</view>
+					<view class="h5-camera" :class="{ 'h5-camera-collapsed': cameraCollapsed }">
 					<view id="h5-scan-host" class="h5-camera-host"></view>
 
 					<!-- 运行中：扫描框覆盖层 -->
@@ -104,9 +112,8 @@
 							<text class="permission-desc">请在浏览器设置中允许摄像头后，点击此处重试</text>
 						</view>
 						<view v-else-if="h5State === 'error'" class="permission-placeholder">
-							<uni-icons type="info-filled" size="64" color="#94A3B8"></uni-icons>
-							<text class="permission-title">摄像头不可用</text>
-							<text class="permission-desc">未检测到可用摄像头，请使用下方手动输入</text>
+							<text class="permission-title">{{ cameraError.title }}</text>
+							<text class="permission-desc">{{ cameraError.desc }}</text>
 						</view>
 						<view v-else class="h5-camera-idle">
 							<view class="scan-frame">
@@ -119,6 +126,7 @@
 							<text class="scan-tips-sub">开启后可连续扫码，无需逐个进入扫码</text>
 						</view>
 					</view>
+				</view>
 				</view>
 				<!-- #endif -->
 
@@ -347,7 +355,8 @@ import { ref, computed, onMounted } from "vue";
 import { service } from "/@/cool";
 import { useUserStore } from "/@/cool/store/user";
 import { useCameraPermission } from "/@/hooks/useCameraPermission";
-import { useH5Scanner } from "/@/hooks/useH5Scanner";
+import { useH5Scanner, cameraErrorText } from "/@/hooks/useH5Scanner";
+import { useCameraCollapse } from "/@/hooks/useCameraCollapse";
 import {
 	playSuccessFeedback,
 	playErrorFeedback,
@@ -388,6 +397,14 @@ const h5 = useH5Scanner({
 	},
 });
 const h5State = h5.state;
+// 摄像头启动失败细分文案 + 摄像区域折叠（上方工具条展开/收起；无摄像头等永久故障提示后自动折叠）
+const cameraError = computed(() => cameraErrorText(h5.errorCode.value));
+const { cameraCollapsed, toggleCameraCollapse } = useCameraCollapse(h5.errorCode, () => {
+	// 收起时若摄像头仍在运行，先释放（避免隐藏后继续占用摄像头/耗电）
+	if (h5State.value === "running") {
+		h5.stop();
+	}
+});
 function h5Start() {
 	// "点击开启摄像头"是一次用户手势：趁机解锁 AudioContext，之后扫码才能出声
 	unlockScanAudio();
@@ -2301,4 +2318,61 @@ function goBack() {
 		}
 	}
 }
+		// 摄像头面板：工具条常驻（上方展开/收起），区域可整体折叠
+	.h5-camera-panel {
+		width: 100%;
+		height: 100%;
+		display: flex;
+		flex-direction: column;
+		overflow: hidden;
+
+		.h5-camera-toolbar {
+			flex: 0 0 auto;
+			height: 64rpx;
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			padding: 0 20rpx;
+			box-sizing: border-box;
+			background: #f8fafc;
+			border-bottom: 1rpx solid #e2e8f0;
+
+			.h5-camera-toolbar-label {
+				font-size: 24rpx;
+				color: #475569;
+				font-weight: 500;
+			}
+
+			.h5-camera-toolbar-btn {
+				display: flex;
+				align-items: center;
+				gap: 6rpx;
+				padding: 6rpx 20rpx;
+				border-radius: 999rpx;
+				background: #ffffff;
+				border: 1rpx solid #cbd5e1;
+				cursor: pointer;
+
+				.h5-camera-toolbar-btn-text {
+					font-size: 22rpx;
+					color: #64748b;
+				}
+			}
+		}
+
+		.h5-camera {
+			flex: 1;
+			min-height: 0;
+		}
+
+		.h5-camera.h5-camera-collapsed {
+			display: none;
+		}
+	}
+
+	// 折叠时外层容器跟随收缩（容器是固定高度黑底，不缩则收起后仍是一大块黑色）
+	.camera-container.camera-area-collapsed {
+		height: auto;
+	}
+
 </style>

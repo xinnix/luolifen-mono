@@ -21,7 +21,7 @@ import {
  *
  * 使用方式（页面内）：
  *   <view id="h5-scan-host" class="..."></view>   // hook 会把 <video> 挂载进该容器
- *   const { state, start, stop } = useH5Scanner({
+ *   const { state, errorCode, start } = useH5Scanner({
  *       containerId: "h5-scan-host",
  *       onDecode: (text) => handleScanResult(text),
  *   });
@@ -29,13 +29,47 @@ import {
  * 状态机：
  *   idle（未启动，页面显示"点击开启摄像头"遮罩；点击=用户手势，保证浏览器能弹权限框）
  *     → starting → running（连续解码）
- *     → denied（权限被拒）/ error（无摄像头、摄像头被占用等）
+ *     → denied（权限被拒）/ error（无摄像头、摄像头被占用、非 https 安全环境等）
+ *   error 时通过 errorCode 细分原因，页面用 cameraErrorText() 渲染精准文案。
  *   非 running 状态下再次点击遮罩可重新 start()
  *
  * 平台隔离：非 H5 平台（App/小程序）本函数返回 no-op 桩，页面又只有 H5 模板区
  * 会渲染摄像头容器，因此桩不会被真正调用，ZXing 也不会进入 App/小程序产物。
  */
 export type H5ScanState = "idle" | "starting" | "running" | "denied" | "error";
+
+/** 摄像头启动失败的细分原因（给用户精准文案，不再笼统显示"未检测到可用摄像头"） */
+export type H5CameraErrorCode = "no-camera" | "in-use" | "insecure-context" | "unknown";
+
+/** 各失败原因的展示文案 */
+export interface H5CameraErrorText {
+	title: string;
+	desc: string;
+}
+
+export const H5_CAMERA_ERROR_TEXT: Record<H5CameraErrorCode, H5CameraErrorText> = {
+	"no-camera": {
+		title: "未检测到摄像头",
+		desc: "当前设备没有可用摄像头，请使用下方手动输入",
+	},
+	"in-use": {
+		title: "摄像头被占用",
+		desc: "摄像头正被其他应用或标签页使用，请关闭后点击此处重试",
+	},
+	"insecure-context": {
+		title: "摄像头无法调用",
+		desc: "当前页面不是 https 安全环境，浏览器禁止调用摄像头，请使用下方手动输入",
+	},
+	unknown: {
+		title: "摄像头不可用",
+		desc: "启动摄像头失败，可点击此处重试，或使用下方手动输入",
+	},
+};
+
+/** 根据失败原因取文案（未设置原因时回退到通用文案） */
+export function cameraErrorText(code: H5CameraErrorCode | ""): H5CameraErrorText {
+	return (code && H5_CAMERA_ERROR_TEXT[code]) || H5_CAMERA_ERROR_TEXT.unknown;
+}
 
 export interface UseH5ScannerOptions {
 	/** 预览容器 id，hook 会向其内部 append <video> */
@@ -52,12 +86,15 @@ export interface UseH5ScannerOptions {
 
 export interface H5ScannerApi {
 	state: Ref<H5ScanState>;
+	/** 摄像头启动失败原因（denied 走独立 state，其余失败原因写这里；成功/空闲为空串） */
+	errorCode: Ref<H5CameraErrorCode | "">;
 	start: () => Promise<void>;
 	stop: () => void;
 }
 
 export function useH5Scanner(options: UseH5ScannerOptions): H5ScannerApi {
 	const state = ref<H5ScanState>("idle");
+	const errorCode = ref<H5CameraErrorCode | "">("");
 
 	let start: () => Promise<void>;
 	let stop: () => void;
@@ -97,6 +134,74 @@ export function useH5Scanner(options: UseH5ScannerOptions): H5ScannerApi {
 		])
 	);
 
+	/** 安全上下文 + 浏览器能力预检（返回失败原因，可用则返回 null） */
+	function precheckCameraSupport(): H5CameraErrorCode | null {
+		try {
+			if (typeof navigator === "undefined") return "insecure-context";
+			if (
+				navigator.mediaDevices === undefined ||
+				typeof navigator.mediaDevices.enumerateDevices !== "function"
+			) {
+				return "insecure-context";
+			}
+			if (typeof window !== "undefined" && window.isSecureContext === false) {
+				return "insecure-context";
+			}
+			return null;
+		} catch (e) {
+			return "insecure-context";
+		}
+	}
+
+	/** 把 getUserMedia 抛出的错误细分成用户可理解的失败原因 */
+	function classifyCameraError(err: any): "denied" | H5CameraErrorCode {
+		const name = String(err?.name || "");
+		const msg = String(err?.message || "");
+		const text = `${name} ${msg}`;
+
+		// 权限被拒
+		if (name === "NotAllowedError" || /denied|permission|SecurityError/i.test(text)) {
+			return "denied";
+		}
+		// 摄像头被其他程序/标签页占用
+		if (
+			/NotReadableError|TrackStartError|DeviceInUseError|AbortError|in use|already in use|busy|occupied|being used|another/i.test(
+				text
+			)
+		) {
+			return "in-use";
+		}
+		// 没有可用摄像头 / 约束无法满足
+		if (
+			/NotFoundError|DevicesNotFoundError|OverconstrainedError|ConstraintNotSatisfied|no camera|camera.*not found|no device|no such device|No cameras/i.test(
+				text
+			)
+		) {
+			return "no-camera";
+		}
+		// 非安全上下文 / 浏览器不支持媒体设备接口
+		if (/TypeError|is not a function|mediaDevices|isSecureContext|not a secure context|not supported/i.test(text)) {
+			return "insecure-context";
+		}
+		return "unknown";
+	}
+
+	/** 启动失败统一收口：复位状态、释放资源、写入细分原因 */
+	function failCamera(code: "denied" | H5CameraErrorCode): void {
+		started = false;
+		videoEl?.remove();
+		videoEl = null;
+		stream?.getTracks().forEach((t) => t.stop());
+		stream = null;
+		if (code === "denied") {
+			state.value = "denied";
+			errorCode.value = "";
+		} else {
+			state.value = "error";
+			errorCode.value = code;
+		}
+	}
+
 	/** 启动预览 + 连续解码（幂等） */
 	start = async () => {
 		if (started || state.value === "starting") return;
@@ -104,12 +209,12 @@ export function useH5Scanner(options: UseH5ScannerOptions): H5ScannerApi {
 
 		started = true;
 		state.value = "starting";
+		errorCode.value = "";
 
 		const host = document.getElementById(containerId);
 		if (!host) {
 			console.error(`useH5Scanner: 未找到容器 #${containerId}`);
-			started = false;
-			state.value = "error";
+			failCamera("unknown");
 			return;
 		}
 
@@ -117,6 +222,26 @@ export function useH5Scanner(options: UseH5ScannerOptions): H5ScannerApi {
 		host.querySelector("video")?.remove();
 
 		try {
+			// 1) 能力预检：非 https/localhost、或浏览器无媒体接口 → 无需拉起摄像头，直接判定
+			const supportIssue = precheckCameraSupport();
+			if (supportIssue) {
+				failCamera(supportIssue);
+				return;
+			}
+
+			// 2) 设备枚举：没有任何摄像头 → 直接判定"无摄像头"
+			let hasCam = true;
+			try {
+				const devices = await navigator.mediaDevices.enumerateDevices();
+				hasCam = devices.some((d) => d.kind === "videoinput");
+			} catch (e) {
+				/* 枚举失败不阻断，继续交由 getUserMedia 兜底判定 */
+			}
+			if (!hasCam) {
+				failCamera("no-camera");
+				return;
+			}
+
 			videoEl = document.createElement("video");
 			videoEl.setAttribute("autoplay", "");
 			videoEl.setAttribute("muted", "");
@@ -139,19 +264,7 @@ export function useH5Scanner(options: UseH5ScannerOptions): H5ScannerApi {
 			state.value = "running";
 			loop();
 		} catch (err: any) {
-			started = false;
-			videoEl?.remove();
-			videoEl = null;
-			stream?.getTracks().forEach((t) => t.stop());
-			stream = null;
-
-			const name = String(err?.name || "");
-			const msg = String(err?.message || "");
-			if (name === "NotAllowedError" || /denied|permission|SecurityError/i.test(name + msg)) {
-				state.value = "denied";
-			} else {
-				state.value = "error";
-			}
+			failCamera(classifyCameraError(err));
 			console.error("useH5Scanner: 摄像头启动失败", err);
 		}
 	};
@@ -242,6 +355,7 @@ export function useH5Scanner(options: UseH5ScannerOptions): H5ScannerApi {
 			videoEl = null;
 		}
 		recent.clear();
+		errorCode.value = "";
 		state.value = "idle";
 	};
 
@@ -254,5 +368,5 @@ export function useH5Scanner(options: UseH5ScannerOptions): H5ScannerApi {
 	stop = () => {};
 	// #endif
 
-	return { state, start, stop };
+	return { state, errorCode, start, stop };
 }
