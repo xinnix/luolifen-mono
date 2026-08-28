@@ -27,7 +27,7 @@ import { DealerDealerService } from '../../../dealer/service/dealer';
       const name = ctx?.request?.body?.name;
       const phone = ctx?.request?.body?.phone;
 
-      // 经销商过滤（前端 POST body.dealerId，经销商详情"产品专家"用）：
+      // 经销商过滤（前端 POST body.dealerId，经销商详情"美容师"用）：
       // 内联值而非参数化 andWhere，避免 sqlParams 错位（见上方注释）。
       const reqDealerId = Number(ctx?.request?.body?.dealerId);
       if (Number.isFinite(reqDealerId)) {
@@ -87,7 +87,7 @@ export class AdminUserExpertController extends BaseController {
   userExpertService: UserExpertService;
 
   /**
-   * 迁移产品专家到目标门店
+   * 迁移美容师到目标门店
    */
   @Post('/migrate')
   async migrate(@Body() body: any) {
@@ -99,7 +99,7 @@ export class AdminUserExpertController extends BaseController {
    */
   @Post('/syncDealerId')
   async syncDealerId(@Body() body: any) {
-    const { ids } = body; // 可以传入指定的专家ID数组，如果不传则同步所有
+    const { ids } = body; // 可以传入指定的美容师ID数组，如果不传则同步所有
 
     let experts;
     if (ids && ids.length > 0) {
@@ -145,7 +145,7 @@ export class AdminUserExpertController extends BaseController {
         .getOne();
 
       if (dealer) {
-        // 更新专家的经销商ID
+        // 更新美容师的经销商ID
         await this.userExpertEntity.update(expert.id, {
           dealerId: dealer.id,
         });

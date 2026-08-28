@@ -47,7 +47,7 @@ export class UserWxEntity extends BaseEntity {
   @Column({ comment: '所属经销商名称', nullable: true })
   dealerName: string;
 
-  @Column({ comment: '身份 0-普通用户 1-产品专家 2-美容顾问', default: 0 })
+  @Column({ comment: '身份 0-普通用户 1-美容师 2-美容顾问', default: 0 })
   identity: number;
 
   @Column({ comment: '品牌ID', nullable: true })

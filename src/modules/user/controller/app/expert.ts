@@ -43,7 +43,7 @@ export class AppUserExpertController extends BaseController {
     return this.ok(expert);
   }
 
-  @Get('/dealer', { summary: '获取当前产品专家的门店信息' })
+  @Get('/dealer', { summary: '获取当前美容师的门店信息' })
   async dealer() {
     const userId = this.ctx.user.id;
     const userInfo = await this.userInfoEntity.findOneBy({ id: userId });

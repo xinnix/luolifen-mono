@@ -43,7 +43,7 @@ export class UserEvent {
     if (!user) {
       throw new CoolCommException('用户不存在');
     }
-    //先找产品专家
+    //先找美容师
     const expert = await this.userExpertEntity.findOne({
       where: {
         phone,
@@ -121,7 +121,7 @@ export class UserEvent {
 
   @Event('expert.add')
   async handleExpertAdd(params: any) {
-    //新增专家后，查找用户表的手机号，如果一致则把身份同步给用户
+    //新增美容师后，查找用户表的手机号，如果一致则把身份同步给用户
     const { id, phone } = params;
     const expert = await this.userExpertEntity.findOne({
       where: {

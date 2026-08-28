@@ -121,13 +121,13 @@ export class OrderOrderService extends BaseService {
     pointsPool: number = 0
   ) {
     try {
-      // 服务端守卫：跨池下单校验（防普通用户用销售池、或专家礼品走购买池）
+      // 服务端守卫：跨池下单校验（防普通用户用销售池、或美容师礼品走购买池）
       if (Number(pointsPool) === 1) {
         const userInfo = await this.userInfoEntity.findOne({
           where: { id: userId },
         });
         if (!userInfo || userInfo.identity !== 'expert') {
-          throw new CoolCommException('仅产品专家可使用销售积分兑换');
+          throw new CoolCommException('仅美容师可使用销售积分兑换');
         }
       }
       for (const item of goodsInfo) {

@@ -53,7 +53,7 @@ const TABLE_GROUPS: {
       { name: 'user_info', comment: '终端用户' },
       { name: 'user_wx', comment: '微信绑定' },
       { name: 'user_yz', comment: '有赞绑定' },
-      { name: 'user_expert', comment: '产品专家' },
+      { name: 'user_expert', comment: '美容师' },
       { name: 'user_guide', comment: '美导' },
       { name: 'user_guide_performance_record', comment: '美导业绩记录' },
       { name: 'user_address', comment: '收货地址' },

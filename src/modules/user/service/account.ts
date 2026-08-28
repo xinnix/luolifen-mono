@@ -361,7 +361,7 @@ export class UserAccountService extends BaseService {
       /** 新建账户时绑定的门店归属（扫码领取购买积分时传码当前门店） */
       dealerId?: number;
       dealerName?: string;
-      /** 积分池 0购买 1销售（销售积分记入 salePoints，仅产品专家商城兑换可扣） */
+      /** 积分池 0购买 1销售（销售积分记入 salePoints，仅美容师商城兑换可扣） */
       pool?: number;
     },
     queryRunner?: QueryRunner
@@ -496,7 +496,7 @@ export class UserAccountService extends BaseService {
     }
     const pool = opts.pool ?? 0;
     if (pool === 1) {
-      // 销售池扣减在行锁内校验非负，防止专家商城兑换把销售积分扣成负数
+      // 销售池扣减在行锁内校验非负，防止美容师商城兑换把销售积分扣成负数
       if (points < 0 && account.salePoints + points < 0) {
         throw new CoolCommException('销售积分不足，无法兑换');
       }
@@ -1001,7 +1001,7 @@ export class UserAccountService extends BaseService {
   }
 
   /**
-   * 美容师/专家扫码领取销售积分。
+   * 美容师扫码领取销售积分。
    * 并发安全：同一码的销售积分只允许一份有效领取/挂起，判定在 claimSalePointsInTx 的
    * 独立事务内以 item_code 行锁串行化，并发重复扫码只有一个通过复查。
    */

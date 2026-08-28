@@ -76,7 +76,7 @@ export class UserExpertService extends BaseService {
       },
     });
     if (isExist) {
-      throw new CoolCommException('该手机号已被绑定产品专家，请联系管理员');
+      throw new CoolCommException('该手机号已被绑定美容师，请联系管理员');
     }
 
     // 查询门店信息
@@ -117,7 +117,7 @@ export class UserExpertService extends BaseService {
     if (list.length > 0) {
       const ids = list.map((item: any) => Number(item.id)).filter(Boolean);
       if (ids.length > 0) {
-        // 查所有 identity=expert 且指向这些专家的微信用户账号，用于展示微信关联状态
+        // 查所有 identity=expert 且指向这些美容师的微信用户账号，用于展示微信关联状态
         const bound = await this.userInfoEntity
           .createQueryBuilder('ui')
           .select('ui.identityId', 'identityId')
@@ -177,8 +177,8 @@ export class UserExpertService extends BaseService {
   }
 
   /**
-   * 迁移产品专家到目标门店
-   * @param param { id 专家ID, toDealerId 目标门店ID }
+   * 迁移美容师到目标门店
+   * @param param { id 美容师ID, toDealerId 目标门店ID }
    */
   async migrate(param: any) {
     const { id, toDealerId } = param || {};
@@ -194,7 +194,7 @@ export class UserExpertService extends BaseService {
       },
     });
     if (!expert) {
-      throw new CoolCommException('产品专家不存在');
+      throw new CoolCommException('美容师不存在');
     }
     if (Number(expert.dealerId) === Number(toDealerId)) {
       throw new CoolCommException('目标门店与原门店相同，无需迁移');
@@ -207,7 +207,7 @@ export class UserExpertService extends BaseService {
     if (!target) {
       throw new CoolCommException('目标门店不存在');
     }
-    // 产品专家归属门店，目标必须是门店
+    // 美容师归属门店，目标必须是门店
     if (target.isStore !== 1 && target.level < 2) {
       throw new CoolCommException('目标必须是门店');
     }

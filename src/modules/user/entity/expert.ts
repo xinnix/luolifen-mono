@@ -2,7 +2,7 @@ import { BaseEntity } from '../../base/entity/base';
 import { Column, Entity, Index } from 'typeorm';
 
 /**
- * 产品专家
+ * 美容师
  */
 @Entity('user_expert')
 export class UserExpertEntity extends BaseEntity {

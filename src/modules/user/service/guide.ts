@@ -59,7 +59,7 @@ export class UserGuideService extends BaseService {
     });
     if (isExpert) {
       throw new CoolCommException(
-        '该号码已经绑定为产品专家，用户只能具备一种身份'
+        '该号码已经绑定为美容师，用户只能具备一种身份'
       );
     }
     const isExist = await this.userGuideEntity.findOne({

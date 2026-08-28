@@ -1,5 +1,5 @@
 -- =============================================================================
--- 产品专家商城 — 积分池拆分 & 专家礼品 schema 迁移
+-- 美容师商城 — 积分池拆分 & 美容师礼品 schema 迁移
 -- 适用 MySQL。开发环境 TypeORM synchronize=true 会自动加列，无需执行；
 -- 此脚本主要用于生产环境（synchronize=false）显式执行。执行前请备份相关表。
 --
@@ -29,7 +29,7 @@ ALTER TABLE `order_order`
 
 -- 4. goods_goods 礼品类型列（默认 0=普通：存量礼品均为普通商城礼品）
 ALTER TABLE `goods_goods`
-  ADD COLUMN `targetType` tinyint NOT NULL DEFAULT 0 COMMENT '礼品类型 0普通 1产品专家' AFTER `payType`;
+  ADD COLUMN `targetType` tinyint NOT NULL DEFAULT 0 COMMENT '礼品类型 0普通 1美容师' AFTER `payType`;
 
 -- =============================================================================
 -- 说明：
