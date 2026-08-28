@@ -4,7 +4,7 @@
         <!-- 筛选区域 -->
         <div class="filter-section">
             <el-form :inline="true" :model="filterForm" class="filter-form">
-                <el-form-item label="品牌">
+                <el-form-item v-if="brandOptions.length > 1" label="品牌">
                     <el-select
 v-model="filterForm.brandId" placeholder="请选择品牌" clearable filterable
                         style="width: 200px">
@@ -205,8 +205,10 @@ import {
 
 } from '@element-plus/icons-vue';
 import { useCool } from '/@/cool';
+import { useUserStore } from '../../base/store/user';
 
 const { service } = useCool();
+const user = useUserStore();
 
 // 筛选表单
 const filterForm = reactive({
@@ -312,12 +314,21 @@ const loadSummaryData = async () => {
     }
 };
 
-// 加载品牌列表
+// 加载品牌列表（仅启用品牌，且限定在当前管理员可管理品牌范围内）
 const loadBrands = async () => {
     try {
-        const res = await service.brand.brand.list();
-        if (res) {
-            brandOptions.value = res;
+        const res = await service.brand.brand.list({ status: 1 });
+        // 按当前管理员可管理品牌过滤下拉选项（参考礼品管理页 goods.vue）
+        // 超管 / 未配置 brandIds → 全部品牌；其余仅看本人品牌
+        const userBrandIds = (user.info as any)?.brandIds;
+        let opts = res || [];
+        if (userBrandIds && userBrandIds.length > 0) {
+            opts = opts.filter((x: any) => userBrandIds.includes(String(x.id)));
+        }
+        brandOptions.value = opts;
+        // 默认选中第一个可管理品牌，避免首屏展示无权限品牌的数据
+        if (brandOptions.value.length > 0) {
+            filterForm.brandId = brandOptions.value[0].id;
         }
     } catch (error) {
         console.error('加载品牌列表失败:', error);
@@ -379,6 +390,10 @@ const handleReset = () => {
     filterForm.dateRange = [];
     filterForm.keyword = '';
     pagination.page = 1;
+    // 仅一个可管理品牌时选择框已隐藏，重置后固定回该品牌，避免越权看到其它品牌数据
+    if (brandOptions.value.length === 1) {
+        filterForm.brandId = brandOptions.value[0].id;
+    }
     loadSummaryData();
 };
 
@@ -408,8 +423,9 @@ const formatMoney = (value: any) => {
 };
 
 // 初始化
-onMounted(() => {
-    loadBrands();
+onMounted(async () => {
+    // 先加载品牌并确定默认品牌，再按默认品牌加载统计数据
+    await loadBrands();
     loadDealers();
     loadSummaryData();
 });
