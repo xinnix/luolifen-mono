@@ -456,6 +456,14 @@ const Crud = useCrud(
 );
 
 /**
+ * 同级排序：新加入的经销商展示在最上方
+ * id 为自增主键，随创建单调递增，倒序等价于按创建时间从新到旧
+ */
+function sortNewestFirst(list: any[]) {
+	return (list || []).slice().sort((a: any, b: any) => (b.id || 0) - (a.id || 0));
+}
+
+/**
  * 普通模式：只加载根节点（level=0），展开时懒加载子节点
  */
 async function handleNormalMode(render: (data: any[]) => void) {
@@ -466,13 +474,15 @@ async function handleNormalMode(render: (data: any[]) => void) {
 	// 根节点判定只依据 parentId（不要依赖 level）：
 	// 数据中曾存在 level=0 但 parentId 非空的记录，若用 level 判定会把它们误当成根节点，
 	// 既在顶层重复展示，又在展开父节点时再次出现，导致树形重复渲染
-	const roots = (res || [])
-		.filter((x: any) => !x.parentId)
-		.map((x: any) => ({
-			...x,
-			// 仅当存在实际子节点时才显示展开箭头，避免空节点出现可展开图标
-			hasChildren: (x.childrenTotal || 0) > 0
-		}));
+	const roots = sortNewestFirst(
+		(res || [])
+			.filter((x: any) => !x.parentId)
+			.map((x: any) => ({
+				...x,
+				// 仅当存在实际子节点时才显示展开箭头，避免空节点出现可展开图标
+				hasChildren: (x.childrenTotal || 0) > 0
+			}))
+	);
 	render(roots);
 		console.log("[DEBUG] handleNormalMode roots:", roots.map(r => ({id: r.id, name: r.name, childrenCount: r.childrenCount})));
 	loadStats();
@@ -549,7 +559,8 @@ async function handleSearchMode(render: (data: any[]) => void) {
 
 	// 3. 构建嵌套树
 	const nodeMap = new Map<number, any>();
-	for (const node of allNodes) {
+	// 先按新加入优先排序再建树，保证同级节点（根/子节点）新加入的展示在最上方
+	for (const node of sortNewestFirst(allNodes)) {
 		nodeMap.set(node.id, { ...node, children: [] });
 	}
 	const roots: any[] = [];
@@ -620,11 +631,13 @@ async function loadChildren(row: any, treeNode: any, resolve: (data: any[]) => v
 		}
 
 		const res = await service.dealer.dealer.list(params);
-		const children = (res || []).map((child: any) => ({
-			...child,
-			// 与根节点判定一致：仅当存在实际子节点时才可展开
-			hasChildren: (child.childrenTotal || 0) > 0
-		}));
+		const children = sortNewestFirst(
+			(res || []).map((child: any) => ({
+				...child,
+				// 与根节点判定一致：仅当存在实际子节点时才可展开
+				hasChildren: (child.childrenTotal || 0) > 0
+			}))
+		);
 		resolve(children);
 		console.log("[DEBUG] loadChildren for", row.id, row.name, "got", children.length, "children, sample childrenCount:", children[0]?.childrenCount);
 	} catch (error) {
