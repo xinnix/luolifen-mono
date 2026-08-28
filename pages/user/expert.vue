@@ -4,11 +4,11 @@
 			<!-- 头部操作区域 -->
 			<view class="header-section">
 				<view class="title-bar">
-					<text class="page-title">产品专家管理</text>
+					<text class="page-title">美容师管理</text>
 					<view class="action-buttons">
 						<button class="btn btn-primary" @click="showAddExpertModal">
 							<uni-icons type="plus" size="16" color="#fff"></uni-icons>
-							<text>新增专家</text>
+							<text>新增美容师</text>
 						</button>
 						<!-- <button class="btn btn-outline" @click="showInviteModal">
 							<uni-icons type="chatboxes" size="16" color="#6B7280"></uni-icons>
@@ -25,7 +25,7 @@
 							<input
 								class="search-input"
 								type="text"
-								placeholder="搜索专家姓名、手机号"
+								placeholder="搜索美容师姓名、手机号"
 								v-model="searchKeyword"
 								@input="onSearchInput"
 								@confirm="handleSearch"
@@ -38,7 +38,7 @@
 				</view>
 			</view>
 
-			<!-- 专家列表 -->
+			<!-- 美容师列表 -->
 			<view class="expert-list">
 				<view
 					v-for="(item, index) in expertList"
@@ -98,24 +98,24 @@
 				<view v-if="expertList.length === 0" class="empty-state">
 					<uni-icons type="person" size="80" color="#D1D5DB"></uni-icons>
 					<text class="empty-text">
-						{{ searchKeyword ? "没有找到匹配的产品专家" : "暂无产品专家" }}
+						{{ searchKeyword ? "没有找到匹配的美容师" : "暂无美容师" }}
 					</text>
 					<button
 						v-if="!searchKeyword"
 						class="btn btn-primary"
 						@click="showAddExpertModal"
 					>
-						<text>新增第一个专家</text>
+						<text>新增第一个美容师</text>
 					</button>
 				</view>
 			</view>
 		</view>
 
-		<!-- 新增/编辑专家弹窗 -->
+		<!-- 新增/编辑美容师弹窗 -->
 		<cl-popup v-model="showExpertModal" direction="bottom" size="70%">
 			<view class="modal-content">
 				<view class="modal-header">
-					<text class="modal-title">{{ isEdit ? "编辑专家" : "新增专家" }}</text>
+					<text class="modal-title">{{ isEdit ? "编辑美容师" : "新增美容师" }}</text>
 					<view class="close-btn" @click="closeExpertModal">
 						<uni-icons type="close" size="20" color="#6B7280"></uni-icons>
 					</view>
@@ -123,8 +123,8 @@
 
 				<view class="modal-body">
 					<cl-form ref="expertForm" :model="expertForm" :rules="expertRules">
-						<cl-form-item label="专家姓名" prop="name">
-							<cl-input v-model="expertForm.name" placeholder="请输入专家姓名" />
+						<cl-form-item label="美容师姓名" prop="name">
+							<cl-input v-model="expertForm.name" placeholder="请输入美容师姓名" />
 						</cl-form-item>
 
 						<cl-form-item label="手机号码" prop="phone">
@@ -146,7 +146,7 @@
 		<cl-popup v-model="showInvitePopup" direction="bottom" size="60%">
 			<view class="modal-content">
 				<view class="modal-header">
-					<text class="modal-title">邀请专家注册</text>
+					<text class="modal-title">邀请美容师注册</text>
 					<view class="close-btn" @click="closeInviteModal">
 						<uni-icons type="close" size="20" color="#6B7280"></uni-icons>
 					</view>
@@ -155,7 +155,7 @@
 				<view class="modal-body">
 					<view class="invite-content">
 						<view class="invite-desc">
-							<text>通过小程序卡片邀请同事注册成为产品专家</text>
+							<text>通过小程序卡片邀请同事注册成为美容师</text>
 						</view>
 
 						<view class="invite-info">
@@ -216,7 +216,7 @@ const expertForm = reactive({
 
 // 表单验证规则
 const expertRules = {
-	name: [{ required: true, message: "请输入专家姓名" }],
+	name: [{ required: true, message: "请输入美容师姓名" }],
 	phone: [
 		{ required: true, message: "请输入手机号码" },
 		{ pattern: /^1[3-9]\d{9}$/, message: "请输入正确的手机号码" },
@@ -238,7 +238,7 @@ onMounted(() => {
 	loadDealerInfo();
 });
 
-// 加载专家列表
+// 加载美容师列表
 const loadExpertList = async () => {
 	try {
 		const params: any = {
@@ -256,7 +256,7 @@ const loadExpertList = async () => {
 		});
 		expertList.value = res.list || [];
 	} catch (error) {
-		console.error("加载专家列表失败:", error);
+		console.error("加载美容师列表失败:", error);
 		uni.showToast({
 			title: "加载失败",
 			icon: "error",
@@ -299,7 +299,7 @@ const clearSearch = () => {
 	loadExpertList();
 };
 
-// 显示新增专家弹窗
+// 显示新增美容师弹窗
 const showAddExpertModal = () => {
 	isEdit.value = false;
 	currentExpert.value = null;
@@ -307,7 +307,7 @@ const showAddExpertModal = () => {
 	showExpertModal.value = true;
 };
 
-// 编辑专家
+// 编辑美容师
 const editExpert = (expert: any) => {
 	isEdit.value = true;
 	currentExpert.value = expert;
@@ -326,19 +326,19 @@ const resetExpertForm = () => {
 	expertForm.status = 1;
 };
 
-// 关闭专家弹窗
+// 关闭美容师弹窗
 const closeExpertModal = () => {
 	showExpertModal.value = false;
 	resetExpertForm();
 };
 
-// 保存专家
+// 保存美容师
 const saveExpert = async () => {
 	try {
 		// 表单验证
 		if (!expertForm.name.trim()) {
 			uni.showToast({
-				title: "请输入专家姓名",
+				title: "请输入美容师姓名",
 				icon: "error",
 			});
 			return;
@@ -363,7 +363,7 @@ const saveExpert = async () => {
 		// 新增前校验：员工需已绑定经销商管理员（有门店），否则后端无法确定归属门店
 		if (!isEdit.value && !user.info?.dealerId) {
 			uni.showToast({
-				title: "当前账号未绑定门店，无法新增专家",
+				title: "当前账号未绑定门店，无法新增美容师",
 				icon: "none",
 			});
 			return;
@@ -396,7 +396,7 @@ const saveExpert = async () => {
 		closeExpertModal();
 		loadExpertList();
 	} catch (error) {
-		console.error("保存专家失败:", error);
+		console.error("保存美容师失败:", error);
 		uni.showModal({
 			title: "保存失败",
 			showCancel: false,
@@ -407,12 +407,12 @@ const saveExpert = async () => {
 	}
 };
 
-// 删除专家
+// 删除美容师
 const deleteExpert = async (expert: any) => {
 	try {
 		const res = await uni.showModal({
 			title: "确认删除",
-			content: `确定要删除专家「${expert.name}」吗？删除后无法恢复。`,
+			content: `确定要删除美容师「${expert.name}」吗？删除后无法恢复。`,
 		});
 
 		if (res.confirm) {
@@ -424,7 +424,7 @@ const deleteExpert = async (expert: any) => {
 			loadExpertList();
 		}
 	} catch (error) {
-		console.error("删除专家失败:", error);
+		console.error("删除美容师失败:", error);
 		uni.showToast({
 			title: "删除失败",
 			icon: "error",
@@ -432,7 +432,7 @@ const deleteExpert = async (expert: any) => {
 	}
 };
 
-// 切换专家状态
+// 切换美容师状态
 const toggleExpertStatus = async (expert: any) => {
 	try {
 		const newStatus = expert.status === 1 ? 0 : 1;
@@ -440,7 +440,7 @@ const toggleExpertStatus = async (expert: any) => {
 
 		const res = await uni.showModal({
 			title: "确认操作",
-			content: `确定要${statusText}专家「${expert.name}」吗？`,
+			content: `确定要${statusText}美容师「${expert.name}」吗？`,
 		});
 
 		if (res.confirm) {

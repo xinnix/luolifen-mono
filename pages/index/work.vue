@@ -98,8 +98,8 @@
 							></uni-icons>
 						</view>
 						<view class="function-content">
-							<text class="function-title">产品专家管理</text>
-							<text class="function-desc">新增、删除产品专家</text>
+							<text class="function-title">美容师管理</text>
+							<text class="function-desc">新增、删除美容师</text>
 						</view>
 					</view>
 				</view>
@@ -124,7 +124,7 @@ const goToReceiveList = () => {
 	});
 };
 
-// 跳转到产品专家管理
+// 跳转到美容师管理
 const goToProductExpert = () => {
 	uni.navigateTo({
 		url: "/pages/user/expert",
