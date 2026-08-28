@@ -139,6 +139,7 @@
 							class="manual-input"
 							@confirm="handleTestCode"
 							confirm-type="done"
+							confirm-hold="true"
 						/>
 						<view class="input-btn" @click="handleTestCode">
 							<text>核对</text>
@@ -485,6 +486,11 @@ import { service } from "/@/cool";
 import { useUserStore } from "/@/cool/store/user";
 import { useCameraPermission } from "/@/hooks/useCameraPermission";
 import { useH5Scanner } from "/@/hooks/useH5Scanner";
+import {
+	playSuccessFeedback,
+	playErrorFeedback,
+	unlockScanAudio,
+} from "/@/hooks/useScanFeedback";
 const user = useUserStore();
 // 摄像头权限管理（用户拒绝后引导去设置页重新开启）
 const { status, cameraAuthorized, requestCameraPermission } = useCameraPermission();
@@ -499,6 +505,8 @@ const h5 = useH5Scanner({
 });
 const h5State = h5.state;
 function h5Start() {
+	// "点击开启摄像头"是一次用户手势：趁机解锁 AudioContext，之后扫码才能出声
+	unlockScanAudio();
 	h5.start();
 }
 // 响应式数据
@@ -835,8 +843,11 @@ function handleCameraError(e: any) {
 	});
 }
 
-function handleTestCode() {
-	if (!testCodeInput.value.trim()) {
+function handleTestCode(e?: any) {
+	// 手动输入也属于用户手势：解锁 AudioContext，保证未开启摄像头时也有提示音
+	unlockScanAudio();
+	const input = e?.detail?.value ?? e?.value ?? testCodeInput.value;
+	if (!input.trim()) {
 		uni.showToast({
 			title: "请输入条码",
 			icon: "none",
@@ -844,7 +855,7 @@ function handleTestCode() {
 		return;
 	}
 
-	handleScanResult(testCodeInput.value.trim());
+	handleScanResult(input.trim());
 	testCodeInput.value = "";
 }
 
@@ -890,6 +901,7 @@ function handleScanResult(code: string) {
 						type: "error",
 						message: `产品码 ${code} 所在箱码已核对，无需重复扫描`,
 					};
+					playErrorFeedback();
 					return;
 				}
 				found = true;
@@ -905,6 +917,7 @@ function handleScanResult(code: string) {
 			type: "success",
 			message: scanMessage,
 		};
+		playSuccessFeedback();
 
 		// 自动清除结果提示
 		setTimeout(() => {
@@ -913,7 +926,7 @@ function handleScanResult(code: string) {
 	} else {
 		// 不在转运单清单中 → 记录为额外码（多收）：整箱/未拆箱箱内码等由服务端按"连箱挂起"处理
 		addExtraCode(code);
-		uni.vibrateShort({ type: "medium" });
+		playErrorFeedback();
 		lastScanResult.value = {
 			type: "extra",
 			message: `额外码 ${code} 已记录（不在转运单清单中），可在核验结果中移除`,

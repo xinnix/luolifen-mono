@@ -171,6 +171,7 @@
 						class="manual-input"
 						@confirm="handleManualInput"
 						confirm-type="done"
+						confirm-hold="true"
 						type="text"
 					/>
 					<view class="input-btn" @click="handleManualInput">
@@ -347,6 +348,12 @@ import { service } from "/@/cool";
 import { useUserStore } from "/@/cool/store/user";
 import { useCameraPermission } from "/@/hooks/useCameraPermission";
 import { useH5Scanner } from "/@/hooks/useH5Scanner";
+import {
+	playSuccessFeedback,
+	playErrorFeedback,
+	unlockScanAudio,
+	vibrate,
+} from "/@/hooks/useScanFeedback";
 
 // 页面参数
 const props = defineProps<{
@@ -382,6 +389,8 @@ const h5 = useH5Scanner({
 });
 const h5State = h5.state;
 function h5Start() {
+	// "点击开启摄像头"是一次用户手势：趁机解锁 AudioContext，之后扫码才能出声
+	unlockScanAudio();
 	h5.start();
 }
 
@@ -678,17 +687,10 @@ function showBrandConfirmDialog(brandName: string): Promise<boolean> {
 	});
 }
 
-// 播放成功音效
+// 播放成功音效（H5 合成提示音，小程序/App 走原生音频资源，详见 useScanFeedback）
 function playSuccessSound() {
 	try {
-		uni.vibrateShort(); // 震动反馈
-		// 注意：音效文件需要放在 static 目录下
-		// 如果需要音效，可以取消下面的注释
-		// if (uni.createInnerAudioContext) {
-		//     const innerAudioContext = uni.createInnerAudioContext()
-		//     innerAudioContext.src = '/static/sounds/success.mp3'
-		//     innerAudioContext.play()
-		// }
+		playSuccessFeedback();
 	} catch (error) {
 		console.log("播放成功音效失败:", error);
 	}
@@ -697,14 +699,7 @@ function playSuccessSound() {
 // 播放错误音效
 function playErrorSound() {
 	try {
-		uni.vibrateShort(); // 震动反馈
-		// 注意：音效文件需要放在 static 目录下
-		// 如果需要音效，可以取消下面的注释
-		// if (uni.createInnerAudioContext) {
-		//     const innerAudioContext = uni.createInnerAudioContext()
-		//     innerAudioContext.src = '/static/sounds/error.mp3'
-		//     innerAudioContext.play()
-		// }
+		playErrorFeedback();
 	} catch (error) {
 		console.log("播放错误音效失败:", error);
 	}
@@ -849,10 +844,13 @@ function handleCameraError(e: any) {
 	});
 }
 
-// 手动输入处理
-function handleManualInput() {
+// 手动输入处理（回车提交/扫码枪连扫也走这里，confirm 事件优先取 e.detail.value 防竞态）
+function handleManualInput(e?: any) {
+	// 手动输入也属于用户手势：解锁 AudioContext，保证未开启摄像头时也有提示音
+	unlockScanAudio();
 	// 深度清理输入值，去除所有可能的干扰字符
-	let cleanedInput = manualInput.value;
+	const rawInput = e?.detail?.value ?? e?.value ?? manualInput.value;
+	let cleanedInput = rawInput;
 
 	// 第一步：基础清理
 	cleanedInput = cleanedInput.trim();
@@ -864,11 +862,11 @@ function handleManualInput() {
 	cleanedInput = cleanedInput.replace(/[\u200B-\u200D\uFEFF]/g, "");
 
 	console.log("输入清理过程:", {
-		original: manualInput.value,
-		originalLength: manualInput.value.length,
+		original: rawInput,
+		originalLength: rawInput.length,
 		cleaned: cleanedInput,
 		cleanedLength: cleanedInput.length,
-		originalBytes: [...manualInput.value].map((c) => c.charCodeAt(0)),
+		originalBytes: [...rawInput].map((c) => c.charCodeAt(0)),
 		cleanedBytes: [...cleanedInput].map((c) => c.charCodeAt(0)),
 	});
 
@@ -1331,7 +1329,7 @@ function showScanResult(type: "success" | "error", message: string) {
 
 	// 播放提示音
 	if (type === "success") {
-		uni.vibrateShort();
+		vibrate("light");
 	}
 
 	// 3秒后自动清除

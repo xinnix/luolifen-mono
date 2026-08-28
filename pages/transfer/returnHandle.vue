@@ -93,6 +93,7 @@
 						class="manual-input"
 						@confirm="handleManualInput"
 						confirm-type="done"
+						confirm-hold="true"
 						type="text"
 					/>
 					<view class="input-btn" @click="handleManualInput">
@@ -339,8 +340,8 @@ function handleCameraError() {
 }
 
 // 手动输入
-async function handleManualInput() {
-	const code = cleanCode(manualInput.value);
+async function handleManualInput(e?: any) {
+	const code = cleanCode(e?.detail?.value ?? e?.value ?? manualInput.value);
 	if (!code) {
 		showResult("error", "请输入产品码");
 		return;
