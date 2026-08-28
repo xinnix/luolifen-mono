@@ -8,7 +8,7 @@
 			<!-- 删除按钮 -->
 			<!-- <cl-multi-delete-btn /> -->
 			<!-- 快捷退货入库按钮 -->
-			<el-button type="danger" @click="openReturnInboundPanel" v-if="isHeadDealer">
+			<el-button type="danger" @click="openReturnInboundPanel" v-permission="service.inventory.transfer.permission.quickReturnInbound">
 				<el-icon><refresh-left /></el-icon>
 				快捷退货入库
 			</el-button>
@@ -75,7 +75,7 @@ defineOptions({
 import { useCrud, useTable, useUpsert, useSearch } from '@cool-vue/crud';
 import { useCool } from '/@/cool';
 import { useI18n } from 'vue-i18n';
-import { ref, computed, nextTick, onMounted, onActivated, onUnmounted } from 'vue';
+import { ref, nextTick, onMounted, onActivated, onUnmounted } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import {
 	Document,
@@ -94,10 +94,6 @@ const { service } = useCool();
 const { t } = useI18n();
 const user = useUserStore();
 
-// 是否为总部管理员（快捷退货入库仅限总部管理员使用）
-const isHeadDealer = computed(() => {
-    return user.info?.dealerId == 1 || user.info?.dealer?.level === 0;
-});
 const selectedStatus = ref<number>(0);
 
 // 异常筛选状态
