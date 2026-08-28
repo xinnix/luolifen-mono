@@ -96,7 +96,7 @@ const selectedBrand = ref<number | undefined>(undefined);
 
 async function loadBrandList() {
 	try {
-		const res = await service.brand.brand.list();
+		const res = await service.brand.brand.list({ status: 1 });
 		brandList.value = res || [];
 	} catch (error) {
 		console.error("加载品牌列表失败:", error);
@@ -798,6 +798,15 @@ const Search = useSearch({
 		await loadBrandList();
 		const brandOptions = buildBrandOptions();
 		Search.value?.setOptions("brandId", brandOptions);
+		// 可选品牌 ≤1 → 隐藏品牌筛选（用户不感知多品牌，数据固定该品牌）
+		if (brandOptions.length <= 1) {
+			Search.value?.hideItem("brandId");
+		}
+		// 普通管理员（配置了品牌权限）：锁定不可清空，防止清空后越权查看所有品牌产品
+		const userBrandIds = user.info?.brandIds;
+		if (userBrandIds && userBrandIds.length > 0) {
+			Search.value?.setProps("brandId", { clearable: false });
+		}
 		if (brandOptions.length > 0 && !selectedBrand.value) {
 			selectedBrand.value = brandOptions[0].value;
 			Search.value?.setForm("brandId", brandOptions[0].value);

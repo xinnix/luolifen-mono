@@ -12,7 +12,8 @@
 
             <!-- 筛选栏 -->
             <div class="filter-bar">
-                <div class="filter-item">
+                <!-- 仅一个可管理品牌时隐藏品牌筛选，避免用户感知多品牌（数据已固定该品牌） -->
+                <div v-if="brandOptions.length > 1" class="filter-item">
                     <span class="filter-label">品牌</span>
                     <el-select
 v-model="brandId" placeholder="全部品牌" style="width: 160px" :disabled="loading"

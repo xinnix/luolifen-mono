@@ -132,7 +132,7 @@ const stats = reactive({ dealers: 0, dealersActive: 0, stores: 0, storesActive: 
 
 async function loadBrandList() {
 	try {
-		const res = await service.brand.brand.list();
+		const res = await service.brand.brand.list({ status: 1 });
 		brandList.value = res || [];
 	} catch (error) {
 		console.error("加载品牌列表失败:", error);
@@ -670,15 +670,22 @@ onMounted(async () => {
 	await loadBrandList();
 	const brandOptions = buildBrandOptions();
 
-	// 仅"能查看所有品牌"的用户（无品牌限制，或管辖范围覆盖全部品牌）允许清空筛选；
-	// 普通管理员只能在自己管辖品牌间切换，禁止清空，防止越权查看所有品牌经销商
+	// 是否可查看全部品牌：无品牌限制，或管辖范围覆盖全部启用品牌（精确集合判断）
 	const userBrandIds = user.info?.brandIds;
-	const canViewAllBrands = !userBrandIds || userBrandIds.length === brandList.value.length;
+	const canViewAllBrands =
+		!userBrandIds ||
+		userBrandIds.length === 0 ||
+		brandList.value.every(x => userBrandIds.includes(String(x.id)));
 
-	if (canViewAllBrands) {
+	// 可选品牌 ≤1 → 隐藏品牌筛选（用户不感知多品牌，数据固定该品牌）
+	if (brandOptions.length <= 1) {
+		Search.value?.hideItem('brandId');
+	}
+
+	if (canViewAllBrands && brandOptions.length > 1) {
 		brandOptions.unshift({ label: t('全部品牌'), value: '' });
 	} else {
-		// 普通管理员：隐藏 clear 按钮，锁定品牌筛选不可清空
+		// 普通管理员：隐藏 clear 按钮，锁定品牌筛选不可清空，防止越权查看所有品牌经销商
 		Search.value?.setProps('brandId', { clearable: false });
 	}
 

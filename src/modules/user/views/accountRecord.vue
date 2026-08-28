@@ -49,18 +49,48 @@ const user = useUserStore();
 const brandList = ref<any[]>([]);
 function onExportData() {
 	return service.user.accountRecord.list({
+		brandId: Crud.value?.params?.brandId,
 		type: Crud.value?.params?.type,
 		keyWord: Crud.value?.params?.keyWord
 	});
 }
-// 加载品牌列表
+// 加载品牌列表（仅启用品牌）
 async function loadBrandList() {
 	try {
-		const res = await service.brand.brand.list();
+		const res = await service.brand.brand.list({ status: 1 });
 		brandList.value = res || [];
 	} catch (error) {
 		console.error('加载品牌列表失败:', error);
 	}
+}
+
+// 配置品牌筛选：选项限定在当前管理员可管理品牌范围内（参考礼品管理页 goods.vue）
+// 可选品牌 ≤1 时隐藏品牌选择框，用户不感知多品牌（数据固定该品牌）
+function setupBrandFilter() {
+	const raw = (user.info as any)?.brandIds;
+	const ids: string[] = Array.isArray(raw) ? raw : [];
+	// 未配置 brandIds 或管理全部启用品牌 → 视为不限
+	const managesAll = ids.length === 0 || brandList.value.every(x => ids.includes(String(x.id)));
+
+	// 不限 → 全部启用品牌；否则仅本人可管理品牌
+	const concrete = brandList.value
+		.filter(x => managesAll || ids.includes(String(x.id)))
+		.map(x => ({ label: x.name, value: x.id }));
+
+	const brandOptions = [...concrete];
+	if (managesAll && concrete.length > 1) {
+		brandOptions.unshift({ label: t('全部品牌'), value: '' });
+	}
+	Search.value?.setOptions('brandId', brandOptions);
+
+	if (concrete.length <= 1) {
+		Search.value?.hideItem('brandId');
+	}
+
+	// 默认值：不限 → 全部品牌；否则第一个可管理品牌
+	const defaultBrandId = managesAll ? '' : (concrete[0]?.value ?? '');
+	Search.value?.setForm('brandId', defaultBrandId);
+	Crud.value?.refresh(managesAll ? {} : { brandId: defaultBrandId });
 }
 
 const options = reactive({
@@ -272,39 +302,13 @@ const Search = useSearch({
 			type: form.type,
 			keyWord: form.keyWord
 		});
-	},
-	onLoad: (form: any) => {
-		// 设置品牌选项
-		const userBrandIds = user.info?.brandIds;
-		let brandOptions = brandList.value.map(x => ({
-			label: x.name,
-			value: x.id
-		}));
-
-		// 根据用户权限筛选品牌
-		if (userBrandIds && userBrandIds.length > 0) {
-			brandOptions = brandOptions.filter(x => userBrandIds.includes(x.value + ''));
-		}
-
-		// 判断是否显示"全部品牌"选项
-		const showAllOption = !userBrandIds || userBrandIds.length === brandList.value.length;
-		if (showAllOption) {
-			brandOptions.unshift({ label: t('全部品牌'), value: '' });
-			form.brandId = ''; // 默认选择全部
-		} else if (brandOptions.length > 0) {
-			form.brandId = brandOptions[0].value; // 默认选择第一个品牌
-		}
-
-		Search.value?.setOptions('brandId', brandOptions);
-
-		// 触发初始搜索
-		const initialParams = showAllOption ? {} : { brandId: form.brandId };
-		Crud.value?.refresh(initialParams);
 	}
 });
 
-onMounted(() => {
-	loadBrandList();
+onMounted(async () => {
+	// 先加载品牌再配置筛选并触发首屏加载，避免品牌未返回时下拉为空的竞态
+	await loadBrandList();
+	setupBrandFilter();
 });
 
 // cl-crud
@@ -313,7 +317,7 @@ const Crud = useCrud(
 		service: service.user.accountRecord
 	},
 	app => {
-		// 不在这里调用 refresh，由 Search 的 onLoad 处理初始加载
+		// 不在这里调用 refresh，初始加载由 onMounted 中 setupBrandFilter 统一处理
 	}
 );
 
