@@ -1,9 +1,11 @@
 import { Inject, Provide } from '@midwayjs/core';
 import { BaseService, CoolCommException } from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { ProductProductEntity } from '../entity/product';
 import { ProductPointEntity } from '../entity/point';
+import { ItemCodeCodeEntity } from '../../itemcode/entity/code';
+import { InventoryStockEntity } from '../../inventory/entity/stock';
 import { ProductTagService } from './productTag';
 
 /**
@@ -16,6 +18,12 @@ export class ProductProductService extends BaseService {
 
   @InjectEntityModel(ProductPointEntity)
   productPointEntity: Repository<ProductPointEntity>;
+
+  @InjectEntityModel(ItemCodeCodeEntity)
+  itemCodeCodeEntity: Repository<ItemCodeCodeEntity>;
+
+  @InjectEntityModel(InventoryStockEntity)
+  inventoryStockEntity: Repository<InventoryStockEntity>;
 
   @Inject()
   productTagService: ProductTagService;
@@ -32,6 +40,39 @@ export class ProductProductService extends BaseService {
     //   status: 1,
     // });
     return product;
+  }
+
+  /**
+   * 删除校验：已有产品码或库存记录关联的产品禁止物理删除
+   * （码信息、库存均依赖产品表回查产品名称，产品被删除后扫码不显示产品信息）
+   */
+  async delete(ids: any) {
+    const idList = (Array.isArray(ids) ? ids : [ids])
+      .map(Number)
+      .filter(Boolean);
+    if (idList.length === 0) {
+      return;
+    }
+
+    const codeCount = await this.itemCodeCodeEntity.count({
+      where: { productId: In(idList) },
+    });
+    if (codeCount > 0) {
+      throw new CoolCommException(
+        `已有 ${codeCount} 个产品码关联所选产品，无法删除，请改为下架`
+      );
+    }
+
+    const stockCount = await this.inventoryStockEntity.count({
+      where: { productId: In(idList) },
+    });
+    if (stockCount > 0) {
+      throw new CoolCommException(
+        `已有 ${stockCount} 条库存记录关联所选产品，无法删除，请改为下架`
+      );
+    }
+
+    return super.delete(ids);
   }
 
   async info(id: any) {

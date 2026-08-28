@@ -124,8 +124,9 @@ export class ItemCodeCodeService extends BaseService {
     return {
       ...codeInfo,
       codeType: codeInfo.type,
-      productName: productInfo?.name,
-      catNumber: productInfo?.catNumber,
+      // 产品被删除后回查不到，兜底用码上冗余存储的名称/货号
+      productName: productInfo?.name ?? codeInfo.productName,
+      catNumber: productInfo?.catNumber ?? codeInfo.catNumber,
       spec: productInfo?.spec,
       batchNo: productInfo?.batchNo,
     };
