@@ -109,7 +109,7 @@ const options = reactive({
 			type: 'primary'
 		},
 		{
-			label: t('产品专家'),
+			label: t('美容师'),
 			value: 'expert',
 			type: 'success'
 		},

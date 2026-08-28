@@ -160,7 +160,7 @@ const options = reactive({
 	],
 	targetType: [
 		{ label: t("普通礼品"), value: 0 },
-		{ label: t("产品专家礼品"), value: 1 },
+		{ label: t("美容师礼品"), value: 1 },
 	],
 });
 

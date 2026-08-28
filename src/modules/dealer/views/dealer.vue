@@ -691,7 +691,7 @@ const Crud = useCrud(
 		service: service.dealer.dealer,
 		onDelete(selection, { next }) {
 			ElMessageBox.confirm(
-				`删除经销商数据会同步删除该经销商所有管理账号、美导、产品专家，请确认是否继续？`,
+				`删除经销商数据会同步删除该经销商所有管理账号、美导、美容师，请确认是否继续？`,
 				"特别提醒",
 				{
 					type: "warning",

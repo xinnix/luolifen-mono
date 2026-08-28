@@ -115,7 +115,7 @@ const Upsert = useUpsert({
 		{
 			label: t("姓名"),
 			prop: "name",
-			component: { name: "el-input", props: { clearable: true, placeholder: "请输入产品专家姓名" } },
+			component: { name: "el-input", props: { clearable: true, placeholder: "请输入美容师姓名" } },
 			span: 12,
 			required: true,
 		},

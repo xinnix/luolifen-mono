@@ -112,8 +112,8 @@
 				</div>
 			</el-tab-pane>
 
-			<!-- Tab 3: 产品专家管理 -->
-			<el-tab-pane label="产品专家管理" name="expert">
+			<!-- Tab 3: 美容师管理 -->
+			<el-tab-pane label="美容师管理" name="expert">
 				<div class="tab-content">
 					<div class="tab-toolbar">
 						<el-button type="primary" size="small" @click="openExpertDialog()">新增</el-button>
@@ -277,10 +277,10 @@ label="用户名" prop="username" :rules="[
 			</template>
 		</el-dialog>
 
-		<!-- ====== 产品专家对话框 ====== -->
-		<el-dialog v-model="expertDlg.visible" :title="expertDlg.isEdit ? '编辑产品专家' : '新增产品专家'" width="450px">
+		<!-- ====== 美容师对话框 ====== -->
+		<el-dialog v-model="expertDlg.visible" :title="expertDlg.isEdit ? '编辑美容师' : '新增美容师'" width="450px">
 			<el-form ref="expertFormRef" :model="expertDlg.form" label-width="100px">
-				<el-form-item label="专家姓名" prop="name" :rules="[{ required: true, message: '请输入姓名' }]">
+				<el-form-item label="美容师姓名" prop="name" :rules="[{ required: true, message: '请输入姓名' }]">
 					<el-input v-model="expertDlg.form.name" clearable />
 				</el-form-item>
 				<el-form-item label="手机号" prop="phone" :rules="[{ required: true, message: '请输入手机号' }]">
@@ -292,10 +292,10 @@ label="用户名" prop="username" :rules="[
 				<el-button type="primary" :loading="expertDlg.submitting" @click="submitExpert">确认</el-button>
 			</template>
 		</el-dialog>
-		<!-- ====== 产品专家迁移对话框 ====== -->
-		<el-dialog v-model="expertMigrateDlg.visible" title="产品专家迁移" width="480px">
+		<!-- ====== 美容师迁移对话框 ====== -->
+		<el-dialog v-model="expertMigrateDlg.visible" title="美容师迁移" width="480px">
 			<div style="margin-bottom: 16px; color: var(--el-text-color-regular); line-height: 1.6;">
-				将把产品专家 <b>{{ expertMigrateDlg.expertName }}</b> 迁移到所选门店，迁移后该专家的所属门店与所属经销商将同步更新。
+				将把美容师 <b>{{ expertMigrateDlg.expertName }}</b> 迁移到所选门店，迁移后该美容师的所属门店与所属经销商将同步更新。
 			</div>
 			<el-form label-width="90px">
 				<el-form-item label="目标门店" required>
@@ -485,7 +485,7 @@ async function toggleAccountStatus(row: any) {
 	} catch (err: any) { ElMessage.error(err.message || '操作失败'); }
 }
 
-// ============ 产品专家管理 ============
+// ============ 美容师管理 ============
 const expertList = ref<any[]>([]);
 const expertLoading = ref(false);
 const expertPage = ref(1);
@@ -503,7 +503,7 @@ async function fetchExpertList() {
 		const r = await service.user.expert.page({ dealerId: dealerId.value, page: expertPage.value, size: expertSize.value });
 		expertList.value = r.list || [];
 		expertTotal.value = r.pagination?.total || 0;
-	} catch (err: any) { ElMessage.error(err.message || '获取产品专家列表失败'); } finally { expertLoading.value = false; }
+	} catch (err: any) { ElMessage.error(err.message || '获取美容师列表失败'); } finally { expertLoading.value = false; }
 }
 
 function openExpertDialog(row?: any) {
@@ -527,7 +527,7 @@ async function submitExpert() {
 
 async function deleteExpert(row: any) {
 	try {
-		await ElMessageBox.confirm(t('确定删除该产品专家？'), t('提示'), { type: 'warning' });
+		await ElMessageBox.confirm(t('确定删除该美容师？'), t('提示'), { type: 'warning' });
 		await service.user.expert.delete({ ids: [row.id] });
 		ElMessage.success('删除成功'); await fetchExpertList();
 	} catch (_) { }
@@ -540,7 +540,7 @@ async function toggleExpertStatus(row: any) {
 	} catch (err: any) { ElMessage.error(err.message || '操作失败'); }
 }
 
-// ============ 产品专家迁移 ============
+// ============ 美容师迁移 ============
 const expertMigrateDlg = reactive({
 	visible: false,
 	submitting: false,
@@ -570,8 +570,8 @@ async function submitExpertMigrate() {
 	if (expertMigrateDlg.toDealerId === expertMigrateDlg.fromDealerId) { ElMessage.warning('目标门店不能与原门店相同'); return; }
 	try {
 		await ElMessageBox.confirm(
-			`确定将产品专家「${expertMigrateDlg.expertName}」迁移到所选门店？`,
-			'产品专家迁移',
+			`确定将美容师「${expertMigrateDlg.expertName}」迁移到所选门店？`,
+			'美容师迁移',
 			{ type: 'warning', confirmButtonText: '确认迁移', cancelButtonText: '取消' }
 		);
 	} catch (_) { return; }
