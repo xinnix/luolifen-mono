@@ -181,13 +181,13 @@
 				{
 					"path": "index",
 					"style": {
-						"navigationBarTitleText": "产品专家"
+						"navigationBarTitleText": "美容师"
 					}
 				},
 				{
 					"path": "reg",
 					"style": {
-						"navigationBarTitleText": "产品专家注册"
+						"navigationBarTitleText": "美容师注册"
 					}
 				},
 				{
@@ -199,7 +199,7 @@
 				{
 					"path": "mall",
 					"style": {
-						"navigationBarTitleText": "产品专家商城"
+						"navigationBarTitleText": "美容师商城"
 					}
 				}
 			]

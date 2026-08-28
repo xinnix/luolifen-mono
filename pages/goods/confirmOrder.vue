@@ -196,7 +196,7 @@ import { router, useCool } from '/@/cool';
 import { useUi } from '/@/uni_modules/cool-ui';
 
 const payType = ref<string>('points');
-// 商城场景：''=普通商城（购买积分） / 'expert'=产品专家商城（销售积分），由入口页 query 透传
+// 商城场景：''=普通商城（购买积分） / 'expert'=美容师商城（销售积分），由入口页 query 透传
 const scene = ref('');
 const isExpertScene = computed(() => scene.value === 'expert');
 // 暂注释：独立 pickupType 字符串已由 deliveryType 直接驱动（提交字段名仍为 pickupType）
@@ -216,7 +216,7 @@ const { service } = useCool();
 // 按品牌存储积分账户信息（key: brandId, value: UserAccountEntity）
 const brandAccounts = ref<Record<number, Eps.UserAccountEntity>>({});
 
-// 当前商城场景下某品牌的可用积分：专家商城=销售积分 salePoints，普通商城=购买积分 currentPoints
+// 当前商城场景下某品牌的可用积分：美容师商城=销售积分 salePoints，普通商城=购买积分 currentPoints
 function poolBalance(account?: Eps.UserAccountEntity | null): number {
     if (!account) return 0;
     return isExpertScene.value ? (account.salePoints ?? 0) : (account.currentPoints ?? 0);
@@ -566,7 +566,7 @@ async function confirmSubmitOrder() {
 onLoad(async (options: any) => {
     const { id, scene: sceneParam } = options;
     const appId = uni.getAccountInfoSync().miniProgram.appId;
-    // 专家商城入口（scene=expert）：兑换走销售积分池
+    // 美容师商城入口（scene=expert）：兑换走销售积分池
     scene.value = sceneParam === 'expert' ? 'expert' : '';
 
     // 单个商品购买（购物车批量下单已暂注释，需恢复时放开下面被注释的 from/goodsInfo 分支）
@@ -648,7 +648,7 @@ async function submitOrder() {
                 name: item.name,
                 count: item.count || 1
             })),
-            // 积分池：产品专家商城=1（扣销售积分），普通商城=0（扣购买积分）
+            // 积分池：美容师商城=1（扣销售积分），普通商城=0（扣购买积分）
             pointsPool: isExpertScene.value ? 1 : 0
         };
 

@@ -110,7 +110,7 @@
 							活动时间：{{ verifyResult?.activeTimeRange }}
 						</view>
 					</view>
-					<!-- 产品专家·自家门店→销售奖励 -->
+					<!-- 美容师·自家门店→销售奖励 -->
 					<view class="points-section"
 						v-else-if="(user.info as any)?.identity == 'expert' && verifyResult?.salePoint > 0 && verifyResult?.isInStore === 1 && isOwnDealer && !verifyResult?.isQualityIssue">
 						<button class="score-btn" :class="{ 'active-promotion': verifyResult?.isInActive }"
@@ -130,7 +130,7 @@
 							活动时间：{{ verifyResult?.activeTimeRange }}
 						</view>
 					</view>
-					<!-- 产品专家·非自家门店→领取用户积分 -->
+					<!-- 美容师·非自家门店→领取用户积分 -->
 					<view class="points-section"
 						v-else-if="(user.info as any)?.identity == 'expert' && verifyResult?.buyPoint > 0 && verifyResult?.isInStore === 1 && !isOwnDealer && !verifyResult?.isQualityIssue">
 						<button class="score-btn" :class="{ 'active-promotion': verifyResult?.isInActive }"
@@ -450,7 +450,7 @@ const customerServicePhone = ref("");
 // 点击"开始扫码"时若未登录，先引导登录一次，登录成功返回后自动继续扫码
 const pendingAutoScan = ref(false);
 
-// 产品专家门店归属判断
+// 美容师门店归属判断
 const expertDealerId = ref<number | null>(null);
 const isOwnDealer = computed(() => {
 	const expertId = expertDealerId.value;
@@ -918,7 +918,7 @@ function hidePointsFailedDialog() {
 // 	}
 // }
 
-// 专家用户跳转到积分商城（专家跳专家商城）
+// 美容师用户跳转到积分商城（美容师跳美容师商城）
 function navigateToMall() {
 	hidePointsSuccessDialog();
 	if ((user.info as any)?.identity === 'expert') {
@@ -1011,14 +1011,14 @@ async function confirmSalerPoints() {
 }
 
 onLoad(async (options) => {
-	// 产品专家扫码时，获取其所属门店ID用于门店归属判断
+	// 美容师扫码时，获取其所属门店ID用于门店归属判断
 	if ((user.info as any)?.identity === 'expert' && (user.info as any)?.identityId) {
 		try {
 			const expertInfo = await service.user.expert.info({ id: (user.info as any).identityId });
 			expertDealerId.value = expertInfo?.dealerId || null;
-			console.log('产品专家门店ID:', expertDealerId.value);
+			console.log('美容师门店ID:', expertDealerId.value);
 		} catch (e) {
-			console.log('获取产品专家信息失败', e);
+			console.log('获取美容师信息失败', e);
 		}
 	}
 

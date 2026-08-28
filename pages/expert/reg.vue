@@ -5,14 +5,14 @@
 
             <!-- 标题区域 -->
             <view class="title-section">
-                <view class="main-title">产品专家</view>
+                <view class="main-title">美容师</view>
                 <view class="sub-title"></view>
                 <button class="join-btn">即刻加入，解锁推荐积分</button>
             </view>
 
             <!-- 注册表单 -->
             <view class="form-section">
-                <view class="form-title">注册产品专家</view>
+                <view class="form-title">注册美容师</view>
 
                 <view class="form-container">
                     <!-- 姓名 -->
@@ -97,7 +97,7 @@ async function register() {
     const appId = uni.getAccountInfoSync().miniProgram.appId;
 
     try {
-        // 调用专家注册接口
+        // 调用美容师注册接口
         await service.user.expert.register({
             appId: appId,
             registerCode: form.registerCode,

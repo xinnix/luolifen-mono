@@ -11,7 +11,7 @@
                 </view>
                 <view class="success-title">领取成功</view>
                 <view class="success-desc">
-                    <text class="desc-line">当其它专家首次扫码时享受永久激活效</text>
+                    <text class="desc-line">当其它美容师首次扫码时享受永久激活效</text>
                     <text class="desc-line">请尽快推荐给客户扫码体验</text>
                 </view>
 

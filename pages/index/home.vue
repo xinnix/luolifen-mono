@@ -23,7 +23,7 @@
 					</view>
 					<view class="sidebar-item">
 						<uni-icons type="gift" size="22" />
-						<text>产品专家</text>
+						<text>美容师</text>
 					</view>
 				</view>
 			</view>

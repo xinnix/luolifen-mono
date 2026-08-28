@@ -106,12 +106,12 @@
                 </view>
                 <text class="function-text">订单中心</text>
             </view>
-            <!-- 产品专家商城入口：仅产品专家角色可见 -->
+            <!-- 美容师商城入口：仅美容师角色可见 -->
             <view class="function-item" v-if="isExpert" @click="goExpert">
                 <view class="function-icon">
                     <uni-icons type="gift" size="30" color="#EFE0B9" />
                 </view>
-                <text class="function-text">产品专家</text>
+                <text class="function-text">美容师</text>
             </view>
             <!-- 购物车入口（暂注释：购物车功能暂隐藏，需恢复时放开本块） -->
             <!--
@@ -305,7 +305,7 @@ const { service } = useCool();
 const { onRefresh, list } = usePager();
 const user = useUserStore();
 const brand = useBrandStore();
-// 产品专家身份（控制首页「产品专家」入口显隐）
+// 美容师身份（控制首页「美容师」入口显隐）
 const isExpert = computed(() => (user.info as any)?.identity === 'expert');
 const showScoreDialog = ref(false);
 const showMemberModal = ref(false);

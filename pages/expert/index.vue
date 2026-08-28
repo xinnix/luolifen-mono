@@ -195,7 +195,7 @@ function shareProduct(product: any) {
         type: 0,
         href: `https://example.com/product/${product.id}`,
         title: product.name,
-        summary: "产品专家推荐",
+        summary: "美容师推荐",
         success: function (res) {
             ui.showToast("分享成功");
         },

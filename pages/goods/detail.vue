@@ -43,7 +43,7 @@
 		<!-- 使用 confirmBar 组件 -->
 		<view class="confirm-bar-container">
 			<!-- 暂注释：购物车功能暂隐藏，原 @addCart="handleAddCart" 已去掉、showCartBtn 置 false，恢复时加上并改回 true -->
-			<!-- scene=expert（产品专家商城）时余额取销售积分、只可销售积分兑换 -->
+			<!-- scene=expert（美容师商城）时余额取销售积分、只可销售积分兑换 -->
 			<ConfirmBar :points="product.costPoints"
 				:availablePoints="scene === 'expert' ? userAccount?.salePoints : userAccount?.currentPoints"
 				:btnText="scene === 'expert' ? '销售积分兑换' : '立即兑换'" :showCartBtn="false" @confirm="goConfirmOrder" />
@@ -121,7 +121,7 @@ async function loadAccount() {
 onLoad(async (options) => {
 	// 这里可以根据 options.id 拉取产品详情
 	const goodId = options?.id;
-	// scene=expert（产品专家商城入口）时，兑换走销售积分池
+	// scene=expert（美容师商城入口）时，兑换走销售积分池
 	scene.value = options?.scene === 'expert' ? 'expert' : '';
 	const res = await service.goods.goods.info({
 		id: goodId,

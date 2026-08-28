@@ -3,8 +3,8 @@
 		<!-- 门店信息 + 销售积分 Header -->
 		<view class="store-header">
 			<view class="store-left">
-				<text class="store-title">{{ storeName || dealerName || '产品专家' }}</text>
-				<text class="store-sub">{{ storeName ? '门店产品专家' : '产品专家' }}</text>
+				<text class="store-title">{{ storeName || dealerName || '美容师' }}</text>
+				<text class="store-sub">{{ storeName ? '门店美容师' : '美容师' }}</text>
 			</view>
 			<view class="sale-box">
 				<text class="sale-value">{{ currentSalePoints }}</text>
@@ -41,10 +41,10 @@
 			</view>
 		</view>
 
-		<!-- 专家礼品列表 -->
+		<!-- 美容师礼品列表 -->
 		<view class="mall-section" v-else>
 			<view class="mall-header">
-				<text class="mall-title">专家礼品</text>
+				<text class="mall-title">美容师礼品</text>
 				<text class="mall-sub">销售积分兑换</text>
 			</view>
 			<view class="goods-grid">
@@ -70,7 +70,7 @@
 				</view>
 			</view>
 			<view class="list-empty" v-if="!listLoading && !list.length">
-				<text>暂无专家礼品</text>
+				<text>暂无美容师礼品</text>
 			</view>
 			<view class="list-empty" v-if="listLoading">
 				<text>加载中...</text>
@@ -121,7 +121,7 @@ function refreshGoods() {
 		...data,
 		status: 1,
 		brandId,
-		targetType: 1, // 仅产品专家礼品
+		targetType: 1, // 仅美容师礼品
 	});
 	p.then(() => {
 		listLoading.value = false;
@@ -154,7 +154,7 @@ function loadDealer() {
 }
 
 function goDetail(item: any) {
-	// 专家商城入口：scene=expert，兑换链路全程走销售积分池
+	// 美容师商城入口：scene=expert，兑换链路全程走销售积分池
 	uni.navigateTo({
 		url: `/pages/goods/detail?id=${item.id}&scene=expert`,
 	});
