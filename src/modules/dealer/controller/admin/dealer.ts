@@ -13,7 +13,7 @@ import { SelectQueryBuilder } from 'typeorm';
   service: DealerDealerService,
   listQueryOp: {
     keyWordLikeFields: ['name', 'dealerCode'],
-    fieldEq: ['status', 'level', 'parentId', 'id'],
+    fieldEq: ['status', 'level', 'parentId', 'id', 'isStore'],
     addOrderBy: {
       id: 'asc',
     },
@@ -39,7 +39,7 @@ import { SelectQueryBuilder } from 'typeorm';
     // select: ['a.*', 'b.name as parentName'],
   },
   pageQueryOp: {
-    fieldEq: ['parentId', 'status'],
+    fieldEq: ['parentId', 'status', 'isStore'],
     fieldLike: ['name'],
     extend: async (find: SelectQueryBuilder<DealerDealerEntity>, ctx?: any) => {
       find.andWhere('a.isDeleted = 0');
