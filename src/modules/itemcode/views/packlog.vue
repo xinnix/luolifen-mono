@@ -388,15 +388,6 @@ const Table = useTable({
 			}
 		},
 		{
-			label: t('来源'),
-			prop: 'source',
-			minWidth: 90,
-			dict: [
-				{ label: '普通', value: 'normal', type: 'info' },
-				{ label: '米多', value: 'miduo', type: 'warning' }
-			]
-		},
-		{
 			label: t('产品码'),
 			prop: 'productCodes',
 			minWidth: 120,
@@ -606,23 +597,6 @@ const Search = useSearch({
 					{ label: '已收箱', value: 1 },
 					{ label: '已撤销', value: 2 },
 					{ label: '收箱错误', value: 3 }
-				]
-			}
-		},
-		{
-			label: t('来源'),
-			prop: 'source',
-			component: {
-				name: 'el-select',
-				props: {
-					clearable: true,
-					onChange(value) {
-						Crud.value?.refresh({ source: value, page: 1 });
-					}
-				},
-				options: [
-					{ label: '普通', value: 'normal' },
-					{ label: '米多', value: 'miduo' }
 				]
 			}
 		}
