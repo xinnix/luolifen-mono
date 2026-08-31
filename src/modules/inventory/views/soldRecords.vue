@@ -14,13 +14,12 @@ v-for="brand in brandOptions" :key="brand.id" :label="brand.name"
                     </el-select>
                 </el-form-item>
 
-                <el-form-item label="经销商">
+                <el-form-item label="门店">
                     <el-select
-v-model="filterForm.soldDealerId" placeholder="请选择经销商" clearable filterable
-                        style="width: 200px">
+v-model="filterForm.soldDealerId" placeholder="请选择门店" clearable remote filterable
+                        :remote-method="searchStores" :loading="storeLoading" style="width: 220px">
                         <el-option
-v-for="dealer in dealerOptions" :key="dealer.id" :label="dealer.name"
-                            :value="dealer.id" />
+v-for="store in storeOptions" :key="store.id" :label="store.name" :value="store.id" />
                     </el-select>
                 </el-form-item>
 
@@ -54,6 +53,12 @@ v-model="filterForm.dateRange" type="daterange" range-separator="至"
                             <refresh />
                         </el-icon>
                         重置
+                    </el-button>
+                    <el-button @click="handleExport">
+                        <el-icon>
+                            <download />
+                        </el-icon>
+                        导出
                     </el-button>
                 </el-form-item>
             </el-form>
@@ -96,7 +101,7 @@ v-model="filterForm.dateRange" type="daterange" range-separator="至"
                             </el-icon>
                         </div>
                         <div class="stat-content">
-                            <div class="stat-label">经销商数量</div>
+                            <div class="stat-label">门店数量</div>
                             <div class="stat-value">{{ totalStatistics.dealerCount || 0 }}</div>
                         </div>
                     </div>
@@ -122,7 +127,7 @@ v-model="filterForm.dateRange" type="daterange" range-separator="至"
             <el-table :data="tableData" v-loading="loading" stripe border max-height="600" class="summary-table">
                 <el-table-column type="index" label="序号" width="60" align="center" />
 
-                <el-table-column prop="soldDealerName" label="经销商" min-width="150" show-overflow-tooltip>
+                <el-table-column prop="soldDealerName" label="门店" min-width="150" show-overflow-tooltip>
                     <template #default="{ row }">
                         <div class="dealer-cell">
                             <el-icon class="cell-icon">
@@ -192,7 +197,7 @@ v-model:current-page="pagination.page" v-model:page-size="pagination.size"
 </template>
 
 <script lang="ts" setup>
-import { ref, reactive, onMounted, computed, inject } from 'vue';
+import { ref, reactive, onMounted, computed, inject, watch } from 'vue';
 import { ElMessage } from 'element-plus';
 import {
     Search,
@@ -202,8 +207,9 @@ import {
     Money,
     User,
     Box,
-
+    Download,
 } from '@element-plus/icons-vue';
+import * as XLSX from 'xlsx';
 import { useCool } from '/@/cool';
 import { useUserStore } from '../../base/store/user';
 
@@ -232,8 +238,9 @@ const pagination = reactive({
 
 // 品牌选项
 const brandOptions = ref<any[]>([]);
-// 经销商选项
-const dealerOptions = ref<any[]>([]);
+// 门店选项（当前品牌下，动态加载 + 远程搜索）
+const storeOptions = ref<any[]>([]);
+const storeLoading = ref(false);
 // 产品选项
 const productOptions = ref<any[]>([]);
 const productSearchLoading = ref(false);
@@ -335,17 +342,62 @@ const loadBrands = async () => {
     }
 };
 
-// 加载经销商列表
-const loadDealers = async () => {
+// 加载当前品牌下的门店列表（动态加载，随品牌联动）
+const loadStores = async () => {
+    const brandId = filterForm.brandId;
+    if (!brandId) {
+        storeOptions.value = [];
+        return;
+    }
+    storeLoading.value = true;
     try {
-        const res = await service.dealer.dealer.list();
-        if (res) {
-            dealerOptions.value = res;
-        }
+        const res = await service.dealer.dealer.list({
+            brandId,
+            isStore: 1
+        });
+        storeOptions.value = res || [];
     } catch (error) {
-        console.error('加载经销商列表失败:', error);
+        console.error('加载门店列表失败:', error);
+        storeOptions.value = [];
+    } finally {
+        storeLoading.value = false;
     }
 };
+
+// 远程搜索门店（按名称/编号，限定当前品牌）
+const searchStores = async (query: string) => {
+    const brandId = filterForm.brandId;
+    if (!brandId) {
+        storeOptions.value = [];
+        return;
+    }
+    storeLoading.value = true;
+    try {
+        const params: any = {
+            brandId,
+            isStore: 1
+        };
+        if (query) {
+            params.keyWord = query;
+        }
+        const res = await service.dealer.dealer.list(params);
+        storeOptions.value = res || [];
+    } catch (error) {
+        console.error('搜索门店失败:', error);
+        storeOptions.value = [];
+    } finally {
+        storeLoading.value = false;
+    }
+};
+
+// 品牌变化时：清空已选门店并重新加载门店选项
+watch(() => filterForm.brandId, async (brandId) => {
+    filterForm.soldDealerId = undefined;
+    storeOptions.value = [];
+    if (brandId) {
+        await loadStores();
+    }
+});
 
 // 搜索产品
 const searchProducts = async (query: string) => {
@@ -409,6 +461,62 @@ const handleCurrentChange = (page: number) => {
     loadSummaryData();
 };
 
+// 导出（按当前筛选条件导出全部汇总数据，不局限于当前页）
+const handleExport = async () => {
+    const params: any = {
+        page: 1,
+        size: 100000
+    };
+    if (filterForm.brandId) {
+        params.brandId = filterForm.brandId;
+    }
+    if (filterForm.soldDealerId) {
+        params.soldDealerId = filterForm.soldDealerId;
+    }
+    if (filterForm.productId) {
+        params.productId = filterForm.productId;
+    }
+    if (filterForm.dateRange && filterForm.dateRange.length === 2) {
+        params.startTime = filterForm.dateRange[0];
+        params.endTime = filterForm.dateRange[1];
+    }
+    if (filterForm.keyword) {
+        params.keyword = filterForm.keyword;
+    }
+
+    try {
+        const res = await service.inventory.soldRecords.summary(params);
+        const rows = res?.list || [];
+        if (!rows.length) {
+            ElMessage.warning('当前筛选条件下没有可导出的数据');
+            return;
+        }
+
+        const exportRows = rows.map((item: any, index: number) => ({
+            '序号': index + 1,
+            '门店': item.soldDealerName || '-',
+            '品牌': item.brandName || '-',
+            '产品名称': item.productName || '-',
+            '货号': item.catNumber || '-',
+            '销售数量': item.salesCount || 0,
+            '单价(元)': formatMoney(item.unitPrice),
+            '总价值(元)': formatMoney(item.totalValue),
+        }));
+
+        const ws = XLSX.utils.json_to_sheet(exportRows);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, '销售汇总');
+
+        const now = new Date();
+        const dateStr = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+        XLSX.writeFile(wb, `销售汇总_${dateStr}.xlsx`);
+        ElMessage.success(`导出成功，共 ${rows.length} 条`);
+    } catch (error) {
+        console.error('导出失败:', error);
+        ElMessage.error('导出失败');
+    }
+};
+
 // 查看详情
 const handleViewDetail = (row: any) => {
     ElMessage.info('详情功能开发中...');
@@ -424,9 +532,9 @@ const formatMoney = (value: any) => {
 
 // 初始化
 onMounted(async () => {
-    // 先加载品牌并确定默认品牌，再按默认品牌加载统计数据
+    // 先加载品牌并确定默认品牌，再按默认品牌加载统计数据；
+    // 品牌确定后 watcher 会自动加载对应品牌的门店选项
     await loadBrands();
-    loadDealers();
     loadSummaryData();
 });
 </script>
