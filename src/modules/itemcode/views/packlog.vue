@@ -85,6 +85,11 @@ const brandList = ref<any[]>([]);
 // 当前选中的品牌（默认第一个服务品牌）
 const selectedBrand = ref<number | undefined>(undefined);
 
+// 品牌筛选是否因选择“收箱错误”被自动清空（切回其他状态时恢复）
+let brandClearedByStatus3 = false;
+// 选择“收箱错误”前的品牌值（用于切回其他状态时还原）
+let brandBeforeStatus3: number | undefined = undefined;
+
 // 品牌列表加载
 async function loadBrandList() {
 	try {
@@ -383,6 +388,15 @@ const Table = useTable({
 			}
 		},
 		{
+			label: t('来源'),
+			prop: 'source',
+			minWidth: 90,
+			dict: [
+				{ label: '普通', value: 'normal', type: 'info' },
+				{ label: '米多', value: 'miduo', type: 'warning' }
+			]
+		},
+		{
 			label: t('产品码'),
 			prop: 'productCodes',
 			minWidth: 120,
@@ -486,8 +500,9 @@ const Search = useSearch({
 					placeholder: t('请选择品牌'),
 					filterable: true,
 					onChange(value) {
-						console.log(value);
 						selectedBrand.value = value;
+						// 用户手动改品牌，视为主动选择，重置“收箱错误自动清空”标记
+						brandClearedByStatus3 = false;
 						Crud.value?.refresh({ brandId: value, page: 1 });
 					}
 				}
@@ -559,7 +574,31 @@ const Search = useSearch({
 				props: {
 					clearable: true,
 					onChange(value) {
-						Crud.value?.refresh({ status: value, page: 1 });
+						if (value === 3) {
+							// 收箱错误：错误收箱可能未绑定品牌，自动切换到无品牌筛选
+							brandClearedByStatus3 = true;
+							brandBeforeStatus3 = selectedBrand.value;
+							selectedBrand.value = undefined;
+							Search.value?.setForm('brandId', undefined);
+							Crud.value?.refresh({
+								status: value,
+								brandId: undefined,
+								page: 1
+							});
+						} else {
+							// 切回其他状态时，若品牌曾被自动清空则恢复之前的品牌（无则用默认品牌）
+							if (brandClearedByStatus3) {
+								brandClearedByStatus3 = false;
+								const opts = buildBrandOptions();
+								const restoreBrand =
+									brandBeforeStatus3 ?? opts[0]?.value;
+								if (restoreBrand !== undefined) {
+									selectedBrand.value = restoreBrand;
+									Search.value?.setForm('brandId', restoreBrand);
+								}
+							}
+							Crud.value?.refresh({ status: value, page: 1 });
+						}
 					}
 				},
 				options: [
@@ -567,6 +606,23 @@ const Search = useSearch({
 					{ label: '已收箱', value: 1 },
 					{ label: '已撤销', value: 2 },
 					{ label: '收箱错误', value: 3 }
+				]
+			}
+		},
+		{
+			label: t('来源'),
+			prop: 'source',
+			component: {
+				name: 'el-select',
+				props: {
+					clearable: true,
+					onChange(value) {
+						Crud.value?.refresh({ source: value, page: 1 });
+					}
+				},
+				options: [
+					{ label: '普通', value: 'normal' },
+					{ label: '米多', value: 'miduo' }
 				]
 			}
 		}
