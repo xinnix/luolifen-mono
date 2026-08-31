@@ -19,7 +19,6 @@ import { ItemCodeMockService } from '../../service/mock';
       'transferStatus',
       'currentDealerId',
       'productId',
-      'source',
     ],
     fieldLike: ['boxCode', 'productName'],
     where: async ctx => {
