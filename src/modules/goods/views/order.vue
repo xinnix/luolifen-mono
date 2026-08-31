@@ -7,6 +7,8 @@
 			<!-- <cl-add-btn /> -->
 			<!-- 删除按钮 -->
 			<!-- <cl-multi-delete-btn /> -->
+			<!-- 导出按钮 -->
+			<cl-export-btn :columns="Table?.columns" :data="onExportData" />
 			<cl-flex1 />
 			<!-- 条件搜索 -->
 			<cl-search ref="Search" />
@@ -418,6 +420,32 @@ const Crud = useCrud(
 // 刷新
 function refresh(params?: any) {
 	Crud.value?.refresh(params);
+}
+
+// cl-export-btn 导出：走分页接口，复用订单的品牌数据隔离与当前筛选，循环取全量
+async function onExportData() {
+	const all: any[] = [];
+	const size = 1000;
+	const base: any = {
+		status: Crud.value?.params?.status,
+		brandId: Crud.value?.params?.brandId,
+		orderNum: Crud.value?.params?.orderNum
+	};
+	for (let page = 1; ; page++) {
+		const res = await service.order.order.page({ ...base, page, size });
+		const list = res.list || [];
+		all.push(...list);
+		const total = res.pagination?.total ?? 0;
+		if (list.length < size || all.length >= total) break;
+	}
+	return all.map((item: any) => {
+		const b = brandList.value.find((x: any) => x.id === item.brandId);
+		return {
+			...item,
+			brandId: b ? b.name : item.brandId ? String(item.brandId) : '-',
+			status: getStatusLabel(item.status) || (item.status ?? '')
+		};
+	});
 }
 
 onMounted(async () => {

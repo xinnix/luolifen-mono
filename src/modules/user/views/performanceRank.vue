@@ -7,6 +7,8 @@
 			<!-- <cl-add-btn /> -->
 			<!-- 删除按钮 -->
 			<!-- <cl-multi-delete-btn /> -->
+			<!-- 导出按钮 -->
+			<cl-export-btn :columns="Table?.columns" :data="onExportData" />
 			<cl-flex1 />
 			<!-- 条件搜索 -->
 			<cl-search ref="Search" />
@@ -116,4 +118,29 @@ const Crud = useCrud(
 function refresh(params?: any) {
 	Crud.value?.refresh(params);
 }
+
+// cl-export-btn 导出：业绩排行按美导聚合，服务端 page 每页上限 100，循环取全量
+async function onExportData() {
+	const all: any[] = [];
+	const size = 100;
+	const base: any = {
+		guideName: Crud.value?.params?.guideName,
+		guideCode: Crud.value?.params?.guideCode,
+		dealerName: Crud.value?.params?.dealerName,
+		timeRange: Crud.value?.params?.timeRange
+	};
+	for (let page = 1; ; page++) {
+		const res = await service.user.performanceRank.page({ ...base, page, size });
+		const list = res.list || [];
+		all.push(...list);
+		const total = res.pagination?.total || 0;
+		if (list.length < size || all.length >= total) break;
+	}
+	// 排名列按聚合结果顺序补序号
+	return all.map((item: any, index: number) => ({
+		...item,
+		rank: index + 1
+	}));
+}
+
 </script>

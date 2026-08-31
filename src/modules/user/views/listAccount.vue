@@ -5,6 +5,8 @@
 			<cl-refresh-btn />
 			<!-- 新增按钮（本页为品牌管理员查看全局品牌客户，新增功能已移至门店店长页 storeAccount） -->
 			<!-- <cl-add-btn /> -->
+			<!-- 导出按钮 -->
+			<cl-export-btn :columns="Table?.columns" :data="onExportData" />
 			<cl-flex1 />
 
 			<!-- 搜索 -->
@@ -286,6 +288,29 @@ const Crud = useCrud(
 // 刷新
 function refresh(params?: any) {
 	Crud.value?.refresh(params);
+}
+
+// cl-export-btn 导出：走分页接口，复用品牌数据隔离与当前品牌/关键字筛选，循环取全量
+async function onExportData() {
+	const all: any[] = [];
+	const size = 1000;
+	const base: any = {
+		brandId: Crud.value?.params?.brandId,
+		keyWord: Crud.value?.params?.keyWord
+	};
+	for (let page = 1; ; page++) {
+		const res = await service.user.account.page({ ...base, page, size });
+		const list = res.list || [];
+		all.push(...list);
+		const total = res.pagination?.total ?? 0;
+		if (list.length < size || all.length >= total) break;
+	}
+	return all.map((item: any) => ({
+		...item,
+		nickName: item.name || item.nickName || '微信用户',
+		userPhone: item.userPhone || item.phone || '-',
+		isBound: item.isBound === 1 ? '已关联' : '未关联'
+	}));
 }
 
 onMounted(async () => {
