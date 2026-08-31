@@ -14,7 +14,6 @@ import { BrandBrandEntity } from '../../brand/entity/brand';
 import { ProductProductEntity } from '../../product/entity/product';
 import { DealerDealerEntity } from '../../dealer/entity/dealer';
 import { InventoryStockEntity } from '../../inventory/entity/stock';
-import { BaseSysUserEntity } from '../../base/entity/sys/user';
 import { InventoryAdjustEntity } from '../../inventory/entity/adjust';
 /**
  * 包装记录服务
@@ -36,9 +35,6 @@ export class ItemCodePackLogService extends BaseService {
   @InjectEntityModel(DealerDealerEntity)
   dealerDealerEntity: Repository<DealerDealerEntity>;
 
-  @InjectEntityModel(BaseSysUserEntity)
-  baseSysUserEntity: Repository<BaseSysUserEntity>;
-
   @Inject()
   inventoryStockService: InventoryStockService;
 
@@ -50,9 +46,9 @@ export class ItemCodePackLogService extends BaseService {
   /**
    * 根据箱码获取箱内产品列表
    */
-  async getInfoByBoxCode(params: { boxCode: string }, operatorId?: number) {
+  async getInfoByBoxCode(params: { boxCode: string }) {
     const { boxCode } = params;
-    let boxCodeEntity = await this.itemCodePackLogEntity.findOne({
+    const boxCodeEntity = await this.itemCodePackLogEntity.findOne({
       where: {
         boxCode,
       },
@@ -61,33 +57,11 @@ export class ItemCodePackLogService extends BaseService {
       },
     });
 
+    // 箱码在本系统无收箱记录（未建档/被撤销/收箱失败），返回 null，由调用方提示“该箱码未关联任何产品”。
+    // 注意：不再像旧逻辑那样自动落库创建 source=miduo 的占位记录——
+    // 占位记录会造成“空箱已收箱”的假象污染列表，并会阻塞后续该箱的真实收箱（重复箱校验命中）。
     if (!boxCodeEntity) {
-      boxCodeEntity = await this.itemCodePackLogEntity.save({
-        boxCode,
-        status: 1,
-        packStatus: 1,
-        transferStatus: 0,
-        productCodes: [],
-        productQuantity: 0,
-        source: 'miduo',
-      });
-      if (operatorId) {
-        const operator = await this.baseSysUserEntity.findOne({
-          where: { id: operatorId },
-        });
-        if (operator) {
-          boxCodeEntity.currentDealerId = operator.dealerId;
-          boxCodeEntity.currentDealerName = operator.dealerName;
-          await this.itemCodePackLogEntity.save(boxCodeEntity);
-        }
-      }
-
-      return {
-        ...boxCodeEntity,
-        brandName: null,
-        productName: null,
-        catNumber: null,
-      };
+      return null;
     }
 
     // 获取该箱码对应的品牌和产品

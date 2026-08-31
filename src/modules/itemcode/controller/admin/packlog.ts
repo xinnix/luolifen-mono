@@ -12,7 +12,15 @@ import { ItemCodeMockService } from '../../service/mock';
   entity: ItemCodePackLogEntity,
   service: ItemCodePackLogService,
   pageQueryOp: {
-    fieldEq: ['status', 'brandId', 'packStatus', 'transferStatus', 'currentDealerId', 'productId'],
+    fieldEq: [
+      'status',
+      'brandId',
+      'packStatus',
+      'transferStatus',
+      'currentDealerId',
+      'productId',
+      'source',
+    ],
     fieldLike: ['boxCode', 'productName'],
     where: async ctx => {
       const { packTimeStart, packTimeEnd } = ctx.request.body;
@@ -55,8 +63,7 @@ export class AdminItemCodePacklogController extends BaseController {
    */
   @Post('/getInfoByBoxCode')
   async getInfoByBoxCode(@Body() params: any) {
-    const operatorId = this.ctx.admin.userId;
-    return this.itemCodePackLogService.getInfoByBoxCode(params, operatorId);
+    return this.itemCodePackLogService.getInfoByBoxCode(params);
   }
 
   /**

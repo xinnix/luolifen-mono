@@ -61,10 +61,10 @@ export class ItemCodePackLogOpenService extends BaseService {
    * 第一步：接收并存储封箱信息
    */
   async savePackLog(params: CodeRelationRequestDTO) {
-    const { warehouseno, storageno, productno, coderelation } = params;
+    const { warehouseno, storageno, productno, coderelation } = params || {};
 
     // 判断coderelation是对象还是字符串，如果是字符串则需要JSON解析
-    let coderelationData;
+    let coderelationData: any;
     if (typeof coderelation === 'string') {
       try {
         coderelationData = JSON.parse(coderelation);
@@ -79,14 +79,40 @@ export class ItemCodePackLogOpenService extends BaseService {
       throw new Error('coderelation数据类型不正确，应为字符串或数组');
     }
 
+    // 解析结果必须是数组（JSON.parse 可能返回 null / 对象 / 数字等）
+    if (!Array.isArray(coderelationData)) {
+      this.logger.error(
+        'coderelation解析结果不是数组:',
+        typeof coderelationData
+      );
+      throw new Error('coderelation数据格式错误，应为装箱关联数组');
+    }
+
+    // 收箱数据不能为空
+    if (coderelationData.length === 0) {
+      throw new Error('收箱数据为空，收箱失败');
+    }
+
     // 记录操作信息
     this.logger.info(
       `接收到封箱信息，仓库号: ${warehouseno}, 批次号: ${storageno}, 产品货号: ${productno}, 数据条数: ${coderelationData.length}`
     );
 
-    // 获取箱码和产品码
+    // 获取箱码和产品码（过滤掉缺 productCode 的空项）
     const boxCode = coderelationData[0]?.bigserialnumber;
-    const productCodes = coderelationData.map(item => item.smallserialnumber);
+    const productCodes = coderelationData
+      .map(item => item?.smallserialnumber)
+      .filter((code: string) => code);
+
+    // 箱码不能为空
+    if (!boxCode) {
+      throw new Error('收箱数据缺少箱码，收箱失败');
+    }
+
+    // 产品数量不能为0
+    if (productCodes.length === 0) {
+      throw new Error('收箱数据产品数量为0，收箱失败');
+    }
 
     const packlog = new ItemCodePackLogEntity();
     packlog.warehouseNo = warehouseno;
@@ -97,6 +123,7 @@ export class ItemCodePackLogOpenService extends BaseService {
     packlog.productQuantity = productCodes.length;
     packlog.packTime = new Date();
     packlog.status = 0; // 待确认状态
+    packlog.source = 'normal'; // 生产线上传的收箱数据，来源为普通（非米多）
     try {
       // 保存封箱信息
       await this.itemCodePackLogEntity.save(packlog);
@@ -118,21 +145,50 @@ export class ItemCodePackLogOpenService extends BaseService {
         throw new Error('封箱信息不存在或状态不正确');
       }
 
+      // 校验收箱数据完整性：箱码非空、产品数量大于0
+      if (!packLog.boxCode) {
+        throw new Error('收箱数据缺少箱码，收箱失败');
+      }
+      if (!packLog.productCodes?.length) {
+        throw new Error('收箱数据产品数量为0，收箱失败');
+      }
+
       this.logger.info(
         `开始处理封箱确认，封箱ID: ${packLog.id}, 产品码数量: ${packLog.productCodes.length}`
       );
 
       // 查看是否已经有相同箱码收箱的记录
+      // 注意：用仓库（事务外一致读）而非 queryRunner 做检查——SERIALIZABLE 下 queryRunner 读是加锁读，
+      // 会与同箱的并发收箱/后续写相互阻塞导致锁等待超时
       const existingPackLog = await this.itemCodePackLogEntity.findOne({
         where: { boxCode: packLog.boxCode, status: 1 },
       });
       if (existingPackLog) {
-        this.logger.error(
-          `箱码${packLog.boxCode}已存在，且已成功打包，请勿重复打包`
-        );
-        throw new Error(
-          `箱码${packLog.boxCode}已存在，且已成功打包，请勿重复打包`
-        );
+        // 兼容历史“未知箱占位”记录（旧 getInfoByBoxCode 逻辑创建：source=miduo 且无产品码）
+        // 这类占位不含真实产品、仅标记“该箱未在本系统建档”，不应阻塞后续真实收箱
+        const isPlaceholder =
+          existingPackLog.source === 'miduo' &&
+          !existingPackLog.productCodes?.length;
+        if (isPlaceholder) {
+          this.logger.warn(
+            `箱码${packLog.boxCode}存在历史米多占位记录(ID:${existingPackLog.id})，忽略占位并继续收箱`
+          );
+          await queryRunner.manager.update(
+            ItemCodePackLogEntity,
+            { id: existingPackLog.id },
+            {
+              status: 2, // 已撤销：占位被真实收箱替换
+              remark: `被箱码${packLog.boxCode}的真实收箱替换，原为未知箱占位记录`,
+            }
+          );
+        } else {
+          this.logger.error(
+            `箱码${packLog.boxCode}已存在，且已成功打包，请勿重复打包`
+          );
+          throw new Error(
+            `箱码${packLog.boxCode}已存在，且已成功打包，请勿重复打包`
+          );
+        }
       }
 
       //查找产品信息
@@ -407,23 +463,25 @@ export class ItemCodePackLogOpenService extends BaseService {
       packLog = await this.savePackLog(params);
     } catch (error) {
       this.logger.error('保存封箱信息失败', error);
+      const msg = error?.message || String(error);
       return {
         return_code: '1',
         return_data: [
           {
             code: '1',
             smallSerialNumber: '',
-            msg: '保存封箱信息出错: ' + error.message,
+            msg: '保存封箱信息出错: ' + msg,
           },
         ],
-        return_message: '保存封箱信息失败' + error.message,
+        return_message: '保存封箱信息失败' + msg,
       };
     }
     try {
       await this.relation(packLog);
     } catch (error) {
+      const msg = error?.message || String(error);
       await this.itemCodePackLogEntity.update(packLog.id, {
-        errorMessage: error.message,
+        errorMessage: msg,
         status: 3,
       });
 
@@ -433,10 +491,10 @@ export class ItemCodePackLogOpenService extends BaseService {
           {
             code: '1',
             smallSerialNumber: '',
-            msg: error.message,
+            msg,
           },
         ],
-        return_message: `绑定关系失败: ${error.message}`,
+        return_message: `绑定关系失败: ${msg}`,
       };
     }
     return {
