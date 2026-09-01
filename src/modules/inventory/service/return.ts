@@ -312,6 +312,8 @@ export class InventoryReturnService extends BaseService {
     }
 
     let reclaimedPointsTotal = 0;
+    let reclaimedPurchasePoints = 0;
+    let reclaimedSalePoints = 0;
     let reclaimedUserCount = 0;
     const negativeWarnings: string[] = [];
 
@@ -406,6 +408,14 @@ export class InventoryReturnService extends BaseService {
       reclaimedUserCount = new Set(
         [...groupMap.values()].map((g) => g.userId)
       ).size;
+
+      // 按积分池拆分回收量（展示用）
+      reclaimedPurchasePoints = [...groupMap.values()]
+        .filter((g) => g.pool === 0)
+        .reduce((s, g) => s + g.points, 0);
+      reclaimedSalePoints = [...groupMap.values()]
+        .filter((g) => g.pool === 1)
+        .reduce((s, g) => s + g.points, 0);
     }
 
     // 4. 重置产品码为未售出并归属本店
@@ -492,6 +502,8 @@ export class InventoryReturnService extends BaseService {
     record.isPointsReclaimed = isQualityIssue ? 0 : reclaimedPointsTotal > 0 ? 1 : 0;
     record.reclaimedUserCount = reclaimedUserCount;
     record.reclaimedPointsTotal = reclaimedPointsTotal;
+    record.reclaimedPurchasePoints = reclaimedPurchasePoints;
+    record.reclaimedSalePoints = reclaimedSalePoints;
     record.isQualityIssue = isQualityIssue ? 1 : 0;
     record.qualityIssueTime = isQualityIssue ? new Date() : null;
     record.soldTime = code.soldTime;

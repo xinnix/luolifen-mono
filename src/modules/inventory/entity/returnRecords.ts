@@ -63,6 +63,12 @@ export class InventoryReturnRecordsEntity extends BaseEntity {
   @Column({ comment: '回收积分总数', default: 0 })
   reclaimedPointsTotal: number;
 
+  @Column({ comment: '回收购买积分', default: 0 })
+  reclaimedPurchasePoints: number;
+
+  @Column({ comment: '回收销售积分', default: 0 })
+  reclaimedSalePoints: number;
+
   //是否质量问题退货
   @Column({ comment: '是否质量问题退货 0-否 1-是', default: 0 })
   isQualityIssue: number;
