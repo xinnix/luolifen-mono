@@ -21,6 +21,7 @@ import { SelectQueryBuilder } from 'typeorm';
     };
   },
   pageQueryOp: {
+    keyWordLikeFields: ['a.name'],
     select: ['a.*', 'b.currentStockQuantity', 'b.totalStockQuantity'],
     join: [
       {
