@@ -55,11 +55,13 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="回收积分" width="90" align="right">
+        <el-table-column label="回收积分" min-width="130" align="right">
           <template #default="{ row }">
-            <span :class="{ 'reclaim-none': !row.isPointsReclaimed }">
-              {{ row.isPointsReclaimed ? row.reclaimedPointsTotal : '—' }}
-            </span>
+            <template v-if="row.isPointsReclaimed">
+              <span class="reclaim-total">{{ row.reclaimedPointsTotal }}</span>
+              <span class="reclaim-split">（购{{ row.reclaimedPurchasePoints ?? 0 }} / 销{{ row.reclaimedSalePoints ?? 0 }}）</span>
+            </template>
+            <span v-else class="reclaim-none">—</span>
           </template>
         </el-table-column>
         <el-table-column prop="operatorName" label="操作人" min-width="80" show-overflow-tooltip>
@@ -189,6 +191,17 @@ function formatDateTime(dateStr: string) {
 
 .reclaim-none {
   color: #c0c4cc;
+}
+
+.reclaim-total {
+  font-weight: 600;
+  color: #303133;
+}
+
+.reclaim-split {
+  margin-left: 2px;
+  font-size: 12px;
+  color: #909399;
 }
 
 .pagination-section {
