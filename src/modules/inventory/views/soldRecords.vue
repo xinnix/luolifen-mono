@@ -54,6 +54,12 @@ v-model="filterForm.dateRange" type="daterange" range-separator="至"
                         </el-icon>
                         重置
                     </el-button>
+                    <el-button @click="handleOpenReturnRecords">
+                        <el-icon>
+                            <refresh-left />
+                        </el-icon>
+                        退货记录
+                    </el-button>
                     <el-button @click="handleExport">
                         <el-icon>
                             <download />
@@ -66,7 +72,7 @@ v-model="filterForm.dateRange" type="daterange" range-separator="至"
 
         <!-- 统计卡片 -->
         <div class="stats-cards">
-            <el-row :gutter="16">
+            <el-row :gutter="16" class="stats-row">
                 <el-col :span="6">
                     <div class="stat-card">
                         <div class="stat-icon total">
@@ -82,14 +88,27 @@ v-model="filterForm.dateRange" type="daterange" range-separator="至"
                 </el-col>
                 <el-col :span="6">
                     <div class="stat-card">
-                        <div class="stat-icon value">
+                        <div class="stat-icon net">
                             <el-icon>
-                                <money />
+                                <data-line />
                             </el-icon>
                         </div>
                         <div class="stat-content">
-                            <div class="stat-label">总销售价值</div>
-                            <div class="stat-value">¥{{ formatMoney(totalStatistics.totalSalesValue) }}</div>
+                            <div class="stat-label">净销售数量</div>
+                            <div class="stat-value">{{ totalStatistics.netSalesCount || 0 }}</div>
+                        </div>
+                    </div>
+                </el-col>
+                <el-col :span="6">
+                    <div class="stat-card">
+                        <div class="stat-icon return">
+                            <el-icon>
+                                <refresh-left />
+                            </el-icon>
+                        </div>
+                        <div class="stat-content">
+                            <div class="stat-label">退货数量</div>
+                            <div class="stat-value">{{ totalStatistics.returnCount || 0 }}</div>
                         </div>
                     </div>
                 </el-col>
@@ -103,6 +122,47 @@ v-model="filterForm.dateRange" type="daterange" range-separator="至"
                         <div class="stat-content">
                             <div class="stat-label">门店数量</div>
                             <div class="stat-value">{{ totalStatistics.dealerCount || 0 }}</div>
+                        </div>
+                    </div>
+                </el-col>
+            </el-row>
+            <el-row :gutter="16" class="stats-row">
+                <el-col :span="6">
+                    <div class="stat-card">
+                        <div class="stat-icon value">
+                            <el-icon>
+                                <money />
+                            </el-icon>
+                        </div>
+                        <div class="stat-content">
+                            <div class="stat-label">总销售价值</div>
+                            <div class="stat-value">¥{{ formatMoney(totalStatistics.totalSalesValue) }}</div>
+                        </div>
+                    </div>
+                </el-col>
+                <el-col :span="6">
+                    <div class="stat-card">
+                        <div class="stat-icon net">
+                            <el-icon>
+                                <money />
+                            </el-icon>
+                        </div>
+                        <div class="stat-content">
+                            <div class="stat-label">净销售价值</div>
+                            <div class="stat-value">¥{{ formatMoney(totalStatistics.netSalesValue) }}</div>
+                        </div>
+                    </div>
+                </el-col>
+                <el-col :span="6">
+                    <div class="stat-card">
+                        <div class="stat-icon return">
+                            <el-icon>
+                                <refresh-left />
+                            </el-icon>
+                        </div>
+                        <div class="stat-content">
+                            <div class="stat-label">退货金额</div>
+                            <div class="stat-value">¥{{ formatMoney(totalStatistics.returnValue) }}</div>
                         </div>
                     </div>
                 </el-col>
@@ -165,7 +225,30 @@ v-model="filterForm.dateRange" type="daterange" range-separator="至"
 
                 <el-table-column prop="salesCount" label="销售数量" width="110" align="center" sortable>
                     <template #default="{ row }">
-                        <span class="sales-count">{{ row.salesCount || 0 }}</span>
+                        <el-link type="primary" :underline="false" class="count-link" @click="handleOpenLedger(row)">
+                            {{ row.salesCount || 0 }}
+                        </el-link>
+                    </template>
+                </el-table-column>
+
+                <el-table-column prop="returnCount" label="退货数量" width="90" align="center" sortable>
+                    <template #default="{ row }">
+                        <el-link
+                            v-if="row.returnCount > 0"
+                            type="danger"
+                            :underline="false"
+                            class="count-link"
+                            @click="handleOpenReturnRecords(row)"
+                        >
+                            {{ row.returnCount }}
+                        </el-link>
+                        <span v-else class="muted-count">{{ row.returnCount || 0 }}</span>
+                    </template>
+                </el-table-column>
+
+                <el-table-column prop="netSalesCount" label="净销售数量" width="100" align="center" sortable>
+                    <template #default="{ row }">
+                        <span class="net-count">{{ row.netSalesCount || 0 }}</span>
                     </template>
                 </el-table-column>
 
@@ -175,9 +258,21 @@ v-model="filterForm.dateRange" type="daterange" range-separator="至"
                     </template>
                 </el-table-column>
 
-                <el-table-column prop="totalValue" label="总价值" width="150" align="right" sortable>
+                <el-table-column prop="totalValue" label="销售总价值" width="130" align="right" sortable>
                     <template #default="{ row }">
                         <span class="total-value">¥{{ formatMoney(row.totalValue) }}</span>
+                    </template>
+                </el-table-column>
+
+                <el-table-column prop="returnValue" label="退货金额" width="120" align="right" sortable>
+                    <template #default="{ row }">
+                        <span class="return-value">¥{{ formatMoney(row.returnValue) }}</span>
+                    </template>
+                </el-table-column>
+
+                <el-table-column prop="netTotalValue" label="净销售价值" width="130" align="right" sortable>
+                    <template #default="{ row }">
+                        <span class="net-value">¥{{ formatMoney(row.netTotalValue) }}</span>
                     </template>
                 </el-table-column>
 
@@ -193,6 +288,28 @@ v-model:current-page="pagination.page" v-model:page-size="pagination.size"
                     @current-change="handleCurrentChange" />
             </div>
         </div>
+
+        <!-- 销售流水下钻 -->
+        <sales-ledger-dialog
+            v-model:visible="ledgerVisible"
+            :brand-id="filterForm.brandId"
+            :sold-dealer-id="ledgerFilter.soldDealerId"
+            :product-id="ledgerFilter.productId"
+            :sold-dealer-name="ledgerFilter.soldDealerName"
+            :product-name="ledgerFilter.productName"
+            :start-time="filterForm.dateRange?.[0]"
+            :end-time="filterForm.dateRange?.[1]"
+        />
+
+        <!-- 退货明细 -->
+        <return-records-dialog
+            v-model:visible="returnVisible"
+            :brand-id="filterForm.brandId"
+            :sold-dealer-id="returnFilter.soldDealerId"
+            :product-id="returnFilter.productId"
+            :start-time="filterForm.dateRange?.[0]"
+            :end-time="filterForm.dateRange?.[1]"
+        />
     </div>
 </template>
 
@@ -208,10 +325,13 @@ import {
     User,
     Box,
     Download,
+    RefreshLeft,
 } from '@element-plus/icons-vue';
 import * as XLSX from 'xlsx';
 import { useCool } from '/@/cool';
 import { useUserStore } from '../../base/store/user';
+import SalesLedgerDialog from '../components/SalesLedgerDialog.vue';
+import ReturnRecordsDialog from '../components/ReturnRecordsDialog.vue';
 
 const { service } = useCool();
 const user = useUserStore();
@@ -251,6 +371,10 @@ const totalStatistics = computed(() => {
         return {
             totalSalesCount: 0,
             totalSalesValue: 0,
+            netSalesCount: 0,
+            netSalesValue: 0,
+            returnCount: 0,
+            returnValue: 0,
             dealerCount: 0,
             productCount: 0
         };
@@ -260,6 +384,10 @@ const totalStatistics = computed(() => {
     const productSet = new Set();
     let totalCount = 0;
     let totalValue = 0;
+    let netCount = 0;
+    let netValue = 0;
+    let retCount = 0;
+    let retValue = 0;
 
     tableData.value.forEach(item => {
         if (item.soldDealerId) {
@@ -270,11 +398,19 @@ const totalStatistics = computed(() => {
         }
         totalCount += Number(item.salesCount || 0);
         totalValue += Number(item.totalValue || 0);
+        netCount += Number(item.netSalesCount || 0);
+        netValue += Number(item.netTotalValue || 0);
+        retCount += Number(item.returnCount || 0);
+        retValue += Number(item.returnValue || 0);
     });
 
     return {
         totalSalesCount: totalCount,
         totalSalesValue: totalValue,
+        netSalesCount: netCount,
+        netSalesValue: netValue,
+        returnCount: retCount,
+        returnValue: retValue,
         dealerCount: dealerSet.size,
         productCount: productSet.size
     };
@@ -390,13 +526,14 @@ const searchStores = async (query: string) => {
     }
 };
 
-// 品牌变化时：清空已选门店并重新加载门店选项
+// 品牌变化时：清空已选门店、重载门店选项，并同步刷新汇总列表与统计
 watch(() => filterForm.brandId, async (brandId) => {
     filterForm.soldDealerId = undefined;
     storeOptions.value = [];
     if (brandId) {
         await loadStores();
     }
+    loadSummaryData();
 });
 
 // 搜索产品
@@ -499,8 +636,12 @@ const handleExport = async () => {
             '产品名称': item.productName || '-',
             '货号': item.catNumber || '-',
             '销售数量': item.salesCount || 0,
+            '退货数量': item.returnCount || 0,
+            '净销售数量': item.netSalesCount || 0,
             '单价(元)': formatMoney(item.unitPrice),
-            '总价值(元)': formatMoney(item.totalValue),
+            '销售总价值(元)': formatMoney(item.totalValue),
+            '退货金额(元)': formatMoney(item.returnValue),
+            '净销售价值(元)': formatMoney(item.netTotalValue),
         }));
 
         const ws = XLSX.utils.json_to_sheet(exportRows);
@@ -515,6 +656,43 @@ const handleExport = async () => {
         console.error('导出失败:', error);
         ElMessage.error('导出失败');
     }
+};
+
+// 销售流水下钻弹窗
+const ledgerVisible = ref(false);
+const ledgerFilter = reactive({
+    soldDealerId: undefined,
+    productId: undefined,
+    soldDealerName: '',
+    productName: ''
+});
+
+// 退货明细弹窗（顶部"退货记录"按钮 / 汇总行"退货数量"链接）
+const returnVisible = ref(false);
+const returnFilter = reactive({
+    soldDealerId: undefined,
+    productId: undefined
+});
+
+// 打开销售流水：按当前汇总行（门店+产品）下钻逐条售出记录
+const handleOpenLedger = (row: any) => {
+    ledgerFilter.soldDealerId = row.soldDealerId;
+    ledgerFilter.productId = row.productId;
+    ledgerFilter.soldDealerName = row.soldDealerName || '';
+    ledgerFilter.productName = row.productName || '';
+    ledgerVisible.value = true;
+};
+
+// 打开退货明细：不带参=按全局筛选；带行=按该行门店+产品预筛选
+const handleOpenReturnRecords = (row?: any) => {
+    if (row) {
+        returnFilter.soldDealerId = row.soldDealerId;
+        returnFilter.productId = row.productId;
+    } else {
+        returnFilter.soldDealerId = filterForm.soldDealerId;
+        returnFilter.productId = filterForm.productId;
+    }
+    returnVisible.value = true;
 };
 
 // 查看详情
@@ -532,10 +710,12 @@ const formatMoney = (value: any) => {
 
 // 初始化
 onMounted(async () => {
-    // 先加载品牌并确定默认品牌，再按默认品牌加载统计数据；
-    // 品牌确定后 watcher 会自动加载对应品牌的门店选项
+    // 先加载品牌并确定默认品牌；品牌默认选中会触发 watcher 加载门店选项与汇总数据。
+    // 仅在没有任何可管理品牌（brandId 未被自动选中）时才手动加载一次。
     await loadBrands();
-    loadSummaryData();
+    if (!filterForm.brandId) {
+        loadSummaryData();
+    }
 });
 </script>
 
@@ -580,6 +760,14 @@ onMounted(async () => {
 .stats-cards {
     margin-bottom: 20px;
 
+    .stats-row {
+        margin-bottom: 16px;
+
+        &:last-child {
+            margin-bottom: 0;
+        }
+    }
+
     .stat-card {
         background: white;
         border-radius: 8px;
@@ -607,6 +795,26 @@ onMounted(async () => {
             .el-icon {
                 font-size: 28px;
                 color: #409eff;
+            }
+        }
+
+        // 净销售（绿）
+        .stat-icon.net {
+            background: #e1f3d8;
+            color: #67c23a;
+
+            .el-icon {
+                color: #67c23a;
+            }
+        }
+
+        // 退货（红）
+        .stat-icon.return {
+            background: #fde2e2;
+            color: #f56c6c;
+
+            .el-icon {
+                color: #f56c6c;
             }
         }
 
@@ -647,14 +855,31 @@ onMounted(async () => {
             }
         }
 
-        .sales-count {
+        .count-link {
             font-weight: 500;
-            color: #303133;
+        }
+
+        .muted-count {
+            color: #c0c4cc;
+        }
+
+        .net-count {
+            font-weight: 500;
+            color: #67c23a;
         }
 
         .total-value {
             font-weight: 600;
             color: #303133;
+        }
+
+        .return-value {
+            color: #f56c6c;
+        }
+
+        .net-value {
+            font-weight: 600;
+            color: #67c23a;
         }
     }
 
