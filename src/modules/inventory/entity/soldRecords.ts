@@ -6,7 +6,8 @@ import { Column, Entity, Index } from 'typeorm';
  */
 @Entity('inventory_sold_records')
 export class InventorySoldRecordsEntity extends BaseEntity {
-  @Index({ unique: true })
+  // 非唯一：退货不删除销售记录，复售后同一码值可产生多条历史记录（流水账）
+  @Index('idx_codeValue')
   @Column({ comment: '码值', length: 255 })
   codeValue: string;
 
@@ -39,4 +40,16 @@ export class InventorySoldRecordsEntity extends BaseEntity {
   //购买人 id
   @Column({ comment: '购买人ID', nullable: true })
   buyerId: number;
+
+  //退货状态（流水账：退货不删除本条记录，标记已退）
+  @Column({ comment: '退货状态 0-未退 1-已退', default: 0 })
+  returnStatus: number;
+
+  //退货时间
+  @Column({ comment: '退货时间', nullable: true })
+  returnedAt: Date;
+
+  //关联退货记录ID
+  @Column({ comment: '关联退货记录ID', nullable: true })
+  returnId: number;
 }

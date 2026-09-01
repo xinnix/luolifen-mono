@@ -519,16 +519,20 @@ export class UserAccountService extends BaseService {
    * 调用方必须已开启事务并传入 queryRunner；与 addPointsToAccountWithLock 对称：
    * 悲观行锁 -> 扣减（不拦截负余额）-> 写一条逆向流水（source=RETURN）。
    * @param points 需扣减的积分数（正数）
+   * @param pool 积分池 0购买 1销售；按发放时的积分池分别回收（销售积分扣 salePoints，购买积分扣 currentPoints）
    */
   async deductUserPointsInTransaction(
     {
       userId,
       points,
       detail,
+      pool = 0,
     }: {
       userId: number;
       points: number;
       detail?: any;
+      /** 积分池 0购买 1销售 */
+      pool?: number;
     },
     queryRunner: QueryRunner
   ) {
@@ -552,7 +556,12 @@ export class UserAccountService extends BaseService {
       // 退货回收只对已发过分的账户生效，不在此兜底创建账户（账户创建只允许扫码领分/后台创建客户）
       throw new CoolCommException('该用户在该品牌下不存在积分账户，无法扣减积分');
     }
-    account.currentPoints -= points; // 允许为负
+    if (pool === 1) {
+      // 销售池退货回收允许为负（与购买池一致）；兑换场景的余额校验在 addPointsToAccountWithLock 内做
+      account.salePoints -= points;
+    } else {
+      account.currentPoints -= points; // 允许为负
+    }
     await queryRunner.manager.save(UserAccountEntity, account);
 
     const record = new UserAccountRecordEntity();
@@ -564,13 +573,16 @@ export class UserAccountService extends BaseService {
     record.code = detail.code || '';
     record.orderNum = detail.orderNum || '';
     record.source = detail.source || 'RETURN';
-    record.pool = 0; // 退货回收只回收购买池
+    record.pool = pool; // 与发放时一致：0购买 1销售
     record.description = detail.description || '';
     record.brandId = brandId;
     record.status = 1;
     await queryRunner.manager.save(UserAccountRecordEntity, record);
 
-    return { currentPoints: account.currentPoints };
+    return {
+      currentPoints: account.currentPoints,
+      salePoints: account.salePoints,
+    };
   }
 
   /**

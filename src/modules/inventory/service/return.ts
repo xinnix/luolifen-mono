@@ -140,7 +140,11 @@ export class InventoryReturnService extends BaseService {
       const user = await this.userInfoEntity.findOne({
         where: { id: r.userId },
       });
+      // 按发放时的积分池取对应余额展示：销售积分看 salePoints，购买积分看 currentPoints
+      const pool = r.pool ?? 0;
       const currentPoints = account?.currentPoints ?? 0;
+      const salePoints = account?.salePoints ?? 0;
+      const balance = pool === 1 ? salePoints : currentPoints;
       totalReclaimPoints += r.points;
       claimants.push({
         userId: r.userId,
@@ -149,9 +153,11 @@ export class InventoryReturnService extends BaseService {
         phone: user?.phone || '',
         points: r.points,
         brandId: r.brandId,
+        pool,
         currentPoints,
-        afterPoints: currentPoints - r.points, // 扣减后余额（允许为负）
-        goNegative: currentPoints < r.points,
+        balance,
+        afterPoints: balance - r.points, // 扣减后余额（允许为负）
+        goNegative: balance < r.points,
       });
     }
 
@@ -336,16 +342,18 @@ export class InventoryReturnService extends BaseService {
         (r) => !lastReclaim || r.id > lastReclaim.id
       );
 
-      // 按 用户+品牌 分组累加回收量
+      // 按 用户+品牌+积分池 分组累加回收量（购买积分回收 currentPoints，销售积分回收 salePoints）
       const groupMap = new Map<
         string,
-        { userId: number; brandId: number; points: number }
+        { userId: number; brandId: number; pool: number; points: number }
       >();
       for (const r of claimRecords) {
-        const key = `${r.userId}_${r.brandId}`;
+        const pool = r.pool ?? 0;
+        const key = `${r.userId}_${r.brandId}_${pool}`;
         const g = groupMap.get(key) || {
           userId: r.userId,
           brandId: r.brandId,
+          pool,
           points: 0,
         };
         g.points += r.points;
@@ -365,6 +373,7 @@ export class InventoryReturnService extends BaseService {
           {
             userId: g.userId,
             points: g.points,
+            pool: g.pool,
             detail: {
               brandId: g.brandId,
               code: codeValue,
@@ -375,21 +384,28 @@ export class InventoryReturnService extends BaseService {
           },
           queryRunner
         );
-        if (result.currentPoints < 0) {
+        // 扣减后余额（按积分池取对应余额）
+        const afterBalance =
+          g.pool === 1 ? result.salePoints : result.currentPoints;
+        if (afterBalance < 0) {
           const user = await this.userInfoEntity.findOneBy({
             id: g.userId,
           });
           negativeWarnings.push(
             `${
               user?.nickName || user?.realName || user?.phone || `用户${g.userId}`
-            } 积分不足，扣减后余额为 ${result.currentPoints}`
+            } ${g.pool === 1 ? '销售积分' : '购买积分'}不足，扣减后余额为 ${afterBalance}`
           );
         }
         reclaimedPointsTotal += g.points;
-        reclaimedUserCount += 1;
         // 原领取记录保持 status=1：回收由上面的 RETURN 负流水冲抵，
         // 不再把领取记录置为失效（失效仅用于被取代的推荐记录）
       }
+
+      // 回收用户数按去重后的用户数统计（同一用户可能同时有购买/销售两池积分）
+      reclaimedUserCount = new Set(
+        [...groupMap.values()].map((g) => g.userId)
+      ).size;
     }
 
     // 4. 重置产品码为未售出并归属本店
@@ -413,10 +429,7 @@ export class InventoryReturnService extends BaseService {
       updateData
     );
 
-    // 5. 删除销售记录（codeValue 唯一，否则复售撞唯一键）
-    await manager.delete(this.inventorySoldRecordEntity.target, { codeValue });
-
-    // 6. 入库本店库存：只加当前库存，不动累计存量（避免走库存事件导致 totalProductionQuantity 虚增）
+    // 5. 入库本店库存：只加当前库存，不动累计存量（避免走库存事件导致 totalProductionQuantity 虚增）
     let stock = await manager.findOne(this.inventoryStockEntity.target, {
       where: { productId: code.productId, dealerId },
       lock: { mode: 'pessimistic_write' },
@@ -451,7 +464,7 @@ export class InventoryReturnService extends BaseService {
       createTime: new Date(),
     });
 
-    // 7. 写退货记录
+    // 6. 写退货记录
     const buyer = code.buyerId
       ? await this.userInfoEntity.findOneBy({ id: code.buyerId })
       : null;
@@ -491,6 +504,21 @@ export class InventoryReturnService extends BaseService {
       this.inventoryReturnRecordEntity.target,
       record
     );
+
+    // 7. 不再删除销售记录：标记为已退货，保留流水（支持复售后同码多轮记录）
+    const soldRecord = await manager.findOne(
+      this.inventorySoldRecordEntity.target,
+      {
+        where: { codeValue, returnStatus: 0 },
+        order: { id: 'DESC' },
+      }
+    );
+    if (soldRecord) {
+      soldRecord.returnStatus = 1;
+      soldRecord.returnedAt = new Date();
+      soldRecord.returnId = saved.id;
+      await manager.save(this.inventorySoldRecordEntity.target, soldRecord);
+    }
 
     return {
       ...saved,

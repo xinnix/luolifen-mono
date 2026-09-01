@@ -29,4 +29,20 @@ export class AdminInventorySoldRecordsController extends BaseController {
   async getSummary(@Body() params: any) {
     return this.ok(await this.inventorySoldRecordsService.getSummary(params));
   }
+
+  /**
+   * 退货记录分页（soldRecords 页退货明细）
+   */
+  @Post('/returnPage')
+  async returnPage(@Body() params: any) {
+    return this.ok(await this.inventorySoldRecordsService.returnPage(params));
+  }
+
+  /**
+   * 销售流水分页（soldRecords 页下钻逐条售出记录）
+   */
+  @Post('/soldPage')
+  async soldPage(@Body() params: any) {
+    return this.ok(await this.inventorySoldRecordsService.soldPage(params));
+  }
 }
