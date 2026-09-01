@@ -206,7 +206,7 @@
 							<text class="claim-points">-{{ claim.points }}</text>
 						</view>
 						<view class="claim-bottom">
-							<text class="claim-balance">当前余额 {{ claim.currentPoints }}</text>
+							<text class="claim-balance">当前{{ claim.pool === 1 ? '销售' : '购买' }}余额 {{ claim.balance }}</text>
 							<text v-if="claim.goNegative" class="claim-warning">
 								扣减后余额为 {{ claim.afterPoints }}（负数）
 							</text>
