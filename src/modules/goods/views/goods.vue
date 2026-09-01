@@ -412,6 +412,23 @@ const Search = useSearch({
 	//品牌筛选
 	items: [
 		{
+			label: t("礼品名称"),
+			prop: "keyWord",
+			component: {
+				name: "el-input",
+				props: {
+					clearable: true,
+					placeholder: t("请输入礼品名称"),
+					onChange(val: any) {
+						refresh({
+							keyWord: val || undefined,
+							page: 1,
+						});
+					},
+				},
+			},
+		},
+		{
 			label: t("所属品牌"),
 			prop: "brandId",
 			component: {
