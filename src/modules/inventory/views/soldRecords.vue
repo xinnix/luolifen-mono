@@ -72,7 +72,7 @@ v-model="filterForm.dateRange" type="daterange" range-separator="至"
 
         <!-- 统计卡片 -->
         <div class="stats-cards">
-            <el-row :gutter="16" class="stats-row">
+            <el-row :gutter="16">
                 <el-col :span="6">
                     <div class="stat-card">
                         <div class="stat-icon total">
@@ -81,8 +81,14 @@ v-model="filterForm.dateRange" type="daterange" range-separator="至"
                             </el-icon>
                         </div>
                         <div class="stat-content">
-                            <div class="stat-label">总销售数量</div>
-                            <div class="stat-value">{{ totalStatistics.totalSalesCount || 0 }}</div>
+                            <div class="stat-item">
+                                <span class="stat-label">总销售数量</span>
+                                <span class="stat-value">{{ totalStatistics.totalSalesCount || 0 }}</span>
+                            </div>
+                            <div class="stat-item">
+                                <span class="stat-label">总销售价值</span>
+                                <span class="stat-value">¥{{ formatMoney(totalStatistics.totalSalesValue) }}</span>
+                            </div>
                         </div>
                     </div>
                 </el-col>
@@ -94,8 +100,14 @@ v-model="filterForm.dateRange" type="daterange" range-separator="至"
                             </el-icon>
                         </div>
                         <div class="stat-content">
-                            <div class="stat-label">净销售数量</div>
-                            <div class="stat-value">{{ totalStatistics.netSalesCount || 0 }}</div>
+                            <div class="stat-item">
+                                <span class="stat-label">净销售数量</span>
+                                <span class="stat-value">{{ totalStatistics.netSalesCount || 0 }}</span>
+                            </div>
+                            <div class="stat-item">
+                                <span class="stat-label">净销售价值</span>
+                                <span class="stat-value">¥{{ formatMoney(totalStatistics.netSalesValue) }}</span>
+                            </div>
                         </div>
                     </div>
                 </el-col>
@@ -107,75 +119,33 @@ v-model="filterForm.dateRange" type="daterange" range-separator="至"
                             </el-icon>
                         </div>
                         <div class="stat-content">
-                            <div class="stat-label">退货数量</div>
-                            <div class="stat-value">{{ totalStatistics.returnCount || 0 }}</div>
+                            <div class="stat-item">
+                                <span class="stat-label">退货数量</span>
+                                <span class="stat-value">{{ totalStatistics.returnCount || 0 }}</span>
+                            </div>
+                            <div class="stat-item">
+                                <span class="stat-label">退货金额</span>
+                                <span class="stat-value">¥{{ formatMoney(totalStatistics.returnValue) }}</span>
+                            </div>
                         </div>
                     </div>
                 </el-col>
                 <el-col :span="6">
                     <div class="stat-card">
-                        <div class="stat-icon dealer">
-                            <el-icon>
-                                <user />
-                            </el-icon>
-                        </div>
-                        <div class="stat-content">
-                            <div class="stat-label">门店数量</div>
-                            <div class="stat-value">{{ totalStatistics.dealerCount || 0 }}</div>
-                        </div>
-                    </div>
-                </el-col>
-            </el-row>
-            <el-row :gutter="16" class="stats-row">
-                <el-col :span="6">
-                    <div class="stat-card">
-                        <div class="stat-icon value">
-                            <el-icon>
-                                <money />
-                            </el-icon>
-                        </div>
-                        <div class="stat-content">
-                            <div class="stat-label">总销售价值</div>
-                            <div class="stat-value">¥{{ formatMoney(totalStatistics.totalSalesValue) }}</div>
-                        </div>
-                    </div>
-                </el-col>
-                <el-col :span="6">
-                    <div class="stat-card">
-                        <div class="stat-icon net">
-                            <el-icon>
-                                <money />
-                            </el-icon>
-                        </div>
-                        <div class="stat-content">
-                            <div class="stat-label">净销售价值</div>
-                            <div class="stat-value">¥{{ formatMoney(totalStatistics.netSalesValue) }}</div>
-                        </div>
-                    </div>
-                </el-col>
-                <el-col :span="6">
-                    <div class="stat-card">
-                        <div class="stat-icon return">
-                            <el-icon>
-                                <refresh-left />
-                            </el-icon>
-                        </div>
-                        <div class="stat-content">
-                            <div class="stat-label">退货金额</div>
-                            <div class="stat-value">¥{{ formatMoney(totalStatistics.returnValue) }}</div>
-                        </div>
-                    </div>
-                </el-col>
-                <el-col :span="6">
-                    <div class="stat-card">
-                        <div class="stat-icon product">
+                        <div class="stat-icon scope">
                             <el-icon>
                                 <box />
                             </el-icon>
                         </div>
                         <div class="stat-content">
-                            <div class="stat-label">产品类型数</div>
-                            <div class="stat-value">{{ totalStatistics.productCount || 0 }}</div>
+                            <div class="stat-item">
+                                <span class="stat-label">门店数量</span>
+                                <span class="stat-value">{{ totalStatistics.dealerCount || 0 }}</span>
+                            </div>
+                            <div class="stat-item">
+                                <span class="stat-label">产品类型数</span>
+                                <span class="stat-value">{{ totalStatistics.productCount || 0 }}</span>
+                            </div>
                         </div>
                     </div>
                 </el-col>
@@ -321,7 +291,6 @@ import {
     Refresh,
     DataLine,
     ShoppingCart,
-    Money,
     User,
     Box,
     Download,
@@ -760,40 +729,32 @@ onMounted(async () => {
 .stats-cards {
     margin-bottom: 20px;
 
-    .stats-row {
-        margin-bottom: 16px;
-
-        &:last-child {
-            margin-bottom: 0;
-        }
-    }
-
     .stat-card {
         background: white;
         border-radius: 8px;
-        padding: 20px;
+        padding: 18px 20px;
         display: flex;
         align-items: center;
         box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
-        transition: all 0.3s ease;
+        transition: box-shadow 0.2s ease;
 
         &:hover {
-            transform: translateY(-2px);
             box-shadow: 0 4px 8px rgba(0, 0, 0, 0.12);
         }
 
         .stat-icon {
-            width: 60px;
-            height: 60px;
+            width: 52px;
+            height: 52px;
             border-radius: 8px;
             display: flex;
             align-items: center;
             justify-content: center;
             margin-right: 16px;
+            flex-shrink: 0;
             background: #ecf5ff;
 
             .el-icon {
-                font-size: 28px;
+                font-size: 24px;
                 color: #409eff;
             }
         }
@@ -801,7 +762,6 @@ onMounted(async () => {
         // 净销售（绿）
         .stat-icon.net {
             background: #e1f3d8;
-            color: #67c23a;
 
             .el-icon {
                 color: #67c23a;
@@ -811,26 +771,47 @@ onMounted(async () => {
         // 退货（红）
         .stat-icon.return {
             background: #fde2e2;
-            color: #f56c6c;
 
             .el-icon {
                 color: #f56c6c;
             }
         }
 
+        // 门店/产品（中性）
+        .stat-icon.scope {
+            background: #eef0f4;
+
+            .el-icon {
+                color: #7f8794;
+            }
+        }
+
         .stat-content {
             flex: 1;
+            min-width: 0;
 
-            .stat-label {
-                font-size: 14px;
-                color: #909399;
-                margin-bottom: 8px;
-            }
+            .stat-item {
+                display: flex;
+                align-items: baseline;
+                justify-content: space-between;
 
-            .stat-value {
-                font-size: 24px;
-                font-weight: bold;
-                color: #303133;
+                & + .stat-item {
+                    margin-top: 8px;
+                }
+
+                .stat-label {
+                    font-size: 13px;
+                    color: #909399;
+                    margin-right: 12px;
+                    white-space: nowrap;
+                }
+
+                .stat-value {
+                    font-size: 18px;
+                    font-weight: 600;
+                    color: #303133;
+                    white-space: nowrap;
+                }
             }
         }
     }
