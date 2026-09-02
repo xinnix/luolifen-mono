@@ -32,7 +32,7 @@
 					<span class="product-id-wrap">
 						<span class="product-id">{{ scope.row.id }}</span>
 						<el-icon class="copy-icon" title="点击复制产品ID" @click.stop="copyId(scope.row.id)">
-							<CopyDocument />
+							<copy-document />
 						</el-icon>
 					</span>
 				</template>

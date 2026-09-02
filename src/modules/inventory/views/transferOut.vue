@@ -27,6 +27,26 @@ v-if="unhandledExceptionCount > 0" class="exception-badge-wrapper" @click="filte
 				<template #slot-more="{ scope }">
 					<op-more :scope="scope" :items="transferOutMoreItems(scope.row)" />
 				</template>
+				<!-- 收货方：跨级时下方标注其上级 -->
+				<template #column-toDealerName="{ scope }">
+					<div class="dealer-cell">
+						<div>{{ scope.row.toDealerName || '-' }}</div>
+						<div v-if="scope.row.isCrossLevel" class="dealer-cell__parent">
+							上级:{{ scope.row.toDealerParentName || '-' }}
+						</div>
+					</div>
+				</template>
+				<!-- 是否跨级发货（level 差 > 1） -->
+				<template #column-isCrossLevel="{ scope }">
+					<el-tag
+						v-if="scope.row.isCrossLevel === true"
+						type="warning"
+						effect="light"
+						size="small"
+					>跨级</el-tag>
+					<span v-else-if="scope.row.isCrossLevel === false" class="dealer-cell__no">否</span>
+					<span v-else class="dealer-cell__no">-</span>
+				</template>
 			</cl-table>
 		</cl-row>
 
@@ -428,9 +448,9 @@ const Table = useTable({
 		{
 			label: t('收货方'),
 			prop: 'toDealerName',
-			minWidth: 120,
-			formatter: (row: any) => row.toDealerName || '-'
+			minWidth: 150
 		},
+		{ label: t('是否跨级'), prop: 'isCrossLevel', minWidth: 90 },
 		{ label: t('发货人'), prop: 'senderName', minWidth: 120 },
 		{
 			label: t('出库时间'),
@@ -1404,5 +1424,21 @@ onActivated(async () => {
 	.codes-grid {
 		grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
 	}
+}
+
+/* 收货方单元格：跨级时上方为名称、下方灰字标注其上级 */
+.dealer-cell {
+	line-height: 1.4;
+}
+
+.dealer-cell__parent {
+	font-size: 12px;
+	line-height: 16px;
+	color: #909399;
+}
+
+.dealer-cell__no {
+	color: #909399;
+	font-size: 13px;
 }
 </style>

@@ -27,7 +27,7 @@ function handle(command: number) {
 	<el-dropdown trigger="click" :disabled="!items || items.length === 0" @command="handle">
 		<el-button text type="primary" @click.stop>
 			{{ $t("更多") }}
-			<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+			<el-icon class="el-icon--right"><arrow-down /></el-icon>
 		</el-button>
 
 		<template #dropdown>
