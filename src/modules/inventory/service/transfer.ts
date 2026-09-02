@@ -1066,6 +1066,69 @@ export class InventoryTransferService extends BaseService {
   }
 
   /**
+   * 分页查询：在基础分页结果上补齐「是否跨级发货」及收货方上级信息
+   * 跨级 = |fromDealer.level - toDealer.level| > 1（0 总部 / 1 地区 / 2 门店，最多三级）
+   * 富化字段：fromDealerLevel / toDealerLevel / isCrossLevel / toDealerParentName
+   */
+  async page(query?: any, option?: any, connectionName?: any) {
+    const result = await super.page(query, option, connectionName);
+    const list = result?.list || [];
+    if (list.length > 0) {
+      await this.enrichTransferLevelInfo(list);
+    }
+    return result;
+  }
+
+  /**
+   * 给流转分页列表补跨级/上级信息
+   * 批量查经销商（一次取 list 内所有发收方，再一次取收货方上级名称）
+   */
+  private async enrichTransferLevelInfo(list: any[]): Promise<void> {
+    const ids = new Set<number>();
+    for (const row of list) {
+      if (row.fromDealerId) ids.add(Number(row.fromDealerId));
+      if (row.toDealerId) ids.add(Number(row.toDealerId));
+    }
+    if (ids.size === 0) return;
+
+    const dealers = await this.dealerDealerEntity.find({
+      where: { id: In([...ids]), isDeleted: 0 },
+      select: ['id', 'name', 'level', 'parentId'],
+    });
+    const dealerMap = new Map(dealers.map(d => [d.id, d]));
+
+    // 收集收货方的上级 id，再取上级名称
+    const parentIds = new Set<number>();
+    for (const row of list) {
+      const to = dealerMap.get(Number(row.toDealerId));
+      if (to?.parentId) parentIds.add(to.parentId);
+    }
+    const parentMap = new Map<number, string>();
+    if (parentIds.size > 0) {
+      const parents = await this.dealerDealerEntity.find({
+        where: { id: In([...parentIds]) },
+        select: ['id', 'name'],
+      });
+      for (const p of parents) parentMap.set(p.id, p.name);
+    }
+
+    for (const row of list) {
+      const from = dealerMap.get(Number(row.fromDealerId));
+      const to = dealerMap.get(Number(row.toDealerId));
+      const fromLevel = from?.level;
+      const toLevel = to?.level;
+      row.fromDealerLevel = fromLevel;
+      row.toDealerLevel = toLevel;
+      row.isCrossLevel =
+        Number.isInteger(fromLevel) &&
+        Number.isInteger(toLevel) &&
+        Math.abs(fromLevel - toLevel) > 1;
+      row.toDealerParentName =
+        row.isCrossLevel && to?.parentId ? parentMap.get(to.parentId) || '' : '';
+    }
+  }
+
+  /**
    * 处理扫描项数据（单次遍历）
    */
   private processScannedItems(scannedItems: ScannedItem[]) {
