@@ -106,14 +106,44 @@ export class UserEvent {
     });
     if (!pending.length) return;
     for (const account of pending) {
-      account.userId = userId;
-      account.isBound = 1;
-      await this.userAccountEntity.save(account);
-      // 顺带把账户里录入的姓名回填为用户的真实姓名（若用户尚无姓名）
-      if (account.name) {
-        await this.userInfoEntity.update(
-          { id: userId },
-          { realName: account.name }
+      try {
+        // 同用户同品牌已有账户（多为“先扫码领分、后绑定手机号”产生：扫码时手机号未绑，
+        // 账户 userId 为空，绑定时退回手机号匹配到挂起的后台客户账户）。
+        // 此时直接回填 userId 会撞 (userId, brandId) 唯一索引 → 把挂起账户的积分/门店归属
+        // 合并进既有账户，再删除挂起账户，避免关联失败。
+        const existing = await this.userAccountEntity.findOne({
+          where: { userId, brandId: account.brandId },
+        });
+        if (existing) {
+          existing.currentPoints += account.currentPoints || 0;
+          existing.totalPoints += account.totalPoints || 0;
+          existing.salePoints += account.salePoints || 0;
+          existing.totalSalePoints += account.totalSalePoints || 0;
+          existing.isBound = 1;
+          if (!existing.name && account.name) {
+            existing.name = account.name;
+          }
+          if (!existing.dealerId && account.dealerId) {
+            existing.dealerId = account.dealerId;
+            existing.dealerName = account.dealerName;
+          }
+          await this.userAccountEntity.save(existing);
+          await this.userAccountEntity.delete(account.id);
+        } else {
+          account.userId = userId;
+          account.isBound = 1;
+          await this.userAccountEntity.save(account);
+        }
+        // 顺带把账户里录入的姓名回填为用户的真实姓名（若用户尚无姓名）
+        if (account.name) {
+          await this.userInfoEntity.update(
+            { id: userId },
+            { realName: account.name }
+          );
+        }
+      } catch (error) {
+        this.logger.error(
+          `关联品牌客户账户失败: userId=${userId}, phone=${phone}, accountId=${account.id}, ${error.message}`
         );
       }
     }

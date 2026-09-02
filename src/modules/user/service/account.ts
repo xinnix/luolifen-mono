@@ -487,6 +487,9 @@ export class UserAccountService extends BaseService {
       account.userId = userId;
       account.brandId = brandId;
       account.phone = phone;
+      // 扫码领分即视为当前小程序用户已关联本账户（userId 已回填）；
+      // 否则后台客户列表会一直显示“未关联”（同品牌同用户唯一，无需再等绑定手机号回填）
+      account.isBound = 1;
       account.dealerId = opts.dealerId ?? null;
       account.dealerName = opts.dealerName ?? null;
       account.currentPoints = 0;
