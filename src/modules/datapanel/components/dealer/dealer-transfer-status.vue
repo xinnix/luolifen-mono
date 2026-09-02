@@ -40,10 +40,10 @@
                 <div class="transfer-list" v-if="stats.pendingTransfers.length > 0">
                     <div
 v-for="transfer in pendingTransfers.slice(0, 5)" :key="transfer.transferOrderNumber"
-                        class="transfer-item" :class="transfer.type">
+                        class="transfer-item" :class="transferTypeKey(transfer.type)">
                         <span class="transfer-id">{{ transfer.transferOrderNumber }}</span>
-                        <span class="transfer-type" :class="transfer.type">
-                            {{ transfer.type === 2 ? '退货' : '正常' }}
+                        <span class="transfer-type" :class="transferTypeKey(transfer.type)">
+                            {{ transferTypeLabel(transfer.type) }}
                         </span>
                         <span class="from-dealer">{{ transfer.fromDealerName }}</span>
                         <span class="ship-date">{{ transfer.transferStartTime }}</span>
@@ -94,6 +94,18 @@ const stats = ref<TransferStats>({
 });
 function timeFromDate(date: string) {
     return dayjs(date).fromNow()
+}
+// 流转类型：0-正常 1-退货 2-调拨（与 InventoryTransferEntity.type 枚举一致）
+const TRANSFER_TYPE: Record<number, { label: string; key: string }> = {
+    0: { label: '正常', key: 'normal' },
+    1: { label: '退货', key: 'return' },
+    2: { label: '调拨', key: 'allocation' },
+};
+function transferTypeLabel(type: number) {
+    return TRANSFER_TYPE[type]?.label || '正常';
+}
+function transferTypeKey(type: number) {
+    return TRANSFER_TYPE[type]?.key || 'normal';
 }
 const pendingTransfers = ref<PendingTransfer[]>([]);
 
@@ -359,6 +371,10 @@ watch(() => props.transferData, (newData) => {
             border-left: 3px solid var(--el-color-warning);
         }
 
+        &.allocation {
+            border-left: 3px solid var(--el-color-info);
+        }
+
         .transfer-id {
             font-weight: 600;
             color: var(--el-text-color-primary);
@@ -382,10 +398,16 @@ watch(() => props.transferData, (newData) => {
                 background: rgba(230, 162, 60, 0.1);
                 color: var(--el-color-warning);
             }
+
+            &.allocation {
+                background: rgba(144, 147, 153, 0.1);
+                color: var(--el-color-info);
+            }
         }
 
         .from-dealer {
             flex: 1;
+            min-width: 0;
             color: var(--el-text-color-primary);
             font-weight: 500;
             overflow: hidden;
@@ -411,6 +433,18 @@ watch(() => props.transferData, (newData) => {
         font-size: 12px;
         text-align: center;
         padding: 12px 0;
+    }
+
+    // 极窄屏下待处理流转单行信息自动换行压缩，避免横向溢出
+    @media (max-width: 480px) {
+        .transfer-item {
+            flex-wrap: wrap;
+            row-gap: 4px;
+
+            .ship-date {
+                display: none;
+            }
+        }
     }
 }
 </style>

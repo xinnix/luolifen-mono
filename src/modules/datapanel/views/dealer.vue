@@ -48,24 +48,24 @@
 
             <!-- 核心指标卡片 -->
             <el-row :gutter="16" class="metrics-row">
-                <el-col :xl="8" :lg="12" :md="12" :xs="24">
+                <el-col :xl="8" :lg="12" :md="24" :xs="24">
                     <dealer-inventory-overview :overview-data="overviewData" :inventory-extremes="inventoryExtremes" />
                 </el-col>
 
-                <el-col :xl="8" :lg="12" :md="12" :xs="24">
+                <el-col :xl="8" :lg="12" :md="24" :xs="24">
                     <dealer-flow-statistics :flow-data="flowData" />
                 </el-col>
-                <el-col :xl="8" :lg="12" :md="12" :xs="24">
+                <el-col :xl="8" :lg="12" :md="24" :xs="24">
                     <dealer-transfer-status :transfer-data="transferData" />
                 </el-col>
             </el-row>
 
             <!-- 库存趋势与分类分布 -->
             <el-row :gutter="16" class="main-content-row">
-                <el-col :xl="16" :lg="16" :md="24" :xs="24">
+                <el-col :xl="16" :lg="12" :md="24" :xs="24">
                     <dealer-inventory-trend-chart :trend-data="trendData" @period-change="onTrendPeriodChange" />
                 </el-col>
-                <el-col :xl="8" :lg="8" :md="24" :xs="24">
+                <el-col :xl="8" :lg="12" :md="24" :xs="24">
                     <dealer-category-distribution :category-data="categoryData" />
                 </el-col>
             </el-row>
@@ -304,10 +304,21 @@ onMounted(() => {
 
     .metrics-row {
         margin-bottom: 20px;
+        // 卡片折行到下一行时提供纵向间距，避免与上一行紧贴
+        row-gap: 16px;
     }
 
     .main-content-row {
         margin-bottom: 20px;
+        row-gap: 16px;
+    }
+
+    // 中窄屏（标题+操作区一行放不下）时允许页头换行，避免挤压/溢出
+    @media (max-width: 1200px) {
+        .dashboard-header {
+            flex-wrap: wrap;
+            row-gap: 12px;
+        }
     }
 
     // 响应式调整
