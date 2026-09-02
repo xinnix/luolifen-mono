@@ -18,14 +18,11 @@ import { SelectQueryBuilder } from 'typeorm';
   api: ['add', 'delete', 'update', 'info', 'list', 'page'],
   entity: UserInfoEntity,
   pageQueryOp: {
-    fieldEq: [
-      'a.status',
-      'a.gender',
-      'a.loginType',
-      'a.dealerId',
-      'a.identity',
-    ],
-    keyWordLikeFields: ['a.nickName', 'a.phone'],
+    // 注意：本页不用 fieldEq / keyWordLikeFields —— 二者均生成参数化占位符，
+    // 而 cool-midway page 通过 getSql()+sqlParams 执行，sqlParams 为实例共享、
+    // 仅在 nativeQuery 末尾清空，list/page 调用不会在开头重置，一旦有残留/并发
+    // 就会导致占位符与参数错位报 ER_PARSE_ERROR。故 keyword / 等值筛选均在
+    // extend 内用内联值处理（参考 account.ts）。
     select: [
       'a.*',
       '(SELECT COALESCE(SUM(acc.currentPoints), 0) FROM user_account acc WHERE acc.userId = a.id) as currentPoints',
@@ -42,6 +39,31 @@ import { SelectQueryBuilder } from 'typeorm';
     ],
     extend: async (find: SelectQueryBuilder<UserInfoEntity>, ctx?: any) => {
       const admin = ctx?.admin;
+      const body = ctx?.request?.body || {};
+
+      // 关键字搜索：keyWord 在昵称/手机号中模糊搜索。
+      // 不用 keyWordLikeFields（参数化占位符，见上方注释），内联并转义反斜杠与单引号。
+      const keyword = body.keyWord;
+      if (keyword || keyword === 0) {
+        const kw = String(keyword).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        find.andWhere(`(a.nickName LIKE '%${kw}%' OR a.phone LIKE '%${kw}%')`);
+      }
+
+      // 原 fieldEq 等值筛选：参数化占位符同样会与 sqlParams 错位，改内联。
+      // 数字字段数值化校验后内联；identity 为字符串转义后内联。
+      const inlEq = (col: string, val: any) => {
+        if (val === undefined || val === null || val === '') return;
+        if (typeof val === 'number' && Number.isFinite(val)) {
+          find.andWhere(`${col} = ${val}`);
+        } else {
+          const v = String(val).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+          find.andWhere(`${col} = '${v}'`);
+        }
+      };
+      inlEq('a.status', body.status);
+      inlEq('a.gender', body.gender);
+      inlEq('a.loginType', body.loginType);
+      inlEq('a.identity', body.identity);
 
       // 总部管理员：所属经销商 level=0，或超管 admin 账号 → 看全部（含无归属用户）
       const isHeadquarters = async () => {
@@ -55,7 +77,12 @@ import { SelectQueryBuilder } from 'typeorm';
       };
 
       if (await isHeadquarters()) {
-        // 总部：不做经销商过滤，但保留对前端 dealerId 下拉的支持（已在 fieldEq 中处理）
+        // 总部：不做经销商范围过滤，但保留对前端 dealerId 筛选的支持
+        // （fieldEq 已移除，此处内联，参考 account.ts）。
+        const hqDealerId = Number(body.dealerId);
+        if (Number.isFinite(hqDealerId) && hqDealerId > 0) {
+          find.andWhere(`a.dealerId = ${hqDealerId}`);
+        }
         return;
       }
 
@@ -99,8 +126,7 @@ import { SelectQueryBuilder } from 'typeorm';
 
       // 前端搜索项选了 dealerId 时，必须在可见范围内，否则越权置空
       const reqDealerId = Number(ctx?.request?.body?.dealerId);
-      const hasReqDealerId =
-        Number.isFinite(reqDealerId) && reqDealerId > 0;
+      const hasReqDealerId = Number.isFinite(reqDealerId) && reqDealerId > 0;
       if (hasReqDealerId) {
         if (!scope.includes(reqDealerId)) {
           find.andWhere('1 = 0');

@@ -14,21 +14,49 @@ import { DealerDealerService } from '../../../dealer/service/dealer';
   entity: UserGuideEntity,
   service: UserGuideService,
   pageQueryOp: {
-    fieldEq: ['status', 'dealerId'],
-    keyWordLikeFields: ['name', 'phone', 'dealerName'],
+    // 注意：本页不用 fieldEq / keyWordLikeFields —— 二者均生成参数化占位符，
+    // 而 cool-midway page 通过 getSql()+sqlParams 执行，sqlParams 为实例共享、
+    // 仅在 nativeQuery 末尾清空，list/page 调用不会在开头重置，一旦有残留/并发
+    // 就会导致占位符与参数错位报 ER_PARSE_ERROR。故所有条件均在 extend 内
+    // 用内联值处理（参考 expert.ts / account.ts）。
     extend: async (find: SelectQueryBuilder<UserGuideEntity>, ctx?: any) => {
       const syncStatus = ctx?.request?.body?.syncStatus;
       const brandId = Number(ctx?.request?.body?.brandId);
       const name = ctx?.request?.body?.name;
       const phone = ctx?.request?.body?.phone;
 
-      // 姓名模糊搜索（不使用 fieldLike，避免 Cool-Admin getSql() 参数错位）
-      if (name) {
-        find.andWhere(`a.name LIKE '%${name}%'`);
+      // 关键字搜索：keyWord 在姓名/手机号/门店名中模糊搜索。
+      // 不用 keyWordLikeFields（参数化占位符，见上方注释），内联并转义反斜杠与单引号。
+      const keyword = ctx?.request?.body?.keyWord;
+      if (keyword || keyword === 0) {
+        const kw = String(keyword).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        find.andWhere(
+          `(a.name LIKE '%${kw}%' OR a.phone LIKE '%${kw}%' OR a.dealerName LIKE '%${kw}%')`
+        );
       }
-      // 手机号模糊搜索
+
+      // 帐号状态筛选：不走 fieldEq（参数化占位符，见上方注释），内联处理
+      const status = ctx?.request?.body?.status;
+      if (status === 0 || status === 1) {
+        find.andWhere(`a.status = ${Number(status)}`);
+      }
+
+      // 经销商过滤（前端 POST body.dealerId）：
+      // 内联值而非参数化 andWhere，避免 sqlParams 错位（见上方注释）。
+      const reqDealerId = Number(ctx?.request?.body?.dealerId);
+      if (Number.isFinite(reqDealerId)) {
+        find.andWhere(`a.dealerId = ${reqDealerId}`);
+      }
+
+      // 姓名模糊搜索（内联并转义反斜杠与单引号，防注入）
+      if (name) {
+        const nm = String(name).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        find.andWhere(`a.name LIKE '%${nm}%'`);
+      }
+      // 手机号模糊搜索（内联并转义反斜杠与单引号，防注入）
       if (phone) {
-        find.andWhere(`a.phone LIKE '%${phone}%'`);
+        const ph = String(phone).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        find.andWhere(`a.phone LIKE '%${ph}%'`);
       }
 
       // 同步状态筛选
