@@ -28,35 +28,70 @@
 		<!-- 新增、编辑 -->
 		<cl-upsert ref="Upsert" />
 
-		<!-- 查看产品码列表对话框 -->
-		<el-dialog v-model="productCodesVisible" title="产品码列表" width="50%">
-			<el-descriptions :column="1" border>
-				<el-descriptions-item label="箱码">{{
-					currentBoxInfo?.boxCode
-				}}</el-descriptions-item>
-				<el-descriptions-item label="产品">{{
-					currentBoxInfo?.productName || `产品 ${currentBoxInfo?.productId}`
-				}}</el-descriptions-item>
-				<el-descriptions-item label="数量">{{
-					currentBoxInfo?.productQuantity
-				}}</el-descriptions-item>
-				<el-descriptions-item label="收箱时间">
-					{{ currentBoxInfo?.packTime || '未封箱' }}
-				</el-descriptions-item>
-			</el-descriptions>
+		<!-- 箱码详情对话框 -->
+		<el-dialog v-model="detailVisible" title="箱码详情" width="720px" :close-on-click-modal="false">
+			<div v-loading="detailLoading" class="box-detail">
+				<!-- 收箱信息 -->
+				<el-descriptions title="收箱信息" :column="2" border>
+					<el-descriptions-item label="箱码">
+						<el-tag type="warning" size="small">{{ detailInfo?.boxCode }}</el-tag>
+					</el-descriptions-item>
+					<el-descriptions-item label="收箱状态">
+						<el-tag :type="statusTagType" size="small">{{ statusText }}</el-tag>
+					</el-descriptions-item>
+					<el-descriptions-item label="仓库号">{{ detailInfo?.warehouseNo || '--' }}</el-descriptions-item>
+					<el-descriptions-item label="批次号">{{ detailInfo?.storageNo || '--' }}</el-descriptions-item>
+					<el-descriptions-item label="产品名称">{{ detailInfo?.productName || '--' }}</el-descriptions-item>
+					<el-descriptions-item label="产品货号">{{ detailInfo?.catNumber || '--' }}</el-descriptions-item>
+					<el-descriptions-item label="品牌名称">{{ detailInfo?.brandName || '--' }}</el-descriptions-item>
+					<el-descriptions-item label="产品码数量">{{ detailInfo?.productQuantity ?? '--' }}</el-descriptions-item>
+					<el-descriptions-item label="封箱时间">{{ fmtTime(detailInfo?.packTime) }}</el-descriptions-item>
+					<el-descriptions-item label="确认时间">{{ fmtTime(detailInfo?.confirmTime) }}</el-descriptions-item>
+					<el-descriptions-item label="来源">{{ sourceText }}</el-descriptions-item>
+				</el-descriptions>
 
-			<div class="mt-5">
-				<el-table :data="currentProductCodes" border>
-					<el-table-column label="序号" type="index" width="80" />
-					<el-table-column label="产品码" prop="code" />
-					<el-table-column label="状态" width="100">
-						<template #default="{ row }">
-							<el-tag :type="row.status === 1 ? 'success' : 'warning'">
-								{{ row.status === 1 ? '已确认' : '待确认' }}
-							</el-tag>
-						</template>
-					</el-table-column>
-				</el-table>
+				<!-- 装箱与位置 -->
+				<el-descriptions title="装箱与位置" :column="2" border class="mt-5">
+					<el-descriptions-item label="装箱状态">
+						<el-tag :type="packStatusTagType" size="small">{{ packStatusText }}</el-tag>
+					</el-descriptions-item>
+					<el-descriptions-item :label="isUnpacked ? '拆箱所在位置' : '当前位置'">{{
+						detailInfo?.currentDealerName || '--'
+					}}</el-descriptions-item>
+					<el-descriptions-item label="转运状态">{{ transferStatusText }}</el-descriptions-item>
+					<el-descriptions-item label="核对类型">{{ reconcileText }}</el-descriptions-item>
+					<template v-if="isUnpacked">
+						<el-descriptions-item label="拆箱时间">{{ fmtTime(detailInfo?.unpackTime) }}</el-descriptions-item>
+						<el-descriptions-item label="拆箱人">{{ detailInfo?.unpackOperatorName || '--' }}</el-descriptions-item>
+					</template>
+				</el-descriptions>
+
+				<!-- 异常状态 -->
+				<div class="mt-5">
+					<el-alert
+						v-for="(alert, i) in exceptionAlerts"
+						:key="i"
+						:type="alert.type"
+						:title="alert.title"
+						:description="alert.description"
+						:closable="false"
+						show-icon
+					/>
+				</div>
+
+				<!-- 箱内产品码 -->
+				<div class="mt-5">
+					<div class="detail-subtitle">
+						箱内产品码（{{ codeCount }}）
+						<el-tag v-if="departedCount > 0" size="small" type="info" effect="plain">
+							已提前出库 {{ departedCount }} 个
+						</el-tag>
+					</div>
+					<el-table :data="codeRows" border size="small" max-height="260">
+						<el-table-column type="index" label="序号" width="70" />
+						<el-table-column label="产品码" prop="code" />
+					</el-table>
+				</div>
 			</div>
 		</el-dialog>
 	</cl-crud>
@@ -70,7 +105,7 @@ defineOptions({
 import { useCrud, useTable, useUpsert, useSearch } from '@cool-vue/crud';
 import { useCool } from '/@/cool';
 import { useI18n } from 'vue-i18n';
-import { ref, computed, h, onMounted } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { useUserStore } from '../../base/store/user';
 
@@ -113,32 +148,125 @@ function buildBrandOptions() {
 	return opts;
 }
 
-// 产品码列表展示
-const productCodesVisible = ref(false);
-const currentProductCodes = ref<{ code: string }[]>([]);
-const currentBoxInfo = ref<any>(null);
+// 箱码详情展示
+const detailVisible = ref(false);
+const detailLoading = ref(false);
+const detailInfo = ref<any>(null);
 
-// 查看产品码列表
-function viewProductCodes(row) {
-	if (!row.productCodes) {
-		ElMessage.warning('产品码列表为空');
-		return;
+// 打开箱码详情
+async function openDetail(row) {
+	detailVisible.value = true;
+	detailLoading.value = true;
+	try {
+		// 优先拉取最新数据（拆箱/位置/异常可能在列表加载后发生变化），失败时退回行内数据
+		const fresh = await service.itemcode.packlog.info({ id: row.id });
+		detailInfo.value = fresh || row;
+	} catch (error) {
+		console.error('获取箱码详情失败:', error);
+		detailInfo.value = row;
 	}
+	detailLoading.value = false;
+}
 
-	const codeArray =
-		typeof row.productCodes === 'string' ? row.productCodes.split(',').filter(Boolean) : [];
+// 收箱状态
+const statusTextMap = { 0: '待确认', 1: '已收箱', 2: '已撤销', 3: '收箱错误' };
+const statusTagMap = { 0: 'warning', 1: 'success', 2: 'info', 3: 'danger' };
+const statusText = computed(() => statusTextMap[detailInfo.value?.status] || '--');
+const statusTagType = computed(() => statusTagMap[detailInfo.value?.status] || 'info');
 
-	if (codeArray.length === 0) {
-		ElMessage.warning('产品码列表为空');
-		return;
+// 装箱状态（0-未打包 1-已打包未拆 2-已拆箱）
+const packStatusTextMap = { 0: '未打包', 1: '整箱未拆', 2: '已拆箱' };
+const packStatusTagMap = { 0: 'info', 1: 'success', 2: 'danger' };
+const packStatusText = computed(() => packStatusTextMap[detailInfo.value?.packStatus] ?? '--');
+const packStatusTagType = computed(() => packStatusTagMap[detailInfo.value?.packStatus] ?? 'info');
+const isUnpacked = computed(() => detailInfo.value?.packStatus === 2);
+
+// 转运状态（0-在库 1-在途）
+const transferStatusText = computed(() => {
+	const map = { 0: '在库', 1: '在途' };
+	return map[detailInfo.value?.transferStatus] ?? '--';
+});
+
+// 核对类型
+const reconcileText = computed(() =>
+	detailInfo.value?.reconcileType === 1 ? '延迟收包' : '正常收包'
+);
+
+// 来源
+const sourceText = computed(() => (detailInfo.value?.source === 'miduo' ? '米多' : '产线'));
+
+// 异常类型文案
+const exceptionTypeText = computed(() => {
+	const map = { missing: '缺货', extra: '多货' };
+	return map[detailInfo.value?.exceptionType] || '--';
+});
+
+// 箱内码列表
+const codeRows = computed(() => {
+	const raw = detailInfo.value?.productCodes;
+	const codes = Array.isArray(raw)
+		? raw
+		: typeof raw === 'string'
+		? raw.split(',').filter(Boolean)
+		: [];
+	return codes.map(code => ({ code: String(code).trim() }));
+});
+const codeCount = computed(() => codeRows.value.length);
+
+// 已提前出库的码数（延迟收包场景）
+const departedCount = computed(() => {
+	const departed = detailInfo.value?.alreadyDepartedCodes;
+	if (Array.isArray(departed)) return departed.length;
+	if (typeof departed === 'string' && departed) {
+		return departed.split(',').filter(Boolean).length;
 	}
+	return 0;
+});
 
-	currentBoxInfo.value = row;
-	currentProductCodes.value = codeArray.map(code => ({
-		code: code.trim(),
-		status: row.status
-	}));
-	productCodesVisible.value = true;
+// 异常状态列表（可叠加展示，全部满足则全部列出）
+const exceptionAlerts = computed(() => {
+	const info = detailInfo.value;
+	if (!info) return [];
+	const alerts: { type: 'success' | 'info' | 'warning' | 'error'; title: string; description?: string }[] = [];
+
+	// 收箱错误
+	if (info.status === 3) {
+		alerts.push({
+			type: 'error',
+			title: '收箱错误',
+			description: info.errorMessage || '收箱绑定失败'
+		});
+	}
+	// 收货异常挂起
+	if (info.exceptionPending === 1) {
+		alerts.push({
+			type: 'warning',
+			title: `收货异常挂起（${exceptionTypeText.value}）`,
+			description: `所属转运单 ID：${info.exceptionTransferId ?? '--'}，异常解决前该箱不可发货/售出`
+		});
+	}
+	// 延迟收包（部分码已提前出库）
+	if (info.reconcileType === 1) {
+		alerts.push({
+			type: 'info',
+			title: '延迟收包',
+			description: `收箱时部分产品码已提前出库（${departedCount.value} 个），整箱按已拆箱处理，已提前出库的码不重复入箱`
+		});
+	}
+	// 无异常
+	if (alerts.length === 0) {
+		alerts.push({ type: 'success', title: '无异常' });
+	}
+	return alerts;
+});
+
+// 时间格式化
+function fmtTime(time: string | Date | null | undefined): string {
+	if (!time) return '--';
+	const d = new Date(time);
+	if (isNaN(d.getTime())) return String(time);
+	const pad = (n: number) => String(n).padStart(2, '0');
+	return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }
 
 // 确认选中的记录
@@ -390,24 +518,15 @@ const Table = useTable({
 		{
 			label: t('产品码'),
 			prop: 'productCodes',
-			minWidth: 120,
+			minWidth: 220,
+			showOverflowTooltip: true,
+			// 默认隐藏，需要时可在表格列设置中勾选显示
+			hidden: true,
 			formatter(row) {
-				return h(
-					'el-button',
-					{
-						type: 'primary',
-						size: 'small',
-						style: {
-							display: 'flex',
-							alignItems: 'center',
-							justifyContent: 'center',
-							color: 'blue',
-							cursor: 'pointer'
-						},
-						onClick: () => viewProductCodes(row)
-					},
-					'详情'
-				);
+				const codes: string[] = Array.isArray(row.productCodes) ? row.productCodes : [];
+				if (!codes.length) return '--';
+				const preview = codes.slice(0, 2).join('、');
+				return codes.length > 2 ? `${preview} 等${codes.length}个` : preview;
 			}
 		},
 		{ label: t('产品数量'), prop: 'productQuantity', minWidth: 100 },
@@ -450,29 +569,35 @@ const Table = useTable({
 			align: 'left',
 			headerAlign: 'left',
 			buttons({ scope }) {
-				if (scope?.row?.status === 0) {
-					return [
-						{
-							label: '确认入库',
-							type: 'success',
-							onClick: ({ scope }) => {
-								confirmOne(scope.row);
-							}
+				const btns: any[] = [];
+				// 详情恒置首位：查看拆箱/位置/异常状态
+				if (scope?.row) {
+					btns.push({
+						label: '详情',
+						type: 'primary',
+						onClick: ({ scope }) => {
+							openDetail(scope.row);
 						}
-					];
-				} else if (scope?.row?.status === 1) {
-					return [
-						{
-							label: '撤销',
-							type: 'danger',
-							onClick: ({ scope }) => {
-								revertPackLog(scope.row);
-							}
-						}
-					];
-				} else {
-					return [];
+					});
 				}
+				if (scope?.row?.status === 0) {
+					btns.push({
+						label: '确认入库',
+						type: 'success',
+						onClick: ({ scope }) => {
+							confirmOne(scope.row);
+						}
+					});
+				} else if (scope?.row?.status === 1) {
+					btns.push({
+						label: '撤销',
+						type: 'danger',
+						onClick: ({ scope }) => {
+							revertPackLog(scope.row);
+						}
+					});
+				}
+				return btns;
 			}
 		}
 	]
@@ -640,3 +765,19 @@ onMounted(async () => {
 	refresh({ brandId: selectedBrand.value, page: 1 });
 });
 </script>
+
+<style lang="scss" scoped>
+.box-detail {
+	min-height: 200px;
+}
+
+.detail-subtitle {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-size: 14px;
+	font-weight: 500;
+	color: #303133;
+	margin-bottom: 10px;
+}
+</style>
