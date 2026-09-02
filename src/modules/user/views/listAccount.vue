@@ -252,7 +252,8 @@ const Search = useSearch({
 					placeholder: t('请选择品牌'),
 					onChange(val: any) {
 						selectedBrand.value = val;
-						refresh({ brandId: val });
+						// 切品牌时带上当前关键字，避免旧 keyWord 残留在请求里
+						refresh({ brandId: val, keyWord: Crud.value?.params?.keyWord });
 					}
 				},
 				options: []
@@ -261,17 +262,28 @@ const Search = useSearch({
 		{
 			prop: 'phone',
 			label: t('手机号/昵称'),
-			component: { name: 'el-input', props: { clearable: true, placeholder: '输入手机号或昵称搜索' } }
+			component: {
+				name: 'el-input',
+				props: {
+					clearable: true,
+					placeholder: '输入手机号或昵称搜索',
+					// 点 × 清空搜索条件时立即刷新并显式清空 keyWord，避免仍按旧关键字筛选
+					onChange(value: any) {
+						if (!value) {
+							refresh({ page: 1, brandId: selectedBrand.value, keyWord: undefined, phone: undefined });
+						}
+					}
+				}
+			}
 		}
 	],
 	onSearch: (form: any, { next }) => {
-		const params: any = {
-			brandId: form.brandId || selectedBrand.value
-		};
-		if (form.phone) {
-			params.keyWord = form.phone;
-		}
-		next(params);
+		// 始终显式带上 keyWord（清空时为 undefined），确保旧条件不会被 assign 残留在请求里
+		next({
+			brandId: form.brandId || selectedBrand.value,
+			keyWord: form.phone || undefined,
+			phone: undefined
+		});
 	}
 });
 

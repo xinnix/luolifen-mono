@@ -257,8 +257,11 @@ const Search = useSearch({
 				props: {
 					clearable: false,
 					onChange: (value: any) => {
+						// 切品牌时带上当前关键字并回第一页，避免旧 keyWord 残留在请求里
 						Crud.value?.refresh({
-							brandId: value
+							page: 1,
+							brandId: value,
+							keyWord: Crud.value?.params?.keyWord
 						});
 					}
 				}
@@ -291,18 +294,21 @@ const Search = useSearch({
 				name: 'el-input',
 				props: {
 					clearable: true,
-					placeholder: t('请输入手机号或产品码')
+					placeholder: t('请输入手机号或产品码'),
+					// 点 × 清空搜索条件时立即刷新并显式置空 keyWord，避免仍按旧关键字筛选
+					onChange: (value: any) => {
+						if (!value) {
+							Crud.value?.refresh({
+								page: 1,
+								brandId: Crud.value?.params?.brandId,
+								keyWord: undefined
+							});
+						}
+					}
 				}
 			}
 		}
-	],
-	onSearch: (form: any) => {
-		Crud.value?.refresh({
-			brandId: form.brandId,
-			type: form.type,
-			keyWord: form.keyWord
-		});
-	}
+	]
 });
 
 onMounted(async () => {
