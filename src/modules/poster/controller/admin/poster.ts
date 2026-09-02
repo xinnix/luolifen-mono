@@ -14,8 +14,8 @@ import { SelectQueryBuilder } from 'typeorm';
   entity: PosterPosterEntity,
   service: PosterPosterService,
   pageQueryOp: {
-    keyWordLikeFields: ['title'],
-    fieldEq: ['status'],
+    // 不配置 keyWordLikeFields/fieldEq：参数化占位符会与共享 sqlParams 错位报
+    // ER_PARSE_ERROR（原因见 goods.ts 注释），关键字/状态筛选在 extend 内内联处理。
     select: ['a.*', 'b.name as brandName'],
     join: [
       {
@@ -25,6 +25,18 @@ import { SelectQueryBuilder } from 'typeorm';
       },
     ],
     extend: async (find: SelectQueryBuilder<PosterPosterEntity>, ctx?: any) => {
+      // 关键字搜索（原 keyWordLikeFields: ['title']）：内联并转义防注入
+      const keyword = ctx?.request?.body?.keyWord;
+      if (keyword || keyword === 0) {
+        const kw = String(keyword).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        find.andWhere(`a.title LIKE '%${kw}%'`);
+      }
+      // 是否启用筛选（原 fieldEq: ['status']）：内联，仅接受数值
+      const status = ctx?.request?.body?.status;
+      if (status || status === 0) {
+        const n = Number(status);
+        if (Number.isFinite(n)) find.andWhere(`a.status = ${n}`);
+      }
       // 按当前管理员可管理的品牌做数据隔离
       // 超管 / 未配置 brandIds 的非超管 → 不限；其余仅看本人品牌
       const admin = ctx?.admin;

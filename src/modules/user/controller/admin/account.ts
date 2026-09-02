@@ -17,12 +17,11 @@ import { SelectQueryBuilder } from 'typeorm';
   api: ['delete', 'update', 'info', 'list', 'page'],
   entity: UserAccountEntity,
   pageQueryOp: {
-    // 注意：a.dealerId 不走 fieldEq（fieldEq 会产生参数化 :alias 占位符，
+    // 注意：不用 fieldEq / keyWordLikeFields（二者生成参数化 :alias 占位符，
     // 而 cool-midway page 的 sqlParams 不与 getSql() 占位符对齐，且 sqlParams
     // 为实例共享、仅在 nativeQuery 末尾才清空，list/page 调用不会在开头重置，
     // 一旦有残留/并发就会导致 LIMIT 占位符错位报 ER_PARSE_ERROR）。
-    // 故经销商过滤在 extend 内用内联处理（参考 info.ts）。
-    fieldEq: ['a.userId'],
+    // 故经销商/用户过滤均在 extend 内用内联处理（参考 info.ts）。
     select: [
       'a.*',
       'b.nickName',
@@ -59,6 +58,19 @@ import { SelectQueryBuilder } from 'typeorm';
         find.andWhere(
           `(b.phone LIKE '%${kw}%' OR b.nickName LIKE '%${kw}%')`
         );
+      }
+
+      // 所属用户过滤（原 fieldEq: ['a.userId']，账户详情/客户详情按用户钻取）：
+      // 内联值而非参数化，避免 sqlParams 错位（见上），支持数组批量。
+      const reqUserId = ctx?.request?.body?.userId;
+      if (Array.isArray(reqUserId)) {
+        const ids = reqUserId
+          .map((id: any) => Number(id))
+          .filter((n: number) => Number.isFinite(n));
+        if (ids.length > 0) find.andWhere(`a.userId IN (${ids.join(',')})`);
+      } else if (reqUserId || reqUserId === 0) {
+        const n = Number(reqUserId);
+        if (Number.isFinite(n)) find.andWhere(`a.userId = ${n}`);
       }
 
       // 经销商过滤（前端 POST body.dealerId，经销商详情"客户管理"用）：

@@ -21,7 +21,10 @@ import { SelectQueryBuilder } from 'typeorm';
     };
   },
   pageQueryOp: {
-    keyWordLikeFields: ['a.name'],
+    // 注意：本页不用 keyWordLikeFields —— 它生成参数化占位符，而 cool-midway page
+    // 通过 getSql()+sqlParams 执行（sqlParams 为实例共享、仅在 nativeQuery 末尾清空），
+    // 并发/降级单例时会造成占位符与参数错位报 ER_PARSE_ERROR（如 `name like 0 ... LIMIT ?`）。
+    // 关键字搜索在 extend 内用内联值处理（转义反斜杠与单引号，防注入），参考 expert.ts / info.ts。
     select: ['a.*', 'b.currentStockQuantity', 'b.totalStockQuantity'],
     join: [
       {
@@ -33,6 +36,12 @@ import { SelectQueryBuilder } from 'typeorm';
 
     extend: async (find: SelectQueryBuilder<GoodsGoodsEntity>, ctx?: any) => {
       find.andWhere('a.isDeleted = 0');
+      // 关键字搜索：按商品名模糊匹配（内联值而非参数化，理由见上）
+      const keyword = ctx?.request?.body?.keyWord;
+      if (keyword || keyword === 0) {
+        const kw = String(keyword).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        find.andWhere(`a.name LIKE '%${kw}%'`);
+      }
       // 按当前管理员可管理的品牌做数据隔离
       // 超管 / 未配置 brandIds 的非超管 → 不限；其余仅看本人品牌
       const admin = ctx?.admin;

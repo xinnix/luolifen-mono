@@ -15,23 +15,10 @@ import { SelectQueryBuilder } from 'typeorm';
   entity: ProductPointEntity,
   service: ProductPointService,
   pageQueryOp: {
-    keyWordLikeFields: ['name'],
-    fieldEq: [
-      {
-        column: 'a.status',
-        requestParam: 'status',
-      },
-      {
-        column: 'a.isActivity',
-        requestParam: 'isActivity',
-      },
-    ],
-    fieldLike: [
-      {
-        column: 'b.name',
-        requestParam: 'productName',
-      },
-    ],
+    // 不配置 keyWordLikeFields/fieldEq/fieldLike：三者生成参数化占位符，而
+    // cool-midway page 通过 getSql()+sqlParams 执行（sqlParams 为实例共享、仅
+    // nativeQuery 末尾清空），并发/降级单例时占位符与参数错位报 ER_PARSE_ERROR。
+    // 关键字/筛选全部在 extend 内用内联值处理（转义防注入），参考 goods.ts / expert.ts。
     select: [
       'a.*',
       'b.name as productName',
@@ -52,6 +39,30 @@ import { SelectQueryBuilder } from 'typeorm';
       },
     ],
     extend: async (find: SelectQueryBuilder<ProductPointEntity>, ctx?: any) => {
+      // 关键字搜索（原 keyWordLikeFields: ['name']）：point 表无 name 列，
+      // 实际命中 join 表 b.name（产品名）。内联并转义防注入。
+      const keyword = ctx?.request?.body?.keyWord;
+      if (keyword || keyword === 0) {
+        const kw = String(keyword).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        find.andWhere(`b.name LIKE '%${kw}%'`);
+      }
+      // 状态 / 是否活动筛选（原 fieldEq）：内联，仅接受数值
+      const status = ctx?.request?.body?.status;
+      if (status || status === 0) {
+        const n = Number(status);
+        if (Number.isFinite(n)) find.andWhere(`a.status = ${n}`);
+      }
+      const isActivity = ctx?.request?.body?.isActivity;
+      if (isActivity || isActivity === 0) {
+        const n = Number(isActivity);
+        if (Number.isFinite(n)) find.andWhere(`a.isActivity = ${n}`);
+      }
+      // 商品名模糊筛选（原 fieldLike: b.name）
+      const productName = ctx?.request?.body?.productName;
+      if (productName) {
+        const pn = String(productName).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        find.andWhere(`b.name LIKE '%${pn}%'`);
+      }
       // 按当前管理员可管理的品牌做数据隔离
       // 超管 / 未配置 brandIds 的非超管 → 不限；其余仅看本人品牌
       const admin = ctx?.admin;

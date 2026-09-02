@@ -12,9 +12,32 @@ import { SelectQueryBuilder } from 'typeorm';
   api: ['add', 'delete', 'update', 'info', 'list', 'page'],
   entity: UserAccountRecordEntity,
   pageQueryOp: {
-    fieldEq: ['type', 'source'],
-    keyWordLikeFields: ['phone', 'code'],
+    // 不配置 fieldEq/keyWordLikeFields：参数化占位符会与共享 sqlParams 错位报
+    // ER_PARSE_ERROR（原因见 goods.ts 注释），关键字/类型/来源筛选在 extend 内内联处理。
     extend: async (find: SelectQueryBuilder<UserAccountRecordEntity>, ctx?: any) => {
+      // 关键字搜索（原 keyWordLikeFields: ['phone','code']）：内联并转义防注入
+      const keyword = ctx?.request?.body?.keyWord;
+      if (keyword || keyword === 0) {
+        const kw = String(keyword).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        find.andWhere(`(a.phone LIKE '%${kw}%' OR a.code LIKE '%${kw}%')`);
+      }
+      // 类型筛选（原 fieldEq: ['type']）：内联，仅接受数值
+      const type = ctx?.request?.body?.type;
+      if (type || type === 0) {
+        const n = Number(type);
+        if (Number.isFinite(n)) find.andWhere(`a.type = ${n}`);
+      }
+      // 来源筛选（原 fieldEq: ['source']）：source 为字符串列，数值直接拼、非数值转义
+      const source = ctx?.request?.body?.source;
+      if (source || source === 0) {
+        const n = Number(source);
+        if (Number.isFinite(n)) {
+          find.andWhere(`a.source = ${n}`);
+        } else {
+          const s = String(source).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+          find.andWhere(`a.source = '${s}'`);
+        }
+      }
       // 按当前管理员可管理的品牌做数据隔离
       // 超管 / 未配置 brandIds 的非超管 → 不限；其余仅看本人品牌
       const admin = ctx?.admin;
