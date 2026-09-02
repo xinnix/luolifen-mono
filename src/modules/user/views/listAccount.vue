@@ -221,7 +221,7 @@ const Table = useTable({
 			minWidth: 100
 		},
 		{
-			label: t('所属经销商'),
+			label: t('所属门店'),
 			prop: 'dealerName',
 			minWidth: 130,
 			formatter: (row: any) => {
