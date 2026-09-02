@@ -668,21 +668,34 @@ export class InventoryTransferService extends BaseService {
       );
     }
 
-    // 恢复拆包箱码状态（重新打包）
+    // 恢复拆包箱码状态（成员仍完整的箱才重新打包并搬回源经销；否则保持拆包、不搬移）
     if (unpackedBoxCodes.length > 0) {
-      await manager.update(
-        this.itemCodePacklogEntity.target,
-        { boxCode: In(unpackedBoxCodes) },
-        {
-          packStatus: 1, // 重新打包
-          unpackTime: null,
-          unpackOperatorId: null,
-          unpackOperatorName: null,
-          currentDealerId: transfer.fromDealerId,
-          currentDealerName: transfer.fromDealerName,
-          transferStatus: 0,
+      const repackableBoxCodes: string[] = [];
+      for (const boxCode of unpackedBoxCodes) {
+        if (await this.canRepackBox(manager, boxCode, transfer.fromDealerId)) {
+          repackableBoxCodes.push(boxCode);
+        } else {
+          this.logger.warn(
+            '撤销快捷退货：箱成员已不完整/被拆分，跳过重新打包，保持拆包',
+            { boxCode, transferId }
+          );
         }
-      );
+      }
+      if (repackableBoxCodes.length > 0) {
+        await manager.update(
+          this.itemCodePacklogEntity.target,
+          { boxCode: In(repackableBoxCodes) },
+          {
+            packStatus: 1, // 重新打包
+            unpackTime: null,
+            unpackOperatorId: null,
+            unpackOperatorName: null,
+            currentDealerId: transfer.fromDealerId,
+            currentDealerName: transfer.fromDealerName,
+            transferStatus: 0,
+          }
+        );
+      }
     }
 
     // 3. 更新转运记录状态为已撤销
@@ -1492,6 +1505,72 @@ export class InventoryTransferService extends BaseService {
   }
 
   /**
+   * 判断箱是否允许"重新打包"（撤销出库/快捷退货恢复打包前校验）
+   *
+   * 发货拆箱时只把箱 packStatus 翻成 2、并不真正把发出的码解出箱籍，所以撤销时
+   * 不能盲目"回退打包"——若该箱的成员已被其它已完结/在途单拆分流向别处，回退打包
+   * 会把"已到正确经销商的码"重新登记进已打包的箱（与发货已拆包相矛盾），导致
+   * downstream 检索出"码在正确经销商却仍在箱里"的错误状态。
+   *
+   * 仅当该箱的"有效成员"（productCodes 减已提前出库码）全部同时满足：
+   *   - 仍位于目标经销商（缺省 = 箱当前所在地）且 transferStatus=0（在库）
+   *   - 未售出 / 未销毁 / 未处于收货异常挂起
+   *   - 仍归属该箱（relatedBoxCode 为空或等于本箱码）
+   * 才允许把 packStatus 从 2 回退为 1。
+   */
+  private async canRepackBox(
+    manager: any,
+    boxCode: string,
+    targetDealerId?: number
+  ): Promise<boolean> {
+    const rows = await manager.find(this.itemCodePacklogEntity.target, {
+      where: { boxCode },
+      order: { id: 'DESC' },
+    });
+    const valid: ItemCodePackLogEntity | undefined = rows.find(
+      r => r.status === 1
+    );
+    if (!valid) {
+      return false;
+    }
+
+    const targetDealer = targetDealerId ?? valid.currentDealerId;
+    if (targetDealer == null) {
+      return false;
+    }
+
+    const members = (valid.productCodes || []).filter(
+      c => !(valid.alreadyDepartedCodes || []).includes(c)
+    );
+    if (members.length === 0) {
+      return false;
+    }
+
+    const entities: ItemCodeCodeEntity[] = await manager.find(
+      ItemCodeCodeEntity,
+      {
+        where: { codeValue: In(members) },
+      }
+    );
+    const entityMap = new Map<string, ItemCodeCodeEntity>(
+      entities.map(e => [e.codeValue, e] as [string, ItemCodeCodeEntity])
+    );
+
+    for (const mc of members) {
+      const e = entityMap.get(mc);
+      if (!e) return false;
+      if (e.currentDealerId !== targetDealer) return false;
+      if (e.transferStatus !== 0) return false;
+      if (e.isSold) return false;
+      if (e.isDestroyed) return false;
+      if (e.exceptionPending) return false;
+      if (e.relatedBoxCode && e.relatedBoxCode !== boxCode) return false;
+    }
+
+    return true;
+  }
+
+  /**
    * 撤销出库流转
    * @param toStatus 撤销后的目标状态，默认 3（已撤销），传 2 表示变为暂存中可继续编辑
    */
@@ -1575,20 +1654,35 @@ export class InventoryTransferService extends BaseService {
     }
 
     // 2. 重置箱码状态
+    // 只有成员仍完整的箱才"回退打包"（packStatus 2→1）；成员已被其它单拆分流向别处的箱
+    // 保持拆包，避免把已到正确经销商的码重新登记进已打包的箱。
     const unpackedBoxCodes = transfer.unpackedBoxCodes;
     if (unpackedBoxCodes && unpackedBoxCodes.length > 0) {
-      await manager.update(
-        this.itemCodePacklogEntity.target,
-        {
-          boxCode: In(unpackedBoxCodes),
-        },
-        {
-          packStatus: 1, // 恢复打包状态
-          unpackTime: null,
-          unpackOperatorId: null,
-          unpackOperatorName: null,
+      const repackableBoxCodes: string[] = [];
+      for (const boxCode of unpackedBoxCodes) {
+        if (await this.canRepackBox(manager, boxCode)) {
+          repackableBoxCodes.push(boxCode);
+        } else {
+          this.logger.warn(
+            '撤销出库：箱成员已不完整/被拆分，跳过重新打包，保持拆包',
+            { boxCode, transferId }
+          );
         }
-      );
+      }
+      if (repackableBoxCodes.length > 0) {
+        await manager.update(
+          this.itemCodePacklogEntity.target,
+          {
+            boxCode: In(repackableBoxCodes),
+          },
+          {
+            packStatus: 1, // 恢复打包状态
+            unpackTime: null,
+            unpackOperatorId: null,
+            unpackOperatorName: null,
+          }
+        );
+      }
     }
 
     const boxCodes = transfer.boxCodes;
