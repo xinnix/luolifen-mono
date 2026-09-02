@@ -1,7 +1,7 @@
-import { Provide } from '@midwayjs/core';
+import { Provide, Inject } from '@midwayjs/core';
 import { CoolCache } from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
-import { Between, LessThanOrEqual, Repository } from 'typeorm';
+import { Between, In, LessThanOrEqual, Repository } from 'typeorm';
 import { DatapanelDealerDailyReportEntity } from '../entity/dealerDailyReport';
 import { DatapanelDealerTrendDataEntity } from '../entity/dealerTrendData';
 import { DatapanelProductSalesAnalysisEntity } from '../entity/productSalesAnalysis';
@@ -16,6 +16,7 @@ import { InventoryAdjustEntity } from '../../inventory/entity/adjust';
 import dayjs = require('dayjs');
 import { DealerDealerEntity } from '../../dealer/entity/dealer';
 import { InventoryTransferEntity } from '../../inventory/entity/transfer';
+import { InventoryTransferService } from '../../inventory/service/transfer';
 
 @Provide()
 export class DealerDataCalculationService {
@@ -54,6 +55,9 @@ export class DealerDataCalculationService {
 
   @InjectEntityModel(InventoryTransferEntity)
   inventoryTransferEntity: Repository<InventoryTransferEntity>;
+
+  @Inject()
+  inventoryTransferService: InventoryTransferService;
 
   /**
    * 生成经销商日报数据
@@ -255,12 +259,16 @@ export class DealerDataCalculationService {
 
   // 私有方法：计算转运指标
   private async calculateTransferMetrics(dealerId: number, reportDate: string) {
+    // 辖区范围：区域经销商（level=1）展开为自身+下辖门店，其余级别等价于自身
+    const scopeIds =
+      await this.inventoryTransferService.expandDealerScopeForQuery(dealerId);
+
     // 出库中订单数：当日结束时（23:59:59）仍处于流转中的订单
     // 即：transferStartTime <= 当天结束，且在当天结束时 status 仍为 0（流转中）
     // 注：不含当天已完成/已撤销的（status != 0）
     const transferOutTransit = await this.inventoryTransferEntity.find({
       where: {
-        fromDealerId: dealerId,
+        fromDealerId: In(scopeIds),
         status: 0,
         transferStartTime: LessThanOrEqual(
           dayjs(reportDate).endOf('day').toDate()
@@ -270,7 +278,7 @@ export class DealerDataCalculationService {
     // 确认收货单数：当天完成确认的订单
     const transferCompleted = await this.inventoryTransferEntity.find({
       where: {
-        fromDealerId: dealerId,
+        fromDealerId: In(scopeIds),
         transferConfirmTime: Between(
           dayjs(reportDate).startOf('day').toDate(),
           dayjs(reportDate).endOf('day').toDate()

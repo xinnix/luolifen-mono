@@ -8,7 +8,7 @@ import {
   Post,
 } from '@midwayjs/core';
 import { CoolController, BaseController } from '@cool-midway/core';
-import { Between, Repository } from 'typeorm';
+import { Between, In, Repository } from 'typeorm';
 import { InjectEntityModel } from '@midwayjs/typeorm';
 import { DatapanelDealerDailyReportEntity } from '../../entity/dealerDailyReport';
 import { DatapanelDealerTrendDataEntity } from '../../entity/dealerTrendData';
@@ -24,6 +24,7 @@ import { InventoryStockEntity } from '../../../inventory/entity/stock';
 import { InventoryAdjustEntity } from '../../../inventory/entity/adjust';
 import { ProductProductEntity } from '../../../product/entity';
 import { InventoryTransferEntity } from '../../../inventory/entity/transfer';
+import { InventoryTransferService } from '../../../inventory/service/transfer';
 
 @Provide()
 @CoolController({
@@ -66,6 +67,9 @@ export class AdminDatapanelDealerDashboardController extends BaseController {
 
   @InjectEntityModel(InventoryTransferEntity)
   inventoryTransferEntity: Repository<InventoryTransferEntity>;
+
+  @Inject()
+  inventoryTransferService: InventoryTransferService;
 
   @InjectEntityModel(ProductProductEntity)
   productEntity: Repository<ProductProductEntity>;
@@ -280,11 +284,16 @@ export class AdminDatapanelDealerDashboardController extends BaseController {
    */
   @Get('/transferData')
   async getTransferData(@Query('dealerId') dealerId: number) {
+    // 辖区范围：区域经销商（level=1）展开为自身+下辖门店，其余级别等价于自身
+    // 使区域面板能看到辖区内的转运（含总部直发到旗下门店）
+    const scopeIds =
+      await this.inventoryTransferService.expandDealerScopeForQuery(dealerId);
+
     //从 inventoryTransfer 里拿到当前正在转运中的转运单数据
-    // 1 转入的 目的经销商是当前待查经销商的
+    // 1 转入的 目的经销商在当前辖区范围内
     const transferInData = await this.inventoryTransferEntity.find({
       where: {
-        toDealerId: dealerId,
+        toDealerId: In(scopeIds),
         status: 0,
       },
       order: {
@@ -292,10 +301,10 @@ export class AdminDatapanelDealerDashboardController extends BaseController {
       },
     });
 
-    // 2 转出的 原经销商是当前待查经销商的
+    // 2 转出的 原经销商在当前辖区范围内
     const transferOutData = await this.inventoryTransferEntity.find({
       where: {
-        fromDealerId: dealerId,
+        fromDealerId: In(scopeIds),
         status: 0,
       },
     });

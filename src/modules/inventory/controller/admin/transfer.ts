@@ -24,7 +24,8 @@ import { InventoryTransferEntity } from '../../entity/transfer';
     ],
     where: async ctx => {
       // 获取body参数
-      const { startTime, endTime, fromDealerId, toDealerId } = ctx.request.body;
+      const { startTime, endTime, fromDealerId, toDealerId, scopeDealerId } =
+        ctx.request.body;
       const conditions = [
         // 满足条件才会执行
         ['a.createTime >= :startTime', { startTime }, startTime && endTime],
@@ -71,6 +72,44 @@ import { InventoryTransferEntity } from '../../entity/transfer';
             'toDealerId'
           )
         );
+      }
+
+      // 辖区货流总览：收货方或发货方是「辖区内门店」的所有流转单，且发货方/收货方都不是当前经销商自身。
+      // 门店范围由 expandDealerStoreScopeForQuery 展开（不含自身）；无下辖门店（如门店自身）则返回空。
+      // 注意：OR 必须整体加外层括号，否则与 fieldEq(status/type/brandId) 拼接后优先级错乱，其余筛选会失效
+      if (scopeDealerId != null && scopeDealerId !== '') {
+        const scopeSelf = Number(scopeDealerId);
+        const storeIds = await transferService.expandDealerStoreScopeForQuery(
+          scopeDealerId
+        );
+        if (storeIds.length === 0) {
+          conditions.push(['1 = 0', {}]); // 无下辖门店 → 辖区货流为空
+        } else {
+          const buildStoreIn = (column: string, keyPrefix: string) => {
+            const placeholders = storeIds
+              .map((_, index) => `:${keyPrefix}${index}`)
+              .join(', ');
+            const params = storeIds.reduce((acc: any, id, index) => {
+              acc[`${keyPrefix}${index}`] = id;
+              return acc;
+            }, {});
+            return [`${column} IN (${placeholders})`, params];
+          };
+          const storeFrom = buildStoreIn('a.fromDealerId', 'scopeFrom');
+          const storeTo = buildStoreIn('a.toDealerId', 'scopeTo');
+          // 注意：:scopeSelf 若在 SQL 里出现两次，cool-midway 的 page 会把参数按 key 只推一次，
+          // 与 TypeORM 按出现次数渲染的 ? 数量错位，导致 LIMIT 等后续参数整体错位报错。
+          // 因此同一经销商 id 用两个不同命名参数绑定。
+          conditions.push([
+            `((${storeFrom[0]}) OR (${storeTo[0]})) AND a.fromDealerId != :scopeSelfFrom AND a.toDealerId != :scopeSelfTo`,
+            {
+              ...storeFrom[1],
+              ...storeTo[1],
+              scopeSelfFrom: scopeSelf,
+              scopeSelfTo: scopeSelf,
+            },
+          ]);
+        }
       }
 
       return conditions;

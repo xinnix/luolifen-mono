@@ -1023,6 +1023,36 @@ export class InventoryTransferService extends BaseService {
   }
 
   /**
+   * 辖区货流总览的门店范围
+   * 返回「辖区内的门店」id（不含当前经销商自身）：
+   * - 区域经销商（level=1）：其直属门店
+   * - 总部（level=0）：全部门店
+   * - 门店（level=2）等：无下辖门店，返回空
+   */
+  async expandDealerStoreScopeForQuery(dealerId: number): Promise<number[]> {
+    const dealer = await this.dealerDealerEntity.findOne({
+      where: { id: dealerId, isDeleted: 0 },
+    });
+    if (!dealer) {
+      return [];
+    }
+    const isStore = (d: DealerDealerEntity) => d.level === 2 || d.isStore === 1;
+    if (dealer.level === 1) {
+      const children = await this.dealerDealerEntity.find({
+        where: { parentId: dealerId, isDeleted: 0 },
+      });
+      return children.filter(isStore).map(c => c.id);
+    }
+    if (dealer.level === 0) {
+      const all = await this.dealerDealerEntity.find({
+        where: { isDeleted: 0 },
+      });
+      return all.filter(isStore).map(c => c.id);
+    }
+    return [];
+  }
+
+  /**
    * 处理扫描项数据（单次遍历）
    */
   private processScannedItems(scannedItems: ScannedItem[]) {
