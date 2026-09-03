@@ -44,8 +44,35 @@ v-if="unhandledExceptionCount > 0" class="exception-badge-wrapper" @click="filte
 						effect="light"
 						size="small"
 					>跨级</el-tag>
-					<span v-else-if="scope.row.isCrossLevel === false" class="dealer-cell__no">否</span>
 					<span v-else class="dealer-cell__no">-</span>
+				</template>
+				<!-- 创建时间：日期一行、时间一行 -->
+				<template #column-createTime="{ scope }">
+					<div class="time-cell">
+						<div>{{ splitTime(scope.row.createTime).date }}</div>
+						<div v-if="scope.row.createTime" class="time-cell__time">{{ splitTime(scope.row.createTime).time }}</div>
+					</div>
+				</template>
+				<!-- 更新时间：日期一行、时间一行 -->
+				<template #column-updateTime="{ scope }">
+					<div class="time-cell">
+						<div>{{ splitTime(scope.row.updateTime).date }}</div>
+						<div v-if="scope.row.updateTime" class="time-cell__time">{{ splitTime(scope.row.updateTime).time }}</div>
+					</div>
+				</template>
+				<!-- 出库时间：日期一行、时间一行 -->
+				<template #column-transferStartTime="{ scope }">
+					<div class="time-cell">
+						<div>{{ splitTime(scope.row.transferStartTime).date }}</div>
+						<div v-if="scope.row.transferStartTime" class="time-cell__time">{{ splitTime(scope.row.transferStartTime).time }}</div>
+					</div>
+				</template>
+				<!-- 入库时间：日期一行、时间一行 -->
+				<template #column-transferConfirmTime="{ scope }">
+					<div class="time-cell">
+						<div>{{ splitTime(scope.row.transferConfirmTime).date }}</div>
+						<div v-if="scope.row.transferConfirmTime" class="time-cell__time">{{ splitTime(scope.row.transferConfirmTime).time }}</div>
+					</div>
 				</template>
 			</cl-table>
 		</cl-row>
@@ -400,6 +427,75 @@ const Table = useTable({
 	columns: [
 		{ label: t('流转单号'), prop: 'transferOrderNumber', minWidth: 120 },
 		{
+			label: t('创建时间'),
+			prop: 'createTime',
+			minWidth: 108,
+			sortable: 'desc'
+		},
+		{
+			label: t('更新时间'),
+			prop: 'updateTime',
+			minWidth: 108,
+			sortable: 'custom'
+		},
+		{ label: t('发货方'), prop: 'fromDealerName', minWidth: 120 },
+		{ label: t('品牌'), prop: 'brandName', minWidth: 100, formatter: (row: any) => row.brandName || '-' },
+		{
+			label: t('收货方'),
+			prop: 'toDealerName',
+			minWidth: 150
+		},
+		{ label: t('是否跨级'), prop: 'isCrossLevel', minWidth: 90 },
+		{ label: t('发货人'), prop: 'senderName', minWidth: 120 },
+		{
+			label: t('出库时间'),
+			prop: 'transferStartTime',
+			minWidth: 108,
+			sortable: 'custom'
+		},
+		{
+			label: t('状态'),
+			prop: 'status',
+			minWidth: 120,
+			dict: [
+				{
+					label: '流转中',
+					value: 0,
+					color: '#FF9900'
+				},
+				{
+					label: '已完成',
+					value: 1,
+					color: '#009900'
+				},
+				{
+					label: '已撤销',
+					value: 3,
+					color: '#909399'
+				},
+				{
+					label: '暂存中',
+					value: 2,
+					color: '#909399'
+				}
+			]
+		},
+
+
+
+		{
+			label: t('收货人'),
+			prop: 'receiverName',
+			minWidth: 120,
+			formatter: (row: any) => row.receiverName || '-'
+		},
+		{
+			label: t('入库时间'),
+			prop: 'transferConfirmTime',
+			minWidth: 108
+		},
+		{ label: t('备注'), prop: 'remark', minWidth: 120, formatter: (row: any) => row.remark || '-' },
+		{
 			label: t('流转类型'),
 			prop: 'type',
 			minWidth: 120,
@@ -442,85 +538,6 @@ const Table = useTable({
 					type: 'info',
 				}
 			]
-		},
-		{ label: t('发货方'), prop: 'fromDealerName', minWidth: 120 },
-		{ label: t('品牌'), prop: 'brandName', minWidth: 100, formatter: (row: any) => row.brandName || '-' },
-		{
-			label: t('收货方'),
-			prop: 'toDealerName',
-			minWidth: 150
-		},
-		{ label: t('是否跨级'), prop: 'isCrossLevel', minWidth: 90 },
-		{ label: t('发货人'), prop: 'senderName', minWidth: 120 },
-		{
-			label: t('出库时间'),
-			prop: 'transferStartTime',
-			minWidth: 170,
-			sortable: 'custom',
-			component: { name: 'cl-date-text' }
-		},
-		{
-			label: t('状态'),
-			prop: 'status',
-			minWidth: 120,
-			dict: [
-				{
-					label: '流转中',
-					value: 0,
-					color: '#FF9900'
-				},
-				{
-					label: '已完成',
-					value: 1,
-					color: '#009900'
-				},
-				{
-					label: '已撤销',
-					value: 3,
-					color: '#909399'
-				},
-				{
-					label: '暂存中',
-					value: 2,
-					color: '#909399'
-				}
-			]
-		},
-
-
-
-		{
-			label: t('收货人'),
-			prop: 'receiverName',
-			minWidth: 120,
-			formatter: (row: any) => row.receiverName || '-'
-		},
-		{
-			label: t('入库时间'),
-			prop: 'transferConfirmTime',
-			minWidth: 170,
-			formatter: (row: any) => row.transferConfirmTime || '-'
-		},
-		{ label: t('物流单号'), prop: 'logisticsNo', minWidth: 120 },
-		{
-			label: t('备注'),
-			prop: 'remark',
-			minWidth: 120,
-			formatter: (row: any) => row.remark || '-'
-		},
-		{
-			label: t('创建时间'),
-			prop: 'createTime',
-			minWidth: 170,
-			sortable: 'desc',
-			component: { name: 'cl-date-text' }
-		},
-		{
-			label: t('更新时间'),
-			prop: 'updateTime',
-			minWidth: 170,
-			sortable: 'custom',
-			component: { name: 'cl-date-text' }
 		},
 		{
 			type: 'op',
@@ -599,6 +616,15 @@ const Table = useTable({
 		}
 	]
 });
+
+// 时间两行展示：第一行日期、第二行时间（空值日期部分显示 -）
+function splitTime(value?: string | number | Date | null) {
+	if (!value) {
+		return { date: '-', time: '' };
+	}
+	const [date = '', time = ''] = String(value).split(' ');
+	return { date, time };
+}
 
 // 添加时间范围筛选的响应式变量
 const dateRange = ref<[string, string] | null>(null);
@@ -1440,5 +1466,17 @@ onActivated(async () => {
 .dealer-cell__no {
 	color: #909399;
 	font-size: 13px;
+}
+
+/* 时间列两行展示：第一行日期、第二行时间 */
+.time-cell {
+	line-height: 1.4;
+}
+
+.time-cell__time {
+	font-size: 12px;
+	line-height: 16px;
+	color: #909399;
+	font-variant-numeric: tabular-nums;
 }
 </style>
