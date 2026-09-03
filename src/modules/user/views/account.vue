@@ -108,6 +108,12 @@ const Table = useTable({
 				return b ? b.name : row.brandId ? String(row.brandId) : "-";
 			},
 		},
+		{
+			label: t("账户类型"),
+			prop: "accountType",
+			minWidth: 100,
+			formatter: (row: any) => (row.accountType === 1 ? "美容师账户" : "用户账户"),
+		},
 		{ label: t("当前积分"), prop: "currentPoints", minWidth: 120 },
 		{ label: t("累计积分"), prop: "totalPoints", minWidth: 120 },
 		{ label: t("销售积分"), prop: "salePoints", minWidth: 120 },
@@ -145,6 +151,19 @@ const Search = useSearch({
 			prop: "userId",
 			label: t("用户ID"),
 			component: { name: "el-input", props: { clearable: true } },
+		},
+		{
+			prop: "accountType",
+			label: t("账户类型"),
+			value: 0,
+			component: {
+				name: "el-select",
+				props: { clearable: true, placeholder: t("默认用户账户") },
+				options: [
+					{ label: "用户账户", value: 0 },
+					{ label: "美容师账户", value: 1 },
+				],
+			},
 		},
 	],
 });
