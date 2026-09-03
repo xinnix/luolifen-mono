@@ -11,6 +11,7 @@ import { ConfConfEntity } from '../../globalConf/entity/conf';
 import { ConfConfService } from '../../globalConf/service/conf';
 import { ItemCodeCodeEntity } from '../../itemcode/entity/code';
 import { ItemCodeVerifyLogEntity } from '../../itemcode/entity/verifylog';
+import { PHONE_AUTH_REQUIRED } from '../constant/errorCode';
 
 /**
  * 美导业绩查询参数
@@ -228,6 +229,13 @@ export class UserGuidePerformanceService extends BaseService {
         id: param.userId,
       },
     });
+    // 强制手机号：导购记业绩同样要求已授权手机号（前端弹窗拦截，此处后端兜底）
+    if (!user) {
+      throw new CoolCommException('用户不存在');
+    }
+    if (!user.phone) {
+      throw new CoolCommException('请先授权手机号后，才能记录业绩', PHONE_AUTH_REQUIRED);
+    }
     const guide = await this.userGuideEntity.findOne({
       where: {
         id: user.identityId,

@@ -1,4 +1,4 @@
-import { Init, Inject, Provide } from '@midwayjs/core';
+import { Inject, Provide } from '@midwayjs/core';
 import { BaseService, CoolCommException, CoolTransaction } from '@cool-midway/core';
 import { Equal, Repository, Not, In, IsNull, QueryRunner } from 'typeorm';
 import { InjectEntityModel } from '@midwayjs/typeorm';
@@ -20,6 +20,7 @@ import { BaseSysUserEntity } from '../../base/entity/sys/user';
 import { ItemCodeBatchService } from '../../itemcode/service/batch';
 import { YouzanService } from './youzan';
 import { UserYzEntity } from '../entity/yz';
+import { PHONE_AUTH_REQUIRED, PHONE_ALREADY_BOUND } from '../constant/errorCode';
 /**
  * 地址
  */
@@ -492,6 +493,18 @@ export class UserAccountService extends BaseService {
       throw new CoolCommException('用户不存在');
     }
 
+    // 领分场景（allowCreate）：先按手机号把导入的挂起账户关联进当前用户再加分，
+    // 避免 addPointsToAccountWithLock 新建出「有 userId 无 phone」的孪生账户；
+    // accountType 与积分池一一对应（购买→用户账户0，销售→美容师账户1）。
+    if (allowCreate && points > 0 && userInfo.phone) {
+      await this.associatePendingAccountsInTx(queryRunner, {
+        userId,
+        phone: userInfo.phone,
+        brandId,
+        accountType: pool,
+      });
+    }
+
     // 事务内悲观锁累加积分（同一行并发时串行化，且读到最新余额）
     await this.addPointsToAccountWithLock(
       queryRunner,
@@ -516,6 +529,93 @@ export class UserAccountService extends BaseService {
     userAccountRecord.pool = pool;
     userAccountRecord.status = 1;
     await queryRunner.manager.save(UserAccountRecordEntity, userAccountRecord);
+  }
+
+  /**
+   * 事务内把「同手机号+同品牌+同账户类型、userId 为空」的导入账户关联到当前用户：
+   * - 该用户同键已有账户 → 挂起账户的积分/姓名/门店并入既有账户后删除（避免撞 (userId,brandId,accountType) 唯一索引）；
+   * - 否则仅回填 userId、isBound=1（挂起行即成为用户账户行，不新建）。
+   * 被「扫码领分」（awardUserPointsInTx）与「绑定手机号事件」（associatePendingAccountsForUser）复用，
+   * 避免扫码领分新建出与导入账户长期无法合并的孪生账户。
+   * 锁序固定：item_code → 挂起账户 → 用户账户，与既有 item_code 行锁不构成环；单行失败不中断批次。
+   */
+  private async associatePendingAccountsInTx(
+    queryRunner: QueryRunner,
+    {
+      userId,
+      phone,
+      brandId,
+      accountType,
+    }: { userId: number; phone: string; brandId?: number; accountType?: number }
+  ) {
+    if (!userId || !phone) return;
+    const where: any = { phone, userId: IsNull() };
+    if (brandId != null) where.brandId = brandId;
+    if (accountType != null) where.accountType = accountType;
+    const pendingList = await queryRunner.manager.find(UserAccountEntity, {
+      where,
+      lock: { mode: 'pessimistic_write' },
+    });
+    for (const account of pendingList) {
+      try {
+        // 该用户同品牌同类型已有账户 → 合并进既有账户后删除挂起行
+        const existing = await queryRunner.manager.findOne(UserAccountEntity, {
+          where: {
+            userId,
+            brandId: account.brandId,
+            accountType: account.accountType ?? 0,
+          },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (existing) {
+          existing.currentPoints += account.currentPoints || 0;
+          existing.totalPoints += account.totalPoints || 0;
+          existing.salePoints += account.salePoints || 0;
+          existing.totalSalePoints += account.totalSalePoints || 0;
+          existing.isBound = 1;
+          if (!existing.name && account.name) {
+            existing.name = account.name;
+          }
+          if (!existing.dealerId && account.dealerId) {
+            existing.dealerId = account.dealerId;
+            existing.dealerName = account.dealerName;
+          }
+          await queryRunner.manager.save(UserAccountEntity, existing);
+          await queryRunner.manager.delete(UserAccountEntity, account.id);
+        } else {
+          // 无既有账户：回填 userId/isBound，挂起行即成为用户账户行
+          account.userId = userId;
+          account.isBound = 1;
+          await queryRunner.manager.save(UserAccountEntity, account);
+        }
+        // 顺带把账户录入的姓名回填为用户真实姓名（用户尚无姓名时）
+        if (account.name) {
+          const user = await queryRunner.manager.findOne(UserInfoEntity, {
+            where: { id: userId },
+          });
+          if (user && !user.realName) {
+            user.realName = account.name;
+            await queryRunner.manager.save(UserInfoEntity, user);
+          }
+        }
+      } catch (error) {
+        console.error('关联挂起账户失败:', error.message, {
+          accountId: account.id,
+          userId,
+        });
+      }
+    }
+  }
+
+  /**
+   * 绑定手机号事件用：事务内把该手机号下所有未关联的品牌客户账户关联到当前用户（与扫码领分共用实现）
+   */
+  @CoolTransaction({ isolation: 'SERIALIZABLE' })
+  async associatePendingAccountsForUser(
+    { userId, phone }: { userId: number; phone: string },
+    queryRunner?: QueryRunner
+  ) {
+    await this.associatePendingAccountsInTx(queryRunner, { userId, phone });
   }
 
   /**
@@ -549,6 +649,20 @@ export class UserAccountService extends BaseService {
       // 扣减积分（points<0）与后台调整等场景要求账户已存在，不在此新建
       if (!opts.allowCreate || points < 0) {
         throw new CoolCommException('该用户在该品牌下暂无积分账户');
+      }
+      // 防御守卫：同一手机号已被其他账号在该品牌下建立账户 → 拒绝新建。
+      // 正常同号多账号已在「绑定手机号」时被拦截，此处兜底防绕过（unionid 与账号未统一场景）。
+      if (phone) {
+        const bound = await queryRunner.manager.findOne(UserAccountEntity, {
+          where: { phone, brandId, accountType: pool, userId: Not(userId) },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (bound) {
+          throw new CoolCommException(
+            '该手机号已绑定其他账号，请联系客服',
+            PHONE_ALREADY_BOUND
+          );
+        }
       }
       // 首次建立账户（同时绑定码当前门店归属，供后续窜货检测）；
       // 账户类型随积分池：购买池→用户账户，销售池→美容师账户
@@ -828,6 +942,14 @@ export class UserAccountService extends BaseService {
    * 同一码被并发扫描时只有首个请求能通过，其余在锁内读到 isSold=1 被拒绝，杜绝重复领分。
    */
   async addUserPointsByCode(userId: number, EncryptedCode: string) {
+    // 强制手机号：手机号是与后台导入积分账户关联的唯一凭证，未授权则拒绝领分（前端已在弹窗拦截，此处为后端兜底）
+    const userInfo = await this.userInfoEntity.findOneBy({ id: userId });
+    if (!userInfo) {
+      throw new CoolCommException('用户不存在');
+    }
+    if (!userInfo.phone) {
+      throw new CoolCommException('请先授权手机号后，才能领取积分', PHONE_AUTH_REQUIRED);
+    }
     const code = this.itemCodeBatchService.decryptCode(EncryptedCode);
 
     // ===== 阶段一：无锁读取与前置校验（快速失败，可能含外部接口，不持锁） =====
@@ -925,8 +1047,7 @@ export class UserAccountService extends BaseService {
           );
         }
       } else {
-        // 没有本地绑定，fallback 到外部 API
-        const userInfo = await this.userInfoEntity.findOneBy({ id: userId });
+        // 没有本地绑定，fallback 到外部 API（userInfo 已在方法开头按手机号强制校验时读取）
         if (userInfo?.phone) {
           const beauticianPhone = await this.getUserBindBeautician(userInfo.phone, product.brandId);
           if (beauticianPhone) {
@@ -1091,6 +1212,14 @@ export class UserAccountService extends BaseService {
    * 独立事务内以 item_code 行锁串行化，并发重复扫码只有一个通过复查。
    */
   async addSalerPointsByCode(userId: number, EncryptedCode: string) {
+    // 强制手机号：美容师领销售奖励同样要求已授权手机号（前端弹窗拦截，此处后端兜底）
+    const userInfo = await this.userInfoEntity.findOneBy({ id: userId });
+    if (!userInfo) {
+      throw new CoolCommException('用户不存在');
+    }
+    if (!userInfo.phone) {
+      throw new CoolCommException('请先授权手机号后，才能领取销售奖励', PHONE_AUTH_REQUIRED);
+    }
     const code = this.itemCodeBatchService.decryptCode(EncryptedCode);
 
     // ===== 阶段一：无锁读取与前置校验（快速失败，不持锁） =====

@@ -11,6 +11,9 @@ import { Column, Entity, Index } from 'typeorm';
 @Index('uk_user_brand_type', ['userId', 'brandId', 'accountType'], {
   unique: true,
 })
+// 按手机号关联导入挂起账户的查询索引：
+// 若非独特，SERIALIZABLE 下对无索引列的条件查询会退化全表/next-key 锁，并发扫码互相阻塞甚至死锁
+@Index('idx_user_account_phone_brand_type', ['phone', 'brandId', 'accountType'])
 export class UserAccountEntity extends BaseEntity {
   @Column({ comment: '用户ID（未注册时为空，注册授权手机号后回填）', nullable: true })
   userId: number;

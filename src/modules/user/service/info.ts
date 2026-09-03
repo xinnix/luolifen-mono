@@ -10,6 +10,7 @@ import { UserSmsService } from './sms';
 import { UserWxWithmultiEndService } from './wxWithmultiEnd';
 import { UserWxEntity } from '../entity/wx';
 import { UserAccountEntity } from '../entity/account';
+import { PHONE_ALREADY_BOUND } from '../constant/errorCode';
 /**
  * 用户信息
  */
@@ -99,6 +100,13 @@ export class UserInfoService extends BaseService {
   async updatePerson(id, param) {
     const info = await this.person(id);
     if (!info) throw new CoolCommException('用户不存在');
+    // 手机号唯一性：同一手机号不允许被第二个微信账号绑定，从源头防「同号多账号」导致积分账户分裂
+    if (param?.phone) {
+      const exists = await this.userInfoEntity.findOne({ where: { phone: param.phone } });
+      if (exists && exists.id !== info.id) {
+        throw new CoolCommException('该手机号已绑定其他账号，请联系客服', PHONE_ALREADY_BOUND);
+      }
+    }
     try {
       return await this.userInfoEntity.update({ id: info.id }, param);
       // return await this.userInfoEntity.update({ id }, param);
@@ -129,10 +137,11 @@ export class UserInfoService extends BaseService {
    * @param code
    */
   async bindPhone(userId, phone) {
-    // const check = await this.userSmsService.checkCode(phone, code);
-    // if (!check) {
-    //   throw new CoolCommException('验证码错误');
-    // }
+    // 手机号唯一性：同一手机号不允许被第二个微信账号绑定，从源头防「同号多账号」导致积分账户分裂
+    const exists = await this.userInfoEntity.findOne({ where: { phone } });
+    if (exists && exists.id !== userId) {
+      throw new CoolCommException('该手机号已绑定其他账号，请联系客服', PHONE_ALREADY_BOUND);
+    }
     await this.userInfoEntity.update({ id: userId }, { phone });
     // 绑定手机号后，同步用户身份
     this.coolEventManager.emit('user.login', {
