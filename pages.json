@@ -18,12 +18,7 @@
 				"navigationStyle": "custom"
 			}
 		},
-		{
-			"path": "pages/index/home",
-			"style": {
-				"navigationStyle": "custom"
-			}
-		},
+
 		{
 			"path": "pages/index/my",
 			"style": {
@@ -36,12 +31,7 @@
 				"navigationStyle": "custom"
 			}
 		},
-		{
-			"path": "pages/index/admin",
-			"style": {
-				"navigationStyle": "custom"
-			}
-		},
+
 		{
 			"path": "pages/index/pointRecords",
 			"style": {

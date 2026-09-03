@@ -827,6 +827,16 @@ declare namespace Eps {
 		reclaimedPointsTotal?: number;
 
 		/**
+		 * 回收购买积分
+		 */
+		reclaimedPurchasePoints?: number;
+
+		/**
+		 * 回收销售积分
+		 */
+		reclaimedSalePoints?: number;
+
+		/**
 		 * 是否质量问题退货 0-否 1-是
 		 */
 		isQualityIssue?: number;
@@ -5296,5 +5306,5 @@ declare namespace Eps {
 		};
 	};
 
-	undefined;
+	type DictKey = string;
 }

@@ -18,27 +18,22 @@
             <view class="header-right"></view>
         </view>
 
-        <!-- 积分卡片 -->
+        <!-- 积分卡片：无品牌积分账户时展示登录/扫码引导；有积分账户时展示品牌积分卡 -->
         <view class="member-card">
-
-            <!-- 未登录状态 -->
-            <view v-if="!user.token" class="member-login-guide">
+            <!-- 无品牌积分账户（未登录 / 登录但无积分账户）：顶部卡片展示引导，点击进登录/扫码页 -->
+            <view v-if="!canViewGoods" class="member-login-guide" @click="onLockedGoodsClick">
                 <view class="login-guide-content">
-                    <view class="login-guide-icon">
-                        <uni-icons type="person" size="60" color="#EFE0B9" />
-                    </view>
                     <view class="login-guide-text">
-                        <text class="login-guide-title">欢迎来到积分商城</text>
+                        <text class="login-guide-title">{{ lockedGoodsTitle }}</text>
+                        <text class="login-guide-desc">{{ lockedGoodsDesc }}</text>
                     </view>
-                    <view class="login-guide-button" @click="goLogin">
-                        <text>立即登录</text>
-                    </view>
+                    <!-- 顶部卡片引导按钮：未登录→立即登录；已登录但无品牌积分账户→去扫码 -->
+                    <view class="login-guide-button"><text>{{ lockedGoodsBtn }}</text></view>
                 </view>
             </view>
 
-            <!-- 已登录状态：品牌积分卡片横滑 -->
-            <template v-if="user.token">
-<swiper v-if="brand.brandAccounts.length" class="brand-swiper" :current="brand.currentBrandIndex"
+            <!-- 已登录且有品牌积分账户：品牌积分卡片横滑 -->
+            <swiper v-else class="brand-swiper" :current="brand.currentBrandIndex"
                 :indicator-dots="false" :duration="400" :previous-margin="'32rpx'" :next-margin="'32rpx'"
                 @change="onBrandChange" style="width: 100%; height: 380rpx;">
                 <swiper-item v-for="(acc, idx) in brand.brandAccounts" :key="acc.brandId"
@@ -65,26 +60,6 @@
                     </view>
                 </swiper-item>
             </swiper>
-            <!-- 暂无品牌积分（新用户未扫码） -->
-            <view v-else class="member-logged-in">
-                <view class="member-header">
-                    <view class="member-name">
-                        <view class="member-name-text">
-                            <text>{{ user.info?.nickName || '爱美小姐姐' }}</text>
-                        </view>
-                        <view class="member-subtitle">扫码正品即可累积品牌积分</view>
-                    </view>
-                </view>
-                <view class="member-bottom">
-                    <view class="member-points">
-                        <text class="points-value">0</text>
-                    </view>
-                    <view class="member-action" @click="goScanVerify">
-                        <text>去扫码</text>
-                    </view>
-                </view>
-            </view>
-            </template>
         </view>
 
 
@@ -156,8 +131,9 @@
             <image class="shop-banner-img" :src="conf.conf.shopBannerImg" mode="widthFix" />
         </view>
 
-        <!-- 积分商城区域 -->
+        <!-- 积分商城区域：有账户显示礼品列表；无账户以纯文案占位，保持页面平衡 -->
         <view class="mall-section">
+            <template v-if="canViewGoods">
             <view class="mall-header">
                 <text class="mall-title">礼品列表</text>
                 <view class="mall-actions">
@@ -219,6 +195,23 @@
                         <uni-icons type="cart" size="20" color="#fff" />
                     </view>
                     -->
+                </view>
+            </view>
+            </template>
+
+            <!-- 无品牌积分账户：引导文案置于骨架上方，骨架为更浅冷灰、与礼品卡轮廓一致 -->
+            <view v-else class="goods-hint">
+                <view class="goods-hint-header">
+                    <view class="hint-line"></view>
+                    <text class="hint-text">隐藏好礼等你揭晓</text>
+                    <view class="hint-line"></view>
+                </view>
+                <view class="skeleton-grid">
+                    <view class="skeleton-item" v-for="i in 4" :key="i">
+                        <view class="skeleton-img"></view>
+                        <view class="skeleton-line short"></view>
+                        <view class="skeleton-line"></view>
+                    </view>
                 </view>
             </view>
         </view>
@@ -288,7 +281,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
 import { router, useCool, usePager } from '/@/cool';
-import { onHide, onLoad, onReady, onShow, onUnload } from '@dcloudio/uni-app';
+import { onLoad, onShow } from '@dcloudio/uni-app';
 import { useUserStore } from '/@/cool/store/user';
 import ScoreDialog from './components/ScoreDialog.vue';
 import { useConfStore } from '/@/cool/store/conf';
@@ -307,6 +300,25 @@ const user = useUserStore();
 const brand = useBrandStore();
 // 美容师身份（控制首页「美容师」入口显隐）
 const isExpert = computed(() => (user.info as any)?.identity === 'expert');
+
+// 礼品列表可见性：需登录且有品牌积分账户才可查看（无账户用户首页只显示引导，不可看礼品）
+const canViewGoods = computed(() => !!(user.token && brand.brandAccounts.length > 0));
+// 锁定态引导文案：未登录 → 登录；已登录但无品牌积分账户 → 去扫码
+const lockedGoodsTitle = computed(() => (user.token ? '尚未开通品牌积分账户' : '登录后查看礼品列表'));
+const lockedGoodsDesc = computed(() =>
+    user.token
+        ? '每件正品都藏着一份惊喜，扫码验真开启好礼兑换'
+        : '登录并完成扫码验真，即可查看积分礼品'
+);
+const lockedGoodsBtn = computed(() => (user.token ? '去扫码' : '立即登录'));
+// 锁定态点击：未登录去登录，已登录无账户去扫码验真
+function onLockedGoodsClick() {
+    if (user.token) {
+        goScanVerify();
+    } else {
+        goLogin();
+    }
+}
 const showScoreDialog = ref(false);
 const showMemberModal = ref(false);
 const showPosterModal = ref(false);
@@ -335,11 +347,23 @@ function refresh(params?: any) {
     }
     const gen = goodsListResetSeq;
 
+    // 无品牌积分账户：不请求礼品列表，首页礼品区显示登录/扫码引导
+    if (!canViewGoods.value) {
+        next(
+            Promise.resolve({
+                list: [],
+                pagination: { page: data.page, size: data.size, total: 0, pageCount: 0 },
+            })
+        );
+        return;
+    }
+
     const brandId = brand.currentBrandId;
     next(service.goods.goods.page({
         ...data,
         status: 1,
         brandId,
+        targetType: 0, // 首页只展示普通礼品，美容师礼品仅在美容师商城（expert/mall 传 targetType=1）
     }), {
         // 过期响应校验：发起后被更新的整页加载（如再次切换品牌）取代时丢弃
         isValid: () => gen === goodsListResetSeq,
@@ -407,36 +431,10 @@ async function onMsgDialogConfirm() {
 // 从其他小程序跳转的品牌 ID（暂存，登录后处理）
 const pendingBrandId = ref<number | undefined>(undefined);
 
-// 入口分流守卫：本次会话内仅引导一次到扫码验真页，避免重复/循环跳转
-const hasGuidedToVerify = ref(false);
-
-// 正在跳转提示：onLoad 引导跳转后、verify 覆盖前的窗口期，onShow 跳过加载并保持遮罩
-const jumpingToVerify = ref(false);
-
-// 页面是否曾被覆盖（如被 verify 覆盖后返回）：用于区分"首次进入"与"从扫码页返回"
-const pageWasHidden = ref(false);
-
-// 入口 loading：在品牌账户判断完成前用遮罩覆盖，避免首页内容先露出后再跳转
+// 入口 loading：数据加载完成前用遮罩覆盖，避免首页占位内容先露出
 const entryLoading = ref(true);
 
-// 登录成功后复位入口分流守卫：登录前可能因无 token 抢先置位了跳转标记，
-// 登录返回首页 onShow 时需重新评估"是否无品牌账户需引导到扫码验真页"。
-uni.$on('afterLogin', () => {
-    console.log('[入口分流] afterLogin，复位引导标记，返回时重新评估品牌账户分流');
-    hasGuidedToVerify.value = false;
-    pageWasHidden.value = false;
-});
-// 页面卸载时解绑事件，避免跨页面重复监听
-onUnload(() => {
-    uni.$off('afterLogin');
-});
-
 onShow(async () => {
-    // 刚由 onLoad 引导跳转微信页面，verify 尚未覆盖完成：跳过加载并保持遮罩，避免内容先露出
-    if (jumpingToVerify.value) {
-        return;
-    }
-
     // 处理从其他小程序跳转过来的品牌（使用来源小程序的 appId 反查品牌）
     if (!pendingBrandId.value) {
         // 先尝试从 storage 恢复（跨页面重建）
@@ -527,69 +525,36 @@ onShow(async () => {
         //     console.error('获取购物车数量失败:', error);
         // }
         } catch (e) {
-            console.error('[入口] 首页数据加载失败，继续执行分流:', e);
+            console.error('[入口] 首页数据加载失败:', e);
         }
     }
 
-    // 入口分流：未登录 或 登录但无品牌积分账户 → 引导进入扫码验真/兑好礼页；
-    // 仅会话内引导一次，避免重复/循环跳转；有账户的用户正常留在商城首页。
-    console.log('[入口分流] token:', !!user.token, '品牌账户数:', brand.brandAccounts.length, 'hasGuidedToVerify:', hasGuidedToVerify.value);
-    const shouldGuideToScan = !user.token || brand.brandAccounts.length === 0;
-    console.log('[入口分流] shouldGuideToScan:', shouldGuideToScan);
-    if (!hasGuidedToVerify.value && shouldGuideToScan) {
-        hasGuidedToVerify.value = true;
-        console.log('[入口分流] 引导进入扫码验真页');
-        uni.redirectTo({
-            url: '/pages/scan/verify',
-        });
-        // 跳转中：保持 loading 遮罩，绝不在跳转前关闭
-    } else if (!shouldGuideToScan || pageWasHidden.value) {
-        // 有账户，或已从 verify 覆盖返回（可安全展示首页）→ 关闭 loading
-        entryLoading.value = false;
-    } else {
-        // 已引导但页面尚未被覆盖（onShow 抢跑于 onLoad 跳转）→ 保持 loading，等待跳转
-        console.log('[入口分流] 跳转窗口期，保持 loading');
-    }
+    // 无账户用户（未登录 / 登录但无品牌积分账户）直接停留在商城首页，
+    // 顶部卡片展示"扫码验真开启好礼兑换"引导；不再自动跳转到扫码验真页。
+    entryLoading.value = false;
 
     refresh({
     });
 
 
 })
-// 页面被 verify 覆盖时复位跳转标记，下次返回 onShow 恢复正常加载
-onHide(() => {
-    jumpingToVerify.value = false;
-    pageWasHidden.value = true;
-})
-
 onLoad(async () => {
     await conf.getConf();
-    // 提前入口分流：未登录 或 已登录但无品牌积分账户 → 引导进入扫码验真/兑好礼页；
-    // 判断期间 loading 遮罩保持显示，避免商城首页内容先露出再跳转。
+    // 提前加载用户信息与品牌积分账户，避免顶部积分卡先渲染占位再刷新。
+    // 无账户用户（未登录 / 登录但无品牌积分账户）也直接展示商城首页，
+    // 顶部卡片展示"扫码验真开启好礼兑换"引导；不再强制引导到扫码验真页。
     try {
         if (user.token && !user.info?.id) {
             await user.get();
         }
-        if (!user.token) {
-            // 未登录 → 引导扫码页
-            hasGuidedToVerify.value = true;
-            jumpingToVerify.value = true;
-            uni.redirectTo({ url: '/pages/scan/verify' });
-            return;
-        }
-        const acc = await service.user.account.listByUserId({ userId: user.info?.id });
-        brand.setBrandAccounts(acc);
-        if (acc.length === 0) {
-            // 已登录但无品牌积分账户 → 引导扫码页
-            hasGuidedToVerify.value = true;
-            jumpingToVerify.value = true;
-            uni.redirectTo({ url: '/pages/scan/verify' });
-            return;
+        if (user.token) {
+            const acc = await service.user.account.listByUserId({ userId: user.info?.id });
+            brand.setBrandAccounts(acc);
         }
     } catch (e) {
-        console.error('[入口分流] 提前判断失败，按有账户展示首页:', e);
+        console.error('[入口] 品牌积分账户加载失败，按未登录展示首页:', e);
     }
-    // 有品牌积分账户（或判断失败兜底）→ 关闭 loading 展示首页
+    // 关闭 loading 展示首页
     entryLoading.value = false;
 })
 
@@ -1030,7 +995,7 @@ async function goToShop() {
     overflow: hidden;
     box-sizing: border-box;
 
-    // 未登录引导样式
+    // 未登录引导样式（与品牌积分卡 brand-card 一致的圆角）
     .member-login-guide {
         position: absolute;
         top: 0;
@@ -1038,6 +1003,7 @@ async function goToShop() {
         right: 32rpx;
         width: auto;
         height: 100%;
+        border-radius: 32rpx;
         background:
             linear-gradient(160deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0) 50%),
             linear-gradient(135deg, #2b2520 0%, #15110d 100%);
@@ -1053,17 +1019,6 @@ async function goToShop() {
             flex-direction: column;
             align-items: center;
             gap: 20rpx;
-
-            .login-guide-icon {
-                width: 100rpx;
-                height: 100rpx;
-                border-radius: 50%;
-                background: rgba(239, 224, 185, 0.1);
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                margin-bottom: 8rpx;
-            }
 
             .login-guide-text {
                 display: flex;
@@ -1106,85 +1061,11 @@ async function goToShop() {
     }
 
     // 已登录状态样式
-    .member-logged-in {
-        position: absolute;
-        top: 0;
-        left: 32rpx;
-        right: 32rpx;
-        width: auto;
-        height: 100%;
-        background:
-            linear-gradient(160deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0) 50%),
-            linear-gradient(135deg, #2b2520 0%, #15110d 100%);
-        display: flex;
-        flex-direction: column;
-        align-items: flex-start;
-        justify-content: space-between;
-        padding: 40rpx 48rpx;
-        z-index: 2;
-        box-sizing: border-box;
-    }
 
-    .member-header {
-        display: flex;
-        flex-direction: row;
-        align-items: flex-start;
-        justify-content: space-between;
-        margin-bottom: 16rpx;
-        width: 100%;
-        z-index: 1;
 
-        .member-name {
-            display: flex;
-            flex-direction: column;
-            align-items: flex-start;
-            gap: 8rpx;
-            font-size: 32rpx;
-            font-weight: bold;
-            flex: 1;
-        }
 
-        .member-name-text {
-            display: flex;
-            align-items: center;
-            gap: 12rpx;
-        }
-    }
+    // 无积分账户卡片上的扫码验真引导行（未登录 或 已登录但无品牌积分账户时展示）
 
-    .member-subtitle {
-        font-size: 24rpx;
-        color: #ccc;
-        margin-bottom: 40rpx;
-        z-index: 1;
-    }
-
-    .member-bottom {
-        display: flex;
-        width: 100%;
-        flex-direction: row;
-        align-items: flex-end;
-        justify-content: space-between;
-        z-index: 1;
-
-        .member-points {
-            display: flex;
-            align-items: center;
-            gap: 12rpx;
-
-            .points-value {
-                font-family: Alimama Agile VF;
-                font-size: 60rpx;
-                font-weight: bold;
-                line-height: 60rpx;
-                color: #EFE0B9;
-            }
-        }
-
-        .member-action {
-            font-size: 24rpx;
-            color: #EFE0B9;
-        }
-    }
 }
 
 .brand-swiper {
@@ -1616,6 +1497,75 @@ async function goToShop() {
                     background: rgba(221, 133, 96, 1);
                     box-shadow: 0 1rpx 4rpx rgba(221, 133, 96, 0.3);
                 }
+            }
+        }
+    }
+}
+
+// 无品牌积分账户时：引导文案置于骨架上方，骨架为更浅冷灰、与礼品卡轮廓一致
+.goods-hint {
+    // 上方引导标题：文字 + 两侧渐隐短线装饰
+    .goods-hint-header {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 24rpx;
+        padding: 8rpx 0 32rpx;
+
+        .hint-line {
+            width: 48rpx;
+            height: 2rpx;
+            background: linear-gradient(90deg, rgba(198, 124, 92, 0.1), rgba(198, 124, 92, 0.45));
+
+            &:last-child {
+                background: linear-gradient(90deg, rgba(198, 124, 92, 0.45), rgba(198, 124, 92, 0.1));
+            }
+        }
+
+        .hint-text {
+            font-size: 30rpx;
+            font-weight: 600;
+            color: #c67c5c;
+            letter-spacing: 6rpx;
+        }
+    }
+
+    .skeleton-grid {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+
+        // 骨架卡外框与真实礼品卡 goods-item 一致：白底、圆角、阴影
+        .skeleton-item {
+            width: 330rpx;
+            background: #fff;
+            border-radius: 12rpx;
+            overflow: hidden;
+            margin-bottom: 24rpx;
+            padding-bottom: 36rpx;
+            box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.05);
+
+            // 图片位：更浅的冷灰渐变占位
+            .skeleton-img {
+                width: 100%;
+                height: 330rpx;
+                background: linear-gradient(180deg, #eef0f3 0%, #e8eaee 100%);
+            }
+
+            // 标题/价格位：更浅的冷灰占位条
+            .skeleton-line {
+                height: 24rpx;
+                border-radius: 6rpx;
+                background: #eceff2;
+                margin: 16rpx 16rpx 0;
+
+                &.short {
+                    width: 45%;
+                }
+            }
+
+            .skeleton-line + .skeleton-line {
+                margin-top: 12rpx;
             }
         }
     }

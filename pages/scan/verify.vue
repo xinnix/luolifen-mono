@@ -34,8 +34,8 @@
 						<uni-icons type="scan" size="20" color="#ffffff" />
 						<text>开始扫码</text>
 					</button>
-					<!-- 积分商城按钮 - 仅已登录且有品牌积分账户的用户可见 -->
-					<button class="mall-btn" @click="navigateToMall" v-if="user.token && brand.brandAccounts.length > 0"
+					<!-- 返回商城按钮 - 无论是否有账户都显示；无账户用户点击后回首页，顶部卡片展示扫码验真引导 -->
+					<button class="mall-btn" @click="navigateToMall"
 						style=" margin-top: 20rpx;">
 						<uni-icons type="shop" size="22" color="var(--primary-color)" />
 						<text>返回商城</text>
@@ -918,14 +918,15 @@ function hidePointsFailedDialog() {
 // 	}
 // }
 
-// 美容师用户跳转到积分商城（美容师跳美容师商城）
+// 返回商城：美容师去美容师商城；其余用户（含无品牌积分账户）返回上一页/回首页。
+// 首页已取消无账户强制分流，返回商城后直接停留，顶部卡片展示"扫码验真开启好礼兑换"引导
 function navigateToMall() {
 	hidePointsSuccessDialog();
 	if ((user.info as any)?.identity === 'expert') {
 		uni.redirectTo({ url: '/pages/expert/mall' });
-	} else {
-		router.back();
+		return;
 	}
+	router.back();
 }
 
 // 关闭弹窗并返回首页
