@@ -8,10 +8,10 @@ import { SelectQueryBuilder } from 'typeorm';
 /**
  * 用户信息
  *
- * 注意：user_account 表以 (userId, brandId) 为复合唯一键，
- * 一个用户可拥有多个品牌的积分账户。若 LEFT JOIN user_account
- * 会产生重复行，故使用关联子查询：
- *   - 汇总用户在所有品牌下的积分总和
+ * 注意：user_account 表以 (userId, brandId, accountType) 为复合唯一键，
+ * 一个用户可拥有多个品牌的积分账户（每个品牌还有用户/美容师两种账户类型）。
+ * 若 LEFT JOIN user_account 会产生重复行，故使用关联子查询：
+ *   - 汇总用户在所有品牌下的积分总和（仅统计用户账户，美容师账户不叠加）
  *   - 额外返回各品牌的积分明细（JSON 串），供前端表格内多行展示
  */
 @CoolController({
@@ -25,9 +25,9 @@ import { SelectQueryBuilder } from 'typeorm';
     // extend 内用内联值处理（参考 account.ts）。
     select: [
       'a.*',
-      '(SELECT COALESCE(SUM(acc.currentPoints), 0) FROM user_account acc WHERE acc.userId = a.id) as currentPoints',
-      '(SELECT COALESCE(SUM(acc.totalPoints), 0) FROM user_account acc WHERE acc.userId = a.id) as totalPoints',
-      `(SELECT CONCAT('[', GROUP_CONCAT(CONCAT('{"brandName":"', COALESCE(d.name, ''), '","currentPoints":', acc.currentPoints, ',"totalPoints":', acc.totalPoints, '}') SEPARATOR ','), ']') FROM user_account acc LEFT JOIN brand_brand d ON d.id = acc.brandId WHERE acc.userId = a.id) as brandAccounts`,
+      '(SELECT COALESCE(SUM(acc.currentPoints), 0) FROM user_account acc WHERE acc.userId = a.id AND acc.accountType = 0) as currentPoints',
+      '(SELECT COALESCE(SUM(acc.totalPoints), 0) FROM user_account acc WHERE acc.userId = a.id AND acc.accountType = 0) as totalPoints',
+      `(SELECT CONCAT('[', GROUP_CONCAT(CONCAT('{"brandName":"', COALESCE(d.name, ''), '","currentPoints":', acc.currentPoints, ',"totalPoints":', acc.totalPoints, '}') SEPARATOR ','), ']') FROM user_account acc LEFT JOIN brand_brand d ON d.id = acc.brandId WHERE acc.userId = a.id AND acc.accountType = 0) as brandAccounts`,
       'c.name as dealerName1',
     ],
     join: [

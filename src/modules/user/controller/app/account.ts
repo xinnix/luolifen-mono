@@ -24,10 +24,22 @@ export class AppUserAccountController extends BaseController {
   @Get('/getAccountInfoByUserId')
   async getAccountInfoByUserId(
     @Query('userId') userId: number,
-    @Query('brandId') brandId: number
+    @Query('brandId') brandId: number,
+    @Query('accountType') accountType?: string
   ) {
+    // accountType 可选：不传→按品牌合并视图；传 0/1→精确取对应账户类型行
+    const at =
+      accountType === undefined || accountType === null || accountType === ''
+        ? undefined
+        : Number(accountType);
     return this.ok(
-      await this.userAccountService.getAccountInfoByUserId(userId, brandId)
+      await this.userAccountService.getAccountInfoByUserId(
+        userId,
+        brandId,
+        undefined,
+        undefined,
+        at
+      )
     );
   }
 

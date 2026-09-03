@@ -111,8 +111,15 @@ export class UserEvent {
         // 账户 userId 为空，绑定时退回手机号匹配到挂起的后台客户账户）。
         // 此时直接回填 userId 会撞 (userId, brandId) 唯一索引 → 把挂起账户的积分/门店归属
         // 合并进既有账户，再删除挂起账户，避免关联失败。
+        // 只与同账户类型（同积分池）的行合并：拆分后同人同品牌可能有用户账户(accountType=0)
+        // 与美容师账户(accountType=1)两条，若跨类型合并会把两个积分池倒错。
+        // 挂起的品牌客户账户恒为用户账户(0)，故合并目标限定同类型。
         const existing = await this.userAccountEntity.findOne({
-          where: { userId, brandId: account.brandId },
+          where: {
+            userId,
+            brandId: account.brandId,
+            accountType: account.accountType ?? 0,
+          },
         });
         if (existing) {
           existing.currentPoints += account.currentPoints || 0;

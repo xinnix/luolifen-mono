@@ -72,30 +72,63 @@ export class UserAccountService extends BaseService {
   @Inject()
   ctx;
 
+  /**
+   * 获取用户某品牌的积分账户信息（双态）：
+   * - 显式传 accountType（0/1）→ 严格返回该类型的单条原始账户行（供内部精确取行，如绑定美容师）
+   * - 不传 accountType（前端兼容）→ 按品牌合并视图：以用户账户（accountType=0）为主卡，
+   *   若同品牌另有美容师账户（accountType=1）则把其销售积分合并进返回对象；
+   *   主卡不存在时兜底返回美容师账户行（纯美容师在购买侧无账户）。
+   */
   async getAccountInfoByUserId(
     userId: number,
     brandId?: number,
     dealerId?: number,
-    dealerName?: string
+    dealerName?: string,
+    accountType?: number
   ): Promise<UserAccountEntity | null> {
     if (!brandId) {
       throw new CoolCommException('缺少品牌ID');
     }
+    // 显式账户类型：严格单行，不做合并
+    if (accountType === 0 || accountType === 1) {
+      return this.userAccountEntity.findOneBy({
+        userId: userId,
+        brandId: brandId,
+        accountType: accountType,
+      });
+    }
+    // 前端兼容：合并视图，以用户账户为主卡
     const res = await this.userAccountEntity.findOneBy({
       userId: userId,
       brandId: brandId,
+      accountType: 0,
     });
     if (!res) {
       // 只读查询，不在此创建账户。
       // 账户只允许在「扫码领取积分」或「后台创建客户」两个入口落库；
       // 首次扫码的账户由 updateUserPointsLocal 的锁定加分流程创建（并绑定门店）。
-      return null;
+      // 主卡不存在 → 兜底返回美容师账户行
+      return this.userAccountEntity.findOneBy({
+        userId: userId,
+        brandId: brandId,
+        accountType: 1,
+      });
     }
     // 如果账户已存在但尚未绑定门店，且有门店信息可绑定
     if (!res.dealerId && dealerId) {
       res.dealerId = dealerId;
       res.dealerName = dealerName;
       await this.userAccountEntity.save(res);
+    }
+    // 同品牌美容师账户的销售积分合入主卡（用户账户行销售池迁移后已清零/恒为 0）
+    const expertAccount = await this.userAccountEntity.findOneBy({
+      userId: userId,
+      brandId: brandId,
+      accountType: 1,
+    });
+    if (expertAccount) {
+      res.salePoints = expertAccount.salePoints;
+      res.totalSalePoints = expertAccount.totalSalePoints;
     }
     return res;
   }
@@ -135,33 +168,61 @@ export class UserAccountService extends BaseService {
   }
 
   /**
-   * 获取用户所有品牌的积分账户（按累计积分倒序，带品牌名称/logo）
+   * 获取用户所有品牌的积分账户（按品牌合并视图）
+   * - 每个品牌返回一张卡：以用户账户（accountType=0）为主卡，合并同品牌美容师账户（accountType=1）的销售积分；
+   * - 纯美容师（无用户账户）时以美容师账户为主卡。
+   * 保持"每品牌一张卡"的结构，供前端以 brandId 为键渲染（避免同品牌两条账户拆成两张卡）。
    */
   async getAccountListByUserId(userId: number) {
     const accounts = await this.userAccountEntity.find({
       where: { userId },
-      order: { totalPoints: 'DESC' },
     });
     if (!accounts.length) return [];
     const brands = await this.brandBrandEntity.find({
       where: { id: In(accounts.map((a) => a.brandId)) },
     });
     const brandMap = new Map(brands.map((b) => [b.id, b]));
-    return accounts.map((a) => {
-      const brand = brandMap.get(a.brandId);
-      return {
-        id: a.id,
-        userId: a.userId,
-        brandId: a.brandId,
-        phone: a.phone,
-        currentPoints: a.currentPoints,
-        totalPoints: a.totalPoints,
-        salePoints: a.salePoints,
-        totalSalePoints: a.totalSalePoints,
+    // 按品牌分组：每组最多一条用户账户（0）+ 一条美容师账户（1）
+    const byBrand = new Map<
+      number,
+      { main?: UserAccountEntity; expert?: UserAccountEntity }
+    >();
+    for (const a of accounts) {
+      const g = byBrand.get(a.brandId) || {};
+      if (a.accountType === 1 && !g.expert) {
+        g.expert = a;
+      } else if (!g.main) {
+        g.main = a;
+      }
+      byBrand.set(a.brandId, g);
+    }
+    const list: any[] = [];
+    for (const [brandId, g] of byBrand) {
+      const main = g.main || g.expert; // 主卡：用户账户优先，纯美容师用美容师账户
+      if (!main) continue;
+      const brand = brandMap.get(brandId);
+      list.push({
+        id: main.id,
+        userId: userId,
+        brandId: brandId,
+        accountType: main.accountType,
+        phone: main.phone,
+        currentPoints: main.currentPoints,
+        totalPoints: main.totalPoints,
+        // 销售积分：主卡是美容师账户则取自身；否则合并同品牌美容师账户
+        salePoints:
+          main.accountType === 1 ? main.salePoints : g.expert?.salePoints ?? 0,
+        totalSalePoints:
+          main.accountType === 1
+            ? main.totalSalePoints
+            : g.expert?.totalSalePoints ?? 0,
         brandName: brand?.name || '',
         brandLogo: brand?.logo || '',
-      };
-    });
+      });
+    }
+    // 按主卡累计积分倒序（保持原有排序口径）
+    list.sort((x, y) => y.totalPoints - x.totalPoints);
+    return list;
   }
 
   /**
@@ -191,12 +252,12 @@ export class UserAccountService extends BaseService {
     if (!brand) {
       throw new CoolCommException('品牌不存在');
     }
-    // 重复校验：同一品牌下同一手机号唯一（无论是否已关联）
+    // 重复校验：同一品牌下同一手机号仅对用户账户唯一（美容师账户不占用户客户位）
     const exists = await this.userAccountEntity.findOne({
-      where: { phone, brandId },
+      where: { phone, brandId, accountType: 0 },
     });
     if (exists) {
-      throw new CoolCommException('该手机号在此品牌下已有账户');
+      throw new CoolCommException('该手机号在此品牌下已有客户账户');
     }
     // 经销商归属（门店）：优先请求体显式 dealerId（总部店铺详情页可指认门店），
     // 否则回退到当前登录管理员自己的门店；两者皆无则不落门店
@@ -232,6 +293,7 @@ export class UserAccountService extends BaseService {
       name,
       phone,
       brandId,
+      accountType: 0, // 后台新增客户恒为用户账户
       userId,
       isBound,
       dealerId: dealerId || null,
@@ -366,6 +428,10 @@ export class UserAccountService extends BaseService {
     },
     queryRunner?: QueryRunner
   ) {
+    // 积分池只允许 0购买 / 1销售，与账户类型一一对应
+    if (pool !== 0 && pool !== 1) {
+      throw new CoolCommException('无效的积分池');
+    }
     try {
       await this.awardUserPointsInTx(queryRunner, {
         userId,
@@ -468,12 +534,14 @@ export class UserAccountService extends BaseService {
       allowCreate?: boolean;
       dealerId?: number;
       dealerName?: string;
-      /** 积分池 0购买 1销售 */
+      /** 积分池 0购买 1销售（与账户类型一一对应：0用户账户 1美容师账户） */
       pool?: number;
     } = {}
   ) {
+    const pool = opts.pool ?? 0;
+    // 按积分池定位对应账户类型的行：购买池→用户账户(0)，销售池→美容师账户(1)
     let account = await queryRunner.manager.findOne(UserAccountEntity, {
-      where: { userId, brandId },
+      where: { userId, brandId, accountType: pool },
       lock: { mode: 'pessimistic_write' },
     });
     if (!account) {
@@ -482,13 +550,15 @@ export class UserAccountService extends BaseService {
       if (!opts.allowCreate || points < 0) {
         throw new CoolCommException('该用户在该品牌下暂无积分账户');
       }
-      // 首次建立账户（同时绑定码当前门店归属，供后续窜货检测）
+      // 首次建立账户（同时绑定码当前门店归属，供后续窜货检测）；
+      // 账户类型随积分池：购买池→用户账户，销售池→美容师账户
       account = new UserAccountEntity();
       account.userId = userId;
       account.brandId = brandId;
+      account.accountType = pool;
       account.phone = phone;
       // 扫码领分即视为当前小程序用户已关联本账户（userId 已回填）；
-      // 否则后台客户列表会一直显示“未关联”（同品牌同用户唯一，无需再等绑定手机号回填）
+      // 否则后台客户列表会一直显示”未关联”（同品牌同用户同类型唯一，无需再等绑定手机号回填）
       account.isBound = 1;
       account.dealerId = opts.dealerId ?? null;
       account.dealerName = opts.dealerName ?? null;
@@ -497,7 +567,6 @@ export class UserAccountService extends BaseService {
       account.salePoints = 0;
       account.totalSalePoints = 0;
     }
-    const pool = opts.pool ?? 0;
     if (pool === 1) {
       // 销售池扣减在行锁内校验非负，防止美容师商城兑换把销售积分扣成负数
       if (points < 0 && account.salePoints + points < 0) {
@@ -551,8 +620,9 @@ export class UserAccountService extends BaseService {
     }
 
     // 悲观行锁读取（与加分同款），避免并发丢失更新
+    // 按积分池定位对应账户类型行：购买池→用户账户(0)，销售池→美容师账户(1)
     let account = await queryRunner.manager.findOne(UserAccountEntity, {
-      where: { userId, brandId },
+      where: { userId, brandId, accountType: pool },
       lock: { mode: 'pessimistic_write' },
     });
     if (!account) {
@@ -1231,24 +1301,30 @@ export class UserAccountService extends BaseService {
 
   /**
    * 获取用户在某品牌的本地绑定美容师ID
+   * 绑定关系属于用户账户（accountType=0）
    * @param userId 用户ID
    * @param brandId 品牌ID
    * @returns 绑定的 UserAccountEntity 或 null
    */
   async getUserBoundExpert(userId: number, brandId: number): Promise<UserAccountEntity | null> {
     const account = await this.userAccountEntity.findOne({
-      where: { userId, brandId, boundExpertId: Not(IsNull() as any) },
+      where: { userId, brandId, accountType: 0, boundExpertId: Not(IsNull() as any) },
     });
     return account || null;
   }
 
   /**
-   * 设置用户在某品牌的绑定美容师
+   * 设置用户在某品牌的绑定美容师（绑定关系写在用户账户 accountType=0 上）
    */
   async setUserBoundExpert(userId: number, brandId: number, expertId: number, expertName: string): Promise<void> {
-    const account = await this.getAccountInfoByUserId(userId, brandId);
+    // 用显式单行查询而非兼容合并视图，确保写回用户账户行
+    const account = await this.userAccountEntity.findOneBy({
+      userId,
+      brandId,
+      accountType: 0,
+    });
     if (!account) {
-      throw new CoolCommException('该用户在该品牌下暂无积分账户，请先在品牌客户中创建账户后再绑定美容师');
+      throw new CoolCommException('该用户在该品牌下暂无客户账户，请先在品牌客户中创建账户后再绑定美容师');
     }
     account.boundExpertId = expertId;
     account.boundExpertName = expertName;

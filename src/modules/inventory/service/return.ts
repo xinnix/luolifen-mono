@@ -134,8 +134,10 @@ export class InventoryReturnService extends BaseService {
     const claimants: any[] = [];
     let totalReclaimPoints = 0;
     for (const r of claimRecords) {
+      // 拆分后同人同品牌可能同时有用户/美容师两条账户，按发放时的积分池定位对应账户类型行：
+      // 购买(pool=0)→用户账户(accountType=0)，销售(pool=1)→美容师账户(accountType=1)
       const account = await this.userAccountEntity.findOne({
-        where: { userId: r.userId, brandId: r.brandId },
+        where: { userId: r.userId, brandId: r.brandId, accountType: r.pool ?? 0 },
       });
       const user = await this.userInfoEntity.findOne({
         where: { id: r.userId },

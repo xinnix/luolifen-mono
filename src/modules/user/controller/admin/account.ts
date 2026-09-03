@@ -47,6 +47,22 @@ import { SelectQueryBuilder } from 'typeorm';
     extend: async (find: SelectQueryBuilder<UserAccountEntity>, ctx?: any) => {
       const admin = ctx?.admin;
 
+      // 账户类型过滤：品牌客户视图默认只看用户账户(0)；显式传 accountType=1 时查看美容师账户
+      // （沿用内联值而非参数化 andWhere，规避 sqlParams 占位符错位）
+      const reqAccountType = ctx?.request?.body?.accountType;
+      if (
+        reqAccountType === undefined ||
+        reqAccountType === null ||
+        reqAccountType === ''
+      ) {
+        find.andWhere(`a.accountType = 0`);
+      } else {
+        const at = Number(reqAccountType);
+        if (Number.isFinite(at)) {
+          find.andWhere(`a.accountType = ${at}`);
+        }
+      }
+
       // 关键字搜索：在用户信息的 phone / nickName 中搜索
       // 注意：cool-midway page 通过 getSql()+sqlParams 执行原生查询，
       // extend 内若使用参数化 andWhere，参数不会被 sqlParams 收集，
@@ -132,10 +148,11 @@ export class AdminUserAccountController extends BaseController {
 
   /**
    * 手动调整某用户某品牌积分（自动写一条 source=MANUAL 的流水）
+   * pool 缺省 0=调整用户账户购买池；传 pool=1 可调整美容师账户销售池
    */
   @Post('/adjust')
   async adjust(@Body() body) {
-    const { userId, brandId, points, description } = body;
+    const { userId, brandId, points, description, pool } = body;
     return this.ok(
       await this.userAccountService.updateUserPointsLocal({
         userId,
@@ -145,6 +162,7 @@ export class AdminUserAccountController extends BaseController {
           source: 'MANUAL',
           description: description || '后台手动调整',
         },
+        pool: Number(pool) === 1 ? 1 : 0,
       })
     );
   }
