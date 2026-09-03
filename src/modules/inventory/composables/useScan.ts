@@ -48,8 +48,8 @@ export function useScan(
     }
 
     if (scanMode.value === 'bind') {
-      // handleBindScan 由 useBinding 管理，在主组件 handleScan 处已由函数指针拦截
-      // 此处不应执行到 bind 分支
+      // 绑定模式由主组件 OutboundPanel 的 handleScan 包装函数分发到 useBinding.handleBindScan，
+      // 这里作为防御性兜底，不做处理
       return;
     }
 

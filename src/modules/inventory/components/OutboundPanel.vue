@@ -703,7 +703,7 @@ const { scanStatistics, hasMultipleBrands, bindingStatistics, statistics } = use
 		},
 	});	// 扫码逻辑组合式函数
 	const {
-		handleScan,
+		handleScan: handleNormalScan,
 		fetchCodeDetails,
 		validateCodeForImport,
 		downloadImportErrors,
@@ -721,6 +721,22 @@ const { scanStatistics, hasMultipleBrands, bindingStatistics, statistics } = use
 		playSuccessSound, playErrorSound, activeCollapseItems, fromDealerId
 	);
 
+// 统一扫码入口：绑定模式分发到 useBinding 的 handleBindScan，其它模式走 useScan 的 handleNormalScan
+function handleScan() {
+	if (scanMode.value === 'bind') {
+		if (!selectedDealerId.value) {
+			ElMessage.warning('请先选择目标经销商');
+			return;
+		}
+		if (!selectedProductForBinding.value) {
+			ElMessage.warning('请先选择要绑定的产品');
+			return;
+		}
+		handleBindScan(scanInput.value);
+		return;
+	}
+	handleNormalScan();
+}
 
 // 处理品牌筛选变化（总部使用）
 
