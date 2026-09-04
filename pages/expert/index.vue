@@ -11,7 +11,7 @@
             <!-- 搜索区域 -->
             <view class="search-section">
                 <view class="search-box">
-                    <uni-icons type="search" size="20" color="#999" />
+                    <uni-icons type="search" size="20" :color="THEME.text3" />
                     <input v-model="searchKeyword" placeholder="搜索产品名称、功效..." placeholder-class="search-placeholder"
                         @input="search" />
                 </view>
@@ -92,6 +92,7 @@ import { reactive, ref, onMounted } from "vue";
 import { useCool, usePager } from "/@/cool";
 import { useUi } from "/$/cool-ui";
 import { onLoad } from "@dcloudio/uni-app";
+import { THEME } from "/@/styles/theme";
 const { onRefresh, list } = usePager();
 const { router, service } = useCool();
 const ui = useUi();
@@ -225,16 +226,16 @@ onLoad(async (options) => {
 
 <style lang="scss" scoped>
 .expert-page {
-    background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
+    background: $app-bg-page;
     min-height: 100vh;
     padding-bottom: 160rpx;
 }
 
 /* 顶部区域样式 */
 .header-section {
-    background: linear-gradient(135deg, #fff 0%, #f8f9fa 100%);
-    border-radius: 0 0 32rpx 32rpx;
-    box-shadow: 0 8rpx 32rpx rgba(0, 0, 0, 0.06);
+    background: $app-bg-card;
+    border-radius: 0 0 $app-radius-lg $app-radius-lg;
+    box-shadow: $app-shadow-sm;
     margin-bottom: 24rpx;
 }
 
@@ -244,17 +245,16 @@ onLoad(async (options) => {
 
     .page-title {
         display: block;
-        font-size: 40rpx;
+        font-size: $app-font-title-lg;
         font-weight: bold;
-        color: #1a1a1a;
+        color: $app-text-1;
         margin-bottom: 8rpx;
     }
 
     .page-subtitle {
         display: block;
-        font-size: 24rpx;
-        color: #666;
-        opacity: 0.8;
+        font-size: $app-font-caption;
+        color: $app-text-3;
     }
 }
 
@@ -264,16 +264,16 @@ onLoad(async (options) => {
     .search-box {
         display: flex;
         align-items: center;
-        background: #fff;
-        border-radius: 24rpx;
+        background: $app-bg-card;
+        border-radius: $app-radius-pill;
         padding: 20rpx 24rpx;
-        box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.08);
-        border: 2rpx solid transparent;
+        box-shadow: $app-shadow-sm;
+        border: 2rpx solid $app-border-color;
         transition: all 0.3s ease;
 
         &:focus-within {
-            border-color: #C67C5C;
-            box-shadow: 0 4rpx 20rpx rgba(221, 133, 96, 0.2);
+            border-color: $app-color-primary;
+            box-shadow: 0 4rpx 20rpx rgba($app-color-primary, 0.2);
         }
 
         .uni-icons {
@@ -282,13 +282,13 @@ onLoad(async (options) => {
 
         input {
             flex: 1;
-            font-size: 28rpx;
-            color: #333;
+            font-size: $app-font-body-lg;
+            color: $app-text-1;
             border: none;
             background: transparent;
 
             .search-placeholder {
-                color: #999;
+                color: $app-text-3;
             }
         }
     }
@@ -312,20 +312,18 @@ onLoad(async (options) => {
 .tag-chip {
     flex-shrink: 0;
     padding: 16rpx 28rpx;
-    background: rgba(255, 255, 255, 0.8);
-    border-radius: 32rpx;
-    font-size: 26rpx;
-    color: #666;
-    border: 2rpx solid rgba(221, 133, 96, 0.2);
+    background: $app-bg-card;
+    border-radius: $app-radius-pill;
+    font-size: $app-font-body;
+    color: $app-text-2;
+    border: 2rpx solid $app-border-color;
     transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    backdrop-filter: blur(10rpx);
 
     &.tag-chip-active {
-        background: linear-gradient(135deg, #C67C5C 0%, #E39A73 100%);
-        color: #fff;
-        border-color: #C67C5C;
+        background: $app-gradient-primary;
+        color: $app-text-inverse;
+        border-color: $app-color-primary;
         transform: translateY(-4rpx);
-        // box-shadow: 0 8rpx 24rpx rgba(221, 133, 96, 0.4);
     }
 
     &:active {
@@ -348,15 +346,15 @@ onLoad(async (options) => {
 
 .product-card {
     width: calc(50% - 12rpx);
-    background: #fff;
-    border-radius: 8rpx;
+    background: $app-bg-card;
+    border-radius: $app-radius-md;
     overflow: hidden;
-    box-shadow: 0 8rpx 32rpx rgba(0, 0, 0, 0.08);
+    box-shadow: $app-shadow-sm;
     transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 
     &:hover {
         transform: translateY(-8rpx);
-        box-shadow: 0 16rpx 48rpx rgba(0, 0, 0, 0.12);
+        box-shadow: $app-shadow-md;
     }
 }
 
@@ -427,9 +425,9 @@ onLoad(async (options) => {
     padding: 24rpx 20rpx 20rpx 20rpx;
 
     .product-name {
-        font-size: 28rpx;
+        font-size: $app-font-body-lg;
         font-weight: 600;
-        color: #1a1a1a;
+        color: $app-text-1;
         margin-bottom: 16rpx;
         line-height: 1.4;
         overflow: hidden;
@@ -449,11 +447,11 @@ onLoad(async (options) => {
 
     .product-tag {
         padding: 6rpx 16rpx;
-        background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
-        border-radius: 20rpx;
-        font-size: 22rpx;
-        color: #666;
-        border: 1rpx solid rgba(221, 133, 96, 0.2);
+        background: $app-bg-fill;
+        border-radius: $app-radius-pill;
+        font-size: $app-font-caption;
+        color: $app-text-2;
+        border: 1rpx solid $app-border-color;
         white-space: nowrap;
     }
 }
@@ -461,9 +459,9 @@ onLoad(async (options) => {
 .product-actions {
     .action-btn {
         width: 100%;
-        height: 64rpx;
-        border-radius: 8rpx;
-        font-size: 26rpx;
+        height: $app-btn-height-sm;
+        border-radius: $app-radius-pill;
+        font-size: $app-font-body;
         font-weight: 600;
         border: none;
         display: flex;
@@ -472,13 +470,12 @@ onLoad(async (options) => {
         transition: all 0.3s ease;
 
         &.primary-btn {
-            background: linear-gradient(135deg, #C67C5C 0%, #E39A73 100%);
-            color: #fff;
-            // box-shadow: 0 4rpx 16rpx rgba(221, 133, 96, 0.3);
+            background: $app-gradient-primary;
+            color: $app-text-inverse;
 
             &:active {
                 transform: scale(0.98);
-                box-shadow: 0 2rpx 8rpx rgba(221, 133, 96, 0.4);
+                box-shadow: 0 2rpx 8rpx rgba($app-color-primary, 0.4);
             }
         }
     }
@@ -490,13 +487,13 @@ onLoad(async (options) => {
     bottom: 0;
     left: 0;
     right: 0;
-    color: #252525;
-    background: #fff;
+    color: $app-text-1;
+    background: $app-bg-card;
     padding: 24rpx 32rpx;
     display: flex;
     justify-content: space-around;
     // border-radius: 32rpx 32rpx 0 0;
-    box-shadow: 0 -8rpx 32rpx rgba(0, 0, 0, 0.1);
+    box-shadow: $app-shadow-md;
     backdrop-filter: blur(20rpx);
     padding-bottom: calc(env(safe-area-inset-bottom) + 14rpx);
     z-index: 100;
@@ -517,26 +514,27 @@ onLoad(async (options) => {
     .toolbar-icon {
         width: 80rpx;
         height: 80rpx;
-        border-radius: 24rpx;
+        border-radius: $app-radius-lg;
         display: flex;
         align-items: center;
         justify-content: center;
         transition: all 0.3s ease;
 
         &.scan-icon {
-            background: linear-gradient(135deg, #C67C5C 0%, #E39A73 100%);
-            box-shadow: 0 4rpx 16rpx rgba(221, 133, 96, 0.4);
+            background: $app-gradient-primary;
+            box-shadow: $app-shadow-primary;
         }
 
+        // 记录图标与扫码图标统一主渐变，靠图标形状区分功能
         &.record-icon {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            box-shadow: 0 4rpx 16rpx rgba(102, 126, 234, 0.4);
+            background: $app-gradient-primary;
+            box-shadow: $app-shadow-primary;
         }
     }
 
     .toolbar-text {
-        font-size: 24rpx;
-        color: #252525;
+        font-size: $app-font-caption;
+        color: $app-text-1;
         font-weight: 500;
     }
 }

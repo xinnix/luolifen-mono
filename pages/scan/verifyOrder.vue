@@ -209,7 +209,7 @@ onLoad(async (options: any) => {
 <style lang="scss" scoped>
 .verify-order-page {
     min-height: 100vh;
-    background: #F8F8F8;
+    background: $app-bg-page;
 }
 
 .verify-info-header-content {
@@ -221,47 +221,9 @@ onLoad(async (options: any) => {
 
 }
 
-
-.page-header {
-    background: #fff;
-    height: 88rpx;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0 32rpx;
-    box-shadow: 0 1rpx 4rpx rgba(0, 0, 0, 0.05);
-}
-
-.header-left {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 48rpx;
-    height: 48rpx;
-}
-
-.header-title {
-    font-size: 32rpx;
-    font-weight: 500;
-    color: #333;
-}
-
-.header-right {
-    display: flex;
-    align-items: center;
-    gap: 24rpx;
-}
-
-.header-icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 48rpx;
-    height: 48rpx;
-}
-
+// 渐变信息横幅（原生导航已有页面标题，此条为验券操作说明，保留功能内容、统一样式）
 .verify-info-header {
-    background: #C67C5C;
+    background: $app-gradient-primary;
     padding: 24rpx 32rpx;
     display: flex;
     align-items: center;
@@ -271,14 +233,15 @@ onLoad(async (options: any) => {
 
 
 .verify-title {
-    font-size: 28rpx;
-    color: #fff;
+    font-size: $app-font-body-lg;
+    color: $app-text-inverse;
     font-weight: 500;
 }
 
 .verify-subtitle {
-    font-size: 24rpx;
-    color: #999;
+    font-size: $app-font-caption;
+    // 深色渐变底上的弱化文字用反白降透明度，避免灰字压渐变
+    color: rgba($app-text-inverse, 0.8);
 
 }
 
@@ -287,16 +250,17 @@ onLoad(async (options: any) => {
 }
 
 .order-item {
-    background: #fff;
-    border-radius: 12rpx;
+    background: $app-bg-card;
+    border-radius: $app-radius-md;
     margin-bottom: 20rpx;
     padding: 32rpx 24rpx;
     border: 2rpx solid transparent;
+    box-shadow: $app-shadow-sm;
     transition: all 0.3s ease;
 
     &.selected {
-        border-color: #C67C5C;
-        background: #FFF9F6;
+        border-color: $app-color-primary;
+        background: $app-color-primary-bg;
     }
 }
 
@@ -312,16 +276,16 @@ onLoad(async (options: any) => {
 }
 
 .product-name {
-    font-size: 32rpx;
+    font-size: $app-font-title;
     font-weight: 500;
-    color: #333;
+    color: $app-text-1;
     display: block;
     margin-bottom: 8rpx;
 }
 
 .order-quantity {
-    font-size: 24rpx;
-    color: #999;
+    font-size: $app-font-caption;
+    color: $app-text-3;
 }
 
 .selection-indicator {
@@ -331,23 +295,23 @@ onLoad(async (options: any) => {
 .radio-btn {
     width: 40rpx;
     height: 40rpx;
-    border: 2rpx solid #D9D9D9;
+    border: 2rpx solid $app-border-color;
     border-radius: 50%;
     display: flex;
     align-items: center;
     justify-content: center;
-    background: #fff;
+    background: $app-bg-card;
 
     &.checked {
-        border-color: #C67C5C;
-        background: #C67C5C;
+        border-color: $app-color-primary;
+        background: $app-color-primary;
     }
 }
 
 .radio-dot {
     width: 12rpx;
     height: 12rpx;
-    background: #fff;
+    background: $app-text-inverse;
     border-radius: 50%;
 }
 
@@ -356,7 +320,7 @@ onLoad(async (options: any) => {
     flex-direction: column;
     gap: 16rpx;
     padding-top: 24rpx;
-    border-top: 1rpx solid #F0F0F0;
+    border-top: 1rpx solid $app-border-color;
 }
 
 .detail-row {
@@ -366,34 +330,35 @@ onLoad(async (options: any) => {
 }
 
 .detail-label {
-    font-size: 28rpx;
-    color: #666;
+    font-size: $app-font-body;
+    color: $app-text-2;
 }
 
 .detail-value {
-    font-size: 28rpx;
-    color: #333;
+    font-size: $app-font-body-lg;
+    color: $app-text-1;
 
     &.status {
         &.pending {
-            color: #FF6B35;
+            color: $app-color-primary;
         }
 
         &.verified {
-            color: #52C41A;
+            color: $app-color-success;
         }
 
         &.cancelled {
-            color: #999;
+            color: $app-text-3;
         }
     }
 }
 
 .selection-actions {
-    background: #fff;
+    background: $app-bg-card;
     padding: 24rpx 32rpx;
     margin: 0 32rpx 120rpx 32rpx;
-    border-radius: 12rpx;
+    border-radius: $app-radius-md;
+    box-shadow: $app-shadow-sm;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -406,13 +371,13 @@ onLoad(async (options: any) => {
 }
 
 .select-all-text {
-    font-size: 28rpx;
-    color: #333;
+    font-size: $app-font-body-lg;
+    color: $app-text-1;
 }
 
 .selected-count {
-    font-size: 28rpx;
-    color: #999;
+    font-size: $app-font-caption;
+    color: $app-text-3;
 }
 
 .bottom-actions {
@@ -420,28 +385,30 @@ onLoad(async (options: any) => {
     bottom: 0;
     left: 0;
     right: 0;
-    background: #fff;
+    background: $app-bg-card;
     padding: 24rpx 32rpx;
     padding-bottom: calc(24rpx + env(safe-area-inset-bottom));
-    box-shadow: 0 -2rpx 16rpx rgba(0, 0, 0, 0.1);
+    box-shadow: $app-shadow-md;
 }
 
 .verify-btn {
     width: 100%;
-    height: 88rpx;
-    background: #C67C5C;
-    color: #fff;
+    height: $app-btn-height;
+    background: $app-gradient-primary;
+    color: $app-text-inverse;
     border: none;
-    border-radius: 8rpx;
-    font-size: 32rpx;
-    font-weight: 500;
+    border-radius: $app-radius-pill;
+    font-size: $app-font-body-lg;
+    font-weight: bold;
+    box-shadow: $app-shadow-primary;
     display: flex;
     align-items: center;
     justify-content: center;
 
     &.disabled {
-        background: #D9D9D9;
-        color: #999;
+        background: $app-border-color;
+        color: $app-text-3;
+        box-shadow: none;
     }
 }
 

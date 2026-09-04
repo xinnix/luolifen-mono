@@ -159,7 +159,7 @@ function saveProductImages() {
 
 <style lang="scss" scoped>
 .manuel-page {
-    background: #fff;
+    background: $app-bg-page;
     min-height: 100vh;
     padding-bottom: 120rpx;
 }
@@ -169,7 +169,7 @@ function saveProductImages() {
     align-items: center;
     justify-content: space-between;
     padding: 32rpx 32rpx 0 32rpx;
-    background: #fff;
+    background: $app-bg-card;
     position: sticky;
     top: 0;
     z-index: 100;
@@ -181,9 +181,9 @@ function saveProductImages() {
     }
 
     .title {
-        font-size: 32rpx;
+        font-size: $app-font-title;
         font-weight: bold;
-        color: #222;
+        color: $app-text-1;
     }
 
     .header-right {
@@ -195,7 +195,7 @@ function saveProductImages() {
 .product-main-image {
     width: 100%;
     height: 750rpx;
-    background: #f8f8f8;
+    background: $app-bg-fill;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -209,13 +209,13 @@ function saveProductImages() {
 
 .product-info {
     padding: 32rpx;
-    background: #fff;
-    border-bottom: 1rpx solid #f0f0f0;
+    background: $app-bg-card;
+    border-bottom: 1rpx solid $app-border-color;
 
     .product-name {
-        font-size: 36rpx;
+        font-size: $app-font-title-lg;
         font-weight: bold;
-        color: #222;
+        color: $app-text-1;
         margin-bottom: 16rpx;
         line-height: 1.4;
     }
@@ -226,21 +226,22 @@ function saveProductImages() {
         gap: 16rpx;
 
         .price-label {
-            font-size: 24rpx;
-            color: #999;
+            font-size: $app-font-caption;
+            color: $app-text-3;
         }
 
         .price-value {
-            font-size: 32rpx;
+            font-size: $app-font-title;
             font-weight: bold;
-            color: #C67C5C;
+            font-family: $app-font-number;
+            color: $app-color-points;
         }
     }
 }
 
 .product-manuel {
     width: 100%;
-    background: #fff;
+    background: $app-bg-card;
 
     .manuel-img {
         width: 100%;
@@ -253,30 +254,30 @@ function saveProductImages() {
     bottom: 0;
     left: 0;
     right: 0;
-    background: #fff;
+    background: $app-bg-card;
     padding: 24rpx 32rpx;
     padding-bottom: calc(env(safe-area-inset-bottom) + 24rpx);
-    border-top: 1rpx solid #f0f0f0;
+    border-top: 1rpx solid $app-border-color;
     z-index: 100;
 
     .share-btn {
         width: 100%;
-        height: 88rpx;
-        background: linear-gradient(135deg, #333 0%, #555 100%);
-        color: #fff;
-        font-size: 32rpx;
+        height: $app-btn-height;
+        background: $app-gradient-primary;
+        color: $app-text-inverse;
+        font-size: $app-font-body-lg;
         font-weight: bold;
-        border-radius: 16rpx;
+        border-radius: $app-radius-pill;
         border: none;
         display: flex;
         align-items: center;
         justify-content: center;
-        box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.2);
+        box-shadow: $app-shadow-primary;
         transition: all 0.3s ease;
 
         &:active {
             transform: scale(0.98);
-            box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.3);
+            box-shadow: $app-shadow-md;
         }
     }
 }
@@ -307,7 +308,7 @@ function saveProductImages() {
     }
 
     .product-name {
-        font-size: 32rpx !important;
+        font-size: $app-font-title !important;
     }
 }
 </style>

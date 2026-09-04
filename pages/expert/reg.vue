@@ -41,19 +41,19 @@
                 <view class="rewards-section">
                     <view class="reward-item">
                         <view class="reward-icon">
-                            <uni-icons type="wallet" size="32" color="#666" />
+                            <uni-icons type="wallet" size="32" :color="THEME.text2" />
                         </view>
                         <text class="reward-text">销售得积分</text>
                     </view>
                     <view class="reward-item">
                         <view class="reward-icon">
-                            <uni-icons type="star" size="32" color="#666" />
+                            <uni-icons type="star" size="32" :color="THEME.text2" />
                         </view>
                         <text class="reward-text">服务得积分</text>
                     </view>
                     <view class="reward-item">
                         <view class="reward-icon">
-                            <uni-icons type="redo" size="32" color="#666" />
+                            <uni-icons type="redo" size="32" :color="THEME.text2" />
                         </view>
                         <text class="reward-text">分享得积分</text>
                     </view>
@@ -71,6 +71,7 @@ import { reactive, ref } from "vue";
 import { useCool, useStore } from "/@/cool";
 import { useUi } from "/$/cool-ui";
 import { useI18n } from "vue-i18n";
+import { THEME } from "/@/styles/theme";
 
 const { router, service } = useCool();
 const ui = useUi();
@@ -133,7 +134,7 @@ async function register() {
 
 <style lang="scss" scoped>
 .expert-reg-page {
-    background: #f5f5f5;
+    background: $app-bg-page;
     min-height: 100vh;
 }
 
@@ -142,7 +143,7 @@ async function register() {
     align-items: center;
     justify-content: space-between;
     padding: 32rpx 32rpx 0 32rpx;
-    background: #fff;
+    background: $app-bg-card;
 
     .header-right {
         display: flex;
@@ -152,45 +153,47 @@ async function register() {
 }
 
 .title-section {
-    background: #fff;
+    background: $app-bg-card;
     padding: 48rpx 32rpx;
     text-align: center;
 
+    // 页面主标题（原 48rpx），对齐 display 档；纯中文不加数字字族
     .main-title {
-        font-size: 48rpx;
+        font-size: $app-font-display;
         font-weight: bold;
-        color: #222;
+        color: $app-text-1;
         margin-bottom: 16rpx;
     }
 
     .sub-title {
-        font-size: 28rpx;
-        color: #666;
+        font-size: $app-font-body;
+        color: $app-text-2;
         margin-bottom: 32rpx;
     }
 
     .join-btn {
-        background: #C67C5C;
-        color: #fff;
-        font-size: 28rpx;
+        background: $app-gradient-primary;
+        color: $app-text-inverse;
+        font-size: $app-font-body-lg;
         font-weight: bold;
-        border-radius: 8rpx;
+        border-radius: $app-radius-pill;
         padding: 16rpx 32rpx;
         border: none;
         margin: 0 auto;
         display: inline-block;
+        box-shadow: $app-shadow-primary;
     }
 }
 
 .form-section {
     margin-top: 32rpx;
-    background: #fff;
+    background: $app-bg-card;
     padding: 32rpx;
 
     .form-title {
-        font-size: 36rpx;
+        font-size: $app-font-title-lg;
         font-weight: bold;
-        color: #222;
+        color: $app-text-1;
         text-align: center;
         margin-bottom: 48rpx;
     }
@@ -203,24 +206,24 @@ async function register() {
         margin-bottom: 32rpx;
 
         .form-label {
-            font-size: 28rpx;
-            color: #222;
+            font-size: $app-font-body;
+            color: $app-text-2;
             margin-bottom: 16rpx;
         }
 
         .form-input {
             width: 100%;
             height: 88rpx;
-            background: #f8f8f8;
-            border-radius: 8rpx;
+            background: $app-bg-fill;
+            border-radius: $app-radius-md;
             padding: 0 24rpx;
-            font-size: 28rpx;
-            color: #222;
+            font-size: $app-font-body-lg;
+            color: $app-text-1;
             box-sizing: border-box;
             border: none;
 
             .input-placeholder {
-                color: #ccc;
+                color: $app-text-3;
             }
         }
     }
@@ -240,7 +243,7 @@ async function register() {
             .reward-icon {
                 width: 96rpx;
                 height: 96rpx;
-                background: #f0f0f0;
+                background: $app-bg-fill;
                 border-radius: 50%;
                 display: flex;
                 align-items: center;
@@ -248,22 +251,23 @@ async function register() {
             }
 
             .reward-text {
-                font-size: 24rpx;
-                color: #666;
+                font-size: $app-font-caption;
+                color: $app-text-3;
             }
         }
     }
 
     .register-btn {
         width: 100%;
-        height: 88rpx;
-        background: #C67C5C;
-        color: #fff;
-        font-size: 32rpx;
+        height: $app-btn-height;
+        background: $app-gradient-primary;
+        color: $app-text-inverse;
+        font-size: $app-font-body-lg;
         font-weight: bold;
-        border-radius: 16rpx;
+        border-radius: $app-radius-pill;
         border: none;
-        line-height: 88rpx;
+        line-height: $app-btn-height;
+        box-shadow: $app-shadow-primary;
     }
 }
 </style>

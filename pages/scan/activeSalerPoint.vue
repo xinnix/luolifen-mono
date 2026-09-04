@@ -7,7 +7,7 @@
             <!-- 成功卡片 -->
             <view class="success-card">
                 <view class="success-icon">
-                    <uni-icons type="checkmarkempty" size="36" color="#C67C5C" />
+                    <uni-icons type="checkmarkempty" size="36" :color="THEME.primary" />
                 </view>
                 <view class="success-title">领取成功</view>
                 <view class="success-desc">
@@ -49,6 +49,7 @@
 import { ref } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
 import { router, service } from '/@/cool';
+import { THEME } from '/@/styles/theme';
 
 // 数据
 const productName = ref('');
@@ -74,7 +75,7 @@ onLoad(async (options: any) => {
 <style lang="scss" scoped>
 .active-success-page {
     min-height: 100vh;
-    background: #F6F7FA;
+    background: $app-bg-page;
     position: relative;
     overflow-x: hidden;
 }
@@ -92,9 +93,9 @@ onLoad(async (options: any) => {
     position: relative;
     z-index: 2;
     margin: 280rpx 36rpx 0 36rpx;
-    background: #fff;
-    border-radius: 32rpx;
-    box-shadow: 0 8rpx 32rpx rgba(0, 0, 0, 0.08);
+    background: $app-bg-card;
+    border-radius: $app-radius-lg;
+    box-shadow: $app-shadow-sm;
     padding: 56rpx 32rpx 40rpx 32rpx;
     display: flex;
     flex-direction: column;
@@ -105,7 +106,7 @@ onLoad(async (options: any) => {
 .success-icon {
     width: 96rpx;
     height: 96rpx;
-    background: #FFF6EF;
+    background: $app-color-primary-bg;
     border-radius: 50%;
     display: flex;
     align-items: center;
@@ -114,9 +115,9 @@ onLoad(async (options: any) => {
 }
 
 .success-title {
-    font-size: 36rpx;
+    font-size: $app-font-title-lg;
     font-weight: bold;
-    color: #333;
+    color: $app-text-1;
     margin-bottom: 24rpx;
 }
 
@@ -129,16 +130,16 @@ onLoad(async (options: any) => {
 }
 
 .desc-line {
-    font-size: 28rpx;
-    color: #999;
+    font-size: $app-font-caption;
+    color: $app-text-3;
     text-align: center;
     line-height: 1.4;
 }
 
 .info-section {
     width: 100%;
-    background: #F8F8F8;
-    border-radius: 16rpx;
+    background: $app-bg-fill;
+    border-radius: $app-radius-md;
     padding: 32rpx;
     margin-bottom: 40rpx;
     display: flex;
@@ -154,30 +155,34 @@ onLoad(async (options: any) => {
 }
 
 .info-label {
-    font-size: 28rpx;
-    color: #666;
+    font-size: $app-font-body;
+    color: $app-text-2;
 }
 
 .info-value {
-    font-size: 28rpx;
-    color: #333;
+    font-size: $app-font-body-lg;
+    color: $app-text-1;
     font-weight: 500;
 
+    // 积分数字：排版重点项（大号 + 积分色 + 数字字族）
     &.positive {
-        color: #C67C5C;
+        font-size: $app-font-display;
+        font-family: $app-font-number;
+        color: $app-color-points;
         font-weight: bold;
     }
 }
 
 .check-points-btn {
     width: 100%;
-    height: 88rpx;
-    background: #C67C5C;
-    color: #fff;
+    height: $app-btn-height;
+    background: $app-gradient-primary;
+    color: $app-text-inverse;
     border: none;
-    border-radius: 8rpx;
-    font-size: 32rpx;
-    font-weight: 500;
+    border-radius: $app-radius-pill;
+    font-size: $app-font-body-lg;
+    font-weight: bold;
+    box-shadow: $app-shadow-primary;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -204,21 +209,21 @@ onLoad(async (options: any) => {
 
 .logo-text {
     font-size: 40rpx;
-    color: #333;
+    color: $app-text-1;
     font-style: italic;
     font-weight: 300;
     letter-spacing: 2rpx;
 }
 
 .logo-chinese {
-    font-size: 28rpx;
-    color: #666;
+    font-size: $app-font-body-lg;
+    color: $app-text-2;
     letter-spacing: 4rpx;
 }
 
 .brand-slogan {
-    font-size: 28rpx;
-    color: #333;
+    font-size: $app-font-body-lg;
+    color: $app-text-1;
     letter-spacing: 2rpx;
 }
 </style>
