@@ -99,7 +99,7 @@
 			</view>
 
 			<view class="menu">
-				<cl-list :radius="24" :border="false">
+				<cl-list :radius="16" :border="false">
 					<cl-list-item :label="t('我的账单')" @tap="toBill">
 						<template #icon>
 							<cl-icon name="bill" :size="40" />
@@ -125,7 +125,7 @@
 					</cl-list-item>
 				</cl-list>
 
-				<cl-list :radius="24" :border="false">
+				<cl-list :radius="16" :border="false">
 					<cl-list-item :label="t('设置')" @tap="toSet">
 						<template #icon>
 							<cl-icon name="set" :size="40" />
@@ -134,8 +134,6 @@
 				</cl-list>
 			</view>
 		</view>
-
-		<tabbar />
 	</cl-page>
 </template>
 
@@ -145,7 +143,6 @@ import { useCool, useStore, module } from "/@/cool";
 import { useUi } from "/$/cool-ui";
 import { reactive } from "vue";
 import { useI18n } from "vue-i18n";
-import Tabbar from "./components/tabbar.vue";
 
 const { router } = useCool();
 const { user } = useStore();
@@ -220,10 +217,8 @@ onShow(() => {
 </script>
 
 <style lang="scss" scoped>
-$gap: 24rpx;
-
 .page-my {
-	padding: $gap;
+	padding: $app-page-padding;
 
 	.header {
 		display: flex;
@@ -234,10 +229,10 @@ $gap: 24rpx;
 			align-items: center;
 			height: 60rpx;
 			width: 60rpx;
-			background-color: rgba(150, 150, 150, 0.1);
-			border-radius: 16rpx;
-			font-size: 32rpx;
-			margin-right: $gap;
+			background-color: $app-bg-fill;
+			border-radius: $app-radius-md;
+			font-size: $app-font-title;
+			margin-right: $app-space-md;
 
 			&:last-child {
 				margin-left: auto;
@@ -249,17 +244,17 @@ $gap: 24rpx;
 	.user {
 		display: flex;
 		align-items: center;
-		padding: 48rpx 12rpx;
+		padding: $app-space-xl 12rpx;
 
 		.det {
 			flex: 1;
-			margin-left: 32rpx;
+			margin-left: $app-space-lg;
 		}
 	}
 
 	.count {
 		display: flex;
-		margin-bottom: 32rpx;
+		margin-bottom: $app-space-lg;
 
 		.item {
 			display: flex;
@@ -270,14 +265,16 @@ $gap: 24rpx;
 
 			text {
 				&:nth-child(1) {
-					font-size: 40rpx;
-					margin-bottom: 4rpx;
+					// 统计数字：display 档 + 数字字族
+					font-size: $app-font-display;
+					font-family: $app-font-number;
+					margin-bottom: $app-space-xs;
 					font-weight: bold;
 				}
 
 				&:nth-child(2) {
-					font-size: 24rpx;
-					color: $cl-color-info;
+					font-size: $app-font-caption;
+					color: $app-text-3;
 				}
 			}
 		}
@@ -285,18 +282,18 @@ $gap: 24rpx;
 
 	.switch {
 		display: flex;
-		margin-bottom: 24rpx;
+		margin-bottom: $app-space-md;
 
 		.item {
 			flex: 1;
-			border-radius: 24rpx;
-			padding: 32rpx;
-			background-color: #fff;
+			border-radius: $app-radius-md;
+			padding: $app-space-lg;
+			background-color: $app-bg-card;
 			position: relative;
 
 			.inner {
 				position: absolute;
-				right: 24rpx;
+				right: $app-space-md;
 				top: calc(50% - 30rpx);
 				transform: scale(0.8);
 			}
@@ -312,10 +309,10 @@ $gap: 24rpx;
 	}
 
 	.status {
-		background-color: #fff;
-		border-radius: 24rpx;
-		padding: 32rpx;
-		margin-bottom: 24rpx;
+		background-color: $app-bg-card;
+		border-radius: $app-radius-md;
+		padding: $app-space-lg;
+		margin-bottom: $app-space-md;
 
 		.list {
 			display: flex;
@@ -326,7 +323,7 @@ $gap: 24rpx;
 				align-items: center;
 				justify-content: center;
 				flex: 1;
-				padding: 48rpx 0 24rpx 0;
+				padding: $app-space-xl 0 $app-space-md 0;
 			}
 		}
 	}

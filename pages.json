@@ -25,12 +25,6 @@
 				"navigationStyle": "custom"
 			}
 		},
-		{
-			"path": "pages/index/website",
-			"style": {
-				"navigationStyle": "custom"
-			}
-		},
 
 		{
 			"path": "pages/index/pointRecords",
