@@ -219,6 +219,8 @@ export class UserAccountService extends BaseService {
             : g.expert?.totalSalePoints ?? 0,
         brandName: brand?.name || '',
         brandLogo: brand?.logo || '',
+        // 该品牌是否存在美容师账户（accountType=1）；前端美容师模式仅展示有销售积分账户的品牌
+        hasExpertAccount: !!g.expert,
       });
     }
     // 按主卡累计积分倒序（保持原有排序口径）
