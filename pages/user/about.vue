@@ -44,7 +44,8 @@ onReady(() => {
 		image {
 			height: 160rpx;
 			width: 160rpx;
-			border-radius: 24rpx;
+			border-radius: $app-radius-lg;
+			/* 品牌大投影为特殊样式，无对应 token，保留原值 */
 			box-shadow: 0 25rpx 30rpx -25rpx #666666;
 		}
 	}

@@ -1,15 +1,6 @@
 <template>
 	<cl-page>
 		<view class="edit-profile-page">
-			<!-- 顶部导航 -->
-			<!-- <view class="header">
-				<view class="header-left" @click="goBack">
-					<uni-icons type="arrowleft" size="24" color="#222" />
-				</view>
-				<text class="title">修改个人信息</text>
-				<view class="header-right"></view>
-			</view> -->
-
 			<!-- 表单内容 -->
 			<view class="form-container">
 
@@ -36,7 +27,7 @@
 						<text class="select-text" :class="{ placeholder: !form.gender }">
 							{{ getGenderText(form.gender) || '请选择性别' }}
 						</text>
-						<uni-icons type="right" size="16" color="#ccc" />
+						<uni-icons type="right" size="16" :color="THEME.text4" />
 					</view>
 				</view>
 
@@ -47,7 +38,7 @@
 						<text class="select-text" :class="{ placeholder: !form.birthday }">
 							{{ form.birthday || '填写完不可修改' }}
 						</text>
-						<uni-icons type="right" size="16" color="#ccc" />
+						<uni-icons type="right" size="16" :color="THEME.text4" />
 					</view>
 				</view>
 				<!-- 手机号 -->
@@ -132,6 +123,7 @@
 import { reactive, ref, computed } from "vue";
 import { useCool, useStore, useUpload } from "/@/cool";
 import { useUi } from "/$/cool-ui";
+import { THEME } from "/@/styles/theme";
 import { onReady } from "@dcloudio/uni-app";
 import { useI18n } from "vue-i18n";
 
@@ -414,41 +406,21 @@ onReady(() => {
 
 <style lang="scss" scoped>
 .edit-profile-page {
-	background: #f5f5f5;
+	background: $app-bg-page;
 	min-height: 100vh;
 }
 
-.header {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	padding: 32rpx 32rpx 0 32rpx;
-	background: #fff;
-
-	.title {
-		font-size: 32rpx;
-		font-weight: bold;
-		color: #222;
-	}
-
-	.header-right {
-		display: flex;
-		align-items: center;
-		gap: 16rpx;
-	}
-}
-
 .form-container {
-	background: #fff;
+	background: $app-bg-card;
 	margin-top: 1rpx;
-	padding: 0 32rpx;
+	padding: 0 $app-page-padding;
 }
 
 .form-item {
 	display: flex;
 	align-items: center;
 	padding: 32rpx 0;
-	border-bottom: 1rpx solid #f0f0f0;
+	border-bottom: 1rpx solid $app-border-color;
 
 	&:last-child {
 		border-bottom: none;
@@ -456,18 +428,18 @@ onReady(() => {
 
 	.form-label {
 		width: 120rpx;
-		font-size: 28rpx;
-		color: #222;
+		font-size: $app-font-body-lg;
+		color: $app-text-2;
 		margin-right: 32rpx;
 	}
 
 	.form-input {
 		flex: 1;
-		font-size: 28rpx;
-		color: #222;
+		font-size: $app-font-body-lg;
+		color: $app-text-1;
 
 		.input-placeholder {
-			color: #ccc;
+			color: $app-text-3;
 		}
 	}
 
@@ -479,11 +451,11 @@ onReady(() => {
 		width: 100%;
 
 		.select-text {
-			font-size: 28rpx;
-			color: #222;
+			font-size: $app-font-body-lg;
+			color: $app-text-1;
 
 			&.placeholder {
-				color: #ccc;
+				color: $app-text-3;
 			}
 		}
 	}
@@ -495,7 +467,7 @@ onReady(() => {
 	flex-direction: column;
 	align-items: center;
 	padding: 48rpx 0;
-	background: #fff;
+	background: $app-bg-card;
 	margin-top: 1rpx;
 
 	.avatar-select-btn {
@@ -518,7 +490,7 @@ onReady(() => {
 			width: 160rpx !important;
 			height: 160rpx !important;
 			border-radius: 50% !important;
-			background: #f0f0f0;
+			background: $app-bg-fill;
 			display: block;
 		}
 
@@ -528,7 +500,7 @@ onReady(() => {
 			left: 0;
 			right: 0;
 			bottom: 0;
-			background: rgba(0, 0, 0, 0.5);
+			background: $app-bg-mask;
 			border-radius: 50%;
 			display: flex;
 			align-items: center;
@@ -543,8 +515,8 @@ onReady(() => {
 	}
 
 	.avatar-tip {
-		font-size: 26rpx;
-		color: #666;
+		font-size: $app-font-body;
+		color: $app-text-2;
 	}
 }
 
@@ -558,25 +530,26 @@ onReady(() => {
 		width: 100%;
 
 		.phone-text {
-			font-size: 28rpx;
-			color: #222;
+			font-size: $app-font-body-lg;
+			color: $app-text-1;
 
 			&.placeholder {
-				color: #ccc;
+				color: $app-text-3;
 			}
 		}
 
+		/* 绑手机：次级小按钮，胶囊 + 品牌渐变 */
 		.bind-phone-btn {
 			padding: 12rpx 32rpx;
 			height: auto;
 			line-height: normal;
-			background: linear-gradient(135deg, #C67C5C 0%, #B5695D 100%);
-			color: #fff;
-			font-size: 26rpx;
+			background: $app-gradient-primary;
+			color: $app-text-inverse;
+			font-size: $app-font-body;
 			font-weight: 500;
-			border-radius: 16rpx;
+			border-radius: $app-radius-pill;
 			border: none;
-			box-shadow: 0 4rpx 12rpx rgba(198, 124, 92, 0.2);
+			box-shadow: $app-shadow-primary;
 
 			&::after {
 				border: none;
@@ -594,24 +567,19 @@ onReady(() => {
 		align-items: flex-start;
 		gap: 12rpx;
 
+		/* 身份徽章：统一品牌渐变（美容师/导购同色） */
 		.identity-badge {
 			padding: 8rpx 24rpx;
-			border-radius: 24rpx;
-			background: linear-gradient(135deg, #C67C5C 0%, #B5695D 100%);
-			/* 品牌金色，美容师 */
-			color: #fff;
-			font-size: 24rpx;
+			border-radius: $app-radius-pill;
+			background: $app-gradient-primary;
+			color: $app-text-inverse;
+			font-size: $app-font-caption;
 			font-weight: 500;
-
-			&.is-guide {
-				background: linear-gradient(135deg, #6B7FD7 0%, #5A6BC0 100%);
-				/* 导购蓝 */
-			}
 		}
 
 		.identity-detail {
-			font-size: 26rpx;
-			color: #999;
+			font-size: $app-font-caption;
+			color: $app-text-3;
 		}
 	}
 }
@@ -622,42 +590,45 @@ onReady(() => {
 	left: 0;
 	right: 0;
 	padding: 32rpx;
-	background: #fff;
-	border-top: 1rpx solid #f0f0f0;
+	background: $app-bg-card;
+	border-top: 1rpx solid $app-border-color;
 
+	/* 保存：主按钮规格（高 88 / 胶囊 / 品牌渐变 / 主投影） */
 	.save-btn {
 		width: 100%;
-		height: 88rpx;
-		background: #C67C5C;
-		color: #fff;
-		font-size: 32rpx;
+		height: $app-btn-height;
+		background: $app-gradient-primary;
+		color: $app-text-inverse;
+		font-size: $app-font-body-lg;
 		font-weight: bold;
-		border-radius: 16rpx;
+		border-radius: $app-radius-pill;
 		border: none;
-		line-height: 88rpx;
+		line-height: $app-btn-height;
+		box-shadow: $app-shadow-primary;
 	}
 }
 
 .picker-container {
-	background: #fff;
-	border-radius: 24rpx 24rpx 0 0;
+	background: $app-bg-card;
+	border-radius: $app-radius-lg $app-radius-lg 0 0;
 
 	.picker-header {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		padding: 32rpx;
-		border-bottom: 1rpx solid #f0f0f0;
+		border-bottom: 1rpx solid $app-border-color;
 
 		.picker-title {
-			font-size: 32rpx;
+			font-size: $app-font-title;
 			font-weight: bold;
-			color: #222;
+			color: $app-text-1;
 		}
 
+		/* 取消/确定操作文字：品牌主色 */
 		text {
-			font-size: 28rpx;
-			color: #007AFF;
+			font-size: $app-font-body-lg;
+			color: $app-color-primary;
 		}
 	}
 
@@ -670,8 +641,8 @@ onReady(() => {
 		align-items: center;
 		justify-content: center;
 		height: 80rpx;
-		font-size: 28rpx;
-		color: #222;
+		font-size: $app-font-body-lg;
+		color: $app-text-1;
 	}
 }
 

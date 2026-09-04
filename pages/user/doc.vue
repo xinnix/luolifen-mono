@@ -32,6 +32,6 @@ onReady(() => {
 
 <style lang="scss" scoped>
 .doc {
-	padding: 20rpx;
+	padding: $app-page-padding;
 }
 </style>

@@ -1,5 +1,6 @@
 <template>
-	<cl-page background-color="#fff">
+	<!-- 底色走全局 $app-bg-page（pages.json globalStyle），不再覆盖为白色 -->
+	<cl-page>
 		<view class="page-captcha">
 			<cl-topbar :border="false"> </cl-topbar>
 
@@ -108,16 +109,15 @@ onReady(() => {
 	}
 
 	.label {
-		font-size: 52rpx;
-		font-weight: 500;
-		margin-bottom: 44rpx;
+		font-size: $app-font-title-lg;
 		font-weight: bold;
-		color: #151515;
+		margin-bottom: 44rpx;
+		color: $app-text-1;
 	}
 
 	.tips {
-		font-size: 28rpx;
-		color: #151515;
+		font-size: $app-font-body-lg;
+		color: $app-text-1;
 		font-weight: 500;
 	}
 
@@ -128,7 +128,7 @@ onReady(() => {
 	.send {
 		display: flex;
 		justify-content: center;
-		font-size: 24rpx;
+		font-size: $app-font-caption;
 		margin-top: 30rpx;
 	}
 }

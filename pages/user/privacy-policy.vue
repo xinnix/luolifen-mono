@@ -159,88 +159,52 @@ function goBack() {
 <style lang="scss" scoped>
 .privacy-page {
 	min-height: 100vh;
-	background: #f8f9fa;
-}
-
-.header {
-	position: sticky;
-	top: 0;
-	z-index: 100;
-	background: #fff;
-	border-bottom: 1rpx solid #eee;
-}
-
-.nav-bar {
-	display: flex;
-	align-items: center;
-	height: 88rpx;
-	padding: 0 32rpx;
-}
-
-.nav-left {
-	width: 80rpx;
-	display: flex;
-	align-items: center;
-	justify-content: flex-start;
-}
-
-.back-icon {
-	font-size: 36rpx;
-	color: #333;
-	font-weight: bold;
-}
-
-.nav-title {
-	flex: 1;
-	text-align: center;
-	font-size: 36rpx;
-	font-weight: 600;
-	color: #333;
-}
-
-.nav-right {
-	width: 80rpx;
+	background: $app-bg-page;
 }
 
 .content {
 	height: calc(100vh - 88rpx);
 }
 
+/* 内容卡片 */
 .privacy-content {
-	padding: 40rpx 32rpx;
-	background: #fff;
+	padding: 40rpx $app-page-padding;
+	background: $app-bg-card;
 	margin: 20rpx;
-	border-radius: 16rpx;
-	box-shadow: 0 2rpx 12rpx rgba(0, 0, 0, 0.05);
+	border-radius: $app-radius-md;
+	box-shadow: $app-shadow-sm;
 }
 
+/* 文档大标题 */
 .title {
-	font-size: 44rpx;
+	font-size: $app-font-title-lg;
 	font-weight: bold;
-	color: #333;
+	color: $app-text-1;
 	text-align: center;
 	margin-bottom: 20rpx;
 	line-height: 1.4;
 }
 
+/* 生效/更新说明：辅助信息 */
 .update-time {
-	font-size: 24rpx;
-	color: #999;
+	font-size: $app-font-caption;
+	color: $app-text-3;
 	text-align: center;
 	margin-bottom: 40rpx;
 }
 
+/* 引言提示块：归品牌暖色系 */
 .intro {
 	margin-bottom: 48rpx;
 	padding: 24rpx;
-	background: #f0f9ff;
-	border-radius: 12rpx;
-	border-left: 4rpx solid #3b82f6;
+	background: $app-color-primary-bg;
+	border-radius: $app-radius-sm;
+	border-left: 4rpx solid $app-color-primary-border;
 }
 
 .intro-text {
-	font-size: 28rpx;
-	color: #1e40af;
+	font-size: $app-font-body;
+	color: $app-text-2;
 	line-height: 1.6;
 	text-align: justify;
 }
@@ -249,48 +213,52 @@ function goBack() {
 	margin-bottom: 48rpx;
 }
 
+/* 条款标题 */
 .section-title {
-	font-size: 32rpx;
-	font-weight: 600;
-	color: #333;
+	font-size: $app-font-body;
+	font-weight: bold;
+	color: $app-text-1;
 	margin-bottom: 24rpx;
 	line-height: 1.4;
 }
 
+/* 条款子标题 */
 .section-subtitle {
-	font-size: 30rpx;
-	font-weight: 500;
-	color: #555;
+	font-size: $app-font-body;
+	font-weight: bold;
+	color: $app-text-1;
 	margin: 20rpx 0 16rpx 0;
 	line-height: 1.4;
 }
 
+/* 条款正文 */
 .section-content {
-	font-size: 28rpx;
-	color: #666;
+	font-size: $app-font-body;
+	color: $app-text-2;
 	line-height: 1.6;
 	margin-bottom: 20rpx;
 	text-align: justify;
 }
 
 .list-item {
-	font-size: 28rpx;
-	color: #666;
+	font-size: $app-font-body;
+	color: $app-text-2;
 	line-height: 1.6;
 	margin-bottom: 12rpx;
 	padding-left: 20rpx;
 }
 
+/* 联系方式块：卡内次级块填充 */
 .contact-info {
-	background: #f8f9fa;
+	background: $app-bg-fill;
 	padding: 24rpx;
-	border-radius: 12rpx;
+	border-radius: $app-radius-sm;
 	margin: 20rpx 0;
 }
 
 .contact-item {
-	font-size: 28rpx;
-	color: #666;
+	font-size: $app-font-body;
+	color: $app-text-2;
 	line-height: 1.6;
 	margin-bottom: 8rpx;
 }
@@ -298,13 +266,13 @@ function goBack() {
 .footer {
 	margin-top: 60rpx;
 	padding-top: 40rpx;
-	border-top: 1rpx solid #eee;
+	border-top: 1rpx solid $app-border-color;
 	text-align: center;
 }
 
 .footer-text {
-	font-size: 24rpx;
-	color: #999;
+	font-size: $app-font-caption;
+	color: $app-text-3;
 	line-height: 1.5;
 	margin-bottom: 8rpx;
 }

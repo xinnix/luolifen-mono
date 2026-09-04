@@ -1,15 +1,6 @@
 <template>
     <cl-page>
         <view class="address-page">
-            <!-- 顶部导航 -->
-            <view class="header">
-                <view class="header-left" @click="goBack">
-                    <uni-icons type="arrowleft" size="24" color="#222" />
-                </view>
-                <text class="title">{{ mode === 'select' ? '选择地址' : '地址管理' }}</text>
-                <view class="header-right"></view>
-            </view>
-
             <!-- 地址列表 -->
             <view class="address-list">
                 <view v-for="item in addressList" :key="item.id" class="address-item"
@@ -31,17 +22,17 @@
                     <!-- 编辑和删除按钮（选择模式下隐藏） -->
                     <view v-if="mode !== 'select'" class="address-actions">
                         <view class="action-btn" @click.stop="editAddress(item)">
-                            <uni-icons type="compose" size="20" color="#666" />
+                            <uni-icons type="compose" size="20" :color="THEME.text2" />
                         </view>
                         <view class="action-btn" @click.stop="deleteAddress(item)">
-                            <uni-icons type="trash" size="20" color="#666" />
+                            <uni-icons type="trash" size="20" :color="THEME.text2" />
                         </view>
                     </view>
 
                     <!-- 选择模式下显示选中图标 -->
                     <view v-if="mode === 'select'" class="select-icon">
                         <uni-icons :type="selectedId === item.id ? 'checkbox-filled' : 'circle'" :size="24"
-                            :color="selectedId === item.id ? '#222' : '#ccc'" />
+                            :color="selectedId === item.id ? THEME.text1 : THEME.text4" />
                     </view>
                 </view>
 
@@ -88,7 +79,7 @@
                                 <text class="select-text" :class="{ placeholder: !editForm.province }">
                                     {{ getRegionText() || '请选择省市区' }}
                                 </text>
-                                <uni-icons type="right" size="16" color="#ccc" />
+                                <uni-icons type="right" size="16" :color="THEME.text4" />
                             </view>
                         </view>
 
@@ -100,7 +91,7 @@
 
                         <view class="form-item switch-item">
                             <view class="form-label">设为默认</view>
-                            <switch :checked="editForm.isDefault" @change="onDefaultChange" color="#222" />
+                            <switch :checked="editForm.isDefault" @change="onDefaultChange" :color="THEME.text1" />
                         </view>
                     </view>
                 </view>
@@ -141,6 +132,7 @@
 import { reactive, ref, computed } from "vue";
 import { useCool } from "/@/cool";
 import { useUi } from "/$/cool-ui";
+import { THEME } from "/@/styles/theme";
 import { onLoad } from "@dcloudio/uni-app";
 import { service } from "/@/cool";
 import pcaData from "/@/static/pca.json";
@@ -276,11 +268,6 @@ async function loadAddressList() {
         ui.hideLoading();
         ui.showToast(err.message || '加载失败');
     }
-}
-
-// 返回
-function goBack() {
-    router.back();
 }
 
 // 选择地址(选择模式)
@@ -484,27 +471,9 @@ function onDefaultChange(e: any) {
 
 <style lang="scss" scoped>
 .address-page {
-    background: #f5f5f5;
+    background: $app-bg-page;
     min-height: 100vh;
     padding-bottom: 160rpx;
-}
-
-.header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 32rpx;
-    background: #fff;
-
-    .title {
-        font-size: 32rpx;
-        font-weight: bold;
-        color: #222;
-    }
-
-    .header-right {
-        width: 48rpx;
-    }
 }
 
 .address-list {
@@ -512,7 +481,7 @@ function onDefaultChange(e: any) {
 }
 
 .address-item {
-    background: #fff;
+    background: $app-bg-card;
     margin-bottom: 16rpx;
     padding: 32rpx;
     display: flex;
@@ -520,7 +489,7 @@ function onDefaultChange(e: any) {
     position: relative;
 
     &.selected {
-        border: 2rpx solid #222;
+        border: 2rpx solid $app-text-1;
     }
 
     .address-content {
@@ -539,29 +508,31 @@ function onDefaultChange(e: any) {
                 gap: 16rpx;
 
                 .contact {
-                    font-size: 32rpx;
+                    font-size: $app-font-title;
                     font-weight: bold;
-                    color: #222;
+                    color: $app-text-1;
                 }
 
                 .phone {
-                    font-size: 28rpx;
-                    color: #666;
+                    font-size: $app-font-body-lg;
+                    color: $app-text-2;
+                    font-family: $app-font-number;
                 }
             }
 
+            /* 默认标签：主色小块 */
             .default-badge {
                 padding: 4rpx 16rpx;
-                background: #C67C5C;
-                color: #fff;
-                font-size: 24rpx;
-                border-radius: 8rpx;
+                background: $app-color-primary;
+                color: $app-text-inverse;
+                font-size: $app-font-caption;
+                border-radius: $app-radius-sm;
             }
         }
 
         .address-detail {
-            font-size: 28rpx;
-            color: #666;
+            font-size: $app-font-body;
+            color: $app-text-2;
             line-height: 1.6;
         }
     }
@@ -594,8 +565,8 @@ function onDefaultChange(e: any) {
     }
 
     .empty-text {
-        font-size: 28rpx;
-        color: #999;
+        font-size: $app-font-body;
+        color: $app-text-3;
     }
 }
 
@@ -605,22 +576,24 @@ function onDefaultChange(e: any) {
     left: 0;
     right: 0;
     padding: 32rpx;
-    background: #fff;
-    border-top: 1rpx solid #f0f0f0;
+    background: $app-bg-card;
+    border-top: 1rpx solid $app-border-color;
 
+    /* 添加新地址：主按钮规格（高 88 / 胶囊 / 品牌渐变 / 主投影） */
     .add-btn {
         width: 100%;
-        height: 88rpx;
-        background: #C67C5C;
-        color: #fff;
-        font-size: 32rpx;
+        height: $app-btn-height;
+        background: $app-gradient-primary;
+        color: $app-text-inverse;
+        font-size: $app-font-body-lg;
         font-weight: bold;
-        border-radius: 16rpx;
+        border-radius: $app-radius-pill;
         border: none;
         display: flex;
         align-items: center;
         justify-content: center;
         gap: 8rpx;
+        box-shadow: $app-shadow-primary;
 
         &::after {
             border: none;
@@ -629,8 +602,8 @@ function onDefaultChange(e: any) {
 }
 
 .edit-container {
-    background: #fff;
-    border-radius: 24rpx 24rpx 0 0;
+    background: $app-bg-card;
+    border-radius: $app-radius-lg $app-radius-lg 0 0;
     max-height: 90vh;
     display: flex;
     flex-direction: column;
@@ -640,17 +613,18 @@ function onDefaultChange(e: any) {
         align-items: center;
         justify-content: space-between;
         padding: 32rpx;
-        border-bottom: 1rpx solid #f0f0f0;
+        border-bottom: 1rpx solid $app-border-color;
 
         .edit-title {
-            font-size: 32rpx;
+            font-size: $app-font-title;
             font-weight: bold;
-            color: #222;
+            color: $app-text-1;
         }
 
+        /* 取消/保存操作文字：品牌主色 */
         text {
-            font-size: 28rpx;
-            color: #007AFF;
+            font-size: $app-font-body-lg;
+            color: $app-color-primary;
         }
     }
 
@@ -663,7 +637,7 @@ function onDefaultChange(e: any) {
             display: flex;
             align-items: flex-start;
             padding: 32rpx 0;
-            border-bottom: 1rpx solid #f0f0f0;
+            border-bottom: 1rpx solid $app-border-color;
 
             &.switch-item {
                 align-items: center;
@@ -675,22 +649,22 @@ function onDefaultChange(e: any) {
 
             .form-label {
                 width: 140rpx;
-                font-size: 28rpx;
-                color: #222;
+                font-size: $app-font-body-lg;
+                color: $app-text-2;
                 margin-right: 32rpx;
                 padding-top: 4rpx;
             }
 
             .form-input {
                 flex: 1;
-                font-size: 28rpx;
-                color: #222;
+                font-size: $app-font-body-lg;
+                color: $app-text-1;
             }
 
             .form-textarea {
                 flex: 1;
-                font-size: 28rpx;
-                color: #222;
+                font-size: $app-font-body-lg;
+                color: $app-text-1;
                 min-height: 120rpx;
             }
 
@@ -701,11 +675,11 @@ function onDefaultChange(e: any) {
                 justify-content: space-between;
 
                 .select-text {
-                    font-size: 28rpx;
-                    color: #222;
+                    font-size: $app-font-body-lg;
+                    color: $app-text-1;
 
                     &.placeholder {
-                        color: #ccc;
+                        color: $app-text-3;
                     }
                 }
             }
@@ -714,25 +688,26 @@ function onDefaultChange(e: any) {
 }
 
 .picker-container {
-    background: #fff;
-    border-radius: 24rpx 24rpx 0 0;
+    background: $app-bg-card;
+    border-radius: $app-radius-lg $app-radius-lg 0 0;
 
     .picker-header {
         display: flex;
         align-items: center;
         justify-content: space-between;
         padding: 32rpx;
-        border-bottom: 1rpx solid #f0f0f0;
+        border-bottom: 1rpx solid $app-border-color;
 
         .picker-title {
-            font-size: 32rpx;
+            font-size: $app-font-title;
             font-weight: bold;
-            color: #222;
+            color: $app-text-1;
         }
 
+        /* 取消/确定操作文字：品牌主色 */
         text {
-            font-size: 28rpx;
-            color: #007AFF;
+            font-size: $app-font-body-lg;
+            color: $app-color-primary;
         }
     }
 
@@ -745,12 +720,12 @@ function onDefaultChange(e: any) {
         align-items: center;
         justify-content: center;
         height: 80rpx;
-        font-size: 28rpx;
-        color: #222;
+        font-size: $app-font-body-lg;
+        color: $app-text-1;
     }
 }
 
 .input-placeholder {
-    color: #ccc;
+    color: $app-text-3;
 }
 </style>
