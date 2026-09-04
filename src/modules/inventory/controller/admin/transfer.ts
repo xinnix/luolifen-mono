@@ -17,15 +17,18 @@ import { InventoryTransferEntity } from '../../entity/transfer';
   service: InventoryTransferService,
   pageQueryOp: {
     fieldEq: ['status', 'type', 'exceptionStatus', 'brandId'],
-    keyWordLikeFields: [
-      'transferOrderNumber',
-      'toDealerName',
-      'fromDealerName',
-    ],
+    // 关键字筛选不再用 keyWordLikeFields：keyWord 在 where 中智能路由
+    // （码格式 → 按码追踪，否则 → 经销商名称/流转单号模糊查询，见 InventoryTransferService.buildKeyWordCondition）
     where: async ctx => {
       // 获取body参数
-      const { startTime, endTime, fromDealerId, toDealerId, scopeDealerId } =
-        ctx.request.body;
+      const {
+        startTime,
+        endTime,
+        fromDealerId,
+        toDealerId,
+        scopeDealerId,
+        keyWord,
+      } = ctx.request.body;
       const conditions = [
         // 满足条件才会执行
         ['a.createTime >= :startTime', { startTime }, startTime && endTime],
@@ -72,6 +75,16 @@ import { InventoryTransferEntity } from '../../entity/transfer';
             'toDealerId'
           )
         );
+      }
+
+      // 关键字智能路由：产品码/箱码格式 → 按码追踪；其他 → 经销商名称/流转单号模糊查询
+      if (keyWord != null && String(keyWord).trim() !== '') {
+        const kwCond = await transferService.buildKeyWordCondition(
+          String(keyWord)
+        );
+        if (kwCond) {
+          conditions.push(kwCond);
+        }
       }
 
       // 辖区货流总览：收货方或发货方是「辖区内门店」的所有流转单，且发货方/收货方都不是当前经销商自身。

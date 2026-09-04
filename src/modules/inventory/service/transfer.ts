@@ -2633,6 +2633,75 @@ export class InventoryTransferService extends BaseService {
   }
 
   /**
+   * 列表筛选统一条件（关键字输入智能路由，出库/入库/全局流转/辖区货流共用）
+   * 与 getTraceInfo 的码格式判定保持一致：
+   * - 产品码/箱码格式 → 按码追踪：产品码命中自身码或所属套盒码的 productCodes（散件/套盒流转）
+   *   以及所在箱码的 boxCodes（整箱流转）；箱码命中 boxCodes 或被收货方多收挂起（receiptMeta）；
+   *   码格式但不存在 → 1 = 0 置空结果
+   * - 其他输入 → 经销商名称/流转单号模糊查询（替代 keyWordLikeFields，便于集中路由）
+   * @returns [sql, params] 条件；空输入返回 null（不加条件）
+   */
+  async buildKeyWordCondition(kw: string): Promise<[string, any] | null> {
+    kw = (kw || '').trim();
+    if (!kw) {
+      return null;
+    }
+    // 码格式与 getTraceInfo 保持一致
+    const productCodePattern = /^[A-Z][0-9A-Z]{7}$/; // 产品码：1位字母 + 7位字母数字
+    const miduoCodePattern = /^[0-9]{8}$/; // 8位数字
+    const boxCodePattern = /^X\d{6}[A-Z]{2}\d{4}$/; // 箱码：X + 年月日(6位) + 字母(2位) + 序列号(4位)
+
+    // 箱码：整箱流转 + 多收挂起（receiptMeta 为 JSON，引号定界避免误配）
+    if (boxCodePattern.test(kw)) {
+      return [
+        '(a.boxCodes LIKE :traceBox OR a.receiptMeta LIKE :traceBoxExtra)',
+        { traceBox: `%${kw}%`, traceBoxExtra: `%"${kw}"%` },
+      ];
+    }
+
+    // 产品码（含 8 位纯数字米多码）
+    if (productCodePattern.test(kw) || miduoCodePattern.test(kw)) {
+      const itemcode = await this.itemCodeCodeEntity.findOne({
+        where: { codeValue: kw },
+      });
+      if (itemcode) {
+        // 追踪码集合：自身 + 所属套盒码 + 所在箱码（对齐 getTraceInfo 同时查整箱与散件）
+        const variants = new Set<string>([kw]);
+        if (itemcode.parentCodeValue) {
+          variants.add(itemcode.parentCodeValue);
+        }
+        if (itemcode.relatedBoxCode) {
+          variants.add(itemcode.relatedBoxCode);
+        }
+        const conds: string[] = [];
+        const params: any = {};
+        let i = 0;
+        for (const variant of variants) {
+          // 注意：cool-midway 的 page 对同名命名参数只推一次值，
+          // 同一码值匹配两个字段必须拆成两个不同参数名（见 admin/transfer.ts scopeDealerId 注释）
+          conds.push(
+            `(a.productCodes LIKE :traceCode${i} OR a.boxCodes LIKE :traceBoxCode${i})`
+          );
+          params[`traceCode${i}`] = `%${variant}%`;
+          params[`traceBoxCode${i}`] = `%${variant}%`;
+          i++;
+        }
+        return [`(${conds.join(' OR ')})`, params];
+      }
+      // 码格式但码表不存在：不直接置空 —— 输入可能只是恰好像码的普通片段
+      // （如 8 位首位字母的单号前缀 TR178834），回退到模糊查询更稳；
+      // 真实输错的码在单号/经销商名称中同样匹配不到，结果仍为空
+    }
+
+    // 非码格式（或码表不存在的回退）→ 经销商名称/流转单号模糊查询
+    // 注意：cool-midway 的 page 对同名命名参数只推一次值，三个字段须用不同参数名
+    return [
+      `(a.transferOrderNumber LIKE :kwOrder OR a.fromDealerName LIKE :kwFrom OR a.toDealerName LIKE :kwTo)`,
+      { kwOrder: `%${kw}%`, kwFrom: `%${kw}%`, kwTo: `%${kw}%` },
+    ];
+  }
+
+  /**
    * 计算某产品码/箱码在单笔流转单中的收货状态（追踪时间线渲染依据）
    */
   private computeTransferCodeTrace(
