@@ -379,18 +379,41 @@ const Search = useSearch({
 			}
 		},
 		{
-			label: t("经销商名称"),
-			prop: "dealerName",
+			label: t("关键字"),
+			prop: "keyWord",
 			component: {
 				name: "el-input",
 				props: {
 					clearable: true,
-					placeholder: "请输入经销商名称"
+					placeholder: "经销商名称/产品码",
+					onChange(val: string) {
+						handleKeyWordChange(val);
+					}
 				}
 			}
 		}
 	]
 });
+
+// 码格式判断（与后端 buildKeyWordCondition/getTraceInfo 一致）：产品码/米多码/箱码
+const TRACE_CODE_PATTERN = /^(?:[A-Z][0-9A-Z]{7}|[0-9]{8}|X\d{6}[A-Z]{2}\d{4})$/;
+
+// 关键字/按码查询合一输入：码格式 → 后端路由为匹配报警详情中的码，并放宽状态展示含已处理；
+// 普通关键字 → 责任经销商名称模糊查询；清空 → 恢复默认状态（未处理）
+function handleKeyWordChange(val: string) {
+	const kw = (val || '').trim();
+	if (kw && TRACE_CODE_PATTERN.test(kw)) {
+		Search.value?.setForm('status', undefined);
+		// status 传 null 清除已保留的状态筛选（crud 的 assign 会忽略 undefined）
+		Crud.value?.refresh({ keyWord: kw, status: null });
+	} else if (!kw) {
+		Search.value?.setForm('status', 0);
+		Crud.value?.refresh({ keyWord: null, status: 0 });
+	} else {
+		// 普通关键字：保持当前状态筛选不变
+		Crud.value?.refresh({ keyWord: kw });
+	}
+}
 
 // cl-crud
 const Crud = useCrud(
