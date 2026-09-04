@@ -1,9 +1,9 @@
 <template>
-  <view class="point-records">
-    <!-- 品牌选择（多品牌时横滑） -->
-    <scroll-view scroll-x class="brand-tabs" v-if="brand.brandAccounts.length > 1">
+  <view class="point-records" :class="{ 'expert-mode': mode.isExpertMode }">
+    <!-- 品牌选择（当前模式生效品牌多于1个时横滑；美容师模式仅展示有美容师账户的品牌） -->
+    <scroll-view scroll-x class="brand-tabs" v-if="brand.effectiveAccounts.length > 1">
       <view class="brand-tab" :class="{ active: acc.brandId === brand.currentBrandId }"
-        v-for="acc in brand.brandAccounts" :key="acc.brandId" @click="switchBrand(acc.brandId)">
+        v-for="acc in brand.effectiveAccounts" :key="acc.brandId" @click="switchBrand(acc.brandId)">
         <image v-if="acc.brandLogo" :src="acc.brandLogo" class="brand-tab-logo" />
         <text class="brand-tab-name">{{ acc.brandName || '品牌' }}</text>
       </view>
@@ -12,7 +12,7 @@
     <!-- 可用积分区域 -->
     <view class="points-header">
       <view class="available-points">
-        <text class="points-label">{{ currentBrandName }} {{ user.info?.identity === 'expert' ? '销售积分' : '可用积分' }}</text>
+        <text class="points-label">{{ currentBrandName }} {{ mode.isExpertMode ? '销售积分' : '可用积分' }}</text>
         <text class="points-value">{{ userPoints || 0 }}</text>
       </view>
     </view>
@@ -63,17 +63,19 @@ import { ref, computed, onMounted } from 'vue';
 import { usePager, service } from "/@/cool";
 import { useUserStore } from '/@/cool/store/user';
 import { useBrandStore } from '/@/cool/store/brand';
+import { useModeStore } from '/@/cool/store/mode';
 
 const { onRefresh, list } = usePager();
 const user = useUserStore();
 const brand = useBrandStore();
+const mode = useModeStore();
 
 // 当前选中的标签
 const currentTab = ref(0);
 
-// 当前品牌名称（来自全局 store）
+// 当前品牌名称（来自全局 store 的生效品牌列表）
 const currentBrandName = computed(() =>
-  brand.brandAccounts.find(b => b.brandId === brand.currentBrandId)?.brandName || '当前品牌'
+  brand.effectiveAccounts.find(b => b.brandId === brand.currentBrandId)?.brandName || '当前品牌'
 );
 
 // 用户当前品牌可用积分
@@ -127,16 +129,19 @@ function switchBrand(brandId: number) {
   loadPoints();
 }
 
-// 获取记录标题
+// 获取记录标题（美容师模式下「推荐购买」显示为「销售奖励」，与销售积分语境一致）
 function getRecordTitle(item: any) {
   const dictItem = dict.value.find(e => e.value === item.source);
+  if (mode.isExpertMode && item.source === 'SALE_RECOMMEND') {
+    return '销售奖励';
+  }
   return dictItem?.label || '未知来源';
 }
 
-// 获取记录描述
+// 获取记录描述（仅 description 为空时的回退文案，按模式与积分方向区分）
 function getRecordDesc(item: any) {
   if (item.points > 0) {
-    return '买产品返积分';
+    return mode.isExpertMode ? '推荐购买返销售积分' : '买产品返积分';
   } else {
     return '积分商城兑换';
   }
@@ -165,6 +170,8 @@ function refresh(params?: any) {
     ...data,
     userId: user.info?.id,
     brandId: effectiveBrandId,
+    // 按浏览模式的积分池过滤流水：用户模式购买池（0）、美容师模式销售池（1）
+    pool: mode.isExpertMode ? 1 : 0,
   }));
 }
 
@@ -180,7 +187,8 @@ async function loadPoints() {
       userId: user.info.id,
       brandId: effectiveBrandId,
     });
-    userPoints.value = acc ? (user.info?.identity === 'expert' ? acc.salePoints : acc.currentPoints) || 0 : 0;
+    // 余额随浏览模式切换：美容师模式取销售积分，用户模式取可用（购买）积分
+    userPoints.value = acc ? (mode.isExpertMode ? acc.salePoints : acc.currentPoints) || 0 : 0;
   } catch (e) {
     userPoints.value = 0;
   }
@@ -268,6 +276,21 @@ onMounted(async () => {
   font-weight: bold;
   color: #333;
   font-family: 'PingFang SC', sans-serif;
+}
+
+/* 美容师模式主题：余额区换紫金渐变，与首页美容师模式视觉一致 */
+.point-records.expert-mode {
+  .points-header {
+    background: linear-gradient(135deg, #2e2450 0%, #3a2c5c 100%);
+  }
+
+  .points-label {
+    color: rgba(239, 224, 185, 0.7);
+  }
+
+  .points-value {
+    color: #EFE0B9;
+  }
 }
 
 .filter-tabs {

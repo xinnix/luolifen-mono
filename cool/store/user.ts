@@ -3,6 +3,7 @@ import { ref } from "vue";
 import { deepMerge, storage } from "../utils";
 import { router } from "../router";
 import { service } from "../service";
+import { useModeStore } from "./mode";
 import type { User } from "../types";
 // 本地缓存
 const data = storage.info();
@@ -55,6 +56,8 @@ const useUserStore = defineStore("user", function () {
 		storage.remove("refreshToken");
 		token.value = "";
 		info.value = undefined;
+		// 登出/账号切换时浏览模式重置为用户模式（新账号的身份由首页 syncIdentity 重新校验）
+		useModeStore().reset();
 	}
 
 	// 退出

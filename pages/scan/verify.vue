@@ -7,59 +7,73 @@
 			</view>
 
 
-			<!-- 背景大图 -->
+			<!-- 背景大图 + 品牌橙渐隐蒙层（统一整页品牌氛围） -->
 			<image class="bg-img" src="/static/verify-bg.png" mode="widthFix" />
+			<view class="bg-overlay"></view>
+
+			<!-- 弹性留白：上 2 下 3，让卡片自然落在"居中稍靠上"的位置（自适应各种屏高） -->
+			<view class="v-flex v-flex-top"></view>
 
 			<!-- 中间卡片 -->
-			<view class="result-card">
+			<view class="result-card" :class="'state-' + pageState">
 				<!-- 初始状态 -->
 				<template v-if="pageState === 'initial'">
-					<view class="circle-icon initial">
-						<uni-icons type="scan" size="48" color="var(--text-tertiary)" />
-					</view>
-					<view class="main-title">护肤蜜友</view>
-					<view class="sub-title">扫码验真 · 兑好礼</view>
-					<view class="dealer-name" v-if="user.info?.dealerName">服务门店：{{ user.info?.dealerName }}</view>
-					<view class="initial-tip">
-						<view class="tip-item">
-							<uni-icons type="checkmarkempty" size="20" color="#e06a2b" />
-							<text>验证产品真伪</text>
+					<view class="state-content">
+						<view class="circle-icon initial">
+							<uni-icons type="scan" size="56" color="#ffffff" />
 						</view>
-						<view class="tip-item">
-							<uni-icons type="gift" size="20" color="#e06a2b" />
-							<text>扫码攒积分 · 兑精美好礼</text>
+						<view class="main-title">护肤蜜友</view>
+						<view class="sub-title">扫码验真 · 兑好礼</view>
+						<view class="dealer-name" v-if="user.info?.dealerName">服务门店：{{ user.info?.dealerName }}</view>
+						<!-- 平台承诺点：三列横排 -->
+						<view class="initial-tip">
+							<view class="tip-item">
+								<uni-icons type="checkmarkempty" size="22" />
+								<text>验真</text>
+							</view>
+							<view class="tip-item">
+								<uni-icons type="gift" size="22" />
+								<text>积分</text>
+							</view>
+							<view class="tip-item">
+								<uni-icons type="shop" size="22" />
+								<text>好礼</text>
+							</view>
 						</view>
+						<button class="scan-btn" @click="startScan">
+							<uni-icons type="scan" size="22" color="#ffffff" />
+							<text>开始扫码</text>
+						</button>
+						<!-- 返回商城按钮 - 无论是否有账户都显示；无账户用户点击后回首页，顶部卡片展示扫码验真引导 -->
+						<button class="mall-btn" @click="navigateToMall">
+							<uni-icons type="shop" size="22" color="var(--primary-color)" />
+							<text>返回商城</text>
+						</button>
 					</view>
-					<button class="scan-btn" @click="startScan">
-						<uni-icons type="scan" size="20" color="#ffffff" />
-						<text>开始扫码</text>
-					</button>
-					<!-- 返回商城按钮 - 无论是否有账户都显示；无账户用户点击后回首页，顶部卡片展示扫码验真引导 -->
-					<button class="mall-btn" @click="navigateToMall"
-						style=" margin-top: 20rpx;">
-						<uni-icons type="shop" size="22" color="var(--primary-color)" />
-						<text>返回商城</text>
-					</button>
-
 				</template>
 
 				<!-- 验证中状态 -->
 				<template v-else-if="pageState === 'verifying'">
-					<view class="circle-icon verifying">
-						<uni-icons type="loop" size="48" color="var(--primary-color)" />
+					<view class="state-content">
+						<view class="circle-icon verifying">
+							<uni-icons type="loop" size="48" color="#ffffff" />
+						</view>
+						<view class="main-title">正在验证</view>
+						<view class="sub-title">正在查询产品信息，请稍候...</view>
 					</view>
-					<view class="main-title">正在验证</view>
-					<view class="sub-title">正在查询产品信息，请稍候...</view>
 				</template>
 
 				<!-- 验证成功状态 -->
 				<template v-else-if="pageState === 'success'">
-					<view class="circle-icon success">
-						<uni-icons type="checkmarkempty" size="48" color="var(--success-color)" />
-					</view>
-					<view class="main-title">正品认证</view>
-					<view class="sub-title">恭喜！该商品已通过官方正品认证</view>
-					<view class="info-table">
+					<view class="state-content">
+						<view class="main-title">正品认证</view>
+						<view class="sub-title">恭喜！该商品已通过官方正品认证</view>
+						<!-- 认证徽章骑缝在证书顶部 -->
+						<view class="circle-icon success cert-badge">
+							<uni-icons type="checkmarkempty" size="48" color="#ffffff" />
+						</view>
+						<!-- 证书托底 -->
+						<view class="cert-card">
 						<view class="info-row">
 							<view class="info-label">品牌</view>
 							<view class="info-value">{{ verifyResult?.brandName || "-" }}</view>
@@ -70,13 +84,20 @@
 						</view>
 						<view class="info-row">
 							<view class="info-label">防伪编码</view>
-							<view class="info-value">{{ verifyResult.codeValue || "-" }}</view>
+							<view class="info-value code-value">{{ verifyResult.codeValue || "-" }}</view>
 						</view>
 						<view class="info-row">
 							<view class="info-label">认证时间</view>
 							<view class="info-value">{{ verifyResult?.verifyTime || "-" }}</view>
 						</view>
-
+						<!-- 证书落款与印章 -->
+						<view class="cert-footer">罗丽芬官方 · 扫码验真</view>
+						<view class="cert-stamp">
+							<view class="stamp-text">
+								<text>官方</text>
+								<text>正品</text>
+							</view>
+						</view>
 					</view>
 
 
@@ -93,19 +114,22 @@
 					<!-- 普通用户积分领取按钮 -->
 					<view class="points-section"
 						v-if="(user.info as any)?.identity == 'user' && verifyResult?.buyPoint > 0 && verifyResult?.isInStore === 1 && !verifyResult?.isQualityIssue">
-						<button class="score-btn" :class="{ 'active-promotion': verifyResult?.isInActive }"
+						<!-- 已被领取：按钮直接置灰，无需点击后再提示 -->
+						<button class="score-btn claimed" v-if="verifyResult?.buyPointClaimed" disabled>
+							<view class="points-content">
+								<uni-icons type="checkmarkempty" size="20" color="var(--text-disabled)" />
+								<text>积分已领取</text>
+							</view>
+						</button>
+						<button class="score-btn" :class="{ 'active-promotion': verifyResult?.isInActive }" v-else
 							@click="handleGetPoints">
 							<view class="points-content">
 								<uni-icons type="gift-filled" size="20" color="#ffffff" />
-								<text v-if="!verifyResult?.isInActive">领取积分 +{{ verifyResult?.buyPoint }}</text>
-								<view class="points-active-content" v-else>
-
-									<text class="active-points">领取积分 +{{ verifyResult?.activeBuyPoint }}</text>
-									<text class="original-points">{{ verifyResult?.buyPoint }}</text>
-								</view>
+								<text>领取积分</text>
 							</view>
 						</button>
-						<view class="activity-time" v-if="verifyResult?.isInActive">
+						<view class="activity-time"
+							v-if="verifyResult?.isInActive && !verifyResult?.buyPointClaimed">
 							<view>此商品正进行积分活动</view>
 							活动时间：{{ verifyResult?.activeTimeRange }}
 						</view>
@@ -113,19 +137,22 @@
 					<!-- 美容师·自家门店→销售奖励 -->
 					<view class="points-section"
 						v-else-if="(user.info as any)?.identity == 'expert' && verifyResult?.salePoint > 0 && verifyResult?.isInStore === 1 && isOwnDealer && !verifyResult?.isQualityIssue">
-						<button class="score-btn" :class="{ 'active-promotion': verifyResult?.isInActive }"
+						<!-- 已被领取：按钮直接置灰，无需点击后再提示 -->
+						<button class="score-btn claimed" v-if="verifyResult?.salePointClaimed" disabled>
+							<view class="points-content">
+								<uni-icons type="checkmarkempty" size="20" color="var(--text-disabled)" />
+								<text>销售奖励已领取</text>
+							</view>
+						</button>
+						<button class="score-btn" :class="{ 'active-promotion': verifyResult?.isInActive }" v-else
 							@click="showSalerConfirmDialog">
 							<view class="points-content">
 								<uni-icons type="wallet-filled" size="20" color="#ffffff" />
-								<text v-if="!verifyResult?.isInActive">销售奖励 +{{ verifyResult?.salePoint }}</text>
-								<view class="points-active-content" v-else>
-
-									<text class="active-points">销售奖励 +{{ verifyResult?.activeSalePoint }}</text>
-									<text class="original-points"> {{ verifyResult?.salePoint }}</text>
-								</view>
+								<text>领取销售奖励</text>
 							</view>
 						</button>
-						<view class="activity-time" v-if="verifyResult?.isInActive">
+						<view class="activity-time"
+							v-if="verifyResult?.isInActive && !verifyResult?.salePointClaimed">
 							<view>此商品正进行积分活动</view>
 							活动时间：{{ verifyResult?.activeTimeRange }}
 						</view>
@@ -133,19 +160,22 @@
 					<!-- 美容师·非自家门店→领取用户积分 -->
 					<view class="points-section"
 						v-else-if="(user.info as any)?.identity == 'expert' && verifyResult?.buyPoint > 0 && verifyResult?.isInStore === 1 && !isOwnDealer && !verifyResult?.isQualityIssue">
-						<button class="score-btn" :class="{ 'active-promotion': verifyResult?.isInActive }"
+						<!-- 已被领取：按钮直接置灰，无需点击后再提示 -->
+						<button class="score-btn claimed" v-if="verifyResult?.buyPointClaimed" disabled>
+							<view class="points-content">
+								<uni-icons type="checkmarkempty" size="20" color="var(--text-disabled)" />
+								<text>积分已领取</text>
+							</view>
+						</button>
+						<button class="score-btn" :class="{ 'active-promotion': verifyResult?.isInActive }" v-else
 							@click="handleGetPoints">
 							<view class="points-content">
 								<uni-icons type="gift-filled" size="20" color="#ffffff" />
-								<text v-if="!verifyResult?.isInActive">领取积分 +{{ verifyResult?.buyPoint }}</text>
-								<view class="points-active-content" v-else>
-
-									<text class="active-points">领取积分 +{{ verifyResult?.activeBuyPoint }}</text>
-									<text class="original-points">{{ verifyResult?.buyPoint }}</text>
-								</view>
+								<text>领取积分</text>
 							</view>
 						</button>
-						<view class="activity-time" v-if="verifyResult?.isInActive">
+						<view class="activity-time"
+							v-if="verifyResult?.isInActive && !verifyResult?.buyPointClaimed">
 							<view>此商品正进行积分活动</view>
 							活动时间：{{ verifyResult?.activeTimeRange }}
 						</view>
@@ -171,33 +201,38 @@
 						</view>
 					</view>
 					<!-- 继续认证按钮 -->
-					<button class="score-btn" @click="backToHome" v-else>
-						<uni-icons type="gift-filled" size="20" color="#ffffff" />
-						<text>继续认证</text>
-					</button>
+						<button class="score-btn" @click="backToHome" v-else>
+							<uni-icons type="gift-filled" size="20" color="#ffffff" />
+							<text>继续认证</text>
+						</button>
+					</view>
 				</template>
 
 				<!-- 验证失败状态 -->
 				<template v-else-if="pageState === 'failed'">
-					<view class="circle-icon failed">
-						<uni-icons type="closeempty" size="48" color="var(--error-color)" />
-					</view>
-					<view class="main-title">验证失败</view>
-					<view class="sub-title">{{
-						errorMessage || "验证过程中遇到问题，请重试"
-					}}</view>
-					<view class="failed-actions">
-						<button class="retry-btn" @click="startScan">
-							<uni-icons type="refreshempty" size="18" color="#ffffff" />
-							<text>重新扫码</text>
-						</button>
-						<button class="contact-btn" @click="contactService">
-							<uni-icons type="chat" size="18" color="var(--text-secondary)" />
-							<text>联系客服</text>
-						</button>
+					<view class="state-content">
+						<view class="circle-icon failed">
+							<uni-icons type="closeempty" size="48" color="#ffffff" />
+						</view>
+						<view class="main-title">验证失败</view>
+						<view class="sub-title">{{
+							errorMessage || "验证过程中遇到问题，请重试"
+						}}</view>
+						<view class="failed-actions">
+							<button class="retry-btn" @click="startScan">
+								<uni-icons type="refreshempty" size="20" color="#ffffff" />
+								<text>重新扫码</text>
+							</button>
+							<button class="contact-btn" @click="contactService">
+								<uni-icons type="chat" size="20" color="var(--text-secondary)" />
+								<text>联系客服</text>
+							</button>
+						</view>
 					</view>
 				</template>
 			</view>
+
+			<view class="v-flex v-flex-bottom"></view>
 
 			<!-- 底部logo和文案 -->
 			<view class="verify-bottom">
@@ -209,8 +244,8 @@
 			<view class="confirm-dialog-overlay" v-if="showPointsConfirmDialog" @click="hidePointsConfirmDialog">
 				<view class="confirm-dialog" @click.stop>
 					<view class="dialog-header">
-						<view class="warning-icon">
-							<uni-icons fontFamily="CustomFont" size="24" color="#C67C5C">{{
+						<view class="dialog-icon warning">
+							<uni-icons fontFamily="CustomFont" size="24" color="#ffffff">{{
 								"\ue710"
 							}}</uni-icons>
 						</view>
@@ -221,20 +256,16 @@
 					<view class="dialog-content">
 						<view class="info-row">
 							<text class="info-label">产品名称</text>
-							<text class="info-value">{{
-								verifyResult?.productName || "意林若出水芙蓉霜"
-							}}</text>
+							<text class="info-value">{{ verifyResult?.productName || "-" }}</text>
 						</view>
 						<view class="info-row">
 							<text class="info-label">产品编码</text>
-							<text class="info-value">{{
-								verifyResult?.codeValue || "XADA928423211"
-							}}</text>
+							<text class="info-value">{{ verifyResult?.codeValue || "-" }}</text>
 						</view>
 						<view class="info-row">
 							<text class="info-label">可获得积分</text>
 							<text class="info-value positive">{{
-								verifyResult?.activeBuyPoint || verifyResult?.buyPoint || 10
+								verifyResult?.activeBuyPoint || verifyResult?.buyPoint
 							}}</text>
 						</view>
 						<view class="phone-auth-tip" v-if="!hasBoundPhone">
@@ -274,8 +305,8 @@
 			<view class="confirm-dialog-overlay" v-if="showPointsFailedDialog" @click="hidePointsFailedDialog">
 				<view class="confirm-dialog points-failed-dialog" @click.stop>
 					<view class="dialog-header">
-						<view class="error-icon">
-							<uni-icons type="closeempty" size="32" color="var(--error-color)" />
+						<view class="dialog-icon error">
+							<uni-icons type="closeempty" size="32" color="#ffffff" />
 						</view>
 						<text class="dialog-title">积分领取失败</text>
 						<text class="dialog-subtitle">很抱歉，积分领取过程中遇到了问题</text>
@@ -316,8 +347,8 @@
 			<view class="confirm-dialog-overlay" v-if="showPointsSuccessDialog" @click="hidePointsSuccessDialog">
 				<view class="confirm-dialog points-success-dialog" @click.stop>
 					<view class="dialog-header">
-						<view class="success-icon">
-							<uni-icons type="gift-filled" size="32" color="var(--success-color)" />
+						<view class="dialog-icon success">
+							<uni-icons type="gift-filled" size="32" color="#ffffff" />
 						</view>
 						<text class="dialog-title">{{ (user.info as any)?.identity == 'expert' ? '销售奖励领取成功！' : '积分领取成功！'
 						}}</text>
@@ -355,8 +386,8 @@
 			<view class="confirm-dialog-overlay" v-if="showSalerDialog" @click="hideSalerConfirmDialog">
 				<view class="confirm-dialog" @click.stop>
 					<view class="dialog-header">
-						<view class="warning-icon">
-							<uni-icons fontFamily="CustomFont" size="24" color="#C67C5C">{{
+						<view class="dialog-icon warning">
+							<uni-icons fontFamily="CustomFont" size="24" color="#ffffff">{{
 								"\ue710"
 							}}</uni-icons>
 						</view>
@@ -368,13 +399,13 @@
 						<view class="info-row">
 							<text class="info-label">产品名称</text>
 							<text class="info-value">{{
-								verifyResult?.productName || "出水芙蓉霜"
+								verifyResult?.productName || "-"
 							}}</text>
 						</view>
 						<view class="info-row">
 							<text class="info-label">产品编码</text>
 							<text class="info-value">{{
-								verifyResult?.code || "XADA928423211"
+								verifyResult?.code || "-"
 							}}</text>
 						</view>
 						<view class="info-row">
@@ -419,8 +450,8 @@
 			<view class="confirm-dialog-overlay" v-if="showGuideDialog" @click="hideGuideConfirmDialog">
 				<view class="confirm-dialog" @click.stop>
 					<view class="dialog-header">
-						<view class="warning-icon">
-							<uni-icons fontFamily="CustomFont" size="24" color="#C67C5C">{{
+						<view class="dialog-icon warning">
+							<uni-icons fontFamily="CustomFont" size="24" color="#ffffff">{{
 								"\ue710"
 							}}</uni-icons>
 						</view>
@@ -432,13 +463,13 @@
 						<view class="info-row">
 							<text class="info-label">产品名称</text>
 							<text class="info-value">{{
-								verifyResult?.productName || "意林若出水芙蓉霜"
+								verifyResult?.productName || "-"
 							}}</text>
 						</view>
 						<view class="info-row">
 							<text class="info-label">产品编码</text>
 							<text class="info-value">{{
-								verifyResult?.code || "XADA928423211"
+								verifyResult?.code || "-"
 							}}</text>
 						</view>
 						<view class="phone-auth-tip" v-if="!hasBoundPhone">
@@ -481,11 +512,13 @@ import { onLoad, onShow } from "@dcloudio/uni-app";
 import { ref, computed } from "vue";
 import { useUserStore } from "/@/cool/store/user";
 import { useBrandStore } from "/@/cool/store/brand";
+import { useModeStore } from "/@/cool/store/mode";
 import { service, useCool } from "/@/cool";
 import { router } from "/@/cool/router";
 import { useUi } from "/@/uni_modules/cool-ui";
 const user = useUserStore();
 const brand = useBrandStore();
+const mode = useModeStore();
 const verifyResult = ref();
 const isCommonUser = ref(true);
 const code = ref("");
@@ -823,12 +856,6 @@ function startScan() {
 	});
 }
 
-// 计算积分增加百分比
-function calculatePointsIncrease(original: number, active: number): number {
-	if (!original || original === 0) return 0;
-	return Math.round(((active - original) / original) * 100);
-}
-
 // 显示积分领取确认弹窗
 function showPointsConfirmDialogFunc() {
 	showPointsConfirmDialog.value = true;
@@ -1014,12 +1041,14 @@ function hidePointsFailedDialog() {
 // 	}
 // }
 
-// 返回商城：美容师去美容师商城；其余用户（含无品牌积分账户）返回上一页/回首页。
+// 返回商城：美容师领完销售积分回首页并自动进入美容师模式（原跳「美容师商城」独立页已收编进首页）；
+// 其余用户（含无品牌积分账户）返回上一页/回首页。
 // 首页已取消无账户强制分流，返回商城后直接停留，顶部卡片展示"扫码验真开启好礼兑换"引导
 function navigateToMall() {
 	hidePointsSuccessDialog();
 	if ((user.info as any)?.identity === 'expert') {
-		uni.redirectTo({ url: '/pages/expert/mall' });
+		mode.setMode('expert');
+		router.push({ path: '/pages/index/index', mode: 'reLaunch' });
 		return;
 	}
 	router.back();
@@ -1137,12 +1166,8 @@ onLoad(async (options) => {
 </script>
 
 <style lang="scss" scoped>
-// 全局样式重置
-page {
-	height: 100%;
-	background: #f8fafb;
-}
-
+// 设计系统变量：定义在文件末尾的「非 scoped」块中（作用在 page 上）。
+// 切勿写在 scoped 的 :root 里 —— 小程序 WXSS 没有 :root 元素，scoped 编译后变量会全部失效。
 // cl-page 组件样式重置
 ::v-deep .cl-page {
 	height: 100%;
@@ -1150,85 +1175,14 @@ page {
 	background: transparent;
 }
 
-// 设计系统变量
-:root {
-	// 主色调 - 基于品牌橙色的专业配色
-	--primary-color: #e5622e;
-	--primary-light: #f2853c;
-	--primary-dark: #cc5528;
-	--primary-bg: #fff7f2;
-
-	// 功能色彩
-	--success-color: #2dbe60;
-	--success-bg: #f0faf3;
-	--error-color: #e74c3c;
-	--error-bg: #fdf2f2;
-	--warning-color: #f39c12;
-	--warning-bg: #fef9e7;
-	--promotion-color: #e74c3c; // 活动促销红色
-	--promotion-bg: #fdf2f2; // 活动促销背景色
-
-	// 中性色系
-	--text-primary: #1a1a1a;
-	--text-secondary: #4a4a4a;
-	--text-tertiary: #7a7a7a;
-	--text-disabled: #bdbdbd;
-
-	// 背景色系
-	--bg-primary: #ffffff;
-	--bg-secondary: #f8fafb;
-	--bg-tertiary: #f1f3f5;
-	--border-color: #e5e7eb;
-
-	// 阴影系统
-	--shadow-sm: 0 2rpx 8rpx rgba(0, 0, 0, 0.04);
-	--shadow-md: 0 8rpx 24rpx rgba(0, 0, 0, 0.08);
-	--shadow-lg: 0 16rpx 48rpx rgba(0, 0, 0, 0.12);
-
-	// 圆角系统
-	--radius-sm: 8rpx;
-	--radius-md: 16rpx;
-	--radius-lg: 24rpx;
-	--radius-xl: 32rpx;
-}
-
-/* 顶部返回初始状态按钮样式 */
+/* 页面容器：flex 纵向布局，配合上下弹性留白让卡片"居中稍靠上" */
 .verify-page {
 	position: relative;
-}
-
-/* 返回按钮样式 - 与小程序胶囊对齐 */
-.back-btn {
-	position: fixed;
-	top: 100rpx;
-	/* 与胶囊顶部对齐 */
-	left: 32rpx;
-	z-index: 10;
 	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: 64rpx;
-	/* 标准胶囊高度为64rpx */
-	height: 64rpx;
-	/* 与小程序胶囊高度一致 */
-
-	/* 使用接近白色的背景 */
-	/* 更明显的阴影 */
-	transition: all 0.3s ease;
-
-	/* 确保与胶囊在同一视觉层级 */
-	// border: 1rpx solid rgba(0, 0, 0, 0.08);
-
-	/* 确保图标完美居中 */
-	line-height: 1;
-}
-
-
-.verify-page {
+	flex-direction: column;
 	min-height: 100vh;
 	height: 100%;
 	background: linear-gradient(180deg, var(--bg-secondary) 0%, var(--bg-primary) 100%);
-	position: relative;
 	overflow-x: hidden;
 	padding-bottom: env(safe-area-inset-bottom);
 
@@ -1258,6 +1212,41 @@ page {
 	}
 }
 
+/* 弹性留白：上 2 : 下 3，卡片中心约在内容区 40% 高度（居中稍靠上）；
+   flex-basis 保证内容较长时顶部仍有基本空隙 */
+.v-flex-top {
+	flex: 2 0 140rpx;
+}
+
+.v-flex-bottom {
+	flex: 3 0 100rpx;
+}
+
+/* 返回按钮样式 - 与小程序胶囊对齐；白底圆形按钮保证叠在大背景图上依然可见 */
+.back-btn {
+	position: fixed;
+	top: 100rpx;
+	left: 32rpx;
+	z-index: 10;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 64rpx;
+	height: 64rpx;
+	line-height: 1;
+	border-radius: 50%;
+	background: rgba(255, 255, 255, 0.82);
+	border: 2rpx solid var(--border-color);
+	box-shadow: var(--shadow-sm);
+	transition: all 0.3s ease;
+
+	&:active {
+		background: var(--bg-primary);
+		box-shadow: var(--shadow-md);
+		transform: scale(0.94);
+	}
+}
+
 .bg-img {
 	position: absolute;
 	top: 0;
@@ -1271,58 +1260,71 @@ page {
 	object-fit: cover; // 确保图片覆盖整个区域
 }
 
-.header {
-	position: relative;
-	z-index: 2;
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	height: 88rpx;
-	padding: 0 32rpx;
-	background: transparent;
+/* 品牌橙渐隐蒙层：让顶部区域带上品牌氛围，向下渐隐保持内容区干净 */
+.bg-overlay {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 100vw;
+	height: 60vh;
+	min-height: 380rpx;
+	max-height: 600rpx;
+	z-index: 1;
+	background: linear-gradient(
+		180deg,
+		rgba(var(--primary-color-rgb), 0.26) 0%,
+		rgba(var(--primary-color-rgb), 0.1) 45%,
+		rgba(var(--primary-color-rgb), 0) 100%
+	);
+}
 
-	.title {
-		font-size: 32rpx;
-		font-weight: bold;
-		flex: 1;
-		text-align: center;
-		margin-left: -24rpx; // 让标题居中
+/* 四态内容统一进场动效 */
+.state-content {
+	width: 100%;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	animation: state-in 0.4s ease-out both;
+}
+
+@keyframes state-in {
+	from {
+		opacity: 0;
+		transform: translateY(16rpx);
 	}
 
-	.header-right {
-		display: flex;
-		align-items: center;
-		gap: 16rpx;
+	to {
+		opacity: 1;
+		transform: translateY(0);
 	}
 }
 
 .result-card {
 	position: relative;
 	z-index: 2;
-	margin: 200rpx 32rpx 0 32rpx;
+	margin: 0 32rpx;
 	background: var(--bg-primary);
-	border: 2rpx solid rgba(229, 98, 46, 0.08);
+	border: 2rpx solid rgba(var(--primary-color-rgb), 0.08);
 	border-radius: var(--radius-xl);
 	box-shadow: var(--shadow-lg);
-	padding: 64rpx 40rpx 48rpx 40rpx;
+	padding: 56rpx 40rpx 40rpx 40rpx;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	box-sizing: border-box;
-	backdrop-filter: blur(10rpx);
 }
 
 .circle-icon {
-	width: 120rpx;
-	height: 120rpx;
+	width: 132rpx;
+	height: 132rpx;
 	border-radius: 50%;
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	margin-bottom: 32rpx;
-	box-shadow: var(--shadow-md);
+	margin-bottom: 36rpx;
 	position: relative;
 
+	// 高光弧面
 	&::before {
 		content: "";
 		position: absolute;
@@ -1335,27 +1337,32 @@ page {
 	}
 
 	&.initial {
-		background: linear-gradient(135deg, var(--bg-tertiary), var(--bg-secondary));
-		border: 3rpx solid var(--border-color);
+		// 纯色兜底在前：即使 CSS 变量失效，白色图标也有底色衬托，不会隐形
+		background: #f2853c;
+		background: linear-gradient(135deg, var(--primary-light), var(--primary-color));
+		box-shadow: 0 12rpx 32rpx rgba(var(--primary-color-rgb), 0.35);
 	}
 
 	&.verifying {
-		background: linear-gradient(135deg, var(--primary-bg), var(--primary-light));
-		border: 3rpx solid var(--primary-color);
+		background: #f2853c;
+		background: linear-gradient(135deg, var(--primary-light), var(--primary-color));
+		box-shadow: 0 12rpx 32rpx rgba(var(--primary-color-rgb), 0.35);
 		animation:
 			rotate 2s linear infinite,
 			pulse 1.5s ease-in-out infinite;
 	}
 
 	&.success {
-		background: linear-gradient(135deg, var(--success-bg), var(--success-color));
-		border: 3rpx solid var(--success-color);
+		background: #2dbe60;
+		background: linear-gradient(135deg, var(--success-light), var(--success-color));
+		box-shadow: 0 12rpx 32rpx rgba(var(--success-color-rgb), 0.35);
 		animation: success-pop 0.6s ease-out;
 	}
 
 	&.failed {
-		background: linear-gradient(135deg, var(--error-bg), var(--error-color));
-		border: 3rpx solid var(--error-color);
+		background: #e74c3c;
+		background: linear-gradient(135deg, var(--error-light), var(--error-color));
+		box-shadow: 0 12rpx 32rpx rgba(var(--error-color-rgb), 0.35);
 		animation: shake 0.5s ease-in-out;
 	}
 }
@@ -1421,7 +1428,7 @@ page {
 	font-size: 42rpx;
 	font-weight: 700;
 	color: var(--text-primary);
-	margin-bottom: 0rpx;
+	margin: 0 8rpx;
 	letter-spacing: 1rpx;
 	line-height: 1.3;
 	text-align: center;
@@ -1431,24 +1438,104 @@ page {
 	font-size: 30rpx;
 	font-weight: 400;
 	color: var(--text-secondary);
-	margin: 24rpx 16rpx;
+	margin: 16rpx 8rpx 0;
 	line-height: 1.4;
 	text-align: center;
 	letter-spacing: 0.5rpx;
 }
 
-.info-table {
+// 正品认证页（证书页）整体纵向节奏更松弛
+.state-success .sub-title {
+	margin-top: 24rpx;
+}
+
+/* 认证徽章：骑缝在证书顶部 */
+.cert-badge {
+	margin-top: 24rpx;
+	margin-bottom: -60rpx;
+	z-index: 3;
+}
+
+/* 证书托底：品牌色双线框 + 落款 + 印章 */
+.cert-card {
 	width: 100%;
-	background: var(--bg-secondary);
-	border: 1rpx solid var(--border-color);
+	background: #fff7f2;
+	background: linear-gradient(180deg, var(--primary-bg), var(--bg-primary) 36%);
+	border: 2rpx solid rgba(var(--primary-color-rgb), 0.35);
 	border-radius: var(--radius-md);
-	padding: 32rpx 28rpx;
-	margin: 32rpx 0;
+	padding: 104rpx 32rpx 32rpx;
+	margin: 0 0 32rpx;
 	display: flex;
 	flex-direction: column;
-	gap: 20rpx;
 	box-sizing: border-box;
 	box-shadow: var(--shadow-sm);
+	position: relative;
+
+	// 内细线框（证书双线效果）
+	&::before {
+		content: "";
+		position: absolute;
+		top: 10rpx;
+		left: 10rpx;
+		right: 10rpx;
+		bottom: 10rpx;
+		border: 1rpx solid rgba(var(--primary-color-rgb), 0.2);
+		border-radius: 10rpx;
+		pointer-events: none;
+	}
+
+	// 凭证单分隔线：虚线更具单据感
+	.info-row {
+		padding: 20rpx 0;
+		border-bottom: 1rpx dashed rgba(var(--primary-color-rgb), 0.25);
+	}
+}
+
+.cert-footer {
+	margin-top: 40rpx;
+	font-size: 22rpx;
+	color: var(--text-tertiary);
+	letter-spacing: 2rpx;
+	text-align: center;
+}
+
+/* 认证印章：田字排列「官方正品」 */
+.cert-stamp {
+	position: absolute;
+	right: 30rpx;
+	bottom: 60rpx;
+	width: 132rpx;
+	height: 132rpx;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border: 5rpx solid rgba(var(--error-color-rgb), 0.45);
+	border-radius: 50%;
+	color: rgba(var(--error-color-rgb), 0.55);
+	transform: rotate(-18deg);
+
+	.stamp-text {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		font-size: 30rpx;
+		font-weight: 800;
+		line-height: 1.25;
+		letter-spacing: 4rpx;
+		text-indent: 4rpx; // 抵消 letter-spacing 尾部空隙，保证视觉居中
+	}
+
+	// 印章内圈
+	&::after {
+		content: "";
+		position: absolute;
+		top: 8rpx;
+		left: 8rpx;
+		right: 8rpx;
+		bottom: 8rpx;
+		border: 1rpx solid rgba(var(--error-color-rgb), 0.35);
+		border-radius: 50%;
+	}
 }
 
 .info-row {
@@ -1456,7 +1543,7 @@ page {
 	justify-content: space-between;
 	align-items: center;
 	padding: 16rpx 0;
-	border-bottom: 1rpx solid rgba(229, 98, 46, 0.08);
+	border-bottom: 1rpx solid rgba(var(--primary-color-rgb), 0.08);
 
 	&:last-child {
 		border-bottom: none;
@@ -1475,17 +1562,13 @@ page {
 	font-weight: 600;
 	font-size: 30rpx;
 	letter-spacing: 0.5rpx;
-}
 
-.result-ok {
-	color: var(--success-color);
-	font-weight: 700;
-	position: relative;
-
-	&::before {
-		content: "✓";
-		margin-right: 8rpx;
-		font-size: 24rpx;
+	// 防伪编码高亮：凭证单里最关键的一眼信息
+	&.code-value {
+		color: var(--primary-color);
+		font-weight: 700;
+		letter-spacing: 1rpx;
+		font-family: "SFMono-Regular", Consolas, Menlo, monospace;
 	}
 }
 
@@ -1506,7 +1589,7 @@ page {
 	border: none;
 	border-radius: var(--radius-md);
 	margin-top: 32rpx;
-	box-shadow: 0 8rpx 24rpx rgba(229, 98, 46, 0.25);
+	box-shadow: 0 8rpx 24rpx rgba(var(--primary-color-rgb), 0.25);
 	position: relative;
 	overflow: hidden;
 	transition: all 0.3s ease;
@@ -1530,7 +1613,7 @@ page {
 
 	&:active {
 		transform: translateY(2rpx);
-		box-shadow: 0 4rpx 12rpx rgba(229, 98, 46, 0.3);
+		box-shadow: 0 4rpx 12rpx rgba(var(--primary-color-rgb), 0.3);
 	}
 
 	&:hover::before {
@@ -1538,11 +1621,11 @@ page {
 	}
 
 	&.active-promotion {
-		background: linear-gradient(135deg, var(--promotion-color), #ff6b6b);
-		box-shadow: 0 8rpx 24rpx rgba(231, 76, 60, 0.4);
+		background: linear-gradient(135deg, var(--promotion-color), var(--promotion-light));
+		box-shadow: 0 8rpx 24rpx rgba(var(--promotion-color-rgb), 0.4);
 
 		&:active {
-			box-shadow: 0 4rpx 12rpx rgba(231, 76, 60, 0.5);
+			box-shadow: 0 4rpx 12rpx rgba(var(--promotion-color-rgb), 0.5);
 		}
 	}
 
@@ -1552,33 +1635,6 @@ page {
 		justify-content: center;
 		gap: 12rpx;
 		width: 100%;
-
-		.points-active-content {
-			display: flex;
-			flex-direction: row;
-			align-items: center;
-			justify-content: center;
-			gap: 4rpx;
-
-			.original-points {
-				font-size: 24rpx;
-				text-decoration: line-through;
-				opacity: 0.8;
-			}
-
-			.active-points {
-				font-size: 36rpx;
-				font-weight: 700;
-			}
-
-			.points-increase {
-				font-size: 20rpx;
-				background: rgba(255, 255, 255, 0.2);
-				border-radius: 20rpx;
-				padding: 2rpx 12rpx;
-				margin-top: 4rpx;
-			}
-		}
 	}
 
 	.uni-icons {
@@ -1594,18 +1650,19 @@ page {
 	}
 }
 
-// 活动促销按钮脉冲动画
-@keyframes pulse-promotion {
+/* 已领取态：置灰不可点（领取状态直接展示在按钮上，避免点击后再提示） */
+.score-btn.claimed {
+	background: var(--bg-tertiary);
+	color: var(--text-disabled);
+	box-shadow: none;
 
-	0%,
-	100% {
-		transform: scale(1);
-		box-shadow: 0 8rpx 24rpx rgba(231, 76, 60, 0.4);
+	&::before {
+		display: none;
 	}
 
-	50% {
-		transform: scale(1.02);
-		box-shadow: 0 12rpx 32rpx rgba(231, 76, 60, 0.6);
+	&:active {
+		transform: none;
+		box-shadow: none;
 	}
 }
 
@@ -1614,13 +1671,13 @@ page {
 	color: var(--text-secondary);
 	margin-top: 16rpx;
 	padding: 8rpx 24rpx;
-	background: rgba(231, 76, 60, 0.1);
+	background: rgba(var(--promotion-color-rgb), 0.1);
 	border-radius: 20rpx;
-	border: 1rpx solid rgba(231, 76, 60, 0.2);
+	border: 1rpx solid rgba(var(--promotion-color-rgb), 0.2);
 }
 
 .verify-bottom {
-	margin-top: 120rpx;
+	margin-top: 0; // 间距由 v-flex-bottom 弹性留白控制
 	display: flex;
 	flex-direction: column;
 	align-items: center;
@@ -1672,6 +1729,8 @@ page {
 .confirm-dialog {
 	width: 640rpx;
 	max-width: 90vw;
+	// 白底兜底在前：变量失效时弹窗也不会沉进黑色蒙版
+	background: #ffffff;
 	background: var(--bg-primary);
 	border-radius: var(--radius-lg);
 	overflow: hidden;
@@ -1701,17 +1760,15 @@ page {
 	background: linear-gradient(135deg, var(--primary-bg), rgba(255, 255, 255, 0.95));
 }
 
-.warning-icon {
+/* 弹窗头部图标 - 统一圆形底 + 色彩变体（渐变前均有纯色兜底） */
+.dialog-icon {
 	width: 96rpx;
 	height: 96rpx;
-	background: linear-gradient(135deg, var(--warning-bg), var(--warning-color));
-	border: 3rpx solid var(--warning-color);
 	border-radius: 50%;
 	display: flex;
 	align-items: center;
 	justify-content: center;
 	margin-bottom: 32rpx;
-	box-shadow: 0 8rpx 24rpx rgba(243, 156, 18, 0.2);
 	position: relative;
 
 	&::before {
@@ -1723,6 +1780,27 @@ page {
 		background: linear-gradient(135deg, transparent 30%, rgba(255, 255, 255, 0.3));
 		top: 0;
 		left: 0;
+	}
+
+	// 确认类弹窗统一用品牌橙（与页面主色同款渐变，避免出现第二种"橙"）
+	&.warning {
+		background: #e5622e;
+		background: linear-gradient(135deg, var(--primary-light), var(--primary-color));
+		box-shadow: 0 8rpx 24rpx rgba(var(--primary-color-rgb), 0.3);
+	}
+
+	&.error {
+		background: #e74c3c;
+		background: linear-gradient(135deg, var(--error-light), var(--error-color));
+		box-shadow: 0 8rpx 24rpx rgba(var(--error-color-rgb), 0.3);
+		animation: error-shake 0.5s ease-in-out;
+	}
+
+	&.success {
+		background: #2dbe60;
+		background: linear-gradient(135deg, var(--success-light), var(--success-color));
+		box-shadow: 0 8rpx 24rpx rgba(var(--success-color-rgb), 0.3);
+		animation: success-bounce 0.6s ease-out;
 	}
 }
 
@@ -1756,7 +1834,7 @@ page {
 	align-items: center;
 	justify-content: space-between;
 	padding: 20rpx 0;
-	border-bottom: 1rpx solid rgba(229, 98, 46, 0.08);
+	border-bottom: 1rpx solid rgba(var(--primary-color-rgb), 0.08);
 
 	&:last-child {
 		border-bottom: none;
@@ -1788,7 +1866,8 @@ page {
 	gap: 8rpx;
 	margin-top: 16rpx;
 	padding: 12rpx 16rpx;
-	background: rgba(230, 106, 43, 0.06);
+	background: rgba(var(--warning-color-rgb), 0.08);
+	border: 1rpx solid rgba(var(--warning-color-rgb), 0.25);
 	border-radius: 12rpx;
 	font-size: 24rpx;
 	color: var(--warning-color);
@@ -1852,13 +1931,13 @@ page {
 	align-items: center;
 	justify-content: center;
 	gap: 8rpx;
-	box-shadow: 0 4rpx 16rpx rgba(229, 98, 46, 0.25);
+	box-shadow: 0 4rpx 16rpx rgba(var(--primary-color-rgb), 0.25);
 	transition: all 0.3s ease;
 	letter-spacing: 0.5rpx;
 
 	&:active {
 		transform: translateY(2rpx);
-		box-shadow: 0 2rpx 8rpx rgba(229, 98, 46, 0.3);
+		box-shadow: 0 2rpx 8rpx rgba(var(--primary-color-rgb), 0.3);
 	}
 
 	.uni-icons {
@@ -1880,32 +1959,6 @@ page {
 .points-failed-dialog {
 	.dialog-header {
 		background: linear-gradient(135deg, var(--error-bg), rgba(255, 255, 255, 0.95));
-	}
-
-	.error-icon {
-		width: 96rpx;
-		height: 96rpx;
-		background: linear-gradient(135deg, var(--error-bg), var(--error-color));
-		border: 3rpx solid var(--error-color);
-		border-radius: 50%;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		margin-bottom: 32rpx;
-		box-shadow: 0 8rpx 24rpx rgba(231, 76, 60, 0.2);
-		position: relative;
-		animation: error-shake 0.5s ease-in-out;
-
-		&::before {
-			content: "";
-			position: absolute;
-			width: 100%;
-			height: 100%;
-			border-radius: 50%;
-			background: linear-gradient(135deg, transparent 30%, rgba(255, 255, 255, 0.3));
-			top: 0;
-			left: 0;
-		}
 	}
 }
 
@@ -1959,7 +2012,7 @@ page {
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		background: rgba(229, 98, 46, 0.1);
+		background: rgba(var(--primary-color-rgb), 0.1);
 		border-radius: 50%;
 	}
 
@@ -1990,32 +2043,6 @@ page {
 	.dialog-header {
 		background: linear-gradient(135deg, var(--success-bg), rgba(255, 255, 255, 0.95));
 	}
-
-	.success-icon {
-		width: 96rpx;
-		height: 96rpx;
-		background: linear-gradient(135deg, var(--success-bg), var(--success-color));
-		border: 3rpx solid var(--success-color);
-		border-radius: 50%;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		margin-bottom: 32rpx;
-		box-shadow: 0 8rpx 24rpx rgba(45, 190, 96, 0.2);
-		position: relative;
-		animation: success-bounce 0.6s ease-out;
-
-		&::before {
-			content: "";
-			position: absolute;
-			width: 100%;
-			height: 100%;
-			border-radius: 50%;
-			background: linear-gradient(135deg, transparent 30%, rgba(255, 255, 255, 0.3));
-			top: 0;
-			left: 0;
-		}
-	}
 }
 
 @keyframes success-bounce {
@@ -2040,9 +2067,9 @@ page {
 	align-items: center;
 	padding: 32rpx 0;
 	margin: 16rpx 0;
-	background: linear-gradient(135deg, var(--success-bg), rgba(45, 190, 96, 0.05));
+	background: linear-gradient(135deg, var(--success-bg), rgba(var(--success-color-rgb), 0.05));
 	border-radius: var(--radius-md);
-	border: 2rpx solid rgba(45, 190, 96, 0.15);
+	border: 2rpx solid rgba(var(--success-color-rgb), 0.15);
 	position: relative;
 	overflow: hidden;
 
@@ -2053,7 +2080,7 @@ page {
 		left: -100%;
 		width: 100%;
 		height: 100%;
-		background: linear-gradient(90deg, transparent, rgba(45, 190, 96, 0.1), transparent);
+		background: linear-gradient(90deg, transparent, rgba(var(--success-color-rgb), 0.1), transparent);
 		animation: shimmer-success 2s infinite;
 	}
 }
@@ -2074,7 +2101,7 @@ page {
 	color: var(--success-color);
 	line-height: 1;
 	margin-bottom: 8rpx;
-	text-shadow: 0 2rpx 8rpx rgba(45, 190, 96, 0.3);
+	text-shadow: 0 2rpx 8rpx rgba(var(--success-color-rgb), 0.3);
 	animation: count-up 1s ease-out 0.3s both;
 }
 
@@ -2119,13 +2146,13 @@ page {
 	align-items: center;
 	justify-content: center;
 	gap: 8rpx;
-	box-shadow: 0 4rpx 16rpx rgba(229, 98, 46, 0.25);
+	box-shadow: 0 4rpx 16rpx rgba(var(--primary-color-rgb), 0.25);
 	transition: all 0.3s ease;
 	letter-spacing: 0.5rpx;
 
 	&:active {
 		transform: translateY(2rpx);
-		box-shadow: 0 2rpx 8rpx rgba(229, 98, 46, 0.3);
+		box-shadow: 0 2rpx 8rpx rgba(var(--primary-color-rgb), 0.3);
 	}
 
 	.uni-icons {
@@ -2174,49 +2201,54 @@ page {
 
 /* 经销商名称样式 */
 .dealer-name {
-
-	color: #888;
+	margin: 24rpx 0 4rpx;
+	color: var(--text-tertiary);
 	font-size: 24rpx;
-
-
+	text-align: center;
+	letter-spacing: 0.5rpx;
 }
 
-/* 初始状态样式 */
+/* 初始状态：平台承诺点三列横排 */
 .initial-tip {
 	width: 100%;
-	padding: 24rpx 16rpx;
+	padding: 28rpx 12rpx;
 	display: flex;
-	flex-direction: column;
-	gap: 24rpx;
-	margin: 32rpx 0;
+	flex-direction: row;
+	margin: 32rpx 0 0;
 	background: linear-gradient(135deg, var(--primary-bg), rgba(255, 255, 255, 0.8));
 	border-radius: var(--radius-md);
-	border: 1rpx solid rgba(229, 98, 46, 0.15);
+	border: 1rpx solid rgba(var(--primary-color-rgb), 0.15);
 }
 
 .tip-item {
+	flex: 1;
 	display: flex;
+	flex-direction: column;
 	align-items: center;
-	gap: 20rpx;
-	font-size: 28rpx;
+	gap: 12rpx;
+	font-size: 26rpx;
 	color: var(--text-secondary);
-	font-weight: 500;
-	padding: 8rpx 0;
+	font-weight: 600;
+
+	&:not(:first-child) {
+		border-left: 1rpx solid rgba(var(--primary-color-rgb), 0.12);
+	}
 
 	.uni-icons {
-		width: 40rpx;
-		height: 40rpx;
+		width: 64rpx;
+		height: 64rpx;
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		background: var(--primary-color);
+		background: #e5622e;
+		background: linear-gradient(135deg, var(--primary-light), var(--primary-color));
 		border-radius: 50%;
-		color: white !important;
-		font-size: 20rpx;
+		color: #ffffff !important;
+		box-shadow: 0 6rpx 16rpx rgba(var(--primary-color-rgb), 0.25);
 	}
 
 	text {
-		letter-spacing: 0.5rpx;
+		letter-spacing: 1rpx;
 		line-height: 1.4;
 	}
 }
@@ -2226,12 +2258,12 @@ page {
 	height: 96rpx;
 	background: linear-gradient(135deg, var(--primary-color), var(--primary-light));
 	color: var(--bg-primary);
-	font-size: 32rpx;
+	font-size: 34rpx;
 	font-weight: 700;
 	border: none;
 	border-radius: var(--radius-md);
 	margin-top: 32rpx;
-	box-shadow: 0 8rpx 24rpx rgba(229, 98, 46, 0.25);
+	box-shadow: 0 12rpx 32rpx rgba(var(--primary-color-rgb), 0.38);
 	position: relative;
 	overflow: hidden;
 	transition: all 0.3s ease;
@@ -2253,8 +2285,8 @@ page {
 	}
 
 	&:active {
-		transform: translateY(2rpx);
-		box-shadow: 0 4rpx 12rpx rgba(229, 98, 46, 0.3);
+		transform: translateY(2rpx) scale(0.98);
+		box-shadow: 0 6rpx 16rpx rgba(var(--primary-color-rgb), 0.45);
 	}
 
 	&:hover::before {
@@ -2276,8 +2308,8 @@ page {
 /* 门店未签收提示样式 */
 .not-in-store-tip {
 	width: 100%;
-	background: #fff9e6;
-	border: 1rpx solid #f0ad4e;
+	background: var(--warning-bg);
+	border: 1rpx solid rgba(var(--warning-color-rgb), 0.4);
 	border-radius: var(--radius-md);
 	padding: 32rpx 28rpx;
 	margin: 32rpx 0;
@@ -2289,7 +2321,7 @@ page {
 	box-shadow: var(--shadow-sm);
 
 	text {
-		color: #d58512;
+		color: var(--warning-color);
 		font-size: 30rpx;
 		font-weight: 600;
 		letter-spacing: 0.5rpx;
@@ -2297,15 +2329,15 @@ page {
 
 	.uni-icons {
 		flex-shrink: 0;
-		color: #d58512;
+		color: var(--warning-color);
 	}
 }
 
-/* 美导不可记录业绩时的范围提示样式 */
+/* 美导不可记录业绩时的范围提示样式（与「门店未签收」提示视觉统一） */
 .guide-range-tip {
 	width: 100%;
 	background: var(--warning-bg);
-	border: 1rpx solid var(--warning-color);
+	border: 1rpx solid rgba(var(--warning-color-rgb), 0.4);
 	border-radius: var(--radius-md);
 	padding: 24rpx 28rpx;
 	margin: 32rpx 0 0;
@@ -2340,24 +2372,24 @@ page {
 
 .retry-btn {
 	flex: 1;
-	height: 88rpx;
+	height: 96rpx;
 	background: linear-gradient(135deg, var(--primary-color), var(--primary-light));
 	color: var(--bg-primary);
-	font-size: 28rpx;
-	font-weight: 600;
+	font-size: 32rpx;
+	font-weight: 700;
 	border: none;
 	border-radius: var(--radius-md);
-	box-shadow: 0 4rpx 16rpx rgba(229, 98, 46, 0.2);
+	box-shadow: 0 4rpx 16rpx rgba(var(--primary-color-rgb), 0.2);
 	transition: all 0.3s ease;
 	letter-spacing: 0.5rpx;
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	gap: 8rpx;
+	gap: 12rpx;
 
 	&:active {
 		transform: translateY(2rpx);
-		box-shadow: 0 2rpx 8rpx rgba(229, 98, 46, 0.3);
+		box-shadow: 0 2rpx 8rpx rgba(var(--primary-color-rgb), 0.3);
 	}
 
 	.uni-icons {
@@ -2411,11 +2443,12 @@ page {
 	height: 88rpx;
 	background: transparent;
 	color: var(--primary-color);
-	font-size: 32rpx;
+	font-size: 30rpx;
 	font-weight: 600;
 	border: 3rpx solid var(--primary-color);
 	border-radius: var(--radius-md);
-	box-shadow: 0 4rpx 16rpx rgba(229, 98, 46, 0.15);
+	margin-top: 20rpx;
+	box-shadow: 0 4rpx 16rpx rgba(var(--primary-color-rgb), 0.15);
 	position: relative;
 	overflow: hidden;
 	transition: all 0.3s ease;
@@ -2441,7 +2474,7 @@ page {
 
 	&:active {
 		transform: translateY(2rpx);
-		box-shadow: 0 2rpx 8rpx rgba(229, 98, 46, 0.25);
+		box-shadow: 0 2rpx 8rpx rgba(var(--primary-color-rgb), 0.25);
 		border-color: var(--primary-light);
 
 		&::before {
@@ -2470,5 +2503,70 @@ page {
 		font-weight: inherit;
 		transition: color 0.3s ease;
 	}
+}
+</style>
+
+<style lang="scss">
+// 设计系统变量：必须非 scoped。小程序走 page 选择器；H5 用 :root 兜底。
+// 注意：不能写成 `page, :root` 选择器列表 —— WXSS 对含非法选择器的规则会整条丢弃，变量会在小程序端再次失效。
+@mixin verify-page-tokens {
+	height: 100%;
+	background: #f8fafb;
+
+	// 主色调 - 基于品牌橙色的专业配色
+	--primary-color: #e5622e;
+	--primary-color-rgb: 229, 98, 46; // 供 rgba(var(--primary-color-rgb), x) 使用
+	--primary-light: #f2853c;
+	--primary-dark: #cc5528;
+	--primary-bg: #fff7f2;
+
+	// 功能色彩
+	--success-color: #2dbe60;
+	--success-color-rgb: 45, 190, 96;
+	--success-light: #6fd793; // 成功色高光端（渐变用）
+	--success-bg: #f0faf3;
+	--error-color: #e74c3c;
+	--error-color-rgb: 231, 76, 60;
+	--error-light: #ff8a80; // 错误色高光端（渐变用）
+	--error-bg: #fdf2f2;
+	--warning-color: #f39c12;
+	--warning-color-rgb: 243, 156, 18;
+	--warning-light: #f5b041; // 警告色高光端（渐变用）
+	--warning-bg: #fef9e7;
+	--promotion-color: #e74c3c; // 活动促销红色
+	--promotion-color-rgb: 231, 76, 60; // 活动促销红色（与 error 同源）
+	--promotion-light: #ff6b6b; // 活动促销浅红
+	--promotion-bg: #fdf2f2; // 活动促销背景色
+
+	// 中性色系
+	--text-primary: #1a1a1a;
+	--text-secondary: #4a4a4a;
+	--text-tertiary: #7a7a7a;
+	--text-disabled: #bdbdbd;
+
+	// 背景色系
+	--bg-primary: #ffffff;
+	--bg-secondary: #f8fafb;
+	--bg-tertiary: #f1f3f5;
+	--border-color: #e5e7eb;
+
+	// 阴影系统
+	--shadow-sm: 0 2rpx 8rpx rgba(0, 0, 0, 0.04);
+	--shadow-md: 0 8rpx 24rpx rgba(0, 0, 0, 0.08);
+	--shadow-lg: 0 16rpx 48rpx rgba(0, 0, 0, 0.12);
+
+	// 圆角系统
+	--radius-sm: 8rpx;
+	--radius-md: 16rpx;
+	--radius-lg: 24rpx;
+	--radius-xl: 32rpx;
+}
+
+page {
+	@include verify-page-tokens;
+}
+
+:root {
+	@include verify-page-tokens;
 }
 </style>

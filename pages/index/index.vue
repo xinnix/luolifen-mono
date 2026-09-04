@@ -1,5 +1,5 @@
 <template>
-    <view class="member-page">
+    <view class="member-page" :class="{ 'expert-mode': mode.isExpertMode, 'has-mode-toggle': isExpert }">
         <!-- 入口 loading：判断完成前仅显示 loading，避免先渲染首页内容 -->
         <view v-if="entryLoading" class="entry-loading">
             <view class="entry-loading__spinner">
@@ -9,13 +9,23 @@
 
         <!-- 首页主体内容：判断完成（有品牌积分账户）后才渲染 -->
         <template v-if="!entryLoading">
+        <!-- 模式切换圆形扩散遮罩：从美容师圆钮位置放大铺满全屏后淡出，掩盖整体换肤的突变 -->
+        <view class="mode-reveal" :class="{ playing: revealPlaying, reverse: revealTarget === 'user' }"
+            :style="revealStyle"></view>
         <!-- 顶部导航 -->
         <view class="header">
             <!-- <view class="header-left">
                 <uni-icons type="back" size="24" color="#222" @click="goBack" />
             </view> -->
-            <text class="title">积分商城</text>
+            <text class="title">{{ mode.isExpertMode ? '美容师商城' : '积分商城' }}</text>
             <view class="header-right"></view>
+        </view>
+
+        <!-- 美容师模式开关（仅美容师身份渲染）：右下角悬浮圆钮，点亮=美容师模式，熄灭=用户模式 -->
+        <view class="mode-toggle" v-if="isExpert" :class="{ lit: mode.isExpertMode }"
+            @click="switchMode(mode.isExpertMode ? 'user' : 'expert')">
+            <uni-icons type="gift" size="20" :color="mode.isExpertMode ? '#FFFFFF' : '#9a938a'" />
+            <text>美容师</text>
         </view>
 
         <!-- 积分卡片：无品牌积分账户时展示登录/扫码引导；有积分账户时展示品牌积分卡 -->
@@ -32,11 +42,11 @@
                 </view>
             </view>
 
-            <!-- 已登录且有品牌积分账户：品牌积分卡片横滑 -->
+            <!-- 已登录且有品牌积分账户：品牌积分卡片横滑（美容师模式仅展示有美容师账户的品牌） -->
             <swiper v-else class="brand-swiper" :current="brand.currentBrandIndex"
                 :indicator-dots="false" :duration="400" :previous-margin="'32rpx'" :next-margin="'32rpx'"
                 @change="onBrandChange" style="width: 100%; height: 380rpx;">
-                <swiper-item v-for="(acc, idx) in brand.brandAccounts" :key="acc.brandId"
+                <swiper-item v-for="(acc, idx) in brand.effectiveAccounts" :key="acc.brandId"
                     class="brand-swiper-item"
                     style="display:flex;align-items:center;justify-content:center;background:transparent;">
                     <view class="brand-card" :class="{ 'brand-card-active': idx === brand.currentBrandIndex }"
@@ -44,17 +54,22 @@
                         <view class="brand-card-glow" :style="{ background: brandTheme(idx).glow }"></view>
                         <view class="brand-card-sheen"></view>
                         <view class="brand-card-content">
+                            <!-- 美容师模式角标：半透明金玻璃，轻量提示当前展示销售积分 -->
+                            <view class="expert-badge" v-if="mode.isExpertMode">
+                                <view class="badge-dot"></view>
+                                <text>美容师模式</text>
+                            </view>
                             <view class="brand-card-top">
                                 <image v-if="acc.brandLogo" :src="acc.brandLogo" class="brand-logo" />
                                 <text class="brand-name-text">{{ acc.brandName || '品牌积分' }}</text>
                             </view>
                             <view class="brand-card-main">
-                                <text class="points-value">{{ acc.currentPoints }}</text>
-                                <text class="points-label">可用积分</text>
+                                <text class="points-value">{{ mode.isExpertMode ? acc.salePoints : acc.currentPoints }}</text>
+                                <text class="points-label">{{ mode.isExpertMode ? '可用销售积分' : '可用积分' }}</text>
                             </view>
                             <view class="brand-card-total">
-                                <text>累计积分</text>
-                                <text class="brand-card-total-num">{{ acc.totalPoints }}</text>
+                                <text>{{ mode.isExpertMode ? '累计销售积分' : '累计积分' }}</text>
+                                <text class="brand-card-total-num">{{ mode.isExpertMode ? acc.totalSalePoints : acc.totalPoints }}</text>
                             </view>
                         </view>
                     </view>
@@ -64,9 +79,9 @@
 
 
 
-        <!-- 品牌切换指示点（多于1个品牌时显示，提示可左右滑动） -->
-        <view class="brand-dots" v-if="brand.brandAccounts.length > 1">
-            <view v-for="(acc, idx) in brand.brandAccounts" :key="acc.brandId" class="brand-dot"
+        <!-- 品牌切换指示点（生效品牌多于1个时显示，提示可左右滑动） -->
+        <view class="brand-dots" v-if="brand.effectiveAccounts.length > 1">
+            <view v-for="(acc, idx) in brand.effectiveAccounts" :key="acc.brandId" class="brand-dot"
                 :class="{ 'brand-dot-active': idx === brand.currentBrandIndex }"
                 @click="switchBrandByDot(idx)"></view>
         </view>
@@ -80,13 +95,6 @@
                     <view class="badge" v-if="orderBadgeCount > 0">{{ orderBadgeCount }}</view>
                 </view>
                 <text class="function-text">订单中心</text>
-            </view>
-            <!-- 美容师商城入口：仅美容师角色可见 -->
-            <view class="function-item" v-if="isExpert" @click="goExpert">
-                <view class="function-icon">
-                    <uni-icons type="gift" size="30" color="#EFE0B9" />
-                </view>
-                <text class="function-text">美容师</text>
             </view>
             <!-- 购物车入口（暂注释：购物车功能暂隐藏，需恢复时放开本块） -->
             <!--
@@ -286,6 +294,7 @@ import { useUserStore } from '/@/cool/store/user';
 import ScoreDialog from './components/ScoreDialog.vue';
 import { useConfStore } from '/@/cool/store/conf';
 import { useBrandStore } from '/@/cool/store/brand';
+import { useModeStore } from '/@/cool/store/mode';
 import { storage } from '/@/cool/utils';
 
 const score = ref(404);
@@ -298,16 +307,23 @@ const { service } = useCool();
 const { onRefresh, list } = usePager();
 const user = useUserStore();
 const brand = useBrandStore();
-// 美容师身份（控制首页「美容师」入口显隐）
+const mode = useModeStore();
+// 美容师身份（控制首页「美容师」模式切换入口显隐）
 const isExpert = computed(() => (user.info as any)?.identity === 'expert');
 
-// 礼品列表可见性：需登录且有品牌积分账户才可查看（无账户用户首页只显示引导，不可看礼品）
-const canViewGoods = computed(() => !!(user.token && brand.brandAccounts.length > 0));
-// 锁定态引导文案：未登录 → 登录；已登录但无品牌积分账户 → 去扫码
-const lockedGoodsTitle = computed(() => (user.token ? '尚未开通品牌积分账户' : '登录后查看礼品列表'));
+// 礼品列表可见性：需登录且当前模式有生效品牌账户才可查看（美容师模式仅计有美容师账户的品牌）
+const canViewGoods = computed(() => !!(user.token && brand.effectiveAccounts.length > 0));
+// 锁定态引导文案：未登录 → 登录；已登录无生效品牌账户 → 去扫码（文案随模式区分积分类型）
+const lockedGoodsTitle = computed(() =>
+    user.token
+        ? (mode.isExpertMode ? '尚未开通品牌销售积分账户' : '尚未开通品牌积分账户')
+        : '登录后查看礼品列表'
+);
 const lockedGoodsDesc = computed(() =>
     user.token
-        ? '每件正品都藏着一份惊喜，扫码验真开启好礼兑换'
+        ? (mode.isExpertMode
+            ? '扫码验真领取销售奖励，即可兑换美容师礼品'
+            : '每件正品都藏着一份惊喜，扫码验真开启好礼兑换')
         : '登录并完成扫码验真，即可查看积分礼品'
 );
 const lockedGoodsBtn = computed(() => (user.token ? '去扫码' : '立即登录'));
@@ -363,7 +379,8 @@ function refresh(params?: any) {
         ...data,
         status: 1,
         brandId,
-        targetType: 0, // 首页只展示普通礼品，美容师礼品仅在美容师商城（expert/mall 传 targetType=1）
+        // 礼品随浏览模式切换：用户模式展示普通礼品（0），美容师模式展示美容师礼品（1）
+        targetType: mode.isExpertMode ? 1 : 0,
     }), {
         // 过期响应校验：发起后被更新的整页加载（如再次切换品牌）取代时丢弃
         isValid: () => gen === goodsListResetSeq,
@@ -466,6 +483,8 @@ onShow(async () => {
     if (user.token) {
         try {
         await user.get();
+        // 持久化的美容师模式仅对美容师身份有效：身份变化（后台禁用/切换账号）时回落用户模式
+        mode.syncIdentity((user.info as any)?.identity);
         const res = await service.msg.msg.list({
             status: 0,
             userId: user.info?.id,
@@ -488,9 +507,9 @@ onShow(async () => {
             // 未开通该品牌账户时保持现有账户不变（不会再出现 0 分空账户）。
             const targetId = pendingBrandId.value;
 
-            // 初始化品牌并切换到指定品牌卡片（有该品牌账户才切换，无则保持默认选中第一个）
+            // 初始化品牌并切换到指定品牌卡片（当前模式生效列表中有该品牌才切换，无则保持默认选中第一个）
             brand.initBrand(accounts);
-            const targetIdx = brand.brandAccounts.findIndex((a: any) => a.brandId === targetId);
+            const targetIdx = brand.effectiveAccounts.findIndex((a: any) => a.brandId === targetId);
             if (targetIdx !== -1) {
                 brand.switchBrandByIndex(targetIdx);
             }
@@ -547,6 +566,8 @@ onLoad(async () => {
         if (user.token && !user.info?.id) {
             await user.get();
         }
+        // 恢复持久化模式：非美容师身份回落用户模式（防首帧按错误模式渲染）
+        mode.syncIdentity((user.info as any)?.identity);
         if (user.token) {
             const acc = await service.user.account.listByUserId({ userId: user.info?.id });
             brand.setBrandAccounts(acc);
@@ -571,8 +592,18 @@ const brandThemes = [
     { bg: 'linear-gradient(135deg, #2c2438 0%, #15101e 100%)', glow: 'rgba(150,124,198,0.16)' },
     { bg: 'linear-gradient(135deg, #3a2c1f 0%, #1c150e 100%)', glow: 'rgba(198,150,92,0.16)' },
 ];
+// 美容师模式调色板：紫金夜色系，与个人模式的暖棕系形成明显的模式视觉区分
+const expertBrandThemes = [
+    { bg: 'linear-gradient(135deg, #2e2450 0%, #17102b 100%)', glow: 'rgba(155,110,220,0.22)' },
+    { bg: 'linear-gradient(135deg, #24304f 0%, #101830 100%)', glow: 'rgba(110,150,220,0.2)' },
+    { bg: 'linear-gradient(135deg, #402450 0%, #1e102b 100%)', glow: 'rgba(200,110,220,0.2)' },
+    { bg: 'linear-gradient(135deg, #50244a 0%, #2b1025 100%)', glow: 'rgba(220,110,190,0.2)' },
+    { bg: 'linear-gradient(135deg, #223a4a 0%, #0f1e28 100%)', glow: 'rgba(110,190,220,0.18)' },
+    { bg: 'linear-gradient(135deg, #3a2a55 0%, #1c1430 100%)', glow: 'rgba(180,140,230,0.2)' },
+];
 function brandTheme(idx: number) {
-    return brandThemes[Math.abs(idx) % brandThemes.length];
+    const themes = mode.isExpertMode ? expertBrandThemes : brandThemes;
+    return themes[Math.abs(idx) % themes.length];
 }
 
 // 切换品牌卡片 → 联动礼品列表、海报、清理购物车
@@ -621,8 +652,55 @@ function goBack() {
 function goExpertReg() {
     router.push('/pages/expert/reg');
 }
-function goExpert() {
-    router.push('/pages/expert/mall');
+// ===== 模式切换圆形扩散动画 =====
+const revealPlaying = ref(false);
+const revealTarget = ref<'user' | 'expert'>('expert');
+// 扩散圆心（视口 px 坐标），默认屏幕右下角（美容师圆钮常驻位置附近）
+const revealPos = ref({ x: 0, y: 0 });
+
+// 遮罩定位：4000rpx 大圆的左上角 = 圆心坐标 - 半径（半径需 ≥ 圆钮到屏幕最远角的对角距离）
+const revealStyle = computed(() => {
+    const r = uni.upx2px(2000);
+    return {
+        left: (revealPos.value.x - r) + 'px',
+        top: (revealPos.value.y - r) + 'px',
+    };
+});
+
+// 切换浏览模式（美容师圆钮触发）：圆钮位置圆形放大铺满全屏 → 覆盖瞬间换肤 → 淡出露出新主题
+// 原「美容师商城」独立页已收编进首页
+function switchMode(target: 'user' | 'expert') {
+    if (mode.mode === target || revealPlaying.value) return;
+    revealTarget.value = target;
+    // 以美容师圆钮中心为扩散原点
+    uni.createSelectorQuery()
+        .select('.mode-toggle')
+        .boundingClientRect((rect: any) => {
+            if (rect) {
+                revealPos.value = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+            } else {
+                // 兜底：取不到按钮位置时以屏幕右下角为原点
+                const info = uni.getSystemInfoSync();
+                revealPos.value = { x: info.windowWidth, y: info.windowHeight };
+            }
+            // 启动扩散动画（放大 450ms + 淡出 350ms）
+            revealPlaying.value = true;
+            // 约 450ms 圆铺满全屏（页面被完全遮住）时切换模式换肤，淡出后露出的已是新主题
+            setTimeout(() => {
+                mode.setMode(target);
+                // 当前品牌若不在新模式生效列表中（无美容师账户），回落第一个生效品牌
+                brand.revalidateSelection();
+                // 清空搜索词，避免上一模式的搜索过滤影响新模式列表
+                searchKeyword.value = '';
+                refresh({ page: 1, keyWord: '' });
+                loadPosters(false);
+            }, 450);
+            // 动画结束后复位遮罩
+            setTimeout(() => {
+                revealPlaying.value = false;
+            }, 850);
+        })
+        .exec();
 }
 function goScoreDetail() {
     router.push('/pages/index/pointRecords');
@@ -639,9 +717,9 @@ function toggleScoreSort() {
 }
 
 function goGoodsDetail(item: any) {
-    // 跳转到产品详情页，传递商品id
+    // 跳转到产品详情页，传递商品id；美容师模式带 scene=expert，兑换链路走销售积分池
     uni.navigateTo({
-        url: `/pages/goods/detail?id=${item.id}`
+        url: `/pages/goods/detail?id=${item.id}${mode.isExpertMode ? '&scene=expert' : ''}`
     });
 }
 
@@ -955,6 +1033,7 @@ async function goToShop() {
     padding: 120rpx 32rpx 20rpx 32rpx;
     background: #fff;
     position: relative;
+    transition: background 0.4s ease;
 
     .header-left {
         display: flex;
@@ -969,6 +1048,7 @@ async function goToShop() {
         position: absolute;
         left: 50%;
         transform: translateX(-50%);
+        transition: color 0.4s ease;
     }
 
     .header-right {
@@ -977,6 +1057,100 @@ async function goToShop() {
         gap: 16rpx;
         width: 80rpx;
         justify-content: flex-end;
+    }
+}
+
+// 美容师模式开关（仅美容师身份渲染）：右下角悬浮圆钮，半透明毛玻璃
+// 点亮态 = 美容师模式（紫金渐变 + 光晕 + 反白）；熄灭态 = 用户模式（低调半透明暖白）
+.mode-toggle {
+    position: fixed;
+    right: 32rpx;
+    bottom: calc(20rpx + env(safe-area-inset-bottom));
+    z-index: 100;
+    width: 108rpx;
+    height: 108rpx;
+    border-radius: 50%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4rpx;
+    // 半透明暖白毛玻璃，背景可透出
+    background: rgba(255, 252, 248, 0.6);
+    backdrop-filter: blur(12px);
+    border: 1rpx solid rgba(255, 255, 255, 0.5);
+    box-shadow: 0 6rpx 24rpx rgba(36, 26, 56, 0.14);
+    transition: background 0.35s ease, border-color 0.35s ease, box-shadow 0.35s ease;
+    box-sizing: border-box;
+
+    text {
+        font-size: 20rpx;
+        color: #9a938a;
+        letter-spacing: 1rpx;
+        white-space: nowrap;
+        transition: color 0.35s ease;
+    }
+
+    // 点亮：半透明紫金渐变、外发光、反白文字
+    &.lit {
+        background: linear-gradient(135deg, rgba(139, 92, 184, 0.88) 0%, rgba(107, 68, 148, 0.88) 100%);
+        border-color: rgba(239, 224, 185, 0.45);
+        box-shadow: 0 6rpx 24rpx rgba(139, 92, 184, 0.45), 0 0 20rpx rgba(139, 92, 184, 0.35);
+
+        text {
+            color: #fff;
+            font-weight: bold;
+        }
+    }
+}
+
+// 模式切换圆形扩散遮罩：从美容师圆钮放大铺满全屏后淡出，掩盖整体换肤的突变
+.mode-reveal {
+    position: fixed;
+    width: 4000rpx;
+    height: 4000rpx;
+    border-radius: 50%;
+    z-index: 9980; // 盖住页面内容与悬浮控件，低于入口 loading（9999）
+    pointer-events: none;
+    visibility: hidden;
+    opacity: 0;
+    transform: scale(0);
+    // 切到美容师模式：深紫自圆钮涌出
+    background: radial-gradient(circle, #3a2c5c 0%, #241a38 70%);
+
+    // 切回用户模式：暖白涌出冲掉深紫
+    &.reverse {
+        background: radial-gradient(circle, #ffffff 0%, #f6f2ea 80%);
+    }
+
+    &.playing {
+        visibility: visible;
+        animation: mode-reveal-grow 0.45s ease-in forwards,
+            mode-reveal-fade 0.35s ease-out 0.45s forwards;
+    }
+}
+
+// 扩散：圆钮处 scale 0 → 铺满全屏
+@keyframes mode-reveal-grow {
+    from {
+        transform: scale(0);
+        opacity: 1;
+    }
+
+    to {
+        transform: scale(1);
+        opacity: 1;
+    }
+}
+
+// 覆盖后淡出，露出已换肤的新主题
+@keyframes mode-reveal-fade {
+    from {
+        opacity: 1;
+    }
+
+    to {
+        opacity: 0;
     }
 }
 
@@ -1132,6 +1306,38 @@ async function goToShop() {
         box-sizing: border-box;
     }
 
+    // 美容师模式角标：半透明金玻璃 pill，融入深色卡片不突兀
+    .expert-badge {
+        position: absolute;
+        top: 24rpx;
+        right: 28rpx;
+        display: flex;
+        align-items: center;
+        gap: 8rpx;
+        height: 40rpx;
+        padding: 0 16rpx;
+        border-radius: 999rpx;
+        background: rgba(239, 224, 185, 0.14);
+        border: 1rpx solid rgba(239, 224, 185, 0.28);
+        box-sizing: border-box;
+
+        // 亮灯小圆点：呼应右下角开关的点亮态
+        .badge-dot {
+            width: 8rpx;
+            height: 8rpx;
+            border-radius: 50%;
+            background: #FFD86B;
+            box-shadow: 0 0 6rpx rgba(255, 216, 107, 0.8);
+        }
+
+        text {
+            font-size: 20rpx;
+            line-height: 40rpx;
+            color: rgba(239, 224, 185, 0.9);
+            letter-spacing: 1rpx;
+        }
+    }
+
     .brand-card-top {
         display: flex;
         align-items: center;
@@ -1268,6 +1474,7 @@ async function goToShop() {
         .function-text {
             font-size: 24rpx;
             color: #666;
+            transition: color 0.4s ease;
         }
     }
 }
@@ -1949,6 +2156,87 @@ async function goToShop() {
     100% {
         opacity: 1;
         transform: translateY(0);
+    }
+}
+
+// 美容师身份渲染悬浮控件时，页面底部预留空间避免遮挡最后排商品
+.member-page.has-mode-toggle {
+    padding-bottom: 140rpx;
+}
+
+/* ===================== 美容师模式主题（紫金夜色） ===================== */
+/* 切换到美容师模式时首页整体换肤：上半屏深紫渐变 + 主题色转紫金，
+   礼品列表保持白色浮层（顶部圆角衔接深色背景），一眼可辨当前模式 */
+.member-page.expert-mode {
+    background: linear-gradient(180deg, #241a38 0%, #2e2450 620rpx, #3a2c5c 880rpx, #7b68a6 1060rpx, #e9e2f5 1240rpx, #ffffff 1400rpx);
+
+    // 入口 loading 遮罩融入夜色，避免恢复美容师模式时白屏闪烁
+    .entry-loading {
+        background: #241a38;
+    }
+
+    // 导航融入深色背景，标题转金色
+    .header {
+        background: transparent;
+
+        .title {
+            color: #efe0b9;
+        }
+    }
+
+    // 引导卡（无美容师账户品牌时）：棕黑卡换紫黑卡融入主题
+    .member-login-guide {
+        background:
+            linear-gradient(160deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0) 50%),
+            linear-gradient(135deg, #2e2450 0%, #17102b 100%);
+        border: 2rpx solid rgba(183, 138, 232, 0.25);
+    }
+
+    // 品牌指示点：深底上转浅色，激活点转紫
+    .brand-dots .brand-dot {
+        background: rgba(255, 255, 255, 0.3);
+
+        &.brand-dot-active {
+            background: #b78ae8;
+        }
+    }
+
+    // 功能按钮区：深紫玻璃底 + 淡紫文字，融入夜色主题
+    .function-buttons {
+        .function-icon {
+            background: linear-gradient(135deg, rgba(155, 110, 220, 0.35) 0%, rgba(90, 60, 150, 0.45) 100%);
+            border: 1rpx solid rgba(183, 138, 232, 0.25);
+        }
+
+        .function-text {
+            color: #cbbce8;
+        }
+    }
+
+    // 礼品区白色浮层：顶部圆角衔接，强调色随主题换紫
+    .mall-section {
+        border-radius: 32rpx 32rpx 0 0;
+        margin-top: 20rpx;
+
+        .mall-header {
+            border-bottom-color: #e2dcef;
+        }
+
+        .sort-button {
+            color: #8b5cb8;
+        }
+
+        .search-box {
+            background: #f0edf7;
+        }
+
+        .goods-points {
+            color: #8b5cb8;
+        }
+
+        .goods-delivery-tag {
+            background: rgba(139, 92, 184, 0.9);
+        }
     }
 }
 </style>
