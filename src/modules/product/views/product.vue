@@ -8,9 +8,10 @@
 			<!-- 删除按钮 -->
 			<cl-multi-delete-btn />
 			<cl-export-btn :columns="Table?.columns" :data="onExportData" />
-			<cl-import-btn :on-submit="onSubmit" :on-config="onConfig" />
-			<!-- 下载导入模板按钮 -->
-			<el-button type="info" @click="downloadTemplate" text>
+			<!-- 导入按钮：受 product:product:import 权限控制（cl-import-btn 根节点为 fragment，v-permission 指令不生效，用 EPS 的 _permission + v-if 等价实现） -->
+			<cl-import-btn v-if="service.product.product._permission.import" :on-submit="onSubmit" :on-config="onConfig" />
+			<!-- 下载导入模板按钮：与导入共用 product:product:import 权限点（模板为纯前端生成，无独立接口） -->
+			<el-button v-permission="service.product.product.permission.import" type="info" @click="downloadTemplate" text>
 				<el-icon>
 					<download />
 				</el-icon>

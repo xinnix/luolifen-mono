@@ -3,8 +3,8 @@
 		<cl-row>
 			<!-- 刷新按钮 -->
 			<cl-refresh-btn />
-			<!-- 出库按钮 -->
-			<el-button type="success" @click="openOutboundDialog">出库</el-button>
+			<!-- 出库按钮：受 inventory:transfer:outBound 权限控制 -->
+			<el-button v-permission="service.inventory.transfer.permission.outBound" type="success" @click="openOutboundDialog">出库</el-button>
 			<!-- 异常徽章：只在有异常时显示 -->
 			<div
 v-if="unhandledExceptionCount > 0" class="exception-badge-wrapper" @click="filterUnhandledExceptions"
@@ -578,6 +578,8 @@ const Table = useTable({
 						{
 							label: '撤销',
 							type: 'danger',
+							// 受 inventory:transfer:revokeOutBound 权限控制（op 按钮支持 hidden，隐藏后不渲染）
+							hidden: !service.inventory.transfer._permission.revokeOutBound,
 							onClick() {
 								revokeTransfer(scope.row);
 							}
@@ -596,8 +598,8 @@ const Table = useTable({
 					);
 				}
 
-				// 异常处理(详情+解决二合一)：超两个按钮时收进「更多」
-				if (scope.row.exceptionStatus !== 0) {
+				// 异常处理(详情+解决二合一)：受 inventory:transfer:resolveException 权限控制；超两个按钮时收进「更多」
+				if (scope.row.exceptionStatus !== 0 && service.inventory.transfer._permission.resolveException) {
 					if (baseButtons.length >= 2) {
 						baseButtons.push('slot-more');
 					} else {
@@ -969,11 +971,11 @@ function filterByExceptionStatus(status: number | null) {
 }
 
 // 打开异常详情弹窗（详情+待处理解决二合一，传整行：清单在 receiptMeta、报告/解决记录在 exceptionMeta）
-// 更多操作：异常详情
+// 更多操作：异常详情（受 inventory:transfer:resolveException 权限控制）
 function transferOutMoreItems(row: any) {
 	const items: any[] = [];
 
-	if (row.exceptionStatus !== 0) {
+	if (row.exceptionStatus !== 0 && service.inventory.transfer._permission.resolveException) {
 		items.push({
 			label: '异常详情',
 			type: 'warning',
