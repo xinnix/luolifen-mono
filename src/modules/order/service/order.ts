@@ -270,4 +270,26 @@ export class OrderOrderService extends BaseService {
       throw new CoolCommException(error.message);
     }
   }
+
+  /**
+   * 重写更新：邮寄订单（发货给个人）标记发货时，物流单号与物流公司必填
+   */
+  async update(param): Promise<void> {
+    if (Number(param?.status) === 2) {
+      const order = await this.orderOrderEntity.findOne({
+        where: { id: param.id },
+      });
+      if (order && order.pickupType === 'express') {
+        if (!param.logisticsNumber || !String(param.logisticsNumber).trim()) {
+          throw new CoolCommException('邮寄订单发货必须填写物流单号');
+        }
+        if (!param.logisticsCompany || !String(param.logisticsCompany).trim()) {
+          throw new CoolCommException('邮寄订单发货必须填写物流公司');
+        }
+      }
+    }
+    // 历史前端误用字段名（实体列为 logisticsNumber），拦截避免脏数据
+    delete param?.logisticsNo;
+    await super.update(param);
+  }
 }
