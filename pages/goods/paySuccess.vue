@@ -34,7 +34,7 @@ function goHome() {
 <style lang="scss" scoped>
 .success-page {
     min-height: 90vh;
-    background: #fff;
+    background: $app-bg-page;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -60,7 +60,7 @@ function goHome() {
     width: 200rpx;
     height: 200rpx;
     border-radius: 50%;
-    background: radial-gradient(circle, rgba(198, 124, 92, 0.28) 0%, rgba(198, 124, 92, 0) 70%);
+    background: radial-gradient(circle, rgba($app-color-primary, 0.28) 0%, rgba($app-color-primary, 0) 70%);
     animation: halo-breathe 2.4s ease-in-out infinite;
 }
 
@@ -83,8 +83,8 @@ function goHome() {
     width: 168rpx;
     height: 168rpx;
     border-radius: 50%;
-    background: linear-gradient(135deg, #D9906C 0%, #C67C5C 55%, #B5695D 100%);
-    box-shadow: 0 12rpx 32rpx rgba(198, 124, 92, 0.35);
+    background: $app-gradient-primary;
+    box-shadow: 0 12rpx 32rpx rgba($app-color-primary, 0.35);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -139,16 +139,16 @@ function goHome() {
 }
 
 .success-title {
-    font-size: 48rpx;
+    font-size: $app-font-title-lg;
     font-weight: bold;
-    color: #333;
+    color: $app-text-1;
     margin-bottom: 24rpx;
     text-align: center;
 }
 
 .success-subtitle {
-    font-size: 28rpx;
-    color: #999;
+    font-size: $app-font-caption;
+    color: $app-text-3;
     text-align: center;
     margin-bottom: 80rpx;
     line-height: 1.6;
@@ -159,15 +159,17 @@ function goHome() {
     margin-top: auto;
 }
 
+// 主按钮：统一 CTA 规格（88rpx 胶囊 + 主渐变 + 品牌投影）
 .primary-btn {
     width: 100%;
-    height: 96rpx;
-    background: #C67C5C;
-    color: #fff;
+    height: $app-btn-height;
+    background: $app-gradient-primary;
+    color: $app-text-inverse;
     border: none;
-    border-radius: 12rpx;
-    font-size: 32rpx;
+    border-radius: $app-radius-pill;
+    font-size: $app-font-body-lg;
     font-weight: bold;
+    box-shadow: $app-shadow-primary;
     display: flex;
     align-items: center;
     justify-content: center;

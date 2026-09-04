@@ -1,73 +1,74 @@
 <template>
-    <view class="order-list-page">
-        <!-- 顶部导航 -->
+    <cl-page>
+        <view class="order-list-page">
+            <!-- 顶部导航 -->
 
 
-        <!-- 订单状态筛选 -->
-        <view class="order-tabs">
-            <view class="order-tab" :class="{ active: currentTab === tab.value }" v-for="tab in tabs" :key="tab.value"
-                @click="switchTab(tab.value)">
-                {{ tab.label }}
-            </view>
-        </view>
-
-        <!-- 订单列表 -->
-        <view class="order-list" v-if="list.length > 0">
-            <view class="order-card" v-for="order in list" :key="order.id">
-                <!-- 订单头部 -->
-                <view class="order-card-header">
-                    <view class="order-header-top">
-                        <view class="order-header-left">
-                            <text class="order-shop-name">{{ getOrderTypeName(order.pickupType) }}</text>
-                        </view>
-                        <view class="order-status-label" :class="'status-' + order.status">
-                            {{ statusText(order.status) }}
-                        </view>
-                    </view>
-                    <text class="order-time">{{ formatTime(order.createTime) }}</text>
+            <!-- 订单状态筛选 -->
+            <view class="order-tabs">
+                <view class="order-tab" :class="{ active: currentTab === tab.value }" v-for="tab in tabs"
+                    :key="tab.value" @click="switchTab(tab.value)">
+                    {{ tab.label }}
                 </view>
+            </view>
 
-                <!-- 商品信息 -->
-                <view class="order-goods-section">
-                    <view class="order-goods-row" v-for="goods in JSON.parse(order.goodsInfo || '[]')" :key="goods.id">
-                        <image class="order-goods-img" :src="goods.image || defaultImg" mode="aspectFill" />
-                        <view class="order-goods-info">
-                            <view class="order-goods-title">{{ goods.name }}</view>
-                            <view class="order-goods-meta">
-                                <view class="order-goods-points">
-                                    <uni-icons fontFamily="CustomFont" size="14" color="#C67C5C">{{ '\ue70c'
-                                    }}</uni-icons>
-                                    <text>{{ goods.costPoints || '0' }}</text>
+            <!-- 订单列表 -->
+            <view class="order-list" v-if="list.length > 0">
+                <view class="order-card" v-for="order in list" :key="order.id">
+                    <!-- 订单头部 -->
+                    <view class="order-card-header">
+                        <view class="order-header-top">
+                            <view class="order-header-left">
+                                <text class="order-shop-name">{{ getOrderTypeName(order.pickupType) }}</text>
+                            </view>
+                            <view class="order-status-label" :class="'status-' + order.status">
+                                {{ statusText(order.status) }}
+                            </view>
+                        </view>
+                        <text class="order-time">{{ formatTime(order.createTime) }}</text>
+                    </view>
+
+                    <!-- 商品信息 -->
+                    <view class="order-goods-section">
+                        <view class="order-goods-row" v-for="goods in JSON.parse(order.goodsInfo || '[]')"
+                            :key="goods.id">
+                            <image class="order-goods-img" :src="goods.image || defaultImg" mode="aspectFill" />
+                            <view class="order-goods-info">
+                                <view class="order-goods-title">{{ goods.name }}</view>
+                                <view class="order-goods-meta">
+                                    <view class="order-goods-points">
+                                        <uni-icons fontFamily="CustomFont" size="14" :color="THEME.primary">{{ '\ue70c'
+                                            }}</uni-icons>
+                                        <text>{{ goods.costPoints || '0' }}</text>
+                                    </view>
+                                    <view class="order-goods-qty">x{{ goods.count || 1 }}</view>
                                 </view>
-                                <view class="order-goods-qty">x{{ goods.count || 1 }}</view>
                             </view>
                         </view>
                     </view>
-                </view>
 
-                <!-- 订单底部 -->
-                <view class="order-footer">
-                    <view class="order-total">
-                        <text class="order-total-label">实付积分：</text>
-                        <view class="order-total-points">
-                            <uni-icons fontFamily="CustomFont" size="20" color="#C67C5C">{{ '\ue70c' }}</uni-icons>
-                            <text class="order-total-value">{{ order.points || 0 }}</text>
+                    <!-- 订单底部 -->
+                    <view class="order-footer">
+                        <view class="order-total">
+                            <text class="order-total-label">实付积分：</text>
+                            <view class="order-total-points">
+                                <uni-icons fontFamily="CustomFont" size="20" :color="THEME.primary">{{ '\ue70c'
+                                    }}</uni-icons>
+                                <text class="order-total-value">{{ order.points || 0 }}</text>
+                            </view>
+                        </view>
+                        <view class="order-actions">
+                            <button class="order-detail-btn" @click="goDetail(order.id)">查看详情</button>
+                            <button v-if="order.status === 2" class="confirm-receipt-btn"
+                                @click="confirmReceipt(order.id)">确认收货</button>
                         </view>
                     </view>
-                    <view class="order-actions">
-                        <button class="order-detail-btn" @click="goDetail(order.id)">查看详情</button>
-                        <button v-if="order.status === 2" class="confirm-receipt-btn"
-                            @click="confirmReceipt(order.id)">确认收货</button>
-                    </view>
                 </view>
             </view>
+            <!-- 空状态：统一 cl-empty 组件 -->
+            <cl-empty v-else text="暂无订单" />
         </view>
-        <view class="order-list" v-else>
-            <view class="order-empty">
-                <text>暂无订单</text>
-            </view>
-        </view>
-    </view>
+    </cl-page>
 </template>
 
 <script setup lang="ts">
@@ -77,8 +78,11 @@ import { useUserStore } from '/@/cool/store/user';
 import { useBrandStore } from '/@/cool/store/brand';
 import { service } from '/@/cool/service';
 import { usePager } from '/@/cool';
+import { useUi } from '/@/uni_modules/cool-ui';
+import { THEME } from '/@/styles/theme';
 const user = useUserStore();
 const brand = useBrandStore();
+const ui = useUi();
 const { onRefresh, list } = usePager();
 const currentTab = ref('all');
 
@@ -127,13 +131,13 @@ function goDetail(id: number) {
     });
 }
 
-// 确认收货
+// 确认收货（统一使用 useUi().showConfirm 确认弹窗）
 function confirmReceipt(id: number) {
-    uni.showModal({
+    ui.showConfirm({
         title: '确认收货',
-        content: '确认已收到商品？',
-        success: async (res) => {
-            if (res.confirm) {
+        message: '确认已收到商品？',
+        callback: async (action) => {
+            if (action === 'confirm') {
                 try {
                     await service.order.order.update({
                         id,
@@ -216,61 +220,35 @@ function getOrderTypeName(pickupType: string) {
 const defaultImg = '/static/default-goods.png';
 </script>
 
-<style scoped>
+<style lang="scss" scoped>
 .order-list-page {
-    background: #FAF8F5;
+    background: $app-bg-page;
     min-height: 100vh;
     padding-bottom: 32rpx;
-}
-
-/* 顶部导航样式 */
-.header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 120rpx 32rpx 20rpx 32rpx;
-    background: #fff;
-}
-
-.header-left {
-    width: 60rpx;
-    display: flex;
-    align-items: center;
-    justify-content: flex-start;
-}
-
-.title {
-    font-size: 32rpx;
-    font-weight: bold;
-    color: #222;
-}
-
-.header-right {
-    width: 60rpx;
 }
 
 /* Tab样式 */
 .order-tabs {
     display: flex;
     align-items: center;
-    background: #fff;
+    background: $app-bg-card;
     padding: 20rpx 32rpx;
     margin-bottom: 16rpx;
-    box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.03);
+    box-shadow: $app-shadow-sm;
     overflow-x: auto;
     white-space: nowrap;
 }
 
 .order-tab {
-    font-size: 26rpx;
-    color: #666;
+    font-size: $app-font-body;
+    color: $app-text-2;
     font-weight: 500;
     padding: 16rpx 28rpx;
     margin-right: 12rpx;
-    border-radius: 28rpx;
+    border-radius: $app-radius-pill;
     transition: all 0.3s ease;
-    background: #F5F0EB;
-    border: 2rpx solid transparent;
+    background: $app-bg-card;
+    border: 2rpx solid $app-border-color;
     flex-shrink: 0;
     min-width: 100rpx;
     text-align: center;
@@ -281,11 +259,11 @@ const defaultImg = '/static/default-goods.png';
 }
 
 .order-tab.active {
-    color: #fff;
+    color: $app-text-inverse;
     font-weight: 600;
-    background: #C67C5C;
-    border-color: #C67C5C;
-    box-shadow: 0 4rpx 12rpx rgba(184, 142, 127, 0.3);
+    background: $app-color-primary;
+    border-color: $app-color-primary;
+    box-shadow: $app-shadow-primary;
 }
 
 /* 订单列表样式 */
@@ -295,11 +273,11 @@ const defaultImg = '/static/default-goods.png';
 
 .order-card {
     margin-bottom: 24rpx;
-    background: #fff;
-    border-radius: 16rpx;
-    box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.08);
+    background: $app-bg-card;
+    border-radius: $app-radius-md;
+    box-shadow: $app-shadow-sm;
     overflow: hidden;
-    border: 1rpx solid #f0f0f0;
+    border: 1rpx solid $app-border-color;
 }
 
 /* 订单头部 */
@@ -307,8 +285,8 @@ const defaultImg = '/static/default-goods.png';
     display: flex;
     flex-direction: column;
     padding: 24rpx 24rpx 16rpx 24rpx;
-    border-bottom: 1rpx solid #f8f8f8;
-    background: #fafafa;
+    border-bottom: 1rpx solid $app-border-color;
+    background: $app-bg-page;
     gap: 12rpx;
 }
 
@@ -325,24 +303,14 @@ const defaultImg = '/static/default-goods.png';
 }
 
 .order-shop-name {
-    font-size: 26rpx;
+    font-size: $app-font-body;
     font-weight: 500;
-    color: #333;
+    color: $app-text-1;
 }
 
 .order-time {
-    font-size: 22rpx;
-    color: #999;
-}
-
-.order-status-label {
-    padding: 6rpx 16rpx;
-    font-size: 22rpx;
-    font-weight: 600;
-    background: #f0f9ff;
-    color: #0369a1;
-    border-radius: 16rpx;
-    border: 1rpx solid #bae6fd;
+    font-size: $app-font-caption;
+    color: $app-text-3;
 }
 
 /* 商品信息区域 */
@@ -354,7 +322,7 @@ const defaultImg = '/static/default-goods.png';
     display: flex;
     align-items: flex-start;
     padding: 16rpx 0;
-    border-bottom: 1rpx solid #f5f5f5;
+    border-bottom: 1rpx solid $app-border-color;
 }
 
 .order-goods-row:last-child {
@@ -365,11 +333,11 @@ const defaultImg = '/static/default-goods.png';
 .order-goods-img {
     width: 120rpx;
     height: 120rpx;
-    border-radius: 12rpx;
-    background: #f8f8f8;
+    border-radius: $app-radius-sm;
+    background: $app-bg-fill;
     margin-right: 20rpx;
     flex-shrink: 0;
-    border: 1rpx solid #f0f0f0;
+    border: 1rpx solid $app-border-color;
 }
 
 .order-goods-info {
@@ -380,8 +348,8 @@ const defaultImg = '/static/default-goods.png';
 }
 
 .order-goods-title {
-    font-size: 26rpx;
-    color: #333;
+    font-size: $app-font-body;
+    color: $app-text-1;
     line-height: 1.4;
     font-weight: 500;
     overflow: hidden;
@@ -402,17 +370,18 @@ const defaultImg = '/static/default-goods.png';
     display: flex;
     align-items: center;
     gap: 6rpx;
-    color: #C67C5C;
-    font-size: 24rpx;
+    color: $app-color-points;
+    font-size: $app-font-caption;
+    font-family: $app-font-number;
     font-weight: 600;
 }
 
 .order-goods-qty {
-    font-size: 22rpx;
-    color: #666;
-    background: #f8f8f8;
+    font-size: $app-font-caption;
+    color: $app-text-3;
+    background: $app-bg-fill;
     padding: 6rpx 12rpx;
-    border-radius: 16rpx;
+    border-radius: $app-radius-sm;
 }
 
 /* 订单底部 */
@@ -421,8 +390,8 @@ const defaultImg = '/static/default-goods.png';
     align-items: center;
     justify-content: space-between;
     padding: 20rpx 24rpx 24rpx 24rpx;
-    border-top: 1rpx solid #f5f5f5;
-    background: #fafafa;
+    border-top: 1rpx solid $app-border-color;
+    background: $app-bg-page;
 }
 
 .order-total {
@@ -432,8 +401,8 @@ const defaultImg = '/static/default-goods.png';
 }
 
 .order-total-label {
-    font-size: 24rpx;
-    color: #666;
+    font-size: $app-font-caption;
+    color: $app-text-2;
 }
 
 .order-total-points {
@@ -443,8 +412,9 @@ const defaultImg = '/static/default-goods.png';
 }
 
 .order-total-value {
-    font-size: 32rpx;
-    color: #C67C5C;
+    font-size: $app-font-title;
+    color: $app-color-points;
+    font-family: $app-font-number;
     font-weight: bold;
     line-height: 1;
 }
@@ -456,89 +426,82 @@ const defaultImg = '/static/default-goods.png';
 }
 
 .order-detail-btn {
-    background: #f8f8f8;
-    color: #333;
-    font-size: 24rpx;
-    border-radius: 20rpx;
+    background: $app-bg-fill;
+    color: $app-text-1;
+    font-size: $app-font-caption;
+    border-radius: $app-radius-pill;
     padding: 0 24rpx;
     height: 56rpx;
     line-height: 56rpx;
     font-weight: 500;
     transition: all 0.3s ease;
-    border: 1rpx solid #e0e0e0;
+    border: 1rpx solid $app-border-color;
 }
 
 .order-detail-btn:active {
-    background: #e8e8e8;
+    background: $app-border-color;
     transform: scale(0.98);
 }
 
 .confirm-receipt-btn {
-    background: linear-gradient(135deg, #C67C5C 0%, #B5695D 100%);
-    color: #fff;
-    font-size: 24rpx;
-    border-radius: 20rpx;
+    background: $app-gradient-primary;
+    color: $app-text-inverse;
+    font-size: $app-font-caption;
+    border-radius: $app-radius-pill;
     padding: 0 24rpx;
     height: 56rpx;
     line-height: 56rpx;
     font-weight: 600;
     transition: all 0.3s ease;
-    box-shadow: 0 4rpx 12rpx rgba(184, 142, 127, 0.3);
+    box-shadow: $app-shadow-primary;
 }
 
 .confirm-receipt-btn:active {
-    background: linear-gradient(135deg, #B5695D 0%, #95705D 100%);
+    background: $app-color-primary-dark;
     transform: scale(0.98);
 }
 
 /* 状态标签 */
 .order-status-label {
     padding: 8rpx 20rpx;
-    font-size: 24rpx;
+    font-size: $app-font-body;
     font-weight: 600;
     border-radius: 20rpx;
     border: 1rpx solid;
 }
 
-/* 状态颜色 */
+/* 状态颜色（语义 token） */
+/* 待支付 */
 .status-0 {
-    background: #F9F4F2;
-    color: #C67C5C;
-    border-color: #E8D8D0;
+    background: $app-color-warning-bg;
+    color: $app-color-warning;
+    border-color: rgba($app-color-warning, 0.3);
 }
 
+/* 已支付 / 已发货 */
 .status-1 {
-    background: #FAF7F5;
-    color: #C67C5C;
-    border-color: #E8DDD6;
+    background: $app-color-primary-bg;
+    color: $app-color-primary;
+    border-color: $app-color-primary-border;
 }
 
 .status-2 {
-    background: #F9F4F2;
-    color: #B5695D;
-    border-color: #DCC9BE;
+    background: $app-color-primary-bg;
+    color: $app-color-primary;
+    border-color: $app-color-primary-border;
 }
 
+/* 已完成 */
 .status-3 {
-    background: #f5f5f5;
-    color: #999;
-    border-color: #e5e5e5;
+    background: $app-bg-fill;
+    color: $app-text-3;
+    border-color: $app-border-color;
 }
 
+/* 已取消 */
 .status-4 {
-    background: #f8f8f8;
-    color: #bbb;
-    border-color: #ddd;
-}
-
-/* 空状态 */
-.order-empty {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    padding: 120rpx 32rpx;
-    color: #999;
-    font-size: 28rpx;
+    background: transparent;
+    color: $app-text-4;
+    border-color: $app-border-color;
 }
 </style>
