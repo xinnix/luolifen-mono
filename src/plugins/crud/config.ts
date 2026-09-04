@@ -28,10 +28,10 @@ export default (): Merge<ModuleConfig, CrudOptions> => {
 					column: {
 						// 操作列统一宽度(容纳两个文字按钮 + 「更多」)
 						opWidth: 160
-					}
+					},
 
-					// 右键菜单，为空则关闭
-					// contextMenu: []
+					// 右键菜单：空数组 = 全局关闭，防止通过表格右键"编辑/删除当前行"等
+					contextMenu: []
 				},
 				form: {
 					labelPosition: "top",
