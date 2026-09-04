@@ -12,6 +12,7 @@ import { ProductProductEntity } from '../../product/entity/product';
 import { ItemCodeBatchService } from './batch';
 import { DealerDealerEntity } from '../../dealer/entity/dealer';
 import { ProductPointEntity } from '../../product/entity/point';
+import { UserAccountService } from '../../user/service/account';
 import * as dayjs from 'dayjs';
 /**
  * 描述
@@ -38,6 +39,9 @@ export class ItemcodeVerifyLogService extends BaseService {
 
   @Inject()
   coolEventManager: CoolEventManager;
+
+  @Inject()
+  userAccountService: UserAccountService;
 
   /**
    * 描述
@@ -194,9 +198,23 @@ export class ItemcodeVerifyLogService extends BaseService {
       where: { code: decryptedCode },
     });
 
+    // 领取状态：让前端把「领取积分/销售奖励」按钮直接置为已领取，避免用户点击后才发现
+    let claimStatus = {
+      buyPointClaimed: false,
+      salePointClaimed: false,
+    };
+    try {
+      claimStatus = await this.userAccountService.getCodeClaimStatus(
+        decryptedCode
+      );
+    } catch (e) {
+      // 状态查询失败不阻塞验真主流程
+    }
+
     //返回更新后的结果
     return {
       ...result,
+      ...claimStatus,
       price: productInfo.price,
       buyPoint: productInfo.buyPoint,
       salePoint: productInfo.salePoint,

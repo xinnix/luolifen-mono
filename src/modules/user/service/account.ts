@@ -831,6 +831,37 @@ export class UserAccountService extends BaseService {
     return boundary !== null && record.id < boundary;
   }
 
+  /**
+   * 查询某码的积分领取状态（供扫码验真页直接把按钮置为「已领取」，避免用户点击后才发现）
+   * 与领取接口的拦截口径一致：
+   * - buyPointClaimed：购买积分是否已被领取（isSold 为权威标记）
+   * - salePointClaimed：销售奖励是否已被领取或挂起占用（有效/挂起记录且未被退货回收）
+   */
+  async getCodeClaimStatus(code: string) {
+    const itemCode = await this.itemCodeCodeEntity.findOneBy({
+      codeValue: code,
+    });
+    const buyPointClaimed = itemCode?.isSold === 1;
+
+    let salePointClaimed = false;
+    if (itemCode) {
+      const saleRecords = await this.userAccountRecordEntity.find({
+        where: { code, source: 'SALE_RECOMMEND' },
+      });
+      for (const record of saleRecords) {
+        if (
+          (record.status === 0 || record.status === 1) &&
+          !(await this.isClaimReclaimed(record))
+        ) {
+          salePointClaimed = true;
+          break;
+        }
+      }
+    }
+
+    return { buyPointClaimed, salePointClaimed };
+  }
+
   // 临时把有赞积分注释掉，现在用户也在系统内积分
   // async addUserPointsByCode(userId: number, EncryptedCode: string) {
   //   const code = this.itemCodeBatchService.decryptCode(EncryptedCode);
