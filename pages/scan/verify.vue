@@ -237,6 +237,10 @@
 								verifyResult?.activeBuyPoint || verifyResult?.buyPoint || 10
 							}}</text>
 						</view>
+						<view class="phone-auth-tip" v-if="!hasBoundPhone">
+							<uni-icons type="info-filled" size="14" color="var(--warning-color)" />
+							<text>领取积分需先授权手机号，用于关联您的积分账户</text>
+						</view>
 					</view>
 
 					<view class="dialog-actions">
@@ -244,7 +248,21 @@
 							<uni-icons type="closeempty" size="16" color="var(--text-secondary)" />
 							<text>取消</text>
 						</button>
-						<button class="confirm-submit-btn" @click="confirmGetPoints">
+						<!-- 未授权手机号：确认按钮替换为微信授权按钮（授权成功自动续领） -->
+						<template v-if="!hasBoundPhone">
+							<!-- #ifdef MP-WEIXIN -->
+							<button class="confirm-submit-btn" open-type="getPhoneNumber"
+								@getphonenumber="onGetPhoneNumber">
+								<text>授权手机号后领取</text>
+							</button>
+							<!-- #endif -->
+							<!-- #ifndef MP-WEIXIN -->
+							<button class="confirm-submit-btn" @click="onPhoneGuide">
+								<text>先绑定手机号再领取</text>
+							</button>
+							<!-- #endif -->
+						</template>
+						<button v-else class="confirm-submit-btn" @click="confirmGetPoints">
 							<uni-icons type="checkmarkempty" size="16" color="#ffffff" />
 							<text>确认领取</text>
 						</button>
@@ -365,6 +383,10 @@
 								verifyResult?.activeSalePoint || verifyResult?.salePoint || 1
 							}}</text>
 						</view>
+						<view class="phone-auth-tip" v-if="!hasBoundPhone">
+							<uni-icons type="info-filled" size="14" color="var(--warning-color)" />
+							<text>领取销售奖励需先授权手机号，用于关联您的账户</text>
+						</view>
 					</view>
 
 					<view class="dialog-actions">
@@ -372,7 +394,20 @@
 							<uni-icons type="closeempty" size="16" color="var(--text-secondary)" />
 							<text>取消</text>
 						</button>
-						<button class="confirm-submit-btn" @click="confirmSalerPoints">
+						<template v-if="!hasBoundPhone">
+							<!-- #ifdef MP-WEIXIN -->
+							<button class="confirm-submit-btn" open-type="getPhoneNumber"
+								@getphonenumber="onGetPhoneNumber">
+								<text>授权手机号后领取</text>
+							</button>
+							<!-- #endif -->
+							<!-- #ifndef MP-WEIXIN -->
+							<button class="confirm-submit-btn" @click="onPhoneGuide">
+								<text>先绑定手机号再领取</text>
+							</button>
+							<!-- #endif -->
+						</template>
+						<button v-else class="confirm-submit-btn" @click="confirmSalerPoints">
 							<uni-icons type="checkmarkempty" size="16" color="#ffffff" />
 							<text>确认</text>
 						</button>
@@ -406,6 +441,10 @@
 								verifyResult?.code || "XADA928423211"
 							}}</text>
 						</view>
+						<view class="phone-auth-tip" v-if="!hasBoundPhone">
+							<uni-icons type="info-filled" size="14" color="var(--warning-color)" />
+							<text>记录业绩需先授权手机号，用于关联您的身份账号</text>
+						</view>
 					</view>
 
 					<view class="dialog-actions">
@@ -413,7 +452,20 @@
 							<uni-icons type="closeempty" size="16" color="var(--text-secondary)" />
 							<text>取消</text>
 						</button>
-						<button class="confirm-submit-btn" @click="confirmGuidePerformance">
+						<template v-if="!hasBoundPhone">
+							<!-- #ifdef MP-WEIXIN -->
+							<button class="confirm-submit-btn" open-type="getPhoneNumber"
+								@getphonenumber="onGetPhoneNumber">
+								<text>授权手机号后记录</text>
+							</button>
+							<!-- #endif -->
+							<!-- #ifndef MP-WEIXIN -->
+							<button class="confirm-submit-btn" @click="onPhoneGuide">
+								<text>先绑定手机号再记录</text>
+							</button>
+							<!-- #endif -->
+						</template>
+						<button v-else class="confirm-submit-btn" @click="confirmGuidePerformance">
 							<uni-icons type="checkmarkempty" size="16" color="#ffffff" />
 							<text>确认</text>
 						</button>
@@ -789,6 +841,8 @@ function hidePointsConfirmDialog() {
 
 // 确认领取积分
 async function confirmGetPoints() {
+	// 未授权手机号时确认按钮已被替换为授权按钮，此处为兜底
+	if (!hasBoundPhone.value) return;
 	hidePointsConfirmDialog();
 	// const appId = uni.getAccountInfoSync().miniProgram.appId;
 	try {
@@ -815,7 +869,45 @@ async function handleGetPoints() {
 	showPointsConfirmDialogFunc();
 }
 
+// 是否已授权手机号（手机号是与后台导入积分账户关联的唯一凭证，领取前必须授权）
+const hasBoundPhone = computed(() => !!user.info?.phone);
+
+// H5 端无微信手机号授权能力，引导去个人资料绑定
+function onPhoneGuide() {
+	ui.showToast("请先在「我的-个人资料」中绑定手机号后领取积分");
+}
+
+// 微信 getPhoneNumber 授权按钮回调：授权成功后自动继续当前领取动作
+async function onGetPhoneNumber(e: any) {
+	const { detail } = e;
+	if (detail.errMsg !== "getPhoneNumber:ok") {
+		ui.showToast("未授权手机号，无法领取积分");
+		return; // 弹窗保持打开，可重试或取消
+	}
+	try {
+		await service.user.info.bindMiniPhone({ code: detail.code });
+		await user.get(); // 刷新 user.info（phone 已回填）
+		ui.showToast("手机号授权成功");
+		runCurrentClaim(); // 授权后自动续领，无需再点确认
+	} catch (err: any) {
+		ui.showToast(err.message || "手机号绑定失败，请重试");
+	}
+}
+
+// 按当前打开的弹窗重放领取动作（授权成功后自动续领；同一个人不同场景可能领不同积分池）
+function runCurrentClaim() {
+	if (showSalerDialog.value) {
+		confirmSalerPoints();
+	} else if (showGuideDialog.value) {
+		confirmGuidePerformance();
+	} else {
+		confirmGetPoints();
+	}
+}
+
 async function confirmGuidePerformance() {
+	// 未授权手机号时确认按钮已被替换为授权按钮，此处为兜底
+	if (!hasBoundPhone.value) return;
 	try {
 		await service.user.performance.add({
 			userId: user.info?.id,
@@ -866,6 +958,10 @@ function getFailureMessage(error: any) {
 		return "防伪码无效或不存在，请确认扫描的是正品防伪码。";
 	} else if (message.includes("过期") || code === "CODE_EXPIRED") {
 		return "防伪码已过期，无法领取积分奖励。";
+	} else if (code === 1002 || message.includes("授权手机号")) {
+		return "请先授权手机号后再领取积分";
+	} else if (code === 1003 || message.includes("绑定其他账号")) {
+		return "该手机号已绑定其他账号，请联系客服";
 	} else if (message.includes("网络") || code === "NETWORK_ERROR") {
 		return "网络连接异常，请检查网络后重试。";
 	} else if (message.includes("服务器") || code === "SERVER_ERROR") {
@@ -988,6 +1084,8 @@ function resetToInitial() {
 }
 
 async function confirmSalerPoints() {
+	// 未授权手机号时确认按钮已被替换为授权按钮，此处为兜底
+	if (!hasBoundPhone.value) return;
 	try {
 		const result = await service.user.account.addSalerPointsByCode({ code: code.value });
 		hideSalerConfirmDialog();
@@ -1682,6 +1780,19 @@ page {
 		color: var(--primary-color);
 		font-weight: 700;
 	}
+}
+
+.phone-auth-tip {
+	display: flex;
+	align-items: center;
+	gap: 8rpx;
+	margin-top: 16rpx;
+	padding: 12rpx 16rpx;
+	background: rgba(230, 106, 43, 0.06);
+	border-radius: 12rpx;
+	font-size: 24rpx;
+	color: var(--warning-color);
+	line-height: 1.4;
 }
 
 .dialog-actions {
