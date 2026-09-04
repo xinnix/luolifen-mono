@@ -386,12 +386,13 @@ onMounted(async () => {
   font-size: 32rpx;
   font-weight: bold;
 
+  // 积分收入用成功绿，支出为中性事实用深灰（修复正负同色问题）
   &.positive {
-    color: #FF6B35;
+    color: $app-color-points-plus;
   }
 
   &.negative {
-    color: #FF6B35;
+    color: $app-color-points-minus;
   }
 
   &.pending {

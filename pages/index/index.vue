@@ -296,6 +296,7 @@ import { useConfStore } from '/@/cool/store/conf';
 import { useBrandStore } from '/@/cool/store/brand';
 import { useModeStore } from '/@/cool/store/mode';
 import { storage } from '/@/cool/utils';
+import { brandCardTheme } from '/@/styles/theme';
 
 const score = ref(404);
 
@@ -583,27 +584,9 @@ defineExpose({
     refresh,
 });
 
-// 品牌主题色调色板（深色调 + 金文字，协调不突兀；按卡片索引循环取色，相邻不同色）
-const brandThemes = [
-    { bg: 'linear-gradient(135deg, #2b2520 0%, #15110d 100%)', glow: 'rgba(198,124,92,0.18)' },
-    { bg: 'linear-gradient(135deg, #3a2434 0%, #1c1018 100%)', glow: 'rgba(198,92,124,0.16)' },
-    { bg: 'linear-gradient(135deg, #1f302a 0%, #0e1815 100%)', glow: 'rgba(124,180,150,0.14)' },
-    { bg: 'linear-gradient(135deg, #1f2a3a 0%, #0e141e 100%)', glow: 'rgba(124,150,198,0.16)' },
-    { bg: 'linear-gradient(135deg, #2c2438 0%, #15101e 100%)', glow: 'rgba(150,124,198,0.16)' },
-    { bg: 'linear-gradient(135deg, #3a2c1f 0%, #1c150e 100%)', glow: 'rgba(198,150,92,0.16)' },
-];
-// 美容师模式调色板：紫金夜色系，与个人模式的暖棕系形成明显的模式视觉区分
-const expertBrandThemes = [
-    { bg: 'linear-gradient(135deg, #2e2450 0%, #17102b 100%)', glow: 'rgba(155,110,220,0.22)' },
-    { bg: 'linear-gradient(135deg, #24304f 0%, #101830 100%)', glow: 'rgba(110,150,220,0.2)' },
-    { bg: 'linear-gradient(135deg, #402450 0%, #1e102b 100%)', glow: 'rgba(200,110,220,0.2)' },
-    { bg: 'linear-gradient(135deg, #50244a 0%, #2b1025 100%)', glow: 'rgba(220,110,190,0.2)' },
-    { bg: 'linear-gradient(135deg, #223a4a 0%, #0f1e28 100%)', glow: 'rgba(110,190,220,0.18)' },
-    { bg: 'linear-gradient(135deg, #3a2a55 0%, #1c1430 100%)', glow: 'rgba(180,140,230,0.2)' },
-];
+// 品牌卡片主题：色板与取色逻辑下沉至 /@/styles/theme.ts 共享，这里仅按当前模式做薄封装
 function brandTheme(idx: number) {
-    const themes = mode.isExpertMode ? expertBrandThemes : brandThemes;
-    return themes[Math.abs(idx) % themes.length];
+    return brandCardTheme(idx, mode.isExpertMode);
 }
 
 // 切换品牌卡片 → 联动礼品列表、海报、清理购物车

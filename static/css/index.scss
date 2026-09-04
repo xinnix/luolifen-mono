@@ -71,3 +71,45 @@
 		// width 看页面情况设置，如：calc(100vw - 48rpx)
 	}
 }
+
+// 全局语义 CSS 变量（运行时层）：与 styles/tokens.scss 保持同步，仅放模板属性/运行时需要的最小集。
+// 小程序走 page 选择器；H5 无 page 元素，用 :root 兜底（条件编译隔离，避免 WXSS 整条丢弃）。
+page {
+	--app-color-primary: #c67c5c;
+	--app-color-primary-dark: #b5695d;
+	--app-color-success: #7fa876;
+	--app-color-warning: #d89f5c;
+	--app-color-error: #d87878;
+	--app-color-badge: #ff4444;
+	--app-text-1: #333333;
+	--app-text-2: #666666;
+	--app-text-3: #999999;
+	--app-text-4: #cccccc;
+	--app-bg-page: #faf8f5;
+	--app-bg-card: #ffffff;
+	--app-bg-fill: #f5f0eb;
+	--app-bg-mask: rgba(0, 0, 0, 0.5);
+	--app-border-color: #e8e4e0;
+	--app-dark-gold: #efe0b9;
+}
+
+/* #ifdef H5 */
+:root {
+	--app-color-primary: #c67c5c;
+	--app-color-primary-dark: #b5695d;
+	--app-color-success: #7fa876;
+	--app-color-warning: #d89f5c;
+	--app-color-error: #d87878;
+	--app-color-badge: #ff4444;
+	--app-text-1: #333333;
+	--app-text-2: #666666;
+	--app-text-3: #999999;
+	--app-text-4: #cccccc;
+	--app-bg-page: #faf8f5;
+	--app-bg-card: #ffffff;
+	--app-bg-fill: #f5f0eb;
+	--app-bg-mask: rgba(0, 0, 0, 0.5);
+	--app-border-color: #e8e4e0;
+	--app-dark-gold: #efe0b9;
+}
+/* #endif */
