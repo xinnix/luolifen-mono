@@ -30,12 +30,20 @@
 
 		<!-- 标记发货弹窗 -->
 		<el-dialog v-model="shipDialogVisible" title="发货" width="500px" :close-on-click-modal="false">
-			<el-form :model="shipForm" label-width="100px">
-				<el-form-item label="物流单号">
-					<el-input v-model="shipForm.logisticsNo" placeholder="请输入物流单号（选填）" />
+			<el-alert
+				v-if="shipForm.pickupType === 'express'"
+				title="该订单为邮寄订单（发货给个人），物流单号与物流公司必填"
+				type="warning"
+				:closable="false"
+				show-icon
+				class="mb-4"
+			/>
+			<el-form ref="shipFormRef" :model="shipForm" :rules="shipRules" label-width="100px">
+				<el-form-item label="物流单号" prop="logisticsNumber">
+					<el-input v-model="shipForm.logisticsNumber" placeholder="请输入物流单号" />
 				</el-form-item>
-				<el-form-item label="物流公司">
-					<el-input v-model="shipForm.logisticsCompany" placeholder="请输入物流公司（选填）" />
+				<el-form-item label="物流公司" prop="logisticsCompany">
+					<el-input v-model="shipForm.logisticsCompany" placeholder="请输入物流公司" />
 				</el-form-item>
 			</el-form>
 			<template #footer>
@@ -66,6 +74,8 @@
 				<el-descriptions-item label="收货地址" :span="2">{{ detailData.address }}</el-descriptions-item>
 				<el-descriptions-item label="联系方式">{{ detailData.contact }}</el-descriptions-item>
 				<el-descriptions-item label="联系电话">{{ detailData.phone }}</el-descriptions-item>
+				<el-descriptions-item label="物流公司">{{ detailData.logisticsCompany || '-' }}</el-descriptions-item>
+				<el-descriptions-item label="物流单号">{{ detailData.logisticsNumber || '-' }}</el-descriptions-item>
 			</el-descriptions>
 
 			<div class="mt-4">
@@ -104,7 +114,8 @@ defineOptions({
 import { useCrud, useTable, useUpsert, useSearch } from "@cool-vue/crud";
 import { useCool } from "/@/cool";
 import { useI18n } from "vue-i18n";
-import { reactive, ref, onMounted } from "vue";
+import { reactive, ref, computed, nextTick, onMounted } from "vue";
+import type { FormInstance, FormRules } from "element-plus";
 import { ElMessage } from "element-plus";
 import { useUserStore } from "../../base/store/user";
 const user = useUserStore();
@@ -140,10 +151,25 @@ function buildBrandOptions() {
 
 // 标记发货相关
 const shipDialogVisible = ref(false);
+const shipFormRef = ref<FormInstance>();
 const shipForm = reactive({
 	id: null as number | null,
-	logisticsNo: '',
+	pickupType: 'pickup' as string,
+	logisticsNumber: '',
 	logisticsCompany: ''
+});
+
+// 邮寄订单（发货给个人）物流信息必填；到店自提选填
+const shipRules = computed<FormRules>(() => {
+	const required = shipForm.pickupType === 'express';
+	return {
+		logisticsNumber: required
+			? [{ required: true, message: "邮寄订单发货必须填写物流单号", trigger: "blur" }]
+			: [],
+		logisticsCompany: required
+			? [{ required: true, message: "邮寄订单发货必须填写物流公司", trigger: "blur" }]
+			: [],
+	};
 });
 
 // 订单详情相关
@@ -156,13 +182,13 @@ const detailData = reactive({
 	cash: 0,
 	points: 0,
 	pointsPool: 0,
-	pickupType: 0,
+	pickupType: '',
 	address: '',
 	contact: '',
 	phone: '',
 	goods: [] as any[],
 	dealerName: '',
-	logisticsNo: '',
+	logisticsNumber: '',
 	logisticsCompany: ''
 });
 
@@ -180,8 +206,8 @@ const options = reactive({
 		{ label: t("已取消"), value: 4 },
 	],
 	pickupType: [
-		{ label: t("到店"), value: 0 },
-		{ label: t("邮寄"), value: 1 },
+		{ label: t("到店"), value: 'pickup' },
+		{ label: t("邮寄"), value: 'express' },
 	],
 });
 
@@ -211,6 +237,12 @@ const Table = useTable({
 			prop: "status",
 			minWidth: 120,
 			dict: options.orderStatus,
+		},
+		{
+			label: t("领取方式"),
+			prop: "pickupType",
+			minWidth: 100,
+			formatter: (row: any) => (row.pickupType === 'express' ? t("邮寄") : t("到店")),
 		},
 		{
 			label: t("自取门店"),
@@ -266,9 +298,12 @@ const Table = useTable({
 // 打开标记发货弹窗
 function openShipDialog(row: any) {
 	shipForm.id = row.id;
-	shipForm.logisticsNo = row.logisticsNo || '';
+	shipForm.pickupType = String(row.pickupType || 'pickup');
+	shipForm.logisticsNumber = row.logisticsNumber || '';
 	shipForm.logisticsCompany = row.logisticsCompany || '';
 	shipDialogVisible.value = true;
+	// 表单复用，下次打开清掉上次的校验状态
+	nextTick(() => shipFormRef.value?.clearValidate());
 }
 
 // 确认发货
@@ -278,11 +313,15 @@ async function confirmShip() {
 		return;
 	}
 
+	// 邮寄订单（发货给个人）物流信息必填，先走表单校验
+	const valid = await shipFormRef.value?.validate().catch(() => false);
+	if (!valid) return;
+
 	try {
 		await service.order.order.update({
 			id: shipForm.id,
 			status: 2, // 更新为已发货状态
-			logisticsNo: shipForm.logisticsNo,
+			logisticsNumber: shipForm.logisticsNumber,
 			logisticsCompany: shipForm.logisticsCompany,
 			sendTime: new Date(),
 			sendUserId: user.info?.id,
@@ -345,9 +384,11 @@ function shipFromDetail() {
 	detailDialogVisible.value = false;
 	// 打开发货弹窗
 	shipForm.id = detailData.id;
-	shipForm.logisticsNo = detailData.logisticsNo || '';
+	shipForm.pickupType = String(detailData.pickupType || 'pickup');
+	shipForm.logisticsNumber = detailData.logisticsNumber || '';
 	shipForm.logisticsCompany = detailData.logisticsCompany || '';
 	shipDialogVisible.value = true;
+	nextTick(() => shipFormRef.value?.clearValidate());
 }
 
 // cl-search
@@ -471,5 +512,9 @@ onMounted(async () => {
 <style scoped>
 .mt-4 {
 	margin-top: 16px;
+}
+
+.mb-4 {
+	margin-bottom: 16px;
 }
 </style>
