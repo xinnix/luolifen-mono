@@ -51,9 +51,8 @@
         </view>
       </view>
 
-      <view v-if="filteredList.length === 0" class="empty-state">
-        <text class="empty-text">暂无记录</text>
-      </view>
+      <!-- 空状态统一用 cool-ui 的 cl-empty（fixed=false 保持随列表内联展示，图标用 static/empty/comm.png） -->
+      <cl-empty v-if="filteredList.length === 0" text="暂无记录" :fixed="false" padding="80rpx 0" />
     </view>
   </view>
 </template>
@@ -215,15 +214,15 @@ onMounted(async () => {
 
 <style lang="scss" scoped>
 .point-records {
-  background: #F8F8F8;
+  background: $app-bg-page;
   min-height: 100vh;
 }
 
 .brand-tabs {
-  background: #fff;
+  background: $app-bg-card;
   white-space: nowrap;
   padding: 16rpx 24rpx;
-  border-bottom: 1rpx solid #F0F0F0;
+  border-bottom: 1rpx solid $app-border-color;
 
   .brand-tab {
     display: inline-flex;
@@ -231,14 +230,14 @@ onMounted(async () => {
     gap: 8rpx;
     padding: 12rpx 24rpx;
     margin-right: 16rpx;
-    border-radius: 32rpx;
-    background: #F5F5F5;
-    font-size: 26rpx;
-    color: #666;
+    border-radius: $app-radius-pill; // tab 胶囊
+    background: $app-bg-fill;
+    font-size: $app-font-body;
+    color: $app-text-2;
 
     &.active {
-      background: linear-gradient(135deg, #C67C5C 0%, #B5695D 100%);
-      color: #fff;
+      background: $app-gradient-primary;
+      color: $app-text-inverse;
     }
 
     .brand-tab-logo {
@@ -248,13 +247,13 @@ onMounted(async () => {
     }
 
     .brand-tab-name {
-      font-size: 26rpx;
+      font-size: $app-font-body;
     }
   }
 }
 
 .points-header {
-  background: #fff;
+  background: $app-bg-card;
   padding: 48rpx 32rpx 40rpx 32rpx;
   text-align: center;
 }
@@ -267,48 +266,50 @@ onMounted(async () => {
 }
 
 .points-label {
-  font-size: 28rpx;
-  color: #666;
+  font-size: $app-font-body-lg;
+  color: $app-text-2;
 }
 
+// 头部大数字：hero 字号 + 数字字族（原 80rpx 系统字体族硬编码已删除归档）
 .points-value {
-  font-size: 80rpx;
+  font-size: $app-font-display-hero;
   font-weight: bold;
-  color: #333;
-  font-family: 'PingFang SC', sans-serif;
+  color: $app-text-1;
+  font-family: $app-font-number;
 }
 
 /* 美容师模式主题：余额区换紫金渐变，与首页美容师模式视觉一致 */
 .point-records.expert-mode {
+  // 美容师模式头部：紫金渐变归 $app-gradient-card-expert（就近 token，与首页美容师卡同底）
   .points-header {
-    background: linear-gradient(135deg, #2e2450 0%, #3a2c5c 100%);
+    background: $app-gradient-card-expert;
   }
 
   .points-label {
-    color: rgba(239, 224, 185, 0.7);
+    color: rgba($app-dark-gold, 0.7);
   }
 
   .points-value {
-    color: #EFE0B9;
+    color: $app-dark-gold;
   }
 }
 
 .filter-tabs {
-  background: #fff;
+  background: $app-bg-card;
   display: flex;
   padding: 0 32rpx;
-  border-bottom: 1rpx solid #F0F0F0;
+  border-bottom: 1rpx solid $app-border-color;
 }
 
 .tab {
   padding: 24rpx 0;
   margin-right: 48rpx;
-  font-size: 28rpx;
-  color: #999;
+  font-size: $app-font-body;
+  color: $app-text-3;
   position: relative;
 
   &.active {
-    color: #333;
+    color: $app-text-1;
     font-weight: 500;
 
     &::after {
@@ -318,7 +319,7 @@ onMounted(async () => {
       left: 0;
       right: 0;
       height: 4rpx;
-      background: #C67C5C;
+      background: $app-color-primary;
     }
   }
 }
@@ -328,10 +329,11 @@ onMounted(async () => {
 }
 
 .record-item {
-  background: #fff;
-  border-radius: 12rpx;
+  background: $app-bg-card;
+  border-radius: $app-radius-md;
   margin-bottom: 20rpx;
   overflow: hidden;
+  box-shadow: $app-shadow-sm; // 卡片默认阴影（与首页礼品卡一致）
 }
 
 .record-content {
@@ -355,19 +357,20 @@ onMounted(async () => {
 }
 
 .record-title {
-  font-size: 32rpx;
-  color: #333;
+  font-size: $app-font-title;
+  color: $app-text-1;
   font-weight: 500;
 }
 
+// 描述/时间戳弱化：caption + text-3
 .record-desc {
-  font-size: 24rpx;
-  color: #999;
+  font-size: $app-font-caption;
+  color: $app-text-3;
 }
 
 .record-time {
-  font-size: 24rpx;
-  color: #C4C4C4;
+  font-size: $app-font-caption;
+  color: $app-text-3;
 }
 
 .record-right {
@@ -383,7 +386,8 @@ onMounted(async () => {
 }
 
 .record-points {
-  font-size: 32rpx;
+  font-size: $app-font-title;
+  font-family: $app-font-number; // 积分数字字族
   font-weight: bold;
 
   // 积分收入用成功绿，支出为中性事实用深灰（修复正负同色问题）
@@ -400,19 +404,10 @@ onMounted(async () => {
   }
 }
 
+// 未到账状态弱化：caption + text-4（禁用语义）
 .status-text {
-  font-size: 20rpx;
-  color: #C4C4C4;
+  font-size: $app-font-caption;
+  color: $app-text-4;
   opacity: 0.8;
-}
-
-.empty-state {
-  padding: 120rpx 0;
-  text-align: center;
-}
-
-.empty-text {
-  font-size: 28rpx;
-  color: #C4C4C4;
 }
 </style>

@@ -3,7 +3,7 @@
         <!-- 入口 loading：判断完成前仅显示 loading，避免先渲染首页内容 -->
         <view v-if="entryLoading" class="entry-loading">
             <view class="entry-loading__spinner">
-                <uni-icons type="loop" size="40" color="#C67C5C" />
+                <uni-icons type="loop" size="40" :color="THEME.primary" />
             </view>
         </view>
 
@@ -24,7 +24,7 @@
         <!-- 美容师模式开关（仅美容师身份渲染）：右下角悬浮圆钮，点亮=美容师模式，熄灭=用户模式 -->
         <view class="mode-toggle" v-if="isExpert" :class="{ lit: mode.isExpertMode }"
             @click="switchMode(mode.isExpertMode ? 'user' : 'expert')">
-            <uni-icons type="gift" size="20" :color="mode.isExpertMode ? '#FFFFFF' : '#9a938a'" />
+            <uni-icons type="gift" size="20" :color="mode.isExpertMode ? '#FFFFFF' : THEME.text3" />
             <text>美容师</text>
         </view>
 
@@ -91,7 +91,7 @@
 
             <view class="function-item" @click="goOrders">
                 <view class="function-icon">
-                    <uni-icons type="shop" size="30" color="#EFE0B9" />
+                    <uni-icons type="shop" size="30" :color="THEME.darkGold" />
                     <view class="badge" v-if="orderBadgeCount > 0">{{ orderBadgeCount }}</view>
                 </view>
                 <text class="function-text">订单中心</text>
@@ -100,7 +100,7 @@
             <!--
             <view class="function-item" @click="goShoppingCart">
                 <view class="function-icon">
-                    <uni-icons type="cart" size="30" color="#EFE0B9" />
+                    <uni-icons type="cart" size="30" :color="THEME.darkGold" />
                     <view class="badge" v-if="cartBadgeCount > 0">{{ cartBadgeCount }}</view>
                 </view>
                 <text class="function-text">购物车</text>
@@ -108,27 +108,27 @@
             -->
             <view class="function-item" @click="goScoreDetail">
                 <view class="function-icon">
-                    <uni-icons fontFamily="CustomFont" size="25" color="#EFE0B9">{{ '\ue70c' }}</uni-icons>
+                    <uni-icons fontFamily="CustomFont" size="25" :color="THEME.darkGold">{{ '\ue70c' }}</uni-icons>
                     <view class="badge" v-if="pointBadgeCount > 0">{{ pointBadgeCount }}</view>
                 </view>
                 <text class="function-text">积分明细</text>
             </view>
             <view class="function-item" @click="goService">
                 <view class="function-icon">
-                    <uni-icons type="headphones" size="30" color="#EFE0B9" />
+                    <uni-icons type="headphones" size="30" :color="THEME.darkGold" />
                     <view class="badge" v-if="serviceBadgeCount > 0">{{ serviceBadgeCount }}</view>
                 </view>
                 <text class="function-text">专属客服</text>
             </view>
             <view class="function-item" @click="goScanVerify">
                 <view class="function-icon scan-icon">
-                    <uni-icons type="scan" size="32" color="#EFE0B9" />
+                    <uni-icons type="scan" size="32" :color="THEME.darkGold" />
                 </view>
                 <text class="function-text">扫码验真</text>
             </view>
             <view class="function-item" @click="goEdit">
                 <view class="function-icon">
-                    <uni-icons type="person" size="30" color="#EFE0B9" />
+                    <uni-icons type="person" size="30" :color="THEME.darkGold" />
                 </view>
                 <text class="function-text">个人信息</text>
             </view>
@@ -153,10 +153,10 @@
                         <view :class="{ active: sortType === 'score' }">积分</view>
                         <view class="score-sort-icons">
                             <uni-icons fontFamily="CustomFont" size="14"
-                                :color="sortOrder === 'ASC' ? '#C67C5C' : '#ccc'">{{
+                                :color="sortOrder === 'ASC' ? THEME.primary : THEME.text4">{{
                                     '\ue643' }}</uni-icons>
                             <uni-icons fontFamily="CustomFont" size="14"
-                                :color="sortOrder === 'DESC' ? '#C67C5C' : '#ccc'">{{
+                                :color="sortOrder === 'DESC' ? THEME.primary : THEME.text4">{{
                                     '\ue644' }}</uni-icons>
                         </view>
                     </view>
@@ -168,9 +168,9 @@
             <!-- 搜索框 -->
             <view class="search-container">
                 <view class="search-box">
-                    <uni-icons type="search" size="20" color="#999" class="search-icon" />
+                    <uni-icons type="search" size="20" :color="THEME.text3" class="search-icon" />
                     <input class="search-input" placeholder="搜索商城礼品" v-model="searchKeyword" @input="onSearchInput" />
-                    <uni-icons v-if="searchKeyword" type="clear" size="20" color="#999" class="clear-icon"
+                    <uni-icons v-if="searchKeyword" type="clear" size="20" :color="THEME.text3" class="clear-icon"
                         @click="clearSearch" />
                 </view>
             </view>
@@ -187,7 +187,7 @@
                         <view class="goods-info">
                             <view class="goods-title">{{ item.name }}</view>
                             <view class="goods-points">
-                                <uni-icons fontFamily="CustomFont" size="14" color="#C67C5C">{{ '\ue70c' }}</uni-icons>
+                                <uni-icons fontFamily="CustomFont" size="14" :color="THEME.primary">{{ '\ue70c' }}</uni-icons>
                                 <text>{{ item.costPoints }}</text>
                             </view>
                             <view class="goods-price-row">
@@ -261,7 +261,7 @@
             <view class="member-qr-content" :class="{ 'member-content-show': isMemberModalVisible }" @click.stop>
                 <view class="member-qr-close" :class="{ 'member-close-show': isMemberModalVisible }"
                     @click="hideMemberQR">
-                    <uni-icons type="close" size="28" color="#999" />
+                    <uni-icons type="close" size="28" :color="THEME.text3" />
                 </view>
 
                 <view class="member-avatar" :class="{ 'member-avatar-show': isMemberModalVisible }">
@@ -296,7 +296,7 @@ import { useConfStore } from '/@/cool/store/conf';
 import { useBrandStore } from '/@/cool/store/brand';
 import { useModeStore } from '/@/cool/store/mode';
 import { storage } from '/@/cool/utils';
-import { brandCardTheme } from '/@/styles/theme';
+import { THEME, brandCardTheme } from '/@/styles/theme';
 
 const score = ref(404);
 
@@ -973,7 +973,8 @@ async function goToShop() {
 
 <style lang="scss" scoped>
 .member-page {
-    background: #fff;
+    // 首页整页为纯白底（与白色 header/礼品区无缝衔接），归卡片白 token；expert 模式由下方换肤覆盖
+    background: $app-bg-card;
     min-height: 100vh;
 }
 
@@ -985,7 +986,7 @@ async function goToShop() {
     right: 0;
     bottom: 0;
     z-index: 9999;
-    background: #fff;
+    background: $app-bg-card;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1014,7 +1015,7 @@ async function goToShop() {
     align-items: center;
     justify-content: space-between;
     padding: 120rpx 32rpx 20rpx 32rpx;
-    background: #fff;
+    background: $app-bg-card;
     position: relative;
     transition: background 0.4s ease;
 
@@ -1025,9 +1026,9 @@ async function goToShop() {
     }
 
     .title {
-        font-size: 32rpx;
+        font-size: $app-font-title;
         font-weight: bold;
-        color: #222;
+        color: $app-text-1;
         position: absolute;
         left: 50%;
         transform: translateX(-50%);
@@ -1067,8 +1068,8 @@ async function goToShop() {
     box-sizing: border-box;
 
     text {
-        font-size: 20rpx;
-        color: #9a938a;
+        font-size: $app-font-caption;
+        color: $app-text-3; // 原暖灰 #9a938a 归一为辅助文字色
         letter-spacing: 1rpx;
         white-space: nowrap;
         transition: color 0.35s ease;
@@ -1076,9 +1077,10 @@ async function goToShop() {
 
     // 点亮：半透明紫金渐变、外发光、反白文字
     &.lit {
-        background: linear-gradient(135deg, rgba(139, 92, 184, 0.88) 0%, rgba(107, 68, 148, 0.88) 100%);
-        border-color: rgba(239, 224, 185, 0.45);
-        box-shadow: 0 6rpx 24rpx rgba(139, 92, 184, 0.45), 0 0 20rpx rgba(139, 92, 184, 0.35);
+        // 紫端主色归 $app-color-expert；渐变深端 #6b4494 无对应 token，保留原值
+        background: linear-gradient(135deg, rgba($app-color-expert, 0.88) 0%, rgba(107, 68, 148, 0.88) 100%);
+        border-color: rgba($app-dark-gold, 0.45);
+        box-shadow: 0 6rpx 24rpx rgba($app-color-expert, 0.45), 0 0 20rpx rgba($app-color-expert, 0.35);
 
         text {
             color: #fff;
@@ -1098,7 +1100,7 @@ async function goToShop() {
     visibility: hidden;
     opacity: 0;
     transform: scale(0);
-    // 切到美容师模式：深紫自圆钮涌出
+    // 切到美容师模式：深紫自圆钮涌出（换肤动画专用夜色，无对应 token，保留原值）
     background: radial-gradient(circle, #3a2c5c 0%, #241a38 70%);
 
     // 切回用户模式：暖白涌出冲掉深紫
@@ -1147,8 +1149,8 @@ async function goToShop() {
     position: relative;
     // background: linear-gradient(135deg, #1a1a1a 0%, #978b8b 50%, #1a1a1a 100%);
     margin: 20rpx 0;
-    border-radius: 28rpx;
-    color: #EFE0B9;
+    border-radius: $app-radius-lg; // 积分大卡归 $app-radius-lg
+    color: $app-dark-gold;
     overflow: hidden;
     box-sizing: border-box;
 
@@ -1160,10 +1162,11 @@ async function goToShop() {
         right: 32rpx;
         width: auto;
         height: 100%;
-        border-radius: 32rpx;
+        border-radius: $app-radius-lg;
+        // 光泽层保留，底渐变归品牌暗色卡 token
         background:
             linear-gradient(160deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0) 50%),
-            linear-gradient(135deg, #2b2520 0%, #15110d 100%);
+            $app-gradient-card-warm;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -1184,34 +1187,34 @@ async function goToShop() {
                 gap: 8rpx;
 
                 .login-guide-title {
-                    font-size: 32rpx;
+                    font-size: $app-font-title;
                     font-weight: bold;
-                    color: #EFE0B9;
+                    color: $app-dark-gold;
                 }
 
                 .login-guide-desc {
-                    font-size: 24rpx;
-                    color: rgba(239, 224, 185, 0.7);
+                    font-size: $app-font-caption;
+                    color: rgba($app-dark-gold, 0.7);
                 }
             }
 
             .login-guide-button {
                 margin-top: 12rpx;
                 padding: 16rpx 48rpx;
-                background: linear-gradient(135deg, #C67C5C 0%, #C67A4E 100%);
-                border-radius: 48rpx;
-                box-shadow: 0 4rpx 12rpx rgba(198, 124, 92, 0.3);
+                background: $app-gradient-primary;
+                border-radius: $app-radius-pill; // 一切按钮胶囊
+                box-shadow: $app-shadow-primary;
                 transition: all 0.3s ease;
 
                 text {
-                    font-size: 28rpx;
-                    color: #fff;
+                    font-size: $app-font-body-lg;
+                    color: $app-text-inverse;
                     font-weight: bold;
                 }
 
                 &:active {
                     transform: scale(0.95);
-                    box-shadow: 0 2rpx 8rpx rgba(198, 124, 92, 0.4);
+                    box-shadow: 0 2rpx 8rpx rgba($app-color-primary, 0.4);
                 }
             }
         }
@@ -1241,7 +1244,7 @@ async function goToShop() {
     width: 686rpx;
     height: 380rpx;
     margin: 0 auto;
-    border-radius: 32rpx;
+    border-radius: $app-radius-lg; // 积分大卡
     overflow: hidden;
     position: relative;
     transform: scale(0.9);
@@ -1299,9 +1302,9 @@ async function goToShop() {
         gap: 8rpx;
         height: 40rpx;
         padding: 0 16rpx;
-        border-radius: 999rpx;
-        background: rgba(239, 224, 185, 0.14);
-        border: 1rpx solid rgba(239, 224, 185, 0.28);
+        border-radius: $app-radius-pill;
+        background: rgba($app-dark-gold, 0.14);
+        border: 1rpx solid rgba($app-dark-gold, 0.28);
         box-sizing: border-box;
 
         // 亮灯小圆点：呼应右下角开关的点亮态
@@ -1309,14 +1312,15 @@ async function goToShop() {
             width: 8rpx;
             height: 8rpx;
             border-radius: 50%;
+            // 点亮灯点专用亮金，无对应 token，保留原值
             background: #FFD86B;
             box-shadow: 0 0 6rpx rgba(255, 216, 107, 0.8);
         }
 
         text {
-            font-size: 20rpx;
+            font-size: $app-font-caption;
             line-height: 40rpx;
-            color: rgba(239, 224, 185, 0.9);
+            color: rgba($app-dark-gold, 0.9);
             letter-spacing: 1rpx;
         }
     }
@@ -1331,13 +1335,13 @@ async function goToShop() {
             height: 52rpx;
             border-radius: 50%;
             background: rgba(255, 255, 255, 0.12);
-            border: 2rpx solid rgba(239, 224, 185, 0.25);
+            border: 2rpx solid rgba($app-dark-gold, 0.25);
         }
 
         .brand-name-text {
-            font-size: 30rpx;
+            font-size: $app-font-title;
             font-weight: bold;
-            color: #EFE0B9;
+            color: $app-dark-gold;
             letter-spacing: 1rpx;
         }
     }
@@ -1349,17 +1353,17 @@ async function goToShop() {
         gap: 6rpx;
 
         .points-value {
-            font-family: Alimama Agile VF;
-            font-size: 84rpx;
+            font-family: $app-font-number;
+            font-size: $app-font-display-hero;
             font-weight: bold;
-            line-height: 84rpx;
-            color: #EFE0B9;
+            line-height: $app-font-display-hero;
+            color: $app-dark-gold;
             letter-spacing: 2rpx;
         }
 
         .points-label {
-            font-size: 22rpx;
-            color: rgba(239, 224, 185, 0.6);
+            font-size: $app-font-caption;
+            color: $app-dark-gold-dim;
             letter-spacing: 2rpx;
         }
     }
@@ -1368,12 +1372,13 @@ async function goToShop() {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        font-size: 24rpx;
-        color: rgba(239, 224, 185, 0.65);
+        font-size: $app-font-caption;
+        color: rgba($app-dark-gold, 0.65);
 
         .brand-card-total-num {
+            font-family: $app-font-number;
             font-weight: bold;
-            color: rgba(239, 224, 185, 0.88);
+            color: rgba($app-dark-gold, 0.88);
         }
     }
 }
@@ -1389,13 +1394,13 @@ async function goToShop() {
         width: 12rpx;
         height: 12rpx;
         border-radius: 50%;
-        background: rgba(34, 34, 34, 0.18);
+        background: rgba($app-text-1, 0.18);
         transition: all 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
 
         &.brand-dot-active {
             width: 36rpx;
-            border-radius: 6rpx;
-            background: #C67C5C;
+            border-radius: $app-radius-pill; // 保持胶囊形态（等效原 6rpx 半高圆角）
+            background: $app-color-primary;
         }
     }
 }
@@ -1404,7 +1409,7 @@ async function goToShop() {
     display: flex;
     justify-content: space-around;
     padding: 32rpx;
-    color: #EFE0B9;
+    color: $app-dark-gold;
 
     margin-top: 1rpx;
 
@@ -1417,12 +1422,12 @@ async function goToShop() {
         .function-icon {
             width: 96rpx;
             height: 96rpx;
-            border-radius: 24rpx;
+            border-radius: $app-radius-md; // 卡片圆角归档（原 24rpx）
             opacity: 0.9;
-            /* 渐变黑 */
+            /* 品牌暗色层装饰：功能入口图标底刻意保留中性深黑渐变（非 token 值），
+               与图标金字 $app-dark-gold 配对构成首页"黑金"点缀；视觉相近替代可用 $app-gradient-card-warm */
             background: linear-gradient(317deg, #3F3F3F 1%, #222222 81%);
-            border-radius: 24rpx;
-            color: #EFE0B9;
+            color: $app-dark-gold;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -1430,15 +1435,15 @@ async function goToShop() {
 
             // &.scan-icon {
             //     /* 扫码图标特殊样式 - 渐变金色背景 */
-            //     background: linear-gradient(135deg, #C67C5C 0%, #C67A4E 100%);
-            //     box-shadow: 0 4rpx 12rpx rgba(221, 133, 96, 0.3);
+            //     background: $app-gradient-primary;
+            //     box-shadow: $app-shadow-primary;
             // }
 
             .badge {
                 position: absolute;
                 top: -8rpx;
                 right: -8rpx;
-                background: #ff4444;
+                background: $app-color-badge; // 角标红（唯一高饱和红）
                 color: #fff;
                 border-radius: 50%;
                 width: 32rpx;
@@ -1446,7 +1451,7 @@ async function goToShop() {
                 display: flex;
                 align-items: center;
                 justify-content: center;
-                font-size: 20rpx;
+                font-size: $app-font-caption;
                 font-weight: bold;
                 line-height: 1;
                 min-width: 32rpx;
@@ -1455,8 +1460,8 @@ async function goToShop() {
         }
 
         .function-text {
-            font-size: 24rpx;
-            color: #666;
+            font-size: $app-font-caption;
+            color: $app-text-2;
             transition: color 0.4s ease;
         }
     }
@@ -1465,9 +1470,9 @@ async function goToShop() {
 /* 商城小程序跳转 Banner 样式 */
 .shop-banner {
     margin: 0 32rpx 24rpx 32rpx;
-    border-radius: 16rpx;
+    border-radius: $app-radius-md;
     overflow: hidden;
-    box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.08);
+    box-shadow: $app-shadow-sm;
     transition: all 0.3s ease;
 
     &:active {
@@ -1483,7 +1488,7 @@ async function goToShop() {
 
 .mall-section {
     margin-top: 12rpx;
-    background: #fff;
+    background: $app-bg-card;
     padding: 0 32rpx 32rpx 32rpx;
 
 
@@ -1494,13 +1499,13 @@ async function goToShop() {
         align-items: center;
         justify-content: space-between;
         padding: 22rpx 0 12rpx 0;
-        border-bottom: 2rpx solid #ccc;
+        border-bottom: 2rpx solid $app-border-color;
         margin-bottom: 22rpx;
 
         .mall-title {
-            font-size: 36rpx;
+            font-size: $app-font-title-lg;
             font-weight: bold;
-            color: #222;
+            color: $app-text-1;
             line-height: 1.2;
         }
 
@@ -1511,8 +1516,8 @@ async function goToShop() {
             gap: 8rpx;
 
             .mall-update {
-                font-size: 20rpx;
-                color: #252525;
+                font-size: $app-font-caption;
+                color: $app-text-1;
             }
 
 
@@ -1534,9 +1539,9 @@ async function goToShop() {
                 align-items: center;
                 justify-content: center;
                 flex-direction: row;
-                font-size: 26rpx;
+                font-size: $app-font-body;
                 line-height: 32rpx;
-                color: #C67C5C;
+                color: $app-color-primary;
 
                 .score-sort-icons {
                     display: flex;
@@ -1559,8 +1564,8 @@ async function goToShop() {
         .search-box {
             display: flex;
             align-items: center;
-            background: #f5f5f5;
-            border-radius: 30rpx;
+            background: $app-bg-fill;
+            border-radius: $app-radius-pill; // 搜索框胶囊
             padding: 12rpx 24rpx;
 
             .search-icon {
@@ -1572,8 +1577,8 @@ async function goToShop() {
                 background: transparent;
                 border: none;
                 outline: none;
-                font-size: 28rpx;
-                color: #333;
+                font-size: $app-font-body-lg;
+                color: $app-text-1;
             }
 
             .clear-icon {
@@ -1589,12 +1594,12 @@ async function goToShop() {
 
         .goods-item {
             width: 330rpx;
-            background: #fff;
-            border-radius: 12rpx;
+            background: $app-bg-card;
+            border-radius: $app-radius-md; // 礼品卡归 $app-radius-md
             overflow: hidden;
             margin-bottom: 24rpx;
             position: relative;
-            box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.06);
+            box-shadow: $app-shadow-sm;
 
             .goods-item-inner {
                 width: 100%;
@@ -1607,14 +1612,14 @@ async function goToShop() {
                 left: 12rpx;
                 z-index: 2;
                 padding: 4rpx 14rpx;
-                border-radius: 20rpx;
-                background: rgba(198, 124, 92, 0.9);
+                border-radius: $app-radius-pill;
+                background: rgba($app-color-primary, 0.9);
                 color: #fff;
-                font-size: 20rpx;
+                font-size: $app-font-caption;
                 line-height: 1.4;
 
                 &.is-express {
-                    background: rgba(127, 168, 118, 0.9);
+                    background: rgba($app-color-success, 0.9);
                 }
             }
 
@@ -1629,9 +1634,9 @@ async function goToShop() {
                 padding-bottom: 36rpx;
 
                 .goods-title {
-                    font-size: 28rpx;
+                    font-size: $app-font-body-lg;
                     font-weight: bold;
-                    color: #222;
+                    color: $app-text-1;
                     margin-bottom: 12rpx;
                     line-height: 1.1;
                     overflow: hidden;
@@ -1646,8 +1651,9 @@ async function goToShop() {
                     display: flex;
                     align-items: center;
                     gap: 4rpx;
-                    color: #C67C5C;
-                    font-size: 26rpx;
+                    color: $app-color-points;
+                    font-family: $app-font-number; // 积分数字字族
+                    font-size: $app-font-body;
                     font-weight: bold;
                     margin-bottom: 8rpx;
                 }
@@ -1657,8 +1663,8 @@ async function goToShop() {
                     align-items: center;
 
                     .goods-price {
-                        font-size: 24rpx;
-                        color: #999;
+                        font-size: $app-font-caption; // 划线价弱化
+                        color: $app-text-3;
                     }
 
                     .goods-price-value {
@@ -1674,18 +1680,18 @@ async function goToShop() {
                 width: 54rpx;
                 height: 54rpx;
                 border-radius: 50%;
-                background: rgba(221, 133, 96, 0.9);
+                background: rgba($app-color-primary, 0.9);
                 display: flex;
                 align-items: center;
                 justify-content: center;
-                box-shadow: 0 2rpx 8rpx rgba(221, 133, 96, 0.2);
+                box-shadow: 0 2rpx 8rpx rgba($app-color-primary, 0.2);
                 transition: all 0.3s ease;
                 z-index: 10;
 
                 &:active {
                     transform: scale(0.92);
-                    background: rgba(221, 133, 96, 1);
-                    box-shadow: 0 1rpx 4rpx rgba(221, 133, 96, 0.3);
+                    background: rgba($app-color-primary, 1);
+                    box-shadow: 0 1rpx 4rpx rgba($app-color-primary, 0.3);
                 }
             }
         }
@@ -1705,17 +1711,17 @@ async function goToShop() {
         .hint-line {
             width: 48rpx;
             height: 2rpx;
-            background: linear-gradient(90deg, rgba(198, 124, 92, 0.1), rgba(198, 124, 92, 0.45));
+            background: linear-gradient(90deg, rgba($app-color-primary, 0.1), rgba($app-color-primary, 0.45));
 
             &:last-child {
-                background: linear-gradient(90deg, rgba(198, 124, 92, 0.45), rgba(198, 124, 92, 0.1));
+                background: linear-gradient(90deg, rgba($app-color-primary, 0.45), rgba($app-color-primary, 0.1));
             }
         }
 
         .hint-text {
-            font-size: 30rpx;
+            font-size: $app-font-title;
             font-weight: 600;
-            color: #c67c5c;
+            color: $app-color-primary;
             letter-spacing: 6rpx;
         }
     }
@@ -1728,14 +1734,14 @@ async function goToShop() {
         // 骨架卡外框与真实礼品卡 goods-item 一致：白底、圆角、阴影
         .skeleton-item {
             width: 330rpx;
-            background: #fff;
-            border-radius: 12rpx;
+            background: $app-bg-card;
+            border-radius: $app-radius-md;
             overflow: hidden;
             margin-bottom: 24rpx;
             padding-bottom: 36rpx;
-            box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.05);
+            box-shadow: $app-shadow-sm;
 
-            // 图片位：更浅的冷灰渐变占位
+            // 图片位：更浅的冷灰渐变占位（骨架刻意用冷灰与暖色页面区分，非 token 值）
             .skeleton-img {
                 width: 100%;
                 height: 330rpx;
@@ -1777,7 +1783,7 @@ async function goToShop() {
     backdrop-filter: blur(0px);
 
     &.poster-modal-show {
-        background: rgba(0, 0, 0, 0.8);
+        background: $app-bg-mask-heavy; // 海报全屏预览用沉浸遮罩
         backdrop-filter: blur(8rpx);
     }
 }
@@ -1812,7 +1818,7 @@ async function goToShop() {
     transition: all 0.3s ease;
     transform: scale(0.9);
     opacity: 0.7;
-    border-radius: 16rpx;
+    border-radius: $app-radius-md;
 
     &.poster-card-active {
         transform: scale(1);
@@ -1825,7 +1831,7 @@ async function goToShop() {
     width: 100%;
     height: 100%;
     transition: transform 0.3s ease;
-    border-radius: 16rpx;
+    border-radius: $app-radius-md;
 }
 
 .poster-close-btn {
@@ -1895,15 +1901,15 @@ async function goToShop() {
     backdrop-filter: blur(0px);
 
     &.member-modal-show {
-        background: rgba(0, 0, 0, 0.5);
+        background: $app-bg-mask; // 普通弹窗标准遮罩
         backdrop-filter: blur(4rpx);
     }
 }
 
 .member-qr-content {
     width: 560rpx;
-    background: #fff;
-    border-radius: 16rpx;
+    background: $app-bg-card;
+    border-radius: $app-radius-md; // 普通弹窗
     padding: 48rpx 40rpx;
     display: flex;
     flex-direction: column;
@@ -1945,7 +1951,7 @@ async function goToShop() {
     border-radius: 50%;
     overflow: hidden;
     margin-bottom: 24rpx;
-    background: #f0f0f0;
+    background: $app-bg-fill; // 头像占位底
     opacity: 0;
     transform: scale(0.6) translateY(30rpx);
     transition: all 0.4s ease;
@@ -1980,9 +1986,9 @@ async function goToShop() {
 }
 
 .member-name-modal {
-    font-size: 32rpx;
+    font-size: $app-font-title;
     font-weight: bold;
-    color: #333;
+    color: $app-text-1;
     margin-bottom: 8rpx;
     opacity: 0;
     transform: translateX(-20rpx);
@@ -1994,11 +2000,11 @@ async function goToShop() {
 }
 
 .member-type {
-    font-size: 24rpx;
-    color: #C67C5C;
-    background: rgba(221, 133, 96, 0.1);
+    font-size: $app-font-caption;
+    color: $app-color-primary;
+    background: rgba($app-color-primary, 0.1);
     padding: 8rpx 16rpx;
-    border-radius: 20rpx;
+    border-radius: $app-radius-pill;
     opacity: 0;
     transform: translateX(20rpx);
     animation: none;
@@ -2011,8 +2017,8 @@ async function goToShop() {
 .qr-code-area {
     width: 240rpx;
     height: 240rpx;
-    background: #f8f8f8;
-    border-radius: 12rpx;
+    background: $app-bg-fill;
+    border-radius: $app-radius-md;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -2036,8 +2042,8 @@ async function goToShop() {
 }
 
 .qr-tip {
-    font-size: 24rpx;
-    color: #999;
+    font-size: $app-font-caption;
+    color: $app-text-3;
     text-align: center;
     line-height: 1.4;
     opacity: 0;
@@ -2151,9 +2157,10 @@ async function goToShop() {
 /* 切换到美容师模式时首页整体换肤：上半屏深紫渐变 + 主题色转紫金，
    礼品列表保持白色浮层（顶部圆角衔接深色背景），一眼可辨当前模式 */
 .member-page.expert-mode {
+    // 整页夜色渐变为多档位定制（非 token 覆盖范围），与 theme.ts EXPERT_CARD_THEMES 同源，保留原值
     background: linear-gradient(180deg, #241a38 0%, #2e2450 620rpx, #3a2c5c 880rpx, #7b68a6 1060rpx, #e9e2f5 1240rpx, #ffffff 1400rpx);
 
-    // 入口 loading 遮罩融入夜色，避免恢复美容师模式时白屏闪烁
+    // 入口 loading 遮罩融入夜色，避免恢复美容师模式时白屏闪烁（夜色中间档，无对应 token，保留原值）
     .entry-loading {
         background: #241a38;
     }
@@ -2163,7 +2170,7 @@ async function goToShop() {
         background: transparent;
 
         .title {
-            color: #efe0b9;
+            color: $app-dark-gold;
         }
     }
 
@@ -2171,8 +2178,8 @@ async function goToShop() {
     .member-login-guide {
         background:
             linear-gradient(160deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0) 50%),
-            linear-gradient(135deg, #2e2450 0%, #17102b 100%);
-        border: 2rpx solid rgba(183, 138, 232, 0.25);
+            $app-gradient-card-expert; // 紫黑卡底与 token 完全同值
+        border: 2rpx solid rgba(183, 138, 232, 0.25); // #b78ae8 系淡紫描边，无对应 token，保留原值
     }
 
     // 品牌指示点：深底上转浅色，激活点转紫
@@ -2180,12 +2187,13 @@ async function goToShop() {
         background: rgba(255, 255, 255, 0.3);
 
         &.brand-dot-active {
-            background: #b78ae8;
+            background: #b78ae8; // 美容师浅紫激活点，无对应 token，保留原值
         }
     }
 
     // 功能按钮区：深紫玻璃底 + 淡紫文字，融入夜色主题
     .function-buttons {
+        // 紫金玻璃底与淡紫文字为 expert 运行时色板（theme.ts）的样式补充，无对应 token，保留原值
         .function-icon {
             background: linear-gradient(135deg, rgba(155, 110, 220, 0.35) 0%, rgba(90, 60, 150, 0.45) 100%);
             border: 1rpx solid rgba(183, 138, 232, 0.25);
@@ -2198,27 +2206,27 @@ async function goToShop() {
 
     // 礼品区白色浮层：顶部圆角衔接，强调色随主题换紫
     .mall-section {
-        border-radius: 32rpx 32rpx 0 0;
+        border-radius: $app-radius-lg $app-radius-lg 0 0;
         margin-top: 20rpx;
 
         .mall-header {
-            border-bottom-color: #e2dcef;
+            border-bottom-color: #e2dcef; // 淡紫分割线（expert 主题专属），保留原值
         }
 
         .sort-button {
-            color: #8b5cb8;
+            color: $app-color-expert;
         }
 
         .search-box {
-            background: #f0edf7;
+            background: #f0edf7; // 淡紫填充（expert 主题专属），保留原值
         }
 
         .goods-points {
-            color: #8b5cb8;
+            color: $app-color-expert;
         }
 
         .goods-delivery-tag {
-            background: rgba(139, 92, 184, 0.9);
+            background: rgba($app-color-expert, 0.9);
         }
     }
 }
