@@ -234,7 +234,13 @@ function onExportData() {
 		name: Crud.value?.params?.name,
 		catNumber: Crud.value?.params?.catNumber,
 		// productno: Crud.value?.params?.productno // 正品码已隐藏
-	});
+	}).then((res: any[]) =>
+		// 售价库内以分为单位存储，导出换算为元（cl-export-btn 传入 data 函数时不会应用列 formatter）
+		res.map((item: any) => ({
+			...item,
+			price: item.price / 100,
+		}))
+	);
 }
 
 // 下载导入模板
