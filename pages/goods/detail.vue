@@ -15,7 +15,7 @@
 			</view>
 			<view class="product-price-box">
 				<view class="product-score">
-					<uni-icons fontFamily="CustomFont" size="20" color="#C67C5C">{{ '\ue70c' }}</uni-icons>
+					<uni-icons fontFamily="CustomFont" size="20" :color="THEME.primary">{{ '\ue70c' }}</uni-icons>
 					<text class="score">{{ product.costPoints }}</text>
 				</view>
 				<view class="product-price">
@@ -58,6 +58,7 @@ import ConfirmBar from './components/confirmBar.vue';
 import { service } from '/@/cool';
 import { useUserStore } from '/@/cool/store/user';
 import { useUi } from '/@/uni_modules/cool-ui';
+import { THEME } from '/@/styles/theme';
 
 const product = ref<Eps.GoodsGoodsEntity>();
 const user = useUserStore();
@@ -139,7 +140,7 @@ onShow(async () => {
 
 <style lang="scss" scoped>
 .product-detail-page {
-	background: #FAF8F5;
+	background: $app-bg-page;
 	min-height: 100vh;
 
 	.header {
@@ -149,7 +150,7 @@ onShow(async () => {
 		padding: 16rpx 24rpx 0 24rpx;
 
 		.title {
-			font-size: 36rpx;
+			font-size: $app-font-title-lg;
 			font-weight: bold;
 		}
 
@@ -163,7 +164,7 @@ onShow(async () => {
 	.main-img-box {
 		position: relative;
 		width: 100%;
-		background: #fff;
+		background: $app-bg-card;
 		margin-top: 24rpx;
 		display: flex;
 		justify-content: center;
@@ -179,8 +180,8 @@ onShow(async () => {
 			position: absolute;
 			top: 24rpx;
 			right: 32rpx;
-			color: #C67C5C;
-			background: #fff;
+			color: $app-color-primary;
+			background: $app-bg-card;
 			border-radius: 50%;
 			padding: 8rpx;
 			z-index: 2;
@@ -188,21 +189,21 @@ onShow(async () => {
 	}
 
 	.product-info {
-		background: #fff;
+		background: $app-bg-card;
 		padding: 48rpx;
 		box-sizing: border-box;
-		border-radius: 24rpx 24rpx 0 0;
+		// 信息卡上浮结构：负 margin 压住主图 + 顶部大圆角
+		border-radius: $app-radius-lg $app-radius-lg 0 0;
 		margin-top: -24rpx;
 		position: relative;
 		z-index: 2;
-		box-shadow: 0 -4rpx 24rpx rgba(0, 0, 0, 0.04);
+		box-shadow: $app-shadow-sm;
 
 		.product-title {
-			font-family: Source Han Sans;
-			font-size: 38rpx;
-			font-weight: 600;
+			font-size: $app-font-title;
+			font-weight: bold;
 			line-height: 52rpx;
-			color: #222222;
+			color: $app-text-1;
 			margin-bottom: 24rpx;
 			letter-spacing: 1rpx;
 		}
@@ -211,8 +212,8 @@ onShow(async () => {
 			margin-bottom: 28rpx;
 
 			.description-text {
-				font-size: 28rpx;
-				color: #666;
+				font-size: $app-font-body-lg;
+				color: $app-text-2;
 				line-height: 42rpx;
 				letter-spacing: 0.5rpx;
 			}
@@ -224,16 +225,17 @@ onShow(async () => {
 			gap: 12rpx;
 		}
 
+		// 本页视觉焦点：积分价大数字
 		.product-score {
-			color: #C67C5C;
-			font-size: 34rpx;
+			color: $app-color-points;
 			display: flex;
 			align-items: center;
-			font-weight: bold;
 			gap: 8rpx;
 
 			.score {
-				font-size: 40rpx;
+				font-size: $app-font-display;
+				font-family: $app-font-number;
+				font-weight: bold;
 				letter-spacing: 1rpx;
 			}
 		}
@@ -243,14 +245,14 @@ onShow(async () => {
 			align-items: center;
 
 			.cash-label {
-				font-size: 24rpx;
-				color: #999;
+				font-size: $app-font-caption;
+				color: $app-text-3;
 				margin-right: 8rpx;
 			}
 
 			.old-price {
-				font-size: 24rpx;
-				color: #999;
+				font-size: $app-font-caption;
+				color: $app-text-3;
 				text-decoration: line-through;
 			}
 		}
@@ -262,28 +264,27 @@ onShow(async () => {
 			margin-top: 20rpx;
 
 			.delivery-label {
-				font-size: 26rpx;
-				color: #999;
+				font-size: $app-font-caption;
+				color: $app-text-3;
 			}
 
 			.delivery-value {
-				font-size: 26rpx;
-				color: #C67C5C;
+				font-size: $app-font-body;
+				color: $app-color-primary;
 				font-weight: 500;
 			}
 		}
 	}
 
-
-
 	.product-long-img-box {
 		margin-top: 28rpx;
 		padding-bottom: 250rpx;
 
+		// 章节标题弱化：不用主色，主色只留给积分价
 		.product-long-img-box-title {
-			font-size: 38rpx;
-			font-weight: 600;
-			color: #C67C5C;
+			font-size: $app-font-title;
+			font-weight: bold;
+			color: $app-text-1;
 			line-height: 52rpx;
 			padding: 0 42rpx;
 			letter-spacing: 2rpx;
@@ -297,43 +298,7 @@ onShow(async () => {
 			padding: 0 42rpx;
 			box-sizing: border-box;
 		}
-
-		.exchange-bar {
-			position: fixed;
-			left: 24rpx;
-			right: 24rpx;
-			bottom: 48rpx;
-			background: #111;
-			color: #fff;
-			border-radius: 16rpx;
-			display: flex;
-			align-items: center;
-			justify-content: space-between;
-			padding: 24rpx 32rpx;
-			z-index: 10;
-
-			.score-info {
-				font-size: 28rpx;
-				font-weight: bold;
-
-				.current-score {
-					font-size: 22rpx;
-					font-weight: normal;
-					margin-left: 16rpx;
-				}
-			}
-
-			.exchange-btn {
-				background: #fff;
-				color: #111;
-				border-radius: 8rpx;
-				font-size: 32rpx;
-				font-weight: bold;
-				padding: 12rpx 48rpx;
-			}
-		}
 	}
-
 
 }
 

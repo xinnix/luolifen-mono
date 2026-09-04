@@ -2,13 +2,13 @@
     <view class="confirm-bar">
         <view class="score-info">
 
-            <uni-icons fontFamily="CustomFont" size="24" color="#C67C5C">{{ '\ue70c' }}</uni-icons>
+            <uni-icons fontFamily="CustomFont" size="24" :color="THEME.primary">{{ '\ue70c' }}</uni-icons>
             <text class="score-value">{{ points }}</text>
             <text class="current-score" v-if="user.token && isInsufficient">积分不足</text>
         </view>
         <view class="action-btns">
             <view class="cart-btn" @click="onAddCart" v-if="showCartBtn">
-                <uni-icons type="cart" size="24" color="#333" />
+                <uni-icons type="cart" size="24" :color="THEME.text1" />
             </view>
             <view class="pay-btn" :class="{ 'disabled': !user.token || isInsufficient }" @click="onConfirm">
                 {{ !user.token ? '未登录' : (isInsufficient ? '积分不足' : btnText) }}
@@ -20,6 +20,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useCool, useStore } from '/@/cool';
+import { THEME } from '/@/styles/theme';
 
 const { router } = useCool();
 const { user } = useStore();
@@ -93,17 +94,17 @@ function onAddCart() {
 <style lang="scss" scoped>
 .confirm-bar {
     width: 750rpx;
-    height: 180rpx;
     margin: 0 auto;
-    background: #fff;
-    color: #333;
+    background: $app-bg-card;
+    color: $app-text-1;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 36rpx 42rpx 56rpx 42rpx;
+    padding: 36rpx 42rpx;
+    // 底部固定容器：追加安全区
+    padding-bottom: calc(32rpx + env(safe-area-inset-bottom));
     box-sizing: border-box;
-    z-index: 100;
-    box-shadow: 0 -2rpx 12rpx rgba(0, 0, 0, 0.08);
+    box-shadow: 0 -2rpx 12rpx rgba(0, 0, 0, 0.08); // 顶部投影（浮层阴影反向，色值同 $app-shadow-md 色系）
     position: fixed;
     bottom: 0;
     left: 0;
@@ -118,43 +119,44 @@ function onAddCart() {
 }
 
 .score-info {
-    font-size: 30rpx;
+    font-size: $app-font-body-lg;
     font-weight: bold;
     display: flex;
     align-items: center;
     justify-content: center;
-    color: #C67C5C;
+    color: $app-color-points;
     gap: 8rpx;
 
     .score-icon {
         margin-right: 8rpx;
-        font-size: 26rpx;
+        font-size: $app-font-body;
     }
 
+    // 本组件视觉焦点：积分数字（与 confirmOrder 合计规格一致）
     .score-value {
-        font-family: Alimama Agile VF;
-        font-size: 40rpx;
+        font-family: $app-font-number;
+        font-size: $app-font-display;
         font-weight: bold;
         line-height: 48rpx;
         text-align: center;
         display: flex;
         align-items: center;
         letter-spacing: 1rpx;
-        color: #C67C5C;
+        color: $app-color-points;
     }
 
     .current-score {
-        font-size: 22rpx;
+        font-size: $app-font-caption;
         font-weight: normal;
         margin-left: 16rpx;
-        color: #999;
+        color: $app-text-3;
     }
 }
 
 .cart-btn {
-    background: #fff;
-    border: 2rpx solid #E5E5E5;
-    border-radius: 8rpx;
+    background: $app-bg-card;
+    border: 2rpx solid $app-border-color;
+    border-radius: $app-radius-pill;
     width: 88rpx;
     height: 88rpx;
     display: flex;
@@ -164,23 +166,23 @@ function onAddCart() {
 }
 
 .pay-btn {
-    background: linear-gradient(135deg, #C67C5C 0%, #B5695D 100%);
-    color: #fff;
-    border-radius: 12rpx;
-    font-size: 34rpx;
+    background: $app-gradient-primary;
+    color: $app-text-inverse;
+    border-radius: $app-radius-pill;
+    font-size: $app-font-body-lg;
     font-weight: bold;
     padding: 0 40rpx;
     min-width: 260rpx;
-    height: 92rpx;
+    height: $app-btn-height;
     display: flex;
     align-items: center;
     justify-content: center;
     letter-spacing: 2rpx;
-    box-shadow: 0 6rpx 20rpx rgba(198, 124, 92, 0.3);
+    box-shadow: $app-shadow-primary;
 
     &.disabled {
-        background: #E8E4E0;
-        color: #999;
+        background: $app-border-color;
+        color: $app-text-3;
         box-shadow: none;
     }
 }

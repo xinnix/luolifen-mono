@@ -7,13 +7,13 @@
                 <view class="delivery-type-tabs">
                     <view class="delivery-tab" :class="{ active: deliveryType === 'pickup' }"
                         @click="selectDeliveryType('pickup')">
-                        <uni-icons type="shop" size="20" :color="deliveryType === 'pickup' ? '#C67C5C' : '#999'" />
+                        <uni-icons type="shop" size="20" :color="deliveryType === 'pickup' ? THEME.primary : THEME.text3" />
                         <text class="tab-text">门店自提</text>
                     </view>
                     <view class="delivery-tab" :class="{ active: deliveryType === 'express' }"
                         @click="selectDeliveryType('express')">
                         <uni-icons type="paperplane" size="20"
-                            :color="deliveryType === 'express' ? '#C67C5C' : '#999'" />
+                            :color="deliveryType === 'express' ? THEME.primary : THEME.text3" />
                         <text class="tab-text">快递配送</text>
                     </view>
                 </view>
@@ -29,20 +29,20 @@
                     <view class="shop-header">
                         <view class="shop-left">
                             <view class="shop-name-row">
-                                <uni-icons type="home" size="18" color="#555" class="name-icon" />
+                                <uni-icons type="home" size="18" :color="THEME.text1" class="name-icon" />
                                 <text class="shop-name">{{ currentShop?.name }}</text>
-                                <uni-icons type="right" size="16" color="#999" @click="goShopSelect"
+                                <uni-icons type="right" size="16" :color="THEME.text3" @click="goShopSelect"
                                     v-if="!user.info?.dealerId" />
                             </view>
                         </view>
                     </view>
                     <view class="shop-address-row">
-                        <uni-icons type="location-filled" size="16" color="#555" class="address-icon" />
+                        <uni-icons type="location-filled" size="16" :color="THEME.text2" class="address-icon" />
                         <text class="shop-address">{{ currentShop?.address }}</text>
                     </view>
                 </view>
                 <view v-else class="no-shop-tip">
-                    <uni-icons type="info" size="24" color="#C67C5C" />
+                    <uni-icons type="info" size="24" :color="THEME.primary" />
                     <view class="tip-content">
                         <text class="tip-text">{{ userCity || '当前城市' }}暂无自提门店</text>
                         <text class="tip-action" @click="goShopSelect">浏览其他城市门店</text>
@@ -61,18 +61,18 @@
                             <text class="receiver-name">{{ selectedAddress.name }}</text>
                             <text class="receiver-phone">{{ selectedAddress.phone }}</text>
                         </view>
-                        <!-- <uni-icons type="right" size="16" color="#999" /> -->
+                        <!-- <uni-icons type="right" size="16" :color="THEME.text3" /> -->
                     </view>
                     <view class="address-detail-row">
-                        <uni-icons type="location-filled" size="16" color="#555" class="address-icon" />
+                        <uni-icons type="location-filled" size="16" :color="THEME.text2" class="address-icon" />
                         <text class="address-detail">{{ selectedAddress.province }} {{ selectedAddress.city }} {{
                             selectedAddress.district }} {{ selectedAddress.detail }}</text>
                     </view>
                 </view>
                 <view v-else class="no-address">
-                    <uni-icons type="plus" size="24" color="#C67C5C" />
+                    <uni-icons type="plus" size="24" :color="THEME.primary" />
                     <text class="no-address-text">请选择收货地址</text>
-                    <uni-icons type="right" size="16" color="#999" />
+                    <uni-icons type="right" size="16" :color="THEME.text3" />
                 </view>
             </view>
 
@@ -84,7 +84,7 @@
                         <view class="goods-title">{{ item.name }}</view>
                         <view class="goods-bottom">
                             <view class="goods-score">
-                                <uni-icons fontFamily="CustomFont" size="16" color="#C67C5C">{{ '\ue70c'
+                                <uni-icons fontFamily="CustomFont" size="16" :color="THEME.primary">{{ '\ue70c'
                                 }}</uni-icons>
                                 <text class="score-value">{{ item.costPoints || item.points || 0 }}</text>
                             </view>
@@ -99,17 +99,17 @@
             <view class="payment-section">
                 <view class="payment-item" @click="selectPay('points')">
                     <view class="payment-left">
-                        <uni-icons type="wallet" size="20" color="#333" class="payment-icon" />
+                        <uni-icons type="wallet" size="20" :color="THEME.text1" class="payment-icon" />
                         <text class="payment-label">积分支付</text>
                         <text class="payment-desc">(可用积分{{ displayCurrentPoints }})</text>
                     </view>
                     <view class="payment-check" v-if="payType === 'points'">
-                        <uni-icons type="checkbox-filled" size="20" color="#000" />
+                        <uni-icons type="checkbox-filled" size="20" :color="THEME.primary" />
                     </view>
                 </view>
                 <!-- 积分不足提示 -->
                 <view class="points-warning" v-if="isPointsInsufficient">
-                    <uni-icons type="info" size="16" color="#ff4444" />
+                    <uni-icons type="info" size="16" :color="THEME.error" />
                     <text class="warning-text">{{ insufficientDetail || '积分不足，请确认各品牌账户余额' }}</text>
                 </view>
             </view>
@@ -123,7 +123,7 @@
                 <view class="summary-row total">
                     <text class="summary-label">合计积分</text>
                     <view class="summary-points">
-                        <uni-icons fontFamily="CustomFont" size="24" color="#C67C5C">{{ '\ue70c' }}</uni-icons>
+                        <uni-icons fontFamily="CustomFont" size="24" :color="THEME.primary">{{ '\ue70c' }}</uni-icons>
                         <text class="summary-points-value">{{ totalPoints }}</text>
                     </view>
                 </view>
@@ -145,7 +145,7 @@
                 <view class="confirm-dialog" @click.stop>
                     <view class="dialog-header">
                         <view class="warning-icon">
-                            <uni-icons fontFamily="CustomFont" size="24" color="#C67C5C">{{ '\ue710' }}</uni-icons>
+                            <uni-icons fontFamily="CustomFont" size="24" :color="THEME.primary">{{ '\ue710' }}</uni-icons>
                         </view>
                         <text class="dialog-title">兑换提醒</text>
                         <text class="dialog-subtitle">兑换积分不可逆，你仍想要兑换吗？</text>
@@ -194,6 +194,7 @@ import { onLoad } from '@dcloudio/uni-app';
 import { useUserStore } from '/@/cool/store/user';
 import { router, useCool } from '/@/cool';
 import { useUi } from '/@/uni_modules/cool-ui';
+import { THEME } from '/@/styles/theme';
 
 const payType = ref<string>('points');
 // 商城场景：''=普通商城（购买积分） / 'expert'=美容师商城（销售积分），由入口页 query 透传
@@ -689,16 +690,16 @@ async function submitOrder() {
 <style lang="scss" scoped>
 .confirm-order-page {
     min-height: 100vh;
-    background: #FAF8F5;
+    background: $app-bg-page;
     padding-bottom: 180rpx;
 }
 
 /* 配送方式选择卡片 */
 .delivery-type-card {
-    background: #fff;
-    margin: 30rpx 30rpx 20rpx 30rpx;
+    background: $app-bg-card;
+    margin: 30rpx $app-page-padding 20rpx $app-page-padding;
     padding: 24rpx;
-    border-radius: 16rpx;
+    border-radius: $app-radius-md;
 }
 
 .delivery-type-tabs {
@@ -713,34 +714,35 @@ async function submitOrder() {
     align-items: center;
     justify-content: center;
     padding: 24rpx 16rpx;
-    background: #F5F0EB;
-    border-radius: 12rpx;
+    background: $app-bg-fill;
+    border-radius: $app-radius-md;
     gap: 8rpx;
     transition: all 0.3s;
 
     &.active {
-        background: rgba(184, 142, 127, 0.15);
-        border: 2rpx solid #C67C5C;
+        background: $app-color-primary-bg;
+        border: 2rpx solid $app-color-primary;
     }
 }
 
 .tab-text {
-    font-size: 26rpx;
-    color: #333;
+    font-size: $app-font-body;
+    color: $app-text-1;
     font-weight: 500;
 }
 
 .delivery-tab.active .tab-text {
-    color: #C67C5C;
+    color: $app-color-primary;
     font-weight: 600;
 }
 
 .shop-info-card {
-    background: rgba(196, 196, 196, 0.1);
-    margin: 0rpx 30rpx 30rpx 30rpx;
+    background: $app-bg-card;
+    margin: 0rpx $app-page-padding 30rpx $app-page-padding;
     padding: 36rpx;
     box-sizing: border-box;
-    border-radius: 16rpx;
+    border-radius: $app-radius-md;
+    box-shadow: $app-shadow-sm;
     position: relative;
 }
 
@@ -763,33 +765,35 @@ async function submitOrder() {
 }
 
 .tip-text {
-    font-size: 28rpx;
-    color: #666;
+    font-size: $app-font-body-lg;
+    color: $app-text-2;
     line-height: 1.4;
 }
 
 .tip-action {
-    font-size: 26rpx;
-    color: #C67C5C;
+    font-size: $app-font-body;
+    color: $app-color-primary;
     text-decoration: underline;
     cursor: pointer;
 }
 
 /* 收货地址卡片 */
 .address-info-card {
-    background: rgba(196, 196, 196, 0.1);
-    margin: 0rpx 30rpx 30rpx 30rpx;
+    background: $app-bg-card;
+    margin: 0rpx $app-page-padding 30rpx $app-page-padding;
     padding: 36rpx;
     box-sizing: border-box;
-    border-radius: 16rpx;
+    border-radius: $app-radius-md;
+    box-shadow: $app-shadow-sm;
     position: relative;
     cursor: pointer;
 }
 
 .express-badge {
-    background: #7FA876;
+    background: $app-color-success;
     padding: 6rpx 16rpx;
-    border-radius: 0rpx 16rpx 0rpx 16rpx;
+    // 保留对角圆角形状，角标圆角归一到 sm
+    border-radius: 0rpx $app-radius-sm 0rpx $app-radius-sm;
 }
 
 .express-badge--floating {
@@ -800,8 +804,8 @@ async function submitOrder() {
 }
 
 .express-text {
-    font-size: 24rpx;
-    color: #fff;
+    font-size: $app-font-caption;
+    color: $app-text-inverse;
     font-weight: 600;
 }
 
@@ -819,14 +823,15 @@ async function submitOrder() {
 }
 
 .receiver-name {
-    font-size: 32rpx;
+    font-size: $app-font-title;
     font-weight: bold;
-    color: #333;
+    color: $app-text-1;
 }
 
 .receiver-phone {
-    font-size: 28rpx;
-    color: #666;
+    font-size: $app-font-body-lg;
+    font-family: $app-font-number;
+    color: $app-text-2;
 }
 
 .address-detail-row {
@@ -837,8 +842,8 @@ async function submitOrder() {
 }
 
 .address-detail {
-    font-size: 24rpx;
-    color: #666;
+    font-size: $app-font-body;
+    color: $app-text-2;
     flex: 1;
     line-height: 1.5;
 }
@@ -852,8 +857,8 @@ async function submitOrder() {
 }
 
 .no-address-text {
-    font-size: 28rpx;
-    color: #C67C5C;
+    font-size: $app-font-body-lg;
+    color: $app-color-primary;
     font-weight: 500;
 }
 
@@ -881,15 +886,16 @@ async function submitOrder() {
 }
 
 .shop-name {
-    font-size: 32rpx;
+    font-size: $app-font-title;
     font-weight: bold;
-    color: #333;
+    color: $app-text-1;
 }
 
 .pickup-badge {
-    background: #C67C5C;
+    background: $app-color-primary;
     padding: 6rpx 16rpx;
-    border-radius: 0rpx 16rpx 0rpx 16rpx;
+    // 保留对角圆角形状，角标圆角归一到 sm
+    border-radius: 0rpx $app-radius-sm 0rpx $app-radius-sm;
 }
 
 .pickup-badge--floating {
@@ -900,8 +906,8 @@ async function submitOrder() {
 }
 
 .pickup-text {
-    font-size: 24rpx;
-    color: #fff;
+    font-size: $app-font-caption;
+    color: $app-text-inverse;
     font-weight: 600;
 }
 
@@ -917,8 +923,8 @@ async function submitOrder() {
 }
 
 .shop-address {
-    font-size: 24rpx;
-    color: #666;
+    font-size: $app-font-body;
+    color: $app-text-2;
     flex: 1;
     line-height: 1.4;
 }
@@ -926,16 +932,17 @@ async function submitOrder() {
 /* 移除了操作图标区域 */
 
 .goods-list {
-    margin: 32rpx;
+    margin: $app-page-padding;
 }
 
 .goods-card {
-    background: #fff;
+    background: $app-bg-card;
     display: flex;
     align-items: center;
-    padding: 24rpx;
+    padding: $app-card-padding;
     margin-bottom: 20rpx;
-    border-radius: 8rpx;
+    border-radius: $app-radius-md;
+    box-shadow: $app-shadow-sm;
 
     &:last-child {
         margin-bottom: 0;
@@ -946,8 +953,8 @@ async function submitOrder() {
     width: 120rpx;
     height: 120rpx;
     margin-right: 20rpx;
-    background: #f0f0f0;
-    border-radius: 8rpx;
+    background: $app-bg-fill;
+    border-radius: $app-radius-sm;
     flex-shrink: 0;
 }
 
@@ -959,9 +966,9 @@ async function submitOrder() {
 }
 
 .goods-title {
-    font-size: 30rpx;
+    font-size: $app-font-body-lg;
     font-weight: 600;
-    color: #333;
+    color: $app-text-1;
     line-height: 1.5;
     letter-spacing: 0.5rpx;
     overflow: hidden;
@@ -981,34 +988,35 @@ async function submitOrder() {
     display: flex;
     align-items: center;
     gap: 6rpx;
-    font-family: Alimama Agile VF;
+    font-family: $app-font-number;
     font-weight: bold;
-    color: #C67C5C;
+    color: $app-color-points;
 }
 
 .score-value {
-    font-size: 30rpx;
+    font-size: $app-font-body-lg;
     font-weight: bold;
-    color: #C67C5C;
+    color: $app-color-points;
     line-height: 1;
     letter-spacing: 0.5rpx;
 }
 
 .goods-quantity {
-    font-size: 24rpx;
-    color: #666;
+    font-size: $app-font-caption;
+    color: $app-text-2;
 }
 
 .goods-price {
-    font-size: 22rpx;
-    color: #999;
+    font-size: $app-font-caption;
+    color: $app-text-3;
 }
 
 .payment-section {
-    background: #fff;
-    margin: 32rpx;
-    border-radius: 8rpx;
-    border: 1rpx solid #eee;
+    background: $app-bg-card;
+    margin: $app-page-padding;
+    border-radius: $app-radius-md;
+    border: 1rpx solid $app-border-color;
+    box-shadow: $app-shadow-sm;
 }
 
 .payment-item {
@@ -1029,14 +1037,14 @@ async function submitOrder() {
 }
 
 .payment-label {
-    font-size: 28rpx;
-    color: #333;
+    font-size: $app-font-body-lg;
+    color: $app-text-1;
     margin-right: 12rpx;
 }
 
 .payment-desc {
-    font-size: 24rpx;
-    color: #999;
+    font-size: $app-font-caption;
+    color: $app-text-3;
 }
 
 .payment-check {
@@ -1049,21 +1057,22 @@ async function submitOrder() {
     align-items: center;
     gap: 8rpx;
     padding: 20rpx 24rpx;
-    background: #fff5f5;
-    border-top: 1rpx solid #ffe5e5;
+    background: $app-color-error-bg;
+    border-top: 1rpx solid rgba($app-color-error, 0.15);
 }
 
 .warning-text {
-    font-size: 24rpx;
-    color: #ff4444;
+    font-size: $app-font-caption;
+    color: $app-color-error;
     flex: 1;
 }
 
 .order-summary {
-    background: #fff;
-    margin: 32rpx;
-    padding: 24rpx;
-    border-radius: 8rpx;
+    background: $app-bg-card;
+    margin: $app-page-padding;
+    padding: $app-card-padding;
+    border-radius: $app-radius-md;
+    box-shadow: $app-shadow-sm;
 }
 
 .summary-row {
@@ -1073,7 +1082,7 @@ async function submitOrder() {
     padding: 16rpx 0;
 
     &.total {
-        border-top: 1rpx solid #f0f0f0;
+        border-top: 1rpx solid $app-border-color;
         margin-top: 8rpx;
         padding-top: 20rpx;
     }
@@ -1084,13 +1093,13 @@ async function submitOrder() {
 }
 
 .summary-label {
-    font-size: 28rpx;
-    color: #666;
+    font-size: $app-font-body-lg;
+    color: $app-text-2;
 }
 
 .summary-value {
-    font-size: 28rpx;
-    color: #333;
+    font-size: $app-font-body-lg;
+    color: $app-text-1;
     font-weight: 500;
 }
 
@@ -1100,17 +1109,20 @@ async function submitOrder() {
     gap: 6rpx;
 }
 
+// 本页视觉焦点：合计积分大数字
 .summary-points-value {
-    font-size: 40rpx;
+    font-size: $app-font-display;
+    font-family: $app-font-number;
     font-weight: bold;
-    color: #C67C5C;
+    color: $app-color-points;
     line-height: 1;
     letter-spacing: 1rpx;
 }
 
 .summary-cash-value {
-    font-size: 24rpx;
-    color: #999;
+    font-size: $app-font-caption;
+    font-family: $app-font-number;
+    color: $app-text-3;
     text-decoration: line-through;
 }
 
@@ -1119,30 +1131,31 @@ async function submitOrder() {
     left: 0;
     right: 0;
     bottom: 0;
-    background: #fff;
+    background: $app-bg-card;
     padding: 32rpx 24rpx;
+    // 底部固定容器：追加安全区
     padding-bottom: calc(32rpx + env(safe-area-inset-bottom));
-    box-shadow: 0 -2rpx 12rpx rgba(0, 0, 0, 0.08);
+    box-shadow: 0 -2rpx 12rpx rgba(0, 0, 0, 0.08); // 顶部投影（浮层阴影反向，色值同 $app-shadow-md 色系）
 }
 
 .confirm-btn {
     width: 100%;
-    height: 100rpx;
-    background: linear-gradient(135deg, #C67C5C 0%, #B5695D 100%);
-    color: #fff;
+    height: $app-btn-height;
+    background: $app-gradient-primary;
+    color: $app-text-inverse;
     border: none;
-    border-radius: 12rpx;
-    font-size: 34rpx;
+    border-radius: $app-radius-pill;
+    font-size: $app-font-body-lg;
     font-weight: bold;
     display: flex;
     align-items: center;
     justify-content: center;
     letter-spacing: 2rpx;
-    box-shadow: 0 8rpx 24rpx rgba(198, 124, 92, 0.3);
+    box-shadow: $app-shadow-primary;
 
     &.disabled {
-        background: #E8E4E0;
-        color: #999;
+        background: $app-border-color;
+        color: $app-text-3;
         box-shadow: none;
     }
 }
@@ -1158,7 +1171,7 @@ async function submitOrder() {
     left: 0;
     right: 0;
     bottom: 0;
-    background: rgba(0, 0, 0, 0.5);
+    background: $app-bg-mask;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1167,8 +1180,9 @@ async function submitOrder() {
 
 .confirm-dialog {
     width: 650rpx;
-    background: #fff;
-    border-radius: 16rpx;
+    background: $app-bg-card;
+    border-radius: $app-radius-md;
+    box-shadow: $app-shadow-md;
     overflow: hidden;
 }
 
@@ -1183,7 +1197,7 @@ async function submitOrder() {
 .warning-icon {
     width: 80rpx;
     height: 80rpx;
-    background: #F8F8F8;
+    background: $app-bg-fill;
     border-radius: 50%;
     display: flex;
     align-items: center;
@@ -1192,22 +1206,22 @@ async function submitOrder() {
 }
 
 .dialog-title {
-    font-size: 36rpx;
+    font-size: $app-font-title-lg;
     font-weight: bold;
-    color: #333;
+    color: $app-text-1;
     margin-bottom: 16rpx;
 }
 
 .dialog-subtitle {
-    font-size: 28rpx;
-    color: #c4c4c4;
+    font-size: $app-font-body-lg;
+    color: $app-text-3;
     line-height: 1.4;
 }
 
 .dialog-content {
     padding: 0 40rpx;
-    border-top: 1rpx solid #F0F0F0;
-    border-bottom: 1rpx solid #F0F0F0;
+    border-top: 1rpx solid $app-border-color;
+    border-bottom: 1rpx solid $app-border-color;
 }
 
 .info-row {
@@ -1215,7 +1229,7 @@ async function submitOrder() {
     align-items: center;
     justify-content: space-between;
     padding: 18rpx 0;
-    border-bottom: 1rpx solid #F8F8F8;
+    border-bottom: 1rpx solid $app-border-color;
 
     &:last-child {
         border-bottom: none;
@@ -1223,20 +1237,22 @@ async function submitOrder() {
 }
 
 .info-label {
-    font-size: 28rpx;
-    color: #666;
+    // 表单 label 次要信息弱化
+    font-size: $app-font-caption;
+    color: $app-text-3;
     width: 120rpx;
 }
 
 .info-value {
-    font-size: 28rpx;
-    color: #333;
+    font-size: $app-font-body-lg;
+    color: $app-text-1;
     font-weight: 500;
     text-align: right;
 
 
     &.negative {
-        color: #FF4444;
+        // 积分支出 -N：中性事实用深灰（$app-color-points-minus）
+        color: $app-color-points-minus;
     }
 }
 
@@ -1248,12 +1264,12 @@ async function submitOrder() {
 
 .cancel-btn {
     flex: 1;
-    height: 88rpx;
-    background: #F8F8F8;
-    color: #666;
+    height: $app-btn-height;
+    background: $app-bg-fill;
+    color: $app-text-2;
     border: none;
-    border-radius: 8rpx;
-    font-size: 28rpx;
+    border-radius: $app-radius-pill;
+    font-size: $app-font-body-lg;
     font-weight: 500;
     display: flex;
     align-items: center;
@@ -1266,16 +1282,17 @@ async function submitOrder() {
 
 .confirm-submit-btn {
     flex: 1;
-    height: 88rpx;
-    background: #C67C5C;
-    color: #fff;
+    height: $app-btn-height;
+    background: $app-gradient-primary;
+    color: $app-text-inverse;
     border: none;
-    border-radius: 8rpx;
-    font-size: 28rpx;
-    font-weight: 500;
+    border-radius: $app-radius-pill;
+    font-size: $app-font-body-lg;
+    font-weight: bold;
     display: flex;
     align-items: center;
     justify-content: center;
+    box-shadow: $app-shadow-primary;
 }
 
 .confirm-submit-btn::after {
