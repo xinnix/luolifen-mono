@@ -27,7 +27,7 @@
                         </view>
                         <view class="coupon-desc">{{ coupon.description }}</view>
                         <view class="coupon-location">
-                            <uni-icons type="location" size="12" color="#999"></uni-icons>
+                            <uni-icons type="location" size="12" :color="THEME.text3"></uni-icons>
                             <text>{{ coupon.location }}</text>
                         </view>
                     </view>
@@ -57,13 +57,13 @@
             </view>
         </view>
 
-        <!-- 券码弹窗 -->
-        <cl-popup ref="codePopup" type="center" background-color="#fff">
+        <!-- 券码弹窗（遮罩用 modal-background 对齐 $app-bg-mask 值） -->
+        <cl-popup ref="codePopup" type="center" background-color="#fff" modal-background="rgba(0, 0, 0, 0.5)">
             <view class="code-popup">
                 <view class="popup-header">
                     <view class="popup-title">{{ selectedCoupon?.title }}</view>
                     <view class="popup-close" @click="closeCodePopup">
-                        <uni-icons type="close" size="20" color="#999"></uni-icons>
+                        <uni-icons type="close" size="20" :color="THEME.text3"></uni-icons>
                     </view>
                 </view>
                 <view class="popup-content">
@@ -79,8 +79,8 @@
             </view>
         </cl-popup>
 
-        <!-- 菜单弹窗 -->
-        <cl-popup ref="menuPopup" type="top">
+        <!-- 菜单弹窗（遮罩用 modal-background 对齐 $app-bg-mask 值） -->
+        <cl-popup ref="menuPopup" type="top" modal-background="rgba(0, 0, 0, 0.5)">
             <view class="menu-popup">
                 <view class="menu-item" @click="handleMenuAction('help')">
                     <text>使用帮助</text>
@@ -97,6 +97,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { service } from '/@/cool'
+import { THEME } from '/@/styles/theme'
 
 // 卡券类型定义
 interface CouponItem {
@@ -308,67 +309,33 @@ const getStatusText = (status: string) => {
 <style lang="scss" scoped>
 .coupon-page {
     min-height: 100vh;
-    background-color: #f5f5f5;
+    background-color: $app-bg-page;
 }
 
-.custom-navbar {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 88rpx;
-    background-color: #fff;
-    border-bottom: 1rpx solid #eee;
-    z-index: 1000;
-
-    .navbar-content {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        height: 100%;
-        padding: 0 32rpx;
-        padding-top: 44rpx;
-    }
-
-    .nav-left,
-    .nav-right {
-        width: 60rpx;
-        height: 60rpx;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-    }
-
-    .nav-title {
-        font-size: 36rpx;
-        font-weight: 600;
-        color: #333;
-    }
-}
+// 原页内自绘 88rpx 固定导航栏（.custom-navbar）已删除：
+// 模板中并无对应节点（死样式），且本页原生导航已有"卡券"标题，保留会重复。
 
 .tabs-container {
-    // position: fixed;
-    // top: 88rpx;
     left: 0;
     right: 0;
-    background-color: #fff;
-    border-bottom: 1rpx solid #eee;
+    background-color: $app-bg-card;
+    border-bottom: 1rpx solid $app-border-color;
     z-index: 999;
 
     .tabs {
         display: flex;
-        padding: 0 32rpx;
+        padding: 0 $app-page-padding;
 
         .tab-item {
             flex: 1;
             text-align: center;
             padding: 28rpx 0;
-            font-size: 28rpx;
-            color: #666;
+            font-size: $app-font-body;
+            color: $app-text-2;
             position: relative;
 
             &.active {
-                color: #333;
+                color: $app-text-1;
                 font-weight: 600;
 
                 &::after {
@@ -379,7 +346,8 @@ const getStatusText = (status: string) => {
                     transform: translateX(-50%);
                     width: 40rpx;
                     height: 4rpx;
-                    background-color: #e6b76a;
+                    // 券面金语义：下划线对齐券色 token
+                    background-color: $app-color-warning;
                     border-radius: 2rpx;
                 }
             }
@@ -388,13 +356,15 @@ const getStatusText = (status: string) => {
 }
 
 .coupon-list {
-    margin-top: 176rpx;
-    padding: 32rpx;
+    // 原为固定导航+固定 tab 预留的 176rpx 偏移，二者均已不存在，归零
+    margin-top: 0;
+    padding: $app-page-padding;
 
     .coupon-item {
-        background-color: #fff;
-        border-radius: 16rpx;
-        margin-bottom: 24rpx;
+        background-color: $app-bg-card;
+        border-radius: $app-radius-md;
+        box-shadow: $app-shadow-sm;
+        margin-bottom: $app-space-md;
         overflow: hidden;
         position: relative;
 
@@ -408,39 +378,39 @@ const getStatusText = (status: string) => {
 
         .coupon-content {
             display: flex;
-            padding: 32rpx;
+            padding: $app-card-padding;
 
             .coupon-left {
                 flex: 1;
-                margin-right: 24rpx;
+                margin-right: $app-space-md;
 
                 .coupon-title {
-                    font-size: 32rpx;
+                    font-size: $app-font-title;
                     font-weight: 600;
-                    color: #333;
-                    margin-bottom: 16rpx;
+                    color: $app-text-1;
+                    margin-bottom: $app-space-sm;
                 }
 
                 .coupon-validity {
-                    font-size: 24rpx;
-                    color: #999;
+                    font-size: $app-font-caption;
+                    color: $app-text-3;
                     margin-bottom: 12rpx;
                 }
 
                 .coupon-desc {
-                    font-size: 24rpx;
-                    color: #666;
-                    margin-bottom: 16rpx;
+                    font-size: $app-font-caption;
+                    color: $app-text-3;
+                    margin-bottom: $app-space-sm;
                 }
 
                 .coupon-location {
                     display: flex;
                     align-items: center;
-                    font-size: 24rpx;
-                    color: #999;
+                    font-size: $app-font-caption;
+                    color: $app-text-3;
 
                     text {
-                        margin-left: 8rpx;
+                        margin-left: $app-space-xs;
                     }
                 }
             }
@@ -450,25 +420,17 @@ const getStatusText = (status: string) => {
                 align-items: center;
 
                 .coupon-btn {
-                    padding: 16rpx 32rpx;
-                    background-color: #333;
-                    color: #fff;
-                    font-size: 24rpx;
-                    border-radius: 8rpx;
+                    padding: 16rpx $app-space-lg;
+                    background: $app-gradient-primary;
+                    color: $app-text-inverse;
+                    font-size: $app-font-body;
+                    border-radius: $app-radius-pill;
 
-                    &.disabled {
-                        background-color: #ccc;
-                        color: #999;
-                    }
-
-                    &.expired {
-                        background-color: #f5f5f5;
-                        color: #999;
-                    }
-
+                    &.disabled,
+                    &.expired,
                     &.used {
-                        background-color: #f5f5f5;
-                        color: #999;
+                        background: $app-bg-fill;
+                        color: $app-text-3;
                     }
                 }
             }
@@ -476,13 +438,13 @@ const getStatusText = (status: string) => {
 
         .status-tag {
             position: absolute;
-            top: 16rpx;
-            right: 16rpx;
+            top: $app-space-sm;
+            right: $app-space-sm;
             padding: 4rpx 12rpx;
-            background-color: rgba(0, 0, 0, 0.1);
-            color: #999;
-            font-size: 20rpx;
-            border-radius: 8rpx;
+            background-color: $app-bg-fill;
+            color: $app-text-3;
+            font-size: $app-font-caption;
+            border-radius: $app-radius-sm;
         }
     }
 }
@@ -492,38 +454,38 @@ const getStatusText = (status: string) => {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: 120rpx 32rpx;
+    padding: 120rpx $app-page-padding;
 
     .empty-image {
         width: 200rpx;
         height: 200rpx;
-        margin-bottom: 32rpx;
+        margin-bottom: $app-space-lg;
         opacity: 0.3;
     }
 
     .empty-text {
-        font-size: 28rpx;
-        color: #999;
+        font-size: $app-font-body;
+        color: $app-text-3;
     }
 }
 
 .code-popup {
     width: 600rpx;
-    background-color: #fff;
-    border-radius: 16rpx;
+    background-color: $app-bg-card;
+    border-radius: $app-radius-md;
     overflow: hidden;
 
     .popup-header {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        padding: 32rpx;
-        border-bottom: 1rpx solid #eee;
+        padding: $app-page-padding;
+        border-bottom: 1rpx solid $app-border-color;
 
         .popup-title {
-            font-size: 32rpx;
+            font-size: $app-font-title;
             font-weight: 600;
-            color: #333;
+            color: $app-text-1;
         }
 
         .popup-close {
@@ -536,57 +498,61 @@ const getStatusText = (status: string) => {
     }
 
     .popup-content {
-        padding: 48rpx 32rpx;
+        padding: $app-space-xl $app-page-padding;
         text-align: center;
 
         .qr-code {
-            margin-bottom: 32rpx;
+            margin-bottom: $app-space-lg;
 
             .qr-canvas {
                 width: 300rpx;
                 height: 300rpx;
-                border: 1rpx solid #eee;
-                border-radius: 8rpx;
+                border: 1rpx solid $app-border-color;
+                border-radius: $app-radius-sm;
             }
         }
 
+        // 券码大字：本页焦点数字
         .code-number {
-            font-size: 28rpx;
-            color: #333;
-            margin-bottom: 16rpx;
+            font-size: $app-font-display;
+            font-family: $app-font-number;
+            color: $app-text-1;
+            margin-bottom: $app-space-sm;
         }
 
         .code-tip {
-            font-size: 24rpx;
-            color: #999;
+            font-size: $app-font-caption;
+            color: $app-text-3;
         }
     }
 
     .popup-footer {
-        padding: 0 32rpx 32rpx;
+        padding: 0 $app-page-padding $app-page-padding;
 
         .popup-btn {
             width: 100%;
-            height: 88rpx;
-            background-color: #333;
-            color: #fff;
+            height: $app-btn-height;
+            background: $app-gradient-primary;
+            color: $app-text-inverse;
             border: none;
-            border-radius: 8rpx;
-            font-size: 28rpx;
+            border-radius: $app-radius-pill;
+            font-size: $app-font-body-lg;
+            font-weight: bold;
+            box-shadow: $app-shadow-primary;
         }
     }
 }
 
 .menu-popup {
-    background-color: #fff;
-    border-bottom-left-radius: 16rpx;
-    border-bottom-right-radius: 16rpx;
+    background-color: $app-bg-card;
+    border-bottom-left-radius: $app-radius-md;
+    border-bottom-right-radius: $app-radius-md;
 
     .menu-item {
-        padding: 32rpx;
-        border-bottom: 1rpx solid #eee;
-        font-size: 28rpx;
-        color: #333;
+        padding: $app-page-padding;
+        border-bottom: 1rpx solid $app-border-color;
+        font-size: $app-font-body-lg;
+        color: $app-text-1;
         text-align: center;
 
         &:last-child {

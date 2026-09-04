@@ -3,7 +3,7 @@
         <view class="score-dialog">
             <view class="score-dialog-icon">
                 <template v-if="iconType === 'uni'">
-                    <uni-icons :type="icon" size="48" color="#e06a2b" />
+                    <uni-icons :type="icon" size="48" :color="THEME.primary" />
                 </template>
                 <template v-else>
                     <image :src="icon" class="icon-img" mode="aspectFit" />
@@ -19,6 +19,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { THEME } from '/@/styles/theme';
 const props = defineProps({
     show: Boolean,
     icon: { type: String, default: '' }, // 支持图片路径或uni-icons类型
@@ -37,7 +38,7 @@ const props = defineProps({
     top: 0;
     right: 0;
     bottom: 0;
-    background: rgba(0, 0, 0, 0.35);
+    background: $app-bg-mask;
     z-index: 9999;
     display: flex;
     align-items: center;
@@ -46,25 +47,26 @@ const props = defineProps({
 
 .score-dialog {
     width: 520rpx;
-    background: #fff;
-    border-radius: 24rpx;
-    box-shadow: 0 8rpx 32rpx rgba(0, 0, 0, 0.08);
+    background: $app-bg-card;
+    border-radius: $app-radius-md;
+    box-shadow: $app-shadow-md;
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: 56rpx 32rpx 40rpx 32rpx;
+    padding: 56rpx $app-page-padding 40rpx $app-page-padding;
     box-sizing: border-box;
 }
 
+// 图标衬底圆改为主色浅底
 .score-dialog-icon {
     width: 96rpx;
     height: 96rpx;
-    background: #fff6ef;
+    background: $app-color-primary-bg;
     border-radius: 50%;
     display: flex;
     align-items: center;
     justify-content: center;
-    margin-bottom: 24rpx;
+    margin-bottom: $app-space-md;
 
     .icon-img {
         width: 48rpx;
@@ -73,37 +75,40 @@ const props = defineProps({
 }
 
 .score-dialog-title {
-    font-size: 32rpx;
+    font-size: $app-font-title;
     font-weight: bold;
-    color: #222;
-    margin-bottom: 8rpx;
+    color: $app-text-1;
+    margin-bottom: $app-space-xs;
     text-align: center;
 }
 
 .score-dialog-desc {
-    font-size: 24rpx;
-    color: #aaa;
-    margin-bottom: 24rpx;
+    font-size: $app-font-caption;
+    color: $app-text-3;
+    margin-bottom: $app-space-md;
     text-align: center;
 }
 
+// 积分到账数字：本组件焦点，积分色 + 数字字族
 .score-dialog-amount {
-    font-size: 48rpx;
-    color: #111;
+    font-size: $app-font-display;
+    font-family: $app-font-number;
+    color: $app-color-points;
     font-weight: bold;
-    margin-bottom: 32rpx;
+    margin-bottom: $app-space-lg;
     text-align: center;
 }
 
 .score-dialog-btn {
     width: 100%;
-    height: 80rpx;
-    background: #111;
-    color: #fff;
-    font-size: 26rpx;
-    line-height: 80rpx;
+    height: $app-btn-height;
+    background: $app-gradient-primary;
+    color: $app-text-inverse;
+    font-size: $app-font-body-lg;
+    line-height: $app-btn-height;
     font-weight: bold;
-    border-radius: 16rpx;
-    margin-top: 8rpx;
+    border-radius: $app-radius-pill;
+    box-shadow: $app-shadow-primary;
+    margin-top: $app-space-xs;
 }
 </style>

@@ -3,7 +3,7 @@
         <!-- 顶部搜索区域 -->
         <view class="search-section">
             <view class="search-box">
-                <uni-icons type="search" size="18" color="#999" />
+                <uni-icons type="search" size="18" :color="THEME.text3" />
                 <input class="search-input" v-model="searchKeyword" placeholder="搜索门店"
                     placeholder-class="search-placeholder" @input="onSearch" />
             </view>
@@ -19,7 +19,7 @@
 
                 <view v-for="(shops, city) in cityGroup" :key="city" class="city-group">
                     <view class="city-header">
-                        <uni-icons type="location" size="16" color="#666" />
+                        <uni-icons type="location" size="16" :color="THEME.text2" />
                         <text class="city-name">{{ city }}</text>
                         <text class="city-count">({{ shops.length }}家)</text>
                     </view>
@@ -33,12 +33,12 @@
                             </view>
 
                             <view class="shop-address">
-                                <uni-icons type="location" size="16" color="#666" />
+                                <uni-icons type="location" size="16" :color="THEME.text3" />
                                 <text class="address-text">{{ shop.address }}</text>
                             </view>
 
                             <view class="shop-phone" v-if="shop.phone">
-                                <uni-icons type="phone" size="16" color="#666" />
+                                <uni-icons type="phone" size="16" :color="THEME.text3" />
                                 <text class="phone-text">{{ shop.phone }}</text>
                             </view>
                         </view>
@@ -66,6 +66,7 @@
 import { ref, computed } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
 import { service, router, proxy } from '/@/cool';
+import { THEME } from '/@/styles/theme';
 
 // 用户当前位置
 interface LocationInfo {
@@ -455,16 +456,16 @@ onLoad(async (options: any) => {
     height: 100vh;
     display: flex;
     flex-direction: column;
-    background: #F5F5F5;
+    background: $app-bg-page;
 }
 
 .search-section {
-    background: #fff;
-    padding: 24rpx 32rpx;
+    background: $app-bg-card;
+    padding: $app-space-md $app-page-padding;
     display: flex;
     align-items: center;
-    gap: 24rpx;
-    box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.06);
+    gap: $app-space-md;
+    box-shadow: $app-shadow-sm;
     z-index: 100;
 }
 
@@ -472,19 +473,19 @@ onLoad(async (options: any) => {
     flex: 1;
     display: flex;
     align-items: center;
-    background: #F8F8F8;
-    border-radius: 24rpx;
+    background: $app-bg-fill;
+    border-radius: $app-radius-pill;
     padding: 16rpx 20rpx;
     gap: 12rpx;
 
     .search-input {
         flex: 1;
-        font-size: 28rpx;
-        color: #333;
+        font-size: $app-font-body-lg;
+        color: $app-text-1;
     }
 
     .search-placeholder {
-        color: #999;
+        color: $app-text-3;
     }
 }
 
@@ -498,44 +499,44 @@ onLoad(async (options: any) => {
 }
 
 .province-header {
-    background: #e8e8e8;
-    padding: 20rpx 32rpx;
+    background: $app-bg-fill;
+    padding: 20rpx $app-page-padding;
     position: sticky;
     top: 0;
     z-index: 50;
-    border-bottom: 1rpx solid #d0d0d0;
+    border-bottom: 1rpx solid $app-border-color;
 }
 
 .province-name {
-    font-size: 30rpx;
+    font-size: $app-font-body-lg;
     font-weight: bold;
-    color: #333;
+    color: $app-text-2;
     letter-spacing: 1rpx;
 }
 
 .city-group {
-    background: #fff;
+    background: $app-bg-card;
     margin-bottom: 2rpx;
 }
 
 .city-header {
     display: flex;
     align-items: center;
-    gap: 8rpx;
-    padding: 16rpx 32rpx;
-    background: #f8f8f8;
-    border-bottom: 1rpx solid #f0f0f0;
+    gap: $app-space-xs;
+    padding: $app-space-sm $app-page-padding;
+    background: $app-bg-fill;
+    border-bottom: 1rpx solid $app-border-color;
 }
 
 .city-name {
-    font-size: 26rpx;
+    font-size: $app-font-body;
     font-weight: 600;
-    color: #555;
+    color: $app-text-2;
 }
 
 .city-count {
-    font-size: 22rpx;
-    color: #999;
+    font-size: $app-font-caption;
+    color: $app-text-3;
     margin-left: 4rpx;
 }
 
@@ -544,37 +545,38 @@ onLoad(async (options: any) => {
 }
 
 .shop-item {
-    background: #fff;
-    padding: 28rpx 32rpx;
+    background: $app-bg-card;
+    padding: 28rpx $app-page-padding;
     margin: 0;
-    border-bottom: 1rpx solid #f0f0f0;
+    border-bottom: 1rpx solid $app-border-color;
     border-left: 4rpx solid transparent;
     position: relative;
     transition: all 0.3s;
 
     &:active {
-        background: #fafafa;
+        background: $app-bg-page;
     }
 
+    // 门店选中态：主色浅底 + 主色边 + 主色勾
     &.selected {
-        background: #fff8f5;
-        border-left-color: #C67C5C;
+        background: $app-color-primary-bg;
+        border-left-color: $app-color-primary;
 
         &::after {
             content: '\2713';
             position: absolute;
-            right: 32rpx;
+            right: $app-page-padding;
             top: 50%;
             transform: translateY(-50%);
             width: 40rpx;
             height: 40rpx;
-            background: #C67C5C;
+            background: $app-color-primary;
             border-radius: 50%;
             display: flex;
             align-items: center;
             justify-content: center;
-            color: #fff;
-            font-size: 24rpx;
+            color: $app-text-inverse;
+            font-size: $app-font-caption;
             font-weight: bold;
         }
     }
@@ -588,30 +590,33 @@ onLoad(async (options: any) => {
 }
 
 .shop-name {
-    font-size: 30rpx;
+    font-size: $app-font-body-lg;
     font-weight: 600;
-    color: #333;
+    color: $app-text-1;
     flex: 1;
-    margin-right: 16rpx;
+    margin-right: $app-space-sm;
 }
 
+// 距离为数字，用数字字族
 .shop-distance {
-    font-size: 24rpx;
-    color: #C67C5C;
+    font-size: $app-font-caption;
+    font-family: $app-font-number;
+    color: $app-color-primary;
     font-weight: 500;
     white-space: nowrap;
 }
 
+// 门店地址/电话等 meta 信息：caption + 三级文字
 .shop-address {
     display: flex;
     align-items: flex-start;
-    gap: 8rpx;
-    margin-bottom: 8rpx;
+    gap: $app-space-xs;
+    margin-bottom: $app-space-xs;
 }
 
 .address-text {
-    font-size: 24rpx;
-    color: #666;
+    font-size: $app-font-caption;
+    color: $app-text-3;
     line-height: 1.5;
     flex: 1;
 }
@@ -619,24 +624,24 @@ onLoad(async (options: any) => {
 .shop-phone {
     display: flex;
     align-items: center;
-    gap: 8rpx;
+    gap: $app-space-xs;
 }
 
 .phone-text {
-    font-size: 24rpx;
-    color: #666;
+    font-size: $app-font-caption;
+    color: $app-text-3;
 }
 
 .loading-status {
     text-align: center;
-    padding: 32rpx;
+    padding: $app-page-padding;
     background: transparent;
 }
 
 .loading-text,
 .no-more-text {
-    font-size: 24rpx;
-    color: #999;
+    font-size: $app-font-caption;
+    color: $app-text-3;
 }
 
 .bottom-action {
@@ -644,34 +649,38 @@ onLoad(async (options: any) => {
     left: 0;
     right: 0;
     bottom: 0;
-    background: #fff;
-    padding: 24rpx 32rpx;
-    padding-bottom: calc(24rpx + env(safe-area-inset-bottom));
-    box-shadow: 0 -4rpx 12rpx rgba(0, 0, 0, 0.08);
+    background: $app-bg-card;
+    padding: $app-space-md $app-page-padding;
+    // 底部固定容器补安全区
+    padding-bottom: calc(#{$app-space-md} + env(safe-area-inset-bottom));
+    box-shadow: $app-shadow-md;
     z-index: 100;
 }
 
 .confirm-btn {
     width: 100%;
-    height: 88rpx;
-    background: #C67C5C;
-    color: #fff;
+    height: $app-btn-height;
+    background: $app-gradient-primary;
+    color: $app-text-inverse;
     border: none;
-    border-radius: 12rpx;
-    font-size: 32rpx;
+    border-radius: $app-radius-pill;
+    font-size: $app-font-body-lg;
     font-weight: bold;
     display: flex;
     align-items: center;
     justify-content: center;
+    box-shadow: $app-shadow-primary;
     transition: all 0.3s;
 
     &:disabled {
-        background: #e0e0e0;
-        color: #aaa;
+        background: $app-border-color;
+        color: $app-text-3;
+        box-shadow: none;
     }
 
     &:active:not(:disabled) {
-        background: #C67C5C;
+        // 按压态用渐变深端
+        background: $app-color-primary-dark;
         transform: scale(0.98);
     }
 }

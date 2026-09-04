@@ -4,7 +4,7 @@
 			<cl-button
 				:border="false"
 				background-color="transparent"
-				color="#FE6B03"
+				:color="THEME.primary"
 				:height="height"
 				:font-size="fontSize"
 				fill
@@ -38,7 +38,7 @@
 							:clearable="false"
 							:focus="refs.popup?.isFocus"
 							:border="false"
-							background-color="#f7f7f7"
+							background-color="#F5F0EB"
 							@confirm="send"
 						/>
 
@@ -66,6 +66,7 @@ import { computed, type PropType, reactive, ref } from "vue";
 import { useCool } from "../cool";
 import { useUi } from "/$/cool-ui";
 import { useI18n } from "vue-i18n";
+import { THEME } from "/@/styles/theme";
 
 const props = defineProps({
 	phone: String,
@@ -161,7 +162,7 @@ async function getCaptcha() {
 	captcha.loading = true;
 
 	await service.user.login
-		.captcha({ color: "#2c3142", phone: props.phone })
+		.captcha({ color: THEME.text1, phone: props.phone })
 		.then((res) => {
 			form.captchaId = res.captchaId;
 			captcha.img = res.data;

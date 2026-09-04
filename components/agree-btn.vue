@@ -50,11 +50,11 @@ defineExpose({
 	flex-wrap: wrap;
 	align-items: center;
 	justify-content: center;
-	color: #999999;
+	color: $app-text-3;
 	letter-spacing: 1rpx;
 
 	text {
-		color: $cl-color-primary;
+		color: $app-color-primary;
 		padding: 0 10rpx;
 	}
 }

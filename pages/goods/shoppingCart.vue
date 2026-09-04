@@ -7,7 +7,7 @@
             <view class="cart-item" v-for="item in cartList" :key="item.id">
                 <view class="cart-item-check" @click="toggleItemSelect(item)">
                     <uni-icons :type="item.isSelected ? 'checkbox-filled' : 'circle'" size="24"
-                        :color="item.isSelected ? '#000' : '#ccc'" />
+                        :color="item.isSelected ? THEME.text1 : THEME.text4" />
                 </view>
                 <image class="cart-item-img" :src="item.goodsPic" mode="aspectFill"
                     @click="goGoodsDetail(item.goodsId)" />
@@ -15,13 +15,13 @@
                     <view class="cart-item-header">
                         <view class="cart-item-title" @click="goGoodsDetail(item.goodsId)">{{ item.goodsName }}</view>
                         <view class="delete-btn" @click="deleteSingleItem(item)">
-                            <uni-icons type="trash" size="20" color="#999" />
+                            <uni-icons type="trash" size="20" :color="THEME.text3" />
                         </view>
                     </view>
                     <view class="cart-item-bottom">
                         <view class="cart-item-price">
                             <view class="points-row">
-                                <uni-icons fontFamily="CustomFont" size="16" color="#C67C5C">{{ '\ue70c' }}</uni-icons>
+                                <uni-icons fontFamily="CustomFont" size="16" :color="THEME.primary">{{ '\ue70c' }}</uni-icons>
                                 <text class="points-value">{{ item.costPoints }}</text>
                             </view>
                             <view class="price-reference">
@@ -31,13 +31,13 @@
                         <view class="cart-item-stepper" v-if="!isManageMode">
                             <view class="stepper-btn" :class="{ disabled: item.quantity <= 1 }"
                                 @click="decreaseQuantity(item)">
-                                <uni-icons type="minus" size="16" :color="item.quantity <= 1 ? '#ccc' : '#333'" />
+                                <uni-icons type="minus" size="16" :color="item.quantity <= 1 ? THEME.text4 : THEME.text1" />
                             </view>
                             <text class="stepper-value">{{ item.quantity }}</text>
                             <view class="stepper-btn" :class="{ disabled: item.stockEnabled && item.quantity >= item.stock }"
                                 @click="increaseQuantity(item)">
                                 <uni-icons type="plus" size="16"
-                                    :color="item.stockEnabled && item.quantity >= item.stock ? '#ccc' : '#333'" />
+                                    :color="item.stockEnabled && item.quantity >= item.stock ? THEME.text4 : THEME.text1" />
                             </view>
                         </view>
                     </view>
@@ -58,7 +58,7 @@
         <!-- 空购物车 -->
         <view class="empty-cart" v-else>
             <view class="empty-icon">
-                <uni-icons type="cart" size="100" color="#ccc" />
+                <uni-icons type="cart" size="100" :color="THEME.text4" />
             </view>
             <text class="empty-text">购物车空空如也</text>
             <button class="go-shopping-btn" @click="goShopping">去逛逛</button>
@@ -69,14 +69,14 @@
             <view class="footer-left">
                 <view class="select-all" @click="toggleSelectAll">
                     <uni-icons :type="isAllSelected ? 'checkbox-filled' : 'circle'" size="24"
-                        :color="isAllSelected ? '#000' : '#ccc'" />
+                        :color="isAllSelected ? THEME.text1 : THEME.text4" />
                     <text class="select-all-text">全选</text>
                 </view>
                 <view class="total-info" v-if="!isManageMode">
                     <view class="total-main">
                         <text class="total-label">合计：</text>
                         <view class="total-points">
-                            <uni-icons fontFamily="CustomFont" size="24" color="#C67C5C">{{ '\ue70c' }}</uni-icons>
+                            <uni-icons fontFamily="CustomFont" size="24" :color="THEME.primary">{{ '\ue70c' }}</uni-icons>
                             <text class="total-points-value">{{ totalPoints }}</text>
                         </view>
                     </view>
@@ -117,6 +117,7 @@ import { router, useCool } from '/@/cool';
 import { useUserStore } from '/@/cool/store/user';
 import { useUi } from '/@/uni_modules/cool-ui';
 import { useBrandStore } from '/@/cool/store/brand';
+import { THEME } from '/@/styles/theme';
 
 const { service } = useCool();
 const user = useUserStore();
@@ -409,41 +410,11 @@ onLoad(() => {
 <style lang="scss" scoped>
 .shopping-cart-page {
     min-height: 100vh;
-    background: #FAF8F5;
+    background: $app-bg-page;
     padding-bottom: 180rpx;
 }
 
-.header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 120rpx 32rpx 20rpx 32rpx;
-    background: #fff;
-    position: sticky;
-    top: 0;
-    z-index: 100;
-
-    .header-left {
-        width: 80rpx;
-    }
-
-    .title {
-        font-size: 32rpx;
-        font-weight: bold;
-        color: #222;
-    }
-
-    .header-right {
-        width: 80rpx;
-        display: flex;
-        justify-content: flex-end;
-
-        .manage-btn {
-            font-size: 28rpx;
-            color: #666;
-        }
-    }
-}
+// 原 .header 自绘顶栏样式块已删除：模板中无对应节点（死样式），本页使用原生导航栏。
 
 .cart-content {
     padding: 20rpx 0;
@@ -452,20 +423,20 @@ onLoad(() => {
 .cart-item {
     display: flex;
     align-items: flex-start;
-    background: #fff;
-    padding: 20rpx 32rpx;
+    background: $app-bg-card;
+    padding: 20rpx $app-page-padding;
     margin-bottom: 20rpx;
 
     .cart-item-check {
-        padding: 8rpx;
-        margin-right: 16rpx;
+        padding: $app-space-xs;
+        margin-right: $app-space-sm;
     }
 
     .cart-item-img {
         width: 120rpx;
         height: 120rpx;
-        border-radius: 8rpx;
-        margin-right: 16rpx;
+        border-radius: $app-radius-sm;
+        margin-right: $app-space-sm;
         flex-shrink: 0;
     }
 
@@ -485,9 +456,9 @@ onLoad(() => {
 
         .cart-item-title {
             flex: 1;
-            font-size: 30rpx;
+            font-size: $app-font-title;
             font-weight: 600;
-            color: #222;
+            color: $app-text-1;
             line-height: 1.4;
             letter-spacing: 0.5rpx;
             overflow: hidden;
@@ -518,10 +489,12 @@ onLoad(() => {
                     align-items: center;
                     gap: 6rpx;
 
+                    // 商品积分数字：积分语义色 + 数字字族
                     .points-value {
-                        font-size: 34rpx;
+                        font-size: $app-font-title-lg;
+                        font-family: $app-font-number;
                         font-weight: bold;
-                        color: #C67C5C;
+                        color: $app-color-points;
                         line-height: 1;
                         letter-spacing: 0.5rpx;
                     }
@@ -532,8 +505,9 @@ onLoad(() => {
                     align-items: center;
 
                     .cash-value {
-                        font-size: 22rpx;
-                        color: #999;
+                        font-size: $app-font-caption;
+                        font-family: $app-font-number;
+                        color: $app-text-3;
                         text-decoration: line-through;
                     }
                 }
@@ -547,21 +521,23 @@ onLoad(() => {
                 .stepper-btn {
                     width: 48rpx;
                     height: 48rpx;
-                    border: 1rpx solid #e5e5e5;
-                    border-radius: 6rpx;
+                    border: 1rpx solid $app-border-color;
+                    border-radius: $app-radius-sm;
                     display: flex;
                     align-items: center;
                     justify-content: center;
-                    background: #fff;
+                    background: $app-bg-card;
 
                     &.disabled {
                         opacity: 0.4;
                     }
                 }
 
+                // 商品数量角标：caption 档 + 数字字族
                 .stepper-value {
-                    font-size: 28rpx;
-                    color: #333;
+                    font-size: $app-font-caption;
+                    font-family: $app-font-number;
+                    color: $app-text-1;
                     min-width: 48rpx;
                     text-align: center;
                 }
@@ -569,11 +545,11 @@ onLoad(() => {
         }
 
         .stock-warning {
-            margin-top: 8rpx;
+            margin-top: $app-space-xs;
 
             .warning-text {
-                font-size: 24rpx;
-                color: #ff4444;
+                font-size: $app-font-caption;
+                color: $app-color-error;
             }
         }
     }
@@ -587,24 +563,24 @@ onLoad(() => {
     padding: 200rpx 0;
 
     .empty-icon {
-        margin-bottom: 32rpx;
+        margin-bottom: $app-space-lg;
     }
 
     .empty-text {
-        font-size: 28rpx;
-        color: #999;
-        margin-bottom: 48rpx;
+        font-size: $app-font-body;
+        color: $app-text-3;
+        margin-bottom: $app-space-xl;
     }
 
     .go-shopping-btn {
-        background: linear-gradient(135deg, #C67C5C 0%, #B5695D 100%);
-        color: #fff;
-        border-radius: 48rpx;
+        background: $app-gradient-primary;
+        color: $app-text-inverse;
+        border-radius: $app-radius-pill;
         padding: 24rpx 68rpx;
-        font-size: 30rpx;
+        font-size: $app-font-body-lg;
         font-weight: bold;
         letter-spacing: 2rpx;
-        box-shadow: 0 6rpx 20rpx rgba(198, 124, 92, 0.25);
+        box-shadow: $app-shadow-primary;
     }
 }
 
@@ -613,9 +589,11 @@ onLoad(() => {
     bottom: 0;
     left: 0;
     right: 0;
-    background: #fff;
-    padding: 24rpx 32rpx;
-    box-shadow: 0 -2rpx 12rpx rgba(0, 0, 0, 0.08);
+    background: $app-bg-card;
+    padding: $app-space-md $app-page-padding;
+    // 底部固定容器补安全区
+    padding-bottom: calc(#{$app-space-md} + env(safe-area-inset-bottom));
+    box-shadow: $app-shadow-md;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -624,7 +602,7 @@ onLoad(() => {
     .footer-left {
         display: flex;
         align-items: center;
-        gap: 32rpx;
+        gap: $app-space-lg;
         flex: 1;
 
         .select-all {
@@ -633,8 +611,8 @@ onLoad(() => {
             gap: 12rpx;
 
             .select-all-text {
-                font-size: 28rpx;
-                color: #333;
+                font-size: $app-font-body-lg;
+                color: $app-text-1;
             }
         }
 
@@ -648,9 +626,9 @@ onLoad(() => {
                 align-items: center;
 
                 .total-label {
-                    font-size: 28rpx;
-                    color: #333;
-                    margin-right: 8rpx;
+                    font-size: $app-font-body-lg;
+                    color: $app-text-1;
+                    margin-right: $app-space-xs;
                 }
 
                 .total-points {
@@ -658,10 +636,12 @@ onLoad(() => {
                     align-items: center;
                     gap: 6rpx;
 
+                    // 合计积分数字：本页焦点数字
                     .total-points-value {
-                        font-size: 38rpx;
+                        font-size: $app-font-title-lg;
+                        font-family: $app-font-number;
                         font-weight: bold;
-                        color: #C67C5C;
+                        color: $app-color-points;
                         line-height: 1;
                         letter-spacing: 1rpx;
                     }
@@ -673,14 +653,15 @@ onLoad(() => {
                 align-items: center;
 
                 .reference-label {
-                    font-size: 22rpx;
-                    color: #999;
+                    font-size: $app-font-caption;
+                    color: $app-text-3;
                     margin-right: 6rpx;
                 }
 
                 .total-cash-value {
-                    font-size: 22rpx;
-                    color: #999;
+                    font-size: $app-font-caption;
+                    font-family: $app-font-number;
+                    color: $app-text-3;
                     text-decoration: line-through;
                 }
             }
@@ -689,18 +670,19 @@ onLoad(() => {
 
     .footer-right {
         .checkout-btn {
-            background: linear-gradient(135deg, #C67C5C 0%, #B5695D 100%);
-            color: #fff;
-            border-radius: 48rpx;
+            // 结算主 CTA：保留底栏小胶囊高度（约 88rpx 视觉等效），统一渐变+胶囊+主投影
+            background: $app-gradient-primary;
+            color: $app-text-inverse;
+            border-radius: $app-radius-pill;
             padding: 24rpx 52rpx;
-            font-size: 30rpx;
+            font-size: $app-font-body-lg;
             font-weight: bold;
             letter-spacing: 2rpx;
-            box-shadow: 0 6rpx 20rpx rgba(198, 124, 92, 0.3);
+            box-shadow: $app-shadow-primary;
 
             &.disabled {
-                background: #E8E4E0;
-                color: #999;
+                background: $app-border-color;
+                color: $app-text-3;
                 box-shadow: none;
             }
         }
@@ -713,7 +695,7 @@ onLoad(() => {
     left: 0;
     right: 0;
     bottom: 0;
-    background: rgba(0, 0, 0, 0.5);
+    background: $app-bg-mask;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -722,9 +704,10 @@ onLoad(() => {
 
 .confirm-dialog {
     width: 560rpx;
-    background: #fff;
-    border-radius: 16rpx;
-    padding: 48rpx 40rpx;
+    background: $app-bg-card;
+    border-radius: $app-radius-md;
+    box-shadow: $app-shadow-md;
+    padding: $app-space-xl 40rpx;
     display: flex;
     flex-direction: column;
 
@@ -735,40 +718,41 @@ onLoad(() => {
         margin-bottom: 40rpx;
 
         .dialog-title {
-            font-size: 32rpx;
+            font-size: $app-font-title;
             font-weight: bold;
-            color: #222;
-            margin-bottom: 16rpx;
+            color: $app-text-1;
+            margin-bottom: $app-space-sm;
         }
 
         .dialog-subtitle {
-            font-size: 28rpx;
-            color: #666;
+            font-size: $app-font-body-lg;
+            color: $app-text-2;
             text-align: center;
         }
     }
 
     .dialog-actions {
         display: flex;
-        gap: 24rpx;
+        gap: $app-space-md;
 
         .cancel-btn,
         .confirm-btn {
             flex: 1;
-            height: 88rpx;
-            border-radius: 8rpx;
-            font-size: 28rpx;
+            height: $app-btn-height;
+            border-radius: $app-radius-pill;
+            font-size: $app-font-body-lg;
             font-weight: bold;
         }
 
         .cancel-btn {
-            background: #f5f5f5;
-            color: #666;
+            background: $app-bg-fill;
+            color: $app-text-2;
         }
 
         .confirm-btn {
-            background: #C67C5C;
-            color: #fff;
+            background: $app-gradient-primary;
+            color: $app-text-inverse;
+            box-shadow: $app-shadow-primary;
         }
     }
 }
