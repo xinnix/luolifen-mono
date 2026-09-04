@@ -3,7 +3,7 @@
 		<view class="verify-page">
 			<!-- 返回按钮：页面左上方与小程序胶囊一行 -->
 			<view class="back-btn" @click="resetToInitial" v-if="pageState !== 'initial'">
-				<uni-icons type="back" size="24" color="#222" />
+				<uni-icons type="back" size="24" :color="THEME.text1" />
 			</view>
 
 
@@ -46,7 +46,7 @@
 						</button>
 						<!-- 返回商城按钮 - 无论是否有账户都显示；无账户用户点击后回首页，顶部卡片展示扫码验真引导 -->
 						<button class="mall-btn" @click="navigateToMall">
-							<uni-icons type="shop" size="22" color="var(--primary-color)" />
+							<uni-icons type="shop" size="22" :color="THEME.primary" />
 							<text>返回商城</text>
 						</button>
 					</view>
@@ -103,12 +103,12 @@
 
 					<!-- 门店未签收提示 -->
 					<view class="not-in-store-tip" v-if="verifyResult?.isInStore === 0">
-						<uni-icons type="info-filled" size="20" color="var(--warning-color)" />
+						<uni-icons type="info-filled" size="20" :color="THEME.warning" />
 						<text>门店未签收，不参与活动抽奖</text>
 					</view>
 					<!-- 质量问题提示：该产品已退回，不可领取积分 -->
 					<view class="not-in-store-tip" v-if="verifyResult?.isQualityIssue">
-						<uni-icons type="info-filled" size="20" color="var(--warning-color)" />
+						<uni-icons type="info-filled" size="20" :color="THEME.warning" />
 						<text>该产品存在质量问题，无法领取积分</text>
 					</view>
 					<!-- 普通用户积分领取按钮 -->
@@ -117,7 +117,7 @@
 						<!-- 已被领取：按钮直接置灰，无需点击后再提示 -->
 						<button class="score-btn claimed" v-if="verifyResult?.buyPointClaimed" disabled>
 							<view class="points-content">
-								<uni-icons type="checkmarkempty" size="20" color="var(--text-disabled)" />
+								<uni-icons type="checkmarkempty" size="20" :color="THEME.text4" />
 								<text>积分已领取</text>
 							</view>
 						</button>
@@ -140,7 +140,7 @@
 						<!-- 已被领取：按钮直接置灰，无需点击后再提示 -->
 						<button class="score-btn claimed" v-if="verifyResult?.salePointClaimed" disabled>
 							<view class="points-content">
-								<uni-icons type="checkmarkempty" size="20" color="var(--text-disabled)" />
+								<uni-icons type="checkmarkempty" size="20" :color="THEME.text4" />
 								<text>销售奖励已领取</text>
 							</view>
 						</button>
@@ -163,7 +163,7 @@
 						<!-- 已被领取：按钮直接置灰，无需点击后再提示 -->
 						<button class="score-btn claimed" v-if="verifyResult?.buyPointClaimed" disabled>
 							<view class="points-content">
-								<uni-icons type="checkmarkempty" size="20" color="var(--text-disabled)" />
+								<uni-icons type="checkmarkempty" size="20" :color="THEME.text4" />
 								<text>积分已领取</text>
 							</view>
 						</button>
@@ -185,7 +185,7 @@
 						v-else-if="(user.info as any)?.identity == 'guide' && verifyResult?.isSold === 1">
 						<!-- 不可记录业绩时的范围提示 -->
 						<view class="guide-range-tip" v-if="guideRangeStatus !== 'ok'">
-							<uni-icons type="info-filled" size="20" color="var(--warning-color)" />
+							<uni-icons type="info-filled" size="20" :color="THEME.warning" />
 							<text>{{ guideRangeMessage }}</text>
 						</view>
 						<button class="score-btn" :class="{ 'active-promotion': verifyResult?.isInActive }"
@@ -224,7 +224,7 @@
 								<text>重新扫码</text>
 							</button>
 							<button class="contact-btn" @click="contactService">
-								<uni-icons type="chat" size="20" color="var(--text-secondary)" />
+								<uni-icons type="chat" size="20" :color="THEME.text2" />
 								<text>联系客服</text>
 							</button>
 						</view>
@@ -269,14 +269,14 @@
 							}}</text>
 						</view>
 						<view class="phone-auth-tip" v-if="!hasBoundPhone">
-							<uni-icons type="info-filled" size="14" color="var(--warning-color)" />
+							<uni-icons type="info-filled" size="14" :color="THEME.warning" />
 							<text>领取积分需先授权手机号，用于关联您的积分账户</text>
 						</view>
 					</view>
 
 					<view class="dialog-actions">
 						<button class="cancel-btn" @click="hidePointsConfirmDialog">
-							<uni-icons type="closeempty" size="16" color="var(--text-secondary)" />
+							<uni-icons type="closeempty" size="16" :color="THEME.text2" />
 							<text>取消</text>
 						</button>
 						<!-- 未授权手机号：确认按钮替换为微信授权按钮（授权成功自动续领） -->
@@ -317,7 +317,7 @@
 							<view class="error-text">{{ failureReason }}</view>
 							<view class="help-tips">
 								<view class="tips-title">
-									<uni-icons type="info-filled" size="16" color="var(--primary-color)" />
+									<uni-icons type="info-filled" size="16" :color="THEME.primary" />
 									<text>常见问题解决方法：</text>
 								</view>
 								<view class="tips-list">
@@ -332,7 +332,7 @@
 
 					<view class="dialog-actions">
 						<!-- <button class="secondary-btn" @click="retryGetPoints">
-							<uni-icons type="refreshempty" size="16" color="var(--text-secondary)" />
+							<uni-icons type="refreshempty" size="16" :color="THEME.text2" />
 							<text>重试</text>
 						</button> -->
 						<button class="primary-btn" @click="contactService">
@@ -370,7 +370,7 @@
 
 					<view class="dialog-actions">
 						<button class="secondary-btn" @click="continueVerify">
-							<uni-icons type="scan" size="16" color="var(--text-secondary)" />
+							<uni-icons type="scan" size="16" :color="THEME.text2" />
 							<text>继续验真</text>
 						</button>
 						<button class="primary-btn" @click="navigateToMall">
@@ -410,19 +410,19 @@
 						</view>
 						<view class="info-row">
 							<text class="info-label">销售奖励</text>
-							<text class="info-value">{{
+							<text class="info-value positive">{{
 								verifyResult?.activeSalePoint || verifyResult?.salePoint || 1
 							}}</text>
 						</view>
 						<view class="phone-auth-tip" v-if="!hasBoundPhone">
-							<uni-icons type="info-filled" size="14" color="var(--warning-color)" />
+							<uni-icons type="info-filled" size="14" :color="THEME.warning" />
 							<text>领取销售奖励需先授权手机号，用于关联您的账户</text>
 						</view>
 					</view>
 
 					<view class="dialog-actions">
 						<button class="cancel-btn" @click="hideSalerConfirmDialog">
-							<uni-icons type="closeempty" size="16" color="var(--text-secondary)" />
+							<uni-icons type="closeempty" size="16" :color="THEME.text2" />
 							<text>取消</text>
 						</button>
 						<template v-if="!hasBoundPhone">
@@ -473,14 +473,14 @@
 							}}</text>
 						</view>
 						<view class="phone-auth-tip" v-if="!hasBoundPhone">
-							<uni-icons type="info-filled" size="14" color="var(--warning-color)" />
+							<uni-icons type="info-filled" size="14" :color="THEME.warning" />
 							<text>记录业绩需先授权手机号，用于关联您的身份账号</text>
 						</view>
 					</view>
 
 					<view class="dialog-actions">
 						<button class="cancel-btn" @click="hideGuideConfirmDialog">
-							<uni-icons type="closeempty" size="16" color="var(--text-secondary)" />
+							<uni-icons type="closeempty" size="16" :color="THEME.text2" />
 							<text>取消</text>
 						</button>
 						<template v-if="!hasBoundPhone">
@@ -516,6 +516,8 @@ import { useModeStore } from "/@/cool/store/mode";
 import { service, useCool } from "/@/cool";
 import { router } from "/@/cool/router";
 import { useUi } from "/@/uni_modules/cool-ui";
+// 运行时主题色（uni-icons 的 color 等模板属性用）
+import { THEME } from "/@/styles/theme";
 const user = useUserStore();
 const brand = useBrandStore();
 const mode = useModeStore();
@@ -1166,8 +1168,7 @@ onLoad(async (options) => {
 </script>
 
 <style lang="scss" scoped>
-// 设计系统变量：定义在文件末尾的「非 scoped」块中（作用在 page 上）。
-// 切勿写在 scoped 的 :root 里 —— 小程序 WXSS 没有 :root 元素，scoped 编译后变量会全部失效。
+// 设计 token：$app-* 变量由 uni.scss 自动注入（styles/tokens.scss），此处直接使用，无需 import。
 // cl-page 组件样式重置
 ::v-deep .cl-page {
 	height: 100%;
@@ -1175,41 +1176,17 @@ onLoad(async (options) => {
 	background: transparent;
 }
 
-/* 页面容器：flex 纵向布局，配合上下弹性留白让卡片"居中稍靠上" */
+/* 页面容器：flex 纵向布局，配合上下弹性留白让卡片"居中稍靠上"；
+   底色唯一 $app-bg-page（原三叠层渐变背景已归一，无需兼容层） */
 .verify-page {
 	position: relative;
 	display: flex;
 	flex-direction: column;
 	min-height: 100vh;
 	height: 100%;
-	background: linear-gradient(180deg, var(--bg-secondary) 0%, var(--bg-primary) 100%);
+	background: $app-bg-page;
 	overflow-x: hidden;
 	padding-bottom: env(safe-area-inset-bottom);
-
-	// 确保背景始终填满整个屏幕
-	&::before {
-		content: "";
-		position: fixed;
-		top: 0;
-		left: 0;
-		right: 0;
-		bottom: 0;
-		background: linear-gradient(180deg, var(--bg-secondary) 0%, var(--bg-primary) 100%);
-		z-index: -1;
-	}
-
-	// 为了兼容性，确保页面内容区域也有背景
-	&::after {
-		content: "";
-		position: absolute;
-		top: 0;
-		left: 0;
-		right: 0;
-		bottom: 0;
-		background: linear-gradient(180deg, var(--bg-secondary) 0%, var(--bg-primary) 100%);
-		z-index: -2;
-		min-height: 100vh;
-	}
 }
 
 /* 弹性留白：上 2 : 下 3，卡片中心约在内容区 40% 高度（居中稍靠上）；
@@ -1236,13 +1213,13 @@ onLoad(async (options) => {
 	line-height: 1;
 	border-radius: 50%;
 	background: rgba(255, 255, 255, 0.82);
-	border: 2rpx solid var(--border-color);
-	box-shadow: var(--shadow-sm);
+	border: 2rpx solid $app-border-color;
+	box-shadow: $app-shadow-sm;
 	transition: all 0.3s ease;
 
 	&:active {
-		background: var(--bg-primary);
-		box-shadow: var(--shadow-md);
+		background: $app-bg-card;
+		box-shadow: $app-shadow-md;
 		transform: scale(0.94);
 	}
 }
@@ -1272,9 +1249,9 @@ onLoad(async (options) => {
 	z-index: 1;
 	background: linear-gradient(
 		180deg,
-		rgba(var(--primary-color-rgb), 0.26) 0%,
-		rgba(var(--primary-color-rgb), 0.1) 45%,
-		rgba(var(--primary-color-rgb), 0) 100%
+		rgba($app-color-primary, 0.26) 0%,
+		rgba($app-color-primary, 0.1) 45%,
+		rgba($app-color-primary, 0) 100%
 	);
 }
 
@@ -1303,10 +1280,10 @@ onLoad(async (options) => {
 	position: relative;
 	z-index: 2;
 	margin: 0 32rpx;
-	background: var(--bg-primary);
-	border: 2rpx solid rgba(var(--primary-color-rgb), 0.08);
-	border-radius: var(--radius-xl);
-	box-shadow: var(--shadow-lg);
+	background: $app-bg-card;
+	border: 2rpx solid rgba($app-color-primary, 0.08);
+	border-radius: $app-radius-lg;
+	box-shadow: $app-shadow-md;
 	padding: 56rpx 40rpx 40rpx 40rpx;
 	display: flex;
 	flex-direction: column;
@@ -1337,32 +1314,28 @@ onLoad(async (options) => {
 	}
 
 	&.initial {
-		// 纯色兜底在前：即使 CSS 变量失效，白色图标也有底色衬托，不会隐形
-		background: #f2853c;
-		background: linear-gradient(135deg, var(--primary-light), var(--primary-color));
-		box-shadow: 0 12rpx 32rpx rgba(var(--primary-color-rgb), 0.35);
+		background: $app-gradient-primary;
+		box-shadow: 0 12rpx 32rpx rgba($app-color-primary, 0.35);
 	}
 
 	&.verifying {
-		background: #f2853c;
-		background: linear-gradient(135deg, var(--primary-light), var(--primary-color));
-		box-shadow: 0 12rpx 32rpx rgba(var(--primary-color-rgb), 0.35);
+		background: $app-gradient-primary;
+		box-shadow: 0 12rpx 32rpx rgba($app-color-primary, 0.35);
 		animation:
 			rotate 2s linear infinite,
 			pulse 1.5s ease-in-out infinite;
 	}
 
 	&.success {
-		background: #2dbe60;
-		background: linear-gradient(135deg, var(--success-light), var(--success-color));
-		box-shadow: 0 12rpx 32rpx rgba(var(--success-color-rgb), 0.35);
+		// 成功绿统一 $app-color-success，浅端以半透明就近替代原 success-light
+		background: linear-gradient(135deg, rgba($app-color-success, 0.7), $app-color-success);
+		box-shadow: 0 12rpx 32rpx rgba($app-color-success, 0.35);
 		animation: success-pop 0.6s ease-out;
 	}
 
 	&.failed {
-		background: #e74c3c;
-		background: linear-gradient(135deg, var(--error-light), var(--error-color));
-		box-shadow: 0 12rpx 32rpx rgba(var(--error-color-rgb), 0.35);
+		background: linear-gradient(135deg, rgba($app-color-error, 0.7), $app-color-error);
+		box-shadow: 0 12rpx 32rpx rgba($app-color-error, 0.35);
 		animation: shake 0.5s ease-in-out;
 	}
 }
@@ -1425,9 +1398,9 @@ onLoad(async (options) => {
 }
 
 .main-title {
-	font-size: 42rpx;
+	font-size: $app-font-title;
 	font-weight: 700;
-	color: var(--text-primary);
+	color: $app-text-1;
 	margin: 0 8rpx;
 	letter-spacing: 1rpx;
 	line-height: 1.3;
@@ -1435,9 +1408,9 @@ onLoad(async (options) => {
 }
 
 .sub-title {
-	font-size: 30rpx;
+	font-size: $app-font-body-lg;
 	font-weight: 400;
-	color: var(--text-secondary);
+	color: $app-text-2;
 	margin: 16rpx 8rpx 0;
 	line-height: 1.4;
 	text-align: center;
@@ -1456,19 +1429,19 @@ onLoad(async (options) => {
 	z-index: 3;
 }
 
-/* 证书托底：品牌色双线框 + 落款 + 印章 */
+/* 证书托底：主色浅底双线框 + 落款 + 印章 */
 .cert-card {
 	width: 100%;
-	background: #fff7f2;
-	background: linear-gradient(180deg, var(--primary-bg), var(--bg-primary) 36%);
-	border: 2rpx solid rgba(var(--primary-color-rgb), 0.35);
-	border-radius: var(--radius-md);
+	// 证书底色归一 $app-color-primary-bg（原 #fff7f2），描边用主色浅底描边 token
+	background: linear-gradient(180deg, $app-color-primary-bg, $app-bg-card 36%);
+	border: 2rpx solid $app-color-primary-border;
+	border-radius: $app-radius-lg;
 	padding: 104rpx 32rpx 32rpx;
 	margin: 0 0 32rpx;
 	display: flex;
 	flex-direction: column;
 	box-sizing: border-box;
-	box-shadow: var(--shadow-sm);
+	box-shadow: $app-shadow-sm;
 	position: relative;
 
 	// 内细线框（证书双线效果）
@@ -1479,27 +1452,28 @@ onLoad(async (options) => {
 		left: 10rpx;
 		right: 10rpx;
 		bottom: 10rpx;
-		border: 1rpx solid rgba(var(--primary-color-rgb), 0.2);
-		border-radius: 10rpx;
+		border: 1rpx solid $app-color-primary-border;
+		border-radius: $app-radius-md;
 		pointer-events: none;
 	}
 
 	// 凭证单分隔线：虚线更具单据感
 	.info-row {
 		padding: 20rpx 0;
-		border-bottom: 1rpx dashed rgba(var(--primary-color-rgb), 0.25);
+		border-bottom: 1rpx dashed rgba($app-color-primary, 0.25);
 	}
 }
 
 .cert-footer {
 	margin-top: 40rpx;
-	font-size: 22rpx;
-	color: var(--text-tertiary);
+	// 落款：辅助信息弱化（caption + 三级文字）
+	font-size: $app-font-caption;
+	color: $app-text-3;
 	letter-spacing: 2rpx;
 	text-align: center;
 }
 
-/* 认证印章：田字排列「官方正品」 */
+/* 认证印章：田字排列「官方正品」（印章色归入主色系） */
 .cert-stamp {
 	position: absolute;
 	right: 30rpx;
@@ -1509,16 +1483,16 @@ onLoad(async (options) => {
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	border: 5rpx solid rgba(var(--error-color-rgb), 0.45);
+	border: 5rpx solid rgba($app-color-primary, 0.45);
 	border-radius: 50%;
-	color: rgba(var(--error-color-rgb), 0.55);
+	color: rgba($app-color-primary, 0.55);
 	transform: rotate(-18deg);
 
 	.stamp-text {
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		font-size: 30rpx;
+		font-size: $app-font-title;
 		font-weight: 800;
 		line-height: 1.25;
 		letter-spacing: 4rpx;
@@ -1533,7 +1507,7 @@ onLoad(async (options) => {
 		left: 8rpx;
 		right: 8rpx;
 		bottom: 8rpx;
-		border: 1rpx solid rgba(var(--error-color-rgb), 0.35);
+		border: 1rpx solid rgba($app-color-primary, 0.35);
 		border-radius: 50%;
 	}
 }
@@ -1543,7 +1517,7 @@ onLoad(async (options) => {
 	justify-content: space-between;
 	align-items: center;
 	padding: 16rpx 0;
-	border-bottom: 1rpx solid rgba(var(--primary-color-rgb), 0.08);
+	border-bottom: 1rpx solid rgba($app-color-primary, 0.08);
 
 	&:last-child {
 		border-bottom: none;
@@ -1551,21 +1525,21 @@ onLoad(async (options) => {
 }
 
 .info-label {
-	color: var(--text-tertiary);
-	font-size: 28rpx;
-	font-weight: 500;
+	// 证书字段名：辅助信息弱化（caption + 三级文字，不加粗）
+	color: $app-text-3;
+	font-size: $app-font-caption;
 	letter-spacing: 0.5rpx;
 }
 
 .info-value {
-	color: var(--text-primary);
+	color: $app-text-1;
 	font-weight: 600;
-	font-size: 30rpx;
+	font-size: $app-font-body-lg;
 	letter-spacing: 0.5rpx;
 
-	// 防伪编码高亮：凭证单里最关键的一眼信息
+	// 防伪编码高亮：凭证单里最关键的一眼信息（保留等宽字族，保证字符可辨）
 	&.code-value {
-		color: var(--primary-color);
+		color: $app-color-primary;
 		font-weight: 700;
 		letter-spacing: 1rpx;
 		font-family: "SFMono-Regular", Consolas, Menlo, monospace;
@@ -1581,15 +1555,16 @@ onLoad(async (options) => {
 
 .score-btn {
 	width: 100%;
-	height: 96rpx;
-	background: linear-gradient(135deg, var(--primary-color), var(--primary-light));
-	color: var(--bg-primary);
-	font-size: 32rpx;
+	// 主按钮统一规格：88rpx 高 + 胶囊 + 品牌渐变 + 主 CTA 投影
+	height: 88rpx;
+	background: $app-gradient-primary;
+	color: $app-text-inverse;
+	font-size: $app-font-body-lg;
 	font-weight: 700;
 	border: none;
-	border-radius: var(--radius-md);
+	border-radius: $app-radius-pill;
 	margin-top: 32rpx;
-	box-shadow: 0 8rpx 24rpx rgba(var(--primary-color-rgb), 0.25);
+	box-shadow: $app-shadow-primary;
 	position: relative;
 	overflow: hidden;
 	transition: all 0.3s ease;
@@ -1613,19 +1588,20 @@ onLoad(async (options) => {
 
 	&:active {
 		transform: translateY(2rpx);
-		box-shadow: 0 4rpx 12rpx rgba(var(--primary-color-rgb), 0.3);
+		box-shadow: $app-shadow-primary;
 	}
 
 	&:hover::before {
 		left: 100%;
 	}
 
+	// 活动商品强调：促销红与错误色同源归一（浅端用半透明就近替代原 promotion-light）
 	&.active-promotion {
-		background: linear-gradient(135deg, var(--promotion-color), var(--promotion-light));
-		box-shadow: 0 8rpx 24rpx rgba(var(--promotion-color-rgb), 0.4);
+		background: linear-gradient(135deg, $app-color-error, rgba($app-color-error, 0.7));
+		box-shadow: 0 8rpx 24rpx rgba($app-color-error, 0.4);
 
 		&:active {
-			box-shadow: 0 4rpx 12rpx rgba(var(--promotion-color-rgb), 0.5);
+			box-shadow: 0 4rpx 12rpx rgba($app-color-error, 0.5);
 		}
 	}
 
@@ -1652,8 +1628,8 @@ onLoad(async (options) => {
 
 /* 已领取态：置灰不可点（领取状态直接展示在按钮上，避免点击后再提示） */
 .score-btn.claimed {
-	background: var(--bg-tertiary);
-	color: var(--text-disabled);
+	background: $app-bg-fill;
+	color: $app-text-4;
 	box-shadow: none;
 
 	&::before {
@@ -1667,13 +1643,14 @@ onLoad(async (options) => {
 }
 
 .activity-time {
-	font-size: 24rpx;
-	color: var(--text-secondary);
+	// 活动说明：辅助信息弱化（caption + 三级文字）
+	font-size: $app-font-caption;
+	color: $app-text-3;
 	margin-top: 16rpx;
 	padding: 8rpx 24rpx;
-	background: rgba(var(--promotion-color-rgb), 0.1);
-	border-radius: 20rpx;
-	border: 1rpx solid rgba(var(--promotion-color-rgb), 0.2);
+	background: rgba($app-color-error, 0.1);
+	border-radius: $app-radius-sm;
+	border: 1rpx solid rgba($app-color-error, 0.2);
 }
 
 .verify-bottom {
@@ -1692,8 +1669,8 @@ onLoad(async (options) => {
 	}
 
 	.bottom-desc {
-		font-size: 26rpx;
-		color: var(--text-tertiary);
+		font-size: $app-font-body;
+		color: $app-text-3;
 		letter-spacing: 2rpx;
 		font-weight: 500;
 		text-align: center;
@@ -1707,7 +1684,7 @@ onLoad(async (options) => {
 	left: 0;
 	right: 0;
 	bottom: 0;
-	background: rgba(26, 26, 26, 0.6);
+	background: $app-bg-mask;
 	backdrop-filter: blur(8rpx);
 	display: flex;
 	align-items: center;
@@ -1729,13 +1706,12 @@ onLoad(async (options) => {
 .confirm-dialog {
 	width: 640rpx;
 	max-width: 90vw;
-	// 白底兜底在前：变量失效时弹窗也不会沉进黑色蒙版
-	background: #ffffff;
-	background: var(--bg-primary);
-	border-radius: var(--radius-lg);
+	// 弹窗统一：白底卡片 + md 圆角 + 浮层阴影
+	background: $app-bg-card;
+	border-radius: $app-radius-md;
 	overflow: hidden;
-	box-shadow: 0 24rpx 64rpx rgba(0, 0, 0, 0.15);
-	border: 1rpx solid var(--border-color);
+	box-shadow: $app-shadow-md;
+	border: 1rpx solid $app-border-color;
 	animation: slideUp 0.4s ease-out;
 }
 
@@ -1757,7 +1733,7 @@ onLoad(async (options) => {
 	flex-direction: column;
 	align-items: center;
 	text-align: center;
-	background: linear-gradient(135deg, var(--primary-bg), rgba(255, 255, 255, 0.95));
+	background: linear-gradient(135deg, $app-color-primary-bg, rgba(255, 255, 255, 0.95));
 }
 
 /* 弹窗头部图标 - 统一圆形底 + 色彩变体（渐变前均有纯色兜底） */
@@ -1782,41 +1758,39 @@ onLoad(async (options) => {
 		left: 0;
 	}
 
-	// 确认类弹窗统一用品牌橙（与页面主色同款渐变，避免出现第二种"橙"）
+	// 确认类弹窗统一用品牌渐变（与页面主按钮同源，避免出现第二种"橙"）
 	&.warning {
-		background: #e5622e;
-		background: linear-gradient(135deg, var(--primary-light), var(--primary-color));
-		box-shadow: 0 8rpx 24rpx rgba(var(--primary-color-rgb), 0.3);
+		background: $app-gradient-primary;
+		box-shadow: 0 8rpx 24rpx rgba($app-color-primary, 0.3);
 	}
 
 	&.error {
-		background: #e74c3c;
-		background: linear-gradient(135deg, var(--error-light), var(--error-color));
-		box-shadow: 0 8rpx 24rpx rgba(var(--error-color-rgb), 0.3);
+		background: linear-gradient(135deg, rgba($app-color-error, 0.7), $app-color-error);
+		box-shadow: 0 8rpx 24rpx rgba($app-color-error, 0.3);
 		animation: error-shake 0.5s ease-in-out;
 	}
 
 	&.success {
-		background: #2dbe60;
-		background: linear-gradient(135deg, var(--success-light), var(--success-color));
-		box-shadow: 0 8rpx 24rpx rgba(var(--success-color-rgb), 0.3);
+		background: linear-gradient(135deg, rgba($app-color-success, 0.7), $app-color-success);
+		box-shadow: 0 8rpx 24rpx rgba($app-color-success, 0.3);
 		animation: success-bounce 0.6s ease-out;
 	}
 }
 
 .dialog-title {
-	font-size: 38rpx;
+	// 弹窗标题：title 档 + 一级文字
+	font-size: $app-font-title;
 	font-weight: 700;
-	color: var(--text-primary);
+	color: $app-text-1;
 	margin-bottom: 20rpx;
 	letter-spacing: 1rpx;
 	line-height: 1.3;
 }
 
 .dialog-subtitle {
-	font-size: 28rpx;
+	font-size: $app-font-body-lg;
 	font-weight: 400;
-	color: var(--text-secondary);
+	color: $app-text-2;
 	line-height: 1.5;
 	letter-spacing: 0.5rpx;
 	max-width: 480rpx;
@@ -1824,9 +1798,9 @@ onLoad(async (options) => {
 
 .dialog-content {
 	padding: 32rpx 40rpx;
-	background: var(--bg-primary);
-	border-top: 1rpx solid var(--border-color);
-	border-bottom: 1rpx solid var(--border-color);
+	background: $app-bg-card;
+	border-top: 1rpx solid $app-border-color;
+	border-bottom: 1rpx solid $app-border-color;
 }
 
 .dialog-content .info-row {
@@ -1834,7 +1808,7 @@ onLoad(async (options) => {
 	align-items: center;
 	justify-content: space-between;
 	padding: 20rpx 0;
-	border-bottom: 1rpx solid rgba(var(--primary-color-rgb), 0.08);
+	border-bottom: 1rpx solid rgba($app-color-primary, 0.08);
 
 	&:last-child {
 		border-bottom: none;
@@ -1842,20 +1816,23 @@ onLoad(async (options) => {
 }
 
 .dialog-content .info-label {
-	font-size: 28rpx;
-	font-weight: 500;
-	color: var(--text-tertiary);
+	// 弹窗字段名：辅助信息弱化（caption + 三级文字，不加粗）
+	font-size: $app-font-caption;
+	color: $app-text-3;
 	letter-spacing: 0.5rpx;
 }
 
 .dialog-content .info-value {
-	font-size: 30rpx;
-	color: var(--text-primary);
+	font-size: $app-font-body-lg;
+	color: $app-text-1;
 	font-weight: 600;
 	letter-spacing: 0.5rpx;
 
+	// 可获积分数：弹窗焦点数字（display 档 + 积分色 + 数字字族）
 	&.positive {
-		color: var(--primary-color);
+		color: $app-color-points;
+		font-size: $app-font-display;
+		font-family: $app-font-number;
 		font-weight: 700;
 	}
 }
@@ -1866,11 +1843,11 @@ onLoad(async (options) => {
 	gap: 8rpx;
 	margin-top: 16rpx;
 	padding: 12rpx 16rpx;
-	background: rgba(var(--warning-color-rgb), 0.08);
-	border: 1rpx solid rgba(var(--warning-color-rgb), 0.25);
-	border-radius: 12rpx;
-	font-size: 24rpx;
-	color: var(--warning-color);
+	background: rgba($app-color-warning, 0.08);
+	border: 1rpx solid rgba($app-color-warning, 0.25);
+	border-radius: $app-radius-sm;
+	font-size: $app-font-caption;
+	color: $app-color-warning;
 	line-height: 1.4;
 }
 
@@ -1878,17 +1855,18 @@ onLoad(async (options) => {
 	display: flex;
 	padding: 40rpx;
 	gap: 24rpx;
-	background: var(--bg-secondary);
+	background: $app-bg-page;
 }
 
 .cancel-btn {
 	flex: 1;
+	// 次按钮统一：胶囊 + 填充底 + 一级文字
 	height: 88rpx;
-	background: var(--bg-primary);
-	color: var(--text-secondary);
-	border: 2rpx solid var(--border-color);
-	border-radius: var(--radius-md);
-	font-size: 28rpx;
+	background: $app-bg-fill;
+	color: $app-text-1;
+	border: none;
+	border-radius: $app-radius-pill;
+	font-size: $app-font-body-lg;
 	font-weight: 600;
 	display: flex;
 	align-items: center;
@@ -1899,8 +1877,6 @@ onLoad(async (options) => {
 
 	&:active {
 		transform: translateY(1rpx);
-		background: var(--bg-tertiary);
-		border-color: var(--text-tertiary);
 	}
 
 	.uni-icons {
@@ -1920,24 +1896,25 @@ onLoad(async (options) => {
 
 .confirm-submit-btn {
 	flex: 1;
+	// 主弹窗按钮：胶囊 + 品牌渐变 + 主 CTA 投影
 	height: 88rpx;
-	background: linear-gradient(135deg, var(--primary-color), var(--primary-light));
-	color: var(--bg-primary);
+	background: $app-gradient-primary;
+	color: $app-text-inverse;
 	border: none;
-	border-radius: var(--radius-md);
-	font-size: 28rpx;
+	border-radius: $app-radius-pill;
+	font-size: $app-font-body-lg;
 	font-weight: 700;
 	display: flex;
 	align-items: center;
 	justify-content: center;
 	gap: 8rpx;
-	box-shadow: 0 4rpx 16rpx rgba(var(--primary-color-rgb), 0.25);
+	box-shadow: $app-shadow-primary;
 	transition: all 0.3s ease;
 	letter-spacing: 0.5rpx;
 
 	&:active {
 		transform: translateY(2rpx);
-		box-shadow: 0 2rpx 8rpx rgba(var(--primary-color-rgb), 0.3);
+		box-shadow: $app-shadow-primary;
 	}
 
 	.uni-icons {
@@ -1958,7 +1935,7 @@ onLoad(async (options) => {
 /* 积分失败弹窗样式 */
 .points-failed-dialog {
 	.dialog-header {
-		background: linear-gradient(135deg, var(--error-bg), rgba(255, 255, 255, 0.95));
+		background: linear-gradient(135deg, $app-color-error-bg, rgba(255, 255, 255, 0.95));
 	}
 }
 
@@ -1983,8 +1960,8 @@ onLoad(async (options) => {
 }
 
 .error-text {
-	font-size: 30rpx;
-	color: var(--text-primary);
+	font-size: $app-font-body-lg;
+	color: $app-text-1;
 	line-height: 1.5;
 	margin-bottom: 32rpx;
 	text-align: center;
@@ -1994,9 +1971,9 @@ onLoad(async (options) => {
 
 .help-tips {
 	padding: 24rpx;
-	background: var(--bg-secondary);
-	border-radius: var(--radius-md);
-	border: 1rpx solid var(--border-color);
+	background: $app-bg-page;
+	border-radius: $app-radius-md;
+	border: 1rpx solid $app-border-color;
 }
 
 .tips-title {
@@ -2012,14 +1989,14 @@ onLoad(async (options) => {
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		background: rgba(var(--primary-color-rgb), 0.1);
+		background: rgba($app-color-primary, 0.1);
 		border-radius: 50%;
 	}
 
 	text {
-		font-size: 28rpx;
+		font-size: $app-font-body-lg;
 		font-weight: 600;
-		color: var(--text-primary);
+		color: $app-text-1;
 		letter-spacing: 0.5rpx;
 	}
 }
@@ -2031,8 +2008,8 @@ onLoad(async (options) => {
 }
 
 .tip-item {
-	font-size: 26rpx;
-	color: var(--text-secondary);
+	font-size: $app-font-body;
+	color: $app-text-2;
 	line-height: 1.4;
 	letter-spacing: 0.5rpx;
 	padding-left: 16rpx;
@@ -2041,7 +2018,7 @@ onLoad(async (options) => {
 /* 积分成功弹窗样式 */
 .points-success-dialog {
 	.dialog-header {
-		background: linear-gradient(135deg, var(--success-bg), rgba(255, 255, 255, 0.95));
+		background: linear-gradient(135deg, $app-color-success-bg, rgba(255, 255, 255, 0.95));
 	}
 }
 
@@ -2067,9 +2044,9 @@ onLoad(async (options) => {
 	align-items: center;
 	padding: 32rpx 0;
 	margin: 16rpx 0;
-	background: linear-gradient(135deg, var(--success-bg), rgba(var(--success-color-rgb), 0.05));
-	border-radius: var(--radius-md);
-	border: 2rpx solid rgba(var(--success-color-rgb), 0.15);
+	background: linear-gradient(135deg, $app-color-success-bg, rgba($app-color-success, 0.05));
+	border-radius: $app-radius-md;
+	border: 2rpx solid rgba($app-color-success, 0.15);
 	position: relative;
 	overflow: hidden;
 
@@ -2080,7 +2057,7 @@ onLoad(async (options) => {
 		left: -100%;
 		width: 100%;
 		height: 100%;
-		background: linear-gradient(90deg, transparent, rgba(var(--success-color-rgb), 0.1), transparent);
+		background: linear-gradient(90deg, transparent, rgba($app-color-success, 0.1), transparent);
 		animation: shimmer-success 2s infinite;
 	}
 }
@@ -2096,12 +2073,14 @@ onLoad(async (options) => {
 }
 
 .points-number {
-	font-size: 72rpx;
+	// 到账大数字：display 档 + 数字字族
+	font-size: $app-font-display;
+	font-family: $app-font-number;
 	font-weight: 800;
-	color: var(--success-color);
+	color: $app-color-success;
 	line-height: 1;
 	margin-bottom: 8rpx;
-	text-shadow: 0 2rpx 8rpx rgba(var(--success-color-rgb), 0.3);
+	text-shadow: 0 2rpx 8rpx rgba($app-color-success, 0.3);
 	animation: count-up 1s ease-out 0.3s both;
 }
 
@@ -2118,16 +2097,16 @@ onLoad(async (options) => {
 }
 
 .points-label {
-	font-size: 28rpx;
+	font-size: $app-font-body-lg;
 	font-weight: 600;
-	color: var(--success-color);
+	color: $app-color-success;
 	letter-spacing: 2rpx;
 }
 
 .success-message {
 	text-align: center;
-	font-size: 28rpx;
-	color: var(--text-secondary);
+	font-size: $app-font-body-lg;
+	color: $app-text-2;
 	line-height: 1.5;
 	margin-top: 24rpx;
 	letter-spacing: 0.5rpx;
@@ -2135,24 +2114,25 @@ onLoad(async (options) => {
 
 .primary-btn {
 	flex: 1;
+	// 主弹窗按钮：胶囊 + 品牌渐变 + 主 CTA 投影
 	height: 88rpx;
-	background: linear-gradient(135deg, var(--primary-color), var(--primary-light));
-	color: var(--bg-primary);
+	background: $app-gradient-primary;
+	color: $app-text-inverse;
 	border: none;
-	border-radius: var(--radius-md);
-	font-size: 28rpx;
+	border-radius: $app-radius-pill;
+	font-size: $app-font-body-lg;
 	font-weight: 700;
 	display: flex;
 	align-items: center;
 	justify-content: center;
 	gap: 8rpx;
-	box-shadow: 0 4rpx 16rpx rgba(var(--primary-color-rgb), 0.25);
+	box-shadow: $app-shadow-primary;
 	transition: all 0.3s ease;
 	letter-spacing: 0.5rpx;
 
 	&:active {
 		transform: translateY(2rpx);
-		box-shadow: 0 2rpx 8rpx rgba(var(--primary-color-rgb), 0.3);
+		box-shadow: $app-shadow-primary;
 	}
 
 	.uni-icons {
@@ -2168,12 +2148,13 @@ onLoad(async (options) => {
 
 .secondary-btn {
 	flex: 1;
+	// 次按钮统一：胶囊 + 填充底 + 一级文字
 	height: 88rpx;
-	background: var(--bg-primary);
-	color: var(--text-secondary);
-	border: 2rpx solid var(--border-color);
-	border-radius: var(--radius-md);
-	font-size: 28rpx;
+	background: $app-bg-fill;
+	color: $app-text-1;
+	border: none;
+	border-radius: $app-radius-pill;
+	font-size: $app-font-body-lg;
 	font-weight: 600;
 	display: flex;
 	align-items: center;
@@ -2184,8 +2165,6 @@ onLoad(async (options) => {
 
 	&:active {
 		transform: translateY(1rpx);
-		background: var(--bg-tertiary);
-		border-color: var(--text-tertiary);
 	}
 
 	.uni-icons {
@@ -2202,8 +2181,8 @@ onLoad(async (options) => {
 /* 经销商名称样式 */
 .dealer-name {
 	margin: 24rpx 0 4rpx;
-	color: var(--text-tertiary);
-	font-size: 24rpx;
+	color: $app-text-3;
+	font-size: $app-font-caption;
 	text-align: center;
 	letter-spacing: 0.5rpx;
 }
@@ -2215,9 +2194,9 @@ onLoad(async (options) => {
 	display: flex;
 	flex-direction: row;
 	margin: 32rpx 0 0;
-	background: linear-gradient(135deg, var(--primary-bg), rgba(255, 255, 255, 0.8));
-	border-radius: var(--radius-md);
-	border: 1rpx solid rgba(var(--primary-color-rgb), 0.15);
+	background: linear-gradient(135deg, $app-color-primary-bg, rgba(255, 255, 255, 0.8));
+	border-radius: $app-radius-md;
+	border: 1rpx solid rgba($app-color-primary, 0.15);
 }
 
 .tip-item {
@@ -2226,12 +2205,12 @@ onLoad(async (options) => {
 	flex-direction: column;
 	align-items: center;
 	gap: 12rpx;
-	font-size: 26rpx;
-	color: var(--text-secondary);
+	font-size: $app-font-body;
+	color: $app-text-2;
 	font-weight: 600;
 
 	&:not(:first-child) {
-		border-left: 1rpx solid rgba(var(--primary-color-rgb), 0.12);
+		border-left: 1rpx solid rgba($app-color-primary, 0.12);
 	}
 
 	.uni-icons {
@@ -2240,11 +2219,10 @@ onLoad(async (options) => {
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		background: #e5622e;
-		background: linear-gradient(135deg, var(--primary-light), var(--primary-color));
+		background: $app-gradient-primary;
 		border-radius: 50%;
 		color: #ffffff !important;
-		box-shadow: 0 6rpx 16rpx rgba(var(--primary-color-rgb), 0.25);
+		box-shadow: 0 6rpx 16rpx rgba($app-color-primary, 0.25);
 	}
 
 	text {
@@ -2255,15 +2233,16 @@ onLoad(async (options) => {
 
 .scan-btn {
 	width: 100%;
-	height: 96rpx;
-	background: linear-gradient(135deg, var(--primary-color), var(--primary-light));
-	color: var(--bg-primary);
-	font-size: 34rpx;
+	// 主按钮统一规格：88rpx 高 + 胶囊 + 品牌渐变 + 主 CTA 投影
+	height: 88rpx;
+	background: $app-gradient-primary;
+	color: $app-text-inverse;
+	font-size: $app-font-body-lg;
 	font-weight: 700;
 	border: none;
-	border-radius: var(--radius-md);
+	border-radius: $app-radius-pill;
 	margin-top: 32rpx;
-	box-shadow: 0 12rpx 32rpx rgba(var(--primary-color-rgb), 0.38);
+	box-shadow: $app-shadow-primary;
 	position: relative;
 	overflow: hidden;
 	transition: all 0.3s ease;
@@ -2286,7 +2265,7 @@ onLoad(async (options) => {
 
 	&:active {
 		transform: translateY(2rpx) scale(0.98);
-		box-shadow: 0 6rpx 16rpx rgba(var(--primary-color-rgb), 0.45);
+		box-shadow: $app-shadow-primary;
 	}
 
 	&:hover::before {
@@ -2305,12 +2284,12 @@ onLoad(async (options) => {
 	}
 }
 
-/* 门店未签收提示样式 */
+/* 门店未签收提示样式（弱化块：警示浅底 + 正文层级，不加粗） */
 .not-in-store-tip {
 	width: 100%;
-	background: var(--warning-bg);
-	border: 1rpx solid rgba(var(--warning-color-rgb), 0.4);
-	border-radius: var(--radius-md);
+	background: $app-color-warning-bg;
+	border: 1rpx solid rgba($app-color-warning, 0.4);
+	border-radius: $app-radius-md;
 	padding: 32rpx 28rpx;
 	margin: 32rpx 0;
 	display: flex;
@@ -2318,27 +2297,26 @@ onLoad(async (options) => {
 	justify-content: center;
 	gap: 12rpx;
 	box-sizing: border-box;
-	box-shadow: var(--shadow-sm);
+	box-shadow: $app-shadow-sm;
 
 	text {
-		color: var(--warning-color);
-		font-size: 30rpx;
-		font-weight: 600;
+		color: $app-text-2;
+		font-size: $app-font-body;
 		letter-spacing: 0.5rpx;
 	}
 
 	.uni-icons {
 		flex-shrink: 0;
-		color: var(--warning-color);
+		color: $app-color-warning;
 	}
 }
 
 /* 美导不可记录业绩时的范围提示样式（与「门店未签收」提示视觉统一） */
 .guide-range-tip {
 	width: 100%;
-	background: var(--warning-bg);
-	border: 1rpx solid rgba(var(--warning-color-rgb), 0.4);
-	border-radius: var(--radius-md);
+	background: $app-color-warning-bg;
+	border: 1rpx solid rgba($app-color-warning, 0.4);
+	border-radius: $app-radius-md;
 	padding: 24rpx 28rpx;
 	margin: 32rpx 0 0;
 	display: flex;
@@ -2346,19 +2324,18 @@ onLoad(async (options) => {
 	justify-content: center;
 	gap: 12rpx;
 	box-sizing: border-box;
-	box-shadow: var(--shadow-sm);
+	box-shadow: $app-shadow-sm;
 
 	text {
-		color: var(--warning-color);
-		font-size: 28rpx;
-		font-weight: 600;
+		color: $app-text-2;
+		font-size: $app-font-body;
 		letter-spacing: 0.5rpx;
 		line-height: 1.4;
 	}
 
 	.uni-icons {
 		flex-shrink: 0;
-		color: var(--warning-color);
+		color: $app-color-warning;
 	}
 }
 
@@ -2372,14 +2349,15 @@ onLoad(async (options) => {
 
 .retry-btn {
 	flex: 1;
-	height: 96rpx;
-	background: linear-gradient(135deg, var(--primary-color), var(--primary-light));
-	color: var(--bg-primary);
-	font-size: 32rpx;
+	// 主按钮统一规格：88rpx 高 + 胶囊 + 品牌渐变 + 主 CTA 投影
+	height: 88rpx;
+	background: $app-gradient-primary;
+	color: $app-text-inverse;
+	font-size: $app-font-body-lg;
 	font-weight: 700;
 	border: none;
-	border-radius: var(--radius-md);
-	box-shadow: 0 4rpx 16rpx rgba(var(--primary-color-rgb), 0.2);
+	border-radius: $app-radius-pill;
+	box-shadow: $app-shadow-primary;
 	transition: all 0.3s ease;
 	letter-spacing: 0.5rpx;
 	display: flex;
@@ -2389,7 +2367,7 @@ onLoad(async (options) => {
 
 	&:active {
 		transform: translateY(2rpx);
-		box-shadow: 0 2rpx 8rpx rgba(var(--primary-color-rgb), 0.3);
+		box-shadow: $app-shadow-primary;
 	}
 
 	.uni-icons {
@@ -2405,14 +2383,15 @@ onLoad(async (options) => {
 
 .contact-btn {
 	flex: 1;
+	// 次按钮统一：胶囊 + 填充底 + 一级文字
 	height: 88rpx;
-	background: var(--bg-secondary);
-	color: var(--text-secondary);
-	font-size: 28rpx;
+	background: $app-bg-fill;
+	color: $app-text-1;
+	font-size: $app-font-body-lg;
 	font-weight: 600;
-	border: 2rpx solid var(--border-color);
-	border-radius: var(--radius-md);
-	box-shadow: var(--shadow-sm);
+	border: none;
+	border-radius: $app-radius-pill;
+	box-shadow: $app-shadow-sm;
 	transition: all 0.3s ease;
 	letter-spacing: 0.5rpx;
 	display: flex;
@@ -2422,8 +2401,6 @@ onLoad(async (options) => {
 
 	&:active {
 		transform: translateY(1rpx);
-		background: var(--bg-tertiary);
-		border-color: var(--text-tertiary);
 	}
 
 	.uni-icons {
@@ -2442,13 +2419,13 @@ onLoad(async (options) => {
 	width: 100%;
 	height: 88rpx;
 	background: transparent;
-	color: var(--primary-color);
-	font-size: 30rpx;
+	color: $app-color-primary;
+	font-size: $app-font-body-lg;
 	font-weight: 600;
-	border: 3rpx solid var(--primary-color);
-	border-radius: var(--radius-md);
+	border: 3rpx solid $app-color-primary;
+	border-radius: $app-radius-pill;
 	margin-top: 20rpx;
-	box-shadow: 0 4rpx 16rpx rgba(var(--primary-color-rgb), 0.15);
+	box-shadow: 0 4rpx 16rpx rgba($app-color-primary, 0.15);
 	position: relative;
 	overflow: hidden;
 	transition: all 0.3s ease;
@@ -2466,7 +2443,7 @@ onLoad(async (options) => {
 		left: 0;
 		width: 100%;
 		height: 100%;
-		background: linear-gradient(135deg, var(--primary-color), var(--primary-light));
+		background: $app-gradient-primary;
 		opacity: 0;
 		transition: opacity 0.3s ease;
 		z-index: 0;
@@ -2474,8 +2451,8 @@ onLoad(async (options) => {
 
 	&:active {
 		transform: translateY(2rpx);
-		box-shadow: 0 2rpx 8rpx rgba(var(--primary-color-rgb), 0.25);
-		border-color: var(--primary-light);
+		box-shadow: 0 2rpx 8rpx rgba($app-color-primary, 0.25);
+		border-color: $app-color-primary-light;
 
 		&::before {
 			opacity: 1;
@@ -2503,70 +2480,5 @@ onLoad(async (options) => {
 		font-weight: inherit;
 		transition: color 0.3s ease;
 	}
-}
-</style>
-
-<style lang="scss">
-// 设计系统变量：必须非 scoped。小程序走 page 选择器；H5 用 :root 兜底。
-// 注意：不能写成 `page, :root` 选择器列表 —— WXSS 对含非法选择器的规则会整条丢弃，变量会在小程序端再次失效。
-@mixin verify-page-tokens {
-	height: 100%;
-	background: #f8fafb;
-
-	// 主色调 - 基于品牌橙色的专业配色
-	--primary-color: #e5622e;
-	--primary-color-rgb: 229, 98, 46; // 供 rgba(var(--primary-color-rgb), x) 使用
-	--primary-light: #f2853c;
-	--primary-dark: #cc5528;
-	--primary-bg: #fff7f2;
-
-	// 功能色彩
-	--success-color: #2dbe60;
-	--success-color-rgb: 45, 190, 96;
-	--success-light: #6fd793; // 成功色高光端（渐变用）
-	--success-bg: #f0faf3;
-	--error-color: #e74c3c;
-	--error-color-rgb: 231, 76, 60;
-	--error-light: #ff8a80; // 错误色高光端（渐变用）
-	--error-bg: #fdf2f2;
-	--warning-color: #f39c12;
-	--warning-color-rgb: 243, 156, 18;
-	--warning-light: #f5b041; // 警告色高光端（渐变用）
-	--warning-bg: #fef9e7;
-	--promotion-color: #e74c3c; // 活动促销红色
-	--promotion-color-rgb: 231, 76, 60; // 活动促销红色（与 error 同源）
-	--promotion-light: #ff6b6b; // 活动促销浅红
-	--promotion-bg: #fdf2f2; // 活动促销背景色
-
-	// 中性色系
-	--text-primary: #1a1a1a;
-	--text-secondary: #4a4a4a;
-	--text-tertiary: #7a7a7a;
-	--text-disabled: #bdbdbd;
-
-	// 背景色系
-	--bg-primary: #ffffff;
-	--bg-secondary: #f8fafb;
-	--bg-tertiary: #f1f3f5;
-	--border-color: #e5e7eb;
-
-	// 阴影系统
-	--shadow-sm: 0 2rpx 8rpx rgba(0, 0, 0, 0.04);
-	--shadow-md: 0 8rpx 24rpx rgba(0, 0, 0, 0.08);
-	--shadow-lg: 0 16rpx 48rpx rgba(0, 0, 0, 0.12);
-
-	// 圆角系统
-	--radius-sm: 8rpx;
-	--radius-md: 16rpx;
-	--radius-lg: 24rpx;
-	--radius-xl: 32rpx;
-}
-
-page {
-	@include verify-page-tokens;
-}
-
-:root {
-	@include verify-page-tokens;
 }
 </style>
