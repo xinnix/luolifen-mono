@@ -14,7 +14,7 @@
 			</button>
 
 			<!-- 第二步：获取手机号（如果需要） -->
-			<button v-if="loginStep === 2 && !userHasPhone" class="login-btn phone-btn" open-type="getPhoneNumber"
+			<button v-if="loginStep === 2 && !userHasPhone" class="login-btn" open-type="getPhoneNumber"
 				@getphonenumber="getPhoneNumber">
 				绑定手机号
 			</button>
@@ -35,7 +35,7 @@
 			</view>
 
 			<view class="agree-row" v-if="loginStep === 1">
-				<cl-checkbox v-model="agree" color="#000">
+				<cl-checkbox v-model="agree" :color="THEME.primary">
 					已阅读并同意<text class="agree-text" @tap="goServiceAgreement">《服务协议》</text>和<text class="agree-text"
 						@tap="goPrivacyPolicy">《隐私政策》</text>
 				</cl-checkbox>
@@ -58,6 +58,7 @@ import { useCool, useStore, useWx } from "/@/cool";
 import { useUi } from "/$/cool-ui";
 import { useI18n } from "vue-i18n";
 import { useConfStore } from "/@/cool/store/conf";
+import { THEME } from "/@/styles/theme";
 
 const { service, router, upload } = useCool();
 const { user } = useStore();
@@ -305,7 +306,7 @@ const edit = reactive({
 <style lang="scss" scoped>
 .login-page {
 	min-height: 100vh;
-	background: #FAF8F5;
+	background: $app-bg-page;
 	position: relative;
 	overflow-x: hidden;
 }
@@ -319,32 +320,10 @@ const edit = reactive({
 	z-index: 0;
 }
 
-.header {
-	position: relative;
-	z-index: 2;
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	height: 88rpx;
-	padding: 0 32rpx;
-	background: transparent;
-
-	.title {
-		font-size: 32rpx;
-		font-weight: bold;
-	}
-
-	.header-right {
-		display: flex;
-		align-items: center;
-		gap: 16rpx;
-	}
-}
-
 .login-content {
 	position: relative;
 	z-index: 2;
-	margin: 320rpx 24rpx 0 24rpx;
+	margin: 320rpx $app-space-md 0 $app-space-md;
 	background: transparent;
 	display: flex;
 	flex-direction: column;
@@ -355,28 +334,29 @@ const edit = reactive({
 .logo-img {
 	width: 180rpx;
 	height: 180rpx;
-	margin-bottom: 32rpx;
+	margin-bottom: $app-space-lg;
 }
 
 .slogan {
-	font-size: 30rpx;
-	color: #666;
+	font-size: $app-font-body-lg;
+	color: $app-text-2;
 	margin-bottom: 88rpx;
 	letter-spacing: 3rpx;
 	font-weight: 400;
 }
 
+// 主行动按钮（登录/绑定手机号）：胶囊 + 品牌渐变，统一 CTA 规格
 .login-btn {
 	width: 600rpx;
-	height: 92rpx;
-	background: linear-gradient(135deg, #C67C5C 0%, #B5695D 100%);
-	color: #fff;
-	font-size: 34rpx;
+	height: $app-btn-height;
+	background: $app-gradient-primary;
+	color: $app-text-inverse;
+	font-size: $app-font-body-lg;
 	font-weight: bold;
-	border-radius: 20rpx;
-	margin-bottom: 24rpx;
+	border-radius: $app-radius-pill;
+	margin-bottom: $app-space-md;
 	letter-spacing: 2rpx;
-	box-shadow: 0 8rpx 24rpx rgba(198, 124, 92, 0.25);
+	box-shadow: $app-shadow-primary;
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -386,67 +366,62 @@ const edit = reactive({
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	margin-top: 16rpx;
+	margin-top: $app-space-sm;
 }
 
+// 协议链接：次要信息弱化
 .agree-text {
-	font-size: 24rpx;
-	color: #888;
-	margin-left: 8rpx;
+	font-size: $app-font-caption;
+	color: $app-text-3;
+	margin-left: $app-space-xs;
 }
 
 .step-tips {
-	margin-top: 32rpx;
-	padding: 24rpx;
-	// background: rgba(221, 133, 96, 0.1);
-	// border-radius: 12rpx;
-	// border-left: 4rpx solid #C67C5C;
+	margin-top: $app-space-lg;
+	padding: $app-space-md;
 }
 
 .step-text {
-	font-size: 26rpx;
-	color: #C67C5C;
+	font-size: $app-font-body;
+	color: $app-color-primary;
 	line-height: 1.4;
-}
-
-.phone-btn {
-	background: #C67C5C !important;
 }
 
 .auto-processing {
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	padding: 24rpx;
+	padding: $app-space-md;
 }
 
 .processing-text {
-	font-size: 26rpx;
-	color: #666;
+	font-size: $app-font-body;
+	color: $app-text-2;
 	line-height: 1.4;
 }
 
+// 次级按钮（跳过/取消）：填充底 + 深字 + 淡边，与主按钮形成层级差
 .skip-btn {
 	width: 600rpx;
-	height: 92rpx;
-	background: #FAF8F5;
-	color: #C67C5C;
-	font-size: 30rpx;
+	height: $app-btn-height;
+	background: $app-bg-fill;
+	color: $app-text-1;
+	font-size: $app-font-body-lg;
 	font-weight: 500;
-	border-radius: 20rpx;
-	margin-bottom: 24rpx;
-	border: 1rpx solid #E5D5C8;
+	border-radius: $app-radius-pill;
+	margin-bottom: $app-space-md;
+	border: 1rpx solid $app-border-color;
 }
 
 .cancel-btn {
 	width: 600rpx;
-	height: 92rpx;
-	background: #F5F2EE;
-	color: #B5695D;
-	font-size: 30rpx;
+	height: $app-btn-height;
+	background: $app-bg-fill;
+	color: $app-text-1;
+	font-size: $app-font-body-lg;
 	font-weight: 400;
-	border-radius: 20rpx;
-	border: 1rpx solid #E5D5C8;
+	border-radius: $app-radius-pill;
+	border: 1rpx solid $app-border-color;
 	display: flex;
 	align-items: center;
 	justify-content: center;
