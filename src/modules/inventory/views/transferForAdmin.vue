@@ -834,7 +834,7 @@ import * as XLSX from 'xlsx';
 
 const { service } = useCool();
 const { t } = useI18n();
-const selectedStatus = ref<number>(0);
+const selectedStatus = ref<number | undefined>(0);
 // --- 出库弹窗相关状态 ---
 const outboundDialogVisible = ref(false);
 const scanInput = ref("");
@@ -2032,22 +2032,39 @@ const Search = useSearch({
 				name: "el-input",
 				props: {
 					clearable: true,
-					placeholder: "经销商名称/流转单号",
+					placeholder: "经销商名称/流转单号/产品码/箱码",
 					onChange(val: string) {
-						keyword.value = val;
-						if (val) {
-							Crud.value?.refresh({
-								keyWord: val
-							});
-						} else {
-							Crud.value?.refresh({ keyWord: null });
-						}
+						handleKeyWordChange(val);
 					}
 				}
 			}
 		}
 	]
 });
+
+// 码格式判断（与后端 buildKeyWordCondition/getTraceInfo 一致）：产品码/米多码/箱码
+const TRACE_CODE_PATTERN = /^(?:[A-Z][0-9A-Z]{7}|[0-9]{8}|X\d{6}[A-Z]{2}\d{4})$/;
+
+// 关键字/按码追踪合一输入：码格式 → 后端路由为按码追踪并放宽状态展示全链路；
+// 普通关键字 → 经销商名称/流转单号模糊查询；清空 → 恢复初始状态
+function handleKeyWordChange(val: string) {
+	const kw = (val || "").trim();
+	keyword.value = kw;
+	if (kw && TRACE_CODE_PATTERN.test(kw)) {
+		selectedStatus.value = undefined;
+		Search.value?.setForm("status", undefined);
+		// status 传 null 清除已保留的状态筛选（crud 的 assign 会忽略 undefined）
+		Crud.value?.refresh({ keyWord: kw, status: null });
+	} else if (!kw) {
+		// 恢复页面初始状态：下拉显示「流转中」默认项，列表不限状态（与本页初始加载一致）
+		selectedStatus.value = 0;
+		Search.value?.setForm("status", 0);
+		Crud.value?.refresh({ keyWord: null, status: null });
+	} else {
+		// 普通关键字：保持当前状态筛选不变
+		Crud.value?.refresh({ keyWord: kw });
+	}
+}
 
 // cl-crud
 const Crud = useCrud(
