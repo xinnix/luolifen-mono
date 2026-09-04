@@ -35,12 +35,8 @@
                             <image class="order-goods-img" :src="goods.image || defaultImg" mode="aspectFill" />
                             <view class="order-goods-info">
                                 <view class="order-goods-title">{{ goods.name }}</view>
+                                <!-- \u5355\u4ef6\u79ef\u5206\u4e0d\u5728\u6b64\u91cd\u590d\u5c55\u793a\uff08\u5b9e\u4ed8\u5408\u8ba1\u662f\u552f\u4e00\u79ef\u5206\u7126\u70b9\uff09\uff0c\u4ec5\u7559\u6570\u91cf -->
                                 <view class="order-goods-meta">
-                                    <view class="order-goods-points">
-                                        <uni-icons fontFamily="CustomFont" size="14" :color="THEME.primary">{{ '\ue70c'
-                                            }}</uni-icons>
-                                        <text>{{ goods.costPoints || '0' }}</text>
-                                    </view>
                                     <view class="order-goods-qty">x{{ goods.count || 1 }}</view>
                                 </view>
                             </view>
@@ -275,18 +271,18 @@ const defaultImg = '/static/default-goods.png';
     margin-bottom: 24rpx;
     background: $app-bg-card;
     border-radius: $app-radius-md;
-    box-shadow: $app-shadow-sm;
+    // 本页卡片与米白底亮度接近，用比 $app-shadow-sm 更实的阴影 + 描边保证分层清晰
+    box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.06);
     overflow: hidden;
     border: 1rpx solid $app-border-color;
 }
 
-/* 订单头部 */
+/* 订单头部：与商品区同为卡面白底，靠分割线分区（勿用页面底色，否则卡片边界溶解） */
 .order-card-header {
     display: flex;
     flex-direction: column;
     padding: 24rpx 24rpx 16rpx 24rpx;
     border-bottom: 1rpx solid $app-border-color;
-    background: $app-bg-page;
     gap: 12rpx;
 }
 
@@ -362,18 +358,8 @@ const defaultImg = '/static/default-goods.png';
 .order-goods-meta {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-end;
     margin-top: 12rpx;
-}
-
-.order-goods-points {
-    display: flex;
-    align-items: center;
-    gap: 6rpx;
-    color: $app-color-points;
-    font-size: $app-font-caption;
-    font-family: $app-font-number;
-    font-weight: 600;
 }
 
 .order-goods-qty {
@@ -384,14 +370,13 @@ const defaultImg = '/static/default-goods.png';
     border-radius: $app-radius-sm;
 }
 
-/* 订单底部 */
+/* 订单底部：卡面白底，实付积分为唯一积分焦点 */
 .order-footer {
     display: flex;
     align-items: center;
     justify-content: space-between;
     padding: 20rpx 24rpx 24rpx 24rpx;
     border-top: 1rpx solid $app-border-color;
-    background: $app-bg-page;
 }
 
 .order-total {
