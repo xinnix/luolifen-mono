@@ -194,11 +194,12 @@ const selectedStatus = ref("0");
 // 搜索防抖定时器
 let searchTimer: any = null;
 
-// 状态选项 - 只保留流转中和已完成
+// 状态选项 - 流转中/已完成/已撤销
 const statusOptions = [
 	{ label: "全部", value: "" },
 	{ label: "流转中", value: "0" },
 	{ label: "已完成", value: "1" },
+	{ label: "已撤销", value: "3" },
 ];
 
 // 是否有激活的筛选条件 - 仅检查时间筛选
