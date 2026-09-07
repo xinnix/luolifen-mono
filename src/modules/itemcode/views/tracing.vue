@@ -154,7 +154,7 @@ type="primary" size="large" :loading="loading" @click="searchTrace"
                                     <el-icon class="buyer-icon">
                                         <user />
                                     </el-icon>
-                                    <span class="desc-value">{{ tracingResult.buyer?.nickname || "微信用户" }}</span>
+                                    <span class="desc-value">{{ tracingResult.buyer?.nickName || "微信用户" }}</span>
                                 </div>
                             </el-descriptions-item>
                             <el-descriptions-item
@@ -220,8 +220,8 @@ v-for="(item, index) in timelineEvents" :key="index"
                                 :timestamp="item.timestamp" :type="item.type || 'primary'" 
                                 placement="top" size="large"
                                 :class="['timeline-item', { 'current-node': item.isCurrent }]">
-                                <div class="event-card" :class="{ 'current-event': item.isCurrent }">
-                                    <div class="event-header">
+                                <div class="event-card" :class="{ 'current-event': item.isCurrent, 'is-collapsed': collapsedEvents.has(index) }">
+                                    <div class="event-header" @click="toggleEvent(index)">
                                         <h4 class="event-title">
                                             {{ item.title }}
                                             <el-tag
@@ -231,24 +231,23 @@ v-if="item.isCurrent" type="success" size="small"
                                                 当前位置
                                             </el-tag>
                                         </h4>
-                                        <el-tag :type="item.type" size="small" class="event-type-tag">
-                                            {{ getEventTypeText(item.type) }}
-                                        </el-tag>
+                                        <div class="header-right">
+                                            <el-tag :type="item.type" size="small" class="event-type-tag">
+                                                {{ getEventTypeText(item.type) }}
+                                            </el-tag>
+                                            <el-icon class="collapse-arrow">
+                                                <arrow-down />
+                                            </el-icon>
+                                        </div>
                                     </div>
 
-                                    <div class="event-content">
+                                    <div v-show="!collapsedEvents.has(index)" class="event-content">
                                         <div v-if="item.content" class="event-description">
-                                            <el-icon class="content-icon">
-                                                <info-filled />
-                                            </el-icon>
                                             <div class="content-text" v-html="item.content"></div>
                                         </div>
 
                                         <!-- 转运单号 -->
                                         <p v-if="item.transferOrderNumber" class="transfer-order">
-                                            <el-icon class="order-icon">
-                                                <document />
-                                            </el-icon>
                                             <span class="order-label">转运单号：</span>
                                             <el-tag type="warning" size="small" class="order-tag">
                                                 {{ item.transferOrderNumber }}
@@ -256,17 +255,11 @@ v-if="item.isCurrent" type="success" size="small"
                                         </p>
 
                                         <p v-if="item.operator" class="event-operator">
-                                            <el-icon class="operator-icon">
-                                                <user />
-                                            </el-icon>
                                             <span class="operator-label">操作人：</span>
                                             <span class="operator-name">{{ item.operator }}</span>
                                         </p>
 
                                         <p v-if="item.remark" class="event-remark">
-                                            <el-icon class="remark-icon">
-                                                <chat-dot-round />
-                                            </el-icon>
                                             <span class="remark-label">备注：</span>
                                             <span class="remark-text">{{ item.remark }}</span>
                                         </p>
@@ -357,6 +350,7 @@ import { ElMessage } from 'element-plus';
 import { useCool } from '/@/cool';
 import { useUserStore } from '../../base/store/user';
 import {
+    ArrowDown,
     ArrowUpBold,
     ArrowDownBold,
     Box,
@@ -365,9 +359,6 @@ import {
     User,
     Search,
     Clock,
-    InfoFilled,
-    Document,
-    ChatDotRound,
     LocationFilled,
     WarningFilled,
     Right,
@@ -513,6 +504,20 @@ const searchCode = ref('');
 const loading = ref(false);
 const tracingResult = ref<TracingResult | null>(null);
 
+// 收起的流转卡片索引集合（收起后仅显示标题行）
+const collapsedEvents = ref<Set<number>>(new Set());
+
+// 切换卡片收起/展开
+function toggleEvent(index: number) {
+    const next = new Set(collapsedEvents.value);
+    if (next.has(index)) {
+        next.delete(index);
+    } else {
+        next.add(index);
+    }
+    collapsedEvents.value = next;
+}
+
 // 撤销的转运单列表
 const cancelledTransfers = computed(() => {
     return tracingResult.value?.cancelledTransfers || [];
@@ -541,6 +546,7 @@ async function searchTrace() {
     }
     loading.value = true;
     tracingResult.value = null;
+    collapsedEvents.value = new Set(); // 新查询重置卡片展开状态
     try {
         const params: any = {
             code: searchCode.value
@@ -637,7 +643,8 @@ const timelineEvents = computed(() => {
 
     // 1. 最后阶段：添加销售事件（如果已售出）
     if (tracingResult.value.itemcode?.soldTime) {
-        let buyerInfo = `${tracingResult.value.buyer?.nickname || '微信用户'}`;
+        // 实体字段为 nickName（user_info 表 nickname 为历史遗留列）
+        let buyerInfo = `${tracingResult.value.buyer?.nickName || '微信用户'}`;
         if (tracingResult.value.buyer?.phone) {
             buyerInfo += ` (${tracingResult.value.buyer?.phone})`;
         }
@@ -770,12 +777,13 @@ const timelineEvents = computed(() => {
                     evtType = 'success';
                     isCurrent = false;
                 } else if (codeTrace === 'manual_received' || codeTrace === 'box_manual_received') {
-                    title = `整单人工确认到货（未逐码核验）`;
-                    desc = `由 <strong>${transfer.receiverName || '经销商'}</strong> 整单人工确认签收`;
+                    // 标题体现入库经销商，确认方式细节放描述
+                    title = `已入库 ${transfer.toDealerName}`;
+                    desc = `由 <strong>${transfer.receiverName || '经销商'}</strong> 整单人工确认签收（未逐码核验）`;
                     evtType = 'info';
                 } else if (codeTrace === 'auto_received' || codeTrace === 'box_auto_received') {
-                    title = `系统自动确认到货`;
-                    desc = `超期未人工确认，由系统自动确认收货 `;
+                    title = `已入库 ${transfer.toDealerName}`;
+                    desc = `超期未人工确认，由系统自动确认收货`;
                     evtType = 'info';
                 } else if (codeTrace.startsWith('missing_resolved_')) {
                     const action = codeTrace.replace('missing_resolved_', '');
@@ -1365,6 +1373,8 @@ onMounted(async () => {
                         justify-content: space-between;
                         align-items: flex-start;
                         margin-bottom: 16px;
+                        cursor: pointer;
+                        user-select: none;
 
                         .event-title {
                             font-size: 16px;
@@ -1384,9 +1394,33 @@ onMounted(async () => {
                             }
                         }
 
-                        .event-type-tag {
-                            font-size: 11px;
+                        .header-right {
+                            display: flex;
+                            align-items: center;
+                            gap: 8px;
                             flex-shrink: 0;
+                            margin-left: 8px;
+
+                            .event-type-tag {
+                                font-size: 11px;
+                            }
+
+                            .collapse-arrow {
+                                font-size: 14px;
+                                color: #909399;
+                                transition: transform 0.2s ease;
+                            }
+                        }
+                    }
+
+                    // 收起后仅显示标题行
+                    &.is-collapsed {
+                        .event-header {
+                            margin-bottom: 0;
+                        }
+
+                        .collapse-arrow {
+                            transform: rotate(-90deg);
                         }
                     }
 
@@ -1396,40 +1430,12 @@ onMounted(async () => {
                         .transfer-order,
                         .event-operator,
                         .event-remark {
-                            display: flex;
-                            align-items: flex-start;
-                            gap: 8px;
                             margin: 0 0 12px 0;
                             font-size: 14px;
                             line-height: 1.6;
 
                             &:last-child {
                                 margin-bottom: 0;
-                            }
-
-                            .content-icon,
-                            .order-icon,
-                            .operator-icon,
-                            .remark-icon {
-                                font-size: 14px;
-                                margin-top: 2px;
-                                flex-shrink: 0;
-                            }
-
-                            .content-icon {
-                                color: #409eff;
-                            }
-
-                            .order-icon {
-                                color: #e6a23c;
-                            }
-
-                            .operator-icon {
-                                color: #67c23a;
-                            }
-
-                            .remark-icon {
-                                color: #909399;
                             }
                         }
 
