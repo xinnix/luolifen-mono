@@ -1,4 +1,4 @@
-import { Init, Inject, Provide } from '@midwayjs/core';
+import { Init, Inject, Provide, Logger } from '@midwayjs/core';
 import {
   BaseService,
   CoolCommException,
@@ -6,13 +6,16 @@ import {
 } from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
 import { Repository } from 'typeorm';
+import { ILogger } from '@midwayjs/logger';
 import { ItemCodeVerifyLogEntity } from '../entity/verifylog';
+import { ItemCodeVerifyFlowEntity } from '../entity/verify_flow';
 import { ItemCodeCodeEntity } from '../entity/code';
 import { ProductProductEntity } from '../../product/entity/product';
 import { ItemCodeBatchService } from './batch';
 import { DealerDealerEntity } from '../../dealer/entity/dealer';
 import { ProductPointEntity } from '../../product/entity/point';
 import { UserAccountService } from '../../user/service/account';
+import { UserInfoEntity } from '../../user/entity/info';
 import * as dayjs from 'dayjs';
 /**
  * 描述
@@ -21,6 +24,15 @@ import * as dayjs from 'dayjs';
 export class ItemcodeVerifyLogService extends BaseService {
   @InjectEntityModel(ItemCodeVerifyLogEntity)
   itemCodeVerifyLogEntity: Repository<ItemCodeVerifyLogEntity>;
+
+  @InjectEntityModel(ItemCodeVerifyFlowEntity)
+  itemCodeVerifyFlowEntity: Repository<ItemCodeVerifyFlowEntity>;
+
+  @InjectEntityModel(UserInfoEntity)
+  userInfoEntity: Repository<UserInfoEntity>;
+
+  @Logger()
+  logger: ILogger;
 
   @InjectEntityModel(ItemCodeCodeEntity)
   itemCodeCodeEntity: Repository<ItemCodeCodeEntity>;
@@ -44,6 +56,49 @@ export class ItemcodeVerifyLogService extends BaseService {
   userAccountService: UserAccountService;
 
   /**
+   * 写入扫码流水(每次扫码一条)
+   * 身份/昵称取扫码时刻快照落库,读取时无需联表
+   * 流水是审计增强数据:写入失败仅记日志、不阻断验真主流程(按码汇总表已有兜底)
+   */
+  private async saveVerifyFlow(param: {
+    code: string;
+    verifyResult: number;
+    userId?: number | null;
+    latitude: number | null;
+    longitude: number | null;
+    codeInfo?: ItemCodeCodeEntity | null;
+  }) {
+    try {
+      let identity: string | null = null;
+      let userNickName: string | null = null;
+      if (param.userId) {
+        const user = await this.userInfoEntity.findOne({
+          where: { id: param.userId },
+          select: ['identity', 'nickName'],
+        });
+        identity = user?.identity || null;
+        userNickName = user?.nickName || null;
+      }
+      await this.itemCodeVerifyFlowEntity.insert({
+        code: param.code,
+        verifyTime: new Date(),
+        verifyResult: param.verifyResult,
+        userId: param.userId || null,
+        identity,
+        userNickName,
+        productId: param.codeInfo?.productId ?? null,
+        productName: param.codeInfo?.productName ?? null,
+        brandId: param.codeInfo?.brandId ?? null,
+        brandName: param.codeInfo?.brandName ?? null,
+        latitude: param.latitude,
+        longitude: param.longitude,
+      });
+    } catch (e: any) {
+      this.logger.error(`扫码流水写入失败 code=${param.code}: ${e?.message}`);
+    }
+  }
+
+  /**
    * 描述
    */
   async verifyCode(
@@ -60,9 +115,13 @@ export class ItemcodeVerifyLogService extends BaseService {
     // 位置信息为可选项：用户可能拒绝授权模糊位置或获取失败，不影响验真主流程
     // 有坐标时用于窜货(门店距离)判断，无坐标时日志中经纬度记为空
     const latitude: number | null =
-      location && typeof location.latitude === 'number' ? location.latitude : null;
+      location && typeof location.latitude === 'number'
+        ? location.latitude
+        : null;
     const longitude: number | null =
-      location && typeof location.longitude === 'number' ? location.longitude : null;
+      location && typeof location.longitude === 'number'
+        ? location.longitude
+        : null;
 
     // 扫码位置距码所在门店的距离（公里），用于美导记录业绩的距离限制
     let storeDistanceKm: number | null = null;
@@ -75,6 +134,14 @@ export class ItemcodeVerifyLogService extends BaseService {
     // 验证时需要检查窜货逻辑
 
     if (!codeInfo) {
+      // 扫码流水:码不存在,验真失败(此时无产品信息可快照)
+      await this.saveVerifyFlow({
+        code: decryptedCode,
+        verifyResult: 0,
+        userId,
+        latitude,
+        longitude,
+      });
       //插入一条验证失败的log;
       const codeVerifyLog = await this.itemCodeVerifyLogEntity.findOne({
         where: { code: decryptedCode },
@@ -106,6 +173,15 @@ export class ItemcodeVerifyLogService extends BaseService {
         dealerId: 1, // 窜货预警处理单位都是总部
         warningType: 'CROSS_AREA',
         detail: `产品码：${decryptedCode}，并未收箱，但被扫码验证`,
+      });
+      // 扫码流水:码已失效(未收箱),验真失败;补上"何时被谁扫的"防伪留痕
+      await this.saveVerifyFlow({
+        code: decryptedCode,
+        verifyResult: 0,
+        userId,
+        latitude,
+        longitude,
+        codeInfo,
       });
       throw new CoolCommException('该码已失效');
     }
@@ -193,6 +269,16 @@ export class ItemcodeVerifyLogService extends BaseService {
           : codeVerifyLog.verifyUserIds,
       });
     }
+
+    // 扫码流水:验真成功,记录完整产品/品牌/身份快照
+    await this.saveVerifyFlow({
+      code: decryptedCode,
+      verifyResult: 1,
+      userId,
+      latitude,
+      longitude,
+      codeInfo,
+    });
 
     const result = await this.itemCodeVerifyLogEntity.findOne({
       where: { code: decryptedCode },

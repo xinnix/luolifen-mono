@@ -87,6 +87,7 @@ const TABLE_GROUPS: {
       { name: 'item_code_pack_log', comment: '封箱记录' },
       { name: 'item_code_kit_log', comment: '绑定/套盒记录' },
       { name: 'item_code_verify_log', comment: '验真伪记录' },
+      { name: 'item_code_verify_flow', comment: '验真伪扫码流水' },
       { name: 'item_code_destory_log', comment: '销毁记录' },
     ],
   },

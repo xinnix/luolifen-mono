@@ -8,6 +8,8 @@ import { InjectEntityModel } from '@midwayjs/typeorm';
 import { In, Like, QueryRunner, Repository } from 'typeorm';
 import { InventoryTransferEntity } from '../entity/transfer';
 import { ItemCodeCodeEntity } from '../../itemcode/entity/code';
+import { ItemCodeVerifyFlowEntity } from '../../itemcode/entity/verify_flow';
+import { ItemCodeVerifyLogEntity } from '../../itemcode/entity/verifylog';
 import { ConfConfEntity } from '../../globalConf/entity/conf';
 import { CoolEventManager } from '@cool-midway/core';
 import { InventoryStockEntity } from '../entity/stock';
@@ -159,6 +161,12 @@ export class InventoryTransferService extends BaseService {
 
   @InjectEntityModel(ProductProductEntity)
   productProdectEntity: Repository<ProductProductEntity>;
+
+  @InjectEntityModel(ItemCodeVerifyFlowEntity)
+  itemCodeVerifyFlowEntity: Repository<ItemCodeVerifyFlowEntity>;
+
+  @InjectEntityModel(ItemCodeVerifyLogEntity)
+  itemCodeVerifyLogEntity: Repository<ItemCodeVerifyLogEntity>;
 
   @InjectEntityModel(InventoryAdjustEntity)
   inventoryAdjustEntity: Repository<InventoryAdjustEntity>;
@@ -2617,6 +2625,30 @@ export class InventoryTransferService extends BaseService {
       );
     }
 
+    // ===== 扫码验证流水 =====
+    // 验真是消费者行为,不属于经销商链路机密:traceMode='dealer' 时同样返回,
+    // 便于经销商了解该码动销情况(访问权已由上文"经手"校验保证)
+    const isBox = boxCodePattern.test(code);
+    // 查询码集合:产品码 = 自身码 + 所属套盒码(套盒父码被扫的流水也归入轨迹);
+    // 箱码 = 箱码本身(验真是单品行为,不做箱内所有产品码聚合)
+    const flowCodes = [
+      ...new Set(isBox ? [code] : [code, ...(kitInfo ? [kitInfo.kitCode] : [])]),
+    ];
+    const verifyFlows = await this.itemCodeVerifyFlowEntity.find({
+      where: { code: In(flowCodes) },
+      // id DESC 兜底:同一秒多条流水时排序稳定(最新插入的在前)
+      order: { verifyTime: 'DESC', id: 'DESC' },
+      take: 100, // 防恶意重复扫码刷爆时间线
+    });
+    // 老数据回退:该码无任何流水(流水功能上线前的合并记录),返回按码汇总行供前端展示粗粒度信息
+    let legacyVerifyLog: ItemCodeVerifyLogEntity | null = null;
+    if (verifyFlows.length === 0) {
+      legacyVerifyLog = await this.itemCodeVerifyLogEntity.findOne({
+        where: { code: In(flowCodes) },
+        order: { verifyTime: 'DESC', id: 'DESC' },
+      });
+    }
+
     return {
       code,
       isBoxCode: boxCodePattern.test(code),
@@ -2629,6 +2661,8 @@ export class InventoryTransferService extends BaseService {
       kitInfo,
       traceMode,
       traceDealerName,
+      verifyFlows,
+      legacyVerifyLog,
     };
   }
 
