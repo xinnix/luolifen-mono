@@ -174,6 +174,13 @@ type="primary" size="large" :loading="loading" @click="searchTrace"
                                 </div>
                             </el-descriptions-item>
                         </template>
+
+                        <!-- 质量问题标记（退货数据明细只在流转轨迹时间线展示，信息卡仅提示质量状态） -->
+                        <el-descriptions-item
+                            label="质量问题" v-if="tracingResult.itemcode?.isQualityIssue === 1"
+                            label-class-name="desc-label">
+                            <el-tag type="danger" size="small">是</el-tag>
+                        </el-descriptions-item>
                     </el-descriptions>
                 </el-card>  <!-- 空状态 -->
                 <el-card v-else-if="!loading" class="empty-card" shadow="never">
@@ -385,6 +392,10 @@ v-if="cancelledTransfers.length > 0" type="warning" size="small"
                         <span class="meta-label">溯源范围</span>
                         <span class="meta-value">{{ traceScopeTitle }}</span>
                     </div>
+                    <div class="meta-item" v-if="tracingResult?.returnRecords?.length">
+                        <span class="meta-label">用户退货</span>
+                        <span class="meta-value">共 {{ tracingResult.returnRecords.length }} 次 · 最近 {{ formatTime(tracingResult.returnRecords[0].createTime) }}</span>
+                    </div>
                     <div class="meta-item">
                         <span class="meta-label">事件数量</span>
                         <span class="meta-value">共 {{ timelineEvents.length }} 个事件（按时间倒序）</span>
@@ -509,6 +520,7 @@ interface ItemCode {
     exceptionPending?: number; // 收货异常挂起 0-否 1-是
     exceptionTransferId?: number;
     exceptionType?: string; // missing-缺货 extra-多货
+    isQualityIssue?: number; // 质量问题退货标记 0-否 1-是（退货时写入，不自动清除）
 }
 
 interface PackLog {
@@ -543,6 +555,7 @@ interface TracingResult {
     traceDealerName?: string; // 经销商溯源时当前查询经销商的名称
     verifyFlows?: VerifyFlow[]; // 扫码验证流水(每次扫码一条)
     legacyVerifyLog?: LegacyVerifyLog | null; // 老数据回退的按码汇总行
+    returnRecords?: ReturnRecord[]; // 终端消费者退货退款记录(按产品码;箱码/套盒为空)
 }
 
 interface KitInfo {
@@ -575,6 +588,30 @@ interface LegacyVerifyLog {
     verifyResult: number;
     verifyCount: number;
     productName?: string | null;
+}
+
+// 终端消费者退货退款记录(后端 inventory_return_records,按产品码存储)
+interface ReturnRecord {
+    id: number;
+    codeValue: string;
+    returnOrderNumber?: string | null; // 退货单号
+    productName?: string | null;
+    catNumber?: string | null;
+    soldDealerName?: string | null; // 原售出门店
+    dealerName?: string | null; // 退货处理门店
+    buyerName?: string | null;
+    recommenderName?: string | null;
+    soldTime?: string | null; // 原售出时间快照(退货后码上的售出信息会被清空,快照是唯一出处)
+    createTime: string; // 退货时间
+    isQualityIssue: number; // 0-否 1-是
+    qualityIssueTime?: string | null;
+    isPointsReclaimed: number; // 是否回收积分 0-否 1-是
+    reclaimedPointsTotal: number;
+    reclaimedPurchasePoints: number;
+    reclaimedSalePoints: number;
+    operatorName?: string | null; // 退货经办店员
+    remark?: string | null;
+    status: number; // 0-正常 1-已撤销
 }
 
 const { service } = useCool();
@@ -868,6 +905,21 @@ const timelineEvents = computed(() => {
 
     const events: any[] = [];
 
+    // 终端消费者退货退款上下文（后端已按 createTime DESC 返回，[0] 即最近一次退货）
+    const returnRecords = tracingResult.value.returnRecords || [];
+    const isSoldNow = !!tracingResult.value.itemcode?.soldTime;
+    // 最后一条流转的时间点（出库/入库取较晚者），用于判断退货是否是该码最新动向
+    const lastTransferTs = (tracingResult.value.transfers || []).reduce((max, t) => {
+        const outTs = t.transferStartTime ? new Date(t.transferStartTime).getTime() : new Date(t.createTime).getTime();
+        const inTs = t.transferConfirmTime ? new Date(t.transferConfirmTime).getTime() : 0;
+        return Math.max(max, outTs, inTs);
+    }, 0);
+    // 最新退货晚于最后一条流转、且当前未复售 → 退货才是"当前位置"
+    // （不能只看"有退货且未售出"，否则退→出库→入库后入库事件会被错误压制）
+    const hasOpenReturn =
+        returnRecords.length > 0 && !isSoldNow &&
+        new Date(returnRecords[0].createTime).getTime() > lastTransferTs;
+
     // 1. 最后阶段：添加销售事件（如果已售出）
     if (tracingResult.value.itemcode?.soldTime) {
         // 实体字段为 nickName（user_info 表 nickname 为历史遗留列）
@@ -961,7 +1013,7 @@ const timelineEvents = computed(() => {
             // 入库事件 (如果已完成)
             if (transfer.status === 1 && transfer.transferConfirmTime) {
                 const isLastTransfer = index === tracingResult.value!.transfers.length - 1;
-                const isNotSold = !tracingResult.value!.itemcode?.soldTime;
+                const isNotSold = !tracingResult.value!.itemcode?.soldTime && !hasOpenReturn;
                 const codeTrace = transfer.codeTrace || 'manual_received';
                 const modeLabelHtml = modeLabel ? ` <span class="transfer-type-tag" style="background-color: #909399; color: white; padding: 2px 6px; border-radius: 4px; font-size: 12px; line-height: normal; margin-left: 4px;">${modeLabel}</span>` : '';
 
@@ -1107,7 +1159,36 @@ const timelineEvents = computed(() => {
             sortOrder: 3,
             eventTypeText: '扫码验真'
         });
-    }    // 按时间戳排序，最新的在最上面
+    }
+
+    // 5. 用户退货退款：每条退货记录一个事件，多轮"退→复售→再退"按各自退货时间自然穿插。
+    // 原售出时间用记录里的 soldTime 快照（退货后码上的售出信息已被清空，快照是唯一出处）
+    returnRecords.forEach((r, idx) => {
+        const qualityTag = r.isQualityIssue === 1
+            ? ` <span class="transfer-type-tag" style="background-color: #f56c6c; color: white; padding: 2px 6px; border-radius: 4px; font-size: 12px; line-height: normal; margin-left: 4px;">质量问题</span>`
+            : '';
+        const pointsText = r.isPointsReclaimed
+            ? `回收积分 ${r.reclaimedPointsTotal}（购 ${r.reclaimedPurchasePoints ?? 0} / 销 ${r.reclaimedSalePoints ?? 0}）`
+            : '未回收积分';
+        events.push({
+            timestamp: r.createTime, // 退货时间；原售出时间放 content，不与"已售出"事件抢位
+            title: '用户退货退款',
+            content:
+                `<div>退货门店：<strong>${r.dealerName || '未知'}</strong>${qualityTag}</div>` +
+                `<div style="margin-top: 6px;">原售出：${r.soldTime ? formatTime(r.soldTime) : '—'} · ${r.soldDealerName || '未知门店'}</div>` +
+                `<div style="margin-top: 6px;">购买人：${r.buyerName || '微信用户'}${r.recommenderName ? '　推荐人：' + r.recommenderName : ''}</div>` +
+                `<div style="margin-top: 6px;">${pointsText}</div>`,
+            operator: r.operatorName || '',
+            remark: r.remark || '',
+            transferOrderNumber: r.returnOrderNumber || '',
+            type: 'danger', // 红色与页面既有"经销商退货"标签(#f56c6c)同色系
+            eventTypeText: '用户退货', // 必须显式覆盖：getEventTypeText.danger 默认文案是"验真失败"
+            isCurrent: hasOpenReturn && idx === 0, // 退货是最新动向时，仅最近一次退货标"当前位置"
+            sortOrder: 3 // 与扫码同档（消费者行为）；同秒按插入顺序，实践中不构成问题
+        });
+    });
+
+    // 按时间戳排序，最新的在最上面
     // 对于相同时间戳的事件，确保出库事件在入库事件之前
     events.sort((a, b) => {
         const timeA = new Date(a.timestamp).getTime();
