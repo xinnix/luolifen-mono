@@ -181,6 +181,79 @@ export class InventoryTransferService extends BaseService {
   logger: ILogger;
 
   /**
+   * 删除流转单(重写:仅暂存单可删,且单内码不得在途)
+   * 流转中/已完成的单据一旦被物理删除,产品码会永久卡在"转运中"、
+   * 库存变动记录(reason 文本中的流转单号)也会悬空引用
+   */
+  async delete(ids: any) {
+    const idList = (Array.isArray(ids) ? ids : String(ids).split(','))
+      .map(id => Number(id))
+      .filter(id => !isNaN(id));
+    const transfers = await this.transferEntity.findBy({
+      id: In(idList),
+    });
+    const notStaging = transfers.filter(
+      t => t.status !== TransferStatus.STAGING
+    );
+    if (notStaging.length > 0) {
+      throw new CoolCommException(
+        '仅暂存中的流转单可删除,流转中/已完成/已撤销的单据不可删除'
+      );
+    }
+
+    // 纵深防御:暂存单内的码若已在途(转运中),说明单据状态与码状态不一致
+    // (如出库后单据被误改回暂存),此时删除会让码永久卡"转运中",必须禁止
+    for (const transfer of transfers) {
+      const codes = this.expandClaimedCodes(transfer.scannedMetadata);
+      if (codes.length === 0) continue;
+      const inTransitCodes = await this.itemCodeCodeEntity.findBy({
+        codeValue: In(codes),
+        transferStatus: CodeTransferStatus.IN_TRANSIT,
+      });
+      if (inTransitCodes.length > 0) {
+        throw new CoolCommException(
+          `流转单 ${transfer.transferOrderNumber} 内存在转运中的产品码,数据状态异常,禁止删除,请联系管理员处理`
+        );
+      }
+    }
+
+    await super.delete(ids);
+  }
+
+  /**
+   * 更新流转单(重写:字段白名单防护)
+   * - 暂存单:允许草稿字段更新,状态锁定为暂存
+   * - 非暂存单:仅允许补录物流信息
+   * 防止把流转中/已完成的单据通过 update 打回暂存(会让在途码与单据状态脱节)
+   */
+  async update(param: any) {
+    if (Array.isArray(param)) {
+      throw new CoolCommException('流转单不支持批量更新');
+    }
+    const transfer = await this.transferEntity.findOneBy({
+      id: param.id,
+    });
+    if (!transfer) {
+      throw new CoolCommException('流转单不存在');
+    }
+    if (transfer.status === TransferStatus.STAGING) {
+      // 状态锁定为暂存,防止更新请求篡改单据状态
+      param.status = TransferStatus.STAGING;
+    } else {
+      const allowedKeys = ['id', 'logisticsNo', 'logisticsCompany'];
+      const illegalKeys = Object.keys(param).filter(
+        key => !allowedKeys.includes(key)
+      );
+      if (illegalKeys.length > 0) {
+        throw new CoolCommException(
+          '仅暂存中的流转单可编辑,流转中的单据仅支持更新物流信息'
+        );
+      }
+    }
+    await super.update(param);
+  }
+
+  /**
    * 快捷退货入库
    * 从源经销商出库并自动确认收货入库到当前经销商
    */

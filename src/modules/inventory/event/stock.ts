@@ -276,7 +276,7 @@ export class InventoryStockEvent {
   /**
    * 处理库存流转取消事件
    */
-  @Event('inventoryTransfer.cancelled')
+  @Event('inventory.transfer.cancelled')
   async handleTransferCancelled(transfer: InventoryTransferEntity) {
     this.logger.info('库存流转取消', {
       transferId: transfer.id,

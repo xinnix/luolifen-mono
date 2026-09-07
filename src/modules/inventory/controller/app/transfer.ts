@@ -12,7 +12,9 @@ import { InventoryTransferEntity } from '../../entity/transfer';
  */
 @Provide()
 @CoolController({
-  api: ['add', 'delete', 'update', 'info', 'list', 'page'],
+  // 小程序端仅使用 outBound/revokeOutBound/confirmTransfer/page 等自定义接口,
+  // 不暴露 add/delete/update:删除/编辑流转单只能走后台且受 service 层校验约束
+  api: ['info', 'list', 'page'],
   entity: InventoryTransferEntity,
   service: InventoryTransferService,
   pageQueryOp: {
@@ -162,8 +164,9 @@ export class AppInventoryTransferController extends BaseController {
       toStatus,
     });
 
-    // 在事务提交后记录日志
-    // 注意：状态变更已经在事务中处理，不再需要发送事件
+    // 在事务提交后发送事件:恢复源经销商库存(与 admin 端对齐,
+    // 缺失该事件会导致小程序撤销出库后源经销商库存不回补)
+    await this.coolEventManager.emit('inventory.transfer.revoke', result);
 
     return this.ok(result);
   }
