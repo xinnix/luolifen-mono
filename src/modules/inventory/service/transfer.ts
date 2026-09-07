@@ -14,6 +14,7 @@ import { ConfConfEntity } from '../../globalConf/entity/conf';
 import { CoolEventManager } from '@cool-midway/core';
 import { InventoryStockEntity } from '../entity/stock';
 import { InventoryAdjustEntity } from '../entity/adjust';
+import { InventoryReturnRecordsEntity } from '../entity/returnRecords';
 import { DealerDealerEntity } from '../../dealer/entity/dealer';
 import { BaseSysUserEntity } from '../../base/entity/sys/user';
 import { ItemCodePackLogEntity } from '../../itemcode/entity/packlog';
@@ -170,6 +171,9 @@ export class InventoryTransferService extends BaseService {
 
   @InjectEntityModel(InventoryAdjustEntity)
   inventoryAdjustEntity: Repository<InventoryAdjustEntity>;
+
+  @InjectEntityModel(InventoryReturnRecordsEntity)
+  inventoryReturnRecordEntity: Repository<InventoryReturnRecordsEntity>;
 
   @Inject()
   coolEventManager: CoolEventManager;
@@ -2722,6 +2726,21 @@ export class InventoryTransferService extends BaseService {
       });
     }
 
+    // ===== 终端消费者退货退款流水 =====
+    // 退货是消费者行为(与验真同类),不属于经销商链路机密:traceMode='dealer' 时同样返回,
+    // 访问权已由上文"经手"校验保证,故不按 scopeIds 裁剪(口径与 verifyFlows 一致)。
+    // 退货记录只按【产品码】存储(return.ts 前置校验:仅产品码、套盒子码不可单独退),
+    // 因此产品码入参查自身;箱码/套盒入参不聚合箱内/盒内子码(与 verifyFlows 同口径)。
+    const returnCodes: string[] = boxCodePattern.test(code) ? [] : [code];
+    let returnRecords: InventoryReturnRecordsEntity[] = [];
+    if (returnCodes.length > 0) {
+      returnRecords = await this.inventoryReturnRecordEntity.find({
+        where: { codeValue: In(returnCodes), status: 0 }, // 撤销单(status=1)不展示;撤销功能尚未实现,前置兼容
+        order: { createTime: 'DESC', id: 'DESC' }, // createTime 即退货时间(return.ts 写入处显式赋值)
+        take: 100, // 同码多轮"售出→退回→复售"极端上限,防刷
+      });
+    }
+
     return {
       code,
       isBoxCode: boxCodePattern.test(code),
@@ -2736,6 +2755,7 @@ export class InventoryTransferService extends BaseService {
       traceDealerName,
       verifyFlows,
       legacyVerifyLog,
+      returnRecords, // 终端消费者退货退款记录(按产品码;箱码/套盒为空)
     };
   }
 
