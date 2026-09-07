@@ -233,7 +233,7 @@ v-if="item.isCurrent" type="success" size="small"
                                         </h4>
                                         <div class="header-right">
                                             <el-tag :type="item.type" size="small" class="event-type-tag">
-                                                {{ getEventTypeText(item.type) }}
+                                                {{ item.eventTypeText || getEventTypeText(item.type) }}
                                             </el-tag>
                                             <el-icon class="collapse-arrow">
                                                 <arrow-down />
@@ -450,6 +450,8 @@ interface TracingResult {
     kitInfo: KitInfo | null;
     traceMode?: 'global' | 'dealer'; // global-全局溯源 dealer-经销商溯源
     traceDealerName?: string; // 经销商溯源时当前查询经销商的名称
+    verifyFlows?: VerifyFlow[]; // 扫码验证流水(每次扫码一条)
+    legacyVerifyLog?: LegacyVerifyLog | null; // 老数据回退的按码汇总行
 }
 
 interface KitInfo {
@@ -458,6 +460,30 @@ interface KitInfo {
     kitCode: string;
     attachmentCodeValues: string[];
     productQuantity: number;
+}
+
+// 扫码验证流水(每次扫码一条)
+interface VerifyFlow {
+    id: number;
+    code: string;
+    verifyTime: string;
+    verifyResult: number; // 0-假 1-真
+    userId: number | null; // null=未登录
+    identity: string | null; // 扫码人身份快照 user-用户 expert-美容师 guide-美导
+    userNickName: string | null; // 昵称快照
+    productName?: string | null;
+    brandName?: string | null;
+    longitude?: number | null;
+    latitude?: number | null;
+}
+
+// 老数据回退:按码汇总行(流水功能上线前的合并记录)
+interface LegacyVerifyLog {
+    code: string;
+    verifyTime: string;
+    verifyResult: number;
+    verifyCount: number;
+    productName?: string | null;
 }
 
 const { service } = useCool();
@@ -585,9 +611,26 @@ function getEventTypeText(type: string) {
         'success': '已完成',
         'primary': '已确认',
         'warning': '待处理',
+        'danger': '验真失败',
         'info': '信息'
     };
     return typeMap[type] || '未知';
+}
+
+// 扫码人身份文案(与 userapp 对齐:expert-美容师 / guide-美导)
+function identityText(identity: string | null | undefined): string {
+    if (identity === 'expert') return '美容师';
+    if (identity === 'guide') return '美导';
+    if (identity === 'user') return '用户';
+    return '';
+}
+
+// 扫码人展示名:身份 · 昵称
+function scanUserDisplay(flow: VerifyFlow): string {
+    if (!flow.userId) return '游客(未登录)';
+    const role = identityText(flow.identity);
+    const name = flow.userNickName || '微信用户';
+    return role ? `${role} · ${name}` : name;
 }
 
 // 产品名称
@@ -833,6 +876,52 @@ const timelineEvents = computed(() => {
             icon: Box,
             isCurrent: false,
             sortOrder: 0
+        });
+    }
+
+    // 4. 扫码验证事件(每次扫码一条;老数据无流水时回退展示按码汇总)
+    const flows = tracingResult.value.verifyFlows || [];
+    if (flows.length > 0) {
+        flows.forEach(flow => {
+            const isFake = flow.verifyResult === 0;
+            // 被扫的可能是套盒父码(查询的是套盒内产品码时),标注避免混淆
+            const codeNote =
+                flow.code !== tracingResult.value?.code
+                    ? `(套盒码 ${flow.code} 被扫)`
+                    : '';
+            const coordText =
+                flow.longitude != null && flow.latitude != null
+                    ? `扫码坐标: ${Number(flow.longitude).toFixed(5)}, ${Number(flow.latitude).toFixed(5)}`
+                    : '';
+            events.push({
+                timestamp: flow.verifyTime,
+                title: isFake
+                    ? `被扫码验证${codeNote}(验真失败)`
+                    : `被扫码验证${codeNote}`,
+                content: isFake
+                    ? `<div>扫码人: <strong>${scanUserDisplay(flow)}</strong></div><div style="color:#f56c6c;margin-top:4px;">该码验真失败,疑似假码或无效码</div>`
+                    : `<div>扫码人: <strong>${scanUserDisplay(flow)}</strong></div>`,
+                operator: '',
+                remark: coordText,
+                type: isFake ? 'danger' : 'success',
+                isCurrent: false, // 扫码是验证行为,不改变货物位置,不参与"当前位置"判定
+                sortOrder: 3, // 同一时间戳时排在流转事件之后
+                eventTypeText: isFake ? '验真失败' : '扫码验真' // 覆盖通用 tag 文案
+            });
+        });
+    } else if (tracingResult.value.legacyVerifyLog) {
+        // 老数据回退:合并记录未逐次落流水,展示粗粒度汇总
+        const lv = tracingResult.value.legacyVerifyLog;
+        events.push({
+            timestamp: lv.verifyTime, // 首次验真时间,事件出现在时间线对应位置
+            title: '历史扫码记录',
+            content: `<div>历史扫码 <strong>${lv.verifyCount}</strong> 次,首次验真时间 ${formatTime(lv.verifyTime)}</div><div>当时未逐次记录明细</div>`,
+            operator: '',
+            remark: lv.verifyResult === 0 ? '最近验真结果: 失败' : '',
+            type: lv.verifyResult === 0 ? 'warning' : 'info',
+            isCurrent: false,
+            sortOrder: 3,
+            eventTypeText: '扫码验真'
         });
     }    // 按时间戳排序，最新的在最上面
     // 对于相同时间戳的事件，确保出库事件在入库事件之前
