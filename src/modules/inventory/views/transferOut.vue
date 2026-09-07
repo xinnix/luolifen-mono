@@ -911,7 +911,7 @@ function revokeTransfer(row: any) {
 							await service.inventory.transfer.revokeOutBound({
 								transferId: row.id
 							});
-							ElMessage.success('转运单撤销成功，相关产品已回到库存状态');
+							ElMessage.success('转运单已撤销，相关产品已回到库存状态。当前列表默认显示流转中的单据，可在状态筛选中切换到「已撤销」查看');
 							Crud.value?.refresh();
 						} catch (error: any) {
 							console.error('撤销失败:', error);

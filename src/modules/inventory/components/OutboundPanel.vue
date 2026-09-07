@@ -845,11 +845,13 @@ async function confirmOutbound() {
 				brandName: outboundBrandName
 			};
 			ElMessage.info('正在提交出库请求...');
+			// 先停自动保存再发请求:防止 outBound 在途时自动保存的 update(status:2)
+			// 晚于出库落库,把已出库的单据打回"暂存中"(码仍是转运中)
+			stopAutoSave();
 			try {
 				await props.service.inventory.transfer.outBound(outboundData);
 
 				ElMessage.success('出库成功!');
-				stopAutoSave();
 				resetForm();
 				visible.value = false;
 				emit('success');
@@ -857,6 +859,8 @@ async function confirmOutbound() {
 			} catch (error: any) {
 				console.error('出库失败:', error);
 				ElMessage.error(`出库失败: ${error.message || '请稍后重试'}`);
+				// 出库失败后面板数据仍在编辑中,恢复自动保存
+				startAutoSave();
 			}
 		})
 		.catch(() => {

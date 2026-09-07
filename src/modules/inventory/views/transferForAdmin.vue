@@ -2583,35 +2583,6 @@ async function saveDraft(autoClose = false) {
 	}
 }
 
-// 取消暂存转运单
-function cancelTransfer(row: any) {
-	ElMessageBox.confirm(
-		`确定要取消这个暂存的转运单吗？取消后相关产品将回到库存状态。`,
-		'确认取消',
-		{
-			confirmButtonText: '确定取消',
-			cancelButtonText: '继续保留',
-			type: 'warning',
-		}
-	).then(async () => {
-		try {
-			ElMessage.info("正在取消转运单...");
-			await service.inventory.transfer.request({
-				url: '/cancel',
-				method: 'POST',
-				data: { id: row.id }
-			});
-			ElMessage.success("转运单取消成功，相关产品已回到库存状态");
-			Crud.value?.refresh();
-		} catch (error: any) {
-			console.error("取消失败:", error);
-			ElMessage.error(`取消失败: ${error.message || '请稍后重试'}`);
-		}
-	}).catch(() => {
-		ElMessage.info('已取消操作');
-	});
-}
-
 // 撤销流转中的转运单
 function revokeTransfer(row: any) {
 	ElMessageBox.confirm(

@@ -10,6 +10,14 @@ import { ref, onUnmounted, onBeforeUnmount, onMounted, type Ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import { generateOutboundOrderNumber } from './useCodeValidation';
 
+/**
+ * 自动保存总开关(暂时关闭)
+ * 背景:提交出库期间自动保存的 update(status: 2) 可能晚于 outBound 落库,
+ * 把已出库的单据打回"暂存中"(码仍是转运中),之后暂存单上的删除按钮
+ * 会把在途单物理删除。恢复自动保存前需确认该竞态已修复(提交出库先停自动保存 + 服务端 update 白名单)。
+ */
+const AUTO_SAVE_ENABLED = false;
+
 export function useAutoSave(
   service: any,
   scannedItems: Ref<any[]>,
@@ -36,6 +44,7 @@ export function useAutoSave(
   // ============ 自动保存函数 ============
 
   function debouncedAutoSave() {
+    if (!AUTO_SAVE_ENABLED) return;
     if (saveDebounceTimer.value) {
       clearTimeout(saveDebounceTimer.value);
     }
@@ -54,6 +63,7 @@ export function useAutoSave(
   }
 
   function startAutoSave() {
+    if (!AUTO_SAVE_ENABLED) return;
     stopAutoSave();
 
     autoSaveTimer.value = setInterval(async () => {
@@ -283,7 +293,7 @@ export function useAutoSave(
   });
 
   onBeforeUnmount(() => {
-    if (selectedDealerId.value && scannedItems.value.length > 0) {
+    if (AUTO_SAVE_ENABLED && selectedDealerId.value && scannedItems.value.length > 0) {
       // 直接执行保存而非防抖——防抖会在 onUnmounted 中被 stopAutoSave 取消
       performAutoSave();
     }
