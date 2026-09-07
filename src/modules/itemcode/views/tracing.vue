@@ -199,6 +199,16 @@ type="primary" size="large" :loading="loading" @click="searchTrace"
                             <el-tag v-if="timelineEvents.length > 0" type="info" size="small" class="event-count">
                                 共 {{ timelineEvents.length }} 个事件
                             </el-tag>
+                            <!-- 截图导出 -->
+                            <el-button
+                                v-if="timelineEvents.length > 0"
+                                type="primary" plain size="small"
+                                :loading="exporting"
+                                class="export-btn"
+                                @click="exportTimelineImage">
+                                <el-icon v-if="!exporting"><camera /></el-icon>
+                                截图
+                            </el-button>
                         </div>
                         <div v-if="timelineEvents.length > 0" class="timeline-subtitle">
                             按时间倒序排列，最新事件显示在最上方
@@ -341,12 +351,92 @@ v-if="cancelledTransfers.length > 0" type="warning" size="small"
                 </el-card>
             </div>
         </div>
+
+        <!-- 截图导出专用模板：渲染在屏幕外，仅用于生成流转轨迹长图 -->
+        <div v-if="exportVisible" ref="exportRef" class="export-template">
+            <div class="export-header">
+                <div class="export-title-row">
+                    <span class="export-title">产品流转轨迹</span>
+                    <span class="export-time">导出时间：{{ formatTime(new Date()) }}</span>
+                </div>
+                <div class="export-meta">
+                    <div class="meta-item meta-item-full">
+                        <span class="meta-label">查询条码</span>
+                        <span class="meta-value mono">{{ tracingResult?.code }}</span>
+                        <span class="meta-chip">{{ tracingResult?.isBoxCode ? '箱码' : '产品码' }}</span>
+                    </div>
+                    <div class="meta-item">
+                        <span class="meta-label">品牌名称</span>
+                        <span class="meta-value">{{ brandName }}</span>
+                    </div>
+                    <div class="meta-item">
+                        <span class="meta-label">产品名称</span>
+                        <span class="meta-value">{{ productName }}</span>
+                    </div>
+                    <div class="meta-item">
+                        <span class="meta-label">包装形态</span>
+                        <span class="meta-value">{{ exportPackText }}</span>
+                    </div>
+                    <div class="meta-item" v-if="currentLocationTitle">
+                        <span class="meta-label">当前位置</span>
+                        <span class="meta-value">{{ currentLocationTitle }}</span>
+                    </div>
+                    <div class="meta-item" v-if="isDealerTrace">
+                        <span class="meta-label">溯源范围</span>
+                        <span class="meta-value">{{ traceScopeTitle }}</span>
+                    </div>
+                    <div class="meta-item">
+                        <span class="meta-label">事件数量</span>
+                        <span class="meta-value">共 {{ timelineEvents.length }} 个事件（按时间倒序）</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="export-body">
+                <div
+                    v-for="(item, index) in timelineEvents"
+                    :key="index"
+                    class="export-event"
+                    :class="{ 'is-current': item.isCurrent }">
+                    <div class="event-rail">
+                        <span class="rail-dot"></span>
+                        <span v-if="index < timelineEvents.length - 1" class="rail-line"></span>
+                    </div>
+                    <div class="event-main">
+                        <div class="event-time">{{ formatTime(item.timestamp) }}</div>
+                        <div class="event-row">
+                            <span class="event-name">{{ item.title }}</span>
+                            <span class="event-chip" :class="`chip-${item.type || 'info'}`">
+                                {{ item.eventTypeText || getEventTypeText(item.type) }}
+                            </span>
+                            <span v-if="item.isCurrent" class="event-chip chip-current">当前位置</span>
+                        </div>
+                        <div v-if="item.content" class="event-html" v-html="item.content"></div>
+                        <div v-if="item.transferOrderNumber" class="event-line">
+                            <span class="line-label">转运单号：</span>
+                            <span class="line-value mono">{{ item.transferOrderNumber }}</span>
+                        </div>
+                        <div v-if="item.operator" class="event-line">
+                            <span class="line-label">操作人：</span>
+                            <span class="line-value">{{ item.operator }}</span>
+                        </div>
+                        <div v-if="item.remark" class="event-line">
+                            <span class="line-label">备注：</span>
+                            <span class="line-value">{{ item.remark }}</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="export-footer">罗丽芬数字化系统 · 一物一码溯源</div>
+        </div>
     </div>
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted } from 'vue';
+import { ref, reactive, computed, onMounted, nextTick } from 'vue';
 import { ElMessage } from 'element-plus';
+import html2canvas from 'html2canvas';
 import { useCool } from '/@/cool';
 import { useUserStore } from '../../base/store/user';
 import {
@@ -354,6 +444,7 @@ import {
     ArrowUpBold,
     ArrowDownBold,
     Box,
+    Camera,
     Goods,
     ShoppingCart,
     User,
@@ -665,6 +756,99 @@ function formatTime(date: string | Date | undefined | null): string {
     return `${y}-${m}-${day} ${h}:${min}`;
 }
 
+// ===== 流转轨迹截图导出 =====
+
+const exporting = ref(false);
+const exportVisible = ref(false); // 导出模板可见性（渲染在屏幕外，截图后隐藏）
+const exportRef = ref<HTMLElement | null>(null);
+
+// 包装形态文本（与页面左侧信息卡保持一致，供截图头部使用）
+const exportPackText = computed(() => {
+    const r = tracingResult.value;
+    if (!r) return '未知';
+    if (r.isBoxCode) {
+        return r.packlog?.packStatus === 2 ? '已拆包' : '整包';
+    }
+    if (r.kitInfo?.belongsToKit) {
+        return `套盒 ${r.kitInfo.kitCode}`;
+    }
+    if (r.packlog?.packStatus === 1) {
+        return `箱装 ${r.itemcode?.relatedBoxCode || ''}`;
+    }
+    return '散件';
+});
+
+// 当前位置（取时间线上标记"当前位置"的事件标题）
+const currentLocationTitle = computed(() => {
+    const cur = timelineEvents.value.find((e: any) => e.isCurrent);
+    return cur ? cur.title : '';
+});
+
+// 修正 html2canvas 的文字基线测量环境，返回还原函数
+//
+// html2canvas@1.4.1 的 FontMetrics.parseMetrics 会往「主文档」body 里插一个 visibility:hidden
+// 的容器 + 一张 1x1 透明 gif，用 `img.offsetTop - span.offsetTop + 2` 当作基线高度，
+// 再按「文字落笔点 = 文本盒顶部 + 基线」绘制。这里有两个坑：
+// 1. Tailwind Preflight 的全局 `img { display: block }` 让那张 gif 掉到下一行，
+//    量出来的"基线"变成一个行盒的高度（12px 字号量成 18px，真实约 13px），
+//    所有文字整体下移 5~10px —— 带底色的标签里表现最明显（实测偏下 5~9.75px）；
+// 2. 末尾那个经验性的 `+ 2` 在本项目字体下多加了约 1px（实测残留偏下 0.75~1.5px）。
+// 基线测量发生在主文档而不是 onclone 拿到的克隆文档，所以必须往 document.head 注入样式，
+// 在 onclone 里改 line-height 是无效的。
+function patchHtml2canvasMetrics(): () => void {
+    const style = document.createElement('style');
+    style.textContent = `
+        body > div[style*="visibility: hidden"] > img[src^="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP"] {
+            display: inline !important;    /* 还原占位图的行内盒，基线不再被量成行盒高度 */
+            margin-bottom: 1px !important; /* 上移 1px，抵消 parseMetrics 末尾的 +2 补偿 */
+        }
+    `;
+    document.head.appendChild(style);
+    return () => style.remove();
+}
+
+// 生成流转轨迹截图并下载
+async function exportTimelineImage() {
+    if (!tracingResult.value || exporting.value) return;
+    exporting.value = true;
+    exportVisible.value = true;
+    // 基线测量修正样式，截图结束后移除
+    const unpatchMetrics = patchHtml2canvasMetrics();
+    try {
+        await nextTick();
+        // 等待一帧，确保屏幕外模板渲染完成
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+
+        // 超长轨迹时降低缩放，避免超出浏览器 canvas 尺寸上限
+        const height = exportRef.value?.scrollHeight || 0;
+        const scale = height > 12000 ? 1 : height > 7000 ? 1.5 : 2;
+
+        const canvas = await html2canvas(exportRef.value as HTMLElement, {
+            scale,
+            backgroundColor: '#f5f7fa',
+            useCORS: true
+        });
+
+        // 下载图片
+        const url = canvas.toDataURL('image/png');
+        const a = document.createElement('a');
+        const now = new Date();
+        const pad = (n: number) => String(n).padStart(2, '0');
+        const t = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}${pad(now.getHours())}${pad(now.getMinutes())}`;
+        a.href = url;
+        a.download = `流转轨迹_${tracingResult.value.code}_${t}.png`;
+        a.click();
+        ElMessage.success('流转轨迹截图已生成');
+    } catch (e: any) {
+        console.error('生成流转轨迹截图失败:', e);
+        ElMessage.error(`生成截图失败: ${e?.message || '请稍后重试'}`);
+    } finally {
+        unpatchMetrics();
+        exportVisible.value = false;
+        exporting.value = false;
+    }
+}
+
 // 异常解决动作文案
 function resolveActionText(action: string, type: string) {
   if (type === 'missing') {
@@ -750,11 +934,11 @@ const timelineEvents = computed(() => {
 
             const typeInfo = getTransferTypeInfo(transfer.type, transfer.isQuickReturn);
             
-            // 构建类型标签HTML
-            let typeTagsHtml = `<span class="transfer-type-tag ${typeInfo.typeClass}" style="background-color: ${typeInfo.bgColor}; color: white; padding: 2px 6px; border-radius: 4px; font-size: 12px; margin-right: 4px;">${typeInfo.typeLabel}</span>`;
-            
+            // 构建类型标签HTML（内联样式，页面与导出截图共用；行高 normal 与导出模板标签保持一致）
+            let typeTagsHtml = `<span class="transfer-type-tag ${typeInfo.typeClass}" style="background-color: ${typeInfo.bgColor}; color: white; padding: 2px 6px; border-radius: 4px; font-size: 12px; line-height: normal; margin-right: 4px;">${typeInfo.typeLabel}</span>`;
+
             if (typeInfo.quickReturnInfo) {
-                typeTagsHtml = `<span class="transfer-type-tag ${typeInfo.quickReturnInfo.class}" style="background-color: ${typeInfo.quickReturnInfo.bgColor}; color: white; padding: 2px 6px; border-radius: 4px; font-size: 12px; margin-right: 4px; font-weight: bold;">${typeInfo.quickReturnInfo.label}</span>` + typeTagsHtml;
+                typeTagsHtml = `<span class="transfer-type-tag ${typeInfo.quickReturnInfo.class}" style="background-color: ${typeInfo.quickReturnInfo.bgColor}; color: white; padding: 2px 6px; border-radius: 4px; font-size: 12px; line-height: normal; margin-right: 4px; font-weight: bold;">${typeInfo.quickReturnInfo.label}</span>` + typeTagsHtml;
             }
 
             // 运单方向描述
@@ -764,7 +948,7 @@ const timelineEvents = computed(() => {
             events.push({
                 timestamp: transfer.transferStartTime,
                 title: `从 ${transfer.fromDealerName} 出库`,
-                content: `<div>发往 <strong>${transfer.toDealerName}</strong></div><div style="margin-top: 6px;">${typeTagsHtml}${modeLabel ? ' <span class="transfer-type-tag" style="background-color: #909399; color: white; padding: 2px 6px; border-radius: 4px; font-size: 12px; margin-left: 4px;">' + modeLabel + '</span>' : ''}</div>`,
+                content: `<div>发往 <strong>${transfer.toDealerName}</strong></div><div style="margin-top: 6px;">${typeTagsHtml}${modeLabel ? ' <span class="transfer-type-tag" style="background-color: #909399; color: white; padding: 2px 6px; border-radius: 4px; font-size: 12px; line-height: normal; margin-left: 4px;">' + modeLabel + '</span>' : ''}</div>`,
                 operator: transfer.senderName,
                 remark: transfer.logisticsNo ? `物流单号: ${transfer.logisticsNo} (${transfer.logisticsCompany || '未知物流'})` : (transfer.remark || ''),
                 transferOrderNumber: transfer.transferOrderNumber,
@@ -779,7 +963,7 @@ const timelineEvents = computed(() => {
                 const isLastTransfer = index === tracingResult.value!.transfers.length - 1;
                 const isNotSold = !tracingResult.value!.itemcode?.soldTime;
                 const codeTrace = transfer.codeTrace || 'manual_received';
-                const modeLabelHtml = modeLabel ? ` <span class="transfer-type-tag" style="background-color: #909399; color: white; padding: 2px 6px; border-radius: 4px; font-size: 12px; margin-left: 4px;">${modeLabel}</span>` : '';
+                const modeLabelHtml = modeLabel ? ` <span class="transfer-type-tag" style="background-color: #909399; color: white; padding: 2px 6px; border-radius: 4px; font-size: 12px; line-height: normal; margin-left: 4px;">${modeLabel}</span>` : '';
 
                 // 按被查码在本单中的实际收货状态渲染（诚实展示：声称≠到货）
                 let title = `已到达 ${transfer.toDealerName}`;
@@ -1184,6 +1368,10 @@ onMounted(async () => {
                     .event-count {
                         margin-left: auto;
                         font-size: 12px;
+                    }
+
+                    .export-btn {
+                        margin-left: 0;
                     }
                 }
             }
@@ -1760,6 +1948,243 @@ onMounted(async () => {
     align-items: center;
     gap: 6px;
     color: #67c23a;
+}
+
+// ===== 流转轨迹截图导出模板（渲染在屏幕外，仅用于生成图片） =====
+.export-template {
+    position: fixed;
+    left: -10000px;
+    top: 0;
+    width: 820px;
+    z-index: -1;
+    background: #f5f7fa;
+    padding: 24px;
+    font-family: 'Helvetica Neue', Helvetica, 'PingFang SC', 'Microsoft YaHei', Arial, sans-serif;
+
+    .mono {
+        font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+    }
+
+    .export-header {
+        background: #fff;
+        border-radius: 12px;
+        padding: 20px 24px;
+        margin-bottom: 20px;
+        border-top: 4px solid #409eff;
+
+        .export-title-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 16px;
+
+            .export-title {
+                font-size: 22px;
+                font-weight: 700;
+                color: #303133;
+            }
+
+            .export-time {
+                font-size: 13px;
+                color: #909399;
+            }
+        }
+
+        .export-meta {
+            display: flex;
+            flex-wrap: wrap;
+
+            .meta-item {
+                width: 50%;
+                display: flex;
+                align-items: center;
+                padding: 6px 0;
+                font-size: 14px;
+
+                &.meta-item-full {
+                    width: 100%;
+                }
+
+                .meta-label {
+                    width: 80px;
+                    flex-shrink: 0;
+                    color: #909399;
+                    font-size: 13px;
+                }
+
+                .meta-value {
+                    color: #303133;
+                    font-weight: 500;
+                    word-break: break-all;
+
+                    &.mono {
+                        font-size: 14px;
+                    }
+                }
+
+                .meta-chip {
+                    // 垂直空间由 padding 撑开，行高 normal 只为了让标签更紧凑；
+                    // 文字能否居中取决于基线测量，见 patchHtml2canvasMetrics
+                    display: inline-block;
+                    margin-left: 8px;
+                    background: #ecf5ff;
+                    color: #409eff;
+                    border: 1px solid #d9ecff;
+                    border-radius: 4px;
+                    padding: 3px 8px;
+                    font-size: 12px;
+                    line-height: normal;
+                }
+            }
+        }
+    }
+
+    .export-body {
+        background: #fff;
+        border-radius: 12px;
+        padding: 24px;
+
+        .export-event {
+            display: flex;
+
+            .event-rail {
+                width: 20px;
+                flex-shrink: 0;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+
+                .rail-dot {
+                    width: 12px;
+                    height: 12px;
+                    border-radius: 50%;
+                    background: #c0c4cc;
+                    margin-top: 4px;
+                    flex-shrink: 0;
+                }
+
+                .rail-line {
+                    width: 2px;
+                    flex: 1;
+                    background: #e4e7ed;
+                    margin: 4px 0;
+                }
+            }
+
+            &.is-current .event-rail .rail-dot {
+                background: #67c23a;
+            }
+
+            .event-main {
+                flex: 1;
+                min-width: 0;
+                padding: 0 0 24px 12px;
+
+                .event-time {
+                    font-size: 13px;
+                    color: #909399;
+                    font-weight: 500;
+                    margin-bottom: 6px;
+                }
+
+                .event-row {
+                    display: flex;
+                    align-items: center;
+                    flex-wrap: wrap;
+                    margin-bottom: 8px;
+
+                    .event-name {
+                        font-size: 16px;
+                        font-weight: 600;
+                        color: #303133;
+                        margin-right: 8px;
+                    }
+
+                    .event-chip {
+                        // 同 .meta-chip：行高 normal 只为紧凑，居中靠基线测量修正
+                        display: inline-block;
+                        border-radius: 4px;
+                        padding: 3px 8px;
+                        font-size: 12px;
+                        line-height: normal;
+
+                        &.chip-success {
+                            background: #f0f9eb;
+                            color: #67c23a;
+                        }
+
+                        &.chip-primary {
+                            background: #ecf5ff;
+                            color: #409eff;
+                        }
+
+                        &.chip-warning {
+                            background: #fdf6ec;
+                            color: #e6a23c;
+                        }
+
+                        &.chip-danger {
+                            background: #fef0f0;
+                            color: #f56c6c;
+                        }
+
+                        &.chip-info {
+                            background: #f4f4f5;
+                            color: #909399;
+                        }
+
+                        &.chip-current {
+                            background: #67c23a;
+                            color: #fff;
+                            font-weight: 500;
+                        }
+                    }
+                }
+
+                .event-html {
+                    font-size: 14px;
+                    color: #606266;
+                    line-height: normal;
+
+                    :deep(strong) {
+                        color: #303133;
+                    }
+
+                    // v-html 内的类型标签已有内联样式，这里兜底间距
+                    .transfer-type-tag {
+                        display: inline-block;
+                    }
+                }
+
+                .event-line {
+                    font-size: 13px;
+                    line-height: normal;
+                    margin-top: 4px;
+
+                    .line-label {
+                        color: #909399;
+                    }
+
+                    .line-value {
+                        color: #303133;
+                        font-weight: 500;
+                        word-break: break-all;
+                    }
+                }
+            }
+
+            &:last-child .event-main {
+                padding-bottom: 0;
+            }
+        }
+    }
+
+    .export-footer {
+        text-align: center;
+        font-size: 12px;
+        color: #c0c4cc;
+        padding-top: 16px;
+    }
 }
 
 </style>
