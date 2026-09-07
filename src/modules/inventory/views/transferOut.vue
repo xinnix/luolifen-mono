@@ -476,7 +476,7 @@ const Table = useTable({
 				{
 					label: '暂存中',
 					value: 2,
-					color: '#909399'
+					color: '#409EFF'
 				}
 			]
 		},

@@ -8,6 +8,16 @@
 			<!-- 删除按钮 -->
 			<!-- <cl-multi-delete-btn /> -->
 			<!-- 出库按钮 -->
+			<!-- 导出选中转运单的货物明细 -->
+			<el-button
+				type="success"
+				:icon="Download"
+				:loading="exportSelectedLoading"
+				:disabled="!Table?.selection.length"
+				@click="exportSelectedTransfers"
+			>
+				导出货物明细
+			</el-button>
 
 			<cl-flex1 />
 			<!-- 条件搜索 -->
@@ -831,6 +841,7 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import { Search as SearchIcon, Plus, Minus, Delete, Close, Box, DataLine, Camera, ArrowRight, QuestionFilled, Document, Tickets, User, Loading, Check, Refresh, Download } from '@element-plus/icons-vue';
 import { useUserStore } from "../../base/store/user";
 import * as XLSX from 'xlsx';
+import dayjs from 'dayjs';
 
 const { service } = useCool();
 const { t } = useI18n();
@@ -1807,7 +1818,7 @@ const Upsert = useUpsert({
 // cl-table
 const Table = useTable({
 	columns: [
-		// { type: "selection" },
+		{ type: "selection", fixed: "left", width: 55, reserveSelection: true },
 		{ label: t("流转单号"), prop: "transferOrderNumber", minWidth: 120 },
 		{
 			label: t("流转类型"), prop: "type", minWidth: 120, dict: [{
@@ -1844,7 +1855,7 @@ const Table = useTable({
 			{
 				label: "暂存中",
 				value: 2,
-				color: "#909399"
+				color: "#409EFF"
 			},
 			]
 		},
@@ -2670,6 +2681,230 @@ function exportTransferDetailExcel() {
 	const fileName = `流转单扫码明细_${currentTransfer.value?.transferOrderNumber || ''}_${new Date().toLocaleDateString()}.xlsx`;
 	XLSX.writeFile(wb, fileName);
 	ElMessage.success('扫码明细已导出');
+}
+
+// ===================== 导出选中转运单的货物明细 =====================
+
+const exportSelectedLoading = ref(false);
+
+// 状态中文，与 columns 里 status dict 保持一致
+const TRANSFER_STATUS_TEXT: Record<number, string> = {
+	0: '流转中',
+	1: '已完成',
+	2: '暂存中',
+	3: '已撤销'
+};
+
+// 导出列顺序：json_to_sheet 以 header 为准，不受对象 key 顺序影响
+const TRANSFER_GOODS_HEADERS = [
+	'转运单号',
+	'出库经销商编号',
+	'出库经销商名称',
+	'收货经销商编号',
+	'收货经销商名称',
+	'出库数量',
+	'商品编号',
+	'商品名称',
+	'产品码/箱码',
+	'类型',
+	'出库时间',
+	'接收时间',
+	'操作人',
+	'当前状态'
+];
+
+// scannedMetadata 是 json 列，正常是数组；历史脏数据/字符串兜底
+function normalizeScannedMetadata(raw: any): any[] {
+	if (!raw) return [];
+	let v = raw;
+	if (typeof v === 'string') {
+		try {
+			v = JSON.parse(v);
+		} catch {
+			return [];
+		}
+	}
+	return Array.isArray(v) ? v.filter((e: any) => e && typeof e === 'object') : [];
+}
+
+// 时间：null/空 → '-'；非法值原样回显，格式与表格 cl-date-text 一致
+function formatExportTime(v: any): string {
+	if (!v) return '-';
+	const d = dayjs(v);
+	return d.isValid() ? d.format('YYYY-MM-DD HH:mm:ss') : String(v);
+}
+
+/**
+ * 单个转运单 → 货物明细行（纯函数，不含订单级字段）
+ * 展开规则（对齐 server transfer.ts processScannedItems 的语义）：
+ *  - 箱 + 拆箱(status/packStatus===2)：箱内 productCodes 每个一行，数量 1，类型=产品码
+ *  - 箱 + 其它（整箱/缺 status）：箱码一行，数量=箱内码数，类型=箱码
+ *  - 散件：一行，数量 1，类型=产品码
+ * catNumber 扫码主流程不写，用 productStats 兜底
+ */
+function flattenTransferGoods(row: any): Array<Record<string, any>> {
+	const list = normalizeScannedMetadata(row?.scannedMetadata);
+	const stats = row?.productStats && typeof row.productStats === 'object' ? row.productStats : {};
+
+	// catNumber 兜底：item → productStats[productId] → '-'
+	const resolve = (item: any) => {
+		const s = item?.productId != null ? stats[String(item.productId)] : null;
+		return {
+			catNumber: String(item?.catNumber || s?.catNumber || '-'),
+			productName: String(item?.productName || s?.productName || '未知产品')
+		};
+	};
+
+	const goods: Array<Record<string, any>> = [];
+	const seen = new Set<string>(); // 单张单内按码值去重，跨单不合并
+	const add = (code: any, qty: number, typeText: string, item: any) => {
+		const c = String(code ?? '-');
+		if (seen.has(c)) return;
+		seen.add(c);
+		const { catNumber, productName } = resolve(item);
+		goods.push({ 出库数量: qty, 商品编号: catNumber, 商品名称: productName, '产品码/箱码': c, 类型: typeText });
+	};
+
+	list.forEach((item: any) => {
+		const codes: string[] = Array.isArray(item.productCodes) ? item.productCodes.filter(Boolean) : [];
+		// 兼容两种生产者形状：内联扫码写 type/status，OutboundPanel 写 codeType/packStatus
+		const kind = item.type || item.codeType;
+		const isBox = kind === 'box';
+		const isUnpacked = Number(item.status) === 2 || Number(item.packStatus) === 2;
+
+		if (isBox && isUnpacked) {
+			// 拆箱：展开成每产品码一行；拿不到箱内码时退化成箱码一行+数量 0，让异常可见
+			if (codes.length === 0) {
+				add(item.code, 0, '箱码', item);
+			} else {
+				codes.forEach((pc) => add(pc, 1, '产品码', item));
+			}
+		} else if (isBox) {
+			// 整箱（含历史缺 status 的箱）：箱码一行
+			add(item.code, codes.length, '箱码', item);
+		} else {
+			// 散件产品
+			add(item.code, 1, '产品码', item);
+		}
+	});
+
+	return goods;
+}
+
+// 经销商 id → 经销商编号(dealerCode)：promise 级缓存，一次挂载只拉一次；失败清缓存可重试
+let dealerCodePromise: Promise<Map<number, string>> | null = null;
+function getDealerCodeMap(): Promise<Map<number, string>> {
+	if (!dealerCodePromise) {
+		dealerCodePromise = service.dealer.dealer
+			.list({})
+			.then((res: any[]) => {
+				const m = new Map<number, string>();
+				(res || []).forEach((d: any) => {
+					if (d?.id != null && d.dealerCode) m.set(Number(d.id), String(d.dealerCode));
+				});
+				return m;
+			})
+			.catch((e: any) => {
+				dealerCodePromise = null;
+				throw e;
+			});
+	}
+	return dealerCodePromise;
+}
+
+// 导出勾选转运单的货物明细：每个独立产品一条、完整箱一条
+async function exportSelectedTransfers() {
+	const selection: any[] = Table.value?.selection || [];
+	if (!selection.length) {
+		ElMessage.warning('请先勾选需要导出的转运单');
+		return;
+	}
+
+	exportSelectedLoading.value = true;
+	try {
+		// dealerCode 拉取失败不阻断导出，编号列退化为 '-'
+		let dealerCodes = new Map<number, string>();
+		try {
+			dealerCodes = await getDealerCodeMap();
+		} catch (e) {
+			console.error('获取经销商编号失败:', e);
+			ElMessage.warning('经销商编号获取失败，编号列将以 - 输出');
+		}
+		const codeOf = (id: any) => (id == null || id === '' ? '-' : dealerCodes.get(Number(id)) || '-');
+
+		// 按单号排序，结果稳定便于逐单核对
+		const ordered = [...selection].sort((a, b) =>
+			String(a.transferOrderNumber || a.id).localeCompare(String(b.transferOrderNumber || b.id))
+		);
+
+		const rows: any[] = [];
+		const emptyTickets: string[] = [];
+
+		ordered.forEach((row: any) => {
+			const orderNo = row.transferOrderNumber || `#${row.id}`;
+			const base = {
+				转运单号: orderNo,
+				出库经销商编号: codeOf(row.fromDealerId),
+				出库经销商名称: row.fromDealerName || '-',
+				收货经销商编号: codeOf(row.toDealerId), // 暂存/历史单可能为空
+				收货经销商名称: row.toDealerName || '-',
+				出库时间: formatExportTime(row.transferStartTime), // 暂存中为空
+				接收时间: formatExportTime(row.transferConfirmTime), // 流转中为空
+				操作人: row.senderName || '-',
+				当前状态: TRANSFER_STATUS_TEXT[Number(row.status)] || (row.status == null ? '-' : String(row.status))
+			};
+
+			const goods = flattenTransferGoods(row);
+			if (goods.length === 0) {
+				// 无扫码明细：出一行占位，避免静默丢单
+				emptyTickets.push(orderNo);
+				rows.push({ ...base, 出库数量: 0, 商品编号: '-', 商品名称: '-', '产品码/箱码': '-', 类型: '-' });
+			} else {
+				goods.forEach((g) => rows.push({ ...base, ...g }));
+			}
+		});
+
+		if (!rows.length) {
+			ElMessage.warning('没有可导出的数据');
+			return;
+		}
+
+		const ws = XLSX.utils.json_to_sheet(rows, { header: TRANSFER_GOODS_HEADERS });
+		ws['!cols'] = [
+			{ wch: 20 },
+			{ wch: 16 },
+			{ wch: 22 },
+			{ wch: 16 },
+			{ wch: 22 },
+			{ wch: 10 },
+			{ wch: 14 },
+			{ wch: 26 },
+			{ wch: 20 },
+			{ wch: 10 },
+			{ wch: 20 },
+			{ wch: 20 },
+			{ wch: 12 },
+			{ wch: 10 }
+		];
+
+		const wb = XLSX.utils.book_new();
+		XLSX.utils.book_append_sheet(wb, ws, '货物明细');
+		XLSX.writeFile(wb, `转运货物明细_${dayjs().format('YYYYMMDD_HHmmss')}.xlsx`);
+
+		ElMessage.success(`已导出 ${ordered.length} 张转运单 / ${rows.length} 行明细`);
+		if (emptyTickets.length) {
+			ElMessage.warning(
+				`${emptyTickets.length} 张单无扫码明细，已按空明细行输出：${emptyTickets.slice(0, 5).join('、')}${
+					emptyTickets.length > 5 ? ' …' : ''
+				}`
+			);
+		}
+	} catch (error: any) {
+		console.error('导出货物明细失败:', error);
+		ElMessage.error(`导出失败: ${error?.message || '请稍后重试'}`);
+	} finally {
+		exportSelectedLoading.value = false;
+	}
 }
 
 function beforeImportExcel(file: File) {
