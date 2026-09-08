@@ -7,6 +7,17 @@ import { TenantSubscriber } from '../modules/base/db/tenant';
  * 本地开发 npm run prod 读取的配置文件
  */
 export default {
+  // 打开控制台日志输出：midway 默认在非 local/test/unittest 环境下禁用 console 输出，
+  // 只写日志文件，导致 docker logs 里看不到报错（错误堆栈仅落在 logs/cool-admin/common-error.log）
+  midwayLogger: {
+    default: {
+      transports: {
+        console: {
+          level: 'info',
+        },
+      },
+    },
+  },
   typeorm: {
     dataSource: {
       default: {
