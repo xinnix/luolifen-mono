@@ -258,6 +258,11 @@ v-if="item.isCurrent" type="success" size="small"
                                         </div>
                                     </div>
 
+                                    <!-- 收起时的副标题:方向/签收信息,展开后内容区已有,不重复显示 -->
+                                    <div v-if="item.subtitle && collapsedEvents.has(index)" class="event-subtitle">
+                                        {{ item.subtitle }}
+                                    </div>
+
                                     <div v-show="!collapsedEvents.has(index)" class="event-content">
                                         <div v-if="item.content" class="event-description">
                                             <div class="content-text" v-html="item.content"></div>
@@ -886,6 +891,13 @@ async function exportTimelineImage() {
     }
 }
 
+// 提取 HTML 内容首个块(无块则整段)的纯文本,作为卡片收起时的副标题
+function firstBlockText(html: string): string {
+    const m = html.match(/<div[^>]*>([\s\S]*?)<\/div>/i);
+    const seg = m ? m[1] : html;
+    return seg.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').trim();
+}
+
 // 异常解决动作文案
 function resolveActionText(action: string, type: string) {
   if (type === 'missing') {
@@ -1000,6 +1012,7 @@ const timelineEvents = computed(() => {
             events.push({
                 timestamp: transfer.transferStartTime,
                 title: `从 ${transfer.fromDealerName} 出库`,
+                subtitle: `发往 ${transfer.toDealerName}`, // 收起时仍可见的方向信息
                 content: `<div>发往 <strong>${transfer.toDealerName}</strong></div><div style="margin-top: 6px;">${typeTagsHtml}${modeLabel ? ' <span class="transfer-type-tag" style="background-color: #909399; color: white; padding: 2px 6px; border-radius: 4px; font-size: 12px; line-height: normal; margin-left: 4px;">' + modeLabel + '</span>' : ''}</div>`,
                 operator: transfer.senderName,
                 remark: transfer.logisticsNo ? `物流单号: ${transfer.logisticsNo} (${transfer.logisticsCompany || '未知物流'})` : (transfer.remark || ''),
@@ -1081,6 +1094,7 @@ const timelineEvents = computed(() => {
                 events.push({
                     timestamp: transfer.transferConfirmTime,
                     title,
+                    subtitle: firstBlockText(desc), // 收起时仍可见的签收信息
                     content: `<div>${desc}</div><div style="margin-top: 6px;">${typeTagsHtml}${modeLabelHtml}</div>`,
                     operator: transfer.receiverName || '系统',
                     remark: transfer.remark || '',
@@ -1780,6 +1794,15 @@ onMounted(async () => {
                         .collapse-arrow {
                             transform: rotate(-90deg);
                         }
+                    }
+
+                    // 收起时展示的副标题(发货方向/签收信息)
+                    .event-subtitle {
+                        font-size: 13px;
+                        color: #909399;
+                        margin: 2px 0 12px 0;
+                        line-height: 1.5;
+                        word-break: break-all;
                     }
 
                     .event-content {
