@@ -1006,6 +1006,8 @@ async function fetchLogRecords() {
         const res = await service.inventory.adjust.page({
             productId: logQuery.productId,
             dealerId: logQuery.dealerId,
+            order: 'createTime',
+            sort: 'desc',
             page: logPagination.page,
             size: logPagination.size
         });
