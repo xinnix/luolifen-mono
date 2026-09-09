@@ -128,13 +128,34 @@
 								<text>积分已领取</text>
 							</view>
 						</button>
-						<button class="score-btn" :class="{ 'active-promotion': verifyResult?.isInActive }" v-else
-							@click="handleGetPoints">
-							<view class="points-content">
-								<uni-icons type="gift-filled" size="20" color="#ffffff" />
-								<text>领取积分</text>
-							</view>
-						</button>
+						<!-- 一键直领：已授权手机号点击直接领取；未授权时按钮即微信手机号授权按钮，授权后自动续领（v-else 对齐上方已领取分支） -->
+						<template v-else>
+							<!-- #ifdef MP-WEIXIN -->
+							<button class="score-btn" v-if="!hasBoundPhone" open-type="getPhoneNumber"
+								@getphonenumber="onGetPhoneNumber">
+								<view class="points-content">
+									<uni-icons type="gift-filled" size="20" color="#ffffff" />
+									<text>授权手机号后领取</text>
+								</view>
+							</button>
+							<!-- #endif -->
+							<!-- #ifndef MP-WEIXIN -->
+							<button class="score-btn" v-if="!hasBoundPhone" @click="onPhoneGuide">
+								<view class="points-content">
+									<uni-icons type="gift-filled" size="20" color="#ffffff" />
+									<text>先绑定手机号再领取</text>
+								</view>
+							</button>
+							<!-- #endif -->
+							<button class="score-btn"
+								:class="{ 'active-promotion': verifyResult?.isInActive, claiming }" v-else
+								@click="claimPoints">
+								<view class="points-content">
+									<uni-icons type="gift-filled" size="20" color="#ffffff" />
+									<text>{{ claiming ? '领取中…' : '领取积分' }}</text>
+								</view>
+							</button>
+						</template>
 						<view class="activity-time"
 							v-if="verifyResult?.isInActive && !verifyResult?.buyPointClaimed">
 							<view>此商品正进行积分活动</view>
@@ -151,13 +172,34 @@
 								<text>销售奖励已领取</text>
 							</view>
 						</button>
-						<button class="score-btn" :class="{ 'active-promotion': verifyResult?.isInActive }" v-else
-							@click="showSalerConfirmDialog">
-							<view class="points-content">
-								<uni-icons type="wallet-filled" size="20" color="#ffffff" />
-								<text>领取销售奖励</text>
-							</view>
-						</button>
+						<!-- 一键直领：与积分领取一致；未授权时按钮即微信手机号授权按钮，授权后自动续领（v-else 对齐上方已领取分支） -->
+						<template v-else>
+							<!-- #ifdef MP-WEIXIN -->
+							<button class="score-btn" v-if="!hasBoundPhone" open-type="getPhoneNumber"
+								@getphonenumber="onGetPhoneNumber">
+								<view class="points-content">
+									<uni-icons type="wallet-filled" size="20" color="#ffffff" />
+									<text>授权手机号后领取</text>
+								</view>
+							</button>
+							<!-- #endif -->
+							<!-- #ifndef MP-WEIXIN -->
+							<button class="score-btn" v-if="!hasBoundPhone" @click="onPhoneGuide">
+								<view class="points-content">
+									<uni-icons type="wallet-filled" size="20" color="#ffffff" />
+									<text>先绑定手机号再领取</text>
+								</view>
+							</button>
+							<!-- #endif -->
+							<button class="score-btn"
+								:class="{ 'active-promotion': verifyResult?.isInActive, claiming }" v-else
+								@click="claimSalerPoints">
+								<view class="points-content">
+									<uni-icons type="wallet-filled" size="20" color="#ffffff" />
+									<text>{{ claiming ? '领取中…' : '领取销售奖励' }}</text>
+								</view>
+							</button>
+						</template>
 						<view class="activity-time"
 							v-if="verifyResult?.isInActive && !verifyResult?.salePointClaimed">
 							<view>此商品正进行积分活动</view>
@@ -174,13 +216,34 @@
 								<text>积分已领取</text>
 							</view>
 						</button>
-						<button class="score-btn" :class="{ 'active-promotion': verifyResult?.isInActive }" v-else
-							@click="handleGetPoints">
-							<view class="points-content">
-								<uni-icons type="gift-filled" size="20" color="#ffffff" />
-								<text>领取积分</text>
-							</view>
-						</button>
+						<!-- 一键直领：已授权手机号点击直接领取；未授权时按钮即微信手机号授权按钮，授权后自动续领（v-else 对齐上方已领取分支） -->
+						<template v-else>
+							<!-- #ifdef MP-WEIXIN -->
+							<button class="score-btn" v-if="!hasBoundPhone" open-type="getPhoneNumber"
+								@getphonenumber="onGetPhoneNumber">
+								<view class="points-content">
+									<uni-icons type="gift-filled" size="20" color="#ffffff" />
+									<text>授权手机号后领取</text>
+								</view>
+							</button>
+							<!-- #endif -->
+							<!-- #ifndef MP-WEIXIN -->
+							<button class="score-btn" v-if="!hasBoundPhone" @click="onPhoneGuide">
+								<view class="points-content">
+									<uni-icons type="gift-filled" size="20" color="#ffffff" />
+									<text>先绑定手机号再领取</text>
+								</view>
+							</button>
+							<!-- #endif -->
+							<button class="score-btn"
+								:class="{ 'active-promotion': verifyResult?.isInActive, claiming }" v-else
+								@click="claimPoints">
+								<view class="points-content">
+									<uni-icons type="gift-filled" size="20" color="#ffffff" />
+									<text>{{ claiming ? '领取中…' : '领取积分' }}</text>
+								</view>
+							</button>
+						</template>
 						<view class="activity-time"
 							v-if="verifyResult?.isInActive && !verifyResult?.buyPointClaimed">
 							<view>此商品正进行积分活动</view>
@@ -247,67 +310,6 @@
 				<view class="bottom-desc">开启罗丽芬的美丽之旅</view>
 			</view>
 
-			<!-- 积分领取确认弹窗 -->
-			<view class="confirm-dialog-overlay" v-if="showPointsConfirmDialog" @click="hidePointsConfirmDialog">
-				<view class="confirm-dialog" @click.stop>
-					<view class="dialog-header">
-						<view class="dialog-icon warning">
-							<uni-icons fontFamily="CustomFont" size="24" color="#ffffff">{{
-								"\ue710"
-							}}</uni-icons>
-						</view>
-						<text class="dialog-title">领取积分奖励</text>
-						<text class="dialog-subtitle">确认领取积分奖励吗？</text>
-					</view>
-
-					<view class="dialog-content">
-						<view class="info-row">
-							<text class="info-label">产品名称</text>
-							<text class="info-value">{{ verifyResult?.productName || "-" }}</text>
-						</view>
-						<view class="info-row">
-							<text class="info-label">产品编码</text>
-							<text class="info-value">{{ verifyResult?.codeValue || "-" }}</text>
-						</view>
-						<view class="info-row">
-							<text class="info-label">可获得积分</text>
-							<text class="info-value positive">{{
-								verifyResult?.activeBuyPoint || verifyResult?.buyPoint
-							}}</text>
-						</view>
-						<view class="phone-auth-tip" v-if="!hasBoundPhone">
-							<uni-icons type="info-filled" size="14" :color="THEME.warning" />
-							<text>领取积分需先授权手机号，用于关联您的积分账户</text>
-						</view>
-					</view>
-
-					<view class="dialog-actions">
-						<button class="cancel-btn" @click="hidePointsConfirmDialog">
-							<uni-icons type="closeempty" size="16" :color="THEME.text2" />
-							<text>取消</text>
-						</button>
-						<!-- 未授权手机号：确认按钮替换为微信授权按钮（授权成功自动续领） -->
-						<template v-if="!hasBoundPhone">
-							<!-- #ifdef MP-WEIXIN -->
-							<button class="confirm-submit-btn" open-type="getPhoneNumber"
-								@getphonenumber="onGetPhoneNumber">
-								<text>授权手机号后领取</text>
-							</button>
-							<!-- #endif -->
-							<!-- #ifndef MP-WEIXIN -->
-							<button class="confirm-submit-btn" @click="onPhoneGuide">
-								<text>先绑定手机号再领取</text>
-							</button>
-							<!-- #endif -->
-						</template>
-						<button v-else class="confirm-submit-btn" @click="confirmGetPoints">
-							<uni-icons type="checkmarkempty" size="16" color="#ffffff" />
-							<text>确认领取</text>
-						</button>
-					</view>
-				</view>
-			</view>
-
 			<!-- 积分领取失败弹窗 -->
 			<view class="confirm-dialog-overlay" v-if="showPointsFailedDialog" @click="hidePointsFailedDialog">
 				<view class="confirm-dialog points-failed-dialog" @click.stop>
@@ -357,9 +359,9 @@
 						<view class="dialog-icon success">
 							<uni-icons type="gift-filled" size="32" color="#ffffff" />
 						</view>
-						<text class="dialog-title">{{ (user.info as any)?.identity == 'expert' ? '销售奖励领取成功！' : '积分领取成功！'
+						<text class="dialog-title">{{ currentClaimType === 'saler' ? '销售奖励领取成功！' : '积分领取成功！'
 						}}</text>
-						<text class="dialog-subtitle">{{ (user.info as any)?.identity == 'expert' ? '恭喜您获得了销售奖励' :
+						<text class="dialog-subtitle">{{ currentClaimType === 'saler' ? '恭喜您获得了销售奖励' :
 							'恭喜您获得了专属积分奖励'
 						}}</text>
 					</view>
@@ -370,8 +372,8 @@
 							<view class="points-label">积分</view>
 						</view>
 						<view class="success-message">
-							{{ (user.info as any)?.identity == 'expert' ? '销售奖励已成功存入您的账户，快去积分商城使用吧！' :
-								'积分已成功存入您的账户，快去商城使用吧！' }}
+							{{ currentClaimType === 'saler' ? '奖励已到账，快去商城使用吧！' :
+								'积分已到账，快去商城使用吧！' }}
 						</view>
 					</view>
 
@@ -383,71 +385,6 @@
 						<button class="primary-btn" @click="navigateToMall">
 							<uni-icons type="shop" size="16" color="#ffffff" />
 							<text>前往商城</text>
-						</button>
-					</view>
-				</view>
-			</view>
-
-
-			<!-- 激活销售积分确认弹窗 -->
-			<view class="confirm-dialog-overlay" v-if="showSalerDialog" @click="hideSalerConfirmDialog">
-				<view class="confirm-dialog" @click.stop>
-					<view class="dialog-header">
-						<view class="dialog-icon warning">
-							<uni-icons fontFamily="CustomFont" size="24" color="#ffffff">{{
-								"\ue710"
-							}}</uni-icons>
-						</view>
-						<text class="dialog-title">领取销售奖励</text>
-						<text class="dialog-subtitle">确认领取吗？</text>
-					</view>
-
-					<view class="dialog-content">
-						<view class="info-row">
-							<text class="info-label">产品名称</text>
-							<text class="info-value">{{
-								verifyResult?.productName || "-"
-							}}</text>
-						</view>
-						<view class="info-row">
-							<text class="info-label">产品编码</text>
-							<text class="info-value">{{
-								verifyResult?.code || "-"
-							}}</text>
-						</view>
-						<view class="info-row">
-							<text class="info-label">销售奖励</text>
-							<text class="info-value positive">{{
-								verifyResult?.activeSalePoint || verifyResult?.salePoint || 1
-							}}</text>
-						</view>
-						<view class="phone-auth-tip" v-if="!hasBoundPhone">
-							<uni-icons type="info-filled" size="14" :color="THEME.warning" />
-							<text>领取销售奖励需先授权手机号，用于关联您的账户</text>
-						</view>
-					</view>
-
-					<view class="dialog-actions">
-						<button class="cancel-btn" @click="hideSalerConfirmDialog">
-							<uni-icons type="closeempty" size="16" :color="THEME.text2" />
-							<text>取消</text>
-						</button>
-						<template v-if="!hasBoundPhone">
-							<!-- #ifdef MP-WEIXIN -->
-							<button class="confirm-submit-btn" open-type="getPhoneNumber"
-								@getphonenumber="onGetPhoneNumber">
-								<text>授权手机号后领取</text>
-							</button>
-							<!-- #endif -->
-							<!-- #ifndef MP-WEIXIN -->
-							<button class="confirm-submit-btn" @click="onPhoneGuide">
-								<text>先绑定手机号再领取</text>
-							</button>
-							<!-- #endif -->
-						</template>
-						<button v-else class="confirm-submit-btn" @click="confirmSalerPoints">
-							<uni-icons type="checkmarkempty" size="16" color="#ffffff" />
-							<text>确认</text>
 						</button>
 					</view>
 				</view>
@@ -535,11 +472,11 @@ const verifyResult = ref();
 const isCommonUser = ref(true);
 const code = ref("");
 const ui = useUi();
-const showSalerDialog = ref(false);
 const showGuideDialog = ref(false);
 const showPointsSuccessDialog = ref(false);
 const showPointsFailedDialog = ref(false);
-const showPointsConfirmDialog = ref(false);
+// 领取请求进行中：防连点（直领后无确认弹窗挡双击，由处理函数自行忽略重复触发）
+const claiming = ref(false);
 const earnedPoints = ref(0);
 const failureReason = ref("");
 const globalConfig = ref<any>(null);
@@ -868,21 +805,13 @@ function startScan() {
 	});
 }
 
-// 显示积分领取确认弹窗
-function showPointsConfirmDialogFunc() {
-	showPointsConfirmDialog.value = true;
-}
-
-// 隐藏积分领取确认弹窗
-function hidePointsConfirmDialog() {
-	showPointsConfirmDialog.value = false;
-}
-
-// 确认领取积分
-async function confirmGetPoints() {
-	// 未授权手机号时确认按钮已被替换为授权按钮，此处为兜底
+// 一键领取积分（「领取积分」按钮入口；未授权手机号时经微信授权后由 runCurrentClaim 进入）
+async function claimPoints() {
+	// 未授权手机号不可领取（正常路径下按钮已替换为授权按钮，此处为兜底）
 	if (!hasBoundPhone.value) return;
-	hidePointsConfirmDialog();
+	// 防连点：请求进行中忽略重复触发
+	if (claiming.value) return;
+	claiming.value = true;
 	// const appId = uni.getAccountInfoSync().miniProgram.appId;
 	try {
 		const result = await service.user.account.addUserPointsByCode({
@@ -900,16 +829,21 @@ async function confirmGetPoints() {
 		showPointsFailedDialog.value = true;
 		// 积分领取失败警告震动
 		vibrationUtils.warning();
+	} finally {
+		claiming.value = false;
 	}
-}
-
-async function handleGetPoints() {
-	// 显示确认弹窗而不是直接执行积分领取
-	showPointsConfirmDialogFunc();
 }
 
 // 是否已授权手机号（手机号是与后台导入积分账户关联的唯一凭证，领取前必须授权）
 const hasBoundPhone = computed(() => !!user.info?.phone);
+
+// 证书卡片当前展示的领取按钮类型（与模板身份分支一一对应），微信授权成功后据此重放对应领取
+const currentClaimType = computed<"points" | "saler" | "guide">(() => {
+	const identity = (user.info as any)?.identity;
+	if (identity === "expert") return isOwnDealer.value ? "saler" : "points";
+	if (identity === "guide") return "guide";
+	return "points";
+});
 
 // H5 端无微信手机号授权能力，引导去个人资料绑定
 function onPhoneGuide() {
@@ -921,7 +855,7 @@ async function onGetPhoneNumber(e: any) {
 	const { detail } = e;
 	if (detail.errMsg !== "getPhoneNumber:ok") {
 		ui.showToast("未授权手机号，无法领取积分");
-		return; // 弹窗保持打开，可重试或取消
+		return; // 卡片按钮保持可点，可重试
 	}
 	try {
 		await service.user.info.bindMiniPhone({ code: detail.code });
@@ -933,14 +867,14 @@ async function onGetPhoneNumber(e: any) {
 	}
 }
 
-// 按当前打开的弹窗重放领取动作（授权成功后自动续领；同一个人不同场景可能领不同积分池）
+// 按当前卡片的领取类型重放领取动作（授权成功后自动续领；同一个人不同场景可能领不同积分池）
 function runCurrentClaim() {
-	if (showSalerDialog.value) {
-		confirmSalerPoints();
-	} else if (showGuideDialog.value) {
+	if (currentClaimType.value === "saler") {
+		claimSalerPoints();
+	} else if (currentClaimType.value === "guide") {
 		confirmGuidePerformance();
 	} else {
-		confirmGetPoints();
+		claimPoints();
 	}
 }
 
@@ -1010,20 +944,12 @@ function getFailureMessage(error: any) {
 	}
 }
 
-function showSalerConfirmDialog() {
-	showSalerDialog.value = true;
-}
-
 function showGuideConfirmDialog() {
 	showGuideDialog.value = true;
 }
 
 function hideGuideConfirmDialog() {
 	showGuideDialog.value = false;
-}
-
-function hideSalerConfirmDialog() {
-	showSalerDialog.value = false;
 }
 
 function hidePointsSuccessDialog() {
@@ -1053,12 +979,12 @@ function hidePointsFailedDialog() {
 // 	}
 // }
 
-// 返回商城：美容师领完销售积分回首页并自动进入美容师模式（原跳「美容师商城」独立页已收编进首页）；
-// 其余用户（含无品牌积分账户）返回上一页/回首页。
+// 返回商城：美容师领完销售奖励回首页并自动进入美容师模式（原跳「美容师商城」独立页已收编进首页）；
+// 美容师在非自家门店只是普通顾客（领的是用户积分），与其余用户一样返回上一页/回首页。
 // 首页已取消无账户强制分流，返回商城后直接停留，顶部卡片展示"扫码验真开启好礼兑换"引导
 function navigateToMall() {
 	hidePointsSuccessDialog();
-	if ((user.info as any)?.identity === 'expert') {
+	if (currentClaimType.value === 'saler') {
 		mode.setMode('expert');
 		router.push({ path: '/pages/index/index', mode: 'reLaunch' });
 		return;
@@ -1107,7 +1033,7 @@ function contactService() {
 // 重试领取积分
 function retryGetPoints() {
 	hidePointsFailedDialog();
-	handleGetPoints();
+	claimPoints();
 }
 
 // 返回到初始页面状态（不跳转，不重载）
@@ -1115,7 +1041,6 @@ function resetToInitial() {
 	// 关闭可能打开的弹窗
 	hidePointsSuccessDialog();
 	hidePointsFailedDialog();
-	hideSalerConfirmDialog();
 	hideGuideConfirmDialog();
 	// 重置核心状态
 	pageState.value = 'initial';
@@ -1124,12 +1049,15 @@ function resetToInitial() {
 	verifyResult.value = null;
 }
 
-async function confirmSalerPoints() {
-	// 未授权手机号时确认按钮已被替换为授权按钮，此处为兜底
+// 一键领取销售奖励（「领取销售奖励」按钮入口；未授权手机号时经微信授权后由 runCurrentClaim 进入）
+async function claimSalerPoints() {
+	// 未授权手机号不可领取（正常路径下按钮已替换为授权按钮，此处为兜底）
 	if (!hasBoundPhone.value) return;
+	// 防连点：请求进行中忽略重复触发
+	if (claiming.value) return;
+	claiming.value = true;
 	try {
 		const result = await service.user.account.addSalerPointsByCode({ code: code.value });
-		hideSalerConfirmDialog();
 
 		// 销售积分激活成功震动
 		vibrationUtils.success();
@@ -1142,11 +1070,12 @@ async function confirmSalerPoints() {
 
 	} catch (e: any) {
 		// 激活失败警告震动
-		hideSalerConfirmDialog();
 		vibrationUtils.warning();
 		// 设置失败原因并显示失败弹窗
 		failureReason.value = getFailureMessage(e);
 		showPointsFailedDialog.value = true;
+	} finally {
+		claiming.value = false;
 	}
 }
 
@@ -1615,6 +1544,11 @@ onLoad(async (options) => {
 		}
 	}
 
+	// 领取请求进行中：弱化反馈（重复点击由处理函数防连点忽略）
+	&.claiming {
+		opacity: 0.7;
+	}
+
 	.points-content {
 		display: flex;
 		align-items: center;
@@ -1780,9 +1714,10 @@ onLoad(async (options) => {
 		animation: error-shake 0.5s ease-in-out;
 	}
 
+	// 成功图标同样走品牌渐变（成功语义由图标与文案表达，颜色不另起一套）
 	&.success {
-		background: linear-gradient(135deg, rgba($app-color-success, 0.7), $app-color-success);
-		box-shadow: 0 8rpx 24rpx rgba($app-color-success, 0.3);
+		background: $app-gradient-primary;
+		box-shadow: 0 8rpx 24rpx rgba($app-color-primary-rgb, 0.3);
 		animation: success-bounce 0.6s ease-out;
 	}
 }
@@ -2025,10 +1960,10 @@ onLoad(async (options) => {
 	padding-left: 16rpx;
 }
 
-/* 积分成功弹窗样式 */
+/* 积分成功弹窗样式（配色对齐全站积分色：品牌积分色，随品牌换肤） */
 .points-success-dialog {
 	.dialog-header {
-		background: linear-gradient(135deg, $app-color-success-bg, rgba(255, 255, 255, 0.95));
+		background: linear-gradient(135deg, $app-color-primary-bg, rgba(255, 255, 255, 0.95));
 	}
 }
 
@@ -2048,50 +1983,16 @@ onLoad(async (options) => {
 	}
 }
 
+// 到账积分容器：品牌浅底 + 主色描边（静态，无扫光动效）
 .points-display {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	padding: 32rpx 0;
 	margin: 16rpx 0;
-	background: linear-gradient(135deg, $app-color-success-bg, rgba($app-color-success, 0.05));
+	background: $app-color-primary-bg;
 	border-radius: $app-radius-md;
-	border: 2rpx solid rgba($app-color-success, 0.15);
-	position: relative;
-	overflow: hidden;
-
-	&::before {
-		content: "";
-		position: absolute;
-		top: 0;
-		left: -100%;
-		width: 100%;
-		height: 100%;
-		background: linear-gradient(90deg, transparent, rgba($app-color-success, 0.1), transparent);
-		animation: shimmer-success 2s infinite;
-	}
-}
-
-@keyframes shimmer-success {
-	0% {
-		left: -100%;
-	}
-
-	100% {
-		left: 100%;
-	}
-}
-
-.points-number {
-	// 到账大数字：display 档 + 数字字族
-	font-size: $app-font-display;
-	font-family: $app-font-number;
-	font-weight: 800;
-	color: $app-color-success;
-	line-height: 1;
-	margin-bottom: 8rpx;
-	text-shadow: 0 2rpx 8rpx rgba($app-color-success, 0.3);
-	animation: count-up 1s ease-out 0.3s both;
+	border: 2rpx solid $app-color-primary-border;
 }
 
 @keyframes count-up {
@@ -2106,10 +2007,21 @@ onLoad(async (options) => {
 	}
 }
 
+.points-number {
+	// 到账大数字：display 档 + 数字字族 + 品牌积分色（与首页「积分到账」弹窗同源）
+	font-size: $app-font-display;
+	font-family: $app-font-number;
+	font-weight: 800;
+	color: $app-color-points;
+	line-height: 1;
+	margin-bottom: 8rpx;
+	animation: count-up 1s ease-out 0.3s both;
+}
+
 .points-label {
 	font-size: $app-font-body-lg;
 	font-weight: 600;
-	color: $app-color-success;
+	color: $app-color-points;
 	letter-spacing: 2rpx;
 }
 
