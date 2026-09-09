@@ -2,10 +2,6 @@
 	<div class="page-login">
 		<div class="box">
 			<div class="logo">
-				<div class="icon">
-					<img src="/logo.png" alt="Logo" />
-				</div>
-
 				<span>{{ app.info.name }}</span>
 			</div>
 
@@ -135,6 +131,9 @@ async function toLogin() {
 <style lang="scss" scoped>
 $color: #2c3142;
 
+// 品牌色（登录页动画背景）
+$brand-color: #c0007b;
+
 .page-login {
 	display: flex;
 	justify-content: center;
@@ -157,6 +156,7 @@ $color: #2c3142;
 		.cl-svg {
 			height: 100%;
 			width: 100%;
+			color: $brand-color;
 		}
 	}
 
@@ -189,17 +189,6 @@ $color: #2c3142;
 			display: flex;
 			align-items: center;
 			user-select: none;
-
-			.icon {
-				border-radius: 8px;
-				padding: 5px;
-				margin-right: 10px;
-				background-color: $color;
-
-				img {
-					height: 36px;
-				}
-			}
 
 			span {
 				font-size: 38px;

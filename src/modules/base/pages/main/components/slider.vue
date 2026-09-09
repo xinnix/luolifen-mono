@@ -4,7 +4,6 @@ class="app-slider" :class="{
 		'is-collapse': app.isFold
 	}">
 		<div class="app-slider__logo">
-			<img src="/logo.png" />
 			<span v-if="!app.isFold || browser.isMini">{{ app.info.name }}</span>
 		</div>
 
@@ -435,16 +434,10 @@ onMounted(() => {
 		user-select: none;
 		flex-shrink: 0;
 
-		img {
-			height: 24px;
-			width: 24px;
-		}
-
 		span {
 			color: #fff;
 			font-weight: bold;
 			font-size: 20px;
-			margin-left: 10px;
 			white-space: nowrap;
 			letter-spacing: 1px;
 		}
