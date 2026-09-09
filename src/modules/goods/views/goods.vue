@@ -439,7 +439,8 @@ const Search = useSearch({
 					placeholder: t("请选择品牌"),
 					onChange(val: any) {
 						selectedBrand.value = val;
-						refresh({ brandId: val });
+						// 切品牌时回第一页，避免停留在旧页码
+						refresh({ page: 1, brandId: val });
 					},
 				},
 				options: [],
