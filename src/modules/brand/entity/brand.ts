@@ -28,6 +28,9 @@ export class BrandBrandEntity extends BaseEntity {
   @Column({ comment: '码值前缀', default: 'A' })
   codePrefix: string;
 
+  @Column({ comment: '主题编码（关联 brand_theme.code，空 = 默认主题）', length: 50, nullable: true })
+  themeCode: string;
+
   @Column({ comment: '是否删除', default: 0 })
   isDeleted: number;
 }
