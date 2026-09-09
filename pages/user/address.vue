@@ -1,4 +1,11 @@
 <template>
+	<page-meta
+		:page-style="themeStore.pageStyle"
+		background-color="#FAF8F5"
+		background-text-style="dark"
+		background-color-top="#FAF8F5"
+		background-color-bottom="#FAF8F5"
+	/>
     <cl-page>
         <view class="address-page">
             <!-- 地址列表 -->
@@ -129,6 +136,7 @@
 </template>
 
 <script lang="ts" setup>
+import { useThemeStore } from "/@/cool/store/theme";
 import { reactive, ref, computed } from "vue";
 import { useCool } from "/@/cool";
 import { useUi } from "/$/cool-ui";
@@ -136,6 +144,8 @@ import { THEME } from "/@/styles/theme";
 import { onLoad } from "@dcloudio/uni-app";
 import { service } from "/@/cool";
 import pcaData from "/@/static/pca.json";
+
+const themeStore = useThemeStore();
 // 地区数据接口
 interface RegionItem {
     label: string;

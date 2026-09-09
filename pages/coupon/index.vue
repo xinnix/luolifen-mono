@@ -1,4 +1,11 @@
 <template>
+	<page-meta
+		:page-style="themeStore.pageStyle"
+		background-color="#FAF8F5"
+		background-text-style="dark"
+		background-color-top="#FAF8F5"
+		background-color-bottom="#FAF8F5"
+	/>
     <view class="coupon-page">
 
 
@@ -94,10 +101,13 @@
 </template>
 
 <script setup lang="ts">
+import { useThemeStore } from "/@/cool/store/theme";
 import { ref, computed, onMounted } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { service } from '/@/cool'
 import { THEME } from '/@/styles/theme'
+
+const themeStore = useThemeStore();
 
 // 卡券类型定义
 interface CouponItem {

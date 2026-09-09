@@ -1,4 +1,11 @@
 <template>
+	<page-meta
+		:page-style="themeStore.pageStyle"
+		background-color="#FAF8F5"
+		background-text-style="dark"
+		background-color-top="#FAF8F5"
+		background-color-bottom="#FAF8F5"
+	/>
 	<!-- 底色走全局 $app-bg-page（pages.json globalStyle），不再覆盖为白色 -->
 	<cl-page>
 		<view class="page-captcha">
@@ -44,12 +51,15 @@
 </template>
 
 <script lang="ts" setup>
+import { useThemeStore } from "/@/cool/store/theme";
 import { onReady } from "@dcloudio/uni-app";
 import { reactive, ref } from "vue";
 import { useCool, useStore } from "/@/cool";
 import { useUi } from "/$/cool-ui";
 import SmsBtn from "/@/components/sms-btn.vue";
 import { useI18n } from "vue-i18n";
+
+const themeStore = useThemeStore();
 
 const { service, router, refs, setRefs } = useCool();
 const { user } = useStore();

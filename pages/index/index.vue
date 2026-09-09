@@ -1,4 +1,11 @@
 <template>
+	<page-meta
+		:page-style="themeStore.pageStyle"
+		background-color="#FAF8F5"
+		background-text-style="dark"
+		background-color-top="#FAF8F5"
+		background-color-bottom="#FAF8F5"
+	/>
     <view class="member-page" :class="{ 'expert-mode': mode.isExpertMode, 'has-mode-toggle': isExpert }">
         <!-- 入口 loading：判断完成前仅显示 loading，避免先渲染首页内容 -->
         <view v-if="entryLoading" class="entry-loading">
@@ -93,7 +100,7 @@
 
             <view class="function-item" @click="goOrders">
                 <view class="function-icon">
-                    <uni-icons type="shop" size="30" :color="THEME.darkGold" />
+                    <uni-icons type="shop" size="30" color="#FFFFFF" />
                     <view class="badge" v-if="orderBadgeCount > 0">{{ orderBadgeCount }}</view>
                 </view>
                 <text class="function-text">订单中心</text>
@@ -110,27 +117,27 @@
             -->
             <view class="function-item" @click="goScoreDetail">
                 <view class="function-icon">
-                    <uni-icons fontFamily="CustomFont" size="25" :color="THEME.darkGold">{{ '\ue70c' }}</uni-icons>
+                    <uni-icons fontFamily="CustomFont" size="25" color="#FFFFFF">{{ '\ue70c' }}</uni-icons>
                     <view class="badge" v-if="pointBadgeCount > 0">{{ pointBadgeCount }}</view>
                 </view>
                 <text class="function-text">积分明细</text>
             </view>
             <view class="function-item" @click="goService">
                 <view class="function-icon">
-                    <uni-icons type="headphones" size="30" :color="THEME.darkGold" />
+                    <uni-icons type="headphones" size="30" color="#FFFFFF" />
                     <view class="badge" v-if="serviceBadgeCount > 0">{{ serviceBadgeCount }}</view>
                 </view>
                 <text class="function-text">专属客服</text>
             </view>
             <view class="function-item" @click="goScanVerify">
                 <view class="function-icon scan-icon">
-                    <uni-icons type="scan" size="32" :color="THEME.darkGold" />
+                    <uni-icons type="scan" size="32" color="#FFFFFF" />
                 </view>
                 <text class="function-text">扫码验真</text>
             </view>
             <view class="function-item" @click="goEdit">
                 <view class="function-icon">
-                    <uni-icons type="person" size="30" :color="THEME.darkGold" />
+                    <uni-icons type="person" size="30" color="#FFFFFF" />
                 </view>
                 <text class="function-text">个人信息</text>
             </view>
@@ -209,19 +216,20 @@
             </view>
             </template>
 
-            <!-- 无品牌积分账户：引导文案置于骨架上方，骨架为更浅冷灰、与礼品卡轮廓一致 -->
+            <!-- 无品牌积分账户：礼盒预告占位——纯视觉礼盒卡 + 网格下方空态文案，明确是「预告」而非加载中 -->
             <view v-else class="goods-hint">
-                <view class="goods-hint-header">
-                    <view class="hint-line"></view>
-                    <text class="hint-text">隐藏好礼等你揭晓</text>
-                    <view class="hint-line"></view>
-                </view>
-                <view class="skeleton-grid">
-                    <view class="skeleton-item" v-for="i in 4" :key="i">
-                        <view class="skeleton-img"></view>
-                        <view class="skeleton-line short"></view>
-                        <view class="skeleton-line"></view>
+                <view class="mystery-grid">
+                    <view class="mystery-card" v-for="i in 4" :key="i">
+                        <view class="mystery-img" :class="{ 'is-alt': i % 2 === 0 }">
+                            <view class="mystery-icon-ring">
+                                <uni-icons type="gift" size="26" :color="THEME.primary" />
+                            </view>
+                        </view>
                     </view>
+                </view>
+                <view class="mystery-caption">
+                    <text class="caption-main">隐藏好礼等你揭晓</text>
+                    <text class="caption-sub">揭晓后即可用积分兑换</text>
                 </view>
             </view>
         </view>
@@ -289,6 +297,7 @@
 </template>
 
 <script setup lang="ts">
+import { useThemeStore } from "/@/cool/store/theme";
 import { computed, onMounted, reactive, ref } from 'vue';
 import { router, useCool, usePager } from '/@/cool';
 import { onLoad, onShow } from '@dcloudio/uni-app';
@@ -299,6 +308,8 @@ import { useBrandStore } from '/@/cool/store/brand';
 import { useModeStore } from '/@/cool/store/mode';
 import { storage } from '/@/cool/utils';
 import { THEME, brandCardTheme } from '/@/styles/theme';
+
+const themeStore = useThemeStore();
 
 const score = ref(404);
 
@@ -975,8 +986,15 @@ async function goToShop() {
 
 <style lang="scss" scoped>
 .member-page {
-    // 首页整页为纯白底（与白色 header/礼品区无缝衔接），归卡片白 token；expert 模式由下方换肤覆盖
-    background: $app-bg-card;
+    // 首页顶部铺品牌氛围渐变（随品牌主题换色，rgba 走 --app-color-primary-rgb 运行时变量），
+    // 向下淡出为纯白与礼品区衔接；expert 模式由下方换肤整体覆盖
+    background: linear-gradient(
+        180deg,
+        rgba(var(--app-color-primary-rgb), 0.16) 0rpx,
+        rgba(var(--app-color-primary-rgb), 0.07) 520rpx,
+        rgba(var(--app-color-primary-rgb), 0.02) 860rpx,
+        #ffffff 1180rpx
+    );
     min-height: 100vh;
 }
 
@@ -1017,7 +1035,8 @@ async function goToShop() {
     align-items: center;
     justify-content: space-between;
     padding: 120rpx 32rpx 20rpx 32rpx;
-    background: $app-bg-card;
+    // 透明底：透出整页品牌氛围渐变（expert 模式同此，标题色由下方 expert 覆盖为金）
+    background: transparent;
     position: relative;
     transition: background 0.4s ease;
 
@@ -1030,7 +1049,7 @@ async function goToShop() {
     .title {
         font-size: $app-font-title;
         font-weight: bold;
-        color: $app-text-1;
+        color: $app-color-primary-dark; // 标题随品牌主题转品牌深色
         position: absolute;
         left: 50%;
         transform: translateX(-50%);
@@ -1216,7 +1235,7 @@ async function goToShop() {
 
                 &:active {
                     transform: scale(0.95);
-                    box-shadow: 0 2rpx 8rpx rgba($app-color-primary, 0.4);
+                    box-shadow: 0 2rpx 8rpx rgba($app-color-primary-rgb, 0.4);
                 }
             }
         }
@@ -1411,7 +1430,6 @@ async function goToShop() {
     display: flex;
     justify-content: space-around;
     padding: 32rpx;
-    color: $app-dark-gold;
 
     margin-top: 1rpx;
 
@@ -1425,11 +1443,11 @@ async function goToShop() {
             width: 96rpx;
             height: 96rpx;
             border-radius: $app-radius-md; // 卡片圆角归档（原 24rpx）
-            opacity: 0.9;
-            /* 品牌暗色层装饰：功能入口图标底刻意保留中性深黑渐变（非 token 值），
-               与图标金字 $app-dark-gold 配对构成首页"黑金"点缀；视觉相近替代可用 $app-gradient-card-warm */
-            background: linear-gradient(317deg, #3F3F3F 1%, #222222 81%);
-            color: $app-dark-gold;
+            /* 图标底随品牌主题：主 CTA 同款品牌渐变 + 品牌投影（黑金点缀退役，
+               与美容师模式"图标底随主题换色"的做法对齐；白色图标由模板绑定） */
+            background: $app-gradient-primary;
+            box-shadow: $app-shadow-primary;
+            color: #ffffff;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -1566,7 +1584,7 @@ async function goToShop() {
         .search-box {
             display: flex;
             align-items: center;
-            background: $app-bg-fill;
+            background: $app-color-primary-bg; // 随品牌主题的品牌浅底
             border-radius: $app-radius-pill; // 搜索框胶囊
             padding: 12rpx 24rpx;
 
@@ -1615,7 +1633,7 @@ async function goToShop() {
                 z-index: 2;
                 padding: 4rpx 14rpx;
                 border-radius: $app-radius-pill;
-                background: rgba($app-color-primary, 0.9);
+                background: rgba($app-color-primary-rgb, 0.9);
                 color: #fff;
                 font-size: $app-font-caption;
                 line-height: 1.4;
@@ -1682,89 +1700,90 @@ async function goToShop() {
                 width: 54rpx;
                 height: 54rpx;
                 border-radius: 50%;
-                background: rgba($app-color-primary, 0.9);
+                background: rgba($app-color-primary-rgb, 0.9);
                 display: flex;
                 align-items: center;
                 justify-content: center;
-                box-shadow: 0 2rpx 8rpx rgba($app-color-primary, 0.2);
+                box-shadow: 0 2rpx 8rpx rgba($app-color-primary-rgb, 0.2);
                 transition: all 0.3s ease;
                 z-index: 10;
 
                 &:active {
                     transform: scale(0.92);
-                    background: rgba($app-color-primary, 1);
-                    box-shadow: 0 1rpx 4rpx rgba($app-color-primary, 0.3);
+                    background: rgba($app-color-primary-rgb, 1);
+                    box-shadow: 0 1rpx 4rpx rgba($app-color-primary-rgb, 0.3);
                 }
             }
         }
     }
 }
 
-// 无品牌积分账户时：引导文案置于骨架上方，骨架为更浅冷灰、与礼品卡轮廓一致
+// 无品牌积分账户时：礼盒预告占位。礼盒卡做纯视觉表达（不重复文案），消息以空态文案
+// 收在网格下方——「插画在上、文案在下」的经典空态结构，替代悬浮标题，避免突兀感
 .goods-hint {
-    // 上方引导标题：文字 + 两侧渐隐短线装饰
-    .goods-hint-header {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 24rpx;
-        padding: 8rpx 0 32rpx;
-
-        .hint-line {
-            width: 48rpx;
-            height: 2rpx;
-            background: linear-gradient(90deg, rgba($app-color-primary, 0.1), rgba($app-color-primary, 0.45));
-
-            &:last-child {
-                background: linear-gradient(90deg, rgba($app-color-primary, 0.45), rgba($app-color-primary, 0.1));
-            }
-        }
-
-        .hint-text {
-            font-size: $app-font-title;
-            font-weight: 600;
-            color: $app-color-primary;
-            letter-spacing: 6rpx;
-        }
-    }
-
-    .skeleton-grid {
+    .mystery-grid {
         display: flex;
         flex-wrap: wrap;
         justify-content: space-between;
 
-        // 骨架卡外框与真实礼品卡 goods-item 一致：白底、圆角、阴影
-        .skeleton-item {
+        .mystery-card {
             width: 330rpx;
             background: $app-bg-card;
             border-radius: $app-radius-md;
             overflow: hidden;
             margin-bottom: 24rpx;
-            padding-bottom: 36rpx;
             box-shadow: $app-shadow-sm;
 
-            // 图片位：更浅的冷灰渐变占位（骨架刻意用冷灰与暖色页面区分，非 token 值）
-            .skeleton-img {
+            // 图片位：主色暖调渐变 + 一道缎带斜纹，一眼是礼盒预告而非加载占位
+            .mystery-img {
                 width: 100%;
                 height: 330rpx;
-                background: linear-gradient(180deg, #eef0f3 0%, #e8eaee 100%);
-            }
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                background:
+                    linear-gradient(45deg, transparent 42%, rgba($app-bg-card, 0.45) 50%, transparent 58%),
+                    linear-gradient(180deg, rgba($app-color-primary-rgb, 0.10) 0%, rgba($app-color-primary-rgb, 0.04) 100%);
 
-            // 标题/价格位：更浅的冷灰占位条
-            .skeleton-line {
-                height: 24rpx;
-                border-radius: 6rpx;
-                background: #eceff2;
-                margin: 16rpx 16rpx 0;
+                // 偶数卡缎带镜像，四张不完全同构，更像有意的礼盒陈列
+                &.is-alt {
+                    background:
+                        linear-gradient(-45deg, transparent 42%, rgba($app-bg-card, 0.45) 50%, transparent 58%),
+                        linear-gradient(180deg, rgba($app-color-primary-rgb, 0.10) 0%, rgba($app-color-primary-rgb, 0.04) 100%);
+                }
 
-                &.short {
-                    width: 45%;
+                .mystery-icon-ring {
+                    width: 112rpx;
+                    height: 112rpx;
+                    border-radius: 50%;
+                    background: $app-bg-card;
+                    box-shadow: 0 4rpx 16rpx rgba($app-color-primary-rgb, 0.18);
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
                 }
             }
+        }
+    }
 
-            .skeleton-line + .skeleton-line {
-                margin-top: 12rpx;
-            }
+    // 底部空态文案：主句点题 + 辅句补充「揭晓后可兑换」
+    .mystery-caption {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8rpx;
+        padding: 8rpx 0 16rpx;
+
+        .caption-main {
+            font-size: $app-font-body-lg;
+            font-weight: 600;
+            color: $app-color-primary;
+            letter-spacing: 2rpx;
+        }
+
+        .caption-sub {
+            font-size: $app-font-caption;
+            color: $app-text-3;
         }
     }
 }
@@ -2004,7 +2023,7 @@ async function goToShop() {
 .member-type {
     font-size: $app-font-caption;
     color: $app-color-primary;
-    background: rgba($app-color-primary, 0.1);
+    background: rgba($app-color-primary-rgb, 0.1);
     padding: 8rpx 16rpx;
     border-radius: $app-radius-pill;
     opacity: 0;

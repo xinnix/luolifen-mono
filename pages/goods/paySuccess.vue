@@ -1,4 +1,11 @@
 <template>
+	<page-meta
+		:page-style="themeStore.pageStyle"
+		background-color="#FAF8F5"
+		background-text-style="dark"
+		background-color-top="#FAF8F5"
+		background-color-bottom="#FAF8F5"
+	/>
     <view class="success-page">
         <!-- 成功图标：渐变圆 + 手绘对勾 + 呼吸光晕 -->
         <view class="success-icon-wrapper">
@@ -21,7 +28,10 @@
 </template>
 
 <script setup lang="ts">
+import { useThemeStore } from "/@/cool/store/theme";
 import { router } from '/@/cool';
+
+const themeStore = useThemeStore();
 
 function goHome() {
     router.push({
@@ -60,7 +70,7 @@ function goHome() {
     width: 200rpx;
     height: 200rpx;
     border-radius: 50%;
-    background: radial-gradient(circle, rgba($app-color-primary, 0.28) 0%, rgba($app-color-primary, 0) 70%);
+    background: radial-gradient(circle, rgba($app-color-primary-rgb, 0.28) 0%, rgba($app-color-primary-rgb, 0) 70%);
     animation: halo-breathe 2.4s ease-in-out infinite;
 }
 
@@ -84,7 +94,7 @@ function goHome() {
     height: 168rpx;
     border-radius: 50%;
     background: $app-gradient-primary;
-    box-shadow: 0 12rpx 32rpx rgba($app-color-primary, 0.35);
+    box-shadow: 0 12rpx 32rpx rgba($app-color-primary-rgb, 0.35);
     display: flex;
     align-items: center;
     justify-content: center;

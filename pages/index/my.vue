@@ -1,4 +1,11 @@
 <template>
+	<page-meta
+		:page-style="themeStore.pageStyle"
+		background-color="#FAF8F5"
+		background-text-style="dark"
+		background-color-top="#FAF8F5"
+		background-color-bottom="#FAF8F5"
+	/>
 	<cl-page status-bar-background="transparent">
 		<!-- #ifdef MP -->
 		<cl-sticky>
@@ -138,11 +145,14 @@
 </template>
 
 <script lang="ts" setup>
+import { useThemeStore } from "/@/cool/store/theme";
 import { onPullDownRefresh, onShow } from "@dcloudio/uni-app";
 import { useCool, useStore, module } from "/@/cool";
 import { useUi } from "/$/cool-ui";
 import { reactive } from "vue";
 import { useI18n } from "vue-i18n";
+
+const themeStore = useThemeStore();
 
 const { router } = useCool();
 const { user } = useStore();

@@ -74,9 +74,18 @@
 
 // 全局语义 CSS 变量（运行时层）：与 styles/tokens.scss 保持同步，仅放模板属性/运行时需要的最小集。
 // 小程序走 page 选择器；H5 无 page 元素，用 :root 兜底（条件编译隔离，避免 WXSS 整条丢弃）。
+// 品牌主题相关变量（主色系 + 积分色）会被各页 page-meta 的内联 page-style 覆盖
+// （cool/store/theme.ts 派发），此处为默认玫瑰金兜底值。
 page {
 	--app-color-primary: #c67c5c;
 	--app-color-primary-dark: #b5695d;
+	--app-color-primary-light: #e89b7a;
+	--app-color-primary-bg: #f9f4f2;
+	--app-color-primary-border: #e8d8d0;
+	--app-color-primary-rgb: 198, 124, 92;
+	--app-color-points: #c67c5c;
+	--app-gradient-primary: linear-gradient(135deg, #c67c5c 0%, #b5695d 100%);
+	--app-shadow-primary: 0 4rpx 12rpx rgba(198, 124, 92, 0.3);
 	--app-color-success: #7fa876;
 	--app-color-warning: #d89f5c;
 	--app-color-error: #d87878;
@@ -97,6 +106,13 @@ page {
 :root {
 	--app-color-primary: #c67c5c;
 	--app-color-primary-dark: #b5695d;
+	--app-color-primary-light: #e89b7a;
+	--app-color-primary-bg: #f9f4f2;
+	--app-color-primary-border: #e8d8d0;
+	--app-color-primary-rgb: 198, 124, 92;
+	--app-color-points: #c67c5c;
+	--app-gradient-primary: linear-gradient(135deg, #c67c5c 0%, #b5695d 100%);
+	--app-shadow-primary: 0 4rpx 12rpx rgba(198, 124, 92, 0.3);
 	--app-color-success: #7fa876;
 	--app-color-warning: #d89f5c;
 	--app-color-error: #d87878;

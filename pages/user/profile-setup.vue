@@ -1,4 +1,11 @@
 <template>
+	<page-meta
+		:page-style="themeStore.pageStyle"
+		background-color="#FAF8F5"
+		background-text-style="dark"
+		background-color-top="#FAF8F5"
+		background-color-bottom="#FAF8F5"
+	/>
 	<view class="setup-page">
 		<!-- 背景大图 -->
 		<image v-if="conf?.mainBg" class="bg-img" :src="conf.mainBg" mode="widthFix" />
@@ -32,12 +39,15 @@
 </template>
 
 <script lang="ts" setup>
+import { useThemeStore } from "/@/cool/store/theme";
 import { reactive, ref } from "vue";
 import { useCool, useStore } from "/@/cool";
 import { useUi } from "/$/cool-ui";
 import { useConfStore } from "/@/cool/store/conf";
 import { THEME } from "/@/styles/theme";
 import { onLoad, onShow } from "@dcloudio/uni-app";
+
+const themeStore = useThemeStore();
 
 const { router, upload } = useCool();
 const { user } = useStore();

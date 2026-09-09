@@ -1,4 +1,11 @@
 <template>
+	<page-meta
+		:page-style="themeStore.pageStyle"
+		background-color="#FAF8F5"
+		background-text-style="dark"
+		background-color-top="#FAF8F5"
+		background-color-bottom="#FAF8F5"
+	/>
     <view class="shopping-cart-page">
 
 
@@ -111,6 +118,7 @@
 </template>
 
 <script setup lang="ts">
+import { useThemeStore } from "/@/cool/store/theme";
 import { ref, computed, onMounted } from 'vue';
 import { onLoad, onShow } from '@dcloudio/uni-app';
 import { router, useCool } from '/@/cool';
@@ -118,6 +126,8 @@ import { useUserStore } from '/@/cool/store/user';
 import { useUi } from '/@/uni_modules/cool-ui';
 import { useBrandStore } from '/@/cool/store/brand';
 import { THEME } from '/@/styles/theme';
+
+const themeStore = useThemeStore();
 
 const { service } = useCool();
 const user = useUserStore();

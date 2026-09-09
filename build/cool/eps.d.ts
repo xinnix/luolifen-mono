@@ -41,6 +41,11 @@ declare namespace Eps {
 		codePrefix?: string;
 
 		/**
+		 * 主题编码（关联 brand_theme.code，空 = 默认主题）
+		 */
+		themeCode?: string;
+
+		/**
 		 * 是否删除
 		 */
 		isDeleted?: number;
@@ -2270,6 +2275,11 @@ declare namespace Eps {
 		brandId?: number;
 
 		/**
+		 * 账户类型 0用户账户 1美容师账户
+		 */
+		accountType?: number;
+
+		/**
 		 * 姓名（后台新增时录入，未关联时作为显示名）
 		 */
 		name?: string;
@@ -3848,16 +3858,6 @@ declare namespace Eps {
 		outBound(data?: any): Promise<any>;
 
 		/**
-		 * 删除
-		 */
-		delete(data?: any): Promise<any>;
-
-		/**
-		 * 修改
-		 */
-		update(data?: any): Promise<any>;
-
-		/**
 		 * 单个信息
 		 */
 		info(data?: any): Promise<InventoryTransferEntity>;
@@ -3877,11 +3877,6 @@ declare namespace Eps {
 		}>;
 
 		/**
-		 * 新增
-		 */
-		add(data?: any): Promise<any>;
-
-		/**
 		 * 权限标识
 		 */
 		permission: {
@@ -3891,12 +3886,9 @@ declare namespace Eps {
 			revokeOutBound: string;
 			getTraceInfo: string;
 			outBound: string;
-			delete: string;
-			update: string;
 			info: string;
 			list: string;
 			page: string;
-			add: string;
 		};
 
 		/**
@@ -3909,12 +3901,9 @@ declare namespace Eps {
 			revokeOutBound: boolean;
 			getTraceInfo: boolean;
 			outBound: boolean;
-			delete: boolean;
-			update: boolean;
 			info: boolean;
 			list: boolean;
 			page: boolean;
-			add: boolean;
 		};
 
 		request: Service["request"];

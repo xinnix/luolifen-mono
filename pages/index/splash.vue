@@ -1,4 +1,11 @@
 <template>
+	<page-meta
+		:page-style="themeStore.pageStyle"
+		background-color="#FAF8F5"
+		background-text-style="dark"
+		background-color-top="#FAF8F5"
+		background-color-bottom="#FAF8F5"
+	/>
     <view class="splash-page" :class="{ 'fade-out': isExiting }">
         <image class="splash-image" :src="conf.conf.splashScreen" mode="aspectFill"
             :class="{ 'fade-in': isImageLoaded }" @load="onImageLoad" />
@@ -6,10 +13,13 @@
 </template>
 
 <script lang="ts" setup>
+import { useThemeStore } from "/@/cool/store/theme";
 import { onUnmounted, ref } from 'vue';
 import { useCool } from "/@/cool";
 import { useConfStore } from "/@/cool/store/conf";
 import { onLoad, onShow } from '@dcloudio/uni-app';
+
+const themeStore = useThemeStore();
 
 const conf = useConfStore();
 const { router } = useCool();

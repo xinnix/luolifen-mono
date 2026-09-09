@@ -1,4 +1,11 @@
 <template>
+	<page-meta
+		:page-style="themeStore.pageStyle"
+		background-color="#FAF8F5"
+		background-text-style="dark"
+		background-color-top="#FAF8F5"
+		background-color-bottom="#FAF8F5"
+	/>
   <view class="point-records" :class="{ 'expert-mode': mode.isExpertMode }">
     <!-- 品牌选择（当前模式生效品牌多于1个时横滑；美容师模式仅展示有美容师账户的品牌） -->
     <scroll-view scroll-x class="brand-tabs" v-if="brand.effectiveAccounts.length > 1">
@@ -58,11 +65,14 @@
 </template>
 
 <script setup lang="ts">
+import { useThemeStore } from "/@/cool/store/theme";
 import { ref, computed, onMounted } from 'vue';
 import { usePager, service } from "/@/cool";
 import { useUserStore } from '/@/cool/store/user';
 import { useBrandStore } from '/@/cool/store/brand';
 import { useModeStore } from '/@/cool/store/mode';
+
+const themeStore = useThemeStore();
 
 const { onRefresh, list } = usePager();
 const user = useUserStore();

@@ -1,4 +1,11 @@
 <template>
+	<page-meta
+		:page-style="themeStore.pageStyle"
+		background-color="#FAF8F5"
+		background-text-style="dark"
+		background-color-top="#FAF8F5"
+		background-color-bottom="#FAF8F5"
+	/>
 	<view class="agreement-page">
 		<!-- 内容区域 -->
 		<scroll-view class="content" scroll-y>
@@ -131,6 +138,10 @@
 </template>
 
 <script lang="ts" setup>
+import { useThemeStore } from "/@/cool/store/theme";
+
+const themeStore = useThemeStore();
+
 function goBack() {
 	uni.navigateBack();
 }

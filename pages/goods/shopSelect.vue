@@ -1,4 +1,11 @@
 <template>
+	<page-meta
+		:page-style="themeStore.pageStyle"
+		background-color="#FAF8F5"
+		background-text-style="dark"
+		background-color-top="#FAF8F5"
+		background-color-bottom="#FAF8F5"
+	/>
     <view class="shop-select-page">
         <!-- 顶部搜索区域 -->
         <view class="search-section">
@@ -63,10 +70,13 @@
 </template>
 
 <script setup lang="ts">
+import { useThemeStore } from "/@/cool/store/theme";
 import { ref, computed } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
 import { service, router, proxy } from '/@/cool';
 import { THEME } from '/@/styles/theme';
+
+const themeStore = useThemeStore();
 
 // 用户当前位置
 interface LocationInfo {

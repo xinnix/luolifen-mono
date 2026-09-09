@@ -1,4 +1,11 @@
 <template>
+	<page-meta
+		:page-style="themeStore.pageStyle"
+		background-color="#FAF8F5"
+		background-text-style="dark"
+		background-color-top="#FAF8F5"
+		background-color-bottom="#FAF8F5"
+	/>
     <cl-page>
         <view class="verify-order-page">
 
@@ -71,10 +78,13 @@
 </template>
 
 <script setup lang="ts">
+import { useThemeStore } from "/@/cool/store/theme";
 import { ref, computed, onMounted } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
 import { service, router } from '/@/cool';
 import { useUi } from '/@/uni_modules/cool-ui';
+
+const themeStore = useThemeStore();
 
 const ui = useUi();
 

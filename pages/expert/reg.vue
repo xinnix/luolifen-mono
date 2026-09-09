@@ -1,4 +1,11 @@
 <template>
+	<page-meta
+		:page-style="themeStore.pageStyle"
+		background-color="#FAF8F5"
+		background-text-style="dark"
+		background-color-top="#FAF8F5"
+		background-color-bottom="#FAF8F5"
+	/>
     <cl-page>
         <view class="expert-reg-page">
 
@@ -67,11 +74,14 @@
 </template>
 
 <script setup lang="ts">
+import { useThemeStore } from "/@/cool/store/theme";
 import { reactive, ref } from "vue";
 import { useCool, useStore } from "/@/cool";
 import { useUi } from "/$/cool-ui";
 import { useI18n } from "vue-i18n";
 import { THEME } from "/@/styles/theme";
+
+const themeStore = useThemeStore();
 
 const { router, service } = useCool();
 const ui = useUi();

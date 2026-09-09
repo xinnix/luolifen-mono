@@ -1,4 +1,11 @@
 <template>
+	<page-meta
+		:page-style="themeStore.pageStyle"
+		background-color="#FAF8F5"
+		background-text-style="dark"
+		background-color-top="#FAF8F5"
+		background-color-bottom="#FAF8F5"
+	/>
     <cl-page>
         <view class="active-success-page">
             <!-- 背景图片 -->
@@ -46,10 +53,13 @@
 </template>
 
 <script setup lang="ts">
+import { useThemeStore } from "/@/cool/store/theme";
 import { ref } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
 import { router, service } from '/@/cool';
 import { THEME } from '/@/styles/theme';
+
+const themeStore = useThemeStore();
 
 // 数据
 const productName = ref('');

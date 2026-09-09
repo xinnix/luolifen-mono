@@ -1,4 +1,11 @@
 <template>
+	<page-meta
+		:page-style="themeStore.pageStyle"
+		background-color="#FAF8F5"
+		background-text-style="dark"
+		background-color-top="#FAF8F5"
+		background-color-bottom="#FAF8F5"
+	/>
     <cl-page>
         <view class="order-list-page">
             <!-- 顶部导航 -->
@@ -68,6 +75,7 @@
 </template>
 
 <script setup lang="ts">
+import { useThemeStore } from "/@/cool/store/theme";
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { onLoad, onShow } from '@dcloudio/uni-app';
 import { useUserStore } from '/@/cool/store/user';
@@ -76,6 +84,8 @@ import { service } from '/@/cool/service';
 import { usePager } from '/@/cool';
 import { useUi } from '/@/uni_modules/cool-ui';
 import { THEME } from '/@/styles/theme';
+
+const themeStore = useThemeStore();
 const user = useUserStore();
 const brand = useBrandStore();
 const ui = useUi();

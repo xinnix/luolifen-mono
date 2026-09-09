@@ -1,4 +1,11 @@
 <template>
+	<page-meta
+		:page-style="themeStore.pageStyle"
+		background-color="#FAF8F5"
+		background-text-style="dark"
+		background-color-top="#FAF8F5"
+		background-color-bottom="#FAF8F5"
+	/>
     <cl-page>
         <view class="confirm-order-page">
             <!-- 配送方式选择（暂注释：配送方式已由礼品「发货方式」属性锁定，用户不可切换；需恢复时放开本注释块） -->
@@ -189,12 +196,15 @@
 </template>
 
 <script setup lang="ts">
+import { useThemeStore } from "/@/cool/store/theme";
 import { ref, computed, reactive } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
 import { useUserStore } from '/@/cool/store/user';
 import { router, useCool } from '/@/cool';
 import { useUi } from '/@/uni_modules/cool-ui';
 import { THEME } from '/@/styles/theme';
+
+const themeStore = useThemeStore();
 
 const payType = ref<string>('points');
 // 商城场景：''=普通商城（购买积分） / 'expert'=美容师商城（销售积分），由入口页 query 透传

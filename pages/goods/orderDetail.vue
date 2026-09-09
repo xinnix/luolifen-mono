@@ -1,4 +1,11 @@
 <template>
+	<page-meta
+		:page-style="themeStore.pageStyle"
+		background-color="#FAF8F5"
+		background-text-style="dark"
+		background-color-top="#FAF8F5"
+		background-color-bottom="#FAF8F5"
+	/>
     <cl-page>
         <view class="order-detail-page">
             <!-- 状态大条 -->
@@ -156,11 +163,14 @@
 </template>
 
 <script setup lang="ts">
+import { useThemeStore } from "/@/cool/store/theme";
 import { ref, computed } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
 import { service } from '/@/cool/service';
 import { useUi } from '/@/uni_modules/cool-ui';
 import { THEME } from '/@/styles/theme';
+
+const themeStore = useThemeStore();
 
 const ui = useUi();
 const order = ref<any>({});
@@ -263,7 +273,7 @@ onLoad(async (params) => {
     font-weight: bold;
     padding: 40rpx 32rpx;
     margin-bottom: 24rpx;
-    box-shadow: 0 4rpx 12rpx rgba($app-color-primary, 0.2);
+    box-shadow: 0 4rpx 12rpx rgba($app-color-primary-rgb, 0.2);
 }
 
 .order-status-text {
@@ -584,6 +594,6 @@ onLoad(async (params) => {
 .confirm-receipt-btn:active {
     background: $app-color-primary-dark;
     transform: translateY(2rpx);
-    box-shadow: 0 2rpx 8rpx rgba($app-color-primary, 0.2);
+    box-shadow: 0 2rpx 8rpx rgba($app-color-primary-rgb, 0.2);
 }
 </style>

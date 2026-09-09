@@ -1,4 +1,11 @@
 <template>
+	<page-meta
+		:page-style="themeStore.pageStyle"
+		background-color="#FAF8F5"
+		background-text-style="dark"
+		background-color-top="#FAF8F5"
+		background-color-bottom="#FAF8F5"
+	/>
 	<view class="product-detail-page" v-if="product">
 
 
@@ -52,6 +59,7 @@
 </template>
 
 <script setup lang="ts">
+import { useThemeStore } from "/@/cool/store/theme";
 import { ref } from 'vue';
 import { onLoad, onShow } from '@dcloudio/uni-app';
 import ConfirmBar from './components/confirmBar.vue';
@@ -59,6 +67,8 @@ import { service } from '/@/cool';
 import { useUserStore } from '/@/cool/store/user';
 import { useUi } from '/@/uni_modules/cool-ui';
 import { THEME } from '/@/styles/theme';
+
+const themeStore = useThemeStore();
 
 const product = ref<Eps.GoodsGoodsEntity>();
 const user = useUserStore();

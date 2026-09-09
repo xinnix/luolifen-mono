@@ -1,4 +1,11 @@
 <template>
+	<page-meta
+		:page-style="themeStore.pageStyle"
+		background-color="#FAF8F5"
+		background-text-style="dark"
+		background-color-top="#FAF8F5"
+		background-color-bottom="#FAF8F5"
+	/>
     <view class="pay-fail-page">
         <!-- 状态展示区域 -->
         <view class="status-section">
@@ -28,8 +35,11 @@
 </template>
 
 <script setup lang="ts">
+import { useThemeStore } from "/@/cool/store/theme";
 import { router } from '/@/cool';
 import { THEME } from '/@/styles/theme';
+
+const themeStore = useThemeStore();
 
 // 重新兑换
 function retryExchange() {

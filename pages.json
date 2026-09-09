@@ -93,6 +93,12 @@
 					}
 				},
 				{
+					"path": "profile-setup",
+					"style": {
+						"navigationStyle": "custom"
+					}
+				},
+				{
 					"path": "captcha",
 					"style": {
 						"navigationStyle": "custom"

@@ -1,4 +1,11 @@
 <template>
+	<page-meta
+		:page-style="themeStore.pageStyle"
+		background-color="#FAF8F5"
+		background-text-style="dark"
+		background-color-top="#FAF8F5"
+		background-color-bottom="#FAF8F5"
+	/>
     <view class="manuel-page">
         <!-- 产品主图 -->
         <view class="product-main-image">
@@ -31,10 +38,13 @@
 </template>
 
 <script setup lang="ts">
+import { useThemeStore } from "/@/cool/store/theme";
 import { ref, reactive, onMounted } from 'vue';
 import { useCool } from '/@/cool';
 import { useUi } from "/$/cool-ui";
 import { onLoad, onShareAppMessage } from '@dcloudio/uni-app';
+
+const themeStore = useThemeStore();
 
 const { router, service } = useCool();
 const ui = useUi();

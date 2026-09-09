@@ -1,4 +1,11 @@
 <template>
+	<page-meta
+		:page-style="themeStore.pageStyle"
+		background-color="#FAF8F5"
+		background-text-style="dark"
+		background-color-top="#FAF8F5"
+		background-color-bottom="#FAF8F5"
+	/>
 	<cl-page :statusBar="false">
 		<view class="verify-page">
 			<!-- 返回按钮：页面左上方与小程序胶囊一行 -->
@@ -508,6 +515,7 @@
 </template>
 
 <script setup lang="ts">
+import { useThemeStore } from "/@/cool/store/theme";
 import { onLoad, onShow } from "@dcloudio/uni-app";
 import { ref, computed } from "vue";
 import { useUserStore } from "/@/cool/store/user";
@@ -518,6 +526,8 @@ import { router } from "/@/cool/router";
 import { useUi } from "/@/uni_modules/cool-ui";
 // 运行时主题色（uni-icons 的 color 等模板属性用）
 import { THEME } from "/@/styles/theme";
+
+const themeStore = useThemeStore();
 const user = useUserStore();
 const brand = useBrandStore();
 const mode = useModeStore();
@@ -1249,9 +1259,9 @@ onLoad(async (options) => {
 	z-index: 1;
 	background: linear-gradient(
 		180deg,
-		rgba($app-color-primary, 0.26) 0%,
-		rgba($app-color-primary, 0.1) 45%,
-		rgba($app-color-primary, 0) 100%
+		rgba($app-color-primary-rgb, 0.26) 0%,
+		rgba($app-color-primary-rgb, 0.1) 45%,
+		rgba($app-color-primary-rgb, 0) 100%
 	);
 }
 
@@ -1281,7 +1291,7 @@ onLoad(async (options) => {
 	z-index: 2;
 	margin: 0 32rpx;
 	background: $app-bg-card;
-	border: 2rpx solid rgba($app-color-primary, 0.08);
+	border: 2rpx solid rgba($app-color-primary-rgb, 0.08);
 	border-radius: $app-radius-lg;
 	box-shadow: $app-shadow-md;
 	padding: 56rpx 40rpx 40rpx 40rpx;
@@ -1315,12 +1325,12 @@ onLoad(async (options) => {
 
 	&.initial {
 		background: $app-gradient-primary;
-		box-shadow: 0 12rpx 32rpx rgba($app-color-primary, 0.35);
+		box-shadow: 0 12rpx 32rpx rgba($app-color-primary-rgb, 0.35);
 	}
 
 	&.verifying {
 		background: $app-gradient-primary;
-		box-shadow: 0 12rpx 32rpx rgba($app-color-primary, 0.35);
+		box-shadow: 0 12rpx 32rpx rgba($app-color-primary-rgb, 0.35);
 		animation:
 			rotate 2s linear infinite,
 			pulse 1.5s ease-in-out infinite;
@@ -1460,7 +1470,7 @@ onLoad(async (options) => {
 	// 凭证单分隔线：虚线更具单据感
 	.info-row {
 		padding: 20rpx 0;
-		border-bottom: 1rpx dashed rgba($app-color-primary, 0.25);
+		border-bottom: 1rpx dashed rgba($app-color-primary-rgb, 0.25);
 	}
 }
 
@@ -1483,9 +1493,9 @@ onLoad(async (options) => {
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	border: 5rpx solid rgba($app-color-primary, 0.45);
+	border: 5rpx solid rgba($app-color-primary-rgb, 0.45);
 	border-radius: 50%;
-	color: rgba($app-color-primary, 0.55);
+	color: rgba($app-color-primary-rgb, 0.55);
 	transform: rotate(-18deg);
 
 	.stamp-text {
@@ -1507,7 +1517,7 @@ onLoad(async (options) => {
 		left: 8rpx;
 		right: 8rpx;
 		bottom: 8rpx;
-		border: 1rpx solid rgba($app-color-primary, 0.35);
+		border: 1rpx solid rgba($app-color-primary-rgb, 0.35);
 		border-radius: 50%;
 	}
 }
@@ -1517,7 +1527,7 @@ onLoad(async (options) => {
 	justify-content: space-between;
 	align-items: center;
 	padding: 16rpx 0;
-	border-bottom: 1rpx solid rgba($app-color-primary, 0.08);
+	border-bottom: 1rpx solid rgba($app-color-primary-rgb, 0.08);
 
 	&:last-child {
 		border-bottom: none;
@@ -1761,7 +1771,7 @@ onLoad(async (options) => {
 	// 确认类弹窗统一用品牌渐变（与页面主按钮同源，避免出现第二种"橙"）
 	&.warning {
 		background: $app-gradient-primary;
-		box-shadow: 0 8rpx 24rpx rgba($app-color-primary, 0.3);
+		box-shadow: 0 8rpx 24rpx rgba($app-color-primary-rgb, 0.3);
 	}
 
 	&.error {
@@ -1808,7 +1818,7 @@ onLoad(async (options) => {
 	align-items: center;
 	justify-content: space-between;
 	padding: 20rpx 0;
-	border-bottom: 1rpx solid rgba($app-color-primary, 0.08);
+	border-bottom: 1rpx solid rgba($app-color-primary-rgb, 0.08);
 
 	&:last-child {
 		border-bottom: none;
@@ -1989,7 +1999,7 @@ onLoad(async (options) => {
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		background: rgba($app-color-primary, 0.1);
+		background: rgba($app-color-primary-rgb, 0.1);
 		border-radius: 50%;
 	}
 
@@ -2196,7 +2206,7 @@ onLoad(async (options) => {
 	margin: 32rpx 0 0;
 	background: linear-gradient(135deg, $app-color-primary-bg, rgba(255, 255, 255, 0.8));
 	border-radius: $app-radius-md;
-	border: 1rpx solid rgba($app-color-primary, 0.15);
+	border: 1rpx solid rgba($app-color-primary-rgb, 0.15);
 }
 
 .tip-item {
@@ -2210,7 +2220,7 @@ onLoad(async (options) => {
 	font-weight: 600;
 
 	&:not(:first-child) {
-		border-left: 1rpx solid rgba($app-color-primary, 0.12);
+		border-left: 1rpx solid rgba($app-color-primary-rgb, 0.12);
 	}
 
 	.uni-icons {
@@ -2222,7 +2232,7 @@ onLoad(async (options) => {
 		background: $app-gradient-primary;
 		border-radius: 50%;
 		color: #ffffff !important;
-		box-shadow: 0 6rpx 16rpx rgba($app-color-primary, 0.25);
+		box-shadow: 0 6rpx 16rpx rgba($app-color-primary-rgb, 0.25);
 	}
 
 	text {
@@ -2425,7 +2435,7 @@ onLoad(async (options) => {
 	border: 3rpx solid $app-color-primary;
 	border-radius: $app-radius-pill;
 	margin-top: 20rpx;
-	box-shadow: 0 4rpx 16rpx rgba($app-color-primary, 0.15);
+	box-shadow: 0 4rpx 16rpx rgba($app-color-primary-rgb, 0.15);
 	position: relative;
 	overflow: hidden;
 	transition: all 0.3s ease;
@@ -2451,7 +2461,7 @@ onLoad(async (options) => {
 
 	&:active {
 		transform: translateY(2rpx);
-		box-shadow: 0 2rpx 8rpx rgba($app-color-primary, 0.25);
+		box-shadow: 0 2rpx 8rpx rgba($app-color-primary-rgb, 0.25);
 		border-color: $app-color-primary-light;
 
 		&::before {

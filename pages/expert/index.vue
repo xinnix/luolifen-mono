@@ -1,4 +1,11 @@
 <template>
+	<page-meta
+		:page-style="themeStore.pageStyle"
+		background-color="#FAF8F5"
+		background-text-style="dark"
+		background-color-top="#FAF8F5"
+		background-color-bottom="#FAF8F5"
+	/>
     <view class="expert-page">
         <!-- 顶部区域 -->
         <view class="header-section">
@@ -88,11 +95,14 @@
 </template>
 
 <script setup lang="ts">
+import { useThemeStore } from "/@/cool/store/theme";
 import { reactive, ref, onMounted } from "vue";
 import { useCool, usePager } from "/@/cool";
 import { useUi } from "/$/cool-ui";
 import { onLoad } from "@dcloudio/uni-app";
 import { THEME } from "/@/styles/theme";
+
+const themeStore = useThemeStore();
 const { onRefresh, list } = usePager();
 const { router, service } = useCool();
 const ui = useUi();
@@ -273,7 +283,7 @@ onLoad(async (options) => {
 
         &:focus-within {
             border-color: $app-color-primary;
-            box-shadow: 0 4rpx 20rpx rgba($app-color-primary, 0.2);
+            box-shadow: 0 4rpx 20rpx rgba($app-color-primary-rgb, 0.2);
         }
 
         .uni-icons {
@@ -475,7 +485,7 @@ onLoad(async (options) => {
 
             &:active {
                 transform: scale(0.98);
-                box-shadow: 0 2rpx 8rpx rgba($app-color-primary, 0.4);
+                box-shadow: 0 2rpx 8rpx rgba($app-color-primary-rgb, 0.4);
             }
         }
     }
