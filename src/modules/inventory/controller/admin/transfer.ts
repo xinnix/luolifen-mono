@@ -179,9 +179,7 @@ export class AdminInventoryTransferController extends BaseController {
       brandName,
     });
 
-    // 在事务提交后发送事件
-    await this.coolEventManager.emit('inventory.transfer.outbound', transfer);
-
+    // 库存扣减已在 outBound 事务内同步完成（原事件异步扣减会静默丢失）
     return this.ok(transfer);
   }
 
@@ -204,9 +202,7 @@ export class AdminInventoryTransferController extends BaseController {
       toStatus,
     });
 
-    // 在事务提交后记录日志
-    await this.coolEventManager.emit('inventory.transfer.revoke', result);
-
+    // 库存回冲已在 revokeOutBound 事务内同步完成（原事件异步回冲会静默丢失）
     return this.ok(result);
   }
 
@@ -255,12 +251,7 @@ export class AdminInventoryTransferController extends BaseController {
       exceptionDescription,
     });
 
-    // 在事务提交后发送事件
-    await this.coolEventManager.emit(
-      'inventory.transfer.inbound',
-      confirmTransfer
-    );
-
+    // 收货入库的库存增加已在 confirmInbound 事务内同步完成（原事件异步入账会静默丢失）
     return this.ok(confirmTransfer);
   }
 
@@ -301,9 +292,7 @@ export class AdminInventoryTransferController extends BaseController {
       receiptMode,
     });
 
-    // 在事务提交后发送事件
-    await this.coolEventManager.emit('inventory.transfer.inbound', result);
-
+    // 收货入库的库存增加已在 confirmInboundWithException 事务内同步完成
     return this.ok(result);
   }
 
@@ -344,12 +333,7 @@ export class AdminInventoryTransferController extends BaseController {
     // 快捷退货为整单确认性质，标记收货方式
     transfer.receiptMode = 'manual-confirm';
 
-    // 发送快捷退货完成事件
-    await this.coolEventManager.emit(
-      'inventory.transfer.quickReturn',
-      transfer
-    );
-
+    // 快捷退货的库存转移（源减目标加）已在 quickReturnInbound 事务内同步完成
     return this.ok(transfer);
   }
 

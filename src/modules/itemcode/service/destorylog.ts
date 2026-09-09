@@ -1,14 +1,19 @@
-import { Init, Inject, Provide } from '@midwayjs/core';
-import { BaseService, CoolCommException } from '@cool-midway/core';
+import { Inject, Provide } from '@midwayjs/core';
+import {
+  BaseService,
+  CoolCommException,
+  CoolTransaction,
+} from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { In, QueryRunner, Repository } from 'typeorm';
 import { ItemCodeDestoryLogEntity } from '../entity/destorylog';
 import { BaseSysUserService } from '../../base/service/sys/user';
 import { ItemCodeCodeEntity } from '../entity/code';
 import { ItemCodePackLogEntity } from '../entity/packlog';
+import { InventoryStockService } from '../../inventory/service/stock';
 
 /**
- * 描述
+ * 码销毁记录
  */
 @Provide()
 export class ItemCodeDestoryLogService extends BaseService {
@@ -24,10 +29,15 @@ export class ItemCodeDestoryLogService extends BaseService {
   @Inject()
   baseSysUserService: BaseSysUserService;
 
+  @Inject()
+  inventoryStockService: InventoryStockService;
+
   /**
-   * 描述
+   * 批量销毁（码状态、拆包、日志与总部库存扣减在同一事务内，
+   * 替代原事件异步扣减，避免静默丢失）
    */
-  async batchDestory(userId: number, params: any) {
+  @CoolTransaction({ isolation: 'SERIALIZABLE' })
+  async batchDestory(userId: number, params: any, queryRunner?: QueryRunner) {
     const user = await this.baseSysUserService.info(userId);
     // 批量销毁
     const { codes, reason } = params;
@@ -38,10 +48,10 @@ export class ItemCodeDestoryLogService extends BaseService {
     destoryLog.destoryReason = reason || '';
     destoryLog.destoryCodes = codes;
     destoryLog.status = 1; //正常
-    await this.itemCodeDestoryLogEntity.save(destoryLog);
+    await queryRunner.manager.save(destoryLog);
 
     // 收货异常挂起的码不可销毁（会与异常解决的状态/库存交错）
-    const pendingCodes = await this.itemCodeCodeEntity.find({
+    const pendingCodes = await queryRunner.manager.find(ItemCodeCodeEntity, {
       where: { codeValue: In(codes), exceptionPending: 1 },
       select: ['codeValue'],
     });
@@ -54,14 +64,15 @@ export class ItemCodeDestoryLogService extends BaseService {
     }
 
     // 更新码状态
-    await this.itemCodeCodeEntity.update(
+    await queryRunner.manager.update(
+      ItemCodeCodeEntity,
       { codeValue: In(codes) },
       { isDestroyed: 1, destroyedTime: new Date(), destroyerId: user.id }
     );
     // 若销毁的码处于整箱中，把对应箱标记为已拆包（packStatus 1→2）
     // 复用流转模块拆包写法：inventory/service/transfer.ts:411-423
-    const boxedCodes = await this.itemCodeCodeEntity
-      .createQueryBuilder('code')
+    const boxedCodes = await queryRunner.manager
+      .createQueryBuilder(ItemCodeCodeEntity, 'code')
       .select('DISTINCT code.relatedBoxCode', 'boxCode')
       .where('code.codeValue IN (:...codes)', { codes })
       .andWhere('code.relatedBoxCode IS NOT NULL')
@@ -69,7 +80,8 @@ export class ItemCodeDestoryLogService extends BaseService {
     const boxCodes = boxedCodes.map(c => c.boxCode).filter(Boolean);
     if (boxCodes.length > 0) {
       // where 带 packStatus:1 天然幂等：已被拆包的箱不再动，避免覆盖拆包记录
-      await this.itemCodePackLogEntity.update(
+      await queryRunner.manager.update(
+        ItemCodePackLogEntity,
         { boxCode: In(boxCodes), packStatus: 1 },
         {
           packStatus: 2,
@@ -79,38 +91,77 @@ export class ItemCodeDestoryLogService extends BaseService {
         }
       );
     }
-    // 统计销毁的产品码所代表的产品的数量
-    const productCount = await this.itemCodeCodeEntity
-      .createQueryBuilder('itemCodeCode')
-      .select('COUNT(DISTINCT itemCodeCode.productId)', 'count')
-      .where('itemCodeCode.codeValue IN (:...codes)', { codes })
-      .getRawOne();
-    await this.coolEventManager.emit('itemcode.code.destroy', destoryLog);
+    // 按产品统计销毁数量并扣减总部库存（销毁只有总部有权限）
+    // 与原事件逻辑一致：SUM(productQuantity) GROUP BY productId，扣库存不累加累计存量
+    const products = await queryRunner.manager
+      .createQueryBuilder(ItemCodeCodeEntity, 'code')
+      .select('SUM(code.productQuantity)', 'count')
+      .addSelect('code.productId', 'productId')
+      .where('code.codeValue IN (:...codes)', { codes })
+      .groupBy('code.productId')
+      .getRawMany();
+    for (const product of products) {
+      await this.inventoryStockService.handleStockDecrease(
+        1, // 总部经销商ID
+        parseInt(product.productId, 10),
+        parseInt(product.count, 10),
+        '系统',
+        '产品码销毁' + 'destroyLogId:' + destoryLog.id,
+        queryRunner
+      );
+    }
     return destoryLog;
   }
-  async revertDestory(userId: number, destoryLogId: number) {
+
+  /**
+   * 恢复销毁（码状态、日志与总部库存回冲在同一事务内，
+   * 替代原事件异步回冲，避免静默丢失；回冲不累加累计存量，与原事件语义一致）
+   */
+  @CoolTransaction({ isolation: 'SERIALIZABLE' })
+  async revertDestory(
+    userId: number,
+    destoryLogId: number,
+    queryRunner?: QueryRunner
+  ) {
     const user = await this.baseSysUserService.info(userId);
-    const destoryLog = await this.itemCodeDestoryLogEntity.findOne({
-      where: { id: destoryLogId },
-    });
+    const destoryLog = await queryRunner.manager.findOne(
+      ItemCodeDestoryLogEntity,
+      { where: { id: destoryLogId } }
+    );
     if (!destoryLog) {
       throw new Error('销毁记录不存在');
     }
     const { destoryCodes } = destoryLog;
-    await this.itemCodeCodeEntity.update(
+    await queryRunner.manager.update(
+      ItemCodeCodeEntity,
       { codeValue: In(destoryCodes) },
       { isDestroyed: 0, destroyedTime: null, destroyerId: null }
     );
-    await this.itemCodeDestoryLogEntity.update(
-      { id: destoryLogId },
-      {
-        status: 2,
-        revertUserId: user.id,
-        revertUserName: user.name,
-        revertTime: new Date(),
-      }
-    );
-    await this.coolEventManager.emit('itemcode.code.revertDestroy', destoryLog);
+    await queryRunner.manager.update(ItemCodeDestoryLogEntity, destoryLogId, {
+      status: 2,
+      revertUserId: user.id,
+      revertUserName: user.name,
+      revertTime: new Date(),
+    });
+    // 恢复总部库存（与原事件统计口径一致）
+    const products = await queryRunner.manager
+      .createQueryBuilder(ItemCodeCodeEntity, 'code')
+      .select('SUM(code.productQuantity)', 'count')
+      .addSelect('code.productId', 'productId')
+      .where('code.codeValue IN (:...codes)', { codes: destoryCodes })
+      .groupBy('code.productId')
+      .getRawMany();
+    for (const product of products) {
+      await this.inventoryStockService.handleStockIncrease(
+        1, // 总部经销商ID
+        parseInt(product.productId, 10),
+        parseInt(product.count, 10),
+        '撤销产品码销毁' + 'destroyLogId:' + destoryLog.id,
+        '系统',
+        queryRunner,
+        { accumulateTotal: false }
+      );
+    }
     return destoryLog;
   }
 }

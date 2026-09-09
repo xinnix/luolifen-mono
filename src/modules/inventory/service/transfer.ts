@@ -650,6 +650,48 @@ export class InventoryTransferService extends BaseService {
       );
     }
 
+    // 库存转移：源经销商减、目标经销商加（与码状态同一事务，替代原事件异步变更，避免静默丢失）
+    // 快捷退货入库是还原性入库，不累加累计存量（与原事件语义一致）
+    if (productStats && typeof productStats === 'object') {
+      const outReason = '快捷退货出库' + 'transferId:' + transfer.id;
+      const inReason =
+        '快捷退货入库' + '流转单号:' + transfer.transferOrderNumber;
+      for (const productIdStr in productStats) {
+        if (productIdStr === 'unknown') {
+          continue;
+        }
+        if (!Object.prototype.hasOwnProperty.call(productStats, productIdStr)) {
+          continue;
+        }
+        const productInfo = productStats[productIdStr];
+        const productId = parseInt(productIdStr, 10);
+        if (
+          !productInfo ||
+          !(productInfo.totalProductCount > 0) ||
+          isNaN(productId)
+        ) {
+          continue;
+        }
+        await this.inventoryStockService.handleStockDecrease(
+          fromDealerId,
+          productId,
+          productInfo.totalProductCount,
+          operatorName,
+          outReason,
+          queryRunner
+        );
+        await this.inventoryStockService.handleStockIncrease(
+          toDealerId,
+          productId,
+          productInfo.totalProductCount,
+          inReason,
+          operatorName,
+          queryRunner,
+          { accumulateTotal: false }
+        );
+      }
+    }
+
     return transfer;
   }
 
@@ -795,16 +837,53 @@ export class InventoryTransferService extends BaseService {
       }
     );
 
-    // 4. 发送撤销事件，用于处理库存回滚
+    // 4. 逆向处理库存（与码状态同一事务，替代原事件异步回滚，避免静默丢失）：
+    //    目标经销商减库存、源经销商加库存；均为还原性操作，不累加累计存量（与原事件语义一致）
     const updatedTransfer = await manager.findOne(this.transferEntity.target, {
       where: { id: transferId },
     });
 
-    // 发送快捷退货撤销事件
-    await this.coolEventManager.emit(
-      'inventory.transfer.revokeQuickReturn',
-      updatedTransfer
-    );
+    const revokeStats = transfer.productStats;
+    if (revokeStats && typeof revokeStats === 'object') {
+      const outReason =
+        '快捷退货撤销出库' + '流转单号:' + transfer.transferOrderNumber;
+      const inReason =
+        '快捷退货撤销入库' + '流转单号:' + transfer.transferOrderNumber;
+      for (const productIdStr in revokeStats) {
+        if (productIdStr === 'unknown') {
+          continue;
+        }
+        if (!Object.prototype.hasOwnProperty.call(revokeStats, productIdStr)) {
+          continue;
+        }
+        const productInfo = revokeStats[productIdStr];
+        const productId = parseInt(productIdStr, 10);
+        if (
+          !productInfo ||
+          !(productInfo.totalProductCount > 0) ||
+          isNaN(productId)
+        ) {
+          continue;
+        }
+        await this.inventoryStockService.handleStockDecrease(
+          transfer.toDealerId,
+          productId,
+          productInfo.totalProductCount,
+          revokeOperator.name,
+          outReason,
+          queryRunner
+        );
+        await this.inventoryStockService.handleStockIncrease(
+          transfer.fromDealerId,
+          productId,
+          productInfo.totalProductCount,
+          inReason,
+          revokeOperator.name,
+          queryRunner,
+          { accumulateTotal: false }
+        );
+      }
+    }
 
     this.logger.info('快捷退货转运单撤销完成', {
       transferId,
@@ -972,7 +1051,58 @@ export class InventoryTransferService extends BaseService {
       transfer.senderName
     );
 
+    // 11. 扣减出库方库存（与码状态同一事务，替代原事件异步扣减，避免回冲/扣减静默丢失）
+    await this.applyOutboundStock(
+      queryRunner,
+      transfer,
+      productStats,
+      fromDealerId,
+      sender.name
+    );
+
     return transfer;
+  }
+
+  /**
+   * 出库扣减库存（须在出库事务内调用）
+   * 按产品统计扣减出库方库存；扫码项缺产品元数据的 unknown 桶无法定位库存，跳过（与原事件逻辑一致）
+   */
+  private async applyOutboundStock(
+    queryRunner: QueryRunner | undefined,
+    transfer: InventoryTransferEntity,
+    productStats: Record<string, any>,
+    fromDealerId: number,
+    operatorName: string
+  ) {
+    if (!productStats || typeof productStats !== 'object') {
+      return;
+    }
+    const reason = '出库' + '流转单号:' + transfer.transferOrderNumber;
+    for (const productIdStr in productStats) {
+      if (productIdStr === 'unknown') {
+        continue;
+      }
+      if (!Object.prototype.hasOwnProperty.call(productStats, productIdStr)) {
+        continue;
+      }
+      const productInfo = productStats[productIdStr];
+      const productId = parseInt(productIdStr, 10);
+      if (
+        !productInfo ||
+        !(productInfo.totalProductCount > 0) ||
+        isNaN(productId)
+      ) {
+        continue;
+      }
+      await this.inventoryStockService.handleStockDecrease(
+        fromDealerId,
+        productId,
+        productInfo.totalProductCount,
+        operatorName,
+        reason,
+        queryRunner
+      );
+    }
   }
 
   /**
@@ -1857,6 +1987,40 @@ export class InventoryTransferService extends BaseService {
 
     await manager.update(this.transferEntity.target, transferId, updateData);
 
+    // 4. 恢复出库时扣减的库存（与码状态同一事务，替代原事件异步回冲，避免回冲静默丢失）
+    // 撤销回冲是还原性入库，不累加累计存量 totalProductionQuantity（与原事件语义一致）
+    const revokeStats = transfer.productStats;
+    if (revokeStats && typeof revokeStats === 'object') {
+      const revokeReason =
+        '撤销出库' + '流转单号:' + transfer.transferOrderNumber;
+      for (const productIdStr in revokeStats) {
+        if (productIdStr === 'unknown') {
+          continue;
+        }
+        if (!Object.prototype.hasOwnProperty.call(revokeStats, productIdStr)) {
+          continue;
+        }
+        const productInfo = revokeStats[productIdStr];
+        const productId = parseInt(productIdStr, 10);
+        if (
+          !productInfo ||
+          !(productInfo.totalProductCount > 0) ||
+          isNaN(productId)
+        ) {
+          continue;
+        }
+        await this.inventoryStockService.handleStockIncrease(
+          transfer.fromDealerId,
+          productId,
+          productInfo.totalProductCount,
+          revokeReason,
+          revoke.name,
+          queryRunner,
+          { accumulateTotal: false }
+        );
+      }
+    }
+
     return transfer;
   }
 
@@ -2014,6 +2178,14 @@ export class InventoryTransferService extends BaseService {
         receiverId,
         receiverName,
       });
+
+      // 收货入库：给收货方增加库存（与码状态同一事务，替代原事件异步入账）
+      await this.applyInboundStock(
+        queryRunner,
+        transfer,
+        transfer.productStats,
+        receiverName
+      );
 
       return updatedTransfer;
     }
@@ -2381,7 +2553,58 @@ export class InventoryTransferService extends BaseService {
       extraCount: extraList.length,
     });
 
+    // 收货入库：扫码核验按实际收到的码入账（与码状态同一事务，替代原事件异步入账）
+    await this.applyInboundStock(
+      queryRunner,
+      transfer,
+      receivedStats,
+      receiverName
+    );
+
     return updatedTransfer;
+  }
+
+  /**
+   * 收货入库增加库存（须在收货事务内调用）
+   * 按产品统计给收货方增加库存；收货入库是正向入库，累加累计存量（与原事件语义一致）。
+   * unknown 桶（扫码项缺产品元数据）无法定位库存，跳过（与原事件逻辑一致）。
+   */
+  private async applyInboundStock(
+    queryRunner: QueryRunner | undefined,
+    transfer: InventoryTransferEntity,
+    statsSource: Record<string, any>,
+    operatorName: string
+  ) {
+    if (!statsSource || typeof statsSource !== 'object') {
+      return;
+    }
+    const reason = '收货入库' + '流转单号:' + transfer.transferOrderNumber;
+    for (const productIdStr in statsSource) {
+      if (productIdStr === 'unknown') {
+        continue;
+      }
+      if (!Object.prototype.hasOwnProperty.call(statsSource, productIdStr)) {
+        continue;
+      }
+      const productInfo = statsSource[productIdStr];
+      const productId = parseInt(productIdStr, 10);
+      if (
+        !productInfo ||
+        typeof productInfo !== 'object' ||
+        !(productInfo.totalProductCount > 0) ||
+        isNaN(productId)
+      ) {
+        continue;
+      }
+      await this.inventoryStockService.handleStockIncrease(
+        transfer.toDealerId,
+        productId,
+        productInfo.totalProductCount,
+        reason,
+        operatorName,
+        queryRunner
+      );
+    }
   }
 
   /**
@@ -2426,9 +2649,6 @@ export class InventoryTransferService extends BaseService {
 
     // 更新流转状态
     await this.transferEntity.update(id, { status: 2 });
-
-    // 发送流转取消事件
-    await this.coolEventManager.emit('inventory.transfer.cancelled', transfer);
 
     return true;
   }

@@ -1,15 +1,24 @@
 import { Provide, Inject, Logger, ILogger } from '@midwayjs/core';
-import { BaseService, CoolCommException } from '@cool-midway/core';
+import {
+  BaseService,
+  CoolCommException,
+  CoolEventManager,
+} from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
 import { QueryRunner, Repository } from 'typeorm';
 import { InventoryStockEntity } from '../entity/stock';
 import { ProductProductEntity } from '../../product/entity/product';
 import { DealerDealerEntity } from '../../dealer/entity/dealer';
-import { CoolEventManager } from '@cool-midway/core';
+import { ConfConfEntity } from '../../globalConf/entity/conf';
 import { InventoryAdjustEntity } from '../entity/adjust';
 
 /**
  * 库存服务
+ *
+ * 库存增减的唯一写入口。所有业务（流转出入库、撤销、快捷退货、销毁、售出、
+ * 人工调整）必须通过本服务变更库存，并尽量在业务自身的 @CoolTransaction
+ * 事务内传入 queryRunner 调用，保证库存与码状态同生共死。
+ * 禁止再通过事件异步变更库存（事件为 fire-and-forget，失败会静默丢失）。
  */
 @Provide()
 export class InventoryStockService extends BaseService {
@@ -24,6 +33,9 @@ export class InventoryStockService extends BaseService {
 
   @InjectEntityModel(DealerDealerEntity)
   dealerDealerEntity: Repository<DealerDealerEntity>;
+
+  @InjectEntityModel(ConfConfEntity)
+  confConfEntity: Repository<ConfConfEntity>;
 
   @Inject()
   coolEventManager: CoolEventManager;
@@ -50,15 +62,15 @@ export class InventoryStockService extends BaseService {
       throw new CoolCommException('库存记录不存在');
     }
     if (adjustQuantity > 0) {
-      this.handleStockIncrease(
+      await this.handleStockIncrease(
         stock.dealerId,
         stock.productId,
         Math.abs(adjustQuantity),
-        operatorName,
-        reason
+        reason,
+        operatorName
       );
     } else {
-      this.handleStockDecrease(
+      await this.handleStockDecrease(
         stock.dealerId,
         stock.productId,
         Math.abs(adjustQuantity),
@@ -72,6 +84,10 @@ export class InventoryStockService extends BaseService {
 
   /**
    * 处理库存增加
+   * @param queryRunner 业务事务的 queryRunner，传入则在同一事务内变更库存
+   * @param options.accumulateTotal 是否累加累计存量 totalProductionQuantity
+   *        （收货入库为 true；撤销回冲/快捷退货入库/恢复销毁等还原性入库为 false，
+   *        与历史事件版本语义一致）
    */
   async handleStockIncrease(
     dealerId: number,
@@ -79,7 +95,8 @@ export class InventoryStockService extends BaseService {
     quantity: number,
     reason?: string,
     operatorName?: string,
-    queryRunner?: QueryRunner
+    queryRunner?: QueryRunner,
+    options?: { accumulateTotal?: boolean }
   ) {
     const manager = queryRunner
       ? queryRunner.manager
@@ -123,7 +140,10 @@ export class InventoryStockService extends BaseService {
 
     const beforeStockQuantity = stock.currentStockQuantity;
     stock.currentStockQuantity += quantity;
-    stock.totalProductionQuantity += quantity;
+    const accumulateTotal = options?.accumulateTotal ?? true;
+    if (accumulateTotal) {
+      stock.totalProductionQuantity += quantity;
+    }
     await manager.save(this.inventoryStockEntity.target, stock);
 
     // 增加变动记录
@@ -139,10 +159,14 @@ export class InventoryStockService extends BaseService {
       operatorId: 0, // 总部经销商ID
       operatorName: operatorName || '系统',
     });
+
+    // 库存预警检查
+    await this.checkWarning(stock);
   }
 
   /**
    * 处理库存减少
+   * @param queryRunner 业务事务的 queryRunner，传入则在同一事务内变更库存
    */
   async handleStockDecrease(
     dealerId: number,
@@ -201,5 +225,89 @@ export class InventoryStockService extends BaseService {
       operatorId: 0, // 总部经销商ID
       operatorName: operatorName || '系统',
     });
+
+    // 库存预警检查
+    await this.checkWarning(stock);
+  }
+
+  /**
+   * 库存预警检查（低库存/高库存）
+   * 传入的 stock 为本次已更新的库存实体，经销商与全局配置不在业务事务内修改，
+   * 用同一 manager 读取即可。
+   */
+  private async checkWarning(stock: InventoryStockEntity) {
+    // 获取经销商信息
+    const dealer = await this.dealerDealerEntity.findOne({
+      where: { id: stock.dealerId },
+    });
+
+    if (!dealer) {
+      return;
+    }
+
+    // 获取全局配置
+    const globalConf = await this.confConfEntity.findOne({
+      where: {},
+    });
+
+    if (!globalConf) {
+      return;
+    }
+
+    // 根据经销商级别确定预警阈值
+    let lowStockThreshold: number;
+    let highStockThreshold: number;
+
+    // 根据经销商级别设置不同的阈值
+    // dealer.level: 0-总部, 1-地区经销商, 2-门店
+    if (dealer.level === 1) {
+      // 地区经销商
+      lowStockThreshold = globalConf.regionalDealerLowStockThreshold;
+      highStockThreshold = globalConf.regionalDealerHighStockThreshold;
+    } else if (dealer.level === 2) {
+      // 门店
+      lowStockThreshold = globalConf.storeLowStockThreshold;
+      highStockThreshold = globalConf.storeHighStockThreshold;
+    } else {
+      // 总部或其他级别，使用地区经销商阈值作为默认值
+      lowStockThreshold = globalConf.regionalDealerLowStockThreshold;
+      highStockThreshold = globalConf.regionalDealerHighStockThreshold;
+    }
+
+    // 检查低库存预警
+    if (stock.currentStockQuantity <= lowStockThreshold) {
+      await this.coolEventManager.emit('warning.create', {
+        dealerId: stock.dealerId,
+        warningType: 'STOCK_LOW',
+        level: 3,
+        detail: `产品${stock.productName}当前库存${
+          stock.currentStockQuantity
+        }，低于${
+          dealer.level === 1
+            ? '地区经销商'
+            : dealer.level === 2
+            ? '门店'
+            : '总部'
+        }预警值${lowStockThreshold}`,
+      });
+    }
+
+    // 检查高库存预警
+    if (stock.currentStockQuantity >= highStockThreshold) {
+      await this.coolEventManager.emit('warning.create', {
+        dealerId: stock.dealerId,
+        warningType: 'STOCK_HIGH',
+        level: 2,
+        detail: `产品${stock.productName}当前库存${
+          stock.currentStockQuantity
+        }，高于${
+          dealer.level === 1
+            ? '地区经销商'
+            : dealer.level === 2
+            ? '门店'
+            : '总部'
+        }预警值${highStockThreshold}`,
+      });
+    }
   }
 }

@@ -6,10 +6,13 @@ import axios from 'axios';
 import { UserAccountEntity } from '../entity/account';
 import { UserAccountRecordEntity } from '../entity/accountRecord';
 import { ItemCodeCodeEntity } from '../../itemcode/entity/code';
+import { ItemCodePackLogEntity } from '../../itemcode/entity/packlog';
+import { InventorySoldRecordsEntity } from '../../inventory/entity/soldRecords';
 import { ProductProductEntity } from '../../product/entity/product';
 import { ProductPointEntity } from '../../product/entity/point';
 import { BrandConfEntity } from '../../brand/entity/conf';
 import { BrandBrandEntity } from '../../brand/entity/brand';
+import { BrandThemeEntity } from '../../brand/entity/theme';
 import { UserWxEntity } from '../entity/wx';
 import { UserInfoEntity } from '../entity/info';
 import { UserExpertEntity } from '../entity/expert';
@@ -18,9 +21,13 @@ import { ConfConfService } from '../../globalConf/service/conf';
 import { DealerDealerEntity } from '../../dealer/entity/dealer';
 import { BaseSysUserEntity } from '../../base/entity/sys/user';
 import { ItemCodeBatchService } from '../../itemcode/service/batch';
+import { InventoryStockService } from '../../inventory/service/stock';
 import { YouzanService } from './youzan';
 import { UserYzEntity } from '../entity/yz';
-import { PHONE_AUTH_REQUIRED, PHONE_ALREADY_BOUND } from '../constant/errorCode';
+import {
+  PHONE_AUTH_REQUIRED,
+  PHONE_ALREADY_BOUND,
+} from '../constant/errorCode';
 /**
  * 地址
  */
@@ -40,6 +47,8 @@ export class UserAccountService extends BaseService {
   brandConfEntity: Repository<BrandConfEntity>;
   @InjectEntityModel(BrandBrandEntity)
   brandBrandEntity: Repository<BrandBrandEntity>;
+  @InjectEntityModel(BrandThemeEntity)
+  brandThemeEntity: Repository<BrandThemeEntity>;
   @InjectEntityModel(UserWxEntity)
   userWxEntity: Repository<UserWxEntity>;
 
@@ -63,6 +72,9 @@ export class UserAccountService extends BaseService {
 
   @Inject()
   confConfService: ConfConfService;
+
+  @Inject()
+  inventoryStockService: InventoryStockService;
 
   @Inject()
   itemCodeBatchService: ItemCodeBatchService;
@@ -183,6 +195,15 @@ export class UserAccountService extends BaseService {
       where: { id: In(accounts.map((a) => a.brandId)) },
     });
     const brandMap = new Map(brands.map((b) => [b.id, b]));
+    // 主题按品牌 themeCode 批量查（启用中），随账户下发给小程序做换肤；
+    // code 悬空或主题禁用时 theme 为 null，客户端兜底默认主题
+    const themeCodes = brands.map(b => b.themeCode).filter(c => !!c);
+    const themes = themeCodes.length
+      ? await this.brandThemeEntity.find({
+          where: { code: In(themeCodes), status: 1 },
+        })
+      : [];
+    const themeMap = new Map(themes.map(t => [t.code, t]));
     // 按品牌分组：每组最多一条用户账户（0）+ 一条美容师账户（1）
     const byBrand = new Map<
       number,
@@ -219,6 +240,10 @@ export class UserAccountService extends BaseService {
             : g.expert?.totalSalePoints ?? 0,
         brandName: brand?.name || '',
         brandLogo: brand?.logo || '',
+        // 品牌主题（小程序内容主色换肤配置源；空/悬空/禁用 → null，客户端用默认主题）
+        theme: brand?.themeCode
+          ? this.pickTheme(themeMap.get(brand.themeCode))
+          : null,
         // 该品牌是否存在美容师账户（accountType=1）；前端美容师模式仅展示有销售积分账户的品牌
         hasExpertAccount: !!g.expert,
       });
@@ -226,6 +251,23 @@ export class UserAccountService extends BaseService {
     // 按主卡累计积分倒序（保持原有排序口径）
     list.sort((x, y) => y.totalPoints - x.totalPoints);
     return list;
+  }
+
+  /**
+   * 提取下发小程序的主题色板字段（白名单收敛，避免整行实体外泄）
+   */
+  private pickTheme(theme?: BrandThemeEntity) {
+    if (!theme) return null;
+    return {
+      code: theme.code,
+      name: theme.name,
+      primaryColor: theme.primaryColor,
+      primaryColorDark: theme.primaryColorDark,
+      primaryColorLight: theme.primaryColorLight,
+      primaryBg: theme.primaryBg,
+      primaryBorder: theme.primaryBorder,
+      points: theme.points,
+    };
   }
 
   /**
@@ -1100,7 +1142,8 @@ export class UserAccountService extends BaseService {
     }
 
     // ===== 阶段二：原子领取（独立事务锁码，串行化并发，防重复领分） =====
-    const locked = await this.claimBuyPointsInTx({
+    // 售出的库存扣减/拆箱/售出快照在事务内同步完成（原 emit('itemcode.code.sold') 事件为 fire-and-forget，失败会静默丢失）
+    await this.claimBuyPointsInTx({
       userId,
       code,
       buyPoint,
@@ -1111,7 +1154,8 @@ export class UserAccountService extends BaseService {
     });
 
     // ===== 阶段三：领取已提交后的下发（不再持锁；失败不影响消费者已到账积分） =====
-    this.coolEventManager.emit('itemcode.code.sold', locked);
+    // 售出的库存扣减/拆箱/售出快照已在 claimBuyPointsInTx 事务内同步完成
+    //（原 emit('itemcode.code.sold') 事件为 fire-and-forget，失败会静默丢失）
 
     if (product.isEcommerce) {
       if (beauticianUserId) {
@@ -1227,6 +1271,53 @@ export class UserAccountService extends BaseService {
     locked.soldTime = new Date();
     locked.buyerId = userId;
     await queryRunner.manager.save(ItemCodeCodeEntity, locked);
+
+    // ===== 售出伴生写（同一事务内完成，替代原事件异步处理，避免静默丢失） =====
+
+    // 1. 扣减码所在经销商库存（与原事件逻辑一致：每码固定扣 1）
+    if (locked.currentDealerId != null && locked.productId != null) {
+      await this.inventoryStockService.handleStockDecrease(
+        locked.currentDealerId,
+        locked.productId,
+        1,
+        '系统',
+        '售出：' + locked.codeValue,
+        queryRunner
+      );
+    }
+
+    // 2. 售出箱内单品时同步"拆箱"：把所属整箱标记为已拆包（纯拆箱动作，不清 relatedBoxCode）
+    // where 带 packStatus:1 天然幂等：已拆的箱不再覆盖
+    if (locked.relatedBoxCode) {
+      await queryRunner.manager.update(
+        ItemCodePackLogEntity,
+        {
+          boxCode: locked.relatedBoxCode,
+          status: 1, // 已确认的箱
+          packStatus: 1, // 仅已打包的箱需拆；已拆或无效行不覆盖
+        },
+        {
+          packStatus: 2, // 已拆包
+          unpackTime: new Date(),
+          unpackOperatorId: userId,
+          unpackOperatorName: '消费者扫码售出',
+        }
+      );
+    }
+
+    // 3. 记录售出快照（原事件异步落库同样会静默丢失）
+    await queryRunner.manager.save(InventorySoldRecordsEntity, {
+      codeValue: locked.codeValue,
+      productId: locked.productId,
+      productName: locked.productName,
+      buyerId: locked.buyerId,
+      brandId: locked.brandId,
+      brandName: locked.brandName,
+      catNumber: locked.catNumber,
+      soldDealerId: locked.currentDealerId,
+      soldDealerName: locked.currentDealerName,
+      soldTime: new Date(),
+    });
 
     return locked;
   }

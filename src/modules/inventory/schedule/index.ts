@@ -107,18 +107,14 @@ export class InventoryTransferSchedule implements CommonSchedule {
 
       // 调用转运单服务的确认入库方法
       // 注意：这里需要根据实际的服务方法调整参数
-      const confirmedTransfer =
-        await this.inventoryTransferService.confirmInbound({
-          id: transfer.id,
-          receiverId: 0,
-          receiverName: '系统自动确认',
-          remark: newRemark,
-          receiptMode: 'auto',
-        });
-      this.coolEventManager.emit(
-        'inventory.transfer.inbound',
-        confirmedTransfer
-      );
+      // 收货入库的库存增加已在 confirmInbound 事务内同步完成
+      await this.inventoryTransferService.confirmInbound({
+        id: transfer.id,
+        receiverId: 0,
+        receiverName: '系统自动确认',
+        remark: newRemark,
+        receiptMode: 'auto',
+      });
 
       this.logger.info(
         `转运单自动确认成功，ID: ${transfer.id}，流转单号: ${transfer.transferOrderNumber}`
