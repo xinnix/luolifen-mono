@@ -22,10 +22,12 @@
         </view>
 
         <!-- 美容师模式开关（仅美容师身份渲染）：右下角悬浮圆钮，点亮=美容师模式，熄灭=用户模式 -->
+        <!-- 文案/图标展示点击后将切换到的目标模式：用户模式显示「美容师」，美容师模式显示「用户」 -->
         <view class="mode-toggle" v-if="isExpert" :class="{ lit: mode.isExpertMode }"
             @click="switchMode(mode.isExpertMode ? 'user' : 'expert')">
-            <uni-icons type="gift" size="20" :color="mode.isExpertMode ? '#FFFFFF' : THEME.text3" />
-            <text>美容师</text>
+            <uni-icons :type="mode.isExpertMode ? 'person' : 'gift'" size="20"
+                :color="mode.isExpertMode ? '#FFFFFF' : THEME.text3" />
+            <text>{{ mode.isExpertMode ? '用户' : '美容师' }}</text>
         </view>
 
         <!-- 积分卡片：无品牌积分账户时展示登录/扫码引导；有积分账户时展示品牌积分卡 -->

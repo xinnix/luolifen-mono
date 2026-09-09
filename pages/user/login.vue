@@ -261,8 +261,19 @@ const edit = reactive({
 
 		console.log("[登录调试] edit.check，用户昵称:", user.info?.nickName);
 
-		// 直接完成登录，不再检查用户昵称
-		console.log("[登录调试] 登录完成，直接跳转");
+		// 昵称或头像缺失 → 进入资料授权页，必须授权后才能继续登录
+		const hasNickname = !!user.info?.nickName;
+		const hasAvatar = !!(user.info?.avatarUrl || user.info?.avatar);
+		if (!hasNickname || !hasAvatar) {
+			console.log("[登录调试] 资料缺失，进入资料授权页");
+			router.push({
+				path: "/pages/user/profile-setup",
+				mode: "redirectTo",
+			});
+			return;
+		}
+
+		console.log("[登录调试] 资料齐全，登录完成，直接跳转");
 		nextLogin();
 	},
 
