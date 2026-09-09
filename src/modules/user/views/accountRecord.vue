@@ -47,12 +47,35 @@ const user = useUserStore();
 
 // 品牌列表
 const brandList = ref<any[]>([]);
-function onExportData() {
-	return service.user.accountRecord.list({
+
+// 导出：走分页接口循环取全量（list 无 listQueryOp，筛选与品牌数据隔离只在 page 生效），
+// 字典字段按实际意义转为中文，避免导出英文标识/数字
+async function onExportData() {
+	const all: any[] = [];
+	const size = 1000;
+	const base: any = {
 		brandId: Crud.value?.params?.brandId,
 		type: Crud.value?.params?.type,
+		source: Crud.value?.params?.source,
 		keyWord: Crud.value?.params?.keyWord
-	});
+	};
+	for (let page = 1; ; page++) {
+		const res = await service.user.accountRecord.page({ ...base, page, size });
+		const list = res.list || [];
+		all.push(...list);
+		const total = res.pagination?.total ?? 0;
+		if (list.length < size || all.length >= total) break;
+	}
+	// 按字典转换为中文，未匹配时保留原值
+	const dictLabel = (dict: any[], value: any) =>
+		dict.find(e => e.value === value)?.label ?? value;
+	return all.map((item: any) => ({
+		...item,
+		type: dictLabel(options.type, item.type),
+		source: dictLabel(options.source, item.source),
+		pool: dictLabel(options.pool, item.pool),
+		status: dictLabel(options.status, item.status)
+	}));
 }
 // 加载品牌列表（仅启用品牌）
 async function loadBrandList() {
@@ -64,45 +87,58 @@ async function loadBrandList() {
 	}
 }
 
-// 配置品牌筛选：选项限定在当前管理员可管理品牌范围内（参考礼品管理页 goods.vue）
-// 可选品牌 ≤1 时隐藏品牌选择框，用户不感知多品牌（数据固定该品牌）
+// 配置品牌筛选：与礼品管理页 goods.vue 逻辑一致
+// 下拉限定在当前管理员可管理品牌范围内（超管/未配置 brandIds → 全部启用品牌），
+// 无"全部品牌"选项，默认选中第一个可管理品牌；可选品牌 ≤1 时隐藏品牌选择框
 function setupBrandFilter() {
-	const raw = (user.info as any)?.brandIds;
-	const ids: string[] = Array.isArray(raw) ? raw : [];
-	// 未配置 brandIds 或管理全部启用品牌 → 视为不限
-	const managesAll = ids.length === 0 || brandList.value.every(x => ids.includes(String(x.id)));
-
-	// 不限 → 全部启用品牌；否则仅本人可管理品牌
-	const concrete = brandList.value
-		.filter(x => managesAll || ids.includes(String(x.id)))
-		.map(x => ({ label: x.name, value: x.id }));
-
-	const brandOptions = [...concrete];
-	if (managesAll && concrete.length > 1) {
-		brandOptions.unshift({ label: t('全部品牌'), value: '' });
-	}
+	const brandOptions = buildBrandOptions();
 	Search.value?.setOptions('brandId', brandOptions);
 
-	if (concrete.length <= 1) {
+	// 可选品牌 ≤1 → 隐藏品牌筛选（用户不感知多品牌，数据固定该品牌）
+	if (brandOptions.length <= 1) {
 		Search.value?.hideItem('brandId');
 	}
 
-	// 默认值：不限 → 全部品牌；否则第一个可管理品牌
-	const defaultBrandId = managesAll ? '' : (concrete[0]?.value ?? '');
-	Search.value?.setForm('brandId', defaultBrandId);
-	Crud.value?.refresh(managesAll ? {} : { brandId: defaultBrandId });
+	// 默认选中第一个可管理品牌，首屏按该品牌过滤
+	const defaultBrandId = brandOptions[0]?.value;
+	if (defaultBrandId !== undefined) {
+		Search.value?.setForm('brandId', defaultBrandId);
+	}
+	Crud.value?.refresh({ brandId: defaultBrandId });
+}
+
+// 按当前管理员可管理品牌过滤下拉选项（超管 / 未配置品牌 → 全部启用品牌）
+function buildBrandOptions() {
+	const userBrandIds = (user.info as any)?.brandIds;
+	let opts = brandList.value.map((x: any) => ({ label: x.name, value: x.id }));
+	if (userBrandIds && userBrandIds.length > 0) {
+		opts = opts.filter((x: any) => userBrandIds.includes(String(x.value)));
+	}
+	return opts;
 }
 
 const options = reactive({
+	// 类型 0增加 1消耗（含 tag 颜色，筛选/表格 dict/导出共用）
+	type: [
+		{ label: t('增加'), value: 0, type: 'success' },
+		{ label: t('消耗'), value: 1, type: 'warning' }
+	],
 	source: [
 		{ label: t('兑换礼物'), value: 'EXCHANGE_GIFT' },
 		{ label: t('购买产品'), value: 'BUY_PRODUCT' },
 		{ label: t('销售推荐'), value: 'SALE_RECOMMEND' },
 		{ label: t('退货回收'), value: 'RETURN' }
 	],
+	// 积分池 0购买 1销售
 	pool: [
 		{ label: t('购买积分'), value: 0 },
 		{ label: t('销售积分'), value: 1 }
+	],
+	// 状态 0未到账 1已完成 2已取消（含 tag 颜色，筛选/表格 dict/导出共用）
+	status: [
+		{ label: t('未到账'), value: 0, type: 'warning' },
+		{ label: t('已完成'), value: 1, type: 'success' },
+		{ label: t('已取消'), value: 2, type: 'danger' }
 	]
 });
 
@@ -207,10 +243,7 @@ const Table = useTable({
 			label: t('类型'),
 			prop: 'type',
 			minWidth: 120,
-			dict: [
-				{ label: t('增加'), value: 0, type: 'success' },
-				{ label: t('消耗'), value: 1, type: 'warning' }
-			]
+			dict: options.type
 		},
 		{ label: t('来源'), prop: 'source', minWidth: 120, dict: options.source },
 		{ label: t('积分池'), prop: 'pool', minWidth: 100, dict: options.pool },
@@ -222,11 +255,7 @@ const Table = useTable({
 			label: t('状态'),
 			prop: 'status',
 			minWidth: 120,
-			dict: [
-				{ label: t('未到账'), value: 0, type: 'warning' },
-				{ label: t('已完成'), value: 1, type: 'success' },
-				{ label: t('已取消'), value: 2, type: 'danger' }
-			]
+			dict: options.status
 		},
 		{
 			label: t('创建时间'),
@@ -255,7 +284,9 @@ const Search = useSearch({
 			component: {
 				name: 'el-select',
 				props: {
-					clearable: false,
+					clearable: true,
+					filterable: true,
+					placeholder: t('请选择服务品牌'),
 					onChange: (value: any) => {
 						// 切品牌时带上当前关键字并回第一页，避免旧 keyWord 残留在请求里
 						Crud.value?.refresh({
@@ -267,26 +298,42 @@ const Search = useSearch({
 				}
 			}
 		},
-		// {
-		// 	prop: 'type',
-		// 	label: t('类型'),
-		// 	component: {
-		// 		name: 'el-select',
-		// 		props: {
-		// 			clearable: true,
-		// 			onChange: (value: any) => {
-		// 				Crud.value?.refresh({
-		// 					type: value
-		// 				});
-		// 			}
-
-		// 		},
-		// 		options: [
-		// 			{ label: t('收入'), value: 1 },
-		// 			{ label: t('支出'), value: 0 }
-		// 		]
-		// 	}
-		// },
+		{
+			prop: 'type',
+			label: t('类型'),
+			component: {
+				name: 'el-select',
+				options: options.type,
+				props: {
+					clearable: true,
+					onChange: (value: any) => {
+						// 切类型时回第一页
+						Crud.value?.refresh({
+							page: 1,
+							type: value
+						});
+					}
+				}
+			}
+		},
+		{
+			prop: 'source',
+			label: t('来源'),
+			component: {
+				name: 'el-select',
+				options: options.source,
+				props: {
+					clearable: true,
+					onChange: (value: any) => {
+						// 切来源时回第一页
+						Crud.value?.refresh({
+							page: 1,
+							source: value
+						});
+					}
+				}
+			}
+		},
 		{
 			prop: 'keyWord',
 			label: t('搜索'),

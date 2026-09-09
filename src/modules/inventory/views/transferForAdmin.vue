@@ -16,7 +16,7 @@
 				:disabled="!Table?.selection.length"
 				@click="exportSelectedTransfers"
 			>
-				导出货物明细
+				导出明细
 			</el-button>
 
 			<cl-flex1 />
@@ -862,6 +862,30 @@ const currentDealer = ref<Eps.DealerDealerEntity | null>(null);
 
 // 搜索关键词
 const keyword = ref<string>("");
+
+// 品牌列表 & 选中的品牌
+const brandList = ref<any[]>([]);
+const selectedBrand = ref<number | undefined>(undefined);
+
+// 加载品牌列表
+async function loadBrandList() {
+	try {
+		const res = await service.brand.brand.list({ status: 1 });
+		brandList.value = res || [];
+	} catch (error) {
+		console.error('加载品牌列表失败:', error);
+	}
+}
+
+// 按当前管理员可管理品牌过滤下拉选项（超管 / 未配置品牌 → 全部品牌；brandIds 为 simple-array 返回的 string[]）
+function buildBrandOptions() {
+	const userBrandIds = user.info?.brandIds;
+	let opts = brandList.value.map((x: any) => ({ label: x.name, value: x.id }));
+	if (userBrandIds && userBrandIds.length > 0) {
+		opts = opts.filter((x: any) => userBrandIds.includes(String(x.value)));
+	}
+	return opts;
+}
 
 // 最近扫码项
 const lastScannedItem = ref<any>(null);
@@ -1948,6 +1972,24 @@ const dateRange = ref<[string, string] | null>(null);
 const Search = useSearch({
 	items: [
 		{
+			label: t("品牌"),
+			prop: "brandId",
+			component: {
+				name: "el-select",
+				props: {
+					clearable: true,
+					filterable: true,
+					placeholder: t("请选择品牌"),
+					onChange(val: number) {
+						selectedBrand.value = val;
+						// 清空时传 null：crud 的 refresh 合并会忽略 undefined，无法清除筛选
+						Crud.value?.refresh({ brandId: val ?? null });
+					}
+				},
+				options: []
+			}
+		},
+		{
 			label: t("状态"),
 			prop: "status",
 			value: selectedStatus,
@@ -2306,6 +2348,21 @@ onMounted(async () => {
 	currentDealer.value = await service.dealer.dealer.info({
 		id: user.info?.dealerId
 	});
+
+	// 加载品牌列表并初始化品牌筛选
+	await loadBrandList();
+	const brandOptions = buildBrandOptions();
+	Search.value?.setOptions('brandId', brandOptions);
+	// 可选品牌 ≤1 → 隐藏品牌筛选（用户不感知多品牌，数据固定该品牌）
+	if (brandOptions.length <= 1) {
+		Search.value?.hideItem('brandId');
+	}
+	// 默认选中第一个品牌，首次列表按该品牌过滤
+	if (brandOptions.length > 0) {
+		selectedBrand.value = brandOptions[0].value;
+		Search.value?.setForm('brandId', brandOptions[0].value);
+		Crud.value?.refresh({ brandId: selectedBrand.value });
+	}
 
 	// 初始化音效
 	try {

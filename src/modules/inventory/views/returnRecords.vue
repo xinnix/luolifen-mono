@@ -88,7 +88,8 @@ v-model="keyword" placeholder="码值 / 退货单号 / 产品 / 购买人 / 门�
         <!-- 数据表格 -->
         <div class="table-section">
             <el-table :data="tableData" v-loading="loading" stripe border max-height="600" class="records-table">
-                <el-table-column type="index" label="序号" width="60" align="center"
+                <el-table-column
+type="index" label="序号" width="60" align="center"
                     :index="indexOffset" />
 
                 <el-table-column prop="returnOrderNumber" label="退货单号" min-width="150" show-overflow-tooltip>
