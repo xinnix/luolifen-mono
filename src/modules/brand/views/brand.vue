@@ -14,7 +14,19 @@
 
 		<cl-row>
 			<!-- 数据表格 -->
-			<cl-table ref="Table" />
+			<cl-table ref="Table">
+				<!-- 主题（色点 + 名称） -->
+				<template #column-themeCode="{ scope }">
+					<div v-if="scope.row.themeCode && themeMap[scope.row.themeCode]" class="theme-cell">
+						<span
+							class="theme-dot"
+							:style="{ background: themeMap[scope.row.themeCode].primaryColor }"
+						/>
+						<span>{{ themeMap[scope.row.themeCode].name }}</span>
+					</div>
+					<span v-else class="theme-default">默认主题</span>
+				</template>
+			</cl-table>
 		</cl-row>
 
 		<cl-row>
@@ -36,10 +48,33 @@ defineOptions({
 import { useCrud, useTable, useUpsert, useSearch } from "@cool-vue/crud";
 import { useCool } from "/@/cool";
 import { useI18n } from "vue-i18n";
-import { reactive } from "vue";
+import { onMounted, reactive, ref } from "vue";
 
 const { service } = useCool();
 const { t } = useI18n();
+
+// 主题下拉选项（brand_theme，code 唯一）
+const themeOptions = ref<any[]>([]);
+const themeMap = ref<Record<string, any>>({});
+
+onMounted(async () => {
+	try {
+		const list = await service.brand.theme.list({
+			page: 1,
+			size: 100,
+			order: "sortOrder",
+		});
+		themeOptions.value = (list || []).map((x: any) => ({
+			label: x.name,
+			value: x.code,
+		}));
+		const map: Record<string, any> = {};
+		for (const x of list || []) map[x.code] = x;
+		themeMap.value = map;
+	} catch (err) {
+		console.error("加载品牌主题列表失败", err);
+	}
+});
 
 // 选项
 const options = reactive({
@@ -68,6 +103,19 @@ const Upsert = useUpsert({
 				props: { type: "date", valueFormat: "YYYY-MM-DD" },
 			},
 			span: 12,
+		},
+		{
+			label: t("主题"),
+			prop: "themeCode",
+			span: 12,
+			component: {
+				name: "el-select",
+				props: {
+					clearable: true,
+					placeholder: t("选择品牌主题（清空 = 默认主题）"),
+				},
+				options: themeOptions,
+			},
 		},
 		{
 			label: t("描述"),
@@ -134,6 +182,11 @@ const Table = useTable({
 			minWidth: 80,
 		},
 		{
+			label: t("主题"),
+			prop: "themeCode",
+			minWidth: 120,
+		},
+		{
 			label: t("状态"),
 			prop: "status",
 			minWidth: 120,
@@ -175,3 +228,23 @@ function refresh(params?: any) {
 	Crud.value?.refresh(params);
 }
 </script>
+
+<style lang="scss" scoped>
+.theme-cell {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+
+	.theme-dot {
+		display: inline-block;
+		width: 14px;
+		height: 14px;
+		border-radius: 50%;
+		border: 1px solid #e8e4e0;
+	}
+}
+
+.theme-default {
+	color: #999;
+}
+</style>

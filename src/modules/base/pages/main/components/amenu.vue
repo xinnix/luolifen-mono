@@ -1,5 +1,5 @@
 <template>
-	<div class="a-menu">
+	<div class="a-menu" @wheel="onWheel">
 		<div
 			class="a-menu__item"
 			v-for="(item, index) in list"
@@ -29,6 +29,14 @@ import { useI18n } from 'vue-i18n';
 const { router, route } = useCool();
 const { menu } = useBase();
 const { t } = useI18n();
+
+// 滚轮横向滚动（菜单项过多超出宽度时）
+function onWheel(e: WheelEvent) {
+	const el = e.currentTarget as HTMLElement;
+	if (el.scrollWidth > el.clientWidth) {
+		el.scrollLeft += e.deltaY;
+	}
+}
 
 // 选中标识
 const active = ref(0);
@@ -112,7 +120,15 @@ watch(
 	display: flex;
 	align-items: center;
 	flex: 1;
+	min-width: 0;
+	overflow-x: auto;
+	overflow-y: hidden;
 	user-select: none;
+	scrollbar-width: none;
+
+	&::-webkit-scrollbar {
+		display: none;
+	}
 
 	&__item {
 		display: flex;

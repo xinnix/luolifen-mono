@@ -152,9 +152,16 @@ onMounted(() => {
 		flex: 1;
 	}
 
+	// 折叠按钮不被压缩
+	.cl-comm__icon {
+		flex-shrink: 0;
+	}
+
 	&__tools {
 		display: flex;
 		margin-right: 10px;
+		// 工具栏不被菜单挤出屏幕
+		flex-shrink: 0;
 
 		& > li {
 			display: flex;
@@ -175,6 +182,8 @@ onMounted(() => {
 		white-space: nowrap;
 		padding: 5px 5px 5px 10px;
 		border-radius: 6px;
+		// 用户信息不被压缩
+		flex-shrink: 0;
 
 		&:hover {
 			background-color: var(--el-fill-color-light);

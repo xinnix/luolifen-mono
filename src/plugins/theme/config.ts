@@ -13,13 +13,19 @@ export default (): ModuleConfig => {
 			h5: false
 		},
 		options: {
-			name: 'default',
+			// 默认主题（品牌色）
+			name: 'meigui',
 
 			// 自定义主题色
 			// color: "#4165d7",
 
 			// 主题列表
 			list: [
+				{
+					label: t('玫瑰'),
+					name: 'meigui',
+					color: '#C0007B'
+				},
 				{
 					label: t('默认'),
 					name: 'default',
