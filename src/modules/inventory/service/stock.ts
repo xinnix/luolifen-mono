@@ -135,6 +135,10 @@ export class InventoryStockService extends BaseService {
         dealerName: dealer.name,
         currentStockQuantity: 0,
         minimumStockWarningValue: 0,
+        // 必须显式初始化：缺省时 undefined += quantity 会得到 NaN，
+        // save 生成 "SET total_production_quantity = NaN"，MySQL 报
+        // "Unknown column 'NaN' in 'field list'" 并使整个收货事务回滚
+        totalProductionQuantity: 0,
       });
     }
 
@@ -142,7 +146,9 @@ export class InventoryStockService extends BaseService {
     stock.currentStockQuantity += quantity;
     const accumulateTotal = options?.accumulateTotal ?? true;
     if (accumulateTotal) {
-      stock.totalProductionQuantity += quantity;
+      // ?? 0 兜底：库存行 totalProductionQuantity 为 NULL 时避免产生 NaN
+      stock.totalProductionQuantity =
+        (stock.totalProductionQuantity ?? 0) + quantity;
     }
     await manager.save(this.inventoryStockEntity.target, stock);
 
