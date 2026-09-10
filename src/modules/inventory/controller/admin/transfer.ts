@@ -35,8 +35,12 @@ import { InventoryTransferEntity } from '../../entity/transfer';
         ['a.createTime <= :endTime', { endTime }, startTime && endTime],
       ];
 
-      // 经销商范围：区域经销商（level=1）展开为自身 + 下辖门店，
-      // 使其在出库/入库列表能看到下辖门店的单据
+      // 经销商范围说明（两个分支语义不同，不可统一展开）：
+      // - fromDealerId（出库列表）：区域经销商（level=1）展开为自身 + 下辖门店，
+      //   使其能看到下辖门店发出的单据（发货方在辖区内即算我方出库）。
+      // - toDealerId（入库列表）：精确匹配自身，不展开。入库语义是「我要收货的单」，
+      //   「我发给下辖门店」的单收货方是门店，应由门店确认收货——若展开会把
+      //   自己发出的出库单混进入库列表（门店签收情况在出库列表看状态即可）。
       const transferService = await ctx.requestContext.getAsync(
         InventoryTransferService
       );
@@ -68,13 +72,10 @@ import { InventoryTransferEntity } from '../../entity/transfer';
         );
       }
       if (toDealerId != null && toDealerId !== '') {
-        conditions.push(
-          await buildDealerCondition(
-            'a.toDealerId',
-            toDealerId,
-            'toDealerId'
-          )
-        );
+        conditions.push([
+          'a.toDealerId = :toDealerId',
+          { toDealerId: Number(toDealerId) },
+        ]);
       }
 
       // 关键字智能路由：产品码/箱码格式 → 按码追踪；其他 → 经销商名称/流转单号模糊查询
