@@ -25,11 +25,11 @@
 			<!-- 导出按钮 -->
 			<cl-export-btn :columns="exportColumns" :data="onExportData" />
 
-			<!-- 补全门店坐标：为缺失坐标的历史门店按地址反查高德坐标 -->
-			<el-button :loading="fillingCoordinates" @click="onFillCoordinates">
+			<!-- 补全门店坐标：为缺失坐标的历史门店按地址反查高德坐标（暂时隐藏，需要时放开） -->
+			<!-- <el-button :loading="fillingCoordinates" @click="onFillCoordinates">
 				<el-icon v-if="!fillingCoordinates" class="el-icon--left"><map-location /></el-icon>
 				{{ t('补全门店坐标') }}
-			</el-button>
+			</el-button> -->
 
 			<!-- 数据统计 -->
 			<div class="stats-bar">
