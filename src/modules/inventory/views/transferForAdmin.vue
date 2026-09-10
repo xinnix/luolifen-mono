@@ -830,7 +830,8 @@ v-for="(track, index) in logisticsTracking" :key="index" :timestamp="track.time"
 import { onMounted, onUnmounted, onBeforeUnmount } from "vue";
 
 defineOptions({
-	name: "inventory-transfer",
+	// 与菜单路由 /inventory/transferForAdmin 的 keep-alive 匹配串一致（views.vue 按此缓存组件）
+	name: "inventory-transferForAdmin",
 });
 
 import { useCrud, useTable, useUpsert, useSearch } from "@cool-vue/crud";

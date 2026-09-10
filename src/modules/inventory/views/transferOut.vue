@@ -104,7 +104,8 @@ v-model:visible="outboundDialogVisible" :user-info="user.info" :current-dealer="
 import { onMounted, onActivated, onUnmounted, nextTick } from 'vue';
 
 defineOptions({
-	name: 'inventory-transfer'
+	// 与菜单路由 /inventory/transferOut 的 keep-alive 匹配串一致（views.vue 按此缓存组件）
+	name: 'inventory-transferOut'
 });
 
 import { useCrud, useTable, useUpsert, useSearch } from '@cool-vue/crud';

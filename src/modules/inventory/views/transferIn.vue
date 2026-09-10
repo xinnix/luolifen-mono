@@ -69,7 +69,8 @@ v-model="returnInboundPanelVisible" @success="handleReturnInboundSuccess"
 
 <script lang="ts" setup>
 defineOptions({
-	name: 'inventory-transfer'
+	// 与菜单路由 /inventory/transferIn 的 keep-alive 匹配串一致（views.vue 按此缓存组件）
+	name: 'inventory-transferIn'
 });
 
 import { useCrud, useTable, useUpsert, useSearch } from '@cool-vue/crud';
@@ -612,7 +613,9 @@ function handleKeyWordChange(val: string) {
 	if (kw && TRACE_CODE_PATTERN.test(kw)) {
 		selectedStatus.value = undefined;
 		Search.value?.setForm('status', undefined);
-		// status 传 null 清除已保留的状态筛选（crud 的 assign 会忽略 undefined）
+		// status 传 null 显式覆盖 crud.params 中的旧筛选（crud.refresh 用 lodash assign 合并参数，
+		// undefined 同样会覆盖，但 axios 序列化会丢弃 undefined 字段；后端 fieldEq 对 null/缺失都不加条件，
+		// 两者等效，null 语义更明确）
 		Crud.value?.refresh({ keyWord: kw, status: null });
 	} else if (!kw) {
 		selectedStatus.value = 0;
