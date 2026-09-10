@@ -70,7 +70,7 @@ export class DealerDealerService extends BaseService {
       .createQueryBuilder('child')
       .select('child.parentId', 'parentId')
       .addSelect('COUNT(*)', 'total')
-      .addSelect("SUM(CASE WHEN child.status = 1 THEN 1 ELSE 0 END)", 'active')
+      .addSelect('SUM(CASE WHEN child.status = 1 THEN 1 ELSE 0 END)', 'active')
       .where('child.parentId IN (:...ids)', { ids })
       .andWhere('child.isDeleted = 0');
     // 子节点计数也考虑品牌筛选（与主查询一致）
@@ -109,7 +109,7 @@ export class DealerDealerService extends BaseService {
     } else if (brandIds) {
       ids = String(brandIds)
         .split(',')
-        .map((id) => id.trim())
+        .map(id => id.trim())
         .filter(Boolean);
     }
     const firstId = ids[0];
@@ -123,7 +123,10 @@ export class DealerDealerService extends BaseService {
   /**
    * 生成经销商/门店管理账号的用户名：品牌代码前缀 + 电话
    */
-  private async buildDealerUsername(brandIds: any, phone: string): Promise<string> {
+  private async buildDealerUsername(
+    brandIds: any,
+    phone: string
+  ): Promise<string> {
     const code = await this.resolveBrandCode(brandIds);
     // 无品牌时回退为纯电话，保持旧行为
     return code ? `${code}${phone}` : phone;
@@ -149,7 +152,7 @@ export class DealerDealerService extends BaseService {
 
     // 用地址反查
     const fullAddress = [province, city, district, address]
-      .map((s) => (s ? String(s).trim() : ''))
+      .map(s => (s ? String(s).trim() : ''))
       .filter(Boolean)
       .join('');
     if (!fullAddress) return null;
@@ -168,9 +171,16 @@ export class DealerDealerService extends BaseService {
       });
       const data = res.data;
       // 高德返回 location 格式为 "经度,纬度"
-      if (data && data.status === '1' && data.geocodes && data.geocodes.length > 0) {
+      if (
+        data &&
+        data.status === '1' &&
+        data.geocodes &&
+        data.geocodes.length > 0
+      ) {
         const location: string = data.geocodes[0].location;
-        const [lng, lat] = String(location).split(',').map((s) => Number(s.trim()));
+        const [lng, lat] = String(location)
+          .split(',')
+          .map(s => Number(s.trim()));
         if (this.isValidCoord(lng) && this.isValidCoord(lat)) {
           return [String(lat), String(lng)];
         }
@@ -189,13 +199,13 @@ export class DealerDealerService extends BaseService {
     if (coordinates === null || coordinates === undefined) return null;
     let parts: string[] = [];
     if (Array.isArray(coordinates)) {
-      parts = coordinates.map((c) => String(c));
+      parts = coordinates.map(c => String(c));
     } else if (typeof coordinates === 'string') {
       parts = coordinates.trim().split(/[,，]/);
     } else {
       return null;
     }
-    const nums = parts.map((s) => Number(s.trim())).filter((n) => !isNaN(n));
+    const nums = parts.map(s => Number(s.trim())).filter(n => !isNaN(n));
     if (nums.length < 2) return null;
     const lat = nums[0];
     const lng = nums[1];
@@ -232,7 +242,10 @@ export class DealerDealerService extends BaseService {
     }
 
     // 2. 创建用户
-    const username = await this.buildDealerUsername(param.brandIds, param.phone);
+    const username = await this.buildDealerUsername(
+      param.brandIds,
+      param.phone
+    );
     const userId = await this.baseSysUserService.add({
       username,
       password: param.phone.substring(5),
@@ -350,7 +363,10 @@ export class DealerDealerService extends BaseService {
     await this.dealerDealerEntity.update(id, {
       ...validFields,
       updateTime: new Date(),
-      brandIds: typeof rest.brandIds === 'string' ? rest.brandIds.split(',') : rest.brandIds,
+      brandIds:
+        typeof rest.brandIds === 'string'
+          ? rest.brandIds.split(',')
+          : rest.brandIds,
     });
 
     // 3. 如果禁用经销商，级联禁用所有子孙经销商及其关联用户账号
@@ -452,7 +468,7 @@ export class DealerDealerService extends BaseService {
    */
   async generateUniqueRegisterCode(): Promise<string> {
     let code: string;
-    let exists: boolean = true;
+    let exists = true;
 
     while (exists) {
       code = this.generateRandomCode(6);
@@ -505,9 +521,7 @@ export class DealerDealerService extends BaseService {
         .andWhere('a.level = 1')
         .getRawOne(),
       // 门店统计
-      this.buildStatsQuery(params)
-        .andWhere('a.isStore = 1')
-        .getRawOne(),
+      this.buildStatsQuery(params).andWhere('a.isStore = 1').getRawOne(),
     ]);
 
     return {
@@ -542,7 +556,11 @@ export class DealerDealerService extends BaseService {
    * 用于发货/调拨面板的收货方检索：可选范围与懒加载树一致，但结果平铺返回（非树结构）。
    * 命中条件：name / dealerCode 模糊匹配，品牌命中（FIND_IN_SET），状态启用，未删除。
    */
-  async search(param: { keyWord?: string; brandId?: number; parentId: number }) {
+  async search(param: {
+    keyWord?: string;
+    brandId?: number;
+    parentId: number;
+  }) {
     const keyWord = (param.keyWord || '').trim();
     if (!keyWord || !param.parentId) return [];
 
@@ -580,7 +598,12 @@ export class DealerDealerService extends BaseService {
   async import(param: any) {
     const { data, type } = param;
     const successList: any[] = [];
-    const failList: { row: number; name: string; dealerCode: string; reason: string }[] = [];
+    const failList: {
+      row: number;
+      name: string;
+      dealerCode: string;
+      reason: string;
+    }[] = [];
     const seenCodes = new Set<string>();
     // 新增条数 / 覆盖条数
     let addCount = 0;
@@ -879,5 +902,68 @@ export class DealerDealerService extends BaseService {
       id: userId,
       roleIdList: [role.id],
     });
+  }
+
+  /**
+   * 补全缺失坐标的门店
+   *
+   * 背景：门店导入的「缺失坐标时按地址反查」机制上线前导入的历史门店没有坐标，
+   * 本方法批量补齐：仅处理「门店（isStore=1）且坐标为空」的数据，已有坐标一律不动。
+   * 坐标解析复用导入的 normalizeCoordinates —— 传入空坐标即触发
+   * 「省/市/区 + 详细地址」高德地理编码反查。
+   *
+   * 注意：高德 Web服务 key 约 3 QPS，逐条间隔 350ms，门店较多时本接口同步执行耗时较长。
+   */
+  async fillMissingCoordinates() {
+    if (!this.amapConfig?.webKey) {
+      throw new CoolCommException(
+        '未配置高德 Web服务 key（module.dealer.amap.webKey），无法进行地址反查'
+      );
+    }
+
+    // 缺失口径：NULL / 空串 / "0,0"（与 parseCoordinates 的无效判定一致）
+    const stores = await this.dealerDealerEntity
+      .createQueryBuilder('a')
+      .where('a.isDeleted = 0')
+      .andWhere('a.isStore = 1')
+      .andWhere(
+        "(a.coordinates IS NULL OR a.coordinates = '' OR REPLACE(a.coordinates, ' ', '') = '0,0')"
+      )
+      .getMany();
+
+    const failList: { id: number; name: string; reason: string }[] = [];
+    let successCount = 0;
+
+    for (let i = 0; i < stores.length; i++) {
+      const store = stores[i];
+      const coordinates = await this.normalizeCoordinates(
+        null,
+        store.province,
+        store.city,
+        store.district,
+        store.address || store.detailAddress
+      );
+      if (coordinates) {
+        await this.dealerDealerEntity.update({ id: store.id }, { coordinates });
+        successCount++;
+      } else {
+        failList.push({
+          id: store.id,
+          name: store.name,
+          reason: '地址反查失败，请检查该门店的省/市/区/详细地址是否完整',
+        });
+      }
+      // 高德地理编码约 3 QPS，逐条间隔避免限流（最后一条不用等）
+      if (i < stores.length - 1) {
+        await new Promise(resolve => setTimeout(resolve, 350));
+      }
+    }
+
+    return {
+      total: stores.length,
+      successCount,
+      failCount: failList.length,
+      failList,
+    };
   }
 }

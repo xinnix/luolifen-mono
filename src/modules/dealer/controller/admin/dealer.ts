@@ -11,6 +11,9 @@ import { SelectQueryBuilder } from 'typeorm';
   api: ['add', 'update', 'info', 'delete', 'list', 'page'],
   entity: DealerDealerEntity,
   service: DealerDealerService,
+  serviceApis: [
+    { method: 'fillMissingCoordinates', summary: '补全缺失坐标的门店' },
+  ],
   listQueryOp: {
     keyWordLikeFields: ['name', 'dealerCode'],
     fieldEq: ['status', 'level', 'parentId', 'id', 'isStore'],
@@ -74,11 +77,15 @@ export class AdminDealerDealerController extends BaseController {
     return this.ok(await this.dealerDealerService.import(data));
   }
   @Post('/stats')
-  async stats(@Body() params: { brandId?: number; status?: number; keyWord?: string }) {
+  async stats(
+    @Body() params: { brandId?: number; status?: number; keyWord?: string }
+  ) {
     return this.ok(await this.dealerDealerService.stats(params));
   }
   @Post('/search')
-  async search(@Body() params: { keyWord?: string; brandId?: number; parentId: number }) {
+  async search(
+    @Body() params: { keyWord?: string; brandId?: number; parentId: number }
+  ) {
     return this.ok(await this.dealerDealerService.search(params));
   }
 }
