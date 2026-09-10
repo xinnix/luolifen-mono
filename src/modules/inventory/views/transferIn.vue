@@ -34,7 +34,7 @@ v-if="unhandledExceptionCount > 0" class="exception-badge-wrapper" @click="filte
 		<cl-row>
 			<!-- 数据表格 -->
 			<cl-table ref="Table">
-				<!-- 更多操作(撤销) -->
+				<!-- 更多操作(撤销入库) -->
 				<template #slot-more="{ scope }">
 					<op-more :scope="scope" :items="transferInMoreItems(scope.row)" />
 				</template>
@@ -494,14 +494,17 @@ const Table = useTable({
 					});
 				}
 
-				// 只有已完成且为快捷退货的转运单才撤销；已满两个可见时收起进更多
+				// 快捷退货入库是自动确认的单（无「流转中」阶段），撤销即冲正本次入库；
+				// 仅已完成快捷退货单显示，文案用「撤销入库」与出库页撤销流转单区分；
+				// 受 revokeQuickReturn 权限控制（op 按钮支持 hidden，隐藏后不渲染），已满两个可见时收起进更多
 				if (scope.row.status === 1 && scope.row.isQuickReturn === 1) {
 					if (buttons.length >= 2) {
 						buttons.push('slot-more');
 					} else {
 						buttons.push({
-							label: '撤销',
+							label: '撤销入库',
 							type: 'danger',
+							hidden: !service.inventory.transfer._permission.revokeQuickReturn,
 							onClick({ scope }) {
 								handleRevoke(scope.row);
 							}
@@ -760,14 +763,18 @@ function handleResolveExceptionSuccess() {
 	}, 500);
 }
 
-// 撤销快捷退货转运单
-// 更多操作：快捷退货撤销
+// 撤销快捷退货入库（冲正）
+// 更多操作：快捷退货撤销入库，受 revokeQuickReturn 权限控制
 function transferInMoreItems(row: any) {
 	const items: any[] = [];
 
-	if (row.status === 1 && row.isQuickReturn === 1) {
+	if (
+		row.status === 1 &&
+		row.isQuickReturn === 1 &&
+		service.inventory.transfer._permission.revokeQuickReturn
+	) {
 		items.push({
-			label: '撤销',
+			label: '撤销入库',
 			type: 'danger',
 			onClick: () => handleRevoke(row)
 		});
@@ -778,10 +785,10 @@ function transferInMoreItems(row: any) {
 
 function handleRevoke(row: any) {
 	ElMessageBox.confirm(
-		`确定要撤销转运单 ${row.transferOrderNumber} 吗？\n\n撤销后：\n• 所有码将返回原经销商\n• 库存状态将回滚\n• 此操作不可逆转`,
-		'撤销确认',
+		`确定要撤销转运单 ${row.transferOrderNumber} 的入库吗？\n\n撤销入库后：\n• 所有码将返回原经销商\n• 库存状态将回滚\n• 此操作不可逆转`,
+		'撤销入库确认',
 		{
-			confirmButtonText: '确定撤销',
+			confirmButtonText: '确定撤销入库',
 			cancelButtonText: '取消',
 			type: 'warning',
 			dangerouslyUseHTMLString: true
@@ -794,7 +801,7 @@ function handleRevoke(row: any) {
 					transferId: row.id
 				});
 
-				ElMessage.success('撤销成功');
+				ElMessage.success('入库已撤销');
 				// 刷新列表
 				refresh();
 			} catch (error: any) {
