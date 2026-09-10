@@ -25,6 +25,12 @@
 			<!-- 导出按钮 -->
 			<cl-export-btn :columns="exportColumns" :data="onExportData" />
 
+			<!-- 补全门店坐标：为缺失坐标的历史门店按地址反查高德坐标 -->
+			<el-button :loading="fillingCoordinates" @click="onFillCoordinates">
+				<el-icon v-if="!fillingCoordinates" class="el-icon--left"><map-location /></el-icon>
+				{{ t('补全门店坐标') }}
+			</el-button>
+
 			<!-- 数据统计 -->
 			<div class="stats-bar">
 				<span class="stats-item">一级经销商：<b>{{ stats.dealersActive }}/{{ stats.dealers }}</b></span>
@@ -102,11 +108,11 @@ defineOptions({
 import { useCrud, useTable, useSearch } from '@cool-vue/crud';
 import { useCool } from '/@/cool';
 import { useI18n } from 'vue-i18n';
-import { computed, nextTick, onMounted, reactive, ref } from 'vue';
+import { computed, h, nextTick, onMounted, reactive, ref } from 'vue';
 import { useUserStore } from '/@/modules/base/store/user';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import * as XLSX from 'xlsx';
-import { ArrowDown } from '@element-plus/icons-vue';
+import { ArrowDown, MapLocation } from '@element-plus/icons-vue';
 import DealerAddChild from '../components/dealer-add-child.vue';
 import DealerEdit from '../components/dealer-edit.vue';
 const { service, router } = useCool();
@@ -708,6 +714,48 @@ onMounted(async () => {
 // 刷新
 function refresh(params?: any) {
 	Crud.value?.refresh(params);
+}
+
+// 补全门店坐标：为缺失坐标的历史门店按「省/市/区 + 详细地址」反查高德坐标（已有坐标不动）
+// 后端逐条调用高德并内置限流间隔，门店较多时接口同步执行耗时较长，按钮 loading 防重复提交
+const fillingCoordinates = ref(false);
+
+async function onFillCoordinates() {
+	const confirmed = await ElMessageBox.confirm(
+		'将为缺失坐标的门店按地址反查高德坐标，已有坐标保持不变。门店较多时耗时较长（约 3 家/秒），确认执行？',
+		'补全门店坐标',
+		{ type: 'warning', confirmButtonText: t('开始补全'), cancelButtonText: t('取消') }
+	).catch(() => false);
+	if (!confirmed) return;
+
+	fillingCoordinates.value = true;
+	try {
+		const res = await service.dealer.dealer.fillMissingCoordinates();
+		const { total, successCount, failCount, failList } = res;
+
+		if (failCount > 0) {
+			// 失败明细用列表展示（门店名可能含特殊字符，不用 HTML 字符串拼接）
+			ElMessageBox.alert(
+				h(
+					'div',
+					null,
+					failList.map((f: any) =>
+						h('div', { style: 'margin:4px 0' }, `${f.name}：${f.reason}`)
+					)
+				),
+				`补全完成：${total} 家待处理，成功 ${successCount} 家，失败 ${failCount} 家`,
+				{ confirmButtonText: t('知道了') }
+			);
+		} else {
+			ElMessage.success(t('补全完成') + `：${total} 家待处理，成功 ${successCount} 家`);
+		}
+
+		refresh();
+	} catch (err: any) {
+		ElMessage.error(err.message || t('补全失败'));
+	} finally {
+		fillingCoordinates.value = false;
+	}
 }
 
 // 获取品牌ID数组
