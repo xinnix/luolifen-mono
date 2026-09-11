@@ -162,9 +162,9 @@
 							活动时间：{{ verifyResult?.activeTimeRange }}
 						</view>
 					</view>
-					<!-- 美容师·自家门店→销售奖励 -->
+					<!-- 美容师·自家门店→销售奖励；电商产品不受门店归属限制，美容师均可领取 -->
 					<view class="points-section"
-						v-else-if="(user.info as any)?.identity == 'expert' && verifyResult?.salePoint > 0 && verifyResult?.isInStore === 1 && isOwnDealer && !verifyResult?.isQualityIssue">
+						v-else-if="(user.info as any)?.identity == 'expert' && verifyResult?.salePoint > 0 && !verifyResult?.isQualityIssue && (verifyResult?.isEcommerce || (verifyResult?.isInStore === 1 && isOwnDealer))">
 						<!-- 已被领取：按钮直接置灰，无需点击后再提示 -->
 						<button class="score-btn claimed" v-if="verifyResult?.salePointClaimed" disabled>
 							<view class="points-content">
@@ -206,50 +206,7 @@
 							活动时间：{{ verifyResult?.activeTimeRange }}
 						</view>
 					</view>
-					<!-- 美容师·非自家门店→领取用户积分 -->
-					<view class="points-section"
-						v-else-if="(user.info as any)?.identity == 'expert' && verifyResult?.buyPoint > 0 && verifyResult?.isInStore === 1 && !isOwnDealer && !verifyResult?.isQualityIssue">
-						<!-- 已被领取：按钮直接置灰，无需点击后再提示 -->
-						<button class="score-btn claimed" v-if="verifyResult?.buyPointClaimed" disabled>
-							<view class="points-content">
-								<uni-icons type="checkmarkempty" size="20" :color="THEME.text4" />
-								<text>积分已领取</text>
-							</view>
-						</button>
-						<!-- 一键直领：已授权手机号点击直接领取；未授权时按钮即微信手机号授权按钮，授权后自动续领（v-else 对齐上方已领取分支） -->
-						<template v-else>
-							<!-- #ifdef MP-WEIXIN -->
-							<button class="score-btn" v-if="!hasBoundPhone" open-type="getPhoneNumber"
-								@getphonenumber="onGetPhoneNumber">
-								<view class="points-content">
-									<uni-icons type="gift-filled" size="20" color="#ffffff" />
-									<text>授权手机号后领取</text>
-								</view>
-							</button>
-							<!-- #endif -->
-							<!-- #ifndef MP-WEIXIN -->
-							<button class="score-btn" v-if="!hasBoundPhone" @click="onPhoneGuide">
-								<view class="points-content">
-									<uni-icons type="gift-filled" size="20" color="#ffffff" />
-									<text>先绑定手机号再领取</text>
-								</view>
-							</button>
-							<!-- #endif -->
-							<button class="score-btn"
-								:class="{ 'active-promotion': verifyResult?.isInActive, claiming }" v-else
-								@click="claimPoints">
-								<view class="points-content">
-									<uni-icons type="gift-filled" size="20" color="#ffffff" />
-									<text>{{ claiming ? '领取中…' : '领取积分' }}</text>
-								</view>
-							</button>
-						</template>
-						<view class="activity-time"
-							v-if="verifyResult?.isInActive && !verifyResult?.buyPointClaimed">
-							<view>此商品正进行积分活动</view>
-							活动时间：{{ verifyResult?.activeTimeRange }}
-						</view>
-					</view>
+					<!-- 美容师·非自家门店：仅验证真伪，不开放任何积分领取（落到下方「继续认证」按钮） -->
 					<!-- 导购人员积分记录按钮 -->
 					<view class="points-section"
 						v-else-if="(user.info as any)?.identity == 'guide' && verifyResult?.isSold === 1">
@@ -480,7 +437,6 @@ const claiming = ref(false);
 const earnedPoints = ref(0);
 const failureReason = ref("");
 const globalConfig = ref<any>(null);
-const customerServicePhone = ref("");
 // 点击"开始扫码"时若未登录，先引导登录一次，登录成功返回后自动继续扫码
 const pendingAutoScan = ref(false);
 
@@ -617,7 +573,6 @@ async function loadGlobalConfig() {
 		const res = await service.globalConf.conf.list();
 		if (res && res.length > 0) {
 			globalConfig.value = res[0];
-			customerServicePhone.value = globalConfig.value.customerServicePhone || "";
 		}
 	} catch (error) {
 		console.log("获取全局配置失败:", error);
@@ -723,6 +678,8 @@ onShow(async () => {
 // 执行验证的函数
 async function performVerification() {
 	pageState.value = "verifying";
+	// 清掉上一次验证结果：失败态不残留旧品牌，避免联系客服时误用旧品牌客服配置
+	verifyResult.value = null;
 	try {
 		// 尝试获取用户位置（可选，不影响验真流程）
 		// 如果用户授权，将位置信息保存到验真日志中
@@ -837,10 +794,11 @@ async function claimPoints() {
 // 是否已授权手机号（手机号是与后台导入积分账户关联的唯一凭证，领取前必须授权）
 const hasBoundPhone = computed(() => !!user.info?.phone);
 
-// 证书卡片当前展示的领取按钮类型（与模板身份分支一一对应），微信授权成功后据此重放对应领取
+// 证书卡片当前展示的领取按钮类型（与模板身份分支一一对应），微信授权成功后据此重放对应领取。
+// 美容师仅自家门店可领销售奖励；非自家门店不显示领取按钮（仅验证），不会进入领取流程
 const currentClaimType = computed<"points" | "saler" | "guide">(() => {
 	const identity = (user.info as any)?.identity;
-	if (identity === "expert") return isOwnDealer.value ? "saler" : "points";
+	if (identity === "expert") return "saler";
 	if (identity === "guide") return "guide";
 	return "points";
 });
@@ -980,7 +938,7 @@ function hidePointsFailedDialog() {
 // }
 
 // 返回商城：美容师领完销售奖励回首页并自动进入美容师模式（原跳「美容师商城」独立页已收编进首页）；
-// 美容师在非自家门店只是普通顾客（领的是用户积分），与其余用户一样返回上一页/回首页。
+// 其余身份（含美容师扫非自家门店产品——不开放领取）返回上一页/回首页。
 // 首页已取消无账户强制分流，返回商城后直接停留，顶部卡片展示"扫码验真开启好礼兑换"引导
 function navigateToMall() {
 	hidePointsSuccessDialog();
@@ -1007,25 +965,49 @@ function continueVerify() {
 	startScan();
 }
 
-// 联系客服
-function contactService() {
+// 联系客服：按验证出的品牌对接企微客服（与首页专属客服一致）；
+// 码错误等无法区分品牌时，用全局配置的客服兜底
+async function contactService() {
 	hidePointsFailedDialog();
 
-	// 检查是否有配置客服电话
-	if (!customerServicePhone.value) {
-		ui.showToast("客服电话未配置，请稍后再试");
+	// 验证成功 → 结果带 brandId，取品牌客服配置；验证失败（码错误）→ 无品牌，走全局兜底
+	const brandId = verifyResult.value?.brandId;
+	let corpId = "";
+	let serviceLink = "";
+
+	if (brandId) {
+		try {
+			const confs = await service.brand.conf.list({ brandId });
+			corpId = confs?.[0]?.corpId || "";
+			serviceLink = confs?.[0]?.serviceLink || "";
+		} catch (err) {
+			console.error("[客服] 查询品牌配置失败:", err);
+		}
+	}
+
+	// 品牌未配置或查询失败 → 全局配置兜底
+	if (!corpId) {
+		corpId = globalConfig.value?.corpId || "";
+		serviceLink = serviceLink || globalConfig.value?.customerServiceWechatLink || "";
+	}
+
+	// 检查是否已配置企微客服企业 id
+	if (!corpId) {
+		ui.showToast("企微客服未配置，请稍后再试");
 		return;
 	}
 
-	// 直接拨打客服电话
-	uni.makePhoneCall({
-		phoneNumber: customerServicePhone.value,
+	uni.openCustomerServiceChat({
+		corpId: corpId,
+		extInfo: {
+			url: serviceLink || ""
+		},
 		success: () => {
-			console.log("拨打客服电话成功");
+			console.log("打开客服成功");
 		},
 		fail: (err) => {
-			console.log("拨打客服电话失败:", err);
-			ui.showToast("拨打电话失败，请手动拨打：" + customerServicePhone.value);
+			console.error("打开客服失败:", err);
+			ui.showToast("打开客服失败，请稍后再试");
 		}
 	});
 }

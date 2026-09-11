@@ -1,6 +1,6 @@
 import { defineStore } from "pinia";
 import { computed, ref, watch } from "vue";
-import { THEME, THEME_PRESETS, type BrandThemeValue } from "/@/styles/theme";
+import { THEME, THEME_PRESETS, hexToRgb, resolveAccountTheme, type BrandThemeValue } from "/@/styles/theme";
 import { useBrandStore } from "./brand";
 import { useUserStore } from "./user";
 
@@ -15,19 +15,7 @@ import { useUserStore } from "./user";
  * 游客态（未登录）固定默认玫瑰金主题。
  */
 
-// hex(#RGB/#RRGGBB) → "r, g, b" 三元组字符串（供 rgba(var(--app-color-primary-rgb), α) 派生）
-function hexToRgb(hex: string): string {
-	let h = (hex || "").replace("#", "").trim();
-	if (h.length === 3) {
-		h = h
-			.split("")
-			.map((c) => c + c)
-			.join("");
-	}
-	const n = parseInt(h, 16);
-	if (Number.isNaN(n) || h.length !== 6) return "198, 124, 92"; // 兜底默认玫瑰金
-	return `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`;
-}
+// hex→rgb 三元组换算复用 styles/theme.ts 的 hexToRgb（单一实现，卡片取色同源）
 
 const useThemeStore = defineStore("theme", function () {
 	const brand = useBrandStore();
@@ -38,7 +26,7 @@ const useThemeStore = defineStore("theme", function () {
 
 	/**
 	 * 解析当前应生效的主题：
-	 * 游客态 → default；当前品牌账户带下发 theme 且 code 在预设内 → 预设合并 DB 值；否则 → default
+	 * 游客态 → default；当前品牌账户带下发 theme → 预设合并 DB 值；否则 → default
 	 */
 	function resolve(): BrandThemeValue {
 		if (!user.token) return THEME_PRESETS.default;
@@ -46,11 +34,7 @@ const useThemeStore = defineStore("theme", function () {
 		const acc = brand.brandAccounts.find(
 			(a: any) => a.brandId === brand.currentBrandId
 		);
-		const t = acc?.theme;
-		if (!t || !t.code || !THEME_PRESETS[t.code]) {
-			return THEME_PRESETS.default;
-		}
-		return { ...THEME_PRESETS[t.code], ...t };
+		return resolveAccountTheme(acc);
 	}
 
 	/**

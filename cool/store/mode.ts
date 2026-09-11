@@ -1,52 +1,36 @@
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
-import { storage } from "../utils";
-
-// 本地缓存键（跨启动记忆浏览模式）
-const STORAGE_KEY = "appMode";
-// 本地缓存（与 user store 同款初始化方式）
-const data = storage.info();
 
 /**
  * 全局浏览模式状态：用户模式 / 美容师模式
- * - mode 持久化到本地缓存，跨启动记忆上次的模式；
- * - 恢复的有效性由首页拿到最新 user.info 后调 syncIdentity 校验，
- *   非美容师身份一律回落用户模式；
+ * - 模式完全由用户身份决定：美容师直接进入美容师模式，其余身份进入用户模式，
+ *   不提供手动切换入口；
+ * - 同步由首页/扫码页拿到最新 user.info 后调 syncIdentity 强制对齐，
+ *   身份变化（后台禁用/切换账号）时模式随之回落；
  * - 本 store 不依赖 user/brand store，避免循环依赖（brand 单向依赖本 store）。
  */
 const useModeStore = defineStore("mode", function () {
 	// 当前模式：user 用户模式（购买积分 + 普通礼品）/ expert 美容师模式（销售积分 + 美容师礼品）
-	const mode = ref<"user" | "expert">(
-		data[STORAGE_KEY] === "expert" ? "expert" : "user"
-	);
+	const mode = ref<"user" | "expert">("user");
 
 	// 是否美容师模式（各页面按此切换积分字段/礼品类型/流水池）
 	const isExpertMode = computed(() => mode.value === "expert");
 
 	/**
-	 * 设置模式（切换入口统一走这里），同步持久化
+	 * 设置模式（统一入口）
 	 */
 	function setMode(next: "user" | "expert") {
 		mode.value = next;
-		storage.set(STORAGE_KEY, next);
 	}
 
 	/**
-	 * 切换模式（美容师模式 ↔ 用户模式）
-	 */
-	function toggle() {
-		setMode(mode.value === "expert" ? "user" : "expert");
-	}
-
-	/**
-	 * 身份校验：持久化的美容师模式仅对美容师身份有效，
-	 * 非美容师（身份被后台禁用/切换账号）时回落用户模式
+	 * 身份对齐：模式完全跟随身份——美容师强制美容师模式，其余身份强制用户模式。
+	 * 首页/扫码页拿到最新 user.info 后调用，保证身份变化（后台禁用/切换账号）时
+	 * 界面立即切回该身份对应的模式
 	 * @param identity 当前用户身份（user.info.identity）
 	 */
 	function syncIdentity(identity?: string) {
-		if (mode.value === "expert" && identity !== "expert") {
-			setMode("user");
-		}
+		setMode(identity === "expert" ? "expert" : "user");
 		return mode.value;
 	}
 
@@ -57,7 +41,7 @@ const useModeStore = defineStore("mode", function () {
 		setMode("user");
 	}
 
-	return { mode, isExpertMode, setMode, toggle, syncIdentity, reset };
+	return { mode, isExpertMode, setMode, syncIdentity, reset };
 });
 
 export { useModeStore };

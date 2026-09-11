@@ -84,33 +84,61 @@ export const THEME_PRESETS: Record<string, BrandThemeValue> = {
 		primaryBorder: "#C4E6F7",
 		points: "#0B9BD3",
 	},
+	zhiying: {
+		code: "zhiying",
+		name: "直营品牌",
+		primaryColor: "#BF1785",
+		primaryColorDark: "#991269",
+		primaryColorLight: "#D25DAA",
+		primaryBg: "#FAEBF5",
+		primaryBorder: "#F2D1E7",
+		points: "#BF1785",
+	},
 };
+
+// hex(#RGB/#RRGGBB) → "r, g, b" 三元组字符串（供 rgba(var(--app-color-primary-rgb), α) 派生）
+export function hexToRgb(hex: string): string {
+	let h = (hex || "").replace("#", "").trim();
+	if (h.length === 3) {
+		h = h
+			.split("")
+			.map((c) => c + c)
+			.join("");
+	}
+	const n = parseInt(h, 16);
+	if (Number.isNaN(n) || h.length !== 6) return "198, 124, 92"; // 兜底默认玫瑰金
+	return `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`;
+}
+
+/**
+ * 从品牌账户上解析其应生效的主题：账户带下发 theme 且 code 在预设内 → 预设合并 DB 值；
+ * 缺 theme / code 未知 → 回落默认玫瑰金。（游客态判断由调用方负责）
+ */
+export function resolveAccountTheme(acc: any): BrandThemeValue {
+	const t = acc?.theme;
+	if (!t || !t.code || !THEME_PRESETS[t.code]) {
+		return THEME_PRESETS.default;
+	}
+	return { ...THEME_PRESETS[t.code], ...t };
+}
 
 export type CardTheme = { bg: string; glow: string };
 
-// 品牌主题色调色板（深色调 + 金文字，协调不突兀；按卡片索引循环取色，相邻不同色）。
-// 自 pages/index/index.vue 下沉共享，后续扩展只改这里。
-export const BRAND_CARD_THEMES: CardTheme[] = [
-	{ bg: "linear-gradient(135deg, #2b2520 0%, #15110d 100%)", glow: "rgba(198,124,92,0.18)" },
-	{ bg: "linear-gradient(135deg, #3a2434 0%, #1c1018 100%)", glow: "rgba(198,92,124,0.16)" },
-	{ bg: "linear-gradient(135deg, #1f302a 0%, #0e1815 100%)", glow: "rgba(124,180,150,0.14)" },
-	{ bg: "linear-gradient(135deg, #1f2a3a 0%, #0e141e 100%)", glow: "rgba(124,150,198,0.16)" },
-	{ bg: "linear-gradient(135deg, #2c2438 0%, #15101e 100%)", glow: "rgba(150,124,198,0.16)" },
-	{ bg: "linear-gradient(135deg, #3a2c1f 0%, #1c150e 100%)", glow: "rgba(198,150,92,0.16)" },
-];
-
-// 美容师模式调色板：紫金夜色系，与个人模式的暖棕系形成明显的模式视觉区分
-export const EXPERT_CARD_THEMES: CardTheme[] = [
-	{ bg: "linear-gradient(135deg, #2e2450 0%, #17102b 100%)", glow: "rgba(155,110,220,0.22)" },
-	{ bg: "linear-gradient(135deg, #24304f 0%, #101830 100%)", glow: "rgba(110,150,220,0.2)" },
-	{ bg: "linear-gradient(135deg, #402450 0%, #1e102b 100%)", glow: "rgba(200,110,220,0.2)" },
-	{ bg: "linear-gradient(135deg, #50244a 0%, #2b1025 100%)", glow: "rgba(220,110,190,0.2)" },
-	{ bg: "linear-gradient(135deg, #223a4a 0%, #0f1e28 100%)", glow: "rgba(110,190,220,0.18)" },
-	{ bg: "linear-gradient(135deg, #3a2a55 0%, #1c1430 100%)", glow: "rgba(180,140,230,0.2)" },
-];
-
-// 按卡片索引取主题（isExpert 为美容师模式标记）
-export function brandCardTheme(idx: number, isExpert: boolean): CardTheme {
-	const themes = isExpert ? EXPERT_CARD_THEMES : BRAND_CARD_THEMES;
-	return themes[Math.abs(idx) % themes.length];
+// 品牌积分卡主题：按该品牌 brand_theme 主题色派生多层渐变——右上品牌浅色泛光 +
+// 左下深端收光 + 主体 primary → dark 对角渐变（与全局主行动渐变同公式），色相全部取自品牌主题。
+export function brandCardTheme(acc: any): CardTheme {
+	const t = resolveAccountTheme(acc);
+	const rgbLight = hexToRgb(t.primaryColorLight);
+	const rgbDark = hexToRgb(t.primaryColorDark);
+	return {
+		bg: [
+			// 右上品牌浅色泛光：光源感
+			`radial-gradient(120% 130% at 88% 8%, rgba(${rgbLight}, 0.5) 0%, rgba(${rgbLight}, 0) 55%)`,
+			// 左下深端收光：体积感（用主题深端而非黑，保持色相一致）
+			`radial-gradient(140% 120% at 0% 100%, rgba(${rgbDark}, 0.85) 0%, rgba(${rgbDark}, 0) 60%)`,
+			// 主体品牌渐变
+			`linear-gradient(135deg, ${t.primaryColor} 0%, ${t.primaryColorDark} 100%)`,
+		].join(","),
+		glow: `rgba(${rgbLight}, 0.35)`,
+	};
 }
