@@ -1025,6 +1025,10 @@ export class UserAccountService extends BaseService {
     if (!userInfo.phone) {
       throw new CoolCommException('请先授权手机号后，才能领取积分', PHONE_AUTH_REQUIRED);
     }
+    // 美容师仅可领取自家门店产品的销售奖励，不开放用户积分领取（前端已不显示按钮，此处为后端兜底）
+    if (userInfo.identity === 'expert') {
+      throw new CoolCommException('美容师仅可领取自家门店产品的销售奖励');
+    }
     const code = this.itemCodeBatchService.decryptCode(EncryptedCode);
 
     // ===== 阶段一：无锁读取与前置校验（快速失败，可能含外部接口，不持锁） =====
@@ -1369,6 +1373,21 @@ export class UserAccountService extends BaseService {
     // 产品码是否已超过积分期限
     if (await this.confConfService.isProductCodeExpired(itemCode)) {
       throw new CoolCommException('该产品码已超过积分期限，无法领取销售积分');
+    }
+
+    // 销售奖励仅限美容师领取（前端仅美容师显示按钮，此处为后端兜底，防绕过前端直调接口）。
+    // 门店归属限制：电商产品码不经过门店流转，美容师均可领取，不受归属门店限制；
+    // 非电商产品仅限自家门店（码当前归属经销商），门店不一致（含码未归属门店）时拒绝
+    if (userInfo.identity !== 'expert' || !userInfo.identityId) {
+      throw new CoolCommException('仅美容师可领取销售奖励');
+    }
+    if (!product.isEcommerce) {
+      const expert = await this.userExpertEntity.findOneBy({
+        id: userInfo.identityId,
+      });
+      if (!expert?.dealerId || expert.dealerId !== itemCode.currentDealerId) {
+        throw new CoolCommException('仅可领取自家门店产品的销售奖励');
+      }
     }
 
     let salePoint = product.salePoint;

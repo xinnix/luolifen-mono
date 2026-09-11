@@ -317,6 +317,8 @@ export class ItemcodeVerifyLogService extends BaseService {
       isInStore: codeInfo.isInStore,
       isSold: codeInfo.isSold,
       isQualityIssue: codeInfo.isQualityIssue,
+      // 电商产品标识：美容师领销售奖励不受门店归属限制（前端按钮展示同口径）
+      isEcommerce: productInfo.isEcommerce,
       storeDistanceKm,
       codeValue: decryptedCode,
       currentDealerId: codeInfo.currentDealerId,

@@ -1,9 +1,5 @@
 import { Provide, Inject, App, Logger, ILogger } from '@midwayjs/core';
-import {
-  BaseService,
-  CoolCommException,
-  CoolTransaction,
-} from '@cool-midway/core';
+import { BaseService, CoolTransaction } from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
 import { Repository, In, QueryRunner } from 'typeorm';
 import { ItemCodeCodeEntity } from '../entity/code';
@@ -110,6 +106,18 @@ export class ItemCodePackLogService extends BaseService {
         throw new Error('只有已确认的封箱才能撤销');
       }
 
+      // 已拆箱（packStatus=2，含真拆箱发货与延迟收包）的箱不可撤销：
+      // 拆包发货时码已脱离箱籍、延迟收包时有码提前出库，撤销会造成库存双重回退，
+      // 撤销仅限未动过的整箱。
+      if (packLog.packStatus === 2) {
+        throw new Error(`箱码${packLog.boxCode}已拆箱，不能撤销收箱`);
+      }
+
+      // 箱已不在总部（总部ID固定为1）不可撤销：箱被流转后撤销会回退错库存
+      if (packLog.currentDealerId !== 1) {
+        throw new Error(`箱码${packLog.boxCode}不在总部，不能撤销收箱`);
+      }
+
       // 收货异常挂起的箱/码不可撤销（会清空归属造成异常解决时库存错乱）
       if (packLog.exceptionPending === 1) {
         throw new Error(
@@ -121,19 +129,104 @@ export class ItemCodePackLogService extends BaseService {
         `开始撤销封箱操作，封箱ID: ${packLog.id}, 箱码: ${packLog.boxCode}, 产品码数量: ${packLog.productCodes.length}`
       );
 
-      // 区分实际入箱的码和已提前出库的码
-      const codesToRevert =
-        packLog.alreadyDepartedCodes?.length > 0
-          ? packLog.productCodes.filter(
-              code => !packLog.alreadyDepartedCodes.includes(code)
-            )
-          : packLog.productCodes;
-      const departedCodes = packLog.alreadyDepartedCodes || [];
-      const isDelayedReconciliation = packLog.reconcileType === 1;
+      // 门禁已保证箱在总部且未拆箱（packStatus=2 的延迟收包箱已在上方被拦），
+      // 入箱码即为需回滚的全部码
+      const codesToRevert = packLog.productCodes;
 
-      this.logger.info(
-        `需要回滚产品码: ${codesToRevert.length} 个，已提前出库（仅清除箱码关联）: ${departedCodes.length} 个`
-      );
+      this.logger.info(`需要回滚产品码: ${codesToRevert.length} 个`);
+
+      // 1.5 校验待回滚码的当前状态（单码兜底）。
+      // 上方箱级门禁已拦掉整箱拆包/流转的情况，这里再兜底个别码脱离箱籍的异常数据：
+      // 被消费者扫码售出（isSold=1）、销毁（isDestroyed=1）、收货异常挂起（exceptionPending=1）
+      // 或 currentDealerId 被单独改动。直接重置会造成库存双重回退、售出记录悬空、挂起对账错乱，
+      // 必须整体拦截（校验口径与 transfer.ts 的 canRepackBox 一致）。
+      // 注意：售出/挂起都不会改码的 status 和 relatedBoxCode，所以仅靠下方重置语句的
+      // 条件（status=1 + relatedBoxCode=本箱码）拦不住这些码，必须显式校验。
+      if (codesToRevert.length > 0) {
+        const codeEntities = await queryRunner.manager.find(
+          ItemCodeCodeEntity,
+          {
+            where: { codeValue: In(codesToRevert) },
+          }
+        );
+        const codeMap = new Map(
+          codeEntities.map(
+            c => [c.codeValue, c] as [string, ItemCodeCodeEntity]
+          )
+        );
+
+        // 按原因分桶，逐码首命中即归类
+        const inTransitCodes: string[] = []; // 已随流转单发出（在途）
+        const movedOutCodes: string[] = []; // 已收货入库至其他经销商
+        const soldCodes: string[] = []; // 已被消费者扫码售出
+        const destroyedCodes: string[] = []; // 已销毁
+        const pendingCodes: string[] = []; // 收货异常挂起
+        const missingCodes: string[] = []; // 码记录不存在
+        for (const code of codesToRevert) {
+          const e = codeMap.get(code);
+          if (!e) {
+            missingCodes.push(code);
+          } else if (e.transferStatus === 1) {
+            inTransitCodes.push(code);
+          } else if (
+            packLog.currentDealerId != null &&
+            e.currentDealerId !== packLog.currentDealerId
+          ) {
+            movedOutCodes.push(code);
+          } else if (e.isSold === 1) {
+            soldCodes.push(code);
+          } else if (e.isDestroyed === 1) {
+            destroyedCodes.push(code);
+          } else if (e.exceptionPending === 1) {
+            pendingCodes.push(code);
+          }
+        }
+
+        // 报错明细最多列 5 个码，超出用「等 N 个」收尾
+        const fmtCodes = (codes: string[]) =>
+          codes.length > 5
+            ? `${codes.slice(0, 5).join('、')} 等共${codes.length}个`
+            : codes.join('、');
+        const reasonTexts: string[] = [];
+        if (inTransitCodes.length > 0) {
+          reasonTexts.push(
+            `已随流转单发出（在途）: ${fmtCodes(inTransitCodes)}`
+          );
+        }
+        if (movedOutCodes.length > 0) {
+          reasonTexts.push(
+            `已收货入库至其他经销商: ${fmtCodes(movedOutCodes)}`
+          );
+        }
+        if (soldCodes.length > 0) {
+          reasonTexts.push(`已被消费者扫码售出: ${fmtCodes(soldCodes)}`);
+        }
+        if (destroyedCodes.length > 0) {
+          reasonTexts.push(`已销毁: ${fmtCodes(destroyedCodes)}`);
+        }
+        if (pendingCodes.length > 0) {
+          reasonTexts.push(`处于收货异常挂起: ${fmtCodes(pendingCodes)}`);
+        }
+        if (missingCodes.length > 0) {
+          reasonTexts.push(`码记录不存在: ${fmtCodes(missingCodes)}`);
+        }
+
+        if (reasonTexts.length > 0) {
+          this.logger.warn(`撤销收箱被拦截，封箱ID: ${packLog.id}`, {
+            inTransit: inTransitCodes.length,
+            movedOut: movedOutCodes.length,
+            sold: soldCodes.length,
+            destroyed: destroyedCodes.length,
+            pending: pendingCodes.length,
+            missing: missingCodes.length,
+          });
+          throw new Error(
+            `撤销收箱失败：箱内有产品码已被发出或售出等，不能撤销。明细：${reasonTexts.join(
+              '；'
+            )}。请先处理相关流转单（撤销出库或退货）后再试`
+          );
+        }
+      }
 
       // 2. 重置实际入箱的产品码状态
       if (codesToRevert.length > 0) {
@@ -154,40 +247,47 @@ export class ItemCodePackLogService extends BaseService {
             productName: null,
             brandName: null,
             catNumber: null,
+            bindTime: null, // 复原绑定时间（收箱确认时设置）
+            transferStatus: 0, // 复原转运状态：在库
+            isInStore: 0, // 复原门店标记
+            transferStartTime: null, // 复原转运开始时间
             metadata: null,
           }
         );
 
         if (updateResult.affected !== codesToRevert.length) {
+          // 前置校验已拦住已流转/已售出的码，走到这里说明存在并发变更等异常情况，
+          // 找出未被重置（状态仍非未使用）的码，便于定位
+          const afterEntities = await queryRunner.manager.find(
+            ItemCodeCodeEntity,
+            {
+              where: { codeValue: In(codesToRevert) },
+              select: ['codeValue', 'status'],
+            }
+          );
+          const failedCodes = afterEntities
+            .filter(c => c.status !== 0)
+            .map(c => c.codeValue);
           this.logger.warn(
-            `撤销封箱时产品码状态重置数量不匹配，预期重置 ${codesToRevert.length} 个，实际重置 ${updateResult.affected} 个`
+            `撤销封箱时产品码状态重置数量不匹配，预期重置 ${
+              codesToRevert.length
+            } 个，实际重置 ${
+              updateResult.affected
+            } 个，未重置: ${failedCodes.join('、')}`
           );
           throw new Error(
-            `撤销封箱时产品码状态重置失败，预期重置 ${codesToRevert.length} 个，实际重置 ${updateResult.affected} 个`
+            `撤销封箱时产品码状态重置失败，预期重置 ${
+              codesToRevert.length
+            } 个，实际重置 ${updateResult.affected} 个，未重置: ${
+              failedCodes.join('、') || '（详情见日志）'
+            }`
           );
         }
       }
 
-      // 2.1 对已提前出库的码，清除箱码关联（它们此前只被关联了 relatedBoxCode）
-      if (departedCodes.length > 0) {
-        this.logger.info(
-          `清除 ${departedCodes.length} 个已提前出库码的箱码关联`
-        );
-        await queryRunner.manager.update(
-          ItemCodeCodeEntity,
-          {
-            codeValue: In(departedCodes),
-            relatedBoxCode: packLog.boxCode,
-          },
-          {
-            relatedBoxCode: null,
-          }
-        );
-      }
-
       this.logger.info('产品码状态重置完成');
 
-      // 3 回退库存增量（只回退实际入箱部分）
+      // 3 回退收箱时增加的库存增量
       const actualPackQuantity = codesToRevert.length;
       if (
         actualPackQuantity > 0 &&
@@ -226,9 +326,7 @@ export class ItemCodePackLogService extends BaseService {
             afterStockQuantity: newQuantity,
             operatorId: 0,
             operatorName: '系统',
-            reason: isDelayedReconciliation
-              ? '撤销延迟收箱(仅回滚实际入箱部分)'
-              : '撤销收箱',
+            reason: '撤销收箱',
           });
 
           this.logger.info(
@@ -261,7 +359,7 @@ export class ItemCodePackLogService extends BaseService {
           packLogId: packLog.id,
           boxCode: packLog.boxCode,
           resetProductCodes: codesToRevert.length,
-          clearedDepartedCodes: departedCodes.length,
+          clearedDepartedCodes: 0,
           resetStockQuantity: actualPackQuantity,
         },
       };
