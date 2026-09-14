@@ -56,6 +56,7 @@ const { app } = useBase();
 		flex-direction: column;
 		height: 100%;
 		width: calc(100% - 255px);
+		background-color: #f0f0f0;
 	}
 
 	&__mask {
