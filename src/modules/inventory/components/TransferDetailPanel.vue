@@ -66,8 +66,12 @@ v-if="isCheckMode && props.isInbound && props.transferData?.status === 0"
 :percentage="progressPercentage" :color="progressColor" :stroke-width="6"
                                 class="mb-2" />
                             <div class="progress-details">
-                                <el-tag type="success" size="small">整箱: {{ scannedBoxCount }}</el-tag>
-                                <el-tag type="info" size="small" class="ml-2">散件: {{ scannedSingleCount }}</el-tag>
+                                <el-tag type="success" size="small">
+                                    整箱: {{ scannedBoxCount }}/{{ expectedBoxCount }}
+                                </el-tag>
+                                <el-tag v-if="expectedSingleCount > 0" type="info" size="small" class="ml-2">
+                                    散件: {{ scannedSingleCount }}/{{ expectedSingleCount }}
+                                </el-tag>
                                 <el-tag v-if="isAllScanned" type="success" size="small" class="ml-2">
                                     <el-icon class="mr-1">
                                         <check />
@@ -579,12 +583,12 @@ v-model="showCheckResultDialog" title="核验结果" width="600px" :close-on-cli
             </div>
             <div class="summary-grid">
                 <div class="summary-item">
-                    <div class="summary-label">应核验码数</div>
-                    <div class="summary-value">{{ totalCodesCount }}</div>
+                    <div class="summary-label">应核验</div>
+                    <div class="summary-value">{{ expectedUnitsText }}</div>
                 </div>
                 <div class="summary-item">
-                    <div class="summary-label">已核验码数</div>
-                    <div class="summary-value">{{ scannedCount }}</div>
+                    <div class="summary-label">已核验</div>
+                    <div class="summary-value">{{ scannedUnitsText }}</div>
                 </div>
                 <div class="summary-item">
                     <div class="summary-label">核验进度</div>
@@ -1015,49 +1019,50 @@ const totalCodesCount = computed(() => {
     return total;
 });
 
-// 计算已扫的散件数量（实际产品数量）
-const scannedSingleCount = computed(() => {
-    let count = 0;
+// ===== 核验单位统计：整箱按 1 个单位、散件产品码按 1 个单位 =====
+// 不能按箱内码数量累加 —— 整箱发货 1 箱 5 码时，实际只需扫 1 个箱码，
+// 累加箱内码会显示成「应核验 5」，与实际核验动作不符。
+const expectedBoxCount = computed(
+    () => allCodes.value.filter(item => item.type === 'box').length
+);
 
-    // 统计直接扫描的散件
-    allCodes.value.forEach(item => {
-        if (item.type !== 'box' && scannedCodes.value.has(item.code)) {
-            count++;
-        }
-    });
+const expectedSingleCount = computed(
+    () => allCodes.value.filter(item => item.type !== 'box').length
+);
 
-    // 统计箱内被单独扫描的产品码
-    scannedCodes.value.forEach(code => {
-        // 检查是否是箱内产品码
-        for (const boxItem of allCodes.value) {
-            if (
-                boxItem.type === 'box' &&
-                boxItem.productCodes &&
-                boxItem.productCodes.includes(code)
-            ) {
-                // 只有当箱码本身没有被扫描时，才计算箱内单独扫描的产品码
-                if (!scannedCodes.value.has(boxItem.code)) {
-                    count++;
-                }
-                break;
-            }
-        }
-    });
+// 整箱已核验：扫了箱码，或箱内产品码被逐个扫全
+const isBoxVerified = (item: any) => {
+    if (scannedCodes.value.has(item.code)) return true;
+    const inner: string[] = item.productCodes || [];
+    return inner.length > 0 && inner.every(code => scannedCodes.value.has(code));
+};
 
-    return count;
-});
+const scannedBoxCount = computed(
+    () => allCodes.value.filter(item => item.type === 'box' && isBoxVerified(item)).length
+);
 
-// 计算已扫的整箱数量（实际产品数量）
-const scannedBoxCount = computed(() => {
-    let count = 0;
-    allCodes.value.forEach(item => {
-        if (item.type === 'box' && scannedCodes.value.has(item.code)) {
-            // 如果箱码被扫描，计算箱内所有产品数量
-            count += item.productCodes?.length || 0;
-        }
-    });
-    return count;
-});
+const scannedSingleCount = computed(
+    () =>
+        allCodes.value.filter(
+            item => item.type !== 'box' && scannedCodes.value.has(item.code)
+        ).length
+);
+
+// 单位文案：「1 箱 + 2 码」；只展示本单期望存在的类别，便于应/已核验两栏对齐比较
+const formatVerifyUnits = (boxCount: number, singleCount: number) => {
+    const parts: string[] = [];
+    if (expectedBoxCount.value > 0) parts.push(`${boxCount} 箱`);
+    if (expectedSingleCount.value > 0) parts.push(`${singleCount} 码`);
+    return parts.length > 0 ? parts.join(' + ') : '0';
+};
+
+const expectedUnitsText = computed(() =>
+    formatVerifyUnits(expectedBoxCount.value, expectedSingleCount.value)
+);
+
+const scannedUnitsText = computed(() =>
+    formatVerifyUnits(scannedBoxCount.value, scannedSingleCount.value)
+);
 
 // 计算是否所有码都已扫描
 const isAllScanned = computed(() => {
