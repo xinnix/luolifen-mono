@@ -9,7 +9,9 @@ import { config } from '/@/config';
 
 export const useTheme = defineStore('theme', () => {
 	const { app } = useBase();
+	// 后台固定为白天模式，不跟随系统暗色
 	const isDark = useDark();
+	isDark.value = false;
 	const { options } = module.get('theme');
 
 	// 当前主题

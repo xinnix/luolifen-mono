@@ -163,8 +163,28 @@ onMounted(() => {
 <style lang="scss">
 .app-slider {
 	$slider-menu-height: 50px;
-	--slider-bg-color: #2c3147;
-	--slider-text-color: #e5eaf3;
+
+	// 底色与品牌强调色
+	--slider-bg-color: #f9fafc;
+	--slider-text-color: #303133;
+	--slider-active-color: #bf1785;
+
+	// 文字层级
+	--slider-text-secondary: rgba(0, 0, 0, 0.6);
+	--slider-text-tertiary: rgba(0, 0, 0, 0.45);
+
+	// 卡片 / 浮层
+	--slider-card-bg: #fff;
+	--slider-card-border: rgba(0, 0, 0, 0.06);
+	--slider-surface-bg: rgba(0, 0, 0, 0.03);
+	--slider-border-color: rgba(0, 0, 0, 0.06);
+	--slider-hover-bg: rgba(0, 0, 0, 0.05);
+
+	// 搜索框
+	--slider-search-bg: #fff;
+	--slider-search-border: rgba(0, 0, 0, 0.08);
+	--slider-search-hover-border: rgba(0, 0, 0, 0.16);
+	--slider-search-placeholder: rgba(0, 0, 0, 0.35);
 
 	height: 100%;
 	background-color: var(--slider-bg-color);
@@ -176,15 +196,15 @@ onMounted(() => {
 	.user-info-card {
 		margin: 8px 12px;
 		padding: 10px;
-		background: rgba(255, 255, 255, 0.03);
+		background: var(--slider-card-bg);
 		border-radius: 6px;
-		border: 1px solid rgba(255, 255, 255, 0.05);
+		border: 1px solid var(--slider-card-border);
 		transition: all 0.3s ease;
 		flex-shrink: 0;
 		cursor: pointer;
 
 		&:hover {
-			background: rgba(255, 255, 255, 0.05);
+			background: var(--slider-surface-bg);
 		}
 
 		&.collapsed {
@@ -221,20 +241,22 @@ onMounted(() => {
 				transition: background-color 0.2s;
 
 				&:hover {
-					background: rgba(255, 255, 255, 0.1);
+					background: var(--slider-hover-bg);
 				}
 
 				.toggle-icon {
 					font-size: 12px;
-					color: rgba(255, 255, 255, 0.6);
-					transition: transform 0.3s ease, color 0.2s;
+					color: var(--slider-text-tertiary);
+					transition:
+						transform 0.3s ease,
+						color 0.2s;
 
 					&.expanded {
 						transform: rotate(180deg);
 					}
 
 					&:hover {
-						color: rgba(255, 255, 255, 0.9);
+						color: var(--slider-text-color);
 					}
 				}
 			}
@@ -243,7 +265,7 @@ onMounted(() => {
 				width: 28px;
 				height: 28px;
 				border-radius: 50%;
-				background: rgba(255, 255, 255, 0.1);
+				background: var(--slider-surface-bg);
 				display: flex;
 				align-items: center;
 				justify-content: center;
@@ -252,7 +274,7 @@ onMounted(() => {
 
 				.el-icon {
 					font-size: 14px;
-					color: rgba(255, 255, 255, 0.7);
+					color: var(--slider-text-secondary);
 				}
 			}
 
@@ -261,7 +283,7 @@ onMounted(() => {
 				min-width: 0;
 
 				.user-name {
-					color: rgba(255, 255, 255, 0.9);
+					color: var(--slider-text-color);
 					font-size: 13px;
 					font-weight: 500;
 					line-height: 1.2;
@@ -274,7 +296,7 @@ onMounted(() => {
 				.user-role {
 					display: flex;
 					align-items: center;
-					color: rgba(255, 255, 255, 0.6);
+					color: var(--slider-text-secondary);
 					font-size: 11px;
 					font-weight: 400;
 					line-height: 1.2;
@@ -309,13 +331,13 @@ onMounted(() => {
 							display: flex;
 							align-items: center;
 							padding: 2px 6px;
-							background: rgba(255, 255, 255, 0.03);
+							background: var(--slider-surface-bg);
 							border-radius: 3px;
 							transition: background-color 0.2s;
 							flex-shrink: 0;
 
 							&:hover {
-								background: rgba(255, 255, 255, 0.06);
+								background: var(--slider-hover-bg);
 							}
 
 							.brand-logo {
@@ -324,7 +346,7 @@ onMounted(() => {
 								border-radius: 2px;
 								margin-right: 4px;
 								object-fit: cover;
-								border: 1px solid rgba(255, 255, 255, 0.1);
+								border: 1px solid var(--slider-border-color);
 							}
 
 							.brand-logo-placeholder {
@@ -332,19 +354,19 @@ onMounted(() => {
 								height: 14px;
 								border-radius: 2px;
 								margin-right: 4px;
-								background: rgba(255, 255, 255, 0.1);
+								background: var(--slider-surface-bg);
 								display: flex;
 								align-items: center;
 								justify-content: center;
 
 								.el-icon {
 									font-size: 9px;
-									color: rgba(255, 255, 255, 0.5);
+									color: var(--slider-text-tertiary);
 								}
 							}
 
 							.brand-name {
-								color: rgba(255, 255, 255, 0.8);
+								color: var(--slider-text-secondary);
 								font-size: 11px;
 								font-weight: 400;
 								white-space: nowrap;
@@ -355,9 +377,8 @@ onMounted(() => {
 			}
 		}
 
-
 		&__company {
-			border-top: 1px solid rgba(255, 255, 255, 0.05);
+			border-top: 1px solid var(--slider-border-color);
 			padding-top: 6px;
 			margin-top: 2px;
 
@@ -365,28 +386,28 @@ onMounted(() => {
 				display: flex;
 				align-items: center;
 				padding: 4px 6px;
-				background: rgba(255, 255, 255, 0.03);
+				background: var(--slider-surface-bg);
 				border-radius: 4px;
 				// border-left: 2px solid rgba(64, 158, 255, 0.5);
 				transition: all 0.2s;
 
 				&.is-headquarters {
-					border-left-color: rgba(255, 193, 7, 0.6);
-					background: rgba(255, 193, 7, 0.05);
+					border-left-color: rgba(240, 173, 20, 0.9);
+					background: rgba(255, 193, 7, 0.14);
 				}
 
 				&:hover {
-					background: rgba(255, 255, 255, 0.06);
+					background: var(--slider-hover-bg);
 				}
 
 				.el-icon {
 					font-size: 11px;
 					margin-right: 5px;
-					color: rgba(255, 255, 255, 0.6);
+					color: var(--slider-text-secondary);
 				}
 
 				span {
-					color: rgba(255, 255, 255, 0.7);
+					color: var(--slider-text-secondary);
 					font-size: 12px;
 					font-weight: 400;
 					white-space: nowrap;
@@ -395,8 +416,6 @@ onMounted(() => {
 				}
 			}
 		}
-
-
 	}
 
 	// 折叠状态下的用户信息
@@ -406,17 +425,17 @@ onMounted(() => {
 		margin: 8px 12px;
 		flex-shrink: 0;
 		padding: 8px;
-		background: rgba(255, 255, 255, 0.03);
+		background: var(--slider-surface-bg);
 		border-radius: 6px;
-		border: 1px solid rgba(255, 255, 255, 0.05);
+		border: 1px solid var(--slider-card-border);
 		transition: background-color 0.2s;
 
 		&:hover {
-			background: rgba(255, 255, 255, 0.05);
+			background: var(--slider-surface-bg);
 		}
 
 		.mini-name {
-			color: rgba(255, 255, 255, 0.9);
+			color: var(--slider-text-color);
 			font-size: 13px;
 			font-weight: 500;
 			text-align: center;
@@ -435,7 +454,7 @@ onMounted(() => {
 		flex-shrink: 0;
 
 		span {
-			color: #fff;
+			color: var(--slider-text-color);
 			font-weight: bold;
 			font-size: 20px;
 			white-space: nowrap;
@@ -450,29 +469,29 @@ onMounted(() => {
 		flex-shrink: 0;
 
 		.el-input__wrapper {
-			background-color: rgba(255, 255, 255, 0.08);
-			border: 1px solid rgba(255, 255, 255, 0.1);
+			background-color: var(--slider-search-bg);
+			border: 1px solid var(--slider-search-border);
 			box-shadow: none;
 			height: 40px;
 			padding: 0 16px;
 			transition: all 0.3s;
 
 			&:hover {
-				background-color: rgba(255, 255, 255, 0.12);
-				border-color: rgba(255, 255, 255, 0.2);
+				background-color: var(--slider-search-bg);
+				border-color: var(--slider-search-hover-border);
 			}
 
 			&.is-focus {
-				background-color: rgba(255, 255, 255, 0.15);
-				border-color: var(--el-color-primary);
-				box-shadow: 0 0 0 2px rgba(64, 158, 255, 0.2);
+				background-color: var(--slider-search-bg);
+				border-color: var(--slider-active-color);
+				box-shadow: 0 0 0 2px rgba(191, 23, 133, 0.15);
 			}
 
 			.el-input__inner {
 				color: var(--slider-text-color);
 
 				&::placeholder {
-					color: rgba(229, 234, 243, 0.6);
+					color: var(--slider-search-placeholder);
 				}
 			}
 		}
@@ -497,9 +516,9 @@ onMounted(() => {
 			min-width: 14px;
 			padding: 0 3px;
 			border-radius: 4px;
-			background-color: rgba(255, 255, 255, 0.2);
+			background-color: var(--slider-hover-bg);
 			font-weight: bold;
-			color: #fff;
+			color: var(--slider-text-secondary);
 			transition: background-color 0.3s;
 		}
 
@@ -524,6 +543,10 @@ onMounted(() => {
 					&:hover {
 						background-color: var(--el-fill-color-light);
 					}
+
+					&.is-active {
+						color: var(--slider-active-color);
+					}
 				}
 			}
 
@@ -539,14 +562,13 @@ onMounted(() => {
 						flex-shrink: 0;
 					}
 
-					&.is-active,
 					&:hover {
-						background-color: rgba(0, 0, 0, 0.25);
-						color: #fff;
+						background-color: var(--slider-hover-bg);
 					}
 
 					&.is-active {
-						background-color: var(--el-color-primary);
+						background-color: var(--slider-active-color);
+						color: #fff;
 					}
 				}
 			}
@@ -563,7 +585,11 @@ onMounted(() => {
 		.app-slider__menu {
 			.el-sub-menu {
 				&.is-active {
-					background-color: rgba(0, 0, 0, 0.25);
+					background-color: var(--slider-active-color);
+
+					.el-sub-menu__title {
+						color: #fff;
+					}
 				}
 			}
 		}

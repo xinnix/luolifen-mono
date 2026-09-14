@@ -47,7 +47,7 @@ v-model="form.verifyCode" :placeholder="$t('验证码')" maxlength="4"
 			<cl-svg name="bg"></cl-svg>
 		</div>
 
-		<a href="https://cool-js.com" class="copyright"> Copyright © COOL </a>
+		<div class="copyright">copyright @ 罗丽芬集团</div>
 	</div>
 </template>
 

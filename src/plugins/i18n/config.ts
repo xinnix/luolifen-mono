@@ -6,9 +6,10 @@ import { config } from '/@/config';
 export default (): ModuleConfig => {
 	return {
 		order: 100,
-		toolbar: {
-			component: import('./components/switch.vue')
-		},
+		// 顶栏的中英文切换按钮已隐藏，需要时取消注释即可恢复
+		// toolbar: {
+		// 	component: import('./components/switch.vue')
+		// },
 		install(app) {
 			const i18n = createI18n({
 				legacy: false,

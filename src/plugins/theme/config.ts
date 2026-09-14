@@ -8,10 +8,11 @@ export default (): ModuleConfig => {
 	return {
 		enable: true,
 		order: 99,
-		toolbar: {
-			component: import('./components/theme.vue'),
-			h5: false
-		},
+		// 顶栏的主题管理按钮（含暗黑模式切换）已隐藏，需要时取消注释即可恢复
+		// toolbar: {
+		// 	component: import('./components/theme.vue'),
+		// 	h5: false
+		// },
 		options: {
 			// 默认主题（品牌色）
 			name: 'meigui',
