@@ -2426,6 +2426,8 @@ export class InventoryTransferService extends BaseService {
 
     // 箱码按接收情况处理：全收→移收货方；部分→拆包留在发货方；全缺→留在发货方
     const boxResults: Record<string, string> = {};
+    // 整箱缺失快照（箱→箱内码）：整箱未扫码时按原子单位挂起，解决界面可整箱一键处理
+    const missingBoxMap: Record<string, string[]> = {};
     const boxCodes = transfer.boxCodes;
     if (boxCodes && boxCodes.length > 0) {
       // 构建 箱码→箱内产品码 映射（来自发货扫码明细）
@@ -2445,10 +2447,29 @@ export class InventoryTransferService extends BaseService {
         const boxProducts = boxProductMap.get(boxCode) || [];
         const receivedInBox = boxProducts.filter(c => receivedSet.has(c));
         if (receivedInBox.length === boxProducts.length) {
+          // 注意：boxProducts 为空（历史 miduo 占位箱无成员快照）时 0 === 0 也会落到这里，
+          // 按"整箱已收"处理——与历史行为一致，此处只在日志上暴露异常
+          if (boxProducts.length === 0) {
+            this.logger.warn('箱内码快照为空，按整箱已收处理', {
+              transferId: id,
+              boxCode,
+            });
+          }
           boxesToMove.push(boxCode);
           boxResults[boxCode] = 'received';
         } else if (receivedInBox.length === 0) {
           boxResults[boxCode] = 'missing';
+          // 整箱缺失：成员必须确实全部落在缺失清单内（防脏数据把不属本单的码算进箱），
+          // 落快照后由解决界面按整箱一键处理
+          const missingMembers = boxProducts.filter(c => missingSet.has(c));
+          if (missingMembers.length === boxProducts.length) {
+            missingBoxMap[boxCode] = missingMembers;
+          } else {
+            this.logger.warn('整箱成员未全部落在缺失清单，不按整箱缺失挂起', {
+              transferId: id,
+              boxCode,
+            });
+          }
         } else {
           // 部分收到：拆包留在发货方，自动阻止整箱再发货
           await manager.update(
@@ -2500,6 +2521,8 @@ export class InventoryTransferService extends BaseService {
       extraCodes: extraList,
       extraBoxes: suspendedBoxes,
       extraBoxMap,
+      // 整箱缺失快照（箱→箱内码），与多收的 extraBoxMap 对称
+      missingBoxMap,
       receivedStats,
       boxResults,
     };
@@ -2551,6 +2574,8 @@ export class InventoryTransferService extends BaseService {
       receivedCount: received.length,
       missingCount: missing.length,
       extraCount: extraList.length,
+      missingBoxCount: Object.keys(missingBoxMap).length,
+      extraBoxCount: suspendedBoxes.length,
     });
 
     // 收货入库：扫码核验按实际收到的码入账（与码状态同一事务，替代原事件异步入账）
@@ -3133,6 +3158,8 @@ export class InventoryTransferService extends BaseService {
     extraRemaining: Set<string>;
     extraBoxMap: Record<string, string[]>;
     extraBoxes: string[];
+    missingBoxMap: Record<string, string[]>;
+    missingBoxes: string[];
   } {
     const receiptMeta: any = transfer.receiptMeta || {};
     const exceptionMeta: any = transfer.exceptionMeta || {};
@@ -3146,6 +3173,9 @@ export class InventoryTransferService extends BaseService {
       receiptMeta.extraCodes || exceptionMeta.extraCodes || [];
     const extraBoxMap: Record<string, string[]> =
       receiptMeta.extraBoxMap || exceptionMeta.extraBoxMap || {};
+    // 整箱缺失快照（老数据无此字段 → 空，退化为逐码处理）
+    const missingBoxMap: Record<string, string[]> =
+      receiptMeta.missingBoxMap || exceptionMeta.missingBoxMap || {};
     return {
       missingAll,
       extraAll,
@@ -3157,6 +3187,8 @@ export class InventoryTransferService extends BaseService {
         : Array.isArray(exceptionMeta.extraBoxes)
         ? exceptionMeta.extraBoxes
         : Object.keys(extraBoxMap),
+      missingBoxMap,
+      missingBoxes: Object.keys(missingBoxMap),
     };
   }
 
@@ -3285,16 +3317,45 @@ export class InventoryTransferService extends BaseService {
     for (const b of pendingBoxRows) boxByCode.set(b.boxCode, b);
     const pendingBoxes = Array.from(boxByCode.values()).map((b: any) => ({
       ...b,
+      kind: 'extra' as const,
+      members: extraBoxMap[b.boxCode] || [],
+      totalCount: (extraBoxMap[b.boxCode] || []).length,
       remainingCount: (extraBoxMap[b.boxCode] || []).filter(c =>
         lists.extraRemaining.has(c)
       ).length,
     }));
+
+    // 缺失整箱（快照 ∩ 仍有剩余未解决内码）：缺失箱不落 packlog 挂起标记
+    // （靠 transferStatus=1 在途拦截），因此不能走 pendingBoxes 那条查询，一律现算。
+    // 产品信息取自发货扫码明细（多出箱不在明细里，故用 packlog 行自带的产品信息）
+    const metaByBox = new Map<string, any>();
+    for (const m of transfer.scannedMetadata || []) {
+      if (m?.type === 'box' && m.code) metaByBox.set(m.code, m);
+    }
+    const missingBoxMap = lists.missingBoxMap;
+    const pendingMissingBoxes = Object.entries(missingBoxMap)
+      .map(([boxCode, members]) => {
+        const meta = metaByBox.get(boxCode);
+        return {
+          boxCode,
+          kind: 'missing' as const,
+          members,
+          totalCount: members.length,
+          remainingCount: members.filter(c => lists.missingRemaining.has(c))
+            .length,
+          productName: meta?.productName || '',
+          productId: meta?.productId ?? null,
+        };
+      })
+      .filter(b => b.remainingCount > 0);
 
     return {
       transfer,
       pending,
       pendingBoxes,
       extraBoxMap: { ...extraBoxMap },
+      missingBoxMap: { ...missingBoxMap },
+      pendingMissingBoxes,
     };
   }
 
