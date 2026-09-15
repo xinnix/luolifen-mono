@@ -5,6 +5,11 @@
 }
 
 :root {
+	--bg-color: #f2f3f5;
+}
+
+// 暗色模式下保持自适应
+html.dark {
 	--bg-color: var(--el-fill-color-lighter);
 }
 
