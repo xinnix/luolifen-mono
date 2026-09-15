@@ -12,7 +12,7 @@
 
 		<!-- 内容区 -->
 		<view class="login-content">
-			<image class="logo-img" src="/static/logo.webp" mode="widthFix" />
+			<image class="logo-img" src="/static/logo-full.png" mode="widthFix" />
 			<view class="slogan">开启罗丽芬的美丽之旅</view>
 
 			<!-- 第一步：微信登录 -->
@@ -381,6 +381,11 @@ const edit = reactive({
 	display: flex;
 	align-items: center;
 	justify-content: center;
+
+	// 清除微信 button 默认 ::after 描边
+	&::after {
+		border: none;
+	}
 }
 
 .agree-row {
@@ -432,6 +437,15 @@ const edit = reactive({
 	border-radius: $app-radius-pill;
 	margin-bottom: $app-space-md;
 	border: 1rpx solid $app-border-color;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+
+	// 清除微信 button 默认 ::after 描边：默认圆角 10px 小于胶囊圆角，
+	// 会在按钮左右两端露出方角，看起来像多了一圈边框
+	&::after {
+		border: none;
+	}
 }
 
 .cancel-btn {
@@ -446,5 +460,10 @@ const edit = reactive({
 	display: flex;
 	align-items: center;
 	justify-content: center;
+
+	// 同 skip-btn，清除微信 button 默认 ::after 描边
+	&::after {
+		border: none;
+	}
 }
 </style>

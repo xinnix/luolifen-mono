@@ -18,7 +18,7 @@
 			<image class="bg-img" src="/static/verify-bg.png" mode="widthFix" />
 			<view class="bg-overlay"></view>
 
-			<!-- 弹性留白：上 2 下 3，让卡片自然落在"居中稍靠上"的位置（自适应各种屏高） -->
+			<!-- 弹性留白：上 1 下 1（基础留白 140/100rpx 略有差值），让卡片自然居中（自适应各种屏高） -->
 			<view class="v-flex v-flex-top"></view>
 
 			<!-- 中间卡片 -->
@@ -1097,7 +1097,7 @@ onLoad(async (options) => {
 	background: transparent;
 }
 
-/* 页面容器：flex 纵向布局，配合上下弹性留白让卡片"居中稍靠上"；
+/* 页面容器：flex 纵向布局，配合上下弹性留白让卡片"居中"；
    底色唯一 $app-bg-page（原三叠层渐变背景已归一，无需兼容层） */
 .verify-page {
 	position: relative;
@@ -1110,14 +1110,14 @@ onLoad(async (options) => {
 	padding-bottom: env(safe-area-inset-bottom);
 }
 
-/* 弹性留白：上 2 : 下 3，卡片中心约在内容区 40% 高度（居中稍靠上）；
+/* 弹性留白：上 1 : 下 1，卡片中心落在内容区约 50% 高度（居中）；
    flex-basis 保证内容较长时顶部仍有基本空隙 */
 .v-flex-top {
-	flex: 2 0 140rpx;
+	flex: 1 0 140rpx;
 }
 
 .v-flex-bottom {
-	flex: 3 0 100rpx;
+	flex: 1 0 100rpx;
 }
 
 /* 返回按钮样式 - 与小程序胶囊对齐；白底圆形按钮保证叠在大背景图上依然可见 */
@@ -1147,7 +1147,7 @@ onLoad(async (options) => {
 
 .bg-img {
 	position: absolute;
-	top: 0;
+	top: -80rpx; // 整体上提，顶部裁掉一段（与 .bg-overlay 同步，勿单独改）
 	left: 0;
 	width: 100vw;
 	height: 60vh; // 使用视口高度，更好适配不同屏幕
@@ -1158,10 +1158,11 @@ onLoad(async (options) => {
 	object-fit: cover; // 确保图片覆盖整个区域
 }
 
-/* 品牌橙渐隐蒙层：让顶部区域带上品牌氛围，向下渐隐保持内容区干净 */
+/* 品牌橙渐隐蒙层：让顶部区域带上品牌氛围，向下渐隐保持内容区干净
+   （与 .bg-img 同位置同尺寸，跟随其一起上提，不要单独调 top） */
 .bg-overlay {
 	position: absolute;
-	top: 0;
+	top: -80rpx;
 	left: 0;
 	width: 100vw;
 	height: 60vh;
@@ -1170,8 +1171,8 @@ onLoad(async (options) => {
 	z-index: 1;
 	background: linear-gradient(
 		180deg,
-		rgba($app-color-primary-rgb, 0.26) 0%,
-		rgba($app-color-primary-rgb, 0.1) 45%,
+		rgba($app-color-primary-rgb, 0.1) 0%,
+		rgba($app-color-primary-rgb, 0.03) 45%,
 		rgba($app-color-primary-rgb, 0) 100%
 	);
 }

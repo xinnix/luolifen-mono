@@ -12,7 +12,7 @@
 
 		<!-- 内容区 -->
 		<view class="setup-content">
-			<image class="logo-img" src="/static/logo.webp" mode="widthFix" />
+			<image class="logo-img" src="/static/logo-full.png" mode="widthFix" />
 			<view class="page-title">完善个人资料</view>
 			<view class="page-subtitle">授权昵称和头像，开启罗丽芬的美丽之旅</view>
 
@@ -42,7 +42,6 @@
 import { useThemeStore } from "/@/cool/store/theme";
 import { reactive, ref } from "vue";
 import { useCool, useStore } from "/@/cool";
-import { useUi } from "/$/cool-ui";
 import { useConfStore } from "/@/cool/store/conf";
 import { THEME } from "/@/styles/theme";
 import { onLoad, onShow } from "@dcloudio/uni-app";
@@ -52,7 +51,6 @@ const themeStore = useThemeStore();
 const { router, upload } = useCool();
 const { user } = useStore();
 
-const ui = useUi();
 const { conf } = useConfStore();
 
 // 保存中
@@ -87,19 +85,25 @@ onShow(() => {
 	}
 });
 
+// 统一取错误文案：upload 的 reject 传的是字符串，其余多为 Error
+function errMsg(err: any, fallback: string) {
+	return (typeof err === "string" ? err : err?.message) || fallback;
+}
+
 // 选择头像后立即上传换取 url
 async function onChooseAvatar(e: any) {
 	const { avatarUrl } = e.detail;
 	if (!avatarUrl) return;
 
 	try {
-		ui.showLoading("上传中...");
+		// mask 阻断重复点击，避免多次上传竞态后旧图覆盖新图
+		uni.showLoading({ title: "上传中...", mask: true });
 		const url = await upload({ path: avatarUrl });
 		form.avatarUrl = url;
-		ui.hideLoading();
+		uni.hideLoading();
 	} catch (err: any) {
-		ui.hideLoading();
-		ui.showToast(err.message || "头像上传失败，请重试");
+		uni.hideLoading();
+		uni.showToast({ title: errMsg(err, "头像上传失败，请重试"), icon: "none" });
 	}
 }
 
@@ -115,12 +119,12 @@ function onNicknameConfirm(e: any) {
 // 保存资料并继续登录流程
 async function save() {
 	if (!form.avatarUrl) {
-		ui.showToast("请选择头像");
+		uni.showToast({ title: "请选择头像", icon: "none" });
 		return;
 	}
 
 	if (!form.nickName) {
-		ui.showToast("请填写昵称");
+		uni.showToast({ title: "请填写昵称", icon: "none" });
 		return;
 	}
 
@@ -131,10 +135,10 @@ async function save() {
 			avatarUrl: form.avatarUrl,
 			nickName: form.nickName,
 		});
-		ui.showToast("资料保存成功");
+		uni.showToast({ title: "资料保存成功", icon: "none" });
 		finish();
 	} catch (err: any) {
-		ui.showToast(err.message || "保存失败，请重试");
+		uni.showToast({ title: errMsg(err, "保存失败，请重试"), icon: "none" });
 	} finally {
 		saving.value = false;
 	}

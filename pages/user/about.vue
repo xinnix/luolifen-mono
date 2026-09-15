@@ -9,7 +9,7 @@
 	<cl-page>
 		<view class="page-about">
 			<view class="logo">
-				<image src="/static/logo.webp" />
+				<image src="/static/logo-full.png" mode="aspectFit" />
 			</view>
 
 			<!-- 版本 -->
