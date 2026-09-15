@@ -776,15 +776,18 @@ function getBrandName(brandId: string | number) {
 // 按行实际位置区分名称样式，不直接依赖 level 颜色映射：
 // 数据中可能存在 level 与父级不一致的记录（如 level=0 却挂在父级下），
 // 若用 level 取色会导致这些记录被误标为"总部"。
-// 规则：真正无上级的总部(level=0 且无 parentId)绿色加粗；门店橙色；其余(区域/一级经销商)蓝色
+// 规则：经销商体系用主题色（当前为桃红），总部加粗、一级经销商/区域浅一档；
+// 门店是末端且数量最多，用中性灰退到背景，不再占主题色。
+// 门店走灰色后，前两档靠色相和加粗就够区分，不需要再靠明度硬撑间距。
+// 取值全部走变量，跟随主题/暗色切换，不写死色值
 function nameStyle(row: any) {
 	if (row.level === 0 && !row.parentId) {
-		return { color: '#67c23a', fontWeight: 600 };
+		return { color: 'var(--el-color-primary)', fontWeight: 600 };
 	}
 	if (row.isStore === 1) {
-		return { color: '#e6a23c' };
+		return { color: 'var(--el-text-color-secondary)' };
 	}
-	return { color: '#409eff' };
+	return { color: 'var(--el-color-primary-light-3)' };
 }
 
 // 处理导入命令
