@@ -21,6 +21,19 @@ import { ItemCodeMockService } from '../../service/mock';
       'productId',
     ],
     fieldLike: ['boxCode', 'productName'],
+    // 产品批次派生自箱内码(item_code_code.productBatchId)——码是批次唯一事实源，箱重绑后即时反映，无需给箱加列。
+    // 未绑定/已销毁码不计；同箱取最新一行的批次（正常应全部一致）。
+    select: [
+      'a.*',
+      `(SELECT pb.batchNo FROM item_code_code c
+         JOIN item_code_product_batch pb ON pb.id = c.productBatchId AND pb.isDeleted = 0
+         WHERE c.relatedBoxCode = a.boxCode AND c.isDestroyed = 0 AND c.productBatchId IS NOT NULL
+         ORDER BY c.id DESC LIMIT 1) as batchNo`,
+      `(SELECT JSON_LENGTH(pb.reports) FROM item_code_code c
+         JOIN item_code_product_batch pb ON pb.id = c.productBatchId AND pb.isDeleted = 0
+         WHERE c.relatedBoxCode = a.boxCode AND c.isDestroyed = 0 AND c.productBatchId IS NOT NULL
+         ORDER BY c.id DESC LIMIT 1) as reportCount`,
+    ],
     where: async ctx => {
       const { packTimeStart, packTimeEnd } = ctx.request.body;
       return [

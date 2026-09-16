@@ -1,6 +1,7 @@
 import { Inject, Post, Body } from '@midwayjs/core';
 import { CoolController, BaseController } from '@cool-midway/core';
 import { ItemCodeCodeEntity } from '../../entity/code';
+import { ItemCodeProductBatchEntity } from '../../entity/productbatch';
 import { ItemCodeCodeService } from '../../service/code';
 import { BatchCheckRequestDTO, BatchCheckResponseDTO } from '../../dto/code';
 /**
@@ -62,26 +63,41 @@ export class MockProductionDataDTO {
   service: ItemCodeCodeService,
   pageQueryOp: {
     fieldEq: [
-      'productId',
-      'batchId',
-      'type',
-      'currentDealerId',
-      'transferStatus',
-      'status',
-      'isSold',
-      'brandId',
-      'exceptionPending',
-      'exceptionType',
-      'isDestroyed',
+      'a.productId',
+      'a.batchId',
+      'a.productBatchId',
+      'a.type',
+      'a.currentDealerId',
+      'a.transferStatus',
+      'a.status',
+      'a.isSold',
+      'a.brandId',
+      'a.exceptionPending',
+      'a.exceptionType',
+      'a.isDestroyed',
     ],
-    fieldLike: ['codeValue'],
+    fieldLike: ['a.codeValue'],
+    // 关联产品批次：带出批次号与报告数量（产品批次也有 productId/brandId，故上面 fieldEq 全部加 a. 前缀避免歧义）
+    join: [
+      {
+        entity: ItemCodeProductBatchEntity,
+        alias: 'pb',
+        condition: 'a.productBatchId = pb.id',
+        type: 'leftJoin',
+      },
+    ],
+    select: [
+      'a.*',
+      'pb.batchNo as batchNo',
+      'JSON_LENGTH(pb.reports) as reportCount',
+    ],
     extend: async (find, ctx) => {
       // 销毁状态过滤：默认不展示已销毁码（与库存散件等其它调用保持一致）
       // 前端显式传 isDestroyed=0/1 按参数过滤;传 includeDestroyed=true 时展示全部(含已销毁)
       const body = ctx?.request?.body || {};
       const explicit = body.isDestroyed === 0 || body.isDestroyed === 1;
       if (!explicit && !body.includeDestroyed) {
-        find.andWhere('isDestroyed = false');
+        find.andWhere('a.isDestroyed = false');
       }
     },
   },

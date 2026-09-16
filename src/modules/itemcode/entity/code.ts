@@ -27,6 +27,11 @@ export class ItemCodeCodeEntity extends BaseEntity {
   @Column({ comment: '生成批次ID', nullable: true })
   batchId: number;
 
+  // 产品批次ID，指向 item_code_product_batch；与上面的「生成批次」语义不同，运营逐箱指派后扇出写入
+  @Index()
+  @Column({ comment: '产品批次ID', nullable: true })
+  productBatchId: number;
+
   @Column({ comment: '关联产品ID', nullable: true })
   productId: number;
 

@@ -10,6 +10,7 @@ import { ILogger } from '@midwayjs/logger';
 import { ItemCodeVerifyLogEntity } from '../entity/verifylog';
 import { ItemCodeVerifyFlowEntity } from '../entity/verify_flow';
 import { ItemCodeCodeEntity } from '../entity/code';
+import { ItemCodeProductBatchEntity } from '../entity/productbatch';
 import { ProductProductEntity } from '../../product/entity/product';
 import { ItemCodeBatchService } from './batch';
 import { DealerDealerEntity } from '../../dealer/entity/dealer';
@@ -36,6 +37,9 @@ export class ItemcodeVerifyLogService extends BaseService {
 
   @InjectEntityModel(ItemCodeCodeEntity)
   itemCodeCodeEntity: Repository<ItemCodeCodeEntity>;
+
+  @InjectEntityModel(ItemCodeProductBatchEntity)
+  itemCodeProductBatchEntity: Repository<ItemCodeProductBatchEntity>;
 
   @InjectEntityModel(ProductProductEntity)
   productProductEntity: Repository<ProductProductEntity>;
@@ -297,6 +301,26 @@ export class ItemcodeVerifyLogService extends BaseService {
       // 状态查询失败不阻塞验真主流程
     }
 
+    // 产品批次检测报告：批次未指派 / 已禁用 / 无报告 时返回空数组，前端据此不展示入口。
+    // 查询失败不阻塞验真主流程。
+    let inspectionReports: { name: string; url: string }[] = [];
+    let batchNo: string | null = null;
+    if (codeInfo.productBatchId) {
+      try {
+        const batch = await this.itemCodeProductBatchEntity.findOne({
+          where: {
+            id: codeInfo.productBatchId,
+            status: 1,
+            isDeleted: 0,
+          },
+        });
+        inspectionReports = batch?.reports || [];
+        batchNo = batch?.batchNo || null;
+      } catch (e) {
+        // 忽略批次查询异常
+      }
+    }
+
     //返回更新后的结果
     return {
       ...result,
@@ -323,6 +347,10 @@ export class ItemcodeVerifyLogService extends BaseService {
       codeValue: decryptedCode,
       currentDealerId: codeInfo.currentDealerId,
       currentDealerName: codeInfo.currentDealerName,
+      // 产品批次检测报告（无批次/禁用/无报告时 inspectionReports 为空数组）
+      productBatchId: codeInfo.productBatchId || null,
+      batchNo,
+      inspectionReports,
     };
   }
 
