@@ -95,17 +95,24 @@ export class ItemCodeProductBatchService extends BaseService {
   }
 
   /**
-   * 逐箱指派：把产品批次写到该箱内所有未销毁的码上。
+   * 指派：把产品批次写到箱内所有未销毁的码上，支持多箱批量（boxCodes）或单箱（boxCode）。
    * 拆包(packStatus=2)不解除箱籍，relatedBoxCode 仍在，故散出的码也一并归属，符合"箱及箱内产品同批次"。
    * 改派幂等：再次 assign 直接覆盖。
    */
   async assignBatch(data: any) {
     const productBatchId = data?.productBatchId;
-    const boxCode = data?.boxCode;
+    // 兼容单箱 boxCode 与批量 boxCodes，去重
+    const boxCodes: string[] = Array.from(
+      new Set(
+        (Array.isArray(data?.boxCodes) ? data.boxCodes : [data?.boxCode])
+          .filter(c => typeof c === 'string' && c.trim())
+          .map(c => c.trim())
+      )
+    );
     if (!productBatchId) {
       throw new CoolCommException('产品批次ID不能为空');
     }
-    if (!boxCode) {
+    if (boxCodes.length === 0) {
       throw new CoolCommException('箱码不能为空');
     }
     const batch = await this.productBatchEntity.findOneBy({
@@ -116,28 +123,40 @@ export class ItemCodeProductBatchService extends BaseService {
       throw new CoolCommException('产品批次不存在');
     }
 
-    // 校验：批次所属产品必须与该箱内产品一致（同产品即同货号），防止把报告绑错产品
-    const boxCodes = await this.itemCodeEntity.find({
-      where: { relatedBoxCode: boxCode, isDestroyed: 0 },
-      select: ['productId', 'catNumber'],
+    // 校验：批次所属产品必须与每箱内产品一致（同产品即同货号），防止把报告绑错产品
+    const codes = await this.itemCodeEntity.find({
+      where: { relatedBoxCode: In(boxCodes), isDestroyed: 0 },
+      select: ['relatedBoxCode', 'productId', 'catNumber'],
     });
-    if (boxCodes.length === 0) {
-      throw new CoolCommException('该箱内没有可绑定的产品码');
+    // 按箱归组，逐箱校验非空且产品一致
+    const codesByBox = new Map<string, { productId: number }[]>();
+    for (const c of codes) {
+      const list = codesByBox.get(c.relatedBoxCode) || [];
+      list.push(c);
+      codesByBox.set(c.relatedBoxCode, list);
     }
-    const mismatched = boxCodes.some(
-      c => Number(c.productId) !== Number(batch.productId)
-    );
-    if (mismatched) {
-      throw new CoolCommException(
-        `批次所属产品（货号 ${batch.catNumber || batch.productId}）与箱内产品货号不一致，无法绑定`
+    for (const boxCode of boxCodes) {
+      const boxCodesList = codesByBox.get(boxCode);
+      if (!boxCodesList || boxCodesList.length === 0) {
+        throw new CoolCommException(`箱 ${boxCode} 内没有可绑定的产品码`);
+      }
+      const mismatched = boxCodesList.some(
+        c => Number(c.productId) !== Number(batch.productId)
       );
+      if (mismatched) {
+        throw new CoolCommException(
+          `箱 ${boxCode} 内产品与批次所属产品（货号 ${
+            batch.catNumber || batch.productId
+          }）货号不一致，无法绑定`
+        );
+      }
     }
 
     const res = await this.itemCodeEntity.update(
-      { relatedBoxCode: boxCode, isDestroyed: 0 },
+      { relatedBoxCode: In(boxCodes), isDestroyed: 0 },
       { productBatchId }
     );
-    return { affected: res.affected || 0 };
+    return { affected: res.affected || 0, boxCount: boxCodes.length };
   }
 
   /**

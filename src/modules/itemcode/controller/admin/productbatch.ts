@@ -14,7 +14,7 @@ import { SelectQueryBuilder } from 'typeorm';
   entity: ItemCodeProductBatchEntity,
   service: ItemCodeProductBatchService,
   serviceApis: [
-    { method: 'assignBatch', summary: '逐箱指派产品批次' },
+    { method: 'assignBatch', summary: '指派产品批次（支持多箱批量）' },
     { method: 'unassignBatch', summary: '撤销箱的产品批次指派' },
   ],
   pageQueryOp: {
