@@ -108,6 +108,16 @@
 					</view>
 
 
+					<!-- 检测报告入口：仅当该产品所属批次有可用报告时展示 -->
+					<button
+						class="report-btn"
+						v-if="verifyResult?.inspectionReports?.length"
+						@click="viewReport"
+					>
+						<uni-icons type="file-text" size="20" :color="THEME.primary" />
+						<text>查看检测报告</text>
+					</button>
+
 					<!-- 门店未签收提示 -->
 					<view class="not-in-store-tip" v-if="verifyResult?.isInStore === 0">
 						<uni-icons type="info-filled" size="20" :color="THEME.warning" />
@@ -120,6 +130,7 @@
 					</view>
 					<!-- 普通用户积分领取按钮 -->
 					<view class="points-section"
+						:class="{ 'has-report': verifyResult?.inspectionReports?.length }"
 						v-if="(user.info as any)?.identity == 'user' && verifyResult?.buyPoint > 0 && verifyResult?.isInStore === 1 && !verifyResult?.isQualityIssue">
 						<!-- 已被领取：按钮直接置灰，无需点击后再提示 -->
 						<button class="score-btn claimed" v-if="verifyResult?.buyPointClaimed" disabled>
@@ -228,7 +239,7 @@
 						</view>
 					</view>
 					<!-- 继续认证按钮 -->
-						<button class="score-btn" @click="backToHome" v-else>
+						<button class="score-btn" @click="continueVerify" v-else>
 							<uni-icons type="gift-filled" size="20" color="#ffffff" />
 							<text>继续认证</text>
 						</button>
@@ -950,13 +961,22 @@ function navigateToMall() {
 	router.back();
 }
 
-// 关闭弹窗并返回首页
-function backToHome() {
-	hidePointsSuccessDialog();
-	router.push({
-		path: "/pages/scan/verify",
-		mode: "reLaunch",
-	});
+// 查看检测报告：报告随验真结果一次性下发，暂存后跳转报告页（避免 URL 超长）
+function viewReport() {
+	const reports = verifyResult.value?.inspectionReports || [];
+	if (!reports.length) {
+		return;
+	}
+	try {
+		uni.setStorageSync("inspectionReport", {
+			reports,
+			productName: verifyResult.value?.productName || "",
+			batchNo: verifyResult.value?.batchNo || "",
+		});
+	} catch (e) {
+		console.log("暂存检测报告失败:", e);
+	}
+	router.push({ path: "/pages/scan/report" });
 }
 
 // 继续验真：关闭弹窗并重置页面状态，直接进入扫码流程
@@ -1473,6 +1493,11 @@ onLoad(async (options) => {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
+
+	// 有检测报告时积分按钮贴近报告按钮（与初始页「开始扫码→返回商城」20rpx 间距一致）
+	&.has-report .score-btn {
+		margin-top: 20rpx;
+	}
 }
 
 .score-btn {
@@ -2213,6 +2238,30 @@ onLoad(async (options) => {
 	.uni-icons {
 		flex-shrink: 0;
 		color: $app-color-warning;
+	}
+}
+
+/* 查看检测报告入口（描边次级按钮，与 mall-btn 观感一致） */
+.report-btn {
+	width: 100%;
+	height: 88rpx;
+	background: transparent;
+	color: $app-color-primary;
+	font-size: $app-font-body-lg;
+	font-weight: 600;
+	border: 3rpx solid $app-color-primary;
+	border-radius: $app-radius-pill;
+	// 下方不留白：与积分按钮的间距由对方 margin-top 提供（对齐初始页「返回商城」的 20rpx 节奏）
+	margin: 32rpx 0 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 12rpx;
+	letter-spacing: 0.8rpx;
+	box-sizing: border-box;
+
+	.uni-icons {
+		flex-shrink: 0;
 	}
 }
 
