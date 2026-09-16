@@ -317,6 +317,29 @@ const Table = useTable({
 			minWidth: 120,
 			formatter: row => row.batchId || '-'
 		},
+		{
+			label: t('产品批次'),
+			prop: 'batchNo',
+			minWidth: 160,
+			render(row: any) {
+				if (!row.batchNo) {
+					return '-';
+				}
+				const children = [h('span', {}, row.batchNo)];
+				// 报告数量标记（0/空不展示）
+				const cnt = Number(row.reportCount) || 0;
+				if (cnt > 0) {
+					children.push(
+						h(
+							ElTag,
+							{ type: 'success', effect: 'light', size: 'small', style: 'margin-left:6px' },
+							() => `${t('报告')} ${cnt}`
+						)
+					);
+				}
+				return h('div', { style: 'display:flex;align-items:center;' }, children);
+			}
+		},
 		// { label: t("关联产品ID"), prop: "productId", minWidth: 120 },
 		{
 			label: t('品牌'),
@@ -450,6 +473,30 @@ const Search = useSearch({
 				options: []
 			},
 			value: selectedBrand
+		},
+		{
+			label: t('产品批次'),
+			prop: 'productBatchId',
+			component: {
+				name: 'cl-select-table',
+				props: {
+					title: t('选择产品批次'),
+					service: service.itemcode.productbatch,
+					columns: [
+						{ label: t('批次号'), prop: 'batchNo', minWidth: 120 },
+						{ label: t('产品名称'), prop: 'productName', minWidth: 140 },
+						{ label: t('货号'), prop: 'catNumber', minWidth: 120 }
+					],
+					dict: { text: 'batchNo' },
+					multiple: false,
+					pickerType: 'text',
+					placeholder: t('按产品批次筛选'),
+					onChange() {
+						// 选中/清空批次后按当前筛选刷新
+						Crud.value?.refresh();
+					}
+				}
+			}
 		},
 		{
 			label: t('码值'),

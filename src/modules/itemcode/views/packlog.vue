@@ -3,6 +3,10 @@
 		<cl-row>
 			<!-- 刷新按钮 -->
 			<cl-refresh-btn />
+			<!-- 绑定产品批次（批量：勾选箱码后统一绑定） -->
+			<el-button type="warning" :disabled="!Table?.selection.length" @click="openBatchBind">
+				绑定批次
+			</el-button>
 			<!-- 新增按钮 -->
 			<!-- <cl-add-btn /> -->
 			<!-- 批量确认按钮 -->
@@ -16,7 +20,24 @@
 
 		<cl-row>
 			<!-- 数据表格 -->
-			<cl-table ref="Table" />
+			<cl-table ref="Table">
+				<!-- 产品批次：批次号 + 报告数量标记（核对用） -->
+				<template #column-batchNo="{ scope }">
+					<span v-if="!scope.row.batchNo" class="batch-empty">未绑定</span>
+					<span v-else class="batch-cell">
+						<el-tag type="primary" effect="light" size="small">{{ scope.row.batchNo }}</el-tag>
+						<el-tag
+							v-if="Number(scope.row.reportCount) > 0"
+							type="success"
+							effect="light"
+							size="small"
+							style="margin-left: 6px"
+						>
+							报告 {{ Number(scope.row.reportCount) }}
+						</el-tag>
+					</span>
+				</template>
+			</cl-table>
 		</cl-row>
 
 		<cl-row>
@@ -94,6 +115,47 @@
 				</div>
 			</div>
 		</el-dialog>
+
+		<!-- 绑定产品批次 -->
+		<el-dialog
+			v-model="bindBatchVisible"
+			title="绑定产品批次"
+			width="520px"
+			:close-on-click-modal="false"
+		>
+			<div class="bind-batch">
+				<div class="bind-batch__tip">
+					已选 <b>{{ bindBatchBoxCodes.length }}</b> 箱
+					<span class="ml-2">产品：{{ bindBatchProductName || '--' }}。仅可绑定与该产品货号一致的批次。</span>
+				</div>
+				<div class="bind-batch__picker">
+					<el-select
+						v-model="bindBatchId"
+						:loading="bindBatchLoadingOptions"
+						placeholder="点击选择要绑定的产品批次"
+						clearable
+						filterable
+						style="width: 100%"
+					>
+						<el-option
+							v-for="opt in bindBatchOptions"
+							:key="opt.value"
+							:label="opt.label"
+							:value="opt.value"
+						/>
+					</el-select>
+					<div v-if="!bindBatchLoadingOptions && bindBatchOptions.length === 0" class="bind-batch__empty">
+						该箱所属产品暂无可绑定的批次，请先到「产品批次」页新建。
+					</div>
+				</div>
+			</div>
+			<template #footer>
+				<el-button @click="bindBatchVisible = false">取消</el-button>
+				<el-button type="primary" :loading="bindBatchLoading" @click="submitBindBatch">
+					确定绑定
+				</el-button>
+			</template>
+		</el-dialog>
 	</cl-crud>
 </template>
 
@@ -152,6 +214,87 @@ function buildBrandOptions() {
 const detailVisible = ref(false);
 const detailLoading = ref(false);
 const detailInfo = ref<any>(null);
+
+// 绑定产品批次（批量指派：勾选多箱统一绑定，扇出到各箱内所有未销毁码）
+const bindBatchVisible = ref(false);
+const bindBatchLoading = ref(false);
+const bindBatchLoadingOptions = ref(false);
+const bindBatchBoxCodes = ref<string[]>([]);
+const bindBatchProductId = ref<number | undefined>(undefined);
+const bindBatchProductName = ref('');
+const bindBatchId = ref<number | undefined>(undefined);
+const bindBatchOptions = ref<{ label: string; value: number }[]>([]);
+
+async function openBatchBind() {
+	const selection: any[] = Table.value?.selection || [];
+	if (!selection.length) {
+		ElMessage.warning('请先勾选要绑定批次的箱');
+		return;
+	}
+	// 仅「已收箱」的箱可绑定（与原行内按钮口径一致）
+	if (selection.some(r => r.status !== 1)) {
+		ElMessage.warning('仅「已收箱」的箱可绑定批次，请调整勾选');
+		return;
+	}
+	// 批次挂在产品（货号）下，跨产品无法共用一个批次
+	const productIds = Array.from(
+		new Set(selection.map(r => Number(r.productId)).filter(Boolean))
+	);
+	if (productIds.length === 0) {
+		ElMessage.warning('所选箱缺少产品信息，无法绑定批次');
+		return;
+	}
+	if (productIds.length > 1) {
+		ElMessage.warning('所选箱包含多个产品，请按产品分别绑定');
+		return;
+	}
+	bindBatchBoxCodes.value = selection.map(r => r.boxCode);
+	bindBatchProductId.value = productIds[0];
+	bindBatchProductName.value = selection[0]?.productName || '';
+	bindBatchId.value = undefined;
+	bindBatchOptions.value = [];
+	bindBatchVisible.value = true;
+	// 仅列与该产品货号一致的批次（后端仍会硬校验）
+	bindBatchLoadingOptions.value = true;
+	try {
+		const list: any = await service.itemcode.productbatch.list({
+			productId: bindBatchProductId.value,
+			status: 1
+		});
+		bindBatchOptions.value = (Array.isArray(list) ? list : []).map((b: any) => ({
+			label: `${b.batchNo}（货号 ${b.catNumber || '--'}）`,
+			value: b.id
+		}));
+	} catch (e) {
+		console.error('加载可选批次失败:', e);
+	} finally {
+		bindBatchLoadingOptions.value = false;
+	}
+}
+
+async function submitBindBatch() {
+	if (!bindBatchId.value) {
+		ElMessage.warning('请选择要绑定的产品批次');
+		return;
+	}
+	bindBatchLoading.value = true;
+	try {
+		const res: any = await service.itemcode.productbatch.assignBatch({
+			productBatchId: bindBatchId.value,
+			boxCodes: bindBatchBoxCodes.value
+		});
+		ElMessage.success(
+			`绑定成功，${bindBatchBoxCodes.value.length} 箱共影响 ${res?.affected ?? 0} 个产品码`
+		);
+		bindBatchVisible.value = false;
+		// 列表「产品批次」列派生自箱内码，刷新以即时反映
+		refresh();
+	} catch (e: any) {
+		ElMessage.error(e?.message || '绑定失败');
+	} finally {
+		bindBatchLoading.value = false;
+	}
+}
 
 // 打开箱码详情
 async function openDetail(row) {
@@ -495,6 +638,7 @@ const Table = useTable({
 		{ type: 'selection' },
 		{ label: t('仓库号'), prop: 'warehouseNo', minWidth: 100 },
 		{ label: t('批次号'), prop: 'storageNo', minWidth: 140 },
+		{ label: t('产品批次'), prop: 'batchNo', minWidth: 160 },
 		{ label: t('产品编号'), prop: 'productNo', minWidth: 100 },
 		{ label: t('箱码'), prop: 'boxCode', minWidth: 140 },
 		{
@@ -779,5 +923,35 @@ onMounted(async () => {
 	font-weight: 500;
 	color: #303133;
 	margin-bottom: 10px;
+}
+
+.bind-batch__tip {
+	font-size: 13px;
+	color: #606266;
+	line-height: 1.6;
+	margin-bottom: 16px;
+}
+
+.bind-batch__tip .ml-2 {
+	margin-left: 8px;
+}
+
+.bind-batch__picker {
+	min-width: 300px;
+}
+
+.bind-batch__empty {
+	margin-top: 8px;
+	font-size: 12px;
+	color: #e6a23c;
+}
+
+.batch-cell {
+	display: inline-flex;
+	align-items: center;
+}
+
+.batch-empty {
+	color: #c0c4cc;
 }
 </style>

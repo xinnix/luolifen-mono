@@ -129,7 +129,7 @@ import { useI18n } from 'vue-i18n';
 import { useCrud, useForm, useSearch, useTable } from '@cool-vue/crud';
 import { useCool } from '/@/cool';
 import { type PropType, computed, nextTick, reactive, ref, watch } from 'vue';
-import { cloneDeep, isArray, isEmpty, merge } from 'lodash-es';
+import { cloneDeep, isArray, isEmpty, isFunction, merge } from 'lodash-es';
 import { CircleClose } from '@element-plus/icons-vue';
 import { CrudProps } from '../../comm';
 
@@ -162,6 +162,10 @@ const props = defineProps({
 	placeholder: String,
 	// 请求服务
 	service: null,
+	// 固定查询参数（对象或返回对象的函数），每次刷新合并进请求
+	params: null,
+	// 弹窗内搜索项（不传则无搜索栏）
+	searchItems: Array as PropType<any[]>,
 	// 显示选择器
 	showPicker: {
 		type: Boolean,
@@ -222,14 +226,24 @@ const Table = useTable({
 	]
 });
 
-// cl-search
-const Search = useSearch();
+// cl-search（外部传入 searchItems 时启用弹窗内搜索）
+const Search = useSearch(
+	props.searchItems?.length ? { items: props.searchItems } : undefined
+);
+
+// 固定查询参数：支持对象或返回对象的函数
+function fixedParams(): any {
+	if (isFunction(props.params)) {
+		return (props.params as any)() || {};
+	}
+	return props.params || {};
+}
 
 // cl-crud
 const Crud = useCrud({
 	service: props.service,
 	async onRefresh(params, { next }) {
-		const res = await next(params);
+		const res = await next({ ...fixedParams(), ...params });
 
 		// 添加已加载列表的 id
 		loadIds.value.push(...res.list.map(e => e[dict.id]));
