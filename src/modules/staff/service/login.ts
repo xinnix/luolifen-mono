@@ -142,7 +142,17 @@ export class StaffLoginService extends BaseService {
     }
 
     // 3、签发 staff token（现有通用方法）
-    return this.token({ id: staff.id });
+    const data = await this.token({ id: staff.id });
+    // 附带账号展示信息，供小程序多账号快照直接入列，无需二次请求
+    return {
+      ...data,
+      staffId: staff.id,
+      adminId: user.id,
+      nickname: user.name || user.nickName || staff.nickname || params.username,
+      avatar: user.headImg || staff.avatar || '',
+      dealerName: user.dealerName || '',
+      phone: user.phone || staff.phone || '',
+    };
   }
 
   /**

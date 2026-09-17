@@ -7,6 +7,7 @@ import { v1 as uuid } from 'uuid';
 import { PluginService } from '../../plugin/service/info';
 import { StaffStaffEntity } from '../entity/staff';
 import { StaffWxService } from './wx';
+import { BaseSysUserEntity } from '../../base/entity/sys/user';
 import { BaseSysUserService } from '../../base/service/sys/user';
 
 /**
@@ -16,6 +17,9 @@ import { BaseSysUserService } from '../../base/service/sys/user';
 export class StaffStaffService extends BaseService {
   @InjectEntityModel(StaffStaffEntity)
   staffStaffEntity: Repository<StaffStaffEntity>;
+
+  @InjectEntityModel(BaseSysUserEntity)
+  baseSysUserEntity: Repository<BaseSysUserEntity>;
 
   @Inject()
   pluginService: PluginService;
@@ -107,27 +111,56 @@ export class StaffStaffService extends BaseService {
   }
 
   /**
+   * 查询当前用户手机号可关联的管理员账号列表
+   * 同一手机号名下可能有多个门店账号（一人管多店），登录时需让用户选择
+   */
+  async listBindAdmins(userId: number) {
+    const info = await this.person(userId);
+    if (!info?.phone) {
+      return [];
+    }
+    const list = await this.baseSysUserEntity.find({
+      where: { phone: info.phone, isDeleted: 0, status: 1 },
+      order: { id: 'ASC' },
+    });
+    // 脱敏返回，仅用于前端展示选择
+    return list.map((item) => ({
+      id: item.id,
+      username: item.username,
+      name: item.name || item.nickName,
+      headImg: item.headImg,
+      dealerId: item.dealerId,
+      dealerName: item.dealerName,
+    }));
+  }
+
+  /**
    * 关联管理员账户
    * @param userId
+   * @param adminId 可选；同手机号存在多个门店账号时由用户选择指定，不传则按手机号自动匹配
    */
-  async bindAdmin(userId: number) {
-    // 找到用户信息并拿到手机号
-    try {
-      const info = await this.person(userId);
-      if (!info) throw new CoolCommException('用户不存在');
-      // 找到管理员账户
+  async bindAdmin(userId: number, adminId?: number) {
+    const info = await this.person(userId);
+    if (!info) throw new CoolCommException('用户不存在');
+    if (!info.phone) throw new CoolCommException('请先绑定手机号');
 
-      const admin = await this.baseSysUserService.getInfoByPhone(info.phone);
-      await this.staffStaffEntity.update(
-        { id: userId },
-        {
-          adminId: admin.id,
-        }
-      );
+    if (adminId) {
+      // 用户指定账号：校验该账号手机号与当前用户一致，防止越权绑定他人账号
+      const admin = await this.baseSysUserEntity.findOneBy({
+        id: adminId,
+        phone: info.phone,
+        isDeleted: 0,
+      });
+      if (!admin) {
+        throw new CoolCommException('关联账户不存在');
+      }
+      await this.staffStaffEntity.update({ id: userId }, { adminId: admin.id });
       return admin;
-    } catch (err) {
-      throw new CoolCommException('关联账户不存在');
     }
-    // 更新用户信息
+
+    // 未指定：保持原逻辑，按手机号自动匹配
+    const admin = await this.baseSysUserService.getInfoByPhone(info.phone);
+    await this.staffStaffEntity.update({ id: userId }, { adminId: admin.id });
+    return admin;
   }
 }

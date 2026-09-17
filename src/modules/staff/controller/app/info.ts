@@ -47,8 +47,16 @@ export class AppStaffInfoController extends BaseController {
     );
   }
 
+  @Post('/listBindAdmins', { summary: '查询手机号可关联的管理员账号列表' })
+  async listBindAdmins() {
+    return this.ok(await this.staffStaffService.listBindAdmins(this.ctx.staff.id));
+  }
+
   @Post('/bindAdmin', { summary: '关联管理员账户' })
   async bindAdmin(@Body() body) {
-    return this.ok(await this.staffStaffService.bindAdmin(this.ctx.staff.id));
+    // 同手机号存在多个门店账号时，由用户选择 adminId 指定关联
+    return this.ok(
+      await this.staffStaffService.bindAdmin(this.ctx.staff.id, body?.adminId)
+    );
   }
 }
