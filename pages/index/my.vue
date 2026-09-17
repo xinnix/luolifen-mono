@@ -23,7 +23,8 @@
 
 			<!-- 工作台头部信息 -->
 			<view class="workspace-header">
-				<view class="user-section" @tap="toEdit">
+				<!-- 点击卡片弹出账号切换 -->
+				<view class="user-section" @tap="switcherVisible = true">
 					<cl-avatar :src="user.info?.avatarUrl" :size="100" />
 
 					<view class="user-info">
@@ -63,7 +64,8 @@
 						</view>
 					</view>
 
-					<view class="edit-icon">
+					<!-- 编辑入口（阻止冒泡，不触发账号切换） -->
+					<view class="edit-icon" @tap.stop="toEdit">
 						<cl-icon name="edit" :size="24" color="#9CA3AF" />
 					</view>
 				</view>
@@ -177,6 +179,12 @@
 						</template>
 					</cl-list-item> -->
 
+					<cl-list-item :label="t('切换账号')" @tap="switcherVisible = true">
+						<template #icon>
+							<cl-icon name="user" :size="40" />
+						</template>
+					</cl-list-item>
+
 					<cl-list-item :label="t('美容师')" @tap="toExpert">
 						<template #icon>
 							<cl-icon name="time" :size="40" />
@@ -206,6 +214,9 @@
 			</view>
 		</view>
 
+		<!-- 账号切换弹层 -->
+		<account-switch v-model="switcherVisible" />
+
 		<tabbar />
 	</cl-page>
 </template>
@@ -214,14 +225,18 @@
 import { onPullDownRefresh, onShow } from "@dcloudio/uni-app";
 import { useCool, useStore, module } from "/@/cool";
 import { useUi } from "/$/cool-ui";
-import { reactive } from "vue";
+import { reactive, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import Tabbar from "./components/tabbar.vue";
+import AccountSwitch from "/@/components/account-switch.vue";
 
 const { router } = useCool();
 const { user } = useStore();
 const ui = useUi();
 const { t } = useI18n();
+
+// 账号切换弹层
+const switcherVisible = ref(false);
 
 // 工作统计数据
 const workStats = reactive({

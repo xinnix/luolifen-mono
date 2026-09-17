@@ -4,11 +4,18 @@ import { isDev, config } from "../../config";
 import { storage } from "../utils";
 import { getLocale, t } from "/@/locale";
 
-// 请求队列
-let requests: any[] = [];
+// 请求队列（排队项携带各自的 reject，便于切换账号时整队取消）
+let requests: { run: (token: string) => void; reject: (err: any) => void }[] = [];
 
 // Token 是否刷新中
 let isRefreshing = false;
+
+// 取消所有排队中的静默刷新并复位刷新锁（切换账号时调用，防止旧会话的刷新结果串写新会话）
+export function cancelPendingRefresh(reason = "切换账号，请求已取消") {
+	requests.forEach(({ reject }) => reject({ message: reason }));
+	requests = [];
+	isRefreshing = false;
+}
 
 export default function request(options: any) {
 	const { user } = useStore();
@@ -52,6 +59,8 @@ export default function request(options: any) {
 							return reject({ message });
 						} else {
 							user.logout();
+							// 登出后仍需 reject，让等待方（如账号切换的校验）能感知失败
+							return reject({ message });
 						}
 					}
 
@@ -119,25 +128,36 @@ export default function request(options: any) {
 					// 是否在刷新中
 					if (!isRefreshing) {
 						isRefreshing = true;
+						// 记录发起刷新时的会话凭据，用于判断刷新期间是否发生了账号切换
+						const rt = storage.get("refreshToken");
 						user.refreshToken()
 							.then((token) => {
-								requests.forEach((cb) => cb(token));
+								requests.forEach(({ run }) => run(token));
 								requests = [];
 								isRefreshing = false;
 							})
 							.catch((err) => {
-								user.logout();
+								isRefreshing = false;
+								// 刷新期间发生了账号切换（refreshToken 已变化）则不再登出，由切换流程接管
+								if (storage.get("refreshToken") === rt) {
+									user.logout();
+								}
+								requests.forEach(({ reject }) => reject(err));
+								requests = [];
 								reject(err);
 							});
 					}
 
-					return new Promise((resolve) => {
+					return new Promise((resolve, reject) => {
 						// 继续请求
-						requests.push((token: string) => {
-							// 重新设置 token
-							AuthorizationStaff = token;
-							next();
-							resolve();
+						requests.push({
+							run: (token: string) => {
+								// 重新设置 token
+								AuthorizationStaff = token;
+								next();
+								resolve();
+							},
+							reject,
 						});
 					});
 				}

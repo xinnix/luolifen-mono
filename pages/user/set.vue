@@ -70,26 +70,34 @@
 			</cl-list>
 
 			<cl-list :radius="16">
-				<cl-list-item :label="t('切换账号')" @tap="router.push('/pages/user/login')" />
+				<cl-list-item :label="t('切换账号')" @tap="switcherVisible = true" />
 				<cl-list-item :label="t('退出登录')" :arrow-icon="false" @tap="user.logout()">
 					<cl-icon :size="36" name="exit" />
 				</cl-list-item>
 			</cl-list>
 		</view>
+
+		<!-- 账号切换弹层 -->
+		<account-switch v-model="switcherVisible" />
 	</cl-page>
 </template>
 
 <script lang="ts" setup>
 import { onReady } from "@dcloudio/uni-app";
+import { ref } from "vue";
 import { useApp, useCool, useStore } from "/@/cool";
 import { useUi } from "/$/cool-ui";
 import { useI18n } from "vue-i18n";
+import AccountSwitch from "/@/components/account-switch.vue";
 
 const { router, upload } = useCool();
 const { user } = useStore();
 const ui = useUi();
 const app = useApp();
 const { t } = useI18n();
+
+// 账号切换弹层
+const switcherVisible = ref(false);
 
 // 上传头像
 function uploadAvatar(e?: { detail: { avatarUrl: string } }) {

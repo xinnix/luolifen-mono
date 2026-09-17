@@ -43,17 +43,14 @@
 
 <script setup lang="ts">
 import { onMounted } from "vue";
+import { useStore } from "/@/cool";
+
+const { user } = useStore();
 
 // 页面方法
 const goToLogin = () => {
-	// 清除本地存储的用户信息
-	uni.removeStorageSync("userInfo");
-	uni.removeStorageSync("token");
-
-	// 跳转到登录页面
-	uni.reLaunch({
-		url: "/pages/user/login",
-	});
+	// 走统一的登出逻辑，避免裸删 token 留下 refreshToken 等残留
+	user.logout();
 };
 
 // 页面加载时的处理

@@ -22,14 +22,32 @@ const useUserStore = defineStore("user", function () {
 		storage.set("refreshToken", data.refreshToken, data.refreshExpire - 5);
 	}
 
+	// 直接写入会话凭据与到期时间戳（账号切换恢复快照用，时间戳为绝对毫秒）
+	function setCredentials(
+		tokenStr: string,
+		refreshTokenStr: string,
+		tokenDeadtime: number,
+		refreshDeadtime: number
+	) {
+		token.value = tokenStr;
+		uni.setStorageSync("token", tokenStr);
+		uni.setStorageSync("token_deadtime", tokenDeadtime);
+		uni.setStorageSync("refreshToken", refreshTokenStr);
+		uni.setStorageSync("refreshToken_deadtime", refreshDeadtime);
+	}
+
 	// 刷新标识
 	async function refreshToken() {
+		const rt = storage.get("refreshToken");
 		return service.staff.login
 			.refreshToken({
-				refreshToken: storage.get("refreshToken"),
+				refreshToken: rt,
 			})
 			.then((res) => {
-				setToken(res);
+				// 仅当会话未变化时写回；切换账号后旧会话迟到的刷新结果直接丢弃，避免覆盖新会话
+				if (storage.get("refreshToken") === rt) {
+					setToken(res);
+				}
 				return res.token;
 			});
 	}
@@ -89,6 +107,7 @@ const useUserStore = defineStore("user", function () {
 	return {
 		token,
 		setToken,
+		setCredentials,
 		refreshToken,
 		info,
 		get,

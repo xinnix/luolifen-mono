@@ -32,11 +32,9 @@
 						}}</text>
 					</view>
 				</view>
-				<view class="status-indicator">
-					<view class="status-dot"></view>
-				</view>
-				<view class="logout-action" @click="user.logout()">
-					<text class="logout-text">退出登录</text>
+				<!-- 更多操作：切换账号 / 退出登录 -->
+				<view class="more-action" @click="onMoreAction">
+					<uni-icons type="more-filled" size="22" color="#64748b"></uni-icons>
 				</view>
 			</view>
 
@@ -105,6 +103,9 @@
 				</view>
 			</view>
 		</view>
+		<!-- 账号切换弹层 -->
+		<account-switch v-model="switcherVisible" />
+
 		<tabbar />
 	</cl-page>
 </template>
@@ -113,9 +114,27 @@
 import { ref } from "vue";
 import { useUserStore } from "/@/cool/store/user";
 import Tabbar from "./components/tabbar.vue";
+import AccountSwitch from "/@/components/account-switch.vue";
 import { onLoad, onShow } from "@dcloudio/uni-app";
 
 const user = useUserStore();
+
+// 账号切换弹层
+const switcherVisible = ref(false);
+
+// 卡片更多操作：切换账号 / 退出登录
+const onMoreAction = () => {
+	uni.showActionSheet({
+		itemList: ["切换账号", "退出登录"],
+		success: (res) => {
+			if (res.tapIndex === 0) {
+				switcherVisible.value = true;
+			} else if (res.tapIndex === 1) {
+				user.logout();
+			}
+		},
+	});
+};
 
 // 跳转到收货列表
 const goToReceiveList = () => {
@@ -260,43 +279,19 @@ onLoad(() => {});
 		}
 	}
 
-	.status-indicator {
+	.more-action {
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		flex-shrink: 0;
-
-		.status-dot {
-			width: 12rpx;
-			height: 12rpx;
-			border-radius: 50%;
-			background: #059669;
-			animation: pulse 2s infinite;
-		}
-	}
-
-	.logout-action {
-		padding: 12rpx 24rpx;
-		border-radius: 999rpx;
-		border: 1px solid #fca5a5;
-		color: #ef4444;
-		font-size: 22rpx;
+		width: 64rpx;
+		height: 64rpx;
+		border-radius: 50%;
+		background-color: #f1f5f9;
 		flex-shrink: 0;
 	}
 
-	.logout-action:active {
+	.more-action:active {
 		opacity: 0.8;
-	}
-
-	@keyframes pulse {
-		0%,
-		100% {
-			opacity: 1;
-		}
-
-		50% {
-			opacity: 0.5;
-		}
 	}
 }
 

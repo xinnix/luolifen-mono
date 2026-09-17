@@ -41,6 +41,11 @@ declare namespace Eps {
 		codePrefix?: string;
 
 		/**
+		 * 主题编码（关联 brand_theme.code，空 = 默认主题）
+		 */
+		themeCode?: string;
+
+		/**
 		 * 是否删除
 		 */
 		isDeleted?: number;
@@ -827,6 +832,16 @@ declare namespace Eps {
 		reclaimedPointsTotal?: number;
 
 		/**
+		 * 回收购买积分
+		 */
+		reclaimedPurchasePoints?: number;
+
+		/**
+		 * 回收销售积分
+		 */
+		reclaimedSalePoints?: number;
+
+		/**
 		 * 是否质量问题退货 0-否 1-是
 		 */
 		isQualityIssue?: number;
@@ -1166,6 +1181,11 @@ declare namespace Eps {
 		 * 生成批次ID
 		 */
 		batchId?: number;
+
+		/**
+		 * 产品批次ID
+		 */
+		productBatchId?: number;
 
 		/**
 		 * 关联产品ID
@@ -2258,6 +2278,11 @@ declare namespace Eps {
 		 * 品牌ID
 		 */
 		brandId?: number;
+
+		/**
+		 * 账户类型 0用户账户 1美容师账户
+		 */
+		accountType?: number;
 
 		/**
 		 * 姓名（后台新增时录入，未关联时作为显示名）
@@ -3838,16 +3863,6 @@ declare namespace Eps {
 		outBound(data?: any): Promise<any>;
 
 		/**
-		 * 删除
-		 */
-		delete(data?: any): Promise<any>;
-
-		/**
-		 * 修改
-		 */
-		update(data?: any): Promise<any>;
-
-		/**
 		 * 单个信息
 		 */
 		info(data?: any): Promise<InventoryTransferEntity>;
@@ -3867,11 +3882,6 @@ declare namespace Eps {
 		}>;
 
 		/**
-		 * 新增
-		 */
-		add(data?: any): Promise<any>;
-
-		/**
 		 * 权限标识
 		 */
 		permission: {
@@ -3881,12 +3891,9 @@ declare namespace Eps {
 			revokeOutBound: string;
 			getTraceInfo: string;
 			outBound: string;
-			delete: string;
-			update: string;
 			info: string;
 			list: string;
 			page: string;
-			add: string;
 		};
 
 		/**
@@ -3899,12 +3906,9 @@ declare namespace Eps {
 			revokeOutBound: boolean;
 			getTraceInfo: boolean;
 			outBound: boolean;
-			delete: boolean;
-			update: boolean;
 			info: boolean;
 			list: boolean;
 			page: boolean;
-			add: boolean;
 		};
 
 		request: Service["request"];
@@ -4581,6 +4585,11 @@ declare namespace Eps {
 
 	interface StaffInfo {
 		/**
+		 * 查询手机号可关联的管理员账号列表
+		 */
+		listBindAdmins(data?: any): Promise<any>;
+
+		/**
 		 * 更新用户信息
 		 */
 		updatePerson(data?: any): Promise<any>;
@@ -4609,6 +4618,7 @@ declare namespace Eps {
 		 * 权限标识
 		 */
 		permission: {
+			listBindAdmins: string;
 			updatePerson: string;
 			bindPhone: string;
 			bindAdmin: string;
@@ -4620,6 +4630,7 @@ declare namespace Eps {
 		 * 权限状态
 		 */
 		_permission: {
+			listBindAdmins: boolean;
 			updatePerson: boolean;
 			bindPhone: boolean;
 			bindAdmin: boolean;

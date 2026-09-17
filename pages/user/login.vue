@@ -41,61 +41,150 @@
 				>
 					{{ accountLoading ? "登录中..." : "登录" }}
 				</button>
+
+				<!-- 协议勾选 -->
+				<view class="agreement-section">
+					<cl-checkbox v-model="agree" color="#FF4757" size="small">
+						<text class="agreement-text">已阅读并同意 </text>
+						<text class="link-text" @click="goToServiceAgreement">《服务协议》</text>
+						<text class="link-text" @click="goToPrivacyPolicy">《隐私政策》</text>
+					</cl-checkbox>
+				</view>
 			</view>
 			<!-- #endif -->
 
-			<!-- #ifndef APP-PLUS || H5 -->
-			<!-- 第一步：微信登录（微信小程序） -->
-			<button v-if="loginStep === 1" class="login-btn" @click="wxLogin" :disabled="loading">
-				{{ loading ? "登录中..." : "登录" }}
-			</button>
-
-			<!-- 第二步：获取手机号 -->
-			<button
-				v-if="loginStep === 2"
-				class="login-btn phone-btn"
-				open-type="getPhoneNumber"
-				@getphonenumber="getPhoneNumber"
-			>
-				绑定手机号
-			</button>
-
-			<!-- 第三步：关联管理员账号 -->
-			<button
-				v-if="loginStep === 3"
-				class="login-btn admin-btn"
-				@click="bindAdmin"
-				:disabled="bindingAdmin"
-			>
-				{{ bindingAdmin ? "关联中..." : "关联后台账号" }}
-			</button>
-
-			<!-- 跳过关联按钮 -->
-			<view class="agreement-section">
-				<text class="agreement-text">该小程序仅限罗丽芬旗下经销商相关管理人员使用</text>
+			<!-- #ifdef MP-WEIXIN -->
+			<!-- 微信小程序：双 Tab（微信登录 | 账号登录） -->
+			<view class="login-tabs">
+				<view
+					class="tab-item"
+					:class="{ active: activeTab === 'wx' }"
+					@tap="activeTab = 'wx'"
+				>
+					微信登录
+				</view>
+				<view
+					class="tab-item"
+					:class="{ active: activeTab === 'account' }"
+					@tap="activeTab = 'account'"
+				>
+					账号登录
+				</view>
 			</view>
 
-			<!-- 协议勾选 -->
-			<view class="agreement-section" v-if="loginStep === 1">
-				<cl-checkbox v-model="agree" color="#FF4757" size="small">
-					<text class="agreement-text">已阅读并同意 </text>
-					<text class="link-text" @click="goToServiceAgreement">《服务协议》</text>
-					<text class="link-text" @click="goToPrivacyPolicy">《隐私政策》</text>
-				</cl-checkbox>
+			<!-- 微信登录流程 -->
+			<view v-if="activeTab === 'wx'">
+				<!-- 第一步：微信登录 -->
+				<button v-if="loginStep === 1" class="login-btn" @click="wxLogin" :disabled="loading">
+					{{ loading ? "登录中..." : "登录" }}
+				</button>
+
+				<!-- 第二步：获取手机号 -->
+				<button
+					v-if="loginStep === 2"
+					class="login-btn phone-btn"
+					open-type="getPhoneNumber"
+					@getphonenumber="getPhoneNumber"
+				>
+					绑定手机号
+				</button>
+
+				<!-- 第三步：关联管理员账号（同手机号可能有多个门店账号，让用户选择） -->
+				<view v-if="loginStep === 3" class="admin-bind-section">
+					<view v-if="adminListLoading" class="admin-bind-empty">
+						<text class="empty-text">正在查询可关联的账号...</text>
+					</view>
+
+					<view v-else-if="adminList.length === 0" class="admin-bind-empty">
+						<text class="empty-text">未找到可关联的管理员账号，请联系管理员</text>
+					</view>
+
+					<template v-else>
+						<view
+							class="admin-item"
+							v-for="item in adminList"
+							:key="item.id"
+							@tap="bindAdmin(item.id)"
+						>
+							<cl-avatar :src="item.headImg" :size="64" />
+							<view class="admin-info">
+								<text class="admin-dealer">{{ item.dealerName || "未关联门店" }}</text>
+								<text class="admin-name">
+									{{ item.name || item.username }}
+									<template v-if="item.username">（{{ item.username }}）</template>
+								</text>
+							</view>
+							<text class="admin-bind-text">关联</text>
+						</view>
+					</template>
+				</view>
+
+				<view class="agreement-section">
+					<text class="agreement-text">该小程序仅限罗丽芬旗下经销商相关管理人员使用</text>
+				</view>
+
+				<!-- 协议勾选 -->
+				<view class="agreement-section" v-if="loginStep === 1">
+					<cl-checkbox v-model="agree" color="#FF4757" size="small">
+						<text class="agreement-text">已阅读并同意 </text>
+						<text class="link-text" @click="goToServiceAgreement">《服务协议》</text>
+						<text class="link-text" @click="goToPrivacyPolicy">《隐私政策》</text>
+					</cl-checkbox>
+				</view>
+
+				<!-- 登录步骤提示 -->
+				<view class="step-tips" v-if="loginStep === 2">
+					<text class="step-text">微信授权成功，请获取手机号完成登录</text>
+				</view>
+
+				<view class="step-tips" v-if="loginStep === 3">
+					<text class="step-text">登录成功！请选择要关联的门店账号，关联后可使用更多功能</text>
+				</view>
+
+				<!-- 错误信息显示 -->
+				<view class="error-tips" v-if="bindError">
+					<text class="error-text">{{ bindError }}</text>
+				</view>
 			</view>
 
-			<!-- 登录步骤提示 -->
-			<view class="step-tips" v-if="loginStep === 2">
-				<text class="step-text">微信授权成功，请获取手机号完成登录</text>
-			</view>
+			<!-- 账号密码登录（与 App/H5 表单共用 accountLogin 逻辑） -->
+			<view v-else class="account-login">
+				<view class="field">
+					<text class="field-label">账号</text>
+					<input
+						v-model="accountForm.username"
+						class="field-input"
+						placeholder="请输入管理员账号"
+						placeholder-class="field-placeholder"
+					/>
+				</view>
+				<view class="field">
+					<text class="field-label">密码</text>
+					<input
+						v-model="accountForm.password"
+						class="field-input"
+						password
+						placeholder="请输入密码"
+						placeholder-class="field-placeholder"
+						@confirm="accountLogin"
+					/>
+				</view>
+				<button
+					class="login-btn account-btn"
+					:disabled="accountLoading"
+					@click="accountLogin"
+				>
+					{{ accountLoading ? "登录中..." : "登录" }}
+				</button>
 
-			<view class="step-tips" v-if="loginStep === 3">
-				<text class="step-text">登录成功！关联管理员账号后可使用更多功能</text>
-			</view>
-
-			<!-- 错误信息显示 -->
-			<view class="error-tips" v-if="bindError">
-				<text class="error-text">{{ bindError }}</text>
+				<!-- 协议勾选 -->
+				<view class="agreement-section">
+					<cl-checkbox v-model="agree" color="#FF4757" size="small">
+						<text class="agreement-text">已阅读并同意 </text>
+						<text class="link-text" @click="goToServiceAgreement">《服务协议》</text>
+						<text class="link-text" @click="goToPrivacyPolicy">《隐私政策》</text>
+					</cl-checkbox>
+				</view>
 			</view>
 			<!-- #endif -->
 		</view>
@@ -139,10 +228,13 @@ import { cloneDeep, isEmpty } from "lodash-es";
 import { useI18n } from "vue-i18n";
 
 const { service, router, refs, setRefs, storage, upload } = useCool();
-const { user } = useStore();
+const { user, account } = useStore();
 const app = useApp();
 const wx = useWx();
 const { t } = useI18n();
+
+// 当前登录方式 Tab（仅微信小程序使用）
+const activeTab = ref<"wx" | "account">("wx");
 
 // 登录中
 const loading = ref(false);
@@ -150,6 +242,24 @@ const loading = ref(false);
 const bindingAdmin = ref(false);
 // 关联管理员账号错误信息
 const bindError = ref("");
+// 可关联的管理员账号列表（同手机号可能有多个门店账号）
+const adminList = ref<any[]>([]);
+// 列表加载中
+const adminListLoading = ref(false);
+
+// 查询可关联的管理员账号
+async function loadAdminList() {
+	adminListLoading.value = true;
+	try {
+		const list = await service.staff.info.listBindAdmins();
+		adminList.value = list || [];
+	} catch (err) {
+		// 查询失败时展示空态，用户仍可看到提示
+		adminList.value = [];
+	} finally {
+		adminListLoading.value = false;
+	}
+}
 
 // 手机号
 const phone = ref(storage.get("phone") || "");
@@ -178,10 +288,23 @@ const accountForm = reactive({
 	password: "",
 });
 
+// 登录完成统一出口：快照落盘 + 跳转
+function finishLogin(loginType: "account" | "mini", username?: string) {
+	// 把当前会话（含 token/userInfo）写入本地账号快照，供切换账号使用
+	account.syncCurrent(loginType, username);
+	type.value = loginType;
+	router.nextLogin(loginType);
+}
+
 // 账号密码登录
 async function accountLogin() {
 	if (!accountForm.username || !accountForm.password) {
 		uni.showToast({ title: "请输入账号和密码", icon: "none" });
+		return;
+	}
+	// 与微信登录一致：需先同意协议
+	if (!agree.value) {
+		uni.showToast({ title: "请先同意协议", icon: "none" });
 		return;
 	}
 	accountLoading.value = true;
@@ -195,9 +318,8 @@ async function accountLogin() {
 		// 获取用户信息（含 dealerId/dealerName/admin）
 		await user.get();
 		uni.showToast({ title: "登录成功", icon: "none" });
-		// 记录登录方式并跳转
-		type.value = "account";
-		nextLogin();
+		// 记录登录方式并跳转（快照随 finishLogin 落盘）
+		finishLogin("account", accountForm.username);
 	} catch (err: any) {
 		uni.showToast({ title: err.message || "登录失败，请重试", icon: "none" });
 	} finally {
@@ -312,13 +434,13 @@ async function getPhoneNumber(e: any) {
 	}
 }
 
-// 关联管理员账号
-async function bindAdmin() {
+// 关联管理员账号（同手机号多账号时由用户点选指定）
+async function bindAdmin(adminId?: number) {
 	bindingAdmin.value = true;
 	bindError.value = ""; // 清空之前的错误信息
 
 	try {
-		const res = await service.staff.info.bindAdmin({});
+		const res = await service.staff.info.bindAdmin({ adminId });
 
 		if (res) {
 			uni.showToast({ title: "关联管理员账号成功", icon: "none" });
@@ -331,7 +453,7 @@ async function bindAdmin() {
 		}
 
 		// 完成登录流程
-		nextLogin();
+		finishLogin("mini");
 	} catch (err: any) {
 		const errorMessage = err.message || "关联管理员账号失败";
 		bindError.value = errorMessage; // 将错误信息存储到响应式变量
@@ -343,14 +465,7 @@ async function bindAdmin() {
 
 // 跳过关联
 function skipBind() {
-	nextLogin();
-}
-
-// 登录跳转
-function nextLogin() {
-	console.log("nextLogin");
-	console.log(type.value);
-	router.nextLogin(type.value);
+	finishLogin("mini");
 }
 
 async function reqLogin(key: LoginType, data: any) {
@@ -433,12 +548,13 @@ const edit = reactive({
 
 // 检查是否需要关联管理员账号
 function checkAdminBinding() {
-	// 如果用户还没有关联管理员账号，进入第三步
+	// 如果用户还没有关联管理员账号，进入第三步并加载可关联账号列表
 	if (!user.info?.adminId) {
 		loginStep.value = 3;
+		loadAdminList();
 	} else {
 		// 已经关联了管理员账号，直接完成登录
-		nextLogin();
+		finishLogin("mini");
 	}
 }
 
@@ -500,6 +616,32 @@ function goToPrivacyPolicy() {
 .bottom-section {
 	padding: 40rpx 60rpx 0;
 	background: transparent;
+}
+
+// 微信小程序：登录方式双 Tab
+.login-tabs {	display: flex;
+	margin-bottom: 40rpx;
+	background: #fff;
+	border-radius: 48rpx;
+	padding: 8rpx;
+	box-shadow: 0 4rpx 16rpx rgba(255, 71, 87, 0.08);
+
+	.tab-item {
+		flex: 1;
+		height: 72rpx;
+		line-height: 72rpx;
+		text-align: center;
+		font-size: 30rpx;
+		color: #999;
+		border-radius: 40rpx;
+		transition: all 0.2s ease;
+
+		&.active {
+			background: linear-gradient(135deg, #ff4757 0%, #ff3742 100%);
+			color: #fff;
+			font-weight: bold;
+		}
+	}
 }
 
 .login-btn {
@@ -592,6 +734,73 @@ function goToPrivacyPolicy() {
 	font-size: 26rpx;
 	color: #ff4757;
 	line-height: 1.4;
+}
+
+// 第三步：可关联的管理员账号列表
+.admin-bind-section {
+	margin-bottom: 40rpx;
+
+	.admin-bind-empty {
+		padding: 32rpx;
+		background: #fff;
+		border-radius: 16rpx;
+
+		.empty-text {
+			font-size: 26rpx;
+			color: #999;
+		}
+	}
+
+	.admin-item {
+		display: flex;
+		align-items: center;
+		padding: 24rpx;
+		background: #fff;
+		border-radius: 16rpx;
+		margin-bottom: 16rpx;
+
+		&:active {
+			opacity: 0.75;
+		}
+
+		.admin-info {
+			flex: 1;
+			// 允许收缩，防止长门店名撑开布局
+			min-width: 0;
+			display: flex;
+			flex-direction: column;
+			margin-left: 16rpx;
+			overflow: hidden;
+
+			.admin-dealer {
+				font-size: 28rpx;
+				color: #333;
+				font-weight: 500;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
+			}
+
+			.admin-name {
+				font-size: 24rpx;
+				color: #999;
+				margin-top: 4rpx;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
+			}
+		}
+
+		.admin-bind-text {
+			flex-shrink: 0;
+			margin-left: 12rpx;
+			padding: 8rpx 28rpx;
+			font-size: 24rpx;
+			color: #fff;
+			background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+			border-radius: 999rpx;
+		}
+	}
 }
 
 .error-tips {
