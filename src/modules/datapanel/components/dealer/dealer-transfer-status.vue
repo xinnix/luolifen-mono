@@ -34,24 +34,35 @@
             </div>
 
 
-            <!-- 待处理转运单列表 -->
+            <!-- 待收货转运单列表：目的地为当前经销商、等待确认收货的单 -->
             <div class="pending-transfers">
-                <h4 class="section-title">待处理</h4>
-                <div class="transfer-list" v-if="stats.pendingTransfers.length > 0">
+                <h4 class="section-title">
+                    待收货
+                    <span class="section-count" v-if="pendingTransfers.length > 0">
+                        共 {{ pendingTransfers.length }} 单
+                    </span>
+                </h4>
+                <div class="transfer-list" v-if="pendingTransfers.length > 0">
                     <div
-v-for="transfer in pendingTransfers.slice(0, 5)" :key="transfer.transferOrderNumber"
-                        class="transfer-item" :class="transferTypeKey(transfer.type)">
-                        <span class="transfer-id">{{ transfer.transferOrderNumber }}</span>
-                        <span class="transfer-type" :class="transferTypeKey(transfer.type)">
-                            {{ transferTypeLabel(transfer.type) }}
-                        </span>
-                        <span class="from-dealer">{{ transfer.fromDealerName }}</span>
-                        <span class="ship-date">{{ transfer.transferStartTime }}</span>
-                        <span class="days-ago">{{ timeFromDate(transfer.transferStartTime) }}</span>
+                        v-for="transfer in pendingTransfers.slice(0, 5)"
+                        :key="transfer.transferOrderNumber"
+                        class="transfer-item"
+                        :class="transferTypeKey(transfer.type)">
+                        <div class="transfer-main">
+                            <span class="transfer-type" :class="transferTypeKey(transfer.type)">
+                                {{ transferTypeLabel(transfer.type) }}
+                            </span>
+                            <span class="from-dealer">{{ transfer.fromDealerName }}</span>
+                            <span class="days-ago">{{ timeFromDate(transfer.transferStartTime) }}</span>
+                        </div>
+                        <div class="transfer-sub">
+                            <span class="ship-date">{{ shipDateLabel(transfer.transferStartTime) }}</span>
+                            <span class="transfer-id">{{ transfer.transferOrderNumber }}</span>
+                        </div>
                     </div>
                 </div>
                 <div v-else>
-                    <p class="no-pending">暂无待处理转运单</p>
+                    <p class="no-pending">暂无待收货转运单</p>
                 </div>
             </div>
         </div>
@@ -62,8 +73,10 @@ v-for="transfer in pendingTransfers.slice(0, 5)" :key="transfer.transferOrderNum
 import { ref, watch } from 'vue';
 import { Van, Loading, CaretTop, CaretBottom } from '@element-plus/icons-vue';
 import dayjs from 'dayjs';
+import 'dayjs/locale/zh-cn';
 import relativeTime from 'dayjs/plugin/relativeTime'
 dayjs.extend(relativeTime)
+dayjs.locale('zh-cn')
 interface TransferStats {
     transferInCount: number,
     transferOutCount: number,
@@ -95,6 +108,10 @@ const stats = ref<TransferStats>({
 function timeFromDate(date: string) {
     return dayjs(date).fromNow()
 }
+// 发货时间：格式化为「MM-DD HH:mm」
+function shipDateLabel(date: string) {
+    return `${dayjs(date).format('MM-DD HH:mm')} 发货`
+}
 // 流转类型：0-正常 1-退货 2-调拨（与 InventoryTransferEntity.type 枚举一致）
 const TRANSFER_TYPE: Record<number, { label: string; key: string }> = {
     0: { label: '正常', key: 'normal' },
@@ -109,67 +126,16 @@ function transferTypeKey(type: number) {
 }
 const pendingTransfers = ref<PendingTransfer[]>([]);
 
-// 监听props变化，更新数据
+// 监听props变化，更新数据（无数据时展示 0/空态，不显示模拟数据）
 watch(() => props.transferData, (newData) => {
-    if (newData) {
-        stats.value = {
-            transferInCount: newData.transferInCount || 0,
-            transferOutCount: newData.transferOutCount || 0,
-            avgTransitInTime: newData.avgTransitInTime || 0,
-            avgTransitOutTime: newData.avgTransitOutTime || 0,
-            pendingTransfers: newData.pendingTransfers || [],
-        };
-
-        // 设置待处理转运单数据
-        pendingTransfers.value = newData.pendingTransfers || [];
-    } else {
-        // 使用默认数据
-        stats.value = {
-            transferInCount: 38,
-            transferOutCount: 24,
-            avgTransitInTime: 2.8,
-            avgTransitOutTime: 3.2,
-            pendingTransfers: [],
-        };
-
-        pendingTransfers.value = [
-            {
-                transferOrderNumber: 'TR1756794125507628',
-                fromDealerName: '深圳护肤品专卖',
-                transferStartTime: '2024-01-13',
-                type: 2, // 退货
-                status: 1
-            },
-            {
-                transferOrderNumber: 'TR1756794125507629',
-                fromDealerName: '北京丽人化妆品店',
-                transferStartTime: '2024-01-14',
-                type: 2, // 退货
-                status: 1
-            },
-            {
-                transferOrderNumber: 'TR1756794125507630',
-                fromDealerName: '上海美妆专营店',
-                transferStartTime: '2024-01-15',
-                type: 1, // 正常
-                status: 1
-            },
-            {
-                transferOrderNumber: 'TR1756794125507631',
-                fromDealerName: '上海美妆专营店',
-                transferStartTime: '2024-01-15',
-                type: 1, // 正常
-                status: 1
-            },
-            {
-                transferOrderNumber: 'TR1756794125507632',
-                fromDealerName: '上海美妆专营店',
-                transferStartTime: '2024-01-15',
-                type: 1, // 正常
-                status: 1
-            }
-        ];
-    }
+    stats.value = {
+        transferInCount: newData?.transferInCount || 0,
+        transferOutCount: newData?.transferOutCount || 0,
+        avgTransitInTime: newData?.avgTransitInTime || 0,
+        avgTransitOutTime: newData?.avgTransitOutTime || 0,
+        pendingTransfers: newData?.pendingTransfers || [],
+    };
+    pendingTransfers.value = newData?.pendingTransfers || [];
 }, { immediate: true });
 
 
@@ -333,12 +299,21 @@ watch(() => props.transferData, (newData) => {
     margin-top: 20px;
 
     .section-title {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
         font-size: 14px;
         font-weight: 600;
         color: var(--el-text-color-primary);
         margin-bottom: 12px;
         padding-bottom: 8px;
         border-bottom: 1px solid var(--el-border-color-lighter);
+
+        .section-count {
+            font-size: 12px;
+            font-weight: 400;
+            color: var(--el-text-color-secondary);
+        }
     }
 
     .transfer-list {
@@ -349,8 +324,8 @@ watch(() => props.transferData, (newData) => {
 
     .transfer-item {
         display: flex;
-        align-items: center;
-        gap: 12px;
+        flex-direction: column;
+        gap: 2px;
         padding: 8px 12px;
         background: var(--el-bg-color-page);
         border-radius: 4px;
@@ -375,56 +350,76 @@ watch(() => props.transferData, (newData) => {
             border-left: 3px solid var(--el-color-info);
         }
 
-        .transfer-id {
-            font-weight: 600;
-            color: var(--el-text-color-primary);
-            min-width: 50px;
-        }
+        // 主行：类型 + 来源经销商 + 相对时长
+        .transfer-main {
+            display: flex;
+            align-items: center;
+            gap: 8px;
 
-        .transfer-type {
-            padding: 2px 6px;
-            border-radius: 4px;
-            font-size: 10px;
-            font-weight: 500;
-            min-width: 32px;
-            text-align: center;
-
-            &.normal {
-                background: rgba(64, 158, 255, 0.1);
-                color: var(--el-color-primary);
+            .from-dealer {
+                flex: 1;
+                min-width: 0;
+                color: var(--el-text-color-primary);
+                font-weight: 600;
+                font-size: 13px;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
             }
 
-            &.return {
-                background: rgba(230, 162, 60, 0.1);
-                color: var(--el-color-warning);
-            }
-
-            &.allocation {
-                background: rgba(144, 147, 153, 0.1);
-                color: var(--el-color-info);
+            .days-ago {
+                font-weight: 600;
+                color: var(--el-text-color-primary);
+                white-space: nowrap;
             }
         }
 
-        .from-dealer {
-            flex: 1;
-            min-width: 0;
-            color: var(--el-text-color-primary);
-            font-weight: 500;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
+        // 次行：发货时间 + 单号（弱化展示）
+        .transfer-sub {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding-left: 2px;
+
+            .ship-date {
+                color: var(--el-text-color-secondary);
+                white-space: nowrap;
+            }
+
+            .transfer-id {
+                flex: 1;
+                min-width: 0;
+                color: var(--el-text-color-placeholder);
+                font-size: 11px;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+        }
+    }
+
+    .transfer-type {
+        padding: 2px 6px;
+        border-radius: 4px;
+        font-size: 10px;
+        font-weight: 500;
+        min-width: 32px;
+        text-align: center;
+        flex-shrink: 0;
+
+        &.normal {
+            background: rgba(64, 158, 255, 0.1);
+            color: var(--el-color-primary);
         }
 
-        .ship-date {
-            color: var(--el-text-color-regular);
-            min-width: 80px;
+        &.return {
+            background: rgba(230, 162, 60, 0.1);
+            color: var(--el-color-warning);
         }
 
-        .days-ago {
-            font-weight: 600;
-            color: var(--el-text-color-primary);
-            min-width: 50px;
-            text-align: right;
+        &.allocation {
+            background: rgba(144, 147, 153, 0.1);
+            color: var(--el-color-info);
         }
     }
 
@@ -435,15 +430,10 @@ watch(() => props.transferData, (newData) => {
         padding: 12px 0;
     }
 
-    // 极窄屏下待处理流转单行信息自动换行压缩，避免横向溢出
+    // 极窄屏下隐藏单号，避免挤压有效信息
     @media (max-width: 480px) {
-        .transfer-item {
-            flex-wrap: wrap;
-            row-gap: 4px;
-
-            .ship-date {
-                display: none;
-            }
+        .transfer-item .transfer-sub .transfer-id {
+            display: none;
         }
     }
 }
