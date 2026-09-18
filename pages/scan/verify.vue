@@ -639,8 +639,19 @@ const vibrationUtils = {
 const pageState = ref("initial");
 const errorMessage = ref("");
 onShow(async () => {
-	// 获取全局配置
-	await loadGlobalConfig();
+	// 进入页面刷新一次用户信息：身份以后台为准——后台删除/禁用美容师（或导购）后，
+	// user_info.identity 已被后端重置，但本地缓存仍是旧身份，会导致扫码页
+	// 错误出现「领取销售奖励」等入口；刷新成功后按新身份对齐浏览模式（与首页同口径）
+	const refreshUser = user.token
+		? user.get()
+			.then(() => mode.syncIdentity((user.info as any)?.identity))
+			.catch((e) => {
+				console.log("[扫码页] 刷新用户信息失败:", e);
+			})
+		: Promise.resolve();
+
+	// 获取全局配置（与用户信息刷新并行，互不依赖，不拖慢验真入口）
+	await Promise.all([refreshUser, loadGlobalConfig()]);
 
 	// 点击"开始扫码"时引导登录，登录成功返回后自动继续扫码
 	if (pendingAutoScan.value) {

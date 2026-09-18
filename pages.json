@@ -18,6 +18,12 @@
 				"navigationStyle": "custom"
 			}
 		},
+		{
+			"path": "pages/scan/report",
+			"style": {
+				"navigationBarTitleText": "检测报告"
+			}
+		},
 
 		{
 			"path": "pages/index/my",

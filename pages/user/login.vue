@@ -48,12 +48,11 @@
 				</cl-checkbox>
 			</view>
 
-			<!-- 登录步骤提示 -->
-			<view class="step-tips" v-if="loginStep === 2">
-				<text class="step-text" v-if="!userHasPhone">
+			<!-- 登录步骤提示：仅待授权手机号时显示，自动登录中已有「正在自动登录...」提示，不再重复 -->
+			<view class="step-tips" v-if="loginStep === 2 && !userHasPhone">
+				<text class="step-text">
 					登录成功，请授权手机号完成登录
 				</text>
-				<text class="step-text" v-else> 登录中...</text>
 			</view>
 		</view>
 	</view>
@@ -167,7 +166,8 @@ async function wxLogin() {
 		loginStep.value = 2;
 
 		if (userHasPhone.value) {
-			ui.showToast("微信授权成功，正在自动登录...");
+			// 页面已有「正在自动登录...」提示，toast 只报授权结果，避免文案重复
+			ui.showToast("微信授权成功");
 			console.log("[登录调试] 准备自动登录，userHasPhone:", userHasPhone.value);
 			// 如果已有手机号，自动进入下一步
 			setTimeout(() => {
