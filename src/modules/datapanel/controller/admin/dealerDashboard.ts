@@ -24,7 +24,6 @@ import { InventoryStockEntity } from '../../../inventory/entity/stock';
 import { InventoryAdjustEntity } from '../../../inventory/entity/adjust';
 import { ProductProductEntity } from '../../../product/entity';
 import { InventoryTransferEntity } from '../../../inventory/entity/transfer';
-import { InventoryTransferService } from '../../../inventory/service/transfer';
 
 @Provide()
 @CoolController({
@@ -67,9 +66,6 @@ export class AdminDatapanelDealerDashboardController extends BaseController {
 
   @InjectEntityModel(InventoryTransferEntity)
   inventoryTransferEntity: Repository<InventoryTransferEntity>;
-
-  @Inject()
-  inventoryTransferService: InventoryTransferService;
 
   @InjectEntityModel(ProductProductEntity)
   productEntity: Repository<ProductProductEntity>;
@@ -284,34 +280,18 @@ export class AdminDatapanelDealerDashboardController extends BaseController {
    */
   @Get('/transferData')
   async getTransferData(@Query('dealerId') dealerId: number) {
-    // 辖区范围：区域经销商（level=1）展开为自身+下辖门店，其余级别等价于自身
-    const scopeIds =
-      await this.inventoryTransferService.expandDealerScopeForQuery(dealerId);
-    const scopeSet = new Set(scopeIds);
-
-    // 所有流转中的转运单（status=0，不含已完成/暂存/已撤销）
-    const inTransit = await this.inventoryTransferEntity.find({
-      where: { status: 0 },
+    // 流入中：流入到本经销商、尚未确认收货的转运单（按发货时间升序，最早的最急）
+    const transferInData = await this.inventoryTransferEntity.find({
+      where: { toDealerId: dealerId, status: 0 },
+      order: {
+        transferStartTime: 'ASC',
+      },
     });
 
-    // 流入中：目的地在辖区内、货从辖区外来；辖区内部互转（两端都在辖区）不计入
-    const transferInData = inTransit.filter(
-      t => scopeSet.has(t.toDealerId) && !scopeSet.has(t.fromDealerId)
-    );
-
-    // 流出中：发货方在辖区内、货去向辖区外
-    const transferOutData = inTransit.filter(
-      t => scopeSet.has(t.fromDealerId) && !scopeSet.has(t.toDealerId)
-    );
-
-    // 待收货：目的地精确为当前经销商、等待其确认收货的流转中单（按发货时间升序，最早的最急）
-    const pendingReceives = inTransit
-      .filter(t => t.toDealerId === dealerId)
-      .sort(
-        (a, b) =>
-          new Date(a.transferStartTime).getTime() -
-          new Date(b.transferStartTime).getTime()
-      );
+    // 流出中：从本经销商发出、对方尚未确认收货的转运单
+    const transferOutData = await this.inventoryTransferEntity.find({
+      where: { fromDealerId: dealerId, status: 0 },
+    });
 
     // 平均流转时长：从发货到现在经过的天数求平均（空列表返回 0，避免 NaN）
     const avgTransitDays = (list: InventoryTransferEntity[]) => {
@@ -332,7 +312,8 @@ export class AdminDatapanelDealerDashboardController extends BaseController {
       avgTransitInTime: avgTransitDays(transferInData),
       transferOutCount: transferOutData.length,
       avgTransitOutTime: avgTransitDays(transferOutData),
-      pendingTransfers: pendingReceives.map(transfer => ({
+      // 待收货明细 = 流入中的单（目的地为本经销商、等其确认收货）
+      pendingTransfers: transferInData.map(transfer => ({
         transferOrderNumber: transfer.transferOrderNumber,
         fromDealerName: transfer.fromDealerName,
         transferStartTime: transfer.transferStartTime,
