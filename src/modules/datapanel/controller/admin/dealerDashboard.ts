@@ -8,7 +8,7 @@ import {
   Post,
 } from '@midwayjs/core';
 import { CoolController, BaseController } from '@cool-midway/core';
-import { Between, In, Repository } from 'typeorm';
+import { Between, Repository } from 'typeorm';
 import { InjectEntityModel } from '@midwayjs/typeorm';
 import { DatapanelDealerDailyReportEntity } from '../../entity/dealerDailyReport';
 import { DatapanelDealerTrendDataEntity } from '../../entity/dealerTrendData';
@@ -285,53 +285,54 @@ export class AdminDatapanelDealerDashboardController extends BaseController {
   @Get('/transferData')
   async getTransferData(@Query('dealerId') dealerId: number) {
     // 辖区范围：区域经销商（level=1）展开为自身+下辖门店，其余级别等价于自身
-    // 使区域面板能看到辖区内的转运（含总部直发到旗下门店）
     const scopeIds =
       await this.inventoryTransferService.expandDealerScopeForQuery(dealerId);
+    const scopeSet = new Set(scopeIds);
 
-    //从 inventoryTransfer 里拿到当前正在转运中的转运单数据
-    // 1 转入的 目的经销商在当前辖区范围内
-    const transferInData = await this.inventoryTransferEntity.find({
-      where: {
-        toDealerId: In(scopeIds),
-        status: 0,
-      },
-      order: {
-        transferStartTime: 'ASC',
-      },
+    // 所有流转中的转运单（status=0，不含已完成/暂存/已撤销）
+    const inTransit = await this.inventoryTransferEntity.find({
+      where: { status: 0 },
     });
 
-    // 2 转出的 原经销商在当前辖区范围内
-    const transferOutData = await this.inventoryTransferEntity.find({
-      where: {
-        fromDealerId: In(scopeIds),
-        status: 0,
-      },
-    });
+    // 流入中：目的地在辖区内、货从辖区外来；辖区内部互转（两端都在辖区）不计入
+    const transferInData = inTransit.filter(
+      t => scopeSet.has(t.toDealerId) && !scopeSet.has(t.fromDealerId)
+    );
 
-    // 获取流转平均流转时长，从今天算起，距发货多少时间，然后求平均值
-    const avgTransitInTime =
-      transferInData.reduce((sum, transfer) => {
-        const transferStartTime = new Date(transfer.transferStartTime);
-        const currentTime = new Date();
-        const timeDiff = currentTime.getTime() - transferStartTime.getTime();
-        return sum + timeDiff / (1000 * 60 * 60 * 24); // 转换为天数
-      }, 0) / transferInData.length;
+    // 流出中：发货方在辖区内、货去向辖区外
+    const transferOutData = inTransit.filter(
+      t => scopeSet.has(t.fromDealerId) && !scopeSet.has(t.toDealerId)
+    );
 
-    const avgTransitOutTime =
-      transferOutData.reduce((sum, transfer) => {
-        const transferStartTime = new Date(transfer.transferStartTime);
-        const currentTime = new Date();
-        const timeDiff = currentTime.getTime() - transferStartTime.getTime();
-        return sum + timeDiff / (1000 * 60 * 60 * 24); // 转换为天数
-      }, 0) / transferOutData.length;
+    // 待收货：目的地精确为当前经销商、等待其确认收货的流转中单（按发货时间升序，最早的最急）
+    const pendingReceives = inTransit
+      .filter(t => t.toDealerId === dealerId)
+      .sort(
+        (a, b) =>
+          new Date(a.transferStartTime).getTime() -
+          new Date(b.transferStartTime).getTime()
+      );
+
+    // 平均流转时长：从发货到现在经过的天数求平均（空列表返回 0，避免 NaN）
+    const avgTransitDays = (list: InventoryTransferEntity[]) => {
+      if (list.length === 0) {
+        return 0;
+      }
+      const now = Date.now();
+      const totalDays = list.reduce(
+        (sum, t) =>
+          sum + (now - new Date(t.transferStartTime).getTime()) / 86400000,
+        0
+      );
+      return totalDays / list.length;
+    };
 
     return this.ok({
-      transferInCount: transferInData.length || 0,
-      avgTransitInTime: avgTransitInTime || 0,
-      transferOutCount: transferOutData.length || 0,
-      avgTransitOutTime: avgTransitOutTime || 0,
-      pendingTransfers: transferInData.map(transfer => ({
+      transferInCount: transferInData.length,
+      avgTransitInTime: avgTransitDays(transferInData),
+      transferOutCount: transferOutData.length,
+      avgTransitOutTime: avgTransitDays(transferOutData),
+      pendingTransfers: pendingReceives.map(transfer => ({
         transferOrderNumber: transfer.transferOrderNumber,
         fromDealerName: transfer.fromDealerName,
         transferStartTime: transfer.transferStartTime,
