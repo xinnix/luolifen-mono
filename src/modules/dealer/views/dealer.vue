@@ -296,7 +296,7 @@ const Upsert = useUpsert({
 						locationData = {
 							lng: parseFloat(form.longitude),
 							lat: parseFloat(form.latitude),
-							address: form.address || form.detailAddress || ''
+							address: form.address || ''
 						};
 					}
 					// 兼容 coordinates 数组格式（坐标统一存为 [纬度, 经度]）
@@ -304,7 +304,7 @@ const Upsert = useUpsert({
 						locationData = {
 							lat: parseFloat(form.coordinates[0]),
 							lng: parseFloat(form.coordinates[1]),
-							address: form.address || form.detailAddress || ''
+							address: form.address || ''
 						};
 					}
 
@@ -318,10 +318,9 @@ const Upsert = useUpsert({
 						form.latitude = value.lat.toString();
 						form.coordinates = [value.lat, value.lng];
 
-						// 更新地址信息
+						// 更新地址信息（detailAddress 已废弃，只写 address）
 						if (value.address) {
 							form.address = value.address;
-							form.detailAddress = value.address;
 						}
 					}
 					// 删除原始prop值
@@ -459,7 +458,6 @@ const Upsert = useUpsert({
 		console.log('编辑模式 - 表单数据详情:', {
 			coordinates: data?.coordinates,
 			address: data?.address,
-			detailAddress: data?.detailAddress,
 			level: data?.level,
 			isStore: data?.isStore
 		});

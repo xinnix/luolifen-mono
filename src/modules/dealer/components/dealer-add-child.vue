@@ -54,7 +54,12 @@
 				</el-col>
 				<el-col :span="24">
 					<el-form-item label="详细选址" prop="location">
-						<map-picker v-model="form.location" height="240px" placeholder="点击选择位置" />
+						<map-picker
+							v-model="form.location"
+							v-model:address="form.address"
+							height="240px"
+							placeholder="点击选择位置"
+						/>
 					</el-form-item>
 				</el-col>
 				<el-col :span="12">
@@ -169,6 +174,8 @@ const form = reactive({
 	name: '',
 	contact: '',
 	phone: '',
+	// 地址文本：由 map-picker 的地址框双向同步（选点逆地理回填 / 手输定位）
+	address: '',
 	brandIds: [] as number[],
 	cityValue: [] as string[],
 	location: null as any,
@@ -221,6 +228,7 @@ function reset() {
 	form.name = '';
 	form.contact = '';
 	form.phone = '';
+	form.address = '';
 	form.brandIds = [];
 	form.cityValue = [];
 	form.location = null;
@@ -263,8 +271,7 @@ async function submit() {
 		province: form.cityValue[0],
 		city: form.cityValue[1],
 		district: form.cityValue[2],
-		address: form.location.address || form.name.trim(),
-		detailAddress: form.location.address || '',
+		address: form.address.trim() || form.location.address || form.name.trim(),
 		coordinates: [form.location.lat, form.location.lng],
 		contact: form.contact.trim(),
 		phone: form.phone.trim(),

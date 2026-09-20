@@ -383,7 +383,8 @@ const brandNames = computed(() => getBrandNames(dealerInfo.value?.brandIds));
 const fullAddress = computed(() => {
 	const info = dealerInfo.value;
 	if (!info) return '';
-	const parts = [info.province, info.city, info.district, info.detailAddress || info.address].filter(Boolean);
+	// address 为唯一权威地址字段（detailAddress 已废弃）
+	const parts = [info.province, info.city, info.district, info.address].filter(Boolean);
 	return parts.join(' ') || info.address || '';
 });
 

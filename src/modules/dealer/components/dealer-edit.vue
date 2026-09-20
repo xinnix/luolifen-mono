@@ -77,7 +77,12 @@
 				</el-col>
 				<el-col :span="24">
 					<el-form-item label="详细选址" prop="location">
-						<map-picker v-model="form.location" height="240px" placeholder="点击选择位置" />
+						<map-picker
+							v-model="form.location"
+							v-model:address="form.address"
+							height="240px"
+							placeholder="点击选择位置"
+						/>
 					</el-form-item>
 				</el-col>
 				<el-col :span="12">
@@ -208,6 +213,8 @@ const form = reactive({
 	name: '',
 	contact: '',
 	phone: '',
+	// 地址文本：由 map-picker 的地址框双向同步（选点逆地理回填 / 手输定位）
+	address: '',
 	brandIds: [] as number[],
 	cityValue: [] as string[],
 	location: null as any,
@@ -249,14 +256,16 @@ function getBrandIds(brandIds: any): string[] {
 }
 
 // 兼容字符串与数组两种 coordinates 格式
+// 历史数据存在全角逗号（如"26.21，119.53"）与逗号后带空格的写法，统一兼容
 function parseCoordinates(coordinates: any): [number, number] | null {
 	if (!coordinates) return null;
-	let arr: string[] = [];
-	if (Array.isArray(coordinates)) {
-		arr = coordinates;
-	} else if (typeof coordinates === 'string') {
-		arr = coordinates.split(',');
-	}
+	const str = Array.isArray(coordinates)
+		? coordinates.join(',')
+		: String(coordinates);
+	const arr = str
+		.split(/[,，]/)
+		.map((s: string) => s.trim())
+		.filter((s: string) => s !== '');
 	if (arr.length >= 2 && !isNaN(Number(arr[0])) && !isNaN(Number(arr[1]))) {
 		return [Number(arr[0]), Number(arr[1])];
 	}
@@ -274,6 +283,7 @@ async function init() {
 	form.name = dealer.name || '';
 	form.contact = dealer.contact || '';
 	form.phone = dealer.phone || '';
+	form.address = dealer.address || dealer.detailAddress || '';
 	form.brandIds = getBrandIds(dealer.brandIds).map(Number);
 	form.cityValue = [dealer.province, dealer.city, dealer.district].filter(Boolean);
 	form.parentId = dealer.parentId || null;
@@ -412,8 +422,7 @@ async function submit() {
 		province: form.cityValue[0],
 		city: form.cityValue[1],
 		district: form.cityValue[2],
-		address: form.location.address || form.name.trim(),
-		detailAddress: form.location.address || '',
+		address: form.address.trim() || form.location.address || form.name.trim(),
 		coordinates: [form.location.lat, form.location.lng],
 		contact: form.contact.trim(),
 		phone: form.phone.trim(),

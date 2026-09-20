@@ -1,18 +1,23 @@
 <template>
     <div class="map-picker">
-        <!-- 地址搜索输入框 -->
+        <!-- 地址输入：回显当前地址 / 手输地址 / POI 联想 / 回车或按钮触发定位 -->
         <div class="address-search mb-2">
-            <el-autocomplete
-v-model="searchKeyword" :fetch-suggestions="handleAddressSearch"
-                :placeholder="t('输入地址进行搜索')" clearable @select="handleAddressSelect" @clear="handleSearchClear"
-                style="width: 100%" :debounce="500">
-                <template #default="{ item }">
-                    <div class="search-item">
-                        <div class="search-name">{{ item.name }}</div>
-                        <div class="search-address">{{ item.district }}</div>
-                    </div>
-                </template>
-            </el-autocomplete>
+            <div class="address-input-row">
+                <el-autocomplete
+                    v-model="addressText" :fetch-suggestions="handleAddressSearch"
+                    placeholder="输入地址搜索定位，或点击地图选点" clearable
+                    @select="handleAddressSelect" @clear="handleSearchClear"
+                    @keyup.enter="onGeocodeAddress" @input="onAddressInput"
+                    style="flex: 1" :debounce="500">
+                    <template #default="{ item }">
+                        <div class="search-item">
+                            <div class="search-name">{{ item.name }}</div>
+                            <div class="search-address">{{ item.district }}</div>
+                        </div>
+                    </template>
+                </el-autocomplete>
+                <el-button :loading="geocoding" @click="onGeocodeAddress">定位</el-button>
+            </div>
         </div>
 
         <div class="map-container" ref="mapContainer" :style="{ height: height }">
@@ -34,9 +39,13 @@ v-model="searchKeyword" :fetch-suggestions="handleAddressSearch"
                     <el-text size="small" type="info">{{ t('纬度') }}: {{ selectedLocation.lat }}</el-text>
                 </el-col>
             </el-row>
-            <el-row class="mt-1" v-if="selectedLocation.address">
-                <el-col :span="24">
-                    <el-text size="small">{{ t('地址') }}: {{ selectedLocation.address }}</el-text>
+            <el-row class="mt-1">
+                <el-col :span="24" class="address-info-row">
+                    <el-text v-if="addressText" size="small">{{ t('地址') }}: {{ addressText }}</el-text>
+                    <el-button
+                        v-else size="small" link type="primary"
+                        :loading="regeocoding" @click="onRegeocode"
+                    >按坐标反推地址</el-button>
                 </el-col>
             </el-row>
         </div>
@@ -88,22 +97,31 @@ const props = defineProps({
         type: String,
         default: '点击地图选择位置'
     },
-    // 外部地址输入框的值
-    externalAddress: {
+    // 地址文本（v-model:address）：与地图选点双向联动，选点逆地理后回填
+    address: {
         type: String,
         default: ''
     }
 });
 
-const emit = defineEmits(['update:modelValue', 'change', 'update:externalAddress']);
+const emit = defineEmits(['update:modelValue', 'change', 'update:address']);
 
 const mapContainer = ref();
 const mapInitialized = ref(false);
 const selectedLocation = ref<LocationData | null>(props.modelValue);
-const searchKeyword = ref('');
+// 地址输入框文本：既是搜索/定位的输入，也是当前地址的回显
+const addressText = ref(props.address || '');
+const geocoding = ref(false);
+const regeocoding = ref(false);
+// 用户是否手动编辑过地址：手动优先，地图产生的规范地址不再自动覆盖
+const addressManuallyEdited = ref(false);
 let map: any = null;
 let marker: any = null;
 let placeSearch: any = null;
+// 地图初始化完成信号：定位/反推前必须等待（initMap 内部已 try/catch，不会 reject）
+let mapReadyPromise: Promise<void> | null = null;
+// 地理编码器：createMap 时创建一次，全组件复用
+let geocoder: any = null;
 
 // 清理HTML标签的工具函数
 function stripHtmlTags(str: string): string {
@@ -119,29 +137,25 @@ watch(() => props.modelValue, (newVal) => {
     }
 }, { deep: true });
 
-// 监听外部地址变化，同步到搜索框
-watch(() => props.externalAddress, (newVal) => {
-    if (newVal && newVal !== searchKeyword.value) {
-        searchKeyword.value = newVal;
-        // 如果有地址变化，尝试搜索并定位
-        if (newVal.length > 2) {
-            searchAndLocateAddress(newVal);
-        }
+// 监听外部地址变化（表单初始化回填等）
+watch(() => props.address, (newVal) => {
+    if (newVal !== undefined && newVal !== addressText.value) {
+        addressText.value = newVal;
     }
 });
-
-// 监听modelValue变化，同步搜索框
-watch(() => props.modelValue, (newVal) => {
-    if (newVal && newVal.address && newVal.address !== searchKeyword.value) {
-        searchKeyword.value = newVal.address;
-    }
-}, { immediate: true, deep: true });
 
 // 初始化地图
 onMounted(async () => {
     await nextTick();
-    await initMap();
+    mapReadyPromise = initMap();
 });
+
+// 等待地图与插件就绪；初始化失败（网络等）返回 false
+async function ensureMapReady(): Promise<boolean> {
+    if (!mapReadyPromise) return false;
+    await mapReadyPromise;
+    return !!(map && (window as any).AMap);
+}
 
 // 初始化地图（使用高德地图）
 async function initMap() {
@@ -187,6 +201,9 @@ async function createMap() {
             pageIndex: 1,
             city: '全国'
         });
+
+        // 初始化地理编码器（正向 getLocation / 逆向 getAddress 共用）
+        geocoder = new AMap.Geocoder({ city: '全国' });
 
         // 添加点击事件
         map.on('click', onMapClick);
@@ -234,30 +251,39 @@ function addMarker(lng: number, lat: number) {
     map.setCenter([lng, lat]);
 }
 
+// 统一落点：更新地图标记 + 同步选点与地址（表单 v-model 自动收到 location）
+function applyLocation(lng: number, lat: number, address: string): LocationData {
+    const locationData: LocationData = {
+        lng: parseFloat(Number(lng).toFixed(6)),
+        lat: parseFloat(Number(lat).toFixed(6)),
+        address
+    };
+    selectedLocation.value = locationData;
+    // 地址未被手动编辑时，用选点产生的规范地址回填输入框并同步表单
+    if (address && !addressManuallyEdited.value) {
+        addressText.value = address;
+        emit('update:address', address);
+    }
+    emit('update:modelValue', locationData);
+    emit('change', locationData);
+    return locationData;
+}
+
+// 用户手动输入地址：标记后选点不再自动覆盖
+function onAddressInput() {
+    addressManuallyEdited.value = true;
+    emit('update:address', addressText.value);
+}
+
 // 根据坐标获取地址
 function getAddressByLocation(lng: number, lat: number) {
-    const AMap = (window as any).AMap;
-    const geocoder = new AMap.Geocoder();
-
     geocoder.getAddress([lng, lat], (status: string, result: any) => {
         let address = '';
         if (status === 'complete' && result.regeocode) {
             address = result.regeocode.formattedAddress;
         }
 
-        const locationData: LocationData = {
-            lng: parseFloat(lng.toFixed(6)),
-            lat: parseFloat(lat.toFixed(6)),
-            address
-        };
-
-        selectedLocation.value = locationData;
-        searchKeyword.value = address;
-
-        // 同步更新外部地址输入框
-        emit('update:externalAddress', address);
-        emit('update:modelValue', locationData);
-        emit('change', locationData);
+        applyLocation(lng, lat, address);
     });
 }
 
@@ -303,57 +329,46 @@ function handleAddressSelect(item: any) {
     // 更新地图位置和标记
     addMarker(lng, lat);
 
-    const locationData: LocationData = {
-        lng: parseFloat(lng.toFixed(6)),
-        lat: parseFloat(lat.toFixed(6)),
-        address: item.address
-    };
-
-    selectedLocation.value = locationData;
-    searchKeyword.value = item.address;
-
-    // 同步更新外部地址输入框
-    emit('update:externalAddress', item.address);
-    emit('update:modelValue', locationData);
-    emit('change', locationData);
+    addressManuallyEdited.value = false;
+    applyLocation(lng, lat, item.address);
 }
 
-// 处理搜索清空
+// 处理地址清空：同步清空表单地址（选点保留，由「清除选择」负责）
 function handleSearchClear() {
-    searchKeyword.value = '';
-    emit('update:externalAddress', '');
+    addressManuallyEdited.value = false;
+    emit('update:address', '');
 }
 
-// 搜索并定位地址（用于外部地址输入框变化时）
-function searchAndLocateAddress(address: string) {
-    if (!placeSearch || !address) return;
-
-    placeSearch.search(address, (status: string, result: any) => {
-        if (status === 'complete' && result.poiList && result.poiList.pois.length > 0) {
-            const poi = result.poiList.pois[0];
-            const lng = poi.location.lng;
-            const lat = poi.location.lat;
-
-            // 清理HTML标签
-            const cleanPname = stripHtmlTags(poi.pname || '');
-            const cleanCityname = stripHtmlTags(poi.cityname || '');
-            const cleanAdname = stripHtmlTags(poi.adname || '');
-            const cleanAddress = stripHtmlTags(poi.address || '');
-            const fullAddress = cleanPname + cleanCityname + cleanAdname + cleanAddress;
-
-            // 更新地图位置和标记
-            addMarker(lng, lat);
-
-            const locationData: LocationData = {
-                lng: parseFloat(lng.toFixed(6)),
-                lat: parseFloat(lat.toFixed(6)),
-                address: fullAddress
-            };
-
-            selectedLocation.value = locationData;
-            emit('update:modelValue', locationData);
-            emit('change', locationData);
+// 搜索并定位地址（外部地址输入框变化时自动触发；也供 geocodeAddress 回退调用）
+// 命中第一个 POI 并落点，返回落点数据；未命中返回 null
+function searchAndLocateAddress(address: string): Promise<LocationData | null> {
+    return new Promise(resolve => {
+        if (!placeSearch || !address) {
+            resolve(null);
+            return;
         }
+
+        placeSearch.search(address, (status: string, result: any) => {
+            if (status === 'complete' && result.poiList && result.poiList.pois.length > 0) {
+                const poi = result.poiList.pois[0];
+                const lng = poi.location.lng;
+                const lat = poi.location.lat;
+
+                // 清理HTML标签
+                const cleanPname = stripHtmlTags(poi.pname || '');
+                const cleanCityname = stripHtmlTags(poi.cityname || '');
+                const cleanAdname = stripHtmlTags(poi.adname || '');
+                const cleanAddress = stripHtmlTags(poi.address || '');
+                const fullAddress = cleanPname + cleanCityname + cleanAdname + cleanAddress;
+
+                // 更新地图位置和标记
+                addMarker(lng, lat);
+
+                resolve(applyLocation(lng, lat, fullAddress));
+            } else {
+                resolve(null);
+            }
+        });
     });
 }
 
@@ -395,14 +410,118 @@ function getCurrentLocation() {
 // 清除选择
 function clearLocation() {
     selectedLocation.value = null;
-    searchKeyword.value = '';
+    addressText.value = '';
+    addressManuallyEdited.value = false;
     if (marker) {
         map.remove(marker);
         marker = null;
     }
-    emit('update:externalAddress', '');
+    emit('update:address', '');
     emit('update:modelValue', null);
     emit('change', null);
+}
+
+/**
+ * 「定位」按钮 / 地址框回车：按输入地址正向地理编码并落点
+ * 优先 AMap.Geocoder.getLocation；无结果回退 PlaceSearch 取第一个 POI
+ */
+async function onGeocodeAddress() {
+    const keyword = (addressText.value || '').trim();
+    if (!keyword || geocoding.value) return;
+    geocoding.value = true;
+    try {
+        const res = await geocodeAddress(keyword);
+        if (res) {
+            // 以规范地址覆盖输入框（保持保存口径统一）
+            addressManuallyEdited.value = false;
+            addressText.value = res.address;
+            emit('update:address', res.address);
+            ElMessage.success('已定位并落点，请确认地图位置');
+        } else {
+            ElMessage.warning('未能定位该地址，请补充关键信息或点击地图选点');
+        }
+    } finally {
+        geocoding.value = false;
+    }
+}
+
+/**
+ * 按地址正向地理编码并落点
+ * @returns 成功返回 {lng,lat,address}（已落点并 emit）；失败返回 null
+ */
+async function geocodeAddress(address: string): Promise<LocationData | null> {
+    const keyword = (address || '').trim();
+    if (!keyword) return null;
+    if (!(await ensureMapReady())) return null;
+
+    // 1) 正向地理编码
+    const byGeocoder = await new Promise<LocationData | null>(resolve => {
+        geocoder.getLocation(keyword, (status: string, result: any) => {
+            if (status === 'complete' && result.geocodes && result.geocodes.length > 0) {
+                const g = result.geocodes[0];
+                if (g.location && isFinite(g.location.lng) && isFinite(g.location.lat)) {
+                    resolve({
+                        lng: g.location.lng,
+                        lat: g.location.lat,
+                        address: stripHtmlTags(g.formatted_address || '') || keyword
+                    });
+                    return;
+                }
+            }
+            resolve(null);
+        });
+    });
+    if (byGeocoder) {
+        addMarker(byGeocoder.lng, byGeocoder.lat);
+        return applyLocation(byGeocoder.lng, byGeocoder.lat, byGeocoder.address || keyword);
+    }
+
+    // 2) 回退：POI 搜索第一个结果
+    return await searchAndLocateAddress(keyword);
+}
+
+/**
+ * 「按坐标反推地址」：按当前标记坐标逆地理编码回填地址
+ */
+async function onRegeocode() {
+    if (regeocoding.value) return;
+    regeocoding.value = true;
+    try {
+        const addr = await regeocodeCurrent();
+        if (addr) {
+            addressManuallyEdited.value = false;
+            addressText.value = addr;
+            emit('update:address', addr);
+        } else {
+            ElMessage.warning('反推地址失败，请手动填写地址');
+        }
+    } finally {
+        regeocoding.value = false;
+    }
+}
+
+/**
+ * 按当前标记坐标逆地理编码反推地址
+ * @returns 成功返回地址字符串（已同步落点状态并 emit）；无标记/未就绪/失败返回 null
+ */
+async function regeocodeCurrent(): Promise<string | null> {
+    if (!(await ensureMapReady()) || !marker || !map) return null;
+    const pos = marker.getPosition();
+    const lng = pos.getLng();
+    const lat = pos.getLat();
+    return await new Promise(resolve => {
+        geocoder.getAddress([lng, lat], (status: string, result: any) => {
+            if (status === 'complete' && result.regeocode && result.regeocode.formattedAddress) {
+                const address = stripHtmlTags(result.regeocode.formattedAddress);
+                if (address) {
+                    applyLocation(lng, lat, address);
+                    resolve(address);
+                    return;
+                }
+            }
+            resolve(null);
+        });
+    });
 }
 </script>
 
@@ -417,6 +536,11 @@ function clearLocation() {
         padding: 12px;
         background: var(--el-bg-color-page);
         border-bottom: 1px solid var(--el-border-color);
+
+        .address-input-row {
+            display: flex;
+            gap: 8px;
+        }
 
         .search-item {
             .search-name {
@@ -460,6 +584,11 @@ function clearLocation() {
         padding: 8px 12px;
         background: var(--el-bg-color-page);
         border-top: 1px solid var(--el-border-color);
+
+        .address-info-row {
+            display: flex;
+            align-items: center;
+        }
     }
 
     .operation-buttons {

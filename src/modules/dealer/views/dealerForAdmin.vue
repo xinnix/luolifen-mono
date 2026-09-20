@@ -25,11 +25,17 @@
 			<!-- 导出按钮 -->
 			<cl-export-btn :columns="exportColumns" :data="onExportData" />
 
-			<!-- 补全门店坐标：为缺失坐标的历史门店按地址反查高德坐标（暂时隐藏，需要时放开） -->
-			<!-- <el-button :loading="fillingCoordinates" @click="onFillCoordinates">
+			<!-- 补全坐标：为缺失坐标的经销商/门店按地址反查高德坐标 -->
+			<el-button :loading="fillingCoordinates" @click="onFillCoordinates">
 				<el-icon v-if="!fillingCoordinates" class="el-icon--left"><map-location /></el-icon>
-				{{ t('补全门店坐标') }}
-			</el-button> -->
+				{{ t('补全坐标') }}
+			</el-button>
+
+			<!-- 补全地址：为有坐标但缺地址的记录按坐标反推高德地址 -->
+			<el-button :loading="fillingAddresses" @click="onFillAddresses">
+				<el-icon v-if="!fillingAddresses" class="el-icon--left"><location /></el-icon>
+				{{ t('补全地址') }}
+			</el-button>
 
 			<!-- 数据统计 -->
 			<div class="stats-bar">
@@ -112,7 +118,7 @@ import { computed, h, nextTick, onMounted, reactive, ref } from 'vue';
 import { useUserStore } from '/@/modules/base/store/user';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import * as XLSX from 'xlsx';
-import { ArrowDown, MapLocation } from '@element-plus/icons-vue';
+import { ArrowDown, Location, MapLocation } from '@element-plus/icons-vue';
 import DealerAddChild from '../components/dealer-add-child.vue';
 import DealerEdit from '../components/dealer-edit.vue';
 const { service, router } = useCool();
@@ -531,7 +537,7 @@ async function handleSearchMode(render: (data: any[]) => void) {
 		for (const pid of unknownParentIds) {
 			try {
 				const parent = await service.dealer.dealer.info({ id: pid });
-				if (parent && !knownIds.has(parent.id)) {
+				if (parent && parent.id != null && !knownIds.has(parent.id)) {
 					parents.push(parent);
 					knownIds.add(parent.id);
 				}
@@ -548,12 +554,12 @@ async function handleSearchMode(render: (data: any[]) => void) {
 
 	// 2.5 加载匹配项的直系子节点，使其可展开
 	for (const match of matches) {
-		if (match.level < 2) {
+		if ((match.level ?? 0) < 2) {
 			try {
 				const children = await service.dealer.dealer.list({ parentId: match.id });
 				if (children && children.length > 0) {
 					for (const child of children) {
-						if (!knownIds.has(child.id)) {
+						if (child.id != null && !knownIds.has(child.id)) {
 							allNodes.push(child);
 							knownIds.add(child.id);
 						}
@@ -716,14 +722,14 @@ function refresh(params?: any) {
 	Crud.value?.refresh(params);
 }
 
-// 补全门店坐标：为缺失坐标的历史门店按「省/市/区 + 详细地址」反查高德坐标（已有坐标不动）
-// 后端逐条调用高德并内置限流间隔，门店较多时接口同步执行耗时较长，按钮 loading 防重复提交
+// 补全坐标：为缺失坐标的经销商/门店按「省/市/区 + 详细地址」反查高德坐标（已有坐标不动）
+// 后端逐条调用高德并内置限流间隔，记录较多时接口同步执行耗时较长，按钮 loading 防重复提交
 const fillingCoordinates = ref(false);
 
 async function onFillCoordinates() {
 	const confirmed = await ElMessageBox.confirm(
-		'将为缺失坐标的门店按地址反查高德坐标，已有坐标保持不变。门店较多时耗时较长（约 3 家/秒），确认执行？',
-		'补全门店坐标',
+		'将为缺失坐标的经销商/门店按地址反查高德坐标，已有坐标保持不变。记录较多时耗时较长（约 3 家/秒），确认执行？',
+		'补全坐标',
 		{ type: 'warning', confirmButtonText: t('开始补全'), cancelButtonText: t('取消') }
 	).catch(() => false);
 	if (!confirmed) return;
@@ -734,7 +740,7 @@ async function onFillCoordinates() {
 		const { total, successCount, failCount, failList } = res;
 
 		if (failCount > 0) {
-			// 失败明细用列表展示（门店名可能含特殊字符，不用 HTML 字符串拼接）
+			// 失败明细用列表展示（名称可能含特殊字符，不用 HTML 字符串拼接）
 			ElMessageBox.alert(
 				h(
 					'div',
@@ -755,6 +761,47 @@ async function onFillCoordinates() {
 		ElMessage.error(err.message || t('补全失败'));
 	} finally {
 		fillingCoordinates.value = false;
+	}
+}
+
+// 补全地址：为有坐标但缺地址的经销商/门店按坐标反推高德地址（已有地址不动）
+const fillingAddresses = ref(false);
+
+async function onFillAddresses() {
+	const confirmed = await ElMessageBox.confirm(
+		'将为有坐标但缺地址的经销商/门店按坐标反推高德地址，已有地址保持不变。记录较多时耗时较长（约 3 家/秒），确认执行？',
+		'补全地址',
+		{ type: 'warning', confirmButtonText: t('开始补全'), cancelButtonText: t('取消') }
+	).catch(() => false);
+	if (!confirmed) return;
+
+	fillingAddresses.value = true;
+	try {
+		const res = await service.dealer.dealer.fillMissingAddresses();
+		const { total, successCount, failCount, failList } = res;
+
+		if (failCount > 0) {
+			// 失败明细用列表展示（名称可能含特殊字符，不用 HTML 字符串拼接）
+			ElMessageBox.alert(
+				h(
+					'div',
+					null,
+					failList.map((f: any) =>
+						h('div', { style: 'margin:4px 0' }, `${f.name}：${f.reason}`)
+					)
+				),
+				`补全完成：${total} 家待处理，成功 ${successCount} 家，失败 ${failCount} 家`,
+				{ confirmButtonText: t('知道了') }
+			);
+		} else {
+			ElMessage.success(t('补全完成') + `：${total} 家待处理，成功 ${successCount} 家`);
+		}
+
+		refresh();
+	} catch (err: any) {
+		ElMessage.error(err.message || t('补全失败'));
+	} finally {
+		fillingAddresses.value = false;
 	}
 }
 
