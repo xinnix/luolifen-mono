@@ -1,13 +1,15 @@
 import { Inject, Provide } from '@midwayjs/core';
 import { BaseService, CoolCommException } from '@cool-midway/core';
-import { InjectEntityModel } from '@midwayjs/typeorm';
-import { Repository } from 'typeorm';
+import { InjectDataSource, InjectEntityModel } from '@midwayjs/typeorm';
+import { DataSource, Repository } from 'typeorm';
 import { ItemCodeBatchEntity } from '../entity/batch';
 import { ItemCodeCodeEntity } from '../entity/code';
+import { ItemCodeSequenceEntity } from '../entity/sequence';
 import { v4 as uuidv4 } from 'uuid';
 import { BaseSysUserService } from '../../base/service/sys/user';
 import { App, Config } from '@midwayjs/core';
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import * as ExcelJS from 'exceljs';
 import * as moment from 'moment';
@@ -17,6 +19,13 @@ import { BrandConfEntity } from '../../brand/entity/conf';
 import * as crypto from 'crypto';
 const archiver = require('archiver');
 const zipEncrypted = require('archiver-zip-encrypted');
+
+// 单批生码数量上限（前端表单校验与后端保持一致）
+const MAX_GENERATE_QUANTITY = 1000000;
+
+// 流式生码的分块大小：仅一块的码对象驻留内存；5000×9=45000 个占位符低于 mysql2 65535 上限
+export const INSERT_CHUNK_SIZE = 5000;
+
 /**
  * 码批次
  */
@@ -27,6 +36,12 @@ export class ItemCodeBatchService extends BaseService {
 
   @InjectEntityModel(ItemCodeCodeEntity)
   itemCodeEntity: Repository<ItemCodeCodeEntity>;
+
+  @InjectEntityModel(ItemCodeSequenceEntity)
+  itemCodeSequenceEntity: Repository<ItemCodeSequenceEntity>;
+
+  @InjectDataSource()
+  dataSource: DataSource;
 
   @InjectEntityModel(BrandBrandEntity)
   brandBrandEntity: Repository<BrandBrandEntity>;
@@ -115,9 +130,11 @@ export class ItemCodeBatchService extends BaseService {
     if (
       !param.generateQuantity ||
       param.generateQuantity <= 0 ||
-      param.generateQuantity > 99999
+      param.generateQuantity > MAX_GENERATE_QUANTITY
     ) {
-      throw new CoolCommException('生成数量必须在1-99999之间');
+      throw new CoolCommException(
+        `生成数量必须在1-${MAX_GENERATE_QUANTITY}之间`
+      );
     }
 
     // 获取当前用户
@@ -128,6 +145,20 @@ export class ItemCodeBatchService extends BaseService {
       param.productId = null;
     }
 
+    const type = param.type || 'product';
+
+    // 产品码：创建批次前先原子预分配序列号区间
+    // 顺序必须是「先分配后落库」——分配成功但落库失败只会烧掉一段序列号（无害）；
+    // 反过来落库成功但分配失败，会产生一个没有区间的批次卡死在生成中
+    let sequenceStart: string = null;
+    if (type === 'product') {
+      const { start } = await this.allocateSequenceRange(
+        param.brandId,
+        param.generateQuantity
+      );
+      sequenceStart = String(start);
+    }
+
     // 创建批次
     const batch = await this.itemCodeBatchEntity.save({
       brandId: param.brandId,
@@ -135,8 +166,9 @@ export class ItemCodeBatchService extends BaseService {
       generateQuantity: param.generateQuantity,
       generateTime: new Date(),
       operatorId: user.id,
-      type: param.type,
+      type,
       status: 0, // 待生成状态
+      sequenceStart,
     });
 
     this.coolEventManager.emit('batch.create', batch);
@@ -144,9 +176,76 @@ export class ItemCodeBatchService extends BaseService {
   }
 
   /**
-   * 生成Excel文件
+   * 原子预分配序列号区间
+   *
+   * 并发安全的关键点：
+   * 1. 懒初始化：水位行缺失时以码表存量产品码序列号真最大值（36进制数值 MAX）为基准，
+   *    INSERT IGNORE 建行（唯一键兜底）——并发双方同时建行时后者空转，
+   *    分配语句落在先到者写入的行值上，区间仍不重叠
+   * 2. 分配：LAST_INSERT_ID(expr) 是会话级快照，UPDATE 与读回必须在同一连接执行，
+   *    因此这里用 createQueryRunner 独占连接——repository.query() 两次调用走连接池
+   *    不保证同连接，会话语义被破坏会导致并发分配区间重叠（勿改回）
+   * @param brandId 品牌ID
+   * @param quantity 本次生码数量
+   * @returns 分配区间 [start, end]（闭区间，start 为批次 sequenceStart）
    */
-  async generateExcel(batchId, codeValues, brandId) {
+  async allocateSequenceRange(
+    brandId: number,
+    quantity: number
+  ): Promise<{ start: number; end: number }> {
+    // ① 懒初始化水位行（幂等，普通一致性读判断是否缺行即可）
+    const exists = await this.itemCodeSequenceEntity.findOne({
+      where: { brandId },
+    });
+    if (!exists) {
+      // 真最大序列号：取该品牌产品码第2-7位（6位36进制序列号）的数值最大值。
+      // 注意 CONV() 返回字符串，必须 CAST 成 UNSIGNED 再 MAX——否则字典序比较下
+      // '9999' > '10000'，水位会算小导致新区间与存量码重叠（唯一索引兜底报重复）
+      const [row] = await this.itemCodeEntity.query(
+        `SELECT COALESCE(MAX(CAST(CONV(SUBSTRING(codeValue, 2, 6), 36, 10) AS UNSIGNED)), 0) AS maxSeq
+         FROM item_code_code WHERE brandId = ? AND type = 'product'`,
+        [brandId]
+      );
+      await this.itemCodeSequenceEntity.query(
+        'INSERT IGNORE INTO item_code_brand_sequence (brandId, nextSequence) VALUES (?, ?)',
+        [brandId, Number(row.maxSeq)]
+      );
+    }
+
+    // ② 独占连接上原子分配
+    const queryRunner = this.dataSource.createQueryRunner();
+    await queryRunner.connect();
+    try {
+      const ret: any = await queryRunner.query(
+        `UPDATE item_code_brand_sequence
+         SET nextSequence = LAST_INSERT_ID(nextSequence + ?)
+         WHERE brandId = ?`,
+        [quantity, brandId]
+      );
+      if (!ret?.affectedRows) {
+        throw new CoolCommException('序列号水位初始化失败，请重试');
+      }
+      // LAST_INSERT_ID() 返回本会话 UPDATE 赋的新值（旧水位+数量），不受并发方影响
+      const rows: any[] = await queryRunner.query(
+        'SELECT LAST_INSERT_ID() AS endSeq'
+      );
+      const end = Number(rows[0].endSeq);
+      return { start: end - quantity + 1, end };
+    } finally {
+      await queryRunner.release();
+    }
+  }
+
+  /**
+   * 创建流式 Excel 写出器
+   *
+   * 使用 WorkbookWriter 流式写盘（每行 addRow 后即落盘），支撑百万行级码包
+   * 而不占用内存；调用方逐行 addRow().commit()，写完后 worksheet.commit() +
+   * writer.commit()，再交给 zipAndUploadExcel 压缩上传
+   * @param batchId 批次ID（用于文件命名）
+   * @param brandName 品牌名称（写入每行，避免逐行查询）
+   */
+  async createExcelWriter(batchId: number, brandName: string) {
     // 创建文件夹
     const uploadDir = path.join(
       this.appConfig?.staticPath || 'public',
@@ -158,49 +257,73 @@ export class ItemCodeBatchService extends BaseService {
     }
 
     const timestamp = moment().format('YYYYMMDDHHmmss');
-    const fileName = `batch_${batchId}_${timestamp}.xlsx`;
+    // 下载文件名：品牌_批次_生成日期时间
+    const fileName = `${brandName}_${batchId}_${timestamp}.xlsx`;
     const filePath = path.join(uploadDir, fileName);
-    const zipFileName = `batch_${batchId}_${timestamp}.zip`;
-    const zipFilePath = path.join(uploadDir, zipFileName);
 
-    // 创建Excel工作簿和工作表
-    const workbook = new ExcelJS.Workbook();
-    const worksheet = workbook.addWorksheet('Codes');
-    // 拿到所有品牌列表
-    const brandList = await this.brandBrandEntity.find();
-    const brandConf = await this.brandConfEntity.find();
+    // 流式工作簿：边写边压缩落盘
+    const writer = new ExcelJS.stream.xlsx.WorkbookWriter({
+      filename: filePath,
+    });
+    const worksheet = writer.addWorksheet('Codes');
 
-    // 设置列
+    // 设置列（表头加粗通过列样式实现——流式模式下行已刷出，getRow(1) 改样式不生效）
     worksheet.columns = [
-      { header: '序号', key: 'index', width: 10 },
-      { header: '条码值', key: 'code', width: 50 },
-      { header: '二维码值', key: 'qrcode', width: 50 },
-      { header: '品牌名称', key: 'brandName', width: 15 },
-      { header: '批次ID', key: 'batchId', width: 15 },
-      { header: '生成时间', key: 'createTime', width: 20 },
+      {
+        header: '序号',
+        key: 'index',
+        width: 10,
+        style: { font: { bold: true } },
+      },
+      {
+        header: '条码值',
+        key: 'code',
+        width: 50,
+        style: { font: { bold: true } },
+      },
+      {
+        header: '二维码值',
+        key: 'qrcode',
+        width: 50,
+        style: { font: { bold: true } },
+      },
+      {
+        header: '品牌名称',
+        key: 'brandName',
+        width: 15,
+        style: { font: { bold: true } },
+      },
+      {
+        header: '批次ID',
+        key: 'batchId',
+        width: 15,
+        style: { font: { bold: true } },
+      },
+      {
+        header: '生成时间',
+        key: 'createTime',
+        width: 20,
+        style: { font: { bold: true } },
+      },
     ];
 
-    // 添加数据
-    const now = moment().format('YYYY-MM-DD HH:mm:ss');
-    codeValues.forEach((code, index) => {
-      worksheet.addRow({
-        index: index + 1,
-        code: code,
-        qrcode: `https://yima.luolifen.cn/verify/${this.encryptCode(code)}`,
-        brandName: brandList.find(item => item.id === brandId)?.name,
-        batchId: batchId,
-        createTime: now,
-      });
-    });
+    return { filePath, fileName, writer, worksheet, brandName };
+  }
 
-    // 设置表头样式
-    worksheet.getRow(1).font = { bold: true };
-
-    // 保存Excel文件
-    await workbook.xlsx.writeFile(filePath);
+  /**
+   * 压缩 Excel 为加密 zip 并上传至存储（本地静态目录或云存储，取决于 upload 插件）
+   * @param filePath 本地 xlsx 文件路径
+   * @param fileName xlsx 文件名（zip 同名）
+   * @returns 上传后的访问地址与解压密码
+   */
+  async zipAndUploadExcel(filePath: string, fileName: string) {
+    const zipFileName = fileName.replace(/\.xlsx$/, '.zip');
+    // zip 先写到系统临时目录：源文件与最终落盘（静态目录/云存储）彻底分离，
+    // 上传后删除临时文件不会误删最终副本（此前源与目标是同一个文件，会被误删）
+    const zipTmpPath = path.join(os.tmpdir(), zipFileName);
 
     // 创建加密的zip文件
-    const output = fs.createWriteStream(zipFilePath);
+    const output = fs.createWriteStream(zipTmpPath);
     if (!archiver.isRegisteredFormat('zip-encrypted')) {
       archiver.registerFormat('zip-encrypted', zipEncrypted);
     }
@@ -226,19 +349,29 @@ export class ItemCodeBatchService extends BaseService {
     // 删除原始的Excel文件
     fs.unlinkSync(filePath);
 
-    // 用上传插件把zip文件上传至阿里云
-    const url = await this.pluginService.invoke(
+    // 上传：key 使用静态目录相对路径（本地 hook 落盘到 <baseDir>/../public/...，
+    // 云存储插件作为远程对象 key）
+    let url = await this.pluginService.invoke(
       'upload',
       'uploadWithKey',
-      zipFilePath,
-      zipFilePath
+      zipTmpPath,
+      `public/uploads/codebatch/${zipFileName}`
     );
 
-    // 删除本地zip文件
-    fs.unlinkSync(zipFilePath);
+    // 删除临时zip文件
+    fs.unlinkSync(zipTmpPath);
+
+    // URL 协议规范化：本地地址保留 http（dev 服务器无 https）；其余 http 强转 https
+    // （生产 https 站点加载 http 资源会被 mixed content 拦截）
+    if (
+      /^http:\/\//.test(url) &&
+      !/^http:\/\/(127\.0\.0\.1|localhost)/.test(url)
+    ) {
+      url = url.replace('http://', 'https://');
+    }
 
     return {
-      excelPath: url.replace('http', 'https'),
+      url,
       password,
     };
   }

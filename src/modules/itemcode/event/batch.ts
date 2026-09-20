@@ -1,156 +1,237 @@
 import { Inject, Logger } from '@midwayjs/core';
 import { CoolCommException, CoolEvent, Event } from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
 
 import { ILogger } from '@midwayjs/logger';
+import * as fs from 'fs';
 import { ItemCodeCodeEntity } from '../entity/code';
-import { DealerDealerEntity } from '../../dealer/entity/dealer';
 import { ItemCodeBatchEntity } from '../entity/batch';
-import { ItemCodeBatchService } from '../service/batch';
+import { INSERT_CHUNK_SIZE, ItemCodeBatchService } from '../service/batch';
 import * as moment from 'moment';
 import { BrandBrandEntity } from '../../brand/entity/brand';
 
 /**
- * 库存事件处理服务
+ * 码包生成事件处理
  *
- * MySQL性能优化建议（针对大批量插入）：
- * 1. 临时调整MySQL配置：
- *    - innodb_buffer_pool_size = 2G (或更大)
- *    - innodb_log_file_size = 256M
- *    - innodb_log_buffer_size = 64M
- *    - innodb_flush_log_at_trx_commit = 2 (批量插入时临时调整)
- *    - innodb_doublewrite = 0 (批量插入时临时关闭)
- *
- * 2. 批量插入前执行：
- *    - SET autocommit = 0;
- *    - SET unique_checks = 0;
- *    - SET foreign_key_checks = 0;
- *
- * 3. 批量插入后执行：
- *    - COMMIT;
- *    - SET autocommit = 1;
- *    - SET unique_checks = 1;
- *    - SET foreign_key_checks = 1;
+ * 批次在创建阶段（service/batch.ts add）已通过水位表原子预分配序列号区间
+ * （sequenceStart），本事件按区间分块流式生成：生成一块 → 参数化多值 INSERT →
+ * 流式写入 Excel → 更新进度。全程 try/catch 兜底，任何失败都会把批次置为
+ * 生成失败（status=2）并记录摘要，杜绝批次永久卡在「生成中」。
  */
 @CoolEvent()
 export class ItemCodeBatchEvent {
   @InjectEntityModel(ItemCodeCodeEntity)
   itemcodeCodeEntity: Repository<ItemCodeCodeEntity>;
-  @InjectEntityModel(DealerDealerEntity)
-  dealerDealerEntity: Repository<DealerDealerEntity>;
-  @InjectEntityModel(ItemCodeBatchEntity)
-  itemcodeBatchEntity: Repository<ItemCodeBatchEntity>;
   @InjectEntityModel(BrandBrandEntity)
   brandBrandEntity: Repository<BrandBrandEntity>;
+  @InjectEntityModel(ItemCodeBatchEntity)
+  itemcodeBatchEntity: Repository<ItemCodeBatchEntity>;
   @Inject()
   itemcodeBatchService: ItemCodeBatchService;
   @Logger()
   logger: ILogger;
+
   @Event('batch.create')
   async handleBatchCreate(batch: ItemCodeBatchEntity) {
-    this.logger.info('产品码批次创建事件处理', {
-      batchId: batch.id,
-      quantity: batch.generateQuantity,
-      createTime: new Date(),
-    });
-    // 批量生成码
-    const codes = [];
-    const codeValues = []; // 用于生成Excel文件
+    // 半成品 xlsx 路径，失败时清理避免磁盘泄漏
+    let excelFilePath: string | null = null;
+    let lastCodeValue: string = undefined;
+    try {
+      this.logger.info('码包批次生成开始', {
+        batchId: batch.id,
+        quantity: batch.generateQuantity,
+        type: batch.type,
+      });
 
-    // 确定码类型和前缀
-    if (batch.type === 'product') {
-      // 产品码 - 新格式：品牌码(1位) + 序列号(6位) + 校验码(1位) = 8位总长度
-      // 序列号和校验码支持字母数字混合编码
-
-      // 1. 获取品牌前缀
+      // 1. 品牌信息
       const brand = await this.brandBrandEntity.findOne({
         where: { id: batch.brandId },
       });
-      const brandPrefix = brand.codePrefix; // 品牌码，1位
-
-      // 2. 获取当前品牌的最大序列号
-      const maxSequenceNumber = await this.getMaxSequenceNumber(batch.brandId);
-
-      // 3. 生成新的序列号并创建码
-      this.logger.info(
-        `开始生成产品码，品牌: ${brandPrefix}, 起始序列号: ${
-          maxSequenceNumber + 1
-        }, 数量: ${batch.generateQuantity}`
-      );
-
-      // 先生成所有码值
-      for (let i = 0; i < batch.generateQuantity; i++) {
-        // 序列号从最大值+1开始，确保递增且不重复
-        const sequenceNumber = maxSequenceNumber + i + 1;
-
-        // 将序列号转换为6位字母数字混合编码
-        const sequenceStr = this.numberToAlphanumeric(sequenceNumber, 6);
-
-        // 组合品牌码+序列号部分（7位）
-        const codeWithoutCheck = `${brandPrefix}${sequenceStr}`;
-
-        // 生成校验码（1位，支持字母数字）
-        const checkDigit = this.generateCheckDigit(codeWithoutCheck);
-
-        // 最终码值：品牌码(1) + 序列号(6) + 校验码(1) = 8位
-        const codeValue = `${codeWithoutCheck}${checkDigit}`;
-
-        codes.push({
-          codeValue,
-          batchId: batch.id,
-          brandId: batch.brandId,
-          brandName: brand.name,
-          productId: batch.productId,
-          status: 0, // 0-未使用
-          type: batch.type,
-        });
-
-        codeValues.push(codeValue);
+      if (!brand) {
+        throw new CoolCommException(`品牌不存在: ${batch.brandId}`);
       }
 
-      // 生成完毕后，统一检查重复码
-      const generatedCodeValues = codes.map(code => code.codeValue);
-      const existingCodes = await this.itemcodeCodeEntity.find({
-        where: { codeValue: In(generatedCodeValues) },
-        select: ['codeValue'],
-      });
-
-      if (existingCodes.length > 0) {
-        const duplicateCodes = existingCodes.map(code => code.codeValue);
-        this.logger.error(`发现重复产品码: ${duplicateCodes.join(', ')}`);
-        throw new CoolCommException(
-          `生成的产品码中存在重复码: ${duplicateCodes.join(
-            ', '
-          )}，请检查序列号计算逻辑`
+      // 2. 序列号区间：批次创建时已预分配；旧数据/手工插入缺失时兜底补分配
+      let start = Number(batch.sequenceStart);
+      if (!start || start < 1) {
+        this.logger.warn(
+          `批次 ${batch.id} 缺少预分配区间，兜底补分配（旧数据兼容）`
         );
+        start = (
+          await this.itemcodeBatchService.allocateSequenceRange(
+            batch.brandId,
+            batch.generateQuantity
+          )
+        ).start;
       }
+      const end = start + batch.generateQuantity - 1;
+
+      // 3. 流式 Excel 写出器
+      await this.itemcodeBatchEntity.update(batch.id, {
+        progress: 2,
+        progressText: '准备生成',
+      });
+      const { filePath, fileName, writer, worksheet } =
+        await this.itemcodeBatchService.createExcelWriter(batch.id, brand.name);
+      excelFilePath = filePath;
+
+      try {
+        if (batch.type === 'product') {
+          // 4. 分块流式生成（每块仅 INSERT_CHUNK_SIZE 条码对象驻留内存）
+          const excelTime = moment().format('YYYY-MM-DD HH:mm:ss');
+          let inserted = 0;
+          let rowIndex = 0;
+
+          for (
+            let seqStart = start;
+            seqStart <= end;
+            seqStart += INSERT_CHUNK_SIZE
+          ) {
+            const seqEnd = Math.min(seqStart + INSERT_CHUNK_SIZE - 1, end);
+            const count = seqEnd - seqStart + 1;
+
+            // 4.1 生成本块码值与插入参数
+            const placeholders: string[] = [];
+            const parameters: any[] = [];
+            const codeValues: string[] = [];
+            const now = new Date();
+            for (let seq = seqStart; seq <= seqEnd; seq++) {
+              const sequenceStr = this.numberToAlphanumeric(seq, 6);
+              const codeWithoutCheck = `${brand.codePrefix}${sequenceStr}`;
+              const codeValue = `${codeWithoutCheck}${this.generateCheckDigit(
+                codeWithoutCheck
+              )}`;
+              codeValues.push(codeValue);
+              placeholders.push('(?, ?, ?, ?, ?, ?, ?, ?, ?)');
+              parameters.push(
+                codeValue,
+                batch.id,
+                batch.brandId,
+                brand.name,
+                batch.productId || null,
+                0, // 0-未使用
+                batch.type,
+                now,
+                now
+              );
+            }
+
+            // 4.2 参数化多值 INSERT（单语句自原子；序列号区间已预分配，
+            // 不会与任何批次重叠，无需查重）
+            await this.insertCodeChunk(placeholders.join(','), parameters);
+            inserted += count;
+            lastCodeValue = codeValues[codeValues.length - 1];
+
+            // 4.3 流式写入 Excel 行
+            for (const codeValue of codeValues) {
+              rowIndex += 1;
+              worksheet
+                .addRow({
+                  index: rowIndex,
+                  code: codeValue,
+                  qrcode: `https://yima.luolifen.cn/verify/${this.itemcodeBatchService.encryptCode(
+                    codeValue
+                  )}`,
+                  brandName: brand.name,
+                  batchId: batch.id,
+                  createTime: excelTime,
+                })
+                .commit();
+            }
+
+            // 4.4 更新进度（每块一次单行主键 UPDATE，100万=200次，无压力）
+            const progress = Math.min(
+              80,
+              5 + Math.floor((inserted / batch.generateQuantity) * 75)
+            );
+            await this.itemcodeBatchEntity.update(batch.id, {
+              progress,
+              progressText: `生成码 ${inserted}/${batch.generateQuantity}`,
+            });
+
+            if ((inserted / INSERT_CHUNK_SIZE) % 20 === 0) {
+              this.logger.info(
+                `批次 ${batch.id} 已插入 ${inserted}/${batch.generateQuantity} 条码数据`
+              );
+            }
+          }
+        }
+
+        // 结束工作表与工作簿（kit/box 无码行，维持历史行为生成空码包）
+        await worksheet.commit();
+        await writer.commit();
+      } catch (e) {
+        // 清理半成品 xlsx 后交给外层统一落失败状态
+        if (excelFilePath && fs.existsSync(excelFilePath)) {
+          try {
+            fs.unlinkSync(excelFilePath);
+          } catch {
+            // 清理失败不影响主流程
+          }
+        }
+        throw e;
+      }
+
+      // 5. 压缩加密并上传
+      await this.itemcodeBatchEntity.update(batch.id, {
+        progress: 85,
+        progressText: '压缩上传中',
+      });
+      const { url, password } =
+        await this.itemcodeBatchService.zipAndUploadExcel(filePath, fileName);
+      excelFilePath = null;
+
+      // 6. 完成
+      await this.itemcodeBatchEntity.update(batch.id, {
+        status: 1,
+        progress: 100,
+        progressText: '生成完成',
+        excelPath: url,
+        password,
+        endSequenceNumber: lastCodeValue,
+      });
+      this.logger.info('码包批次生成完成', {
+        batchId: batch.id,
+        excelPath: url,
+      });
+    } catch (e) {
+      if (excelFilePath && fs.existsSync(excelFilePath)) {
+        try {
+          fs.unlinkSync(excelFilePath);
+        } catch {
+          // 清理失败不影响主流程
+        }
+      }
+      this.logger.error(`批次 ${batch.id} 码包生成失败`, e);
+      // 失败落库（根治"永远卡生成中"）；连失败落库本身也要兜底
+      await this.itemcodeBatchEntity
+        .update(batch.id, {
+          status: 2,
+          progressText: String(e?.message || '生成失败').substring(0, 90),
+        })
+        .catch(err =>
+          this.logger.error(`批次 ${batch.id} 失败状态写入失败`, err)
+        );
     }
-
-    // 批量保存码 - 使用高性能的批量插入
-    await this.batchInsertCodes(codes);
-    this.logger.info('产品码创建完成');
-
-    // 生成Excel文件
-    const { excelPath, password } =
-      await this.itemcodeBatchService.generateExcel(
-        batch.id,
-        codeValues,
-        batch.brandId
-      );
-
-    // 更新批次状态
-    await this.itemcodeBatchEntity.update(batch.id, {
-      status: 1,
-      excelPath,
-      password,
-      endSequenceNumber: codeValues[codeValues.length - 1],
-    });
-    this.logger.info('产品码批次创建事件处理完成', {
-      batchId: batch.id,
-      excelPath,
-    });
   }
+
+  /**
+   * 参数化多值 INSERT 一块码数据
+   * 单条语句自原子，无需跨语句事务；占位符数量已在分块时控制在 mysql2 上限内
+   */
+  private async insertCodeChunk(
+    placeholdersSql: string,
+    parameters: any[]
+  ): Promise<void> {
+    const sql = `
+      INSERT INTO item_code_code
+      (codeValue, batchId, brandId, brandName, productId, status, type, createTime, updateTime)
+      VALUES ${placeholdersSql}
+    `;
+    await this.itemcodeCodeEntity.query(sql, parameters);
+  }
+
   /**
    * 将数字转换为字母数字混合编码
    * @param number 要转换的数字
@@ -244,187 +325,5 @@ export class ItemCodeBatchEvent {
     }
 
     return { valid: true };
-  }
-
-  /**
-   * 高性能批量插入码数据
-   * @param codes 要插入的码数组
-   */
-  async batchInsertCodes(codes: any[]): Promise<void> {
-    // 根据数据量选择不同的插入策略
-    if (codes.length < 5000) {
-      await this.batchInsertWithTypeORM(codes);
-    } else {
-      await this.batchInsertWithRawSQL(codes);
-    }
-  }
-
-  /**
-   * 使用TypeORM批量插入（适合中小批量数据）
-   * @param codes 要插入的码数组
-   */
-  private async batchInsertWithTypeORM(codes: any[]): Promise<void> {
-    const batchSize = 1000; // 每批插入1000条记录
-    const totalBatches = Math.ceil(codes.length / batchSize);
-
-    this.logger.info(
-      `使用TypeORM批量插入 ${codes.length} 条码数据，分 ${totalBatches} 批处理`
-    );
-
-    for (let i = 0; i < totalBatches; i++) {
-      const startIndex = i * batchSize;
-      const endIndex = Math.min(startIndex + batchSize, codes.length);
-      const batch = codes.slice(startIndex, endIndex);
-
-      try {
-        await this.itemcodeCodeEntity
-          .createQueryBuilder()
-          .insert()
-          .into(ItemCodeCodeEntity)
-          .values(batch)
-          .execute();
-
-        // 记录进度
-        if ((i + 1) % 10 === 0 || i === totalBatches - 1) {
-          this.logger.info(
-            `已插入 ${endIndex}/${codes.length} 条码数据 (${Math.round(
-              ((i + 1) / totalBatches) * 100
-            )}%)`
-          );
-        }
-      } catch (error) {
-        this.logger.error(`批量插入第 ${i + 1} 批数据失败:`, error);
-        throw new CoolCommException(`批量插入码数据失败: ${error.message}`);
-      }
-    }
-
-    this.logger.info(`TypeORM批量插入完成，共插入 ${codes.length} 条码数据`);
-  }
-
-  /**
-   * 使用原生SQL批量插入（适合大批量数据，性能最优）
-   * @param codes 要插入的码数组
-   */
-  private async batchInsertWithRawSQL(codes: any[]): Promise<void> {
-    const batchSize = 5000; // 大批量数据使用更大的批次
-    const totalBatches = Math.ceil(codes.length / batchSize);
-
-    this.logger.info(
-      `使用原生SQL批量插入 ${codes.length} 条码数据，分 ${totalBatches} 批处理`
-    );
-
-    try {
-      // 优化MySQL设置以提升批量插入性能
-      await this.itemcodeCodeEntity.query('SET autocommit = 0');
-      await this.itemcodeCodeEntity.query('SET unique_checks = 0');
-      await this.itemcodeCodeEntity.query('SET foreign_key_checks = 0');
-
-      for (let i = 0; i < totalBatches; i++) {
-        const startIndex = i * batchSize;
-        const endIndex = Math.min(startIndex + batchSize, codes.length);
-        const batch = codes.slice(startIndex, endIndex);
-
-        try {
-          // 构建批量插入SQL，使用MySQL2兼容的参数化查询
-          const placeholders = batch
-            .map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?)')
-            .join(',');
-
-          const sql = `
-            INSERT INTO item_code_code 
-            (codeValue, batchId, brandId, brandName, productId, status, type, createTime, updateTime) 
-            VALUES ${placeholders}
-          `;
-
-          // 准备参数数组
-          const parameters: any[] = [];
-          const currentTime = new Date();
-          batch.forEach(code => {
-            parameters.push(
-              code.codeValue,
-              code.batchId,
-              code.brandId,
-              code.brandName,
-              code.productId || null,
-              code.status,
-              code.type,
-              currentTime,
-              currentTime
-            );
-          });
-
-          await this.itemcodeCodeEntity.query(sql, parameters);
-
-          // 记录进度
-          if ((i + 1) % 5 === 0 || i === totalBatches - 1) {
-            this.logger.info(
-              `已插入 ${endIndex}/${codes.length} 条码数据 (${Math.round(
-                ((i + 1) / totalBatches) * 100
-              )}%)`
-            );
-          }
-        } catch (error) {
-          this.logger.error(`原生SQL批量插入第 ${i + 1} 批数据失败:`, error);
-          throw new CoolCommException(`批量插入码数据失败: ${error.message}`);
-        }
-      }
-
-      // 提交事务并恢复MySQL设置
-      await this.itemcodeCodeEntity.query('COMMIT');
-      await this.itemcodeCodeEntity.query('SET autocommit = 1');
-      await this.itemcodeCodeEntity.query('SET unique_checks = 1');
-      await this.itemcodeCodeEntity.query('SET foreign_key_checks = 1');
-
-      this.logger.info(`原生SQL批量插入完成，共插入 ${codes.length} 条码数据`);
-    } catch (error) {
-      // 发生错误时回滚并恢复设置
-      try {
-        await this.itemcodeCodeEntity.query('ROLLBACK');
-        await this.itemcodeCodeEntity.query('SET autocommit = 1');
-        await this.itemcodeCodeEntity.query('SET unique_checks = 1');
-        await this.itemcodeCodeEntity.query('SET foreign_key_checks = 1');
-      } catch (rollbackError) {
-        this.logger.error('回滚事务失败:', rollbackError);
-      }
-      throw error;
-    }
-  }
-
-  /**
-   * 获取当前品牌的最大序列号
-   * @param brandId 品牌ID
-   * @returns 最大序列号（数字）
-   */
-  async getMaxSequenceNumber(brandId: number): Promise<number> {
-    // 查询该品牌下所有产品码中的最大序列号
-    // 通过直接查询 item_code_code 表获取该品牌的最新产品码
-    const latestCode = await this.itemcodeCodeEntity
-      .createQueryBuilder('code')
-      .where('code.brandId = :brandId', { brandId })
-      .andWhere('code.type = :type', { type: 'product' })
-      .orderBy('code.id', 'DESC')
-      .getOne();
-
-    if (!latestCode || !latestCode.codeValue) {
-      // 如果没有找到产品码，从0开始
-      this.logger.info(`品牌 ${brandId} 没有找到现有产品码，从序列号1开始`);
-      return 0;
-    }
-
-    // 从最后一个产品码中提取序列号部分
-    const lastCodeValue = latestCode.codeValue;
-    if (lastCodeValue.length >= 7) {
-      // 提取序列号部分（第2-7位，6位字符）
-      const sequenceStr = lastCodeValue.substring(1, 7);
-      // 将字母数字编码转换为数字
-      const maxSequence = this.alphanumericToNumber(sequenceStr);
-      this.logger.info(
-        `品牌 ${brandId} 最大序列号: ${maxSequence} (来自产品码: ${lastCodeValue})`
-      );
-      return maxSequence;
-    }
-
-    this.logger.warn(`品牌 ${brandId} 产品码格式异常: ${lastCodeValue}`);
-    return 0;
   }
 }

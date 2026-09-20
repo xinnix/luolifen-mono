@@ -70,7 +70,13 @@ export class CoolPlugin extends BasePluginHook implements BaseUpload {
     const { domain } = this.pluginInfo.config;
     const data = fs.readFileSync(filePath);
     fs.writeFileSync(path.join(this.app.getBaseDir(), '..', key), data);
-    return domain + key;
+    // 静态根为 <baseDir>/../public（prefix '/'），URL 需去掉 public/ 前缀才是可达地址；
+    // 域名与路径间补齐斜杠（domain 通常无尾斜杠）
+    const keyStr = String(key).replace(/^\/+/, '');
+    const urlPath = keyStr.startsWith('public/')
+      ? keyStr.slice('public/'.length)
+      : keyStr;
+    return `${String(domain).replace(/\/+$/, '')}/${urlPath}`;
   }
 
   /**
