@@ -15,7 +15,21 @@
 		<cl-row>
 			<!-- 数据表格 -->
 			<cl-table ref="Table">
-				<!-- 移除自定义下载列，因为我们要隐藏直接下载链接 -->
+				<!-- 生成进度列：生成中显示进度条，失败显示原因 -->
+				<template #column-progress="{ scope }">
+					<div v-if="scope.row.status === 0" class="progress-cell">
+						<el-progress
+							:percentage="scope.row.progress || 0"
+							:stroke-width="8"
+							:show-text="true"
+						/>
+						<span class="progress-text">{{ scope.row.progressText }}</span>
+					</div>
+					<span v-else-if="scope.row.status === 2" class="progress-fail">{{
+						scope.row.progressText || '生成失败'
+					}}</span>
+					<span v-else>—</span>
+				</template>
 			</cl-table>
 		</cl-row>
 
@@ -79,7 +93,7 @@ import { useCrud, useTable, useUpsert, useSearch } from '@cool-vue/crud';
 import { useCool } from '/@/cool';
 import { useI18n } from 'vue-i18n';
 import { ElMessage, ElLoading, ElMessageBox } from 'element-plus';
-import { ref, onMounted } from 'vue';
+import { ref, onMounted, onUnmounted } from 'vue';
 import dayjs from 'dayjs';
 import { useUserStore } from '../../base/store/user';
 
@@ -116,9 +130,10 @@ function buildBrandOptions() {
 	return opts;
 }
 
-// 添加进度状态变量
-const generating = ref(false);
-const generateProgress = ref(0);
+// 轮询相关状态（见下方「生成进度轮询」）
+const myBatchIds = ref<Set<number>>(new Set());
+const pollTimer = ref<number | null>(null);
+let pollBusy = false;
 
 // 下载相关状态变量
 const downloadDialogVisible = ref(false);
@@ -192,16 +207,16 @@ const Upsert = useUpsert({
 		// 	required: true,
 		// },
 		{
-			label: t('生码数量(1-99999)'),
+			label: t('生码数量(1-1000000)'),
 			prop: 'generateQuantity',
 			component: {
 				name: 'el-input-number',
 				props: {
 					min: 1,
-					max: 99999,
-					step: 100,
+					max: 1000000,
+					step: 1000,
 					stepStrictly: false,
-					placeholder: t('请输入生码数量(1-99999)')
+					placeholder: t('请输入生码数量(1-1000000)')
 				}
 			},
 			value: 100, // 设置默认值
@@ -210,8 +225,8 @@ const Upsert = useUpsert({
 					validator: (rule: any, value: number, callback: any) => {
 						if (value < 1) {
 							callback(new Error(t('生码数量不能小于1')));
-						} else if (value > 99999) {
-							callback(new Error(t('生码数量不能超过99999')));
+						} else if (value > 1000000) {
+							callback(new Error(t('生码数量不能超过1000000')));
 						} else {
 							callback();
 						}
@@ -233,43 +248,20 @@ const Upsert = useUpsert({
 				}
 			},
 			value: '示例：G000001K (品牌1位+序列号6位+校验码1位)' // 默认值
-		},
-		// 添加进度条组件（仅在生成过程中显示）
-		{
-			label: t('生成进度'),
-			prop: 'progress',
-			component: {
-				name: 'el-progress',
-				props: {
-					percentage: generateProgress,
-					striped: true,
-					stripedFlow: true,
-					textInside: true
-				}
-			},
-			hidden() {
-				return !generating.value;
-			}
 		}
 	],
-	onOpen() {
-		// 重置进度状态
-		generating.value = false;
-		generateProgress.value = 0;
-	},
 	onSubmit(data, { done, next }) {
-		console.log(data);
 		// 拦截默认表单提交
 		return new Promise((resolve, reject) => {
-			if (data.generateQuantity > 99999) {
-				ElMessage.warning('为了保证系统稳定，单次生码数量不能超过99999');
-				reject('生码数量不能超过99999');
+			if (data.generateQuantity > 1000000) {
+				ElMessage.warning('为了保证系统稳定，单次生码数量不能超过1000000');
+				reject('生码数量不能超过1000000');
 				return;
 			}
 
 			// 弹出确认框
 			ElMessageBox.confirm(
-				`确定要生成${data.generateQuantity}个码吗？生成后批次数据不可更改。`,
+				`确定要生成${data.generateQuantity}个码吗？生成后批次数据不可更改。数量较大时生成约需数分钟，可在列表查看生成进度。`,
 				'确认生成',
 				{
 					confirmButtonText: '确认生成',
@@ -281,11 +273,15 @@ const Upsert = useUpsert({
 					// 调用服务创建批次
 					service.itemcode.batch
 						.add(data)
-						.then(res => {
-							ElMessage.success('批次创建成功，系统将在后台生成码包');
-							// 关闭表单并刷新列表
-							resolve(res);
+						.then((res: any) => {
+							ElMessage.success('批次创建成功，可在列表查看生成进度');
+							// 记录本会话提交的批次，轮询时用于完成/失败提示
+							if (res?.id) {
+								myBatchIds.value.add(res.id);
+							}
+							startPolling();
 							Upsert.value?.close();
+							resolve(res);
 							refresh();
 						})
 						.catch(err => {
@@ -328,6 +324,11 @@ const Table = useTable({
 				{ label: t('已完成'), value: 1, type: 'success' },
 				{ label: t('生成失败'), value: 2, type: 'danger' }
 			]
+		},
+		{
+			label: t('生成进度'),
+			prop: 'progress',
+			minWidth: 170
 		},
 		{
 			label: t('使用率'),
@@ -481,6 +482,61 @@ function refresh(params?: any) {
 	Crud.value?.refresh(params);
 }
 
+// ==================== 生成进度轮询 ====================
+
+// 启动轮询（幂等）：3 秒一拍，原位刷新列表更新进度列
+function startPolling() {
+	if (pollTimer.value === null) {
+		pollTimer.value = window.setInterval(pollTick, 3000);
+	}
+}
+
+function stopPolling() {
+	if (pollTimer.value !== null) {
+		clearInterval(pollTimer.value);
+		pollTimer.value = null;
+	}
+}
+
+async function pollTick() {
+	// 上一拍未返回就跳过，避免请求堆积
+	if (pollBusy || !Crud.value) return;
+	pollBusy = true;
+	try {
+		// 复用当前列表查询参数，直接调 page 并原位写回表格：
+		// 不走 Crud.refresh()，避免每次轮询都触发整页 loading 遮罩
+		const params = Crud.value.getParams();
+		const res: any = await service.itemcode.batch.page(params);
+		const list = res?.list || [];
+		Table.value?.setData(list);
+
+		// 本会话提交的批次完成/失败时弹提示
+		for (const row of list) {
+			if (!myBatchIds.value.has(row.id)) continue;
+			if (row.status === 1) {
+				ElMessage.success(`批次 ${row.id} 码包生成完成，可下载码包`);
+				myBatchIds.value.delete(row.id);
+			} else if (row.status === 2) {
+				ElMessage.error(
+					`批次 ${row.id} 生成失败：${row.progressText || '未知错误'}`
+				);
+				myBatchIds.value.delete(row.id);
+			}
+		}
+
+		// 当前可见页已无生成中的批次 → 自动停止轮询
+		if (!list.some((r: any) => r.status === 0)) {
+			stopPolling();
+		}
+	} catch {
+		// 单拍失败静默，下个周期重试
+	} finally {
+		pollBusy = false;
+	}
+}
+
+onUnmounted(() => stopPolling());
+
 onMounted(async () => {
 	await loadBrandList();
 	// 搜索栏品牌下拉限定在本人可管理品牌范围内，并默认选中第一个
@@ -496,6 +552,9 @@ onMounted(async () => {
 	}
 	// 首次加载按默认品牌过滤
 	refresh({ brandId: selectedBrand.value });
+
+	// 启动生成进度轮询：进页面先查一拍，有生成中批次则持续刷新，无则自动停止
+	startPolling();
 });
 
 // 复制密码
@@ -554,6 +613,21 @@ const actualDownload = () => {
 </script>
 
 <style lang="scss" scoped>
+.progress-cell {
+	.progress-text {
+		display: block;
+		font-size: 12px;
+		color: #909399;
+		line-height: 1.4;
+		margin-top: 2px;
+	}
+}
+
+.progress-fail {
+	color: #f56c6c;
+	font-size: 12px;
+}
+
 .download-content {
 	.download-info {
 		margin-bottom: 20px;
