@@ -12,7 +12,8 @@ import { SelectQueryBuilder } from 'typeorm';
   entity: DealerDealerEntity,
   service: DealerDealerService,
   serviceApis: [
-    { method: 'fillMissingCoordinates', summary: '补全缺失坐标的门店' },
+    { method: 'fillMissingCoordinates', summary: '补全缺失坐标的经销商' },
+    { method: 'fillMissingAddresses', summary: '补全缺失地址的经销商' },
   ],
   listQueryOp: {
     keyWordLikeFields: ['name', 'dealerCode'],

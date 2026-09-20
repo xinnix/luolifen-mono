@@ -31,7 +31,11 @@ export class DealerDealerEntity extends BaseEntity {
   @Column({ comment: '区', length: 255, nullable: true })
   district: string;
 
-  @Column({ comment: '详细地址', length: 255, nullable: true })
+  @Column({
+    comment: '详细地址（已废弃，统一使用 address，列保留）',
+    length: 255,
+    nullable: true,
+  })
   detailAddress: string;
 
   @Column({ comment: '销售区域', nullable: true })

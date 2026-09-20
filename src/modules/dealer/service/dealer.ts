@@ -192,6 +192,41 @@ export class DealerDealerService extends BaseService {
   }
 
   /**
+   * 高德逆地理编码：坐标反推结构化地址
+   * @param lat 纬度（库内 coordinates 第一位）
+   * @param lng 经度（库内 coordinates 第二位）
+   * @returns 高德 formattedAddress；未配置 key / 请求失败 / 无结果均返回 null
+   * 注意：高德接口 location 参数为「经度,纬度」顺序，与库内存储相反
+   */
+  private async reverseGeocode(
+    lat: number,
+    lng: number
+  ): Promise<string | null> {
+    const webKey = this.amapConfig?.webKey;
+    if (!webKey) return null;
+    try {
+      const res = await axios.get('https://restapi.amap.com/v3/geocode/regeo', {
+        params: { key: webKey, location: `${lng},${lat}` },
+        timeout: 5000,
+      });
+      const data = res.data;
+      // 高德 v3 REST 返回下划线 formatted_address（JS SDK 才是驼峰），两者兼容
+      const formatted =
+        data &&
+        data.status === '1' &&
+        data.regeocode &&
+        (data.regeocode.formatted_address || data.regeocode.formattedAddress);
+      if (formatted) {
+        const addr = String(formatted).trim();
+        return addr || null;
+      }
+    } catch (error) {
+      this.baseCtx?.logger.error('逆地理编码失败:', error);
+    }
+    return null;
+  }
+
+  /**
    * 解析传入坐标字符串/数组为合法的 [纬度, 经度] 数组；无效返回 null
    * "0,0" 视为无数据，返回 null 以触发地址反查
    */
@@ -268,7 +303,6 @@ export class DealerDealerService extends BaseService {
     dealer.city = param.city;
     dealer.district = param.district;
     dealer.address = param.address;
-    dealer.detailAddress = param.address;
     dealer.coordinates = await this.normalizeCoordinates(
       param.coordinates,
       param.province,
@@ -720,7 +754,6 @@ export class DealerDealerService extends BaseService {
       contact: data.contact ?? existing.contact,
       phone: data.phone ?? existing.phone,
       address: data.address ?? existing.address,
-      detailAddress: data.address ?? existing.detailAddress,
       province: data.province ?? existing.province,
       city: data.city ?? existing.city,
       district: data.district ?? existing.district,
@@ -774,7 +807,6 @@ export class DealerDealerService extends BaseService {
       contact: data.contact ?? existing.contact,
       phone: data.phone ?? existing.phone,
       address: data.address ?? existing.address,
-      detailAddress: data.address ?? existing.detailAddress,
       province: data.province ?? existing.province,
       city: data.city ?? existing.city,
       district: data.district ?? existing.district,
@@ -905,14 +937,15 @@ export class DealerDealerService extends BaseService {
   }
 
   /**
-   * 补全缺失坐标的门店
+   * 补全缺失坐标的经销商/门店
    *
-   * 背景：门店导入的「缺失坐标时按地址反查」机制上线前导入的历史门店没有坐标，
-   * 本方法批量补齐：仅处理「门店（isStore=1）且坐标为空」的数据，已有坐标一律不动。
+   * 背景：门店导入的「缺失坐标时按地址反查」机制上线前导入的历史数据没有坐标，
+   * 本方法批量补齐：处理「未删除且坐标为空」的全部经销商/门店（含区域经销商），
+   * 已有坐标一律不动。
    * 坐标解析复用导入的 normalizeCoordinates —— 传入空坐标即触发
    * 「省/市/区 + 详细地址」高德地理编码反查。
    *
-   * 注意：高德 Web服务 key 约 3 QPS，逐条间隔 350ms，门店较多时本接口同步执行耗时较长。
+   * 注意：高德 Web服务 key 约 3 QPS，逐条间隔 350ms，记录较多时本接口同步执行耗时较长。
    */
   async fillMissingCoordinates() {
     if (!this.amapConfig?.webKey) {
@@ -925,7 +958,6 @@ export class DealerDealerService extends BaseService {
     const stores = await this.dealerDealerEntity
       .createQueryBuilder('a')
       .where('a.isDeleted = 0')
-      .andWhere('a.isStore = 1')
       .andWhere(
         "(a.coordinates IS NULL OR a.coordinates = '' OR REPLACE(a.coordinates, ' ', '') = '0,0')"
       )
@@ -941,7 +973,7 @@ export class DealerDealerService extends BaseService {
         store.province,
         store.city,
         store.district,
-        store.address || store.detailAddress
+        store.address
       );
       if (coordinates) {
         await this.dealerDealerEntity.update({ id: store.id }, { coordinates });
@@ -950,7 +982,7 @@ export class DealerDealerService extends BaseService {
         failList.push({
           id: store.id,
           name: store.name,
-          reason: '地址反查失败，请检查该门店的省/市/区/详细地址是否完整',
+          reason: '地址反查失败，请检查该记录的省/市/区/地址是否完整',
         });
       }
       // 高德地理编码约 3 QPS，逐条间隔避免限流（最后一条不用等）
@@ -961,6 +993,76 @@ export class DealerDealerService extends BaseService {
 
     return {
       total: stores.length,
+      successCount,
+      failCount: failList.length,
+      failList,
+    };
+  }
+
+  /**
+   * 补全缺失地址的经销商/门店
+   *
+   * 与 fillMissingCoordinates 互补：一个补坐标（正向地理编码），一个补地址（逆向）。
+   * 口径：未删除、address 为 NULL/空串、coordinates 为有效坐标（非空非"0,0"），
+   * 按坐标调高德逆地理编码反推地址写入 address。已有地址一律不动。
+   * 注意：高德 Web服务 key 约 3 QPS，逐条间隔 350ms，记录较多时同步执行耗时较长。
+   */
+  async fillMissingAddresses() {
+    if (!this.amapConfig?.webKey) {
+      throw new CoolCommException(
+        '未配置高德 Web服务 key（module.dealer.amap.webKey），无法进行坐标反推地址'
+      );
+    }
+
+    const rows = await this.dealerDealerEntity
+      .createQueryBuilder('a')
+      .where('a.isDeleted = 0')
+      .andWhere("(a.address IS NULL OR a.address = '')")
+      .andWhere("a.coordinates IS NOT NULL AND a.coordinates != ''")
+      .andWhere("REPLACE(a.coordinates, ' ', '') != '0,0'")
+      .getMany();
+
+    const failList: { id: number; name: string; reason: string }[] = [];
+    let successCount = 0;
+
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      // 库内坐标为 [纬度, 经度]，先解析校验，无效直接记失败（不耗高德调用）
+      const parsed = this.parseCoordinates(row.coordinates);
+      if (!parsed) {
+        failList.push({
+          id: row.id,
+          name: row.name,
+          reason: '坐标格式无效，无法反推地址',
+        });
+        continue;
+      }
+      const address = await this.reverseGeocode(
+        Number(parsed[0]),
+        Number(parsed[1])
+      );
+      if (address) {
+        // 只写 address（detailAddress 已废弃，不再写入）
+        await this.dealerDealerEntity.update({ id: row.id }, { address });
+        successCount++;
+      } else {
+        failList.push({
+          id: row.id,
+          name: row.name,
+          reason: '逆地理编码失败，请检查坐标是否有效',
+        });
+      }
+      // 仅在下一次循环会真正调用高德时限流等待（最后一条或解析失败跳过的不空等）
+      const hasNextCall = rows
+        .slice(i + 1)
+        .some(r => this.parseCoordinates(r.coordinates));
+      if (hasNextCall) {
+        await new Promise(resolve => setTimeout(resolve, 350));
+      }
+    }
+
+    return {
+      total: rows.length,
       successCount,
       failCount: failList.length,
       failList,
