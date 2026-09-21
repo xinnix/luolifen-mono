@@ -63,7 +63,8 @@ import { SelectQueryBuilder } from 'typeorm';
         }
       }
 
-      // 关键字搜索：在用户信息的 phone / nickName 中搜索
+      // 关键字搜索：在用户信息的 phone / nickName 与账户自有的 phone / name 中搜索
+      // （后台新增的未关联客户无 user_info，仅有 a.phone / a.name，必须一并纳入才能搜到）
       // 注意：cool-midway page 通过 getSql()+sqlParams 执行原生查询，
       // extend 内若使用参数化 andWhere，参数不会被 sqlParams 收集，
       // 会造成占位符与参数数量错位（LIMIT 占位符错位报 ER_PARSE_ERROR），
@@ -72,7 +73,7 @@ import { SelectQueryBuilder } from 'typeorm';
       if (keyword) {
         const kw = String(keyword).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
         find.andWhere(
-          `(b.phone LIKE '%${kw}%' OR b.nickName LIKE '%${kw}%')`
+          `(b.phone LIKE '%${kw}%' OR b.nickName LIKE '%${kw}%' OR a.phone LIKE '%${kw}%' OR a.name LIKE '%${kw}%')`
         );
       }
 

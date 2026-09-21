@@ -643,9 +643,33 @@ export class DealerDealerService extends BaseService {
     let addCount = 0;
     let updateCount = 0;
 
+    // 需要清洗前后空白字符（含制表符）的字符串列：
+    // Excel 源文件可能带入 \t 等空白（如省份列 "\t宁夏回族自治区"），
+    // 不清洗会导致编辑页 cl-distpicker 按名称精确匹配失败、省市区回显为空
+    const trimKeys = [
+      'name',
+      'dealerCode',
+      'parentDealerCode',
+      'province',
+      'city',
+      'district',
+      'address',
+      'contact',
+      'phone',
+      'coordinates',
+      'chainStoreName',
+    ];
+
     for (let i = 0; i < data.length; i++) {
       const item = data[i];
       const rowNumber = i + 1;
+
+      // 0. 清洗字符串字段的前后空白字符，再进入校验（编号带空白也能正确匹配覆盖）
+      for (const key of trimKeys) {
+        if (typeof item[key] === 'string') {
+          item[key] = item[key].trim();
+        }
+      }
 
       // 1. 每个经销商/门店都必须有编号；无编号的行无法匹配覆盖，按失败处理并给出提示
       if (!item.dealerCode) {
