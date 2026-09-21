@@ -285,7 +285,11 @@ async function init() {
 	form.phone = dealer.phone || '';
 	form.address = dealer.address || dealer.detailAddress || '';
 	form.brandIds = getBrandIds(dealer.brandIds).map(Number);
-	form.cityValue = [dealer.province, dealer.city, dealer.district].filter(Boolean);
+	// trim 兜底：历史导入数据的省份可能带前导制表符（如 "\t宁夏回族自治区"），
+	// 不 trim 会导致 cl-distpicker 按名称精确匹配失败、省市区回显为空
+	form.cityValue = [dealer.province, dealer.city, dealer.district]
+		.map((x: any) => (typeof x === 'string' ? x.trim() : x))
+		.filter(Boolean);
 	form.parentId = dealer.parentId || null;
 	form.isStore = dealer.isStore === 1 ? 1 : 0;
 	form.status = dealer.status === 0 ? 0 : 1;

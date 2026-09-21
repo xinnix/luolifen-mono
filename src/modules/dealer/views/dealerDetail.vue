@@ -163,7 +163,7 @@
 					<div class="tab-toolbar">
 						<el-button type="primary" size="small" @click="openCustomerAddDialog">新增</el-button>
 						<el-input
-v-model="customerKeyWord" placeholder="手机号/昵称" clearable size="small"
+v-model="customerKeyWord" placeholder="手机号/姓名/昵称" clearable size="small"
 							style="width: 220px;" @keyup.enter="handleCustomerSearch" @clear="handleCustomerSearch" />
 						<el-select v-model="customerBrandId" placeholder="全部品牌" clearable size="small" style="width: 160px;">
 							<el-option v-for="b in brandList" :key="b.id" :label="b.name" :value="b.id" />
@@ -180,10 +180,20 @@ v-model="customerKeyWord" placeholder="手机号/昵称" clearable size="small"
 								<el-avatar :size="28" :src="row.avatarUrl" />
 							</template>
 						</el-table-column>
-						<el-table-column label="昵称" min-width="130">
-							<template #default="{ row }">{{ row.nickName || '微信用户' }}</template>
+						<el-table-column label="姓名/昵称" min-width="140">
+							<template #default="{ row }">{{ row.name || row.nickName || '-' }}</template>
 						</el-table-column>
-						<el-table-column prop="userPhone" label="手机号" min-width="120" />
+						<el-table-column label="手机号" min-width="120">
+							<template #default="{ row }">{{ row.userPhone || row.phone || '-' }}</template>
+						</el-table-column>
+						<el-table-column label="关联状态" width="100" align="center">
+							<template #default="{ row }">
+								<el-tag v-if="row.isBound === 1" type="success" size="small">已关联</el-tag>
+								<el-tooltip v-else content="用户注册授权后自动关联" placement="top">
+									<el-tag type="info" size="small">未关联</el-tag>
+								</el-tooltip>
+							</template>
+						</el-table-column>
 						<el-table-column prop="currentPoints" label="当前积分" min-width="100" />
 						<el-table-column prop="totalPoints" label="累计积分" min-width="100" />
 						<el-table-column prop="createTime" label="创建时间" min-width="170" sortable="custom" />
