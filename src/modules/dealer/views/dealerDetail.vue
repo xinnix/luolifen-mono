@@ -161,6 +161,7 @@
 			<el-tab-pane label="客户管理" name="customer">
 				<div class="tab-content">
 					<div class="tab-toolbar">
+						<el-button type="primary" size="small" @click="openCustomerAddDialog">新增</el-button>
 						<el-input
 v-model="customerKeyWord" placeholder="手机号/昵称" clearable size="small"
 							style="width: 220px;" @keyup.enter="handleCustomerSearch" @clear="handleCustomerSearch" />
@@ -332,6 +333,32 @@ label="用户名" prop="username" :rules="[
 			<template #footer>
 				<el-button @click="transferDlg.visible = false">取消</el-button>
 				<el-button type="primary" :loading="transferDlg.submitting" @click="submitCustomerTransfer">确认转移</el-button>
+			</template>
+		</el-dialog>
+		<!-- ====== 客户新增对话框 ====== -->
+		<el-dialog v-model="customerAddDlg.visible" title="新增客户" width="450px">
+			<el-form ref="customerAddFormRef" :model="customerAddDlg.form" label-width="100px">
+				<el-form-item label="姓名" prop="name" :rules="[{ required: true, message: '请输入姓名' }]">
+					<el-input v-model="customerAddDlg.form.name" clearable />
+				</el-form-item>
+				<el-form-item
+label="手机号" prop="phone" :rules="[
+					{ required: true, message: '请输入手机号' },
+					{ pattern: /^1\d{10}$/, message: '手机号格式不正确' }
+				]">
+					<el-input v-model="customerAddDlg.form.phone" clearable maxlength="11" />
+				</el-form-item>
+				<!-- 仅一个可选品牌时默认选中并隐藏选择项 -->
+				<el-form-item v-if="agentBrandOptions.length > 1" label="品牌" prop="brandId" :rules="[{ required: true, message: '请选择品牌' }]">
+					<el-select v-model="customerAddDlg.form.brandId" filterable placeholder="请选择品牌" style="width: 100%">
+						<el-option v-for="b in agentBrandOptions" :key="b.id" :label="b.name" :value="b.id" />
+					</el-select>
+				</el-form-item>
+			</el-form>
+			<div class="customer-add-tip">手机号已注册的用户将立即关联，未注册的在用户注册授权后自动关联。</div>
+			<template #footer>
+				<el-button @click="customerAddDlg.visible = false">取消</el-button>
+				<el-button type="primary" :loading="customerAddDlg.submitting" @click="submitCustomerAdd">确认</el-button>
 			</template>
 		</el-dialog>
 		</div>
@@ -629,6 +656,50 @@ function handleCustomerSort({ prop, order }: { prop: string; order: string }) {
 	fetchCustomerList();
 }
 
+// ============ 客户新增 ============
+// 可选品牌为当前经销商代理的品牌（brandIds 为 simple-array，可能是 string[] 或逗号分隔字符串，须转数字）
+const agentBrandOptions = computed(() => {
+	const raw = dealerInfo.value?.brandIds;
+	if (!raw) return [];
+	const arr = Array.isArray(raw) ? raw : String(raw).split(',');
+	const ids = arr.map((s: any) => Number(String(s).trim())).filter((n: number) => Number.isFinite(n) && n > 0);
+	return brandList.value.filter((b: any) => ids.includes(Number(b.id)));
+});
+
+const customerAddFormRef = ref<FormInstance>();
+const customerAddDlg = reactive({
+	visible: false, submitting: false,
+	form: { name: '', phone: '', brandId: undefined as number | undefined }
+});
+
+function openCustomerAddDialog() {
+	const opts = agentBrandOptions.value;
+	if (opts.length === 0) {
+		ElMessage.warning('该经销商未配置代理品牌，无法新增客户');
+		return;
+	}
+	customerAddDlg.form = { name: '', phone: '', brandId: opts[0].id };
+	customerAddDlg.visible = true;
+}
+
+async function submitCustomerAdd() {
+	const valid = await customerAddFormRef.value?.validate().catch(() => false);
+	if (!valid) return;
+	customerAddDlg.submitting = true;
+	try {
+		await service.user.account.add({
+			name: customerAddDlg.form.name.trim(),
+			phone: customerAddDlg.form.phone.trim(),
+			brandId: customerAddDlg.form.brandId,
+			// 显式指认门店为当前查看的经销商（后端 addBrandCustomer 支持显式 dealerId）
+			dealerId: dealerId.value
+		});
+		ElMessage.success('新增成功');
+		customerAddDlg.visible = false;
+		await fetchCustomerList();
+	} catch (err: any) { ElMessage.error(err.message || '操作失败'); } finally { customerAddDlg.submitting = false; }
+}
+
 // ============ 客户转移 ============
 // 懒加载经销商树：仅在展开时按需获取子级（参考 OutboundPanel）
 const dealerTreeCacheData = ref<any[]>([]);
@@ -772,5 +843,12 @@ onMounted(async () => {
 	margin-top: 16px;
 	display: flex;
 	justify-content: flex-end;
+}
+
+.customer-add-tip {
+	margin-top: 4px;
+	font-size: 12px;
+	line-height: 1.6;
+	color: var(--el-text-color-secondary);
 }
 </style>
