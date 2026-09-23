@@ -9,6 +9,8 @@
 			<!-- <cl-multi-delete-btn /> -->
 			<!-- 导出按钮 -->
 			<cl-export-btn :columns="Table?.columns" :data="onExportData" />
+			<!-- 一键发货（批量美容师订单，免填物流信息） -->
+			<el-button type="success" :disabled="selection.length === 0" @click="onBatchShip">一键发货</el-button>
 			<cl-flex1 />
 			<!-- 条件搜索 -->
 			<cl-search ref="Search" />
@@ -16,7 +18,7 @@
 
 		<cl-row>
 			<!-- 数据表格 -->
-			<cl-table ref="Table" />
+			<cl-table ref="Table" @selection-change="onSelectionChange" />
 		</cl-row>
 
 		<cl-row>
@@ -116,7 +118,7 @@ import { useCool } from "/@/cool";
 import { useI18n } from "vue-i18n";
 import { reactive, ref, computed, nextTick, onMounted } from "vue";
 import type { FormInstance, FormRules } from "element-plus";
-import { ElMessage } from "element-plus";
+import { ElMessage, ElMessageBox } from "element-plus";
 import { useUserStore } from "../../base/store/user";
 const user = useUserStore();
 const { service } = useCool();
@@ -209,12 +211,28 @@ const options = reactive({
 		{ label: t("到店"), value: 'pickup' },
 		{ label: t("邮寄"), value: 'express' },
 	],
+	identity: [
+		{ label: t("美容师"), value: "expert", type: "warning" },
+		{ label: t("会员"), value: "user", type: "info" },
+		{ label: t("导购"), value: "guide", type: "info" },
+	],
 });
 
 // cl-table
 const Table = useTable({
 	columns: [
+		{
+			type: "selection",
+			// 仅待发货（已支付）订单可勾选，配合一键发货
+			selectable: (row: any) => row.status === 1,
+		},
 		{ label: t("订单编号"), prop: "orderNum", minWidth: 140 },
+		{
+			label: t("角色"),
+			prop: "identity",
+			minWidth: 90,
+			dict: options.identity,
+		},
 		{
 			label: t("所属品牌"),
 			prop: "brandId",
@@ -395,6 +413,61 @@ function shipFromDetail() {
 const Search = useSearch({
 	items: [
 		{
+			label: t("门店搜索"),
+			prop: "dealerName",
+			component: {
+				name: "el-input",
+				props: {
+					placeholder: "请输入自取门店名称",
+					clearable: true,
+					onChange(val) {
+						if (!val) {
+							refresh({
+								dealerName: null
+							});
+						}
+					}
+				}
+			}
+		},
+		{
+			label: t("下单时间"),
+			prop: "createTimeRange",
+			component: {
+				name: "el-date-picker",
+				props: {
+					type: "daterange",
+					rangeSeparator: "至",
+					startPlaceholder: t("开始日期"),
+					endPlaceholder: t("结束日期"),
+					format: "YYYY-MM-DD",
+					valueFormat: "YYYY-MM-DD",
+					onChange(val) {
+						if (!val) {
+							refresh({
+								createTimeRange: null
+							});
+						}
+					}
+				}
+			}
+		},
+		{
+			label: t("角色"),
+			prop: "identity",
+			component: {
+				name: "el-select",
+				options: options.identity,
+				clearable: true,
+				props: {
+					placeholder: t("请选择角色"),
+					onChange(val: any) {
+						refresh({ identity: val });
+					},
+				}
+			}
+		},
+		{
 			label: t("所属品牌"),
 			prop: "brandId",
 			component: {
@@ -463,6 +536,37 @@ function refresh(params?: any) {
 	Crud.value?.refresh(params);
 }
 
+// 勾选的订单（selection 列，仅待发货可勾）
+const selection = ref<any[]>([]);
+function onSelectionChange(rows: any[]) {
+	selection.value = rows || [];
+}
+
+// 一键发货：批量发货勾选的美容师订单，免填物流信息（会员订单由后端拦截，走单个发货）
+async function onBatchShip() {
+	if (selection.value.length === 0) {
+		ElMessage.warning("请先勾选待发货的订单");
+		return;
+	}
+	try {
+		await ElMessageBox.confirm(
+			`确将对勾选的 ${selection.value.length} 笔订单一键发货？仅限美容师订单，会员订单需单个发货并填写物流信息。`,
+			"一键发货",
+			{ type: "warning", confirmButtonText: "确认发货", cancelButtonText: "取消" }
+		);
+	} catch {
+		return;
+	}
+	try {
+		const count = await service.order.order.batchShip({ ids: selection.value.map((x: any) => x.id) });
+		ElMessage.success(`一键发货成功，共 ${count} 笔订单`);
+		refresh();
+	} catch (error: any) {
+		console.error("一键发货失败:", error);
+		ElMessage.error(error.message || "一键发货失败，请稍后重试");
+	}
+}
+
 // cl-export-btn 导出：走分页接口，复用订单的品牌数据隔离与当前筛选，循环取全量
 async function onExportData() {
 	const all: any[] = [];
@@ -470,7 +574,10 @@ async function onExportData() {
 	const base: any = {
 		status: Crud.value?.params?.status,
 		brandId: Crud.value?.params?.brandId,
-		orderNum: Crud.value?.params?.orderNum
+		orderNum: Crud.value?.params?.orderNum,
+		dealerName: Crud.value?.params?.dealerName,
+		createTimeRange: Crud.value?.params?.createTimeRange,
+		identity: Crud.value?.params?.identity
 	};
 	for (let page = 1; ; page++) {
 		const res = await service.order.order.page({ ...base, page, size });
@@ -484,7 +591,8 @@ async function onExportData() {
 		return {
 			...item,
 			brandId: b ? b.name : item.brandId ? String(item.brandId) : '-',
-			status: getStatusLabel(item.status) || (item.status ?? '')
+			status: getStatusLabel(item.status) || (item.status ?? ''),
+			identity: options.identity.find((e) => e.value === item.identity)?.label || (item.identity || '')
 		};
 	});
 }
