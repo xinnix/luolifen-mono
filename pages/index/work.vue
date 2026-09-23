@@ -64,7 +64,7 @@
 							></uni-icons>
 						</view>
 						<view class="function-content">
-							<text class="function-title">发货管理</text>
+							<text class="function-title">{{ deliverTitle }}</text>
 							<text class="function-desc">扫码发货和查看发货记录</text>
 						</view>
 					</view>
@@ -111,7 +111,7 @@
 </template>
 
 <script lang="ts" setup>
-import { ref } from "vue";
+import { ref, computed } from "vue";
 import { useUserStore } from "/@/cool/store/user";
 import Tabbar from "./components/tabbar.vue";
 import AccountSwitch from "/@/components/account-switch.vue";
@@ -121,6 +121,11 @@ const user = useUserStore();
 
 // 账号切换弹层
 const switcherVisible = ref(false);
+
+// 发货按钮标题:门店显示退货管理,经销商显示发货/退货管理(口径与用户退货按钮一致)
+const deliverTitle = computed(() =>
+	user.info?.admin?.dealer?.isStore === 1 ? "退货管理" : "发货/退货管理",
+);
 
 // 卡片更多操作：切换账号 / 退出登录
 const onMoreAction = () => {
