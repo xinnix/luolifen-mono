@@ -2947,6 +2947,48 @@ export class InventoryTransferService extends BaseService {
       );
     }
 
+    // ===== 总部直发门店时补充门店上级经销商 =====
+    // 总部→区域→门店三层：出库方为总部(id=1)、收货方为门店(level=2)的转运单，
+    // 溯源卡片需展示门店的上级经销商（区域），看清货物实际归属链路；
+    // 非总部直发、收货方为区域/总部时不附加
+    const hqDirectToDealerIds = [
+      ...new Set(
+        transfers
+          .filter(t => t.fromDealerId === 1)
+          .map(t => t.toDealerId)
+          .filter(id => id && id !== 1)
+      ),
+    ];
+    if (hqDirectToDealerIds.length > 0) {
+      const toDealers = await this.dealerDealerEntity.find({
+        where: { id: In(hqDirectToDealerIds) },
+      });
+      // 上级经销商 id 集合（仅门店 level=2 有上级语义）
+      const parentIds = [
+        ...new Set(
+          toDealers
+            .filter(d => d.level === 2 && d.parentId)
+            .map(d => d.parentId)
+        ),
+      ];
+      const parentNameMap = new Map<number, string>();
+      if (parentIds.length > 0) {
+        const parents = await this.dealerDealerEntity.find({
+          where: { id: In(parentIds) },
+        });
+        parents.forEach(p => parentNameMap.set(p.id, p.name));
+      }
+      const toDealerMap = new Map(toDealers.map(d => [d.id, d]));
+      for (const transfer of transfers) {
+        if (transfer.fromDealerId !== 1) continue;
+        const toDealer = toDealerMap.get(transfer.toDealerId);
+        if (toDealer && toDealer.level === 2 && toDealer.parentId) {
+          (transfer as any).toDealerParentName =
+            parentNameMap.get(toDealer.parentId) || '';
+        }
+      }
+    }
+
     // ===== 扫码验证流水 =====
     // 验真是消费者行为,不属于经销商链路机密:traceMode='dealer' 时同样返回,
     // 便于经销商了解该码动销情况(访问权已由上文"经手"校验保证)
