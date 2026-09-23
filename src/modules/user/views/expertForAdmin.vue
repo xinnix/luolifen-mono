@@ -327,7 +327,6 @@ async function onImportSubmit(data: any, { done, close }) {
 		const processedData = data.list.map((item: any, index: number) => {
 			const processed = {
 				rowNo: index + 2,
-				openid: (item['openid'] || item.openid || '').toString().trim(),
 				salerCode: (item['编号ID'] || item.salerCode || '').toString().trim(),
 				name: (item['姓名'] || item.name || '').toString().trim(),
 				nickName: (item['微信昵称'] || item.nickName || '').toString().trim(),
@@ -340,7 +339,6 @@ async function onImportSubmit(data: any, { done, close }) {
 				applyTime: (item['申请时间'] || item.applyTime || '').toString().trim(),
 				auditTime: (item['审核时间'] || item.auditTime || '').toString().trim(),
 				points: parseInt(item['导购积分'] || item.points || '0'),
-				money: parseFloat(item['零钱余额'] || item.money || '0'),
 				createType: (item['创建方式'] || item.createType || '导入').toString().trim(),
 				createBy: (item['创建人/邀请人'] || item.createBy || '系统导入').toString().trim()
 			};
