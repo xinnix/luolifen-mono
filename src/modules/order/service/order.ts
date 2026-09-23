@@ -1,7 +1,7 @@
 import { Inject, Provide } from '@midwayjs/core';
 import { BaseService, CoolCommException } from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { OrderOrderEntity } from '../entity/order';
 import { OrderGoodsEntity } from '../entity/goods';
 import { GoodsGoodsEntity } from '../../goods/entity/goods';
@@ -46,6 +46,34 @@ export class OrderOrderService extends BaseService {
       if (v !== undefined && v !== null && v !== '') {
         find.andWhere(`a.${key} = :${key}`, { [key]: v });
       }
+    }
+
+    // 自取门店名称模糊搜索
+    if (query.dealerName && String(query.dealerName).trim()) {
+      find.andWhere('a.dealerName LIKE :dealerName', {
+        dealerName: `%${String(query.dealerName).trim()}%`,
+      });
+    }
+
+    // 下单时间范围 [开始日期, 结束日期]，结束日期补到当天末尾
+    if (Array.isArray(query.createTimeRange) && query.createTimeRange.length === 2) {
+      const [begin, end] = query.createTimeRange;
+      if (begin) {
+        find.andWhere('a.createTime >= :ctBegin', { ctBegin: begin });
+      }
+      if (end) {
+        find.andWhere('a.createTime <= :ctEnd', { ctEnd: `${end} 23:59:59` });
+      }
+    }
+
+    // 下单人角色筛选（user_info.identity：user会员 expert美容师），子查询避免联表字段冲突
+    if (query.identity) {
+      const sub = this.userInfoEntity
+        .createQueryBuilder('u')
+        .select('u.id')
+        .where('u.identity = :identity', { identity: query.identity });
+      find.andWhere(`a.userId IN (${sub.getQuery()})`);
+      find.setParameters(sub.getParameters());
     }
 
     // 品牌数据隔离：超管/未配置品牌 → 不限；其余仅看本人品牌
@@ -96,11 +124,84 @@ export class OrderOrderService extends BaseService {
       (query.sort || 'desc').toUpperCase() === 'ASC' ? 'ASC' : 'DESC'
     );
 
-    return this.entityRenderPage(find, query, false);
+    const res = await this.entityRenderPage(find, query, false);
+
+    // 补充下单人角色：查询层按本页 userIds 批量组装，避免联表 select 字段冲突
+    const list: any[] = res?.list || [];
+    if (list.length > 0) {
+      const userIds = [...new Set(list.map((o) => o.userId).filter(Boolean))];
+      if (userIds.length > 0) {
+        const users = await this.userInfoEntity.find({
+          where: { id: In(userIds) },
+          select: ['id', 'identity'],
+        });
+        const identityMap = new Map(users.map((u) => [u.id, u.identity]));
+        for (const o of list) {
+          o.identity = identityMap.get(o.userId) || '';
+        }
+      }
+    }
+
+    return res;
   }
 
-  async unExchangeOrderCount(userId: number, brandId: number) {
-    return this.orderOrderEntity.count({
+  /**
+   * 一键发货（批量）：仅限美容师订单，免填物流信息直接置为已发货；
+   * 会员（含邮寄）订单不走此通道，需在列表中单个发货并填写物流信息
+   */
+  async batchShip(param: { ids: number[] }) {
+    const ids: number[] = (param?.ids || [])
+      .map(Number)
+      .filter((n) => Number.isFinite(n) && n > 0);
+    if (ids.length === 0) {
+      throw new CoolCommException('请先勾选要发货的订单');
+    }
+    // 勾选订单必须全部存在
+    const orders = await this.orderOrderEntity.find({
+      where: { id: In(ids) },
+    });
+    const notFound = ids.filter((id) => !orders.some((o) => o.id === id));
+    if (notFound.length > 0) {
+      throw new CoolCommException(`订单不存在：${notFound.join('、')}`);
+    }
+    // 仅待发货（已支付）订单可发货
+    const notPaid = orders.filter((o) => Number(o.status) !== 1);
+    if (notPaid.length > 0) {
+      throw new CoolCommException(
+        `仅待发货订单可发货，以下订单状态不符：${notPaid
+          .map((o) => o.orderNum)
+          .join('、')}`
+      );
+    }
+    // 下单人必须是美容师
+    const userIds = [...new Set(orders.map((o) => o.userId))];
+    const users = await this.userInfoEntity.find({
+      where: { id: In(userIds) },
+      select: ['id', 'identity'],
+    });
+    const identityMap = new Map(users.map((u) => [u.id, u.identity]));
+    const notExpert = orders.filter(
+      (o) => identityMap.get(o.userId) !== 'expert'
+    );
+    if (notExpert.length > 0) {
+      throw new CoolCommException(
+        `以下订单下单人不是美容师，请在列表中单独发货并填写物流信息：${notExpert
+          .map((o) => o.orderNum)
+          .join('、')}`
+      );
+    }
+    // 批量置为已发货
+    const admin = this.baseCtx?.admin;
+    await this.orderOrderEntity.update(ids, {
+      status: 2,
+      sendTime: new Date(),
+      sendUserId: admin?.userId,
+      sendUserName: admin?.name || admin?.username || '',
+    });
+    return ids.length;
+  }
+
+  async unExchangeOrderCount(userId: number, brandId: number) {    return this.orderOrderEntity.count({
       where: {
         userId,
         brandId,

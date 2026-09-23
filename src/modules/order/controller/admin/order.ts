@@ -11,6 +11,9 @@ import { DealerDealerEntity } from '../../../dealer/entity/dealer';
   api: ['page', 'list', 'info', 'update', 'delete', 'add'],
   entity: OrderOrderEntity,
   service: OrderOrderService,
+  serviceApis: [
+    { method: 'batchShip', summary: '一键发货（批量美容师订单，免填物流）' },
+  ],
   pageQueryOp: {
     fieldEq: ['dealerId', 'status', 'orderNum'],
   },
