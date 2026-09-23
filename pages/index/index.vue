@@ -6,7 +6,7 @@
 		background-color-top="#FAF8F5"
 		background-color-bottom="#FAF8F5"
 	/>
-    <view class="member-page" :class="{ 'expert-mode': mode.isExpertMode }">
+    <view class="member-page">
         <!-- 入口 loading：判断完成前仅显示 loading，避免先渲染首页内容 -->
         <view v-if="entryLoading" class="entry-loading">
             <view class="entry-loading__spinner">
@@ -53,7 +53,7 @@
                         <view class="brand-card-glow" :style="{ background: brandTheme(acc).glow }"></view>
                         <view class="brand-card-sheen"></view>
                         <view class="brand-card-content">
-                            <!-- 美容师模式角标：半透明金玻璃，轻量提示当前展示销售积分 -->
+                            <!-- 美容师模式标签：半透明白玻璃 pill，模式区分点之二（另一处为顶部标题） -->
                             <view class="expert-badge" v-if="mode.isExpertMode">
                                 <view class="badge-dot"></view>
                                 <text>美容师模式</text>
@@ -949,7 +949,7 @@ async function goToShop() {
 <style lang="scss" scoped>
 .member-page {
     // 首页顶部铺品牌氛围渐变（随品牌主题换色，rgba 走 --app-color-primary-rgb 运行时变量），
-    // 向下淡出为纯白与礼品区衔接；expert 模式由下方换肤整体覆盖
+    // 向下淡出为纯白与礼品区衔接；美容师模式同此样式，不做换肤
     background: linear-gradient(
         180deg,
         rgba(var(--app-color-primary-rgb), 0.16) 0rpx,
@@ -998,7 +998,7 @@ async function goToShop() {
     justify-content: space-between;
     // padding-top 由脚本按胶囊按钮位置动态注入（标题行与右上角胶囊对齐）；此处 120rpx 为非小程序环境回退值
     padding: 120rpx 32rpx 48rpx 32rpx;
-    // 透明底：透出整页品牌氛围渐变（expert 模式同此，标题色由下方 expert 覆盖为金）
+    // 透明底：透出整页品牌氛围渐变（美容师模式同此样式，仅标题文案区分模式）
     background: transparent;
     position: relative;
     transition: background 0.4s ease;
@@ -1196,7 +1196,7 @@ async function goToShop() {
         box-sizing: border-box;
     }
 
-    // 美容师模式角标：半透明白玻璃 pill，融入品牌色卡片不突兀
+    // 美容师模式标签：半透明白玻璃 pill，融入品牌色卡片不突兀
     .expert-badge {
         position: absolute;
         top: 24rpx;
@@ -1211,7 +1211,7 @@ async function goToShop() {
         border: 1rpx solid rgba(255, 255, 255, 0.35);
         box-sizing: border-box;
 
-        // 亮灯小圆点：呼应右下角开关的点亮态
+        // 亮灯小圆点：提示当前处于美容师模式
         .badge-dot {
             width: 8rpx;
             height: 8rpx;
@@ -1328,8 +1328,7 @@ async function goToShop() {
             width: 96rpx;
             height: 96rpx;
             border-radius: $app-radius-md; // 卡片圆角归档（原 24rpx）
-            /* 图标底随品牌主题：主 CTA 同款品牌渐变 + 品牌投影（黑金点缀退役，
-               与美容师模式"图标底随主题换色"的做法对齐；白色图标由模板绑定） */
+            /* 图标底随品牌主题：主 CTA 同款品牌渐变 + 品牌投影，白色图标由模板绑定 */
             background: $app-gradient-primary;
             box-shadow: $app-shadow-primary;
             color: #ffffff;
@@ -2054,81 +2053,9 @@ async function goToShop() {
     }
 }
 
-/* ===================== 美容师模式主题（紫金夜色） ===================== */
-/* 切换到美容师模式时首页整体换肤：上半屏深紫渐变 + 主题色转紫金，
-   礼品列表保持白色浮层（顶部圆角衔接深色背景），一眼可辨当前模式 */
-.member-page.expert-mode {
-    // 整页夜色渐变为多档位定制（非 token 覆盖范围），保留原值
-    background: linear-gradient(180deg, #241a38 0%, #2e2450 620rpx, #3a2c5c 880rpx, #7b68a6 1060rpx, #e9e2f5 1240rpx, #ffffff 1400rpx);
+/* ===================== 美容师模式 ===================== */
+/* 样式与顾客模式完全一致，仅两处区分（均保留）：
+   1. 顶部导航标题「XX美容师商城」——见 script 的 headerTitle
+   2. 品牌积分卡右上角「美容师模式」标签——见模板 .expert-badge */
 
-    // 入口 loading 遮罩融入夜色，避免恢复美容师模式时白屏闪烁（夜色中间档，无对应 token，保留原值）
-    .entry-loading {
-        background: #241a38;
-    }
-
-    // 导航融入深色背景，标题转金色
-    .header {
-        background: transparent;
-
-        .title {
-            color: $app-dark-gold;
-        }
-    }
-
-    // 引导卡（无美容师账户品牌时）：棕黑卡换紫黑卡融入主题
-    .member-login-guide {
-        background:
-            linear-gradient(160deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0) 50%),
-            $app-gradient-card-expert; // 紫黑卡底与 token 完全同值
-        border: 2rpx solid rgba(183, 138, 232, 0.25); // #b78ae8 系淡紫描边，无对应 token，保留原值
-    }
-
-    // 品牌指示点：深底上转浅色，激活点转紫
-    .brand-dots .brand-dot {
-        background: rgba(255, 255, 255, 0.3);
-
-        &.brand-dot-active {
-            background: #b78ae8; // 美容师浅紫激活点，无对应 token，保留原值
-        }
-    }
-
-    // 功能按钮区：深紫玻璃底 + 淡紫文字，融入夜色主题
-    .function-buttons {
-        // 紫金玻璃底与淡紫文字为 expert 运行时色板（theme.ts）的样式补充，无对应 token，保留原值
-        .function-icon {
-            background: linear-gradient(135deg, rgba(155, 110, 220, 0.35) 0%, rgba(90, 60, 150, 0.45) 100%);
-            border: 1rpx solid rgba(183, 138, 232, 0.25);
-        }
-
-        .function-text {
-            color: #cbbce8;
-        }
-    }
-
-    // 礼品区白色浮层：顶部圆角衔接，强调色随主题换紫
-    .mall-section {
-        border-radius: $app-radius-lg $app-radius-lg 0 0;
-        margin-top: 20rpx;
-
-        .mall-header {
-            border-bottom-color: #e2dcef; // 淡紫分割线（expert 主题专属），保留原值
-        }
-
-        .sort-button {
-            color: $app-color-expert;
-        }
-
-        .search-box {
-            background: #f0edf7; // 淡紫填充（expert 主题专属），保留原值
-        }
-
-        .goods-points {
-            color: $app-color-expert;
-        }
-
-        .goods-delivery-tag {
-            background: rgba($app-color-expert, 0.9);
-        }
-    }
-}
 </style>

@@ -52,11 +52,7 @@ $app-bg-mask: rgba(0, 0, 0, 0.5); // 标准遮罩
 $app-bg-mask-heavy: rgba(0, 0, 0, 0.8); // 沉浸遮罩（仅海报全屏预览类场景）
 $app-border-color: #e8e4e0; // 分割线/描边
 
-/* ========== 品牌暗色层（美容师模式开关/积分明细头部；首页积分卡已改随 brand_theme 换色，见 styles/theme.ts） ========== */
-$app-dark-gold: #efe0b9; // 暗色卡金字（重点：积分数字/品牌名）
-$app-dark-gold-dim: rgba(239, 224, 185, 0.6); // 暗色卡次要文字
-$app-color-expert: #8b5cb8; // 美容师模式强调色
-$app-gradient-card-expert: linear-gradient(135deg, #2e2450 0%, #17102b 100%); // 美容师模式默认卡
+/* 美容师模式不做换肤（样式与顾客模式一致，仅标题/卡片标签区分），无专属色板 */
 
 /* ========== 字号（Type Scale，7 档） ========== */
 $app-font-caption: 22rpx; // 时间戳、角标文字、辅助标注

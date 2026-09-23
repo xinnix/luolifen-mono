@@ -6,7 +6,7 @@
 		background-color-top="#FAF8F5"
 		background-color-bottom="#FAF8F5"
 	/>
-  <view class="point-records" :class="{ 'expert-mode': mode.isExpertMode }">
+  <view class="point-records">
     <!-- 品牌选择（当前模式生效品牌多于1个时横滑；美容师模式仅展示有美容师账户的品牌） -->
     <scroll-view scroll-x class="brand-tabs" v-if="brand.effectiveAccounts.length > 1">
       <view class="brand-tab" :class="{ active: acc.brandId === brand.currentBrandId }"
@@ -288,21 +288,7 @@ onMounted(async () => {
   font-family: $app-font-number;
 }
 
-/* 美容师模式主题：余额区换紫金渐变，与首页美容师模式视觉一致 */
-.point-records.expert-mode {
-  // 美容师模式头部：紫金渐变归 $app-gradient-card-expert（就近 token，与首页美容师卡同底）
-  .points-header {
-    background: $app-gradient-card-expert;
-  }
-
-  .points-label {
-    color: rgba($app-dark-gold, 0.7);
-  }
-
-  .points-value {
-    color: $app-dark-gold;
-  }
-}
+/* 美容师模式样式与顾客模式一致（仅文案区分「销售积分」），不做换肤 */
 
 .filter-tabs {
   background: $app-bg-card;
