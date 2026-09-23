@@ -103,6 +103,14 @@ export class AdminUserGuideController extends BaseController {
   userGuideService: UserGuideService;
 
   /**
+   * 批量导入美导（Excel，行级校验，失败行收集进 failList 供前端导出失败清单）
+   */
+  @Post('/importGuides')
+  async importGuides(@Body() body: any) {
+    return this.ok(await this.userGuideService.importGuides(body));
+  }
+
+  /**
    * 同步绑定经销商ID
    */
   @Post('/syncDealerId')

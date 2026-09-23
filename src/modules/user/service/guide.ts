@@ -41,7 +41,8 @@ export class UserGuideService extends BaseService {
 
   async add(param: any) {
     if (Array.isArray(param)) {
-      return super.add(param);
+      // 数组批量已收口到导入接口（行级校验 + 失败清单），避免无校验直插撞唯一索引
+      throw new CoolCommException('批量导入请使用 Excel 导入功能');
     }
     // 先拿到{name,phone}
     const { name, phone, dealerId: inputDealerId } = param;
@@ -139,6 +140,181 @@ export class UserGuideService extends BaseService {
 
   generateGuideCode() {
     return Math.random().toString(36).substring(2, 8).toUpperCase();
+  }
+
+  /**
+   * 批量导入美导（后台 Excel 导入，逐行校验，行级失败收集）
+   * - 行内校验：姓名/手机号必填、手机号格式、批内手机号/编号重复；
+   * - 库内校验：美导手机号重复、美容师身份冲突、编号已存在；
+   * - 编号为空自动生成（guideCode 有唯一索引，多行空串会撞 ER_DUP_ENTRY 变 500）；
+   * - 通过的行入库，失败的行连同原因返回 failList，由前端汇总导出失败清单 Excel。
+   * rowNo 由前端按 Excel 行号传入（首行为表头），用于失败清单定位。
+   */
+  async importGuides(param: { list?: any[] }) {
+    const list = param?.list;
+    if (!Array.isArray(list) || list.length === 0) {
+      throw new CoolCommException('没有要导入的数据');
+    }
+
+    const seenPhones = new Map<string, number>();
+    const seenCodes = new Map<string, number>();
+    const failList: {
+      row: number;
+      name: string;
+      phone: string;
+      reason: string;
+    }[] = [];
+    const rows: { rowNo: number; data: any }[] = [];
+
+    const fail = (
+      rowNo: number,
+      name: string,
+      phone: string,
+      reason: string
+    ) => {
+      failList.push({ row: rowNo, name, phone, reason });
+    };
+
+    // ===== 行内校验 + 规范化 =====
+    list.forEach((item: any, i: number) => {
+      const rowNo = Number(item?.rowNo) || i + 2;
+      const name = String(item?.name ?? '').trim();
+      const phone = String(item?.phone ?? '').trim();
+      const guideCode = String(item?.guideCode ?? '').trim();
+
+      if (!name) {
+        fail(rowNo, name, phone, '姓名不能为空');
+        return;
+      }
+      if (!phone) {
+        fail(rowNo, name, phone, '手机号不能为空');
+        return;
+      }
+      if (!/^1[3-9]\d{9}$/.test(phone)) {
+        fail(rowNo, name, phone, `手机号格式不正确（${phone}）`);
+        return;
+      }
+      if (seenPhones.has(phone)) {
+        fail(rowNo, name, phone, `手机号与第${seenPhones.get(phone)}行重复`);
+        return;
+      }
+      if (guideCode && seenCodes.has(guideCode)) {
+        fail(rowNo, name, phone, `编号与第${seenCodes.get(guideCode)}行重复`);
+        return;
+      }
+      seenPhones.set(phone, rowNo);
+      if (guideCode) {
+        seenCodes.set(guideCode, rowNo);
+      }
+
+      rows.push({
+        rowNo,
+        data: {
+          guideCode,
+          name,
+          phone,
+          dealerName: String(item?.dealerName ?? '').trim(),
+          status: Number(item?.status) === 1 ? 1 : 0,
+          createType: String(item?.createType ?? '').trim() || '导入',
+          createBy: String(item?.createBy ?? '').trim() || '系统导入',
+        },
+      });
+    });
+
+    let validRows: { rowNo: number; data: any }[] = [];
+
+    // ===== 库内批量查重 → 过滤冲突行（一次批量查询，避免逐行查库） =====
+    if (rows.length > 0) {
+      const phones = rows.map(r => r.data.phone);
+      const codes = rows.map(r => r.data.guideCode).filter(Boolean);
+      const [existGuides, existExperts, existCodes] = await Promise.all([
+        this.userGuideEntity.find({
+          where: { phone: In(phones) },
+          select: ['phone'],
+        }),
+        this.userExpertEntity.find({
+          where: { phone: In(phones) },
+          select: ['phone'],
+        }),
+        codes.length
+          ? this.userGuideEntity.find({
+              where: { guideCode: In(codes) },
+              select: ['guideCode'],
+            })
+          : Promise.resolve([] as UserGuideEntity[]),
+      ]);
+      const guidePhones = new Set(existGuides.map(x => x.phone));
+      const expertPhones = new Set(existExperts.map(x => x.phone));
+      const existCodesSet = new Set(existCodes.map(x => x.guideCode));
+
+      for (const row of rows) {
+        if (guidePhones.has(row.data.phone)) {
+          fail(
+            row.rowNo,
+            row.data.name,
+            row.data.phone,
+            '该手机号已被绑定为美导'
+          );
+        } else if (expertPhones.has(row.data.phone)) {
+          fail(
+            row.rowNo,
+            row.data.name,
+            row.data.phone,
+            '该手机号已绑定美容师，该用户只能拥有一种身份'
+          );
+        } else if (
+          row.data.guideCode &&
+          existCodesSet.has(row.data.guideCode)
+        ) {
+          fail(
+            row.rowNo,
+            row.data.name,
+            row.data.phone,
+            `编号 ${row.data.guideCode} 已存在`
+          );
+        } else {
+          validRows.push(row);
+        }
+      }
+
+      // ===== 落库：编号为空自动生成（防多行空串撞 guideCode 唯一索引） =====
+      const usedCodes = new Set<string>(seenCodes.keys());
+      for (const row of validRows) {
+        if (!row.data.guideCode) {
+          row.data.guideCode = await this.generateUniqueGuideCode(usedCodes);
+        }
+        usedCodes.add(row.data.guideCode);
+        await this.userGuideEntity.save(row.data);
+      }
+    }
+
+    return {
+      successCount: validRows.length,
+      failCount: failList.length,
+      failList,
+    };
+  }
+
+  /**
+   * 生成不与库内及本批次重复的美导编号
+   */
+  private async generateUniqueGuideCode(
+    usedCodes: Set<string>
+  ): Promise<string> {
+    for (let i = 0; i < 5; i++) {
+      const code = this.generateGuideCode();
+      if (usedCodes.has(code)) {
+        continue;
+      }
+      const exist = await this.userGuideEntity.findOneBy({ guideCode: code });
+      if (!exist) {
+        return code;
+      }
+    }
+    // 随机 5 次仍冲突（概率极低）时，用时间戳片段兜底保证本批次唯一
+    return (
+      this.generateGuideCode() + Date.now().toString(36).toUpperCase()
+    ).slice(0, 12);
   }
 
   async getPerformanceRank(params: any) {

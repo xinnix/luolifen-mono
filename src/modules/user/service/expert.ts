@@ -37,7 +37,8 @@ export class UserExpertService extends BaseService {
   async add(param) {
     //判断是 param 是数据还是单条数据
     if (Array.isArray(param)) {
-      return super.add(param);
+      // 数组批量已收口到导入接口（行级校验 + 失败清单），避免无校验直插撞唯一索引
+      throw new CoolCommException('批量导入请使用 Excel 导入功能');
     }
     const { name, phone, dealerId: inputDealerId } = param;
     // 操作人：员工取绑定的管理员ID，管理员取自身ID；ctx.admin 仅在管理后台请求中存在
@@ -54,9 +55,9 @@ export class UserExpertService extends BaseService {
     // 确定 dealerId (关键修改)
     let dealerId: number;
     if (inputDealerId) {
-      dealerId = inputDealerId;  // 管理员传入的门店ID
+      dealerId = inputDealerId; // 管理员传入的门店ID
     } else if (operator?.dealerId) {
-      dealerId = operator.dealerId;  // 经销商操作者的门店ID
+      dealerId = operator.dealerId; // 经销商操作者的门店ID
     } else {
       throw new CoolCommException('缺少门店信息,请选择门店');
     }
@@ -145,6 +146,193 @@ export class UserExpertService extends BaseService {
     return Math.random().toString(36).substring(2, 8).toUpperCase();
   }
 
+  /**
+   * 批量导入美容师（后台 Excel 导入，逐行校验，行级失败收集）
+   * - 行内校验：姓名/手机号必填、手机号格式、批内手机号/编号重复；
+   * - 库内校验：美容师手机号重复、美导身份冲突、编号已存在；
+   * - 编号为空自动生成（salerCode 有唯一索引，多行空串会撞 ER_DUP_ENTRY 变 500）；
+   * - 通过的行入库，失败的行连同原因返回 failList，由前端汇总导出失败清单 Excel。
+   * rowNo 由前端按 Excel 行号传入（首行为表头），用于失败清单定位。
+   */
+  async importExperts(param: { list?: any[] }) {
+    const list = param?.list;
+    if (!Array.isArray(list) || list.length === 0) {
+      throw new CoolCommException('没有要导入的数据');
+    }
+
+    const seenPhones = new Map<string, number>();
+    const seenCodes = new Map<string, number>();
+    const failList: {
+      row: number;
+      name: string;
+      phone: string;
+      reason: string;
+    }[] = [];
+    const rows: { rowNo: number; data: any }[] = [];
+
+    const fail = (
+      rowNo: number,
+      name: string,
+      phone: string,
+      reason: string
+    ) => {
+      failList.push({ row: rowNo, name, phone, reason });
+    };
+
+    // ===== 行内校验 + 规范化 =====
+    list.forEach((item: any, i: number) => {
+      const rowNo = Number(item?.rowNo) || i + 2;
+      const name = String(item?.name ?? '').trim();
+      const phone = String(item?.phone ?? '').trim();
+      const salerCode = String(item?.salerCode ?? '').trim();
+
+      if (!name) {
+        fail(rowNo, name, phone, '姓名不能为空');
+        return;
+      }
+      if (!phone) {
+        fail(rowNo, name, phone, '手机号不能为空');
+        return;
+      }
+      if (!/^1[3-9]\d{9}$/.test(phone)) {
+        fail(rowNo, name, phone, `手机号格式不正确（${phone}）`);
+        return;
+      }
+      if (seenPhones.has(phone)) {
+        fail(rowNo, name, phone, `手机号与第${seenPhones.get(phone)}行重复`);
+        return;
+      }
+      if (salerCode && seenCodes.has(salerCode)) {
+        fail(rowNo, name, phone, `编号与第${seenCodes.get(salerCode)}行重复`);
+        return;
+      }
+      seenPhones.set(phone, rowNo);
+      if (salerCode) {
+        seenCodes.set(salerCode, rowNo);
+      }
+
+      rows.push({
+        rowNo,
+        data: {
+          openid: String(item?.openid ?? '').trim(),
+          salerCode,
+          name,
+          nickName: String(item?.nickName ?? '').trim(),
+          phone,
+          area: String(item?.area ?? '').trim(),
+          address: String(item?.address ?? '').trim(),
+          dealerName: String(item?.dealerName ?? '').trim(),
+          storeName: String(item?.storeName ?? '').trim(),
+          status: Number(item?.status) === 1 ? 1 : 0,
+          applyTime: String(item?.applyTime ?? '').trim(),
+          auditTime: String(item?.auditTime ?? '').trim(),
+          // 数字兜底，防 NaN 进 SQL（如积分列为空时 parseInt 产生 NaN）
+          points: Number.isFinite(Number(item?.points))
+            ? Number(item?.points)
+            : 0,
+          money: Number.isFinite(Number(item?.money)) ? Number(item?.money) : 0,
+          createType: String(item?.createType ?? '').trim() || '导入',
+          createBy: String(item?.createBy ?? '').trim() || '系统导入',
+        },
+      });
+    });
+
+    let validRows: { rowNo: number; data: any }[] = [];
+
+    // ===== 库内批量查重 → 过滤冲突行（一次批量查询，避免逐行查库） =====
+    if (rows.length > 0) {
+      const phones = rows.map(r => r.data.phone);
+      const codes = rows.map(r => r.data.salerCode).filter(Boolean);
+      const [existExperts, existGuides, existCodes] = await Promise.all([
+        this.userExpertEntity.find({
+          where: { phone: In(phones) },
+          select: ['phone'],
+        }),
+        this.userGuideEntity.find({
+          where: { phone: In(phones) },
+          select: ['phone'],
+        }),
+        codes.length
+          ? this.userExpertEntity.find({
+              where: { salerCode: In(codes) },
+              select: ['salerCode'],
+            })
+          : Promise.resolve([] as UserExpertEntity[]),
+      ]);
+      const expertPhones = new Set(existExperts.map(x => x.phone));
+      const guidePhones = new Set(existGuides.map(x => x.phone));
+      const existCodesSet = new Set(existCodes.map(x => x.salerCode));
+
+      for (const row of rows) {
+        if (expertPhones.has(row.data.phone)) {
+          fail(
+            row.rowNo,
+            row.data.name,
+            row.data.phone,
+            '该手机号已绑定美容师，请联系管理员'
+          );
+        } else if (guidePhones.has(row.data.phone)) {
+          fail(
+            row.rowNo,
+            row.data.name,
+            row.data.phone,
+            '该手机号已绑定美导，该用户只能拥有一种身份'
+          );
+        } else if (
+          row.data.salerCode &&
+          existCodesSet.has(row.data.salerCode)
+        ) {
+          fail(
+            row.rowNo,
+            row.data.name,
+            row.data.phone,
+            `编号 ${row.data.salerCode} 已存在`
+          );
+        } else {
+          validRows.push(row);
+        }
+      }
+
+      // ===== 落库：编号为空自动生成（防多行空串撞 salerCode 唯一索引） =====
+      const usedCodes = new Set<string>(seenCodes.keys());
+      for (const row of validRows) {
+        if (!row.data.salerCode) {
+          row.data.salerCode = await this.generateUniqueSalerCode(usedCodes);
+        }
+        usedCodes.add(row.data.salerCode);
+        await this.userExpertEntity.save(row.data);
+      }
+    }
+
+    return {
+      successCount: validRows.length,
+      failCount: failList.length,
+      failList,
+    };
+  }
+
+  /**
+   * 生成不与库内及本批次重复的美容师编号
+   */
+  private async generateUniqueSalerCode(
+    usedCodes: Set<string>
+  ): Promise<string> {
+    for (let i = 0; i < 5; i++) {
+      const code = this.generateSalerCode();
+      if (usedCodes.has(code)) {
+        continue;
+      }
+      const exist = await this.userExpertEntity.findOneBy({ salerCode: code });
+      if (!exist) {
+        return code;
+      }
+    }
+    // 随机 5 次仍冲突（概率极低）时，用时间戳片段兜底保证本批次唯一
+    return (
+      this.generateSalerCode() + Date.now().toString(36).toUpperCase()
+    ).slice(0, 12);
+  }
+
   async update(param: any): Promise<void> {
     console.log(param);
     // 在变更状态时要同步更新用户的角色
@@ -222,8 +410,12 @@ export class UserExpertService extends BaseService {
     await this.userExpertEntity.update(expert.id, {
       dealerId: target.id,
       storeName: target.name + '-' + target.dealerCode,
-      dealerName: parent ? parent.name + '-' + parent.dealerCode : target.name + '-' + target.dealerCode,
-      area: [target.province, target.city, target.district].filter(Boolean).join('/'),
+      dealerName: parent
+        ? parent.name + '-' + parent.dealerCode
+        : target.name + '-' + target.dealerCode,
+      area: [target.province, target.city, target.district]
+        .filter(Boolean)
+        .join('/'),
       address: target.address,
     });
     return this.userExpertEntity.findOne({

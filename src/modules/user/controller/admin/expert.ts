@@ -112,6 +112,14 @@ export class AdminUserExpertController extends BaseController {
   }
 
   /**
+   * 批量导入美容师（Excel，行级校验，失败行收集进 failList 供前端导出失败清单）
+   */
+  @Post('/importExperts')
+  async importExperts(@Body() body: any) {
+    return this.ok(await this.userExpertService.importExperts(body));
+  }
+
+  /**
    * 同步绑定经销商ID
    */
   @Post('/syncDealerId')
