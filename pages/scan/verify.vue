@@ -118,8 +118,8 @@
 						<text>查看检测报告</text>
 					</button>
 
-					<!-- 门店未签收提示 -->
-					<view class="not-in-store-tip" v-if="verifyResult?.isInStore === 0">
+					<!-- 门店未签收提示（电商产品不经门店流转，可正常领积分，不提示） -->
+					<view class="not-in-store-tip" v-if="verifyResult?.isInStore === 0 && !verifyResult?.isEcommerce">
 						<uni-icons type="info-filled" size="20" :color="THEME.warning" />
 						<text>门店未签收，不参与活动抽奖</text>
 					</view>
@@ -128,10 +128,10 @@
 						<uni-icons type="info-filled" size="20" :color="THEME.warning" />
 						<text>该产品存在质量问题，无法领取积分</text>
 					</view>
-					<!-- 普通用户积分领取按钮 -->
+					<!-- 普通用户积分领取按钮（电商产品不经门店流转，无门店签收也可领） -->
 					<view class="points-section"
 						:class="{ 'has-report': verifyResult?.inspectionReports?.length }"
-						v-if="(user.info as any)?.identity == 'user' && verifyResult?.buyPoint > 0 && verifyResult?.isInStore === 1 && !verifyResult?.isQualityIssue">
+						v-if="(user.info as any)?.identity == 'user' && verifyResult?.buyPoint > 0 && (verifyResult?.isEcommerce || verifyResult?.isInStore === 1) && !verifyResult?.isQualityIssue">
 						<!-- 已被领取：按钮直接置灰，无需点击后再提示 -->
 						<button class="score-btn claimed" v-if="verifyResult?.buyPointClaimed" disabled>
 							<view class="points-content">
