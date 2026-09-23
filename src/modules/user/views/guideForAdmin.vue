@@ -55,6 +55,7 @@ import { useCool } from "/@/cool";
 import { useI18n } from "vue-i18n";
 import { ElMessage } from 'element-plus';
 import { ref, onMounted } from 'vue';
+import * as XLSX from 'xlsx';
 import { useUserStore } from '/@/modules/base/store/user';
 
 const { service } = useCool();
@@ -301,9 +302,10 @@ async function onImportSubmit(data: any, { done, close }) {
 	console.log('美导导入数据:', data);
 
 	try {
-		// 数据验证和处理
+		// 数据验证和处理（rowNo = Excel 行号，首行为表头）
 		const processedData = data.list.map((item: any, index: number) => {
 			const processed = {
+				rowNo: index + 2,
 				guideCode: (item['业务员编号'] || item.guideCode || '').toString().trim(),
 				name: (item['业务员姓名'] || item.name || '').toString().trim(),
 				phone: (item['手机号'] || item.phone || '').toString().trim(),
@@ -322,12 +324,67 @@ async function onImportSubmit(data: any, { done, close }) {
 			return;
 		}
 
-		ElMessage.info(`正在导入${processedData.length}条美导数据...`);
+		// ===== 前端预校验：格式类错误直接进失败清单，不发请求 =====
+		const failList: { row: number; name: string; phone: string; reason: string }[] = [];
+		const seenPhones = new Map<string, number>();
+		const seenCodes = new Map<string, number>();
+		const validRows: any[] = [];
+		for (let i = 0; i < processedData.length; i++) {
+			const item = processedData[i];
+			const { rowNo, name, phone, guideCode } = item;
+			if (!name) {
+				failList.push({ row: rowNo, name, phone, reason: '姓名不能为空' });
+				continue;
+			}
+			if (!phone) {
+				failList.push({ row: rowNo, name, phone, reason: '手机号不能为空' });
+				continue;
+			}
+			if (!/^1[3-9]\d{9}$/.test(phone)) {
+				failList.push({ row: rowNo, name, phone, reason: `手机号格式不正确（${phone}）` });
+				continue;
+			}
+			if (seenPhones.has(phone)) {
+				failList.push({ row: rowNo, name, phone, reason: `手机号与第${seenPhones.get(phone)}行重复` });
+				continue;
+			}
+			if (guideCode && seenCodes.has(guideCode)) {
+				failList.push({ row: rowNo, name, phone, reason: `编号与第${seenCodes.get(guideCode)}行重复` });
+				continue;
+			}
+			seenPhones.set(phone, rowNo);
+			if (guideCode) seenCodes.set(guideCode, rowNo);
+			validRows.push(item);
+		}
 
-		// 调用后端导入接口
-		await service.user.guide.add(processedData);
+		// ===== 分批提交后端（行级校验 + 库内冲突拦截，与经销商导入同款 20 条/批） =====
+		let successCount = 0;
+		const BATCH_SIZE = 20;
+		for (let i = 0; i < validRows.length; i += BATCH_SIZE) {
+			const batch = validRows.slice(i, i + BATCH_SIZE);
+			try {
+				const res = await service.user.guide.importGuides({ list: batch });
+				successCount += res.successCount || 0;
+				if (res.failList?.length) failList.push(...res.failList);
+			} catch (error: any) {
+				console.error('导入批次失败:', error);
+				batch.forEach((r: any) =>
+					failList.push({ row: r.rowNo, name: r.name, phone: r.phone, reason: error.message || '服务异常' })
+				);
+			}
+		}
 
-		ElMessage.success(`成功导入${processedData.length}条美导数据！`);
+		// ===== 结果处理：失败清单导出 Excel 下载（与经销商导入失败清单同款） =====
+		if (failList.length > 0) {
+			downloadFailReport(failList);
+			if (successCount > 0) {
+				ElMessage.warning(`导入完成：成功 ${successCount} 条，失败 ${failList.length} 条，失败清单已下载`);
+			} else {
+				ElMessage.error(`导入失败：共 ${failList.length} 条未通过校验，失败清单已下载`);
+			}
+		} else {
+			ElMessage.success(`成功导入 ${successCount} 条美导数据！`);
+		}
 
 		// 刷新列表
 		refresh();
@@ -339,6 +396,26 @@ async function onImportSubmit(data: any, { done, close }) {
 		ElMessage.error(`导入失败: ${error.message || '请检查数据格式'}`);
 		done();
 	}
+}
+
+// 生成导入失败清单 Excel（与经销商导入失败清单同款）
+function downloadFailReport(failList: { row: number; name: string; phone: string; reason: string }[]) {
+	const headers = ['所在行', '姓名', '手机号', '失败原因'];
+	const wsData = [headers, ...failList.map((f) => [f.row, f.name, f.phone, f.reason])];
+
+	const wb = XLSX.utils.book_new();
+	const ws = XLSX.utils.aoa_to_sheet(wsData);
+
+	ws['!cols'] = [
+		{ wch: 10 },
+		{ wch: 15 },
+		{ wch: 15 },
+		{ wch: 40 },
+	];
+
+	XLSX.utils.book_append_sheet(wb, ws, '导入失败清单');
+	const fileName = `美导导入失败清单_${new Date().toISOString().split('T')[0]}.xlsx`;
+	XLSX.writeFile(wb, fileName);
 }
 
 // 挂载时加载品牌列表
