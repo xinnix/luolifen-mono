@@ -483,6 +483,7 @@ interface Transfer {
     fromDealerName: string;
     toDealerId: number;
     toDealerName: string;
+    toDealerParentName?: string; // 总部直发门店时，门店的上级经销商名称（后端附加，无则为空）
     transferStartTime: string;
     transferConfirmTime: string | null;
     remark: string | null;
@@ -1008,12 +1009,21 @@ const timelineEvents = computed(() => {
             // 运单方向描述
             const direction = `${transfer.fromDealerName} → ${transfer.toDealerName}`;
 
+            // 总部直发门店时，展示门店的上级经销商（后端 getTraceInfo 附加，非总部直发为空）
+            const parentText = transfer.toDealerParentName
+                ? `（上级：${transfer.toDealerParentName}）`
+                : '';
+            // content 为 v-html（页面与导出截图共用），沿用内联样式；灰色弱化为辅助信息
+            const parentHtml = transfer.toDealerParentName
+                ? ` <span style="color: #909399; font-size: 13px;">（上级：${transfer.toDealerParentName}）</span>`
+                : '';
+
             // 出库事件
             events.push({
                 timestamp: transfer.transferStartTime,
                 title: `从 ${transfer.fromDealerName} 出库`,
-                subtitle: `发往 ${transfer.toDealerName}`, // 收起时仍可见的方向信息
-                content: `<div>发往 <strong>${transfer.toDealerName}</strong></div><div style="margin-top: 6px;">${typeTagsHtml}${modeLabel ? ' <span class="transfer-type-tag" style="background-color: #909399; color: white; padding: 2px 6px; border-radius: 4px; font-size: 12px; line-height: normal; margin-left: 4px;">' + modeLabel + '</span>' : ''}</div>`,
+                subtitle: `发往 ${transfer.toDealerName}${parentText}`, // 收起时仍可见的方向信息
+                content: `<div>发往 <strong>${transfer.toDealerName}</strong>${parentHtml}</div><div style="margin-top: 6px;">${typeTagsHtml}${modeLabel ? ' <span class="transfer-type-tag" style="background-color: #909399; color: white; padding: 2px 6px; border-radius: 4px; font-size: 12px; line-height: normal; margin-left: 4px;">' + modeLabel + '</span>' : ''}</div>`,
                 operator: transfer.senderName,
                 remark: transfer.logisticsNo ? `物流单号: ${transfer.logisticsNo} (${transfer.logisticsCompany || '未知物流'})` : (transfer.remark || ''),
                 transferOrderNumber: transfer.transferOrderNumber,
