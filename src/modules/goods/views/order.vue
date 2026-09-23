@@ -214,7 +214,6 @@ const options = reactive({
 	identity: [
 		{ label: t("美容师"), value: "expert", type: "warning" },
 		{ label: t("会员"), value: "user", type: "info" },
-		{ label: t("导购"), value: "guide", type: "info" },
 	],
 });
 
