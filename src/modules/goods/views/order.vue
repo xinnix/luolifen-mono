@@ -457,11 +457,11 @@ const Search = useSearch({
 			component: {
 				name: "el-select",
 				options: options.identity,
-				clearable: true,
 				props: {
+					clearable: true,
 					placeholder: t("请选择角色"),
 					onChange(val: any) {
-						refresh({ identity: val });
+						refresh({ identity: val || null });
 					},
 				}
 			}
@@ -506,10 +506,13 @@ const Search = useSearch({
 			label: t("订单状态"),
 			prop: "status",
 			component: {
-				name: "el-select", options: options.orderStatus, clearable: true, props: {
+				name: "el-select",
+				options: options.orderStatus,
+				props: {
+					clearable: true,
 					onChange(val) {
 						selectedStatus.value = val
-						refresh({ status: val });
+						refresh({ status: val || null });
 					}
 				}
 			},
