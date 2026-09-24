@@ -42,6 +42,15 @@ export class BrandBrandService extends BaseService {
     });
   }
 
+  //验真页品牌墙：启用品牌的 logo 清单（免登录，仅暴露展示字段）
+  async listLogos() {
+    return await this.brandBrandEntity.find({
+      select: ['id', 'name', 'logo'],
+      where: { isDeleted: 0, status: 1 },
+      order: { id: 'ASC' },
+    });
+  }
+
   //根据小程序 appId 获取品牌 id
   async getBrandId(appId: string) {
     const brandConf = await this.brandConfEntity.findOne({

@@ -15,7 +15,7 @@ import { Get, Query } from '@midwayjs/core';
  */
 @CoolUrlTag({
   key: TagTypes.IGNORE_TOKEN,
-  value: ['findByCodePrefix', 'findByAppId'],
+  value: ['findByCodePrefix', 'findByAppId', 'logoList'],
 })
 @CoolController({
   api: ['add', 'delete', 'update', 'info', 'list', 'page'],
@@ -52,5 +52,10 @@ export class AppBrandBrandController extends BaseController {
     return this.ok(
       await this.brandBrandService.findByAppId(appId)
     );
+  }
+
+  @Get('/logoList')
+  async logoList() {
+    return this.ok(await this.brandBrandService.listLogos());
   }
 }
