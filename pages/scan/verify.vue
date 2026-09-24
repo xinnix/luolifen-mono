@@ -14,9 +14,8 @@
 			</view>
 
 
-			<!-- 背景大图 + 品牌橙渐隐蒙层（统一整页品牌氛围） -->
-			<image class="bg-img" src="/static/verify-bg.png" mode="widthFix" />
-			<view class="bg-overlay"></view>
+			<!-- 品牌主题色氛围背景：顶部光晕 + 渐变高光（纯 CSS，随品牌换肤） -->
+			<view class="brand-bg"></view>
 
 			<!-- 弹性留白：上 1 下 1（基础留白 140/100rpx 略有差值），让卡片自然居中（自适应各种屏高） -->
 			<view class="v-flex v-flex-top"></view>
@@ -272,10 +271,16 @@
 
 			<view class="v-flex v-flex-bottom"></view>
 
-			<!-- 底部logo和文案 -->
+			<!-- 底部当前品牌标识与文案；未识别品牌（未登录等）时回落平台 logo 与文案 -->
 			<view class="verify-bottom">
-				<image class="logo-img" src="/static/logo.png" mode="widthFix" />
-				<view class="bottom-desc">开启罗丽芬的美丽之旅</view>
+				<image
+					class="brand-logo"
+					:src="currentBrandLogoUrl"
+					mode="heightFix"
+					v-if="currentBrandLogoUrl"
+				/>
+				<image class="logo-img" src="/static/logo.png" mode="widthFix" v-else />
+				<view class="bottom-desc">开启{{ currentBrandName || "罗丽芬" }}的美丽之旅</view>
 			</view>
 
 			<!-- 积分领取失败弹窗 -->
@@ -447,7 +452,35 @@ const showPointsFailedDialog = ref(false);
 const claiming = ref(false);
 const earnedPoints = ref(0);
 const failureReason = ref("");
+// 全局配置
 const globalConfig = ref<any>(null);
+
+// 品牌 logo 数据：启用品牌清单（免登录接口，取 brand 实体的 logo 字段）
+const brandLogos = ref<{ id: number; name: string; logo: string }[]>([]);
+
+// 当前选中品牌（logo 与名称同源匹配，均取 brand 实体）；
+// 未识别品牌（未登录，或已登录但未在首页选择过品牌）时不猜品牌 →
+// 由平台 logo（/static/logo.png）与「开启罗丽芬的美丽之旅」文案兜底
+const currentBrand = computed(() => {
+	if (!brand.currentBrandId) return null;
+	const withLogo = brandLogos.value.filter((b) => b.logo);
+	if (!withLogo.length) return null;
+	return withLogo.find((b) => b.id === brand.currentBrandId) || null;
+});
+
+const currentBrandLogoUrl = computed(() => currentBrand.value?.logo || "");
+
+const currentBrandName = computed(() => currentBrand.value?.name || "");
+
+// 获取品牌清单：失败静默（logo 仅氛围展示，不阻塞验真）
+async function loadBrandLogos() {
+	try {
+		const list = await service.brand.brand.logoList();
+		brandLogos.value = list || [];
+	} catch (e) {
+		console.log("获取品牌列表失败:", e);
+	}
+}
 // 点击"开始扫码"时若未登录，先引导登录一次，登录成功返回后自动继续扫码
 const pendingAutoScan = ref(false);
 
@@ -1093,6 +1126,9 @@ async function claimSalerPoints() {
 }
 
 onLoad(async (options) => {
+	// 品牌墙 logo（免登录，进页即拉，与扫码流程互不依赖）
+	loadBrandLogos();
+
 	// 美容师扫码时，获取其所属门店ID用于门店归属判断
 	if ((user.info as any)?.identity === 'expert' && (user.info as any)?.identityId) {
 		try {
@@ -1130,13 +1166,21 @@ onLoad(async (options) => {
 
 /* 页面容器：flex 纵向布局，配合上下弹性留白让卡片"居中"；
    底色唯一 $app-bg-page（原三叠层渐变背景已归一，无需兼容层） */
+/* 页面容器：flex 纵向布局，配合上下弹性留白让卡片"居中"；
+   底色与首页同口径：品牌主题色纵向渐变淡出至纯白（rgba 走 --app-color-primary-rgb 运行时变量，随品牌换肤） */
 .verify-page {
 	position: relative;
 	display: flex;
 	flex-direction: column;
 	min-height: 100vh;
 	height: 100%;
-	background: $app-bg-page;
+	background: linear-gradient(
+		180deg,
+		rgba(var(--app-color-primary-rgb), 0.16) 0rpx,
+		rgba(var(--app-color-primary-rgb), 0.07) 520rpx,
+		rgba(var(--app-color-primary-rgb), 0.02) 860rpx,
+		#ffffff 1180rpx
+	);
 	overflow-x: hidden;
 	padding-bottom: env(safe-area-inset-bottom);
 }
@@ -1151,7 +1195,7 @@ onLoad(async (options) => {
 	flex: 1 0 100rpx;
 }
 
-/* 返回按钮样式 - 与小程序胶囊对齐；白底圆形按钮保证叠在大背景图上依然可见 */
+/* 返回按钮样式 - 与小程序胶囊对齐；白底圆形按钮保证叠在品牌色背景上依然可见 */
 .back-btn {
 	position: fixed;
 	top: 100rpx;
@@ -1176,36 +1220,33 @@ onLoad(async (options) => {
 	}
 }
 
-.bg-img {
+/* 品牌主题色高光点缀：覆盖全页的径向光斑（不占文档流，随品牌换肤）。
+   页面主体渐变已由 .verify-page 按首页口径承担，这里只叠三处柔和光斑：
+   ① 顶部品牌色光晕（主光源）② 右下柔和光斑 ③ 左中微光 */
+.brand-bg {
 	position: absolute;
-	top: -80rpx; // 整体上提，顶部裁掉一段（与 .bg-overlay 同步，勿单独改）
+	top: 0;
 	left: 0;
-	width: 100vw;
-	height: 60vh; // 使用视口高度，更好适配不同屏幕
-	min-height: 380rpx; // 保持最小高度
-	max-height: 600rpx; // 限制最大高度
+	width: 100%;
+	height: 100%;
 	z-index: 0;
-	opacity: 0.95;
-	object-fit: cover; // 确保图片覆盖整个区域
-}
-
-/* 品牌橙渐隐蒙层：让顶部区域带上品牌氛围，向下渐隐保持内容区干净
-   （与 .bg-img 同位置同尺寸，跟随其一起上提，不要单独调 top） */
-.bg-overlay {
-	position: absolute;
-	top: -80rpx;
-	left: 0;
-	width: 100vw;
-	height: 60vh;
-	min-height: 380rpx;
-	max-height: 600rpx;
-	z-index: 1;
-	background: linear-gradient(
-		180deg,
-		rgba($app-color-primary-rgb, 0.1) 0%,
-		rgba($app-color-primary-rgb, 0.03) 45%,
-		rgba($app-color-primary-rgb, 0) 100%
-	);
+	pointer-events: none;
+	background:
+		radial-gradient(
+			ellipse 90% 42% at 50% -6%,
+			rgba($app-color-primary-rgb, 0.14) 0%,
+			rgba($app-color-primary-rgb, 0) 66%
+		),
+		radial-gradient(
+			ellipse 62% 34% at 88% 94%,
+			rgba($app-color-primary-rgb, 0.1) 0%,
+			rgba($app-color-primary-rgb, 0) 70%
+		),
+		radial-gradient(
+			ellipse 44% 28% at 6% 56%,
+			rgba($app-color-primary-rgb, 0.07) 0%,
+			rgba($app-color-primary-rgb, 0) 72%
+		);
 }
 
 /* 四态内容统一进场动效 */
@@ -1617,12 +1658,24 @@ onLoad(async (options) => {
 }
 
 .verify-bottom {
+	position: relative;
+	z-index: 1; // 确保浮在品牌色背景之上
 	margin-top: 0; // 间距由 v-flex-bottom 弹性留白控制
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	padding-bottom: 60rpx;
 
+	/* 当前品牌 logo：高度统一控制（heightFix 按原图比例自适应宽度，保证不变形）；
+	   multiply 混合让白底 JPG 也在浅色背景上隐形，与背景更融合 */
+	.brand-logo {
+		height: 120rpx;
+		max-width: 70%; // 防御极端宽长条 logo，避免超屏
+		margin-bottom: 24rpx;
+		mix-blend-mode: multiply;
+	}
+
+	/* 平台 logo 兜底（未识别品牌时显示，样式保持原样） */
 	.logo-img {
 		width: 60rpx;
 		height: 60rpx;
