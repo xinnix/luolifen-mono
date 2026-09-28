@@ -43,6 +43,12 @@
 			</el-button>
 			-->
 
+			<!-- 门店账号前缀小写化：历史「大写品牌前缀+手机号」门店管理账号改为小写前缀 -->
+			<el-button :loading="loweringStorePrefix" @click="onStorePrefixLower">
+				<el-icon v-if="!loweringStorePrefix" class="el-icon--left"><Sort /></el-icon>
+				{{ t('门店前缀小写') }}
+			</el-button>
+
 			<!-- 数据统计 -->
 			<div class="stats-bar">
 				<span class="stats-item">一级经销商：<b>{{ stats.dealersActive }}/{{ stats.dealers }}</b></span>
@@ -124,7 +130,7 @@ import { computed, h, nextTick, onMounted, reactive, ref } from 'vue';
 import { useUserStore } from '/@/modules/base/store/user';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import * as XLSX from 'xlsx';
-import { ArrowDown, Location, MapLocation, User } from '@element-plus/icons-vue';
+import { ArrowDown, Location, MapLocation, Sort, User } from '@element-plus/icons-vue';
 import DealerAddChild from '../components/dealer-add-child.vue';
 import DealerEdit from '../components/dealer-edit.vue';
 const { service, router } = useCool();
@@ -870,6 +876,68 @@ async function onNormalizeUsername() {
 		ElMessage.error(err.message || t('修复失败'));
 	} finally {
 		normalizingUsername.value = false;
+	}
+}
+
+// 门店账号前缀小写化：把历史「大写品牌前缀+手机号」门店管理账号改为小写前缀
+// 后端口径与 usernameNormalize 一致：预览 → 确认 → 事务内复查逐条改名
+const loweringStorePrefix = ref(false);
+
+async function onStorePrefixLower() {
+	loweringStorePrefix.value = true;
+	try {
+		// 1. 预览（只读）
+		const preview = await service.dealer.dealer.usernameStoreLowerPreview();
+
+		if (preview.lowerCount === 0) {
+			ElMessage.success(t('无需处理：门店账号无大写品牌前缀'));
+			return;
+		}
+
+		// 2. 确认（明细列表，最多展示 10 条）
+		const detailRows = preview.toLower
+			.slice(0, 10)
+			.map((u: any) =>
+				h('div', { style: 'margin:2px 0' }, `${u.username} → ${u.target}（${u.dealerName || ''}）`)
+			);
+		if (preview.lowerCount > 10) {
+			detailRows.push(h('div', { style: 'margin:4px 0;color:#909399' }, `……等共 ${preview.lowerCount} 条`));
+		}
+
+		const confirmed = await ElMessageBox.confirm(
+			h('div', null, [
+				h('div', { style: 'margin-bottom:8px' },
+					`检测到 ${preview.lowerCount} 个「大写品牌前缀」门店账号可改为小写前缀，` +
+					`${preview.conflictCount} 个因小写用户名已被占用将保持不变。改名后需用小写前缀用户名登录（密码不变）。确认执行？`),
+				...detailRows
+			]),
+			t('门店前缀小写化'),
+			{ type: 'warning', confirmButtonText: t('确认执行'), cancelButtonText: t('取消') }
+		).catch(() => false);
+		if (!confirmed) return;
+
+		// 3. 执行（后端事务内复查并逐条改名）
+		const res = await service.dealer.dealer.usernameStoreLowerExecute();
+
+		// 4. 结果展示（跳过明细用列表，避免特殊字符拼 HTML）
+		const skipRows = (res.skipList || []).map((s: any) =>
+			h('div', { style: 'margin:2px 0' }, `${s.username}：${s.reason}`)
+		);
+		if (skipRows.length > 0) {
+			ElMessageBox.alert(
+				h('div', null, skipRows),
+				t('处理完成') + `：改名 ${res.updateCount} 个，跳过 ${res.skipCount} 个`,
+				{ confirmButtonText: t('知道了') }
+			);
+		} else {
+			ElMessage.success(t('处理完成') + `：共改名 ${res.updateCount} 个账号`);
+		}
+
+		refresh();
+	} catch (err: any) {
+		ElMessage.error(err.message || t('处理失败'));
+	} finally {
+		loweringStorePrefix.value = false;
 	}
 }
 
