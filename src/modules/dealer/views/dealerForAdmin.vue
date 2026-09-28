@@ -928,6 +928,8 @@ async function onDealerImport(data: any, { done, close }) {
 			address: item.address || item['详细地址']?.trim() || '',
 			contact: item.contact || item['负责人']?.trim() || '',
 			phone: item.phone || item['手机号']?.trim() || '',
+			// 管理员用户名：指定时直接作为管理账号用户名，空则后端走手机号/品牌前缀规则
+			adminUsername: item['管理员用户名']?.trim() || '',
 			dealerCode: item['经销商编号']?.trim() || '',
 			province: item['经销商地址']?.split(' ')[0] || '',
 			city: item['经销商地址']?.split(' ')[1] || '',
