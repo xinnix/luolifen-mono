@@ -293,10 +293,12 @@ export class DealerDealerService extends BaseService {
     }
 
     // 2. 创建用户
-    const username = await this.buildDealerUsername(
-      param.brandIds,
-      param.phone
-    );
+    // 管理员用户名：导入 Excel 指定（adminUsername）优先——多个经销商共用
+    // 同一手机号时，靠该列显式区分各管理账号；未指定时走手机号/品牌前缀规则
+    const adminUsername = String(param.adminUsername || '').trim();
+    const username = adminUsername
+      ? adminUsername
+      : await this.buildDealerUsername(param.brandIds, param.phone);
     const userId = await this.baseSysUserService.add({
       username,
       password: param.phone.substring(5),
@@ -674,6 +676,8 @@ export class DealerDealerService extends BaseService {
       'phone',
       'coordinates',
       'chainStoreName',
+      // 导入指定的管理员用户名（空值=走手机号/品牌前缀规则）
+      'adminUsername',
     ];
 
     for (let i = 0; i < data.length; i++) {
