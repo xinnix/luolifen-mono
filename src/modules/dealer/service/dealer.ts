@@ -121,14 +121,24 @@ export class DealerDealerService extends BaseService {
   }
 
   /**
-   * 生成经销商/门店管理账号的用户名：品牌代码前缀 + 电话
+   * 生成经销商/门店管理账号的用户名
+   * 优先使用纯手机号；仅当手机号已被占用（存在未删除的同名账号）时，
+   * 才追加品牌代码前缀区分。无品牌代码且手机号被占用时仍返回手机号，
+   * 由创建方（baseSysUserService.add）抛「账号已经存在」提示。
    */
   private async buildDealerUsername(
     brandIds: any,
     phone: string
   ): Promise<string> {
+    // 手机号未被占用 → 直接作为用户名
+    const exists = await this.baseSysUserEntity.findOneBy({
+      username: phone,
+      isDeleted: 0,
+    });
+    if (!exists) return phone;
+
+    // 手机号已占用 → 加品牌代码前缀（与既有账号口径一致）
     const code = await this.resolveBrandCode(brandIds);
-    // 无品牌时回退为纯电话，保持旧行为
     return code ? `${code}${phone}` : phone;
   }
 
