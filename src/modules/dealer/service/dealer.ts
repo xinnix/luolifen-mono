@@ -5,7 +5,13 @@ import {
   CoolTransaction,
 } from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
-import { Repository, DataSource, QueryRunner, In } from 'typeorm';
+import {
+  Repository,
+  DataSource,
+  EntityManager,
+  QueryRunner,
+  In,
+} from 'typeorm';
 import axios from 'axios';
 import { DealerDealerEntity } from '../entity/dealer';
 import { BrandBrandEntity } from '../../brand/entity/brand';
@@ -1100,6 +1106,182 @@ export class DealerDealerService extends BaseService {
       successCount,
       failCount: failList.length,
       failList,
+    };
+  }
+
+  /**
+   * 规范化管理账号用户名 —— 分析（只读）
+   * 规则与 buildDealerUsername 一致：用户名优先纯手机号，手机号被占用才加品牌前缀。
+   * 扫描 dealerId 非空且用户名为「品牌 codePrefix + 手机号」格式的账号：
+   * - toRestore : 手机号用户名未被占用 → 可恢复为纯手机号
+   * - conflict  : 手机号用户名已被占用（含同手机号多个前缀账号只留 id 最小者）→ 保持不动
+   * - badPhone  : phone 为空或非 11 位数字，无法判定 → 报告不动
+   * - outOfScope: dealerId 为空但呈前缀格式的账号（不在范围，报告不动）
+   * manager 可传事务内 EntityManager，保证分析与执行同一快照。
+   * 注意：账号实体含密码字段，返回值必须经 toSafeUser 挑选字段。
+   */
+  private async analyzeDealerUsernames(manager: EntityManager) {
+    const toSafeUser = (u: BaseSysUserEntity) => ({
+      id: u.id,
+      username: u.username,
+      phone: u.phone,
+      name: u.name,
+      nickName: u.nickName,
+      dealerId: u.dealerId,
+      dealerName: u.dealerName,
+    });
+
+    // 品牌代码前缀集合
+    const brands = await manager.find(BrandBrandEntity, {
+      where: { isDeleted: 0 },
+    });
+    const prefixes = brands
+      .map(b => b.codePrefix)
+      .filter(p => !!p && String(p).length > 0);
+
+    // 判定「品牌前缀 + 11 位手机号」格式
+    const isPhone = (s: string) => !!s && /^\d{11}$/.test(s);
+    const matchPrefixed = (username: string, phone: string) =>
+      isPhone(phone) && prefixes.some(p => username === `${p}${phone}`);
+
+    // 全量未删除账号（占用判定须包含非 dealer 账号）
+    const allUsers = await manager.find(BaseSysUserEntity, {
+      where: { isDeleted: 0 },
+    });
+
+    // username -> 占用者 id 列表
+    const ownersByUsername = new Map<string, number[]>();
+    for (const u of allUsers) {
+      if (!ownersByUsername.has(u.username)) {
+        ownersByUsername.set(u.username, []);
+      }
+      ownersByUsername.get(u.username).push(u.id);
+    }
+
+    // dealer 账号按手机号分组（同手机号多个前缀账号只允许 id 最小者占用纯手机号）
+    const byPhone = new Map<string, BaseSysUserEntity[]>();
+    const badPhone: BaseSysUserEntity[] = [];
+    let skippedCount = 0;
+    for (const u of allUsers) {
+      if (u.dealerId === null || u.dealerId === undefined) continue;
+      if (!matchPrefixed(u.username, u.phone)) {
+        if (!isPhone(u.phone || '')) {
+          badPhone.push(u);
+        } else {
+          skippedCount++;
+        }
+        continue;
+      }
+      if (!byPhone.has(u.phone)) byPhone.set(u.phone, []);
+      byPhone.get(u.phone).push(u);
+    }
+
+    const toRestore: BaseSysUserEntity[] = [];
+    const conflict: BaseSysUserEntity[] = [];
+    for (const group of byPhone.values()) {
+      group.sort((a, b) => a.id - b.id);
+      for (let i = 0; i < group.length; i++) {
+        const u = group[i];
+        const occupied = (ownersByUsername.get(u.phone) || []).some(
+          id => id !== u.id
+        );
+        if (occupied || i > 0) {
+          conflict.push(u);
+        } else {
+          toRestore.push(u);
+        }
+      }
+    }
+
+    // 范围外：dealerId 为空但呈前缀格式（不在处理范围，仅报告）
+    const outOfScope = allUsers.filter(
+      u =>
+        (u.dealerId === null || u.dealerId === undefined) &&
+        matchPrefixed(u.username, u.phone)
+    );
+
+    return {
+      toRestore,
+      conflict,
+      badPhone,
+      outOfScope,
+      skippedCount,
+      toSafeUser,
+    };
+  }
+
+  /**
+   * 规范化管理账号用户名 —— 预览（只读，供管理端按钮确认）
+   */
+  async usernameNormalizePreview() {
+    const {
+      toRestore,
+      conflict,
+      badPhone,
+      outOfScope,
+      skippedCount,
+      toSafeUser,
+    } = await this.analyzeDealerUsernames(this.dealerDealerEntity.manager);
+    return {
+      restoreCount: toRestore.length,
+      conflictCount: conflict.length,
+      badPhoneCount: badPhone.length,
+      outOfScopeCount: outOfScope.length,
+      skippedCount,
+      toRestore: toRestore.map(toSafeUser),
+      conflict: conflict.map(toSafeUser),
+      badPhone: badPhone.map(toSafeUser),
+      outOfScope: outOfScope.map(toSafeUser),
+    };
+  }
+
+  /**
+   * 规范化管理账号用户名 —— 执行（事务）
+   * 事务内重新分析（不依赖预览时点数据），逐条复查目标用户名占用后改名，
+   * 把历史「品牌前缀+手机号」账号恢复为纯手机号。返回逐条执行结果。
+   */
+  @CoolTransaction({ isolation: 'SERIALIZABLE' })
+  async usernameNormalizeExecute(_param: any, queryRunner?: QueryRunner) {
+    const manager = queryRunner.manager;
+    const { toRestore, conflict, badPhone, outOfScope, toSafeUser } =
+      await this.analyzeDealerUsernames(manager);
+
+    const updatedList: any[] = [];
+    const skipList: any[] = [];
+
+    for (const u of toRestore) {
+      // 复查：手机号用户名是否已被其他未删除账号新占用
+      const dup = await manager.findOne(BaseSysUserEntity, {
+        where: { username: u.phone, isDeleted: 0 },
+      });
+      if (dup && dup.id !== u.id) {
+        skipList.push({
+          ...toSafeUser(u),
+          reason: '手机号用户名已被其他账号占用',
+        });
+        continue;
+      }
+      // 条件更新：username 未被并发修改才命中
+      const ret = await manager.update(
+        BaseSysUserEntity,
+        { id: u.id, username: u.username },
+        { username: u.phone, updateTime: new Date() }
+      );
+      if (ret.affected === 1) {
+        updatedList.push(toSafeUser(u));
+      } else {
+        skipList.push({ ...toSafeUser(u), reason: '用户名已变化，跳过' });
+      }
+    }
+
+    return {
+      updateCount: updatedList.length,
+      skipCount: skipList.length,
+      conflictCount: conflict.length,
+      badPhoneCount: badPhone.length,
+      outOfScopeCount: outOfScope.length,
+      updatedList,
+      skipList,
     };
   }
 }

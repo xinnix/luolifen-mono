@@ -14,6 +14,14 @@ import { SelectQueryBuilder } from 'typeorm';
   serviceApis: [
     { method: 'fillMissingCoordinates', summary: '补全缺失坐标的经销商' },
     { method: 'fillMissingAddresses', summary: '补全缺失地址的经销商' },
+    {
+      method: 'usernameNormalizePreview',
+      summary: '预览规范化管理账号用户名',
+    },
+    {
+      method: 'usernameNormalizeExecute',
+      summary: '执行规范化管理账号用户名',
+    },
   ],
   listQueryOp: {
     keyWordLikeFields: ['name', 'dealerCode'],
