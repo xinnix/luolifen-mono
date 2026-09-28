@@ -25,23 +25,23 @@
 			<!-- 导出按钮 -->
 			<cl-export-btn :columns="exportColumns" :data="onExportData" />
 
-			<!-- 补全坐标：为缺失坐标的经销商/门店按地址反查高德坐标 -->
+			<!-- 以下工具按钮暂时隐藏（补全坐标 / 补全地址 / 修复登录名），恢复时取消注释即可 -->
+			<!-- 补全坐标：为缺失坐标的经销商/门店按地址反查高德坐标
 			<el-button :loading="fillingCoordinates" @click="onFillCoordinates">
 				<el-icon v-if="!fillingCoordinates" class="el-icon--left"><map-location /></el-icon>
 				{{ t('补全坐标') }}
 			</el-button>
 
-			<!-- 补全地址：为有坐标但缺地址的记录按坐标反推高德地址 -->
 			<el-button :loading="fillingAddresses" @click="onFillAddresses">
 				<el-icon v-if="!fillingAddresses" class="el-icon--left"><location /></el-icon>
 				{{ t('补全地址') }}
 			</el-button>
 
-			<!-- 修复登录名：把历史「品牌前缀+手机号」管理账号恢复为纯手机号（手机号未被占用时） -->
 			<el-button :loading="normalizingUsername" @click="onNormalizeUsername">
 				<el-icon v-if="!normalizingUsername" class="el-icon--left"><user /></el-icon>
 				{{ t('修复登录名') }}
 			</el-button>
+			-->
 
 			<!-- 数据统计 -->
 			<div class="stats-bar">
