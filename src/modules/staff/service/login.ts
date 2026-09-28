@@ -96,10 +96,14 @@ export class StaffLoginService extends BaseService {
    */
   async accountLogin(params: { username: string; password: string }) {
     // 1、用后台管理员表校验账号密码
-    const user = await this.baseSysUserEntity.findOneBy({
-      username: params.username,
-      isDeleted: 0,
-    });
+    // 用户名精确匹配（区分大小写），与创建时唯一性检查同口径
+    const user = await this.baseSysUserEntity
+      .createQueryBuilder('user')
+      .where('user.username COLLATE utf8mb4_bin = :username', {
+        username: params.username,
+      })
+      .andWhere('user.isDeleted = 0')
+      .getOne();
     if (!user || user.status === 0 || user.password !== md5(params.password)) {
       throw new CoolCommException('账户或密码不正确');
     }

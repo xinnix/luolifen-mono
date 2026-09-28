@@ -178,10 +178,15 @@ export class BaseSysUserService extends BaseService {
    * @param param
    */
   async add(param) {
-    const exists = await this.baseSysUserEntity.findOneBy({
-      username: param.username,
-      isDeleted: 0,
-    });
+    // 用户名区分大小写：「ABC」与「abc」视为不同账号
+    // 列排序规则 utf8mb4_0900_ai_ci 不区分，需显式二进制比较（导入口径与此一致）
+    const exists = await this.baseSysUserEntity
+      .createQueryBuilder('user')
+      .where('user.username COLLATE utf8mb4_bin = :username', {
+        username: param.username,
+      })
+      .andWhere('user.isDeleted = 0')
+      .getOne();
     if (!_.isEmpty(exists)) {
       throw new CoolCommException('账号已经存在~');
     }

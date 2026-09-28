@@ -134,29 +134,42 @@ export class DealerDealerService extends BaseService {
   private async resolveDealerUsername(data: any): Promise<string> {
     const adminUsername = String(data.adminUsername || '').trim();
     if (adminUsername) return adminUsername;
-    return this.buildDealerUsername(data.brandIds, data.phone);
+    return this.buildDealerUsername(
+      data.brandIds,
+      data.phone,
+      data.lowerPrefix
+    );
   }
 
   /**
    * 生成经销商/门店管理账号的用户名
    * 优先使用纯手机号；仅当手机号已被占用（存在未删除的同名账号）时，
-   * 才追加品牌代码前缀区分。无品牌代码且手机号被占用时仍返回手机号，
+   * 才追加品牌代码前缀区分——经销商用大写前缀、门店用小写前缀（lowerPrefix）。
+   * 无品牌代码且手机号被占用时仍返回手机号，
    * 由创建方（baseSysUserService.add）抛「账号已经存在」提示。
    */
   private async buildDealerUsername(
     brandIds: any,
-    phone: string
+    phone: string,
+    lowerPrefix?: boolean
   ): Promise<string> {
     // 手机号未被占用 → 直接作为用户名
-    const exists = await this.baseSysUserEntity.findOneBy({
-      username: phone,
-      isDeleted: 0,
-    });
+    // 用户名区分大小写：列排序规则 utf8mb4_0900_ai_ci 不区分，需显式二进制比较
+    const exists = await this.baseSysUserEntity
+      .createQueryBuilder('user')
+      .where('user.username COLLATE utf8mb4_bin = :username', {
+        username: phone,
+      })
+      .andWhere('user.isDeleted = 0')
+      .getOne();
     if (!exists) return phone;
 
-    // 手机号已占用 → 加品牌代码前缀（与既有账号口径一致）
+    // 手机号已占用 → 加品牌代码前缀（经销商大写 / 门店小写）
     const code = await this.resolveBrandCode(brandIds);
-    return code ? `${code}${phone}` : phone;
+    if (!code) return phone;
+    return lowerPrefix
+      ? `${code.toLowerCase()}${phone}`
+      : `${code}${phone}`;
   }
 
   /**
@@ -303,8 +316,12 @@ export class DealerDealerService extends BaseService {
       );
     }
 
-    // 2. 创建用户（管理员用户名：导入 Excel 指定优先，未指定走手机号/品牌前缀规则）
-    const username = await this.resolveDealerUsername(param);
+    // 2. 创建用户（管理员用户名：导入 Excel 指定优先，未指定走手机号/品牌前缀规则；
+    // 前缀大小写按实体类型：经销商大写、门店小写）
+    const username = await this.resolveDealerUsername({
+      ...param,
+      lowerPrefix: param.isStore === 1,
+    });
     const userId = await this.baseSysUserService.add({
       username,
       password: param.phone.substring(5),
@@ -926,8 +943,13 @@ export class DealerDealerService extends BaseService {
       ? data.brandIds.join(',')
       : data.brandIds || '';
 
-    // 先创建用户（管理员用户名：导入 Excel 指定优先，未指定走手机号/品牌前缀规则）
-    const username = await this.resolveDealerUsername({ ...data, brandIds });
+    // 先创建用户（管理员用户名：导入 Excel 指定优先，未指定走手机号/品牌前缀规则；
+    // 门店用小写前缀）
+    const username = await this.resolveDealerUsername({
+      ...data,
+      brandIds,
+      lowerPrefix: true,
+    });
     const userId = await this.baseSysUserService.add({
       username,
       password: data.phone.substring(5),
@@ -1150,9 +1172,15 @@ export class DealerDealerService extends BaseService {
       .filter(p => !!p && String(p).length > 0);
 
     // 判定「品牌前缀 + 11 位手机号」格式
+    // 前缀大小写都认：经销商/历史账号为大写前缀，门店账号为小写前缀（buildDealerUsername）
     const isPhone = (s: string) => !!s && /^\d{11}$/.test(s);
     const matchPrefixed = (username: string, phone: string) =>
-      isPhone(phone) && prefixes.some(p => username === `${p}${phone}`);
+      isPhone(phone) &&
+      prefixes.some(
+        p =>
+          username === `${p}${phone}` ||
+          username === `${String(p).toLowerCase()}${phone}`
+      );
 
     // 全量未删除账号（占用判定须包含非 dealer 账号）
     const allUsers = await manager.find(BaseSysUserEntity, {
@@ -1290,6 +1318,172 @@ export class DealerDealerService extends BaseService {
       conflictCount: conflict.length,
       badPhoneCount: badPhone.length,
       outOfScopeCount: outOfScope.length,
+      updatedList,
+      skipList,
+    };
+  }
+
+  /**
+   * 门店账号前缀小写化 —— 分析（预览/执行共用）
+   * 扫描 dealerId 非空、所属经销商为门店（isStore=1）且用户名为
+   * 「大写品牌前缀 + 11 位手机号」格式的管理账号，目标用户名为小写前缀：
+   * - toLower  : 小写目标用户名未被其他账号占用（区分大小写精确比较）→ 可改名
+   * - conflict : 小写目标用户名已被其他账号占用 → 保持不动
+   * - badPhone : 用户名呈大写前缀格式但手机号部分非 11 位数字 → 报告不动
+   * manager 可传事务内 EntityManager，保证分析与执行同一快照。
+   * 注意：账号实体含密码字段，返回值必须经 toSafeUser 挑选字段。
+   */
+  private async analyzeStorePrefixedUsernames(manager: EntityManager) {
+    const toSafeUser = (u: BaseSysUserEntity) => ({
+      id: u.id,
+      username: u.username,
+      phone: u.phone,
+      name: u.name,
+      nickName: u.nickName,
+      dealerId: u.dealerId,
+      dealerName: u.dealerName,
+    });
+
+    // 门店 id 集合（isStore=1 且未删除）
+    const stores = await manager.find(DealerDealerEntity, {
+      where: { isStore: 1, isDeleted: 0 },
+    });
+    const storeIds = new Set(stores.map(d => d.id));
+
+    // 品牌代码前缀：仅取含大写形式的（本就全小写的前缀无可小写化），长前缀优先匹配
+    const brands = await manager.find(BrandBrandEntity, {
+      where: { isDeleted: 0 },
+    });
+    const prefixes = brands
+      .map(b => String(b.codePrefix || ''))
+      .filter(p => p && p !== p.toLowerCase())
+      .sort((a, b) => b.length - a.length);
+
+    // 用户名是否为「大写品牌前缀 + 11 位手机号」格式，命中返回前缀与手机号部分
+    const matchUpper = (
+      username: string
+    ): { prefix: string; phone: string } | null => {
+      for (const p of prefixes) {
+        if (!username.startsWith(p)) continue;
+        const rest = username.slice(p.length);
+        if (/^\d{11}$/.test(rest)) return { prefix: p, phone: rest };
+      }
+      return null;
+    };
+
+    // 全量未删除账号（占用判定须包含非 dealer 账号），username 精确（区分大小写）占用表
+    const allUsers = await manager.find(BaseSysUserEntity, {
+      where: { isDeleted: 0 },
+    });
+    const ownersByUsername = new Map<string, number[]>();
+    for (const u of allUsers) {
+      if (!ownersByUsername.has(u.username)) {
+        ownersByUsername.set(u.username, []);
+      }
+      ownersByUsername.get(u.username)!.push(u.id);
+    }
+
+    // 候选分配：按 id 升序，同一目标用户名只允许最小 id 占用，其余转 conflict
+    const toLower: { user: BaseSysUserEntity; target: string }[] = [];
+    const conflict: { user: BaseSysUserEntity; target: string }[] = [];
+    const badPhone: BaseSysUserEntity[] = [];
+    let skippedCount = 0;
+    const candidates: { user: BaseSysUserEntity; target: string }[] = [];
+    for (const u of allUsers) {
+      if (u.dealerId === null || u.dealerId === undefined) continue;
+      if (!storeIds.has(u.dealerId)) continue; // 仅门店账号
+      const hit = matchUpper(u.username);
+      if (hit) {
+        candidates.push({
+          user: u,
+          target: `${hit.prefix.toLowerCase()}${hit.phone}`,
+        });
+        continue;
+      }
+      // 未命中大写前缀格式：以任一大写前缀开头但手机号部分非法 → 报告；其余本就合规
+      if (prefixes.some(p => u.username.startsWith(p))) {
+        badPhone.push(u);
+      } else {
+        skippedCount++;
+      }
+    }
+    const used = new Set(ownersByUsername.keys());
+    for (const c of candidates.sort((a, b) => a.user.id - b.user.id)) {
+      if (used.has(c.target)) {
+        conflict.push(c);
+      } else {
+        toLower.push(c);
+        used.add(c.target);
+      }
+    }
+
+    return { toLower, conflict, badPhone, skippedCount, toSafeUser };
+  }
+
+  /**
+   * 门店账号前缀小写化 —— 预览（只读，供管理端按钮确认）
+   */
+  async usernameStoreLowerPreview() {
+    const { toLower, conflict, badPhone, skippedCount, toSafeUser } =
+      await this.analyzeStorePrefixedUsernames(this.dealerDealerEntity.manager);
+    return {
+      lowerCount: toLower.length,
+      conflictCount: conflict.length,
+      badPhoneCount: badPhone.length,
+      skippedCount,
+      toLower: toLower.map(x => ({ ...toSafeUser(x.user), target: x.target })),
+      conflict: conflict.map(x => ({ ...toSafeUser(x.user), target: x.target })),
+      badPhone: badPhone.map(toSafeUser),
+    };
+  }
+
+  /**
+   * 门店账号前缀小写化 —— 执行（事务）
+   * 把历史「大写品牌前缀+手机号」的门店管理账号改为小写前缀。
+   * 事务内重新分析（不依赖预览时点数据），逐条复查小写目标用户名占用后改名。
+   */
+  @CoolTransaction({ isolation: 'SERIALIZABLE' })
+  async usernameStoreLowerExecute(_param: any, queryRunner?: QueryRunner) {
+    const manager = queryRunner.manager;
+    const { toLower, conflict, badPhone, toSafeUser } =
+      await this.analyzeStorePrefixedUsernames(manager);
+
+    const updatedList: any[] = [];
+    const skipList: any[] = [];
+
+    for (const { user, target } of toLower) {
+      // 复查：小写目标用户名是否已被其他未删除账号新占用（区分大小写比较）
+      const dup = await manager
+        .createQueryBuilder(BaseSysUserEntity, 'user')
+        .where('user.username COLLATE utf8mb4_bin = :username', { username: target })
+        .andWhere('user.isDeleted = 0')
+        .getOne();
+      if (dup && dup.id !== user.id) {
+        skipList.push({
+          ...toSafeUser(user),
+          target,
+          reason: '小写用户名已被其他账号占用',
+        });
+        continue;
+      }
+      // 条件更新：username 未被并发修改才命中
+      const ret = await manager.update(
+        BaseSysUserEntity,
+        { id: user.id, username: user.username },
+        { username: target, updateTime: new Date() }
+      );
+      if (ret.affected === 1) {
+        updatedList.push({ ...toSafeUser(user), target });
+      } else {
+        skipList.push({ ...toSafeUser(user), target, reason: '用户名已变化，跳过' });
+      }
+    }
+
+    return {
+      updateCount: updatedList.length,
+      skipCount: skipList.length,
+      conflictCount: conflict.length,
+      badPhoneCount: badPhone.length,
       updatedList,
       skipList,
     };

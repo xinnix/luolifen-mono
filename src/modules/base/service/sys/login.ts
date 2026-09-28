@@ -54,10 +54,12 @@ export class BaseSysLoginService extends BaseService {
     // 校验验证码
     const checkV = await this.captchaCheck(captchaId, verifyCode);
     if (checkV) {
-      const user = await this.baseSysUserEntity.findOneBy({
-        username,
-        isDeleted: 0,
-      });
+      // 用户名精确匹配（区分大小写），与创建时唯一性检查同口径
+      const user = await this.baseSysUserEntity
+        .createQueryBuilder('user')
+        .where('user.username COLLATE utf8mb4_bin = :username', { username })
+        .andWhere('user.isDeleted = 0')
+        .getOne();
       // 校验用户
       if (user) {
         // 校验用户状态及密码

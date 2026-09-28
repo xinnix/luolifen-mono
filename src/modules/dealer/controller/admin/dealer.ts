@@ -22,6 +22,14 @@ import { SelectQueryBuilder } from 'typeorm';
       method: 'usernameNormalizeExecute',
       summary: '执行规范化管理账号用户名',
     },
+    {
+      method: 'usernameStoreLowerPreview',
+      summary: '预览门店账号前缀小写化',
+    },
+    {
+      method: 'usernameStoreLowerExecute',
+      summary: '执行门店账号前缀小写化',
+    },
   ],
   listQueryOp: {
     keyWordLikeFields: ['name', 'dealerCode'],
