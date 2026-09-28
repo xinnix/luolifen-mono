@@ -37,6 +37,12 @@
 				{{ t('补全地址') }}
 			</el-button>
 
+			<!-- 修复登录名：把历史「品牌前缀+手机号」管理账号恢复为纯手机号（手机号未被占用时） -->
+			<el-button :loading="normalizingUsername" @click="onNormalizeUsername">
+				<el-icon v-if="!normalizingUsername" class="el-icon--left"><user /></el-icon>
+				{{ t('修复登录名') }}
+			</el-button>
+
 			<!-- 数据统计 -->
 			<div class="stats-bar">
 				<span class="stats-item">一级经销商：<b>{{ stats.dealersActive }}/{{ stats.dealers }}</b></span>
@@ -118,7 +124,7 @@ import { computed, h, nextTick, onMounted, reactive, ref } from 'vue';
 import { useUserStore } from '/@/modules/base/store/user';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import * as XLSX from 'xlsx';
-import { ArrowDown, Location, MapLocation } from '@element-plus/icons-vue';
+import { ArrowDown, Location, MapLocation, User } from '@element-plus/icons-vue';
 import DealerAddChild from '../components/dealer-add-child.vue';
 import DealerEdit from '../components/dealer-edit.vue';
 const { service, router } = useCool();
@@ -802,6 +808,68 @@ async function onFillAddresses() {
 		ElMessage.error(err.message || t('补全失败'));
 	} finally {
 		fillingAddresses.value = false;
+	}
+}
+
+// 修复登录名：把历史「品牌前缀+手机号」管理账号恢复为纯手机号（手机号未被占用时）
+// 后端口径与创建账号规则一致（buildDealerUsername：手机号优先，占用才加前缀）
+const normalizingUsername = ref(false);
+
+async function onNormalizeUsername() {
+	normalizingUsername.value = true;
+	try {
+		// 1. 预览（只读）
+		const preview = await service.dealer.dealer.usernameNormalizePreview();
+
+		if (preview.restoreCount === 0) {
+			ElMessage.success(t('无需修复：所有管理账号均符合手机号优先规则'));
+			return;
+		}
+
+		// 2. 确认（明细列表，最多展示 10 条）
+		const detailRows = preview.toRestore
+			.slice(0, 10)
+			.map((u: any) =>
+				h('div', { style: 'margin:2px 0' }, `${u.username} → ${u.phone}（${u.name || ''}）`)
+			);
+		if (preview.restoreCount > 10) {
+			detailRows.push(h('div', { style: 'margin:4px 0;color:#909399' }, `……等共 ${preview.restoreCount} 条`));
+		}
+
+		const confirmed = await ElMessageBox.confirm(
+			h('div', null, [
+				h('div', { style: 'margin-bottom:8px' },
+					`检测到 ${preview.restoreCount} 个「品牌前缀+手机号」账号可恢复为纯手机号登录名，` +
+					`${preview.conflictCount} 个因手机号已被占用将保持不变。改名后用户需用手机号登录（密码不变）。确认执行？`),
+				...detailRows
+			]),
+			t('修复登录名'),
+			{ type: 'warning', confirmButtonText: t('确认修复'), cancelButtonText: t('取消') }
+		).catch(() => false);
+		if (!confirmed) return;
+
+		// 3. 执行（后端事务内复查并逐条改名）
+		const res = await service.dealer.dealer.usernameNormalizeExecute();
+
+		// 4. 结果展示（跳过明细用列表，避免特殊字符拼 HTML）
+		const skipRows = (res.skipList || []).map((s: any) =>
+			h('div', { style: 'margin:2px 0' }, `${s.username}：${s.reason}`)
+		);
+		if (skipRows.length > 0) {
+			ElMessageBox.alert(
+				h('div', null, skipRows),
+				t('修复完成') + `：改名 ${res.updateCount} 个，跳过 ${res.skipCount} 个`,
+				{ confirmButtonText: t('知道了') }
+			);
+		} else {
+			ElMessage.success(t('修复完成') + `：共改名 ${res.updateCount} 个账号`);
+		}
+
+		refresh();
+	} catch (err: any) {
+		ElMessage.error(err.message || t('修复失败'));
+	} finally {
+		normalizingUsername.value = false;
 	}
 }
 
