@@ -976,6 +976,8 @@ async function onStoreImport(data: any, { done, close }) {
 			city: item.city || item['市']?.trim() || '',
 			district: item.district || item['区']?.trim() || '',
 			phone: item.phone || item['联系手机']?.trim() || '',
+			// 管理员用户名：指定时直接作为管理账号用户名，空则后端走手机号/品牌前缀规则
+			adminUsername: item['管理员用户名']?.trim() || '',
 			brandIds: data.brandId || '',
 			isCoManaged: item['是否抖音共管店']?.trim() === '是' ? 1 : 0,
 			isStrategicStore: item['是否战略店']?.trim() === '是' ? 1 : 0,
