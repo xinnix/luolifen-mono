@@ -127,6 +127,17 @@ export class DealerDealerService extends BaseService {
   }
 
   /**
+   * 解析经销商/门店管理账号的最终用户名
+   * 导入指定的管理员用户名（adminUsername）优先——多个经销商/门店共用
+   * 同一手机号时，靠该列显式区分各管理账号；未指定时走手机号/品牌前缀规则
+   */
+  private async resolveDealerUsername(data: any): Promise<string> {
+    const adminUsername = String(data.adminUsername || '').trim();
+    if (adminUsername) return adminUsername;
+    return this.buildDealerUsername(data.brandIds, data.phone);
+  }
+
+  /**
    * 生成经销商/门店管理账号的用户名
    * 优先使用纯手机号；仅当手机号已被占用（存在未删除的同名账号）时，
    * 才追加品牌代码前缀区分。无品牌代码且手机号被占用时仍返回手机号，
@@ -292,13 +303,8 @@ export class DealerDealerService extends BaseService {
       );
     }
 
-    // 2. 创建用户
-    // 管理员用户名：导入 Excel 指定（adminUsername）优先——多个经销商共用
-    // 同一手机号时，靠该列显式区分各管理账号；未指定时走手机号/品牌前缀规则
-    const adminUsername = String(param.adminUsername || '').trim();
-    const username = adminUsername
-      ? adminUsername
-      : await this.buildDealerUsername(param.brandIds, param.phone);
+    // 2. 创建用户（管理员用户名：导入 Excel 指定优先，未指定走手机号/品牌前缀规则）
+    const username = await this.resolveDealerUsername(param);
     const userId = await this.baseSysUserService.add({
       username,
       password: param.phone.substring(5),
@@ -920,8 +926,8 @@ export class DealerDealerService extends BaseService {
       ? data.brandIds.join(',')
       : data.brandIds || '';
 
-    // 先创建用户
-    const username = await this.buildDealerUsername(brandIds, data.phone);
+    // 先创建用户（管理员用户名：导入 Excel 指定优先，未指定走手机号/品牌前缀规则）
+    const username = await this.resolveDealerUsername({ ...data, brandIds });
     const userId = await this.baseSysUserService.add({
       username,
       password: data.phone.substring(5),
