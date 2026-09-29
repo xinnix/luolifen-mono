@@ -149,6 +149,9 @@ export class UserExpertService extends BaseService {
   /**
    * 批量导入美容师（后台 Excel 导入，逐行校验，行级失败收集）
    * - 行内校验：姓名/手机号必填、手机号格式、批内手机号/编号重复；
+   * - 所属门店校验：须为"门店名称-门店编号"（编号本身含"-"，如 D-HuB-012，
+   *   故不做 split 解析，用 CONCAT(name,'-',dealerCode) 整串精确反查，该组合库内唯一）；
+   *   匹配到门店后据此回填 dealerId/dealerName/area/address（口径同 add/migrate）；
    * - 库内校验：美容师手机号重复、美导身份冲突、编号已存在；
    * - 编号为空自动生成（salerCode 有唯一索引，多行空串会撞 ER_DUP_ENTRY 变 500）；
    * - 通过的行入库，失败的行连同原因返回 failList，由前端汇总导出失败清单 Excel。
@@ -238,6 +241,99 @@ export class UserExpertService extends BaseService {
     });
 
     let validRows: { rowNo: number; data: any }[] = [];
+
+    // ===== 所属门店匹配：格式须为"门店名称-门店编号"，据此定位并回填经销商 =====
+    if (rows.length > 0) {
+      const storeNames = [
+        ...new Set(rows.map(r => r.data.storeName).filter(Boolean)),
+      ];
+      const matched = storeNames.length
+        ? await this.dealerDealerEntity
+            .createQueryBuilder('d')
+            .select('d.id', 'id')
+            .addSelect('d.name', 'name')
+            .addSelect('d.dealerCode', 'dealerCode')
+            .addSelect('d.parentId', 'parentId')
+            .addSelect('d.province', 'province')
+            .addSelect('d.city', 'city')
+            .addSelect('d.district', 'district')
+            .addSelect('d.address', 'address')
+            .addSelect('d.level', 'level')
+            .addSelect('d.isStore', 'isStore')
+            .where("CONCAT(d.name, '-', d.dealerCode) IN (:...storeNames)", {
+              storeNames,
+            })
+            .getRawMany()
+        : [];
+      const dealerMap = new Map<string, any>();
+      for (const d of matched) {
+        dealerMap.set(d.name + '-' + d.dealerCode, d);
+      }
+      // 上级经销商批量查（dealerName 冗余字段口径同 add/migrate）
+      const parentIds = [
+        ...new Set(matched.map(d => Number(d.parentId)).filter(Boolean)),
+      ];
+      const parents = parentIds.length
+        ? await this.dealerDealerEntity.find({
+            where: { id: In(parentIds) },
+            select: ['id', 'name', 'dealerCode'],
+          })
+        : [];
+      const parentMap = new Map(
+        parents.map(p => [Number(p.id), p] as [number, any])
+      );
+
+      const storeValidRows: { rowNo: number; data: any }[] = [];
+      for (const row of rows) {
+        const storeName = row.data.storeName;
+        if (!storeName) {
+          fail(row.rowNo, row.data.name, row.data.phone, '所属门店不能为空');
+          continue;
+        }
+        if (!storeName.includes('-')) {
+          fail(
+            row.rowNo,
+            row.data.name,
+            row.data.phone,
+            `所属门店格式不正确（${storeName}），须为"门店名称-门店编号"，如"美诺-D-HuB-012"`
+          );
+          continue;
+        }
+        const dealer = dealerMap.get(storeName);
+        if (!dealer) {
+          fail(
+            row.rowNo,
+            row.data.name,
+            row.data.phone,
+            `所属门店"${storeName}"未匹配到门店，请核对门店名称与编号`
+          );
+          continue;
+        }
+        // 美容师必须归属门店，口径同 migrate
+        if (Number(dealer.isStore) !== 1 && Number(dealer.level) < 2) {
+          fail(
+            row.rowNo,
+            row.data.name,
+            row.data.phone,
+            `所属门店"${storeName}"不是门店`
+          );
+          continue;
+        }
+        // 以门店信息为准回填（Excel 里手工填的经销商/地区/地址不作为依据）
+        const parent = parentMap.get(Number(dealer.parentId));
+        row.data.dealerId = dealer.id;
+        row.data.dealerName = parent
+          ? parent.name + '-' + parent.dealerCode
+          : dealer.name + '-' + dealer.dealerCode;
+        row.data.area = [dealer.province, dealer.city, dealer.district]
+          .filter(Boolean)
+          .join('/');
+        row.data.address = dealer.address || '';
+        storeValidRows.push(row);
+      }
+      rows.length = 0;
+      rows.push(...storeValidRows);
+    }
 
     // ===== 库内批量查重 → 过滤冲突行（一次批量查询，避免逐行查库） =====
     if (rows.length > 0) {

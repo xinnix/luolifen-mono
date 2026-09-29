@@ -1,7 +1,7 @@
 import { Body, Inject, Post } from '@midwayjs/core';
 import { CoolController, BaseController } from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
-import { Repository, Not, IsNull, In, SelectQueryBuilder } from 'typeorm';
+import { Repository, IsNull, In, SelectQueryBuilder } from 'typeorm';
 import { UserExpertEntity } from '../../entity/expert';
 import { DealerDealerEntity } from '../../../dealer/entity/dealer';
 import { UserExpertService } from '../../service/expert';
@@ -120,70 +120,90 @@ export class AdminUserExpertController extends BaseController {
   }
 
   /**
-   * 同步绑定经销商ID
+   * 同步绑定经销商ID（存量数据修复：新版导入/新增已直接关联门店，本接口仅兜底历史数据）
+   * 匹配口径与导入一致：storeName 须为"门店名称-门店编号"整串精确匹配
+   * （CONCAT(name,'-',dealerCode)，编号含"-"不能 split 解析），
+   * 匹配到后一并标准化 storeName/dealerName/area/address。
    */
   @Post('/syncDealerId')
   async syncDealerId(@Body() body: any) {
     const { ids } = body; // 可以传入指定的美容师ID数组，如果不传则同步所有
 
-    let experts;
-    if (ids && ids.length > 0) {
-      experts = await this.userExpertEntity.find({
-        where: {
-          id: In(ids),
-        },
-      });
-    } else {
-      experts = await this.userExpertEntity.find({
-        where: {
-          dealerName: Not(IsNull()),
-          dealerId: IsNull(),
-        },
-      });
-    }
+    const experts = await this.userExpertEntity.find({
+      where:
+        ids && ids.length > 0
+          ? { id: In(ids), dealerId: IsNull() }
+          : { dealerId: IsNull() },
+    });
+
+    // 有效行（storeName 非空）批量精确匹配门店，一次查询避免逐行查库
+    const storeNames = [
+      ...new Set(experts.map(e => e.storeName).filter(Boolean)),
+    ];
+    const dealers = storeNames.length
+      ? await this.dealerDealerEntity
+          .createQueryBuilder('d')
+          .select('d.id', 'id')
+          .addSelect('d.name', 'name')
+          .addSelect('d.dealerCode', 'dealerCode')
+          .addSelect('d.parentId', 'parentId')
+          .addSelect('d.province', 'province')
+          .addSelect('d.city', 'city')
+          .addSelect('d.district', 'district')
+          .addSelect('d.address', 'address')
+          .where("CONCAT(d.name, '-', d.dealerCode) IN (:...storeNames)", {
+            storeNames,
+          })
+          .getRawMany()
+      : [];
+    const dealerMap = new Map(
+      dealers.map(d => [d.name + '-' + d.dealerCode, d] as [string, any])
+    );
+    // 上级经销商批量查（dealerName 冗余字段口径同导入/add/migrate）
+    const parentIds = [
+      ...new Set(dealers.map(d => Number(d.parentId)).filter(Boolean)),
+    ];
+    const parents = parentIds.length
+      ? await this.dealerDealerEntity.find({
+          where: { id: In(parentIds) },
+          select: ['id', 'name', 'dealerCode'],
+        })
+      : [];
+    const parentMap = new Map(
+      parents.map(p => [Number(p.id), p] as [number, any])
+    );
 
     let successCount = 0;
     let failCount = 0;
     const failList = [];
 
     for (const expert of experts) {
-      if (!expert.storeName) {
+      const dealer = expert.storeName ? dealerMap.get(expert.storeName) : null;
+      if (!dealer) {
         failCount++;
         failList.push({
           id: expert.id,
           name: expert.name,
-          reason: '经销商名称为空',
+          storeName: expert.storeName,
+          reason: !expert.storeName
+            ? '所属门店为空'
+            : `所属门店"${expert.storeName}"未匹配到门店，须为"门店名称-门店编号"格式`,
         });
         continue;
       }
-
-      // 提取dealerName的前半部分（去掉编号部分）
-      const dealerNameParts = expert.storeName.split('-');
-      const dealerNamePrefix = dealerNameParts[0]; // 只取第一部分作为店铺名称
-
-      // 根据storeName的前缀查找对应的经销商
-      const dealer = await this.dealerDealerEntity
-        .createQueryBuilder('dealer')
-        .where('dealer.name LIKE :storeName', {
-          storeName: `${dealerNamePrefix}%`,
-        })
-        .getOne();
-
-      if (dealer) {
-        // 更新美容师的经销商ID
-        await this.userExpertEntity.update(expert.id, {
-          dealerId: dealer.id,
-        });
-        successCount++;
-      } else {
-        failCount++;
-        failList.push({
-          id: expert.id,
-          name: expert.name,
-          dealerName: expert.dealerName,
-          reason: '未找到匹配的经销商',
-        });
-      }
+      const parent = parentMap.get(Number(dealer.parentId));
+      await this.userExpertEntity.update(expert.id, {
+        dealerId: dealer.id,
+        storeName: dealer.name + '-' + dealer.dealerCode,
+        dealerName: parent
+          ? parent.name + '-' + parent.dealerCode
+          : dealer.name + '-' + dealer.dealerCode,
+        area: [dealer.province, dealer.city, dealer.district]
+          .filter(Boolean)
+          .join('/'),
+        address: dealer.address || '',
+      });
+      successCount++;
     }
 
     return this.ok({

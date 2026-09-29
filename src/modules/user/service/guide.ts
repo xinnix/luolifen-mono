@@ -145,6 +145,7 @@ export class UserGuideService extends BaseService {
   /**
    * 批量导入美导（后台 Excel 导入，逐行校验，行级失败收集）
    * - 行内校验：姓名/手机号必填、手机号格式、批内手机号/编号重复；
+   * - 归属：美导均归属总部，导入时统一指定 dealerId=1（不按行匹配经销商）；
    * - 库内校验：美导手机号重复、美容师身份冲突、编号已存在；
    * - 编号为空自动生成（guideCode 有唯一索引，多行空串会撞 ER_DUP_ENTRY 变 500）；
    * - 通过的行入库，失败的行连同原因返回 failList，由前端汇总导出失败清单 Excel。
@@ -213,13 +214,24 @@ export class UserGuideService extends BaseService {
           guideCode,
           name,
           phone,
-          dealerName: String(item?.dealerName ?? '').trim(),
           status: Number(item?.status) === 1 ? 1 : 0,
           createType: String(item?.createType ?? '').trim() || '导入',
           createBy: String(item?.createBy ?? '').trim() || '系统导入',
         },
       });
     });
+
+    // ===== 统一挂总部（美导均归属总部，无需按行匹配经销商） =====
+    if (rows.length > 0) {
+      const hq = await this.dealerDealerEntity.findOneBy({ id: 1 });
+      if (!hq) {
+        throw new CoolCommException('总部经销商不存在，无法导入');
+      }
+      for (const row of rows) {
+        row.data.dealerId = hq.id;
+        row.data.dealerName = hq.name;
+      }
+    }
 
     let validRows: { rowNo: number; data: any }[] = [];
 
