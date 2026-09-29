@@ -7,7 +7,7 @@
 				<!-- <cl-add-btn /> -->
 			<!-- 导入按钮 -->
 			<cl-import-btn
-	ref="importRef" template="/老销售员导入模板.xlsx" :on-config="onImportConfig"
+	ref="importRef" template="/美容师导入模板.xlsx" :on-config="onImportConfig"
 				:on-submit="onImportSubmit" />
 			<!-- 导出按钮 -->
 			<cl-export-btn :columns="Table?.columns" />
@@ -311,7 +311,7 @@ function onImportConfig(Form: ClForm.Ref) {
 					type: "info",
 					showIcon: true,
 					closable: false,
-					title: "请按照模板格式填写老销售员数据，确保必填字段不为空"
+					title: "请按照模板格式填写美容师数据，确保必填字段不为空；所属门店须为\"门店名称-门店编号\"格式（如\"美诺-D-HuB-012\"），否则无法匹配门店"
 				}
 			}
 		}
@@ -359,7 +359,7 @@ async function onImportSubmit(data: any, { done, close }) {
 		const validRows: any[] = [];
 		for (let i = 0; i < processedData.length; i++) {
 			const item = processedData[i];
-			const { rowNo, name, phone, salerCode } = item;
+			const { rowNo, name, phone, salerCode, storeName } = item;
 			if (!name) {
 				failList.push({ row: rowNo, name, phone, reason: '姓名不能为空' });
 				continue;
@@ -370,6 +370,15 @@ async function onImportSubmit(data: any, { done, close }) {
 			}
 			if (!/^1[3-9]\d{9}$/.test(phone)) {
 				failList.push({ row: rowNo, name, phone, reason: `手机号格式不正确（${phone}）` });
+				continue;
+			}
+			// 所属门店须为"门店名称-门店编号"格式，否则后端无法精确匹配门店
+			if (!storeName) {
+				failList.push({ row: rowNo, name, phone, reason: '所属门店不能为空' });
+				continue;
+			}
+			if (!storeName.includes('-')) {
+				failList.push({ row: rowNo, name, phone, reason: `所属门店格式不正确（${storeName}），须为"门店名称-门店编号"，如"美诺-D-HuB-012"` });
 				continue;
 			}
 			if (seenPhones.has(phone)) {

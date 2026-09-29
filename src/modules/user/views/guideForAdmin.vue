@@ -13,11 +13,6 @@
 				:on-submit="onImportSubmit" />
 			<!-- 导出按钮 -->
 			<cl-export-btn :columns="Table?.columns" />
-			<!-- 同步经销商ID按钮 -->
-			<el-button type="warning" @click="syncDealerId" :loading="syncLoading">
-				<cl-icon name="el-icon-refresh" />
-				同步经销商ID
-			</el-button>
 			<cl-flex1 />
 			<!-- 条件搜索 -->
 			<cl-search ref="Search" />
@@ -98,9 +93,6 @@ function buildBrandOptions() {
 
 // 导入相关
 const importRef = ref();
-
-// 同步经销商ID相关
-const syncLoading = ref(false);
 
 // cl-upsert
 const Upsert = useUpsert({
@@ -220,18 +212,6 @@ const Search = useSearch({
 					}
 				}
 			}
-		},
-		{
-			label: t("经销商"),
-			prop: "keyWord",
-			component: {
-				name: "el-input", props: {
-					clearable: true, placeholder: "请输入经销商名称", onChange(value) {
-						if (!value)
-							Crud.value?.refresh({ keyWord: null });
-					}
-				}
-			}
 		}
 	]
 });
@@ -249,34 +229,6 @@ const Crud = useCrud(
 // 刷新
 function refresh(params?: any) {
 	Crud.value?.refresh(params);
-}
-
-// 同步经销商ID
-async function syncDealerId() {
-	try {
-		syncLoading.value = true;
-		ElMessage.info('正在同步经销商ID...');
-
-		const res = await service.user.guide.syncDealerId()
-
-		if (res.successCount > 0) {
-			ElMessage.success(res.message);
-			refresh(); // 刷新列表
-		} else {
-			ElMessage.warning(res.message);
-		}
-
-		// 如果有失败的记录，显示详细信息
-		if (res.failList && res.failList.length > 0) {
-			console.warn('同步失败的记录:', res.failList);
-		}
-
-	} catch (error: any) {
-		console.error('同步经销商ID失败:', error);
-		ElMessage.error(`同步失败: ${error.message || '请检查网络连接'}`);
-	} finally {
-		syncLoading.value = false;
-	}
 }
 
 // 导入配置
@@ -303,13 +255,13 @@ async function onImportSubmit(data: any, { done, close }) {
 
 	try {
 		// 数据验证和处理（rowNo = Excel 行号，首行为表头）
+		// 美导均归属总部，导入无需填经销商列，后端统一指定 dealerId=1
 		const processedData = data.list.map((item: any, index: number) => {
 			const processed = {
 				rowNo: index + 2,
 				guideCode: (item['业务员编号'] || item.guideCode || '').toString().trim(),
 				name: (item['业务员姓名'] || item.name || '').toString().trim(),
 				phone: (item['手机号'] || item.phone || '').toString().trim(),
-				dealerName: (item['所属经销商'] || item.dealerName || '').toString().trim(),
 				status: (item['帐号状态'] === '启用' || item.status === '启用') ? 1 : 0,
 				createType: (item['创建方式'] || item.createType || '导入').toString().trim(),
 				createBy: (item['创建人'] || item.createBy || '系统导入').toString().trim()
