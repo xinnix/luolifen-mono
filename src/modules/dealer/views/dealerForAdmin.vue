@@ -120,7 +120,9 @@ type="circle" :percentage="importProgress.percent" :status="importProgress.statu
 
 <script lang="ts" setup>
 defineOptions({
-	name: 'dealer-dealer'
+	// 与菜单路由 /dealer/dealerForAdmin 的 keep-alive 匹配串一致（views.vue 按此缓存组件）
+	// 匹配时从详情页返回才能恢复树形展开等页面状态，否则每次返回都重新挂载刷新
+	name: 'dealer-dealerForAdmin'
 });
 
 import { useCrud, useTable, useSearch } from '@cool-vue/crud';
