@@ -34,8 +34,10 @@ export class ItemCodeBatchEvent {
 
   @Event('batch.create')
   async handleBatchCreate(batch: ItemCodeBatchEntity) {
-    // 半成品 xlsx 路径，失败时清理避免磁盘泄漏
+    // 半成品文件路径（xlsx/txt），失败时清理避免磁盘泄漏
     let excelFilePath: string | null = null;
+    let txtFilePath: string | null = null;
+    let txtStream: fs.WriteStream = null;
     let lastCodeValue: string = undefined;
     try {
       this.logger.info('码包批次生成开始', {
@@ -72,9 +74,21 @@ export class ItemCodeBatchEvent {
         progress: 2,
         progressText: '准备生成',
       });
-      const { filePath, fileName, writer, worksheet } =
-        await this.itemcodeBatchService.createExcelWriter(batch.id, brand.name);
+      const {
+        filePath,
+        fileName,
+        writer,
+        worksheet,
+        txtFilePath: txtPath,
+        txtFileName,
+        txtStream: stream,
+      } = await this.itemcodeBatchService.createCodeWriters(
+        batch.id,
+        brand.name
+      );
       excelFilePath = filePath;
+      txtFilePath = txtPath;
+      txtStream = stream;
 
       try {
         if (batch.type === 'product') {
@@ -123,21 +137,24 @@ export class ItemCodeBatchEvent {
             inserted += count;
             lastCodeValue = codeValues[codeValues.length - 1];
 
-            // 4.3 流式写入 Excel 行
+            // 4.3 流式写入 Excel 行与 txt 行（二维码值同源，加密只算一次）
             for (const codeValue of codeValues) {
               rowIndex += 1;
+              const qrcode = `https://yima.luolifen.cn/verify/${this.itemcodeBatchService.encryptCode(
+                codeValue
+              )}`;
               worksheet
                 .addRow({
                   index: rowIndex,
                   code: codeValue,
-                  qrcode: `https://yima.luolifen.cn/verify/${this.itemcodeBatchService.encryptCode(
-                    codeValue
-                  )}`,
+                  qrcode,
                   brandName: brand.name,
                   batchId: batch.id,
                   createTime: excelTime,
                 })
                 .commit();
+              // txt 行：条码值, 二维码值（与 Excel 的 qrcode 列完全同源）
+              txtStream.write(`${codeValue}, ${qrcode}\r\n`);
             }
 
             // 4.4 更新进度（每块一次单行主键 UPDATE，100万=200次，无压力）
@@ -161,6 +178,10 @@ export class ItemCodeBatchEvent {
         // 结束工作表与工作簿（kit/box 无码行，维持历史行为生成空码包）
         await worksheet.commit();
         await writer.commit();
+        // 关闭 txt 流（表头已写，kit/box 空码包即仅含表头）
+        await new Promise<void>((resolve, reject) =>
+          txtStream.end(err => (err ? reject(err) : resolve()))
+        );
       } catch (e) {
         // 清理半成品 xlsx 后交给外层统一落失败状态
         if (excelFilePath && fs.existsSync(excelFilePath)) {
@@ -173,14 +194,20 @@ export class ItemCodeBatchEvent {
         throw e;
       }
 
-      // 5. 压缩加密并上传
+      // 5. 压缩加密并上传（xlsx 与 txt 打进同一个加密 zip）
       await this.itemcodeBatchEntity.update(batch.id, {
         progress: 85,
         progressText: '压缩上传中',
       });
-      const { url, password } =
-        await this.itemcodeBatchService.zipAndUploadExcel(filePath, fileName);
+      const { url, password } = await this.itemcodeBatchService.zipAndUpload(
+        [
+          { path: filePath, name: fileName },
+          { path: txtFilePath, name: txtFileName },
+        ],
+        fileName.replace(/\.xlsx$/, '.zip')
+      );
       excelFilePath = null;
+      txtFilePath = null;
 
       // 6. 完成
       await this.itemcodeBatchEntity.update(batch.id, {
@@ -196,9 +223,20 @@ export class ItemCodeBatchEvent {
         excelPath: url,
       });
     } catch (e) {
+      // txt 流可能未关闭，强杀避免句柄泄漏（end 后再 destroy 是无害空操作）
+      if (txtStream) {
+        txtStream.destroy();
+      }
       if (excelFilePath && fs.existsSync(excelFilePath)) {
         try {
           fs.unlinkSync(excelFilePath);
+        } catch {
+          // 清理失败不影响主流程
+        }
+      }
+      if (txtFilePath && fs.existsSync(txtFilePath)) {
+        try {
+          fs.unlinkSync(txtFilePath);
         } catch {
           // 清理失败不影响主流程
         }

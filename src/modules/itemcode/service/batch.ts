@@ -237,15 +237,16 @@ export class ItemCodeBatchService extends BaseService {
   }
 
   /**
-   * 创建流式 Excel 写出器
+   * 创建流式码包写出器（xlsx + txt）
    *
    * 使用 WorkbookWriter 流式写盘（每行 addRow 后即落盘），支撑百万行级码包
-   * 而不占用内存；调用方逐行 addRow().commit()，写完后 worksheet.commit() +
-   * writer.commit()，再交给 zipAndUploadExcel 压缩上传
+   * 而不占用内存；调用方逐行 addRow().commit() + txtStream.write()，写完后
+   * worksheet.commit() + writer.commit() 并关闭 txt 流，再交给 zipAndUpload
+   * 压缩上传
    * @param batchId 批次ID（用于文件命名）
    * @param brandName 品牌名称（写入每行，避免逐行查询）
    */
-  async createExcelWriter(batchId: number, brandName: string) {
+  async createCodeWriters(batchId: number, brandName: string) {
     // 创建文件夹
     const uploadDir = path.join(
       this.appConfig?.staticPath || 'public',
@@ -257,15 +258,22 @@ export class ItemCodeBatchService extends BaseService {
     }
 
     const timestamp = moment().format('YYYYMMDDHHmmss');
-    // 下载文件名：品牌_批次_生成日期时间
+    // 下载文件名：品牌_批次_生成日期时间（xlsx 与 txt 成对，仅扩展名不同）
     const fileName = `${brandName}_${batchId}_${timestamp}.xlsx`;
     const filePath = path.join(uploadDir, fileName);
+    const txtFileName = `${brandName}_${batchId}_${timestamp}.txt`;
+    const txtFilePath = path.join(uploadDir, txtFileName);
 
     // 流式工作簿：边写边压缩落盘
     const writer = new ExcelJS.stream.xlsx.WorkbookWriter({
       filename: filePath,
     });
     const worksheet = writer.addWorksheet('Codes');
+
+    // txt 流：纯文本码包（条码值, 二维码值），供赋码/喷码设备直接导入；
+    // UTF-8 带 BOM + \r\n 行尾，兼容 Windows 记事本与老旧设备
+    const txtStream = fs.createWriteStream(txtFilePath, { encoding: 'utf8' });
+    txtStream.write('\ufeff条码值, 二维码值\r\n');
 
     // 设置列（表头加粗通过列样式实现——流式模式下行已刷出，getRow(1) 改样式不生效）
     worksheet.columns = [
@@ -307,20 +315,28 @@ export class ItemCodeBatchService extends BaseService {
       },
     ];
 
-    return { filePath, fileName, writer, worksheet, brandName };
+    return {
+      filePath,
+      fileName,
+      writer,
+      worksheet,
+      txtFilePath,
+      txtFileName,
+      txtStream,
+      brandName,
+    };
   }
 
   /**
-   * 压缩 Excel 为加密 zip 并上传至存储（本地静态目录或云存储，取决于 upload 插件）
-   * @param filePath 本地 xlsx 文件路径
-   * @param fileName xlsx 文件名（zip 同名）
+   * 压缩文件为加密 zip 并上传至存储（本地静态目录或云存储，取决于 upload 插件）
+   * @param files 待压缩文件列表 [{ path: 本地路径, name: zip 内文件名 }]
+   * @param zipName zip 文件名
    * @returns 上传后的访问地址与解压密码
    */
-  async zipAndUploadExcel(filePath: string, fileName: string) {
-    const zipFileName = fileName.replace(/\.xlsx$/, '.zip');
+  async zipAndUpload(files: { path: string; name: string }[], zipName: string) {
     // zip 先写到系统临时目录：源文件与最终落盘（静态目录/云存储）彻底分离，
     // 上传后删除临时文件不会误删最终副本（此前源与目标是同一个文件，会被误删）
-    const zipTmpPath = path.join(os.tmpdir(), zipFileName);
+    const zipTmpPath = path.join(os.tmpdir(), zipName);
 
     // 创建加密的zip文件
     const output = fs.createWriteStream(zipTmpPath);
@@ -342,12 +358,18 @@ export class ItemCodeBatchService extends BaseService {
     });
 
     archive.pipe(output);
-    archive.file(filePath, { name: fileName });
+    for (const file of files) {
+      archive.file(file.path, { name: file.name });
+    }
     await archive.finalize();
     await zipPromise;
 
-    // 删除原始的Excel文件
-    fs.unlinkSync(filePath);
+    // 删除原始文件（xlsx 与 txt 等中间产物）
+    for (const file of files) {
+      if (fs.existsSync(file.path)) {
+        fs.unlinkSync(file.path);
+      }
+    }
 
     // 上传：key 使用静态目录相对路径（本地 hook 落盘到 <baseDir>/../public/...，
     // 云存储插件作为远程对象 key）
@@ -355,7 +377,7 @@ export class ItemCodeBatchService extends BaseService {
       'upload',
       'uploadWithKey',
       zipTmpPath,
-      `public/uploads/codebatch/${zipFileName}`
+      `public/uploads/codebatch/${zipName}`
     );
 
     // 删除临时zip文件
