@@ -32,7 +32,7 @@ import { SelectQueryBuilder } from 'typeorm';
     },
   ],
   listQueryOp: {
-    keyWordLikeFields: ['name', 'dealerCode'],
+    keyWordLikeFields: ['name', 'dealerCode', 'phone'],
     fieldEq: ['status', 'level', 'parentId', 'id', 'isStore'],
     addOrderBy: {
       id: 'asc',

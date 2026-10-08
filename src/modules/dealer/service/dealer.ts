@@ -26,6 +26,15 @@ import { UserGuideService } from '../../user/service/guide';
 /** 经销商最大层级：0 总部 / 1 地区 / 2 门店 */
 const MAX_DEALER_LEVEL = 2;
 
+/** 判断是否为数据库唯一键冲突（MySQL ER_DUP_ENTRY / errno 1062） */
+function isDuplicateEntryError(error: any): boolean {
+  return (
+    error?.errno === 1062 ||
+    error?.code === 'ER_DUP_ENTRY' ||
+    /Duplicate entry/i.test(error?.message || '')
+  );
+}
+
 /**
  * 经销商
  */
@@ -316,7 +325,19 @@ export class DealerDealerService extends BaseService {
       );
     }
 
-    // 2. 创建用户（管理员用户名：导入 Excel 指定优先，未指定走手机号/品牌前缀规则；
+    // 2. 校验经销商编号唯一，重复时给出业务提示（数据库唯一索引兜底并发场景）
+    if (param.dealerCode) {
+      const dup = await queryRunner.manager.findOne(DealerDealerEntity, {
+        where: { dealerCode: param.dealerCode, isDeleted: 0 },
+      });
+      if (dup) {
+        throw new CoolCommException(
+          `新增失败：经销商编号 "${param.dealerCode}" 已存在（${dup.name}），请更换编号`
+        );
+      }
+    }
+
+    // 3. 创建用户（管理员用户名：导入 Excel 指定优先，未指定走手机号/品牌前缀规则；
     // 前缀大小写按实体类型：经销商大写、门店小写）
     const username = await this.resolveDealerUsername({
       ...param,
@@ -334,7 +355,7 @@ export class DealerDealerService extends BaseService {
       status: 1,
     });
 
-    // 3. 创建经销商
+    // 4. 创建经销商
     const dealer = new DealerDealerEntity();
     dealer.name = param.name;
     dealer.level = level; // 自动计算
@@ -362,19 +383,27 @@ export class DealerDealerService extends BaseService {
     dealer.chainStoreName = param.chainStoreName;
     dealer.dealerCode = param.dealerCode;
     dealer.registerCode = await this.generateUniqueRegisterCode();
-    const dealerInfo = await queryRunner.manager.save(
-      DealerDealerEntity,
-      dealer
-    );
+    let dealerInfo: DealerDealerEntity;
+    try {
+      dealerInfo = await queryRunner.manager.save(DealerDealerEntity, dealer);
+    } catch (error: any) {
+      // 并发新增同编号时预检可能漏过，由唯一索引兜底，转为业务提示
+      if (isDuplicateEntryError(error)) {
+        throw new CoolCommException(
+          `新增失败：经销商编号 "${param.dealerCode}" 已存在，请更换编号`
+        );
+      }
+      throw error;
+    }
 
-    // 4. 更新用户信息
+    // 5. 更新用户信息
     await this.baseSysUserService.update({
       id: userId,
       dealerId: dealerInfo.id,
       dealerName: dealerInfo.name,
     });
 
-    // 5. 根据 isStore 分配角色
+    // 6. 根据 isStore 分配角色
     let role = await this.baseSysRoleService.getRoleByLabel('dealer_op');
     if (dealer.isStore === 1) {
       role = await this.baseSysRoleService.getRoleByLabel('store_manager');
@@ -391,7 +420,20 @@ export class DealerDealerService extends BaseService {
   async update(param): Promise<void> {
     const { id, ...rest } = param;
 
-    // 1. 判断上级是否真的发生变化，避免误触发 level 连锁重算
+    // 1. 校验经销商编号唯一（排除自身），重复时给出业务提示；
+    //    放在最前，避免编号校验失败时 level 连锁更新已部分生效
+    if (rest.dealerCode) {
+      const dup = await this.dealerDealerEntity.findOne({
+        where: { dealerCode: rest.dealerCode, isDeleted: 0 },
+      });
+      if (dup && dup.id !== Number(id)) {
+        throw new CoolCommException(
+          `修改失败：经销商编号 "${rest.dealerCode}" 已存在（${dup.name}），请更换编号`
+        );
+      }
+    }
+
+    // 2. 判断上级是否真的发生变化，避免误触发 level 连锁重算
     //    前端编辑表单（旧 upsert）会连同 parentId 一起提交，根节点时为 null；
     //    若沿用 "rest.parentId !== undefined" 判断，会把"根节点保持 null"误判为
     //    "升为根节点"，从而执行 cascadeLevelUp 把整棵子树的 level 全部减 1（数据灾难）。
@@ -433,18 +475,28 @@ export class DealerDealerService extends BaseService {
       }
     }
 
-    // 2. 过滤非数据库字段并更新 dealer 信息
+    // 3. 过滤非数据库字段并更新 dealer 信息
     const { longitude, latitude, createTime, ...validFields } = rest;
-    await this.dealerDealerEntity.update(id, {
-      ...validFields,
-      updateTime: new Date(),
-      brandIds:
-        typeof rest.brandIds === 'string'
-          ? rest.brandIds.split(',')
-          : rest.brandIds,
-    });
+    try {
+      await this.dealerDealerEntity.update(id, {
+        ...validFields,
+        updateTime: new Date(),
+        brandIds:
+          typeof rest.brandIds === 'string'
+            ? rest.brandIds.split(',')
+            : rest.brandIds,
+      });
+    } catch (error: any) {
+      // 并发修改同编号时预检可能漏过，由唯一索引兜底，转为业务提示
+      if (isDuplicateEntryError(error)) {
+        throw new CoolCommException(
+          `修改失败：经销商编号 "${rest.dealerCode}" 已存在，请更换编号`
+        );
+      }
+      throw error;
+    }
 
-    // 3. 如果禁用经销商，级联禁用所有子孙经销商及其关联用户账号
+    // 4. 如果禁用经销商，级联禁用所有子孙经销商及其关联用户账号
     if (rest.status === 0) {
       const descendantIds = await this.getChildrenDealers(id);
       if (descendantIds.length > 0) {
@@ -619,9 +671,13 @@ export class DealerDealerService extends BaseService {
       query.andWhere(`FIND_IN_SET(${params.brandId}, a.brandIds)`);
     }
     if (params.keyWord) {
-      query.andWhere('(a.name LIKE :keyWord OR a.dealerCode LIKE :keyWord)', {
-        keyWord: `%${params.keyWord}%`,
-      });
+      // 与 listQueryOp.keyWordLikeFields 同口径：名称/编号/联系人手机号
+      query.andWhere(
+        '(a.name LIKE :keyWord OR a.dealerCode LIKE :keyWord OR a.phone LIKE :keyWord)',
+        {
+          keyWord: `%${params.keyWord}%`,
+        }
+      );
     }
     return query;
   }
