@@ -429,7 +429,7 @@ const Search = useSearch({
 			component: {
 				name: 'el-input',
 				props: {
-					placeholder: t('请输入经销商名称或编号'),
+					placeholder: t('请输入经销商名称、编号或手机号'),
 					clearable: true,
 					onChange: value => {
 						Crud.value?.refresh({ keyWord: value || null });

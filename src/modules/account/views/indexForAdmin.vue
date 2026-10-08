@@ -97,10 +97,8 @@ const { t } = useI18n();
 const brandList = ref<any[]>([]);
 // 导出加载状态
 const exportLoading = ref(false);
-// 经销商树懒加载缓存（供 el-tree-select 展示选中节点名称）
-const dealerTreeCacheData = ref<any[]>([]);
-// 经销商树加载状态
-const parentDealerLoading = ref(false);
+// 经销商选项缓存（扁平列表，供 el-select 远程搜索展示选中名称、提交时取 dealerName）
+const dealerOptionCache = ref<any[]>([]);
 
 // const { ViewGroup } = useViewGroup({
 // 	title: t('用户列表')
@@ -334,20 +332,14 @@ const Upsert = useUpsert({
 			span: 12,
 			required: true,
 			component: {
-				name: 'el-tree-select',
+				name: 'el-select',
 				props: {
-					lazy: true,
-					load: loadDealerTreeLazy,
-					nodeKey: 'id',
-					props: { isLeaf: 'isLeaf', label: 'label' },
-					cacheData: dealerTreeCacheData.value,
 					filterable: true,
-					checkStrictly: true,
+					remote: true,
+					remoteMethod: searchDealers,
 					clearable: true,
-					highlightCurrent: true,
-					placeholder: t('请选择或搜索经销商'),
-					style: 'width: 100%',
-					loading: parentDealerLoading
+					placeholder: t('输入名称或编号搜索经销商'),
+					style: 'width: 100%'
 				}
 			}
 		},
@@ -426,7 +418,7 @@ const Upsert = useUpsert({
 		delete data.dealerName;
 		next({
 			// departmentId: ViewGroup.value?.selected?.id,
-			dealerName: dealerTreeCacheData.value.find(i => i.id == data.dealerId)?.label || '',
+			dealerName: dealerOptionCache.value.find(i => i.id == data.dealerId)?.label || '',
 			...data
 		});
 	},
@@ -457,20 +449,21 @@ const Upsert = useUpsert({
 			);
 		});
 
-		// 编辑时预缓存经销商信息，使 el-tree-select 能正确显示名称（见下方 onOpened）
+		// 编辑时预缓存经销商信息，使远程搜索的 el-select 能正确显示名称（见下方 onOpened）
 	},
 
 	onOpened(data) {
 		// cl-upsert 的 onOpen 调用时未传 data 参数且表单数据尚未绑定，
-		// 因此需在 onOpened（表单已绑定）时缓存编辑数据的经销商名称
+		// 因此需在 onOpened（表单已绑定）时回填编辑数据的经销商选项，
+		// 使 el-select 远程搜索模式无需搜索即可显示当前经销商名称
 		if (data?.dealerId) {
 			service.dealer.dealer.info({ id: data.dealerId }).then((dealer) => {
-				if (dealer && !dealerTreeCacheData.value.some(d => d.id == data.dealerId)) {
-					dealerTreeCacheData.value.push({
-						id: dealer.id,
-						label: dealer.name,
-						value: dealer.id
-					});
+				if (dealer) {
+					const option = { id: dealer.id, label: dealer.name, value: dealer.id };
+					if (!dealerOptionCache.value.some(d => d.id == dealer.id)) {
+						dealerOptionCache.value.push(option);
+					}
+					Upsert.value?.setOptions('dealerId', dealerOptionCache.value.filter(d => d.id == dealer.id));
 				}
 			}).catch(() => {});
 		}
@@ -702,39 +695,36 @@ async function exportUserExcel() {
 	}
 }
 
-// 经销商树懒加载（el-tree-select 使用）
-async function loadDealerTreeLazy(node: any, resolve: (data: any[]) => void) {
-	parentDealerLoading.value = true;
+// 经销商远程搜索（el-select remote 模式，返回扁平列表供直接选择）
+async function searchDealers(query: string) {
+	if (!query) {
+		Upsert.value?.setOptions('dealerId', []);
+		return;
+	}
+
 	try {
-		const params: Record<string, any> = {};
-		if (node.level > 0) {
-			params.parentId = node.data.id;
-		}
-		const res = await service.dealer.dealer.list(params);
-		let children = (res || []).map((d: any) => ({
+		const res = await service.dealer.dealer.list({
+			keyWord: query,
+			status: 1 // 只搜启用状态的经销商
+		});
+
+		const options = (res || []).map((d: any) => ({
 			id: d.id,
 			label: d.name,
-			value: d.id,
-			parentId: d.parentId,
-			level: d.level,
-			isLeaf: d.level >= 2 || d.isStore === 1
+			value: d.id
 		}));
-		// 根节点：只保留 level=0 的顶层节点
-		if (node.level === 0) {
-			children = children.filter(d => d.level === 0);
-		}
-		// 缓存已加载节点，使 el-tree-select 能正确显示选中节点名称
-		children.forEach(c => {
-			if (!dealerTreeCacheData.value.some(d => d.id === c.id)) {
-				dealerTreeCacheData.value.push(c);
+
+		// 同步缓存，供提交时取 dealerName
+		options.forEach(o => {
+			if (!dealerOptionCache.value.some(d => d.id === o.id)) {
+				dealerOptionCache.value.push(o);
 			}
 		});
-		resolve(children);
+
+		Upsert.value?.setOptions('dealerId', options);
 	} catch (error) {
-		console.error('加载经销商树子节点失败:', error);
-		resolve([]);
-	} finally {
-		parentDealerLoading.value = false;
+		console.error('搜索经销商失败:', error);
+		Upsert.value?.setOptions('dealerId', []);
 	}
 }
 </script>
