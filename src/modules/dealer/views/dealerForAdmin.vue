@@ -424,13 +424,16 @@ const Search = useSearch({
 			value: selectedBrand,
 		},
 		{
-			label: t('名称'),
+			// 不设 label，加宽输入框让 placeholder 完整展示
 			prop: 'keyWord',
 			component: {
 				name: 'el-input',
 				props: {
 					placeholder: t('请输入经销商名称、编号或手机号'),
 					clearable: true,
+					style: {
+						width: '280px'
+					},
 					onChange: value => {
 						Crud.value?.refresh({ keyWord: value || null });
 					}
