@@ -337,22 +337,12 @@ export class DealerDealerService extends BaseService {
       }
     }
 
-    // 3. 创建用户（管理员用户名：导入 Excel 指定优先，未指定走手机号/品牌前缀规则；
+    // 3. 生成管理账号用户名（导入 Excel 指定优先，未指定走手机号/品牌前缀规则；
     // 前缀大小写按实体类型：经销商大写、门店小写）
+    // 用户名查重放在建经销商之前：冲突时直接报错，不产生任何写入
     const username = await this.resolveDealerUsername({
       ...param,
       lowerPrefix: param.isStore === 1,
-    });
-    const userId = await this.baseSysUserService.add({
-      username,
-      password: param.phone.substring(5),
-      name: param.contact,
-      nickName: param.contact,
-      phone: param.phone,
-      isImport: param.isImport || 0,
-      departmentId: 1,
-      brandIds: param.brandIds,
-      status: 1,
     });
 
     // 4. 创建经销商
@@ -396,11 +386,20 @@ export class DealerDealerService extends BaseService {
       throw error;
     }
 
-    // 5. 更新用户信息
-    await this.baseSysUserService.update({
-      id: userId,
+    // 5. 创建用户（经销商已落库，显式绑定 dealerId/dealerName；
+    // 账号创建在事务外，若失败事务回滚经销商，不会残留悬空账号）
+    const userId = await this.baseSysUserService.add({
+      username,
+      password: param.phone.substring(5),
+      name: param.contact,
+      nickName: param.contact,
+      phone: param.phone,
+      isImport: param.isImport || 0,
+      departmentId: 1,
       dealerId: dealerInfo.id,
       dealerName: dealerInfo.name,
+      brandIds: param.brandIds,
+      status: 1,
     });
 
     // 6. 根据 isStore 分配角色
@@ -980,8 +979,11 @@ export class DealerDealerService extends BaseService {
 
   /**
    * 导入单个门店
+   * 事务保护：先落门店再建账号（显式绑定 dealerId），账号创建失败时门店回滚，
+   * 避免中途失败残留「挂总部默认值」或悬空的管理账号
    */
-  private async addStore(data: any) {
+  @CoolTransaction({ isolation: 'SERIALIZABLE' })
+  private async addStore(data: any, queryRunner?: QueryRunner) {
     // 查找上级（按编号）
     let parentId: number | undefined;
     if (data.parentDealerCode) {
@@ -999,23 +1001,12 @@ export class DealerDealerService extends BaseService {
       ? data.brandIds.join(',')
       : data.brandIds || '';
 
-    // 先创建用户（管理员用户名：导入 Excel 指定优先，未指定走手机号/品牌前缀规则；
-    // 门店用小写前缀）
+    // 先生成管理账号用户名（导入 Excel 指定优先，未指定走手机号/品牌前缀规则；
+    // 门店用小写前缀）。用户名冲突时报错，不产生任何写入
     const username = await this.resolveDealerUsername({
       ...data,
       brandIds,
       lowerPrefix: true,
-    });
-    const userId = await this.baseSysUserService.add({
-      username,
-      password: data.phone.substring(5),
-      name: data.contact,
-      nickName: data.contact,
-      phone: data.phone,
-      isImport: 1,
-      departmentId: 1,
-      brandIds,
-      status: 1,
     });
 
     // 创建门店
@@ -1047,13 +1038,22 @@ export class DealerDealerService extends BaseService {
     store.dealerCode = data.dealerCode;
     store.registerCode = await this.generateUniqueRegisterCode();
 
-    const storeInfo = await this.dealerDealerEntity.save(store);
+    const storeInfo = await queryRunner.manager.save(DealerDealerEntity, store);
 
-    // 更新用户信息
-    await this.baseSysUserService.update({
-      id: userId,
+    // 创建用户（门店已落库，显式绑定 dealerId/dealerName；
+    // 账号创建失败时事务回滚门店，不会残留悬空账号）
+    const userId = await this.baseSysUserService.add({
+      username,
+      password: data.phone.substring(5),
+      name: data.contact,
+      nickName: data.contact,
+      phone: data.phone,
+      isImport: 1,
+      departmentId: 1,
       dealerId: storeInfo.id,
       dealerName: storeInfo.name,
+      brandIds,
+      status: 1,
     });
 
     // 分配门店管理角色

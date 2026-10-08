@@ -56,7 +56,7 @@ export class BaseSysUserService extends BaseService {
     ); // 部门权限
     const sql = `
         SELECT
-            a.id,a.name,a.nickName,a.headImg,a.email,a.remark,a.status,a.createTime,a.updateTime,a.username,a.phone,a.departmentId,a.dealerName,a.brandIds,a.isImport,
+            a.id,a.name,a.nickName,a.headImg,a.email,a.remark,a.status,a.createTime,a.updateTime,a.username,a.phone,a.departmentId,a.dealerId,a.dealerName,a.brandIds,a.isImport,
             b.name as "departmentName"
         FROM
             base_sys_user a
@@ -178,6 +178,10 @@ export class BaseSysUserService extends BaseService {
    * @param param
    */
   async add(param) {
+    // 所属经销商必填：实体列默认值为 1（总部），漏传会静默把账号挂到总部，必须显式拦截
+    if (param.dealerId === undefined || param.dealerId === null) {
+      throw new CoolCommException('新增失败：缺少所属经销商（dealerId）');
+    }
     // 用户名区分大小写：「ABC」与「abc」视为不同账号
     // 列排序规则 utf8mb4_0900_ai_ci 不区分，需显式二进制比较（导入口径与此一致）
     const exists = await this.baseSysUserEntity
