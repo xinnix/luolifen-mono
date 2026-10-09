@@ -43,11 +43,12 @@
 			</el-button>
 			-->
 
-			<!-- 门店账号前缀小写化：历史「大写品牌前缀+手机号」门店管理账号改为小写前缀 -->
+			<!-- 门店账号前缀小写化：历史「大写品牌前缀+手机号」门店管理账号改为小写前缀（已隐藏，逻辑保留）
 			<el-button :loading="loweringStorePrefix" @click="onStorePrefixLower">
 				<el-icon v-if="!loweringStorePrefix" class="el-icon--left"><Sort /></el-icon>
 				{{ t('门店前缀小写') }}
 			</el-button>
+			-->
 
 			<!-- 数据统计 -->
 			<div class="stats-bar">
