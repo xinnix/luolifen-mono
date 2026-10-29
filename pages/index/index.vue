@@ -881,6 +881,33 @@ async function goToShop() {
         }
     }
 
+    // 未登录（或登录后无品牌账户）：没有"登录后的品牌"可依，
+    // 从其他小程序跳转进来时优先跳回来源小程序（从哪来回哪去）；直接打开才走全局配置兜底
+    try {
+        const selfAppId = uni.getAccountInfoSync?.().miniProgram.appId;
+        const sourceAppId = uni.getStorageSync('sourceMiniAppId');
+        if (sourceAppId && sourceAppId !== selfAppId) {
+            console.log('[来源跳转] 无品牌账户，跳回来源小程序:', sourceAppId);
+            uni.navigateToMiniProgram({
+                appId: sourceAppId,
+                success: () => {
+                    console.log('✅ 跳回来源小程序成功');
+                },
+                fail: (err) => {
+                    console.error('❌ 跳回来源小程序失败:', err);
+                    uni.showToast({
+                        title: '跳转失败，请稍后重试',
+                        icon: 'none'
+                    });
+                }
+            });
+            console.log('======================================');
+            return;
+        }
+    } catch (e) {
+        console.error('[来源跳转] 读取来源小程序失败:', e);
+    }
+
     // 兜底：没有品牌映射时使用全局配置的商城 appId
     console.log('[静态跳转] 无品牌映射，使用配置 appId');
     const shopMiniAppId = conf.conf?.shopAppid;

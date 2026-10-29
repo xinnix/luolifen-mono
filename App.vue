@@ -17,6 +17,11 @@ onLaunch((options) => {
 		if (options?.referrerInfo?.appId) {
 			uni.setStorageSync('sourceMiniAppId', options.referrerInfo.appId);
 			console.log('[来源检测] 捕获来源小程序 appId (冷启动):', options.referrerInfo.appId);
+		} else {
+			// 直接打开（本次无来源）：清掉上一次跳转残留的来源 appId 与待处理品牌，
+			// 避免未登录点 banner 误跳回上次的来源小程序、登录后被切错品牌卡片
+			uni.removeStorageSync('sourceMiniAppId');
+			uni.removeStorageSync('pendingBrandId');
 		}
 	} catch (e) {
 		console.error('[来源检测] 保存来源 appId 失败:', e);
