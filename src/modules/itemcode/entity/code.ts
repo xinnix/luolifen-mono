@@ -85,6 +85,7 @@ export class ItemCodeCodeEntity extends BaseEntity {
   recommenderId: number;
 
   //是否已售出
+  @Index()
   @Column({ comment: '是否已售出', default: 0 })
   isSold: number;
 
@@ -137,6 +138,7 @@ export class ItemCodeCodeEntity extends BaseEntity {
   attachmentCodeValues: string[];
 
   // 绑定时间
+  @Index()
   @Column({ comment: '绑定时间', nullable: true })
   bindTime: Date;
 }
