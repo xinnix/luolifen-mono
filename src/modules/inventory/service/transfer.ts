@@ -188,13 +188,27 @@ export class InventoryTransferService extends BaseService {
    * 删除流转单(重写:仅暂存单可删,且单内码不得在途)
    * 流转中/已完成的单据一旦被物理删除,产品码会永久卡在"转运中"、
    * 库存变动记录(reason 文本中的流转单号)也会悬空引用
+   * 门禁检查与物理删除包进同一事务并对单据行加写锁(FOR UPDATE):
+   * 消除"检查通过→删除落库"间隙被并发的 outBound 抢先落库的窗口——
+   * 出库事务会在行锁上排队:删除先提交则出库 findOne 落空抛"流转记录不存在"整体回滚;
+   * 出库先提交则下方门禁读到流转中状态拒删
    */
-  async delete(ids: any) {
+  @CoolTransaction({ isolation: 'SERIALIZABLE' })
+  async delete(ids: any, queryRunner?: QueryRunner) {
     const idList = (Array.isArray(ids) ? ids : String(ids).split(','))
       .map(id => Number(id))
       .filter(id => !isNaN(id));
-    const transfers = await this.transferEntity.findBy({
-      id: In(idList),
+    if (idList.length === 0) {
+      return;
+    }
+    // 正常经控制器调用时切面必注入 queryRunner;回退分支仅为类型兜底
+    const manager = queryRunner
+      ? queryRunner.manager
+      : this.transferEntity.manager;
+    // 行锁读取:锁住单据行后再做门禁检查,检查结论对并发出库保持有效
+    const transfers = await manager.find(InventoryTransferEntity, {
+      where: { id: In(idList) },
+      lock: { mode: 'pessimistic_write' },
     });
     const notStaging = transfers.filter(
       t => t.status !== TransferStatus.STAGING
@@ -221,13 +235,20 @@ export class InventoryTransferService extends BaseService {
       }
     }
 
-    await super.delete(ids);
+    // 归档到回收站(复用基类软删除事件,recycle 监听端落 recycle_data)
+    await this.softDelete(idList);
+    // 事务内物理删除:行锁在手,删除的必然还是门禁检查时的暂存单
+    await manager.delete(InventoryTransferEntity, idList);
   }
 
   /**
    * 更新流转单(重写:字段白名单防护)
-   * - 暂存单:允许草稿字段更新,状态锁定为暂存
-   * - 非暂存单:仅允许补录物流信息
+   * - 暂存单:允许草稿字段更新,状态锁定为暂存;写入用条件更新
+   *   (UPDATE ... WHERE id AND status=暂存) 原子执行,消除"读到暂存→写入
+   *   落库"间隙被并发的 outBound 抢先落库、自动保存仍把单据打回暂存的窗口
+   *   (2026-09 事故形态)
+   * - 非暂存单:仅允许补录物流信息;用定向更新只写物流字段,不走基类的
+   *   整行 save(陈旧快照回写会把并发变成的已完成/已撤销状态覆盖回去)
    * 防止把流转中/已完成的单据通过 update 打回暂存(会让在途码与单据状态脱节)
    */
   async update(param: any) {
@@ -241,20 +262,65 @@ export class InventoryTransferService extends BaseService {
       throw new CoolCommException('流转单不存在');
     }
     if (transfer.status === TransferStatus.STAGING) {
-      // 状态锁定为暂存,防止更新请求篡改单据状态
-      param.status = TransferStatus.STAGING;
-    } else {
-      const allowedKeys = ['id', 'logisticsNo', 'logisticsCompany'];
-      const illegalKeys = Object.keys(param).filter(
-        key => !allowedKeys.includes(key)
+      // 只取实体已有列,过滤前端多余键(查询构建器 SET 未知列会直接报错);
+      // status 不放行——状态强制锁定为暂存,防止请求把暂存单改成其他状态
+      const columnNames = this.transferEntity.metadata.columns.map(
+        c => c.propertyName
       );
-      if (illegalKeys.length > 0) {
-        throw new CoolCommException(
-          '仅暂存中的流转单可编辑,流转中的单据仅支持更新物流信息'
-        );
+      const payload: any = { status: TransferStatus.STAGING };
+      for (const key of Object.keys(param)) {
+        if (
+          key !== 'id' &&
+          key !== 'createTime' &&
+          key !== 'status' &&
+          columnNames.includes(key)
+        ) {
+          payload[key] = param[key];
+        }
       }
+      payload.updateTime = new Date();
+      // 条件更新:仅当单据仍为暂存时写入;并发的 outBound 先落库则影响行数为 0
+      const result = await this.transferEntity
+        .createQueryBuilder()
+        .update(InventoryTransferEntity)
+        .set(payload)
+        .where('id = :id AND status = :status', {
+          id: param.id,
+          status: TransferStatus.STAGING,
+        })
+        .execute();
+      if (!result.affected) {
+        throw new CoolCommException('单据状态已变更,请刷新后重试');
+      }
+      return;
     }
-    await super.update(param);
+    const allowedKeys = ['id', 'logisticsNo', 'logisticsCompany'];
+    const illegalKeys = Object.keys(param).filter(
+      key => !allowedKeys.includes(key)
+    );
+    if (illegalKeys.length > 0) {
+      throw new CoolCommException(
+        '仅暂存中的流转单可编辑,流转中的单据仅支持更新物流信息'
+      );
+    }
+    // 定向更新:仅写物流字段,不触碰状态与其余列
+    const payload: any = { updateTime: new Date() };
+    if ('logisticsNo' in param) {
+      payload.logisticsNo = param.logisticsNo;
+    }
+    if ('logisticsCompany' in param) {
+      payload.logisticsCompany = param.logisticsCompany;
+    }
+    const result = await this.transferEntity
+      .createQueryBuilder()
+      .update(InventoryTransferEntity)
+      .set(payload)
+      .where('id = :id', { id: param.id })
+      .execute();
+    if (!result.affected) {
+      // 与旧基类 upsert:'save' 的 findOne 落空抛错行为对齐
+      throw new CoolCommException('流转单不存在');
+    }
   }
 
   /**
