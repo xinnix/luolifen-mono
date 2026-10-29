@@ -641,6 +641,7 @@ const { scanStatistics, hasMultipleBrands, bindingStatistics, statistics } = use
 		isEditingDraft,
 		currentDraftId,
 		isAutoSaving,
+		isSubmitting,
 		saveEpoch,
 		debouncedAutoSave,
 		waitForSaveComplete,
@@ -846,8 +847,10 @@ async function confirmOutbound() {
 			};
 			ElMessage.info('正在提交出库请求...');
 			// 先停自动保存再发请求:防止 outBound 在途时自动保存的 update(status:2)
-			// 晚于出库落库,把已出库的单据打回"暂存中"(码仍是转运中)
+			// 晚于出库落库,把已出库的单据打回"暂存中"(码仍是转运中);
+			// isSubmitting 同步拦住提交期间 visibilitychange/缩小/关闭弹窗等路径的暂存写入
 			stopAutoSave();
+			isSubmitting.value = true;
 			try {
 				await props.service.inventory.transfer.outBound(outboundData);
 
@@ -861,6 +864,8 @@ async function confirmOutbound() {
 				ElMessage.error(`出库失败: ${error.message || '请稍后重试'}`);
 				// 出库失败后面板数据仍在编辑中,恢复自动保存
 				startAutoSave();
+			} finally {
+				isSubmitting.value = false;
 			}
 		})
 		.catch(() => {

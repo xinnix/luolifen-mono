@@ -11,12 +11,17 @@ import { ElMessage } from 'element-plus';
 import { generateOutboundOrderNumber } from './useCodeValidation';
 
 /**
- * 自动保存总开关(暂时关闭)
- * 背景:提交出库期间自动保存的 update(status: 2) 可能晚于 outBound 落库,
+ * 自动保存总开关
+ * 2026-09 曾因竞态关闭:自动保存的 update(status: 2) 晚于 outBound 落库,
  * 把已出库的单据打回"暂存中"(码仍是转运中),之后暂存单上的删除按钮
- * 会把在途单物理删除。恢复自动保存前需确认该竞态已修复(提交出库先停自动保存 + 服务端 update 白名单)。
+ * 会把在途单物理删除。
+ * 2026-10 恢复开启,防护均已核验在位:
+ * - 前端:confirmOutbound 先 stopAutoSave 再发 outBound(失败才 startAutoSave),
+ *   isSubmitting 旗标在提交期间拦住自动保存/暂存/缩小/删草稿等一切单据写入
+ * - 服务端:InventoryTransferService.update 字段白名单(非暂存单仅允许物流字段,
+ *   status/scannedMetadata 一律拒收) + delete 门禁(仅暂存可删 + 单内码在途拒删)
  */
-const AUTO_SAVE_ENABLED = false;
+const AUTO_SAVE_ENABLED = true;
 
 export function useAutoSave(
   service: any,
@@ -33,6 +38,9 @@ export function useAutoSave(
   // ============ 状态 ============
   const isEditingDraft = ref(false);
   const currentDraftId = ref<number | null>(null);
+  // 出库请求在途旗标:提交出库期间拦住自动保存/暂存/删草稿等一切单据写入,
+  // 防止与 outBound 并发的 update(status:2)/add 把单据打回暂存或产生含在途码的僵尸草稿
+  const isSubmitting = ref(false);
 
   const autoSaveTimer = ref<number | null>(null);
   const autoSaveInterval = ref(5000);
@@ -90,6 +98,11 @@ export function useAutoSave(
   async function performAutoSave(force = false): Promise<boolean> {
     if (isAutoSaving.value) {
       console.log('自动保存正在进行中，跳过本次保存');
+      return false;
+    }
+
+    if (isSubmitting.value) {
+      console.log('出库提交中，跳过自动保存');
       return false;
     }
 
@@ -173,6 +186,11 @@ export function useAutoSave(
   }
 
   async function manualSave() {
+    if (isSubmitting.value) {
+      ElMessage.warning('正在提交出库，请稍候');
+      return;
+    }
+
     // 等待正在进行的自动保存完成
     await waitForSaveComplete();
 
@@ -206,6 +224,11 @@ export function useAutoSave(
   }
 
   async function deleteDraft() {
+    if (isSubmitting.value) {
+      console.log('出库提交中，跳过删除草稿');
+      return;
+    }
+
     if (!currentDraftId.value) {
       console.log('没有草稿ID，跳过删除');
       return;
@@ -222,6 +245,11 @@ export function useAutoSave(
   }
 
   async function saveDraft(userInfo: any, emitRefresh: () => void, autoClose = false): Promise<number | null> {
+    if (isSubmitting.value) {
+      ElMessage.warning('正在提交出库，请稍候');
+      return null;
+    }
+
     // 等待正在进行的自动保存完成，避免并发请求导致 500
     await waitForSaveComplete();
 
@@ -316,6 +344,7 @@ export function useAutoSave(
     autoSaveInterval,
     lastAutoSaveTime,
     isAutoSaving,
+    isSubmitting,
     saveEpoch,
     saveDebounceTimer,
     debouncedAutoSave,
