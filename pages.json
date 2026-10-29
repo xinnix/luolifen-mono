@@ -130,7 +130,7 @@
 				{
 					"path": "expert",
 					"style": {
-						"navigationBarTitleText": "%page.美容师%"
+						"navigationBarTitleText": "%page.美容师管理%"
 					}
 				},
 				{

@@ -9,15 +9,52 @@
  *     iOS Safari/WebKit 没有网页振动 API，无法驱动 iPhone 物理振动，只能静默降级为音效/视觉反馈。
  *
  * 使用：
- *   import { unlockScanAudio, playSuccessFeedback, playErrorFeedback, vibrate } from "/@/hooks/useScanFeedback";
+ *   import { unlockScanAudio, playSuccessFeedback, playErrorFeedback, vibrate, isScanSoundEnabled, toggleScanSound } from "/@/hooks/useScanFeedback";
  *   unlockScanAudio();        // 在各扫码页"点击开启摄像头"的点击回调里最先调用（浏览器要求用户手势解锁 AudioContext）
  *   playSuccessFeedback();    // 正确提示音 + 轻震动
  *   playErrorFeedback();      // 错误提示音 + 中震动
  *   vibrate("heavy");         // 仅振动
+ *   isScanSoundEnabled();     // 提示音开关状态（storage 持久化，全局生效）
+ *   toggleScanSound();        // 切换提示音开关（关闭时仍保留振动），返回切换后的状态
+ *
+ * 非 H5 端（小程序/App）提示音依赖 static/sounds/success.mp3、error.mp3 资源文件，
+ * 波形参数与 admin 端 audioEffects.ts 保持一致（成功:800Hz 衰减正弦 / 错误:三连下降蜂鸣）。
  */
 
 export type FeedbackTone = "success" | "error";
 export type VibrateLevel = "light" | "medium" | "heavy";
+
+// ================= 提示音开关（storage 持久化，所有扫码页全局生效） =================
+const SOUND_ENABLED_KEY = "scan_sound_enabled";
+
+function loadSoundEnabled(): boolean {
+	try {
+		// 从未设置过（返回空串）时默认开启
+		const saved = uni.getStorageSync(SOUND_ENABLED_KEY);
+		return saved === "" || saved === undefined || saved === null ? true : !!saved;
+	} catch (e) {
+		return true;
+	}
+}
+
+let soundEnabled: boolean = loadSoundEnabled();
+
+/** 提示音当前是否开启 */
+export function isScanSoundEnabled(): boolean {
+	return soundEnabled;
+}
+
+/** 切换提示音开关并持久化，返回切换后的状态 */
+export function toggleScanSound(): boolean {
+	soundEnabled = !soundEnabled;
+	try {
+		uni.setStorageSync(SOUND_ENABLED_KEY, soundEnabled);
+	} catch (e) {
+		// 存储失败仅影响下次启动的记忆，本次会话开关照常生效
+		console.log("useScanFeedback: 提示音开关持久化失败", e);
+	}
+	return soundEnabled;
+}
 
 // ================= H5：Web Audio 合成提示音（单例 AudioContext） =================
 let h5AudioCtx: AudioContext | null = null;
@@ -145,6 +182,11 @@ export function unlockScanAudio(): void {
 // ================= 对外提示音 =================
 // 成功音：明亮"叮-叮"（880Hz → 1320Hz 正弦）
 export function playSuccessFeedback(): void {
+	// 提示音被关闭时仅保留振动反馈
+	if (!soundEnabled) {
+		vibrate("light");
+		return;
+	}
 	// 页面不可见时不播放（避免后台空转）
 	// #ifdef H5
 	if (typeof document !== "undefined" && document.visibilityState === "hidden") {
@@ -161,6 +203,11 @@ export function playSuccessFeedback(): void {
 
 // 错误音：低沉"嘟-嘟"（233Hz → 196Hz 方波）
 export function playErrorFeedback(): void {
+	// 提示音被关闭时仅保留振动反馈
+	if (!soundEnabled) {
+		vibrate("medium");
+		return;
+	}
 	// 页面不可见时不播放（避免后台空转）
 	// #ifdef H5
 	if (typeof document !== "undefined" && document.visibilityState === "hidden") {

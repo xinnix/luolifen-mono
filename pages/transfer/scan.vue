@@ -41,24 +41,35 @@
 		<view class="scan-section">
 			<!-- 模式切换 -->
 			<view class="mode-switch">
-				<text class="mode-label">扫码模式：</text>
-				<view class="mode-buttons">
-					<view
-						class="mode-btn"
-						:class="{ active: scanMode === 'normal' }"
-						@click="setScanMode('normal')"
-					>
-						<uni-icons type="plus" size="14" color="#fff"></uni-icons>
-						<text>正常模式</text>
+				<view class="mode-switch-main">
+					<text class="mode-label">扫码模式：</text>
+					<view class="mode-buttons">
+						<view
+							class="mode-btn"
+							:class="{ active: scanMode === 'normal' }"
+							@click="setScanMode('normal')"
+						>
+							<uni-icons type="plus" size="14" color="#fff"></uni-icons>
+							<text>正常模式</text>
+						</view>
+						<view
+							class="mode-btn"
+							:class="{ active: scanMode === 'undo' }"
+							@click="setScanMode('undo')"
+						>
+							<uni-icons type="minus" size="14" color="#fff"></uni-icons>
+							<text>撤销模式</text>
+						</view>
 					</view>
-					<view
-						class="mode-btn"
-						:class="{ active: scanMode === 'undo' }"
-						@click="setScanMode('undo')"
-					>
-						<uni-icons type="minus" size="14" color="#fff"></uni-icons>
-						<text>撤销模式</text>
-					</view>
+				</view>
+				<!-- 提示音开关（关闭后扫码仅振动，设置持久保存） -->
+				<view class="sound-toggle" :class="{ off: !soundOn }" @click="onToggleSound">
+					<uni-icons
+						:type="soundOn ? 'sound-filled' : 'sound'"
+						size="14"
+						:color="soundOn ? '#2563EB' : '#94A3B8'"
+					></uni-icons>
+					<text class="sound-toggle-text">{{ soundOn ? "声音开" : "声音关" }}</text>
 				</view>
 			</view>
 
@@ -362,6 +373,8 @@ import {
 	playErrorFeedback,
 	unlockScanAudio,
 	vibrate,
+	isScanSoundEnabled,
+	toggleScanSound,
 } from "/@/hooks/useScanFeedback";
 
 // 页面参数
@@ -378,7 +391,22 @@ const manualInput = ref("");
 const scanMode = ref<"normal" | "undo">("normal");
 const lastScanResult = ref<{ type: "success" | "error"; message: string } | null>(null);
 const totalExpected = ref<number | null>(null);
+// 提示音开关（storage 持久化，全局生效，含验真页扫码）
+const soundOn = ref(isScanSoundEnabled());
 const user = useUserStore();
+
+// 切换扫码提示音（关闭后仍保留振动反馈）
+function onToggleSound() {
+	soundOn.value = toggleScanSound();
+	uni.showToast({
+		title: soundOn.value ? "提示音已开启" : "提示音已关闭",
+		icon: "none",
+	});
+	// 开启时给一声反馈，让用户立刻听到效果
+	if (soundOn.value) {
+		playSuccessFeedback();
+	}
+}
 
 // 摄像头权限管理（用户拒绝后引导去设置页重新开启）
 const { status, cameraAuthorized, requestCameraPermission } = useCameraPermission();
@@ -1591,6 +1619,13 @@ function goBack() {
 		align-items: center;
 		gap: 20rpx;
 
+		.mode-switch-main {
+			flex: 1;
+			display: flex;
+			align-items: center;
+			gap: 20rpx;
+		}
+
 		.mode-label {
 			font-size: 24rpx;
 			color: #374151;
@@ -1619,6 +1654,30 @@ function goBack() {
 				&.active {
 					background: #2563eb;
 					color: white;
+				}
+			}
+		}
+
+		.sound-toggle {
+			display: flex;
+			align-items: center;
+			gap: 6rpx;
+			padding: 12rpx 16rpx;
+			border-radius: 8rpx;
+			background: #eff6ff;
+			flex-shrink: 0;
+
+			.sound-toggle-text {
+				font-size: 22rpx;
+				font-weight: 500;
+				color: #2563eb;
+			}
+
+			&.off {
+				background: #f3f4f6;
+
+				.sound-toggle-text {
+					color: #94a3b8;
 				}
 			}
 		}
