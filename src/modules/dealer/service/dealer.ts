@@ -142,7 +142,23 @@ export class DealerDealerService extends BaseService {
    */
   private async resolveDealerUsername(data: any): Promise<string> {
     const adminUsername = String(data.adminUsername || '').trim();
-    if (adminUsername) return adminUsername;
+    if (adminUsername) {
+      // 直通指定用户名同样必须查占用（此前零检查，是重名账号的直接入口）。
+      // 刻意用列默认排序规则（ai_ci，不区分大小写）比对，连「大小写变体」一并拦截——
+      // 2026-09-29 生产事故即操作员照抄既有账号改小写前缀（S18192756855 / s18192756855 视觉同名）。
+      // 生成器路径的经销商大写/门店小写前缀对属刻意设计，不经此口，不受影响
+      const exists = await this.baseSysUserEntity
+        .createQueryBuilder('user')
+        .where('user.username = :username', { username: adminUsername })
+        .andWhere('user.isDeleted = 0')
+        .getOne();
+      if (exists) {
+        throw new CoolCommException(
+          `管理账号 "${adminUsername}" 已存在，请更换用户名或留空由系统生成`
+        );
+      }
+      return adminUsername;
+    }
     return this.buildDealerUsername(
       data.brandIds,
       data.phone,

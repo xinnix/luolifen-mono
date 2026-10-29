@@ -174,6 +174,27 @@ export class BaseSysUserService extends BaseService {
   }
 
   /**
+   * 校验用户名未被占用，占用即抛「账号已经存在~」
+   * 用户名区分大小写：「ABC」与「abc」视为不同账号；
+   * 列排序规则 utf8mb4_0900_ai_ci 不区分，需显式二进制比较（导入口径与此一致）
+   * @param username 待校验的用户名
+   * @param excludeId 编辑场景排除自身；新增不传
+   */
+  private async assertUsernameFree(username: string, excludeId?: number) {
+    const builder = this.baseSysUserEntity
+      .createQueryBuilder('user')
+      .where('user.username COLLATE utf8mb4_bin = :username', { username })
+      .andWhere('user.isDeleted = 0');
+    if (excludeId !== undefined && excludeId !== null) {
+      builder.andWhere('user.id != :excludeId', { excludeId });
+    }
+    const exists = await builder.getOne();
+    if (!_.isEmpty(exists)) {
+      throw new CoolCommException('账号已经存在~');
+    }
+  }
+
+  /**
    * 新增
    * @param param
    */
@@ -182,18 +203,8 @@ export class BaseSysUserService extends BaseService {
     if (param.dealerId === undefined || param.dealerId === null) {
       throw new CoolCommException('新增失败：缺少所属经销商（dealerId）');
     }
-    // 用户名区分大小写：「ABC」与「abc」视为不同账号
-    // 列排序规则 utf8mb4_0900_ai_ci 不区分，需显式二进制比较（导入口径与此一致）
-    const exists = await this.baseSysUserEntity
-      .createQueryBuilder('user')
-      .where('user.username COLLATE utf8mb4_bin = :username', {
-        username: param.username,
-      })
-      .andWhere('user.isDeleted = 0')
-      .getOne();
-    if (!_.isEmpty(exists)) {
-      throw new CoolCommException('账号已经存在~');
-    }
+    // 用户名占用校验与导入同口径（区分大小写，软删账号不占位）
+    await this.assertUsernameFree(param.username);
     param.password = md5(param.password);
     const user = new BaseSysUserEntity();
     user.username = param.username;
@@ -254,26 +265,30 @@ export class BaseSysUserService extends BaseService {
    * @param param
    */
   public async personUpdate(param) {
-    param.id = this.ctx.admin.userId;
+    const id = this.ctx.admin.userId;
+    // 白名单落库：该接口 @Body(ALL) 直收整个实体，报文可携带 username/dealerId 等任意列，
+    // 必须只放行个人资料页实际提交的字段，防止把自己改成他人用户名或篡改归属
+    const data: any = { id };
+    if (param.headImg !== undefined) {
+      data.headImg = param.headImg;
+    }
+    if (param.nickName !== undefined) {
+      data.nickName = param.nickName;
+    }
     if (!_.isEmpty(param.password)) {
-      param.password = md5(param.password);
       const oldPassword = md5(param.oldPassword);
-      const userInfo = await this.baseSysUserEntity.findOneBy({ id: param.id });
+      const userInfo = await this.baseSysUserEntity.findOneBy({ id });
       if (!userInfo) {
         throw new CoolCommException('用户不存在');
       }
       if (oldPassword !== userInfo.password) {
         throw new CoolCommException('原密码错误');
       }
-      param.passwordV = userInfo.passwordV + 1;
-      await this.midwayCache.set(
-        `admin:passwordVersion:${param.id}`,
-        param.passwordV
-      );
-    } else {
-      delete param.password;
+      data.password = md5(param.password);
+      data.passwordV = userInfo.passwordV + 1;
+      await this.midwayCache.set(`admin:passwordVersion:${id}`, data.passwordV);
     }
-    await this.baseSysUserEntity.save(param);
+    await this.baseSysUserEntity.save(data);
   }
 
   /**
@@ -283,6 +298,17 @@ export class BaseSysUserService extends BaseService {
   async update(param) {
     if (param.id && param.username === 'admin') {
       throw new CoolCommException('非法操作~');
+    }
+    // 编辑改名不允许撞已占用用户名（此前 update 从未查重，是重名账号的直接入口）。
+    // 仅在用户名真正变化时校验：一是让不带 username 的局部更新（如级联禁用 status）照常通过，
+    // 二是存量重复对未清理前，不因同名他号挡住无关编辑
+    if (param.username) {
+      const self = param.id
+        ? await this.baseSysUserEntity.findOneBy({ id: param.id })
+        : null;
+      if (!self || self.username !== param.username) {
+        await this.assertUsernameFree(param.username, param.id);
+      }
     }
     if (!_.isEmpty(param.password)) {
       param.password = md5(param.password);
