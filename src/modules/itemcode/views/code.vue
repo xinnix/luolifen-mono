@@ -467,7 +467,8 @@ const Search = useSearch({
 					placeholder: t('请选择品牌'),
 					onChange(val: any) {
 						selectedBrand.value = val;
-						refresh({ brandId: val });
+						// 与产品列表页一致：切换品牌后回到第 1 页，避免停留超出数据范围的页码
+						refresh({ brandId: val, page: 1 });
 					}
 				},
 				options: []
