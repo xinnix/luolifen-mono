@@ -1,0 +1,663 @@
+<template>
+	<div class="outbound-stats-container">
+		<!-- 筛选区域 -->
+		<div class="filter-section">
+			<el-form :inline="true" :model="filterForm" class="filter-form">
+				<el-form-item label="出货时间">
+					<el-date-picker
+						v-model="filterForm.dateRange"
+						type="daterange"
+						range-separator="至"
+						start-placeholder="开始日期"
+						end-placeholder="结束日期"
+						style="width: 280px"
+						value-format="YYYY-MM-DD"
+					/>
+				</el-form-item>
+
+				<el-form-item label="出货货品">
+					<el-input
+						v-model="filterForm.catNumber"
+						placeholder="输入货号(精确匹配)"
+						clearable
+						style="width: 200px"
+						@keyup.enter="handleSearch"
+					/>
+					<el-button class="pick-btn" @click="productPickerVisible = true">选择</el-button>
+				</el-form-item>
+
+				<el-form-item label="出货单号">
+					<el-input
+						v-model="filterForm.transferOrderNumber"
+						placeholder="出货单号(模糊)"
+						clearable
+						style="width: 180px"
+						@keyup.enter="handleSearch"
+					/>
+				</el-form-item>
+
+				<el-form-item label="收货人编号">
+					<el-input
+						v-model="filterForm.toDealerCode"
+						placeholder="收货人编号(模糊)"
+						clearable
+						style="width: 160px"
+						@keyup.enter="handleSearch"
+					/>
+				</el-form-item>
+
+				<el-form-item label="收货人名称">
+					<el-input
+						v-model="filterForm.toDealerName"
+						placeholder="收货人名称(模糊)"
+						clearable
+						style="width: 180px"
+						@keyup.enter="handleSearch"
+					/>
+				</el-form-item>
+
+				<el-form-item label="统计方式">
+					<el-radio-group v-model="filterForm.mode" @change="handleModeChange">
+						<el-radio-button label="order">按单号和货品计</el-radio-button>
+						<el-radio-button label="product">按货品总计</el-radio-button>
+					</el-radio-group>
+				</el-form-item>
+
+				<el-form-item>
+					<el-button type="primary" @click="handleSearch">
+						<el-icon>
+							<search />
+						</el-icon>
+						搜索
+					</el-button>
+					<el-button @click="handleReset">
+						<el-icon>
+							<refresh />
+						</el-icon>
+						重置
+					</el-button>
+					<el-button @click="handleExport">
+						<el-icon>
+							<download />
+						</el-icon>
+						导出
+					</el-button>
+				</el-form-item>
+			</el-form>
+		</div>
+
+		<!-- 总计条 -->
+		<div class="summary-bar">
+			<span class="summary-item">
+				总计:<em class="highlight">{{ summary.totalQuantity || 0 }}</em>
+			</span>
+			<span class="summary-item">
+				单据数:<em>{{ summary.orderCount || 0 }}</em>
+			</span>
+			<span class="summary-item">
+				货品种类:<em>{{ summary.productKinds || 0 }}</em>
+			</span>
+			<span class="summary-tip">
+				统计口径:总部出货 · 正常/调拨 · 已发出未撤销
+			</span>
+		</div>
+
+		<!-- 数据表格 -->
+		<div class="table-section">
+			<el-table
+				:data="tableData"
+				v-loading="loading"
+				stripe
+				border
+				max-height="600"
+				class="stats-table"
+			>
+				<template v-if="filterForm.mode === 'order'">
+					<el-table-column
+						prop="transferOrderNumber"
+						label="出货单号"
+						min-width="170"
+						show-overflow-tooltip
+					/>
+					<el-table-column prop="dealerCode" label="收货人编号" width="120" show-overflow-tooltip>
+						<template #default="{ row }">
+							<span>{{ row.dealerCode || '-' }}</span>
+						</template>
+					</el-table-column>
+					<el-table-column
+						prop="toDealerName"
+						label="收货人名称"
+						min-width="170"
+						show-overflow-tooltip
+					>
+						<template #default="{ row }">
+							<span>{{ row.toDealerName || '-' }}</span>
+						</template>
+					</el-table-column>
+					<el-table-column prop="catNumber" label="货号" width="110" show-overflow-tooltip>
+						<template #default="{ row }">
+							<span class="cat-number">{{ row.catNumber || '-' }}</span>
+						</template>
+					</el-table-column>
+					<el-table-column
+						prop="productName"
+						label="货品名称"
+						min-width="160"
+						show-overflow-tooltip
+					>
+						<template #default="{ row }">
+							<span>{{ row.productName || '-' }}</span>
+						</template>
+					</el-table-column>
+					<el-table-column prop="quantity" label="出货数量" width="100" align="center">
+						<template #default="{ row }">
+							<span class="quantity">{{ row.quantity ?? 0 }}</span>
+						</template>
+					</el-table-column>
+					<el-table-column prop="transferStartTime" label="出货时间" width="160">
+						<template #default="{ row }">
+							<span>{{ row.transferStartTime || '-' }}</span>
+						</template>
+					</el-table-column>
+					<el-table-column prop="senderName" label="操作人" width="110" show-overflow-tooltip>
+						<template #default="{ row }">
+							<span>{{ row.senderName || '-' }}</span>
+						</template>
+					</el-table-column>
+					<el-table-column label="操作" width="100" align="center" fixed="right">
+						<template #default="{ row }">
+							<el-link type="primary" :underline="false" @click="handleViewDetail(row)">
+								查看明细
+							</el-link>
+						</template>
+					</el-table-column>
+				</template>
+
+				<template v-else>
+					<el-table-column prop="catNumber" label="货号" width="130" show-overflow-tooltip>
+						<template #default="{ row }">
+							<span class="cat-number">{{ row.catNumber || '-' }}</span>
+						</template>
+					</el-table-column>
+					<el-table-column
+						prop="productName"
+						label="货品名称"
+						min-width="200"
+						show-overflow-tooltip
+					>
+						<template #default="{ row }">
+							<span>{{ row.productName || '-' }}</span>
+						</template>
+					</el-table-column>
+					<el-table-column prop="orderCount" label="出货单数" width="110" align="center" />
+					<el-table-column prop="quantity" label="出货数量" width="110" align="center">
+						<template #default="{ row }">
+							<span class="quantity">{{ row.quantity ?? 0 }}</span>
+						</template>
+					</el-table-column>
+				</template>
+
+				<template #empty>
+					<el-empty description="暂无数据" :image-size="60" />
+				</template>
+			</el-table>
+
+			<!-- 分页 -->
+			<div class="pagination-section">
+				<el-pagination
+					v-model:current-page="pagination.page"
+					v-model:page-size="pagination.size"
+					:page-sizes="[10, 20, 50, 100]"
+					:total="pagination.total"
+					layout="total, sizes, prev, pager, next, jumper"
+					@size-change="handleSizeChange"
+					@current-change="handleCurrentChange"
+				/>
+			</div>
+		</div>
+
+		<!-- 查看明细弹窗:复用流转单详情接口 + 货物统计表组件 -->
+		<el-dialog v-model="detailVisible" title="出货单明细" width="640px">
+			<div v-loading="detailLoading">
+				<el-descriptions :column="2" size="small" border class="detail-desc">
+					<el-descriptions-item label="出货单号">
+						{{ detailOrder.transferOrderNumber || '-' }}
+					</el-descriptions-item>
+					<el-descriptions-item label="收货方">
+						{{ detailOrder.toDealerName || '-' }}
+					</el-descriptions-item>
+					<el-descriptions-item label="出货时间">
+						{{ detailOrder.transferStartTime || '-' }}
+					</el-descriptions-item>
+					<el-descriptions-item label="操作人">
+						{{ detailOrder.senderName || '-' }}
+					</el-descriptions-item>
+				</el-descriptions>
+
+				<outbound-statistics-table
+					v-if="detailVisible"
+					:statistics="detailStatistics"
+				/>
+			</div>
+		</el-dialog>
+
+		<!-- 货品选择弹窗 -->
+		<el-dialog v-model="productPickerVisible" title="选择货品" width="640px">
+			<div class="picker-search">
+				<el-input
+					v-model="productKeyword"
+					placeholder="输入货号或名称搜索"
+					clearable
+					@keyup.enter="loadProductOptions"
+				/>
+				<el-button type="primary" class="picker-search-btn" @click="loadProductOptions">
+					搜索
+				</el-button>
+			</div>
+			<el-table
+				:data="productOptions"
+				v-loading="productLoading"
+				size="small"
+				max-height="360"
+				highlight-current-row
+				@current-change="(row: any) => (selectedProduct = row)"
+			>
+				<el-table-column prop="catNumber" label="货号" width="140" show-overflow-tooltip />
+				<el-table-column prop="name" label="名称" min-width="180" show-overflow-tooltip />
+				<el-table-column prop="brandName" label="品牌" width="110" show-overflow-tooltip>
+					<template #default="{ row }">
+						<span>{{ row.brandName || '-' }}</span>
+					</template>
+				</el-table-column>
+			</el-table>
+			<template #footer>
+				<el-button @click="productPickerVisible = false">取消</el-button>
+				<el-button
+					type="primary"
+					:disabled="!selectedProduct"
+					@click="confirmPickProduct"
+				>
+					确定
+				</el-button>
+			</template>
+		</el-dialog>
+	</div>
+</template>
+
+<script lang="ts" setup>
+defineOptions({
+	// 与菜单路由 /inventory/outboundStats 的 keep-alive 匹配串一致
+	name: "inventory-outboundStats",
+});
+
+import { ref, reactive, computed, onMounted } from "vue";
+import { ElMessage } from "element-plus";
+import { Search, Refresh, Download } from "@element-plus/icons-vue";
+import * as XLSX from "xlsx";
+import { useCool } from "/@/cool";
+import OutboundStatisticsTable from "../components/OutboundStatisticsTable.vue";
+
+const { service } = useCool();
+
+// 筛选表单
+const filterForm = reactive({
+	dateRange: [],
+	catNumber: "",
+	transferOrderNumber: "",
+	toDealerCode: "",
+	toDealerName: "",
+	mode: "order", // order-按单号和货品计 product-按货品总计
+});
+
+// 表格数据
+const tableData = ref<any[]>([]);
+const loading = ref(false);
+
+// 分页
+const pagination = reactive({
+	page: 1,
+	size: 20,
+	total: 0,
+});
+
+// 总计摘要(随每次查询由后端返回)
+const summary = ref({
+	totalQuantity: 0,
+	orderCount: 0,
+	productKinds: 0,
+});
+
+// 组装查询参数(查询/导出共用)
+const buildParams = (page: number, size: number) => {
+	const params: any = { page, size, mode: filterForm.mode };
+	if (filterForm.dateRange && filterForm.dateRange.length === 2) {
+		params.startTime = filterForm.dateRange[0];
+		params.endTime = filterForm.dateRange[1];
+	}
+	if (filterForm.catNumber) {
+		params.catNumber = filterForm.catNumber.trim();
+	}
+	if (filterForm.transferOrderNumber) {
+		params.transferOrderNumber = filterForm.transferOrderNumber.trim();
+	}
+	if (filterForm.toDealerCode) {
+		params.toDealerCode = filterForm.toDealerCode.trim();
+	}
+	if (filterForm.toDealerName) {
+		params.toDealerName = filterForm.toDealerName.trim();
+	}
+	return params;
+};
+
+// 加载数据
+const loadData = async () => {
+	loading.value = true;
+	try {
+		const res = await service.inventory.outboundStats.page(
+			buildParams(pagination.page, pagination.size)
+		);
+		if (res && res.list) {
+			tableData.value = res.list;
+			pagination.total = res.pagination?.total || 0;
+			summary.value = res.summary || {
+				totalQuantity: 0,
+				orderCount: 0,
+				productKinds: 0,
+			};
+		}
+	} catch (error) {
+		console.error("加载出货统计数据失败:", error);
+		ElMessage.error("加载数据失败");
+	} finally {
+		loading.value = false;
+	}
+};
+
+// 查询
+const handleSearch = () => {
+	pagination.page = 1;
+	loadData();
+};
+
+// 重置
+const handleReset = () => {
+	filterForm.dateRange = [];
+	filterForm.catNumber = "";
+	filterForm.transferOrderNumber = "";
+	filterForm.toDealerCode = "";
+	filterForm.toDealerName = "";
+	pagination.page = 1;
+	loadData();
+};
+
+// 切换统计模式:重置分页重新查询
+const handleModeChange = () => {
+	pagination.page = 1;
+	loadData();
+};
+
+// 分页大小改变
+const handleSizeChange = (size: number) => {
+	pagination.size = size;
+	loadData();
+};
+
+// 当前页改变
+const handleCurrentChange = (page: number) => {
+	pagination.page = page;
+	loadData();
+};
+
+// 查看明细弹窗:调流转单详情接口(零后端新增),表体复用 OutboundStatisticsTable
+const detailVisible = ref(false);
+const detailLoading = ref(false);
+const detailOrder = ref<any>({});
+const detailProducts = ref<any[]>([]);
+const detailStatistics = computed(() => {
+	const products = detailProducts.value;
+	return {
+		products,
+		totalBoxes: 0,
+		totalProducts: products.reduce(
+			(sum, item) => sum + Number(item?.totalProductCount || 0),
+			0
+		),
+		brandCount: new Set(products.map((p) => p?.catNumber ?? "")).size,
+	};
+});
+
+const handleViewDetail = async (row: any) => {
+	detailVisible.value = true;
+	detailLoading.value = true;
+	try {
+		const res = await service.inventory.transfer.info({ id: row.transferId });
+		detailOrder.value = res || {};
+		const stats =
+			res?.productStats && typeof res.productStats === "object"
+				? Object.values(res.productStats)
+				: [];
+		detailProducts.value = stats as any[];
+	} catch (error) {
+		console.error("加载出货单明细失败:", error);
+		ElMessage.error("加载明细失败");
+	} finally {
+		detailLoading.value = false;
+	}
+};
+
+// 货品选择弹窗:product page 接口(fieldLike 含 catNumber/name)
+const productPickerVisible = ref(false);
+const productKeyword = ref("");
+const productOptions = ref<any[]>([]);
+const productLoading = ref(false);
+const selectedProduct = ref<any>(null);
+
+const loadProductOptions = async () => {
+	productLoading.value = true;
+	try {
+		const params: any = { page: 1, size: 50 };
+		if (productKeyword.value) {
+			// fieldLike 各字段为 AND 组合,无法单请求"货号或名称",
+			// 故并行两次查询(货号/名称)后合并去重
+			const [byCat, byName] = await Promise.all([
+				service.request({
+					url: "/admin/product/product/page",
+					method: "POST",
+					data: { ...params, catNumber: productKeyword.value },
+				}),
+				service.request({
+					url: "/admin/product/product/page",
+					method: "POST",
+					data: { ...params, name: productKeyword.value },
+				}),
+			]);
+			const seen = new Set<number>();
+			const merged: any[] = [];
+			for (const list of [byCat?.list || [], byName?.list || []]) {
+				for (const item of list) {
+					if (!seen.has(item.id)) {
+						seen.add(item.id);
+						merged.push(item);
+					}
+				}
+			}
+			productOptions.value = merged;
+		} else {
+			const res = await service.request({
+				url: "/admin/product/product/page",
+				method: "POST",
+				data: params,
+			});
+			productOptions.value = res?.list || [];
+		}
+	} catch (error) {
+		console.error("搜索货品失败:", error);
+		productOptions.value = [];
+	} finally {
+		productLoading.value = false;
+	}
+};
+
+// 确定选中货品:回填货号并查询
+const confirmPickProduct = () => {
+	if (selectedProduct.value?.catNumber) {
+		filterForm.catNumber = selectedProduct.value.catNumber;
+		productPickerVisible.value = false;
+		pagination.page = 1;
+		loadData();
+	} else {
+		ElMessage.warning("该货品没有货号,请重新选择");
+	}
+};
+
+// 导出(按当前筛选条件导出全部数据,不局限于当前页)
+const handleExport = async () => {
+	try {
+		const res = await service.inventory.outboundStats.page(
+			buildParams(1, 100000)
+		);
+		const rows = res?.list || [];
+		if (!rows.length) {
+			ElMessage.warning("当前筛选条件下没有可导出的数据");
+			return;
+		}
+
+		const isOrder = filterForm.mode === "order";
+		const exportRows = isOrder
+			? rows.map((item: any, index: number) => ({
+					序号: index + 1,
+					出货单号: item.transferOrderNumber || "-",
+					收货人编号: item.dealerCode || "-",
+					收货人名称: item.toDealerName || "-",
+					货号: item.catNumber || "-",
+					货品名称: item.productName || "-",
+					整箱数: item.packedBoxCount ?? 0,
+					散件数: item.unpackedProductCount ?? 0,
+					出货数量: item.quantity ?? 0,
+					出货时间: item.transferStartTime || "-",
+					操作人: item.senderName || "-",
+			  }))
+			: rows.map((item: any, index: number) => ({
+					序号: index + 1,
+					货号: item.catNumber || "-",
+					货品名称: item.productName || "-",
+					出货单数: item.orderCount ?? 0,
+					出货数量: item.quantity ?? 0,
+			  }));
+
+		const ws = XLSX.utils.json_to_sheet(exportRows);
+		const wb = XLSX.utils.book_new();
+		XLSX.utils.book_append_sheet(wb, ws, "出货统计");
+
+		const now = new Date();
+		const dateStr = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}`;
+		XLSX.writeFile(wb, `出货统计_${dateStr}.xlsx`);
+		ElMessage.success(`导出成功,共 ${rows.length} 条`);
+	} catch (error) {
+		console.error("导出失败:", error);
+		ElMessage.error("导出失败");
+	}
+};
+
+// 初始化
+onMounted(() => {
+	loadData();
+});
+</script>
+
+<style lang="scss" scoped>
+.outbound-stats-container {
+	padding: 20px;
+	background: #f5f7fa;
+}
+
+.filter-section {
+	background: white;
+	padding: 20px;
+	border-radius: 8px;
+	margin-bottom: 16px;
+	box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
+
+	.filter-form {
+		:deep(.el-form-item) {
+			margin-bottom: 10px;
+		}
+	}
+
+	.pick-btn {
+		margin-left: 8px;
+	}
+}
+
+.summary-bar {
+	display: flex;
+	align-items: center;
+	background: white;
+	padding: 12px 20px;
+	border-radius: 8px;
+	margin-bottom: 16px;
+	box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
+
+	.summary-item {
+		margin-right: 28px;
+		font-size: 14px;
+		color: #606266;
+
+		em {
+			font-style: normal;
+			font-weight: 600;
+			color: #303133;
+			margin-left: 4px;
+		}
+
+		.highlight {
+			font-size: 20px;
+			color: #e6a23c;
+		}
+	}
+
+	.summary-tip {
+		margin-left: auto;
+		font-size: 12px;
+		color: #c0c4cc;
+	}
+}
+
+.table-section {
+	background: white;
+	border-radius: 8px;
+	padding: 20px;
+	box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
+
+	.stats-table {
+		.cat-number {
+			font-weight: 500;
+			color: #6366f1;
+		}
+
+		.quantity {
+			font-weight: 600;
+			color: #e6a23c;
+		}
+	}
+
+	.pagination-section {
+		margin-top: 20px;
+		display: flex;
+		justify-content: flex-end;
+	}
+}
+
+.detail-desc {
+	margin-bottom: 14px;
+}
+
+.picker-search {
+	display: flex;
+	margin-bottom: 12px;
+
+	.picker-search-btn {
+		margin-left: 8px;
+	}
+}
+</style>
