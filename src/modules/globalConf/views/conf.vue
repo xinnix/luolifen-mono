@@ -45,6 +45,13 @@ v-model="formData.guidePerformanceDistanceLimit" :min="0" :max="100000"
 					<span class="form-tip">{{ t("设置美导扫码记录业绩时距码所在门店的最大距离，0表示不限制") }}</span>
 				</el-form-item>
 
+				<el-form-item :label="t('美导登记业绩天数限制')" prop="guidePerformanceRecordDays">
+					<el-input-number
+v-model="formData.guidePerformanceRecordDays" :min="0" :max="365"
+						placeholder="请输入天数" style="width: 200px" />
+					<span class="form-tip">{{ t("顾客扫码领取积分后第N天起美导不可登记业绩（当天为第1天），0表示不限制") }}</span>
+				</el-form-item>
+
 				<!-- 库存阈值配置 -->
 				<el-divider content-position="left">{{ t("库存阈值配置") }}</el-divider>
 
@@ -165,6 +172,7 @@ const formData = reactive({
 	isGuideLinkedMode: 0,
 	// isAddSalerPointAfterUserGet: 1,
 	guidePerformanceDistanceLimit: 800,
+	guidePerformanceRecordDays: 3,
 	regionalDealerHighStockThreshold: 1000,
 	regionalDealerLowStockThreshold: 100,
 	storeHighStockThreshold: 500,
@@ -193,6 +201,7 @@ async function loadConfig() {
 			// formData.isAddSalerPointAfterUserGet = config.isAddSalerPointAfterUserGet || 1;
 				formData.isGuideLinkedMode = config.isGuideLinkedMode || 0;
 			formData.guidePerformanceDistanceLimit = config.guidePerformanceDistanceLimit ?? 800;
+			formData.guidePerformanceRecordDays = config.guidePerformanceRecordDays ?? 3;
 			formData.regionalDealerHighStockThreshold = config.regionalDealerHighStockThreshold || 1000;
 			formData.regionalDealerLowStockThreshold = config.regionalDealerLowStockThreshold || 100;
 			formData.storeHighStockThreshold = config.storeHighStockThreshold || 500;
@@ -225,6 +234,7 @@ async function handleSave() {
 			// isAddSalerPointAfterUserGet: formData.isAddSalerPointAfterUserGet,
 				isGuideLinkedMode: formData.isGuideLinkedMode,
 				guidePerformanceDistanceLimit: formData.guidePerformanceDistanceLimit,
+				guidePerformanceRecordDays: formData.guidePerformanceRecordDays,
 			regionalDealerHighStockThreshold: formData.regionalDealerHighStockThreshold,
 			regionalDealerLowStockThreshold: formData.regionalDealerLowStockThreshold,
 			storeHighStockThreshold: formData.storeHighStockThreshold,

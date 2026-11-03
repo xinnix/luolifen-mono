@@ -733,9 +733,12 @@ const Table = useTable({
 						}
 					});
 				} else if (scope?.row?.status === 1) {
+					// 撤销收包：受 revertPackLog 权限控制（op 按钮非模板元素，v-permission 指令不生效，
+					// 用 EPS 的 _permission + hidden 等价实现，同 transferOut/transferIn 撤销按钮）
 					btns.push({
 						label: '撤销',
 						type: 'danger',
+						hidden: !service.itemcode.packlog._permission.revertPackLog,
 						onClick: ({ scope }) => {
 							revertPackLog(scope.row);
 						}
