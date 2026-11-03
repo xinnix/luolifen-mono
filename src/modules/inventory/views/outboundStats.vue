@@ -3,6 +3,23 @@
 		<!-- 筛选区域 -->
 		<div class="filter-section">
 			<el-form :inline="true" :model="filterForm" class="filter-form">
+				<el-form-item v-if="brandOptions.length > 1" label="品牌">
+					<el-select
+						v-model="filterForm.brandId"
+						placeholder="请选择品牌"
+						clearable
+						filterable
+						style="width: 180px"
+					>
+						<el-option
+							v-for="brand in brandOptions"
+							:key="brand.id"
+							:label="brand.name"
+							:value="brand.id"
+						/>
+					</el-select>
+				</el-form-item>
+
 				<el-form-item label="出货时间">
 					<el-date-picker
 						v-model="filterForm.dateRange"
@@ -290,17 +307,20 @@ defineOptions({
 	name: "inventory-outboundStats",
 });
 
-import { ref, reactive, computed, onMounted } from "vue";
+import { ref, reactive, computed, onMounted, watch } from "vue";
 import { ElMessage } from "element-plus";
 import { Search, Refresh, Download } from "@element-plus/icons-vue";
 import * as XLSX from "xlsx";
 import { useCool } from "/@/cool";
+import { useUserStore } from "../../base/store/user";
 import OutboundStatisticsTable from "../components/OutboundStatisticsTable.vue";
 
 const { service } = useCool();
+const user = useUserStore();
 
 // 筛选表单
 const filterForm = reactive({
+	brandId: undefined,
 	dateRange: [],
 	catNumber: "",
 	transferOrderNumber: "",
@@ -308,6 +328,9 @@ const filterForm = reactive({
 	toDealerName: "",
 	mode: "order", // order-按单号和货品计 product-按货品总计
 });
+
+// 品牌选项(仅当前管理员可管理品牌;超管/未配置 brandIds → 全部品牌)
+const brandOptions = ref<any[]>([]);
 
 // 表格数据
 const tableData = ref<any[]>([]);
@@ -330,6 +353,9 @@ const summary = ref({
 // 组装查询参数(查询/导出共用)
 const buildParams = (page: number, size: number) => {
 	const params: any = { page, size, mode: filterForm.mode };
+	if (filterForm.brandId) {
+		params.brandId = filterForm.brandId;
+	}
 	if (filterForm.dateRange && filterForm.dateRange.length === 2) {
 		params.startTime = filterForm.dateRange[0];
 		params.endTime = filterForm.dateRange[1];
@@ -373,6 +399,35 @@ const loadData = async () => {
 	}
 };
 
+// 加载品牌列表(仅启用品牌,且限定在当前管理员可管理品牌范围内)
+// 超管 / 未配置 brandIds → 全部品牌;其余仅看本人品牌(brandIds 后端为 simple-array string[])
+const loadBrands = async () => {
+	try {
+		const res = await service.brand.brand.list({ status: 1 });
+		const userBrandIds = (user.info as any)?.brandIds;
+		let opts = res || [];
+		if (userBrandIds && userBrandIds.length > 0) {
+			opts = opts.filter((x: any) => userBrandIds.includes(String(x.id)));
+		}
+		brandOptions.value = opts;
+		// 默认选中第一个可管理品牌,避免首屏展示无权限品牌的数据
+		if (brandOptions.value.length > 0) {
+			filterForm.brandId = brandOptions.value[0].id;
+		}
+	} catch (error) {
+		console.error("加载品牌列表失败:", error);
+	}
+};
+
+// 品牌变化时重新查询(重置页码)
+watch(
+	() => filterForm.brandId,
+	() => {
+		pagination.page = 1;
+		loadData();
+	}
+);
+
 // 查询
 const handleSearch = () => {
 	pagination.page = 1;
@@ -381,12 +436,17 @@ const handleSearch = () => {
 
 // 重置
 const handleReset = () => {
+	filterForm.brandId = undefined;
 	filterForm.dateRange = [];
 	filterForm.catNumber = "";
 	filterForm.transferOrderNumber = "";
 	filterForm.toDealerCode = "";
 	filterForm.toDealerName = "";
 	pagination.page = 1;
+	// 仅一个可管理品牌时选择框已隐藏,重置后固定回该品牌,避免越权看到其它品牌数据
+	if (brandOptions.value.length === 1) {
+		filterForm.brandId = brandOptions.value[0].id;
+	}
 	loadData();
 };
 
@@ -559,9 +619,13 @@ const handleExport = async () => {
 	}
 };
 
-// 初始化
-onMounted(() => {
-	loadData();
+// 初始化:先加载品牌并确定默认品牌;默认选中会触发 watcher 加载数据。
+// 仅在没有任何可管理品牌(brandId 未被自动选中)时才手动加载一次。
+onMounted(async () => {
+	await loadBrands();
+	if (!filterForm.brandId) {
+		loadData();
+	}
 });
 </script>
 
