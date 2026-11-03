@@ -27,6 +27,7 @@ export class InventoryOutboundStatsService extends BaseService {
    * @param params.page 页码
    * @param params.size 每页条数(导出时可传大值一次拉全量)
    * @param params.mode 统计模式 order-按单号和货品计(默认) product-按货品总计
+   * @param params.brandId 品牌ID(前端默认选中管理员的第一个可管理品牌)
    * @param params.startTime 出货时间起(YYYY-MM-DD,含当天)
    * @param params.endTime 出货时间止(YYYY-MM-DD,含当天)
    * @param params.catNumber 货号(精确匹配)
@@ -39,6 +40,7 @@ export class InventoryOutboundStatsService extends BaseService {
       page = 1,
       size = 20,
       mode = 'order',
+      brandId,
       startTime,
       endTime,
       catNumber,
@@ -74,6 +76,7 @@ export class InventoryOutboundStatsService extends BaseService {
         AND a.transferStartTime IS NOT NULL
         ${this.setSql(startAt, 'AND a.transferStartTime >= ?', [startAt])}
         ${this.setSql(endAt, 'AND a.transferStartTime <= ?', [endAt])}
+        ${this.setSql(brandId, 'AND a.brandId = ?', [brandId])}
         ${this.setSql(
           catNumber,
           "AND JSON_SEARCH(a.productStats, 'all', ?, NULL, '$.*.catNumber') IS NOT NULL",
