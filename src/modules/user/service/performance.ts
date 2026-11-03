@@ -12,6 +12,7 @@ import { ConfConfService } from '../../globalConf/service/conf';
 import { ItemCodeCodeEntity } from '../../itemcode/entity/code';
 import { ItemCodeVerifyLogEntity } from '../../itemcode/entity/verifylog';
 import { PHONE_AUTH_REQUIRED } from '../constant/errorCode';
+import dayjs = require('dayjs');
 
 /**
  * 美导业绩查询参数
@@ -234,7 +235,10 @@ export class UserGuidePerformanceService extends BaseService {
       throw new CoolCommException('用户不存在');
     }
     if (!user.phone) {
-      throw new CoolCommException('请先授权手机号后，才能记录业绩', PHONE_AUTH_REQUIRED);
+      throw new CoolCommException(
+        '请先授权手机号后，才能记录业绩',
+        PHONE_AUTH_REQUIRED
+      );
     }
     const guide = await this.userGuideEntity.findOne({
       where: {
@@ -259,6 +263,21 @@ export class UserGuidePerformanceService extends BaseService {
     const conf = await this.confConfEntity.findOne({
       where: {},
     });
+    // 顾客扫码领取积分后第 N 个自然日起禁止登记业绩（N=guidePerformanceRecordDays，0 不限制）
+    // 售出当天为第1天，可登记至第 N-1 天全天；第 N 天 0 点起拦截
+    const recordDays = conf?.guidePerformanceRecordDays || 0;
+    if (recordDays > 0 && codeInfo.isSold === 1 && codeInfo.soldTime) {
+      const deadline = dayjs(codeInfo.soldTime)
+        .startOf('day')
+        .add(recordDays - 1, 'day');
+      if (dayjs().isAfter(deadline)) {
+        throw new CoolCommException(
+          `顾客已于${dayjs(codeInfo.soldTime).format(
+            'YYYY-MM-DD'
+          )}扫码领取积分，已超过${recordDays}天登记期限，无法记录业绩`
+        );
+      }
+    }
     const limitMeters = conf?.guidePerformanceDistanceLimit || 0;
     if (limitMeters > 0) {
       // 美导扫码位置：优先用前端传入，缺失则回退到该码最近一次验真日志中的坐标
@@ -273,7 +292,9 @@ export class UserGuidePerformanceService extends BaseService {
         lng = log?.longitude;
       }
       if (lat == null || lng == null) {
-        throw new CoolCommException('无法获取您的位置信息，请开启定位权限后重新扫码再记录业绩');
+        throw new CoolCommException(
+          '无法获取您的位置信息，请开启定位权限后重新扫码再记录业绩'
+        );
       }
       if (codeInfo.currentDealerId) {
         const store = await this.dealerDealerEntity.findOne({
@@ -289,7 +310,9 @@ export class UserGuidePerformanceService extends BaseService {
           );
           if (distanceKm * 1000 > limitMeters) {
             throw new CoolCommException(
-              `您不在可记录业绩的范围内（距码所在门店约${distanceKm.toFixed(1)}公里），无法记录业绩`
+              `您不在可记录业绩的范围内（距码所在门店约${distanceKm.toFixed(
+                1
+              )}公里），无法记录业绩`
             );
           }
         }

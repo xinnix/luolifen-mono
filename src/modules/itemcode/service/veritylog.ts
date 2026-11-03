@@ -340,6 +340,8 @@ export class ItemcodeVerifyLogService extends BaseService {
         : '',
       isInStore: codeInfo.isInStore,
       isSold: codeInfo.isSold,
+      // 售出（顾客扫码领取积分）时间，前端据此提示美导业绩登记期限
+      soldTime: codeInfo.soldTime || null,
       isQualityIssue: codeInfo.isQualityIssue,
       // 电商产品标识：美容师领销售奖励不受门店归属限制（前端按钮展示同口径）
       isEcommerce: productInfo.isEcommerce,
