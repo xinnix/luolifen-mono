@@ -219,7 +219,7 @@
 					<!-- 美容师·非自家门店：仅验证真伪，不开放任何积分领取（落到下方「继续认证」按钮） -->
 					<!-- 导购人员积分记录按钮 -->
 					<view class="points-section"
-						v-else-if="(user.info as any)?.identity == 'guide' && verifyResult?.isSold === 1">
+						v-else-if="(user.info as any)?.identity == 'guide'">
 						<!-- 不可记录业绩时的范围提示 -->
 						<view class="guide-range-tip" v-if="guideRangeStatus !== 'ok'">
 							<uni-icons type="info-filled" size="20" :color="THEME.warning" />
@@ -583,13 +583,39 @@ const guideDistanceLimit = computed(
 	() => Number(globalConfig.value?.guidePerformanceDistanceLimit) || 0
 );
 
-// 美导记录业绩的可用状态：ok-可记录 not-in-store-码不在门店 out-of-range-超出范围 no-guide-location-无法获取定位
+// 美导登记业绩天数限制（顾客扫码领取积分后第N天起不可登记，当天为第1天，0表示不限制）
+const guideRecordDays = computed(
+	() => Number(globalConfig.value?.guidePerformanceRecordDays) || 0
+);
+
+// 判断顾客扫码领取积分后是否已超过登记期限：售出当天为第1天，第N天 0 点起不可登记
+function isGuideRecordExpired(soldTime: any, days: number): boolean {
+	if (!days || !soldTime) return false;
+	const sold = new Date(soldTime);
+	if (isNaN(sold.getTime())) return false;
+	// 售出当天 0 点 + (days-1) 天 = 第 days 天的 0 点，过了该时刻即超期
+	const deadline = new Date(sold.getFullYear(), sold.getMonth(), sold.getDate());
+	deadline.setDate(deadline.getDate() + days - 1);
+	return Date.now() > deadline.getTime();
+}
+
+// 美导记录业绩的可用状态：ok-可记录 not-sold-码未售出 record-expired-超过登记期限 not-in-store-码不在门店 out-of-range-超出范围 no-guide-location-无法获取定位
 const guideRangeStatus = computed<
-	'ok' | 'not-in-store' | 'out-of-range' | 'no-guide-location'
+	| 'ok'
+	| 'not-sold'
+	| 'record-expired'
+	| 'not-in-store'
+	| 'out-of-range'
+	| 'no-guide-location'
 >(() => {
 	if ((user.info as any)?.identity !== 'guide') return 'ok';
 	// 前提条件：码不在门店 → 禁止记录（与距离阈值无关）
 	if (verifyResult.value?.isInStore !== 1) return 'not-in-store';
+	// 前提条件：码尚未售出（消费者未扫码领取积分）→ 禁止记录
+	if (verifyResult.value?.isSold !== 1) return 'not-sold';
+	// 顾客扫码领取积分后第 N 个自然日起禁止登记（N 全局配置，0=不限制）
+	if (isGuideRecordExpired(verifyResult.value?.soldTime, guideRecordDays.value))
+		return 'record-expired';
 	const limit = guideDistanceLimit.value;
 	if (limit <= 0) return 'ok'; // 距离未限制
 	if (!scanLocation.value) return 'no-guide-location'; // 无法确认位置 → 禁止
@@ -604,6 +630,15 @@ const canGuideRecordPerformance = computed(() => guideRangeStatus.value === 'ok'
 
 // 美导不可记录业绩时的提示文案
 const guideRangeMessage = computed(() => {
+	if (guideRangeStatus.value === 'not-sold')
+		return '该码尚未售出，需消费者先扫码领取积分后才能记录业绩';
+	if (guideRangeStatus.value === 'record-expired') {
+		const sold = new Date(verifyResult.value?.soldTime);
+		const soldDay = isNaN(sold.getTime())
+			? ''
+			: `${sold.getMonth() + 1}月${sold.getDate()}日`;
+		return `顾客已于${soldDay}扫码领取积分，已超过${guideRecordDays.value}天登记期限，无法记录业绩`;
+	}
 	if (guideRangeStatus.value === 'not-in-store') return '该码不在门店，无法记录业绩';
 	if (guideRangeStatus.value === 'no-guide-location')
 		return '无法获取您的位置信息，请开启定位权限后重新扫码再记录业绩';
@@ -2329,7 +2364,7 @@ onLoad(async (options) => {
 	}
 }
 
-/* 美导不可记录业绩时的范围提示样式（与「门店未签收」提示视觉统一） */
+/* 美导不可记录业绩时的拦截提示样式（未售出/不在门店/超出范围/无定位，与「门店未签收」提示视觉统一） */
 .guide-range-tip {
 	width: 100%;
 	background: $app-color-warning-bg;
