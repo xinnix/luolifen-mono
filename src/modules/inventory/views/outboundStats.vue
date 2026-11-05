@@ -119,105 +119,107 @@
 			</span>
 		</div>
 
-		<!-- 数据表格 -->
+		<!-- 数据表格:表格区占满剩余高度,表格内部滚动,分页固定可见 -->
 		<div class="table-section">
-			<el-table
-				:data="tableData"
-				v-loading="loading"
-				stripe
-				border
-				max-height="600"
-				class="stats-table"
-			>
-				<template v-if="filterForm.mode === 'order'">
-					<el-table-column
-						prop="transferOrderNumber"
-						label="出货单号"
-						min-width="170"
-						show-overflow-tooltip
-					/>
-					<el-table-column prop="dealerCode" label="收货人编号" width="120" show-overflow-tooltip>
-						<template #default="{ row }">
-							<span>{{ row.dealerCode || '-' }}</span>
-						</template>
-					</el-table-column>
-					<el-table-column
-						prop="toDealerName"
-						label="收货人名称"
-						min-width="170"
-						show-overflow-tooltip
-					>
-						<template #default="{ row }">
-							<span>{{ row.toDealerName || '-' }}</span>
-						</template>
-					</el-table-column>
-					<el-table-column prop="catNumber" label="货号" width="110" show-overflow-tooltip>
-						<template #default="{ row }">
-							<span class="cat-number">{{ row.catNumber || '-' }}</span>
-						</template>
-					</el-table-column>
-					<el-table-column
-						prop="productName"
-						label="货品名称"
-						min-width="160"
-						show-overflow-tooltip
-					>
-						<template #default="{ row }">
-							<span>{{ row.productName || '-' }}</span>
-						</template>
-					</el-table-column>
-					<el-table-column prop="quantity" label="出货数量" width="100" align="center">
-						<template #default="{ row }">
-							<span class="quantity">{{ row.quantity ?? 0 }}</span>
-						</template>
-					</el-table-column>
-					<el-table-column prop="transferStartTime" label="出货时间" width="160">
-						<template #default="{ row }">
-							<span>{{ row.transferStartTime || '-' }}</span>
-						</template>
-					</el-table-column>
-					<el-table-column prop="senderName" label="操作人" width="110" show-overflow-tooltip>
-						<template #default="{ row }">
-							<span>{{ row.senderName || '-' }}</span>
-						</template>
-					</el-table-column>
-					<el-table-column label="操作" width="100" align="center" fixed="right">
-						<template #default="{ row }">
-							<el-link type="primary" :underline="false" @click="handleViewDetail(row)">
-								查看明细
-							</el-link>
-						</template>
-					</el-table-column>
-				</template>
+			<div class="stats-table-wrap">
+				<el-table
+					:data="tableData"
+					v-loading="loading"
+					stripe
+					border
+					height="100%"
+					class="stats-table"
+				>
+					<template v-if="filterForm.mode === 'order'">
+						<el-table-column
+							prop="transferOrderNumber"
+							label="出货单号"
+							min-width="170"
+							show-overflow-tooltip
+						/>
+						<el-table-column prop="dealerCode" label="收货人编号" width="120" show-overflow-tooltip>
+							<template #default="{ row }">
+								<span>{{ row.dealerCode || '-' }}</span>
+							</template>
+						</el-table-column>
+						<el-table-column
+							prop="toDealerName"
+							label="收货人名称"
+							min-width="170"
+							show-overflow-tooltip
+						>
+							<template #default="{ row }">
+								<span>{{ row.toDealerName || '-' }}</span>
+							</template>
+						</el-table-column>
+						<el-table-column prop="catNumber" label="货号" width="110" show-overflow-tooltip>
+							<template #default="{ row }">
+								<span class="cat-number">{{ row.catNumber || '-' }}</span>
+							</template>
+						</el-table-column>
+						<el-table-column
+							prop="productName"
+							label="货品名称"
+							min-width="160"
+							show-overflow-tooltip
+						>
+							<template #default="{ row }">
+								<span>{{ row.productName || '-' }}</span>
+							</template>
+						</el-table-column>
+						<el-table-column prop="quantity" label="出货数量" width="100" align="center">
+							<template #default="{ row }">
+								<span class="quantity">{{ row.quantity ?? 0 }}</span>
+							</template>
+						</el-table-column>
+						<el-table-column prop="transferStartTime" label="出货时间" width="160">
+							<template #default="{ row }">
+								<span>{{ row.transferStartTime || '-' }}</span>
+							</template>
+						</el-table-column>
+						<el-table-column prop="senderName" label="操作人" width="110" show-overflow-tooltip>
+							<template #default="{ row }">
+								<span>{{ row.senderName || '-' }}</span>
+							</template>
+						</el-table-column>
+						<el-table-column label="操作" width="100" align="center" fixed="right">
+							<template #default="{ row }">
+								<el-link type="primary" :underline="false" @click="handleViewDetail(row)">
+									查看明细
+								</el-link>
+							</template>
+						</el-table-column>
+					</template>
 
-				<template v-else>
-					<el-table-column prop="catNumber" label="货号" width="130" show-overflow-tooltip>
-						<template #default="{ row }">
-							<span class="cat-number">{{ row.catNumber || '-' }}</span>
-						</template>
-					</el-table-column>
-					<el-table-column
-						prop="productName"
-						label="货品名称"
-						min-width="200"
-						show-overflow-tooltip
-					>
-						<template #default="{ row }">
-							<span>{{ row.productName || '-' }}</span>
-						</template>
-					</el-table-column>
-					<el-table-column prop="orderCount" label="出货单数" width="110" align="center" />
-					<el-table-column prop="quantity" label="出货数量" width="110" align="center">
-						<template #default="{ row }">
-							<span class="quantity">{{ row.quantity ?? 0 }}</span>
-						</template>
-					</el-table-column>
-				</template>
+					<template v-else>
+						<el-table-column prop="catNumber" label="货号" width="130" show-overflow-tooltip>
+							<template #default="{ row }">
+								<span class="cat-number">{{ row.catNumber || '-' }}</span>
+							</template>
+						</el-table-column>
+						<el-table-column
+							prop="productName"
+							label="货品名称"
+							min-width="200"
+							show-overflow-tooltip
+						>
+							<template #default="{ row }">
+								<span>{{ row.productName || '-' }}</span>
+							</template>
+						</el-table-column>
+						<el-table-column prop="orderCount" label="出货单数" width="110" align="center" />
+						<el-table-column prop="quantity" label="出货数量" width="110" align="center">
+							<template #default="{ row }">
+								<span class="quantity">{{ row.quantity ?? 0 }}</span>
+							</template>
+						</el-table-column>
+					</template>
 
-				<template #empty>
-					<el-empty description="暂无数据" :image-size="60" />
-				</template>
-			</el-table>
+					<template #empty>
+						<el-empty description="暂无数据" :image-size="60" />
+					</template>
+				</el-table>
+			</div>
 
 			<!-- 分页 -->
 			<div class="pagination-section">
@@ -631,11 +633,19 @@ onMounted(async () => {
 
 <style lang="scss" scoped>
 .outbound-stats-container {
+	// 框架 .app-views 是固定高度 + overflow:hidden 的容器,页面必须全高布局,
+	// 否则内容超高会把分页裁剪出可视区
+	height: 100%;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+	box-sizing: border-box;
 	padding: 20px;
 	background: #f5f7fa;
 }
 
 .filter-section {
+	flex-shrink: 0;
 	background: white;
 	padding: 20px;
 	border-radius: 8px;
@@ -654,6 +664,7 @@ onMounted(async () => {
 }
 
 .summary-bar {
+	flex-shrink: 0;
 	display: flex;
 	align-items: center;
 	background: white;
@@ -688,10 +699,19 @@ onMounted(async () => {
 }
 
 .table-section {
+	flex: 1;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
 	background: white;
 	border-radius: 8px;
 	padding: 20px;
 	box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
+
+	.stats-table-wrap {
+		flex: 1;
+		min-height: 0;
+	}
 
 	.stats-table {
 		.cat-number {
@@ -706,6 +726,7 @@ onMounted(async () => {
 	}
 
 	.pagination-section {
+		flex-shrink: 0;
 		margin-top: 20px;
 		display: flex;
 		justify-content: flex-end;
