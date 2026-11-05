@@ -2,7 +2,6 @@ import { Body, Inject, Post } from '@midwayjs/core';
 import { CoolController, BaseController } from '@cool-midway/core';
 import { ProductProductEntity } from '../../entity/product';
 import { ProductProductService } from '../../service/product';
-import { BrandBrandEntity } from '../../../brand/entity/brand';
 
 /**
  * 产品信息
@@ -13,6 +12,8 @@ import { BrandBrandEntity } from '../../../brand/entity/brand';
   service: ProductProductService,
   pageQueryOp: {
     fieldLike: ['name', 'productno', 'catNumber'],
+    // 支持前端传 keyWord 参数按名称/货号模糊搜索（下拉远程搜索场景）
+    keyWordLikeFields: ['name', 'catNumber'],
     fieldEq: ['brandId', 'status', 'isEcommerce'],
   },
   listQueryOp: {
