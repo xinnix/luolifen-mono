@@ -145,6 +145,12 @@ const Upsert = useUpsert({
 				pattern: /^[A-Z]$/
 			}
 		},
+		{
+			label: t("排序"),
+			prop: "sortOrder",
+			span: 12,
+			component: { name: "el-input-number", props: { min: 0, max: 999 } },
+		},
 
 	],
 });
@@ -180,6 +186,12 @@ const Table = useTable({
 			label: t("码值前缀"),
 			prop: "codePrefix",
 			minWidth: 80,
+		},
+		{
+			label: t("排序"),
+			prop: "sortOrder",
+			minWidth: 80,
+			sortable: "custom",
 		},
 		{
 			label: t("主题"),
