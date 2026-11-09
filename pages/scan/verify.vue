@@ -420,6 +420,42 @@
 					</view>
 				</view>
 			</view>
+
+			<!-- 品牌客服选择弹窗：无法判定品牌（码错误等）且本地无记忆时让用户选一次，
+			     选择后记录本地，后续免二次选择直接对接该品牌客服 -->
+			<view class="confirm-dialog-overlay" v-if="showBrandPicker" @click="hideBrandPicker">
+				<view class="confirm-dialog brand-picker-dialog" @click.stop>
+					<view class="dialog-header">
+						<view class="dialog-icon service">
+							<uni-icons type="headphones" size="32" color="#ffffff" />
+						</view>
+						<text class="dialog-title">选择品牌客服</text>
+						<text class="dialog-subtitle">暂时无法识别产品品牌，请选择要咨询的品牌</text>
+					</view>
+
+					<view class="brand-picker-list">
+						<view
+							class="brand-picker-item"
+							v-for="item in brandLogos"
+							:key="item.id"
+							@click="onPickServiceBrand(item)"
+						>
+							<image
+								class="brand-picker-logo"
+								:src="item.logo || '/static/logo.png'"
+								mode="aspectFit"
+							/>
+							<text class="brand-picker-name">{{ item.name }}</text>
+							<uni-icons type="right" size="14" :color="THEME.text3" />
+						</view>
+					</view>
+
+					<view class="brand-picker-footer">
+						<uni-icons type="info-filled" size="14" :color="THEME.text3" />
+						<text>选择后将记住您的偏好，下次直接为您接转</text>
+					</view>
+				</view>
+			</view>
 		</view>
 	</cl-page>
 </template>
@@ -472,13 +508,16 @@ const currentBrandLogoUrl = computed(() => currentBrand.value?.logo || "");
 
 const currentBrandName = computed(() => currentBrand.value?.name || "");
 
-// 获取品牌清单：失败静默（logo 仅氛围展示，不阻塞验真）
+// 获取品牌清单：失败静默（logo 仅氛围展示，不阻塞验真）；返回是否拉取成功，
+// 供「记忆品牌有效性核对」区分「清单为空」与「清单没拉到」
 async function loadBrandLogos() {
 	try {
 		const list = await service.brand.brand.logoList();
 		brandLogos.value = list || [];
+		return true;
 	} catch (e) {
 		console.log("获取品牌列表失败:", e);
+		return false;
 	}
 }
 // 点击"开始扫码"时若未登录，先引导登录一次，登录成功返回后自动继续扫码
@@ -1064,13 +1103,44 @@ function continueVerify() {
 	startScan();
 }
 
-// 联系客服：按验证出的品牌对接企微客服（与首页专属客服一致）；
-// 码错误等无法区分品牌时，用全局配置的客服兜底
-async function contactService() {
-	hidePointsFailedDialog();
+// 客服品牌本地记忆 key：无法判定品牌（码错误等）时联系客服，
+// 首次由用户选择品牌后记录，之后免二次选择直接对接该品牌客服
+const SERVICE_BRAND_STORAGE_KEY = "serviceBrand";
 
-	// 验证成功 → 结果带 brandId，取品牌客服配置；验证失败（码错误）→ 无品牌，走全局兜底
-	const brandId = verifyResult.value?.brandId;
+// 品牌选择弹窗显隐；pickingBrand 防连点（选择后异步对接客服，忽略重复触发）
+const showBrandPicker = ref(false);
+const pickingBrand = ref(false);
+
+// 读取本地记忆的客服品牌（损坏/为空视为未选择，异常静默）
+function getRememberedServiceBrand(): { brandId: number } | null {
+	try {
+		const saved = uni.getStorageSync(SERVICE_BRAND_STORAGE_KEY);
+		if (saved && saved.brandId) {
+			return saved;
+		}
+	} catch (e) {
+		console.log("读取客服品牌记忆失败:", e);
+	}
+	return null;
+}
+
+// 记录用户选择的客服品牌到本地
+function rememberServiceBrand(item: { id: number; name: string; logo: string }) {
+	try {
+		uni.setStorageSync(SERVICE_BRAND_STORAGE_KEY, {
+			brandId: item.id,
+			brandName: item.name || "",
+			logo: item.logo || "",
+			updateTime: Date.now(),
+		});
+	} catch (e) {
+		console.log("保存客服品牌记忆失败:", e);
+	}
+}
+
+// 按品牌打开企微客服（与首页专属客服一致）；品牌无配置/查询失败时回落全局配置兜底；
+// 未传 brandId 时直接走全局兜底
+async function openBrandServiceChat(brandId?: number) {
 	let corpId = "";
 	let serviceLink = "";
 
@@ -1109,6 +1179,85 @@ async function contactService() {
 			ui.showToast("打开客服失败，请稍后再试");
 		}
 	});
+}
+
+// 联系客服：验证成功按结果品牌对接；码错误等无法判定品牌时，
+// 已有本地记忆则直接使用（免二次选择），首次弹窗让用户选一次品牌
+async function contactService() {
+	hidePointsFailedDialog();
+
+	// 验证成功 → 结果带 brandId，取品牌客服配置
+	const brandId = verifyResult.value?.brandId;
+	if (brandId) {
+		await openBrandServiceChat(brandId);
+		return;
+	}
+
+	// 验真失败但码可推断品牌（服务端解密成功 → 码值前缀对应品牌）时直接对接，
+	// 码上事实品牌优先于用户记忆，也不写入记忆
+	if (code.value) {
+		try {
+			const inferred = await service.brand.brand.findByCode({ code: code.value });
+			if (inferred?.id) {
+				await openBrandServiceChat(inferred.id);
+				return;
+			}
+		} catch (e) {
+			console.log("[客服] 按码推断品牌失败:", e);
+		}
+	}
+
+	// 无法判定品牌 → 本地已记忆过选择且品牌仍在启用清单中才直接使用（免二次选择）；
+	// 记忆品牌已被删除/禁用则清除记录，走弹窗重新选择
+	const remembered = getRememberedServiceBrand();
+	if (remembered) {
+		// 核对口径与弹窗数据同源（免登录 logoList，只含启用品牌）；
+		// 清单拉取失败时无从核对，保守信任记忆，不做清除
+		const loaded = brandLogos.value.length > 0 || (await loadBrandLogos());
+		const expired = loaded && !brandLogos.value.some((b) => b.id === remembered.brandId);
+		if (!expired) {
+			await openBrandServiceChat(remembered.brandId);
+			return;
+		}
+		try {
+			uni.removeStorageSync(SERVICE_BRAND_STORAGE_KEY);
+		} catch (e) {
+			console.log("清除客服品牌记忆失败:", e);
+		}
+	}
+
+	// 首次/记忆失效 → 弹品牌选择
+	openBrandPicker();
+}
+
+// 打开品牌选择弹窗：品牌清单加载失败/为空时补拉一次，仍为空则退回全局客服兜底
+async function openBrandPicker() {
+	if (!brandLogos.value.length) {
+		await loadBrandLogos();
+	}
+	if (!brandLogos.value.length) {
+		ui.showToast("暂无可选品牌，为您转接平台客服");
+		await openBrandServiceChat();
+		return;
+	}
+	showBrandPicker.value = true;
+}
+
+function hideBrandPicker() {
+	showBrandPicker.value = false;
+}
+
+// 选中品牌：记录到本地后立即对接该品牌客服（下次免选择）
+async function onPickServiceBrand(item: { id: number; name: string; logo: string }) {
+	if (pickingBrand.value) return;
+	pickingBrand.value = true;
+	rememberServiceBrand(item);
+	hideBrandPicker();
+	try {
+		await openBrandServiceChat(item.id);
+	} finally {
+		pickingBrand.value = false;
+	}
 }
 
 // 重试领取积分
@@ -1982,6 +2131,81 @@ onLoad(async (options) => {
 
 .confirm-submit-btn::after {
 	border: none;
+}
+
+/* 品牌客服选择弹窗：头部沿用确认弹窗规格，列表区限高可滚动 */
+.dialog-icon.service {
+	background: $app-gradient-primary;
+	box-shadow: 0 8rpx 24rpx rgba($app-color-primary-rgb, 0.3);
+}
+
+.brand-picker-dialog {
+	// 弹窗列布局 + 限高：品牌多时由列表区收缩滚动。
+	// 微信小程序竖向滚动容器只配 max-height 拿不到确定高度会无法滚动，
+	// 参照 address.vue 的已验证方案：flex 列 + overflow-y:auto
+	display: flex;
+	flex-direction: column;
+	max-height: 80vh;
+
+	.dialog-header,
+	.brand-picker-footer {
+		flex-shrink: 0;
+	}
+}
+
+.brand-picker-list {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+	max-height: 480rpx;
+	padding: 8rpx 24rpx;
+	background: $app-bg-card;
+	box-sizing: border-box;
+}
+
+.brand-picker-item {
+	display: flex;
+	align-items: center;
+	gap: 20rpx;
+	padding: 24rpx 16rpx;
+	border-bottom: 1rpx solid rgba($app-color-primary-rgb, 0.08);
+	transition: background 0.2s ease;
+
+	&:last-child {
+		border-bottom: none;
+	}
+
+	&:active {
+		background: $app-bg-fill;
+	}
+}
+
+.brand-picker-logo {
+	width: 64rpx;
+	height: 64rpx;
+	border-radius: $app-radius-sm;
+	background: $app-bg-fill;
+	flex-shrink: 0;
+}
+
+.brand-picker-name {
+	flex: 1;
+	font-size: $app-font-body-lg;
+	color: $app-text-1;
+	font-weight: 600;
+	letter-spacing: 0.5rpx;
+}
+
+.brand-picker-footer {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8rpx;
+	padding: 24rpx 40rpx 40rpx;
+	background: $app-bg-page;
+	font-size: $app-font-caption;
+	color: $app-text-3;
+	letter-spacing: 0.5rpx;
 }
 
 /* 积分失败弹窗样式 */
