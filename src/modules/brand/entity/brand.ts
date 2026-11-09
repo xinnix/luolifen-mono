@@ -25,6 +25,9 @@ export class BrandBrandEntity extends BaseEntity {
   @Column({ comment: '状态', dict: ['禁用', '启用'], default: 1 })
   status: number;
 
+  @Column({ comment: '排序（数值越小越靠前，小程序品牌墙/客服品牌选择按此排序）', default: 0 })
+  sortOrder: number;
+
   @Column({ comment: '码值前缀', default: 'A' })
   codePrefix: string;
 

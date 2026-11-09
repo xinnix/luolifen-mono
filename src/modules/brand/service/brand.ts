@@ -46,12 +46,12 @@ export class BrandBrandService extends BaseService {
     });
   }
 
-  //验真页品牌墙：启用品牌的 logo 清单（免登录，仅暴露展示字段）
+  //验真页品牌墙：启用品牌的 logo 清单（免登录，仅暴露展示字段），按 sortOrder 升序展示
   async listLogos() {
     return await this.brandBrandEntity.find({
       select: ['id', 'name', 'logo'],
       where: { isDeleted: 0, status: 1 },
-      order: { id: 'ASC' },
+      order: { sortOrder: 'ASC', id: 'ASC' },
     });
   }
 
@@ -67,10 +67,12 @@ export class BrandBrandService extends BaseService {
       return null;
     }
     if (!decryptedCode) return null;
-    //启用品牌量级小，全量取回内存做最长前缀匹配（前缀可能互为前缀，如 L 与 LLF）
+    //启用品牌量级小，全量取回内存做最长前缀匹配（前缀可能互为前缀，如 L 与 LLF）；
+    //按 sortOrder 升序取回，同长前缀并列时取排序靠前的品牌
     const brands = await this.brandBrandEntity.find({
       select: ['id', 'name', 'logo'],
       where: { isDeleted: 0, status: 1 },
+      order: { sortOrder: 'ASC', id: 'ASC' },
     });
     const matched = brands
       .filter((b) => b.codePrefix && decryptedCode.startsWith(b.codePrefix))
