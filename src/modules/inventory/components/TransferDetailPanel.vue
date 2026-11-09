@@ -169,6 +169,9 @@ v-model="scanCodeInput" placeholder="请扫描或输入条码" clearable
                                             transferData?.transferStartTime
                                         }}</span>
                                     </el-descriptions-item>
+                                    <el-descriptions-item v-if="transferData?.remark" label="备注" label-class-name="desc-label">
+                                        <span class="desc-value">{{ transferData?.remark }}</span>
+                                    </el-descriptions-item>
                                 </el-descriptions>
                             </div>
                         </div>

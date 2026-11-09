@@ -34,6 +34,7 @@ export function useAutoSave(
   outboundOrderNumber: Ref<string>,
   userInfo: Ref<any>,
   sourceDealerId?: Ref<number | undefined>,
+  remark?: Ref<string>,
 ) {
   // ============ 状态 ============
   const isEditingDraft = ref(false);
@@ -143,6 +144,7 @@ export function useAutoSave(
         brandId: selectedBrandId.value,
         brandName: selectedBrandId.value ? (brandsData.value.find((b: any) => b.id === selectedBrandId.value)?.name || '') : '',
         scannedMetadata: validItems,
+        remark: remark?.value?.trim() || undefined,
         status: 2,
       };
 
@@ -218,6 +220,9 @@ export function useAutoSave(
     currentDraftId.value = null;
     lastAutoSaveTime.value = null;
     isAutoSaving.value = false;
+    if (remark) {
+      remark.value = '';
+    }
     // 预生成新的出库单号：缩小后面板会被重置但不会重新调用 openNew，
     // 若不在此刷新，下一次缩小会复用同一单号，导致多个缩小单号一致
     outboundOrderNumber.value = generateOutboundOrderNumber();
@@ -278,6 +283,7 @@ export function useAutoSave(
       brandId: selectedBrandId.value,
       brandName: selectedBrandId.value ? (brandsData.value.find((b: any) => b.id === selectedBrandId.value)?.name || '') : '',
       scannedMetadata: validItems,
+      remark: remark?.value?.trim() || undefined,
       status: 2,
     };
 

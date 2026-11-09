@@ -421,10 +421,12 @@ const loadBrands = async () => {
 	}
 };
 
-// 品牌变化时重新查询(重置页码)
+// 品牌变化时重新查询(重置页码),并清空已选货品条件与弹窗内残留的旧品牌货品列表
 watch(
 	() => filterForm.brandId,
 	() => {
+		filterForm.catNumber = "";
+		productOptions.value = [];
 		pagination.page = 1;
 		loadData();
 	}
@@ -507,7 +509,7 @@ const handleViewDetail = async (row: any) => {
 	}
 };
 
-// 货品选择弹窗:product page 接口(fieldLike 含 catNumber/name)
+// 货品选择弹窗:keyWord 按货号/名称模糊搜索(后端 keyWordLikeFields),并限定当前品牌
 const productPickerVisible = ref(false);
 const productKeyword = ref("");
 const productOptions = ref<any[]>([]);
@@ -519,39 +521,17 @@ const loadProductOptions = async () => {
 	try {
 		const params: any = { page: 1, size: 50 };
 		if (productKeyword.value) {
-			// fieldLike 各字段为 AND 组合,无法单请求"货号或名称",
-			// 故并行两次查询(货号/名称)后合并去重
-			const [byCat, byName] = await Promise.all([
-				service.request({
-					url: "/admin/product/product/page",
-					method: "POST",
-					data: { ...params, catNumber: productKeyword.value },
-				}),
-				service.request({
-					url: "/admin/product/product/page",
-					method: "POST",
-					data: { ...params, name: productKeyword.value },
-				}),
-			]);
-			const seen = new Set<number>();
-			const merged: any[] = [];
-			for (const list of [byCat?.list || [], byName?.list || []]) {
-				for (const item of list) {
-					if (!seen.has(item.id)) {
-						seen.add(item.id);
-						merged.push(item);
-					}
-				}
-			}
-			productOptions.value = merged;
-		} else {
-			const res = await service.request({
-				url: "/admin/product/product/page",
-				method: "POST",
-				data: params,
-			});
-			productOptions.value = res?.list || [];
+			params.keyWord = productKeyword.value;
 		}
+		if (filterForm.brandId) {
+			params.brandId = filterForm.brandId;
+		}
+		const res = await service.request({
+			url: "/admin/product/product/page",
+			method: "POST",
+			data: params,
+		});
+		productOptions.value = res?.list || [];
 	} catch (error) {
 		console.error("搜索货品失败:", error);
 		productOptions.value = [];

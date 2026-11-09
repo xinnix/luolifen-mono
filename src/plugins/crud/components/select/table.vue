@@ -386,6 +386,19 @@ watch(
 	}
 );
 
+// 受控同步：外部清空 modelValue（如 cl-search 的 setForm 置空、表单重置）时，
+// 同步清掉内部已选列表，避免已选 tag 残留显示、与实际筛选条件不一致
+watch(
+	() => props.modelValue,
+	(val) => {
+		const empty = val == null || (isArray(val) && val.length == 0);
+		if (empty && !isEmpty(list.value)) {
+			list.value = [];
+			selection.value = [];
+		}
+	}
+);
+
 defineExpose({
 	set,
 	remove,

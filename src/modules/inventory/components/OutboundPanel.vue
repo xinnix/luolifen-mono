@@ -190,6 +190,21 @@ v-model="selectedDealerId" placeholder="请先选择源经销商" clearable filt
 									</el-form-item>
 								</el-col>
 							</el-row>
+							<!-- 备注：非必填，随发货提交并保存于暂存单 -->
+							<el-row :gutter="10">
+								<el-col :span="24">
+									<el-form-item label="备注">
+										<el-input
+											v-model="remark"
+											type="textarea"
+											:rows="2"
+											maxlength="200"
+											show-word-limit
+											resize="none"
+											placeholder="选填，可填写本次发货的补充说明（如物流、批次等信息）" />
+									</el-form-item>
+								</el-col>
+							</el-row>
 						</el-form>
 				</div>
 			</div>
@@ -479,6 +494,8 @@ const scanInput = ref('');
 const scannedItems = ref<any[]>([]);
 const activeCollapseItems = ref<string[]>([]);
 const outboundOrderNumber = ref<string>('');
+// 发货备注：非必填，随出库提交/暂存保存
+const remark = ref('');
 const scanMode = ref<'normal' | 'undo' | 'bind'>('normal');
 
 
@@ -655,7 +672,7 @@ const { scanStatistics, hasMultipleBrands, bindingStatistics, statistics } = use
 	} = useAutoSave(
 		props.service, scannedItems, selectedDealerId, selectedType, selectedDealerName,
 		selectedBrandId, brandsData, outboundOrderNumber, toRef(props, 'userInfo'),
-		sourceDealerId
+		sourceDealerId, remark
 	);
 
 
@@ -842,6 +859,7 @@ async function confirmOutbound() {
 				toDealerName: selectedDealerName.value,
 				scannedItems: scannedItems.value,
 				type: selectedType.value,
+				remark: remark.value.trim() || undefined,
 				brandId: outboundBrandId,
 				brandName: outboundBrandName
 			};
@@ -1121,6 +1139,7 @@ async function handleDialogClose() {
 		const targetDealerId = draftData.toDealerId;
 		const sourceDealerFromDraft = draftData.fromDealerId;
 		outboundOrderNumber.value = draftData.transferOrderNumber || '';
+		remark.value = draftData.remark || '';
 
 		// 恢复品牌筛选
 		if (draftData.brandId != null) {

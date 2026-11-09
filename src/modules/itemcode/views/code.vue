@@ -467,6 +467,8 @@ const Search = useSearch({
 					placeholder: t('请选择品牌'),
 					onChange(val: any) {
 						selectedBrand.value = val;
+						// 切换品牌后已选批次不再属于新品牌，清掉批次筛选
+						Search.value?.setForm('productBatchId', undefined);
 						// 与产品列表页一致：切换品牌后回到第 1 页，避免停留超出数据范围的页码
 						refresh({ brandId: val, page: 1 });
 					}
@@ -483,6 +485,8 @@ const Search = useSearch({
 				props: {
 					title: t('选择产品批次'),
 					service: service.itemcode.productbatch,
+					// 固定查询参数（函数形式：每次刷新取当前品牌），批次列表限定当前品牌下
+					params: () => (selectedBrand.value ? { brandId: selectedBrand.value } : {}),
 					columns: [
 						{ label: t('批次号'), prop: 'batchNo', minWidth: 120 },
 						{ label: t('产品名称'), prop: 'productName', minWidth: 140 },

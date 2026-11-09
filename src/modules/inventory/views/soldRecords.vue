@@ -495,17 +495,19 @@ const searchStores = async (query: string) => {
     }
 };
 
-// 品牌变化时：清空已选门店、重载门店选项，并同步刷新汇总列表与统计
+// 品牌变化时：清空已选门店与产品、重载门店选项，并同步刷新汇总列表与统计
 watch(() => filterForm.brandId, async (brandId) => {
     filterForm.soldDealerId = undefined;
+    filterForm.productId = undefined;
     storeOptions.value = [];
+    productOptions.value = [];
     if (brandId) {
         await loadStores();
     }
     loadSummaryData();
 });
 
-// 搜索产品
+// 搜索产品（限定当前品牌下；未选品牌时不过滤）
 const searchProducts = async (query: string) => {
     if (!query) {
         productOptions.value = [];
@@ -514,14 +516,19 @@ const searchProducts = async (query: string) => {
 
     productSearchLoading.value = true;
     try {
+        const data: any = {
+            page: 1,
+            size: 20,
+            keyWord: query
+        };
+        if (filterForm.brandId) {
+            data.brandId = filterForm.brandId;
+        }
+
         const res = await service.request({
             url: '/admin/product/product/page',
             method: 'POST',
-            data: {
-                page: 1,
-                size: 20,
-                keyWord: query
-            }
+            data
         });
 
         if (res && res.list) {
