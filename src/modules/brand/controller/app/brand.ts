@@ -15,7 +15,7 @@ import { Get, Query } from '@midwayjs/core';
  */
 @CoolUrlTag({
   key: TagTypes.IGNORE_TOKEN,
-  value: ['findByCodePrefix', 'findByAppId', 'logoList'],
+  value: ['findByCodePrefix', 'findByAppId', 'logoList', 'findByCode'],
 })
 @CoolController({
   api: ['add', 'delete', 'update', 'info', 'list', 'page'],
@@ -57,5 +57,12 @@ export class AppBrandBrandController extends BaseController {
   @Get('/logoList')
   async logoList() {
     return this.ok(await this.brandBrandService.listLogos());
+  }
+
+  //联系客服按码推断品牌（免登录）：验真失败但解密成功时，
+  //由码值前缀定位品牌，免用户手选
+  @Get('/findByCode')
+  async findByCode(@Query('code') code: string) {
+    return this.ok(await this.brandBrandService.findByCode(code));
   }
 }
