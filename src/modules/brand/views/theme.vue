@@ -115,7 +115,11 @@ const Upsert = useUpsert({
 			label: t("排序"),
 			prop: "sortOrder",
 			span: 12,
-			component: { name: "el-input-number", props: { min: 0, max: 999 } },
+			// valueOnClear: 0 —— 清空输入提交 0（列 NOT NULL，清空提交 null 会在严格模式下报 1048）
+			component: {
+				name: "el-input-number",
+				props: { min: 0, max: 999, valueOnClear: 0 },
+			},
 		},
 		{
 			label: t("状态"),
