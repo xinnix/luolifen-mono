@@ -152,9 +152,10 @@ v-model="filterForm.dateRange" type="daterange" range-separator="至"
             </el-row>
         </div>
 
-        <!-- 数据表格 -->
+        <!-- 数据表格:表格区占满剩余高度,表格内部滚动,分页固定可见 -->
         <div class="table-section">
-            <el-table :data="tableData" v-loading="loading" stripe border max-height="600" class="summary-table">
+            <div class="summary-table-wrap">
+                <el-table :data="tableData" v-loading="loading" stripe border height="100%" class="summary-table">
                 <el-table-column type="index" label="序号" width="60" align="center" />
 
                 <el-table-column prop="soldDealerName" label="门店" min-width="150" show-overflow-tooltip>
@@ -247,7 +248,8 @@ v-model="filterForm.dateRange" type="daterange" range-separator="至"
                 </el-table-column>
 
 
-            </el-table>
+                </el-table>
+            </div>
 
             <!-- 分页 -->
             <div class="pagination-section">
@@ -697,6 +699,13 @@ onMounted(async () => {
 
 <style lang="scss" scoped>
 .sold-records-container {
+    // 框架 .app-views 是固定高度 + overflow:hidden 的容器,页面必须全高布局,
+    // 否则内容超高会把分页裁剪出可视区
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-sizing: border-box;
     padding: 20px;
     background: #f5f7fa;
 }
@@ -720,6 +729,7 @@ onMounted(async () => {
 }
 
 .filter-section {
+    flex-shrink: 0;
     background: white;
     padding: 20px;
     border-radius: 8px;
@@ -734,6 +744,7 @@ onMounted(async () => {
 }
 
 .stats-cards {
+    flex-shrink: 0;
     margin-bottom: 20px;
 
     .stat-card {
@@ -825,10 +836,19 @@ onMounted(async () => {
 }
 
 .table-section {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
     background: white;
     border-radius: 8px;
     padding: 20px;
     box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
+
+    .summary-table-wrap {
+        flex: 1;
+        min-height: 0;
+    }
 
     .summary-table {
 
@@ -872,6 +892,7 @@ onMounted(async () => {
     }
 
     .pagination-section {
+        flex-shrink: 0;
         margin-top: 20px;
         display: flex;
         justify-content: flex-end;
