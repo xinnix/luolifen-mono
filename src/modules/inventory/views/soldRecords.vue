@@ -286,6 +286,11 @@ v-model:current-page="pagination.page" v-model:page-size="pagination.size"
 </template>
 
 <script lang="ts" setup>
+defineOptions({
+    // 与菜单路由 /inventory/soldRecords 的 keep-alive 匹配串一致
+    name: 'inventory-soldRecords',
+});
+
 import { ref, reactive, onMounted, computed, inject, watch } from 'vue';
 import { ElMessage } from 'element-plus';
 import {
