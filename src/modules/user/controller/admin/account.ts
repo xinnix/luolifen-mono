@@ -4,6 +4,7 @@ import { UserAccountEntity } from '../../entity/account';
 import { UserAccountService } from '../../service/account';
 import { UserInfoEntity } from '../../entity/info';
 import { BrandBrandEntity } from '../../../brand/entity/brand';
+import { DealerDealerEntity } from '../../../dealer/entity/dealer';
 import { BaseSysUserService } from '../../../base/service/sys/user';
 import { SelectQueryBuilder } from 'typeorm';
 
@@ -28,6 +29,9 @@ import { SelectQueryBuilder } from 'typeorm';
       'b.phone as userPhone',
       'b.avatarUrl',
       'b.identity',
+      // 用户（多为美容师）在 user_info 上的归属门店名；美容师账户行(accountType=1)自身的
+      // dealerId/dealerName 冗余字段在销售池加分时不落值，门店展示以此字段为主
+      'e.name as expertDealerName',
       'd.name as brandName',
     ],
     join: [
@@ -41,6 +45,12 @@ import { SelectQueryBuilder } from 'typeorm';
         entity: BrandBrandEntity,
         alias: 'd',
         condition: 'a.brandId = d.id',
+        type: 'leftJoin',
+      },
+      {
+        entity: DealerDealerEntity,
+        alias: 'e',
+        condition: 'b.dealerId = e.id',
         type: 'leftJoin',
       },
     ],
