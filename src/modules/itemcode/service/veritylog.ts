@@ -9,6 +9,7 @@ import { Repository } from 'typeorm';
 import { ILogger } from '@midwayjs/logger';
 import { ItemCodeVerifyLogEntity } from '../entity/verifylog';
 import { ItemCodeVerifyFlowEntity } from '../entity/verify_flow';
+import { ItemcodeGeocodeQueue } from '../queue/geocode';
 import { ItemCodeCodeEntity } from '../entity/code';
 import { ItemCodeProductBatchEntity } from '../entity/productbatch';
 import { ProductProductEntity } from '../../product/entity/product';
@@ -59,9 +60,15 @@ export class ItemcodeVerifyLogService extends BaseService {
   @Inject()
   userAccountService: UserAccountService;
 
+  @Inject()
+  itemcodeGeocodeQueue: ItemcodeGeocodeQueue;
+
   /**
    * 写入扫码流水(每次扫码一条)
    * 身份/昵称取扫码时刻快照落库,读取时无需联表
+   * verifyTime 必须由调用方传入与汇总表相同的 now:
+   * 两表 verifyTime 为 datetime(0),MySQL 对小数秒四舍五入,两个独立 new Date()
+   * 跨舍入边界会让真实首扫的流水时间反而小于汇总时间,被永久误判为重复
    * 流水是审计增强数据:写入失败仅记日志、不阻断验真主流程(按码汇总表已有兜底)
    */
   private async saveVerifyFlow(param: {
@@ -71,6 +78,7 @@ export class ItemcodeVerifyLogService extends BaseService {
     latitude: number | null;
     longitude: number | null;
     codeInfo?: ItemCodeCodeEntity | null;
+    verifyTime?: Date;
   }) {
     try {
       let identity: string | null = null;
@@ -83,9 +91,9 @@ export class ItemcodeVerifyLogService extends BaseService {
         identity = user?.identity || null;
         userNickName = user?.nickName || null;
       }
-      await this.itemCodeVerifyFlowEntity.insert({
+      const res = await this.itemCodeVerifyFlowEntity.insert({
         code: param.code,
-        verifyTime: new Date(),
+        verifyTime: param.verifyTime || new Date(),
         verifyResult: param.verifyResult,
         userId: param.userId || null,
         identity,
@@ -97,6 +105,17 @@ export class ItemcodeVerifyLogService extends BaseService {
         latitude: param.latitude,
         longitude: param.longitude,
       });
+      // 异步补扫码地区:投递到逆地理编码队列解析省市区回填。
+      // 不 await、投递失败静默(fire-and-forget),不阻断验真主流程;漏投的行由 fillMissingRegions 幂等补跑
+      if (param.latitude != null && param.longitude != null) {
+        this.itemcodeGeocodeQueue
+          .add({
+            id: Number(res.identifiers?.[0]?.id ?? res.raw?.insertId),
+            latitude: param.latitude,
+            longitude: param.longitude,
+          })
+          .catch(() => {});
+      }
     } catch (e: any) {
       this.logger.error(`扫码流水写入失败 code=${param.code}: ${e?.message}`);
     }
@@ -115,6 +134,9 @@ export class ItemcodeVerifyLogService extends BaseService {
   ) {
     // 对 code 进行解密
     const decryptedCode = this.itemCodeBatchService.decryptCode(code);
+
+    // 本次验真的统一时间戳:汇总表与流水表共用,保证首扫两表时间一致(首/重复判定依赖)
+    const now = new Date();
 
     // 位置信息为可选项：用户可能拒绝授权模糊位置或获取失败，不影响验真主流程
     // 有坐标时用于窜货(门店距离)判断，无坐标时日志中经纬度记为空
@@ -145,6 +167,7 @@ export class ItemcodeVerifyLogService extends BaseService {
         userId,
         latitude,
         longitude,
+        verifyTime: now,
       });
       //插入一条验证失败的log;
       const codeVerifyLog = await this.itemCodeVerifyLogEntity.findOne({
@@ -165,7 +188,7 @@ export class ItemcodeVerifyLogService extends BaseService {
           verifyResult: 0,
           verifyCount: 1,
           verifyUserIds: userId ? [userId.toString()] : [],
-          verifyTime: new Date(),
+          verifyTime: now,
           latitude,
           longitude,
         });
@@ -186,6 +209,7 @@ export class ItemcodeVerifyLogService extends BaseService {
         latitude,
         longitude,
         codeInfo,
+        verifyTime: now,
       });
       throw new CoolCommException('该码已失效');
     }
@@ -262,7 +286,7 @@ export class ItemcodeVerifyLogService extends BaseService {
         verifyResult: 1,
         verifyCount: 1,
         verifyUserIds: userId ? [userId.toString()] : [],
-        verifyTime: new Date(),
+        verifyTime: now,
       });
     } else {
       // 更新验证次数
@@ -282,6 +306,7 @@ export class ItemcodeVerifyLogService extends BaseService {
       latitude,
       longitude,
       codeInfo,
+      verifyTime: now,
     });
 
     const result = await this.itemCodeVerifyLogEntity.findOne({

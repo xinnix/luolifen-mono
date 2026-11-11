@@ -14,6 +14,8 @@ export class ItemCodeVerifyFlowEntity extends BaseEntity {
   @Column({ comment: '一物一码(明文码值,同 item_code_code.codeValue)' })
   code: string;
 
+  // 扫码记录列表按时间范围过滤/排序的主索引(复合索引左侧是 code,服务不了该场景)
+  @Index('idx_item_code_verify_flow_verify_time', ['verifyTime'])
   @Column({ comment: '本次验真时间', type: 'datetime' })
   verifyTime: Date;
 
@@ -62,4 +64,18 @@ export class ItemCodeVerifyFlowEntity extends BaseEntity {
     nullable: true,
   })
   latitude: number;
+
+  // 以下三列由高德逆地理编码异步回填(queue/geocode.ts),坐标为空或解析失败时为空
+  @Column({
+    comment: '扫码省(高德逆地理编码,坐标为空或解析失败时为空)',
+    length: 64,
+    nullable: true,
+  })
+  province: string;
+
+  @Column({ comment: '扫码市(直辖市时高德city为空,回落取省)', length: 64, nullable: true })
+  city: string;
+
+  @Column({ comment: '扫码区', length: 64, nullable: true })
+  district: string;
 }

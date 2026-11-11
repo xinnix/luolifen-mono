@@ -6,6 +6,8 @@ import { Column, Entity, Index } from 'typeorm';
  */
 @Entity('item_code_verify_log')
 export class ItemCodeVerifyLogEntity extends BaseEntity {
+  // 扫码记录页按 code LEFT JOIN 本表判定首次/重复扫码,无索引会逐行全表扫
+  @Index()
   @Column({ comment: '一物一码' })
   code: string;
 
