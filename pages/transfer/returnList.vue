@@ -38,7 +38,7 @@
 
 			<!-- 退货记录列表 -->
 			<view class="record-list">
-				<view v-for="(item, index) in list" :key="index" class="record-card">
+				<view v-for="item in list" :key="item.id" class="record-card">
 					<view class="card-header">
 						<view
 							class="quality-badge"
@@ -91,6 +91,12 @@
 						searchKeyword ? "没有找到匹配的退货记录" : "暂无退货记录"
 					}}</text>
 				</view>
+
+				<!-- 底部加载状态 -->
+				<view v-if="list.length > 0" class="load-more">
+					<text v-if="pager.loading" class="load-more-text">加载中...</text>
+					<text v-else-if="pager.finished" class="load-more-text">没有更多了</text>
+				</view>
 			</view>
 
 			<!-- 扫码退货悬浮按钮 -->
@@ -107,7 +113,7 @@ import { ref } from "vue";
 import { usePager, service } from "/@/cool";
 import { onShow } from "@dcloudio/uni-app";
 
-const { onRefresh, list } = usePager();
+const { pager, onRefresh, list } = usePager();
 
 // 搜索相关状态
 const searchKeyword = ref("");
@@ -123,7 +129,13 @@ const qualityOptions = [
 ];
 
 function refresh(params?: any) {
-	const { data, next } = onRefresh(params);
+	// 上拉翻页（page>1）走追加；其余调用（onShow/搜索/筛选）一律重置回第 1 页并清空列表，
+	// 防止翻页后 pager.params 残留的旧页码导致重复追加
+	const isLoadMore = Number(params?.page) > 1;
+	const { data, next } = onRefresh(
+		isLoadMore ? params : { ...params, page: 1 },
+		{ clear: !isLoadMore }
+	);
 
 	const queryParams: any = {
 		...data,
@@ -186,6 +198,9 @@ const goToReturnHandle = () => {
 onShow(() => {
 	refresh();
 });
+
+// 暴露 refresh 给 usePager：onReachBottom 触发的上拉翻页经由组件代理调用页面 refresh
+defineExpose({ refresh });
 </script>
 
 <style lang="scss" scoped>
@@ -284,6 +299,18 @@ onShow(() => {
 // 退货记录列表
 .record-list {
 	padding: 24rpx;
+}
+
+// 底部加载状态
+.load-more {
+	display: flex;
+	justify-content: center;
+	padding: 24rpx 0;
+
+	.load-more-text {
+		font-size: 24rpx;
+		color: #9ca3af;
+	}
 }
 
 .record-card {

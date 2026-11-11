@@ -33,6 +33,9 @@ export function usePager<T = any>(data: T[] = []) {
 	// 事件
 	const events: any = {};
 
+	// 请求代际计数：用于丢弃并发时的过期响应
+	let refreshSeq = 0;
+
 	// 列表
 	const list = computed(() => pager.list);
 
@@ -65,6 +68,8 @@ export function usePager<T = any>(data: T[] = []) {
 			if (params.page == 1) {
 				pager.list = [];
 				pager.finished = false;
+				// 同步重置页码，避免重置请求失败后残留旧页码（下次翻页跳页）
+				pager.pagination = { ...pager.pagination, page: 1 };
 			}
 		}
 
@@ -84,10 +89,17 @@ export function usePager<T = any>(data: T[] = []) {
 
 		pager.loading = true;
 
+		// 请求代际：新请求发出后，在途旧响应（如翻页途中切换了筛选）直接丢弃，
+		// 防止过期数据追加进列表或覆盖分页信息
+		const seq = ++refreshSeq;
+
 		// 完成
 		function done() {
 			ui.hideLoading();
-			pager.loading = false;
+			// 仅最新一代请求负责复位 loading（旧请求完成时可能仍有新请求在途）
+			if (seq === refreshSeq) {
+				pager.loading = false;
+			}
 		}
 
 		return {
@@ -96,11 +108,25 @@ export function usePager<T = any>(data: T[] = []) {
 			next: (req: Promise<Res>) => {
 				return new Promise((resolve, reject) => {
 					req.then((res: Res) => {
+						// 过期响应：已被更新的请求取代，静默丢弃
+						if (seq !== refreshSeq) {
+							resolve(res);
+							return;
+						}
+
 						// 设置列表数据
 						if (data.page == 1) {
 							pager.list = res.list;
 						} else {
-							pager.list.push(...res.list);
+							// 追加时按 id 去重：浏览期间数据漂移（他端撤回/新增使排序边界移动）
+							// 可能让相邻两页出现同一条记录，去重防止列表重复卡片
+							const existIds = new Set(
+								pager.list.map((x: any) => x?.id).filter((v) => v != null)
+							);
+							const fresh = res.list.filter(
+								(x: any) => x?.id == null || !existIds.has(x.id)
+							);
+							pager.list.push(...fresh);
 						}
 
 						// 追加事件
@@ -108,14 +134,23 @@ export function usePager<T = any>(data: T[] = []) {
 							events.onData(res.list);
 						}
 
-						// 是否加载完成
-						pager.finished = pager.list.length === res.pagination.total;
+						// 是否加载完成：本页不满（返回条数<每页条数）即无下一页；
+						// 兼用总数兜底，避免他端增删导致 total 漂移时触底反复发空请求
+						pager.finished =
+							res.list.length < data.size ||
+							pager.list.length >= res.pagination.total;
 						// 分页信息
 						pager.pagination = res.pagination;
 
 						done();
 						resolve(res);
 					}).catch((err) => {
+						// 过期请求失败不提示，也不影响最新请求的 loading 态
+						if (seq !== refreshSeq) {
+							reject(err);
+							return;
+						}
+
 						done();
 						ui.showToast(err.message);
 						reject(err);

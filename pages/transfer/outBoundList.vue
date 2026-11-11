@@ -1,59 +1,62 @@
 <template>
 	<cl-page>
 		<view class="outbound-page">
-			<!-- 搜索区域 -->
-			<view class="search-section">
-				<view class="search-bar">
-					<view class="search-input-wrapper">
-						<uni-icons type="search" size="20" color="#9CA3AF"></uni-icons>
-						<input
-							class="search-input"
-							type="text"
-							placeholder="搜索转运单号、收货方"
-							v-model="searchKeyword"
-							@input="onSearchInput"
-							@confirm="handleSearch"
-						/>
-						<view v-if="searchKeyword" class="clear-btn" @click="clearSearch">
-							<uni-icons type="clear" size="16" color="#9CA3AF"></uni-icons>
+			<!-- 顶部固定区域（吸顶） -->
+			<view class="page-sticky-header">
+				<!-- 搜索区域 -->
+				<view class="search-section">
+					<view class="search-bar">
+						<view class="search-input-wrapper">
+							<uni-icons type="search" size="20" color="#9CA3AF"></uni-icons>
+							<input
+								class="search-input"
+								type="text"
+								placeholder="搜索转运单号、收货方"
+								v-model="searchKeyword"
+								@input="onSearchInput"
+								@confirm="handleSearch"
+							/>
+							<view v-if="searchKeyword" class="clear-btn" @click="clearSearch">
+								<uni-icons type="clear" size="16" color="#9CA3AF"></uni-icons>
+							</view>
+						</view>
+						<view class="filter-btn" @click="showFilterModal">
+							<uni-icons type="settings" size="20" color="#6B7280"></uni-icons>
+							<text class="filter-text">筛选</text>
+							<view v-if="hasActiveFilter" class="filter-dot"></view>
 						</view>
 					</view>
-					<view class="filter-btn" @click="showFilterModal">
-						<uni-icons type="settings" size="20" color="#6B7280"></uni-icons>
-						<text class="filter-text">筛选</text>
-						<view v-if="hasActiveFilter" class="filter-dot"></view>
-					</view>
-				</view>
-				
-				<!-- 状态筛选 -->
-				<view class="status-filter-section">
-					<view class="status-filter-tabs">
-						<view
-							v-for="status in statusOptions"
-							:key="status.value"
-							class="status-tab"
-							:class="{ active: selectedStatus === status.value }"
-							@click="selectStatus(status.value)"
-						>
-							<text class="status-tab-text">{{ status.label }}</text>
-						</view>
-					</view>
-				</view>
-			</view>
 
-			<!-- 扫码发货按钮 -->
-			<view class="scan-deliver-section">
-				<view class="scan-deliver-btn" @click="goToScanDeliver">
-					<uni-icons type="scan" size="20" color="#fff"></uni-icons>
-					<text class="scan-text">扫码发货</text>
+					<!-- 状态筛选 -->
+					<view class="status-filter-section">
+						<view class="status-filter-tabs">
+							<view
+								v-for="status in statusOptions"
+								:key="status.value"
+								class="status-tab"
+								:class="{ active: selectedStatus === status.value }"
+								@click="selectStatus(status.value)"
+							>
+								<text class="status-tab-text">{{ status.label }}</text>
+							</view>
+						</view>
+					</view>
+				</view>
+
+				<!-- 扫码发货按钮 -->
+				<view class="scan-deliver-section">
+					<view class="scan-deliver-btn" @click="goToScanDeliver">
+						<uni-icons type="scan" size="20" color="#fff"></uni-icons>
+						<text class="scan-text">扫码发货</text>
+					</view>
 				</view>
 			</view>
 
 			<!-- 流转单列表 -->
 			<view class="transfer-list">
 				<view
-					v-for="(item, index) in list"
-					:key="index"
+					v-for="item in list"
+					:key="item.id"
 					class="transfer-card"
 					:class="{ completed: item.status === 'completed' }"
 				>
@@ -110,6 +113,12 @@
 					<text class="empty-text">{{
 						searchKeyword || hasActiveFilter ? "没有找到匹配的流转单" : "暂无发货流转单"
 					}}</text>
+				</view>
+
+				<!-- 底部加载状态 -->
+				<view v-if="list.length > 0" class="load-more">
+					<text v-if="pager.loading" class="load-more-text">加载中...</text>
+					<text v-else-if="pager.finished" class="load-more-text">没有更多了</text>
 				</view>
 			</view>
 
@@ -180,7 +189,7 @@ import { usePager, service } from "/@/cool";
 import { useUserStore } from "/@/cool/store/user";
 import { onShow } from "@dcloudio/uni-app";
 
-const { onRefresh, list } = usePager();
+const { pager, onRefresh, list } = usePager();
 const user = useUserStore();
 
 // 搜索相关状态
@@ -208,7 +217,13 @@ const hasActiveFilter = computed(() => {
 });
 
 function refresh(params?: any) {
-	const { data, next } = onRefresh(params);
+	// 上拉翻页（page>1）走追加；其余调用（onShow/搜索/筛选）一律重置回第 1 页并清空列表，
+	// 防止翻页后 pager.params 残留的旧页码导致重复追加
+	const isLoadMore = Number(params?.page) > 1;
+	const { data, next } = onRefresh(
+		isLoadMore ? params : { ...params, page: 1 },
+		{ clear: !isLoadMore }
+	);
 
 	// 构建查询参数
 	const queryParams: any = {
@@ -401,12 +416,24 @@ onShow(() => {
 	}
 	refresh();
 });
+
+// 暴露 refresh 给 usePager：onReachBottom 触发的上拉翻页经由组件代理调用页面 refresh
+defineExpose({ refresh });
 </script>
 
 <style lang="scss" scoped>
 .outbound-page {
 	min-height: 100vh;
 	background: #f8fafc;
+}
+
+// 顶部固定区域（吸顶）：搜索 + 状态筛选 + 扫码发货按钮，
+// 页面原生滚动时固定在顶部，触底翻页/下拉刷新机制不受影响
+.page-sticky-header {
+	position: sticky;
+	top: 0;
+	z-index: 100;
+	background: #ffffff;
 }
 
 // 顶部导航栏
@@ -592,6 +619,18 @@ onShow(() => {
 // 流转单列表
 .transfer-list {
 	padding: 24rpx;
+}
+
+// 底部加载状态
+.load-more {
+	display: flex;
+	justify-content: center;
+	padding: 24rpx 0;
+
+	.load-more-text {
+		font-size: 24rpx;
+		color: #9ca3af;
+	}
 }
 
 // 流转单卡片

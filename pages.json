@@ -76,13 +76,15 @@
 				{
 					"path": "inBoundList",
 					"style": {
-						"navigationBarTitleText": "收货列表"
+						"navigationBarTitleText": "收货列表",
+						"enablePullDownRefresh": true
 					}
 				},
 				{
 					"path": "outBoundList",
 					"style": {
-						"navigationBarTitleText": "发货列表"
+						"navigationBarTitleText": "发货列表",
+						"enablePullDownRefresh": true
 					}
 				},
 				{
@@ -94,7 +96,8 @@
 				{
 					"path": "returnList",
 					"style": {
-						"navigationBarTitleText": "用户退货"
+						"navigationBarTitleText": "用户退货",
+						"enablePullDownRefresh": true
 					}
 				}
 			]
