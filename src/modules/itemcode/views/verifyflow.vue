@@ -3,6 +3,15 @@
 		<cl-row>
 			<!-- 刷新按钮 -->
 			<cl-refresh-btn />
+			<!-- 补全历史扫码地区：批量投递逆地理编码队列(幂等,只处理有坐标且缺地区的行) -->
+			<el-button
+				v-if="service.itemcode.verifyflow._permission?.fillMissingRegions"
+				type="warning"
+				:loading="fillLoading"
+				@click="onFillRegions"
+			>
+				补全历史地区
+			</el-button>
 			<!-- 导出按钮 -->
 			<cl-export-btn :columns="Table?.columns" :data="onExportData" />
 			<cl-flex1 />
@@ -101,6 +110,7 @@ import { useCrud, useTable, useSearch } from "@cool-vue/crud";
 import { useCool } from "/@/cool";
 import { useI18n } from "vue-i18n";
 import { ref, onMounted } from "vue";
+import { ElMessage, ElMessageBox } from "element-plus";
 import dayjs from "dayjs";
 import { useUserStore } from "../../base/store/user";
 
@@ -370,6 +380,29 @@ const detailRow = ref<any>(null);
 function openDetail(row: any) {
 	detailRow.value = row;
 	detailVisible.value = true;
+}
+
+// 补全历史地区：后端查「有坐标且省份为空」的行批量投递逆地理编码队列，限速异步回填（幂等可重复点）
+const fillLoading = ref(false);
+async function onFillRegions() {
+	try {
+		await ElMessageBox.confirm(
+			"将有坐标但缺少地区的历史扫码记录批量解析回填省市区（后台限速处理，无需等待，可重复执行）。继续？",
+			"补全历史地区",
+			{ type: "warning", confirmButtonText: "开始补全", cancelButtonText: "取消" }
+		);
+	} catch {
+		return;
+	}
+	fillLoading.value = true;
+	try {
+		const res: any = await service.itemcode.verifyflow.fillMissingRegions({});
+		ElMessage.success(`已入队 ${res?.total ?? 0} 条，后台限速回填中，稍后刷新页面查看`);
+	} catch (e: any) {
+		ElMessage.error(e?.message || "补全失败");
+	} finally {
+		fillLoading.value = false;
+	}
 }
 
 // cl-export-btn 导出：走分页接口，带当前全部筛选导出（流水表量大，不做无时间范围的全量导出）
