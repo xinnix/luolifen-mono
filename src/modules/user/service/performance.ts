@@ -10,7 +10,7 @@ import { UserGuidePerformanceRecordEntity } from '../entity/guidePerformanceReco
 import { ConfConfEntity } from '../../globalConf/entity/conf';
 import { ConfConfService } from '../../globalConf/service/conf';
 import { ItemCodeCodeEntity } from '../../itemcode/entity/code';
-import { ItemCodeVerifyLogEntity } from '../../itemcode/entity/verifylog';
+import { ItemCodeVerifyFlowEntity } from '../../itemcode/entity/verify_flow';
 import { PHONE_AUTH_REQUIRED } from '../constant/errorCode';
 import dayjs = require('dayjs');
 
@@ -69,8 +69,8 @@ export class UserGuidePerformanceService extends BaseService {
   @InjectEntityModel(ItemCodeCodeEntity)
   itemCodeCodeEntity: Repository<ItemCodeCodeEntity>;
 
-  @InjectEntityModel(ItemCodeVerifyLogEntity)
-  itemCodeVerifyLogEntity: Repository<ItemCodeVerifyLogEntity>;
+  @InjectEntityModel(ItemCodeVerifyFlowEntity)
+  itemCodeVerifyFlowEntity: Repository<ItemCodeVerifyFlowEntity>;
 
   @Inject()
   ctx;
@@ -284,9 +284,11 @@ export class UserGuidePerformanceService extends BaseService {
       let lat = param.latitude;
       let lng = param.longitude;
       if (lat == null || lng == null) {
-        const log = await this.itemCodeVerifyLogEntity.findOne({
+        // 回退到该码最近一次扫码流水中的坐标(流水每次扫码都记录,比原按码汇总行更准;
+        // id DESC 兜同秒并列时排序稳定)
+        const log = await this.itemCodeVerifyFlowEntity.findOne({
           where: { code },
-          order: { verifyTime: 'DESC' },
+          order: { verifyTime: 'DESC', id: 'DESC' },
         });
         lat = log?.latitude;
         lng = log?.longitude;

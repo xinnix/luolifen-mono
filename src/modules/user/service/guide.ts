@@ -200,8 +200,12 @@ export class UserGuideService extends BaseService {
    * 批量导入美导（后台 Excel 导入，逐行校验，行级失败收集）
    * - 归属品牌：brandId 必传，整批美导统一归属该品牌（brandId/brandName 落到美导自身）；
    * - 行内校验：姓名/手机号必填、手机号格式、批内手机号/编号重复；
+   * - 重复处理（按业务员编号匹配更新）：编号非空且库内存在同编号美导 →
+   *   仅更新该美导的 brandId/brandName（其余字段以库内为准不覆盖），计 updatedCount；
+   *   编号为空且手机号已存在、或编号未匹配到但手机号被占用 → 拦截进 failList（无编号
+   *   无法定位更新目标/编号与库内不一致，静默覆盖有风险）；
    * - 归属：美导均归属总部，导入时统一指定 dealerId=1（不按行匹配经销商）；
-   * - 库内校验：美导手机号重复、美容师身份冲突、编号已存在；
+   * - 库内校验（新增路径）：美导手机号重复、美容师身份冲突；
    * - 编号为空自动生成（guideCode 有唯一索引，多行空串会撞 ER_DUP_ENTRY 变 500）；
    * - 通过的行入库，失败的行连同原因返回 failList，由前端汇总导出失败清单 Excel。
    * rowNo 由前端按 Excel 行号传入（首行为表头），用于失败清单定位。
@@ -304,8 +308,9 @@ export class UserGuideService extends BaseService {
     }
 
     let validRows: { rowNo: number; data: any }[] = [];
+    const updateRows: { id: number; guideCode: string; rowNo: number }[] = [];
 
-    // ===== 库内批量查重 → 过滤冲突行（一次批量查询，避免逐行查库） =====
+    // ===== 库内批量查重 → 编号匹配更新 / 新增 / 冲突拦截（一次批量查询，避免逐行查库） =====
     if (rows.length > 0) {
       const phones = rows.map(r => r.data.phone);
       const codes = rows.map(r => r.data.guideCode).filter(Boolean);
@@ -321,21 +326,35 @@ export class UserGuideService extends BaseService {
         codes.length
           ? this.userGuideEntity.find({
               where: { guideCode: In(codes) },
-              select: ['guideCode'],
+              select: ['id', 'guideCode'],
             })
           : Promise.resolve([] as UserGuideEntity[]),
       ]);
       const guidePhones = new Set(existGuides.map(x => x.phone));
       const expertPhones = new Set(existExperts.map(x => x.phone));
-      const existCodesSet = new Set(existCodes.map(x => x.guideCode));
+      const existByCode = new Map(
+        existCodes.map(x => [x.guideCode, x] as [string, UserGuideEntity])
+      );
 
       for (const row of rows) {
-        if (guidePhones.has(row.data.phone)) {
+        // 按业务员编号匹配到已有美导 → 仅更新品牌字段（其余以库内为准不覆盖）
+        const byCode = row.data.guideCode
+          ? existByCode.get(row.data.guideCode)
+          : null;
+        if (byCode) {
+          updateRows.push({
+            id: byCode.id,
+            guideCode: row.data.guideCode,
+            rowNo: row.rowNo,
+          });
+        } else if (guidePhones.has(row.data.phone)) {
           fail(
             row.rowNo,
             row.data.name,
             row.data.phone,
-            '该手机号已被绑定为美导'
+            row.data.guideCode
+              ? `编号 ${row.data.guideCode} 库内不存在，且手机号已被绑定为美导（编号与库内不一致，请核对）`
+              : '该手机号已被绑定为美导，编号为空无法按编号更新，请补充编号'
           );
         } else if (expertPhones.has(row.data.phone)) {
           fail(
@@ -344,22 +363,20 @@ export class UserGuideService extends BaseService {
             row.data.phone,
             '该手机号已绑定美容师，该用户只能拥有一种身份'
           );
-        } else if (
-          row.data.guideCode &&
-          existCodesSet.has(row.data.guideCode)
-        ) {
-          fail(
-            row.rowNo,
-            row.data.name,
-            row.data.phone,
-            `编号 ${row.data.guideCode} 已存在`
-          );
         } else {
           validRows.push(row);
         }
       }
 
-      // ===== 落库：编号为空自动生成（防多行空串撞 guideCode 唯一索引） =====
+      // ===== 更新落库：只动品牌字段 =====
+      for (const u of updateRows) {
+        await this.userGuideEntity.update(u.id, {
+          brandId: brand.id,
+          brandName: brand.name,
+        });
+      }
+
+      // ===== 新增落库：编号为空自动生成（防多行空串撞 guideCode 唯一索引） =====
       const usedCodes = new Set<string>(seenCodes.keys());
       for (const row of validRows) {
         if (!row.data.guideCode) {
@@ -372,6 +389,7 @@ export class UserGuideService extends BaseService {
 
     return {
       successCount: validRows.length,
+      updatedCount: updateRows.length,
       failCount: failList.length,
       failList,
     };
