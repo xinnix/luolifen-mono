@@ -43,6 +43,13 @@
 						{{ String(scope.row.isFirst) === "1" ? "首次" : "重复" }}
 					</el-tag>
 				</template>
+				<!-- 积分领取：领取人领取前的最后一次扫码（积分领取动作发生的扫码） -->
+				<template #column-isClaimScan="{ scope }">
+					<el-tag v-if="String(scope.row.isClaimScan) === '1'" type="success" size="small" effect="light">
+						已领积分
+					</el-tag>
+					<span v-else>--</span>
+				</template>
 			</cl-table>
 		</cl-row>
 
@@ -96,6 +103,25 @@
 					{{ detailRow?.batchId ? `批次 ${detailRow.batchId}` : "--" }}
 				</el-descriptions-item>
 				<el-descriptions-item label="流水创建时间">{{ detailRow?.createTime || "--" }}</el-descriptions-item>
+			</el-descriptions>
+
+			<!-- 积分领取信息（码级别，同码各行显示相同的领取状态） -->
+			<el-descriptions title="积分领取" :column="2" border class="mt-5">
+				<el-descriptions-item label="领取状态">
+					<el-tag :type="detailRow?.isSold === 1 ? 'success' : 'info'" size="small">
+						{{ detailRow?.isSold === 1 ? "已领取" : "未领取" }}
+					</el-tag>
+				</el-descriptions-item>
+				<el-descriptions-item label="领取人">
+					{{ detailRow?.isSold === 1 ? detailRow?.buyerNickName || "--" : "--" }}
+				</el-descriptions-item>
+				<el-descriptions-item label="领取时间">
+					{{ detailRow?.isSold === 1 ? detailRow?.soldTime || "--" : "--" }}
+				</el-descriptions-item>
+				<el-descriptions-item label="本次扫码">
+					<span v-if="String(detailRow?.isClaimScan) === '1'" class="claim-hint">本次扫码领取了积分</span>
+					<span v-else>--</span>
+				</el-descriptions-item>
 			</el-descriptions>
 		</el-dialog>
 	</cl-crud>
@@ -194,6 +220,11 @@ const Table = useTable({
 		{
 			label: t("首次/重复"),
 			prop: "isFirst",
+			minWidth: 90,
+		},
+		{
+			label: t("积分领取"),
+			prop: "isClaimScan",
 			minWidth: 90,
 		},
 		{
@@ -312,6 +343,26 @@ const Search = useSearch({
 			},
 		},
 		{
+			label: t("积分领取"),
+			prop: "isClaimScan",
+			component: {
+				name: "el-select",
+				props: {
+					clearable: true,
+					placeholder: t("全部"),
+					// 收窄宽度，让搜索按钮与筛选项同行
+					style: { width: "120px" },
+					onChange(value: any) {
+						refresh({ isClaimScan: value, page: 1 });
+					},
+				},
+				options: [
+					{ label: "领取扫码", value: 1 },
+					{ label: "非领取扫码", value: 0 },
+				],
+			},
+		},
+		{
 			label: t("码值"),
 			prop: "code",
 			component: {
@@ -419,6 +470,7 @@ async function onExportData() {
 		productName: p.productName,
 		keyWord: p.keyWord,
 		brandId: p.brandId,
+		isClaimScan: p.isClaimScan,
 	};
 	for (let page = 1; ; page++) {
 		const res = await service.itemcode.verifyflow.page({ ...base, page, size });
@@ -432,6 +484,7 @@ async function onExportData() {
 		...item,
 		verifyResult: item.verifyResult === 1 ? "真" : "假",
 		isFirst: String(item.isFirst) === "1" ? "首次" : "重复",
+		isClaimScan: String(item.isClaimScan) === "1" ? "已领积分" : "",
 		identity: identityText(item.identity),
 		region: regionText(item),
 		phone: item.phone || "",
@@ -472,5 +525,9 @@ onMounted(async () => {
 }
 .mt-5 {
 	margin-top: 16px;
+}
+.claim-hint {
+	color: var(--el-color-success);
+	font-weight: 500;
 }
 </style>
