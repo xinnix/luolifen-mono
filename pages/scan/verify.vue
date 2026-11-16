@@ -220,10 +220,19 @@
 					<!-- 导购人员积分记录按钮 -->
 					<view class="points-section"
 						v-else-if="(user.info as any)?.identity == 'guide'">
-						<!-- 不可记录业绩时的范围提示 -->
+						<!-- 不可记录业绩时的范围提示（定位被拒时附「去开启」入口，避免重扫死循环） -->
 						<view class="guide-range-tip" v-if="guideRangeStatus !== 'ok'">
 							<uni-icons type="info-filled" size="20" :color="THEME.warning" />
-							<text>{{ guideRangeMessage }}</text>
+							<view class="guide-tip-body">
+								<text>{{ guideRangeMessage }}</text>
+							</view>
+						</view>
+						<!-- 业绩提交失败原因：后端拒绝时持久展示，重新扫码/重新验真后清除 -->
+						<view class="guide-range-tip guide-perf-error-tip" v-if="guidePerfError">
+							<uni-icons type="clear" size="20" :color="THEME.error" />
+							<view class="guide-tip-body">
+								<text>{{ guidePerfError }}</text>
+							</view>
 						</view>
 						<button class="score-btn" :class="{ 'active-promotion': verifyResult?.isInActive }"
 							@click="showGuideConfirmDialog" v-if="canGuideRecordPerformance">
@@ -482,6 +491,8 @@ const isCommonUser = ref(true);
 const code = ref("");
 const ui = useUi();
 const showGuideDialog = ref(false);
+// 提交业绩失败的原因(持久展示在业绩区块,重新扫码/重新验真时清除)
+const guidePerfError = ref("");
 const showPointsSuccessDialog = ref(false);
 const showPointsFailedDialog = ref(false);
 // 领取请求进行中：防连点（直领后无确认弹窗挡双击，由处理函数自行忽略重复触发）
@@ -678,11 +689,11 @@ const guideRangeMessage = computed(() => {
 			: `${sold.getMonth() + 1}月${sold.getDate()}日`;
 		return `顾客已于${soldDay}扫码领取积分，已超过${guideRecordDays.value}天登记期限，无法记录业绩`;
 	}
-	if (guideRangeStatus.value === 'not-in-store') return '该码不在门店，无法记录业绩';
+	if (guideRangeStatus.value === 'not-in-store') return '该码尚未由门店签收（可能在仓库或流转途中），无法记录业绩';
 	if (guideRangeStatus.value === 'no-guide-location')
-		return '无法获取您的位置信息，请开启定位权限后重新扫码再记录业绩';
+		return '无法获取您的位置信息，无法确认您是否在门店范围内';
 	const distKm = verifyResult.value?.storeDistanceKm;
-	return `您当前不在可记录业绩的范围内（距码所在门店约${distKm.toFixed(1)}公里），无法记录业绩`;
+	return `您当前位置距码所在门店约${distKm.toFixed(1)}公里，超出可记录范围，无法记录业绩。若您已在门店内，可能是手机定位精度偏差所致`;
 });
 
 // 获取全局配置
@@ -809,6 +820,8 @@ async function performVerification() {
 	pageState.value = "verifying";
 	// 清掉上一次验证结果：失败态不残留旧品牌，避免联系客服时误用旧品牌客服配置
 	verifyResult.value = null;
+	// 新一次验真清掉上一次业绩提交失败原因（重新扫码/定位修复后重验时同步清空）
+	guidePerfError.value = "";
 	try {
 		// 尝试获取用户位置（可选，不影响验真流程）
 		// 如果用户授权，将位置信息保存到验真日志中
@@ -968,6 +981,8 @@ function runCurrentClaim() {
 async function confirmGuidePerformance() {
 	// 未授权手机号时确认按钮已被替换为授权按钮，此处为兜底
 	if (!hasBoundPhone.value) return;
+	// 清掉上一次提交失败原因，避免残留旧错误
+	guidePerfError.value = "";
 	try {
 		await service.user.performance.add({
 			userId: user.info?.id,
@@ -984,22 +999,23 @@ async function confirmGuidePerformance() {
 			type: "success",
 		});
 		hideGuideConfirmDialog();
-
+		// 仅成功后刷新页面（防止同码重复提交）；失败留在原地，原因持久展示在业绩区块
+		const timeoutId = setTimeout(() => {
+			clearTimeout(timeoutId);
+			uni.reLaunch({
+				url: "/pages/scan/verify",
+			});
+		}, 1000);
 	} catch (e: any) {
-		console.log(e)
+		// 失败不再跳转：后端拒绝原因持久展示在业绩区块，避免 toast 一闪而过、美导不知为何记录不了
+		const reason = e.message || "记录失败，请稍后重试";
+		guidePerfError.value = reason;
 		ui.showToast({
-			message: e.message,
+			message: reason,
 			type: "error",
 		});
 		hideGuideConfirmDialog();
-
 	}
-	const timeoutId = setTimeout(() => {
-		clearTimeout(timeoutId);
-		uni.reLaunch({
-			url: "/pages/scan/verify",
-		});
-	}, 1000);
 }
 
 // 根据错误信息获取用户友好的失败原因
@@ -2597,11 +2613,18 @@ onLoad(async (options) => {
 	padding: 24rpx 28rpx;
 	margin: 32rpx 0 0;
 	display: flex;
-	align-items: center;
+	align-items: flex-start;
 	justify-content: center;
 	gap: 12rpx;
 	box-sizing: border-box;
 	box-shadow: $app-shadow-sm;
+
+	// 图标与首行文字对齐
+	.uni-icons {
+		flex-shrink: 0;
+		color: $app-color-warning;
+		margin-top: 2rpx;
+	}
 
 	text {
 		color: $app-text-2;
@@ -2610,9 +2633,23 @@ onLoad(async (options) => {
 		line-height: 1.4;
 	}
 
+	// 提示正文竖排容器：文案 + 可选操作按钮（如「去开启定位权限」）
+	.guide-tip-body {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 16rpx;
+	}
+}
+
+/* 业绩提交失败原因条：错误配色 variant（结构与拦截提示一致） */
+.guide-perf-error-tip {
+	background: $app-color-error-bg;
+	border-color: rgba($app-color-error, 0.4);
+
 	.uni-icons {
-		flex-shrink: 0;
-		color: $app-color-warning;
+		color: $app-color-error;
 	}
 }
 
