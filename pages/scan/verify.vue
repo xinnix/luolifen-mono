@@ -225,6 +225,9 @@
 							<uni-icons type="info-filled" size="20" :color="THEME.warning" />
 							<view class="guide-tip-body">
 								<text>{{ guideRangeMessage }}</text>
+								<button class="guide-tip-action"
+									v-if="guideRangeStatus === 'no-guide-location'"
+									@click="openLocationSetting">去开启定位权限</button>
 							</view>
 						</view>
 						<!-- 业绩提交失败原因：后端拒绝时持久展示，重新扫码/重新验真后清除 -->
@@ -1045,6 +1048,24 @@ function getFailureMessage(error: any) {
 	} else {
 		return message || "积分领取失败，请联系客服获取帮助。";
 	}
+}
+
+// 定位权限被拒时的恢复入口：跳微信设置开启，回来后自动重新验真（带上定位刷新距离判定）
+function openLocationSetting() {
+	uni.openSetting({
+		success: async (res) => {
+			const auth = (res.authSetting as any)?.["scope.userFuzzyLocation"];
+			if (auth === true) {
+				ui.showToast("定位权限已开启");
+				if (code.value) await performVerification();
+			} else {
+				ui.showToast("未开启定位，无法确认您是否在门店范围内");
+			}
+		},
+		fail: () => {
+			ui.showToast("打开设置失败，请在微信设置中手动开启定位");
+		},
+	});
 }
 
 function showGuideConfirmDialog() {
@@ -2640,6 +2661,29 @@ onLoad(async (options) => {
 		flex-direction: column;
 		align-items: flex-start;
 		gap: 16rpx;
+	}
+
+	.guide-tip-action {
+		// 黄条内嵌的描边小按钮：覆盖小程序 button 默认样式
+		margin: 0;
+		padding: 0 28rpx;
+		height: 56rpx;
+		line-height: 56rpx;
+		font-size: $app-font-caption;
+		font-weight: 600;
+		color: $app-color-warning;
+		background: transparent;
+		border: 1rpx solid rgba($app-color-warning, 0.6);
+		border-radius: $app-radius-pill;
+		letter-spacing: 0.5rpx;
+
+		&::after {
+			border: none;
+		}
+
+		&:active {
+			background: rgba($app-color-warning, 0.12);
+		}
 	}
 }
 
