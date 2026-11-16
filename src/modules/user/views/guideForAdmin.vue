@@ -360,14 +360,16 @@ async function onImportSubmit(data: any, { done, close }) {
 			validRows.push(item);
 		}
 
-		// ===== 分批提交后端（行级校验 + 库内冲突拦截，与经销商导入同款 20 条/批） =====
+		// ===== 分批提交后端（行级校验 + 编号匹配更新品牌 / 库内冲突拦截，20 条/批） =====
 		let successCount = 0;
+		let updatedCount = 0;
 		const BATCH_SIZE = 20;
 		for (let i = 0; i < validRows.length; i += BATCH_SIZE) {
 			const batch = validRows.slice(i, i + BATCH_SIZE);
 			try {
 				const res = await service.user.guide.importGuides({ list: batch, brandId });
 				successCount += res.successCount || 0;
+				updatedCount += res.updatedCount || 0;
 				if (res.failList?.length) failList.push(...res.failList);
 			} catch (error: any) {
 				console.error('导入批次失败:', error);
@@ -380,13 +382,13 @@ async function onImportSubmit(data: any, { done, close }) {
 		// ===== 结果处理：失败清单导出 Excel 下载（与经销商导入失败清单同款） =====
 		if (failList.length > 0) {
 			downloadFailReport(failList);
-			if (successCount > 0) {
-				ElMessage.warning(`导入完成：成功 ${successCount} 条，失败 ${failList.length} 条，失败清单已下载`);
+			if (successCount > 0 || updatedCount > 0) {
+				ElMessage.warning(`导入完成：新增 ${successCount} 条，按编号更新品牌 ${updatedCount} 条，失败 ${failList.length} 条，失败清单已下载`);
 			} else {
 				ElMessage.error(`导入失败：共 ${failList.length} 条未通过校验，失败清单已下载`);
 			}
 		} else {
-			ElMessage.success(`成功导入 ${successCount} 条美导数据！`);
+			ElMessage.success(`成功导入 ${successCount} 条美导数据，按编号更新品牌 ${updatedCount} 条！`);
 		}
 
 		// 刷新列表
