@@ -818,8 +818,29 @@ onShow(async () => {
 	}
 });
 
+// 验真防重（进行中锁 + 同码短窗去重）：
+// 根治「uni.scanCode 成功回调」与「页面 onShow」几乎同时触发造成的同秒双发流水
+// （此前 startScan 里清 code.value 的缓解只挡 onShow 先行一种顺序，顺序翻转即失效）。
+// 请求完成即记窗口——业务失败（码失效/未找到）同样落了流水行，一并纳入去重；
+// 网络异常误记的代价只是窗口期内不自动重验。扫码成功回调属用户主动动作，
+// 传 { force: true } 跳过短窗（相机开合耗时远超窗口，不会误伤主动重扫）
+const VERIFY_DEDUPE_MS = 3000;
+let verifying = false;
+let lastVerifyCode = "";
+let lastVerifyAt = 0;
+
 // 执行验证的函数
-async function performVerification() {
+async function performVerification(options?: { force?: boolean }) {
+	// 同一时刻只允许一次验真在途；窗口期内同码不重复验真
+	if (verifying) return;
+	if (
+		!options?.force &&
+		code.value === lastVerifyCode &&
+		Date.now() - lastVerifyAt < VERIFY_DEDUPE_MS
+	) {
+		return;
+	}
+	verifying = true;
 	pageState.value = "verifying";
 	// 清掉上一次验证结果：失败态不残留旧品牌，避免联系客服时误用旧品牌客服配置
 	verifyResult.value = null;
@@ -867,14 +888,22 @@ async function performVerification() {
 
 		console.log("验真请求参数:", verifyParams);
 		verifyResult.value = await service.itemcode.verify.verifyCode(verifyParams);
+		// 记录同码去重窗口起点（本次验真已落流水行）
+		lastVerifyCode = code.value;
+		lastVerifyAt = Date.now();
 		pageState.value = "success";
 		// 验证成功震动反馈
 		vibrationUtils.success();
 	} catch (e: any) {
+		// 业务失败（码失效/未找到）同样落了失败流水，一并纳入去重窗口
+		lastVerifyCode = code.value;
+		lastVerifyAt = Date.now();
 		pageState.value = "failed";
 		errorMessage.value = e.message || "验证失败，请重试";
 		// 验证失败震动反馈
 		vibrationUtils.error();
+	} finally {
+		verifying = false;
 	}
 }
 
@@ -894,7 +923,8 @@ function startScan() {
 			// 从扫码结果中提取code
 			code.value = scannedUrl.split("/").pop() || "";
 			if (code.value) {
-				await performVerification();
+				// 用户主动扫码动作，force 跳过同码短窗；进行中锁仍生效，挡住随后 onShow 的二次触发
+				await performVerification({ force: true });
 			} else {
 				pageState.value = "failed";
 				errorMessage.value = "二维码格式不正确，请重试";
