@@ -26,6 +26,18 @@
 						{{ scope.row.dealerId ? '已同步' : '未同步' }}
 					</el-tag>
 				</template>
+				<!-- 微信关联三态：绿=美导身份已挂上；黄=手机号已注册但身份未挂（断链信号，常见于先绑手机后导入）；灰=未注册 -->
+				<template #column-boundUserId="{ scope }">
+					<el-tag v-if="scope.row.boundUserId" type="success" size="small">
+						已关联
+					</el-tag>
+					<el-tag v-else-if="scope.row.phoneRegistered" type="warning" size="small">
+						已注册未关联
+					</el-tag>
+					<el-tag v-else type="info" size="small">
+						未注册
+					</el-tag>
+				</template>
 			</cl-table>
 		</cl-row>
 
@@ -123,6 +135,21 @@ const Table = useTable({
 		{ label: t("业务员姓名"), prop: "name", minWidth: 120 },
 		{ label: t("手机号"), prop: "phone", minWidth: 120 },
 		{ label: t("所属经销商"), prop: "dealerName", minWidth: 120 },
+		{ label: t("归属品牌"), prop: "brandName", minWidth: 100 },
+		{
+			label: t("微信关联"),
+			prop: "boundUserId",
+			minWidth: 110,
+			// 导出用 formatter（显示走下方插槽）：已关联附小程序昵称
+			formatter(row: any) {
+				if (row.boundUserId) {
+					return row.boundUserNickName
+						? `已关联（${row.boundUserNickName}）`
+						: "已关联";
+				}
+				return row.phoneRegistered ? "已注册未关联" : "未注册";
+			}
+		},
 		{
 			label: t("同步状态"),
 			prop: "dealerId",
@@ -235,6 +262,22 @@ function refresh(params?: any) {
 function onImportConfig(Form: ClForm.Ref) {
 	return [
 		{
+			label: "所属品牌",
+			prop: "brandId",
+			required: true,
+			component: {
+				name: "el-select",
+				props: {
+					filterable: true,
+					placeholder: "请选择导入美导归属的品牌"
+				},
+				// 品牌选项按当前管理员品牌权限过滤（与列表筛选同口径）
+				options: buildBrandOptions()
+			},
+			// 默认带出当前列表筛选的品牌
+			value: selectedBrand.value
+		},
+		{
 			label: "导入说明",
 			component: {
 				name: "el-alert",
@@ -242,7 +285,7 @@ function onImportConfig(Form: ClForm.Ref) {
 					type: "info",
 					showIcon: true,
 					closable: false,
-					title: "请按照模板格式填写美导数据，确保必填字段不为空"
+					title: "请先选择所属品牌，再按模板格式填写美导数据；本批导入的美导将统一归属该品牌"
 				}
 			}
 		}
@@ -252,6 +295,14 @@ function onImportConfig(Form: ClForm.Ref) {
 // 导入数据处理
 async function onImportSubmit(data: any, { done, close }) {
 	console.log('美导导入数据:', data);
+
+	// 归属品牌必选：整批导入的美导统一归属该品牌（后端兜底校验）
+	const brandId = Number(data.brandId);
+	if (!Number.isFinite(brandId) || brandId <= 0) {
+		ElMessage.warning('请选择导入美导归属的品牌');
+		done();
+		return;
+	}
 
 	try {
 		// 数据验证和处理（rowNo = Excel 行号，首行为表头）
@@ -315,7 +366,7 @@ async function onImportSubmit(data: any, { done, close }) {
 		for (let i = 0; i < validRows.length; i += BATCH_SIZE) {
 			const batch = validRows.slice(i, i + BATCH_SIZE);
 			try {
-				const res = await service.user.guide.importGuides({ list: batch });
+				const res = await service.user.guide.importGuides({ list: batch, brandId });
 				successCount += res.successCount || 0;
 				if (res.failList?.length) failList.push(...res.failList);
 			} catch (error: any) {
