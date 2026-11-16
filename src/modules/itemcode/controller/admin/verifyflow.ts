@@ -38,10 +38,12 @@ const CLAIM_SCAN_CASE = `(CASE WHEN d.isSold = 1 AND d.buyerId IS NOT NULL AND d
     fieldLike: ['a.code', 'a.productName'],
     select: [
       'a.*',
-      // 首次/重复:该码在流水表的最早扫码时间>=本行扫码时间即首次(同秒并列都记首次,假码流水同样参与)。
+      // 首次/重复:该码在流水表的最早一条扫码即首次——verifyTime 最早,同秒并列取 id 最小,其余皆重复
+      // (假码流水同样参与)。同秒按 id 裁决与 isClaimScan 的"同秒按 id 最大算最晚"互为镜像:
+      // 同一秒的重复流水对里恰好一条标首次、一条标领取扫码,不再两条都显示"首次"。
       // 原 join 按码汇总表(item_code_verify_log)判定,汇总表已停写归档(2026-11 退役),改流水自聚合;
       // 相关子查询放 select 列表是安全的(框架拼 SQL 按 'FROM' 切分取最后一段,select 位于主 FROM 之前)
-      '(CASE WHEN (SELECT MIN(x.verifyTime) FROM item_code_verify_flow x WHERE x.code = a.code) >= a.verifyTime THEN 1 ELSE 0 END) as isFirst',
+      '(CASE WHEN (SELECT x.id FROM item_code_verify_flow x WHERE x.code = a.code ORDER BY x.verifyTime ASC, x.id ASC LIMIT 1) = a.id THEN 1 ELSE 0 END) as isFirst',
       'c.phone as phone',
       'c.avatarUrl as avatarUrl',
       'd.batchId as batchId',
