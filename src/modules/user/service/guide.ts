@@ -9,6 +9,7 @@ import { BaseSysUserEntity } from '../../base/entity/sys/user';
 import { UserGuideEntity } from '../entity/guide';
 import { UserExpertEntity } from '../entity/expert';
 import { UserGuidePerformanceRecordEntity } from '../entity/guidePerformanceRecord';
+import { BrandBrandEntity } from '../../brand/entity/brand';
 
 /*
  * 描述
@@ -35,6 +36,9 @@ export class UserGuideService extends BaseService {
 
   @InjectEntityModel(UserGuidePerformanceRecordEntity)
   userGuidePerformanceRecordEntity: Repository<UserGuidePerformanceRecordEntity>;
+
+  @InjectEntityModel(BrandBrandEntity)
+  brandBrandEntity: Repository<BrandBrandEntity>;
 
   @Inject()
   ctx;
@@ -138,12 +142,63 @@ export class UserGuideService extends BaseService {
     return super.delete(ids);
   }
 
+  /**
+   * 列表分页（覆写补贴小程序用户关联状态，口径同 expert.page）：
+   * - boundUserId/boundUserNickName：identity='guide' 且 identityId 指向本美导的
+   *   user_info 记录（与登录挂钩 bindIdentity、记业绩的生效链路一致）；
+   * - phoneRegistered：手机号已注册 user_info 但身份未挂到本美导
+   *   （导入不发事件/先绑手机后导入等断链形态的信号，供管理端黄标提示）；
+   * 按本页手机号一次批量查询，不做 join，避免 user_info 手机号重复导致分页行膨胀。
+   */
+  async page(query: any, option?: any, connectionName?: any) {
+    const result = await super.page(query, option, connectionName);
+    const list = result?.list || [];
+    if (list.length > 0) {
+      const phones = [
+        ...new Set(
+          list
+            .map((item: any) => String(item?.phone ?? '').trim())
+            .filter(Boolean)
+        ),
+      ];
+      const users =
+        phones.length > 0
+          ? await this.userInfoEntity.find({
+              where: { phone: In(phones) },
+              select: ['id', 'phone', 'nickName', 'identity', 'identityId'],
+            })
+          : [];
+      const byPhone = new Map<string, any[]>();
+      for (const u of users) {
+        const p = String(u.phone ?? '').trim();
+        if (!byPhone.has(p)) {
+          byPhone.set(p, []);
+        }
+        byPhone.get(p)!.push(u);
+      }
+      for (const item of list) {
+        const regs = byPhone.get(String(item?.phone ?? '').trim()) || [];
+        // 已关联：美导身份挂在本美导上（identity 条件同时防 expert/guide id 撞号误判）
+        const boundUser = regs.find(
+          (u: any) =>
+            u.identity === 'guide' && Number(u.identityId) === Number(item.id)
+        );
+        item.boundUserId = boundUser ? Number(boundUser.id) : null;
+        item.boundUserNickName = boundUser?.nickName || null;
+        // 手机号已注册但身份未挂到本美导
+        item.phoneRegistered = !boundUser && regs.length > 0;
+      }
+    }
+    return result;
+  }
+
   generateGuideCode() {
     return Math.random().toString(36).substring(2, 8).toUpperCase();
   }
 
   /**
    * 批量导入美导（后台 Excel 导入，逐行校验，行级失败收集）
+   * - 归属品牌：brandId 必传，整批美导统一归属该品牌（brandId/brandName 落到美导自身）；
    * - 行内校验：姓名/手机号必填、手机号格式、批内手机号/编号重复；
    * - 归属：美导均归属总部，导入时统一指定 dealerId=1（不按行匹配经销商）；
    * - 库内校验：美导手机号重复、美容师身份冲突、编号已存在；
@@ -151,10 +206,23 @@ export class UserGuideService extends BaseService {
    * - 通过的行入库，失败的行连同原因返回 failList，由前端汇总导出失败清单 Excel。
    * rowNo 由前端按 Excel 行号传入（首行为表头），用于失败清单定位。
    */
-  async importGuides(param: { list?: any[] }) {
+  async importGuides(param: { list?: any[]; brandId?: number }) {
     const list = param?.list;
     if (!Array.isArray(list) || list.length === 0) {
       throw new CoolCommException('没有要导入的数据');
+    }
+
+    // ===== 归属品牌校验：整批美导必须归属同一品牌，品牌无效则整体拒绝 =====
+    const brandId = Number(param?.brandId);
+    if (!Number.isFinite(brandId) || brandId <= 0) {
+      throw new CoolCommException('请选择导入美导归属的品牌');
+    }
+    const brand = await this.brandBrandEntity.findOneBy({
+      id: brandId,
+      isDeleted: 0,
+    });
+    if (!brand || brand.status !== 1) {
+      throw new CoolCommException('所选品牌不存在或已禁用');
     }
 
     const seenPhones = new Map<string, number>();
@@ -221,7 +289,7 @@ export class UserGuideService extends BaseService {
       });
     });
 
-    // ===== 统一挂总部（美导均归属总部，无需按行匹配经销商） =====
+    // ===== 统一挂总部（美导均归属总部，无需按行匹配经销商）并打上品牌归属 =====
     if (rows.length > 0) {
       const hq = await this.dealerDealerEntity.findOneBy({ id: 1 });
       if (!hq) {
@@ -230,6 +298,8 @@ export class UserGuideService extends BaseService {
       for (const row of rows) {
         row.data.dealerId = hq.id;
         row.data.dealerName = hq.name;
+        row.data.brandId = brand.id;
+        row.data.brandName = brand.name;
       }
     }
 

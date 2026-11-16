@@ -66,7 +66,8 @@ import { DealerDealerService } from '../../../dealer/service/dealer';
         find.andWhere('a.dealerId IS NULL');
       }
 
-      // 品牌筛选：通过 dealerId 关联经销商，查找品牌Ids中包含该品牌的经销商
+      // 品牌筛选：优先按美导自身归属品牌（导入时指定 brandId）过滤；
+      // 未归属品牌的历史数据回退到「所属经销商代理品牌」口径，避免老数据在品牌筛选下消失。
       // 注意：cool-midway page 通过 getSql()+sqlParams 执行原生查询。
       // extend 内不可使用含 FROM 的子查询（getSql().split('FROM')
       // 取最后一段会截错），也不可使用参数化 andWhere（参数不会被
@@ -83,11 +84,11 @@ import { DealerDealerService } from '../../../dealer/service/dealer';
         const ids = rows
           .map((r: any) => Number(r?.d_id))
           .filter((n: number) => n > 0);
-        if (ids.length > 0) {
-          find.andWhere(`a.dealerId IN (${ids.join(',')})`);
-        } else {
-          find.andWhere('1 = 0');
-        }
+        const dealerCond =
+          ids.length > 0 ? `a.dealerId IN (${ids.join(',')})` : '1 = 0';
+        find.andWhere(
+          `(a.brandId = ${brandId} OR (a.brandId IS NULL AND ${dealerCond}))`
+        );
       }
     },
   },

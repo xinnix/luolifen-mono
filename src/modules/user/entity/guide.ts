@@ -21,6 +21,15 @@ export class UserGuideEntity extends BaseEntity {
   @Column({ comment: '所属经销Id', nullable: true })
   dealerId: number;
 
+  @Column({
+    comment: '归属品牌Id（导入时指定，管理端品牌筛选优先按此字段）',
+    nullable: true,
+  })
+  brandId: number;
+
+  @Column({ comment: '归属品牌名称', nullable: true })
+  brandName: string;
+
   @Column({ comment: '帐号状态 0禁用 1 启用', nullable: true })
   status: number;
 
