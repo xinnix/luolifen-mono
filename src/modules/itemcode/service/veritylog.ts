@@ -7,7 +7,6 @@ import {
 import { InjectEntityModel } from '@midwayjs/typeorm';
 import { Repository } from 'typeorm';
 import { ILogger } from '@midwayjs/logger';
-import { ItemCodeVerifyLogEntity } from '../entity/verifylog';
 import { ItemCodeVerifyFlowEntity } from '../entity/verify_flow';
 import { ItemcodeGeocodeQueue } from '../queue/geocode';
 import { ItemCodeCodeEntity } from '../entity/code';
@@ -24,9 +23,6 @@ import * as dayjs from 'dayjs';
  */
 @Provide()
 export class ItemcodeVerifyLogService extends BaseService {
-  @InjectEntityModel(ItemCodeVerifyLogEntity)
-  itemCodeVerifyLogEntity: Repository<ItemCodeVerifyLogEntity>;
-
   @InjectEntityModel(ItemCodeVerifyFlowEntity)
   itemCodeVerifyFlowEntity: Repository<ItemCodeVerifyFlowEntity>;
 
@@ -66,10 +62,9 @@ export class ItemcodeVerifyLogService extends BaseService {
   /**
    * 写入扫码流水(每次扫码一条)
    * 身份/昵称取扫码时刻快照落库,读取时无需联表
-   * verifyTime 必须由调用方传入与汇总表相同的 now:
-   * 两表 verifyTime 为 datetime(0),MySQL 对小数秒四舍五入,两个独立 new Date()
-   * 跨舍入边界会让真实首扫的流水时间反而小于汇总时间,被永久误判为重复
-   * 流水是审计增强数据:写入失败仅记日志、不阻断验真主流程(按码汇总表已有兜底)
+   * verifyTime 由调用方传入统一的 now:datetime(0) 对小数秒四舍五入,
+   * 同一次操作写多表若各自 new Date(),跨舍入边界会让时间先后判定反转(历史首扫误判教训)
+   * 流水是审计增强数据:写入失败仅记日志、不阻断验真主流程
    */
   private async saveVerifyFlow(param: {
     code: string;
@@ -135,7 +130,7 @@ export class ItemcodeVerifyLogService extends BaseService {
     // 对 code 进行解密
     const decryptedCode = this.itemCodeBatchService.decryptCode(code);
 
-    // 本次验真的统一时间戳:汇总表与流水表共用,保证首扫两表时间一致(首/重复判定依赖)
+    // 本次验真的统一时间戳
     const now = new Date();
 
     // 位置信息为可选项：用户可能拒绝授权模糊位置或获取失败，不影响验真主流程
@@ -169,30 +164,6 @@ export class ItemcodeVerifyLogService extends BaseService {
         longitude,
         verifyTime: now,
       });
-      //插入一条验证失败的log;
-      const codeVerifyLog = await this.itemCodeVerifyLogEntity.findOne({
-        where: { code: decryptedCode },
-      });
-      if (codeVerifyLog) {
-        // 更新验证失败次数
-        await this.itemCodeVerifyLogEntity.update(
-          { id: codeVerifyLog.id },
-          {
-            verifyCount: codeVerifyLog.verifyCount + 1,
-          }
-        );
-      } else {
-        // 插入新的验证失败记录
-        await this.itemCodeVerifyLogEntity.insert({
-          code: decryptedCode,
-          verifyResult: 0,
-          verifyCount: 1,
-          verifyUserIds: userId ? [userId.toString()] : [],
-          verifyTime: now,
-          latitude,
-          longitude,
-        });
-      }
       throw new CoolCommException('未找到该码信息');
     }
     if (codeInfo.status == 0) {
@@ -258,9 +229,6 @@ export class ItemcodeVerifyLogService extends BaseService {
       });
     }
 
-    const codeVerifyLog = await this.itemCodeVerifyLogEntity.findOne({
-      where: { code: decryptedCode },
-    });
     const productInfo = await this.productProductEntity.findOne({
       where: { id: codeInfo.productId },
     });
@@ -273,31 +241,6 @@ export class ItemcodeVerifyLogService extends BaseService {
       where: { productId: codeInfo.productId, status: 1 },
     });
 
-    if (!codeVerifyLog) {
-      // 第一次验证，插入验证的成功的 log
-      await this.itemCodeVerifyLogEntity.insert({
-        code: decryptedCode,
-        productId: codeInfo.productId,
-        productName: codeInfo.productName,
-        brandId: codeInfo.brandId,
-        brandName: codeInfo.brandName,
-        latitude,
-        longitude,
-        verifyResult: 1,
-        verifyCount: 1,
-        verifyUserIds: userId ? [userId.toString()] : [],
-        verifyTime: now,
-      });
-    } else {
-      // 更新验证次数
-      await this.itemCodeVerifyLogEntity.update(codeVerifyLog.id, {
-        verifyCount: codeVerifyLog.verifyCount + 1,
-        verifyUserIds: userId
-          ? [...codeVerifyLog.verifyUserIds, userId.toString()]
-          : codeVerifyLog.verifyUserIds,
-      });
-    }
-
     // 扫码流水:验真成功,记录完整产品/品牌/身份快照
     await this.saveVerifyFlow({
       code: decryptedCode,
@@ -307,10 +250,6 @@ export class ItemcodeVerifyLogService extends BaseService {
       longitude,
       codeInfo,
       verifyTime: now,
-    });
-
-    const result = await this.itemCodeVerifyLogEntity.findOne({
-      where: { code: decryptedCode },
     });
 
     // 领取状态：让前端把「领取积分/销售奖励」按钮直接置为已领取，避免用户点击后才发现
@@ -346,9 +285,19 @@ export class ItemcodeVerifyLogService extends BaseService {
       }
     }
 
-    //返回更新后的结果
+    //返回本次验真结果。原返回按码汇总行(汇总表已停写归档,2026-11 退役),改为流水行等价字段:
+    //verifyTime 语义由"首扫时间"变为"本次扫码时间"(更符合验真页展示语义);
+    //verifyCount/verifyUserIds 全端无消费,不再返回
     return {
-      ...result,
+      code: decryptedCode,
+      productId: codeInfo.productId,
+      productName: codeInfo.productName,
+      brandId: codeInfo.brandId,
+      brandName: codeInfo.brandName,
+      verifyTime: now,
+      verifyResult: 1,
+      latitude,
+      longitude,
       ...claimStatus,
       price: productInfo.price,
       buyPoint: productInfo.buyPoint,

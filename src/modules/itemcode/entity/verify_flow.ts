@@ -3,9 +3,8 @@ import { Column, Entity, Index } from 'typeorm';
 
 /**
  * 验真伪扫码流水(每次扫码一条)
- * 与 item_code_verify_log(按码汇总,一码一行)互补:
- * - 汇总行:验真列表页展示、次数统计(既有逻辑,不动)
- * - 流水行:轨迹页逐次展示"谁在何时扫了这个码、真假结果"
+ * 验真数据的唯一活跃表:首扫时间/验真次数/扫码人等汇总信息按 code 聚合即得。
+ * 原"互补"的按码汇总表 item_code_verify_log 已停写归档(2026-11,仅存老码历史,供溯源 legacy 兜底)
  * 身份/昵称采用扫码时刻快照落库,读取无需联表且抗用户数据重置
  */
 @Index('idx_item_code_verify_flow_code_time', ['code', 'verifyTime'])
