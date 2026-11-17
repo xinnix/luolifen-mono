@@ -4,7 +4,15 @@ import { Column, Entity, Index } from 'typeorm';
 /**
  * 码信息
  */
+// 平台看板聚合查询的复合索引（生产/品牌维度统计，见 datapanel/platformDashboardService）
 @Entity('item_code_code')
+@Index('idx_code_brand_status_product', ['brandId', 'status', 'productId'])
+@Index('idx_code_brand_bindtime', ['brandId', 'bindTime'])
+@Index('idx_code_issold_brand_currentdealer', [
+  'isSold',
+  'brandId',
+  'currentDealerId',
+])
 export class ItemCodeCodeEntity extends BaseEntity {
   @Index({ unique: true })
   @Column({ comment: '码值', length: 255 })

@@ -4,7 +4,9 @@ import { Column, Entity, Index } from 'typeorm';
 /**
  * 库存预警
  */
+// 预警统计按 状态+类型+经销商 维度计数（见 datapanel/platformDashboardService.getWarningStats）
 @Entity('warning_warning')
+@Index('idx_warning_status_type_dealer', ['status', 'warningType', 'dealerId'])
 export class WarningWarningEntity extends BaseEntity {
   @Index()
   @Column({ comment: '经销商 id' })

@@ -116,6 +116,13 @@ const CLAIM_SCAN_CASE = `(CASE WHEN d.isSold = 1 AND d.buyerId IS NOT NULL AND d
       } else if (isClaimScan === 0) {
         find.andHaving('NOT (isClaimScan = 1)');
       }
+      // 首次/重复筛选:同上,引用 select 别名 isFirst(CASE 计算列,非实体字段,不能走 fieldEq)
+      const isFirst = ctx?.request?.body?.isFirst;
+      if (isFirst === 1) {
+        find.andHaving('isFirst = 1');
+      } else if (isFirst === 0) {
+        find.andHaving('isFirst = 0');
+      }
     },
     // 固定按扫码时间倒序;不能用前端 sortable(无前缀列名与汇总表 verify_time 歧义)
     addOrderBy: { 'a.verifyTime': 'DESC' },
