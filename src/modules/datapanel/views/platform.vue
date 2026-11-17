@@ -1,11 +1,10 @@
 <template>
     <el-scrollbar>
-        <div class="platform-dashboard">
-            <!-- 加载状态 -->
-            <div v-if="loading" class="loading-overlay">
-                <el-loading-directive :loading="true" element-loading-text="数据加载中..." />
-            </div>
-
+        <div
+            class="platform-dashboard"
+            v-loading="loading"
+            element-loading-text="数据加载中，首次查询较慢请稍候…"
+        >
             <!-- 错误提示 -->
             <div v-if="loadingError" class="error-message">
                 <el-alert :title="loadingError" type="error" show-icon :closable="false">
@@ -583,29 +582,41 @@ const generateMonthlyReport = async () => {
     }
 }
 
+// 加载轮次：快速切换品牌时丢弃过期轮次的响应，防止旧品牌数据覆盖新品牌面板
+let loadRound = 0
+
 const loadAllData = async () => {
+    const round = ++loadRound
     console.log('根据筛选条件重新加载所有数据:', getFilterParams())
     loading.value = true
     loadingError.value = null
-    try {
-        await Promise.all([
-            loadProductionData(),
-            loadMonthlyData(),
-            loadDealerStats(),
-            loadStoreData(),
-            loadDealerAccStoreRank(),
-            loadWarningStats(),
-        ])
-    } catch (error) {
-        console.error('数据加载失败:', error)
-        loadingError.value = '数据加载失败，请重试'
-    } finally {
-        loading.value = false
+    const results = await Promise.allSettled([
+        loadProductionData(round),
+        loadMonthlyData(round),
+        loadDealerStats(round),
+        loadStoreData(round),
+        loadDealerAccStoreRank(round),
+        loadWarningStats(round),
+    ])
+    // 期间用户又触发了新一轮加载，本轮结果（含错误提示）全部丢弃
+    if (round !== loadRound) return
+    const failed = results.filter(r => r.status === 'rejected')
+    if (failed.length > 0) {
+        console.error(
+            '数据加载失败:',
+            failed.map(r => (r as PromiseRejectedResult).reason)
+        )
+        loadingError.value =
+            failed.length === results.length
+                ? '数据加载失败，请重试'
+                : '部分数据加载失败，请重试'
     }
+    loading.value = false
 }
 
-const loadMonthlyData = async () => {
+const loadMonthlyData = async (round: number) => {
     const res = await service.datapanel.platformDashboard.productionTrand(getFilterParams())
+    if (round !== loadRound) return
     monthlyData.value = (res || []).map(item => ({
         month: item.month,
         count: item.bindProductsCount,
@@ -613,13 +624,15 @@ const loadMonthlyData = async () => {
     }))
 }
 
-const loadWarningStats = async () => {
+const loadWarningStats = async (round: number) => {
     const res = await service.datapanel.platformDashboard.warningStats(getFilterParams())
+    if (round !== loadRound) return
     warningStats.value = res
 }
 
-const loadDealerAccStoreRank = async () => {
+const loadDealerAccStoreRank = async (round: number) => {
     const res = await service.datapanel.platformDashboard.dealerAccStoreRank(getFilterParams())
+    if (round !== loadRound) return
     dealerAccStoreRanking.value = (res?.dealerRanking || []).map(item => ({
         ...item,
         dealer: item.dealerName,
@@ -628,16 +641,21 @@ const loadDealerAccStoreRank = async () => {
     }))
 }
 
-const loadProductionData = async () => {
-    productionStats.value = await service.datapanel.platformDashboard.productionStats(getFilterParams())
+const loadProductionData = async (round: number) => {
+    const res = await service.datapanel.platformDashboard.productionStats(getFilterParams())
+    if (round !== loadRound) return
+    productionStats.value = res
 }
 
-const loadDealerStats = async () => {
-    dealerStats.value = await service.datapanel.platformDashboard.dealerStats(getFilterParams())
+const loadDealerStats = async (round: number) => {
+    const res = await service.datapanel.platformDashboard.dealerStats(getFilterParams())
+    if (round !== loadRound) return
+    dealerStats.value = res
 }
 
-const loadStoreData = async () => {
+const loadStoreData = async (round: number) => {
     const res = await service.datapanel.platformDashboard.storeSaleRank(getFilterParams())
+    if (round !== loadRound) return
     storeSalesRanking.value = (res?.storeRanking || []).map(store => ({
         ...store,
         store: store.dealerName,
@@ -664,16 +682,6 @@ onMounted(async () => {
     background-color: var(--el-bg-color-page);
     min-height: 100vh;
     position: relative;
-
-    .loading-overlay {
-        position: fixed;
-        inset: 0;
-        background: rgba(255, 255, 255, 0.75);
-        z-index: 9999;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-    }
 
     .error-message {
         margin-bottom: 20px;

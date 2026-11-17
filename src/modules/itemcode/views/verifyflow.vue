@@ -343,6 +343,26 @@ const Search = useSearch({
 			},
 		},
 		{
+			label: t("首次/重复"),
+			prop: "isFirst",
+			component: {
+				name: "el-select",
+				props: {
+					clearable: true,
+					placeholder: t("全部"),
+					// 收窄宽度，让搜索按钮与筛选项同行
+					style: { width: "110px" },
+					onChange(value: any) {
+						refresh({ isFirst: value, page: 1 });
+					},
+				},
+				options: [
+					{ label: "首次", value: 1 },
+					{ label: "重复", value: 0 },
+				],
+			},
+		},
+		{
 			label: t("积分领取"),
 			prop: "isClaimScan",
 			component: {
@@ -471,6 +491,7 @@ async function onExportData() {
 		keyWord: p.keyWord,
 		brandId: p.brandId,
 		isClaimScan: p.isClaimScan,
+		isFirst: p.isFirst,
 	};
 	for (let page = 1; ; page++) {
 		const res = await service.itemcode.verifyflow.page({ ...base, page, size });
