@@ -284,6 +284,11 @@
             </view>
         </view>
         </template>
+
+        <!-- 品牌客服选择弹窗：无法判断品牌（未登录/无账户）且本地无记忆时让用户选一次，
+             选择后记录本地，后续免二次选择直接对接该品牌客服 -->
+        <BrandServicePicker :show="showBrandPicker" :brands="brandLogos" @close="hideBrandPicker"
+            @pick="onPickServiceBrand" />
     </view>
 </template>
 
@@ -294,6 +299,7 @@ import { router, useCool, usePager } from '/@/cool';
 import { onLoad, onShow } from '@dcloudio/uni-app';
 import { useUserStore } from '/@/cool/store/user';
 import ScoreDialog from './components/ScoreDialog.vue';
+import BrandServicePicker from './components/BrandServicePicker.vue';
 import { useConfStore } from '/@/cool/store/conf';
 import { useBrandStore } from '/@/cool/store/brand';
 import { useModeStore } from '/@/cool/store/mode';
@@ -693,67 +699,155 @@ function goOrders() {
 //     });
 // }
 
-// 打开当前品牌卡片对应的客服
-async function goService() {
-    const currentBrandId = brand.currentBrandId;
+// 客服品牌本地记忆 key：无法判断品牌（未登录/无账户）时联系客服，
+// 首次由用户选择品牌后记录，之后免二次选择直接对接该品牌客服。
+// 与验证页（pages/scan/verify.vue）共用同一份记忆
+const SERVICE_BRAND_STORAGE_KEY = 'serviceBrand';
 
-    if (currentBrandId) {
+// 品牌选择弹窗显隐；pickingBrand 防连点（选择后异步对接客服，忽略重复触发）
+const showBrandPicker = ref(false);
+const pickingBrand = ref(false);
+
+// 启用品牌清单（免登录接口）：用于记忆有效性核对与手选弹窗数据
+const brandLogos = ref<{ id: number; name: string; logo: string }[]>([]);
+
+// 拉取品牌清单：失败静默并返回 false，供「记忆品牌有效性核对」区分「清单为空」与「清单没拉到」
+async function loadBrandLogos() {
+    try {
+        const list = await service.brand.brand.logoList();
+        brandLogos.value = list || [];
+        return true;
+    } catch (e) {
+        console.log('获取品牌列表失败:', e);
+        return false;
+    }
+}
+
+// 读取本地记忆的客服品牌（损坏/为空视为未选择，异常静默）
+function getRememberedServiceBrand(): { brandId: number } | null {
+    try {
+        const saved = uni.getStorageSync(SERVICE_BRAND_STORAGE_KEY);
+        if (saved && saved.brandId) {
+            return saved;
+        }
+    } catch (e) {
+        console.log('读取客服品牌记忆失败:', e);
+    }
+    return null;
+}
+
+// 记录用户选择的客服品牌到本地
+function rememberServiceBrand(item: { id: number; name: string; logo: string }) {
+    try {
+        uni.setStorageSync(SERVICE_BRAND_STORAGE_KEY, {
+            brandId: item.id,
+            brandName: item.name || '',
+            logo: item.logo || '',
+            updateTime: Date.now(),
+        });
+    } catch (e) {
+        console.log('保存客服品牌记忆失败:', e);
+    }
+}
+
+// 按品牌打开企微客服；品牌无配置/查询失败时回落全局配置兜底；未传 brandId 直接走全局兜底
+async function openBrandServiceChat(brandId?: number) {
+    let corpId = '';
+    let serviceLink = '';
+
+    if (brandId) {
         try {
-            // 从当前品牌的 brandconf 获取客服配置
-            const confs = await service.brand.conf.list({
-                brandId: currentBrandId,
-            });
-            const brandConf = confs && confs.length > 0 ? confs[0] : null;
-            const corpId = brandConf?.corpId || conf.conf?.corpId;
-            const serviceLink = brandConf?.serviceLink || conf.conf?.customerServiceWechatLink;
-
-            if (corpId) {
-                uni.openCustomerServiceChat({
-                    corpId: corpId,
-                    extInfo: {
-                        url: serviceLink || ''
-                    },
-                    success: () => {
-                        console.log('打开客服成功');
-                    },
-                    fail: (err: any) => {
-                        console.error('打开客服失败:', err);
-                        uni.navigateTo({
-                            url: '/pages/service/index'
-                        });
-                    }
-                });
-                return;
-            }
+            const confs = await service.brand.conf.list({ brandId });
+            corpId = confs?.[0]?.corpId || '';
+            serviceLink = confs?.[0]?.serviceLink || '';
         } catch (err) {
             console.error('[客服] 查询品牌配置失败:', err);
         }
     }
 
-    // 兜底：使用全局配置或跳转客服页面
-    const corpId = conf.conf?.corpId;
-    const serviceLink = conf.conf?.customerServiceWechatLink;
+    // 品牌未配置或查询失败 → 全局配置兜底
+    if (!corpId) {
+        corpId = conf.conf?.corpId || '';
+        serviceLink = serviceLink || conf.conf?.customerServiceWechatLink || '';
+    }
 
-    if (corpId) {
-        uni.openCustomerServiceChat({
-            corpId: corpId,
-            extInfo: {
-                url: serviceLink || ''
-            },
-            success: () => {
-                console.log('打开客服成功');
-            },
-            fail: (err: any) => {
-                console.error('打开客服失败:', err);
-                uni.navigateTo({
-                    url: '/pages/service/index'
-                });
-            }
-        });
-    } else {
-        uni.navigateTo({
-            url: '/pages/service/index'
-        });
+    if (!corpId) {
+        uni.showToast({ icon: 'none', title: '企微客服未配置，请稍后再试' });
+        return;
+    }
+
+    uni.openCustomerServiceChat({
+        corpId: corpId,
+        extInfo: {
+            url: serviceLink || ''
+        },
+        success: () => {
+            console.log('打开客服成功');
+        },
+        fail: (err: any) => {
+            console.error('打开客服失败:', err);
+            uni.showToast({ icon: 'none', title: '打开客服失败，请稍后再试' });
+        }
+    });
+}
+
+// 打开专属客服：已识别品牌（登录且有品牌账户）按当前品牌卡对接；
+// 无法判断品牌（未登录/无账户）→ 本地记忆（核对启用清单）→ 弹窗手选品牌。
+// 与验证页 contactService 同源模式（记忆共用 storage key），但首分支口径刻意不同：
+// 此处按身份语境（当前品牌卡），验证页按码事实语境，勿互相「统一」
+async function goService() {
+    const currentBrandId = brand.currentBrandId;
+
+    if (currentBrandId) {
+        await openBrandServiceChat(currentBrandId);
+        return;
+    }
+
+    // 无法判断品牌 → 本地已记忆过选择且品牌仍在启用清单中才直接使用（免二次选择）；
+    // 记忆品牌已被删除/禁用则清除记录，走弹窗重新选择
+    const remembered = getRememberedServiceBrand();
+    if (remembered) {
+        // 核对口径与弹窗数据同源（免登录 logoList，只含启用品牌）；
+        // 清单拉取失败时无从核对，保守信任记忆，不做清除
+        const loaded = brandLogos.value.length > 0 || (await loadBrandLogos());
+        const expired = loaded && !brandLogos.value.some((b) => b.id === remembered.brandId);
+        if (!expired) {
+            await openBrandServiceChat(remembered.brandId);
+            return;
+        }
+        try {
+            uni.removeStorageSync(SERVICE_BRAND_STORAGE_KEY);
+        } catch (e) {
+            console.log('清除客服品牌记忆失败:', e);
+        }
+    }
+
+    // 首次/记忆失效 → 弹品牌选择；清单为空（无启用品牌或拉取失败）→ 转平台客服兜底
+    if (!brandLogos.value.length) {
+        await loadBrandLogos();
+    }
+    if (!brandLogos.value.length) {
+        uni.showToast({ icon: 'none', title: '暂无可选品牌，为您转接平台客服' });
+        await openBrandServiceChat();
+        return;
+    }
+    showBrandPicker.value = true;
+}
+
+function hideBrandPicker() {
+    showBrandPicker.value = false;
+}
+
+// 选中品牌：记录到本地后立即对接该品牌客服（下次免选择）
+async function onPickServiceBrand(item: { id: number; name: string; logo: string }) {
+    if (pickingBrand.value) return;
+    pickingBrand.value = true;
+    rememberServiceBrand(item);
+    hideBrandPicker();
+    try {
+        await openBrandServiceChat(item.id);
+    } finally {
+        pickingBrand.value = false;
     }
 }
 
