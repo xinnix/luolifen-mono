@@ -26,6 +26,8 @@ export class DatapanelDealerDailyReportEntity extends BaseEntity {
   totalInventory: number;
 
   @Column({
+    // 库存总值已达数十亿（分），int 上限约 21.4 亿会溢出，改用 bigint
+    type: 'bigint',
     comment: '库存总值（分）',
     default: 0,
   })

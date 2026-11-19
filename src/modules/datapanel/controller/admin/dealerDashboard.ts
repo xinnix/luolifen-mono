@@ -24,6 +24,7 @@ import { InventoryStockEntity } from '../../../inventory/entity/stock';
 import { InventoryAdjustEntity } from '../../../inventory/entity/adjust';
 import { ProductProductEntity } from '../../../product/entity';
 import { InventoryTransferEntity } from '../../../inventory/entity/transfer';
+import { DealerDealerEntity } from '../../../dealer/entity/dealer';
 
 @Provide()
 @CoolController({
@@ -69,6 +70,9 @@ export class AdminDatapanelDealerDashboardController extends BaseController {
 
   @InjectEntityModel(ProductProductEntity)
   productEntity: Repository<ProductProductEntity>;
+
+  @InjectEntityModel(DealerDealerEntity)
+  dealerDealerEntity: Repository<DealerDealerEntity>;
 
   /**
    * 获取经销商概览数据
@@ -923,13 +927,53 @@ export class AdminDatapanelDealerDashboardController extends BaseController {
     return this.ok('处理成功');
   }
 
+  /**
+   * 生成/补生成经销商日报数据
+   * 不传 dealerId 则处理所有非门店经销商（与定时任务同口径）；
+   * 不传 reportDate 则默认昨天；
+   * 已有日报会先删后建（幂等），可安全重复调用；
+   * 多天回补需按日期升序逐天调用（后一天的趋势对比依赖前一天记录）
+   */
   @Post('/generateDailyReport')
-  async generateDealerDailyReport(@Body() body: { dealerId: number }) {
-    const yesterday = format(subDays(new Date(), 1), 'yyyy-MM-dd');
-    await this.dealerDataCalculationService.generateDealerDailyReport(
-      body.dealerId,
-      yesterday
-    );
-    return this.ok('日报生成成功');
+  async generateDealerDailyReport(
+    @Body() body: { dealerId?: number; reportDate?: string }
+  ) {
+    const reportDate =
+      body.reportDate || format(subDays(new Date(), 1), 'yyyy-MM-dd');
+
+    let dealerIds: number[];
+    if (body.dealerId) {
+      dealerIds = [body.dealerId];
+    } else {
+      const dealers = await this.dealerDealerEntity
+        .createQueryBuilder('dealer')
+        .select('dealer.id', 'id')
+        .where('dealer.isStore = :isStore', { isStore: false })
+        .getRawMany();
+      dealerIds = dealers.map(item => item.id);
+    }
+
+    const results = [];
+    for (const dealerId of dealerIds) {
+      try {
+        await this.dealerDataCalculationService.generateDealerDailyReport(
+          dealerId,
+          reportDate
+        );
+        results.push({ dealerId, success: true });
+      } catch (error) {
+        results.push({
+          dealerId,
+          success: false,
+          message: error?.message || String(error),
+        });
+      }
+    }
+
+    const failed = results.filter(item => !item.success);
+    if (failed.length > 0) {
+      return this.fail(`部分经销商日报生成失败: ${JSON.stringify(failed)}`);
+    }
+    return this.ok(`日报生成成功，共处理 ${dealerIds.length} 个经销商`);
   }
 }

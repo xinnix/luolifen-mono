@@ -85,6 +85,10 @@ export class DealerDataCalculationService {
       inventoryData
     );
 
+    // 幂等保护：同经销商同日期已有日报则先删除旧记录，
+    // 避免补数重跑时产生重复行（表无 dealerId+reportDate 唯一键）
+    await this.dealerDailyReportRepository.delete({ dealerId, reportDate });
+
     const dailyReport = new DatapanelDealerDailyReportEntity();
     dailyReport.dealerId = dealerId;
     dailyReport.dealerName = dealer?.name || '';
