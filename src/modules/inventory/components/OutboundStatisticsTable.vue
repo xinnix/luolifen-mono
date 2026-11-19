@@ -75,6 +75,11 @@ defineProps<Props>();
 	border: 1px solid #e5e7eb;
 	border-radius: 12px;
 	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+	/* 撑满所在列并建立纵向 flex 链，把高度传给表格容器 */
+	height: 100%;
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
 }
 
 .section-header {
@@ -103,10 +108,16 @@ defineProps<Props>();
 
 .section-content {
 	padding: 8px 12px;
+	flex: 1;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
 }
 
 .stats-table-container {
-	height: calc(100% - 8px);
+	flex: 1;
+	min-height: 0;
 }
 
 .stats-table {

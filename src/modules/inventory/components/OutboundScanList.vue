@@ -181,6 +181,11 @@ function onRemoveProductFromBox(boxIndex: number, productIndex: number) {
 	border: 1px solid #e5e7eb;
 	border-radius: 12px;
 	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+	/* 撑满所在列并建立纵向 flex 链，把高度传给列表容器 */
+	height: 100%;
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
 }
 
 .section-header {
@@ -210,6 +215,10 @@ function onRemoveProductFromBox(boxIndex: number, productIndex: number) {
 .section-content {
 	padding: 8px 12px;
 	flex: 1;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
 }
 
 .section-summary {
@@ -245,7 +254,9 @@ function onRemoveProductFromBox(boxIndex: number, productIndex: number) {
 }
 
 .scan-list {
-	max-height: calc(100vh - 500px);
+	/* 高度跟随弹窗真实布局（flex 链），不再用 100vh 魔法数推算 */
+	flex: 1;
+	min-height: 0;
 	overflow-y: auto;
 }
 
