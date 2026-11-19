@@ -690,10 +690,12 @@ export class InventoryTransferService extends BaseService {
     }
 
     // 更新拆包箱码状态
+    // 仅更新收箱成功（status=1）的行：同 boxCode 可能残留封箱失败行（status=3），
+    // 不过滤会把失败行也误改成已拆包（历史 WARN「拆包箱码更新数量不匹配」的根因）
     if (unpackProductBoxCodes.length > 0) {
       await manager.update(
         this.itemCodePacklogEntity.target,
-        { boxCode: In(unpackProductBoxCodes) },
+        { boxCode: In(unpackProductBoxCodes), status: 1 },
         {
           packStatus: 2,
           unpackTime: new Date(),
@@ -703,11 +705,11 @@ export class InventoryTransferService extends BaseService {
       );
     }
 
-    // 更新整箱箱码状态
+    // 更新整箱箱码状态（仅成功收箱行，避免误改封箱失败残留行）
     if (packedBoxCodes.length > 0) {
       await manager.update(
         this.itemCodePacklogEntity.target,
-        { boxCode: In(packedBoxCodes) },
+        { boxCode: In(packedBoxCodes), status: 1 },
         {
           currentDealerId: toDealerId,
           currentDealerName: toDealer.name,
@@ -848,11 +850,11 @@ export class InventoryTransferService extends BaseService {
     const packedBoxCodes = transfer.boxCodes || [];
     const unpackedBoxCodes = transfer.unpackedBoxCodes || [];
 
-    // 恢复整箱箱码状态
+    // 恢复整箱箱码状态（仅成功收箱行，避免误改封箱失败残留行）
     if (packedBoxCodes.length > 0) {
       await manager.update(
         this.itemCodePacklogEntity.target,
-        { boxCode: In(packedBoxCodes) },
+        { boxCode: In(packedBoxCodes), status: 1 },
         {
           currentDealerId: transfer.fromDealerId,
           currentDealerName: transfer.fromDealerName,
@@ -877,7 +879,7 @@ export class InventoryTransferService extends BaseService {
       if (repackableBoxCodes.length > 0) {
         await manager.update(
           this.itemCodePacklogEntity.target,
-          { boxCode: In(repackableBoxCodes) },
+          { boxCode: In(repackableBoxCodes), status: 1 },
           {
             packStatus: 1, // 重新打包
             unpackTime: null,
@@ -1813,10 +1815,12 @@ export class InventoryTransferService extends BaseService {
     senderName: string
   ): Promise<void> {
     // 更新拆包箱码状态
+    // 仅更新收箱成功（status=1）的行：同 boxCode 可能残留封箱失败行（status=3），
+    // 不过滤会把失败行也误改成已拆包（历史 WARN「拆包箱码更新数量不匹配」的根因）
     if (unpackProductBoxCodes.length > 0) {
       const result = await manager.update(
         this.itemCodePacklogEntity.target,
-        { boxCode: In(unpackProductBoxCodes) },
+        { boxCode: In(unpackProductBoxCodes), status: 1 },
         {
           packStatus: PackStatus.UNPACKED,
           unpackTime: new Date(),
@@ -1832,11 +1836,11 @@ export class InventoryTransferService extends BaseService {
       }
     }
 
-    // 更新整箱箱码状态
+    // 更新整箱箱码状态（仅成功收箱行，避免误改封箱失败残留行）
     if (packedBoxCodes.length > 0) {
       const result = await manager.update(
         this.itemCodePacklogEntity.target,
-        { boxCode: In(packedBoxCodes) },
+        { boxCode: In(packedBoxCodes), status: 1 },
         { transferStatus: CodeTransferStatus.IN_TRANSIT }
       );
 
