@@ -636,20 +636,18 @@ const guideDistanceLimit = computed(
 	() => Number(globalConfig.value?.guidePerformanceDistanceLimit) || 0
 );
 
-// 美导登记业绩天数限制（顾客扫码领取积分后第N天起不可登记，当天为第1天，0表示不限制）
+// 美导登记业绩天数限制（顾客扫码领取积分后N天×24小时内可登记，滚动72小时口径，0表示不限制）
 const guideRecordDays = computed(
 	() => Number(globalConfig.value?.guidePerformanceRecordDays) || 0
 );
 
-// 判断顾客扫码领取积分后是否已超过登记期限：售出当天为第1天，第N天 0 点起不可登记
+// 判断顾客扫码领取积分后是否已超过登记期限：领分时刻起 N×24 小时（滚动口径）
 function isGuideRecordExpired(soldTime: any, days: number): boolean {
 	if (!days || !soldTime) return false;
 	const sold = new Date(soldTime);
 	if (isNaN(sold.getTime())) return false;
-	// 售出当天 0 点 + (days-1) 天 = 第 days 天的 0 点，过了该时刻即超期
-	const deadline = new Date(sold.getFullYear(), sold.getMonth(), sold.getDate());
-	deadline.setDate(deadline.getDate() + days - 1);
-	return Date.now() > deadline.getTime();
+	// 领分时刻 + days 天整，过了该时刻即超期
+	return Date.now() > sold.getTime() + days * 86400000;
 }
 
 // 美导记录业绩的可用状态：ok-可记录 not-sold-码未售出 record-expired-超过登记期限 not-in-store-码不在门店 out-of-range-超出范围 no-guide-location-无法获取定位
@@ -687,10 +685,14 @@ const guideRangeMessage = computed(() => {
 		return '该码尚未售出，需消费者先扫码领取积分后才能记录业绩';
 	if (guideRangeStatus.value === 'record-expired') {
 		const sold = new Date(verifyResult.value?.soldTime);
-		const soldDay = isNaN(sold.getTime())
-			? ''
-			: `${sold.getMonth() + 1}月${sold.getDate()}日`;
-		return `顾客已于${soldDay}扫码领取积分，已超过${guideRecordDays.value}天登记期限，无法记录业绩`;
+		const deadline = new Date(
+			sold.getTime() + guideRecordDays.value * 86400000
+		);
+		const fmt = (d: Date) =>
+			isNaN(d.getTime())
+				? ''
+				: `${d.getMonth() + 1}月${d.getDate()}日 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+		return `顾客已于${fmt(sold)}扫码领取积分，登记已于${fmt(deadline)}截止（${guideRecordDays.value}天期限），无法记录业绩`;
 	}
 	if (guideRangeStatus.value === 'not-in-store') return '该码尚未由门店签收（可能在仓库或流转途中），无法记录业绩';
 	if (guideRangeStatus.value === 'no-guide-location')
