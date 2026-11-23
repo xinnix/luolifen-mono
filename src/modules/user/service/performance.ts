@@ -263,18 +263,18 @@ export class UserGuidePerformanceService extends BaseService {
     const conf = await this.confConfEntity.findOne({
       where: {},
     });
-    // 顾客扫码领取积分后第 N 个自然日起禁止登记业绩（N=guidePerformanceRecordDays，0 不限制）
-    // 售出当天为第1天，可登记至第 N-1 天全天；第 N 天 0 点起拦截
+    // 顾客扫码领取积分后 N×24 小时内可登记业绩（N=guidePerformanceRecordDays，0 不限制）
+    // 滚动 72 小时口径：领分时刻起算 N 天整，超过该时刻即拦截（2026-11-23 由自然日口径改为此口径）
     const recordDays = conf?.guidePerformanceRecordDays || 0;
     if (recordDays > 0 && codeInfo.isSold === 1 && codeInfo.soldTime) {
-      const deadline = dayjs(codeInfo.soldTime)
-        .startOf('day')
-        .add(recordDays - 1, 'day');
+      const deadline = dayjs(codeInfo.soldTime).add(recordDays, 'day');
       if (dayjs().isAfter(deadline)) {
         throw new CoolCommException(
           `顾客已于${dayjs(codeInfo.soldTime).format(
-            'YYYY-MM-DD'
-          )}扫码领取积分，已超过${recordDays}天登记期限，无法记录业绩`
+            'YYYY-MM-DD HH:mm'
+          )}扫码领取积分，登记已于${deadline.format(
+            'YYYY-MM-DD HH:mm'
+          )}截止（${recordDays}天期限），无法记录业绩`
         );
       }
     }

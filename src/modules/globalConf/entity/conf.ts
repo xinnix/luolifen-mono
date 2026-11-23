@@ -19,7 +19,7 @@ export class ConfConfEntity extends BaseEntity {
   guidePerformanceDistanceLimit: number;
   @Column({
     comment:
-      '美导登记业绩天数限制（顾客扫码领取积分后第N天起不可登记，当天为第1天，0表示不限制）',
+      '美导登记业绩天数限制（顾客扫码领取积分后N天×24小时内可登记，滚动72小时口径，0表示不限制）',
     default: 3,
   })
   guidePerformanceRecordDays: number;
