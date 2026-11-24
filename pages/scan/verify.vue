@@ -560,16 +560,16 @@ const locationPermissionGranted = ref(false);
 const scanLocation = ref<LocationInfo | null>(null);
 
 // 位置获取工具函数
-// 使用 getFuzzyLocation API 获取模糊位置，保护用户隐私
+// 使用 getLocation API 获取精确位置（米级）；微信 requiredPrivateInfos 中模糊与精确定位接口互斥，已全站统一切换精确接口
 // 位置获取是可选的，不会影响产品验真的主要流程
 const locationUtils = {
-	// 获取用户位置（使用fuzzy location）
-	async getFuzzyLocation(): Promise<LocationInfo | null> {
+	// 获取用户位置（精确位置，美导记录业绩的距离校验依赖此精度）
+	async getLocation(): Promise<LocationInfo | null> {
 		return new Promise((resolve) => {
-			uni.getFuzzyLocation({
+			uni.getLocation({
 				type: "wgs84",
 				success: (res) => {
-					console.log("获取模糊位置成功:", res);
+					console.log("获取精确位置成功:", res);
 					const location: LocationInfo = {
 						latitude: res.latitude,
 						longitude: res.longitude,
@@ -580,7 +580,7 @@ const locationUtils = {
 					resolve(location);
 				},
 				fail: (err) => {
-					console.log("获取模糊位置失败:", err);
+					console.log("获取精确位置失败:", err);
 					locationPermissionGranted.value = false;
 					// 不阻塞验真流程，返回null表示未获取到位置
 					resolve(null);
@@ -594,7 +594,7 @@ const locationUtils = {
 		return new Promise((resolve) => {
 			uni.getSetting({
 				success: (res) => {
-					const locationAuth = (res.authSetting as any)["scope.userFuzzyLocation"];
+					const locationAuth = (res.authSetting as any)["scope.userLocation"];
 					if (locationAuth === true) {
 						locationPermissionGranted.value = true;
 						resolve(true);
@@ -617,7 +617,7 @@ const locationUtils = {
 	async requestLocationPermission(): Promise<boolean> {
 		return new Promise((resolve) => {
 			uni.authorize({
-				scope: "scope.userFuzzyLocation",
+				scope: "scope.userLocation",
 				success: () => {
 					locationPermissionGranted.value = true;
 					resolve(true);
@@ -858,12 +858,12 @@ async function performVerification(options?: { force?: boolean }) {
 
 			if (permissionStatus === true) {
 				// 已授权，直接获取位置
-				userLocation = await locationUtils.getFuzzyLocation();
+				userLocation = await locationUtils.getLocation();
 			} else if (permissionStatus === null) {
 				// 未授权过，尝试请求授权
 				const authResult = await locationUtils.requestLocationPermission();
 				if (authResult) {
-					userLocation = await locationUtils.getFuzzyLocation();
+					userLocation = await locationUtils.getLocation();
 				}
 			}
 			// permissionStatus === false 表示用户已拒绝，不再请求
@@ -1086,7 +1086,7 @@ function getFailureMessage(error: any) {
 function openLocationSetting() {
 	uni.openSetting({
 		success: async (res) => {
-			const auth = (res.authSetting as any)?.["scope.userFuzzyLocation"];
+			const auth = (res.authSetting as any)?.["scope.userLocation"];
 			if (auth === true) {
 				ui.showToast("定位权限已开启");
 				if (code.value) await performVerification();

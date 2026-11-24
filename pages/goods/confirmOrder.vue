@@ -27,8 +27,8 @@
             </view>
             -->
 
-            <!-- 店铺信息 (默认门店自提) -->
-            <view class="shop-info-card" v-if="deliveryType === 'pickup'">
+            <!-- 店铺信息 (默认门店自提)，整卡可点击进入选择门店页 -->
+            <view class="shop-info-card" v-if="deliveryType === 'pickup'" @click="onShopCardClick">
                 <view class="pickup-badge pickup-badge--floating">
                     <text class="pickup-text">自提门店</text>
                 </view>
@@ -38,8 +38,7 @@
                             <view class="shop-name-row">
                                 <uni-icons type="home" size="18" :color="THEME.text1" class="name-icon" />
                                 <text class="shop-name">{{ currentShop?.name }}</text>
-                                <uni-icons type="right" size="16" :color="THEME.text3" @click="goShopSelect"
-                                    v-if="!user.info?.dealerId" />
+                                <uni-icons type="right" size="16" :color="THEME.text3" v-if="!user.info?.dealerId" />
                             </view>
                         </view>
                     </view>
@@ -52,7 +51,7 @@
                     <uni-icons type="info" size="24" :color="THEME.primary" />
                     <view class="tip-content">
                         <text class="tip-text">{{ userCity || '当前城市' }}暂无自提门店</text>
-                        <text class="tip-action" @click="goShopSelect">浏览其他城市门店</text>
+                        <text class="tip-action" @click.stop="goShopSelect">浏览其他城市门店</text>
                     </view>
                 </view>
             </view>
@@ -80,6 +79,11 @@
                     <uni-icons type="plus" size="24" :color="THEME.primary" />
                     <text class="no-address-text">请选择收货地址</text>
                     <uni-icons type="right" size="16" :color="THEME.text3" />
+                </view>
+                <!-- 一键导入微信保存的收货地址（已选地址时也可快速替换） -->
+                <view class="address-import-row" @click.stop="importWechatAddress">
+                    <uni-icons type="chatboxes" size="16" :color="THEME.primary" />
+                    <text class="import-wechat-btn">从微信地址簿一键导入</text>
                 </view>
             </view>
 
@@ -369,10 +373,10 @@ function calculateDistance(lat1: number, lon1: number, lat2: number, lon2: numbe
     return R * c;
 }
 
-// 获取用户位置
+// 获取用户位置（精确定位；微信 requiredPrivateInfos 中模糊与精确定位接口互斥，已全站统一切换精确接口）
 async function getUserLocation(): Promise<{ latitude: number; longitude: number } | null> {
     return new Promise((resolve) => {
-        uni.getFuzzyLocation({
+        uni.getLocation({
             type: 'wgs84',
             success: (res) => {
                 console.log('获取用户位置成功:', res);
@@ -497,6 +501,13 @@ async function getMyStore() {
         }
     }
 }
+// 门店卡整卡点击进入选择门店页（门店账号固定自家门店，不可更换）
+function onShopCardClick() {
+    if (!user.info?.dealerId) {
+        goShopSelect();
+    }
+}
+
 function goShopSelect() {
     router.push({
         path: '/pages/goods/shopSelect',
@@ -525,6 +536,46 @@ function goAddressSelect() {
     router.push({
         path: '/pages/user/address',
         query: { mode: 'select' }
+    });
+}
+
+// 从微信地址簿一键导入收货地址（仅填充本次订单，不写入地址簿）
+function importWechatAddress() {
+    uni.chooseAddress({
+        success: (res) => {
+            // 微信地址字段映射到本项目地址结构
+            selectedAddress.value = {
+                name: res.userName,
+                phone: res.telNumber,
+                province: res.provinceName,
+                city: res.cityName,
+                district: res.countyName,
+                detail: res.detailInfo
+            };
+            uni.showToast({
+                title: '已导入微信地址',
+                icon: 'none'
+            });
+        },
+        fail: (err: any) => {
+            console.error('chooseAddress 失败:', err);
+            const msg = err?.errMsg || '';
+            if (msg.includes('cancel')) {
+                // 用户取消，不提示
+                return;
+            }
+            if (msg.includes('auth')) {
+                uni.showToast({
+                    title: '未授权微信地址，请手动选择',
+                    icon: 'none'
+                });
+                return;
+            }
+            uni.showToast({
+                title: '导入失败，请手动选择',
+                icon: 'none'
+            });
+        }
     });
 }
 
@@ -748,7 +799,8 @@ async function submitOrder() {
 
 .shop-info-card {
     background: $app-bg-card;
-    margin: 0rpx $app-page-padding 30rpx $app-page-padding;
+    // 顶部留出与导航栏的间距（首屏卡片互斥显示，两张卡都要有上边距）
+    margin: 30rpx $app-page-padding 30rpx $app-page-padding;
     padding: 36rpx;
     box-sizing: border-box;
     border-radius: $app-radius-md;
@@ -790,7 +842,7 @@ async function submitOrder() {
 /* 收货地址卡片 */
 .address-info-card {
     background: $app-bg-card;
-    margin: 0rpx $app-page-padding 30rpx $app-page-padding;
+    margin: 30rpx $app-page-padding 30rpx $app-page-padding;
     padding: 36rpx;
     box-sizing: border-box;
     border-radius: $app-radius-md;
@@ -868,6 +920,23 @@ async function submitOrder() {
 
 .no-address-text {
     font-size: $app-font-body-lg;
+    color: $app-color-primary;
+    font-weight: 500;
+}
+
+/* 微信地址导入入口：分隔线与上方内容隔开 */
+.address-import-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8rpx;
+    margin-top: 20rpx;
+    padding-top: 20rpx;
+    border-top: 1rpx solid $app-border-color;
+}
+
+.import-wechat-btn {
+    font-size: $app-font-body;
     color: $app-color-primary;
     font-weight: 500;
 }

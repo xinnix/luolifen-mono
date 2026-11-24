@@ -50,8 +50,12 @@
                 </view>
             </view>
 
-            <!-- 底部添加按钮 -->
+            <!-- 底部按钮：微信地址导入 + 手动添加 -->
             <view class="footer">
+                <button class="import-btn" @click="importWechatAddress">
+                    <uni-icons type="chatboxes" size="18" :color="THEME.primary" />
+                    <text>微信地址导入</text>
+                </button>
                 <button class="add-btn" @click="addAddress">
                     <uni-icons type="plus" size="20" color="#fff" />
                     <text>添加新地址</text>
@@ -316,6 +320,39 @@ function addAddress() {
     editForm.isDefault = false;
 
     editPopup.value.open();
+}
+
+// 从微信地址簿导入：预填编辑表单，用户核对保存后才入库
+function importWechatAddress() {
+    uni.chooseAddress({
+        success: (res) => {
+            editForm.id = null;
+            editForm.contact = res.userName;
+            editForm.phone = res.telNumber;
+            editForm.province = res.provinceName;
+            editForm.city = res.cityName;
+            editForm.district = res.countyName;
+            editForm.address = res.detailInfo;
+            editForm.isDefault = false;
+
+            // 让地区选择器定位到导入的省市区
+            setRegionIndex();
+
+            editPopup.value.open();
+        },
+        fail: (err: any) => {
+            const msg = err?.errMsg || '';
+            if (msg.includes('cancel')) {
+                // 用户取消，不提示
+                return;
+            }
+            if (msg.includes('auth')) {
+                ui.showToast('未授权微信地址，请手动添加');
+                return;
+            }
+            ui.showToast('导入失败，请手动添加');
+        }
+    });
 }
 
 // 编辑地址
@@ -585,13 +622,37 @@ function onDefaultChange(e: any) {
     bottom: 0;
     left: 0;
     right: 0;
-    padding: 32rpx;
+    padding: 24rpx 32rpx;
+    // 底部固定容器补安全区
+    padding-bottom: calc(24rpx + env(safe-area-inset-bottom));
     background: $app-bg-card;
     border-top: 1rpx solid $app-border-color;
+    display: flex;
+    gap: 16rpx;
+
+    /* 微信地址导入：描边次按钮 */
+    .import-btn {
+        flex: 1;
+        height: $app-btn-height;
+        background: $app-bg-card;
+        color: $app-color-primary;
+        border: 1rpx solid $app-color-primary;
+        font-size: $app-font-body-lg;
+        font-weight: 500;
+        border-radius: $app-radius-pill;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8rpx;
+
+        &::after {
+            border: none;
+        }
+    }
 
     /* 添加新地址：主按钮规格（高 88 / 胶囊 / 品牌渐变 / 主投影） */
     .add-btn {
-        width: 100%;
+        flex: 1;
         height: $app-btn-height;
         background: $app-gradient-primary;
         color: $app-text-inverse;
