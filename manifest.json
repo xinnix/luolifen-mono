@@ -157,10 +157,10 @@
             "es6" : false,
             "minified" : true
         },
-        "requiredPrivateInfos" : [ "getFuzzyLocation" ],
+        "requiredPrivateInfos" : [ "getLocation", "chooseAddress" ],
         "permission" : {
-            "scope.userFuzzyLocation" : {
-                "desc" : "你的位置信息将用于核验正品渠道，确保商品质量"
+            "scope.userLocation" : {
+                "desc" : "你的位置信息将用于核验正品渠道、就近推荐门店及美容师业绩登记"
             }
         },
         "usingComponents" : true

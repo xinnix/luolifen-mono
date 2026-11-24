@@ -212,5 +212,5 @@
 		"navigationBarBackgroundColor": "#FFFFFF",
 		"backgroundColor": "#FAF8F5"
 	},
-	"requiredPrivateInfos": ["getFuzzyLocation"]
+	"requiredPrivateInfos": ["getLocation", "chooseAddress"]
 }
