@@ -23,6 +23,16 @@ v-for="store in storeOptions" :key="store.id" :label="store.name" :value="store.
                     </el-select>
                 </el-form-item>
 
+                <el-form-item label="省份">
+                    <el-select
+v-model="filterForm.province" placeholder="退货门店省份" clearable filterable
+                        style="width: 160px">
+                        <el-option
+v-for="item in provinceOptions" :key="item.province" :label="item.province"
+                            :value="item.province" />
+                    </el-select>
+                </el-form-item>
+
                 <el-form-item label="产品">
                     <el-select
 v-model="filterForm.productId" placeholder="请选择产品" clearable filterable remote
@@ -137,6 +147,12 @@ type="index" label="序号" width="60" align="center"
                     </template>
                 </el-table-column>
 
+                <el-table-column prop="province" label="省份" width="110" show-overflow-tooltip>
+                    <template #default="{ row }">
+                        <span>{{ row.province || '-' }}</span>
+                    </template>
+                </el-table-column>
+
                 <el-table-column prop="buyerName" label="购买人" min-width="90" show-overflow-tooltip>
                     <template #default="{ row }">
                         {{ row.buyerName || '-' }}
@@ -235,6 +251,7 @@ const user = useUserStore();
 const filterForm = reactive({
     brandId: undefined,
     dealerId: undefined,
+    province: '',
     productId: undefined,
     dateRange: [],
     isQualityIssue: undefined,
@@ -260,6 +277,8 @@ const indexOffset = (index: number) => (pagination.page - 1) * pagination.size +
 
 // 品牌选项
 const brandOptions = ref<any[]>([]);
+// 省份选项（退货门店省份，随品牌联动）
+const provinceOptions = ref<any[]>([]);
 // 门店选项（当前品牌下，动态加载 + 远程搜索）
 const storeOptions = ref<any[]>([]);
 const storeLoading = ref(false);
@@ -281,6 +300,9 @@ const loadData = async () => {
         }
         if (filterForm.dealerId) {
             params.dealerId = filterForm.dealerId;
+        }
+        if (filterForm.province) {
+            params.province = filterForm.province;
         }
         if (filterForm.productId) {
             params.productId = filterForm.productId;
@@ -383,7 +405,26 @@ const searchStores = async (query: string) => {
     }
 };
 
-// 品牌变化时：清空已选门店、重载门店选项，并刷新列表
+// 加载省份筛选项（与列表口径同源，随品牌联动；EPS 未及时生成时走裸调）
+const loadProvinceOptions = async () => {
+    try {
+        const params: any = {};
+        if (filterForm.brandId) {
+            params.brandId = filterForm.brandId;
+        }
+        const res = await service.request({
+            url: '/admin/inventory/returnRecords/provinceOptions',
+            method: 'POST',
+            data: params
+        });
+        provinceOptions.value = res || [];
+    } catch (error) {
+        console.error('加载省份选项失败:', error);
+        provinceOptions.value = [];
+    }
+};
+
+// 品牌变化时：清空已选门店、重载门店选项，并刷新列表；省份选项随品牌联动刷新
 watch(() => filterForm.brandId, async (brandId) => {
     filterForm.dealerId = undefined;
     storeOptions.value = [];
@@ -392,6 +433,7 @@ watch(() => filterForm.brandId, async (brandId) => {
     }
     pagination.page = 1;
     loadData();
+    loadProvinceOptions();
 });
 
 // 搜索产品
@@ -433,6 +475,7 @@ const handleSearch = () => {
 const handleReset = () => {
     filterForm.brandId = undefined;
     filterForm.dealerId = undefined;
+    filterForm.province = '';
     filterForm.productId = undefined;
     filterForm.dateRange = [];
     filterForm.isQualityIssue = undefined;
@@ -464,6 +507,9 @@ const handleExport = async () => {
     }
     if (filterForm.dealerId) {
         params.dealerId = filterForm.dealerId;
+    }
+    if (filterForm.province) {
+        params.province = filterForm.province;
     }
     if (filterForm.productId) {
         params.productId = filterForm.productId;
@@ -498,6 +544,7 @@ const handleExport = async () => {
             '产品名称': item.productName || '-',
             '货号': item.catNumber || '-',
             '退货门店': item.dealerName || '-',
+            '省份': item.province || '-',
             '购买人': item.buyerName || '-',
             '推荐人': item.recommenderName || '-',
             '原售出时间': formatDateTime(item.soldTime),
@@ -542,6 +589,7 @@ onMounted(async () => {
     await loadBrands();
     if (!filterForm.brandId) {
         loadData();
+        loadProvinceOptions();
     }
 });
 </script>
