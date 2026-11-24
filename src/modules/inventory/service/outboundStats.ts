@@ -34,6 +34,7 @@ export class InventoryOutboundStatsService extends BaseService {
    * @param params.transferOrderNumber 出货单号(模糊)
    * @param params.toDealerCode 收货人编号(模糊)
    * @param params.toDealerName 收货人名称(模糊)
+   * @param params.province 收货经销商省份(精确匹配,如"福建省")
    */
   async page(params: any) {
     const {
@@ -47,6 +48,7 @@ export class InventoryOutboundStatsService extends BaseService {
       transferOrderNumber,
       toDealerCode,
       toDealerName,
+      province,
     } = params;
 
     // 纯日期入参补齐时分秒,保证首尾两天完整计入
@@ -65,6 +67,7 @@ export class InventoryOutboundStatsService extends BaseService {
         a.toDealerId,
         a.toDealerName,
         d.dealerCode,
+        d.province,
         a.senderName,
         a.transferStartTime,
         a.productStats
@@ -91,6 +94,7 @@ export class InventoryOutboundStatsService extends BaseService {
         ${this.setSql(toDealerName, 'AND a.toDealerName LIKE ?', [
           `%${toDealerName}%`,
         ])}
+        ${this.setSql(province, 'AND d.province = ?', [province])}
       ORDER BY a.transferStartTime DESC, a.id DESC
     `;
     // 次序键 id 保证同秒单据排序稳定;展开后 order 模式保持单序
@@ -117,6 +121,7 @@ export class InventoryOutboundStatsService extends BaseService {
           transferOrderNumber: order.transferOrderNumber,
           dealerCode: order.dealerCode || '',
           toDealerName: order.toDealerName,
+          province: order.province || '',
           catNumber: '',
           productName: '',
           packedBoxCount: 0,
@@ -156,6 +161,7 @@ export class InventoryOutboundStatsService extends BaseService {
             transferOrderNumber: order.transferOrderNumber,
             dealerCode: order.dealerCode || '',
             toDealerName: order.toDealerName,
+            province: order.province || '',
             catNumber: item?.catNumber ?? '',
             productName: item?.productName ?? '',
             packedBoxCount: item?.packedBoxCount ?? 0,
@@ -197,5 +203,33 @@ export class InventoryOutboundStatsService extends BaseService {
         productKinds: catSet.size,
       },
     };
+  }
+
+  /**
+   * 省份筛选项:总部出货收货经销商的省份去重列表(带出货单数)
+   * 与统计口径同源,保证下拉里只出现真实有数据的省份
+   * @param params.brandId 品牌ID(可选,与统计页一致)
+   */
+  async provinceOptions(params: any) {
+    const { brandId } = params || {};
+
+    const sql = `
+      SELECT
+        d.province,
+        COUNT(DISTINCT a.id) AS orderCount
+      FROM inventory_transfer a
+      LEFT JOIN dealer_dealer d ON d.id = a.toDealerId
+      WHERE a.fromDealerId = 1
+        AND a.type IN (0, 2)
+        AND a.status IN (0, 1)
+        AND a.transferStartTime IS NOT NULL
+        AND d.province IS NOT NULL
+        AND d.province <> ''
+        ${this.setSql(brandId, 'AND a.brandId = ?', [brandId])}
+      GROUP BY d.province
+      ORDER BY orderCount DESC, d.province ASC
+    `;
+    const rows = await this.nativeQuery(sql);
+    return rows;
   }
 }

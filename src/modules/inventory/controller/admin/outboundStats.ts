@@ -24,4 +24,14 @@ export class AdminInventoryOutboundStatsController extends BaseController {
   async statsPage(@Body() params: any) {
     return this.ok(await this.inventoryOutboundStatsService.page(params));
   }
+
+  /**
+   * 省份筛选项(总部出货收货经销商省份去重,带出货单数)
+   */
+  @Post('/provinceOptions')
+  async provinceOptions(@Body() params: any) {
+    return this.ok(
+      await this.inventoryOutboundStatsService.provinceOptions(params)
+    );
+  }
 }

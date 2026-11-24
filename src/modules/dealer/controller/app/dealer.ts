@@ -12,11 +12,12 @@ import { DealerDealerService } from '../../service/dealer';
   service: DealerDealerService,
   pageQueryOp: {
     keyWordLikeFields: ['name', 'address'],
-    fieldEq: ['level', 'status', 'phone', 'email', 'parentId', 'isStore'],
+    // 小程序门店选择页按省/市过滤拉取（首屏本省优先，其余省份懒加载）
+    fieldEq: ['level', 'status', 'phone', 'email', 'parentId', 'isStore', 'province', 'city'],
   },
   listQueryOp: {
     keyWordLikeFields: ['name', 'address'],
-    fieldEq: ['level', 'status', 'phone', 'email', 'parentId', 'isStore'],
+    fieldEq: ['level', 'status', 'phone', 'email', 'parentId', 'isStore', 'province', 'city'],
   },
 })
 export class AppDealerDealerController extends BaseController {
