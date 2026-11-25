@@ -398,7 +398,8 @@ export class PlatformDashboardService extends BaseService {
 
     const storeRankingData = await query
       .groupBy('code.currentDealerId, code.currentDealerName')
-      .orderBy('SUM(code.productQuantity * product.price)', 'DESC')
+      // 按售卖数量降序，与前端条形图口径一致（图上画的是数量而非产值）
+      .orderBy('SUM(code.productQuantity)', 'DESC')
       .getRawMany();
 
     const storeRanking = storeRankingData.map(item => {
