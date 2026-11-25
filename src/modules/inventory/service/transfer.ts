@@ -1446,8 +1446,34 @@ export class InventoryTransferService extends BaseService {
       const productName = item.productName || '未知产品';
 
       if (item.type === 'box') {
-        if (item.status === BoxStatus.PACKED) {
-          // 整箱 — 去重
+        if (item.status === BoxStatus.UNPACKED) {
+          // 拆箱
+          unpackedBoxCodes.push(item.code);
+          initProductStat(productId, productName, item.catNumber);
+
+          const unpackedCount = item.productCodes?.length || 0;
+          productStats[productId].unpackedProductCount += unpackedCount;
+          productStats[productId].totalProductCount += unpackedCount;
+
+          if (item.productCodes?.length) {
+            for (const pc of item.productCodes) {
+              if (!seenProductCodes.has(pc)) {
+                seenProductCodes.add(pc);
+                productCodes.push(pc);
+                itemCodes.push(pc);
+              }
+            }
+          }
+        } else {
+          // 整箱 — 去重。
+          // 兜底口径：扫码/导入校验只放行收箱成功（packlog.status=1，恰等于 BoxStatus.PACKED）的箱，
+          // status 缺失或为历史脏值时一律按整箱处理，避免严格双分支比较导致箱静默丢失
+          // （与前端 flattenTransferGoods 的「非拆箱即整箱」口径一致）
+          if (item.status !== BoxStatus.PACKED) {
+            this.logger.warn(
+              `箱条目 status 异常(${item.status})，按整箱兜底处理: ${item.code}`
+            );
+          }
           if (seenPackedBoxCodes.has(item.code)) {
             continue;
           }
@@ -1463,24 +1489,6 @@ export class InventoryTransferService extends BaseService {
             for (const pc of item.productCodes) {
               if (!seenProductCodes.has(pc)) {
                 seenProductCodes.add(pc);
-                itemCodes.push(pc);
-              }
-            }
-          }
-        } else if (item.status === BoxStatus.UNPACKED) {
-          // 拆箱
-          unpackedBoxCodes.push(item.code);
-          initProductStat(productId, productName, item.catNumber);
-
-          const unpackedCount = item.productCodes?.length || 0;
-          productStats[productId].unpackedProductCount += unpackedCount;
-          productStats[productId].totalProductCount += unpackedCount;
-
-          if (item.productCodes?.length) {
-            for (const pc of item.productCodes) {
-              if (!seenProductCodes.has(pc)) {
-                seenProductCodes.add(pc);
-                productCodes.push(pc);
                 itemCodes.push(pc);
               }
             }
