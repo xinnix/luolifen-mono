@@ -323,7 +323,7 @@ export function useScan(
               code: code,
               type: 'box',
               packlogId: packlog.id,
-              status: packlog.status,
+              status: 1, // 整箱（服务端按 BoxStatus 1=整箱/2=拆箱 严格读取，勿透传 packlog.status 原值）
               productName: packlog.productName || '未知产品',
               productId: packlog.productId,
               catNumber: packlog.catNumber,
@@ -349,7 +349,7 @@ export function useScan(
           code: code,
           type: 'box',
           packlogId: packlog.id,
-          status: packlog.status,
+          status: 1, // 整箱（服务端按 BoxStatus 1=整箱/2=拆箱 严格读取，勿透传 packlog.status 原值）
           productName: packlog.productName || '未知产品',
           productId: packlog.productId,
           catNumber: packlog.catNumber,
@@ -596,7 +596,7 @@ export function useScan(
             code,
             type: 'box',
             packlogId: packlog.id,
-            status: packlog.status,
+            status: 1, // 整箱（服务端按 BoxStatus 1=整箱/2=拆箱 严格读取，勿透传 packlog.status 原值）
             productName: packlog.productName || '未知产品',
             productId: packlog.productId,
             catNumber: packlog.catNumber,
