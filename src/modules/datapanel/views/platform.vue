@@ -193,6 +193,7 @@ v-model="selectedBrand" placeholder="选择品牌" size="default"
                         <template #header>
                             <div class="card-header">
                                 <span class="card-title">经销商累计进货排行</span>
+                                <el-segmented v-model="dealerRankSort" :options="rankSortOptions" size="small" />
                             </div>
                         </template>
                         <div class="chart-wrapper" v-if="dealerAccStoreRanking.length">
@@ -206,6 +207,7 @@ v-model="selectedBrand" placeholder="选择品牌" size="default"
                         <template #header>
                             <div class="card-header">
                                 <span class="card-title">门店售卖排行</span>
+                                <el-segmented v-model="storeRankSort" :options="rankSortOptions" size="small" />
                             </div>
                         </template>
                         <div class="chart-wrapper" v-if="storeSalesRanking.length">
@@ -327,6 +329,15 @@ const dealerStats = ref({
 const dealerAccStoreRanking = ref<any[]>([])
 const storeSalesRanking = ref<any[]>([])
 
+// 排行图排序口径：按数量 / 按金额。接口返回全量榜单（每条都带两种指标），切换纯前端就地排序
+type RankSortType = 'quantity' | 'value'
+const rankSortOptions = [
+    { label: '按数量', value: 'quantity' },
+    { label: '按金额', value: 'value' },
+]
+const dealerRankSort = ref<RankSortType>('quantity')
+const storeRankSort = ref<RankSortType>('quantity')
+
 function formatCurrency(val: number) {
     const money = val / 100
     return new Intl.NumberFormat('zh-CN', {
@@ -334,6 +345,14 @@ function formatCurrency(val: number) {
         currency: 'CNY',
         maximumFractionDigits: 0,
     }).format(money)
+}
+
+// 金额（分）的坐标轴/条形标签缩写：转元后按「万」缩写
+function formatCurrencyAbbrev(val: number) {
+    const yuan = val / 100
+    return yuan >= 10000
+        ? '¥' + (yuan / 10000).toFixed(1) + '万'
+        : '¥' + Math.round(yuan).toLocaleString()
 }
 
 const productBarOption = computed(() => {
@@ -504,10 +523,13 @@ const categoryPieOption = computed(() => {
 
 // 经销商累计进货排行条形图
 const dealerBarOption = computed(() => {
-    const data = dealerAccStoreRanking.value.slice(0, 10)
+    const byValue = dealerRankSort.value === 'value'
+    const data = [...dealerAccStoreRanking.value]
+        .sort((a, b) => (byValue ? b.inventoryValue - a.inventoryValue : b.purchaseQty - a.purchaseQty))
+        .slice(0, 10)
     const names = data.map(d => d.dealer)
-    const values = data.map(d => d.purchaseQty)
-    const maxVal = Math.max(...values, 1)
+    const values = data.map(d => (byValue ? d.inventoryValue : d.purchaseQty))
+    const fmt = (v: number) => (byValue ? formatCurrencyAbbrev(v) : v >= 10000 ? (v / 10000).toFixed(1) + '万' : v.toLocaleString())
     return {
         grid: { left: 120, right: 60, top: 16, bottom: 16 },
         tooltip: {
@@ -519,13 +541,13 @@ const dealerBarOption = computed(() => {
                 return `${row.dealer}<br/>进货数量：${row.purchaseQty.toLocaleString()}<br/>库存产值：${formatCurrency(row.inventoryValue)}`
             }
         },
-        xAxis: { type: 'value', splitLine: { lineStyle: { type: 'dashed', color: '#f0f0f0' } }, axisLabel: { formatter: (v: number) => v >= 10000 ? (v / 10000).toFixed(1) + '万' : v.toLocaleString() } },
+        xAxis: { type: 'value', splitLine: { lineStyle: { type: 'dashed', color: '#f0f0f0' } }, axisLabel: { formatter: fmt } },
         yAxis: { type: 'category', data: names, inverse: true, axisLine: { show: false }, axisTick: { show: false }, axisLabel: { fontSize: 11, width: 80, overflow: 'truncate' } },
         series: [{
             type: 'bar',
             data: values,
             barWidth: 16,
-            label: { show: true, position: 'right', formatter: (p: any) => p.value >= 10000 ? (p.value / 10000).toFixed(1) + '万' : p.value.toLocaleString(), fontSize: 11 },
+            label: { show: true, position: 'right', formatter: (p: any) => fmt(p.value), fontSize: 11 },
             itemStyle: { color: '#5b8ff9', borderRadius: [0, 4, 4, 0] },
         }],
     }
@@ -533,9 +555,13 @@ const dealerBarOption = computed(() => {
 
 // 门店售卖排行条形图
 const storeBarOption = computed(() => {
-    const data = storeSalesRanking.value.slice(0, 10)
+    const byValue = storeRankSort.value === 'value'
+    const data = [...storeSalesRanking.value]
+        .sort((a, b) => (byValue ? b.salesValue - a.salesValue : b.salesQty - a.salesQty))
+        .slice(0, 10)
     const names = data.map(d => d.store)
-    const values = data.map(d => d.salesQty)
+    const values = data.map(d => (byValue ? d.salesValue : d.salesQty))
+    const fmt = (v: number) => (byValue ? formatCurrencyAbbrev(v) : v >= 10000 ? (v / 10000).toFixed(1) + '万' : v.toLocaleString())
     return {
         grid: { left: 120, right: 60, top: 16, bottom: 16 },
         tooltip: {
@@ -547,13 +573,13 @@ const storeBarOption = computed(() => {
                 return `${row.store}<br/>售卖数量：${row.salesQty.toLocaleString()}<br/>售卖产值：${formatCurrency(row.salesValue)}`
             }
         },
-        xAxis: { type: 'value', splitLine: { lineStyle: { type: 'dashed', color: '#f0f0f0' } }, axisLabel: { formatter: (v: number) => v >= 10000 ? (v / 10000).toFixed(1) + '万' : v.toLocaleString() } },
+        xAxis: { type: 'value', splitLine: { lineStyle: { type: 'dashed', color: '#f0f0f0' } }, axisLabel: { formatter: fmt } },
         yAxis: { type: 'category', data: names, inverse: true, axisLine: { show: false }, axisTick: { show: false }, axisLabel: { fontSize: 11, width: 80, overflow: 'truncate' } },
         series: [{
             type: 'bar',
             data: values,
             barWidth: 16,
-            label: { show: true, position: 'right', formatter: (p: any) => p.value >= 10000 ? (p.value / 10000).toFixed(1) + '万' : p.value.toLocaleString(), fontSize: 11 },
+            label: { show: true, position: 'right', formatter: (p: any) => fmt(p.value), fontSize: 11 },
             itemStyle: { color: '#5ad8a6', borderRadius: [0, 4, 4, 0] },
         }],
     }
