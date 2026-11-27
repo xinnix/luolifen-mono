@@ -1,0 +1,49 @@
+::view-transition-new(root),
+::view-transition-old(root) {
+	animation: none !important;
+}
+
+html.dark {
+	&::view-transition-old(root) {
+		z-index: 100;
+	}
+
+	.app-slider {
+		--slider-bg-color: var(--el-bg-color);
+		--slider-text-color: var(--el-text-color-primary);
+
+		// 文字层级
+		--slider-text-secondary: rgba(255, 255, 255, 0.7);
+		--slider-text-tertiary: rgba(255, 255, 255, 0.5);
+
+		// 卡片 / 浮层
+		--slider-card-bg: rgba(255, 255, 255, 0.03);
+		--slider-card-border: rgba(255, 255, 255, 0.05);
+		--slider-surface-bg: rgba(255, 255, 255, 0.03);
+		--slider-border-color: rgba(255, 255, 255, 0.05);
+		--slider-hover-bg: rgba(255, 255, 255, 0.06);
+
+		// 搜索框
+		--slider-search-bg: rgba(255, 255, 255, 0.08);
+		--slider-search-border: rgba(255, 255, 255, 0.1);
+		--slider-search-hover-border: rgba(255, 255, 255, 0.2);
+		--slider-search-placeholder: rgba(229, 234, 243, 0.6);
+	}
+
+	.cl-crud {
+		background-color: var(--el-bg-color);
+
+		.el-table {
+			&__header {
+				.el-table__cell {
+					background-color: var(--el-bg-color) !important;
+				}
+			}
+		}
+	}
+
+	.el-overlay {
+		background-size: 4px 4px;
+		backdrop-filter: saturate(50%) blur(4px);
+	}
+}

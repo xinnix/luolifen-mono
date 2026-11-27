@@ -1,0 +1,82 @@
+// 通用卡片样式
+.platform-card {
+    background: var(--el-bg-color);
+    border-radius: 12px;
+    border: 1px solid var(--el-border-color-extra-light);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+    transition: all 0.3s ease;
+    height: 100%;
+
+    &:hover {
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+        transform: translateY(-2px);
+    }
+
+    &__header {
+        padding: 20px 24px 16px;
+        border-bottom: 1px solid var(--el-border-color-extra-light);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+
+        .title {
+            font-size: 16px;
+            font-weight: 600;
+            color: var(--el-text-color-primary);
+            margin: 0;
+        }
+
+        .extra {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+    }
+
+    &__content {
+        padding: 20px 24px;
+    }
+}
+
+// 指标卡片特殊样式
+.metric-card {
+    .platform-card__content {
+        text-align: center;
+    }
+}
+
+// 图表卡片样式
+.chart-card {
+    .platform-card__content {
+        height: 350px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+}
+
+// 表格卡片样式
+.table-card {
+    .platform-card__content {
+        padding: 0;
+    }
+}
+
+// 响应式调整
+@media (max-width: 768px) {
+    .platform-card {
+        &__header {
+            padding: 16px 20px 12px;
+        }
+        
+        &__content {
+            padding: 16px 20px;
+        }
+    }
+    
+    .chart-card {
+        .platform-card__content {
+            height: 300px;
+        }
+    }
+}

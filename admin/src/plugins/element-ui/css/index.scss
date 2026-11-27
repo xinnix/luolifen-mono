@@ -1,0 +1,203 @@
+@use 'sass:math';
+@use 'sass:map';
+@use 'sass:color';
+
+$border-radius: () !default;
+
+@forward 'element-plus/theme-chalk/src/common/var.scss' with (
+	$scrollbar: (),
+	$border-radius: map.merge(
+			(
+				'base': 5px
+			),
+			$border-radius
+		)
+);
+
+@use 'element-plus/theme-chalk/src/index.scss' as *;
+
+// Element-plus
+.el-input-number {
+	&__decrease,
+	&__increase {
+		border: 0 !important;
+		background-color: transparent;
+	}
+}
+
+.el-message,
+.el-overlay.is-message-box {
+	z-index: 10000 !important;
+}
+
+.el-message {
+	&.el-message--success,
+	&.el-message--error,
+	&.el-message--info,
+	&.el-message--warning {
+		border-radius: 6px;
+	}
+
+	&__icon {
+		font-size: 18px;
+	}
+}
+
+.el-message-box {
+	border-radius: 12px;
+	padding: 20px;
+
+	&__header {
+		padding-bottom: 20px;
+	}
+
+	&__headerbtn {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		height: 28px;
+		width: 28px;
+		border-radius: 28px;
+		margin: 10px 10px 0 0;
+		display: none;
+
+		.el-icon {
+			color: var(--el-text-color-primary);
+			font-weight: bold;
+			font-size: 18px;
+		}
+
+		&:hover {
+			background-color: var(--el-fill-color-darker);
+
+			.el-icon {
+				color: var(--el-text-color-primary);
+			}
+		}
+	}
+
+	&__content {
+		margin-bottom: 20px;
+	}
+}
+
+@media only screen and (max-width: 768px) {
+	.el-message-box {
+		width: 90% !important;
+	}
+}
+
+.el-dialog {
+	--el-dialog-box-shadow: none;
+}
+
+.el-button {
+	outline: none;
+}
+
+.el-table {
+	&__header {
+		.cell {
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+	}
+}
+
+.el-popper {
+	border-radius: 6px;
+
+	.el-scrollbar {
+		border-radius: inherit;
+	}
+
+	.el-dropdown-menu {
+		padding: 5px;
+
+		&__item {
+			border-radius: 6px;
+		}
+	}
+
+	&__arrow {
+		display: none;
+	}
+}
+
+/* =============================================
+ * 表格操作列统一规范
+ * 1. 左对齐视觉锚点:不同行按钮数量不同时,起点恒定
+ * 2. 降级视觉权重:去掉「按钮框」,退化为文字操作
+ * 3. 规范层级:编辑/查看最常用 -> 操作 <-> 删除/撤销最末
+ * 4. 宽度统一由 crud 配置 opWidth 控制(容纳两个按钮)
+ * (选择器带 .cl-table 前缀提高优先级,覆盖 crud 内置操作列样式)
+ * ============================================= */
+.cl-table .cl-table__op {
+	display: flex;
+	align-items: center;
+	justify-content: flex-start;
+	flex-wrap: nowrap;
+	gap: 8px;
+	width: 100%;
+	margin-bottom: 0;
+
+	.el-button {
+		height: auto;
+		padding: 0 2px;
+		margin: 0;
+		border-radius: 4px;
+
+		// 文字操作,去边框、去背景,降级为链接式弱化按钮
+		&.is-text {
+			border: 0 !important;
+			background-color: transparent !important;
+
+			&:hover {
+				background-color: transparent !important;
+				opacity: 0.75;
+			}
+
+			&:active {
+				background-color: transparent !important;
+			}
+		}
+	}
+
+	// 「更多」下拉触发按钮
+	.el-dropdown {
+		display: inline-flex;
+
+		.el-button.is-text {
+			// 与普通文字操作同等权重,不额外加粗
+			font-weight: inherit;
+			padding: 0 4px;
+		}
+	}
+}
+
+// 「更多」下拉菜单项:按操作语义着色
+.op-more-menu {
+	min-width: 120px;
+
+	.el-dropdown-menu__item {
+		padding: 6px 12px;
+
+		&.is-danger {
+			color: var(--el-color-danger);
+			font-weight: 500;
+		}
+
+		&.is-success {
+			color: var(--el-color-success);
+		}
+
+		&.is-warning {
+			color: var(--el-color-warning);
+		}
+
+		&:hover {
+			background-color: var(--el-fill-color-lighter);
+		}
+	}
+}
