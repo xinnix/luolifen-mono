@@ -1,0 +1,23 @@
+-- dealer 坐标格式治理：coordinates 统一为「纬度,经度」英文逗号无空格
+-- 背景：历史数据存在全角逗号（90 条）、逗号后带空格（35 条）、经纬倒序（3 条），
+--       TypeORM simple-array 与前端/小程序均按英文逗号 split，全角逗号导致解析失败
+--       （如 id=189 雕族传奇「26.212038，119.53493」地图不显示、小程序无距离）。
+-- 2026-09-20 已在 lily-dev 执行（脚本方式，等价 SQL 如下）；生产执行前先跑校验 SELECT。
+--
+-- 1) 全角逗号 → 英文逗号，并去除空白：
+-- UPDATE `dealer_dealer`
+-- SET `coordinates` = REPLACE(REPLACE(`coordinates`, '，', ','), ' ', '')
+-- WHERE `coordinates` LIKE '%，%' OR `coordinates` REGEXP ' ';
+-- 注意：utf8mb4 collation 下 LIKE 对全/半角可能等价匹配，实际以脚本逐条 JS 精确替换为准。
+--
+-- 2) 经纬倒序（首位为经度 >54，次位为纬度 18-54）逐条交换，共 3 条：
+--    id=1   罗丽芬集团   116.397463,39.909187 → 39.909187,116.397463
+--    id=203 荟佳         119.305091,26.059568 → 26.059568,119.305091
+--    id=228 漳州康宝丽   118.126033,24.497587 → 24.497587,118.126033
+-- UPDATE `dealer_dealer`
+-- SET `coordinates` = CONCAT(SUBSTRING_INDEX(`coordinates`, ',', -1), ',', SUBSTRING_INDEX(`coordinates`, ',', 1))
+-- WHERE `id` IN (1, 203, 228);
+--
+-- 校验（执行后期望均为 0）：
+-- SELECT COUNT(*) FROM dealer_dealer WHERE coordinates LIKE '%，%';   -- collation 等价时改用 HEX 判断
+-- SELECT id, coordinates FROM dealer_dealer WHERE id IN (1, 203, 228, 189);

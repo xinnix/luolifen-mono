@@ -1,0 +1,166 @@
+import { BaseService, CoolCommException } from '@cool-midway/core';
+import { Inject, Provide } from '@midwayjs/core';
+import { InjectEntityModel } from '@midwayjs/typeorm';
+import * as md5 from 'md5';
+import { Equal, Repository } from 'typeorm';
+import { v1 as uuid } from 'uuid';
+import { PluginService } from '../../plugin/service/info';
+import { StaffStaffEntity } from '../entity/staff';
+import { StaffWxService } from './wx';
+import { BaseSysUserEntity } from '../../base/entity/sys/user';
+import { BaseSysUserService } from '../../base/service/sys/user';
+
+/**
+ * 用户信息
+ */
+@Provide()
+export class StaffStaffService extends BaseService {
+  @InjectEntityModel(StaffStaffEntity)
+  staffStaffEntity: Repository<StaffStaffEntity>;
+
+  @InjectEntityModel(BaseSysUserEntity)
+  baseSysUserEntity: Repository<BaseSysUserEntity>;
+
+  @Inject()
+  pluginService: PluginService;
+
+  @Inject()
+  staffWxService: StaffWxService;
+
+  @Inject()
+  baseSysUserService: BaseSysUserService;
+
+  /**
+   * 绑定小程序手机号
+   * @param userId
+   * @param code
+   * @param encryptedData
+   * @param iv
+   */
+  async bindPhone(userId: number, code: any) {
+    const phone = await this.staffWxService.getPhoneNumber(code);
+    await this.staffStaffEntity.update(
+      { id: Equal(userId) },
+      { phone: phone.phoneNumber }
+    );
+    return phone;
+  }
+
+  /**
+   * 获取用户信息
+   * @param id
+   * @returns
+   */
+  async person(id) {
+    const info = await this.staffStaffEntity.findOneBy({ id: Equal(id) });
+    let admin = null;
+    if (info.adminId) {
+      try {
+        admin = await this.baseSysUserService.person(info.adminId);
+      } catch (err) {}
+    } else {
+      // this.bindAdmin(id);
+    }
+
+    return {
+      ...info,
+      dealerId: admin?.dealerId,
+      dealerName: admin?.dealerName,
+      admin: admin,
+    };
+  }
+
+  /**
+   * 注销
+   * @param userId
+   */
+  async logoff(userId: number) {
+    await this.staffStaffEntity.update(
+      { id: userId },
+      {
+        status: 2,
+        phone: null,
+        unionid: null,
+        nickname: `已注销-00${userId}`,
+        avatar: null,
+      }
+    );
+  }
+
+  /**
+   * 更新用户信息
+   * @param id
+   * @param param
+   * @returns
+   */
+  async updatePerson(id, param) {
+    const info = await this.person(id);
+    if (!info) throw new CoolCommException('用户不存在');
+    try {
+      // 修改了头像要重新处理
+      if (param.avatar && info.avatar != param.avatar) {
+        const file = await this.pluginService.getInstance('upload');
+        param.avatar = await file.downAndUpload(param.avatar, uuid() + '.png');
+      }
+    } catch (err) {}
+    try {
+      return await this.staffStaffEntity.update({ id }, param);
+    } catch (err) {
+      throw new CoolCommException('更新失败，参数错误或者手机号已存在');
+    }
+  }
+
+  /**
+   * 查询当前用户手机号可关联的管理员账号列表
+   * 同一手机号名下可能有多个门店账号（一人管多店），登录时需让用户选择
+   */
+  async listBindAdmins(userId: number) {
+    const info = await this.person(userId);
+    if (!info?.phone) {
+      return [];
+    }
+    const list = await this.baseSysUserEntity.find({
+      where: { phone: info.phone, isDeleted: 0, status: 1 },
+      order: { id: 'ASC' },
+    });
+    // 脱敏返回，仅用于前端展示选择
+    return list.map((item) => ({
+      id: item.id,
+      username: item.username,
+      name: item.name || item.nickName,
+      headImg: item.headImg,
+      dealerId: item.dealerId,
+      dealerName: item.dealerName,
+    }));
+  }
+
+  /**
+   * 关联管理员账户
+   * @param userId
+   * @param adminId 可选；同手机号存在多个门店账号时由用户选择指定，不传则按手机号自动匹配
+   */
+  async bindAdmin(userId: number, adminId?: number) {
+    const info = await this.person(userId);
+    if (!info) throw new CoolCommException('用户不存在');
+    if (!info.phone) throw new CoolCommException('请先绑定手机号');
+
+    if (adminId) {
+      // 用户指定账号：校验该账号手机号与当前用户一致，防止越权绑定他人账号
+      const admin = await this.baseSysUserEntity.findOneBy({
+        id: adminId,
+        phone: info.phone,
+        isDeleted: 0,
+      });
+      if (!admin) {
+        throw new CoolCommException('关联账户不存在');
+      }
+      await this.staffStaffEntity.update({ id: userId }, { adminId: admin.id });
+      return admin;
+    }
+
+    // 未指定：保持原逻辑，按手机号自动匹配
+    const admin = await this.baseSysUserService.getInfoByPhone(info.phone);
+    await this.staffStaffEntity.update({ id: userId }, { adminId: admin.id });
+    return admin;
+  }
+}
