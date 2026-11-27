@@ -310,6 +310,10 @@ export class PluginService extends BaseService {
    * @param force 是否强制安装
    */
   async install(filePath: string, force = false) {
+    // 只允许本地安装：对应的接口是免登录的，线上放行等于任何人都能上传并执行插件代码
+    if (this.app.getEnv() !== 'local') {
+      throw new CoolCommException('线上环境不支持在线安装插件');
+    }
     const forceBool = typeof force === 'string' ? force === 'true' : force;
     const checkResult = await this.check(filePath);
     if (checkResult.type != 3 && !forceBool) {

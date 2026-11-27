@@ -19,8 +19,10 @@ export default options => {
     hooks: {
       // 文件上传
       upload: {
-        // 地址前缀
-        domain: `http://127.0.0.1:${options?.app?.getConfig('koa.port')}`,
+        // 地址前缀。线上测试环境用环境变量 UPLOAD_DOMAIN 指定为自己的域名，未设置时沿用下面的值
+        domain:
+          process.env.UPLOAD_DOMAIN ||
+          `http://127.0.0.1:${options?.app?.getConfig('koa.port')}`,
       },
     },
   } as ModuleConfig;

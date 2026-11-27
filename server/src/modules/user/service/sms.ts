@@ -3,6 +3,7 @@ import { BaseService, CoolCommException } from '@cool-midway/core';
 import * as _ from 'lodash';
 import { CachingFactory, MidwayCache } from '@midwayjs/cache-manager';
 import { PluginService } from '../../plugin/service/info';
+import { isStaging } from '../../../comm/env';
 
 /**
  * 描述
@@ -43,6 +44,16 @@ export class UserSmsService extends BaseService {
   async sendSms(phone) {
     // 随机四位验证码
     const code = _.random(1000, 9999);
+    // 测试环境不发真实短信：验证码照常写缓存，并打到日志里，测试时可以直接看
+    if (isStaging()) {
+      await this.midwayCache.set(
+        `sms:${phone}`,
+        code,
+        this.config.timeout * 1000
+      );
+      console.log(`[staging] 已拦截短信，${phone} 的验证码是 ${code}`);
+      return;
+    }
     const pluginKey = this.config.pluginKey;
     if (!this.plugin)
       throw new CoolCommException(

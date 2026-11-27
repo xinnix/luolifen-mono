@@ -41,7 +41,8 @@ export default () => {
       refreshExpire: 60 * 60 * 24 * 30,
       // jwt 秘钥
       // 这里需要修改为员工模块的jwt秘钥
-      secret: 'luolifen-staff-jwt-secret',
+      // 线上测试环境用环境变量 JWT_SECRET_STAFF 覆盖，未设置时沿用下面的值
+      secret: process.env.JWT_SECRET_STAFF || 'luolifen-staff-jwt-secret',
     },
   } as ModuleConfig;
 };

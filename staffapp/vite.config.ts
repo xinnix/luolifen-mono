@@ -1,6 +1,6 @@
 import uni from "@dcloudio/vite-plugin-uni"; // ！此依赖不能安装
 import path from "path";
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import { cool } from "@cool-vue/vite-plugin";
 import { proxy } from "./config/proxy";
 
@@ -10,8 +10,21 @@ function resolve(dir: string) {
 
 // https://vitejs.dev/config
 
-export default defineConfig(() => {
+export default defineConfig(({ mode }) => {
+	// 测试环境的两个变量（写在项目根目录不入库的 .env.production.local 里）在这里取出来，做成编译期常量。
+	// 不这样做的话，Vite 遇到没定义的 import.meta.env.XXX，会把整个 env 对象（含本机绝对路径）打进产物。
+	const env = loadEnv(mode, __dirname);
+	if (env.VITE_APP_ENV === "staging" && !env.VITE_APP_HOST) {
+		throw new Error(
+			"测试环境缺少 VITE_APP_HOST，请在项目根目录的 .env.production.local 里配置测试域名"
+		);
+	}
+
 	return {
+		define: {
+			"import.meta.env.VITE_APP_ENV": JSON.stringify(env.VITE_APP_ENV ?? ""),
+			"import.meta.env.VITE_APP_HOST": JSON.stringify(env.VITE_APP_HOST ?? ""),
+		},
 		plugins: [
 			uni(),
 			cool({

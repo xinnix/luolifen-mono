@@ -27,7 +27,9 @@ export default () => {
       // 单点登录
       sso: false,
       // 注意： 最好重新修改，防止破解
-      secret: '2b0b9091-5c1b-4002-a1cf-8b2921ef40ff',
+      // 线上测试环境用环境变量 JWT_SECRET_BASE 覆盖，未设置时沿用下面的值
+      secret:
+        process.env.JWT_SECRET_BASE || '2b0b9091-5c1b-4002-a1cf-8b2921ef40ff',
       // token
       token: {
         // 2小时过期，需要用刷新token

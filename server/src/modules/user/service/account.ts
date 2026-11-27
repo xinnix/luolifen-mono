@@ -28,6 +28,7 @@ import {
   PHONE_AUTH_REQUIRED,
   PHONE_ALREADY_BOUND,
 } from '../constant/errorCode';
+import { isStaging } from '../../../comm/env';
 /**
  * 地址
  */
@@ -1613,6 +1614,10 @@ export class UserAccountService extends BaseService {
     memberPhone: string,
     brandId?: number
   ): Promise<string | null> {
+    // 测试环境不调用外部接口，避免把手机号带出去
+    if (isStaging()) {
+      return null;
+    }
     try {
       // 从品牌配置中获取绑定查询接口渠道标识
       let channel = 'meishifen'; // 默认值

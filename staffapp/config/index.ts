@@ -1,5 +1,6 @@
 import dev from "./dev";
 import prod from "./prod";
+import { isStaging } from "./env";
 
 // 是否开发模式
 export const isDev = import.meta.env.MODE === "development";
@@ -34,3 +35,4 @@ export const config = {
 };
 
 export * from "./proxy";
+export * from "./env";

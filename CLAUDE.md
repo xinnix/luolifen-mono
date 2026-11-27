@@ -92,6 +92,8 @@ These are enforced by team rules (`server/.cursorrules`, `server/.cursor/rules/*
 - **Module layout:** `src/modules/<name>/` with `config.ts` (required), `controller/admin|app`, `dto`, `entity`, `middleware`, `schedule`, `service`, optional `db.json` (seed data, supports `@childDatas`/`@id`) and `menu.json`. Auto-init is driven by `.lock` files in `/lock` — delete them to re-import db/menu.
 - **Transactions:** use `@CoolTransaction({ isolation })` + the injected `queryRunner` (last param); must not be async.
 - **Progress/spec:** before large changes, consult `server/openspec/AGENTS.md` (OpenSpec proposal workflow — `openspec validate <id> --strict`), `server/部署指南.md`, and the data dictionary `数据字典.md`.
+- **Staging (`APP_ENV=staging`):** its database is a copy of production holding real people's records. Any new outbound call that reaches people, moves money or sends data outside must be wrapped in `isStaging()` from `server/src/comm/env.ts` and only log in staging — follow `msg/service/qywx.ts` and `user/service/sms.ts`. The server refuses to start in staging without its own JWT secrets or with a database name not ending in `-staging` (`src/config/config.prod.ts`).
+- **Logs in containers:** request errors are written to `~/logs/cool-admin/common-error.log` inside the container, not to `docker logs`.
 
 ## Frontend Conventions (`admin/`)
 
@@ -118,7 +120,8 @@ Local dev (server `src/config/config.local.ts`):
 
 Environments:
 - **Production** — `https://yima.luolifen.cn`, Aliyun RDS `lily-prod`, image `xinnix2000/luolifen:latest` built by the old `xinnix/luolifen` repository's CI. Not touched from this repository.
-- **Staging** — `https://staging-yima.luolifen.cn`, runs on branch `next` with `APP_ENV=staging` and its own JWT secrets, against a MySQL container holding a sanitized copy of production. Image `ghcr.io/xinnix/luolifen-mono/server:staging`. Staging must never reach real people or production data. Files and runbook: `deploy/staging/` (on `next`).
+- **Staging** — `https://staging-yima.luolifen.cn`, runs on branch `next` with `APP_ENV=staging` and its own JWT secrets, against a MySQL container holding a sanitized copy of production. Image `ghcr.io/xinnix/luolifen-mono/server:staging`. Staging must never reach real people or production data: wrap outbound side effects in `isStaging()` (`server/src/comm/env.ts`). Deployment files and runbook: `deploy/staging/`.
+- **`staffapp` environments** — production by default; a staging build needs the untracked `staffapp/.env.production.local` (see `staffapp/CLAUDE.md`).
 
 ## Build & Deployment
 

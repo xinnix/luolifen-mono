@@ -53,8 +53,11 @@ Production is still released from the **old** repositories. This repository is f
 
 Staging rules:
 - The staging database is a copy. Nothing flows back to production.
-- Staging must never reach real people or production data. It runs with `APP_ENV=staging` and uses its own JWT secrets.
-- Staging deployment files and the server-side runbook live in `deploy/staging/` (on `next`).
+- Staging must never reach real people or production data. It runs with `APP_ENV=staging` and uses its own JWT secrets; a token issued by staging is rejected by production.
+- **Any outbound call that reaches people, moves money or sends data to an outside system must be wrapped in `isStaging()`** (`server/src/comm/env.ts`) and only log in staging. Existing guards: 企业微信 messages (`msg/service/qywx.ts`), SMS (`user/service/sms.ts`), the external beautician lookup (`user/service/account.ts`).
+- Online plugin install is refused outside local (`plugin/service/info.ts` `install`).
+- Staging deployment files and the server-side runbook live in `deploy/staging/`. The database copy is sanitized by `deploy/staging/sanitize.sql`; cloud upload plugins are disabled there and staging stores uploads locally.
+- `staffapp` builds for staging only when `staffapp/.env.production.local` exists (see `staffapp/CLAUDE.md`). Never commit that file, and delete it before a production release.
 
 ## Syncing Production Hotfixes
 

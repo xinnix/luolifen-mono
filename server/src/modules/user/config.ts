@@ -28,7 +28,9 @@ export default () => {
       // 刷新token 过期时间，单位秒
       refreshExpire: 60 * 60 * 24 * 30,
       // jwt 秘钥
-      secret: '59cdcd83-101e-4673-a174-8f2f6a8813d4x',
+      // 线上测试环境用环境变量 JWT_SECRET_USER 覆盖，未设置时沿用下面的值
+      secret:
+        process.env.JWT_SECRET_USER || '59cdcd83-101e-4673-a174-8f2f6a8813d4x',
     },
     wx: {
       // 小程序
