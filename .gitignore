@@ -1,0 +1,17 @@
+# ---- monorepo 根目录（各应用自己的忽略规则在各自目录内的 .gitignore）----
+.DS_Store
+
+# 根目录的调试截图与汇报产物不入库。规则只作用于根目录，不影响应用内的图片资源。
+/*.png
+/*.jpg
+/*.jpeg
+/*.pptx
+
+# 本机工具目录
+/.claude/
+/.claude-scratchpad/
+/.zed/
+/.playwright-mcp/
+/.ppt-build/
+/.vscode/
+/scripts-debug/
