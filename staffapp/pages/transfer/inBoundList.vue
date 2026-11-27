@@ -1,0 +1,941 @@
+<template>
+	<cl-page>
+		<view class="inbound-page">
+			<!-- 搜索区域 -->
+			<view class="search-section">
+				<view class="search-bar">
+					<view class="search-input-wrapper">
+						<uni-icons type="search" size="20" color="#9CA3AF"></uni-icons>
+						<input
+							class="search-input"
+							type="text"
+							placeholder="搜索转运单号、来源经销商"
+							v-model="searchKeyword"
+							@input="onSearchInput"
+							@confirm="handleSearch"
+						/>
+						<view v-if="searchKeyword" class="clear-btn" @click="clearSearch">
+							<uni-icons type="clear" size="16" color="#9CA3AF"></uni-icons>
+						</view>
+					</view>
+					<view class="filter-btn" @click="showFilterModal">
+						<uni-icons type="settings" size="20" color="#6B7280"></uni-icons>
+						<text class="filter-text">筛选</text>
+						<view v-if="hasActiveFilter" class="filter-dot"></view>
+					</view>
+				</view>
+				
+				<!-- 状态筛选 -->
+				<view class="status-filter-section">
+					<view class="status-filter-tabs">
+						<view
+							v-for="status in statusOptions"
+							:key="status.value"
+							class="status-tab"
+							:class="{ active: selectedStatus === status.value }"
+							@click="selectStatus(status.value)"
+						>
+							<text class="status-tab-text">{{ status.label }}</text>
+						</view>
+					</view>
+				</view>
+			</view>
+
+			<!-- 流转单列表 -->
+			<view class="transfer-list">
+				<view
+					v-for="item in list"
+					:key="item.id"
+					class="transfer-card"
+					:class="{ completed: item.status === 'completed' }"
+				>
+					<view class="card-header">
+						<view class="status-badge" :class="getStatusClass(item.status)">
+							{{ getStatusText(item.status) }}
+						</view>
+						<text
+							class="order-number code"
+							@click="copyOrderNumber(item.transferOrderNumber)"
+							>{{ item.transferOrderNumber }}</text
+						>
+					</view>
+					<view class="card-content">
+						<view class="info-grid">
+							<view class="info-item">
+								<text class="info-label">创建时间</text>
+								<text class="info-value">{{ item.createTime }}</text>
+							</view>
+							<view class="info-item">
+								<text class="info-label">流转类型</text>
+								<text
+									class="info-value transfer-type"
+									:class="getTransferTypeClass(item.type)"
+								>
+									{{ getTransferTypeText(item.type) }}
+								</text>
+							</view>
+							<view class="info-item">
+								<text class="info-label">来源</text>
+								<text class="info-value">{{ item.fromDealerName }}</text>
+							</view>
+							<view class="info-item">
+								<text class="info-label">经办人</text>
+								<text class="info-value">{{ item.senderName }}</text>
+							</view>
+							<view class="info-item">
+								<text class="info-label">联系电话</text>
+								<text class="info-value phone">{{ item.senderPhone }}</text>
+							</view>
+						</view>
+					</view>
+					<view class="card-footer">
+						<!-- 根据状态显示不同的按钮 -->
+						<button
+							v-if="item.status === 0"
+							class="btn btn-primary"
+							@click="goToDetail(item)"
+						>
+							<uni-icons type="right" size="16" color="#fff"></uni-icons>
+							<text>去处理</text>
+						</button>
+						<button v-else class="btn btn-outline" @click="goToDetail(item)">
+							<uni-icons type="eye" size="16" color="#6B7280"></uni-icons>
+							<text>查看详情</text>
+						</button>
+					</view>
+				</view>
+
+				<!-- 空状态 -->
+				<view v-if="list.length === 0" class="empty-state">
+					<uni-icons type="inbox" size="80" color="#D1D5DB"></uni-icons>
+					<text class="empty-text">{{
+						searchKeyword || hasActiveFilter ? "没有找到匹配的流转单" : "暂无收货流转单"
+					}}</text>
+				</view>
+
+				<!-- 底部加载状态 -->
+				<view v-if="list.length > 0" class="load-more">
+					<text v-if="pager.loading" class="load-more-text">加载中...</text>
+					<text v-else-if="pager.finished" class="load-more-text">没有更多了</text>
+				</view>
+			</view>
+
+			<!-- 筛选弹窗 -->
+			<view v-if="showFilter" class="filter-modal" @click="hideFilterModal">
+				<view class="filter-content" @click.stop>
+					<view class="filter-header">
+						<text class="filter-title">筛选条件</text>
+						<view class="close-btn" @click="hideFilterModal">
+							<uni-icons type="clear" size="20" color="#6B7280"></uni-icons>
+						</view>
+					</view>
+
+					<view class="filter-body">
+						<!-- 时间筛选 -->
+						<view class="filter-group">
+							<text class="filter-label">创建时间</text>
+							<view class="date-range">
+								<view class="date-item">
+									<text class="date-label">开始日期</text>
+									<picker
+										mode="date"
+										:value="startDate"
+										@change="onStartDateChange"
+									>
+										<view class="date-picker">
+											<text class="date-text">{{
+												startDate || "请选择"
+											}}</text>
+											<uni-icons
+												type="calendar"
+												size="16"
+												color="#9CA3AF"
+											></uni-icons>
+										</view>
+									</picker>
+								</view>
+								<view class="date-item">
+									<text class="date-label">结束日期</text>
+									<picker mode="date" :value="endDate" @change="onEndDateChange">
+										<view class="date-picker">
+											<text class="date-text">{{ endDate || "请选择" }}</text>
+											<uni-icons
+												type="calendar"
+												size="16"
+												color="#9CA3AF"
+											></uni-icons>
+										</view>
+									</picker>
+								</view>
+							</view>
+						</view>
+					</view>
+
+					<view class="filter-footer">
+						<button class="btn btn-outline" @click="resetFilter">重置</button>
+						<button class="btn btn-primary" @click="applyFilter">确定</button>
+					</view>
+				</view>
+			</view>
+		</view>
+	</cl-page>
+</template>
+
+<script lang="ts" setup>
+import { ref, computed } from "vue";
+import { usePager, service } from "/@/cool";
+import { useUserStore } from "/@/cool/store/user";
+import { onShow } from "@dcloudio/uni-app";
+
+const { pager, onRefresh, list } = usePager();
+const user = useUserStore();
+
+// 搜索相关状态
+const searchKeyword = ref("");
+const showFilter = ref(false);
+const startDate = ref("");
+const endDate = ref("");
+// 默认选择"流转中"状态
+const selectedStatus = ref("0");
+
+// 搜索防抖定时器
+let searchTimer: any = null;
+
+// 状态选项 - 根据溯源查询规范，只显示待确认和已确认的状态
+const statusOptions = [
+	{ label: "全部", value: "" },
+	{ label: "流转中", value: "0" },
+	{ label: "已确认", value: "1" },
+];
+
+// 是否有激活的筛选条件 - 仅检查时间筛选
+const hasActiveFilter = computed(() => {
+	return startDate.value || endDate.value;
+});
+
+function refresh(params?: any) {
+	// 上拉翻页（page>1）走追加；其余调用（onShow/搜索/筛选）一律重置回第 1 页并清空列表，
+	// 防止翻页后 pager.params 残留的旧页码导致重复追加
+	const isLoadMore = Number(params?.page) > 1;
+	const { data, next } = onRefresh(
+		isLoadMore ? params : { ...params, page: 1 },
+		{ clear: !isLoadMore }
+	);
+
+	// 构建查询参数
+	const queryParams: any = {
+		...data,
+		toDealerId: user.info?.dealerId,
+		fromDealerId: null,
+	};
+
+	// 添加搜索关键字
+	if (searchKeyword.value.trim()) {
+		queryParams.keyWord = searchKeyword.value.trim();
+	}
+
+	// 添加时间筛选
+	if (startDate.value) {
+		queryParams.startTime = startDate.value + " 00:00:00";
+	}
+	if (endDate.value) {
+		queryParams.endTime = endDate.value + " 23:59:59";
+	}
+
+	// 添加状态筛选 - 根据溯源查询规范，排除已取消(2)和已撤回(3)的流转单
+	if (selectedStatus.value) {
+		queryParams.status = selectedStatus.value;
+	} else {
+		// 当选择"全部"时，只查询待确认(0)和已确认(1)的记录
+		queryParams.statusList = [0, 1];
+	}
+
+	next(service.inventory.transfer.page(queryParams));
+}
+
+// 搜索输入处理
+const onSearchInput = () => {
+	clearTimeout(searchTimer);
+	searchTimer = setTimeout(() => {
+		handleSearch();
+	}, 500); // 500ms防抖
+};
+
+// 执行搜索
+const handleSearch = () => {
+	refresh();
+};
+
+// 清空搜索
+const clearSearch = () => {
+	searchKeyword.value = "";
+	handleSearch();
+};
+
+// 显示筛选弹窗
+const showFilterModal = () => {
+	showFilter.value = true;
+};
+
+// 隐藏筛选弹窗
+const hideFilterModal = () => {
+	showFilter.value = false;
+};
+
+// 开始日期变更
+const onStartDateChange = (e: any) => {
+	startDate.value = e.detail.value;
+};
+
+// 结束日期变更
+const onEndDateChange = (e: any) => {
+	endDate.value = e.detail.value;
+};
+
+// 选择状态
+const selectStatus = (status: string) => {
+	selectedStatus.value = status;
+	refresh(); // 立即刷新数据
+};
+
+// 重置筛选 - 仅重置时间筛选，不影响状态筛选
+const resetFilter = () => {
+	startDate.value = "";
+	endDate.value = "";
+	// 不重置 selectedStatus，保持用户当前选择的状态
+	applyFilter();
+};
+
+// 应用筛选
+const applyFilter = () => {
+	hideFilterModal();
+	refresh();
+};
+
+// 获取状态文本
+const getStatusText = (status: string) => {
+	const statusMap: Record<string, string> = {
+		0: "流转中",
+		1: "已确认",
+		2: "已取消",
+		3: "已撤回",
+	};
+	return statusMap[status] || "未知状态";
+};
+
+// 获取流转类型文本
+const getTransferTypeText = (transferType: string | number) => {
+	const typeMap: Record<string, string> = {
+		0: "普通",
+		1: "退货",
+		2: "调拨",
+	};
+	return typeMap[String(transferType)] || "普通";
+};
+
+// 获取流转类型样式类
+const getTransferTypeClass = (transferType: string | number) => {
+	const typeMap: Record<string, string> = {
+		0: "type-normal",
+		1: "type-return",
+		2: "type-transfer",
+	};
+	return typeMap[String(transferType)] || "type-normal";
+};
+
+// 获取状态类
+const getStatusClass = (status: string) => {
+	const statusMap: Record<string, string> = {
+		0: "pending",
+		1: "completed",
+		2: "cancelled",
+		3: "in_transit",
+	};
+	return statusMap[status] || "pending";
+};
+
+// 查看收货详情
+const goToDetail = (item: any) => {
+	uni.navigateTo({
+		url: `/pages/transfer/detail?id=${item.id}`,
+	});
+};
+
+// 复制转运单号
+const copyOrderNumber = (orderNumber: string) => {
+	if (!orderNumber) {
+		uni.showToast({
+			title: "转运单号为空",
+			icon: "none",
+		});
+		return;
+	}
+
+	uni.setClipboardData({
+		data: orderNumber,
+		success: () => {
+			uni.showToast({
+				title: "复制成功",
+				icon: "success",
+			});
+		},
+		fail: () => {
+			uni.showToast({
+				title: "复制失败",
+				icon: "none",
+			});
+		},
+	});
+};
+
+// 返回上一页
+const goBack = () => {
+	uni.navigateBack();
+};
+
+onShow(() => {
+	// 确保默认状态为流转中
+	if (!selectedStatus.value) {
+		selectedStatus.value = "0";
+	}
+	refresh();
+});
+
+// 暴露 refresh 给 usePager：onReachBottom 触发的上拉翻页经由组件代理调用页面 refresh
+defineExpose({ refresh });
+</script>
+
+<style lang="scss" scoped>
+.inbound-page {
+	min-height: 100vh;
+	background: #f8fafc;
+}
+
+// 搜索区域
+.search-section {
+	// 吸顶：页面原生滚动时固定在顶部，触底翻页/下拉刷新机制不受影响
+	position: sticky;
+	top: 0;
+	z-index: 100;
+	padding: 24rpx;
+	background: #ffffff;
+	border-bottom: 1px solid #e5e7eb;
+
+	.search-bar {
+		display: flex;
+		align-items: center;
+		gap: 16rpx;
+
+		.search-input-wrapper {
+			flex: 1;
+			display: flex;
+			align-items: center;
+			gap: 12rpx;
+			padding: 16rpx 20rpx;
+			border: 1px solid #e5e7eb;
+			border-radius: 12rpx;
+			background: #f9fafb;
+
+			.search-input {
+				flex: 1;
+				font-size: 28rpx;
+				color: #374151;
+				background: transparent;
+				border: none;
+				outline: none;
+
+				&::placeholder {
+					color: #9ca3af;
+				}
+			}
+
+			.clear-btn {
+				width: 32rpx;
+				height: 32rpx;
+				border-radius: 50%;
+				background: #e5e7eb;
+				display: flex;
+				align-items: center;
+				justify-content: center;
+				transition: all 0.2s ease;
+				flex-shrink: 0;
+
+				&:active {
+					background: #d1d5db;
+				}
+			}
+		}
+
+		.filter-btn {
+			display: flex;
+			align-items: center;
+			gap: 8rpx;
+			padding: 16rpx 20rpx;
+			border: 1px solid #e5e7eb;
+			border-radius: 12rpx;
+			background: #f9fafb;
+			position: relative;
+			transition: all 0.2s ease;
+
+			&:active {
+				background: #f3f4f6;
+				border-color: #d1d5db;
+			}
+
+			.filter-text {
+				font-size: 26rpx;
+				color: #6b7280;
+				font-weight: 500;
+			}
+
+			.filter-dot {
+				position: absolute;
+				top: 8rpx;
+				right: 8rpx;
+				width: 12rpx;
+				height: 12rpx;
+				border-radius: 50%;
+				background: #ef4444;
+			}
+		}
+	}
+
+	// 状态筛选区域
+	.status-filter-section {
+		margin-top: 20rpx;
+
+		.status-filter-tabs {
+			display: flex;
+			gap: 12rpx;
+			flex-wrap: wrap;
+
+			.status-tab {
+				padding: 12rpx 20rpx;
+				border-radius: 20rpx;
+				background: #f3f4f6;
+				border: 1px solid #e5e7eb;
+				transition: all 0.2s ease;
+				flex-shrink: 0;
+
+				&:active {
+					transform: scale(0.95);
+				}
+
+				&.active {
+					background: #2563eb;
+					border-color: #2563eb;
+
+					.status-tab-text {
+						color: #ffffff;
+					}
+				}
+
+				.status-tab-text {
+					font-size: 26rpx;
+					font-weight: 500;
+					color: #374151;
+				}
+			}
+		}
+	}
+}
+
+// 顶部导航栏
+.header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 20rpx 24rpx;
+	background: #ffffff;
+	border-bottom: 1px solid #e5e7eb;
+
+	.header-left,
+	.header-right {
+		width: 60rpx;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.header-title {
+		font-size: 32rpx;
+		font-weight: 600;
+		color: #111827;
+		text-align: center;
+		flex: 1;
+	}
+}
+
+// 流转单列表
+.transfer-list {
+	padding: 24rpx;
+}
+
+// 底部加载状态
+.load-more {
+	display: flex;
+	justify-content: center;
+	padding: 24rpx 0;
+
+	.load-more-text {
+		font-size: 24rpx;
+		color: #9ca3af;
+	}
+}
+
+// 流转单卡片
+.transfer-card {
+	background: #ffffff;
+	border-radius: 12rpx;
+	margin-bottom: 16rpx;
+	border: 1px solid #e5e7eb;
+	overflow: hidden;
+	transition: all 0.2s ease;
+
+	&:active {
+		transform: translateY(1rpx);
+		box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.1);
+	}
+
+	&.completed {
+		opacity: 0.7;
+		background: #f9fafb;
+	}
+
+	.card-header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 20rpx 24rpx;
+		border-bottom: 1px solid #f3f4f6;
+		background: #fafbfc;
+
+		.status-badge {
+			font-size: 22rpx;
+			font-weight: 600;
+			padding: 6rpx 12rpx;
+			border-radius: 12rpx;
+
+			&.pending {
+				background: #fef3c7;
+				color: #d97706;
+			}
+
+			&.in_transit {
+				background: #dbeafe;
+				color: #2563eb;
+			}
+
+			&.completed {
+				background: #d1fae5;
+				color: #059669;
+			}
+
+			&.cancelled {
+				background: #fee2e2;
+				color: #dc2626;
+			}
+		}
+
+		.order-number {
+			font-size: 24rpx;
+			color: #6b7280;
+			font-family: monospace;
+		}
+	}
+
+	.card-content {
+		padding: 24rpx;
+
+		.info-grid {
+			display: grid;
+			grid-template-columns: 1fr 1fr;
+			gap: 16rpx;
+
+			.info-item {
+				display: flex;
+				flex-direction: column;
+				gap: 4rpx;
+
+				.info-label {
+					font-size: 22rpx;
+					color: #9ca3af;
+					font-weight: 500;
+				}
+
+				.info-value {
+					font-size: 26rpx;
+					color: #374151;
+					font-weight: 500;
+
+					&.phone {
+						color: #2563eb;
+						text-decoration: underline;
+					}
+
+					&.transfer-type {
+						font-weight: 600;
+						border-radius: 6rpx;
+						padding: 4rpx 8rpx;
+						font-size: 22rpx;
+						text-align: center;
+						max-width: fit-content;
+
+						&.type-normal {
+							background: #e0f2fe;
+							color: #0369a1;
+						}
+
+						&.type-transfer {
+							background: #fef3c7;
+							color: #d97706;
+						}
+
+						&.type-return {
+							background: #fee2e2;
+							color: #dc2626;
+						}
+					}
+				}
+			}
+		}
+	}
+
+	.card-footer {
+		padding: 20rpx 24rpx;
+		border-top: 1px solid #f3f4f6;
+		display: flex;
+		justify-content: flex-end;
+		gap: 12rpx;
+		background: #fafbfc;
+		align-items: center;
+	}
+}
+
+.code {
+	font-family: monospace;
+	background: #f3f4f6;
+	padding: 4rpx 8rpx;
+	border-radius: 6rpx;
+	color: #2563eb;
+	word-break: break-all;
+	cursor: pointer;
+
+	&:active {
+		background: #eff6ff;
+		color: #1d4ed8;
+	}
+}
+
+// 统一按钮样式
+.btn {
+	border-radius: 8rpx;
+	font-size: 24rpx;
+	font-weight: 500;
+	border: none;
+	transition: all 0.2s ease;
+	min-width: 120rpx;
+	text-align: center;
+	flex-shrink: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6rpx;
+
+	&.btn-outline {
+		background: #ffffff;
+		color: #6b7280;
+		border: 1px solid #d1d5db;
+
+		&:active {
+			background: #f9fafb;
+			border-color: #9ca3af;
+		}
+	}
+
+	&.btn-primary {
+		background: #2563eb;
+		color: #ffffff;
+		box-shadow: 0 2rpx 8rpx rgba(37, 99, 235, 0.3);
+		font-weight: 600;
+
+		&:active {
+			background: #1d4ed8;
+			transform: translateY(1rpx);
+			box-shadow: 0 1rpx 4rpx rgba(37, 99, 235, 0.4);
+		}
+	}
+}
+
+// 空状态
+.empty-state {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	padding: 80rpx 0;
+
+	.empty-text {
+		font-size: 28rpx;
+		color: #9ca3af;
+		margin-top: 16rpx;
+	}
+}
+
+// 筛选弹窗
+.filter-modal {
+	position: fixed;
+	top: 0;
+	left: 0;
+	width: 100%;
+	height: 100%;
+	background: rgba(0, 0, 0, 0.5);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	z-index: 9999;
+
+	.filter-content {
+		background: #ffffff;
+		border-radius: 16rpx;
+		padding: 32rpx;
+		width: 90%;
+		max-width: 640rpx;
+		max-height: 80vh;
+		overflow-y: auto;
+
+		.filter-header {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			margin-bottom: 32rpx;
+
+			.filter-title {
+				font-size: 32rpx;
+				font-weight: 600;
+				color: #111827;
+			}
+
+			.close-btn {
+				width: 40rpx;
+				height: 40rpx;
+				border-radius: 50%;
+				background: #f3f4f6;
+				display: flex;
+				align-items: center;
+				justify-content: center;
+				transition: all 0.2s ease;
+				flex-shrink: 0;
+
+				&:active {
+					background: #e5e7eb;
+				}
+			}
+		}
+
+		.filter-body {
+			margin-bottom: 32rpx;
+
+			.filter-group {
+				margin-bottom: 32rpx;
+
+				.filter-label {
+					font-size: 28rpx;
+					color: #374151;
+					font-weight: 600;
+					margin-bottom: 16rpx;
+					display: block;
+				}
+
+				.date-range {
+					display: flex;
+					flex-direction: column;
+					gap: 20rpx;
+
+					.date-item {
+						flex: 1;
+
+						.date-label {
+							font-size: 24rpx;
+							color: #6b7280;
+							font-weight: 500;
+							margin-bottom: 8rpx;
+							display: block;
+						}
+
+						.date-picker {
+							display: flex;
+							align-items: center;
+							justify-content: space-between;
+							padding: 16rpx 20rpx;
+							border: 1px solid #e5e7eb;
+							border-radius: 12rpx;
+							background: #f9fafb;
+							transition: all 0.2s ease;
+
+							&:active {
+								border-color: #2563eb;
+								background: #eff6ff;
+							}
+
+							.date-text {
+								font-size: 28rpx;
+								color: #374151;
+								font-weight: 500;
+							}
+						}
+					}
+				}
+
+				.status-options {
+					display: flex;
+					flex-wrap: wrap;
+					gap: 12rpx;
+
+					.status-option {
+						padding: 16rpx 24rpx;
+						border-radius: 12rpx;
+						background: #f3f4f6;
+						border: 1px solid #e5e7eb;
+						transition: all 0.2s ease;
+
+						&:active {
+							transform: scale(0.95);
+						}
+
+						&.active {
+							background: #2563eb;
+							border-color: #2563eb;
+
+							.status-text {
+								color: #ffffff;
+							}
+						}
+
+						.status-text {
+							font-size: 26rpx;
+							font-weight: 500;
+							color: #374151;
+						}
+					}
+				}
+			}
+		}
+
+		.filter-footer {
+			display: flex;
+			justify-content: flex-end;
+			gap: 16rpx;
+
+			.btn {
+				min-width: 140rpx;
+				padding: 16rpx 24rpx;
+			}
+		}
+	}
+}
+
+wx-button {
+	margin: 0 !important;
+}
+</style>

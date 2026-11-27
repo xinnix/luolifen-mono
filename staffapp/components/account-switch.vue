@@ -1,0 +1,389 @@
+<template>
+	<cl-popup
+		v-model="visible"
+		direction="bottom"
+		:padding="0"
+		border-radius="24rpx"
+	>
+		<view class="account-switch">
+			<!-- 列表视图 -->
+			<template v-if="view === 'list'">
+				<view class="header">
+					<text class="title">切换账号</text>
+					<text class="tip">长按可移除已记忆的账号</text>
+				</view>
+
+				<scroll-view class="list" scroll-y>
+					<view
+						class="item"
+						v-for="slot in account.list"
+						:key="slot.staffId"
+						@tap="onPick(slot)"
+						@longpress="onRemove(slot)"
+					>
+						<view class="item-avatar">
+							<cl-avatar :src="slot.avatar" :size="80" />
+						</view>
+
+						<view class="info">
+							<view class="name-row">
+								<text class="name">{{ slot.nickname }}</text>
+								<text v-if="slot.isCurrent" class="badge current">当前</text>
+								<text v-else-if="slot.isExpired" class="badge expired">已过期</text>
+							</view>
+							<text class="dealer">{{ slot.dealerName || "未关联门店" }}</text>
+							<text class="meta">
+								{{ slot.loginType === "mini" ? "微信登录" : slot.username }}
+								<template v-if="slot.roleName"> · {{ slot.roleName }}</template>
+							</text>
+						</view>
+
+						<view class="check-icon" v-if="slot.isCurrent">
+							<cl-icon name="check" :size="36" color="#10B981" />
+						</view>
+					</view>
+
+					<cl-empty v-if="account.list.length === 0" text="暂无已记忆的账号" />
+				</scroll-view>
+
+				<view class="footer">
+					<button class="add-btn" @tap="view = 'add'">+ 添加账号</button>
+				</view>
+			</template>
+
+			<!-- 添加账号视图：在当前页面输入账号密码，成功后加入列表（不影响当前登录） -->
+			<template v-else>
+				<view class="header">
+					<text class="back" @tap="view = 'list'">‹ 返回</text>
+					<text class="title">添加账号</text>
+					<text class="tip">输入门店账号密码，登录后加入列表</text>
+				</view>
+
+				<view class="add-form">
+					<view class="field">
+						<text class="field-label">账号</text>
+						<input
+							v-model="addForm.username"
+							class="field-input"
+							placeholder="请输入管理员账号"
+							placeholder-class="field-placeholder"
+						/>
+					</view>
+					<view class="field">
+						<text class="field-label">密码</text>
+						<input
+							v-model="addForm.password"
+							class="field-input"
+							password
+							placeholder="请输入密码"
+							placeholder-class="field-placeholder"
+							@confirm="submitAdd"
+						/>
+					</view>
+					<button class="add-btn submit" :disabled="addLoading" @tap="submitAdd">
+						{{ addLoading ? "登录中..." : "登录并添加" }}
+					</button>
+				</view>
+			</template>
+		</view>
+	</cl-popup>
+</template>
+
+<script lang="ts" setup>
+import { computed, reactive, ref, watch } from "vue";
+import { useCool, useStore } from "/@/cool";
+import type { AccountSlot } from "/@/cool/store/account";
+
+const props = defineProps({
+	modelValue: Boolean,
+});
+
+const emit = defineEmits(["update:modelValue"]);
+
+const { account } = useStore();
+const { service } = useCool();
+
+const visible = computed({
+	get: () => props.modelValue,
+	set: (value: boolean) => emit("update:modelValue", value),
+});
+
+// 弹层内部视图：列表 / 添加账号
+const view = ref<"list" | "add">("list");
+
+// 添加账号表单
+const addForm = reactive({
+	username: "",
+	password: "",
+});
+const addLoading = ref(false);
+
+// 打开弹层时回到列表视图并清空表单
+watch(visible, (value) => {
+	if (value) {
+		view.value = "list";
+		addForm.username = "";
+		addForm.password = "";
+	}
+});
+
+// 点选账号：关弹层并切换（switchTo 内部已处理 toast 与回滚，此处静默等待）
+async function onPick(slot: AccountSlot & { isCurrent: boolean }) {
+	if (slot.isCurrent) {
+		visible.value = false;
+		return;
+	}
+
+	visible.value = false;
+	uni.showLoading({ title: "切换中...", mask: true });
+
+	try {
+		await account.switchTo(slot.staffId);
+	} finally {
+		uni.hideLoading();
+	}
+}
+
+// 长按移除：当前登录账号不可移除，其余经 ActionSheet 确认
+function onRemove(slot: AccountSlot & { isCurrent: boolean }) {
+	if (slot.isCurrent) {
+		uni.showToast({ title: "当前登录账号不可移除", icon: "none" });
+		return;
+	}
+
+	uni.showActionSheet({
+		itemList: ["移除该账号"],
+		itemColor: "#e54d42",
+		success: (res) => {
+			if (res.tapIndex === 0) {
+				account.remove(slot.staffId);
+				uni.showToast({ title: "已移除", icon: "none" });
+			}
+		},
+	});
+}
+
+// 提交添加账号：用账号密码登录并把结果写入快照列表，不影响当前登录会话
+async function submitAdd() {
+	if (!addForm.username || !addForm.password) {
+		uni.showToast({ title: "请输入账号和密码", icon: "none" });
+		return;
+	}
+
+	addLoading.value = true;
+	try {
+		const result = await service.staff.login.account({
+			username: addForm.username,
+			password: addForm.password,
+		});
+		// 登录响应已附带账号展示信息，直接入列（不切换活跃会话）
+		account.upsertFromLogin(result, addForm.username);
+		uni.showToast({ title: "添加成功，点击列表可切换", icon: "none" });
+		view.value = "list";
+	} catch (err: any) {
+		uni.showToast({ title: err.message || "登录失败，请重试", icon: "none" });
+	} finally {
+		addLoading.value = false;
+	}
+}
+</script>
+
+<style lang="scss" scoped>
+.account-switch {
+	display: flex;
+	flex-direction: column;
+
+	.header {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		padding: 36rpx 0 20rpx;
+		position: relative;
+
+		.back {
+			position: absolute;
+			left: 32rpx;
+			top: 36rpx;
+			font-size: 28rpx;
+			color: #6b7280;
+			padding: 4rpx 12rpx;
+		}
+
+		.title {
+			font-size: 32rpx;
+			font-weight: 600;
+			color: #1f2937;
+		}
+
+		.tip {
+			font-size: 22rpx;
+			color: #9ca3af;
+			margin-top: 8rpx;
+		}
+	}
+
+	.list {
+		width: 100%;
+		box-sizing: border-box;
+		max-height: 50vh;
+		padding: 0 24rpx;
+
+		.item {
+			display: flex;
+			align-items: center;
+			padding: 24rpx 16rpx;
+			border-bottom: 1rpx solid #f3f4f6;
+
+			&:last-child {
+				border-bottom: none;
+			}
+
+			&:active {
+				background-color: #f9fafb;
+			}
+
+			.item-avatar {
+				flex-shrink: 0;
+			}
+
+			.info {
+				flex: 1;
+				// 关键：允许收缩，防止长门店名把行撑开、右侧图标超出
+				min-width: 0;
+				display: flex;
+				flex-direction: column;
+				margin-left: 20rpx;
+				overflow: hidden;
+
+				.name-row {
+					display: flex;
+					align-items: center;
+
+					.name {
+						font-size: 30rpx;
+						font-weight: 500;
+						color: #1f2937;
+						overflow: hidden;
+						text-overflow: ellipsis;
+						white-space: nowrap;
+					}
+
+					.badge {
+						margin-left: 12rpx;
+						padding: 2rpx 14rpx;
+						font-size: 20rpx;
+						border-radius: 16rpx;
+						flex-shrink: 0;
+
+						&.current {
+							color: #10b981;
+							background-color: rgba(16, 185, 129, 0.1);
+						}
+
+						&.expired {
+							color: #9ca3af;
+							background-color: #f3f4f6;
+						}
+					}
+				}
+
+				.dealer {
+					font-size: 26rpx;
+					color: #6b7280;
+					margin-top: 6rpx;
+					overflow: hidden;
+					text-overflow: ellipsis;
+					white-space: nowrap;
+				}
+
+				.meta {
+					font-size: 22rpx;
+					color: #9ca3af;
+					margin-top: 4rpx;
+					overflow: hidden;
+					text-overflow: ellipsis;
+					white-space: nowrap;
+				}
+			}
+
+			.check-icon {
+				flex-shrink: 0;
+				margin-left: 12rpx;
+			}
+		}
+	}
+
+	.footer {
+		padding: 24rpx 32rpx calc(24rpx + env(safe-area-inset-bottom));
+
+		.add-btn {
+			width: 100%;
+			height: 88rpx;
+			line-height: 88rpx;
+			text-align: center;
+			font-size: 30rpx;
+			font-weight: 500;
+			color: #ff4757;
+			background-color: rgba(255, 71, 87, 0.08);
+			border-radius: 44rpx;
+			border: none;
+
+			&::after {
+				border: none;
+			}
+
+			&:active {
+				background-color: rgba(255, 71, 87, 0.15);
+			}
+
+			// 添加视图的提交按钮
+			&.submit {
+				color: #fff;
+				background: linear-gradient(135deg, #ff4757 0%, #ff3742 100%);
+				margin-top: 16rpx;
+
+				&[disabled] {
+					opacity: 0.7;
+					color: #fff;
+				}
+			}
+		}
+	}
+
+	// 添加账号表单
+	.add-form {
+		padding: 24rpx 32rpx calc(24rpx + env(safe-area-inset-bottom));
+
+		.field {
+			display: flex;
+			align-items: center;
+			background: #f9fafb;
+			border: 2rpx solid #f3f4f6;
+			border-radius: 16rpx;
+			padding: 0 24rpx;
+			height: 88rpx;
+			margin-bottom: 20rpx;
+
+			.field-label {
+				width: 96rpx;
+				font-size: 28rpx;
+				color: #6b7280;
+				font-weight: 500;
+				flex-shrink: 0;
+			}
+
+			.field-input {
+				flex: 1;
+				height: 100%;
+				font-size: 30rpx;
+				color: #1f2937;
+			}
+
+			.field-placeholder {
+				color: #c0c0c0;
+				font-size: 28rpx;
+			}
+		}
+	}
+}
+</style>
