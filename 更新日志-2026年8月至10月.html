@@ -1,0 +1,534 @@
+<title>罗丽芬系统更新日志</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@600;700;900&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+/* 设计方向：正式白皮书 — 冷调纸白、绛红（胭脂）点睛、宋体标题×黑体正文、桌面左侧粘性目录 */
+:root{
+  color-scheme: light;
+  --paper:#fdfcfa;
+  --bg:#f3f1ee;
+  --ink:#26221f;
+  --ink-2:#6f665f;
+  --line:#e3ddd5;
+  --accent:#9d2f4e;
+  --accent-soft:#f7eaee;
+  --serif:'Noto Serif SC','Songti SC',serif;
+  --sans:'Noto Sans SC','PingFang SC',sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme: dark;
+    --paper:#211d1f;
+    --bg:#161314;
+    --ink:#ebe6e2;
+    --ink-2:#a29892;
+    --line:#3b3436;
+    --accent:#e28aa2;
+    --accent-soft:#33222a;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme: dark;
+  --paper:#211d1f;
+  --bg:#161314;
+  --ink:#ebe6e2;
+  --ink-2:#a29892;
+  --line:#3b3436;
+  --accent:#e28aa2;
+  --accent-soft:#33222a;
+}
+
+*{ box-sizing:border-box; }
+body{
+  margin:0;
+  padding-block:0 4rem;
+  background:var(--bg);
+  color:var(--ink);
+  font-family:var(--sans);
+  font-size:16px;
+  line-height:1.8;
+  -webkit-font-smoothing:antialiased;
+}
+.doc{
+  max-width:1120px;
+  margin:0 auto;
+  padding:clamp(2rem,5vw,3.5rem) clamp(1rem,4vw,2.5rem) 0;
+}
+a:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+
+/* ---- 文档头 ---- */
+.doc-head{
+  background:var(--paper);
+  border:1px solid var(--line);
+  border-top:3px solid var(--accent);
+  padding:clamp(1.75rem,4vw,3rem) clamp(1.25rem,4vw,3rem) clamp(1.5rem,3vw,2.25rem);
+}
+.eyebrow{
+  margin:0 0 .9rem;
+  font-size:.78rem;
+  font-weight:700;
+  letter-spacing:.35em;
+  color:var(--accent);
+}
+.doc-head h1{
+  margin:0;
+  font-family:var(--serif);
+  font-weight:900;
+  font-size:clamp(1.85rem,4.5vw,2.6rem);
+  line-height:1.25;
+  letter-spacing:.02em;
+  text-wrap:balance;
+}
+.period{
+  margin:.7rem 0 0;
+  color:var(--ink-2);
+  font-size:.95rem;
+}
+.meta{
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:1.25rem;
+  margin-top:1.9rem;
+  padding-top:1.4rem;
+  border-top:1px solid var(--line);
+}
+.meta div{ min-width:0; }
+.meta dt{
+  font-size:.72rem;
+  font-weight:700;
+  letter-spacing:.18em;
+  color:var(--ink-2);
+  margin:0 0 .3rem;
+}
+.meta dd{
+  margin:0;
+  font-size:.92rem;
+  line-height:1.7;
+  font-variant-numeric:tabular-nums;
+}
+@media (max-width:720px){
+  .meta{ grid-template-columns:1fr; gap:1rem; }
+}
+
+/* ---- 通用节 ---- */
+section{ margin-top:clamp(2.5rem,6vw,4rem); }
+.sec-h2{
+  margin:0 0 1.1rem;
+  font-family:var(--serif);
+  font-weight:700;
+  font-size:1.3rem;
+  letter-spacing:.04em;
+  text-wrap:balance;
+}
+.lede{ max-width:46em; margin:0; }
+
+/* ---- 三条主线 ---- */
+.pillars{
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:1.5rem;
+  margin-top:1.6rem;
+}
+.pillar{
+  border-top:2px solid var(--accent);
+  padding-top:.9rem;
+}
+.pillar h3{
+  margin:0 0 .35rem;
+  font-family:var(--serif);
+  font-size:1.05rem;
+  font-weight:700;
+}
+.pillar p{
+  margin:0;
+  font-size:.88rem;
+  line-height:1.75;
+  color:var(--ink-2);
+}
+@media (max-width:720px){
+  .pillars{ grid-template-columns:1fr; gap:1.1rem; }
+}
+
+/* ---- 月度里程碑 ---- */
+.mile-table{ width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+.mile-table caption{
+  position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0);
+}
+.mile-table th{
+  text-align:left;
+  font-size:.75rem;
+  font-weight:700;
+  letter-spacing:.15em;
+  color:var(--ink-2);
+  padding:.55rem .75rem;
+  border-bottom:1px solid var(--ink);
+}
+.mile-table td{
+  padding:.95rem .75rem;
+  border-bottom:1px solid var(--line);
+  vertical-align:top;
+  font-size:.94rem;
+}
+.mile-table td:first-child{
+  font-family:var(--serif);
+  font-weight:700;
+  color:var(--accent);
+  white-space:nowrap;
+}
+
+/* ---- 目录 + 正文布局 ---- */
+.layout{
+  display:grid;
+  grid-template-columns:200px minmax(0,1fr);
+  gap:clamp(2rem,4vw,3.5rem);
+  margin-top:clamp(2.5rem,6vw,4rem);
+  align-items:start;
+}
+.toc{
+  position:sticky;
+  top:1.5rem;
+  font-size:.85rem;
+  line-height:1.5;
+}
+.toc p{
+  margin:0 0 .5rem;
+  padding-left:.77rem;
+  font-size:.72rem;
+  font-weight:700;
+  letter-spacing:.25em;
+  color:var(--ink-2);
+}
+.toc a{
+  display:block;
+  padding:.34rem 0 .34rem .77rem;
+  border-left:2px solid var(--line);
+  color:var(--ink-2);
+  text-decoration:none;
+  transition:color .15s, border-color .15s;
+}
+.toc a:hover{ color:var(--accent); border-left-color:var(--accent); }
+.mod{ margin:0 0 clamp(2.5rem,5vw,3.25rem); }
+.mod h2{
+  display:flex;
+  align-items:baseline;
+  gap:.7rem;
+  margin:0 0 1.15rem;
+  padding-bottom:.75rem;
+  border-bottom:1px solid var(--line);
+  font-family:var(--serif);
+  font-size:1.3rem;
+  font-weight:700;
+  letter-spacing:.03em;
+  text-wrap:balance;
+  break-after:avoid;
+}
+.mod h2 .no{
+  font-size:1.45rem;
+  font-weight:900;
+  color:var(--accent);
+}
+.mod ul{ list-style:none; margin:0; padding:0; }
+.mod li{
+  position:relative;
+  padding-left:1.15rem;
+  margin:0 0 .8rem;
+  max-width:44em;
+  break-inside:avoid;
+}
+.mod li::before{
+  content:'';
+  position:absolute;
+  left:0;
+  top:.95em;
+  width:.55em;
+  height:2px;
+  background:var(--accent);
+  opacity:.55;
+}
+.tag{
+  display:inline-block;
+  font-size:.72rem;
+  line-height:1.6;
+  color:var(--ink-2);
+  border:1px solid var(--line);
+  border-radius:3px;
+  padding:0 .4rem;
+  margin-left:.4rem;
+  white-space:nowrap;
+  vertical-align:.1em;
+}
+.mod .grp{
+  margin:1.4rem 0 .7rem;
+  padding-left:1.15rem;
+  font-size:.8rem;
+  font-weight:700;
+  letter-spacing:.15em;
+  color:var(--accent);
+}
+.mod .grp:first-of-type{ margin-top:0; }
+
+@media (max-width:860px){
+  .layout{ grid-template-columns:1fr; }
+  .toc{ display:none; }
+}
+
+/* ---- 页脚 ---- */
+.doc-footer{
+  margin-top:clamp(2rem,5vw,3.5rem);
+  padding-top:1.4rem;
+  border-top:1px solid var(--line);
+  color:var(--ink-2);
+  font-size:.85rem;
+}
+
+@media print{
+  body{ background:#fff; padding-bottom:0; }
+  .doc{ max-width:none; padding:0; }
+  .toc{ display:none; }
+  .layout{ display:block; margin-top:0; }
+  .doc-head{ border-color:#ccc; }
+}
+</style>
+
+<div class="doc">
+
+<header class="doc-head">
+  <p class="eyebrow">版本更新日志 · 交付文档</p>
+  <h1>罗丽芬数字化系统</h1>
+  <p class="period">8.x 持续迭代 · 更新周期 2026年8月3日 — 10月9日</p>
+  <dl class="meta">
+    <div>
+      <dt>覆盖范围</dt>
+      <dd>管理后台（Web）· 员工端小程序「罗丽芬经销商助手」· 消费者端小程序 · 后端服务</dd>
+    </div>
+    <div>
+      <dt>迭代规模</dt>
+      <dd>累计功能更新与问题修复 280+ 项，覆盖四大端</dd>
+    </div>
+    <div>
+      <dt>文档说明</dt>
+      <dd>按业务板块整理，供验收与存档使用</dd>
+    </div>
+  </dl>
+</header>
+
+<section>
+  <h2 class="sec-h2">更新概览</h2>
+  <p class="lede">本轮迭代围绕「业务闭环、数据准确、体验升级」三条主线展开：完善积分与礼品商城体系，打通消费者退货与售后全流程，建立异常转运处理闭环；对库存账务机制进行根治性重构，完成经销商、门店、账号及坐标数据的全面治理；上线品牌主题换肤能力，码包生成升级至单批百万级，移动端作业体验全面优化。</p>
+  <div class="pillars">
+    <div class="pillar">
+      <h3>业务闭环</h3>
+      <p>完善积分与礼品商城体系，打通消费者退货与售后流程，建立异常转运处理闭环，扩展一键发货等高效作业能力。</p>
+    </div>
+    <div class="pillar">
+      <h3>数据准确</h3>
+      <p>根治性重构库存账务机制，完成经销商、门店、账号与坐标数据治理，保障账实一致、归属准确。</p>
+    </div>
+    <div class="pillar">
+      <h3>体验升级</h3>
+      <p>上线品牌主题换肤，全端视觉规范统一；码包生成支持单批百万级，移动端扫码与多账号体验优化。</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2 class="sec-h2">月度里程碑</h2>
+  <table class="mile-table">
+    <caption>月度里程碑</caption>
+    <thead>
+      <tr><th scope="col">月份</th><th scope="col">重点内容</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>2026年8月</td>
+        <td>积分池体系与礼品商城上线；消费者退货流程落地；异常转运处理闭环；全端术语统一为「美容师」；发货方式扩展</td>
+      </tr>
+      <tr>
+        <td>2026年9月</td>
+        <td>码包生成升级至单批百万级；品牌主题换肤全端上线；批量导入体系（美容师/美导/经销商）建成；产品检测报告上线；库存账务机制根治；员工端多账号切换</td>
+      </tr>
+      <tr>
+        <td>2026年10月</td>
+        <td>账号规范治理收尾；搜索与数据校验增强</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<div class="layout">
+  <nav class="toc" aria-label="目录">
+    <p>目录</p>
+    <a href="#m1">一、积分体系与积分商城</a>
+    <a href="#m2">二、消费者退货与售后</a>
+    <a href="#m3">三、流转出入库与发货物流</a>
+    <a href="#m4">四、异常转运处理闭环</a>
+    <a href="#m5">五、经销商、门店与客户管理</a>
+    <a href="#m6">六、美容师管理</a>
+    <a href="#m7">七、一物一码：码包与批次</a>
+    <a href="#m8">八、扫码验真与产品溯源</a>
+    <a href="#m9">九、品牌主题与界面焕新</a>
+    <a href="#m10">十、移动端体验升级</a>
+    <a href="#m11">十一、数据看板与导出</a>
+    <a href="#m12">十二、稳定性与数据治理</a>
+  </nav>
+
+  <main>
+
+    <section class="mod" id="m1">
+      <h2><span class="no">一</span>积分体系与积分商城</h2>
+      <ul>
+        <li>上线「积分池」体系：积分区分<strong>购买积分</strong>与<strong>销售积分</strong>双轨管理，账户余额、订单、积分流水全链路展示积分归属；礼品商城支持礼品类型配置，并新增美容师专属商城入口<span class="tag">管理后台</span><span class="tag">消费者端</span></li>
+        <li>扫码领取积分全面强化：领取时强制手机号授权，确保积分准确归属到人；支持按手机号自动关联预先导入的积分账户；验真页实时显示积分领取状态<span class="tag">消费者端</span><span class="tag">后端</span></li>
+        <li>退货回收积分自动按积分池拆分为购买/销售分项，积分账目清晰可查<span class="tag">后端</span></li>
+        <li>积分明细新增「退货回收」来源筛选，支持按品牌、积分池筛选流水<span class="tag">管理后台</span></li>
+        <li>员工端余额展示区分销售余额与购买余额<span class="tag">员工端</span></li>
+        <li>产品积分有效期、导购关联模式支持灵活配置<span class="tag">后端</span></li>
+      </ul>
+    </section>
+
+    <section class="mod" id="m2">
+      <h2><span class="no">二</span>消费者退货与售后</h2>
+      <ul>
+        <li>上线消费者退货功能：支持退货登记、质量问题标记，退货后积分自动回收；退货同时自动清除产品码上的售出记录，保障后续溯源信息准确<span class="tag">消费者端</span><span class="tag">员工端</span><span class="tag">后端</span></li>
+        <li>管理后台新增退货记录管理：分页查询、时间范围筛选、一键导出<span class="tag">管理后台</span></li>
+        <li>员工端新增退货处理与退货记录页面，工作台新增用户退货入口<span class="tag">员工端</span></li>
+        <li>快捷退货入库权限放宽，门店即可完成快捷退货操作<span class="tag">管理后台</span></li>
+      </ul>
+    </section>
+
+    <section class="mod" id="m3">
+      <h2><span class="no">三</span>流转出入库与发货物流</h2>
+      <ul>
+        <li>新增<strong>一键发货</strong>：支持批量处理美容师订单发货，免填物流信息，大幅提升发货效率<span class="tag">管理后台</span><span class="tag">后端</span></li>
+        <li>发货方式完善：支持发货给门店、发货给用户等多种方式；邮寄订单强制校验物流单号与物流公司，杜绝漏填<span class="tag">管理后台</span><span class="tag">后端</span></li>
+        <li>新增「撤销入库」操作并配套权限控制，支持对已完成入库的单据进行冲正<span class="tag">管理后台</span><span class="tag">后端</span></li>
+        <li>流转单安全加固：单据删除/更新增加状态校验与字段保护，出库严格校验操作员身份，杜绝越权与误操作<span class="tag">后端</span></li>
+        <li>优化出库单保存机制，避免多人同时操作引发数据冲突<span class="tag">管理后台</span></li>
+        <li>收货环节增强：整箱缺失时自动留存原单信息便于追溯；箱码重新打包、收箱操作增加完整性校验<span class="tag">管理后台</span><span class="tag">后端</span></li>
+        <li>产品售出自动触发拆箱，箱内单品明细自动生成<span class="tag">后端</span></li>
+        <li>总部直发门店的流转单自动补充门店上级经销商信息，跨级发货链路信息完整<span class="tag">后端</span></li>
+        <li>经销商调拨增加授权校验，支持区域经销商调拨场景<span class="tag">管理后台</span><span class="tag">后端</span></li>
+        <li>流转单管理页面全新上线；待收货转运单列表改版；流转卡片支持收起/展开；单据新增「已撤销」状态<span class="tag">管理后台</span><span class="tag">员工端</span></li>
+      </ul>
+    </section>
+
+    <section class="mod" id="m4">
+      <h2><span class="no">四</span>异常转运处理闭环</h2>
+      <ul>
+        <li>建立异常转运处理闭环：收货扫码发现异常 → 异常挂起 → 登记处理结果，员工端、管理后台、后端三端联动<span class="tag">员工端</span><span class="tag">管理后台</span><span class="tag">后端</span></li>
+        <li>异常详情全面升级：缺失码/多出码分组展示、处理记录留痕、待处理事项分组提示<span class="tag">管理后台</span></li>
+        <li>统一异常处理入口，替代原有分散的异常上报方式</li>
+      </ul>
+    </section>
+
+    <section class="mod" id="m5">
+      <h2><span class="no">五</span>经销商、门店与客户管理</h2>
+      <ul>
+        <li>新增<strong>抖音共管店、战略店、连锁店</strong>门店类型及名称字段，信息编辑与数据导出同步支持<span class="tag">管理后台</span><span class="tag">后端</span></li>
+        <li>批量导入全面升级：经销商/门店导入支持编号覆盖更新、可指定管理员账号；美容师/美导导入支持逐行校验与失败清单导出（Excel），导入结果含新增/更新统计<span class="tag">管理后台</span><span class="tag">后端</span></li>
+        <li>搜索增强：支持跨层级搜索下级经销商、按手机号搜索；经销商编号增加唯一性校验<span class="tag">管理后台</span><span class="tag">后端</span></li>
+        <li>全新经销商选择器组件：按需加载 + 关键字搜索，选择更流畅；新增下级经销商、经销商编辑弹窗<span class="tag">管理后台</span></li>
+        <li>客户管理完善：新增品牌客户建档，支持客户积分账户跨门店转移<span class="tag">管理后台</span><span class="tag">后端</span></li>
+        <li>新增门店店长页面，支持品牌客户细分管理<span class="tag">管理后台</span></li>
+        <li>门店数据治理：支持按门店地址反查高德地图坐标并批量补全，地图选点与地址反推更精准<span class="tag">管理后台</span></li>
+        <li>经销商删除后编号自动释放可复用；新增经销商在同级中置顶展示<span class="tag">管理后台</span><span class="tag">后端</span></li>
+      </ul>
+    </section>
+
+    <section class="mod" id="m6">
+      <h2><span class="no">六</span>美容师管理</h2>
+      <ul>
+        <li>全端术语统一：「产品专家」全面更名为「<strong>美容师</strong>」，界面、单据、提示语保持一致<span class="tag">全部端</span></li>
+        <li>批量导入美容师/美导：按「门店名称-编号」精确匹配自动归属门店，校验失败的行生成失败清单，修正后可重新导入<span class="tag">管理后台</span><span class="tag">后端</span></li>
+        <li>支持美容师跨门店迁移<span class="tag">管理后台</span><span class="tag">后端</span></li>
+        <li>销售奖励规则收紧：美容师仅可领取自家门店产品的销售奖励，前后端双重校验<span class="tag">后端</span><span class="tag">消费者端</span></li>
+        <li>员工端新增美容师创建前校验（确保员工已绑定经销商管理员）与美容师状态关联展示<span class="tag">员工端</span></li>
+      </ul>
+    </section>
+
+    <section class="mod" id="m7">
+      <h2><span class="no">七</span>一物一码：码包生成与产品批次</h2>
+      <ul>
+        <li><strong>码包生成架构级升级</strong>：序列号连续分配保障（不重号、不漏号）、流式生成、实时进度展示，单批次生成上限提升至 <strong>100 万个</strong><span class="tag">管理后台</span><span class="tag">后端</span></li>
+        <li>码包文件支持 xlsx 与 txt 双格式导出，并内置链路自动验证<span class="tag">后端</span></li>
+        <li>上线产品批次管理：批次与箱码绑定支持多箱批量指派<span class="tag">管理后台</span><span class="tag">后端</span></li>
+        <li>上线<strong>产品检测报告</strong>：扫码验真后可查看对应批次的检测报告<span class="tag">消费者端</span></li>
+        <li>新增码数量核对工具：输入起始码与结束码自动核算数量<span class="tag">管理后台</span></li>
+        <li>产品码列表支持查看已销毁码；已关联产品码或库存记录的产品禁止删除，防止误删<span class="tag">管理后台</span><span class="tag">后端</span></li>
+        <li>产品导入支持覆盖已存在产品，返回新增/更新统计；电商产品标识自动归一化<span class="tag">管理后台</span><span class="tag">后端</span></li>
+      </ul>
+    </section>
+
+    <section class="mod" id="m8">
+      <h2><span class="no">八</span>扫码验真与产品溯源</h2>
+      <ul>
+        <li>新增<strong>验真扫码流水</strong>：每一次验真扫码均有记录，后台可查，支持历史数据展示<span class="tag">管理后台</span><span class="tag">后端</span></li>
+        <li>溯源链路增强：流转轨迹补全操作人信息；产品码自动关联门店/经销商；列表新增扫码所在门店列<span class="tag">管理后台</span><span class="tag">后端</span></li>
+        <li>消费者端支持连续验真：异常、退货等场景可连续扫码处理，无需退出重扫<span class="tag">消费者端</span></li>
+        <li>质量问题产品扫码即时提醒，不再展示领分入口<span class="tag">消费者端</span></li>
+      </ul>
+    </section>
+
+    <section class="mod" id="m9">
+      <h2><span class="no">九</span>品牌主题与界面焕新</h2>
+      <ul>
+        <li>上线<strong>品牌主题管理</strong>：按品牌配置主题色彩与品牌标识，管理后台与消费者端全端动态换肤<span class="tag">管理后台</span><span class="tag">消费者端</span></li>
+        <li>消费者端完成全应用视觉规范统一升级：界面层次、配色、组件规格、字体体系全面优化<span class="tag">消费者端</span></li>
+        <li>管理后台登录页版权更新为罗丽芬集团；布局与登录页同步支持主题切换<span class="tag">管理后台</span></li>
+        <li>管理后台表格操作列全站规范化：统一对齐方式、按常用度排序、低频操作收进「更多」，防止误操作<span class="tag">管理后台</span></li>
+        <li>品牌筛选优化：仅显示当前管理员可管理的品牌，品牌唯一时自动隐藏筛选框；切换品牌自动回到第一页<span class="tag">管理后台</span></li>
+      </ul>
+    </section>
+
+    <section class="mod" id="m10">
+      <h2><span class="no">十</span>移动端体验升级</h2>
+      <p class="grp">员工端「罗丽芬经销商助手」</p>
+      <ul>
+        <li>全新<strong>多账号切换</strong>：一个员工可绑定多个经销商身份，切换免重复登录<span class="tag">员工端</span></li>
+        <li>扫码体验全面优化：H5 连续扫码、扫码音效与振动反馈、摄像头权限管理、取景框折叠；新增安卓 App 账号密码登录与扫码入口<span class="tag">员工端</span></li>
+        <li>工作台功能入口改版；核验统计信息优化<span class="tag">员工端</span></li>
+      </ul>
+      <p class="grp">消费者端小程序</p>
+      <ul>
+        <li>新增个人资料授权页（头像/昵称），符合平台规范<span class="tag">消费者端</span></li>
+        <li>登录流程优化：登录成功后自动返回原页面，首页加载更平滑，未登录扫码时引导登录并同步品牌积分账户<span class="tag">消费者端</span></li>
+        <li>根据品牌账户状态展示精选礼遇产品；支持配送方式选择（门店自提/快递配送）<span class="tag">消费者端</span></li>
+        <li>美容师用户直达美容师商城；积分兑换支持销售积分与可用积分动态显示<span class="tag">消费者端</span></li>
+        <li>美导业绩记录新增范围提示<span class="tag">消费者端</span></li>
+      </ul>
+    </section>
+
+    <section class="mod" id="m11">
+      <h2><span class="no">十一</span>数据看板与导出</h2>
+      <ul>
+        <li>转运看板新增<strong>平均流转时长</strong>统计；辖区货流总览支持按门店范围查询<span class="tag">管理后台</span><span class="tag">后端</span></li>
+        <li>导出能力大幅扩展：订单、验真日志、用户账户、业绩排行、销售汇总、退货记录、转运货物明细等均支持导出；流转轨迹支持截图导出<span class="tag">管理后台</span></li>
+        <li>导出体验优化：售价自动转换为「元」展示，字典字段导出为中文<span class="tag">管理后台</span></li>
+        <li>搜索智能升级：关键字自动识别产品码/箱码/手机号等多字段匹配，模糊搜索增强；切换品牌时自动重置查询条件，避免旧条件残留<span class="tag">管理后台</span><span class="tag">后端</span></li>
+      </ul>
+    </section>
+
+    <section class="mod" id="m12">
+      <h2><span class="no">十二</span>系统稳定性与数据治理</h2>
+      <ul>
+        <li><strong>库存账务机制重构</strong>：库存增减全部纳入业务处理过程同步记账，从机制上根治库存冲正记录丢失问题；新增库存账实对齐校验与历史数据修复<span class="tag">后端</span></li>
+        <li>修复新建库存记录时数值异常导致业务操作失败的问题<span class="tag">后端</span></li>
+        <li>修复经销商信息更新误触发层级数据重算的问题<span class="tag">后端</span></li>
+        <li><strong>账号体系治理</strong>：用户名严格区分大小写，登录与查重口径统一；门店历史账号统一规范为纯手机号格式；创建用户必须指定所属经销商，杜绝无归属账号<span class="tag">后端</span><span class="tag">管理后台</span></li>
+        <li>登录态优化：登录失效即时提示并引导重新登录<span class="tag">后端</span><span class="tag">员工端</span></li>
+        <li>数据清洗：统一坐标存储格式并清洗历史异常坐标数据；自动清理经销商字段前后空白字符，保障导入与匹配准确<span class="tag">后端</span><span class="tag">管理后台</span></li>
+        <li>修复低权限账号登录后首页提示无权限的问题<span class="tag">管理后台</span></li>
+        <li>修复页面切换后列表筛选状态丢失的问题<span class="tag">管理后台</span></li>
+        <li>修复订单卡片层次不清、积分重复展示等界面问题<span class="tag">消费者端</span></li>
+      </ul>
+    </section>
+
+  </main>
+</div>
+
+<footer class="doc-footer">
+  本文档依据 2026年8月3日至10月9日期间系统提交记录整理生成，涵盖全部功能迭代与修复，供验收与存档使用。
+</footer>
+
+</div>

@@ -1,0 +1,20 @@
+{
+  "folders": [
+    {
+      "name": "server",
+      "path": "server"
+    },
+    {
+      "name": "admin",
+      "path": "admin"
+    },
+    {
+      "name": "userapp",
+      "path": "userapp"
+    },
+    {
+      "name": "staffapp",
+      "path": "staffapp"
+    }
+  ]
+}

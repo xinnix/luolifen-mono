@@ -1,0 +1,129 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project Overview
+
+This is the 罗丽芬数字化系统 (Luolifen Digital System), a cosmetics multi-level distribution platform built on the Cool-Admin / Cool-Vue framework. The system does one-code-one-product (一物一码) tracking, inventory flow with box unpacking (拆包), and dealer-hierarchy management (总部→区域→门店). See `数据字典.md` for the data dictionary and `server/部署指南.md` for deployment.
+
+## Repository Structure
+
+This is a **single git repository** (`xinnix/luolifen-mono`) holding four apps. Each keeps its own lockfile and `node_modules` (no pnpm workspace). Open with `luolifen.code-workspace`.
+
+| App | Path | Stack |
+|---|---|---|
+| Web admin | `admin/` | Cool-Vue (Vue 3 + Vite + Element Plus) |
+| Backend API | `server/` | Cool-Admin (Midway.js + TypeORM) |
+| Staff mini-program | `staffapp/` | COOL-UNI (uni-app + Vue3), HBuilderX project |
+| User mini-program | `userapp/` | COOL-UNI, HBuilderX project; to be retired |
+
+`agencyapp`, `web2weapp` and `bindTool` are not in this repository. weSale is a separate repository and stays an independent product.
+
+### Two sets of repositories
+
+Production is still released from the **old** repositories: `/Users/xinnix/code/luolifen/{server,admin,staffapp,userapp}`, each its own git repo (GitHub `xinnix/luolifen`, `luolifen-admin`, `luolifen-staff`, `luolifen-user`).
+
+- Old repositories: **read-only** from here. Do not push to them, restructure them or touch their CI. A production hotfix is fixed and released there first.
+- This repository: all new work goes to `next`.
+- `main` mirrors the old production branches (`server` / `admin` / `userapp` at `8.x`, `staffapp` at `main`); `next` is the staging environment.
+- The `prod-*` remotes point at the old repositories and have a deliberately invalid push URL.
+- `server/.env` and the WeChat Pay certificates are not present in this workspace; local development only uses `lily-dev`.
+
+### Syncing production hotfixes
+
+```bash
+git checkout main
+git fetch prod-server                               # also prod-admin, prod-staffapp, prod-userapp
+git merge -s subtree prod-server/8.x                # staffapp: git merge -s subtree prod-staffapp/main
+git checkout next && git merge main
+```
+
+Always use `-s subtree`: it maps the old repository's root onto `server/` (or `admin/`, …). A plain merge would drop the files at the repository root. Cool-Admin framework upgrades are merged the same way (`git merge -s subtree upstream/<version>`).
+
+## Development Commands
+
+### Backend (`server/`, port 8001)
+```bash
+cd server/
+pnpm dev              # watch mode, local config (src/config/config.local.ts)
+pnpm start            # NODE_ENV=production node ./bootstrap.js
+pnpm build            # cool entity && bundle && mwtsc (regenerates src/entities.ts)
+pnpm test             # jest (NODE_ENV=unittest)
+pnpm test -- <file>   # run a single test file, e.g. pnpm test -- test/transfer.test.ts
+pnpm cov              # jest --coverage
+pnpm lint / lint:fix  # mwts check / fix
+pnpm pm2:start / pm2:stop
+```
+`pnpm dev` regenerates `src/index.ts` via `cool check`; `pnpm build` regenerates `src/entities.ts` (auto-generated, do not hand-edit).
+
+### Admin (`admin/`, dev port 9000)
+```bash
+cd admin/
+pnpm dev              # vite dev, proxies /dev/* and /prod/* via src/config/proxy.ts
+pnpm build / build-demo / build-static
+pnpm type-check       # vue-tsc --build --force
+pnpm lint / format
+```
+
+### Mobile apps (`staffapp/`, `userapp/`)
+COOL-UNI scaffolds (uni-app + Vue3 + pinia). No custom npm scripts — use HBuilderX or the vite dev flow:
+```bash
+cd staffapp/  # or userapp/
+pnpm dev      # build dev
+pnpm build    # build for production
+```
+**Auto-generated files — never hand-edit:** `build/cool/eps.json` and `build/cool/eps.d.ts` are generated from backend EPS metadata by `@cool-vue/vite-plugin` in `vite.config.ts`. Frontend `service.*` types/methods come from these. To add/change an API, change the backend controller/entity and regenerate — don't patch these files. (See `staffapp/CLAUDE.md`.)
+
+## Backend Conventions (`server/`)
+
+These are enforced by team rules (`server/.cursorrules`, `server/.cursor/rules/*.mdc`) — follow them for all new code:
+- **Language:** 始终使用中文，包括代码注释。
+- **Version 8.x:** `@midwayjs/decorator` is deprecated — use `@midwayjs/core`. New entity/column styles (dict, options) required, not legacy ones.
+- **No foreign keys:** TypeORM 0.3.20, but **never** use `@ManyToOne` / `@OneToMany` / `@ManyToMany` — join in queries instead (app-layer integrity only).
+- **No custom SQL for CRUD:** use TypeORM APIs (`findOneBy`, `findBy`, `save`, `update`, `createQueryBuilder`). Raw SQL (`this.nativeQuery` / `this.sqlRenderPage` with `this.setSql(cond, sql, params)` for dynamic conditions) is acceptable for stats/complex read queries — never string-concatenate SQL (injection risk).
+- **Controller is thin:** do **not** override `add`/`delete`/`update`/`info`/`list`/`page` in the controller, and no `@Provide()` on controllers. Business logic goes in the Service (override the method on an injected service and wire it via the `service:` option). Register plain service methods as endpoints via `serviceApis`.
+- **Join-table queries** belong in the controller's `pageQueryOp`/`listQueryOp`: `join` (entity/alias/condition/type) + a **mandatory `select`** (`["a.*", "b.name", ...]`) — without `select`, multi-table queries break on duplicate id/createTime/updateTime columns.
+- **Entity rules:**
+  - Inherit `src/modules/base/entity/base.ts` BaseEntity and import it **exactly** as `import { BaseEntity } from '../../base/entity/base';` (don't go another level up).
+  - Fields are camelCase (`studentNo`). Column dict vs options (8.x): `@Column({ comment:'状态', dict:['禁用','启用'], default:1 })` or `@Column({ comment:'分类', dict:'goodsType' })`.
+  - VIRTUAL generated columns (`asExpression` + `generatedType`) for computed month/year/date query fields.
+- **File names:** lowercase snake_case and concise — `info.ts`, `class.ts` inside a module — not `student_info.ts`, never camelCase filenames.
+- **API paths:** flat camelCase — `/studentDetail`, never multi-segment `/student/detail`. Auto route prefix is `/<controller-subfolder-or-filename>/<module>/<method>`.
+- **Module layout:** `src/modules/<name>/` with `config.ts` (required), `controller/admin|app`, `dto`, `entity`, `middleware`, `schedule`, `service`, optional `db.json` (seed data, supports `@childDatas`/`@id`) and `menu.json`. Auto-init is driven by `.lock` files in `/lock` — delete them to re-import db/menu.
+- **Transactions:** use `@CoolTransaction({ isolation })` + the injected `queryRunner` (last param); must not be async.
+- **Progress/spec:** before large changes, consult `server/openspec/AGENTS.md` (OpenSpec proposal workflow — `openspec validate <id> --strict`), `server/部署指南.md`, and the data dictionary `数据字典.md`.
+
+## Frontend Conventions (`admin/`)
+
+- **CRUD UI:** use the `cl-crud` component family (`cl-crud` + `cl-row`/`cl-refresh-btn`/`cl-add-btn`/`cl-filter`/`cl-table`/`cl-pagination`/`cl-dialog`), driven by `useTable`/`useDic` — see `admin/.cursor/rules/admin/crud.mdc`, `table.mdc`, `form.mdc`, `adv-search.mdc`.
+- **Services:** generated from backend EPS metadata — call `await this.service.<module>.<entity>.<method>(params)`. Never hardcode by hand.
+- **Routes/menus** are registered through menu.json / `config.ts` views+pipes (permission-controlled), not by registering routes manually.
+- **Busy table pages** (dealer trees etc.) use El-Table `lazy` + `load` for on-demand node loading rather than loading full trees.
+
+## Business Domain Conventions
+
+Durable facts that trip up new code (see also project memory):
+- **总部判定:** headquarters = `dealerId == 1` or `dealer.level === 0`. Never use `username === 'admin'` (HQ has many admin roles).
+- **Product lookup** is by `catNumber`, not `productno` (deprecated).
+- **`dealer.user.brandIds`** come back from the backend as `string[]` (TypeORM `simple-array`) — always `parseInt` before comparing against numeric brand ids. Reuse `OutboundPanel.parseBrandIds` in `admin/src/modules/inventory/components/OutboundPanel.vue`.
+- **Code destroying (销毁)** happens only at HQ; item-code lists filter `isDestroyed` inconsistently — check and filter per query (`code.page` filters it; `pageUnboxed` does too; others may not). Unpacking sets `packStatus=2`; the canonical pattern is in `server/src/modules/inventory/service/transfer.ts`.
+
+## Database & Infrastructure
+
+Local dev (server `src/config/config.local.ts`):
+- MySQL `127.0.0.1:3306`, user `root`, password `x12345678`, database `lily-dev`, `synchronize: true`.
+- Redis `127.0.0.1:6379`, password `x12345678`, db `12`. Default cache store is file-based (`CoolCacheStore`) unless redis is enabled.
+- The server listens on port `8001`; `admin` dev proxies `/dev/*` → `http://127.0.0.1:8001` and `/prod/*` → `https://yima.luolifen.cn`.
+- `server/docker-compose.yml` builds the server container (needs external MySQL/Redis) — it is for deployment, not for local DB provisioning.
+
+Environments:
+- **Production** — `https://yima.luolifen.cn`, Aliyun RDS `lily-prod`, image `xinnix2000/luolifen:latest` built by the old `xinnix/luolifen` repository's CI. Not touched from this repository.
+- **Staging** — `https://staging-yima.luolifen.cn`, runs on branch `next` with `APP_ENV=staging` and its own JWT secrets, against a MySQL container holding a sanitized copy of production. Image `ghcr.io/xinnix/luolifen-mono/server:staging`. Staging must never reach real people or production data. Files and runbook: `deploy/staging/` (on `next`).
+
+## Build & Deployment
+
+- Backend: `cd server/ && pnpm build` → `dist/`; run with PM2 (`pnpm pm2:start`) or `Dockerfile`.
+- Admin: `cd admin/ && pnpm build` → `dist/` static files (Dockerfile + nginx.conf included). Build it with a local server from the same commit running, so the generated service layer (EPS) matches.
+- Mini programs: HBuilderX 发行 → `unpackage/dist/build/mp-weixin`, uploaded with WeChat DevTools.
+- `server/sql/` holds one-off migration SQL.
+- CI: `.github/workflows/ci.yml` at the repository root builds `server/` and pushes to GHCR — `main` → `ghcr.io/xinnix/luolifen-mono/server:latest`, `next` → `:staging`. Keep the package private. Production's own image comes from the old `xinnix/luolifen` repository's CI (Docker Hub) and is unrelated to this workflow.

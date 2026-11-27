@@ -1,0 +1,71 @@
+name: ci
+
+# 只构建 server/，镜像推送到 GHCR。包必须保持私有：镜像里带着编译后的小程序 appid/secret 和 JWT 密钥。
+#   main → latest, main-<sha>
+#   next → staging, next-<sha>
+# 其它分支不触发；PR 只构建不推送。
+# 生产目前仍由旧仓库 xinnix/luolifen 的 CI 构建 Docker Hub 镜像，与本工作流无关。
+
+on:
+  push:
+    branches: [main, next]
+  pull_request:
+    branches: [main, next]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IMAGE: ghcr.io/xinnix/luolifen-mono/server
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Compute tags
+        id: tags
+        run: |
+          sha="${GITHUB_SHA::7}"
+          ref="${GITHUB_REF_NAME//\//-}"
+          case "${GITHUB_REF_NAME}" in
+            main) tags="${IMAGE}:latest,${IMAGE}:main-${sha}" ;;
+            next) tags="${IMAGE}:staging,${IMAGE}:next-${sha}" ;;
+            *) tags="${IMAGE}:${ref}-${sha}" ;;
+          esac
+          echo "tags=${tags}" >> "$GITHUB_OUTPUT"
+          echo "${tags}" | tr ',' '\n'
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build
+        uses: docker/build-push-action@v6
+        with:
+          context: ./server
+          file: ./server/Dockerfile
+          platforms: linux/amd64
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.tags.outputs.tags }}
+          cache-from: type=gha,scope=server
+          cache-to: type=gha,mode=max,scope=server
+
+      - name: Summary
+        if: github.event_name != 'pull_request'
+        run: echo "**Pushed:** \`${{ steps.tags.outputs.tags }}\`" >> "$GITHUB_STEP_SUMMARY"
