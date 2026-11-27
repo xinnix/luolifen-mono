@@ -1,0 +1,216 @@
+{
+	"pages": [
+		{
+			"path": "pages/index/index",
+			"style": {
+				"navigationStyle": "custom"
+			}
+		},
+		{
+			"path": "pages/index/splash",
+			"style": {
+				"navigationStyle": "custom"
+			}
+		},
+		{
+			"path": "pages/scan/verify",
+			"style": {
+				"navigationStyle": "custom"
+			}
+		},
+		{
+			"path": "pages/scan/report",
+			"style": {
+				"navigationBarTitleText": "检测报告"
+			}
+		},
+
+		{
+			"path": "pages/index/my",
+			"style": {
+				"navigationStyle": "custom"
+			}
+		},
+
+		{
+			"path": "pages/index/pointRecords",
+			"style": {
+				"navigationBarTitleText": "积分明细"
+			}
+		},
+		{
+			"path": "pages/scan/activeSalerPoint",
+			"style": {
+				"navigationBarTitleText": "激活销售积分"
+			}
+		},
+		{
+			"path": "pages/scan/verifyOrder",
+			"style": {
+				"navigationBarTitleText": "核销券码"
+			}
+		}
+	],
+	"subPackages": [
+		{
+			"root": "pages/user",
+			"pages": [
+				{
+					"path": "doc",
+					"style": {
+						"navigationBarTitleText": ""
+					}
+				},
+				{
+					"path": "service-agreement",
+					"style": {
+						"navigationBarTitleText": "服务协议"
+					}
+				},
+				{
+					"path": "privacy-policy",
+					"style": {
+						"navigationBarTitleText": "隐私政策"
+					}
+				},
+
+				{
+					"path": "address",
+					"style": {
+						"navigationBarTitleText": "个人资料"
+					}
+				},
+				{
+					"path": "set",
+					"style": {
+						"navigationBarTitleText": "%page.设置%"
+					}
+				},
+				{
+					"path": "edit",
+					"style": {
+						"navigationBarTitleText": "编辑个人信息"
+					}
+				},
+				{
+					"path": "login",
+					"style": {
+						"navigationStyle": "custom"
+					}
+				},
+				{
+					"path": "profile-setup",
+					"style": {
+						"navigationStyle": "custom"
+					}
+				},
+				{
+					"path": "captcha",
+					"style": {
+						"navigationStyle": "custom"
+					}
+				},
+				{
+					"path": "about",
+					"style": {
+						"navigationBarTitleText": "%page.关于我们%"
+					}
+				}
+			]
+		},
+		{
+			"root": "pages/goods",
+			"pages": [
+				{
+					"path": "shoppingCart",
+					"style": {
+						"navigationBarTitleText": "购物车"
+					}
+				},
+				{
+					"path": "detail",
+					"style": {
+						"navigationBarTitleText": "商品详情"
+					}
+				},
+				{
+					"path": "shopSelect",
+					"style": {
+						"navigationBarTitleText": "选择门店"
+					}
+				},
+				{
+					"path": "orderDetail",
+					"style": {
+						"navigationBarTitleText": "订单详情"
+					}
+				},
+				{
+					"path": "confirmOrder",
+					"style": {
+						"navigationBarTitleText": "确认订单"
+					}
+				},
+				{
+					"path": "paySuccess",
+					"style": {
+						"navigationBarTitleText": "支付成功"
+					}
+				},
+				{
+					"path": "payFail",
+					"style": {
+						"navigationBarTitleText": "支付失败"
+					}
+				},
+				{
+					"path": "orderList",
+					"style": {
+						"navigationBarTitleText": "订单列表"
+					}
+				}
+			]
+		},
+		{
+			"root": "pages/expert",
+			"pages": [
+				{
+					"path": "index",
+					"style": {
+						"navigationBarTitleText": "美容师"
+					}
+				},
+				{
+					"path": "reg",
+					"style": {
+						"navigationBarTitleText": "美容师注册"
+					}
+				},
+				{
+					"path": "manuel",
+					"style": {
+						"navigationBarTitleText": "产品手册"
+					}
+				}
+			]
+		},
+		{
+			"root": "pages/coupon",
+			"pages": [
+				{
+					"path": "index",
+					"style": {
+						"navigationBarTitleText": "卡券中心"
+					}
+				}
+			]
+		}
+	],
+	"globalStyle": {
+		"navigationBarTextStyle": "black",
+		"navigationBarTitleText": "cool-uni",
+		"navigationBarBackgroundColor": "#FFFFFF",
+		"backgroundColor": "#FAF8F5"
+	},
+	"requiredPrivateInfos": ["getLocation", "chooseAddress"]
+}

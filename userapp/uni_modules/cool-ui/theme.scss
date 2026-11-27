@@ -1,0 +1,46 @@
+// 颜色 - 淡雅高端护肤品风格（提升饱和度）
+$cl-color-primary: #C67C5C; // 玫瑰金主色（提升饱和度）
+$cl-color-default: #E8E4E0; // 淡灰
+$cl-color-success: #7FA876; // 柔和绿
+$cl-color-warning: #D89F5C; // 柔和金
+$cl-color-error: #D87878; // 柔和红
+$cl-color-info: #999999; // 中灰
+$cl-color-disabled: #CCCCCC; // 禁用灰
+$cl-color-disabled-bg: #F5F0EB; // 禁用背景
+$cl-color-active: #FAF8F5; // 激活态
+$cl-color-bg: #FAF8F5; // 页面背景
+$cl-color-placeholder: #AAAAAA; // 占位符
+
+// 通用
+$cl-topbar-height: 44px;
+$cl-border-color: #dcdfe6;
+$cl-border-width: 1px;
+$cl-border-radius: 12rpx;
+$cl-font-size: 26rpx;
+$cl-height: 64rpx;
+$cl-zIndex: 500;
+$cl-padding: 20rpx;
+
+// 按钮
+$cl-button-padding: 0rpx 30rpx;
+$cl-button-radius: $cl-border-radius;
+
+// 多选框
+$cl-checkbox-size: 34rpx;
+$cl-checkbox-radius: 10rpx;
+
+// 单选框
+$cl-radio-size: 34rpx;
+
+// 计数器
+$cl-input-number-size: 42rpx;
+$cl-input-number-radius: $cl-border-radius;
+
+// 上传
+$cl-upload-radius: $cl-border-radius;
+
+// 轮播图
+$cl-banner-radius: 20rpx;
+
+// 选项卡
+$cl-tabs-slider-radius: 20rpx;

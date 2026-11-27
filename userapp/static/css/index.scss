@@ -1,0 +1,129 @@
+/* #ifdef H5 */
+* {
+	font-family: Arial, "Microsoft Yahei", "微软雅黑";
+}
+
+.uni-page-head-btn {
+	display: inline-flex;
+	align-items: center;
+}
+
+/* #endif */
+
+// 主题
+.cl-page {
+	&.theme-default {
+
+		// 渐变色
+		.cl-tag.cl-tag--primary:not(.is-plain),
+		.cl-button--primary:not(.is-plain) {
+			background: linear-gradient(120deg, rgba($cl-color-primary, 0.8), $cl-color-primary);
+			border: 0;
+		}
+
+		.cl-button {
+			&.is-custom {
+				height: 80rpx;
+				font-size: 30rpx;
+				width: 100%;
+			}
+		}
+	}
+
+	&.theme-grey {
+		$color: #F5F0EB;
+
+		@mixin set() {
+			background-color: $color;
+			border-color: $color;
+		}
+
+		.cl-button--default,
+		.cl-input,
+		.cl-select-inner,
+		.cl-upload,
+		.cl-textarea,
+		.cl-checkbox.is-border,
+		.cl-search__input {
+			@include set();
+		}
+
+		.cl-upload {
+			border: 0;
+		}
+	}
+}
+
+// 其他
+.mp-html {
+
+	// #ifndef MP
+	img,
+	// #endif
+	image {
+		display: block;
+		max-width: 100%;
+	}
+
+	.hl-pre {
+		border-radius: 20rpx;
+		box-sizing: border-box;
+		// width 看页面情况设置，如：calc(100vw - 48rpx)
+	}
+}
+
+// 全局语义 CSS 变量（运行时层）：与 styles/tokens.scss 保持同步，仅放模板属性/运行时需要的最小集。
+// 小程序走 page 选择器；H5 无 page 元素，用 :root 兜底（条件编译隔离，避免 WXSS 整条丢弃）。
+// 品牌主题相关变量（主色系 + 积分色）会被各页 page-meta 的内联 page-style 覆盖
+// （cool/store/theme.ts 派发），此处为默认玫瑰金兜底值。
+page {
+	--app-color-primary: #c67c5c;
+	--app-color-primary-dark: #b5695d;
+	--app-color-primary-light: #e89b7a;
+	--app-color-primary-bg: #f9f4f2;
+	--app-color-primary-border: #e8d8d0;
+	--app-color-primary-rgb: 198, 124, 92;
+	--app-color-points: #c67c5c;
+	--app-gradient-primary: linear-gradient(135deg, #c67c5c 0%, #b5695d 100%);
+	--app-shadow-primary: 0 4rpx 12rpx rgba(198, 124, 92, 0.3);
+	--app-color-success: #7fa876;
+	--app-color-warning: #d89f5c;
+	--app-color-error: #d87878;
+	--app-color-badge: #ff4444;
+	--app-text-1: #333333;
+	--app-text-2: #666666;
+	--app-text-3: #999999;
+	--app-text-4: #cccccc;
+	--app-bg-page: #faf8f5;
+	--app-bg-card: #ffffff;
+	--app-bg-fill: #f5f0eb;
+	--app-bg-mask: rgba(0, 0, 0, 0.5);
+	--app-border-color: #e8e4e0;
+}
+
+/* #ifdef H5 */
+:root {
+	--app-color-primary: #c67c5c;
+	--app-color-primary-dark: #b5695d;
+	--app-color-primary-light: #e89b7a;
+	--app-color-primary-bg: #f9f4f2;
+	--app-color-primary-border: #e8d8d0;
+	--app-color-primary-rgb: 198, 124, 92;
+	--app-color-points: #c67c5c;
+	--app-gradient-primary: linear-gradient(135deg, #c67c5c 0%, #b5695d 100%);
+	--app-shadow-primary: 0 4rpx 12rpx rgba(198, 124, 92, 0.3);
+	--app-color-success: #7fa876;
+	--app-color-warning: #d89f5c;
+	--app-color-error: #d87878;
+	--app-color-badge: #ff4444;
+	--app-text-1: #333333;
+	--app-text-2: #666666;
+	--app-text-3: #999999;
+	--app-text-4: #cccccc;
+	--app-bg-page: #faf8f5;
+	--app-bg-card: #ffffff;
+	--app-bg-fill: #f5f0eb;
+	--app-bg-mask: rgba(0, 0, 0, 0.5);
+	--app-border-color: #e8e4e0;
+}
+/* #endif */

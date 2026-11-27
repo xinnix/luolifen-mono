@@ -1,0 +1,89 @@
+/**
+ * 罗丽芬用户端语义 Token 体系（唯一色值/规格来源）
+ *
+ * 机制：本文件由 uni.scss 末尾 @import 引入，uni-app 会把 uni.scss 自动注入
+ * 每个组件的 scss 编译，因此所有页面/组件无需 import 即可直接使用 $app-* 变量。
+ * 本文件只含变量、零 CSS 输出，修改色值请改这里（不要在页面里写硬编码 hex）。
+ *
+ * 命名空间 $app-*，避免与 $uni-* / $cl-* 冲突。
+ * 运行时（模板属性、JS）需要色值时用 styles/theme.ts 的 THEME 常量，两处同步修改。
+ *
+ * 品牌主题：主题相关 token（主色系 + 积分色）以 var(--app-*) 形式引用运行时
+ * CSS 变量，随品牌账户切换（cool/store/theme.ts 派发）动态变化；
+ * 编译期回退值为默认玫瑰金主题。改默认色值需同步三处：
+ * 本文件回退值 / static/css/index.scss 的 page{}/:root{} / theme.ts 的 THEME_PRESETS.default。
+ */
+
+/* ========== 文字层级（重点信息强化 / 次要信息弱化的核心） ========== */
+$app-text-1: #333333; // 一级：页面/卡片标题、关键数字、订单状态
+$app-text-2: #666666; // 二级：正文、列表条目
+$app-text-3: #999999; // 三级：时间戳、辅助说明、占位提示
+$app-text-4: #cccccc; // 四级：禁用
+$app-text-inverse: #ffffff; // 反白（按钮/深色卡文字）
+
+/* ========== 品牌色（随品牌主题切换，var() 引用运行时变量，回退值为默认玫瑰金） ========== */
+$app-color-primary: var(--app-color-primary, #c67c5c); // 主色（=$uni-color-primary，积分色同源）
+$app-color-primary-dark: var(--app-color-primary-dark, #b5695d); // 渐变深端/按压态
+$app-color-primary-light: var(--app-color-primary-light, #e89b7a); // 浅端（仅装饰渐变用）
+$app-gradient-primary: var(--app-gradient-primary, linear-gradient(135deg, #c67c5c 0%, #b5695d 100%)); // 唯一主行动渐变
+$app-color-primary-bg: var(--app-color-primary-bg, #f9f4f2); // 主色浅底（标签、提示块）
+$app-color-primary-border: var(--app-color-primary-border, #e8d8d0); // 主色浅底描边
+$app-color-primary-rgb: var(--app-color-primary-rgb, 198, 124, 92); // 主色 rgb 三元组（供 rgba() 组合透明度）
+
+/* ========== 语义状态色 ========== */
+$app-color-success: #7fa876; // 成功/已完成/积分收入
+$app-color-success-bg: #f0f5ee;
+$app-color-warning: #d89f5c; // 警示/门店提示
+$app-color-warning-bg: #faf3e8;
+$app-color-error: #d87878; // 错误/失败/验证不通过
+$app-color-error-bg: #fbf1f1;
+$app-color-badge: #ff4444; // 角标红（唯一高饱和红，仅用于未读角标/紧急标记）
+
+/* ========== 积分语义（排版重点项；积分数字色随品牌主题） ========== */
+$app-color-points: var(--app-color-points, #c67c5c); // 积分/礼值数字（列表、合计）
+$app-color-points-plus: #7fa876; // 积分收入 +N
+$app-color-points-minus: #333333; // 积分支出 -N（中性事实用深灰）
+
+/* ========== 背景与线 ========== */
+$app-bg-page: #faf8f5; // 页面底色（唯一）
+$app-bg-card: #ffffff; // 卡片底
+$app-bg-fill: #f5f0eb; // 搜索框/输入框/次级块填充
+$app-bg-mask: rgba(0, 0, 0, 0.5); // 标准遮罩
+$app-bg-mask-heavy: rgba(0, 0, 0, 0.8); // 沉浸遮罩（仅海报全屏预览类场景）
+$app-border-color: #e8e4e0; // 分割线/描边
+
+/* 美容师模式不做换肤（样式与顾客模式一致，仅标题/卡片标签区分），无专属色板 */
+
+/* ========== 字号（Type Scale，7 档） ========== */
+$app-font-caption: 22rpx; // 时间戳、角标文字、辅助标注
+$app-font-body: 26rpx; // 默认正文、列表标题、tab
+$app-font-body-lg: 28rpx; // 强调正文、输入框文字
+$app-font-title: 32rpx; // 页面标题、弹窗标题、卡片主标题
+$app-font-title-lg: 36rpx; // 区块大标题
+$app-font-display: 48rpx; // 弹窗/结果页大数字（积分到账、支付积分）
+$app-font-display-hero: 84rpx; // 积分卡 hero 数字（仅首页积分卡与积分明细头部）
+$app-font-number: 'Alimama Agile VF', sans-serif; // 一切数字字族（积分/金额）
+
+/* ========== 圆角（4 档） ========== */
+$app-radius-sm: 8rpx; // 小标签、缩略图、次级小块
+$app-radius-md: 16rpx; // 卡片、弹窗、输入容器
+$app-radius-lg: 24rpx; // 大卡（品牌积分卡）、底部浮层
+$app-radius-pill: 999rpx; // 一切按钮（主/次/小按钮全部胶囊）
+
+/* ========== 间距 ========== */
+$app-space-xs: 8rpx;
+$app-space-sm: 16rpx;
+$app-space-md: 24rpx;
+$app-space-lg: 32rpx;
+$app-space-xl: 48rpx;
+$app-page-padding: 32rpx; // 页面左右边距（唯一值）
+$app-card-padding: 24rpx; // 卡片内边距
+
+/* ========== 阴影（3 档） ========== */
+$app-shadow-sm: 0 2rpx 8rpx rgba(0, 0, 0, 0.04); // 卡片默认
+$app-shadow-md: 0 8rpx 24rpx rgba(0, 0, 0, 0.08); // 弹窗/浮层
+$app-shadow-primary: var(--app-shadow-primary, 0 4rpx 12rpx rgba(198, 124, 92, 0.3)); // 主 CTA 投影（随品牌主题）
+
+/* ========== 按钮规格（值供引用） ========== */
+$app-btn-height: 88rpx; // 主行动 CTA 高（底部固定另加 safe-area-inset-bottom）
+$app-btn-height-sm: 64rpx; // 次级按钮高
