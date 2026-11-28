@@ -6,7 +6,8 @@
 #
 # ── 测试机端口分配（全表见同目录 README.md，与 meiliclub deploy/test 各留一份）──
 #   本 compose：8011 → server:8001，8082 → admin:80
-#   已占用勿动：3000 / 3001 / 3005 / 8081（如故与 loom 在跑），3030 / 3031 / 5433（meiliclub test）
+#   已占用勿动：3000 / 3001 / 3005 / 8081（如故与 loom 在跑），3030 / 3031（meiliclub
+#   test），5432 / 6379（1Panel PostgreSQL / Redis）
 
 name: luolifen-staging
 

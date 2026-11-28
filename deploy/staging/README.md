@@ -18,7 +18,8 @@
 | 8082       | luolifen-staging-admin  | 127.0.0.1 | 80     | 一物一码测试后台（本 compose；原 8081 撞如故后台，已改）           |
 | 3030       | meiliclub-test-api      | 127.0.0.1 | 3000   | 美丽俱乐部测试 API（meiliclub `deploy/test/`，与本地开发端口一致） |
 | 3031       | meiliclub-test-admin    | 127.0.0.1 | 80     | 美丽俱乐部测试后台                                                 |
-| 5433       | meiliclub-test-db       | 127.0.0.1 | 5432   | 美丽俱乐部测试库维护口，只走 SSH 隧道                              |
+| 5432       | 1Panel-postgresql       | 0.0.0.0   | 5432   | 1Panel 的 PostgreSQL（在跑；美丽俱乐部测试库是其中的专用库）       |
+| 6379       | 1Panel-redis            | 127.0.0.1 | 6379   | 1Panel 的 Redis（在跑；美丽俱乐部用其中的独立 DB 号）              |
 
 规则：一个端口全机只属于一个服务；在跑的服务不动；新服务一律绑 127.0.0.1、由 1Panel 反代，取号先查这张表。预留 3020（kaiyan 若上机）、3032（meiliclub landing 若需要）。
 
