@@ -1,7 +1,12 @@
 # 罗丽芬线上测试环境（staging）
 #
-# 与生产同机但完全隔离：自带的 MySQL 和 Redis，独立的容器、数据目录、端口（只绑 127.0.0.1）。
+# 部署在测试机上（该机还跑着如故生产的容器），与罗丽芬生产完全隔离：自带的 MySQL 和 Redis，
+# 独立的容器、数据目录、端口（只绑 127.0.0.1）。
 # 步骤见同目录 README.md。所有命令在本目录执行，docker compose 会自动读取这里的 .env。
+#
+# ── 测试机端口分配（全表见同目录 README.md，与 meiliclub deploy/test 各留一份）──
+#   本 compose：8011 → server:8001，8082 → admin:80
+#   已占用勿动：3000 / 3001 / 3005 / 8081（如故与 loom 在跑），3030 / 3031 / 5433（meiliclub test）
 
 name: luolifen-staging
 
@@ -105,7 +110,7 @@ services:
     volumes:
       - ./nginx.conf:/etc/nginx/nginx.conf:ro
     ports:
-      - "127.0.0.1:${ADMIN_PORT:-8081}:80"
+      - "127.0.0.1:${ADMIN_PORT:-8082}:80"
     logging: *logging
 
   # 一次性工具容器，带 mysqldump / mysql 客户端。只在 sync-db.sh 里用到，平时不运行。

@@ -1,24 +1,42 @@
 # 罗丽芬测试环境（staging）部署手册
 
-测试环境给新功能开发和演示用，和生产在同一台服务器上，但完全隔离：
+测试环境给新功能开发和演示用，部署在测试机上（该机还跑着如故生产的容器），与罗丽芬的生产完全隔离：
 
 - 自带 MySQL 和 Redis 容器，不碰生产的 RDS 和 Redis。
 - 后端和后台的镜像都来自新仓库 `xinnix/luolifen-mono` 的 `next` 分支（GHCR 的 `staging` 标签），和生产的 Docker Hub 镜像没有关系。
 - 数据是生产库的一次性脱敏副本，任何数据都不会回流到生产。
 
-访问路径：浏览器或小程序 → 宿主机站点（HTTPS）→ `127.0.0.1:8081`（admin 容器里的 nginx）→ 后台页面，或 `/api/` 转给 server 容器。
+## 测试机端口分配（全机）
+
+| 宿主机端口 | 归属                    | 绑定      | 容器内 | 说明                                                               |
+| ---------- | ----------------------- | --------- | ------ | ------------------------------------------------------------------ |
+| 3000       | wesale-api-prod         | 0.0.0.0   | 3000   | 如故 API（在跑，勿动）                                             |
+| 3001       | wesale-landing-prod     | 0.0.0.0   | 3001   | 如故 landing（在跑，勿动）                                         |
+| 3005       | loom-landing            | 0.0.0.0   | 80     | loom 官网（在跑，勿动）                                            |
+| 8081       | wesale-admin-prod       | 0.0.0.0   | 80     | 如故后台（在跑，勿动）                                             |
+| 8011       | luolifen-staging-server | 127.0.0.1 | 8001   | 一物一码测试 API（本 compose）                                     |
+| 8082       | luolifen-staging-admin  | 127.0.0.1 | 80     | 一物一码测试后台（本 compose；原 8081 撞如故后台，已改）           |
+| 3030       | meiliclub-test-api      | 127.0.0.1 | 3000   | 美丽俱乐部测试 API（meiliclub `deploy/test/`，与本地开发端口一致） |
+| 3031       | meiliclub-test-admin    | 127.0.0.1 | 80     | 美丽俱乐部测试后台                                                 |
+| 5433       | meiliclub-test-db       | 127.0.0.1 | 5432   | 美丽俱乐部测试库维护口，只走 SSH 隧道                              |
+
+规则：一个端口全机只属于一个服务；在跑的服务不动；新服务一律绑 127.0.0.1、由 1Panel 反代，取号先查这张表。预留 3020（kaiyan 若上机）、3032（meiliclub landing 若需要）。
+
+> 这张表在 meiliclub 仓 `deploy/test/README.md` 有一份副本，改动时两边同步。
+
+访问路径：浏览器或小程序 → 宿主机站点（HTTPS）→ `127.0.0.1:8082`（admin 容器里的 nginx）→ 后台页面，或 `/api/` 转给 server 容器。
 
 ## 文件一览
 
-| 文件 | 作用 |
-|---|---|
-| `docker-compose.yml` | db、redis、server、admin 四个常驻容器，外加一个只在同步时用到的 db-sync |
-| `nginx.conf` | admin 容器用的站点配置 |
-| `.env.example` | 测试环境配置模板，复制为 `.env` 填写 |
-| `.env.prod-read.example` | 生产库只读账号模板，复制为 `.env.prod-read` 填写 |
-| `sync-db.sh`、`sync-inner.sh` | 导出生产库、灌入测试库、脱敏、核对 |
-| `sanitize.sql` | 脱敏规则 |
-| `rewrite-domain.sql` | 可选：把库里的上传地址改到测试域名 |
+| 文件                          | 作用                                                                    |
+| ----------------------------- | ----------------------------------------------------------------------- |
+| `docker-compose.yml`          | db、redis、server、admin 四个常驻容器，外加一个只在同步时用到的 db-sync |
+| `nginx.conf`                  | admin 容器用的站点配置                                                  |
+| `.env.example`                | 测试环境配置模板，复制为 `.env` 填写                                    |
+| `.env.prod-read.example`      | 生产库只读账号模板，复制为 `.env.prod-read` 填写                        |
+| `sync-db.sh`、`sync-inner.sh` | 导出生产库、灌入测试库、脱敏、核对                                      |
+| `sanitize.sql`                | 脱敏规则                                                                |
+| `rewrite-domain.sql`          | 可选：把库里的上传地址改到测试域名                                      |
 
 `.env`、`.env.prod-read`、`data/`、`logs/` 都不入库。
 
@@ -31,7 +49,7 @@
 ```bash
 free -h                               # 可用内存建议 4G 以上
 df -h                                 # 磁盘：测试库的大小约等于生产库
-ss -lntp | grep -E ':(8011|8081)\b'   # 两个端口没被占用；占用了就改 .env 里的 SERVER_PORT / ADMIN_PORT
+ss -lntp | grep -E ':(8011|8082)\b'   # 两个端口没被占用；占用了就改 .env 里的 SERVER_PORT / ADMIN_PORT
 ```
 
 ### 2. 登录镜像仓库
@@ -47,7 +65,7 @@ docker login ghcr.io
 ### 3. 域名与站点
 
 1. DNS：把测试域名（暂定 `staging-yima.luolifen.cn`）解析到这台服务器。
-2. 1Panel：网站 → 创建网站 → 反向代理，目标 `http://127.0.0.1:8081`。
+2. 1Panel：网站 → 创建网站 → 反向代理，目标 `http://127.0.0.1:8082`。
 3. 给站点申请并开启 HTTPS 证书。
 
 ### 4. 给后台接口加访问限制
@@ -66,7 +84,7 @@ chmod 644 /opt/luolifen-staging/.htpasswd
 location ^~ /api/admin/ {
     auth_basic "staging";
     auth_basic_user_file /opt/luolifen-staging/.htpasswd;
-    proxy_pass http://127.0.0.1:8081;
+    proxy_pass http://127.0.0.1:8082;
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
