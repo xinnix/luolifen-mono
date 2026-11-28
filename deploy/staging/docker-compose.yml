@@ -94,8 +94,8 @@ services:
     logging: *logging
 
   admin:
-    # 后台是本地构建的静态文件，放在 ./admin-dist（构建方式见 README）
-    image: ${ADMIN_IMAGE:-nginx:alpine}
+    # CI 推送的后台镜像（next 分支 → staging 标签），站点配置挂载自本目录（见 README 第 7 节）
+    image: ${ADMIN_IMAGE:-ghcr.io/xinnix/luolifen-mono/admin}:${ADMIN_TAG:-staging}
     container_name: luolifen-staging-admin
     restart: unless-stopped
     # 显式写出来，换别的 nginx 镜像时也能直接跑
@@ -103,7 +103,6 @@ services:
     depends_on:
       - server
     volumes:
-      - ./admin-dist:/app:ro
       - ./nginx.conf:/etc/nginx/nginx.conf:ro
     ports:
       - "127.0.0.1:${ADMIN_PORT:-8081}:80"

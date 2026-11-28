@@ -3,10 +3,10 @@
 测试环境给新功能开发和演示用，和生产在同一台服务器上，但完全隔离：
 
 - 自带 MySQL 和 Redis 容器，不碰生产的 RDS 和 Redis。
-- 后端镜像来自新仓库 `xinnix/luolifen-mono` 的 `next` 分支（GHCR 的 `staging` 标签），和生产的 Docker Hub 镜像没有关系。
+- 后端和后台的镜像都来自新仓库 `xinnix/luolifen-mono` 的 `next` 分支（GHCR 的 `staging` 标签），和生产的 Docker Hub 镜像没有关系。
 - 数据是生产库的一次性脱敏副本，任何数据都不会回流到生产。
 
-访问路径：浏览器或小程序 → 宿主机站点（HTTPS）→ `127.0.0.1:8081`（admin 容器里的 nginx）→ 后台静态文件，或 `/api/` 转给 server 容器。
+访问路径：浏览器或小程序 → 宿主机站点（HTTPS）→ `127.0.0.1:8081`（admin 容器里的 nginx）→ 后台页面，或 `/api/` 转给 server 容器。
 
 ## 文件一览
 
@@ -20,7 +20,7 @@
 | `sanitize.sql` | 脱敏规则 |
 | `rewrite-domain.sql` | 可选：把库里的上传地址改到测试域名 |
 
-`.env`、`.env.prod-read`、`data/`、`logs/`、`admin-dist/` 都不入库。
+`.env`、`.env.prod-read`、`data/`、`logs/` 都不入库。
 
 ## 首次部署
 
@@ -127,16 +127,13 @@ docker compose up -d --wait db     # 首次需要先初始化数据库
 2. **启用的插件**。库里带 `hook=upload` 的云存储插件（如 `upload-oss`）在测试环境会被停用并清空配置，改用本地存储。已有图片仍然从原来的云存储地址读取（只读）。如果生产用的本来就是本地上传，需要把生产的上传文件目录拷到 `data/cool/<一串字符>/upload/` 下，再把 `.env` 里 `REWRITE_UPLOAD_DOMAIN` 设为 `1` 重新同步。
 3. **启用的定时任务**（`task_info`）。确认它们在测试环境里也适用。
 
-### 7. 后台静态文件
+### 7. 后台镜像
 
-后台是本地构建的静态文件。在本机，连着同一个提交的后端构建（`admin` 的接口清单由后端生成）：
+后台不再本地构建上传：推送 `next` 分支后 CI 出 `ghcr.io/xinnix/luolifen-mono/admin:staging`，compose 直接拉取，日常更新和后端一样 `pull` + `up`。
 
-```bash
-cd admin && pnpm build
-rsync -av --delete dist/ user@server:/opt/luolifen-staging/admin-dist/
-```
+**改了 server 接口必须先刷新 EPS。** 后台的接口清单 `admin/build/cool/eps.json` 由后端生成、随仓库提交（构建期注入，CI 里没有后端）。在本地连着后端跑一次 `cd admin && pnpm dev`，把刷新后的 eps 和 server 改动一起提交。EPS 过期的话，镜像里的管理端接口树是空的，页面调用全部失败。
 
-测试版的后台建议在 `admin/.env.production.local` 里写 `VITE_NAME = "罗丽芬数字化后台（测试环境）"`，标签页上一眼能分清。
+测试版后台的标题带标识（`VITE_NAME` 由 CI 按 `next` 分支注入），标签页上一眼能分清。
 
 ### 8. 小程序体验版
 
@@ -152,7 +149,7 @@ HBuilderX 发行得到的就是测试版：接口连测试环境，底部有橙�
 ## 日常操作
 
 ```bash
-docker compose pull server && docker compose up -d server   # 更新后端（CI 每次推送 next 都会出新的 staging 标签）
+docker compose pull server admin && docker compose up -d server admin   # 更新后端与后台（CI 每次推送 next 都会出新的 staging 标签）
 ./sync-db.sh                                                # 重新同步数据（替换测试库全部数据）
 docker compose logs -f server                               # 启动日志
 tail -f logs/server/cool-admin/common-error.log             # 请求报错只写这个文件，不进 docker logs
@@ -160,7 +157,7 @@ docker compose exec db mysql -uroot -p lily-staging         # 进测试库
 docker compose ps                                           # 状态
 ```
 
-临时验证某个提交：把 `.env` 里的 `SERVER_TAG` 改成 `next-<短提交号>`，再 `docker compose up -d server`。
+临时验证某个提交：把 `.env` 里的 `SERVER_TAG`（后台同理 `ADMIN_TAG`）改成 `next-<短提交号>`，再 `docker compose up -d server admin`。
 
 ## 红线
 
@@ -181,7 +178,7 @@ cp .env.example .env && cp .env.prod-read.example .env.prod-read   # 按注释�
 
 - `.env`：端口换成不冲突的（如 `18011`、`18081`），`STAGING_DOMAIN` 写 `http://127.0.0.1:18081`。
 - `.env.prod-read`：`PROD_DB_HOST=host.docker.internal`，库名 `lily-dev`，本机账号，并加一行 `PROD_DB_ALLOW_WRITABLE=1`。
-- 拉不到 Docker Hub 时，把 `MYSQL_IMAGE`、`REDIS_IMAGE`、`ADMIN_IMAGE` 换成本机已有的镜像（`ADMIN_IMAGE` 要是带 nginx 的镜像）。
+- 拉不到 GHCR 时，后台镜像先本地构建：`docker build -t luolifen-admin-local admin/`，`.env` 里设 `ADMIN_IMAGE=luolifen-admin-local`（server 的 `SERVER_IMAGE` 同理）。`MYSQL_IMAGE`、`REDIS_IMAGE` 拉不到时换成能访问的镜像源地址。
 
 ```bash
 docker compose up -d --wait db && ./sync-db.sh

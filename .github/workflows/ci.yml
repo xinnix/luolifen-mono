@@ -1,6 +1,6 @@
 name: ci
 
-# 只构建 server/，镜像推送到 GHCR。包必须保持私有：镜像里带着编译后的小程序 appid/secret 和 JWT 密钥。
+# 构建 server/ 和 admin/，镜像推送到 GHCR。包必须保持私有：镜像里带着编译后的小程序 appid/secret 和 JWT 密钥。
 #   main → latest, main-<sha>
 #   next → staging, next-<sha>
 # 其它分支不触发；PR 只构建不推送。
@@ -21,18 +21,27 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  IMAGE: ghcr.io/xinnix/luolifen-mono/server
-
 jobs:
-  server:
+  build:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: server
+            context: ./server
+            dockerfile: ./server/Dockerfile
+          - app: admin
+            context: ./admin
+            dockerfile: ./admin/Dockerfile
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
       - name: Compute tags
         id: tags
+        env:
+          IMAGE: ghcr.io/xinnix/luolifen-mono/${{ matrix.app }}
         run: |
           sha="${GITHUB_SHA::7}"
           ref="${GITHUB_REF_NAME//\//-}"
@@ -58,13 +67,16 @@ jobs:
       - name: Build
         uses: docker/build-push-action@v6
         with:
-          context: ./server
-          file: ./server/Dockerfile
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
           platforms: linux/amd64
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.tags.outputs.tags }}
-          cache-from: type=gha,scope=server
-          cache-to: type=gha,mode=max,scope=server
+          cache-from: type=gha,scope=${{ matrix.app }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.app }}
+          # 测试环境的管理端标题带标识，正式版不传（走 admin/.env 的默认值）
+          build-args: |
+            ${{ github.ref_name == 'next' && matrix.app == 'admin' && 'VITE_NAME=罗丽芬数字化后台（测试环境）' || '' }}
 
       - name: Summary
         if: github.event_name != 'pull_request'

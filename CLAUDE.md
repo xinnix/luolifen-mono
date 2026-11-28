@@ -126,7 +126,7 @@ Environments:
 ## Build & Deployment
 
 - Backend: `cd server/ && pnpm build` → `dist/`; run with PM2 (`pnpm pm2:start`) or `Dockerfile`.
-- Admin: `cd admin/ && pnpm build` → `dist/` static files (Dockerfile + nginx.conf included). Build it with a local server from the same commit running, so the generated service layer (EPS) matches.
+- Admin: `cd admin/ && pnpm build` → `dist/` static files (Dockerfile included; the site nginx config is mounted by the deployment dir). The service layer (EPS) comes from the committed `admin/build/cool/eps.json` — regenerate it by running the admin dev against a backend and commit it together with server interface changes, otherwise CI-built admin images have an empty service tree.
 - Mini programs: HBuilderX 发行 → `unpackage/dist/build/mp-weixin`, uploaded with WeChat DevTools.
 - `server/sql/` holds one-off migration SQL.
-- CI: `.github/workflows/ci.yml` at the repository root builds `server/` and pushes to GHCR — `main` → `ghcr.io/xinnix/luolifen-mono/server:latest`, `next` → `:staging`. Keep the package private. Production's own image comes from the old `xinnix/luolifen` repository's CI (Docker Hub) and is unrelated to this workflow.
+- CI: `.github/workflows/ci.yml` at the repository root builds `server/` and `admin/` and pushes both to GHCR — `main` → `:latest`, `next` → `:staging` (e.g. `ghcr.io/xinnix/luolifen-mono/server:staging`, `ghcr.io/xinnix/luolifen-mono/admin:staging`). Keep the packages private. Production's own image comes from the old `xinnix/luolifen` repository's CI (Docker Hub) and is unrelated to this workflow.
