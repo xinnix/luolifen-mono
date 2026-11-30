@@ -1,13 +1,17 @@
 # 罗丽芬线上测试环境（staging）
 #
-# 部署在测试机上（该机还跑着如故生产的容器），与罗丽芬生产完全隔离：自带的 MySQL 和 Redis，
-# 独立的容器、数据目录、端口（只绑 127.0.0.1）。
+# 部署在测试机上（该机还跑着如故生产的容器），与罗丽芬生产完全隔离：独立的容器、
+# 数据目录、端口（只绑 127.0.0.1）。
+# 数据库和缓存都不单起：MySQL 用 1Panel 共享实例里的专用库，Redis 用 1Panel 共享实例里的
+# 独立 DB 号（2026-11-30 拍板）。数据同步不做成服务，需要时手动做（见 README）。
 # 步骤见同目录 README.md。所有命令在本目录执行，docker compose 会自动读取这里的 .env。
 #
 # ── 测试机端口分配（全表见同目录 README.md，与 meiliclub deploy/test 各留一份）──
 #   本 compose：8011 → server:8001，8082 → admin:80
+#   共享实例：1Panel-mysql-a31V（专用库）、1Panel-redis-LXMb（独立 DB 号），
+#   都在 1panel-network，容器名以 docker network inspect 1panel-network 为准
 #   已占用勿动：3000 / 3001 / 3005 / 8081（如故与 loom 在跑），3030 / 3031（meiliclub
-#   test），5432 / 6379（1Panel PostgreSQL / Redis）
+#   test），3306 / 5432 / 6379（1Panel MySQL / PostgreSQL / Redis）
 
 name: luolifen-staging
 
@@ -18,74 +22,36 @@ x-logging: &logging
     max-file: "3"
 
 services:
-  db:
-    # 大版本要和生产 RDS 一致，sync-db.sh 会打印生产库的版本
-    image: ${MYSQL_IMAGE:-mysql:8.0}
-    container_name: luolifen-staging-db
-    restart: unless-stopped
-    command:
-      - --character-set-server=utf8mb4
-      - --collation-server=utf8mb4_unicode_ci
-    environment:
-      TZ: Asia/Shanghai
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?请在 .env 里设置 MYSQL_ROOT_PASSWORD}
-      MYSQL_DATABASE: ${MYSQL_DATABASE:?请在 .env 里设置 MYSQL_DATABASE}
-      MYSQL_USER: ${MYSQL_USER:?请在 .env 里设置 MYSQL_USER}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?请在 .env 里设置 MYSQL_PASSWORD}
-    volumes:
-      - ./data/mysql:/var/lib/mysql
-    # 不映射端口：只在 compose 网络内可见
-    healthcheck:
-      test:
-        [
-          "CMD-SHELL",
-          "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent",
-        ]
-      interval: 10s
-      timeout: 5s
-      retries: 30
-      start_period: 60s
-    mem_limit: 2g
-    logging: *logging
-
-  redis:
-    # 必须自带：队列名是固定的，和生产共用实例会互相混任务
-    image: ${REDIS_IMAGE:-redis:7-alpine}
-    container_name: luolifen-staging-redis
-    restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes"]
-    volumes:
-      - ./data/redis:/data
-    mem_limit: 256m
-    logging: *logging
-
   server:
     image: ${SERVER_IMAGE:-ghcr.io/xinnix/luolifen-mono/server}:${SERVER_TAG:-staging}
     container_name: luolifen-staging-server
     restart: unless-stopped
-    depends_on:
-      db:
-        condition: service_healthy
-      redis:
-        condition: service_started
     environment:
       TZ: Asia/Shanghai
       # 与生产同一份 config.prod.ts，靠 APP_ENV 区分
       NODE_ENV: production
       APP_ENV: staging
-      MYSQL_HOST: db
-      MYSQL_PORT: "3306"
-      MYSQL_USERNAME: ${MYSQL_USER}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
-      MYSQL_DATABASE: ${MYSQL_DATABASE}
-      REDIS_HOST: redis
-      REDIS_PORT: "6379"
-      REDIS_DB: "0"
-      REDIS_PASSWORD: ""
+      # 1Panel 共享 MySQL（1Panel-mysql-a31V）里的专用库，库名必须以 -staging 结尾
+      MYSQL_HOST: ${MYSQL_HOST:?请在 .env 里设置 MYSQL_HOST}
+      MYSQL_PORT: ${MYSQL_PORT:-3306}
+      MYSQL_USERNAME: ${MYSQL_USERNAME:?请在 .env 里设置 MYSQL_USERNAME}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?请在 .env 里设置 MYSQL_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:?请在 .env 里设置 MYSQL_DATABASE}
+      # 1Panel 共享 Redis（1Panel-redis-LXMb）。DB 号必须显式给：不传时后端落到默认的
+      # DB 1，队列和缓存的 key 会和共用这个实例的其它系统混在一起
+      REDIS_HOST: ${REDIS_HOST:?请在 .env 里设置 REDIS_HOST}
+      REDIS_PORT: ${REDIS_PORT:-6379}
+      REDIS_DB: ${REDIS_DB:?请在 .env 里设置 REDIS_DB}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       # 独立的 jwt 密钥，缺失时后端拒绝启动
       JWT_SECRET_BASE: ${JWT_SECRET_BASE:?请在 .env 里设置 JWT_SECRET_BASE}
       JWT_SECRET_STAFF: ${JWT_SECRET_STAFF:?请在 .env 里设置 JWT_SECRET_STAFF}
       JWT_SECRET_USER: ${JWT_SECRET_USER:?请在 .env 里设置 JWT_SECRET_USER}
+      # 员工端小程序登录用。只从环境变量来，代码里没有；缺失时后端拒绝启动
+      WX_STAFF_MINI_APPID: ${WX_STAFF_MINI_APPID:?请在 .env 里设置 WX_STAFF_MINI_APPID}
+      WX_STAFF_MINI_SECRET: ${WX_STAFF_MINI_SECRET:?请在 .env 里设置 WX_STAFF_MINI_SECRET}
+      # 高德 Web服务 key，可选；不填则后台的地址与坐标互查自动降级
+      AMAP_WEB_KEY: ${AMAP_WEB_KEY:-}
       # 本地上传的文件通过这个域名访问（测试库停用了云存储插件，见 sanitize.sql）
       UPLOAD_DOMAIN: ${STAGING_DOMAIN:?请在 .env 里设置 STAGING_DOMAIN}
     ports:
@@ -95,12 +61,17 @@ services:
       - ./data/cool:/root/.cool-admin
       # 请求报错只写文件、不进 docker logs，看 ./logs/server/cool-admin/common-error.log
       - ./logs/server:/root/logs
+    networks:
+      # admin 的 nginx 按 http://server:8001 找到本服务
+      - app-network
+      # 连 1Panel 的 MySQL / Redis 共享实例（主机名是它们的容器名）
+      - 1panel-network
     mem_limit: 2g
     cpus: 2
     logging: *logging
 
   admin:
-    # CI 推送的后台镜像（next 分支 → staging 标签），站点配置挂载自本目录（见 README 第 7 节）
+    # CI 推送的后台镜像（next 分支 → staging 标签），站点配置挂载自本目录（见 README 第 8 节）
     image: ${ADMIN_IMAGE:-ghcr.io/xinnix/luolifen-mono/admin}:${ADMIN_TAG:-staging}
     container_name: luolifen-staging-admin
     restart: unless-stopped
@@ -112,34 +83,13 @@ services:
       - ./nginx.conf:/etc/nginx/nginx.conf:ro
     ports:
       - "127.0.0.1:${ADMIN_PORT:-8082}:80"
+    networks:
+      - app-network
     logging: *logging
 
-  # 一次性工具容器，带 mysqldump / mysql 客户端。只在 sync-db.sh 里用到，平时不运行。
-  db-sync:
-    profiles: ["tools"]
-    image: ${MYSQL_IMAGE:-mysql:8.0}
-    container_name: luolifen-staging-db-sync
-    environment:
-      TZ: Asia/Shanghai
-      MYSQL_HOST: db
-      MYSQL_ROOT_PWD: ${MYSQL_ROOT_PASSWORD}
-      MYSQL_DATABASE: ${MYSQL_DATABASE}
-      # 生产库的只读账号，放在 .env.prod-read
-      PROD_DB_HOST: ${PROD_DB_HOST:?缺少 PROD_DB_HOST，见 .env.prod-read.example}
-      PROD_DB_PORT: ${PROD_DB_PORT:-3306}
-      PROD_DB_USER: ${PROD_DB_USER:?缺少 PROD_DB_USER}
-      PROD_DB_PASSWORD: ${PROD_DB_PASSWORD:?缺少 PROD_DB_PASSWORD}
-      PROD_DB_NAME: ${PROD_DB_NAME:?缺少 PROD_DB_NAME}
-      PROD_DB_ALLOW_WRITABLE: ${PROD_DB_ALLOW_WRITABLE:-0}
-      STAGING_ADMIN_PASSWORD: ${STAGING_ADMIN_PASSWORD:?请在 .env 里设置 STAGING_ADMIN_PASSWORD}
-      STAGING_DOMAIN: ${STAGING_DOMAIN:?请在 .env 里设置 STAGING_DOMAIN}
-      PROD_DOMAIN: ${PROD_DOMAIN:?请在 .env 里设置 PROD_DOMAIN}
-      REWRITE_UPLOAD_DOMAIN: ${REWRITE_UPLOAD_DOMAIN:-0}
-    volumes:
-      - ./sync-inner.sh:/work/sync-inner.sh:ro
-      - ./sanitize.sql:/work/sanitize.sql:ro
-      - ./rewrite-domain.sql:/work/rewrite-domain.sql:ro
-    depends_on:
-      db:
-        condition: service_healthy
-    logging: *logging
+networks:
+  app-network:
+    driver: bridge
+  1panel-network:
+    # 1Panel 的共享容器网络；以服务器 `docker network ls` 的实际名称为准
+    external: true

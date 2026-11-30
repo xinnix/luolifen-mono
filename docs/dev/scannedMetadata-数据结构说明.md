@@ -149,4 +149,4 @@
 
 `inventory_transfer.productStats`（JSON、可空，「产品数据统计」，`entity/transfer.ts:96-97`）是由本字段**派生的按产品聚合统计**：`scannedMetadata` 记录「扫了哪些码」，`productStats` 记录「每个产品共多少件」，且它直接驱动库存增减（库存事务的直接输入）。
 
-完整结构、生成规则、生命周期语义与读取兼容清单已独立成文：**`productStats-数据结构说明.md`**（仓库根目录，与本文件同级）。
+完整结构、生成规则、生命周期语义与读取兼容清单已独立成文：**`productStats-数据结构说明.md`**（与本文件同在 `docs/dev/`）。

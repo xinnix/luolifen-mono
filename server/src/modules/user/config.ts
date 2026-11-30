@@ -32,23 +32,26 @@ export default () => {
       secret:
         process.env.JWT_SECRET_USER || '59cdcd83-101e-4673-a174-8f2f6a8813d4x',
     },
+    // 顾客端小程序和公众号的参数在数据库里（后台「插件管理」的 wx 插件），由 service/wx.ts 读取。
+    // 下面这份只被 service/wxmp.ts 读取，而它没有任何调用方；密钥已清空，不再入库
     wx: {
       // 小程序
       mini: {
-        appid: 'wx09a73131fb812d58', //罗丽芬认证小程序
-        secret: '356fb84f262bb2bf1504f4d87ce1d0f9', //罗丽芬认证小程序
+        appid: '',
+        secret: '',
       },
       // 公众号正式版
       mp: {
-        appid: 'wx9bbe29113d175916',
-        secret: 'beb425c28d71ffa7ed04ff2a3c2c633c',
-        token: 'helloworld',
+        appid: '',
+        secret: '',
+        token: '',
       },
     },
 
+    // 只被 service/youzan.ts 读取，而它唯一的调用点已注释掉；密钥已清空，不再入库
     youzan: {
-      client_id: '9b3c0abd1d9efd4116',
-      client_secret: '390714addb6fa723bbfc978795766241',
+      client_id: '',
+      client_secret: '',
       shop_id: 151528232,
     },
   } as ModuleConfig;

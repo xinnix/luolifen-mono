@@ -1,3 +1,5 @@
+// 最先执行：加载不入库的 server/.env，必须排在所有读 process.env 的配置之前
+import './comm/load-env';
 import * as orm from '@midwayjs/typeorm';
 import {
   Configuration,

@@ -1,8 +1,8 @@
 -- 可选：把库里指向生产域名的地址改成测试域名。
--- 由 sync-inner.sh 执行，前提是 .env 里 REWRITE_UPLOAD_DOMAIN=1，并且生产的上传文件目录已经拷到测试环境。
+-- 手动执行，前提是生产的上传文件目录已经拷到测试环境（见 README 第 7 步）。
 --
 -- 对当前库里所有字符类列做字面替换：@prod_domain → @staging_domain。
--- 依赖两个会话变量（sync-inner.sh 注入）：@prod_domain、@staging_domain
+-- 依赖两个会话变量（执行前在同一个 mysql 会话里 SET）：@prod_domain、@staging_domain
 
 SET @prod_domain = TRIM(TRAILING '/' FROM COALESCE(@prod_domain, ''));
 SET @staging_domain = TRIM(TRAILING '/' FROM COALESCE(@staging_domain, ''));

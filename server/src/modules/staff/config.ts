@@ -23,14 +23,16 @@ export default () => {
     wx: {
       // 小程序
       mini: {
-        appid: 'wx3d594b063b5e7f7f', //罗丽芬经销商助手
-        secret: '1d1e4e0ffa51c6dac0fe49fd86af957b', //罗丽芬经销商助手
+        // 只从环境变量来，代码里不放密钥。本地放不入库的 .env（见 src/comm/load-env.ts）；
+        // 测试环境和生产模式下缺失时后端拒绝启动，见 src/config/config.prod.ts
+        appid: process.env.WX_STAFF_MINI_APPID || '',
+        secret: process.env.WX_STAFF_MINI_SECRET || '',
       },
-      // 公众号正式版
+      // 公众号：全仓没有调用方，保留结构，值已清空
       mp: {
-        appid: 'wx9bbe29113d175916',
-        secret: 'beb425c28d71ffa7ed04ff2a3c2c633c',
-        token: 'helloworld',
+        appid: '',
+        secret: '',
+        token: '',
       },
     },
     // jwt

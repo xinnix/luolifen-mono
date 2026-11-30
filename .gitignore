@@ -19,6 +19,5 @@
 
 # 测试环境部署目录里的本机文件（含密钥、数据、日志）
 /deploy/staging/.env
-/deploy/staging/.env.prod-read
 /deploy/staging/data/
 /deploy/staging/logs/
