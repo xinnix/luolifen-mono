@@ -8,7 +8,8 @@
       "typings",
       "public/**/**",
       "view/**/**",
-      "packages"
+      "packages",
+      "src/modules/mall/open_mall_contract.ts"
   ],
   "env": {
       "jest": true

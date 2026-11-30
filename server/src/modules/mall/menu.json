@@ -1,0 +1,76 @@
+[
+	{
+		"name": "开放通道",
+		"router": "/openchannel",
+		"perms": null,
+		"type": 0,
+		"icon": "icon-quick",
+		"orderNum": 50,
+		"viewPath": null,
+		"keepAlive": true,
+		"isShow": true,
+		"childMenus": [
+			{
+				"name": "开放通道凭据",
+				"router": "/openchannel/credential",
+				"perms": null,
+				"type": 1,
+				"icon": "icon-quick",
+				"orderNum": 1,
+				"viewPath": "modules/mall/views/credential.vue",
+				"keepAlive": true,
+				"isShow": true,
+				"childMenus": [
+					{
+						"name": "新增",
+						"router": null,
+						"perms": "mall:credential:add",
+						"type": 2,
+						"icon": null,
+						"orderNum": 1,
+						"viewPath": null,
+						"keepAlive": false,
+						"isShow": true,
+						"childMenus": []
+					},
+					{
+						"name": "修改",
+						"router": null,
+						"perms": "mall:credential:update",
+						"type": 2,
+						"icon": null,
+						"orderNum": 2,
+						"viewPath": null,
+						"keepAlive": false,
+						"isShow": true,
+						"childMenus": []
+					},
+					{
+						"name": "删除",
+						"router": null,
+						"perms": "mall:credential:delete",
+						"type": 2,
+						"icon": null,
+						"orderNum": 3,
+						"viewPath": null,
+						"keepAlive": false,
+						"isShow": true,
+						"childMenus": []
+					},
+					{
+						"name": "重置密钥",
+						"router": null,
+						"perms": "mall:credential:resetSecret",
+						"type": 2,
+						"icon": null,
+						"orderNum": 4,
+						"viewPath": null,
+						"keepAlive": false,
+						"isShow": true,
+						"childMenus": []
+					}
+				]
+			}
+		]
+	}
+]

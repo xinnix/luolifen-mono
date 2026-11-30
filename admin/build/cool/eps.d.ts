@@ -3010,6 +3010,58 @@ declare namespace Eps {
 		[key: string]: any;
 	}
 
+	interface OpenAppCredentialEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 授权品牌ID集合（* = 全部品牌，空 = 无授权）
+		 */
+		brandIds?: string[];
+
+		/**
+		 * 授权接口集合（dict:read/code:inspect/code:verify/code:claim，空 = 无授权）
+		 */
+		scopes?: string[];
+
+		/**
+		 * 开放通道 AppId
+		 */
+		appId?: string;
+
+		/**
+		 * 开放通道 AppSecret（HMAC 需原始值，明文存储；加密挂账随密钥治理）
+		 */
+		appSecret?: string;
+
+		/**
+		 * 状态
+		 */
+		status?: number;
+
+		/**
+		 * 备注（签发给哪个系统）
+		 */
+		remark?: string;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: string;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: string;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
 	interface NewsNewsEntity {
 		/**
 		 * ID
@@ -7636,6 +7688,68 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
+	interface MallCredential {
+		/**
+		 * 重置开放通道Secret（仅本次响应展示）
+		 */
+		resetSecret(data?: any): Promise<any>;
+
+		/**
+		 * 删除
+		 */
+		delete(data?: any): Promise<any>;
+
+		/**
+		 * 修改
+		 */
+		update(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<OpenAppCredentialEntity>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: OpenAppCredentialEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 新增
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			resetSecret: string;
+			delete: string;
+			update: string;
+			info: string;
+			page: string;
+			add: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			resetSecret: boolean;
+			delete: boolean;
+			update: boolean;
+			info: boolean;
+			page: boolean;
+			add: boolean;
+		};
+
+		request: Service["request"];
+	}
+
 	interface NewsNews {
 		/**
 		 * 删除
@@ -9299,6 +9413,7 @@ declare namespace Eps {
 			productbatch: ItemcodeProductbatch;
 			verifyflow: ItemcodeVerifyflow;
 		};
+		mall: { credential: MallCredential };
 		news: { news: NewsNews };
 		order: { goods: OrderGoods; order: OrderOrder };
 		plugin: { info: PluginInfo };
