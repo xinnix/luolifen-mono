@@ -39,6 +39,13 @@ export class UserGuideEntity extends BaseEntity {
   @Column({ comment: '创建人', nullable: true })
   createBy: string;
 
+  @Index()
+  @Column({
+    comment: '关联管理员ID(按手机号回填,后台可指认;员工票与范围解析用)',
+    nullable: true,
+  })
+  adminUserId: number;
+
   @Column({ comment: '是否删除', nullable: true })
   isDeleted: number;
 }

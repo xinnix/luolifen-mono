@@ -226,6 +226,7 @@ import { useApp, useCool, useStore, useWx } from "/@/cool";
 import { config } from "/@/config";
 import { cloneDeep, isEmpty } from "lodash-es";
 import { useI18n } from "vue-i18n";
+import { warmUpMallSession } from "/@/cool/service/mall";
 
 const { service, router, refs, setRefs, storage, upload } = useCool();
 const { user, account } = useStore();
@@ -293,6 +294,8 @@ function finishLogin(loginType: "account" | "mini", username?: string) {
 	// 把当前会话（含 token/userInfo）写入本地账号快照，供切换账号使用
 	account.syncCurrent(loginType, username);
 	type.value = loginType;
+	// 预热美丽俱乐部会话(签票→换会话,异步静默,不影响登录流程)
+	warmUpMallSession();
 	router.nextLogin(loginType);
 }
 

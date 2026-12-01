@@ -22,6 +22,8 @@ import { UserInfoEntity } from '../../user/entity/info';
 import { ProductProductEntity } from '../../product/entity/product';
 import { ILogger } from '@midwayjs/logger';
 import { InventoryStockService } from './stock';
+import { MallOutboxService } from '../../mall/service/outbox';
+import { OUTBOX_EVENT_TYPES } from '../../mall/open_mall_contract';
 // import { InventoryTransferDetailEntity } from '../entity/transferDetail';
 
 /**
@@ -180,6 +182,9 @@ export class InventoryTransferService extends BaseService {
 
   @Inject()
   inventoryStockService: InventoryStockService;
+
+  @Inject()
+  mallOutboxService: MallOutboxService;
 
   @Logger()
   logger: ILogger;
@@ -1074,6 +1079,28 @@ export class InventoryTransferService extends BaseService {
       sender.name
     );
 
+    // 12. 事件发件箱：流转单发出（与业务同事务，业务回滚事件行一并回滚）
+    await this.mallOutboxService.emit({
+      type: OUTBOX_EVENT_TYPES.TRANSFER_DISPATCHED,
+      payload: {
+        brandId: transfer.brandId ?? null,
+        transferId: transfer.id,
+        transferOrderNumber: transfer.transferOrderNumber,
+        fromDealerId: transfer.fromDealerId,
+        fromDealerName: transfer.fromDealerName,
+        toDealerId: transfer.toDealerId,
+        toDealerName: transfer.toDealerName,
+        productCount: itemCodes.length,
+        boxCount: packedBoxCodes.length,
+        senderName: transfer.senderName,
+      },
+      brandId: transfer.brandId ?? 0,
+      relatedType: 'transfer',
+      relatedId: transfer.id,
+      dedupeKey: `transfer-${transfer.id}-dispatched`,
+      queryRunner,
+    });
+
     return transfer;
   }
 
@@ -1353,7 +1380,9 @@ export class InventoryTransferService extends BaseService {
         Number.isInteger(toLevel) &&
         Math.abs(fromLevel - toLevel) > 1;
       row.toDealerParentName =
-        row.isCrossLevel && to?.parentId ? parentMap.get(to.parentId) || '' : '';
+        row.isCrossLevel && to?.parentId
+          ? parentMap.get(to.parentId) || ''
+          : '';
     }
   }
 
@@ -2045,6 +2074,24 @@ export class InventoryTransferService extends BaseService {
       }
     }
 
+    // 5. 事件发件箱：流转单撤销（与业务同事务）
+    await this.mallOutboxService.emit({
+      type: OUTBOX_EVENT_TYPES.TRANSFER_REVOKED,
+      payload: {
+        brandId: transfer.brandId ?? null,
+        transferId: transfer.id,
+        transferOrderNumber: transfer.transferOrderNumber,
+        fromDealerId: transfer.fromDealerId,
+        toDealerId: transfer.toDealerId,
+        revokeName: revoke.name,
+      },
+      brandId: transfer.brandId ?? 0,
+      relatedType: 'transfer',
+      relatedId: transfer.id,
+      dedupeKey: `transfer-${transfer.id}-revoked`,
+      queryRunner,
+    });
+
     return transfer;
   }
 
@@ -2209,6 +2256,14 @@ export class InventoryTransferService extends BaseService {
         transfer,
         transfer.productStats,
         receiverName
+      );
+
+      // 事件发件箱：流转单确认（人工整单/系统自动路径）
+      await this.emitTransferConfirmed(
+        transfer,
+        receiptMode,
+        receiverName,
+        queryRunner
       );
 
       return updatedTransfer;
@@ -2610,7 +2665,44 @@ export class InventoryTransferService extends BaseService {
       receiverName
     );
 
+    // 事件发件箱：流转单确认（扫码核验路径,含异常待处理场景）
+    await this.emitTransferConfirmed(
+      transfer,
+      receiptMode,
+      receiverName,
+      queryRunner
+    );
+
     return updatedTransfer;
+  }
+
+  /**
+   * 事件发件箱：流转单确认事件(人工扫码/人工整单/系统自动三条路径共用,
+   * 与业务同事务;dedupeKey 固定为单号维度,同一单只发一次)
+   */
+  private async emitTransferConfirmed(
+    transfer: InventoryTransferEntity,
+    receiptMode: string,
+    receiverName: string,
+    queryRunner: QueryRunner
+  ) {
+    await this.mallOutboxService.emit({
+      type: OUTBOX_EVENT_TYPES.TRANSFER_CONFIRMED,
+      payload: {
+        brandId: transfer.brandId ?? null,
+        transferId: transfer.id,
+        transferOrderNumber: transfer.transferOrderNumber,
+        toDealerId: transfer.toDealerId,
+        toDealerName: transfer.toDealerName,
+        receiptMode,
+        receiverName,
+      },
+      brandId: transfer.brandId ?? 0,
+      relatedType: 'transfer',
+      relatedId: transfer.id,
+      dedupeKey: `transfer-${transfer.id}-confirmed`,
+      queryRunner,
+    });
   }
 
   /**
@@ -3020,7 +3112,9 @@ export class InventoryTransferService extends BaseService {
     // 查询码集合:产品码 = 自身码 + 所属套盒码(套盒父码被扫的流水也归入轨迹);
     // 箱码 = 箱码本身(验真是单品行为,不做箱内所有产品码聚合)
     const flowCodes = [
-      ...new Set(isBox ? [code] : [code, ...(kitInfo ? [kitInfo.kitCode] : [])]),
+      ...new Set(
+        isBox ? [code] : [code, ...(kitInfo ? [kitInfo.kitCode] : [])]
+      ),
     ];
     const verifyFlows = await this.itemCodeVerifyFlowEntity.find({
       where: { code: In(flowCodes) },
@@ -3134,7 +3228,7 @@ export class InventoryTransferService extends BaseService {
     // 非码格式（或码表不存在的回退）→ 经销商名称/流转单号模糊查询
     // 注意：cool-midway 的 page 对同名命名参数只推一次值，三个字段须用不同参数名
     return [
-      `(a.transferOrderNumber LIKE :kwOrder OR a.fromDealerName LIKE :kwFrom OR a.toDealerName LIKE :kwTo)`,
+      '(a.transferOrderNumber LIKE :kwOrder OR a.fromDealerName LIKE :kwFrom OR a.toDealerName LIKE :kwTo)',
       { kwOrder: `%${kw}%`, kwFrom: `%${kw}%`, kwTo: `%${kw}%` },
     ];
   }
@@ -3320,6 +3414,26 @@ export class InventoryTransferService extends BaseService {
       dealerName: transfer.toDealerName,
       underScannedCount: underScannedCodes.length,
       extraCodesCount: extraCodes.length,
+    });
+
+    // 事件发件箱:收货异常上报(无事务上下文,业务写后立即落行)
+    await this.mallOutboxService.emit({
+      type: OUTBOX_EVENT_TYPES.TRANSFER_EXCEPTION_REPORTED,
+      payload: {
+        brandId: transfer.brandId ?? null,
+        transferId,
+        transferOrderNumber: transfer.transferOrderNumber,
+        toDealerId: transfer.toDealerId,
+        toDealerName: transfer.toDealerName,
+        reporterName,
+        description,
+        underScannedCount: underScannedCodes.length,
+        extraCodesCount: extraCodes.length,
+      },
+      brandId: transfer.brandId ?? 0,
+      relatedType: 'transfer',
+      relatedId: transferId,
+      dedupeKey: `transfer-${transferId}-exception-reported-${Date.now()}`,
     });
 
     return {
@@ -3811,6 +3925,26 @@ export class InventoryTransferService extends BaseService {
       updateData.exceptionResolvedTime = resolvedAt;
     }
     await manager.update(InventoryTransferEntity, transferId, updateData);
+
+    // 事件发件箱:异常处理完成(有事务上下文时与业务同事务)
+    await this.mallOutboxService.emit({
+      type: OUTBOX_EVENT_TYPES.TRANSFER_EXCEPTION_RESOLVED,
+      payload: {
+        brandId: transfer.brandId ?? null,
+        transferId,
+        transferOrderNumber: transfer.transferOrderNumber,
+        toDealerId: transfer.toDealerId,
+        toDealerName: transfer.toDealerName,
+        resolverName,
+        resolvedAll: updateData.exceptionStatus === 2,
+        resolvedCount: codes.length,
+      },
+      brandId: transfer.brandId ?? 0,
+      relatedType: 'transfer',
+      relatedId: transferId,
+      dedupeKey: `transfer-${transferId}-exception-resolved-${Date.now()}`,
+      queryRunner,
+    });
 
     return manager.findOne(InventoryTransferEntity, {
       where: { id: transferId },

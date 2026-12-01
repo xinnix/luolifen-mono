@@ -29,59 +29,64 @@ import * as entity26 from './modules/order/entity/order';
 import * as entity27 from './modules/order/entity/goods';
 import * as entity28 from './modules/news/entity/news';
 import * as entity29 from './modules/msg/entity/msg';
-import * as entity30 from './modules/itemcode/entity/verifylog';
-import * as entity31 from './modules/itemcode/entity/verify_flow';
-import * as entity32 from './modules/itemcode/entity/sequence';
-import * as entity33 from './modules/itemcode/entity/productbatch';
-import * as entity34 from './modules/itemcode/entity/packlog';
-import * as entity35 from './modules/itemcode/entity/kitlog';
-import * as entity36 from './modules/itemcode/entity/destorylog';
-import * as entity37 from './modules/itemcode/entity/code';
-import * as entity38 from './modules/itemcode/entity/batch';
-import * as entity39 from './modules/inventory/entity/warehouse';
-import * as entity40 from './modules/inventory/entity/transfer';
-import * as entity41 from './modules/inventory/entity/stock';
-import * as entity42 from './modules/inventory/entity/soldRecords';
-import * as entity43 from './modules/inventory/entity/returnRecords';
-import * as entity44 from './modules/inventory/entity/adjust';
-import * as entity45 from './modules/goods/entity/stockRecord';
-import * as entity46 from './modules/goods/entity/stock';
-import * as entity47 from './modules/goods/entity/shoppingCart';
-import * as entity48 from './modules/goods/entity/goods';
-import * as entity49 from './modules/globalConf/entity/conf';
-import * as entity50 from './modules/dict/entity/type';
-import * as entity51 from './modules/dict/entity/info';
-import * as entity52 from './modules/demo/entity/goods';
-import * as entity53 from './modules/dealer/entity/dealerBrand';
-import * as entity54 from './modules/dealer/entity/dealer';
-import * as entity55 from './modules/datapanel/entity/transferStatus';
-import * as entity56 from './modules/datapanel/entity/productSalesAnalysis';
-import * as entity57 from './modules/datapanel/entity/productFlowRanking';
-import * as entity58 from './modules/datapanel/entity/platformMonthlyReport';
-import * as entity59 from './modules/datapanel/entity/inventoryExtremes';
-import * as entity60 from './modules/datapanel/entity/inventoryAlert';
-import * as entity61 from './modules/datapanel/entity/index';
-import * as entity62 from './modules/datapanel/entity/flowStatistics';
-import * as entity63 from './modules/datapanel/entity/dealerTrendData';
-import * as entity64 from './modules/datapanel/entity/dealerDistribution';
-import * as entity65 from './modules/datapanel/entity/dealerDailyReport';
-import * as entity66 from './modules/datapanel/entity/categoryDistribution';
-import * as entity67 from './modules/datapanel/entity/brandFlowData';
-import * as entity68 from './modules/coupon/entity/coupon';
-import * as entity69 from './modules/brand/entity/theme';
-import * as entity70 from './modules/brand/entity/conf';
-import * as entity71 from './modules/brand/entity/brand';
-import * as entity72 from './modules/base/entity/base';
-import * as entity73 from './modules/base/entity/sys/user_role';
-import * as entity74 from './modules/base/entity/sys/user';
-import * as entity75 from './modules/base/entity/sys/role_menu';
-import * as entity76 from './modules/base/entity/sys/role_department';
-import * as entity77 from './modules/base/entity/sys/role';
-import * as entity78 from './modules/base/entity/sys/param';
-import * as entity79 from './modules/base/entity/sys/menu';
-import * as entity80 from './modules/base/entity/sys/log';
-import * as entity81 from './modules/base/entity/sys/department';
-import * as entity82 from './modules/base/entity/sys/conf';
+import * as entity30 from './modules/mall/entity/outbox';
+import * as entity31 from './modules/mall/entity/open_query_log';
+import * as entity32 from './modules/mall/entity/nonce';
+import * as entity33 from './modules/mall/entity/credential';
+import * as entity34 from './modules/itemcode/entity/verifylog';
+import * as entity35 from './modules/itemcode/entity/verify_flow';
+import * as entity36 from './modules/itemcode/entity/sequence';
+import * as entity37 from './modules/itemcode/entity/productbatch';
+import * as entity38 from './modules/itemcode/entity/packlog';
+import * as entity39 from './modules/itemcode/entity/kitlog';
+import * as entity40 from './modules/itemcode/entity/destorylog';
+import * as entity41 from './modules/itemcode/entity/code';
+import * as entity42 from './modules/itemcode/entity/claim';
+import * as entity43 from './modules/itemcode/entity/batch';
+import * as entity44 from './modules/inventory/entity/warehouse';
+import * as entity45 from './modules/inventory/entity/transfer';
+import * as entity46 from './modules/inventory/entity/stock';
+import * as entity47 from './modules/inventory/entity/soldRecords';
+import * as entity48 from './modules/inventory/entity/returnRecords';
+import * as entity49 from './modules/inventory/entity/adjust';
+import * as entity50 from './modules/goods/entity/stockRecord';
+import * as entity51 from './modules/goods/entity/stock';
+import * as entity52 from './modules/goods/entity/shoppingCart';
+import * as entity53 from './modules/goods/entity/goods';
+import * as entity54 from './modules/globalConf/entity/conf';
+import * as entity55 from './modules/dict/entity/type';
+import * as entity56 from './modules/dict/entity/info';
+import * as entity57 from './modules/demo/entity/goods';
+import * as entity58 from './modules/dealer/entity/dealerBrand';
+import * as entity59 from './modules/dealer/entity/dealer';
+import * as entity60 from './modules/datapanel/entity/transferStatus';
+import * as entity61 from './modules/datapanel/entity/productSalesAnalysis';
+import * as entity62 from './modules/datapanel/entity/productFlowRanking';
+import * as entity63 from './modules/datapanel/entity/platformMonthlyReport';
+import * as entity64 from './modules/datapanel/entity/inventoryExtremes';
+import * as entity65 from './modules/datapanel/entity/inventoryAlert';
+import * as entity66 from './modules/datapanel/entity/index';
+import * as entity67 from './modules/datapanel/entity/flowStatistics';
+import * as entity68 from './modules/datapanel/entity/dealerTrendData';
+import * as entity69 from './modules/datapanel/entity/dealerDistribution';
+import * as entity70 from './modules/datapanel/entity/dealerDailyReport';
+import * as entity71 from './modules/datapanel/entity/categoryDistribution';
+import * as entity72 from './modules/datapanel/entity/brandFlowData';
+import * as entity73 from './modules/coupon/entity/coupon';
+import * as entity74 from './modules/brand/entity/theme';
+import * as entity75 from './modules/brand/entity/conf';
+import * as entity76 from './modules/brand/entity/brand';
+import * as entity77 from './modules/base/entity/base';
+import * as entity78 from './modules/base/entity/sys/user_role';
+import * as entity79 from './modules/base/entity/sys/user';
+import * as entity80 from './modules/base/entity/sys/role_menu';
+import * as entity81 from './modules/base/entity/sys/role_department';
+import * as entity82 from './modules/base/entity/sys/role';
+import * as entity83 from './modules/base/entity/sys/param';
+import * as entity84 from './modules/base/entity/sys/menu';
+import * as entity85 from './modules/base/entity/sys/log';
+import * as entity86 from './modules/base/entity/sys/department';
+import * as entity87 from './modules/base/entity/sys/conf';
 export const entities = [
   ...Object.values(entity0),
   ...Object.values(entity1),
@@ -166,4 +171,9 @@ export const entities = [
   ...Object.values(entity80),
   ...Object.values(entity81),
   ...Object.values(entity82),
+  ...Object.values(entity83),
+  ...Object.values(entity84),
+  ...Object.values(entity85),
+  ...Object.values(entity86),
+  ...Object.values(entity87),
 ];

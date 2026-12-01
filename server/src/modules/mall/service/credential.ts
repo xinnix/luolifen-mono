@@ -5,6 +5,7 @@ import { Repository } from 'typeorm';
 import { CachingFactory, MidwayCache } from '@midwayjs/cache-manager';
 import * as crypto from 'crypto';
 import { OpenAppCredentialEntity } from '../entity/credential';
+import { OPEN_SCOPES, OpenScope } from '../open_error';
 
 /**
  * 开放通道凭据服务
@@ -30,7 +31,11 @@ export class MallCredentialService extends BaseService {
    */
   private normalizeAuthorization(row: Record<string, any>) {
     const toArr = (v: unknown) =>
-      Array.isArray(v) ? v : typeof v === 'string' ? v.split(',').filter(Boolean) : [];
+      Array.isArray(v)
+        ? v
+        : typeof v === 'string'
+        ? v.split(',').filter(Boolean)
+        : [];
     if (row) {
       row.brandIds = toArr(row.brandIds);
       row.scopes = toArr(row.scopes);
@@ -131,17 +136,11 @@ export class MallCredentialService extends BaseService {
     const okBrands =
       Array.isArray(brandIds) &&
       brandIds.length > 0 &&
-      brandIds.every(
-        b => b === '*' || /^\d+$/.test(String(b))
-      );
+      brandIds.every(b => b === '*' || /^\d+$/.test(String(b)));
     const okScopes =
       Array.isArray(scopes) &&
       scopes.length > 0 &&
-      scopes.every(s =>
-        ['dict:read', 'code:inspect', 'code:verify', 'code:claim'].includes(
-          String(s)
-        )
-      );
+      scopes.every(s => OPEN_SCOPES.includes(String(s) as OpenScope));
     if (!okBrands || !okScopes) {
       throw new CoolCommException(
         '授权不完整：品牌集合（含 * 表示全部）与接口集合均必须至少勾选一项'

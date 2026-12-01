@@ -7,6 +7,8 @@ import { ILogger } from '@midwayjs/logger';
 import { DealerDealerEntity } from '../../dealer/entity/dealer';
 import { BaseSysUserEntity } from '../../base/entity/sys/user';
 import { BaseSysUserService } from '../../base/service/sys/user';
+import { MallOutboxService } from '../../mall/service/outbox';
+import { OUTBOX_EVENT_TYPES } from '../../mall/open_mall_contract';
 /**
  * 库存事件处理服务
  */
@@ -25,6 +27,8 @@ export class InventoryWarningEvent {
   baseSysUserService: BaseSysUserService;
   @Inject()
   coolEventManager: CoolEventManager;
+  @Inject()
+  mallOutboxService: MallOutboxService;
 
   @Event('warning.create')
   async warning(data: any) {
@@ -53,6 +57,24 @@ export class InventoryWarningEvent {
       triggerTime: new Date(),
       meta,
     });
+    // 事件发件箱:预警产生(统一落库点一处埋点覆盖全部预警来源;
+    // 事件系统不可用不阻断预警主流程,emit 内部已兜底)
+    await this.mallOutboxService.emit({
+      type: OUTBOX_EVENT_TYPES.STOCK_WARNING_CREATED,
+      payload: {
+        brandId: this.firstBrandId(dealer),
+        dealerId,
+        dealerName: dealer.name,
+        warningType,
+        detail,
+        level,
+      },
+      brandId: this.firstBrandId(dealer),
+      relatedType: 'warning',
+      dedupeKey: `warning-${Date.now()}-${Math.random()
+        .toString(36)
+        .slice(2, 8)}`,
+    });
     // todo 根据各种情况推送预警信息给相应人员
     this.logger.info('发送企业微信消息');
     const recverIds = await this.baseSysUserService.getUserIdsByRoleLabel(
@@ -69,5 +91,16 @@ export class InventoryWarningEvent {
       userIds: qywxUserIds.join('|'),
       msg: dealer.name + '-' + detail,
     });
+  }
+
+  /**
+   * 经销商第一个代理品牌 id(事件路由用;未配置代理品牌返回 0,
+   * 发件箱按 0 找不到凭据时自然跳过落行)
+   */
+  private firstBrandId(dealer: DealerDealerEntity): number {
+    const ids = (dealer.brandIds || [])
+      .map(e => parseInt(String(e), 10))
+      .filter(e => !isNaN(e));
+    return ids[0] ?? 0;
   }
 }

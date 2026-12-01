@@ -3,6 +3,7 @@ import { ref } from "vue";
 import { deepMerge, storage } from "../utils";
 import { router } from "../router";
 import { service } from "../service";
+import { clearMallSession } from "../service/mall";
 import type { User } from "../types";
 
 // 本地缓存
@@ -72,6 +73,8 @@ const useUserStore = defineStore("user", function () {
 		storage.remove("userInfo");
 		storage.remove("token");
 		storage.remove("refreshToken");
+		// 商城会话随员工会话一并清理(切号后新账号重新签票)
+		clearMallSession();
 		token.value = "";
 		info.value = undefined;
 	}

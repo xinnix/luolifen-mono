@@ -48,6 +48,12 @@ export class BrandConfEntity extends BaseEntity {
   @Column({ comment: '域名', nullable: true })
   domain: string;
 
+  @Column({
+    comment: '美丽俱乐部地址(员工票换取商城会话的基底地址,签票接口返回)',
+    nullable: true,
+  })
+  mallBaseUrl: string;
+
   @Column({ comment: '客服电话', nullable: true })
   servicePhone: string;
 

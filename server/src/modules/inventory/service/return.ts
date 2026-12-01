@@ -18,6 +18,8 @@ import { BaseSysUserEntity } from '../../base/entity/sys/user';
 import { DealerDealerEntity } from '../../dealer/entity/dealer';
 import { ProductProductEntity } from '../../product/entity/product';
 import { UserAccountService } from '../../user/service/account';
+import { MallOutboxService } from '../../mall/service/outbox';
+import { OUTBOX_EVENT_TYPES } from '../../mall/open_mall_contract';
 
 /**
  * 用户退货服务
@@ -60,16 +62,16 @@ export class InventoryReturnService extends BaseService {
   @Inject()
   userAccountService: UserAccountService;
 
+  @Inject()
+  mallOutboxService: MallOutboxService;
+
   @Logger()
   logger: ILogger;
 
   /**
    * 扫码后回显核查（只读）。真正的权威校验在 createReturn 事务内完成。
    */
-  async getReturnInfo(params: {
-    codeValue: string;
-    operatorId?: number;
-  }) {
+  async getReturnInfo(params: { codeValue: string; operatorId?: number }) {
     const { codeValue, operatorId } = params;
 
     const operator = operatorId
@@ -105,7 +107,9 @@ export class InventoryReturnService extends BaseService {
     let buyer: UserInfoEntity | null = null;
     let recommender: UserInfoEntity | null = null;
     if (code.buyerId) {
-      buyer = await this.userInfoEntity.findOne({ where: { id: code.buyerId } });
+      buyer = await this.userInfoEntity.findOne({
+        where: { id: code.buyerId },
+      });
     }
     if (code.recommenderId) {
       recommender = await this.userInfoEntity.findOne({
@@ -128,7 +132,7 @@ export class InventoryReturnService extends BaseService {
       order: { id: 'DESC' },
     });
     const claimRecords = claimsAll.filter(
-      (r) => !lastReclaim || r.id > lastReclaim.id
+      r => !lastReclaim || r.id > lastReclaim.id
     );
 
     const claimants: any[] = [];
@@ -137,7 +141,11 @@ export class InventoryReturnService extends BaseService {
       // 拆分后同人同品牌可能同时有用户/美容师两条账户，按发放时的积分池定位对应账户类型行：
       // 购买(pool=0)→用户账户(accountType=0)，销售(pool=1)→美容师账户(accountType=1)
       const account = await this.userAccountEntity.findOne({
-        where: { userId: r.userId, brandId: r.brandId, accountType: r.pool ?? 0 },
+        where: {
+          userId: r.userId,
+          brandId: r.brandId,
+          accountType: r.pool ?? 0,
+        },
       });
       const user = await this.userInfoEntity.findOne({
         where: { id: r.userId },
@@ -185,10 +193,7 @@ export class InventoryReturnService extends BaseService {
     } else if (code.transferStatus === 1) {
       canReturn = false;
       blockReason = '该码在途，无法退货';
-    } else if (
-      operatorDealerId &&
-      code.currentDealerId !== operatorDealerId
-    ) {
+    } else if (operatorDealerId && code.currentDealerId !== operatorDealerId) {
       canReturn = false;
       blockReason = '该产品非本门店售出，仅原售出门店可处理退货';
     } else if (isSameCycleReturned) {
@@ -293,16 +298,17 @@ export class InventoryReturnService extends BaseService {
       throw new CoolCommException('该码在途，无法退货');
     }
     if (code.currentDealerId !== dealerId) {
-      throw new CoolCommException(
-        '该产品非本门店售出，仅原售出门店可处理退货'
-      );
+      throw new CoolCommException('该产品非本门店售出，仅原售出门店可处理退货');
     }
     const lastReturn = await manager.findOne(
       this.inventoryReturnRecordEntity.target,
       { where: { codeValue, status: 0 }, order: { id: 'DESC' } }
     );
     // 复售后的新一轮退货放行：仅当最近一次退货发生在当前售出之后（同一轮售出已退过货）才拦截
-    if (lastReturn && (!code.soldTime || lastReturn.createTime > code.soldTime)) {
+    if (
+      lastReturn &&
+      (!code.soldTime || lastReturn.createTime > code.soldTime)
+    ) {
       throw new CoolCommException('该产品已存在退货记录，请勿重复操作');
     }
 
@@ -343,7 +349,7 @@ export class InventoryReturnService extends BaseService {
         }
       );
       const claimRecords = claimsAll.filter(
-        (r) => !lastReclaim || r.id > lastReclaim.id
+        r => !lastReclaim || r.id > lastReclaim.id
       );
 
       // 按 用户+品牌+积分池 分组累加回收量（购买积分回收 currentPoints，销售积分回收 salePoints）
@@ -373,21 +379,24 @@ export class InventoryReturnService extends BaseService {
 
       // 逐组回收：锁行扣减（可负） + 写 RETURN 负流水 + 原领取记录置失效
       for (const g of groupMap.values()) {
-        const result = await this.userAccountService.deductUserPointsInTransaction(
-          {
-            userId: g.userId,
-            points: g.points,
-            pool: g.pool,
-            detail: {
-              brandId: g.brandId,
-              code: codeValue,
-              source: 'RETURN',
-              description: `退货回收：${product?.name || code.productName || ''}`,
-              orderNum: returnOrderNumber,
+        const result =
+          await this.userAccountService.deductUserPointsInTransaction(
+            {
+              userId: g.userId,
+              points: g.points,
+              pool: g.pool,
+              detail: {
+                brandId: g.brandId,
+                code: codeValue,
+                source: 'RETURN',
+                description: `退货回收：${
+                  product?.name || code.productName || ''
+                }`,
+                orderNum: returnOrderNumber,
+              },
             },
-          },
-          queryRunner
-        );
+            queryRunner
+          );
         // 扣减后余额（按积分池取对应余额）
         const afterBalance =
           g.pool === 1 ? result.salePoints : result.currentPoints;
@@ -397,8 +406,13 @@ export class InventoryReturnService extends BaseService {
           });
           negativeWarnings.push(
             `${
-              user?.nickName || user?.realName || user?.phone || `用户${g.userId}`
-            } ${g.pool === 1 ? '销售积分' : '购买积分'}不足，扣减后余额为 ${afterBalance}`
+              user?.nickName ||
+              user?.realName ||
+              user?.phone ||
+              `用户${g.userId}`
+            } ${
+              g.pool === 1 ? '销售积分' : '购买积分'
+            }不足，扣减后余额为 ${afterBalance}`
           );
         }
         reclaimedPointsTotal += g.points;
@@ -407,16 +421,15 @@ export class InventoryReturnService extends BaseService {
       }
 
       // 回收用户数按去重后的用户数统计（同一用户可能同时有购买/销售两池积分）
-      reclaimedUserCount = new Set(
-        [...groupMap.values()].map((g) => g.userId)
-      ).size;
+      reclaimedUserCount = new Set([...groupMap.values()].map(g => g.userId))
+        .size;
 
       // 按积分池拆分回收量（展示用）
       reclaimedPurchasePoints = [...groupMap.values()]
-        .filter((g) => g.pool === 0)
+        .filter(g => g.pool === 0)
         .reduce((s, g) => s + g.points, 0);
       reclaimedSalePoints = [...groupMap.values()]
-        .filter((g) => g.pool === 1)
+        .filter(g => g.pool === 1)
         .reduce((s, g) => s + g.points, 0);
     }
 
@@ -501,7 +514,11 @@ export class InventoryReturnService extends BaseService {
     record.recommenderId = code.recommenderId;
     record.recommenderName =
       recommender?.nickName || recommender?.realName || '';
-    record.isPointsReclaimed = isQualityIssue ? 0 : reclaimedPointsTotal > 0 ? 1 : 0;
+    record.isPointsReclaimed = isQualityIssue
+      ? 0
+      : reclaimedPointsTotal > 0
+      ? 1
+      : 0;
     record.reclaimedUserCount = reclaimedUserCount;
     record.reclaimedPointsTotal = reclaimedPointsTotal;
     record.reclaimedPurchasePoints = reclaimedPurchasePoints;
@@ -533,6 +550,28 @@ export class InventoryReturnService extends BaseService {
       soldRecord.returnId = saved.id;
       await manager.save(this.inventorySoldRecordEntity.target, soldRecord);
     }
+
+    // 8. 事件发件箱:退货登记(与业务同事务,业务回滚事件行一并回滚)
+    await this.mallOutboxService.emit({
+      type: OUTBOX_EVENT_TYPES.RETURN_REGISTERED,
+      payload: {
+        brandId: saved.brandId ?? null,
+        returnId: saved.id,
+        returnOrderNumber: saved.returnOrderNumber,
+        codeValue,
+        productId: saved.productId,
+        productName: saved.productName,
+        soldDealerId: saved.soldDealerId,
+        soldDealerName: saved.soldDealerName,
+        isQualityIssue: saved.isQualityIssue,
+        operatorName: saved.operatorName,
+      },
+      brandId: saved.brandId ?? 0,
+      relatedType: 'return',
+      relatedId: saved.id,
+      dedupeKey: `return-${saved.id}-registered`,
+      queryRunner,
+    });
 
     return {
       ...saved,

@@ -1,6 +1,7 @@
 import { Context } from '@midwayjs/koa';
 import { ILogger } from '@midwayjs/logger';
 import { ZodType } from 'zod';
+import { QUERY_SCOPES, STAFF_TICKET_SCOPE } from './open_mall_contract';
 
 /**
  * 开放通道错误：携带 HTTP 状态与契约错误码。
@@ -76,13 +77,16 @@ export interface OpenCredential {
 }
 
 /**
- * 可调用接口 scope（凭据 scopes 字段的合法取值，simple-array 存储）
+ * 可调用接口 scope（凭据 scopes 字段的合法取值，simple-array 存储；
+ * 字典/码四项 + 员工端只读查询五项 + 员工票,与 open_mall_contract 同源）
  */
 export const OPEN_SCOPES = [
   'dict:read',
   'code:inspect',
   'code:verify',
   'code:claim',
+  ...Object.values(QUERY_SCOPES),
+  STAFF_TICKET_SCOPE,
 ] as const;
 
 export type OpenScope = (typeof OPEN_SCOPES)[number];
@@ -107,8 +111,7 @@ export function brandAllowed(
   brandId: number
 ): boolean {
   return (
-    !!brandIds &&
-    (brandIds.includes('*') || brandIds.includes(String(brandId)))
+    !!brandIds && (brandIds.includes('*') || brandIds.includes(String(brandId)))
   );
 }
 
