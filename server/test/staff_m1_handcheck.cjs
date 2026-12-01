@@ -137,8 +137,11 @@ function check(name, cond, detail) {
   const brands = await dataSource.query(`SELECT id, name FROM brand_brand ORDER BY id LIMIT 3`);
   console.log(`品牌: ${JSON.stringify(brands)}`);
   const brandId = target.brandIds ? parseInt(String(target.brandIds).split(',')[0], 10) || brands[0]?.id : brands[0]?.id;
+  // 记录原值,结束时还原(脚本对共享开发库只做临时改动)
+  const origConf = (await dataSource.query(`SELECT mallBaseUrl FROM brand_conf WHERE brandId = ?`, [brandId]))[0];
+  const origMallBaseUrl = origConf ? origConf.mallBaseUrl : undefined;
   await dataSource.query(`UPDATE brand_conf SET mallBaseUrl = 'http://127.0.0.1:18099' WHERE brandId = ?`, [brandId]);
-  console.log(`使用品牌 ${brandId},mallBaseUrl 指向不可达地址(测发件箱退避)`);
+  console.log(`使用品牌 ${brandId},mallBaseUrl 指向不可达地址(测发件箱退避),结束时还原为 ${origMallBaseUrl}`);
 
   // 4. 测试凭据
   await dataSource.query(`DELETE FROM open_app_credential WHERE appId IN (?, 'meiliclub-local-noscope')`, [TEST_APPID]);
@@ -294,19 +297,72 @@ function check(name, cond, detail) {
     const dupRows = await dataSource.query(`SELECT id FROM mall_event_outbox WHERE eventId = ?`, [TAG + 'dup']);
     check('同 dedupeKey 只落一行', dupRows.length === 1, dupRows);
 
-    // emit 埋点(无事务路径):品牌无接收方凭据 → 不建行
-    // (先删掉两个测试凭据——它们 brandIds 都是 '*'' 通配,会命中任意品牌)
+    // emit 埋点(无事务路径):品牌不在凭据白名单 → 不建行(路由逻辑实测:
+    // 存在启用凭据但不覆盖该品牌;先删 '*' 通配凭据避免干扰,再造一个仅限品牌 99998 的凭据)
     await dataSource.query(`DELETE FROM open_app_credential WHERE appId IN (?, 'meiliclub-local-noscope')`, [TEST_APPID]);
-    await svc.emit({ type: 'transfer.dispatched', payload: { test: 1 }, brandId: 999999, dedupeKey: TAG + 'no-target' });
+    await dataSource.query(
+      `INSERT INTO open_app_credential (appId, appSecret, brandIds, scopes, status, remark, createTime, updateTime) VALUES ('meiliclub-local-other', 'other-secret', '99998', 'dict:read', 1, '美丽俱乐部其他品牌凭据', NOW(), NOW())`
+    );
+    // 凭据路由有 60s 缓存,先清掉再测
+    svc.brandTargetCache.clear();
+    await svc.emit({ type: 'transfer.dispatched', payload: { test: 1 }, brandId: 88888, dedupeKey: TAG + 'no-target' });
     const noTarget = await dataSource.query(`SELECT id FROM mall_event_outbox WHERE eventId = ?`, [TAG + 'no-target']);
-    check('无接收方凭据不建行', noTarget.length === 0, noTarget);
+    check('品牌不在凭据白名单不建行', noTarget.length === 0, noTarget);
+    // 对照组:白名单内品牌 → 建行
+    svc.brandTargetCache.clear();
+    await svc.emit({ type: 'transfer.dispatched', payload: { test: 3 }, brandId: 99998, dedupeKey: TAG + 'with-target' });
+    const withTarget = await dataSource.query(`SELECT id, targetAppId FROM mall_event_outbox WHERE eventId = ?`, [TAG + 'with-target']);
+    check('白名单内品牌建行且路由到目标凭据', withTarget.length === 1 && withTarget[0].targetAppId === 'meiliclub-local-other', withTarget);
+    await dataSource.query(`DELETE FROM open_app_credential WHERE appId = 'meiliclub-local-other'`);
+
+    // emit 事务联动:业务事务回滚 → 事件行一并消失(spec:业务回滚不发事件)
+    // 用应用自身的 typeorm 连接开 SERIALIZABLE 事务,emit 传 queryRunner,回滚后断言无行
+    try {
+      const { TypeORMDataSourceManager } = require('@midwayjs/typeorm');
+      // 前面用例已删凭据:补回一个(路由需要),并清路由缓存
+      await dataSource.query(
+        `INSERT INTO open_app_credential (appId, appSecret, brandIds, scopes, status, remark, createTime, updateTime) VALUES (?, ?, '*', 'dict:read', 1, '美丽俱乐部事务验证', NOW(), NOW())`,
+        [TEST_APPID, TEST_SECRET]
+      );
+      svc.brandTargetCache.clear();
+      const mgr = await app.getApplicationContext().getAsync(TypeORMDataSourceManager);
+      const ormConn = mgr.getDataSource('default');
+      const qr = ormConn.createQueryRunner();
+      await qr.startTransaction('SERIALIZABLE');
+      try {
+        await svc.emit({
+          type: 'transfer.dispatched',
+          payload: { test: 4, brandId },
+          brandId,
+          dedupeKey: TAG + 'tx',
+          queryRunner: qr,
+        });
+        const inTx = await qr.manager.query(`SELECT id FROM mall_event_outbox WHERE eventId = ?`, [TAG + 'tx']);
+        check('事务内 emit 行可见', inTx.length === 1, inTx);
+      } finally {
+        await qr.rollbackTransaction();
+        await qr.release();
+      }
+      const afterRollback = await dataSource.query(`SELECT id FROM mall_event_outbox WHERE eventId = ?`, [TAG + 'tx']);
+      check('业务回滚则事件行不存在', afterRollback.length === 0, afterRollback);
+    } catch (e) {
+      check('事务联动验证(typeorm 连接不可用时跳过)', false, { err: String(e?.message || e).slice(0, 200) });
+    }
   } finally {
     // ============ 清理 ============
     console.log('\n== 清理 ==');
-    await dataSource.query(`DELETE FROM open_app_credential WHERE appId IN (?, 'meiliclub-local-noscope')`, [TEST_APPID]);
+    await dataSource.query(`DELETE FROM open_app_credential WHERE appId IN (?, 'meiliclub-local-noscope', 'meiliclub-local-other')`, [TEST_APPID]);
     await dataSource.query(`DELETE FROM mall_event_outbox WHERE eventId LIKE ?`, [TAG + '%']);
-    await dataSource.query(`DELETE FROM open_mall_query_log WHERE appId IN (?, 'meiliclub-local-noscope', 'meiliclub-local-test')`, [TEST_APPID]);
+    await dataSource.query(`DELETE FROM open_mall_query_log WHERE appId IN (?, 'meiliclub-local-noscope', 'meiliclub-local-test', 'meiliclub-local-other')`, [TEST_APPID]);
     await dataSource.query(`DELETE FROM staff_staff WHERE openid LIKE ?`, [TAG + '%']);
+    // 越权用例临时造的门店/管理员兜底清理(正常路径已在用例内删除)
+    await dataSource.query(`DELETE FROM base_sys_user WHERE username LIKE ?`, [TAG + '%']);
+    await dataSource.query(`DELETE FROM dealer_dealer WHERE name LIKE ?`, [TAG + '%']);
+    // 还原脚本改过的 brand_conf.mallBaseUrl(脚本前记录的原始值)
+    if (origMallBaseUrl !== undefined) {
+      await dataSource.query(`UPDATE brand_conf SET mallBaseUrl = ? WHERE brandId = ?`, [origMallBaseUrl, brandId]);
+    }
+    await conn.end();
     console.log('测试数据已清理');
   }
 

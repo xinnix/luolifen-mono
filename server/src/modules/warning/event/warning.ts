@@ -47,9 +47,12 @@ export class InventoryWarningEvent {
     const dealer = await this.dealerDealerEntity.findOne({
       where: { id: dealerId },
     });
+    // 经销商已删除/不存在时预警仍落库(名称留空),发件箱走无品牌路由
+    const dealerName = dealer?.name || '';
+    const brandId = this.firstBrandId(dealer);
     await this.warningWarningEntity.save({
       dealerId,
-      dealerName: dealer.name,
+      dealerName,
       warningType,
       detail,
       level,
@@ -62,14 +65,14 @@ export class InventoryWarningEvent {
     await this.mallOutboxService.emit({
       type: OUTBOX_EVENT_TYPES.STOCK_WARNING_CREATED,
       payload: {
-        brandId: this.firstBrandId(dealer),
+        brandId,
         dealerId,
-        dealerName: dealer.name,
+        dealerName,
         warningType,
         detail,
         level,
       },
-      brandId: this.firstBrandId(dealer),
+      brandId,
       relatedType: 'warning',
       dedupeKey: `warning-${Date.now()}-${Math.random()
         .toString(36)
@@ -89,16 +92,16 @@ export class InventoryWarningEvent {
     const qywxUserIds = recvers.map(item => item.qywxUserId);
     this.coolEventManager.emit('msg.qywx.send', {
       userIds: qywxUserIds.join('|'),
-      msg: dealer.name + '-' + detail,
+      msg: dealerName + '-' + detail,
     });
   }
 
   /**
-   * 经销商第一个代理品牌 id(事件路由用;未配置代理品牌返回 0,
+   * 经销商第一个代理品牌 id(事件路由用;经销商不存在或未配置代理品牌返回 0,
    * 发件箱按 0 找不到凭据时自然跳过落行)
    */
-  private firstBrandId(dealer: DealerDealerEntity): number {
-    const ids = (dealer.brandIds || [])
+  private firstBrandId(dealer: DealerDealerEntity | null): number {
+    const ids = (dealer?.brandIds || [])
       .map(e => parseInt(String(e), 10))
       .filter(e => !isNaN(e));
     return ids[0] ?? 0;

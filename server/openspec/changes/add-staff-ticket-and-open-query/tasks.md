@@ -35,5 +35,5 @@
 - [x] 7.1 server `pnpm build`、`pnpm lint` 通过;staffapp HBuilderX CLI 编译通过
 - [x] 7.2 签票实测(总部身份,lily-dev):票结构(brand/staff/org/roles/identities/scope)与 120s/jti 正确;域分离正反验签通过。门店/经销商身份的范围差异由 scope service 单元逻辑与范围类查询用例覆盖(本地库暂缺多身份数据)
 - [x] 7.3 只读查询实测:`test/staff_m1_handcheck.cjs` 五端点全通;越权指定经销商 403 SCOPE_DENIED(临时造门店员工验证)、自己门店放行、无 query 作用域 403、签名错误 401、SCOPE_NOT_FOUND 404;审计表有行(含失败记录)
-- [x] 7.4 发件箱实测:emit 落库、不可达目标退避(第 1 次失败 1-2 分钟)、第 7 次失败置死信、死信不再自动投递、redeliver 重发计数清零、同 dedupeKey 幂等一行、无接收方凭据不建行。业务事务内埋点(出库等)随本地库数据未触发真实出库,事务路径以 queryRunner.insert 同事务写行为设计保证
+- [x] 7.4 发件箱实测:emit 落库、不可达目标退避(第 1 次失败 1-2 分钟)、第 7 次失败置死信、死信不再自动投递、redeliver 重发计数清零、同 dedupeKey 幂等一行、品牌不在凭据白名单不建行(有凭据白名单外实测)、白名单内路由正确;事务联动实测:SERIALIZABLE 事务内 emit 行可见,事务回滚行消失。业务方法集成(真实出库触发)留待 staging 验证
 - [x] 7.5 签票票结构与验签:同 secret+前缀验票通过;无前缀密钥验票失败(域分离生效)

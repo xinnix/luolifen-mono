@@ -54,12 +54,13 @@ export class StaffTicketService {
   @Inject()
   staffScopeService: StaffScopeService;
 
-  /** 签发密钥,进程内 60 秒缓存(凭据换签不用等缓存过期场景很少) */
+  /** 签发凭据候选,进程内 60 秒缓存;按员工品牌在候选里挑覆盖者(支持多凭据分品牌) */
   private issuerCache: {
-    credentialId: number;
-    appId: string;
-    appSecret: string;
-    brandIds: string[];
+    candidates: {
+      appId: string;
+      appSecret: string;
+      brandIds: string[];
+    }[];
     expireAt: number;
   } | null = null;
   private static ISSUER_CACHE_TTL_MS = 60 * 1000;
@@ -68,6 +69,8 @@ export class StaffTicketService {
   private rateLimit = new Map<number, number[]>();
   private static RATE_LIMIT_WINDOW_MS = 60 * 1000;
   private static RATE_LIMIT_MAX = 10;
+  /** 限流表规模上限:超过即全表清理过期项,防止僵尸 key 长期驻留 */
+  private static RATE_LIMIT_PRUNE_SIZE = 2000;
 
   /**
    * 签发员工票
@@ -89,15 +92,30 @@ export class StaffTicketService {
       throw new Error('账号不可用,请联系管理员');
     }
 
-    // 3. 找签发凭据:美丽俱乐部的启用凭据,须含 staff:ticket 作用域
-    const issuer = await this.loadIssuer();
-    if (!issuer) {
+    // 3. 找签发凭据候选:美丽俱乐部的启用凭据,须含 staff:ticket 作用域
+    const candidates = await this.loadIssuers();
+    if (candidates.length === 0) {
       throw new Error('未配置美丽俱乐部凭据,无法签发');
     }
 
-    // 4. 品牌交集:员工代理品牌 ∩ 凭据授权品牌('*' = 全部);取第一个作为票品牌
-    const brand = this.pickBrand(scope, issuer.brandIds);
-    if (!brand) {
+    // 4. 按员工代理品牌顺序挑一个被凭据授权的品牌,并取覆盖它的凭据作票 aud
+    let brand: { id: number; name: string } | null = null;
+    let issuer: {
+      appId: string;
+      appSecret: string;
+      brandIds: string[];
+    } | null = null;
+    for (const candidateId of scope.brandIds) {
+      const hit = candidates.find(c =>
+        this.brandAllowed(c.brandIds, candidateId)
+      );
+      if (hit) {
+        brand = { id: candidateId, name: '' };
+        issuer = hit;
+        break;
+      }
+    }
+    if (!brand || !issuer) {
       throw new Error('品牌未授权,无法签发');
     }
 
@@ -130,10 +148,22 @@ export class StaffTicketService {
   }
 
   /**
-   * 限流检查:滑动窗口内超过上限直接拒绝
+   * 限流检查:滑动窗口内超过上限直接拒绝;表过大时顺带清理过期项
    */
   private checkRateLimit(staffUserId: number) {
     const now = Date.now();
+    if (this.rateLimit.size > StaffTicketService.RATE_LIMIT_PRUNE_SIZE) {
+      for (const [key, times] of this.rateLimit) {
+        const alive = times.filter(
+          t => t > now - StaffTicketService.RATE_LIMIT_WINDOW_MS
+        );
+        if (alive.length === 0) {
+          this.rateLimit.delete(key);
+        } else {
+          this.rateLimit.set(key, alive);
+        }
+      }
+    }
     const hits = (this.rateLimit.get(staffUserId) || []).filter(
       t => t > now - StaffTicketService.RATE_LIMIT_WINDOW_MS
     );
@@ -145,12 +175,13 @@ export class StaffTicketService {
   }
 
   /**
-   * 找签发凭据:备注含"美丽俱乐部"、启用、含 staff:ticket 作用域
+   * 找签发凭据候选:备注含"美丽俱乐部"、启用、含 staff:ticket 作用域
+   * (多凭据分品牌部署时,按员工品牌在候选里挑)
    */
-  private async loadIssuer() {
+  private async loadIssuers() {
     const now = Date.now();
     if (this.issuerCache && this.issuerCache.expireAt > now) {
-      return this.issuerCache;
+      return this.issuerCache.candidates;
     }
     const rows = await this.credentialEntity.find({
       where: {
@@ -158,42 +189,25 @@ export class StaffTicketService {
         remark: Like('%美丽俱乐部%'),
       },
     });
-    const hit = rows.find(e => (e.scopes || []).includes(STAFF_TICKET_SCOPE));
-    if (!hit) {
-      return null;
-    }
+    const candidates = rows
+      .filter(e => (e.scopes || []).includes(STAFF_TICKET_SCOPE))
+      .map(e => ({
+        appId: e.appId,
+        appSecret: e.appSecret,
+        brandIds: (e.brandIds || []).filter(Boolean),
+      }));
     this.issuerCache = {
-      credentialId: hit.id,
-      appId: hit.appId,
-      appSecret: hit.appSecret,
-      brandIds: hit.brandIds || [],
+      candidates,
       expireAt: now + StaffTicketService.ISSUER_CACHE_TTL_MS,
     };
-    return this.issuerCache;
+    return candidates;
   }
 
   /**
-   * 品牌选择:员工代理品牌 ∩ 凭据授权品牌,取第一个;无交集返回 null
+   * 凭据品牌白名单是否授权某品牌('*' 通配全部品牌)
    */
-  private pickBrand(
-    scope: StaffScope,
-    credentialBrandIds: string[]
-  ): { id: number; name: string } | null {
-    const candidateIds = scope.brandIds;
-    if (candidateIds.length === 0) {
-      return null;
-    }
-    const allowAll = credentialBrandIds.includes('*');
-    const allowed = credentialBrandIds
-      .map(e => parseInt(e, 10))
-      .filter(e => !isNaN(e));
-    const hitId = allowAll
-      ? candidateIds[0]
-      : candidateIds.find(id => allowed.includes(id));
-    if (hitId == null) {
-      return null;
-    }
-    return { id: hitId, name: '' };
+  private brandAllowed(brandIds: string[], brandId: number): boolean {
+    return brandIds.includes('*') || brandIds.includes(String(brandId));
   }
 
   /**

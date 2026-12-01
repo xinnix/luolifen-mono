@@ -98,19 +98,22 @@ export class MallOutboxService {
         relatedId: params.relatedId,
       };
       if (params.queryRunner) {
-        // 与业务同事务:业务回滚则事件行一并回滚
+        // 与业务同事务:业务回滚则事件行一并回滚。
+        // 事件是尽力而为:发件箱自身故障只记 error,不随业务回滚(业务优先)
         try {
           await params.queryRunner.manager.insert(MallEventOutboxEntity, row);
         } catch (e: any) {
-          // 唯一索引冲突 = 同 dedupeKey 事件已存在,按幂等吞掉(不随业务回滚)
-          if (
+          const dup =
             e?.code === 'ER_DUP_ENTRY' ||
             e?.errno === 1062 ||
-            /duplicate/i.test(String(e?.message ?? ''))
-          ) {
-            return;
+            /duplicate/i.test(String(e?.message ?? ''));
+          if (dup) {
+            return; // 同 dedupeKey 事件已存在,按幂等吞掉
           }
-          throw e;
+          this.logger.error(
+            `[事件发件箱] 事务内写行失败(业务不受影响),事件 ${row.eventId}`,
+            e
+          );
         }
       } else {
         try {
@@ -128,9 +131,13 @@ export class MallOutboxService {
         }
       }
     } catch (e) {
-      // 发件箱写行失败不阻断业务主流程(事务内时除外——事务内异常会随业务回滚)
+      // 发件箱写行失败不阻断业务主流程(事务内时也不抛——事件尽力而为)
       if (params.queryRunner) {
-        throw e;
+        this.logger.error(
+          `[事件发件箱] 事务路径 emit 异常(业务不受影响),事件 ${params.type}`,
+          e
+        );
+        return;
       }
       this.logger.error(`[事件发件箱] 事件 ${params.type} 落库失败`, e);
     }
