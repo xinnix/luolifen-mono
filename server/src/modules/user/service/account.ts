@@ -1311,6 +1311,7 @@ export class UserAccountService extends BaseService {
         memberRef?: string | null;
         phone?: string | null;
         points: number;
+        productId?: number | null;
         expertBonus?: ItemCodeClaimEntity['expertBonus'];
       };
     }
@@ -1381,6 +1382,7 @@ export class UserAccountService extends BaseService {
     claimRow.points = opts.claim.points;
     claimRow.status = 'CLAIMED';
     claimRow.brandId = locked.brandId;
+    claimRow.productId = opts.claim.productId ?? null;
     claimRow.expertBonus = opts.claim.expertBonus ?? null;
     await queryRunner.manager.save(ItemCodeClaimEntity, claimRow);
 

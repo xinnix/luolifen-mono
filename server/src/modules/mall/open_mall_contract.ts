@@ -129,6 +129,8 @@ export const ProductDictSchema = z.object({
   brandId: z.number().int(),
   brandName: z.string().nullable(),
   status: z.string(),
+  /** 售价（元；product_product.price，2026-12-01 契约补字段——商城积分按售价×倍率计算） */
+  price: z.number(),
   buyPoint: z.number().int(),
   salePoint: z.number().int(),
   isEcommerce: z.boolean(),
@@ -253,8 +255,10 @@ export type ExpertBonus = z.infer<typeof ExpertBonusSchema>;
 export const ClaimResultSchema = z.object({
   claimId: z.string(),
   brandId: z.number().int(),
-  /** 本次入账积分 */
+  /** 本次入账积分（商城仅存档对账，入账以商城按售价×倍率的计算为准） */
   points: z.number().int(),
+  /** 码关联产品 id（2026-12-01 契约补字段，商城据此算积分） */
+  productId: z.number().int().nullable(),
   soldAt: sourceTimeSchema.nullable(),
   expertBonus: ExpertBonusSchema.nullable(),
 });
@@ -272,6 +276,8 @@ export const ClaimStatusSchema = z.object({
   /** 已核销 / 已撤销（退货回收） */
   status: z.enum(['CLAIMED', 'REVOKED']),
   points: z.number().int(),
+  /** 码关联产品 id（2026-12-01 契约补字段，补发路径按它算商城侧积分） */
+  productId: z.number().int().nullable(),
   claimRequestId: z.string().nullable(),
   memberRef: z.string().nullable(),
   phone: z.string().nullable(),
@@ -362,6 +368,7 @@ export const EXAMPLE_PRODUCTS_PAGE: ProductsPage = {
       brandId: 1,
       brandName: '罗丽芬',
       status: '1',
+      price: 299,
       buyPoint: 100,
       salePoint: 20,
       isEcommerce: true,
@@ -409,6 +416,7 @@ export const EXAMPLE_CLAIM_RESULT: ClaimResult = {
   claimId: 'claim_0001a',
   brandId: 1,
   points: 100,
+  productId: 501,
   soldAt: '2026-11-28 12:00:05',
   expertBonus: {
     expertExternalId: 301,
@@ -426,6 +434,7 @@ export const EXAMPLE_CLAIM_STATUS: ClaimStatus = {
   claimId: 'claim_0001a',
   status: 'CLAIMED',
   points: 100,
+  productId: 501,
   claimRequestId: '9f1c2a34-5b6d-4e7f-8a90-1b2c3d4e5f60',
   memberRef: 'usr_01HXQ8P3ZK',
   phone: '13800000000',

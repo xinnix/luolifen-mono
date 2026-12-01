@@ -301,6 +301,7 @@ export class MallOpenCodeService extends BaseService {
           body,
           codeValue,
           points: buyPoint,
+          productId: codeInfo.productId,
           expertBonus,
           credentialBrandIds: credential.brandIds,
         },
@@ -346,12 +347,14 @@ export class MallOpenCodeService extends BaseService {
       body,
       codeValue,
       points,
+      productId,
       expertBonus,
       credentialBrandIds,
     }: {
       body: ClaimRequest;
       codeValue: string;
       points: number;
+      productId: number;
       expertBonus: ItemCodeClaimEntity['expertBonus'];
       credentialBrandIds: string[];
     },
@@ -424,6 +427,7 @@ export class MallOpenCodeService extends BaseService {
         memberRef: body.memberRef,
         phone: body.phone,
         points,
+        productId,
         expertBonus,
       },
     });
@@ -450,6 +454,7 @@ export class MallOpenCodeService extends BaseService {
       claimId: row.claimId,
       status: row.status === 'REVOKED' ? 'REVOKED' : 'CLAIMED',
       points: row.points,
+      productId: row.productId ?? null,
       claimRequestId: row.claimRequestId ?? null,
       memberRef: row.memberRef ?? null,
       phone: row.phone ?? null,
@@ -473,6 +478,7 @@ export class MallOpenCodeService extends BaseService {
       claimId: row.claimId,
       brandId: row.brandId,
       points: points ?? row.points,
+      productId: row.productId ?? null,
       soldAt: this.formatTime(row.createTime),
       expertBonus: expertBonus ?? null,
     };

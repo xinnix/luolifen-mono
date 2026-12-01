@@ -61,6 +61,10 @@ export class ItemCodeClaimEntity extends BaseEntity {
   @Column({ comment: '品牌ID' })
   brandId: number;
 
+  // 码关联产品ID（2026-12-01 契约补字段：claim / claim.get 响应带给商城，商城按它算积分）
+  @Column({ comment: '码关联产品ID（可空：会员端老路径未回填）', nullable: true })
+  productId: number;
+
   // 应发美容师销售积分凭证（电商产品随核销结果带回商城入账，一物一码只留凭证）：
   // { expertExternalId, phone, amount, voucherId }；幂等重试返回同一凭证
   @Column({

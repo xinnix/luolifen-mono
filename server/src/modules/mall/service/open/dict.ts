@@ -225,6 +225,7 @@ export class MallOpenDictService extends BaseService {
       brandId: row.brandId,
       brandName: row.brandName ?? null,
       status: String(row.status),
+      price: row.price ?? 0,
       buyPoint: row.buyPoint ?? 0,
       salePoint: row.salePoint ?? 0,
       isEcommerce: row.isEcommerce === 1,

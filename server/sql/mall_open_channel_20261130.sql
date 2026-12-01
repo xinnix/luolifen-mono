@@ -78,6 +78,11 @@ CREATE TABLE IF NOT EXISTS `item_code_claim` (
   KEY `idx_item_code_claim_tenant_id` (`tenantId`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='码核销流水（每次核销一行）';
 
+-- 3b. 核销流水补 productId 列（2026-12-01 契约补字段：claim / claim.get 响应带给商城，
+--     商城按它算积分；本地 lily-dev synchronize 自动建列，生产/staging 执行本节）
+ALTER TABLE `item_code_claim`
+  ADD COLUMN `productId` int DEFAULT NULL COMMENT '码关联产品ID（可空：会员端老路径未回填）' AFTER `brandId`;
+
 -- 4. 字典端点游标复合索引（(updateTime, id) 排序；本地 synchronize 不建，生产/staging 执行）
 ALTER TABLE `dealer_dealer`
   ADD INDEX `idx_dealer_update_cursor` (`updateTime`, `id`);
