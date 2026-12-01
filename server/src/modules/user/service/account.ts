@@ -1,11 +1,17 @@
 import { Inject, Provide } from '@midwayjs/core';
-import { BaseService, CoolCommException, CoolTransaction } from '@cool-midway/core';
+import {
+  BaseService,
+  CoolCommException,
+  CoolTransaction,
+} from '@cool-midway/core';
 import { Equal, Repository, Not, In, IsNull, QueryRunner } from 'typeorm';
 import { InjectEntityModel } from '@midwayjs/typeorm';
 import axios from 'axios';
+import { randomUUID } from 'crypto';
 import { UserAccountEntity } from '../entity/account';
 import { UserAccountRecordEntity } from '../entity/accountRecord';
 import { ItemCodeCodeEntity } from '../../itemcode/entity/code';
+import { ItemCodeClaimEntity } from '../../itemcode/entity/claim';
 import { ItemCodePackLogEntity } from '../../itemcode/entity/packlog';
 import { InventorySoldRecordsEntity } from '../../inventory/entity/soldRecords';
 import { ProductProductEntity } from '../../product/entity/product';
@@ -28,6 +34,22 @@ import {
   PHONE_AUTH_REQUIRED,
   PHONE_ALREADY_BOUND,
 } from '../constant/errorCode';
+import { isStaging } from '../../../comm/env';
+
+/**
+ * 领取被阻断错误：CoolCommException 子类，附加机器码 blockCode。
+ * 会员端路径行为与原实现一致（消息不变）；商城开放通道据此把 blockCode
+ * 映射为契约 409 冲突码（ALREADY_SOLD / EXCEPTION_PENDING / QUALITY_ISSUE）
+ */
+export class ClaimBlockError extends CoolCommException {
+  blockCode: string;
+
+  constructor(blockCode: string, message: string) {
+    super(message);
+    this.blockCode = blockCode;
+  }
+}
+
 /**
  * 地址
  */
@@ -192,9 +214,9 @@ export class UserAccountService extends BaseService {
     });
     if (!accounts.length) return [];
     const brands = await this.brandBrandEntity.find({
-      where: { id: In(accounts.map((a) => a.brandId)) },
+      where: { id: In(accounts.map(a => a.brandId)) },
     });
-    const brandMap = new Map(brands.map((b) => [b.id, b]));
+    const brandMap = new Map(brands.map(b => [b.id, b]));
     // 主题按品牌 themeCode 批量查（启用中），随账户下发给小程序做换肤；
     // code 悬空或主题禁用时 theme 为 null，客户端兜底默认主题
     const themeCodes = brands.map(b => b.themeCode).filter(c => !!c);
@@ -785,7 +807,9 @@ export class UserAccountService extends BaseService {
     });
     if (!account) {
       // 退货回收只对已发过分的账户生效，不在此兜底创建账户（账户创建只允许扫码领分/后台创建客户）
-      throw new CoolCommException('该用户在该品牌下不存在积分账户，无法扣减积分');
+      throw new CoolCommException(
+        '该用户在该品牌下不存在积分账户，无法扣减积分'
+      );
     }
     if (pool === 1) {
       // 销售池退货回收允许为负（与购买池一致）；兑换场景的余额校验在 addPointsToAccountWithLock 内做
@@ -1023,7 +1047,10 @@ export class UserAccountService extends BaseService {
       throw new CoolCommException('用户不存在');
     }
     if (!userInfo.phone) {
-      throw new CoolCommException('请先授权手机号后，才能领取积分', PHONE_AUTH_REQUIRED);
+      throw new CoolCommException(
+        '请先授权手机号后，才能领取积分',
+        PHONE_AUTH_REQUIRED
+      );
     }
     // 美容师仅可领取自家门店产品的销售奖励，不开放用户积分领取（前端已不显示按钮，此处为后端兜底）
     if (userInfo.identity === 'expert') {
@@ -1063,7 +1090,9 @@ export class UserAccountService extends BaseService {
 
     // 收货异常挂起
     if (itemCode.exceptionPending === 1) {
-      throw new CoolCommException('该产品码处于收货异常挂起状态，暂不可领取积分');
+      throw new CoolCommException(
+        '该产品码处于收货异常挂起状态，暂不可领取积分'
+      );
     }
 
     let buyPoint = product.buyPoint;
@@ -1111,7 +1140,10 @@ export class UserAccountService extends BaseService {
     // 电商产品：确认是否给绑定美容师派发销售积分（优先本地绑定，fallback 外部接口）
     let beauticianUserId: number | null = null;
     if (product.isEcommerce) {
-      const boundAccount = await this.getUserBoundExpert(userId, product.brandId);
+      const boundAccount = await this.getUserBoundExpert(
+        userId,
+        product.brandId
+      );
       if (boundAccount?.boundExpertId) {
         // 校验绑定美容师在 user_info 中确实存在，避免脏绑定派发给不存在的用户
         const boundUser = await this.userInfoEntity.findOneBy({
@@ -1122,15 +1154,24 @@ export class UserAccountService extends BaseService {
         } else {
           console.error(
             '本地绑定美容师在 user_info 中不存在，跳过派发销售积分:',
-            { boundExpertId: boundAccount.boundExpertId, brandId: product.brandId, userId }
+            {
+              boundExpertId: boundAccount.boundExpertId,
+              brandId: product.brandId,
+              userId,
+            }
           );
         }
       } else {
         // 没有本地绑定，fallback 到外部 API（userInfo 已在方法开头按手机号强制校验时读取）
         if (userInfo?.phone) {
-          const beauticianPhone = await this.getUserBindBeautician(userInfo.phone, product.brandId);
+          const beauticianPhone = await this.getUserBindBeautician(
+            userInfo.phone,
+            product.brandId
+          );
           if (beauticianPhone) {
-            const localExpert = await this.getLocalExpertByPhone(beauticianPhone);
+            const localExpert = await this.getLocalExpertByPhone(
+              beauticianPhone
+            );
             if (localExpert) {
               const expertUser = await this.userInfoEntity.findOneBy({
                 identityId: localExpert.id,
@@ -1155,6 +1196,7 @@ export class UserAccountService extends BaseService {
       productName: product.name,
       dealerId: itemCode.currentDealerId || undefined,
       dealerName: itemCode.currentDealerName || undefined,
+      phone: userInfo.phone,
     });
 
     // ===== 阶段三：领取已提交后的下发（不再持锁；失败不影响消费者已到账积分） =====
@@ -1168,7 +1210,7 @@ export class UserAccountService extends BaseService {
         });
         const boundary = await this.getReturnReclaimBoundary(code);
         const saleClaimed = saleClaims.some(
-          (r) => boundary === null || r.id > boundary
+          r => boundary === null || r.id > boundary
         );
         if (!saleClaimed && salePoint > 0) {
           await this.distributeSalePointsToExpert(
@@ -1212,31 +1254,13 @@ export class UserAccountService extends BaseService {
   }
 
   /**
-   * 消费者扫码领分的原子领取：同一事务内「锁 item_code → 复查未售出/异常挂起/质量问题 → 加分 → 置已售出」。
-   * 并发扫同一码时只有首个请求能拿到 item_code 行锁通过复查；其余在锁释放后读到已提交的 isSold=1 被拒绝。
+   * 领取公共段①：锁码。该码所有领取操作的串行化点——会员端扫码领分与商城开放通道核销
+   * 复用同一把 item_code 行锁（pessimistic_write，均在 SERIALIZABLE 事务内，定制方案 §6.3）
    */
-  @CoolTransaction({ isolation: 'SERIALIZABLE' })
-  async claimBuyPointsInTx(
-    {
-      userId,
-      code,
-      buyPoint,
-      brandId,
-      productName,
-      dealerId,
-      dealerName,
-    }: {
-      userId: number;
-      code: string;
-      buyPoint: number;
-      brandId: number;
-      productName: string;
-      dealerId?: number;
-      dealerName?: string;
-    },
-    queryRunner?: QueryRunner
+  async lockCodeForClaim(
+    queryRunner: QueryRunner,
+    code: string
   ): Promise<ItemCodeCodeEntity> {
-    // 锁码：该码所有领取操作的串行化点
     const locked = await queryRunner.manager.findOne(ItemCodeCodeEntity, {
       where: { codeValue: code },
       lock: { mode: 'pessimistic_write' },
@@ -1244,36 +1268,58 @@ export class UserAccountService extends BaseService {
     if (!locked) {
       throw new CoolCommException('无效的积分码');
     }
-    // 锁内权威复查（并发时后到者在此读到已提交的 isSold=1 而拦截）
+    return locked;
+  }
+
+  /**
+   * 领取公共段②：锁内权威复查（并发时后到者在此读到已提交的 isSold=1 而拦截）。
+   * 抛 ClaimBlockError（携带机器码），会员端消息与原实现一致
+   */
+  async recheckCodeClaimable(locked: ItemCodeCodeEntity): Promise<void> {
     if (locked.isSold === 1) {
-      throw new CoolCommException('该产品积分已被领取');
+      throw new ClaimBlockError('ALREADY_SOLD', '该产品积分已被领取');
     }
     if (locked.exceptionPending === 1) {
-      throw new CoolCommException('该产品码处于收货异常挂起状态，暂不可领取积分');
+      throw new ClaimBlockError(
+        'EXCEPTION_PENDING',
+        '该产品码处于收货异常挂起状态，暂不可领取积分'
+      );
     }
     if (locked.isQualityIssue) {
-      throw new CoolCommException('该产品存在质量问题，无法领取积分');
+      throw new ClaimBlockError(
+        'QUALITY_ISSUE',
+        '该产品存在质量问题，无法领取积分'
+      );
     }
+  }
 
-    // 用户积分到账（同一事务；账户不存在时按扫码领分入口创建并绑定门店）
-    await this.awardUserPointsInTx(queryRunner, {
-      userId,
-      points: buyPoint,
-      allowCreate: true,
-      detail: {
-        code: code,
-        source: 'BUY_PRODUCT',
-        description: productName,
-        brandId: brandId,
-      },
-      dealerId,
-      dealerName,
-    });
-
+  /**
+   * 领取公共段③：核销写——置已售出 + 扣库存 + 拆箱 + 售出快照 + 核销流水行
+   * （定制方案 §6.3：每次核销一行，channel 区分商城/会员端，复售后重领会新增一行）
+   * 商城路径 buyerUserId 为 null（本地无该会员），审计信息由 claim 行的 memberRef/phone 承载
+   */
+  async writeOffCodeInTx(
+    queryRunner: QueryRunner,
+    locked: ItemCodeCodeEntity,
+    opts: {
+      channel: 'mall' | 'member';
+      buyerUserId?: number | null;
+      operatorName?: string;
+      claim: {
+        claimId: string;
+        claimRequestId?: string | null;
+        memberRef?: string | null;
+        phone?: string | null;
+        points: number;
+        productId?: number | null;
+        expertBonus?: ItemCodeClaimEntity['expertBonus'];
+      };
+    }
+  ): Promise<ItemCodeClaimEntity> {
     // 标记产品码为已售出
     locked.isSold = 1;
     locked.soldTime = new Date();
-    locked.buyerId = userId;
+    locked.buyerId = opts.buyerUserId ?? null;
     await queryRunner.manager.save(ItemCodeCodeEntity, locked);
 
     // ===== 售出伴生写（同一事务内完成，替代原事件异步处理，避免静默丢失） =====
@@ -1303,8 +1349,8 @@ export class UserAccountService extends BaseService {
         {
           packStatus: 2, // 已拆包
           unpackTime: new Date(),
-          unpackOperatorId: userId,
-          unpackOperatorName: '消费者扫码售出',
+          unpackOperatorId: opts.buyerUserId ?? null,
+          unpackOperatorName: opts.operatorName ?? '消费者扫码售出',
         }
       );
     }
@@ -1321,6 +1367,87 @@ export class UserAccountService extends BaseService {
       soldDealerId: locked.currentDealerId,
       soldDealerName: locked.currentDealerName,
       soldTime: new Date(),
+    });
+
+    // 4. 核销流水行（§6.3：每次核销一行）
+    const claimRow = new ItemCodeClaimEntity();
+    // 显式赋值：insert 后实体的 createTime 不会自动回填（对外 soldAt 取该值）
+    claimRow.createTime = new Date();
+    claimRow.claimId = opts.claim.claimId;
+    claimRow.codeValue = locked.codeValue;
+    claimRow.channel = opts.channel;
+    claimRow.claimRequestId = opts.claim.claimRequestId ?? null;
+    claimRow.memberRef = opts.claim.memberRef ?? null;
+    claimRow.phone = opts.claim.phone ?? null;
+    claimRow.points = opts.claim.points;
+    claimRow.status = 'CLAIMED';
+    claimRow.brandId = locked.brandId;
+    claimRow.productId = opts.claim.productId ?? null;
+    claimRow.expertBonus = opts.claim.expertBonus ?? null;
+    await queryRunner.manager.save(ItemCodeClaimEntity, claimRow);
+
+    return claimRow;
+  }
+
+  /**
+   * 消费者扫码领分的原子领取：同一事务内「锁 item_code → 复查未售出/异常挂起/质量问题 → 本地加分 → 核销写」。
+   * 并发扫同一码时只有首个请求能拿到 item_code 行锁通过复查；其余在锁释放后读到已提交的 isSold=1 被拒绝。
+   * 定制方案 §6.3 拆分后：本方法=核销段（lockCodeForClaim/recheckCodeClaimable/writeOffCodeInTx）
+   * + 本地加分段（awardUserPointsInTx）；商城开放通道只走核销段（见 mall/service/open/code.ts）。
+   */
+  @CoolTransaction({ isolation: 'SERIALIZABLE' })
+  async claimBuyPointsInTx(
+    {
+      userId,
+      code,
+      buyPoint,
+      brandId,
+      productName,
+      dealerId,
+      dealerName,
+      phone,
+    }: {
+      userId: number;
+      code: string;
+      buyPoint: number;
+      brandId: number;
+      productName: string;
+      dealerId?: number;
+      dealerName?: string;
+      phone?: string;
+    },
+    queryRunner?: QueryRunner
+  ): Promise<ItemCodeCodeEntity> {
+    // 锁码：该码所有领取操作的串行化点（商城核销复用同一把锁）
+    const locked = await this.lockCodeForClaim(queryRunner, code);
+    // 锁内权威复查
+    await this.recheckCodeClaimable(locked);
+
+    // 用户积分到账（本地加分段；账户不存在时按扫码领分入口创建并绑定门店）
+    await this.awardUserPointsInTx(queryRunner, {
+      userId,
+      points: buyPoint,
+      allowCreate: true,
+      detail: {
+        code: code,
+        source: 'BUY_PRODUCT',
+        description: productName,
+        brandId: brandId,
+      },
+      dealerId,
+      dealerName,
+    });
+
+    // 核销写：置已售出 + 扣库存 + 拆箱 + 售出快照 + 核销流水（channel=member）
+    await this.writeOffCodeInTx(queryRunner, locked, {
+      channel: 'member',
+      buyerUserId: userId,
+      claim: {
+        claimId: `m_${randomUUID().replace(/-/g, '')}`,
+        memberRef: String(userId),
+        phone: phone ?? null,
+        points: buyPoint,
+      },
     });
 
     return locked;
@@ -1346,7 +1473,10 @@ export class UserAccountService extends BaseService {
       throw new CoolCommException('用户不存在');
     }
     if (!userInfo.phone) {
-      throw new CoolCommException('请先授权手机号后，才能领取销售奖励', PHONE_AUTH_REQUIRED);
+      throw new CoolCommException(
+        '请先授权手机号后，才能领取销售奖励',
+        PHONE_AUTH_REQUIRED
+      );
     }
     const code = this.itemCodeBatchService.decryptCode(EncryptedCode);
 
@@ -1478,7 +1608,7 @@ export class UserAccountService extends BaseService {
       });
       const boundary = await this.getReturnReclaimBoundary(code);
       const codeClaimed = saleClaims.some(
-        (r) => boundary === null || r.id > boundary
+        r => boundary === null || r.id > boundary
       );
       if (codeClaimed) {
         throw new CoolCommException('该产品销售奖励已被领取');
@@ -1513,7 +1643,7 @@ export class UserAccountService extends BaseService {
         // 仅挂起中(0)、或未被退货回收的有效领取(1)才阻挡；
         // 已失效(2，被取代的推荐/退货作废的挂起)不阻挡复售后重新推荐
         const codePendingExist = existingSaleRecords.some(
-          (r) =>
+          r =>
             r.status === 0 ||
             (r.status === 1 &&
               (pendingBoundary === null || r.id > pendingBoundary))
@@ -1578,9 +1708,17 @@ export class UserAccountService extends BaseService {
    * @param brandId 品牌ID
    * @returns 绑定的 UserAccountEntity 或 null
    */
-  async getUserBoundExpert(userId: number, brandId: number): Promise<UserAccountEntity | null> {
+  async getUserBoundExpert(
+    userId: number,
+    brandId: number
+  ): Promise<UserAccountEntity | null> {
     const account = await this.userAccountEntity.findOne({
-      where: { userId, brandId, accountType: 0, boundExpertId: Not(IsNull() as any) },
+      where: {
+        userId,
+        brandId,
+        accountType: 0,
+        boundExpertId: Not(IsNull() as any),
+      },
     });
     return account || null;
   }
@@ -1588,7 +1726,12 @@ export class UserAccountService extends BaseService {
   /**
    * 设置用户在某品牌的绑定美容师（绑定关系写在用户账户 accountType=0 上）
    */
-  async setUserBoundExpert(userId: number, brandId: number, expertId: number, expertName: string): Promise<void> {
+  async setUserBoundExpert(
+    userId: number,
+    brandId: number,
+    expertId: number,
+    expertName: string
+  ): Promise<void> {
     // 用显式单行查询而非兼容合并视图，确保写回用户账户行
     const account = await this.userAccountEntity.findOneBy({
       userId,
@@ -1596,7 +1739,9 @@ export class UserAccountService extends BaseService {
       accountType: 0,
     });
     if (!account) {
-      throw new CoolCommException('该用户在该品牌下暂无客户账户，请先在品牌客户中创建账户后再绑定美容师');
+      throw new CoolCommException(
+        '该用户在该品牌下暂无客户账户，请先在品牌客户中创建账户后再绑定美容师'
+      );
     }
     account.boundExpertId = expertId;
     account.boundExpertName = expertName;
@@ -1613,6 +1758,10 @@ export class UserAccountService extends BaseService {
     memberPhone: string,
     brandId?: number
   ): Promise<string | null> {
+    // 测试环境不调用外部接口，避免把手机号带出去
+    if (isStaging()) {
+      return null;
+    }
     try {
       // 从品牌配置中获取绑定查询接口渠道标识
       let channel = 'meishifen'; // 默认值

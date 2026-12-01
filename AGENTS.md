@@ -18,6 +18,7 @@ This is a **single git repository** (`xinnix/luolifen-mono`). Each app keeps its
 | User mini-program (罗丽芬认证小程序) | `userapp/` | uni-app, HBuilderX project; scheduled to be retired |
 
 - `agencyapp`, `web2weapp` and `bindTool` are **not** part of this repository.
+- `docs/` holds documents that span apps or are written for the client (`product/`, `dev/`, `archive/`; index and placement rules in `docs/README.md`). Documents that belong to one app stay inside that app. Deployment files are in `deploy/`. Do not add loose documents to the repo root.
 - weSale (the mall product) is a separate repository and stays an independent product.
 
 ## Two Sets of Repositories (read before committing)
@@ -32,7 +33,7 @@ Production is still released from the **old** repositories. This repository is f
 
 - The old repositories are **read-only** as far as this repository is concerned. Do not push to them, restructure them, or change their CI. They are reachable here as the `prod-*` remotes, whose push URL is deliberately invalid.
 - Production keeps pulling `xinnix2000/luolifen:latest` from Docker Hub, built by the old server repository. This repository's CI pushes to GHCR only.
-- `server/.env` and the WeChat Pay certificates are **not** present in this workspace. Local development uses the local `lily-dev` database only.
+- `server/.env` is an untracked local file (template `server/.env.example`), loaded at startup by `server/src/comm/load-env.ts`; it holds the staff mini-program appid/secret and the AMap key. The WeChat Pay certificates are **not** present in this workspace. Local development uses the local `lily-dev` database only.
 
 ## Branches
 
@@ -47,14 +48,18 @@ Production is still released from the **old** repositories. This repository is f
 |---|---|---|---|
 | URL | `https://yima.luolifen.cn` | `https://staging-yima.luolifen.cn` | server `:8001`, admin `:9000` |
 | Server image | `xinnix2000/luolifen:latest` (old repo CI) | `ghcr.io/xinnix/luolifen-mono/server:staging` | `pnpm dev` |
-| Database | Aliyun RDS `lily-prod` | MySQL container `lily-staging`, a sanitized copy of production | `lily-dev` |
+| Database | Aliyun RDS `lily-prod` | Dedicated database `lily-staging` on the test machine's shared 1Panel MySQL — a sanitized copy of production, synced by hand | `lily-dev` |
 | Config | `config.prod.ts` | `config.prod.ts` + `APP_ENV=staging` | `config.local.ts` |
 | Mini program | Released version | Trial (体验版) version of the same appid | WeChat DevTools |
 
 Staging rules:
 - The staging database is a copy. Nothing flows back to production.
-- Staging must never reach real people or production data. It runs with `APP_ENV=staging` and uses its own JWT secrets.
-- Staging deployment files and the server-side runbook live in `deploy/staging/` (on `next`).
+- Staging must never reach real people or production data. It runs with `APP_ENV=staging` and uses its own JWT secrets; a token issued by staging is rejected by production.
+- Third-party parameters: `WX_STAFF_MINI_APPID` / `WX_STAFF_MINI_SECRET` (staff mini-program login) and `AMAP_WEB_KEY` come from environment variables only — never write these values into source. With `NODE_ENV=production` the server refuses to start without the two `WX_STAFF_MINI_*` variables (`server/src/config/config.prod.ts`). Customer mini-program credentials, 企业微信 and per-brand 公众号/支付 fields live in the database and are edited in the admin UI — leave them there.
+- **Any outbound call that reaches people, moves money or sends data to an outside system must be wrapped in `isStaging()`** (`server/src/comm/env.ts`) and only log in staging. Existing guards: 企业微信 messages (`msg/service/qywx.ts`), SMS (`user/service/sms.ts`), the external beautician lookup (`user/service/account.ts`).
+- Online plugin install is refused outside local (`plugin/service/info.ts` `install`).
+- Staging deployment files and the server-side runbook live in `deploy/staging/`. The database copy is synced by hand and sanitized by `deploy/staging/sanitize.sql`; MySQL and Redis are a dedicated database / DB number on the test machine's shared 1Panel instances (not bundled with the compose); cloud upload plugins are disabled there and staging stores uploads locally.
+- `staffapp` builds for staging only when `staffapp/.env.production.local` exists (see `staffapp/CLAUDE.md`). Never commit that file, and delete it before a production release.
 
 ## Syncing Production Hotfixes
 

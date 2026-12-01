@@ -4,6 +4,7 @@ import axios from 'axios';
 import { InjectEntityModel } from '@midwayjs/typeorm';
 import { Repository } from 'typeorm';
 import { ConfConfEntity } from '../../globalConf/entity/conf';
+import { isStaging } from '../../../comm/env';
 /**
  * 微信
  */
@@ -36,6 +37,11 @@ export class MsgQywxService extends BaseService {
   }
 
   async sendQywxMsg(userIds, msg) {
+    // 测试环境不向真人发消息，只留日志
+    if (isStaging()) {
+      console.log('[staging] 已拦截企微消息，未发送', { userIds, msg });
+      return { errcode: 0, errmsg: 'staging: skipped' };
+    }
     const { access_token } = await this.getQyWxToken();
     const conf = await this.confConfEntity.findOne({
       where: {},

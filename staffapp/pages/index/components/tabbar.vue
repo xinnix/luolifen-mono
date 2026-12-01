@@ -1,5 +1,7 @@
 <template>
 	<cl-footer :flex="false" border :z-index="399" :padding="0">
+		<!-- 测试版常驻标识，防止把连测试环境的包当成正式版发出去 -->
+		<view class="env-badge" v-if="isStaging">测试环境 · 非正式数据</view>
 		<view class="tabbar">
 			<view
 				class="item"
@@ -24,6 +26,7 @@
 import { computed } from "vue";
 import { useCool } from "/@/cool";
 import { useI18n } from "vue-i18n";
+import { isStaging } from "/@/config";
 import { fallbackWorkStats } from "/@/pages/index/mock";
 
 const { router } = useCool();
@@ -86,6 +89,15 @@ uni.hideTabBar();
 
 <style lang="scss" scoped>
 $icon-size: 56rpx;
+
+.env-badge {
+	height: 32rpx;
+	line-height: 32rpx;
+	text-align: center;
+	font-size: 20rpx;
+	color: #fff;
+	background-color: #e6a23c;
+}
 
 .tabbar {
 	display: flex;

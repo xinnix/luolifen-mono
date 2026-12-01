@@ -15,3 +15,9 @@
 /.ppt-build/
 /.vscode/
 /scripts-debug/
+/server/scripts-debug/
+
+# 测试环境部署目录里的本机文件（含密钥、数据、日志）
+/deploy/staging/.env
+/deploy/staging/data/
+/deploy/staging/logs/

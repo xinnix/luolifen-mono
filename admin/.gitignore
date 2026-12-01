@@ -19,6 +19,5 @@ yarn-error.log*
 
 vite.config.ts.timestamp*
 
-# cool-admin 自动生成的 EPS 文件（dev 服务运行期间会持续重新生成）
-build/cool/eps.d.ts
-build/cool/eps.json
+# EPS 文件（build/cool/eps.json、eps.d.ts）随仓库提交：CI 构建 admin 镜像时没有后端，
+# 接口清单来自仓库里的版本。改 server 接口后要连后端跑一次 admin dev 刷新并一起提交。

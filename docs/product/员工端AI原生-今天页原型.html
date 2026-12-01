@@ -1,0 +1,2008 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>罗丽芬经销商助手 ·「今天」页 · AI 原生原型</title>
+<style>
+  /* ---------- tokens：取自 staffapp/pages/index/work.vue ---------- */
+  :root {
+    --bg: #f8fafc;
+    --surface: #ffffff;
+    --line: #e5e7eb;
+    --ink: #111827;
+    --ink-2: #1f2937;
+    --muted: #6b7280;
+    --blue: #2563eb;
+    --blue-700: #1d4ed8;
+    --blue-50: #eff6ff;
+    --blue-200: #bfdbfe;
+    --green: #059669;
+    --green-700: #047857;
+    --green-50: #ecfdf5;
+    --red: #dc2626;
+    --red-700: #b91c1c;
+    --red-50: #fef2f2;
+    --violet-700: #6d28d9;
+    --violet-50: #f5f3ff;
+    --amber-700: #b45309;
+    --amber-50: #fffbeb;
+    --r-sm: 6px;
+    --r: 8px;
+    --r-lg: 12px;
+    --r-pill: 999px;
+    --ease-out: cubic-bezier(.16, 1, .3, 1);
+    --draft-dots: radial-gradient(#bfdbfe .8px, transparent 1.1px);
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: #101215;
+    color: #e8eaee;
+    font-family: -apple-system, "SF Pro Text", "PingFang SC", "Noto Sans SC", sans-serif;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; }
+  button:focus-visible, [tabindex]:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
+  .ic { width: 20px; height: 20px; flex: none; display: block; }
+  .press { transition: transform 120ms ease-out; }
+  .press:active { transform: scale(.96); }
+
+  /* ---------- 展示台 ---------- */
+  .topbar { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding: 22px 32px 0; flex-wrap: wrap; }
+  .brand { font-size: 12px; color: rgba(232, 234, 238, .56); }
+  h1 { margin: 2px 0 0; font-size: 18px; font-weight: 600; line-height: 1.4; }
+  .controls { display: flex; gap: 10px; align-items: center; }
+  .seg { display: flex; padding: 3px; border-radius: var(--r-pill); background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08); }
+  .seg button { min-height: 36px; padding: 6px 14px; border-radius: var(--r-pill); font-size: 13px; color: rgba(232, 234, 238, .66); }
+  .seg button[aria-pressed="true"] { background: #fff; color: #111827; font-weight: 600; }
+  .ghostbtn { min-height: 36px; padding: 6px 14px; border-radius: var(--r); font-size: 13px; color: rgba(232, 234, 238, .82); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); }
+
+  .stage { display: flex; justify-content: center; align-items: flex-start; gap: 56px; padding: 28px 32px 40px; }
+  .phone-wrap { flex: none; width: calc(390px * var(--k, 1)); height: calc(844px * var(--k, 1)); }
+  .phone {
+    position: relative; width: 390px; height: 844px; border-radius: 56px; background: #0a0c10; padding: 11px;
+    transform: scale(var(--k, 1)); transform-origin: top left;
+    box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .16), 0 40px 80px -24px rgba(0, 0, 0, .75);
+  }
+  .hints { width: 296px; margin-top: 24px; padding: 18px 20px 16px; border-radius: var(--r-lg); background: rgba(255, 255, 255, .04); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08); }
+  .hints h2 { margin: 0 0 10px; font-size: 14px; font-weight: 600; color: rgba(255, 255, 255, .92); }
+  .hints ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+  .hints li { display: grid; grid-template-columns: 26px 1fr; gap: 10px; font-size: 13px; line-height: 1.6; color: rgba(232, 234, 238, .78); }
+  .hints li b { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: rgba(255, 255, 255, .08); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; color: rgba(255, 255, 255, .92); }
+  .hints p { margin: 12px 0 0; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, .08); font-size: 12px; color: rgba(232, 234, 238, .5); }
+  @media (max-width: 980px) { .hints { display: none; } .stage { gap: 0; } }
+  @media (max-width: 700px) {
+    .topbar { padding: 12px 16px 0; gap: 10px; }
+    .stage { padding: 12px 12px 16px; }
+  }
+
+  /* ---------- 手机屏幕 ---------- */
+  .screen { position: relative; width: 100%; height: 100%; border-radius: 46px; overflow: hidden; background: var(--bg); color: var(--ink); font-size: 14px; }
+  .island { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); width: 112px; height: 32px; border-radius: 20px; background: #0a0c10; z-index: 5; }
+  .status { position: relative; z-index: 4; height: 52px; display: flex; align-items: flex-end; justify-content: space-between; padding: 0 30px 6px; background: var(--bg); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .status svg { width: 62px; height: 14px; display: block; }
+  .body { position: absolute; top: 52px; bottom: 0; left: 0; right: 0; display: flex; flex-direction: column; }
+  .body::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 10px; z-index: 3; pointer-events: none; background: linear-gradient(var(--bg), rgba(248, 250, 252, 0)); }
+  .scroll { flex: 1; overflow-y: auto; padding: 8px 16px 24px; overscroll-behavior: contain; scrollbar-width: none; }
+  .scroll::-webkit-scrollbar { display: none; }
+  .bottom { flex: none; padding: 8px 12px 0; background: var(--bg); }
+
+  .glyph { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--blue); color: #fff; flex: none; }
+  .glyph .ic { width: 15px; height: 15px; }
+
+  /* 问候与身份 */
+  .me { padding: 10px 2px 14px; }
+  .hello { font-size: 20px; font-weight: 600; line-height: 1.4; color: var(--ink); }
+  .identity { display: flex; align-items: center; gap: 8px; margin: 8px 0 0 -8px; min-height: 40px; padding: 2px 8px 2px 2px; border-radius: var(--r-pill); }
+  .ava { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; font-size: 13px; font-weight: 600; }
+  .tag { padding: 2px 10px; border-radius: var(--r-pill); font-size: 12px; font-weight: 500; white-space: nowrap; }
+  .tag.role { background: var(--blue-50); color: var(--blue-700); }
+  .tag.store { background: #f3f4f6; color: #4b5563; }
+  .identity .ic { width: 16px; height: 16px; color: var(--muted); }
+
+  /* 小芬早报：全页唯一的实心蓝面 */
+  .brief { border-radius: var(--r-lg); padding: 16px 16px 14px; background: var(--blue); color: #fff; }
+  .brief-top { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+  .brief .glyph { background: rgba(255, 255, 255, .18); }
+  .brief-top .who { font-size: 14px; font-weight: 600; }
+  .brief-top .when { color: var(--blue-50); }
+  .aitag { margin-left: auto; padding: 1px 8px; border-radius: var(--r-pill); background: rgba(255, 255, 255, .18); font-size: 11px; }
+  .headline { margin: 10px 0 12px; font-size: 16px; font-weight: 600; line-height: 1.65; }
+  .plan { margin: 0; padding: 0; list-style: none; border-top: 1px solid rgba(255, 255, 255, .22); }
+  .plan li { display: grid; grid-template-columns: 24px 1fr; gap: 10px; padding: 9px 0; border-bottom: 1px solid rgba(255, 255, 255, .22); }
+  .plan li b { display: grid; place-items: center; width: 24px; height: 24px; margin-top: 1px; border-radius: 50%; background: rgba(255, 255, 255, .18); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .plan li strong { font-size: 14px; font-weight: 600; }
+  .plan li em { display: block; font-style: normal; font-size: 13px; line-height: 1.6; color: var(--blue-50); }
+  .brief-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .bbtn { min-height: 36px; padding: 6px 14px; border-radius: var(--r-pill); font-size: 13px; font-weight: 600; }
+  .bbtn.solid { background: #fff; color: var(--blue-700); }
+  .bbtn.ghost { background: rgba(255, 255, 255, .14); color: #fff; }
+
+  /* 分区 */
+  .sec { margin-top: 22px; }
+  .sec-head { display: flex; align-items: baseline; justify-content: space-between; padding: 0 2px 8px; }
+  .sec-head h2 { margin: 0; font-size: 15px; font-weight: 600; color: var(--ink); }
+  .linkbtn { display: inline-flex; align-items: center; gap: 2px; min-height: 32px; padding: 2px 6px; margin: -2px -6px -2px 0; border-radius: var(--r-sm); font-size: 13px; color: var(--blue-700); }
+  .linkbtn .ic { width: 15px; height: 15px; }
+
+  /* 待办：一个列表面，行间用发丝线分隔 */
+  .tasks { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: 0 1px 2px rgba(16, 24, 40, .05); }
+  .task + .task { border-top: 1px solid var(--line); }
+  .row { display: flex; align-items: center; }
+  .tick { position: relative; display: grid; place-items: center; width: 40px; height: 44px; margin: 4px 0 4px 6px; flex: none; }
+  .tick::before { content: ""; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid #cbd5e1; }
+  .task.done .tick::before { border-color: var(--green); background: var(--green); }
+  .tick .ic { display: none; width: 14px; height: 14px; color: #fff; position: absolute; }
+  .task.done .tick .ic { display: block; }
+  .rowmain { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 12px 4px 12px 6px; text-align: left; }
+  .tcol { flex: 1; min-width: 0; }
+  .t1 { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .tname { font-size: 15px; font-weight: 600; line-height: 1.5; color: var(--ink-2); }
+  .t2 { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin-top: 2px; font-size: 12px; line-height: 1.6; color: var(--muted); }
+  .task.done .tname, .task.done .t2 { color: #9ca3af; }
+  .task.done .tname { text-decoration: line-through; text-decoration-color: #cbd5e1; }
+  .pill { flex: none; padding: 1px 8px; border-radius: var(--r-pill); font-size: 11px; font-weight: 500; white-space: nowrap; }
+  .k-follow { background: var(--blue-50); color: var(--blue-700); }
+  .k-repurchase { background: var(--violet-50); color: var(--violet-700); }
+  .k-birthday { background: var(--amber-50); color: var(--amber-700); }
+  .k-after { background: var(--green-50); color: var(--green-700); }
+  .k-receive { background: var(--blue-50); color: var(--blue-700); }
+  .k-exception { background: var(--red-50); color: var(--red-700); }
+  .k-stock { background: var(--amber-50); color: var(--amber-700); }
+  .k-manage { background: var(--violet-50); color: var(--violet-700); }
+  .k-audit { background: var(--red-50); color: var(--red-700); }
+  .k-material { background: var(--green-50); color: var(--green-700); }
+  .due { flex: none; padding: 1px 8px; border-radius: var(--r-pill); font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .due.warn { background: var(--amber-50); color: var(--amber-700); font-weight: 600; }
+  .due.overdue { background: var(--red-50); color: var(--red-700); font-weight: 600; }
+  .chev { flex: none; display: grid; place-items: center; width: 28px; height: 40px; color: #9ca3af; }
+  .chev .ic { width: 16px; height: 16px; transition: transform 200ms var(--ease-out); }
+  .task.open .chev .ic { transform: rotate(180deg); }
+
+  /* 展开区：grid-template-rows 做高度展开 */
+  .panel { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 240ms var(--ease-out); }
+  .task.open .panel { grid-template-rows: 1fr; }
+  .panel-in { min-height: 0; overflow: hidden; }
+  .panel-box { padding: 2px 14px 16px 52px; }
+  .panel-box h3 { margin: 12px 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .points { margin: 0; padding: 0; list-style: none; }
+  .points li { position: relative; padding-left: 12px; font-size: 13px; line-height: 1.7; color: var(--ink-2); }
+  .points li + li { margin-top: 4px; }
+  .points li::before { content: ""; position: absolute; left: 0; top: 10px; width: 4px; height: 4px; border-radius: 50%; background: #cbd5e1; }
+
+  /* 草稿纸：凡小芬写的内容都落在这张点阵纸面上 */
+  .draft { position: relative; margin-top: 6px; border: 1px solid var(--blue-200); border-radius: var(--r); background-color: #fff; background-image: var(--draft-dots); background-size: 12px 12px; }
+  .draft-head { display: flex; align-items: center; gap: 6px; padding: 10px 12px 0; font-size: 12px; color: var(--muted); }
+  .draft-head .glyph { width: 20px; height: 20px; }
+  .draft-head .glyph .ic { width: 12px; height: 12px; }
+  .draft-label .l2 { display: none; }
+  .draft.writing .draft-label .l1 { display: none; }
+  .draft.writing .draft-label .l2 { display: inline; color: var(--blue-700); font-weight: 600; }
+  .draft-tools { margin-left: auto; }
+  .draft textarea { display: block; width: 100%; min-height: 76px; padding: 6px 12px 8px; border: 0; background: transparent; font: inherit; font-size: 14px; line-height: 1.75; color: var(--ink); resize: none; overflow: hidden; }
+  .draft textarea::selection { background: #dbeafe; }
+  .draft-foot { display: flex; align-items: center; gap: 10px; padding: 0 12px 10px; }
+  .mini { min-height: 30px; padding: 3px 12px; border-radius: var(--r-pill); background: #fff; box-shadow: inset 0 0 0 1px var(--line); font-size: 12px; font-weight: 600; color: var(--ink-2); }
+  .draft-foot .hint { font-size: 11px; color: var(--muted); }
+  .draft.writing .draft-tools .mini, .draft.writing .draft-foot .mini { opacity: .4; pointer-events: none; }
+
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 8px 16px; border-radius: var(--r); font-size: 14px; font-weight: 600; }
+  .btn .ic { width: 17px; height: 17px; }
+  .btn.solid { background: var(--blue); color: #fff; }
+  .btn.ghost { background: #fff; box-shadow: inset 0 0 0 1px var(--line); color: var(--ink-2); }
+  .btn.sm { min-height: 34px; padding: 5px 14px; font-size: 13px; }
+  .results { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .chip { min-height: 34px; padding: 4px 0; border-radius: var(--r-pill); background: #fff; box-shadow: inset 0 0 0 1px var(--line); font-size: 13px; color: var(--ink-2); }
+  .chip[aria-pressed="true"] { background: var(--blue-50); box-shadow: inset 0 0 0 1.5px var(--blue); color: var(--blue-700); font-weight: 600; }
+
+  .suggest { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--blue-200); border-radius: var(--r); background-color: #fff; background-image: var(--draft-dots); background-size: 12px 12px; }
+  .s-head { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+  .s-head .glyph { width: 20px; height: 20px; }
+  .s-head .glyph .ic { width: 12px; height: 12px; }
+  .suggest p { margin: 8px 0 10px; font-size: 14px; line-height: 1.7; color: var(--ink); }
+  .s-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .settled { display: flex; align-items: flex-start; gap: 6px; margin-top: 12px; padding: 10px 12px; border-radius: var(--r); background: var(--green-50); font-size: 13px; line-height: 1.6; color: var(--green-700); }
+  .settled .ic { width: 16px; height: 16px; margin-top: 3px; }
+
+  /* 货的任务 */
+  .rows { margin: 10px 0 0; padding: 0; }
+  .rows > div { display: grid; grid-template-columns: 72px 1fr; gap: 10px; padding: 7px 0; border-bottom: 1px solid #f1f5f9; }
+  .rows dt { font-size: 13px; color: var(--muted); }
+  .rows dd { margin: 0; font-size: 13px; line-height: 1.6; color: var(--ink-2); }
+  .tip { display: flex; gap: 8px; margin-top: 12px; padding: 10px 12px; border: 1px solid var(--blue-200); border-radius: var(--r); background-color: #fff; background-image: var(--draft-dots); background-size: 12px 12px; }
+  .tip .glyph { width: 20px; height: 20px; margin-top: 1px; }
+  .tip .glyph .ic { width: 12px; height: 12px; }
+  .tip p { margin: 0; font-size: 13px; line-height: 1.7; color: var(--ink); }
+
+  /* 本月数据：无卡片，靠留白与数字层级 */
+  .metrics { display: grid; grid-template-columns: repeat(3, 1fr); padding: 14px 4px 16px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .m { display: grid; gap: 2px; padding: 0 10px; }
+  .m + .m { border-left: 1px solid var(--line); }
+  .m .v { font-size: 20px; font-weight: 600; line-height: 1.3; font-variant-numeric: tabular-nums; color: var(--ink); }
+  .m .l { font-size: 12px; color: var(--muted); }
+  .m .d { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); }
+  .m .d.up { color: var(--green-700); }
+  .m .d.down { color: var(--amber-700); }
+
+  .material { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 10px; padding: 12px; text-align: left; border-radius: var(--r); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+  .thumb { display: grid; place-items: center; gap: 2px; width: 52px; height: 52px; border-radius: var(--r-sm); background: var(--blue-50); color: var(--blue-700); flex: none; }
+  .thumb .ic { width: 20px; height: 20px; }
+  .thumb i { font-style: normal; font-size: 10px; line-height: 1; }
+  .mtxt { flex: 1; min-width: 0; display: grid; gap: 2px; }
+  .mtxt .tagnew { justify-self: start; padding: 0 7px; border-radius: var(--r-sm); background: var(--blue); color: #fff; font-size: 11px; font-weight: 600; line-height: 18px; }
+  .mtitle { font-size: 14px; font-weight: 600; color: var(--ink-2); }
+  .msub { font-size: 12px; color: var(--muted); }
+
+  /* 对话条与底部导航 */
+  .dock { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 6px 6px 6px 10px; border-radius: var(--r-lg); background: #fff; box-shadow: 0 1px 3px rgba(16, 24, 40, .1), 0 0 0 1px var(--line); text-align: left; }
+  .dock-text { flex: 1; min-width: 0; font-size: 14px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dock .ask { min-height: 36px; padding: 6px 14px; border-radius: var(--r-pill); background: var(--blue); color: #fff; font-size: 13px; font-weight: 600; }
+  .tabbar { display: grid; grid-template-columns: repeat(5, 1fr); padding: 8px 4px 26px; }
+  .tab { position: relative; display: grid; justify-items: center; gap: 2px; min-height: 48px; padding: 4px 0; font-size: 11px; color: var(--muted); }
+  .tab .ic { width: 24px; height: 24px; }
+  .tab[aria-current="page"] { color: var(--blue); font-weight: 600; }
+  .badge { position: absolute; top: 0; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--r-pill); background: var(--red); color: #fff; font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
+  .dot { position: absolute; top: 5px; left: calc(50% + 8px); width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
+
+  /* 抽屉 */
+  .scrim { position: absolute; inset: 0; z-index: 10; background: rgba(17, 24, 39, .42); opacity: 0; pointer-events: none; transition: opacity 200ms ease-out; }
+  .scrim.show { opacity: 1; pointer-events: auto; }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 11; height: 78%; display: flex; flex-direction: column; border-radius: var(--r-lg) var(--r-lg) 0 0; background: #fff; box-shadow: 0 -1px 3px rgba(16, 24, 40, .12); transform: translateY(103%); transition: transform 280ms var(--ease-out); overscroll-behavior: contain; }
+  .sheet.small { height: auto; max-height: 60%; }
+  .sheet.open { transform: none; }
+  .no-anim .sheet, .no-anim .scrim { transition: none; }
+  .sh-head { display: flex; align-items: center; gap: 10px; flex: none; padding: 18px 12px 12px 16px; border-bottom: 1px solid #f1f5f9; }
+  .sh-name { font-size: 15px; font-weight: 600; line-height: 1.4; color: var(--ink); }
+  .sh-sub { font-size: 12px; line-height: 1.5; color: var(--muted); }
+  .iconbtn { display: grid; place-items: center; width: 40px; height: 40px; margin-left: auto; border-radius: 50%; color: var(--muted); }
+  .msgs { flex: 1; overflow-y: auto; padding: 16px 16px 8px; overscroll-behavior: contain; scrollbar-width: none; }
+  .msgs::-webkit-scrollbar { display: none; }
+  .hello-bot { margin: 8px 0 4px; font-size: 17px; font-weight: 600; color: var(--ink); }
+  .hello-sub { margin: 0 0 8px; font-size: 14px; color: var(--muted); }
+  .msg { margin-top: 12px; animation: rise 160ms ease-out; }
+  .msg.user { display: flex; justify-content: flex-end; }
+  .bubble { max-width: 78%; padding: 9px 14px; border-radius: 18px 18px 4px 18px; background: var(--blue); color: #fff; font-size: 14px; line-height: 1.6; }
+  .tools { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tool { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: var(--r-pill); background: var(--blue-50); color: var(--blue-700); font-size: 12px; font-weight: 600; }
+  .tool .ic { width: 12px; height: 12px; }
+  .tool em { font-style: normal; font-weight: 400; font-variant-numeric: tabular-nums; }
+  .btext { max-width: 92%; font-size: 14px; line-height: 1.75; color: var(--ink); }
+  .card { max-width: 100%; margin-top: 8px; border: 1px solid var(--blue-200); border-radius: var(--r); background-color: #fff; background-image: var(--draft-dots); background-size: 12px 12px; }
+  .mcard { display: grid; grid-template-columns: repeat(3, 1fr); padding: 12px 4px; }
+  .mcard > div { display: grid; gap: 1px; padding: 0 12px; }
+  .mcard > div + div { border-left: 1px solid var(--blue-200); }
+  .mcard b { font-size: 16px; font-weight: 600; line-height: 1.35; font-variant-numeric: tabular-nums; color: var(--ink); }
+  .mcard span { font-size: 12px; color: var(--muted); }
+  .mcard em { font-style: normal; font-size: 12px; color: var(--green-700); font-variant-numeric: tabular-nums; }
+  .lcard > div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 12px; }
+  .lcard > div + div { border-top: 1px solid var(--blue-200); }
+  .lcard b { font-size: 14px; font-weight: 600; color: var(--ink); white-space: nowrap; }
+  .lcard span { font-size: 13px; color: var(--muted); text-align: right; }
+  .linkbtn.big { margin-top: 8px; padding: 4px 12px; border-radius: var(--r); background: var(--blue-50); }
+  .typing { display: inline-flex; align-items: center; gap: 5px; padding: 8px 12px; border-radius: 4px 16px 16px 16px; background: #f3f4f6; font-size: 13px; color: var(--muted); }
+  .typing i { width: 6px; height: 6px; border-radius: 50%; background: #9ca3af; animation: blink 1s infinite; }
+  .typing i:nth-child(2) { animation-delay: .15s; }
+  .typing i:nth-child(3) { animation-delay: .3s; }
+  .typing span { margin-left: 4px; }
+  .act { max-width: 100%; margin-top: 8px; padding: 12px 14px; border: 1px solid var(--blue-200); border-radius: var(--r); background-color: #fff; background-image: var(--draft-dots); background-size: 12px 12px; }
+  .act h4 { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink); }
+  .act p { margin: 4px 0 10px; font-size: 12px; line-height: 1.6; color: var(--muted); }
+  .act .s-actions .btn.solid { min-height: 34px; padding: 5px 14px; font-size: 13px; }
+  .act.done h4 { color: var(--green-700); }
+  .act.cancelled h4 { color: var(--muted); }
+  .act.done .s-actions { display: none; }
+  .chips-row { display: flex; gap: 8px; padding: 8px 16px; overflow-x: auto; flex: none; border-top: 1px solid #f1f5f9; scrollbar-width: none; mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 16px), transparent); -webkit-mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 16px), transparent); }
+  .chips-row::-webkit-scrollbar { display: none; }
+  .sugg { flex: none; min-height: 36px; padding: 4px 14px; border-radius: var(--r-pill); background: var(--blue-50); box-shadow: inset 0 0 0 1px var(--blue-200); color: var(--blue-700); font-size: 13px; }
+  .sugg[disabled] { opacity: .45; pointer-events: none; }
+  .composer { display: flex; align-items: center; gap: 8px; padding: 8px 12px; flex: none; }
+  .holdbtn { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--blue-50); color: var(--blue-700); flex: none; }
+  .holdbtn .ic { width: 20px; height: 20px; }
+  .composer input { flex: 1; min-width: 0; height: 40px; padding: 0 14px; border: 0; border-radius: var(--r-pill); background: #f3f4f6; font: inherit; font-size: 14px; color: var(--ink); }
+  .composer input::placeholder { color: #9ca3af; }
+  .send { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--blue); color: #fff; flex: none; }
+  .ai-note { flex: none; margin: 0; padding: 0 0 6px; text-align: center; font-size: 11px; color: #9ca3af; }
+  .accs { display: grid; padding: 4px 12px 30px; }
+  .acc { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 10px; border-radius: var(--r); text-align: left; }
+  .acc span { display: grid; gap: 1px; }
+  .acc b { font-size: 15px; font-weight: 600; color: var(--ink); }
+  .acc span span { font-size: 12px; color: var(--muted); }
+  .acc .ic { margin-left: auto; color: var(--blue); width: 18px; height: 18px; }
+
+  .toast { position: absolute; left: 50%; bottom: 150px; z-index: 20; max-width: 300px; padding: 9px 16px; border-radius: var(--r); background: rgba(17, 24, 39, .92); color: #fff; font-size: 13px; line-height: 1.5; text-align: left; opacity: 0; transform: translate(-50%, 8px); pointer-events: none; transition: opacity 160ms ease-out, transform 160ms ease-out; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  /* 四个页面：今天 / 任务 / 营销 / 工具 */
+  .page { display: none; flex: 1; min-height: 0; }
+  .page.on { display: flex; }
+  .pg-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; padding: 14px 2px 12px; }
+  .pg-head h2 { margin: 0; font-size: 20px; font-weight: 600; line-height: 1.4; color: var(--ink); }
+  .pg-sub { font-size: 12px; line-height: 1.6; color: var(--muted); }
+  .segline { display: flex; gap: 18px; margin-bottom: 10px; border-bottom: 1px solid var(--line); }
+  .segline button { position: relative; min-height: 40px; padding: 6px 2px; font-size: 14px; color: var(--muted); }
+  .segline button em { margin-left: 4px; font-style: normal; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .segline button[aria-selected="true"] { color: var(--ink); font-weight: 600; }
+  .segline button[aria-selected="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: 2px; background: var(--blue); }
+  .empty { padding: 40px 16px; text-align: center; font-size: 13px; line-height: 1.7; color: var(--muted); }
+
+  /* 任务页：汇总 */
+  .sumcard { margin-bottom: 16px; padding: 14px 14px 8px; border-radius: var(--r); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+  .sum-title { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--muted); }
+  .sum-title b { font-size: 14px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .bar { height: 6px; margin-top: 10px; border-radius: var(--r-pill); background: #eef2f7; overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: inherit; background: var(--blue); }
+  .sum-foot { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0 6px; font-size: 12px; color: var(--muted); }
+  .sum-foot b { font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .sumrow { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 6px 0; }
+  .sumrow + .sumrow { border-top: 1px solid #f1f5f9; }
+  .sumcard .sumrow:first-of-type { margin-top: 6px; }
+  .sumrow .who { flex: 1; min-width: 0; display: grid; gap: 1px; margin-left: -6px; padding: 2px 6px; border-radius: var(--r-sm); text-align: left; }
+  .sumrow .who b { font-size: 14px; font-weight: 600; color: var(--ink-2); }
+  .sumrow .who span { font-size: 12px; color: var(--muted); }
+  .nums { display: flex; gap: 10px; font-size: 12px; white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .nums b { font-size: 15px; font-weight: 600; color: var(--ink); }
+  .nums .od b { color: var(--red-700); }
+  .mini.warn { background: var(--red-50); box-shadow: none; color: var(--red-700); }
+
+  /* 任务页：已完成 */
+  .donerow { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 10px 12px; }
+  .donerow + .donerow { border-top: 1px solid var(--line); }
+  .okic { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--green); color: #fff; flex: none; }
+  .okic .ic { width: 14px; height: 14px; }
+  .dcol { flex: 1; min-width: 0; display: grid; gap: 3px; }
+  .dcol b { font-size: 14px; font-weight: 600; line-height: 1.5; color: var(--ink-2); }
+  .dline { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; font-size: 12px; line-height: 1.6; color: var(--muted); }
+  .donerow time { align-self: flex-start; padding-top: 2px; font-size: 12px; line-height: 1.6; color: #9ca3af; white-space: nowrap; }
+
+  /* 营销页 */
+  .mkt-metrics { margin-bottom: 14px; }
+  .mkt { border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); box-shadow: 0 1px 2px rgba(16, 24, 40, .05); }
+  .mitem { padding: 14px 14px 12px; }
+  .mitem + .mitem { border-top: 1px solid var(--line); }
+  .m-top { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+  .pack { font-size: 12px; color: var(--muted); }
+  .m-title { margin-top: 6px; font-size: 16px; font-weight: 600; line-height: 1.5; color: var(--ink); }
+  .m-meta { margin-top: 2px; font-size: 12px; line-height: 1.6; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .m-pub { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .pubtag { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: var(--r-pill); background: var(--green-50); color: var(--green-700); font-size: 11px; font-weight: 600; }
+  .pubtag .ic { width: 12px; height: 12px; }
+  .m-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+  .one { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 38px; padding: 6px 4px; border-radius: var(--r); background: #fff; box-shadow: inset 0 0 0 1px var(--line); font-size: 13px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+  .one .ic { width: 16px; height: 16px; }
+  .one[aria-pressed="true"] { background: var(--green-50); box-shadow: inset 0 0 0 1px var(--green); color: var(--green-700); }
+
+  /* 成稿抽屉 */
+  .sheet.tall { height: 88%; }
+  .picon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r); background: var(--blue-50); color: var(--blue-700); flex: none; }
+  .picon .ic { width: 20px; height: 20px; }
+  .mkt-body { flex: 1; overflow-y: auto; padding: 14px 16px 16px; overscroll-behavior: contain; scrollbar-width: none; }
+  .mkt-body::-webkit-scrollbar { display: none; }
+  .draft-lg { padding: 4px 16px 16px; border: 1px solid var(--blue-200); border-radius: var(--r); background-color: #fff; background-image: var(--draft-dots); background-size: 12px 12px; }
+  .draft-lg h3 { margin: 16px 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .copytext { margin: 0; font-size: 15px; line-height: 1.85; color: var(--ink); white-space: pre-wrap; }
+  .copytext.hook { font-weight: 600; }
+  .note { margin: 0; font-size: 13px; line-height: 1.7; color: var(--muted); }
+  .titles { display: grid; gap: 8px; }
+  .titles button { display: flex; align-items: flex-start; gap: 8px; min-height: 40px; padding: 8px 10px; border-radius: var(--r-sm); background: #fff; box-shadow: inset 0 0 0 1px var(--line); text-align: left; font-size: 14px; line-height: 1.6; color: var(--ink-2); }
+  .titles button[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--blue); color: var(--ink); font-weight: 600; }
+  .titles .star { flex: none; font-size: 12px; font-weight: 600; line-height: 1.9; color: var(--blue-700); }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tags span { padding: 2px 10px; border-radius: var(--r-pill); background: #fff; box-shadow: inset 0 0 0 1px var(--line); font-size: 12px; color: var(--blue-700); }
+  .thumbs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
+  .thumbs span { display: grid; place-items: center; gap: 3px; aspect-ratio: 1; border-radius: var(--r-sm); background: var(--blue-50); color: var(--blue-700); font-size: 11px; line-height: 1; }
+  .thumbs .ic { width: 18px; height: 18px; }
+  .shots { display: grid; gap: 8px; }
+  .shot { display: grid; grid-template-columns: 62px 1fr; gap: 10px; padding: 9px 10px; border-radius: var(--r-sm); background: #fff; box-shadow: inset 0 0 0 1px var(--line); }
+  .shot b { font-size: 12px; font-weight: 600; line-height: 1.7; color: var(--blue-700); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .shot small { display: block; font-size: 12px; line-height: 1.6; color: var(--muted); }
+  .shot p { margin: 2px 0 0; font-size: 13px; line-height: 1.7; color: var(--ink-2); }
+  .fixed-note { display: flex; align-items: flex-start; gap: 6px; margin-top: 12px; padding: 10px 12px; border-radius: var(--r); background: var(--amber-50); font-size: 13px; line-height: 1.6; color: var(--amber-700); }
+  .fixed-note .ic { width: 16px; height: 16px; margin-top: 3px; }
+  .writing-lg { display: flex; align-items: center; gap: 10px; padding: 48px 0; font-size: 14px; color: var(--muted); }
+  .dots { display: inline-flex; gap: 5px; }
+  .dots i { width: 6px; height: 6px; border-radius: 50%; background: #9ca3af; animation: blink 1s infinite; }
+  .dots i:nth-child(2) { animation-delay: .15s; }
+  .dots i:nth-child(3) { animation-delay: .3s; }
+  .mkt-foot { display: flex; gap: 8px; padding: 10px 12px 4px; flex: none; border-top: 1px solid #f1f5f9; transition: opacity 160ms ease-out; }
+  .mkt-foot .btn { flex: 1; padding: 8px 6px; }
+  .sheet.writing .mkt-foot { opacity: .4; pointer-events: none; }
+  .scriptcard { padding: 12px 14px; }
+  .scriptcard .copytext { font-size: 14px; }
+  .scriptcard .s-actions { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+  .scriptcard .hint { font-size: 11px; color: var(--muted); }
+
+  /* 工具页 */
+  .tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  .tile { display: flex; flex-direction: column; align-items: center; gap: 8px; min-height: 132px; padding: 18px 10px 14px; border-radius: var(--r); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); text-align: center; }
+  .tico { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 14px; }
+  .tico .ic { width: 24px; height: 24px; }
+  .tile b { font-size: 15px; font-weight: 600; line-height: 1.5; color: var(--ink-2); }
+  .tdesc { font-size: 12px; line-height: 1.6; color: var(--muted); }
+  .c-blue { background: var(--blue-50); color: var(--blue-700); }
+  .c-green { background: var(--green-50); color: var(--green-700); }
+  .c-red { background: var(--red-50); color: var(--red-700); }
+  .c-violet { background: var(--violet-50); color: var(--violet-700); }
+  .c-amber { background: var(--amber-50); color: var(--amber-700); }
+
+  /* 资讯页：总部精选，小芬先读 */
+  .badge.blue { background: var(--blue); }
+  .t-violet { background: var(--violet-50); color: var(--violet-700); }
+  .k-cat { background: #f3f4f6; color: #4b5563; }
+  .k-hq { background: var(--ink); color: #fff; }
+  .pg-head .linkbtn { margin-left: auto; }
+  .news-brief { margin-bottom: 12px; padding: 12px 14px 14px; border: 1px solid var(--blue-200); border-radius: var(--r); background-color: #fff; background-image: var(--draft-dots); background-size: 12px 12px; }
+  .news-brief p { margin: 8px 0 10px; font-size: 14px; line-height: 1.7; color: var(--ink); }
+  .cats { display: flex; gap: 8px; margin-bottom: 10px; overflow-x: auto; scrollbar-width: none; }
+  .cats::-webkit-scrollbar { display: none; }
+  .cat { flex: none; min-height: 34px; padding: 4px 14px; border-radius: var(--r-pill); background: #fff; box-shadow: inset 0 0 0 1px var(--line); font-size: 13px; color: var(--ink-2); }
+  .cat[aria-pressed="true"] { background: var(--blue); color: #fff; font-weight: 600; }
+  .nitem { display: grid; grid-template-columns: 12px 1fr; gap: 10px; width: 100%; padding: 14px 14px 12px 10px; text-align: left; }
+  .nitem + .nitem { border-top: 1px solid var(--line); }
+  .ncol { display: block; min-width: 0; }
+  .ndot { width: 8px; height: 8px; margin-top: 7px; border-radius: 50%; background: var(--blue); visibility: hidden; }
+  .nitem.unread .ndot { visibility: visible; }
+  .n-title { display: block; margin-top: 6px; font-size: 16px; font-weight: 600; line-height: 1.5; color: var(--ink-2); }
+  .nitem.unread .n-title { color: var(--ink); }
+  .n-ai { display: flex; align-items: flex-start; gap: 6px; margin-top: 4px; font-size: 13px; line-height: 1.6; color: var(--muted); }
+  .n-ai .ic { width: 14px; height: 14px; margin-top: 3px; color: var(--blue); }
+  .n-meta { display: block; margin-top: 4px; font-size: 12px; line-height: 1.6; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  /* 资讯详情：总结、原文、留言 */
+  .sheet.xtall { height: 92%; }
+  .art-title { margin: 8px 0 6px; font-size: 19px; font-weight: 600; line-height: 1.55; color: var(--ink); }
+  .art-meta { font-size: 12px; line-height: 1.6; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .sum-lg { margin-top: 14px; }
+  .pts { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; counter-reset: pt; }
+  .pts li { position: relative; padding-left: 26px; font-size: 14px; line-height: 1.7; color: var(--ink); counter-increment: pt; }
+  .pts li::before { content: counter(pt); position: absolute; left: 0; top: 3px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--blue-50); color: var(--blue-700); font-size: 11px; font-weight: 600; }
+  .note.rel { font-size: 14px; color: var(--ink-2); }
+  .orig { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 240ms var(--ease-out); }
+  .orig.on { grid-template-rows: 1fr; }
+  .orig-in { min-height: 0; overflow: hidden; }
+  .orig-txt { padding: 6px 2px 2px; }
+  .orig-txt p { margin: 0 0 12px; font-size: 14px; line-height: 1.85; color: var(--ink-2); }
+  .cmt-title { margin: 8px 0 4px; font-size: 15px; font-weight: 600; color: var(--ink); }
+  .comment { display: flex; gap: 10px; padding: 12px 0; }
+  .comment + .comment { border-top: 1px solid #f1f5f9; }
+  .comment .ava { width: 30px; height: 30px; font-size: 12px; }
+  .cmain { flex: 1; min-width: 0; }
+  .chead { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; }
+  .chead b { font-size: 14px; font-weight: 600; color: var(--ink-2); }
+  .cstore { font-size: 12px; color: var(--muted); }
+  .cmain p { margin: 4px 0; font-size: 14px; line-height: 1.7; color: var(--ink); }
+  .cfoot { display: flex; align-items: center; gap: 14px; }
+  .cfoot time { font-size: 12px; color: #9ca3af; }
+  .like { display: inline-flex; align-items: center; gap: 4px; min-height: 30px; padding: 2px 8px 2px 4px; margin: -2px 0 -2px -4px; border-radius: var(--r-pill); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .like .ic { width: 15px; height: 15px; }
+  .like[aria-pressed="true"] { color: var(--red-700); }
+  .like[aria-pressed="true"] .ic { fill: currentColor; }
+  .news-foot { flex: none; padding: 8px 12px 6px; border-top: 1px solid #f1f5f9; }
+  .news-foot .composer { padding: 0; }
+  .news-foot .draft { margin-top: 0; }
+  .draft.writing .draft-head { padding-bottom: 12px; }
+
+  @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  @keyframes blink { 0%, 100% { opacity: .3; } 50% { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition-duration: .01ms !important; animation: none !important; }
+  }
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <div class="brand">罗丽芬经销商助手</div>
+      <h1>「今天」页 · AI 原生原型</h1>
+    </div>
+    <div class="controls">
+      <div class="seg" role="group" aria-label="切换角色" id="roleSeg">
+        <button data-act="role" data-role="guide" aria-pressed="true">美导</button>
+        <button data-act="role" data-role="manager" aria-pressed="false">店长</button>
+        <button data-act="role" data-role="dealer" aria-pressed="false">经销商</button>
+      </div>
+      <button class="ghostbtn press" data-act="reset">重置</button>
+    </div>
+  </header>
+
+  <main class="stage">
+    <div class="phone-wrap">
+      <div class="phone">
+        <div class="island" aria-hidden="true"></div>
+        <div class="screen" id="screen">
+          <div class="status" aria-hidden="true">
+            <span>9:41</span>
+            <svg viewBox="0 0 62 14" fill="currentColor"><rect x="0" y="9" width="3" height="5" rx="1"/><rect x="5" y="6.5" width="3" height="7.5" rx="1"/><rect x="10" y="4" width="3" height="10" rx="1"/><rect x="15" y="1.5" width="3" height="12.5" rx="1"/><path d="M28.5 5.2a7.6 7.6 0 0 1 9.6 0l-1.3 1.5a5.6 5.6 0 0 0-7 0z"/><path d="M30.6 7.9a4.3 4.3 0 0 1 5.4 0l-1.3 1.5a2.3 2.3 0 0 0-2.8 0z"/><circle cx="33.3" cy="11.2" r="1.4"/><rect x="43" y="2.5" width="15" height="9" rx="2.6" fill="none" stroke="currentColor" opacity=".45"/><rect x="44.6" y="4.1" width="10" height="5.8" rx="1.4"/><path d="M59.4 5.4v3.2a1.8 1.8 0 0 0 0-3.2z" opacity=".45"/></svg>
+          </div>
+
+          <div class="body">
+            <section class="page on" data-page="today">
+              <div class="scroll">
+                <header class="me">
+                  <div class="hello" id="hello"></div>
+                  <button class="identity press" id="identity" data-act="accounts"></button>
+                </header>
+
+                <section class="brief" id="brief" aria-label="小芬的早报"></section>
+
+                <section class="sec" id="secTasks">
+                  <div class="sec-head"><h2>今日待办</h2><button class="linkbtn press" data-act="go" data-page="tasks">全部</button></div>
+                  <div class="tasks" id="tasks"></div>
+                </section>
+
+                <section class="sec">
+                  <div class="sec-head"><h2 id="mtitle"></h2><button class="linkbtn press" data-act="metrics-more">查看全部</button></div>
+                  <div class="metrics" id="metrics"></div>
+                </section>
+
+                <section id="material"></section>
+
+                <section id="newsHome"></section>
+              </div>
+            </section>
+
+            <section class="page" data-page="tasks">
+              <div class="scroll">
+                <header class="pg-head"><h2>任务</h2><span class="pg-sub" id="tasksSub"></span></header>
+                <div id="summary"></div>
+                <div class="segline" role="tablist" aria-label="任务状态">
+                  <button role="tab" data-act="tasks-tab" data-tab="todo" id="tabTodo" aria-selected="true">待办</button>
+                  <button role="tab" data-act="tasks-tab" data-tab="done" id="tabDone" aria-selected="false">已完成</button>
+                </div>
+                <div class="tasks" id="tasksPage"></div>
+              </div>
+            </section>
+
+            <section class="page" data-page="marketing">
+              <div class="scroll">
+                <header class="pg-head"><h2>营销</h2><span class="pg-sub">总部做好内容，小芬一键帮你改成各平台的版本</span></header>
+                <div class="metrics mkt-metrics" id="mktMetrics"></div>
+                <div class="segline" role="tablist" aria-label="内容筛选" id="mktFilter">
+                  <button role="tab" data-act="mkt-filter" data-filter="all" aria-selected="true">全部</button>
+                  <button role="tab" data-act="mkt-filter" data-filter="todo" aria-selected="false">待发布</button>
+                  <button role="tab" data-act="mkt-filter" data-filter="done" aria-selected="false">已发布</button>
+                </div>
+                <div id="mktList"></div>
+              </div>
+            </section>
+
+            <section class="page" data-page="news">
+              <div class="scroll">
+                <header class="pg-head"><h2>资讯</h2><span class="pg-sub">总部精选的美业资讯，小芬先帮你读</span><button class="linkbtn press" id="readAll" data-act="news-readall">全部已读</button></header>
+                <div class="news-brief" id="newsBrief"></div>
+                <div class="cats" id="newsCats" role="group" aria-label="资讯分类">
+                  <button class="cat press" data-act="news-cat" data-cat="all" aria-pressed="true">全部</button>
+                  <button class="cat press" data-act="news-cat" data-cat="skill" aria-pressed="false">销售技巧</button>
+                  <button class="cat press" data-act="news-cat" data-cat="product" aria-pressed="false">产品知识</button>
+                  <button class="cat press" data-act="news-cat" data-cat="industry" aria-pressed="false">行业动态</button>
+                  <button class="cat press" data-act="news-cat" data-cat="platform" aria-pressed="false">平台规则</button>
+                  <button class="cat press" data-act="news-cat" data-cat="company" aria-pressed="false">公司动态</button>
+                </div>
+                <div id="newsList"></div>
+              </div>
+            </section>
+
+            <section class="page" data-page="tools">
+              <div class="scroll">
+                <header class="pg-head"><h2>工具</h2><span class="pg-sub">收发货、库存这些照常在这里办</span></header>
+                <div class="tiles" id="tools"></div>
+              </div>
+            </section>
+
+            <div class="bottom">
+              <button class="dock press" id="dock" data-act="chat">
+                <span class="glyph" id="dockGlyph"></span>
+                <span class="dock-text" id="dockText"></span>
+                <span class="ask">问一问</span>
+              </button>
+              <nav class="tabbar" aria-label="底部导航">
+                <button class="tab" data-act="go" data-page="today" aria-current="page"><span class="ti" data-ic="sun"></span>今天</button>
+                <button class="tab" data-act="go" data-page="tasks"><span class="ti" data-ic="tasks"></span>任务<span class="badge" id="badge"></span></button>
+                <button class="tab" data-act="go" data-page="marketing"><span class="ti" data-ic="mega"></span>营销<span class="dot" id="mktDot"></span></button>
+                <button class="tab" data-act="go" data-page="news"><span class="ti" data-ic="news"></span>资讯<span class="badge blue" id="newsBadge"></span></button>
+                <button class="tab" data-act="go" data-page="tools"><span class="ti" data-ic="grid"></span>工具</button>
+              </nav>
+            </div>
+          </div>
+
+          <div class="scrim" id="scrim"></div>
+
+          <section class="sheet" id="chat" aria-label="和小芬对话">
+            <header class="sh-head">
+              <span class="glyph" id="shGlyph"></span>
+              <div><div class="sh-name">小芬</div><div class="sh-sub" id="shSub"></div></div>
+              <button class="iconbtn press" data-act="close" aria-label="收起对话"><span id="shClose"></span></button>
+            </header>
+            <div class="msgs" id="msgs"></div>
+            <div class="chips-row" id="chips"></div>
+            <form class="composer" id="composer">
+              <span class="holdbtn" aria-hidden="true" id="holdIc"></span>
+              <input id="chatInput" type="text" autocomplete="off" placeholder="也可以自己打字">
+              <button class="send press" type="submit" aria-label="发送"><span id="sendIc"></span></button>
+            </form>
+            <p class="ai-note">内容由 AI 生成，请确认后再发送</p>
+          </section>
+
+          <section class="sheet small" id="accounts" aria-label="切换账号">
+            <header class="sh-head">
+              <div><div class="sh-name">切换账号</div><div class="sh-sub">一个微信可绑定多个经销商身份</div></div>
+              <button class="iconbtn press" data-act="close" aria-label="关闭"><span id="accClose"></span></button>
+            </header>
+            <div class="accs" id="accList"></div>
+          </section>
+
+          <section class="sheet tall" id="mkt" aria-label="成稿">
+            <header class="sh-head">
+              <span class="picon" id="mktIcon"></span>
+              <div><div class="sh-name" id="mktName"></div><div class="sh-sub" id="mktSub"></div></div>
+              <button class="iconbtn press" data-act="close" aria-label="关闭成稿"><span class="ti" data-ic="close"></span></button>
+            </header>
+            <div class="mkt-body" id="mktBody"></div>
+            <div class="mkt-foot">
+              <button class="btn ghost press" data-act="mkt-copy">复制文案</button>
+              <button class="btn ghost press" data-act="mkt-save">保存图片</button>
+              <button class="btn solid press" data-act="mkt-publish">我已发布</button>
+            </div>
+            <p class="ai-note">内容由 AI 生成，发布前请确认 · 系统不代发</p>
+          </section>
+
+          <section class="sheet xtall" id="news" aria-label="资讯详情">
+            <header class="sh-head">
+              <span class="picon t-violet" id="newsIcon"></span>
+              <div><div class="sh-name" id="newsCrumb"></div><div class="sh-sub" id="newsSub"></div></div>
+              <button class="iconbtn press" data-act="close" aria-label="关闭资讯"><span class="ti" data-ic="close"></span></button>
+            </header>
+            <div class="mkt-body" id="newsBody"></div>
+            <div class="news-foot" id="newsFoot"></div>
+            <p class="ai-note">小芬的总结由 AI 生成，仅供参考，以原文为准</p>
+          </section>
+
+          <div class="toast" id="toast" role="status"></div>
+        </div>
+      </div>
+    </div>
+
+    <aside class="hints">
+      <h2>演示时可以这样点</h2>
+      <ol>
+        <li><b>1</b><span>点早报里的「开始回访」或任意待办，话术会逐字写出。</span></li>
+        <li><b>2</b><span>选一个回访结果，小芬提下一步，点「好，帮我记上」。</span></li>
+        <li><b>3</b><span>点底部对话条和示例问题，写操作会先问你一句。</span></li>
+        <li><b>4</b><span>点「任务」：店长和经销商能按员工、门店看进度。</span></li>
+        <li><b>5</b><span>点「营销」：一键朋友圈、小红书、抖音，发完点「我已发布」。</span></li>
+        <li><b>6</b><span>点「资讯」：小芬把总部精选总结成 3 个要点，看完能留言。</span></li>
+        <li><b>7</b><span>右上角切换角色，三种角色看到的今天不一样。</span></li>
+      </ol>
+      <p>原型里的人名、门店、单号、金额都是虚构数据，只用于演示。</p>
+    </aside>
+  </main>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ---------- 图标：只用这一套 ---------- */
+  const PATHS = {
+    spark: '<path d="M12 3.2l1.7 5.3a2 2 0 0 0 1.3 1.3l5.3 1.7-5.3 1.7a2 2 0 0 0-1.3 1.3L12 19.8l-1.7-5.3a2 2 0 0 0-1.3-1.3L3.7 11.5l5.3-1.7a2 2 0 0 0 1.3-1.3z"/>',
+    bolt: '<path d="M13 3L5 13.5h6L11 21l8-10.5h-6z"/>',
+    chevR: '<path d="M9.5 6l6 6-6 6"/>',
+    chevD: '<path d="M6 9.5l6 6 6-6"/>',
+    mic: '<rect x="9" y="3.5" width="6" height="10.5" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5"/>',
+    send: '<path d="M12 19V5.5M6 11.5l6-6 6 6"/>',
+    phone: '<path d="M6.2 3.5h2.9l1.5 3.9-2 1.5a11.5 11.5 0 0 0 6.5 6.5l1.5-2 3.9 1.5v2.9a1.8 1.8 0 0 1-2 1.8A16.5 16.5 0 0 1 4.4 5.5a1.8 1.8 0 0 1 1.8-2z"/>',
+    check: '<path d="M5.5 12.5l4.2 4.2L18.5 8"/>',
+    close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+    arrow: '<path d="M5 12h13M13 6.5l5.5 5.5-5.5 5.5"/>',
+    sun: '<circle cx="12" cy="12" r="3.8"/><path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M5.6 18.4l1.6-1.6M16.8 7.2l1.6-1.6"/>',
+    tasks: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 12.4l2.4 2.4 4.6-5.2"/>',
+    image: '<rect x="3.5" y="5" width="17" height="14" rx="3"/><circle cx="9" cy="10" r="1.5"/><path d="M4.5 17l4.8-3.8 3.6 2.8 2.8-2.1 3.8 3"/>',
+    grid: '<rect x="4" y="4" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="2"/>',
+    mega: '<path d="M3.5 10.5v3A1.5 1.5 0 0 0 5 15h2.3l10.2 4.6a.8.8 0 0 0 1.1-.7V5.1a.8.8 0 0 0-1.1-.7L7.3 9H5a1.5 1.5 0 0 0-1.5 1.5z"/><path d="M8.3 15.4l.9 3.4a1.2 1.2 0 0 0 1.2.9h.4M20.3 10.2a2.7 2.7 0 0 1 0 3.6"/>',
+    moments: '<path d="M12 4a8 8 0 1 0 3.5 15.2L20 20l-.9-4.4A8 8 0 0 0 12 4z"/>',
+    xhs: '<rect x="4.5" y="4" width="15" height="16" rx="3"/><path d="M8.5 9h7M8.5 13h4.5"/>',
+    dy: '<path d="M14 4v10.3a3.9 3.9 0 1 1-3.3-3.85"/><path d="M14 5.3a4.7 4.7 0 0 0 4.7 4.5"/>',
+    inbox: '<path d="M3.5 13.5v3A2.5 2.5 0 0 0 6 19h12a2.5 2.5 0 0 0 2.5-2.5v-3M3.5 13.5H8l1.5 2.5h5l1.5-2.5h4.5M12 4v8.2M8.8 9l3.2 3.2L15.2 9"/>',
+    plane: '<path d="M20 4L3.5 10.5l6 2.5 2.5 6zM20 4l-10.5 9"/>',
+    undo: '<path d="M8 6L4 10l4 4M4 10h10a5.5 5.5 0 0 1 0 11h-3"/>',
+    layers: '<path d="M12 3.5l8.5 4.3L12 12.1 3.5 7.8zM3.5 12l8.5 4.3 8.5-4.3M3.5 16.2l8.5 4.3 8.5-4.3"/>',
+    staff: '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19.5a5.5 5.5 0 0 1 11 0M16 5.3a3.2 3.2 0 0 1 0 5.4M17.5 14.2a5.5 5.5 0 0 1 3 5.3"/>',
+    news: '<path d="M6.5 4.5h11a1.5 1.5 0 0 1 1.5 1.5v13.5H6.5A2.5 2.5 0 0 1 4 17V6a1.5 1.5 0 0 1 1.5-1.5zM19 8.5h.5a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H19M7.5 8.5h6M7.5 12h6M7.5 15.5h4"/>',
+    heart: '<path d="M12 19.4s-7.3-4.3-7.3-9.2a4 4 0 0 1 7.3-2.3 4 4 0 0 1 7.3 2.3c0 4.9-7.3 9.2-7.3 9.2z"/>'
+  };
+  const FILL = { spark: 1, bolt: 1 };
+  const svg = name => '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"' + (FILL[name] ? ' fill="currentColor">' : ' fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">') + PATHS[name] + '</svg>';
+  const glyph = '<span class="glyph">' + svg('spark') + '</span>';
+
+  /* ---------- 三种角色的「今天」 ---------- */
+  /* ---------- 营销内容：总部做好，小芬一键改成各平台的版本 ---------- */
+  const PLATFORMS = {
+    fx: { label: '朋友圈', btn: '一键朋友圈', icon: 'moments', out: '朋友圈文案' },
+    xhs: { label: '小红书', btn: '一键小红书', icon: 'xhs', out: '小红书笔记' },
+    dy: { label: '抖音', btn: '一键抖音', icon: 'dy', out: '抖音口播脚本' }
+  };
+  const MKT = [
+    {
+      id: 'c1', pack: '图文 5 张 · 文案 3 版', title: '换季保湿专题', from: '总部今天 09:12 派发', pub: 128, pre: {},
+      fx: {
+        text: '这几天风一吹脸就开始紧绷的姐妹举手。不是缺水，是锁不住水。\n店里这周给补水护理加了「锁水」这一步，做完当天上妆都服帖。\n想来试的私我，周三、周五上午都有位置。',
+        images: 3, hint: '护理前后对比放第 1 张，第 2 张放产品，第 3 张放店内环境'
+      },
+      xhs: {
+        titles: ['换季脸紧绷？我在店里学到 3 步锁水法', '风一吹脸就干？补水别只拍水', '换季保湿，第 3 步才是关键'],
+        body: '最近风一吹脸就紧绷，上妆还卡粉。\n\n在店里跟着做了几次，记下这 3 步：\n1. 先用温毛巾敷 30 秒\n2. 精华按 2 泵，掌心搓热再按压上脸\n3. 最后用面霜封住，这步别省\n\n做完当天上妆真的服帖很多。敏感肌的话第 1 步时间减半。\n\n想试的姐妹可以来店里找我，周三、周五上午都在。',
+        tags: ['换季护肤', '保湿', '干皮自救', '补水护理', '护肤日常'],
+        images: 4, hint: '首图用前后对比，第 2 张放产品，后 2 张放步骤图'
+      },
+      dy: {
+        hook: '风一吹脸就紧绷的，进来听我说 30 秒。',
+        shots: [
+          ['0–3 秒', '对着镜头，手指轻点脸颊', '风一吹脸就紧绷的，进来听我说 30 秒。'],
+          ['3–12 秒', '坐在护理床边，手里拿精华', '不是你缺水，是锁不住水。先敷温毛巾 30 秒，再按两泵精华，掌心搓热往上按压。'],
+          ['12–22 秒', '镜头给面霜和涂面霜的手', '关键在最后一步：用面霜封住。这步省了，前面全白做。'],
+          ['22–30 秒', '回到镜头，微笑', '周三、周五上午我在店里，想试的评论区扣 1。']
+        ],
+        tags: ['换季护肤', '保湿小妙招', '美容师日常'],
+        tip: '竖屏拍，护理床边自然光最好。口播照着念就行，不用背。'
+      }
+    },
+    {
+      id: 'c2', pack: '图文 4 张 · 文案 2 版', title: '熬夜急救面膜', from: '总部 3 天前 16:40 派发', pub: 86, pre: { xhs: '昨天' },
+      fx: {
+        text: '昨晚又熬夜了，早上脸色真的没法看。\n出门前敷了店里这款舒缓面膜 10 分钟，上妆才没那么卡。\n最近总熬夜的姐妹可以来店里试试，我给你们留两片。',
+        images: 3, hint: '面膜放床头拍第 1 张，第 2 张放敷面特写，第 3 张放产品'
+      },
+      xhs: {
+        titles: ['熬夜后脸色差？我早上只做这一件事', '急救面膜怎么选，美容师只看这一点', '总熬夜的姐妹，这片面膜帮过我很多个早上'],
+        body: '昨晚追剧到两点，早上起来脸黄还出油。\n\n我的急救流程就三步：\n1. 冷水拍脸 10 下，先把油压下去\n2. 舒缓面膜冷藏 5 分钟再敷，10 分钟就摘\n3. 正常上妆，粉底里别再混精华\n\n面膜选温和的，成分表越短越好，敏感肌先在耳后试。\n\n店里这款我这周自己也在用，想试的来找我。',
+        tags: ['熬夜急救', '面膜推荐', '早上护肤', '美容师日常'],
+        images: 4, hint: '首图放面膜和闹钟同框，后面放三步流程'
+      },
+      dy: {
+        hook: '熬夜的姐妹，早上别急着上妆。',
+        shots: [
+          ['0–3 秒', '素颜对镜头，指眼下', '熬夜的姐妹，早上别急着上妆。'],
+          ['3–13 秒', '洗手台前，冷水拍脸', '先冷水拍 10 下，把油压下去，不然粉底全卡在 T 区。'],
+          ['13–23 秒', '从冰箱拿面膜，敷上', '面膜提前放冷藏，敷 10 分钟就摘，别贪久。'],
+          ['23–30 秒', '对镜头，展示上妆后的脸', '再做正常上妆，服帖很多。想试的评论区扣 1。']
+        ],
+        tags: ['熬夜护肤', '急救面膜', '早八人'],
+        tip: '在洗手台实拍，开头 3 秒一定要素颜出镜。'
+      }
+    },
+    {
+      id: 'c3', pack: '短视频脚本 + 封面图', title: '年底礼物清单', from: '总部上周五 10:05 派发', pub: 54, pre: {},
+      fixed: '已自动改掉 1 处不合规表述：「最有面子」改为「很有面子」',
+      fx: {
+        text: '一到年底就不知道送什么？\n我按预算整理了一份护理礼清单，分了三档，送妈妈、送闺蜜都用得上。\n要清单的私我，我发给你。',
+        images: 2, hint: '第 1 张放礼盒摆拍，第 2 张放手写清单'
+      },
+      xhs: {
+        titles: ['年底送礼不踩雷：护理礼清单按预算分好了', '送妈妈送闺蜜都行，这份护理礼清单收好', '预算 300 以内，也能送出很有面子的护理礼'],
+        body: '每年年底都被问送什么，今年干脆整理成清单。\n\n按预算分了三档：\n100 以内：小样礼盒，送同事邻居\n100 到 300：单片面膜加护手霜，送闺蜜\n300 以上：护理卡加正装，送妈妈婆婆\n\n都是店里常被回头客买走的，按预算选就行。包装可以帮忙写贺卡。\n\n要完整版的评论区扣清单。',
+        tags: ['年底送礼', '礼物清单', '护理礼盒', '送妈妈的礼物'],
+        images: 4, hint: '首图放三档礼盒的合影，后面每档各一张'
+      },
+      dy: {
+        hook: '年底送礼还在纠结？30 秒给你一份清单。',
+        shots: [
+          ['0–3 秒', '桌上摆三档礼盒，手依次点', '年底送礼还在纠结？30 秒给你一份清单。'],
+          ['3–12 秒', '拿起第一档', '100 以内，小样礼盒，送同事邻居，拿到手不尴尬。'],
+          ['12–22 秒', '拿起第二档、第三档', '100 到 300，面膜加护手霜送闺蜜。300 以上，护理卡加正装，送妈妈婆婆很有面子。'],
+          ['22–30 秒', '回到镜头', '要完整清单的，评论区扣清单，我发给你。']
+        ],
+        tags: ['年底送礼', '礼物清单', '美容师推荐'],
+        tip: '礼盒提前摆好，一次拍完。三档要按从便宜到贵的顺序拿。'
+      }
+    },
+    {
+      id: 'c4', pack: '朋友圈 + 顾客群文案', title: '门店护理体验日', from: '总部上周二派发', pub: 203, pre: { fx: '上周二' },
+      fx: {
+        text: '这周六店里做体验日，补水护理体验价 39.9，位置只有 12 个。\n带朋友来，两个人都送小样。\n想来的直接私我占位。',
+        images: 2, hint: '第 1 张放体验价海报，第 2 张放护理室环境'
+      },
+      xhs: {
+        titles: ['39.9 做一次补水护理，这家店本周六开放', '周末不知道去哪？来做个补水护理', '第一次做护理，我推荐这个体验日'],
+        body: '这周六店里做体验日，补水护理体验价 39.9。\n\n流程大概 40 分钟：清洁、补水、锁水，做完脸上是那种喝饱水的感觉。\n\n位置只有 12 个，带朋友来两个人都送小样。\n\n第一次做护理也不用担心，做之前会先帮你测皮肤状态，全程不推销。\n\n想来可以私信我占位。',
+        tags: ['补水护理', '体验日', '周末去哪', '美容院推荐'],
+        images: 3, hint: '首图放海报，第 2 张放护理室，第 3 张放小样'
+      },
+      dy: {
+        hook: '这周六 39.9 做一次补水护理，位置只有 12 个。',
+        shots: [
+          ['0–3 秒', '对镜头，举三根手指', '这周六 39.9 做一次补水护理，位置只有 12 个。'],
+          ['3–13 秒', '在护理室走一圈', '全程 40 分钟，清洁、补水、锁水，做之前先帮你测皮肤状态。'],
+          ['13–22 秒', '展示小样', '带朋友来，两个人都送小样。'],
+          ['22–28 秒', '回到镜头', '全程不推销。想来评论区扣 1，我给你占位。']
+        ],
+        tags: ['补水护理', '体验日', '美容师日常'],
+        tip: '提前把护理室收拾好，开自然光拍。'
+      }
+    }
+  ];
+
+  /* ---------- 任务页的汇总与已完成 ---------- */
+  const SUMMARY = {
+    guide: { type: 'self', title: '本周回访', done: 18, total: 21, foot: '回访带来复购 3 单' },
+    manager: { type: 'people', title: '按员工汇总', rows: [
+      { name: '王倩', sub: '美导', todo: 6, od: 3, pct: 62.5 },
+      { name: '李婷', sub: '美导', todo: 4, od: 2, pct: 71.4 },
+      { name: '周敏', sub: '美导', todo: 5, od: 0, pct: 85.7 }
+    ] },
+    dealer: { type: 'people', title: '按门店汇总', rows: [
+      { name: '拱墅店', sub: '店长 黄敏', todo: 14, od: 6, pct: 58.1 },
+      { name: '余杭店', sub: '店长 徐磊', todo: 11, od: 3, pct: 66.7 },
+      { name: '滨江店', sub: '店长 孙悦', todo: 12, od: 2, pct: 70.0 },
+      { name: '西湖店', sub: '店长 陈立', todo: 9, od: 5, pct: 77.8 }
+    ] }
+  };
+  const DONE_SEEDS = {
+    guide: [
+      ['after', '售后回访孙女士', '已联系', '昨天 15:20'],
+      ['repurchase', '复购提醒郑先生', '已复购 · 2 件', '昨天 11:04'],
+      ['follow', '回访吴阿姨', '有意向 · 周末到店', '周二'],
+      ['material', '发《熬夜急救面膜》小红书笔记', '带来 4 位咨询', '3 天前']
+    ],
+    manager: [
+      ['stock', '提交上周补货单', '3 个产品 · 120 件', '昨天 16:42'],
+      ['exception', '异常单缺件已补齐', '总部昨天处理完', '周二'],
+      ['manage', '提醒李婷处理逾期回访', '她当天完成 2 条', '周二'],
+      ['material', '派发《熬夜急救面膜》给 3 位同事', '已发 2 人次', '3 天前']
+    ],
+    dealer: [
+      ['receive', '提醒拱墅店验货', '当天已确认收货', '昨天 17:10'],
+      ['stock', '提交调拨单', '400 件到 4 家门店', '昨天'],
+      ['manage', '提醒余杭店店长', '当天完成 3 条', '周二'],
+      ['material', '转发《年底礼物清单》到辖区群', '9 家门店已发', '上周五']
+    ]
+  };
+  const MKT_STATS = {
+    guide: { base: 3, bl: '本月已发', rest: [['11', '带来咨询'], ['第 2', '店内排名']] },
+    manager: { base: 7, bl: '本店已发人次', rest: [['3 人', '参与同事'], ['2 条', '待派给同事']] },
+    dealer: { base: 37, bl: '辖区已发人次', rest: [['9 / 12', '已发门店'], ['128', '单条最高']] }
+  };
+  const TOOLS = {
+    guide: [
+      ['inbox', '收货管理', '查看和处理收货流转单', 'c-blue'],
+      ['plane', '发货 / 退货管理', '扫码发货，查看发货记录', 'c-green'],
+      ['mic', '业绩登记', '按住说一句话，出草稿', 'c-amber'],
+      ['layers', '库存', '查本店库存和预警', 'c-violet']
+    ],
+    manager: [
+      ['inbox', '收货管理', '查看和处理收货流转单', 'c-blue'],
+      ['plane', '发货 / 退货管理', '扫码发货，查看发货记录', 'c-green'],
+      ['undo', '用户退货', '处理退货，回收积分', 'c-red'],
+      ['mic', '业绩登记', '按住说一句话，出草稿', 'c-amber'],
+      ['staff', '美容师管理', '新增、删除美容师', 'c-violet'],
+      ['layers', '库存', '查本店库存和预警', 'c-blue']
+    ],
+    dealer: [
+      ['inbox', '收货管理', '查看和处理收货流转单', 'c-blue'],
+      ['plane', '发货 / 退货管理', '扫码发货，查看发货记录', 'c-green'],
+      ['layers', '库存', '查仓库库存和预警', 'c-violet'],
+      ['staff', '门店管理', '辖区门店和店长', 'c-amber']
+    ]
+  };
+
+  /* ---------- 在营销页唤起小芬时的两个示例 ---------- */
+  const MKT_FLOWS = {
+    mfx: { q: '帮我写一条换季保湿的朋友圈', stage: '正在读总部的素材…', tools: [['查内容', '0.5 秒']],
+      text: '按总部这期的换季保湿专题，用你平时的口吻写了一版：',
+      card: { type: 'script', text: MKT[0].fx.text },
+      link: '去营销页看小红书和抖音版', go: 'marketing' },
+    mstat: { q: '这个月我发了几条？', stage: '正在查发布记录…', tools: [['查发布', '0.6 秒']],
+      text: '这个月你发了 3 条，带来 11 位顾客到店咨询。再发 1 条就追上店里的小王。',
+      card: { type: 'metrics', items: [['3', '本月已发', ''], ['11', '带来咨询', ''], ['第 2', '店内排名', '']] },
+      link: '去营销页再发一条', go: 'marketing' }
+  };
+  const MKT_CHIPS = [{ k: 'mfx', q: '帮我写一条换季保湿的朋友圈' }, { k: 'mstat', q: '这个月我发了几条？' }];
+  const DOCK = {
+    guide: { tasks: '问小芬：这周我完成了多少？', marketing: '问小芬：帮我写一条朋友圈', news: '问小芬：今天有什么新资讯？', tools: '问小芬：业绩怎么登记？' },
+    manager: { tasks: '问小芬：今天谁的任务逾期了？', marketing: '问小芬：帮我写一条朋友圈', news: '问小芬：今天有什么新资讯？', tools: '问小芬：怎么上报异常？' },
+    dealer: { tasks: '问小芬：哪家门店积压最多？', marketing: '问小芬：帮我写一条朋友圈', news: '问小芬：今天有什么新资讯？', tools: '问小芬：怎么发起调拨？' }
+  };
+
+  /* ---------- 资讯中心：总部精选美业资讯，小芬先读 ---------- */
+  const NEWS_CATS = { skill: '销售技巧', product: '产品知识', industry: '行业动态', platform: '平台规则', company: '公司动态' };
+  const NEWS = [
+    {
+      id: 'n1', cat: 'company', title: '扫码验真页可以看产品检测报告了', source: '总部运营', from: '今天 08:30', reads: 286, top: true, fresh: true,
+      ai: '顾客扫产品码验真时，能直接看到这一批的检测报告，回访时多了一个让人放心的由头。',
+      points: ['顾客扫任意一个产品码，验真页底部多了「查看检测报告」', '报告按批次出，和顾客手里这盒是对得上的', '门店不用做任何操作，已经全量上线'],
+      takeaway: '回访时提一句「现在扫码能看到检测报告」，比讲成分更容易让顾客放心。',
+      body: ['从今天起，顾客用微信扫描产品上的二维码进入验真页，往下滑就能看到这个产品所属批次的检测报告，包括检测机构、检测日期和各项指标的结论。', '报告是按批次提供的。同一批次的产品对应同一份报告，所以顾客看到的就是自己手里这盒产品的报告，不是一张通用图。', '这次更新不需要门店做任何配置。之前已经卖出去的产品，只要批次信息完整，同样可以查看。'],
+      comments: [
+        { name: '孙悦', role: '店长', store: '滨江店', time: '2 小时前', text: '上午已经有顾客自己发现了，说看着放心。', likes: 6 },
+        { name: '罗丽芬总部', hq: true, time: '1 小时前', text: '大家回访时可以顺带提一下。有顾客反馈报告打不开的，把码值发到辖区群里，我们来查批次。', likes: 18 }
+      ],
+      aiComment: '今天回访时试了一下，跟顾客说扫码能看到她那盒的检测报告，她当场就扫了，说比听我讲成分靠谱。建议把这句话加进回访话术。',
+      aiCommentAlt: '这个功能对老顾客特别有用，不用再解释产品是不是正品。希望以后报告里能加上适用肤质，回访更好开口。'
+    },
+    {
+      id: 'n2', cat: 'skill', title: '年底客流下降，4 家门店这样把体验日做起来', source: '总部精选 · 转自门店经营观察', from: '昨天 17:20', reads: 412, fresh: true,
+      ai: '4 家门店做体验日的共同点：名额有限、带朋友有礼、全程不推销。',
+      points: ['名额限定在 10 到 12 个，报满就关，比长期有效的报名多三成', '带朋友来两人都送小样，老客带新客最划算', '体验全程不推销，想成交放到第二天的回访里'],
+      takeaway: '营销页里的「门店护理体验日」就是按这个思路做的。发的时候把「只有 12 个位置」写进第一句。',
+      body: ['11 月以来，不少门店反映工作日客流明显下降。我们看了杭州区域 4 家门店最近一个月的做法，它们都在做体验日，而且有三件事是相同的。', '第一是限制名额。每场只放 10 到 12 个位置，报满就关。和长期有效的报名相比，限定名额的报名量多了三成左右。第二是老客带新客：带一位朋友来，两个人都送小样。这 4 家店里，新客有六成以上是老客带来的。', '第三是体验全程不推销。顾客做完就走，第二天由美容师回访询问感受。有购买意愿的，在回访里再推荐。店长们反馈，这样做的成交率比当场推销高，顾客也没有反感。'],
+      comments: [
+        { name: '黄敏', role: '店长', store: '拱墅店', time: '昨天 18:02', text: '我们上周六试了一场，12 个位置两天就报满了。', likes: 9 },
+        { name: '王倩', role: '美导', store: '西湖店', time: '昨天 19:14', text: '不推销这条最难忍住，但确实第二天回访的时候顾客态度好很多。', likes: 5 },
+        { name: '罗丽芬总部', hq: true, time: '今天 09:00', text: '体验日的名额海报在营销页的「门店护理体验日」里，可以直接用。', likes: 12 }
+      ],
+      aiComment: '我们店上次体验日没限名额，来的人反而少。下次按这个做法，只放 12 个位置试试。',
+      aiCommentAlt: '全程不推销这条最有用。当场忍住，第二天回访再推荐，顾客接受度高很多。'
+    },
+    {
+      id: 'n3', cat: 'platform', title: '美妆短视频内容规范更新，这 4 类表述别再用', source: '总部精选 · 转自平台规则', from: '昨天 10:05', reads: 538, fresh: true,
+      ai: '主要卡 4 类表述：医疗功效、绝对化用语、暗示疗效的对比、没有依据的成分功效。',
+      points: ['「修复」「消炎」这类医疗功效词不能用，可以换成「舒缓」「温和」', '「第一」「最有效」等绝对化用语，命中会被限流', '前后对比要标注「效果因人而异」，不能暗示疗效', '成分功效要有依据，没有依据的写「含有」，不写「能」'],
+      takeaway: '营销页的抖音成稿，小芬发给你之前已经按这份规范检查过。自己另外加的文字，注意避开这 4 类。',
+      body: ['短视频平台本周更新了美妆类目的内容规范，集中在四类表述上。总部运营整理了一份对照表，这里说重点。', '医疗功效是第一条。修复、消炎、祛痘这类词都属于医疗功效表述，生活美容和化妆品都不能用，可以换成舒缓、温和、改善外观等说法。第二条是绝对化用语，第一、最有效、顶级，命中后视频会被限流。', '第三条是对比内容。使用前后对比画面的，需要在画面里标注「效果因人而异」。第四条是成分功效：讲某个成分的作用要有依据，没有依据的，写「含有」而不是「能」，避免被判定为虚假宣传。'],
+      comments: [
+        { name: '刘敏', role: '操作员', store: '杭州区域经销商', time: '昨天 11:30', text: '已经转给辖区 9 家店了，让她们发之前对一遍。', likes: 7 },
+        { name: '李婷', role: '美导', store: '西湖店', time: '昨天 13:05', text: '之前有一条视频用了「修复」，难怪一直没量。', likes: 4 }
+      ],
+      aiComment: '对照了一遍自己发过的视频，有两条用了「修复」。以后发之前让小芬先检查一下。',
+      aiCommentAlt: '建议总部把这份对照表做成一张图，我们发朋友圈的时候可以直接对照着看。'
+    },
+    {
+      id: 'n4', cat: 'industry', title: '成分观察：明年春季保湿市场的 3 个方向', source: '总部精选 · 转自行业报告', from: '昨天 09:00', reads: 197, fresh: false,
+      ai: '行业报告看好 3 个方向：锁水型保湿、敏感肌温和配方、用肤感代替功效做卖点。',
+      points: ['锁水排在补水前面，顾客开始在意「能留住多少」', '敏感肌温和配方增长最快，配方表越短越受欢迎', '卖点从「含什么成分」转向「用完什么感觉」'],
+      takeaway: '焕活系列正好在锁水这条线上。顾客问「有什么不一样」，可以从锁水讲起，不用背成分。',
+      body: ['这是总部精选的一份行业报告要点，展望明年春季的保湿市场。', '第一个方向是锁水。过去两年讲保湿都在讲补水，现在顾客更在意水分能不能留在皮肤里，「锁水」成了新的关键词。第二个方向是敏感肌温和配方，这是增长最快的一块，配方表短、成分简单的产品更受欢迎。', '第三个方向是卖点表达的变化。顾客对成分名的记忆负担越来越重，「用完是什么感觉」比「含有什么成分」更能打动人。'],
+      comments: [
+        { name: '徐磊', role: '店长', store: '余杭店', time: '昨天 12:40', text: '锁水这个词确实好讲，顾客一听就懂。', likes: 3 }
+      ],
+      aiComment: '「用完什么感觉」这个说法很好用，比背成分名自然多了，下次回访试试。',
+      aiCommentAlt: '我们店敏感肌顾客不少，温和配方这条可以在回访里多提。'
+    },
+    {
+      id: 'n5', cat: 'skill', title: '案例：一位美导怎么把复购率做到 46%', source: '总部精选 · 转自门店经营观察', from: '上周五 16:20', reads: 364, fresh: false,
+      ai: '她只做三件事：卖出去两天内一定回访、按用量算复购日、每次只提一个建议。',
+      points: ['售出后两天内必回访，先问使用感受，不提新产品', '按顾客的用量推算用完的日子，提前一周提醒', '每次回访只提一个建议，不贪多'],
+      takeaway: '任务页里的「复购提醒」和「售后回访」，就是按这个做法排的。',
+      body: ['这位美导在浙江一家门店工作了三年，名下老客的复购率是 46%，店里平均是 31%。总部整理了她的做法，主要是三件事。', '第一，卖出去两天内一定回访，只问使用感受，不提任何新产品。第二，她会按顾客的用量推算产品用完的日子，提前一周提醒，提醒的话术很短，只说日子到了，不催。', '第三，每次回访只提一个建议。顾客这次接受了，下次再提下一个。她说一次提三个，顾客一个也记不住。'],
+      comments: [
+        { name: '周敏', role: '美导', store: '西湖店', time: '上周五 17:02', text: '按用量算复购日这个我们现在的任务里已经有了，确实好用。', likes: 8 },
+        { name: '陈立', role: '店长', store: '西湖店', time: '上周五 18:15', text: '一次只提一个建议，我准备在周会上讲讲。', likes: 5 }
+      ],
+      aiComment: '现在系统给的复购提醒就是按这个思路做的，用了一周，顾客没有觉得被催。',
+      aiCommentAlt: '一次只提一个建议，这条我要记下来，以前总是恨不得一次全讲完。'
+    },
+    {
+      id: 'n6', cat: 'product', title: '敏感肌顾客护理前，这 3 个问题要先问', source: '总部培训', from: '上周三 10:00', reads: 151, fresh: false,
+      ai: '护理前先问三件事：最近有没有泛红刺痛、正在用什么药、上次护理后有没有不舒服。',
+      points: ['最近一周有没有泛红、刺痛或脱皮，有就先不做去角质', '正在使用外用药的，护理前要问清楚', '上次护理后如果不舒服，这次换更温和的方案'],
+      takeaway: '给敏感肌顾客做护理之前，先把这三个问题问一遍，再定方案。',
+      body: ['这是总部培训整理的一份护理前沟通要点，针对敏感肌顾客。', '护理前需要先问清楚三个问题。第一，最近一周皮肤有没有泛红、刺痛或脱皮。如果有，这次不做去角质类的项目。第二，目前是否在使用外用药物。正在用药的顾客，护理方案需要更保守。', '第三，上一次护理之后皮肤有没有不舒服。如果有过，这次要换成更温和的方案，并且在护理前先做小面积测试。'],
+      comments: [
+        { name: '孙悦', role: '店长', store: '滨江店', time: '上周三 11:20', text: '新来的美容师我都让她把这三个问题背下来。', likes: 6 }
+      ],
+      aiComment: '第三条容易漏。以后给敏感肌顾客做护理，先翻一下上次的记录。',
+      aiCommentAlt: '建议把这三个问题加到顾客档案里，每次护理前勾一遍就不会漏。'
+    }
+  ];
+  const AVA = { 店长: 'background:#ecfdf5;color:#047857', 美导: 'background:#eff6ff;color:#1d4ed8', 操作员: 'background:#f5f3ff;color:#6d28d9', 总部: 'background:#111827;color:#fff' };
+  const CROLE = { 店长: 'k-after', 美导: 'k-follow', 操作员: 'k-repurchase', 总部: 'k-hq' };
+  const NEWS_FLOWS = {
+    nbrief: { q: '今天有什么值得看的资讯？', stage: '正在读今天的资讯…', tools: [['读资讯', '1.3 秒']],
+      text: '今天总部推了 3 条。最值得看的是一物一码的新功能：顾客扫码验真就能看到检测报告，回访时多了一个由头。',
+      card: { type: 'list', rows: [['扫码验真页可以看检测报告了', '公司动态 · 最值得看'], ['4 家门店这样做体验日', '销售技巧'], ['美妆短视频规范更新', '平台规则']] },
+      link: '去资讯页看总结', go: 'news' },
+    nsum: { q: '帮我总结一下检测报告那条', stage: '正在总结…', tools: [['总结资讯', '0.9 秒']],
+      text: '《扫码验真页可以看产品检测报告了》三个要点：',
+      card: { type: 'script', text: '1. 顾客扫产品码验真，页底部多了「查看检测报告」\n2. 报告按批次出，和手里这盒对得上\n3. 门店不用做任何操作，已经全量上线\n\n和你有关：回访时提一句「扫码能看检测报告」，比讲成分更让人放心。' },
+      link: '去看原文和留言', openNews: 'n1' }
+  };
+  const NEWS_CHIPS = [{ k: 'nbrief', q: '今天有什么值得看的资讯？' }, { k: 'nsum', q: '帮我总结一下检测报告那条' }];
+  const RESULTS = ['未接通', '已联系', '有意向', '已复购'];
+
+  const DATA = {
+    guide: {
+      label: '美导', name: '周敏', short: '周', role: '美导', store: '杭州西湖店',
+      ava: 'background:#eff6ff;color:#1d4ed8',
+      mtitle: '我的本月数据',
+      metrics: [
+        { v: '¥12,860', l: '本月业绩', d: '+18.4%', tone: 'up' },
+        { v: '38', l: '成交单数', d: '', tone: '' },
+        { v: '92.0%', l: '回访完成率', d: '46 次', tone: '' }
+      ],
+      brief: {
+        headline: '今天要跟进 4 位。先联系李姐：她 45 天前买的精华，按用量这周就用完了。',
+        items: [
+          ['回访李姐', '复购提醒', '精华快用完，正是提复购的时候'],
+          ['跟进王姐', '回访', '上次说周末带朋友来体验'],
+          ['张阿姨后天生日', '生日关怀', '提前约到店，把护理礼留好']
+        ],
+        actions: [
+          { key: 'start', label: '开始回访', solid: true },
+          { key: 'all', label: '看今天的安排' },
+          { key: 'toast', label: '先登记业绩', toast: '跳转到业绩登记：按住说话，一句话出草稿' }
+        ]
+      },
+      tasks: [
+        { id: 'g1', kind: 'repurchase', title: '李姐', sub: '焕活精华露快用完了', due: '今天', dueKind: '',
+          points: ['45 天前买了焕活精华露 30ml × 2，按每天 2 泵算，这周用完', '累计购买 4 次，认抗初老这条线', '上次回访：说最近熬夜、担心暗沉；只有周三、周五白天方便接电话'],
+          script: '李姐，上次您拿的两瓶精华，按每天的用量这周差不多见底了。换季皮肤容易干，周五上午我在店里，您方便的话过来坐坐，我帮您看看皮肤状态。',
+          alt: '李姐，算算日子您那两瓶精华快用完了，这周别断了保养。周五我在店，过来我给您做个补水检测，顺便把面霜的用法也给您讲讲。',
+          next: '李姐说月底发工资再买。要我在月底再提醒一次吗？', okToast: '已记下「月底再买」，并在 30 日新建一条回访任务' },
+        { id: 'g2', kind: 'follow', title: '王姐', sub: '上次说带朋友来体验', due: '今天', dueKind: '',
+          points: ['12 天前买了舒缓修护面膜 × 1', '上次回访：说周末带朋友来体验补水项目', '记得：朋友是敏感肌，怕刺激'],
+          script: '王姐，上次您说周末带朋友来体验补水，这周六下午我把位置留出来了。您朋友是敏感肌的话也不用担心，我们用的都是温和项目。',
+          alt: '王姐，周六下午的体验位我给您和朋友留好了。敏感肌做之前我会先帮她测一下耐受，您让她放心来。',
+          next: '王姐约了周六 14:30 带朋友到店。要建一条周六的接待提醒吗？', okToast: '已建接待提醒：周六 14:30，王姐带朋友 1 位' },
+        { id: 'g3', kind: 'birthday', title: '张阿姨', sub: '后天生日', due: '今天', dueKind: '',
+          points: ['累计购买 6 次，客单价最高', '偏爱身体护理线', '去年生日到店领过护理礼'],
+          script: '张阿姨，后天就是您生日了，提前祝您生日快乐。今年的护理礼我给您留好了，这周哪天来都能领，来之前跟我说一声，我把时间给您留出来。',
+          alt: '张阿姨，马上到您生日了，祝您生日快乐。店里备了一份护理礼，是您常用的身体护理那一套，这周过来就能领。',
+          next: '张阿姨说周五上午过来领。要建一条周五的提醒吗？', okToast: '已建提醒：周五上午，张阿姨到店领生日礼' },
+        { id: 'g4', kind: 'after', title: '陈女士', sub: '3 天前买了洁面慕斯，问问用得怎么样', due: '今天', dueKind: '',
+          points: ['3 天前买了氨基酸洁面慕斯 × 1', '首次购买，之前只在店里做过 1 次护理', '住在店对面小区，到店方便'],
+          script: '陈女士，前几天拿的洁面慕斯用了几天啦？早上用完要是觉得紧，告诉我一声，我给您调一下用量。店里有新的补水体验，路过随时进来坐。',
+          alt: '陈女士，洁面慕斯用着还顺手吗？头几天要是有点干是正常的，起泡后停留别超过一分钟。您住得近，什么时候想过来试试补水，提前说一声就好。',
+          next: '陈女士说用着不错，想周末来做补水。要帮她约周末吗？', okToast: '已建回访任务：周末前确认陈女士的补水预约' },
+        { id: 'g5', kind: 'repurchase', title: '赵先生', sub: '45 天前买的保湿乳液到期', due: '明天', dueKind: '',
+          points: ['45 天前买了保湿乳液 50ml × 1', '累计购买 2 次，偏好清爽质地', '上次是晚上 8 点后接的电话'],
+          script: '赵先生，上次的乳液按日常用量差不多用一个多月了。天气转干，这次可以试试滋润一点的版本，您要的话我给您留一瓶。',
+          alt: '赵先生，算下来您那瓶乳液这几天该用完了。最近降温皮肤容易起皮，需要补货跟我说，给您留货。',
+          next: '赵先生说这周末路过店里来拿。要建一条周末的提醒吗？', okToast: '已建提醒：周末，赵先生到店取乳液' }
+      ],
+      placeholder: '问小芬：我今天该跟进谁？',
+      sheetSub: '你名下顾客的事，问我就行',
+      chips: [
+        { k: 'sales', q: '我这个月卖了多少？' },
+        { k: 'who', q: '我今天该跟进谁？' },
+        { k: 'create', q: '给 30 天没来的顾客建回访' }
+      ],
+      flows: {
+        sales: { q: '我这个月卖了多少？', stage: '正在查业绩…', tools: [['查业绩', '0.8 秒']],
+          text: '本月您卖了 ¥12,860，共 38 单，在店里排第 2，比上个月多了 18.4%。',
+          card: { type: 'metrics', items: [['¥12,860', '本月业绩', '+18.4%'], ['38', '成交单数', ''], ['第 2', '门店排名', '↑ 1 位']] },
+          link: '查看业绩明细', linkToast: '跳转到业绩明细' },
+        who: { q: '我今天该跟进谁？', stage: '正在看今天的任务…', tools: [['查任务', '0.6 秒']],
+          text: '今天有 4 位要跟进。最该先联系李姐：她的精华这周用完，正是提复购的时候。',
+          card: { type: 'list', rows: [['李姐', '复购提醒 · 今天'], ['王姐', '回访 · 今天'], ['张阿姨', '生日关怀 · 今天']] },
+          link: '开始回访李姐', openFirst: true },
+        create: { q: '给 30 天没来的顾客建回访', stage: '正在找符合条件的顾客…', tools: [['找顾客', '1.2 秒']],
+          text: '找到 12 位 30 天没来的老客。给他们各建一条回访任务，从明天上午开始排，可以吗？',
+          action: { title: '新建回访任务 · 12 条', desc: '对象：30 天未购买的顾客 · 从明天上午开始', ok: '确认创建', cancel: '先不用', tool: ['建任务', '0.4 秒'], result: '建好了。12 条任务已经排进明天的待办，话术到时我先写好。' } }
+      }
+    },
+
+    manager: {
+      label: '店长', name: '陈立', short: '陈', role: '店长', store: '杭州西湖店',
+      ava: 'background:#ecfdf5;color:#047857',
+      mtitle: '本店本月数据',
+      metrics: [
+        { v: '¥86,300', l: '本店本月业绩', d: '+6.2%', tone: 'up' },
+        { v: '78.3%', l: '回访完成率', d: '5 条逾期', tone: 'down' },
+        { v: '3', l: '低库存产品', d: '安全线 50 件', tone: '' }
+      ],
+      brief: {
+        headline: '今天有 5 件事。最要紧的是在途的 2 单货：其中 1 单明天 18:00 会被自动确认，先验这单。',
+        items: [
+          ['验收在途货', '待收货', '不验货也会被自动确认'],
+          ['3 个产品低于安全库存', '低库存', '焕活精华露还能卖 4 天'],
+          ['小王还有 3 条回访逾期', '督办', '今天早上先提醒她']
+        ],
+        actions: [
+          { key: 'start', label: '去验货', solid: true },
+          { key: 'all', label: '看今天的安排' },
+          { key: 'toast', label: '看员工进度', toast: '跳转到员工进度：按人看任务完成率' }
+        ]
+      },
+      tasks: [
+        { id: 'm1', kind: 'receive', title: '在途 2 单货待验收', sub: '总部发来 2 单，其中 1 单快到期', due: '明天 18:00', dueKind: 'warn',
+          rows: [['流转单', 'LY1120031 · 总部发来'], ['发出', '6 天前 · 4 箱 36 件'], ['自动确认', '明天 18:00'], ['另一单', '2 天前发出，不急']],
+          tip: '不验货也会被自动确认。验货时发现缺件，当场上报异常。',
+          primary: { label: '去验货', toast: '跳转到扫码验货' },
+          secondary: { label: '到点提醒我', toast: '已设提醒：明天 12:00' } },
+        { id: 'm2', kind: 'exception', title: '异常单等总部处理', sub: '11 月 18 日上报，缺 2 箱', due: '已等 9 天', dueKind: 'overdue',
+          rows: [['流转单', 'LY1108077 · 区域仓发来'], ['异常', '缺 2 箱（18 件）'], ['上报', '9 天前'], ['状态', '总部处理中']],
+          tip: '超过 7 天未处理。建议催办，并把入库凭证留好。',
+          primary: { label: '催一下', toast: '已提醒总部的处理人', done: true },
+          secondary: { label: '查看凭证', toast: '跳转到异常单详情' } },
+        { id: 'm3', kind: 'stock', title: '3 个产品低于安全库存', sub: '焕活精华露最紧，还能卖 4 天', due: '今天', dueKind: '',
+          rows: [['焕活精华露', '8 件 · 安全线 50'], ['舒缓修护面膜', '21 件 · 安全线 50'], ['洁面慕斯', '34 件 · 安全线 50']],
+          tip: '焕活精华露最近 30 天卖了 62 件，按这个速度还能卖 4 天。',
+          primary: { label: '生成补货单草稿', toast: '草稿已生成：3 个产品共 120 件。到「发货」里核对后提交', draft: '草稿已生成 · 去核对', draftToast: '跳转到「发货」：核对补货单草稿' },
+          secondary: { label: '看库存', toast: '跳转到库存页' } },
+        { id: 'm4', kind: 'manage', title: '小王还有 3 条回访逾期', sub: '其中 1 位顾客的复购窗口快关了', due: '逾期 2 天', dueKind: 'overdue',
+          rows: [['王倩（小王）', '待办 6 条 · 逾期 3 条'], ['周敏（小周）', '待办 5 条 · 逾期 0 条']],
+          tip: '小王昨天休息。逾期的 3 条里，李婷的复购窗口这两天就关了。',
+          primary: { label: '提醒小王', toast: '已提醒小王，明早她的早报会把这 3 条排在最前面', done: true },
+          secondary: { label: '我来处理', toast: '已把 3 条任务转给你' } },
+        { id: 'm5', kind: 'material', title: '总部新内容待派给同事', sub: '换季保湿专题 · 朋友圈图文', due: '今天', dueKind: '',
+          rows: [['内容', '朋友圈图文 5 张 · 文案 3 版'], ['派发', '总部今天 09:12']],
+          tip: '派给同事后，每人会生成一条内容任务，文案按各自口吻改写。',
+          primary: { label: '派给 3 位同事', toast: '已派给 3 位同事，各生成一条内容任务', done: true } }
+      ],
+      placeholder: '问小芬：今天谁的任务逾期了？',
+      sheetSub: '店里的事，问我就行',
+      chips: [
+        { k: 'overdue', q: '今天谁的任务逾期了？' },
+        { k: 'stock', q: '哪些货快没了？' },
+        { k: 'sales', q: '我这个月卖了多少？' }
+      ],
+      flows: {
+        overdue: { q: '今天谁的任务逾期了？', stage: '正在查员工的任务…', tools: [['查任务', '0.7 秒']],
+          text: '2 位员工手上有 5 条逾期回访，小王最多，有 3 条。要我提醒她们吗？',
+          card: { type: 'list', rows: [['王倩（小王）', '逾期 3 条'], ['李婷（小李）', '逾期 2 条']] },
+          action: { title: '提醒 2 位员工', desc: '会出现在她们明早的早报第一条', ok: '确认提醒', cancel: '先不用', tool: ['发提醒', '0.3 秒'], result: '提醒已发出。她们明早的早报会把逾期任务排在第一条。' } },
+        stock: { q: '哪些货快没了？', stage: '正在查库存…', tools: [['查库存', '0.9 秒']],
+          text: '3 个产品低于安全库存。焕活精华露最紧，最近 30 天卖了 62 件，还能卖 4 天。',
+          card: { type: 'list', rows: [['焕活精华露 30ml', '8 件 · 还能卖 4 天'], ['舒缓修护面膜', '21 件 · 还能卖 11 天'], ['氨基酸洁面慕斯', '34 件 · 还能卖 19 天']] },
+          action: { title: '生成补货单草稿', desc: '3 个产品 · 共 120 件 · 生成后到「发货」里核对', ok: '生成草稿', cancel: '先不用', tool: ['建草稿', '0.5 秒'], result: '补货单草稿已生成，共 120 件。到「发货」里核对无误再提交，提交前可以随时改。' } },
+        sales: { q: '我这个月卖了多少？', stage: '正在查业绩…', tools: [['查业绩', '0.8 秒']],
+          text: '本店本月卖了 ¥86,300，共 212 单，在杭州 12 家门店里排第 3。',
+          card: { type: 'metrics', items: [['¥86,300', '本店本月业绩', '+6.2%'], ['212', '成交单数', ''], ['第 3', '杭州 12 店', '持平']] },
+          link: '查看门店看板', linkToast: '跳转到门店看板' }
+      }
+    },
+
+    dealer: {
+      label: '经销商', name: '刘敏', short: '刘', role: '操作员', store: '杭州区域经销商',
+      ava: 'background:#f5f3ff;color:#6d28d9',
+      mtitle: '辖区本月数据',
+      metrics: [
+        { v: '¥412,600', l: '辖区本月出货', d: '+5.7%', tone: 'up' },
+        { v: '7', l: '在途流转单', d: '2 单临近自动确认', tone: 'down' },
+        { v: '5', l: '低库存门店', d: '共 11 个产品', tone: '' }
+      ],
+      brief: {
+        headline: '今天有 4 件事。最要紧的是辖区有 2 单货明天 18:00 会被自动确认，门店还没验。',
+        items: [
+          ['提醒 2 家门店验货', '待收货', '西湖店、滨江店'],
+          ['2 个产品库存超阈值', '积压', '眼霜 89 天没动销'],
+          ['3 家门店回访积压超 10 条', '督办', '拱墅店最多，14 条']
+        ],
+        actions: [
+          { key: 'start', label: '提醒门店', solid: true },
+          { key: 'all', label: '看今天的安排' },
+          { key: 'toast', label: '看辖区看板', toast: '跳转到辖区看板：汇总加单店下钻' }
+        ]
+      },
+      tasks: [
+        { id: 'd1', kind: 'receive', title: '2 单货明天自动确认', sub: '门店还没验：西湖店、滨江店', due: '明天 18:00', dueKind: 'warn',
+          rows: [['西湖店', '1 单 · 4 箱 36 件 · 发出 6 天'], ['滨江店', '1 单 · 2 箱 18 件 · 发出 5 天']],
+          tip: '门店不验货也会被自动确认。发条提醒，让店长先验货再确认。',
+          primary: { label: '提醒这两家店', toast: '已提醒 2 位店长，会出现在他们今天首页的第一条', done: true } },
+        { id: 'd2', kind: 'stock', title: '2 个产品库存高于区域阈值', sub: '紧致眼霜 89 天没动销', due: '今天', dueKind: '',
+          rows: [['紧致眼霜 15ml', '1,260 件 · 阈值 1,000'], ['焕活精华露 30ml', '1,180 件 · 阈值 1,000'], ['动销', '眼霜已 89 天没有出库']],
+          tip: '辖区 5 家门店缺焕活精华露。从仓里调出去，比压在仓里划算。',
+          primary: { label: '生成调拨单草稿', toast: '草稿已生成：调拨 400 件到辖区 4 家低库存门店。到「发货」里核对', draft: '草稿已生成 · 去核对', draftToast: '跳转到「发货」：核对调拨单草稿' },
+          secondary: { label: '看库存', toast: '跳转到库存页' } },
+        { id: 'd3', kind: 'audit', title: '窜货预警待核查', sub: '批次 B2611 的货在宁波被扫到', due: '今天', dueKind: '',
+          rows: [['预警', '宁波 · 3 次扫码验真'], ['归属', '杭州区域 · 11 月发往拱墅店']],
+          tip: '同一批次在归属区域外被扫到 3 次，建议先问拱墅店这批货的流向。',
+          primary: { label: '发起核查', toast: '已通知拱墅店店长说明该批次流向', done: true } },
+        { id: 'd4', kind: 'manage', title: '3 家门店回访积压超 10 条', sub: '拱墅店连续 6 天排第一', due: '今天', dueKind: '',
+          rows: [['拱墅店', '14 条'], ['余杭店', '11 条'], ['滨江店', '10 条']],
+          tip: '拱墅店已经连续 6 天排第一，店长可能需要人手。',
+          primary: { label: '提醒这 3 位店长', toast: '已提醒 3 位店长', done: true },
+          secondary: { label: '下钻拱墅店', toast: '跳转到拱墅店看板' } }
+      ],
+      placeholder: '问小芬：哪几单快被自动确认了？',
+      sheetSub: '辖区的事，问我就行',
+      chips: [
+        { k: 'auto', q: '哪几单快被自动确认了？' },
+        { k: 'low', q: '辖区哪些门店的货快没了？' },
+        { k: 'sales', q: '这个月辖区卖了多少？' }
+      ],
+      flows: {
+        auto: { q: '哪几单快被自动确认了？', stage: '正在查流转单…', tools: [['查流转单', '0.7 秒']],
+          text: '辖区有 2 单货明天 18:00 会被自动确认收货，门店都还没验。',
+          card: { type: 'list', rows: [['西湖店', '4 箱 · 明天 18:00'], ['滨江店', '2 箱 · 明天 18:00']] },
+          action: { title: '提醒 2 位店长验货', desc: '西湖店陈立 · 滨江店孙悦 · 出现在他们今天首页第一条', ok: '确认提醒', cancel: '先不用', tool: ['发提醒', '0.3 秒'], result: '提醒已发出。两位店长今天首页的第一条就是这件事。' } },
+        low: { q: '辖区哪些门店的货快没了？', stage: '正在查各门店库存…', tools: [['查库存', '1.1 秒']],
+          text: '5 家门店有 11 个产品低于安全库存。拱墅店最紧，焕活精华露还能卖 2 天。',
+          card: { type: 'list', rows: [['拱墅店', '焕活精华露 · 还能卖 2 天'], ['余杭店', '3 个产品低于安全线'], ['滨江店', '2 个产品低于安全线']] },
+          action: { title: '生成调拨建议草稿', desc: '从区域仓调 380 件到 5 家门店 · 生成后到「发货」里核对', ok: '生成草稿', cancel: '先不用', tool: ['建草稿', '0.6 秒'], result: '调拨建议草稿已生成，共 380 件。到「发货」里核对后再提交。' } },
+        sales: { q: '这个月辖区卖了多少？', stage: '正在查辖区业绩…', tools: [['查业绩', '0.9 秒']],
+          text: '辖区本月出货 ¥412,600，共 1,286 单，比上个月多 5.7%。',
+          card: { type: 'metrics', items: [['¥412,600', '辖区本月出货', '+5.7%'], ['1,286', '出货单数', ''], ['12', '辖区门店数', '']] },
+          link: '查看辖区看板', linkToast: '跳转到辖区看板' }
+      }
+    }
+  };
+
+  const KIND = {
+    repurchase: ['复购', 'k-repurchase'], follow: ['回访', 'k-follow'], birthday: ['生日', 'k-birthday'], after: ['售后', 'k-after'],
+    receive: ['待收货', 'k-receive'], exception: ['异常', 'k-exception'], stock: ['库存', 'k-stock'],
+    manage: ['督办', 'k-manage'], audit: ['核查', 'k-audit'], material: ['营销', 'k-material']
+  };
+
+  /* ---------- 状态 ---------- */
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  let state = {};
+  let opened = null;       // 当前打开的抽屉：'chat' | 'acc'
+  let busy = false;        // 对话是否正在回答
+  let toastTimer = null;
+
+  function freshState(role) {
+    return { role, page: 'today', tab: 'todo', filter: 'all', open: null, scripts: {}, typed: {}, typedDone: {}, rewriting: null, done: new Set(), result: {}, next: {}, draft: {}, published: {}, extraDone: [], seenMkt: false, mkt: null, newsCat: 'all', read: new Set(), liked: new Set(), mine: {}, cmt: null, cmtInput: '', art: null, bodyOpen: false, seq: 0 };
+  }
+  const R = () => DATA[state.role];
+  const taskOf = id => R().tasks.find(t => t.id === id);
+
+  /* ---------- 渲染 ---------- */
+  function greeting() {
+    const h = new Date().getHours();
+    return h < 11 ? '早上好' : h < 13 ? '中午好' : h < 18 ? '下午好' : '晚上好';
+  }
+
+  function identityHTML(r) {
+    return '<span class="ava" style="' + r.ava + '">' + esc(r.short) + '</span>' +
+      '<span class="tag role">' + esc(r.role) + '</span><span class="tag store">' + esc(r.store) + '</span>' + svg('chevD');
+  }
+
+  function briefHTML(r) {
+    return '<div class="brief-top">' + glyph + '<span class="who">小芬</span><span class="when">今天 08:00 已排好</span><span class="aitag">AI 生成</span></div>' +
+      '<p class="headline">' + esc(r.brief.headline) + '</p>' +
+      '<ol class="plan">' + r.brief.items.map((it, i) =>
+        '<li><b>' + (i + 1) + '</b><div><strong>' + esc(it[0]) + '</strong><em>' + esc(it[2]) + '</em></div></li>').join('') + '</ol>' +
+      '<div class="brief-actions">' + r.brief.actions.map(a =>
+        '<button class="bbtn press ' + (a.solid ? 'solid' : 'ghost') + '" data-act="brief" data-key="' + a.key + '" data-toast="' + esc(a.toast || '') + '">' + esc(a.label) + '</button>').join('') + '</div>';
+  }
+
+  function customerPanel(t, done) {
+    const writing = state.rewriting === t.id || (state.typed[t.id] && !state.typedDone[t.id]);
+    const text = state.scripts[t.id] !== undefined ? state.scripts[t.id] : t.script;
+    const res = state.result[t.id];
+    const next = state.next[t.id];
+    let html = '<h3>顾客要点</h3><ul class="points">' + t.points.map(p => '<li>' + esc(p) + '</li>').join('') + '</ul>';
+    html += '<div class="draft' + (writing ? ' writing' : '') + '" data-draft="' + t.id + '">' +
+      '<div class="draft-head">' + glyph + '<span class="draft-label"><span class="l1">小芬写的 · 发送前可以改</span><span class="l2">小芬正在写…</span></span>' +
+      '<span class="draft-tools"><button class="mini press" data-act="rewrite" data-id="' + t.id + '">换一版</button></span></div>' +
+      '<textarea data-script="' + t.id + '" rows="3" maxlength="300" aria-label="回访话术">' + esc(text) + '</textarea>' +
+      '<div class="draft-foot"><button class="mini press" data-act="copy" data-id="' + t.id + '">复制</button><span class="hint">去微信粘贴发送，系统不代发</span></div></div>';
+    html += '<div class="actions"><button class="btn solid press" data-act="call" data-id="' + t.id + '">' + svg('phone') + '拨打</button></div>';
+    html += '<h3>结果登记</h3><div class="results">' + RESULTS.map(x =>
+      '<button class="chip press" data-act="result" data-id="' + t.id + '" data-value="' + x + '" aria-pressed="' + (res === x) + '">' + x + '</button>').join('') + '</div>';
+    if (res && next !== 'no') {
+      if (next === 'ok') {
+        html += '<div class="settled">' + svg('check') + '<span>已办好：' + esc(t.okToast) + '</span></div>';
+      } else {
+        html += '<div class="suggest"><div class="s-head">' + glyph + '小芬建议的下一步</div><p>' + esc(t.next) + '</p>' +
+          '<div class="s-actions"><button class="btn solid sm press" data-act="accept" data-id="' + t.id + '">好，帮我记上</button>' +
+          '<button class="btn ghost sm press" data-act="decline" data-id="' + t.id + '">不用了</button></div></div>';
+      }
+    }
+    return html;
+  }
+
+  function goodsPanel(t) {
+    let html = '<dl class="rows">' + t.rows.map(rw => '<div><dt>' + esc(rw[0]) + '</dt><dd>' + esc(rw[1]) + '</dd></div>').join('') + '</dl>';
+    html += '<div class="tip">' + glyph + '<p>' + esc(t.tip) + '</p></div>';
+    const p = t.primary;
+    const drafted = state.draft[t.id];
+    html += '<div class="actions"><button class="btn solid press" data-act="primary" data-id="' + t.id + '">' +
+      esc(drafted ? p.draft : p.label) + '</button>';
+    if (t.secondary) html += '<button class="btn ghost press" data-act="secondary" data-id="' + t.id + '">' + esc(t.secondary.label) + '</button>';
+    html += '</div>';
+    return html;
+  }
+
+  function tasksHTML(list) {
+    return list.map(t => {
+      const open = state.open === t.id, done = state.done.has(t.id), k = KIND[t.kind];
+      const panel = t.points ? customerPanel(t, done) : goodsPanel(t);
+      return '<div class="task' + (open ? ' open' : '') + (done ? ' done' : '') + '" data-id="' + t.id + '">' +
+        '<div class="row">' +
+        '<button class="tick press" data-act="tick" data-id="' + t.id + '" aria-label="' + (done ? '取消完成' : '标记完成') + '" aria-pressed="' + done + '">' + svg('check') + '</button>' +
+        '<button class="rowmain press" data-act="toggle" data-id="' + t.id + '" aria-expanded="' + open + '">' +
+        '<span class="tcol"><span class="t1"><span class="pill ' + k[1] + '">' + k[0] + '</span><span class="tname">' + esc(t.title) + '</span></span>' +
+        '<span class="t2"><span>' + esc(t.sub) + '</span><span class="due ' + t.dueKind + '">' + esc(t.due) + '</span></span></span>' +
+        '<span class="chev">' + svg('chevD') + '</span></button></div>' +
+        '<div class="panel"><div class="panel-in"><div class="panel-box">' + panel + '</div></div></div></div>';
+    }).join('');
+  }
+
+  function render() {
+    syncScripts();
+    const r = R();
+    $('#hello').textContent = greeting() + '，' + r.name;
+    $('#identity').innerHTML = identityHTML(r);
+    $('#brief').innerHTML = briefHTML(r);
+    $('#mtitle').textContent = r.mtitle;
+    $('#metrics').innerHTML = r.metrics.map(m =>
+      '<div class="m"><span class="v">' + esc(m.v) + '</span><span class="l">' + esc(m.l) + '</span><span class="d ' + m.tone + '">' + esc(m.d) + '</span></div>').join('');
+    $('#material').innerHTML = '<section class="sec"><div class="sec-head"><h2>营销</h2><button class="linkbtn press" data-act="go" data-page="marketing">全部</button></div>' +
+      '<button class="material press" data-act="go" data-page="marketing"><span class="thumb" aria-hidden="true">' + svg('image') + '<i>5 图</i></span>' +
+      '<span class="mtxt"><span class="tagnew">总部派发</span><span class="mtitle">' + esc(MKT[0].title) + '</span><span class="msub">今天 09:12 派发 · 可一键改成朋友圈、小红书、抖音</span></span>' +
+      '<span class="chev">' + svg('chevR') + '</span></button></section>';
+    $('#tools').innerHTML = TOOLS[state.role].map(t =>
+      '<button class="tile press" data-act="tool" data-name="' + esc(t[1]) + '"><span class="tico ' + t[3] + '">' + svg(t[0]) + '</span><b>' + esc(t[1]) + '</b><span class="tdesc">' + esc(t[2]) + '</span></button>').join('');
+    $('#mktDot').style.display = state.seenMkt ? 'none' : '';
+    $('#shSub').textContent = r.sheetSub;
+    $('#accList').innerHTML = Object.keys(DATA).map(key => {
+      const d = DATA[key];
+      return '<button class="acc press" data-act="pick" data-role="' + key + '"><span class="ava" style="' + d.ava + '">' + d.short + '</span>' +
+        '<span><b>' + esc(d.name) + '</b><span>' + esc(d.role) + ' · ' + esc(d.store) + '</span></span>' +
+        (key === state.role ? svg('check') : '') + '</button>';
+    }).join('');
+    document.querySelectorAll('#roleSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.role === state.role)));
+    renderTasks();
+    renderMarketing();
+    renderNews();
+  }
+
+  /* ---------- 待办列表：首页和任务页共用，只列未完成的 ---------- */
+  const pending = () => R().tasks.filter(t => !state.done.has(t.id));
+  function renderTasks() {
+    syncScripts();
+    const list = tasksHTML(pending());
+    $('#tasks').innerHTML = list;
+    $('#tasksPage').innerHTML = state.tab === 'todo'
+      ? (list || '<div class="empty">没有待办，今天的事都做完了</div>')
+      : doneRowsHTML();
+    renderTasksHead();
+    autosizeAll();
+  }
+
+  function renderChips() {
+    $('#chips').innerHTML = chipsFor().map(c =>
+      '<button class="sugg press" data-flow="' + c.k + '">' + esc(c.q) + '</button>').join('');
+  }
+
+  /* 话术输入框：高度随内容，改过的内容在重绘前先存回状态 */
+  function autosize(ta) {
+    const h = ta.scrollHeight;
+    ta.style.height = h ? h + 'px' : 'auto';
+  }
+  function autosizeAll() { document.querySelectorAll('textarea[data-script],textarea[data-cmt]').forEach(autosize); }
+  function syncScripts() {
+    document.querySelectorAll('textarea[data-script]').forEach(ta => { state.scripts[ta.dataset.script] = ta.value; });
+  }
+
+  /* ---------- 抽屉与提示 ---------- */
+  function openSheet(which) {
+    closeSheet(false);
+    opened = which;
+    $('#' + which).classList.add('open');
+    $('#scrim').classList.add('show');
+  }
+  function closeSheet(animate) {
+    if (!opened) return;
+    const screen = $('#screen');
+    if (animate === false) screen.classList.add('no-anim');
+    $('#' + opened).classList.remove('open');
+    $('#scrim').classList.remove('show');
+    opened = null;
+    if (animate === false) requestAnimationFrame(() => screen.classList.remove('no-anim'));
+  }
+  function toast(msg) {
+    if (!msg) return;
+    const el = $('#toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+  }
+
+  /* ---------- 任务卡 ---------- */
+  function toggleTask(id) {
+    const was = state.open === id;
+    state.open = was ? null : id;
+    document.querySelectorAll('.task').forEach(el => {
+      const on = el.dataset.id === state.open;
+      el.classList.toggle('open', on);
+      el.querySelector('.rowmain').setAttribute('aria-expanded', String(on));
+    });
+    if (was) return;
+    const el = vis().querySelector('.task[data-id="' + id + '"]');
+    setTimeout(() => scrollToEl(el.closest('.scroll'), el, 8), 260);
+    const t = taskOf(id);
+    if (t.points && !state.typed[id]) typeScript(t);
+  }
+
+  function typeScript(t) {
+    state.typed[t.id] = true;
+    state.typedDone[t.id] = false;
+    const full = state.scripts[t.id] !== undefined ? state.scripts[t.id] : t.script;
+    const draft = vis().querySelector('[data-draft="' + t.id + '"]');
+    const ta = draft && draft.querySelector('textarea');
+    if (!ta || reduceMotion) { state.typedDone[t.id] = true; return; }
+    state.scripts[t.id] = '';
+    ta.value = '';
+    draft.classList.add('writing');
+    autosize(ta);
+    let i = 0;
+    const timer = setInterval(() => {
+      i += 1;
+      const cur = vis().querySelector('[data-draft="' + t.id + '"] textarea');
+      state.scripts[t.id] = full.slice(0, i);
+      if (!cur) { clearInterval(timer); state.typedDone[t.id] = true; return; }
+      cur.value = state.scripts[t.id];
+      autosize(cur);
+      if (i >= full.length) {
+        clearInterval(timer);
+        state.typedDone[t.id] = true;
+        cur.closest('.draft').classList.remove('writing');
+      }
+    }, 18);
+  }
+
+  /* ---------- 对话 ---------- */
+  function scrollMsgs() { const m = $('#msgs'); m.scrollTop = m.scrollHeight; }
+  function msg(html, cls) {
+    const d = document.createElement('div');
+    d.className = 'msg ' + cls;
+    d.innerHTML = html;
+    $('#msgs').appendChild(d);
+    scrollMsgs();
+    return d;
+  }
+  function cardHTML(c) {
+    if (c.type === 'script') return '<div class="card scriptcard"><p class="copytext">' + esc(c.text) + '</p>' +
+      '<div class="s-actions"><button class="mini press" data-act="copy-text" data-msg="' + esc(c.text) + '">复制</button><span class="hint">发之前可以改</span></div></div>';
+    if (c.type === 'metrics') return '<div class="card mcard">' + c.items.map(i =>
+      '<div><b>' + esc(i[0]) + '</b><span>' + esc(i[1]) + '</span>' + (i[2] ? '<em>' + esc(i[2]) + '</em>' : '') + '</div>').join('') + '</div>';
+    return '<div class="card lcard">' + c.rows.map(rw => '<div><b>' + esc(rw[0]) + '</b><span>' + esc(rw[1]) + '</span></div>').join('') + '</div>';
+  }
+  function setBusy(v) { busy = v; document.querySelectorAll('.sugg').forEach(b => { b.disabled = v; }); }
+
+  function startAnswer(stage) {
+    const ty = msg('<div class="typing"><i></i><i></i><i></i><span>' + esc(stage) + '</span></div>', 'bot');
+    return () => ty.remove();
+  }
+
+  function runFlow(key) {
+    const f = flowOf(key);
+    if (!f || busy) return;
+    setBusy(true);
+    msg('<div class="bubble">' + esc(f.q) + '</div>', 'user');
+    const clearTyping = startAnswer(f.stage);
+    setTimeout(() => {
+      clearTyping();
+      msg('<div class="tools">' + f.tools.map(t => '<span class="tool">' + svg('bolt') + esc(t[0]) + '<em>' + esc(t[1]) + '</em></span>').join('') + '</div>', 'bot');
+      setTimeout(() => {
+        msg('<div class="btext">' + esc(f.text) + '</div>' + (f.card ? cardHTML(f.card) : ''), 'bot');
+        if (f.action) msg(actionHTML(key, f.action), 'bot');
+        if (f.link) msg('<button class="linkbtn big press" data-act="flow-link" data-flow="' + key + '">' + esc(f.link) + svg('arrow') + '</button>', 'bot');
+        setBusy(false);
+      }, 520);
+    }, 950);
+  }
+
+  function actionHTML(key, a, status) {
+    const title = status === 'ok' ? '已确认：' + a.title : status === 'no' ? '已取消：' + a.title : a.title;
+    return '<div class="act' + (status ? ' done' : '') + (status === 'no' ? ' cancelled' : '') + '" data-key="' + key + '"><h4>' + esc(title) + '</h4>' +
+      (status ? '' : '<p>' + esc(a.desc) + '</p>') +
+      '<div class="s-actions">' + (status ? '' :
+        '<button class="btn solid sm press" data-act="confirm" data-flow="' + key + '">' + esc(a.ok) + '</button>' +
+        '<button class="btn ghost sm press" data-act="cancel" data-flow="' + key + '">' + esc(a.cancel) + '</button>') + '</div></div>';
+  }
+
+  function sendFree(text) {
+    if (busy) return;
+    const hit = chipsFor().find(c => c.q === text);
+    if (hit) { runFlow(hit.k); return; }
+    setBusy(true);
+    msg('<div class="bubble">' + esc(text) + '</div>', 'user');
+    const clearTyping = startAnswer('小芬在想…');
+    setTimeout(() => {
+      clearTyping();
+      msg('<div class="btext">原型里只内置了下面几个示例问题。正式版里，这句话会交给小芬实时查数据再回答，点一个示例看看完整过程。</div>', 'bot');
+      setBusy(false);
+    }, 900);
+  }
+
+  function resetChat() {
+    $('#msgs').innerHTML = '<div class="hello-bot">我是小芬</div><p class="hello-sub">' + esc(R().sheetSub) + '。点一个示例问题试试。</p>';
+  }
+
+  function switchRole(role) {
+    closeSheet(false);
+    clearTimeout(toastTimer);
+    $('#toast').classList.remove('show');
+    state = freshState(role);
+    resetChat();
+    render();
+    go('today');
+    document.querySelectorAll('.page .scroll').forEach(s => { s.scrollTop = 0; });
+  }
+
+  /* ---------- 页面切换：今天 / 任务 / 营销 / 工具。切换不加动效 ---------- */
+  const vis = () => document.querySelector('.page.on') || document;
+  const flowOf = key => R().flows[key] || MKT_FLOWS[key] || NEWS_FLOWS[key];
+  function chipsFor() {
+    if (state.page === 'marketing') return MKT_CHIPS;
+    if (state.page === 'news') return NEWS_CHIPS;
+    return R().chips;
+  }
+
+  function go(page) {
+    state.page = page;
+    document.querySelectorAll('.page').forEach(p => p.classList.toggle('on', p.dataset.page === page));
+    document.querySelectorAll('.tabbar .tab').forEach(b => {
+      if (b.dataset.page === page) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
+    if (page === 'marketing' && !state.seenMkt) { state.seenMkt = true; $('#mktDot').style.display = 'none'; }
+    $('#dockText').textContent = page === 'today' ? R().placeholder : DOCK[state.role][page];
+    renderChips();
+    autosizeAll();
+  }
+
+  /* ---------- 任务页：汇总、待办、已完成 ---------- */
+  function summaryHTML() {
+    const s = SUMMARY[state.role];
+    if (s.type === 'self') {
+      const pct = (s.done / s.total * 100).toFixed(1);
+      return '<div class="sumcard"><div class="sum-title"><span>' + s.title + '</span><b>' + s.done + ' / ' + s.total + '</b></div>' +
+        '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
+        '<div class="sum-foot"><span>完成率 <b>' + pct + '%</b></span><span>' + s.foot + '</span></div></div>';
+    }
+    return '<div class="sumcard"><div class="sum-title"><span>' + s.title + '</span></div>' + s.rows.map(row =>
+      '<div class="sumrow"><button class="who press" data-act="sum-row" data-name="' + esc(row.name) + '"><b>' + esc(row.name) + '</b><span>' + esc(row.sub) + ' · 本周完成率 ' + row.pct + '%</span></button>' +
+      '<span class="nums"><span><b>' + row.todo + '</b> 待办</span><span class="od"><b>' + row.od + '</b> 逾期</span></span>' +
+      (row.od ? '<button class="mini warn press" data-act="sum-remind" data-name="' + esc(row.name) + '">提醒</button>' : '<span class="mini warn" aria-hidden="true" style="visibility:hidden">提醒</span>') + '</div>').join('') + '</div>';
+  }
+
+  function doneRows() {
+    return state.extraDone.map(d => ['material', d.title, '已回填发布', '刚刚'])
+      .concat(R().tasks.filter(t => state.done.has(t.id)).map(t => [t.kind, t.title, state.result[t.id] || '已完成', '刚刚']), DONE_SEEDS[state.role]);
+  }
+  function doneRowsHTML() {
+    return doneRows().map(d => {
+      const k = KIND[d[0]];
+      return '<div class="donerow"><span class="okic">' + svg('check') + '</span><span class="dcol"><b>' + esc(d[1]) + '</b>' +
+        '<span class="dline"><span class="pill ' + k[1] + '">' + k[0] + '</span>' + esc(d[2]) + '</span></span><time>' + esc(d[3]) + '</time></div>';
+    }).join('');
+  }
+  function renderTasksHead() {
+    const list = pending(), n = list.length;
+    const b = $('#badge');
+    b.textContent = n;
+    b.style.display = n ? '' : 'none';
+    const todayDue = list.filter(t => t.due === '今天').length;
+    $('#tasksSub').textContent = n + ' 条待办' + (todayDue ? ' · ' + todayDue + ' 条今天到期' : '');
+    $('#summary').innerHTML = summaryHTML();
+    $('#tabTodo').innerHTML = '待办<em>' + n + '</em>';
+    $('#tabDone').innerHTML = '已完成<em>' + doneRows().length + '</em>';
+    $('#tabTodo').setAttribute('aria-selected', String(state.tab === 'todo'));
+    $('#tabDone').setAttribute('aria-selected', String(state.tab !== 'todo'));
+  }
+
+  /* ---------- 营销页：内容列表，一键改成三个平台的成稿 ---------- */
+  const isPub = (item, p) => !!(state.published[item.id + ':' + p] || item.pre[p]);
+  const isDoneItem = item => Object.keys(PLATFORMS).some(p => isPub(item, p));
+
+  function renderMarketing() {
+    const s = MKT_STATS[state.role];
+    const news = Object.keys(state.published).length;
+    $('#mktMetrics').innerHTML = [{ v: String(s.base + news), l: s.bl }].concat(s.rest.map(x => ({ v: x[0], l: x[1] })))
+      .map(m => '<div class="m"><span class="v">' + esc(m.v) + '</span><span class="l">' + esc(m.l) + '</span></div>').join('');
+    const todoN = MKT.filter(i => !isDoneItem(i)).length;
+    const counts = { all: MKT.length, todo: todoN, done: MKT.length - todoN };
+    const names = { all: '全部', todo: '待发布', done: '已发布' };
+    document.querySelectorAll('#mktFilter button').forEach(b => {
+      b.setAttribute('aria-selected', String(b.dataset.filter === state.filter));
+      b.innerHTML = names[b.dataset.filter] + '<em>' + counts[b.dataset.filter] + '</em>';
+    });
+    const list = MKT.filter(i => state.filter === 'all' || (state.filter === 'todo' ? !isDoneItem(i) : isDoneItem(i)));
+    $('#mktList').innerHTML = list.length ? list.map(item => {
+      const tags = Object.keys(PLATFORMS).filter(p => isPub(item, p))
+        .map(p => '<span class="pubtag">' + svg('check') + '已发 ' + PLATFORMS[p].label + '</span>').join('');
+      return '<div class="mitem"><div class="m-top"><span class="pill k-material">总部内容</span><span class="pack">' + esc(item.pack) + '</span></div>' +
+        '<div class="m-title">' + esc(item.title) + '</div>' +
+        '<div class="m-meta">' + esc(item.from) + ' · ' + item.pub + ' 人已发布</div>' +
+        (tags ? '<div class="m-pub">' + tags + '</div>' : '') +
+        '<div class="m-actions">' + Object.keys(PLATFORMS).map(p =>
+          '<button class="one press" data-act="mkt-open" data-id="' + item.id + '" data-p="' + p + '" aria-pressed="' + isPub(item, p) + '">' +
+          (isPub(item, p) ? svg('check') : svg(PLATFORMS[p].icon)) + PLATFORMS[p].btn + '</button>').join('') + '</div></div>';
+    }).join('') : '<div class="mkt"><div class="empty">' + (state.filter === 'todo' ? '都发完了，总部有新内容会出现在这里' : '还没发过，挑一条点「一键朋友圈」试试') + '</div></div>';
+  }
+
+  function openMkt(id, p) {
+    const item = MKT.find(i => i.id === id), pf = PLATFORMS[p];
+    state.mkt = { id, p, title: 0, stage: 'writing' };
+    $('#mktIcon').innerHTML = svg(pf.icon);
+    $('#mktName').textContent = pf.out;
+    $('#mktSub').textContent = '改写自总部《' + item.title + '》';
+    renderMkt();
+    openSheet('mkt');
+    setTimeout(() => {
+      if (!state.mkt || state.mkt.id !== id || state.mkt.p !== p || state.mkt.stage !== 'writing') return;
+      state.mkt.stage = 'ready';
+      renderMkt();
+      typeMkt();
+    }, reduceMotion ? 0 : 900);
+  }
+
+  function thumbsHTML(n) {
+    return '<div class="thumbs">' + Array.from({ length: n }, (_, i) => '<span>' + svg('image') + '<i>第 ' + (i + 1) + ' 张</i></span>').join('') + '</div>';
+  }
+  function fixedHTML(item) {
+    return item.fixed ? '<div class="fixed-note">' + svg('check') + '<span>' + esc(item.fixed) + '</span></div>' : '';
+  }
+  function tagsHTML(tags) { return '<div class="tags">' + tags.map(t => '<span>#' + esc(t) + '</span>').join('') + '</div>'; }
+
+  function mktBodyHTML() {
+    const cur = state.mkt, d = MKT.find(i => i.id === cur.id)[cur.p];
+    const head = '<div class="s-head">' + glyph + (cur.p === 'dy' ? '小芬写的 · 拍前可以改' : '小芬写的 · 发送前可以改') + '</div>';
+    if (cur.p === 'fx') {
+      return '<div class="draft-lg">' + head + '<h3>文案</h3><p class="copytext">' + esc(d.text) + '</p>' + thumbsHTML(d.images) +
+        '<h3>配图建议</h3><p class="note">' + esc(d.hint) + '</p></div>' + fixedHTML(MKT.find(i => i.id === cur.id));
+    }
+    if (cur.p === 'xhs') {
+      return '<div class="draft-lg">' + head + '<h3>标题（主推加备选）</h3><div class="titles">' + d.titles.map((t, i) =>
+        '<button class="press" data-act="mkt-title" data-i="' + i + '" aria-pressed="' + (cur.title === i) + '"><span class="star">' + (i === 0 ? '主推' : '备选') + '</span>' + esc(t) + '</button>').join('') + '</div>' +
+        '<h3>正文</h3><p class="copytext">' + esc(d.body) + '</p><h3>话题标签</h3>' + tagsHTML(d.tags) + thumbsHTML(d.images) +
+        '<h3>配图建议</h3><p class="note">' + esc(d.hint) + '</p></div>' + fixedHTML(MKT.find(i => i.id === cur.id));
+    }
+    return '<div class="draft-lg">' + head + '<h3>开头 3 秒</h3><p class="copytext hook">' + esc(d.hook) + '</p><h3>分镜与台词</h3><div class="shots">' + d.shots.map(s =>
+      '<div class="shot"><b>' + esc(s[0]) + '</b><div><small>' + esc(s[1]) + '</small><p>' + esc(s[2]) + '</p></div></div>').join('') + '</div>' +
+      '<h3>话题标签</h3>' + tagsHTML(d.tags) + '<h3>拍摄提示</h3><p class="note">' + esc(d.tip) + '</p></div>' + fixedHTML(MKT.find(i => i.id === cur.id));
+  }
+
+  function renderMkt() {
+    const body = $('#mktBody'), cur = state.mkt;
+    body.innerHTML = cur.stage === 'writing'
+      ? '<div class="writing-lg"><span class="dots"><i></i><i></i><i></i></span>小芬正在改写成' + PLATFORMS[cur.p].out + '…</div>'
+      : mktBodyHTML();
+    $('#mkt').classList.toggle('writing', cur.stage !== 'ready');
+    body.scrollTop = 0;
+  }
+
+  /* 成稿正文逐字写出；同一个成稿只写一次 */
+  function typeMkt() {
+    const el = $('#mktBody .copytext');
+    const key = state.mkt.id + ':' + state.mkt.p;
+    if (!el || reduceMotion || state.typed[key]) return;
+    state.typed[key] = true;
+    const full = el.textContent;
+    const speed = full.length > 60 ? 7 : 14;
+    el.textContent = '';
+    $('#mkt').classList.add('writing');
+    let i = 0;
+    const timer = setInterval(() => {
+      i += 2;
+      if (!el.isConnected) { clearInterval(timer); return; }
+      el.textContent = full.slice(0, i);
+      if (i >= full.length) { clearInterval(timer); $('#mkt').classList.remove('writing'); }
+    }, speed);
+  }
+
+  function mktText() {
+    const cur = state.mkt, d = MKT.find(i => i.id === cur.id)[cur.p];
+    if (cur.p === 'fx') return d.text;
+    if (cur.p === 'xhs') return d.titles[cur.title] + '\n\n' + d.body + '\n\n' + d.tags.map(t => '#' + t).join(' ');
+    return d.hook + '\n\n' + d.shots.map(s => s[0] + '：' + s[2]).join('\n') + '\n\n' + d.tags.map(t => '#' + t).join(' ');
+  }
+
+  function publishMkt() {
+    const cur = state.mkt, item = MKT.find(i => i.id === cur.id), pf = PLATFORMS[cur.p], key = cur.id + ':' + cur.p;
+    if ($('#mkt').classList.contains('writing')) return;
+    if (!state.published[key]) {
+      state.published[key] = '刚刚';
+      state.extraDone.push({ title: '发《' + item.title + '》' + pf.label + '内容' });
+    }
+    closeSheet(true);
+    toast('已记下：发布了' + pf.out + '，放进了任务的「已完成」');
+    renderMarketing();
+    renderTasks();
+  }
+
+  /* ---------- 资讯页：小芬简报、分类、列表、未读 ---------- */
+  const unreadNews = () => NEWS.filter(n => n.fresh && !state.read.has(n.id));
+
+  function renderNewsHome() {
+    const un = unreadNews(), top = NEWS.find(n => n.top) || NEWS[0];
+    $('#newsHome').innerHTML = '<section class="sec"><div class="sec-head"><h2>资讯</h2><button class="linkbtn press" data-act="go" data-page="news">全部</button></div>' +
+      '<button class="material press" data-act="go" data-page="news"><span class="thumb t-violet" aria-hidden="true">' + svg('news') + '<i>' + (un.length ? un.length + ' 条新' : '已读完') + '</i></span>' +
+      '<span class="mtxt"><span class="tagnew">总部精选</span><span class="mtitle">' + (un.length ? '有 ' + un.length + ' 条新资讯，小芬简报已备好' : '今天的资讯都看完了') + '</span>' +
+      '<span class="msub">最值得看：《' + esc(top.title) + '》</span></span><span class="chev">' + svg('chevR') + '</span></button></section>';
+  }
+
+  function renderNews() {
+    const un = unreadNews(), b = $('#newsBadge');
+    b.textContent = un.length;
+    b.style.display = un.length ? '' : 'none';
+    $('#readAll').style.display = un.length ? '' : 'none';
+    const top = un.find(n => n.top) || un[0];
+    $('#newsBrief').innerHTML = '<div class="s-head">' + glyph + (top ? '小芬简报 · ' + un.length + ' 条还没看' : '小芬简报 · 今天都看完了') + '</div>' +
+      (top
+        ? '<p>最值得看的是《' + esc(top.title) + '》：' + esc(top.ai) + '</p><button class="btn solid sm press" data-act="news-open" data-id="' + top.id + '">看这一条</button>'
+        : '<p>总部有新内容会先出现在这里，小芬读完后给你总结。</p>');
+    document.querySelectorAll('#newsCats .cat').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.cat === state.newsCat)));
+    const list = NEWS.filter(n => state.newsCat === 'all' || n.cat === state.newsCat);
+    $('#newsList').innerHTML = '<div class="mkt">' + list.map(n => {
+      const unread = n.fresh && !state.read.has(n.id);
+      return '<button class="nitem press' + (unread ? ' unread' : '') + '" data-act="news-open" data-id="' + n.id + '"><span class="ndot" aria-hidden="true"></span><span class="ncol">' +
+        '<span class="m-top"><span class="pill k-cat">' + NEWS_CATS[n.cat] + '</span>' + (n.top ? '<span class="tagnew">总部推荐</span>' : '<span class="pack">总部精选</span>') + '</span>' +
+        '<span class="n-title">' + esc(n.title) + '</span>' +
+        '<span class="n-ai">' + svg('spark') + '<span>' + esc(n.ai) + '</span></span>' +
+        '<span class="n-meta">' + esc(n.from) + ' · ' + n.reads + ' 人看过 · ' + (n.comments.length + (state.mine[n.id] || []).length) + ' 条留言</span></span></button>';
+    }).join('') + '</div>';
+    renderNewsHome();
+  }
+
+  /* ---------- 资讯详情：小芬总结、原文、留言 ---------- */
+  const articleOf = () => NEWS.find(n => n.id === state.art);
+  const commentsOf = item => (state.mine[item.id] || []).concat(item.comments.map((c, i) => Object.assign({ id: 'c' + i }, c)));
+
+  function openArticle(id) {
+    state.art = id;
+    state.cmt = null;
+    state.cmtInput = '';
+    state.bodyOpen = false;
+    const item = articleOf();
+    if (!state.read.has(id)) { state.read.add(id); renderNews(); }
+    $('#newsIcon').innerHTML = svg('news');
+    $('#newsCrumb').textContent = NEWS_CATS[item.cat];
+    $('#newsSub').textContent = item.source + ' · ' + item.from;
+    renderArticle();
+    $('#newsBody').scrollTop = 0;
+    openSheet('news');
+  }
+
+  function renderArticle() {
+    const item = articleOf(), list = commentsOf(item);
+    const rows = list.map(c => {
+      const role = c.me ? R().role : c.hq ? '总部' : c.role;
+      const name = c.me ? R().name : c.name;
+      const key = item.id + ':' + c.id, on = state.liked.has(key);
+      return '<div class="comment"><span class="ava" style="' + AVA[role] + '">' + (role === '总部' ? '总' : esc(name.slice(-1))) + '</span><div class="cmain">' +
+        '<div class="chead"><b>' + esc(name) + (c.me ? '（我）' : '') + '</b><span class="pill ' + CROLE[role] + '">' + role + '</span>' +
+        (c.hq ? '' : '<span class="cstore">' + esc(c.me ? R().store : c.store) + '</span>') + '</div>' +
+        '<p>' + esc(c.text) + '</p><div class="cfoot"><time>' + esc(c.time) + '</time>' +
+        '<button class="like press" data-act="news-like" data-cid="' + c.id + '" aria-pressed="' + on + '" aria-label="点赞">' + svg('heart') + ((c.likes || 0) + (on ? 1 : 0)) + '</button></div></div></div>';
+    }).join('');
+    $('#newsBody').innerHTML = '<div class="art">' +
+      '<div class="m-top"><span class="pill k-cat">' + NEWS_CATS[item.cat] + '</span>' + (item.top ? '<span class="tagnew">总部推荐</span>' : '<span class="pack">总部精选</span>') + '</div>' +
+      '<h3 class="art-title">' + esc(item.title) + '</h3>' +
+      '<div class="art-meta">' + esc(item.source) + ' · ' + esc(item.from) + ' · ' + item.reads + ' 人看过</div>' +
+      '<div class="draft-lg sum-lg"><div class="s-head">' + glyph + '小芬总结 · 3 个要点</div><ol class="pts">' + item.points.map(p => '<li>' + esc(p) + '</li>').join('') + '</ol>' +
+      '<h3>和你有关</h3><p class="note rel">' + esc(item.takeaway) + '</p></div>' +
+      '<button class="linkbtn big press" data-act="news-toggle" aria-expanded="' + state.bodyOpen + '">' + (state.bodyOpen ? '收起原文' : '展开原文') + svg('chevD') + '</button>' +
+      '<div class="orig' + (state.bodyOpen ? ' on' : '') + '"><div class="orig-in"><div class="orig-txt">' + item.body.map(p => '<p>' + esc(p) + '</p>').join('') + '</div></div></div>' +
+      '<h3 class="cmt-title">留言 · ' + list.length + '</h3><div class="comments">' + rows + '</div></div>';
+    renderNewsFoot();
+  }
+
+  /* 留言输入：自己写，或者让小芬先写一版 */
+  function renderNewsFoot() {
+    const inp = $('#newsInput'), ta = $('#newsFoot textarea[data-cmt]'), foot = $('#newsFoot');
+    if (inp) state.cmtInput = inp.value;
+    if (ta && state.cmt) state.cmt.text = ta.value;
+    if (!state.cmt) {
+      foot.innerHTML = '<form class="composer" id="newsForm"><button class="holdbtn press" type="button" data-act="news-ai" aria-label="让小芬帮我写">' + svg('spark') + '</button>' +
+        '<input id="newsInput" type="text" autocomplete="off" maxlength="200" placeholder="写下你的看法" value="' + esc(state.cmtInput) + '">' +
+        '<button class="send press" type="submit" aria-label="发表留言">' + svg('send') + '</button></form>';
+      return;
+    }
+    const w = state.cmt.stage === 'writing';
+    foot.innerHTML = '<div class="draft' + (w ? ' writing' : '') + '"><div class="draft-head">' + glyph +
+      '<span class="draft-label"><span class="l1">小芬写的 · 发送前可以改</span><span class="l2">小芬正在帮你写…</span></span>' +
+      '<span class="draft-tools"><button class="mini press" data-act="news-ai-cancel">自己写</button></span></div>' +
+      (w ? '' : '<textarea data-cmt rows="3" maxlength="200" aria-label="留言草稿">' + esc(state.cmt.text) + '</textarea>' +
+        '<div class="draft-foot"><button class="btn solid sm press" data-act="news-ai-send">发表</button><button class="mini press" data-act="news-ai-rewrite">换一版</button></div>') + '</div>';
+    const box = $('#newsFoot textarea[data-cmt]');
+    if (box) autosize(box);
+  }
+
+  function postComment(text) {
+    const t = (text || '').trim(), item = articleOf();
+    if (!t || !item) return;
+    state.mine[item.id] = state.mine[item.id] || [];
+    state.seq += 1;
+    state.mine[item.id].unshift({ id: 'm' + state.seq, text: t, time: '刚刚', me: true });
+    state.cmt = null;
+    state.cmtInput = '';
+    // 先清掉输入框再重绘：重绘前会把输入框里的文字存回状态
+    const typed = $('#newsInput');
+    if (typed) typed.value = '';
+    renderArticle();
+    renderNews();
+    toast('已发表');
+    const el = $('#newsBody .cmt-title');
+    scrollToEl($('#newsBody'), el, 8);
+  }
+
+  /* 只滚各自的列表，不连带滚动手机屏幕这个容器 */
+  function scrollToEl(scroller, el, gap) {
+    if (!scroller || !el) return;
+    const top = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - gap;
+    scroller.scrollTo({ top: Math.max(0, top), behavior: reduceMotion ? 'auto' : 'smooth' });
+  }
+
+  /* ---------- 事件 ---------- */
+  function copyText(text, okMsg) {
+    const done = () => toast(okMsg || '已复制，去微信粘贴发送');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
+    } else fallbackCopy(text, done);
+  }
+  function fallbackCopy(text, done) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); done(); } catch (e) { toast('复制失败，请长按话术手动复制'); }
+    document.body.removeChild(ta);
+  }
+
+  document.addEventListener('click', e => {
+    const el = e.target.closest('[data-act],[data-flow]');
+    if (!el) return;
+    const act = el.dataset.act, id = el.dataset.id;
+
+    if (!act) { if (el.closest('#chips')) runFlow(el.dataset.flow); return; }
+
+    switch (act) {
+      case 'role': switchRole(el.dataset.role); break;
+      case 'reset': switchRole(state.role); toast('已重置为初始状态'); break;
+      case 'accounts': openSheet('accounts'); break;
+      case 'pick': closeSheet(true); switchRole(el.dataset.role); break;
+      case 'close': closeSheet(true); break;
+      case 'chat': openSheet('chat'); break;
+      case 'toast': toast(el.dataset.msg); break;
+      case 'go': go(el.dataset.page); break;
+      case 'tasks-tab': state.tab = el.dataset.tab; renderTasks(); break;
+      case 'mkt-filter': state.filter = el.dataset.filter; renderMarketing(); break;
+      case 'mkt-open': openMkt(id, el.dataset.p); break;
+      case 'mkt-title': state.mkt.title = Number(el.dataset.i); renderMkt(); break;
+      case 'mkt-copy': copyText(mktText(), '已复制，去' + PLATFORMS[state.mkt.p].label + '粘贴发布'); break;
+      case 'mkt-save': toast('图片已存到相册，按顺序上传，首图是封面（原型模拟）'); break;
+      case 'mkt-publish': publishMkt(); break;
+      case 'copy-text': copyText(el.dataset.msg); break;
+      case 'news-open': openArticle(id); break;
+      case 'news-cat': state.newsCat = el.dataset.cat; renderNews(); break;
+      case 'news-readall': NEWS.forEach(n => state.read.add(n.id)); renderNews(); toast('都标为已读'); break;
+      case 'news-toggle': {
+        state.bodyOpen = !state.bodyOpen;
+        $('#newsBody .orig').classList.toggle('on', state.bodyOpen);
+        el.setAttribute('aria-expanded', String(state.bodyOpen));
+        el.innerHTML = (state.bodyOpen ? '收起原文' : '展开原文') + svg('chevD');
+        break;
+      }
+      case 'news-like': {
+        const k = state.art + ':' + el.dataset.cid;
+        if (state.liked.has(k)) state.liked.delete(k); else state.liked.add(k);
+        renderArticle(); break;
+      }
+      case 'news-ai': {
+        state.cmt = { stage: 'writing', text: articleOf().aiComment, alt: false };
+        renderNewsFoot();
+        setTimeout(() => { if (!state.cmt || state.cmt.stage !== 'writing') return; state.cmt.stage = 'ready'; renderNewsFoot(); }, reduceMotion ? 0 : 800);
+        break;
+      }
+      case 'news-ai-cancel': state.cmt = null; renderNewsFoot(); break;
+      case 'news-ai-rewrite': {
+        const box = $('#newsFoot textarea[data-cmt]');
+        state.cmt.text = state.cmt.alt ? articleOf().aiComment : articleOf().aiCommentAlt;
+        state.cmt.alt = !state.cmt.alt;
+        if (box) box.value = state.cmt.text;
+        renderNewsFoot(); break;
+      }
+      case 'news-ai-send': postComment(($('#newsFoot textarea[data-cmt]') || {}).value); break;
+      case 'sum-row': toast('查看 ' + el.dataset.name + ' 的任务明细（原型未展开）'); break;
+      case 'sum-remind': toast('已提醒 ' + el.dataset.name + '，明早的早报会排在第一条'); break;
+      case 'tool': toast(el.dataset.name === '业绩登记' ? '按住说一句话，小芬出业绩登记草稿（原型未展开）' : '原型未展开：' + el.dataset.name); break;
+      case 'metrics-more': toast('跳转到数据页：' + R().mtitle + '，每张卡旁边都能接着问'); break;
+      case 'brief':
+        if (el.dataset.key === 'start') { state.open = null; toggleTask(R().tasks[0].id); }
+        else if (el.dataset.key === 'all') scrollToEl($('.page.on .scroll'), $('#secTasks'), 8);
+        else toast(el.dataset.toast);
+        break;
+      case 'toggle': toggleTask(id); break;
+      case 'tick':
+        if (state.done.has(id)) state.done.delete(id); else { state.done.add(id); toast('已标记完成'); }
+        renderTasks(); break;
+      case 'copy': {
+        const ta = vis().querySelector('textarea[data-script="' + id + '"]');
+        if (ta) copyText(ta.value); break;
+      }
+      case 'rewrite': {
+        const t = taskOf(id);
+        const cur = state.scripts[id] !== undefined ? state.scripts[id] : t.script;
+        state.rewriting = id;
+        renderTasks();
+        setTimeout(() => {
+          const nextText = cur === t.alt ? t.script : t.alt;
+          // 先改输入框再重绘：重绘前会把输入框里的文字存回状态
+          const ta = vis().querySelector('textarea[data-script="' + id + '"]');
+          if (ta) ta.value = nextText;
+          state.scripts[id] = nextText;
+          state.typed[id] = true; state.typedDone[id] = true;
+          state.rewriting = null;
+          renderTasks();
+        }, reduceMotion ? 0 : 600);
+        break;
+      }
+      case 'call': toast('正在拨打 ' + taskOf(id).title + '，号码不经过小芬'); break;
+      case 'result':
+        state.result[id] = el.dataset.value;
+        state.done.add(id);
+        if (state.next[id] === 'no') delete state.next[id];
+        renderTasks(); break;
+      case 'accept':
+        state.next[id] = 'ok';
+        toast(taskOf(id).okToast);
+        renderTasks(); break;
+      case 'decline': state.next[id] = 'no'; renderTasks(); break;
+      case 'primary': case 'secondary': {
+        const t = taskOf(id), b = act === 'primary' ? t.primary : t.secondary;
+        const drafted = act === 'primary' && state.draft[id];
+        toast(drafted ? b.draftToast : b.toast);
+        if (act === 'primary' && !drafted) {
+          if (b.draft) state.draft[id] = true;
+          if (b.done) state.done.add(id);
+        }
+        renderTasks(); break;
+      }
+      case 'flow-link': {
+        const f = flowOf(el.dataset.flow);
+        if (f.openFirst) { closeSheet(true); go('today'); state.open = null; toggleTask(R().tasks[0].id); }
+        else if (f.openNews) { closeSheet(true); go('news'); openArticle(f.openNews); }
+        else if (f.go) { closeSheet(true); go(f.go); }
+        else toast(f.linkToast);
+        break;
+      }
+      case 'confirm': case 'cancel': {
+        const key = el.dataset.flow, f = flowOf(key), a = f.action;
+        el.closest('.act').outerHTML = actionHTML(key, a, act === 'confirm' ? 'ok' : 'no');
+        if (act === 'cancel') { toast('已取消，什么都没改'); break; }
+        setBusy(true);
+        const clearTyping = startAnswer('正在办…');
+        setTimeout(() => {
+          clearTyping();
+          msg('<div class="tools"><span class="tool">' + svg('bolt') + esc(a.tool[0]) + '<em>' + esc(a.tool[1]) + '</em></span></div>', 'bot');
+          setTimeout(() => { msg('<div class="btext">' + esc(a.result) + '</div>', 'bot'); setBusy(false); }, 450);
+        }, 550);
+        break;
+      }
+    }
+  });
+
+  $('#scrim').addEventListener('click', () => closeSheet(true));
+  // 手机屏幕这个容器永远不该被滚动
+  $('#screen').addEventListener('scroll', () => { $('#screen').scrollTop = 0; });
+  $('#composer').addEventListener('submit', e => {
+    e.preventDefault();
+    const input = $('#chatInput'), text = input.value.trim();
+    if (!text || busy) return;
+    input.value = '';
+    sendFree(text);
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(false); });
+  document.addEventListener('input', e => { if (e.target.matches('textarea[data-script],textarea[data-cmt]')) autosize(e.target); });
+  document.addEventListener('submit', e => {
+    if (e.target.id !== 'newsForm') return;
+    e.preventDefault();
+    postComment($('#newsInput').value);
+  });
+
+  /* ---------- 启动 ---------- */
+  function fit() {
+    const narrow = window.innerWidth < 700;
+    const k = Math.min(1.25, (window.innerHeight - (narrow ? 144 : 140)) / 844, Math.max(300, window.innerWidth - (narrow ? 24 : 48)) / 390);
+    document.documentElement.style.setProperty('--k', k.toFixed(3));
+  }
+  window.addEventListener('resize', fit);
+
+  $('#dockGlyph').innerHTML = svg('spark');
+  $('#shGlyph').innerHTML = svg('spark');
+  $('#holdIc').innerHTML = svg('mic');
+  $('#sendIc').innerHTML = svg('send');
+  $('#shClose').innerHTML = svg('chevD');
+  $('#accClose').innerHTML = svg('close');
+  document.querySelectorAll('.ti').forEach(el => { el.innerHTML = svg(el.dataset.ic); });
+
+  fit();
+  switchRole('guide');
+})();
+</script>
+</body>
+</html>

@@ -3,6 +3,49 @@ import { MidwayConfig } from '@midwayjs/core';
 import { entities } from '../entities';
 import { TenantSubscriber } from '../modules/base/db/tenant';
 
+// 线上环境自检（NODE_ENV=production 时生效，也就是测试环境和生产；本地开发不读这份配置）。配置不对就直接拒绝启动。
+// 1. 员工端小程序的 appid/secret 只从环境变量来（代码里不再有），两种环境都必须给，否则员工端登录全挂。
+// 2. 测试库是生产库的副本，用户 id 相同。密钥若与生产相同，测试环境签发的 token 在生产上同样有效，
+//    所以测试环境（APP_ENV=staging）必须使用独立的 jwt 密钥，库名必须带 -staging 后缀。
+const STAGING_JWT_SECRETS = [
+  'JWT_SECRET_BASE',
+  'JWT_SECRET_STAFF',
+  'JWT_SECRET_USER',
+];
+const STAFF_MINI_ENV = ['WX_STAFF_MINI_APPID', 'WX_STAFF_MINI_SECRET'];
+const missingEnv = (keys: string[]) => keys.filter(key => !process.env[key]);
+
+const appEnv = process.env.APP_ENV || 'production';
+const dbName = process.env.MYSQL_DATABASE || '';
+const isStagingDb = /-staging$/.test(dbName);
+
+const missingStaffMini = missingEnv(STAFF_MINI_ENV);
+if (missingStaffMini.length > 0) {
+  throw new Error(
+    `[env] 缺少员工端小程序的配置，缺少环境变量：${missingStaffMini.join('、')}`
+  );
+}
+
+if (appEnv === 'staging') {
+  if (!isStagingDb) {
+    throw new Error(
+      `[env] 测试环境的库名必须以 -staging 结尾，当前是「${dbName}」`
+    );
+  }
+  const missing = missingEnv(STAGING_JWT_SECRETS);
+  if (missing.length > 0) {
+    throw new Error(
+      `[env] 测试环境必须使用独立的 jwt 密钥，缺少环境变量：${missing.join(
+        '、'
+      )}`
+    );
+  }
+} else if (appEnv !== 'production') {
+  throw new Error(`[env] 无法识别的 APP_ENV「${appEnv}」`);
+} else if (isStagingDb) {
+  throw new Error('[env] 库名以 -staging 结尾，但没有设置 APP_ENV=staging');
+}
+
 /**
  * 本地开发 npm run prod 读取的配置文件
  */

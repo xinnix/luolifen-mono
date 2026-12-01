@@ -1,0 +1,128 @@
+import { Context } from '@midwayjs/koa';
+import { ILogger } from '@midwayjs/logger';
+import { ZodType } from 'zod';
+
+/**
+ * 开放通道错误：携带 HTTP 状态与契约错误码。
+ * 必须由 open controller 捕获后直写 ctx.status + {error:{code,message}}，
+ * 不能抛给全局异常过滤器（会被改写成 {code,message} + HTTP 200，破坏契约错误语义）
+ */
+export class OpenChannelError extends Error {
+  status: number;
+  code: string;
+
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+/**
+ * 构造开放通道错误
+ */
+export function openError(
+  status: number,
+  code: string,
+  message: string
+): OpenChannelError {
+  return new OpenChannelError(status, code, message);
+}
+
+/**
+ * open controller 统一错误出口：直写响应，绕开 cool 全局异常过滤器
+ */
+export function respondOpenError(
+  ctx: Context,
+  err: unknown,
+  logger?: ILogger
+): void {
+  if (err instanceof OpenChannelError) {
+    ctx.status = err.status;
+    ctx.body = { error: { code: err.code, message: err.message } };
+    return;
+  }
+  if (logger) {
+    logger.error(`[开放通道] 未预期异常: ${(err as Error)?.message}`, err);
+  }
+  ctx.status = 500;
+  ctx.body = {
+    error: { code: 'INTERNAL_ERROR', message: '内部错误，请稍后重试' },
+  };
+}
+
+/**
+ * 中间件验签失败时的契约错误体写法（与 respondOpenError 同形状）
+ */
+export function writeOpenErrorBody(
+  ctx: Context,
+  status: number,
+  code: string,
+  message: string
+): void {
+  ctx.status = status;
+  ctx.body = { error: { code, message } };
+}
+
+/**
+ * 签名通过后挂在 ctx 上的凭据信息。
+ * 授权 fail-closed：brandIds 含 '*' 才是全部品牌，空集合无任何品牌；scopes 同理
+ */
+export interface OpenCredential {
+  appId: string;
+  brandIds: string[];
+  scopes: string[];
+  credentialId: number;
+}
+
+/**
+ * 可调用接口 scope（凭据 scopes 字段的合法取值，simple-array 存储）
+ */
+export const OPEN_SCOPES = [
+  'dict:read',
+  'code:inspect',
+  'code:verify',
+  'code:claim',
+] as const;
+
+export type OpenScope = (typeof OPEN_SCOPES)[number];
+
+/**
+ * 凭据是否授权某接口；未授权抛 403 SCOPE_DENIED（契约外附加错误码，design.md 已备案）
+ */
+export function requireScope(
+  credential: OpenCredential,
+  scope: OpenScope
+): void {
+  if (!credential.scopes?.includes(scope)) {
+    throw openError(403, 'SCOPE_DENIED', '凭据无此接口权限');
+  }
+}
+
+/**
+ * 凭据品牌集合是否授权某品牌（'*' 通配全部品牌）
+ */
+export function brandAllowed(
+  brandIds: string[] | undefined | null,
+  brandId: number
+): boolean {
+  return (
+    !!brandIds &&
+    (brandIds.includes('*') || brandIds.includes(String(brandId)))
+  );
+}
+
+/**
+ * 契约入参校验：失败抛 422 INVALID_PARAM（body 结构仍为契约错误体）
+ */
+export function parseOpenInput<T>(schema: ZodType<T>, data: unknown): T {
+  const result = schema.safeParse(data);
+  if (!result.success) {
+    throw openError(
+      422,
+      'INVALID_PARAM',
+      result.error.issues[0]?.message || '参数不合法'
+    );
+  }
+  return result.data;
+}

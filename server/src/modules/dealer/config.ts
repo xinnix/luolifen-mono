@@ -19,7 +19,8 @@ export default () => {
     amap: {
       // 高德 Web服务 key（地理编码/逆地理编码用，需在高德开放平台申请「Web服务」key）
       // 注：前端 JS key 不能用于后端服务端调用；key 为空时自动补坐标功能优雅降级（不补、不报错）
-      webKey: '11f5efb9906e839302e9ad457933bc88',
+      // 只从环境变量来（本地放不入库的 .env）；不填则地址与坐标互查自动降级
+      webKey: process.env.AMAP_WEB_KEY || '',
     },
   } as ModuleConfig;
 };

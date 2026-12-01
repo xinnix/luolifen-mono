@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-This is the 罗丽芬数字化系统 (Luolifen Digital System), a cosmetics multi-level distribution platform built on the Cool-Admin / Cool-Vue framework. The system does one-code-one-product (一物一码) tracking, inventory flow with box unpacking (拆包), and dealer-hierarchy management (总部→区域→门店). See `数据字典.md` for the data dictionary and `server/部署指南.md` for deployment.
+This is the 罗丽芬数字化系统 (Luolifen Digital System), a cosmetics multi-level distribution platform built on the Cool-Admin / Cool-Vue framework. The system does one-code-one-product (一物一码) tracking, inventory flow with box unpacking (拆包), and dealer-hierarchy management (总部→区域→门店). See `docs/dev/数据字典.md` for the data dictionary and `server/部署指南.md` for deployment.
 
 ## Repository Structure
 
@@ -19,6 +19,8 @@ This is a **single git repository** (`xinnix/luolifen-mono`) holding four apps. 
 
 `agencyapp`, `web2weapp` and `bindTool` are not in this repository. weSale is a separate repository and stays an independent product.
 
+Documents that span apps or are written for the client live under `docs/` (`product/`, `dev/`, `archive/`; index and placement rules in `docs/README.md`). Documents that belong to one app stay inside that app (`server/doc/`, `staffapp/doc/`, …). Deployment files are in `deploy/`. Do not add loose documents to the repo root.
+
 ### Two sets of repositories
 
 Production is still released from the **old** repositories: `/Users/xinnix/code/luolifen/{server,admin,staffapp,userapp}`, each its own git repo (GitHub `xinnix/luolifen`, `luolifen-admin`, `luolifen-staff`, `luolifen-user`).
@@ -27,7 +29,7 @@ Production is still released from the **old** repositories: `/Users/xinnix/code/
 - This repository: all new work goes to `next`.
 - `main` mirrors the old production branches (`server` / `admin` / `userapp` at `8.x`, `staffapp` at `main`); `next` is the staging environment.
 - The `prod-*` remotes point at the old repositories and have a deliberately invalid push URL.
-- `server/.env` and the WeChat Pay certificates are not present in this workspace; local development only uses `lily-dev`.
+- `server/.env` is an untracked local file (template `server/.env.example`); `server/src/comm/load-env.ts` loads it at startup, existing environment variables win. It holds the staff mini-program appid/secret and the AMap key. The WeChat Pay certificates are not present in this workspace; local development only uses `lily-dev`.
 
 ### Syncing production hotfixes
 
@@ -91,7 +93,9 @@ These are enforced by team rules (`server/.cursorrules`, `server/.cursor/rules/*
 - **API paths:** flat camelCase — `/studentDetail`, never multi-segment `/student/detail`. Auto route prefix is `/<controller-subfolder-or-filename>/<module>/<method>`.
 - **Module layout:** `src/modules/<name>/` with `config.ts` (required), `controller/admin|app`, `dto`, `entity`, `middleware`, `schedule`, `service`, optional `db.json` (seed data, supports `@childDatas`/`@id`) and `menu.json`. Auto-init is driven by `.lock` files in `/lock` — delete them to re-import db/menu.
 - **Transactions:** use `@CoolTransaction({ isolation })` + the injected `queryRunner` (last param); must not be async.
-- **Progress/spec:** before large changes, consult `server/openspec/AGENTS.md` (OpenSpec proposal workflow — `openspec validate <id> --strict`), `server/部署指南.md`, and the data dictionary `数据字典.md`.
+- **Progress/spec:** before large changes, consult `server/openspec/AGENTS.md` (OpenSpec proposal workflow — `openspec validate <id> --strict`), `server/部署指南.md`, and the data dictionary `docs/dev/数据字典.md`.
+- **Staging (`APP_ENV=staging`):** its database is a copy of production holding real people's records. Any new outbound call that reaches people, moves money or sends data outside must be wrapped in `isStaging()` from `server/src/comm/env.ts` and only log in staging — follow `msg/service/qywx.ts` and `user/service/sms.ts`. The server refuses to start in staging without its own JWT secrets, without `WX_STAFF_MINI_APPID` / `WX_STAFF_MINI_SECRET`, or with a database name not ending in `-staging` (`src/config/config.prod.ts`).
+- **Logs in containers:** request errors are written to `~/logs/cool-admin/common-error.log` inside the container, not to `docker logs`.
 
 ## Frontend Conventions (`admin/`)
 
@@ -116,14 +120,20 @@ Local dev (server `src/config/config.local.ts`):
 - The server listens on port `8001`; `admin` dev proxies `/dev/*` → `http://127.0.0.1:8001` and `/prod/*` → `https://yima.luolifen.cn`.
 - `server/docker-compose.yml` builds the server container (needs external MySQL/Redis) — it is for deployment, not for local DB provisioning.
 
+Third-party parameters:
+- **From environment variables only** (`server/.env` locally, compose `environment:` in deployments): `WX_STAFF_MINI_APPID` / `WX_STAFF_MINI_SECRET` (staff mini-program login, `staff/service/wx.ts`) and `AMAP_WEB_KEY` (geocoding). Never put these values back into source. With `NODE_ENV=production` the server refuses to start without the two `WX_STAFF_MINI_*` variables (`server/src/config/config.prod.ts`).
+- **From the database**, edited in the admin UI — do not move these to env: customer mini-program appid/secret (`wx` plugin config), 企业微信 corpId/secret/agentId (`conf_conf`), per-brand 公众号/支付 fields (`brand_conf`), SMS and cloud-upload plugins.
+- **JWT secrets**: env-overridable with a code fallback (`JWT_SECRET_BASE` / `_STAFF` / `_USER`); staging requires its own, production mode still falls back to the code literals.
+
 Environments:
 - **Production** — `https://yima.luolifen.cn`, Aliyun RDS `lily-prod`, image `xinnix2000/luolifen:latest` built by the old `xinnix/luolifen` repository's CI. Not touched from this repository.
-- **Staging** — `https://staging-yima.luolifen.cn`, runs on branch `next` with `APP_ENV=staging` and its own JWT secrets, against a MySQL container holding a sanitized copy of production. Image `ghcr.io/xinnix/luolifen-mono/server:staging`. Staging must never reach real people or production data. Files and runbook: `deploy/staging/` (on `next`).
+- **Staging** — `https://staging-yima.luolifen.cn`, runs on branch `next` with `APP_ENV=staging` and its own JWT secrets, against a dedicated database (`lily-staging`) on the test machine's shared 1Panel MySQL instance, holding a sanitized copy of production that is synced by hand (Redis is a dedicated DB number on the shared 1Panel instance). Image `ghcr.io/xinnix/luolifen-mono/server:staging`. Staging must never reach real people or production data: wrap outbound side effects in `isStaging()` (`server/src/comm/env.ts`). Deployment files and runbook: `deploy/staging/`.
+- **`staffapp` environments** — production by default; a staging build needs the untracked `staffapp/.env.production.local` (see `staffapp/CLAUDE.md`).
 
 ## Build & Deployment
 
 - Backend: `cd server/ && pnpm build` → `dist/`; run with PM2 (`pnpm pm2:start`) or `Dockerfile`.
-- Admin: `cd admin/ && pnpm build` → `dist/` static files (Dockerfile + nginx.conf included). Build it with a local server from the same commit running, so the generated service layer (EPS) matches.
+- Admin: `cd admin/ && pnpm build` → `dist/` static files (Dockerfile included; the site nginx config is mounted by the deployment dir). The service layer (EPS) comes from the committed `admin/build/cool/eps.json` — regenerate it by running the admin dev against a backend and commit it together with server interface changes, otherwise CI-built admin images have an empty service tree.
 - Mini programs: HBuilderX 发行 → `unpackage/dist/build/mp-weixin`, uploaded with WeChat DevTools.
 - `server/sql/` holds one-off migration SQL.
-- CI: `.github/workflows/ci.yml` at the repository root builds `server/` and pushes to GHCR — `main` → `ghcr.io/xinnix/luolifen-mono/server:latest`, `next` → `:staging`. Keep the package private. Production's own image comes from the old `xinnix/luolifen` repository's CI (Docker Hub) and is unrelated to this workflow.
+- CI: `.github/workflows/ci.yml` at the repository root builds `server/` and `admin/` and pushes both to GHCR — `main` → `:latest`, `next` → `:staging` (e.g. `ghcr.io/xinnix/luolifen-mono/server:staging`, `ghcr.io/xinnix/luolifen-mono/admin:staging`). Keep the packages private: the server image still carries the JWT fallback secrets. Production's own image comes from the old `xinnix/luolifen` repository's CI (Docker Hub) and is unrelated to this workflow.

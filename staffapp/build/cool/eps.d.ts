@@ -36,6 +36,11 @@ declare namespace Eps {
 		status?: number;
 
 		/**
+		 * 排序（数值越小越靠前，小程序品牌墙/客服品牌选择按此排序）
+		 */
+		sortOrder?: number;
+
+		/**
 		 * 码值前缀
 		 */
 		codePrefix?: string;
@@ -282,7 +287,7 @@ declare namespace Eps {
 		district?: string;
 
 		/**
-		 * 详细地址
+		 * 详细地址（已废弃，统一使用 address，列保留）
 		 */
 		detailAddress?: string;
 
@@ -464,6 +469,11 @@ declare namespace Eps {
 		 * 美导扫码记录业绩距离限制（米），0表示不限制
 		 */
 		guidePerformanceDistanceLimit?: number;
+
+		/**
+		 * 美导登记业绩天数限制（顾客扫码领取积分后N天×24小时内可登记，滚动72小时口径，0表示不限制）
+		 */
+		guidePerformanceRecordDays?: number;
 
 		/**
 		 * 区域经销商高库存阈值
@@ -1540,19 +1550,44 @@ declare namespace Eps {
 		[key: string]: any;
 	}
 
-	interface ItemCodeVerifyLogEntity {
+	interface ItemCodeVerifyFlowEntity {
 		/**
 		 * ID
 		 */
 		id?: number;
 
 		/**
-		 * 一物一码
+		 * 一物一码(明文码值,同 item_code_code.codeValue)
 		 */
 		code?: string;
 
 		/**
-		 * 产品ID
+		 * 本次验真时间
+		 */
+		verifyTime?: Date;
+
+		/**
+		 * 本次验真结果0-假1-真
+		 */
+		verifyResult?: number;
+
+		/**
+		 * 扫码人用户ID(user_info.id),NULL=未登录
+		 */
+		userId?: number;
+
+		/**
+		 * 扫码人身份快照 user-普通用户 expert-美容师 guide-美导
+		 */
+		identity?: string;
+
+		/**
+		 * 扫码人昵称快照
+		 */
+		userNickName?: string;
+
+		/**
+		 * 产品ID(验真失败时可能为空)
 		 */
 		productId?: number;
 
@@ -1572,26 +1607,6 @@ declare namespace Eps {
 		brandName?: string;
 
 		/**
-		 * 验真时间
-		 */
-		verifyTime?: Date;
-
-		/**
-		 * 验真结果0-假1-真
-		 */
-		verifyResult?: number;
-
-		/**
-		 * 验真次数
-		 */
-		verifyCount?: number;
-
-		/**
-		 * 验证用户ids
-		 */
-		verifyUserIds?: string[];
-
-		/**
 		 * 经度
 		 */
 		longitude?: number;
@@ -1602,14 +1617,29 @@ declare namespace Eps {
 		latitude?: number;
 
 		/**
+		 * 扫码省(高德逆地理编码,坐标为空或解析失败时为空)
+		 */
+		province?: string;
+
+		/**
+		 * 扫码市(直辖市时高德city为空,回落取省)
+		 */
+		city?: string;
+
+		/**
+		 * 扫码区
+		 */
+		district?: string;
+
+		/**
 		 * 创建时间
 		 */
-		createTime?: Date;
+		createTime?: string;
 
 		/**
 		 * 更新时间
 		 */
-		updateTime?: Date;
+		updateTime?: string;
 
 		/**
 		 * 任意键值
@@ -2914,6 +2944,16 @@ declare namespace Eps {
 		findByAppId(data?: any): Promise<any>;
 
 		/**
+		 * findByCode
+		 */
+		findByCode(data?: any): Promise<any>;
+
+		/**
+		 * logoList
+		 */
+		logoList(data?: any): Promise<any>;
+
+		/**
 		 * 删除
 		 */
 		delete(data?: any): Promise<any>;
@@ -2953,6 +2993,8 @@ declare namespace Eps {
 		permission: {
 			findByCodePrefix: string;
 			findByAppId: string;
+			findByCode: string;
+			logoList: string;
 			delete: string;
 			update: string;
 			info: string;
@@ -2967,6 +3009,8 @@ declare namespace Eps {
 		_permission: {
 			findByCodePrefix: boolean;
 			findByAppId: boolean;
+			findByCode: boolean;
+			logoList: boolean;
 			delete: boolean;
 			update: boolean;
 			info: boolean;
@@ -4059,64 +4103,14 @@ declare namespace Eps {
 		verifyCode(data?: any): Promise<any>;
 
 		/**
-		 * 删除
-		 */
-		delete(data?: any): Promise<any>;
-
-		/**
-		 * 修改
-		 */
-		update(data?: any): Promise<any>;
-
-		/**
-		 * 单个信息
-		 */
-		info(data?: any): Promise<ItemCodeVerifyLogEntity>;
-
-		/**
-		 * 列表查询
-		 */
-		list(data?: any): Promise<ItemCodeVerifyLogEntity[]>;
-
-		/**
-		 * 分页查询
-		 */
-		page(data?: any): Promise<{
-			pagination: { size: number; page: number; total: number; [key: string]: any };
-			list: ItemCodeVerifyLogEntity[];
-			[key: string]: any;
-		}>;
-
-		/**
-		 * 新增
-		 */
-		add(data?: any): Promise<any>;
-
-		/**
 		 * 权限标识
 		 */
-		permission: {
-			verifyCode: string;
-			delete: string;
-			update: string;
-			info: string;
-			list: string;
-			page: string;
-			add: string;
-		};
+		permission: { verifyCode: string };
 
 		/**
 		 * 权限状态
 		 */
-		_permission: {
-			verifyCode: boolean;
-			delete: boolean;
-			update: boolean;
-			info: boolean;
-			list: boolean;
-			page: boolean;
-			add: boolean;
-		};
+		_permission: { verifyCode: boolean };
 
 		request: Service["request"];
 	}

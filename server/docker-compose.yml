@@ -26,6 +26,11 @@ services:
       REDIS_PORT: ${REDIS_PORT:-6379}
       REDIS_DB: ${REDIS_DB:-1}
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      # 员工端小程序登录用。只从环境变量来（代码里没有），NODE_ENV=production 下缺失时后端拒绝启动
+      WX_STAFF_MINI_APPID: ${WX_STAFF_MINI_APPID:?请在环境或 .env 里设置 WX_STAFF_MINI_APPID}
+      WX_STAFF_MINI_SECRET: ${WX_STAFF_MINI_SECRET:?请在环境或 .env 里设置 WX_STAFF_MINI_SECRET}
+      # 高德 Web服务 key，可选
+      AMAP_WEB_KEY: ${AMAP_WEB_KEY:-}
     volumes:
       - ./logs:/app/logs  # 日志持久化
     # 如果MySQL和Redis也在Docker中运行，可以使用extra_hosts或自定义网络连接
