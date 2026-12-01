@@ -1,9 +1,16 @@
 <template>
 	<cl-page>
 		<view class="work-page">
-			<!-- 顶部导航栏 -->
-			<view class="header">
-				<view class="header-title">工作台</view>
+			<!-- #ifdef MP -->
+			<cl-sticky>
+				<cl-topbar :show-back="false" :border="false" background-color="transparent" />
+			</cl-sticky>
+			<!-- #endif -->
+
+			<!-- 问候头部 -->
+			<view class="greeting">
+				<view class="greeting-title">{{ greeting }}，{{ userName }}</view>
+				<view class="greeting-date">{{ dateText }}</view>
 			</view>
 
 			<!-- 用户身份信息卡片 -->
@@ -38,62 +45,121 @@
 				</view>
 			</view>
 
+			<!-- 公告栏(mock,后端公告接口就绪后替换数据源) -->
+			<view class="notice-bar">
+				<cl-noticebar
+					:text="noticeTexts"
+					direction="vertical"
+					color="#8a6100"
+					background-color="#fffbeb"
+					icon="cl-icon-notification"
+					:height="36"
+					:duration="4"
+				/>
+			</view>
+
+			<!-- 数据速览(mock 兜底,流转单计数走真实接口) -->
+			<view class="stats-card">
+				<view class="stats-grid">
+					<view
+						class="stats-item"
+						v-for="item in statsItems"
+						:key="item.label"
+						:class="{ clickable: !!item.path }"
+						@click="item.path && goPage(item.path)"
+					>
+						<view class="stats-value" :style="{ color: item.color }">
+							{{ item.value }}
+						</view>
+						<view class="stats-label">{{ item.label }}</view>
+					</view>
+				</view>
+			</view>
+
+			<!-- 今日待办(mock,任务系统上线后替换数据源) -->
+			<view class="todo-section">
+				<view class="section-header">
+					<text class="section-title">今日待办</text>
+					<text class="section-sub">按建议时间处理</text>
+				</view>
+
+				<view class="todo-list">
+					<view
+						v-for="todo in todos"
+						:key="todo.id"
+						class="todo-item"
+						@click="goPage(todo.path)"
+					>
+						<view class="todo-body">
+							<view class="todo-title-row">
+								<cl-tag :type="todo.typeColor" size="small" round>
+									{{ todo.type }}
+								</cl-tag>
+								<text class="todo-title">{{ todo.title }}</text>
+							</view>
+							<text class="todo-desc">{{ todo.desc }}</text>
+						</view>
+						<view class="todo-right">
+							<text class="todo-time">{{ todo.time }}</text>
+							<uni-icons type="right" size="14" color="#c0c8d2"></uni-icons>
+						</view>
+					</view>
+
+					<view v-if="todos.length === 0" class="todo-empty">
+						<uni-icons type="checkmarkempty" size="28" color="#10b981"></uni-icons>
+						<text class="todo-empty-text">今天没有待办，休息一下</text>
+					</view>
+				</view>
+			</view>
+
 			<!-- 功能按钮区域 -->
 			<view class="function-section">
+				<view class="section-header">
+					<text class="section-title">常用功能</text>
+				</view>
+
 				<view class="function-grid">
-					<view class="function-item receive" @click="goToReceiveList">
-						<view class="function-icon">
-							<uni-icons
-								type="download"
-								size="40"
-								color="#2563EB"
-							></uni-icons>
+					<view class="function-item" @click="goToReceiveList">
+						<view class="function-icon receive">
+							<uni-icons type="download" size="24" color="#2563EB"></uni-icons>
 						</view>
 						<view class="function-content">
 							<text class="function-title">收货管理</text>
-							<text class="function-desc">查看和处理收货流转单</text>
+							<text class="function-desc">处理收货流转单</text>
 						</view>
 					</view>
 
-					<view class="function-item deliver" @click="goToDeliverList">
-						<view class="function-icon">
-							<uni-icons
-								type="paperplane"
-								size="40"
-								color="#059669"
-							></uni-icons>
+					<view class="function-item" @click="goToDeliverList">
+						<view class="function-icon deliver">
+							<uni-icons type="paperplane" size="24" color="#059669"></uni-icons>
 						</view>
 						<view class="function-content">
 							<text class="function-title">{{ deliverTitle }}</text>
-							<text class="function-desc">扫码发货和查看发货记录</text>
+							<text class="function-desc">扫码发货与记录</text>
 						</view>
 					</view>
 
 					<view
-						class="function-item return"
+						class="function-item"
 						@click="goToReturnList"
 						v-if="user.info?.admin?.dealer?.isStore === 1"
 					>
-						<view class="function-icon">
-							<uni-icons type="undo" size="40" color="#DC2626"></uni-icons>
+						<view class="function-icon return">
+							<uni-icons type="undo" size="24" color="#DC2626"></uni-icons>
 						</view>
 						<view class="function-content">
 							<text class="function-title">用户退货</text>
-							<text class="function-desc">处理消费者退货、回收积分</text>
+							<text class="function-desc">退货处理、回收积分</text>
 						</view>
 					</view>
 
 					<view
-						class="function-item expert"
+						class="function-item"
 						@click="goToProductExpert"
-						v-if="user.info?.admin?.roleName.includes('店长')"
+						v-if="(user.info?.admin?.roleName || '').includes('店长')"
 					>
-						<view class="function-icon">
-							<uni-icons
-								type="staff"
-								size="40"
-								color="#7C3AED"
-							></uni-icons>
+						<view class="function-icon expert">
+							<uni-icons type="staff" size="24" color="#7C3AED"></uni-icons>
 						</view>
 						<view class="function-content">
 							<text class="function-title">美容师管理</text>
@@ -116,6 +182,7 @@ import { useUserStore } from "/@/cool/store/user";
 import Tabbar from "./components/tabbar.vue";
 import AccountSwitch from "/@/components/account-switch.vue";
 import { onLoad, onShow } from "@dcloudio/uni-app";
+import { mockNotices, mockTodos, loadWorkStats, fallbackWorkStats, type WorkStats } from "./mock";
 
 const user = useUserStore();
 
@@ -126,6 +193,74 @@ const switcherVisible = ref(false);
 const deliverTitle = computed(() =>
 	user.info?.admin?.dealer?.isStore === 1 ? "退货管理" : "发货/退货管理",
 );
+
+// 问候语(按当前时间)
+const greeting = computed(() => {
+	const h = new Date().getHours();
+	if (h < 6) return "夜深了";
+	if (h < 12) return "早上好";
+	if (h < 18) return "下午好";
+	return "晚上好";
+});
+
+// 当前日期文案
+const dateText = computed(() => {
+	const d = new Date();
+	const week = ["日", "一", "二", "三", "四", "五", "六"][d.getDay()];
+	return `${d.getMonth() + 1}月${d.getDate()}日 星期${week}`;
+});
+
+// 用户昵称
+const userName = computed(
+	() =>
+		user.info?.admin?.name || user.info?.name || user.info?.nickName || "伙伴",
+);
+
+// 公告(mock)
+const noticeTexts = mockNotices.map((e) => e.text);
+
+// 今日待办(mock)
+const todos = ref(mockTodos);
+
+// 数据速览(初值用兜底数据,避免加载时数字闪变)
+const stats = ref<WorkStats>({ ...fallbackWorkStats });
+
+// 速览格子:有 path 的点击跳转
+const statsItems = computed(() => [
+	{
+		label: "待收货",
+		value: stats.value.pendingInbound,
+		color: "#2563EB",
+		path: "/pages/transfer/inBoundList",
+	},
+	{
+		label: "在途发货",
+		value: stats.value.pendingOutbound,
+		color: "#059669",
+		path: "/pages/transfer/outBoundList",
+	},
+	{
+		label: "库存预警",
+		value: stats.value.stockWarning,
+		color: "#DC2626",
+		path: "/pages/datapanel/index",
+	},
+	{
+		label: "今日待办",
+		value: stats.value.todayTodos,
+		color: "#D97706",
+		path: "",
+	},
+]);
+
+// 尝试拉取真实统计,失败时保留 mock 兜底
+async function refreshStats() {
+	try {
+		stats.value = await loadWorkStats(user.info?.dealerId);
+	} catch (err) {
+		console.log("刷新工作台统计失败:", err);
+	}
+}
 
 // 卡片更多操作：切换账号 / 退出登录
 const onMoreAction = () => {
@@ -141,40 +276,31 @@ const onMoreAction = () => {
 	});
 };
 
+// 统一页面跳转
+const goPage = (path: string) => {
+	uni.navigateTo({ url: path });
+};
+
 // 跳转到收货列表
 const goToReceiveList = () => {
-	uni.navigateTo({
-		url: "/pages/transfer/inBoundList",
-	});
+	goPage("/pages/transfer/inBoundList");
 };
 
 // 跳转到美容师管理
 const goToProductExpert = () => {
-	uni.navigateTo({
-		url: "/pages/user/expert",
-	});
+	goPage("/pages/user/expert");
 };
 
 // 跳转到发货列表
 const goToDeliverList = () => {
-	uni.navigateTo({
-		url: "/pages/transfer/outBoundList",
-	});
+	goPage("/pages/transfer/outBoundList");
 };
 
 // 跳转到用户退货（退货记录列表，列表内可扫码退货）
 const goToReturnList = () => {
-	uni.navigateTo({
-		url: "/pages/transfer/returnList",
-	});
+	goPage("/pages/transfer/returnList");
 };
 
-// 扫码发货
-const goToScanDeliver = () => {
-	uni.navigateTo({
-		url: "/pages/transfer/outBound",
-	});
-};
 onShow(() => {
 	// get 失败时内部已 logout 并跳转登录页，这里吞掉避免未处理异常
 	user.get().catch(() => {});
@@ -182,7 +308,9 @@ onShow(() => {
 		uni.navigateTo({
 			url: "/pages/user/noPerm",
 		});
+		return;
 	}
+	refreshStats();
 });
 
 onLoad(() => {});
@@ -192,29 +320,31 @@ onLoad(() => {});
 .work-page {
 	min-height: 100vh;
 	background: #f8fafc;
-	padding-bottom: 80rpx;
+	padding-bottom: 160rpx;
 }
 
-// 顶部导航栏
-.header {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	padding: 20rpx 24rpx;
-	background: #ffffff;
-	border-bottom: 1px solid #e5e7eb;
+// 问候头部
+.greeting {
+	padding: 24rpx 28rpx 8rpx;
 
-	.header-title {
-		font-size: 32rpx;
-		font-weight: 600;
+	.greeting-title {
+		font-size: 40rpx;
+		font-weight: 700;
 		color: #111827;
+		line-height: 1.3;
+	}
+
+	.greeting-date {
+		margin-top: 8rpx;
+		font-size: 24rpx;
+		color: #6b7280;
 	}
 }
 
-// 用户信息卡片（与下方方形按钮同规格：16rpx 圆角、96rpx 头像、胶囊标签）
+// 用户信息卡片
 .user-info-card {
 	background: #ffffff;
-	margin: 24rpx;
+	margin: 20rpx 24rpx;
 	padding: 28rpx 24rpx;
 	border-radius: 16rpx;
 	border: 1px solid #e5e7eb;
@@ -300,9 +430,176 @@ onLoad(() => {});
 	}
 }
 
-// 功能区域（方形大按钮，一行两个）
+// 公告栏
+.notice-bar {
+	margin: 0 24rpx 20rpx;
+	border-radius: 12rpx;
+	overflow: hidden;
+	border: 1px solid #fde68a;
+}
+
+// 数据速览
+.stats-card {
+	margin: 0 24rpx 20rpx;
+	background: #ffffff;
+	border-radius: 16rpx;
+	border: 1px solid #e5e7eb;
+	box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.05);
+	overflow: hidden;
+
+	.stats-grid {
+		display: grid;
+		grid-template-columns: repeat(4, 1fr);
+	}
+
+	.stats-item {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 8rpx;
+		padding: 28rpx 0;
+		position: relative;
+
+		// 分隔线
+		&:not(:last-child)::after {
+			content: "";
+			position: absolute;
+			right: 0;
+			top: 50%;
+			transform: translateY(-50%);
+			width: 1px;
+			height: 56%;
+			background: #eef2f7;
+		}
+
+		&.clickable:active {
+			background: #f8fafc;
+		}
+
+		.stats-value {
+			font-size: 40rpx;
+			font-weight: 700;
+			line-height: 1;
+		}
+
+		.stats-label {
+			font-size: 22rpx;
+			color: #6b7280;
+		}
+	}
+}
+
+// 分区标题
+.section-header {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	margin-bottom: 16rpx;
+	padding: 0 4rpx;
+
+	.section-title {
+		font-size: 30rpx;
+		font-weight: 600;
+		color: #1f2937;
+	}
+
+	.section-sub {
+		font-size: 22rpx;
+		color: #9ca3af;
+	}
+}
+
+// 今日待办
+.todo-section {
+	margin: 0 24rpx 24rpx;
+
+	.todo-list {
+		background: #ffffff;
+		border-radius: 16rpx;
+		border: 1px solid #e5e7eb;
+		box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.05);
+		overflow: hidden;
+	}
+
+	.todo-item {
+		display: flex;
+		align-items: center;
+		gap: 16rpx;
+		padding: 24rpx;
+
+		&:not(:last-child) {
+			border-bottom: 1px solid #f1f5f9;
+		}
+
+		&:active {
+			background: #f8fafc;
+		}
+
+		.todo-body {
+			flex: 1;
+			min-width: 0;
+			display: flex;
+			flex-direction: column;
+			gap: 8rpx;
+
+			.todo-title-row {
+				display: flex;
+				align-items: center;
+				gap: 12rpx;
+				min-width: 0;
+			}
+
+			.todo-title {
+				flex: 1;
+				min-width: 0;
+				font-size: 27rpx;
+				font-weight: 500;
+				color: #1f2937;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
+			}
+
+			.todo-desc {
+				font-size: 22rpx;
+				color: #9ca3af;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
+			}
+		}
+
+		.todo-right {
+			display: flex;
+			align-items: center;
+			gap: 8rpx;
+			flex-shrink: 0;
+
+			.todo-time {
+				font-size: 22rpx;
+				color: #9ca3af;
+			}
+		}
+	}
+
+	.todo-empty {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 12rpx;
+		padding: 40rpx 0;
+
+		.todo-empty-text {
+			font-size: 24rpx;
+			color: #6b7280;
+		}
+	}
+}
+
+// 功能区域（行式入口，一行两个）
 .function-section {
-	margin: 24rpx;
+	margin: 0 24rpx;
 
 	.function-grid {
 		display: grid;
@@ -314,15 +611,12 @@ onLoad(() => {});
 		background: #ffffff;
 		border-radius: 16rpx;
 		border: 1px solid #e5e7eb;
-		height: 340rpx;
+		padding: 28rpx 24rpx;
 		display: flex;
-		flex-direction: column;
 		align-items: center;
-		justify-content: center;
-		gap: 16rpx;
-		padding: 24rpx 20rpx;
-		text-align: center;
+		gap: 20rpx;
 		box-sizing: border-box;
+		min-width: 0;
 		transition: all 0.2s ease;
 
 		&:active {
@@ -331,9 +625,9 @@ onLoad(() => {});
 		}
 
 		.function-icon {
-			width: 96rpx;
-			height: 96rpx;
-			border-radius: 28rpx;
+			width: 80rpx;
+			height: 80rpx;
+			border-radius: 24rpx;
 			display: flex;
 			align-items: center;
 			justify-content: center;
@@ -343,99 +637,44 @@ onLoad(() => {});
 		.function-content {
 			display: flex;
 			flex-direction: column;
-			gap: 8rpx;
+			gap: 6rpx;
+			min-width: 0;
 		}
 
 		.function-title {
-			font-size: 30rpx;
+			font-size: 28rpx;
 			font-weight: 600;
 			color: #1f2937;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
 		}
 
 		.function-desc {
 			font-size: 22rpx;
 			color: #6b7280;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
 		}
 
 		// 各功能配色（图标底色）
-		&.receive .function-icon {
-			background: #eff6ff;
-		}
-
-		&.deliver .function-icon {
-			background: #ecfdf5;
-		}
-
-		&.return .function-icon {
-			background: #fef2f2;
-		}
-
-		&.expert .function-icon {
-			background: #f5f3ff;
-		}
-	}
-}
-
-// 快捷操作区域
-.quick-actions {
-	margin: 24rpx;
-
-	.section-title {
-		font-size: 28rpx;
-		font-weight: 600;
-		color: #1f2937;
-		margin-bottom: 16rpx;
-		padding-left: 4rpx;
-	}
-
-	.action-grid {
-		display: grid;
-		grid-template-columns: repeat(3, 1fr);
-		gap: 16rpx;
-	}
-
-	.action-item {
-		background: #ffffff;
-		border-radius: 12rpx;
-		padding: 24rpx 16rpx;
-		border: 1px solid #e5e7eb;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 12rpx;
-		transition: all 0.2s ease;
-
-		&:active {
-			transform: translateY(1rpx);
-			box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.1);
-		}
-
-		.action-icon {
-			width: 48rpx;
-			height: 48rpx;
-			border-radius: 12rpx;
-			display: flex;
-			align-items: center;
-			justify-content: center;
-
-			&.scan {
-				background: #2563eb;
-			}
-
+		.function-icon {
 			&.receive {
-				background: #059669;
+				background: #eff6ff;
 			}
 
 			&.deliver {
-				background: #dc2626;
+				background: #ecfdf5;
 			}
-		}
 
-		.action-text {
-			font-size: 22rpx;
-			color: #374151;
-			font-weight: 500;
-			text-align: center;
+			&.return {
+				background: #fef2f2;
+			}
+
+			&.expert {
+				background: #f5f3ff;
+			}
 		}
 	}
 }

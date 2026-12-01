@@ -24,12 +24,20 @@
 import { computed } from "vue";
 import { useCool } from "/@/cool";
 import { useI18n } from "vue-i18n";
+import { fallbackWorkStats } from "/@/pages/index/mock";
 
 const { router } = useCool();
 const { t } = useI18n();
 
 // 当前页面路径
 const pagePath = router.path;
+
+// 各 tab 角标数:工作台=今日待办,库存=库存预警。
+// mock 兜底,待后端统计接口就绪后替换为真实数据。
+const badgeMap: { [key: string]: number } = {
+	"pages/index/work": fallbackWorkStats.todayTodos,
+	"pages/datapanel/index": fallbackWorkStats.stockWarning,
+};
 
 const list = computed(() => {
 	const arr = [...router.tabs];
@@ -41,7 +49,7 @@ const list = computed(() => {
 			...e,
 			icon: "/" + (active ? e.selectedIconPath : e.iconPath),
 			active,
-			number: 0,
+			number: badgeMap[e.pagePath] || 0,
 			text: t(e.text?.replaceAll("%", "")!),
 		};
 	});

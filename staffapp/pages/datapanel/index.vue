@@ -33,6 +33,12 @@
 						<text class="summary-label">总库存</text>
 						<text class="summary-value">{{ stockSummary.totalStock }}</text>
 					</view>
+					<view class="summary-item">
+						<text class="summary-label">预警商品</text>
+						<text class="summary-value" :class="{ warning: warningCount > 0 }">
+							{{ warningCount }}
+						</text>
+					</view>
 				</view>
 			</view>
 
@@ -50,10 +56,10 @@
 					</view>
 
 					<view v-else-if="filteredStockList.length === 0" class="empty-state">
-						<uni-icons type="inbox" size="60" color="#D1D5DB"></uni-icons>
-						<text class="empty-text">{{
-							searchQuery ? "未找到相关商品" : "暂无库存数据"
-						}}</text>
+						<cl-empty
+							:fixed="false"
+							:text="searchQuery ? '未找到相关商品' : '暂无库存数据'"
+						/>
 					</view>
 
 					<view v-else class="stock-items">
@@ -61,6 +67,15 @@
 							<view class="stock-info">
 								<view class="product-header">
 									<text class="product-name">{{ item.productName }}</text>
+									<cl-tag
+										v-if="isLowStock(item)"
+										type="error"
+										size="small"
+										round
+										:margin="[0, 0, 0, 12]"
+									>
+										库存不足
+									</cl-tag>
 								</view>
 								<view class="product-details">
 									<text class="product-number"
@@ -78,18 +93,13 @@
 						</view>
 
 						<!-- 加载更多状态 -->
-						<view v-if="hasMore" class="load-more" @click="loadMoreData">
-							<view v-if="loadingMore" class="loading-more">
-								<uni-icons
-									type="spinner-cycle"
-									size="20"
-									color="#9CA3AF"
-								></uni-icons>
-								<text>加载中...</text>
-							</view>
-							<view v-else class="load-more-btn">
-								<text>点击加载更多</text>
-							</view>
+						<view v-if="hasMore || loadingMore" @click="loadMoreData">
+							<cl-loadmore
+								:loading="loadingMore"
+								:finish="!hasMore"
+								text="点击加载更多"
+								background-color="#f8fafc"
+							/>
 						</view>
 
 						<!-- 没有更多数据的提示 -->
@@ -147,6 +157,16 @@ const stockSummary = ref({
 // 过滤后的库存列表（现在直接使用stockList，因为搜索在后端处理）
 const filteredStockList = computed(() => {
 	return stockList.value;
+});
+
+// 是否低于最低库存预警值
+const isLowStock = (item: StockItem) => {
+	return item.currentStockQuantity <= item.minimumStockWarningValue;
+};
+
+// 预警商品数（基于已加载的数据统计）
+const warningCount = computed(() => {
+	return stockList.value.filter(isLowStock).length;
 });
 
 // 将接口返回的数据转换为本地 StockItem 结构，避免可选字段导致类型不兼容
@@ -396,10 +416,10 @@ onPullDownRefresh(async () => {
 	.summary-card {
 		background: #ffffff;
 		border-radius: 16rpx;
-		padding: 32rpx;
+		padding: 32rpx 24rpx;
 		box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.06);
 		display: grid;
-		grid-template-columns: 1fr 1fr;
+		grid-template-columns: repeat(3, 1fr);
 		gap: 24rpx;
 
 		.summary-item {
@@ -433,35 +453,14 @@ onPullDownRefresh(async () => {
 	.section-title {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
+		gap: 12rpx;
 		margin-bottom: 24rpx;
 		padding: 0 8rpx;
 
-		view:first-child {
-			display: flex;
-			align-items: center;
-			gap: 12rpx;
-
-			text {
-				font-size: 28rpx;
-				font-weight: 600;
-				color: #374151;
-			}
-		}
-
-		.filter-btn {
-			display: flex;
-			align-items: center;
-			gap: 8rpx;
-			padding: 12rpx 16rpx;
-			background: #f9fafb;
-			border-radius: 20rpx;
-			border: 1px solid #e5e7eb;
-
-			text {
-				font-size: 24rpx;
-				color: #6b7280;
-			}
+		text {
+			font-size: 28rpx;
+			font-weight: 600;
+			color: #374151;
 		}
 	}
 
@@ -481,17 +480,7 @@ onPullDownRefresh(async () => {
 		}
 
 		.empty-state {
-			display: flex;
-			flex-direction: column;
-			align-items: center;
-			justify-content: center;
-			padding: 80rpx 0;
-			gap: 16rpx;
-
-			.empty-text {
-				font-size: 26rpx;
-				color: #9ca3af;
-			}
+			padding: 40rpx 0;
 		}
 
 		.stock-items {
@@ -511,6 +500,9 @@ onPullDownRefresh(async () => {
 
 					.product-header {
 						margin-bottom: 12rpx;
+						display: flex;
+						align-items: center;
+						flex-wrap: wrap;
 
 						.product-name {
 							font-size: 28rpx;
@@ -557,37 +549,6 @@ onPullDownRefresh(async () => {
 						color: #9ca3af;
 						text-align: center;
 					}
-				}
-			}
-		}
-
-		// 加载更多状态
-		.load-more {
-			display: flex;
-			justify-content: center;
-			padding: 32rpx 0;
-			margin-top: 16rpx;
-
-			.loading-more {
-				display: flex;
-				align-items: center;
-				gap: 12rpx;
-				color: #9ca3af;
-				font-size: 24rpx;
-			}
-
-			.load-more-btn {
-				background: #f9fafb;
-				border: 1px solid #e5e7eb;
-				border-radius: 20rpx;
-				padding: 16rpx 32rpx;
-				color: #6b7280;
-				font-size: 24rpx;
-				transition: all 0.2s ease;
-
-				&:active {
-					background: #f3f4f6;
-					transform: scale(0.98);
 				}
 			}
 		}
