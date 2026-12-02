@@ -4,7 +4,7 @@ import { InventoryTransferEntity } from '../../entity/transfer';
 import { InventoryOutboundStatsService } from '../../service/outboundStats';
 
 /**
- * 出货统计(总部出货:转运单 × 货品)
+ * 出货统计(按出货方:转运单 × 货品,缺省总部出货)
  * 纯统计页,不提供标准 CRUD
  */
 @Provide()

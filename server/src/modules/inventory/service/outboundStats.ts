@@ -7,7 +7,8 @@ import { InventoryTransferEntity } from '../entity/transfer';
 /**
  * 出货统计服务
  *
- * 口径:仅总部出货(fromDealerId = 1),正常 + 调拨(type IN 0,2),
+ * 口径:出货方可选(缺省总部 fromDealerId = 1,传 0 = 全部出货方,
+ * 传 >0 = 指定经销商),正常 + 调拨(type IN 0,2),
  * 已发出未撤销(transferStartTime 非空 且 status IN (0,1))。
  * 注意:撤销单与暂存单的 transferStartTime 不会置空(实测存量各有十余条),
  * 因此必须显式按状态排除,不能只靠时间字段判断"已出货"。
@@ -28,6 +29,7 @@ export class InventoryOutboundStatsService extends BaseService {
    * @param params.size 每页条数(导出时可传大值一次拉全量)
    * @param params.mode 统计模式 order-按单号和货品计(默认) product-按货品总计
    * @param params.brandId 品牌ID(前端默认选中管理员的第一个可管理品牌)
+   * @param params.fromDealerId 出货方经销商ID(缺省 1=总部;0=全部出货方;>0=指定经销商)
    * @param params.startTime 出货时间起(YYYY-MM-DD,含当天)
    * @param params.endTime 出货时间止(YYYY-MM-DD,含当天)
    * @param params.catNumber 货号(精确匹配)
@@ -42,6 +44,7 @@ export class InventoryOutboundStatsService extends BaseService {
       size = 20,
       mode = 'order',
       brandId,
+      fromDealerId = 1,
       startTime,
       endTime,
       catNumber,
@@ -59,11 +62,17 @@ export class InventoryOutboundStatsService extends BaseService {
     const endAt =
       endTime && endTime.length === 10 ? `${endTime} 23:59:59` : endTime;
 
+    // 出货方口径:缺省(undefined/null)=总部;0=全部出货方;>0=指定经销商
+    // 注意 setSql 对 0 也会生成条件(condition === 0),须先归一再用布尔判断跳过 0
+    const fromDealer = fromDealerId == null ? 1 : Number(fromDealerId);
+
     // SQL 只负责筛选命中单(动态条件一律 setSql 参数化,禁止字符串拼接)
     const sql = `
       SELECT
         a.id,
         a.transferOrderNumber,
+        a.fromDealerId,
+        a.fromDealerName,
         a.toDealerId,
         a.toDealerName,
         d.dealerCode,
@@ -73,10 +82,10 @@ export class InventoryOutboundStatsService extends BaseService {
         a.productStats
       FROM inventory_transfer a
       LEFT JOIN dealer_dealer d ON d.id = a.toDealerId
-      WHERE a.fromDealerId = 1
-        AND a.type IN (0, 2)
+      WHERE a.type IN (0, 2)
         AND a.status IN (0, 1)
         AND a.transferStartTime IS NOT NULL
+        ${this.setSql(fromDealer > 0, 'AND a.fromDealerId = ?', [fromDealer])}
         ${this.setSql(startAt, 'AND a.transferStartTime >= ?', [startAt])}
         ${this.setSql(endAt, 'AND a.transferStartTime <= ?', [endAt])}
         ${this.setSql(brandId, 'AND a.brandId = ?', [brandId])}
@@ -119,6 +128,8 @@ export class InventoryOutboundStatsService extends BaseService {
         rows.push({
           transferId: order.id,
           transferOrderNumber: order.transferOrderNumber,
+          fromDealerId: order.fromDealerId,
+          fromDealerName: order.fromDealerName || '',
           dealerCode: order.dealerCode || '',
           toDealerName: order.toDealerName,
           province: order.province || '',
@@ -159,6 +170,8 @@ export class InventoryOutboundStatsService extends BaseService {
           rows.push({
             transferId: order.id,
             transferOrderNumber: order.transferOrderNumber,
+            fromDealerId: order.fromDealerId,
+            fromDealerName: order.fromDealerName || '',
             dealerCode: order.dealerCode || '',
             toDealerName: order.toDealerName,
             province: order.province || '',
@@ -206,12 +219,15 @@ export class InventoryOutboundStatsService extends BaseService {
   }
 
   /**
-   * 省份筛选项:总部出货收货经销商的省份去重列表(带出货单数)
-   * 与统计口径同源,保证下拉里只出现真实有数据的省份
+   * 省份筛选项:出货方收货经销商的省份去重列表(带出货单数)
+   * 与统计口径同源(含出货方条件),保证下拉里只出现真实有数据的省份
    * @param params.brandId 品牌ID(可选,与统计页一致)
+   * @param params.fromDealerId 出货方经销商ID(缺省 1=总部;0=全部出货方;>0=指定经销商)
    */
   async provinceOptions(params: any) {
-    const { brandId } = params || {};
+    const { brandId, fromDealerId } = params || {};
+    // 与 page 同口径:缺省总部,0=全部,>0=指定
+    const fromDealer = fromDealerId == null ? 1 : Number(fromDealerId);
 
     const sql = `
       SELECT
@@ -219,12 +235,12 @@ export class InventoryOutboundStatsService extends BaseService {
         COUNT(DISTINCT a.id) AS orderCount
       FROM inventory_transfer a
       LEFT JOIN dealer_dealer d ON d.id = a.toDealerId
-      WHERE a.fromDealerId = 1
-        AND a.type IN (0, 2)
+      WHERE a.type IN (0, 2)
         AND a.status IN (0, 1)
         AND a.transferStartTime IS NOT NULL
         AND d.province IS NOT NULL
         AND d.province <> ''
+        ${this.setSql(fromDealer > 0, 'AND a.fromDealerId = ?', [fromDealer])}
         ${this.setSql(brandId, 'AND a.brandId = ?', [brandId])}
       GROUP BY d.province
       ORDER BY orderCount DESC, d.province ASC
