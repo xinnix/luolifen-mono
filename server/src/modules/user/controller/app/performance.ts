@@ -9,8 +9,6 @@ import { UserGuidePerformanceService } from '../../service/performance';
   api: ['add', 'delete', 'update', 'info', 'list', 'page'],
   entity: UserGuidePerformanceRecordEntity,
   service: UserGuidePerformanceService,
-  pageQueryOp: {
-    fieldEq: ['status', 'userId', 'appId'],
-  },
+  // 不配 pageQueryOp.fieldEq:主表无 status/userId/appId 列,配置必 500 且无调用方传参
 })
 export class AppUserGuidePerformanceRecordController extends BaseController {}

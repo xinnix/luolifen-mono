@@ -13,7 +13,8 @@ import { join } from 'path';
   entity: UserGuidePerformanceRecordEntity,
   service: UserGuidePerformanceService,
   pageQueryOp: {
-    fieldEq: ['status', 'userId', 'appId'],
+    // 不配 fieldEq:主表 user_guide_performance_record 无 status/userId/appId 列,
+    // 配了必 500(裸列名歧义/Unknown column),且无调用方传过这些参数
     select: [
       'a.*',
       'g.name as guideName',
@@ -35,7 +36,7 @@ import { join } from 'path';
     ],
   },
   listQueryOp: {
-    fieldEq: ['status', 'userId', 'appId'],
+    // 不配 fieldEq:理由同 pageQueryOp(主表无这三列)
     select: [
       'a.*',
       'g.name as guideName',
