@@ -13,7 +13,8 @@ import { BrandBrandEntity } from '../../../brand/entity/brand';
   service: NewsNewsService,
   pageQueryOp: {
     keyWordLikeFields: ['title'],
-    fieldEq: ['status'],
+    // a. 前缀:join brand_brand 同有 status 列,裸列名歧义报 500
+    fieldEq: ['a.status'],
     select: ['a.*', 'b.name as brandName'],
     join: [
       {

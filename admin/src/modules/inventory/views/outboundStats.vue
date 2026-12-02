@@ -20,6 +20,22 @@
 					</el-select>
 				</el-form-item>
 
+				<el-form-item label="出货方">
+					<dealer-search-tree-picker
+						v-model="filterForm.fromDealerId"
+						class="dealer-picker"
+						placeholder="默认总部,可展开或搜索经销商"
+						:load="loadDealerTreeLazy"
+						:search="searchDealerOptions"
+						:cache-data="pickerCache"
+						:extra-options="[
+							{ id: 0, label: '全部出货方' },
+							{ id: 1, label: '总部' }
+						]"
+						@change="handleFromDealerChange"
+					/>
+				</el-form-item>
+
 				<el-form-item label="出货时间">
 					<el-date-picker
 						v-model="filterForm.dateRange"
@@ -133,7 +149,9 @@
 			<span class="summary-item">
 				货品种类:<em>{{ summary.productKinds || 0 }}</em>
 			</span>
-			<span class="summary-tip"> 统计口径:总部出货 · 正常/调拨 · 已发出未撤销 </span>
+			<span class="summary-tip">
+				统计口径:{{ dealerLabel }} · 正常/调拨 · 已发出未撤销
+			</span>
 		</div>
 
 		<!-- 数据表格:表格区占满剩余高度,表格内部滚动,分页固定可见 -->
@@ -154,6 +172,16 @@
 							min-width="170"
 							show-overflow-tooltip
 						/>
+						<el-table-column
+							prop="fromDealerName"
+							label="出货方"
+							min-width="150"
+							show-overflow-tooltip
+						>
+							<template #default="{ row }">
+								<span>{{ row.fromDealerName || '-' }}</span>
+							</template>
+						</el-table-column>
 						<el-table-column
 							prop="dealerCode"
 							label="收货人编号"
@@ -308,6 +336,9 @@
 					<el-descriptions-item label="出货单号">
 						{{ detailOrder.transferOrderNumber || '-' }}
 					</el-descriptions-item>
+					<el-descriptions-item label="出货方">
+						{{ detailOrder.fromDealerName || '-' }}
+					</el-descriptions-item>
 					<el-descriptions-item label="收货方">
 						{{ detailOrder.toDealerName || '-' }}
 					</el-descriptions-item>
@@ -375,6 +406,7 @@ import * as XLSX from 'xlsx';
 import { useCool } from '/@/cool';
 import { useUserStore } from '../../base/store/user';
 import OutboundStatisticsTable from '../components/OutboundStatisticsTable.vue';
+import DealerSearchTreePicker from '../components/DealerSearchTreePicker.vue';
 
 const { service } = useCool();
 const user = useUserStore();
@@ -382,6 +414,7 @@ const user = useUserStore();
 // 筛选表单
 const filterForm = reactive({
 	brandId: undefined,
+	fromDealerId: 1, // 出货方:1-总部(默认) 0-全部 >0-指定经销商
 	dateRange: [],
 	catNumber: '',
 	transferOrderNumber: '',
@@ -390,6 +423,79 @@ const filterForm = reactive({
 	province: '',
 	mode: 'order' // order-按单号和货品计 product-按货品总计
 });
+
+// 出货方树选择:参照出库面板 DealerSearchTreePicker(懒加载树 + 关键字平铺检索)。
+// 与出库面板的差异:根固定为总部(1)以覆盖全部出货方,不带品牌过滤(与品牌筛选维度独立),
+// 且面板顶部提供 全部出货方/总部 两个口径快捷项;清除已选 = 回默认总部口径。
+const pickerCache = ref<any[]>([
+	{ id: 0, name: '全部出货方', label: '全部出货方' },
+	{ id: 1, name: '总部', label: '总部' }
+]);
+
+// 树节点展示名:名称 + 编号便于核认
+const dealerTreeLabel = (d: any) => (d.dealerCode ? `${d.name} (${d.dealerCode})` : d.name);
+
+// 懒加载树:根层为总部直属下级,逐层展开(启用经销商,口径与出库面板一致)
+const loadDealerTreeLazy = async (node: any, resolve: (data: any[]) => void) => {
+	try {
+		const parentId = node.level === 0 ? 1 : node.data.id;
+		const res = await service.dealer.dealer.list({ parentId, status: 1 });
+		const children = (res || []).map((d: any) => ({
+			id: d.id,
+			name: d.name,
+			label: dealerTreeLabel(d),
+			value: d.id,
+			dealerCode: d.dealerCode,
+			parentId: d.parentId,
+			level: d.level,
+			isLeaf: d.level >= 2 || d.isStore === 1
+		}));
+		children.forEach((c: any) => {
+			if (!pickerCache.value.some((x) => x.id === c.id)) {
+				pickerCache.value.push(c);
+			}
+		});
+		resolve(children);
+	} catch (error) {
+		console.error('加载出货方树失败:', error);
+		resolve([]);
+	}
+};
+
+// 关键字检索:总部下辖全部层级平铺(名称/编号模糊)
+const searchDealerOptions = async (keyWord: string) => {
+	const kw = (keyWord || '').trim();
+	if (!kw) return [];
+	const res = await service.dealer.dealer.search({ parentId: 1, keyWord: kw });
+	const rows = (res || []).map((d: any) => ({
+		id: d.id,
+		name: d.name,
+		dealerCode: d.dealerCode,
+		level: d.level,
+		label: dealerTreeLabel(d)
+	}));
+	rows.forEach((r: any) => {
+		if (!pickerCache.value.some((x) => x.id === r.id)) {
+			pickerCache.value.push(r);
+		}
+	});
+	return rows;
+};
+
+// 汇总条口径文案:全部口径、指定经销商带"出货",缺省总部
+const dealerLabel = computed(() => {
+	const id = filterForm.fromDealerId;
+	if (id === 0) return '全部出货方';
+	const hit = pickerCache.value.find((x) => x.id === id);
+	return `${hit?.name || hit?.label || '总部'}出货`;
+});
+
+// 出货方切换/清除:重置页码重新查询,省份选项与统计口径同源随之刷新
+const handleFromDealerChange = () => {
+	pagination.page = 1;
+	loadData();
+	loadProvinceOptions();
+};
 
 // 品牌选项(仅当前管理员可管理品牌;超管/未配置 brandIds → 全部品牌)
 const brandOptions = ref<any[]>([]);
@@ -420,6 +526,10 @@ const buildParams = (page: number, size: number) => {
 	const params: any = { page, size, mode: filterForm.mode };
 	if (filterForm.brandId) {
 		params.brandId = filterForm.brandId;
+	}
+	// 出货方始终显式传(0=全部,>0=指定经销商;不传后端会兜底按总部算)
+	if (filterForm.fromDealerId != null) {
+		params.fromDealerId = filterForm.fromDealerId;
 	}
 	if (filterForm.dateRange && filterForm.dateRange.length === 2) {
 		params.startTime = filterForm.dateRange[0];
@@ -527,6 +637,7 @@ const handleSearch = () => {
 // 重置
 const handleReset = () => {
 	filterForm.brandId = undefined;
+	filterForm.fromDealerId = 1; // 出货方默认回总部
 	filterForm.dateRange = [];
 	filterForm.catNumber = '';
 	filterForm.transferOrderNumber = '';
@@ -654,6 +765,7 @@ const handleExport = async () => {
 			? rows.map((item: any, index: number) => ({
 					序号: index + 1,
 					出货单号: item.transferOrderNumber || '-',
+					出货方: item.fromDealerName || '-',
 					收货人编号: item.dealerCode || '-',
 					收货人名称: item.toDealerName || '-',
 					省份: item.province || '-',
@@ -728,6 +840,11 @@ onMounted(async () => {
 	.pick-btn {
 		margin-left: 8px;
 	}
+}
+
+// 出货方树选择器
+.dealer-picker {
+	width: 220px;
 }
 
 .summary-bar {

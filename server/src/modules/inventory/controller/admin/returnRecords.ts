@@ -12,11 +12,13 @@ import { DealerDealerEntity } from '../../../dealer/entity/dealer';
   entity: InventoryReturnRecordsEntity,
   pageQueryOp: {
     fieldEq: [
-      'brandId',
-      'dealerId',
-      'productId',
-      'isQualityIssue',
-      'status',
+      // 主表字段统一加 a. 前缀:join dealer_dealer 后,dealer_dealer 同有 status/createTime
+      // 等同名列,裸列名会报"ambiguous"500(itemcode/code.ts 同款规避模式)
+      'a.brandId',
+      'a.dealerId',
+      'a.productId',
+      'a.isQualityIssue',
+      'a.status',
       // 省份取退货处理门店(dealerId)关联的经销商省份,join 表字段须用对象写法
       { column: 'd.province', requestParam: 'province' },
     ],
@@ -44,8 +46,9 @@ import { DealerDealerEntity } from '../../../dealer/entity/dealer';
           ? `${endTime} 23:59:59`
           : endTime;
       return [
-        ['createTime >= :startTime', { startTime }, startTime],
-        ['createTime <= :end', { end }, end],
+        // 主表列带 a. 前缀:dealer_dealer 同有 createTime,裸列名歧义报 500
+        ['a.createTime >= :startTime', { startTime }, startTime],
+        ['a.createTime <= :end', { end }, end],
       ];
     },
     addOrderBy: {

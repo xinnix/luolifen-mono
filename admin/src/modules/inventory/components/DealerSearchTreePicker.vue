@@ -50,6 +50,23 @@
 				<!-- 无关键字：懒加载树状选择 -->
 				<template v-else>
 					<el-scrollbar max-height="240px" class="picker-scroll">
+						<!-- 固定快捷口径项(如 全部/总部):仅树视图顶部展示,不参与关键字检索 -->
+						<div
+							v-for="opt in extraOptions"
+							:key="opt.id"
+							class="picker-option"
+							:class="{ 'is-selected': opt.id === modelValue }"
+							@click="selectRow(opt)"
+						>
+							<div class="picker-option-main">
+								<span class="picker-option-name">{{ opt.label }}</span>
+							</div>
+							<div class="picker-option-side">
+								<el-icon v-if="opt.id === modelValue" class="picker-option-check">
+									<check />
+								</el-icon>
+							</div>
+						</div>
 						<el-tree
 							node-key="id"
 							lazy
@@ -121,6 +138,8 @@ const props = defineProps({
 	},
 	/** 已加载节点缓存，用于恢复选中名称 */
 	cacheData: { type: Array, default: () => [] },
+	/** 树视图顶部固定快捷项(如 全部/总部口径),可选;不传则不渲染 */
+	extraOptions: { type: Array as PropType<{ id: number; label: string }[]>, default: () => [] },
 	/** 远程检索函数：返回平铺的经销商行 [{ id, name, dealerCode, level, label, ... }] */
 	search: { type: Function, required: true },
 	treeProps: {
