@@ -566,63 +566,9 @@ export class InventoryTransferService extends BaseService {
       ...new Set(unpackProduct.map(item => item.relatedBoxCode)),
     ];
 
-    // 统计数据按产品分类
-    const productStats: {
-      [productId: string]: {
-        productName: string;
-        packedBoxCount: number;
-        unpackedProductCount: number;
-        totalProductCount: number;
-        catNumber: string;
-      };
-    } = {};
-
-    // 遍历所有扫描项进行统计
-    scannedItems.forEach(item => {
-      if (item.type === 'box') {
-        const productId = item.productId?.toString() || 'unknown';
-        const productName = item.productName || '未知产品';
-
-        if (!productStats[productId]) {
-          productStats[productId] = {
-            productName,
-            packedBoxCount: 0,
-            unpackedProductCount: 0,
-            totalProductCount: 0,
-            catNumber: item.catNumber,
-          };
-        }
-
-        if (item.status === 1) {
-          // 整箱
-          productStats[productId].packedBoxCount += 1;
-          const boxProductCount = item.productCodes?.length || 0;
-          productStats[productId].totalProductCount += boxProductCount;
-        } else if (item.status === 2) {
-          // 拆箱
-          productStats[productId].unpackedProductCount +=
-            item.productCodes?.length || 0;
-          productStats[productId].totalProductCount +=
-            item.productCodes?.length || 0;
-        }
-      } else if (item.type === 'product') {
-        const productId = item.productId?.toString() || 'unknown';
-        const productName = item.productName || '未知产品';
-
-        if (!productStats[productId]) {
-          productStats[productId] = {
-            productName,
-            packedBoxCount: 0,
-            unpackedProductCount: 0,
-            totalProductCount: 0,
-            catNumber: item.catNumber,
-          };
-        }
-
-        productStats[productId].unpackedProductCount += 1;
-        productStats[productId].totalProductCount += 1;
-      }
-    });
+    // 统计数据按产品分类：与出库 outBound 统一走 processScannedItems（2026-11-26 统一，
+    // 原此处为独立复制块——无去重、catNumber 可能缺键、箱条目严格双分支，均已随统一消除）
+    const { productStats } = this.processScannedItems(scannedItems);
 
     // 推断品牌：优先使用参数传入的品牌，否则从第一个扫描项推断
     const computedBrandId =
