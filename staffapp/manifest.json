@@ -66,20 +66,20 @@
                     },
                     "weixin" : {
                         "__platform__" : [ "ios", "android" ],
-                        "appid" : "wx348f72db1512fa2e",
+                        "appid" : "wx379969ae538733fc",
                         "UniversalLinks" : ""
                     }
                 },
                 "ad" : {},
                 "share" : {
                     "weixin" : {
-                        "appid" : "wx348f72db1512fa2e",
+                        "appid" : "wx379969ae538733fc",
                         "UniversalLinks" : ""
                     }
                 },
                 "oauth" : {
                     "weixin" : {
-                        "appid" : "wx348f72db1512fa2e",
+                        "appid" : "wx379969ae538733fc",
                         "appsecret" : "test",
                         "UniversalLinks" : ""
                     },
