@@ -96,7 +96,8 @@
 					</view>
 
 					<view v-else-if="adminList.length === 0" class="admin-bind-empty">
-						<text class="empty-text">未找到可关联的管理员账号，请联系管理员</text>
+						<text class="empty-text">未查到你的员工档案（美容师/美导/门店员工）</text>
+						<text class="empty-text">请联系管理员在后台录入你的手机号后重试</text>
 					</view>
 
 					<template v-else>

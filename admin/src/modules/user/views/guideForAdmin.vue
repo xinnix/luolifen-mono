@@ -38,6 +38,13 @@
 						未注册
 					</el-tag>
 				</template>
+				<template #column-adminUsername="{ scope }">
+					<template v-if="scope.row.adminUsername">
+						<el-tag type="success" size="small">{{ scope.row.adminUsername }}</el-tag>
+						<span v-if="scope.row.adminName" class="admin-name-text">{{ scope.row.adminName }}</span>
+					</template>
+					<el-tag v-else type="info" size="small">未关联</el-tag>
+				</template>
 			</cl-table>
 		</cl-row>
 
@@ -49,6 +56,21 @@
 
 		<!-- 新增、编辑 -->
 		<cl-upsert ref="Upsert" />
+
+		<!-- 指认员工端账号：列出同手机号的启用管理员账号 -->
+		<el-dialog v-model="bindDialogVisible" :title="`指认员工端账号（${bindRow?.name || ''} / ${bindRow?.phone || ''}）`" width="560px">
+			<el-empty v-if="bindCandidates.length === 0" description="该手机号暂无管理员账号，可让员工直接登录员工端自动建号" />
+			<template v-else>
+				<div v-for="item in bindCandidates" :key="item.id" class="bind-candidate-row">
+					<div class="bind-candidate-info">
+						<div class="bind-candidate-name">{{ item.name || item.username }}</div>
+						<div class="bind-candidate-sub">{{ item.dealerName || '未挂经销商' }}（{{ item.username }}）</div>
+					</div>
+					<el-tag v-if="item.bound" type="success" size="small">当前关联</el-tag>
+					<el-button v-else type="primary" size="small" @click="doBind(item)">指认</el-button>
+				</div>
+			</template>
+		</el-dialog>
 	</cl-crud>
 </template>
 
@@ -106,6 +128,33 @@ function buildBrandOptions() {
 // 导入相关
 const importRef = ref();
 
+// ===== 指认员工端账号 =====
+const bindDialogVisible = ref(false);
+const bindRow = ref<any>(null);
+const bindCandidates = ref<any[]>([]);
+
+async function openBindDialog(row: any) {
+	bindRow.value = row;
+	bindCandidates.value = [];
+	bindDialogVisible.value = true;
+	try {
+		bindCandidates.value = (await service.user.guide.bindCandidates({ id: row.id })) || [];
+	} catch (error: any) {
+		ElMessage.error(`查询可指认账号失败: ${error.message || "请稍后重试"}`);
+	}
+}
+
+async function doBind(item: any) {
+	try {
+		await service.user.guide.bindAdminUser({ id: bindRow.value.id, adminUserId: item.id });
+		ElMessage.success("已指认，员工下次登录即生效");
+		bindDialogVisible.value = false;
+		refresh();
+	} catch (error: any) {
+		ElMessage.error(error.message || "指认失败");
+	}
+}
+
 // cl-upsert
 const Upsert = useUpsert({
 	items: [
@@ -136,8 +185,7 @@ const Table = useTable({
 		{ label: t("手机号"), prop: "phone", minWidth: 120 },
 		{ label: t("所属经销商"), prop: "dealerName", minWidth: 120 },
 		{ label: t("归属品牌"), prop: "brandName", minWidth: 100 },
-		{
-			label: t("微信关联"),
+		{ label: t("微信关联"),
 			prop: "boundUserId",
 			minWidth: 110,
 			// 导出用 formatter（显示走下方插槽）：已关联附小程序昵称
@@ -148,6 +196,18 @@ const Table = useTable({
 						: "已关联";
 				}
 				return row.phoneRegistered ? "已注册未关联" : "未注册";
+			}
+		},
+		{
+			label: t("员工端账号"),
+			prop: "adminUsername",
+			minWidth: 140,
+			// 导出用 formatter（显示走插槽）：已关联附账号名
+			formatter(row: any) {
+				if (row.adminUsername) {
+					return row.adminName ? `${row.adminUsername}（${row.adminName}）` : row.adminUsername;
+				}
+				return "未关联";
 			}
 		},
 		{
@@ -172,7 +232,19 @@ const Table = useTable({
 			sortable: "custom",
 			component: { name: "cl-date-text" },
 		},
-		{ type: "op", align: "left", headerAlign: "left", buttons: ["edit", "delete"] },
+		{
+			type: "op",
+			align: "left",
+			headerAlign: "left",
+			buttons: [
+				{
+					label: "指认账号",
+					onClick: (row: any) => openBindDialog(row)
+				},
+				"edit",
+				"delete"
+			]
+		},
 	],
 });
 
@@ -447,3 +519,28 @@ onMounted(async () => {
 	}
 });
 </script>
+
+<style lang="scss" scoped>
+.admin-name-text {
+	margin-left: 6px;
+	color: #909399;
+}
+.bind-candidate-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 10px 4px;
+	border-bottom: 1px solid #f0f0f0;
+
+	&:last-child {
+		border-bottom: none;
+	}
+}
+.bind-candidate-name {
+	font-weight: 500;
+}
+.bind-candidate-sub {
+	font-size: 12px;
+	color: #909399;
+}
+</style>
