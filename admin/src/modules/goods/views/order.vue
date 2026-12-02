@@ -232,6 +232,8 @@ const Table = useTable({
 			minWidth: 90,
 			dict: options.identity,
 		},
+		{ label: t("兑换人"), prop: "userName", minWidth: 120 },
+		{ label: t("电话"), prop: "userPhone", minWidth: 130 },
 		{
 			label: t("所属品牌"),
 			prop: "brandId",
@@ -243,6 +245,7 @@ const Table = useTable({
 		},
 		{ label: t("名称"), prop: "name", minWidth: 140 },
 		{ label: t("描述"), prop: "description", minWidth: 140 },
+		{ label: t("数量"), prop: "goodsCount", minWidth: 80 },
 		{
 			label: t("使用积分值"),
 			prop: "points",
@@ -265,6 +268,11 @@ const Table = useTable({
 			label: t("自取门店"),
 			prop: "dealerName",
 			minWidth: 170,
+		},
+		{
+			label: t("代理商"),
+			prop: "agentName",
+			minWidth: 140,
 		},
 		{
 			label: t("收货地址"),

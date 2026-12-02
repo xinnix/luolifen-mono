@@ -203,6 +203,16 @@
 							</template>
 						</el-table-column>
 						<el-table-column
+							prop="parentDealerName"
+							label="上级经销商"
+							min-width="150"
+							show-overflow-tooltip
+						>
+							<template #default="{ row }">
+								<span>{{ row.parentDealerName || '-' }}</span>
+							</template>
+						</el-table-column>
+						<el-table-column
 							prop="province"
 							label="省份"
 							width="110"
@@ -768,6 +778,7 @@ const handleExport = async () => {
 					出货方: item.fromDealerName || '-',
 					收货人编号: item.dealerCode || '-',
 					收货人名称: item.toDealerName || '-',
+					上级经销商: item.parentDealerName || '-',
 					省份: item.province || '-',
 					货号: item.catNumber || '-',
 					货品名称: item.productName || '-',

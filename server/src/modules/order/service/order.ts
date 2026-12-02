@@ -126,19 +126,58 @@ export class OrderOrderService extends BaseService {
 
     const res = await this.entityRenderPage(find, query, false);
 
-    // 补充下单人角色：查询层按本页 userIds 批量组装，避免联表 select 字段冲突
+    // 补充下单人角色与兑换人信息：查询层按本页 userIds 批量组装，避免联表 select 字段冲突
     const list: any[] = res?.list || [];
     if (list.length > 0) {
       const userIds = [...new Set(list.map((o) => o.userId).filter(Boolean))];
       if (userIds.length > 0) {
         const users = await this.userInfoEntity.find({
           where: { id: In(userIds) },
-          select: ['id', 'identity'],
+          select: ['id', 'identity', 'nickName', 'realName', 'phone'],
         });
-        const identityMap = new Map(users.map((u) => [u.id, u.identity]));
+        const userMap = new Map(users.map((u) => [u.id, u]));
         for (const o of list) {
-          o.identity = identityMap.get(o.userId) || '';
+          const u = userMap.get(o.userId);
+          o.identity = u?.identity || '';
+          // 兑换人：优先真实姓名，其次昵称
+          o.userName = u ? u.realName || u.nickName || '' : '';
+          o.userPhone = u?.phone || '';
         }
+      }
+    }
+
+    // 补充数量：goodsInfo 各项 count 求和（当前无购物车，单订单单一礼品）
+    for (const o of list) {
+      o.goodsCount = (o.goodsInfo || []).reduce(
+        (s: number, g: any) => s + (Number(g?.count) || 0),
+        0
+      );
+    }
+
+    // 补充自取门店的上级代理商名称（门店经 parentId 挂在地区代理商下）
+    const dealerIds = [
+      ...new Set(list.map((o) => o.dealerId).filter(Boolean)),
+    ];
+    if (dealerIds.length > 0) {
+      const dealers = await this.dealerDealerEntity.find({
+        where: { id: In(dealerIds) },
+        select: ['id', 'parentId'],
+      });
+      const dealerParentMap = new Map(dealers.map((d) => [d.id, d.parentId]));
+      const parentIds = [
+        ...new Set(dealers.map((d) => d.parentId).filter(Boolean)),
+      ];
+      let parentNameMap = new Map<number, string>();
+      if (parentIds.length > 0) {
+        const parents = await this.dealerDealerEntity.find({
+          where: { id: In(parentIds) },
+          select: ['id', 'name'],
+        });
+        parentNameMap = new Map(parents.map((d) => [d.id, d.name]));
+      }
+      for (const o of list) {
+        const pid = dealerParentMap.get(o.dealerId);
+        o.agentName = pid ? parentNameMap.get(pid) || '' : '';
       }
     }
 
