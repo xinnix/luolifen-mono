@@ -67,6 +67,7 @@ export class InventoryOutboundStatsService extends BaseService {
     const fromDealer = fromDealerId == null ? 1 : Number(fromDealerId);
 
     // SQL 只负责筛选命中单(动态条件一律 setSql 参数化,禁止字符串拼接)
+    // pd:收货经销商的上级(门店 → 地区代理商),仅当收货方为门店时随行带出
     const sql = `
       SELECT
         a.id,
@@ -77,11 +78,15 @@ export class InventoryOutboundStatsService extends BaseService {
         a.toDealerName,
         d.dealerCode,
         d.province,
+        d.level,
+        d.isStore,
+        pd.name AS parentDealerName,
         a.senderName,
         a.transferStartTime,
         a.productStats
       FROM inventory_transfer a
       LEFT JOIN dealer_dealer d ON d.id = a.toDealerId
+      LEFT JOIN dealer_dealer pd ON pd.id = d.parentId
       WHERE a.type IN (0, 2)
         AND a.status IN (0, 1)
         AND a.transferStartTime IS NOT NULL
@@ -123,6 +128,14 @@ export class InventoryOutboundStatsService extends BaseService {
           ? Object.values(order.productStats)
           : [];
 
+      // 收货方为门店(isStore=1 或 level=门店)时展示其上级经销商(地区代理商);
+      // 非门店(地区/总部)不展示,避免把"总部"当上级带出造成噪音
+      const isStoreReceiver =
+        Number(order.isStore) === 1 || Number(order.level) === 2;
+      const parentDealerName = isStoreReceiver
+        ? order.parentDealerName || ''
+        : '';
+
       // 无货品明细的单在"按单号和货品计"下仍出一行(数量 0),保证单据可见
       if (stats.length === 0 && mode !== 'product') {
         rows.push({
@@ -132,6 +145,7 @@ export class InventoryOutboundStatsService extends BaseService {
           fromDealerName: order.fromDealerName || '',
           dealerCode: order.dealerCode || '',
           toDealerName: order.toDealerName,
+          parentDealerName,
           province: order.province || '',
           catNumber: '',
           productName: '',
@@ -174,6 +188,7 @@ export class InventoryOutboundStatsService extends BaseService {
             fromDealerName: order.fromDealerName || '',
             dealerCode: order.dealerCode || '',
             toDealerName: order.toDealerName,
+            parentDealerName,
             province: order.province || '',
             catNumber: item?.catNumber ?? '',
             productName: item?.productName ?? '',
