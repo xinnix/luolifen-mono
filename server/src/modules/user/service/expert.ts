@@ -8,6 +8,8 @@ import { UserWxEntity } from '../entity/wx';
 import { UserExpertEntity } from '../entity/expert';
 import { BaseSysUserEntity } from '../../base/entity/sys/user';
 import { UserGuideEntity } from '../entity/guide';
+import { StaffProvisionService } from '../../staff/service/provision';
+import { StaffScopeService } from '../../staff/service/scope';
 /**
  * 描述
  */
@@ -33,6 +35,12 @@ export class UserExpertService extends BaseService {
 
   @Inject()
   ctx;
+
+  @Inject()
+  staffProvisionService: StaffProvisionService;
+
+  @Inject()
+  staffScopeService: StaffScopeService;
 
   async add(param) {
     //判断是 param 是数据还是单条数据
@@ -109,6 +117,8 @@ export class UserExpertService extends BaseService {
       status: 1,
     });
     this.coolEventManager.emit('expert.add', expert);
+    // 同步预建员工端可关联账号(失败静默,登录时会兜底)
+    await this.staffProvisionService.tryProvision(phone);
     return expert;
   }
 
@@ -137,9 +147,82 @@ export class UserExpertService extends BaseService {
           item.boundUserId = b ? Number(b.boundUserId) : null;
           item.boundUserNickName = b?.nickName || null;
         });
+        // 关联管理员账号展示(自动供给/人工指认/回填 SQL 的结果)
+        const adminIds = list
+          .map((item: any) => Number(item.adminUserId))
+          .filter(Boolean);
+        if (adminIds.length > 0) {
+          const admins = await this.baseSysUserEntity.find({
+            where: { id: In(adminIds) },
+            select: ['id', 'username', 'name', 'phone'],
+          });
+          const adminMap = new Map(admins.map(a => [a.id, a] as [number, any]));
+          list.forEach((item: any) => {
+            const a = adminMap.get(Number(item.adminUserId));
+            item.adminUsername = a?.username || null;
+            item.adminName = a?.name || null;
+          });
+        }
       }
     }
     return result;
+  }
+
+  /**
+   * 后台人工指认关联管理员账号(优先于自动供给与回填 SQL)
+   * 校验管理员手机号与美容师档案一致,防错绑;变更后清范围解析缓存即时生效
+   */
+  async bindAdminUser(id: number, adminUserId: number) {
+    const expert = await this.userExpertEntity.findOneBy({ id });
+    if (!expert) {
+      throw new CoolCommException('美容师不存在');
+    }
+    const admin = await this.baseSysUserEntity.findOneBy({
+      id: adminUserId,
+      isDeleted: 0,
+    });
+    if (!admin) {
+      throw new CoolCommException('管理员账号不存在');
+    }
+    if ((admin.phone || '') !== (expert.phone || '')) {
+      throw new CoolCommException('该账号手机号与美容师档案不一致，不能指认');
+    }
+    await this.userExpertEntity.update(id, { adminUserId });
+    // 60s TTL 短缓存,全清代价可接受,保证指认即时生效
+    this.staffScopeService.clearCache();
+  }
+
+  /**
+   * 解除关联(adminUserId 置 0,与回填 SQL「空值或 0 可回填」口径一致)
+   */
+  async unbindAdminUser(id: number) {
+    const expert = await this.userExpertEntity.findOneBy({ id });
+    if (!expert) {
+      throw new CoolCommException('美容师不存在');
+    }
+    await this.userExpertEntity.update(id, { adminUserId: 0 });
+    this.staffScopeService.clearCache();
+  }
+
+  /**
+   * 指认弹窗数据:同手机号的启用管理员账号(脱敏,标记当前已关联)
+   */
+  async bindCandidates(id: number) {
+    const expert = await this.userExpertEntity.findOneBy({ id });
+    if (!expert?.phone) {
+      return [];
+    }
+    const list = await this.baseSysUserEntity.find({
+      where: { phone: expert.phone, isDeleted: 0, status: 1 },
+      order: { id: 'ASC' },
+    });
+    return list.map(a => ({
+      id: a.id,
+      username: a.username,
+      name: a.name || a.nickName,
+      dealerName: a.dealerName,
+      bound: Number(expert.adminUserId) === a.id,
+    }));
   }
 
   generateSalerCode() {
@@ -397,6 +480,8 @@ export class UserExpertService extends BaseService {
         }
         usedCodes.add(row.data.salerCode);
         await this.userExpertEntity.save(row.data);
+        // 同步预建员工端可关联账号(失败静默,登录时会兜底;禁用行由供给侧 status 过滤跳过)
+        await this.staffProvisionService.tryProvision(row.data.phone);
       }
     }
 

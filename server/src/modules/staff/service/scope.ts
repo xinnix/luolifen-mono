@@ -1,6 +1,6 @@
 import { Provide } from '@midwayjs/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
-import { Repository, In, Equal } from 'typeorm';
+import { Repository, In, Equal, IsNull } from 'typeorm';
 import { StaffStaffEntity } from '../entity/staff';
 import { BaseSysUserEntity } from '../../base/entity/sys/user';
 import { BaseSysRoleEntity } from '../../base/entity/sys/role';
@@ -133,12 +133,24 @@ export class StaffScopeService {
     const dealerPath = await this.buildDealerPath(dealer);
 
     // 5. 业务身份反查(账号映射:user_guide/user_expert.adminUserId)
-    const guide = await this.guideEntity.findOneBy({
-      adminUserId: admin.id,
+    //    禁用档案不再产生 SELF_* 判定(账号仍挂门店,落 STORE 兜底);
+    //    档案 isDeleted 无默认值,存量可能是 NULL,OR 兼容;同表多条取 id 最小
+    const guide = await this.guideEntity.findOne({
+      where: [
+        { adminUserId: admin.id, status: 1, isDeleted: 0 },
+        { adminUserId: admin.id, status: 1, isDeleted: IsNull() as any },
+      ],
+      order: { id: 'ASC' },
     });
-    const expert = await this.expertEntity.findOneBy({
-      adminUserId: admin.id,
-    });
+    const expert = guide
+      ? null
+      : await this.expertEntity.findOne({
+          where: [
+            { adminUserId: admin.id, status: 1, isDeleted: 0 },
+            { adminUserId: admin.id, status: 1, isDeleted: IsNull() as any },
+          ],
+          order: { id: 'ASC' },
+        });
 
     // 6. 判定归属:总部 → 美导 → 美容师 → 门店 → 经销商
     // 注意经销商层级默认值是 1,总部判定看层级 0 或无上级

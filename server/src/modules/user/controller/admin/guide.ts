@@ -112,6 +112,33 @@ export class AdminUserGuideController extends BaseController {
   }
 
   /**
+   * 人工指认关联管理员账号(校验手机号一致,优先于自动供给与回填 SQL)
+   */
+  @Post('/bindAdminUser')
+  async bindAdminUser(@Body() body: any) {
+    const { id, adminUserId } = body;
+    return this.ok(
+      await this.userGuideService.bindAdminUser(Number(id), Number(adminUserId))
+    );
+  }
+
+  /**
+   * 解除关联管理员账号
+   */
+  @Post('/unbindAdminUser')
+  async unbindAdminUser(@Body('id') id: number) {
+    return this.ok(await this.userGuideService.unbindAdminUser(Number(id)));
+  }
+
+  /**
+   * 指认弹窗数据:同手机号的启用管理员账号
+   */
+  @Post('/bindCandidates')
+  async bindCandidates(@Body('id') id: number) {
+    return this.ok(await this.userGuideService.bindCandidates(Number(id)));
+  }
+
+  /**
    * 同步绑定经销商ID
    */
   @Post('/syncDealerId')

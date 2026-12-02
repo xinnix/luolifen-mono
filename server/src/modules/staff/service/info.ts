@@ -9,6 +9,7 @@ import { StaffStaffEntity } from '../entity/staff';
 import { StaffWxService } from './wx';
 import { BaseSysUserEntity } from '../../base/entity/sys/user';
 import { BaseSysUserService } from '../../base/service/sys/user';
+import { StaffProvisionService } from './provision';
 
 /**
  * 用户信息
@@ -29,6 +30,9 @@ export class StaffStaffService extends BaseService {
 
   @Inject()
   baseSysUserService: BaseSysUserService;
+
+  @Inject()
+  staffProvisionService: StaffProvisionService;
 
   /**
    * 绑定小程序手机号
@@ -113,18 +117,27 @@ export class StaffStaffService extends BaseService {
   /**
    * 查询当前用户手机号可关联的管理员账号列表
    * 同一手机号名下可能有多个门店账号（一人管多店），登录时需让用户选择
+   * 查无可关联账号时,先按手机号自动供给员工账号(美导/美容师档案派生,幂等),再查一次
    */
   async listBindAdmins(userId: number) {
     const info = await this.person(userId);
     if (!info?.phone) {
       return [];
     }
-    const list = await this.baseSysUserEntity.find({
+    let list = await this.baseSysUserEntity.find({
       where: { phone: info.phone, isDeleted: 0, status: 1 },
       order: { id: 'ASC' },
     });
+    if (list.length === 0) {
+      // 登录时自动建号(主路径):手机号命中启用档案则派生账号,失败返回原空列表
+      await this.staffProvisionService.provisionByPhone(info.phone);
+      list = await this.baseSysUserEntity.find({
+        where: { phone: info.phone, isDeleted: 0, status: 1 },
+        order: { id: 'ASC' },
+      });
+    }
     // 脱敏返回，仅用于前端展示选择
-    return list.map((item) => ({
+    return list.map(item => ({
       id: item.id,
       username: item.username,
       name: item.name || item.nickName,
@@ -158,8 +171,15 @@ export class StaffStaffService extends BaseService {
       return admin;
     }
 
-    // 未指定：保持原逻辑，按手机号自动匹配
-    const admin = await this.baseSysUserService.getInfoByPhone(info.phone);
+    // 未指定：保持原逻辑，按手机号自动匹配；查无账号时先供给再匹配
+    let admin;
+    try {
+      admin = await this.baseSysUserService.getInfoByPhone(info.phone);
+    } catch (err) {
+      // 登录时自动建号(主路径):手机号命中启用档案则派生账号,仍无则维持原报错
+      await this.staffProvisionService.provisionByPhone(info.phone);
+      admin = await this.baseSysUserService.getInfoByPhone(info.phone);
+    }
     await this.staffStaffEntity.update({ id: userId }, { adminId: admin.id });
     return admin;
   }

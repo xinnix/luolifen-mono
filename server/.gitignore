@@ -17,6 +17,8 @@ launch.json
 *.un~
 .tsbuildinfo
 .tsbuildinfo.*
+# pnpm dev/build 时由 bundle-helper 自动生成
+src/index.ts
 data/*
 public/uploads/*
 src/modules/order/certificate/*
