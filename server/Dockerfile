@@ -1,69 +1,57 @@
-# 第一阶段：构建阶段
-FROM node:lts-alpine AS builder
+# Multi-stage Dockerfile for Server (MidwayJS + Cool-Admin)
+# 参考 meiliclub/Dockerfile.api：拆分构建依赖与纯生产依赖，利用 BuildKit 缓存加速
 
+# --- Stage 1: Base (环境准备) ---
+FROM node:22-alpine AS base
+ARG NPM_REGISTRY
+ENV PNPM_STORE_DIR=/pnpm/store
+RUN corepack enable && corepack prepare pnpm@10.12.4 --activate && \
+    if [ -n "$NPM_REGISTRY" ]; then pnpm config set registry "$NPM_REGISTRY"; fi
 WORKDIR /app
 
-# 配置alpine国内镜像加速
-RUN sed -i "s@http://dl-cdn.alpinelinux.org/@https://repo.huaweicloud.com/@g" /etc/apk/repositories
+# --- Stage 2: Dependencies (全量依赖，用于编译) ---
+FROM base AS deps
+COPY package.json pnpm-lock.yaml ./
+RUN --mount=type=cache,id=pnpm-luolifen-server,target=/pnpm/store \
+    pnpm install --frozen-lockfile --store-dir=/pnpm/store
 
-# 安装tzdata和构建工具
-RUN apk add --no-cache tzdata
-
-# 设置时区为中国东八区
-ENV TZ="Asia/Shanghai"
-
-# 配置npm镜像源
-RUN npm config set registry https://registry.npmmirror.com
-
-# 先复制依赖配置文件，利用Docker层缓存
-COPY package.json ./
-
-# 安装所有依赖（包括开发依赖，用于构建）
-RUN npm install && \
-    npm cache clean --force
-
-# 复制源代码
+# --- Stage 3: Builder (源码编译) ---
+FROM deps AS builder
 COPY . .
+# 生成实体索引、Midway bundle 并编译（关闭 inlineSourceMap 减小 dist 体积）
+RUN pnpm exec cool entity && \
+    pnpm exec bundle && \
+    pnpm exec mwtsc --cleanOutDir --inlineSourceMap false && \
+    rm -rf /app/public/uploads /app/public/Thumbs.db /app/public/swagger/*.map
 
-# 构建项目
-RUN npm run build
+# --- Stage 4: Production Dependencies (仅安装生产依赖) ---
+FROM base AS prod-deps
+COPY package.json pnpm-lock.yaml ./
+RUN --mount=type=cache,id=pnpm-luolifen-server,target=/pnpm/store \
+    pnpm install --prod --frozen-lockfile --store-dir=/pnpm/store
 
-# 删除开发依赖，但保留typescript（生产环境需要）
-RUN npm prune --production && \
-    npm install typescript --save && \
-    rm -rf node_modules/.cache && \
-    rm -rf /root/.npm && \
-    rm -rf /tmp/*
-
-# 第二阶段：生产阶段（最终镜像）
-FROM node:lts-alpine AS production
-
+# --- Stage 5: Production (最终运行镜像) ---
+FROM node:22-alpine AS production
 WORKDIR /app
 
-# 配置alpine国内镜像加速
-RUN sed -i "s@http://dl-cdn.alpinelinux.org/@https://repo.huaweicloud.com/@g" /etc/apk/repositories
-
-# 只安装运行时必需的tzdata
+# 时区配置（仅保留 Asia/Shanghai 单文件并移除 tzdata 包，确保 musl 与 Node 均生效）+ dumb-init 信号处理
+ENV TZ=Asia/Shanghai
+ENV NODE_ENV=production
 RUN apk add --no-cache tzdata dumb-init && \
-    rm -rf /var/cache/apk/*
+    cp /usr/share/zoneinfo/Asia/Shanghai /etc/localtime && \
+    echo "Asia/Shanghai" > /etc/timezone && \
+    apk del tzdata && \
+    mkdir -p /usr/share/zoneinfo/Asia && \
+    cp /etc/localtime /usr/share/zoneinfo/Asia/Shanghai
 
-# 设置时区
-ENV TZ="Asia/Shanghai"
-ENV NODE_ENV="production"
-
-# 从构建阶段复制构建产物和依赖
+# 仅复制运行时必需的产物与生产依赖
+COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=builder /app/dist ./dist
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/package.json ./
-COPY --from=builder /app/src/entities.ts ./
-COPY --from=builder /app/bootstrap.js ./
+COPY --from=builder /app/package.json ./package.json
+COPY --from=builder /app/bootstrap.js ./bootstrap.js
 COPY --from=builder /app/public ./public
 
-# 如果端口更换，这边可以更新一下
 EXPOSE 8001
 
-# 使用dumb-init作为入口点，优雅处理信号
 ENTRYPOINT ["dumb-init", "--"]
-
-# 启动应用（使用 bootstrap.js）
 CMD ["node", "bootstrap.js"]

@@ -9,7 +9,7 @@ import { BaseSysPermsService } from './perms';
 import { Context } from '@midwayjs/koa';
 import { TempDataSource } from './data';
 // eslint-disable-next-line node/no-unpublished-import
-import * as ts from 'typescript';
+import type * as ts from 'typescript';
 import * as fs from 'fs';
 import * as pathUtil from 'path';
 import { BaseSysRoleMenuEntity } from '../../entity/sys/role_menu';
@@ -196,6 +196,9 @@ export class BaseSysMenuService extends BaseService {
     // 连接数据库
     await tempDataSource.initialize();
     const { newCode, className, oldTableName } = this.parseCode(entityString);
+    // 仅开发期代码生成使用，按需加载避免生产镜像携带 typescript
+    // eslint-disable-next-line node/no-unpublished-require
+    const ts: typeof import('typescript') = require('typescript');
     const code = ts.transpile(
       `${newCode}
         tempDataSource.options.entities.push(${className})

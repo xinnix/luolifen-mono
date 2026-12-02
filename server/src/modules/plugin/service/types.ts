@@ -4,7 +4,8 @@ import { InjectEntityModel } from '@midwayjs/typeorm';
 import * as fs from 'fs';
 import * as path from 'path';
 import { Repository } from 'typeorm';
-import * as ts from 'typescript';
+// eslint-disable-next-line node/no-unpublished-import
+import type * as ts from 'typescript';
 import { Utils } from '../../../comm/utils';
 import { PluginInfoEntity } from '../entity/info';
 import { PluginService } from './info';
@@ -32,6 +33,9 @@ export class PluginTypesService extends BaseService {
    * @returns
    */
   async dtsContent(tsContent: string) {
+    // 仅开发期生成插件 .d.ts 使用，按需加载避免生产镜像携带 typescript
+    // eslint-disable-next-line node/no-unpublished-require
+    const ts: typeof import('typescript') = require('typescript');
     let output = '';
 
     const compilerHost: ts.CompilerHost = {

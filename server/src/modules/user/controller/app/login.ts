@@ -8,7 +8,6 @@ import {
 import { Body, Get, Inject, Post, Query } from '@midwayjs/core';
 import { UserLoginService } from '../../service/login';
 import { BaseSysLoginService } from '../../../base/service/sys/login';
-import { SignatureKind } from 'typescript';
 
 /**
  * 登录
