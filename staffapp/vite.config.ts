@@ -1,4 +1,4 @@
-import uni from "@dcloudio/vite-plugin-uni"; // ！此依赖不能安装
+import uni from "@dcloudio/vite-plugin-uni";
 import path from "path";
 import { defineConfig, loadEnv } from "vite";
 import { cool } from "@cool-vue/vite-plugin";
@@ -25,13 +25,22 @@ export default defineConfig(({ mode }) => {
 			"import.meta.env.VITE_APP_ENV": JSON.stringify(env.VITE_APP_ENV ?? ""),
 			"import.meta.env.VITE_APP_HOST": JSON.stringify(env.VITE_APP_HOST ?? ""),
 		},
-		plugins: [
-			uni(),
-			cool({
-				type: "app",
-				proxy,
-			}),
-		],
+			plugins: [
+				uni(),
+				// 无论 dev 还是 build，EPS 均通过 config/proxy.ts 固定拉取 http://127.0.0.1:8001/app/base/comm/eps；
+				// 本地后端未启动时自动回退使用仓库内的 build/cool/eps.json。
+				cool({
+					type: "app",
+					proxy,
+				}),
+			],
+			css: {
+				preprocessorOptions: {
+					scss: {
+						silenceDeprecations: ["legacy-js-api", "import"],
+					},
+				},
+			},
 		server: {
 			port: 9900,
 			proxy,

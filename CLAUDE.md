@@ -68,12 +68,13 @@ pnpm lint / format
 ```
 
 ### Mobile apps (`staffapp/`, `userapp/`)
-COOL-UNI scaffolds (uni-app + Vue3 + pinia). No custom npm scripts — use HBuilderX or the vite dev flow:
+COOL-UNI scaffolds (uni-app + Vue3 + pinia). `staffapp/` builds from the command line (no HBuilderX needed):
 ```bash
-cd staffapp/  # or userapp/
-pnpm dev      # build dev
-pnpm build    # build for production
+cd staffapp/
+pnpm dev:mp-weixin    # watch build → dist/dev/mp-weixin
+pnpm build:mp-weixin  # release build → dist/build/mp-weixin (upload with WeChat DevTools)
 ```
+`userapp/` (to be retired) stays an HBuilderX project. **After changing backend interfaces, run one staffapp build and commit the regenerated `build/cool/eps.json` / `eps.d.ts` together with the server changes** (same rule as `admin/`), otherwise CI-built artifacts carry stale API trees.
 **Auto-generated files — never hand-edit:** `build/cool/eps.json` and `build/cool/eps.d.ts` are generated from backend EPS metadata by `@cool-vue/vite-plugin` in `vite.config.ts`. Frontend `service.*` types/methods come from these. To add/change an API, change the backend controller/entity and regenerate — don't patch these files. (See `staffapp/CLAUDE.md`.)
 
 ## Backend Conventions (`server/`)
@@ -134,6 +135,6 @@ Environments:
 
 - Backend: `cd server/ && pnpm build` → `dist/`; run with PM2 (`pnpm pm2:start`) or `Dockerfile`.
 - Admin: `cd admin/ && pnpm build` → `dist/` static files (Dockerfile included; the site nginx config is mounted by the deployment dir). The service layer (EPS) comes from the committed `admin/build/cool/eps.json` — regenerate it by running the admin dev against a backend and commit it together with server interface changes, otherwise CI-built admin images have an empty service tree.
-- Mini programs: HBuilderX 发行 → `unpackage/dist/build/mp-weixin`, uploaded with WeChat DevTools.
+- Mini programs: `userapp/` — HBuilderX 发行 → `unpackage/dist/build/mp-weixin`; `staffapp/` — `pnpm build:mp-weixin` → `dist/build/mp-weixin`, uploaded with WeChat DevTools.
 - `server/sql/` holds one-off migration SQL.
 - CI: `.github/workflows/ci.yml` at the repository root builds `server/` and `admin/` and pushes both to GHCR — `main` → `:latest`, `next` → `:staging` (e.g. `ghcr.io/xinnix/luolifen-mono/server:staging`, `ghcr.io/xinnix/luolifen-mono/admin:staging`). Keep the packages private: the server image still carries the JWT fallback secrets. Production's own image comes from the old `xinnix/luolifen` repository's CI (Docker Hub) and is unrelated to this workflow.

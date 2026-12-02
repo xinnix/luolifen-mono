@@ -1,0 +1,8 @@
+allowBuilds:
+  esbuild: true
+  vue-demi: true
+  core-js: false
+  core-js-pure: false
+  "@parcel/watcher": false
+patchedDependencies:
+  '@cool-vue/vite-plugin@8.1.2': patches/@cool-vue__vite-plugin@8.1.2.patch

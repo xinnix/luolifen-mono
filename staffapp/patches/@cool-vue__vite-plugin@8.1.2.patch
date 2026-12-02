@@ -1,0 +1,15 @@
+diff --git a/dist/index.js b/dist/index.js
+index 94b45cf2b5b8a960be337d34461087883d5229d9..f9896322d9d36b8d74be482db197496529bb110a 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -273,7 +273,9 @@
+         }
+         // 检查方法名，包含特殊字符则忽略
+         function checkName(name) {
+-            return name && !["{", "}", ":"].some((e) => name.includes(e));
++            // patched: 跳过带 "." 的路由名（如 /open/mall/code/claim.get），
++            // 否则生成的 TS 签名 claim.get(...) 非法，prettier 格式化 eps.d.ts 失败并写坏文件
++            return name && !["{", "}", ":", "."].some((e) => name.includes(e));
+         }
+         // 创建 Entity
+         function createEntity() {
