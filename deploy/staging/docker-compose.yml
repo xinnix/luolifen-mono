@@ -31,7 +31,8 @@ services:
       # 与生产同一份 config.prod.ts，靠 APP_ENV 区分
       NODE_ENV: production
       APP_ENV: staging
-      # 1Panel 共享 MySQL（1Panel-mysql-a31V）里的专用库，库名必须以 -staging 结尾
+      # 1Panel 共享 MySQL（1Panel-mysql-a31V）里的专用库，不要指向生产库；
+      # 库名建议带 -staging 后缀以便区分（2026-12-03 起不强制，后端只打警告）
       MYSQL_HOST: ${MYSQL_HOST:?请在 .env 里设置 MYSQL_HOST}
       MYSQL_PORT: ${MYSQL_PORT:-3306}
       MYSQL_USERNAME: ${MYSQL_USERNAME:?请在 .env 里设置 MYSQL_USERNAME}

@@ -258,7 +258,7 @@ docker compose ps                                   # 状态
 - 生产库只能用只读账号导出。
 - 共享实例里的东西都是**专用**的：MySQL 用专用库和专用账号，Redis 用独立 DB 号。不要复用其它系统的账号密码、库和 DB 号，不要改共享实例本身的配置（要改在 1Panel 里改）。
 - `SERVER_TAG` 不要指向 `latest`，那是 `main` 分支的镜像。
-- 测试环境不能连生产的数据库和 Redis：库名不以 `-staging` 结尾时后端会拒绝启动。
+- 测试环境不能连生产的数据库和 Redis：MySQL 用专用库（2026-12-03 起库名不再强制 `-staging` 后缀，后端只打警告；反向守卫仍在——生产模式连 `-staging` 库会拒绝启动）。
 - 测试环境的登录凭证不能拿到生产上用：两边的 jwt 密钥不同，生产会直接拒绝。
 - 员工端小程序的 AppID 和 AppSecret 只放在 `.env` 里，不要写回代码，也不要提交、外发。
 
@@ -273,7 +273,7 @@ docker network create 1panel-network
 ```
 
 - `.env`：端口换成不冲突的（如 `18011`、`18081`），`STAGING_DOMAIN` 写 `http://127.0.0.1:18081`。
-- MySQL：`MYSQL_HOST=host.docker.internal`（容器访问宿主机），`MYSQL_PORT`、`MYSQL_USERNAME`、`MYSQL_PASSWORD` 填本机的，`MYSQL_DATABASE=lily-dev-staging`（库名要以 `-staging` 结尾，先在本机建好）。
+- MySQL：`MYSQL_HOST=host.docker.internal`（容器访问宿主机），`MYSQL_PORT`、`MYSQL_USERNAME`、`MYSQL_PASSWORD` 填本机的，`MYSQL_DATABASE=lily-dev-staging`（专用演练库，先在本机建好）。
 - Redis：`REDIS_HOST=host.docker.internal`，`REDIS_PASSWORD` 填本机的，`REDIS_DB` 选一个本机没人用的号。
 - 拉不到 GHCR 时，先本地构建：`docker build -t luolifen-admin-local admin/`，`.env` 里设 `ADMIN_IMAGE=luolifen-admin-local`（server 的 `SERVER_IMAGE` 同理）。
 

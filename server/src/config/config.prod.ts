@@ -6,7 +6,8 @@ import { TenantSubscriber } from '../modules/base/db/tenant';
 // 线上环境自检（NODE_ENV=production 时生效，也就是测试环境和生产；本地开发不读这份配置）。配置不对就直接拒绝启动。
 // 1. 员工端小程序的 appid/secret 只从环境变量来（代码里不再有），两种环境都必须给，否则员工端登录全挂。
 // 2. 测试库是生产库的副本，用户 id 相同。密钥若与生产相同，测试环境签发的 token 在生产上同样有效，
-//    所以测试环境（APP_ENV=staging）必须使用独立的 jwt 密钥，库名必须带 -staging 后缀。
+//    所以测试环境（APP_ENV=staging）必须使用独立的 jwt 密钥。库名不强制后缀（2026-12-03 放宽：
+//    部署机是专用测试机，库名由部署时自定，只留警告日志便于排查连错库）。
 const STAGING_JWT_SECRETS = [
   'JWT_SECRET_BASE',
   'JWT_SECRET_STAFF',
@@ -28,8 +29,9 @@ if (missingStaffMini.length > 0) {
 
 if (appEnv === 'staging') {
   if (!isStagingDb) {
-    throw new Error(
-      `[env] 测试环境的库名必须以 -staging 结尾，当前是「${dbName}」`
+    // 不再拒绝启动（2026-12-03）：只留线索，防将来连错库时无从查起
+    console.warn(
+      `[env] 提示：测试环境库名「${dbName}」不带 -staging 后缀，请确认连的是测试库`
     );
   }
   const missing = missingEnv(STAGING_JWT_SECRETS);
