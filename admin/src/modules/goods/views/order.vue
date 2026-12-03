@@ -265,14 +265,14 @@ const Table = useTable({
 			formatter: (row: any) => (row.pickupType === 'express' ? t("邮寄") : t("到店")),
 		},
 		{
+			label: t("上级经销商"),
+			prop: "agentName",
+			minWidth: 140,
+		},
+		{
 			label: t("自取门店"),
 			prop: "dealerName",
 			minWidth: 170,
-		},
-		{
-			label: t("代理商"),
-			prop: "agentName",
-			minWidth: 140,
 		},
 		{
 			label: t("收货地址"),
