@@ -100,12 +100,9 @@ function rawRequest(
  * 签员工票(员工 token 鉴权,本仓接口)
  */
 async function issueTicket(): Promise<StaffTicket> {
-	// 新端点尚未进 EPS 元数据,直接走通用 request(带员工 token)
-	return (await (service as any).request({
-		url: "/app/staff/ticket/issue",
-		method: "POST",
-		data: {},
-	})) as StaffTicket;
+	// 走 EPS 标准 service 调用(接口已入元数据)。勿手写带前导斜杠的 url:
+	// base.ts 无条件 `baseUrl + "/" + url`,手写 /app/... 会拼成 //app/... 双斜杠 404
+	return (await service.staff.ticket.issue({})) as StaffTicket;
 }
 
 /**
