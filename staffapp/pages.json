@@ -27,6 +27,14 @@
 			}
 		},
 		{
+			"path": "pages/ai/chat",
+			"style": {
+				"navigationBarTitleText": "问小芬",
+				"navigationBarBackgroundColor": "#f6f7fa",
+				"navigationBarTextStyle": "black"
+			}
+		},
+		{
 			"path": "pages/index/website",
 			"style": {
 				"navigationStyle": "custom"

@@ -119,6 +119,16 @@
 				</view>
 
 				<view class="function-grid">
+					<view class="function-item" @click="goToAiChat">
+						<view class="function-icon ai">
+							<uni-icons type="chatbubble-filled" size="24" color="#2563EB"></uni-icons>
+						</view>
+						<view class="function-content">
+							<text class="function-title">问小芬</text>
+							<text class="function-desc">AI 帮你查库存收发货</text>
+						</view>
+					</view>
+
 					<view class="function-item" @click="goToReceiveList">
 						<view class="function-icon receive">
 							<uni-icons type="download" size="24" color="#2563EB"></uni-icons>
@@ -279,6 +289,11 @@ const onMoreAction = () => {
 // 统一页面跳转
 const goPage = (path: string) => {
 	uni.navigateTo({ url: path });
+};
+
+// 跳转到 AI 助手（问小芬；会话建立由页面内部 ensureMallSession 兜底）
+const goToAiChat = () => {
+	goPage("/pages/ai/chat");
 };
 
 // 跳转到收货列表
@@ -660,6 +675,10 @@ onLoad(() => {});
 
 		// 各功能配色（图标底色）
 		.function-icon {
+			&.ai {
+				background: #dbeafe;
+			}
+
 			&.receive {
 				background: #eff6ff;
 			}
