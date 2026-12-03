@@ -26,6 +26,17 @@ export class AdminInventoryOutboundStatsController extends BaseController {
   }
 
   /**
+   * 出货明细导出(码级展开:一个整箱一行/一个散件码一行,均带产品码与箱码)
+   * 筛选口径与 statsPage 完全一致,货号筛选落到码级
+   */
+  @Post('/exportDetail')
+  async exportDetail(@Body() params: any) {
+    return this.ok(
+      await this.inventoryOutboundStatsService.exportDetail(params)
+    );
+  }
+
+  /**
    * 省份筛选项(总部出货收货经销商省份去重,带出货单数)
    */
   @Post('/provinceOptions')
