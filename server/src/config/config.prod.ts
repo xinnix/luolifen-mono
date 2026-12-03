@@ -84,6 +84,11 @@ export default {
         entities: ['**/modules/*/entity'],
         // 订阅者
         subscribers: [TenantSubscriber],
+        // MySQL8 默认认证插件 caching_sha2_password:非 TLS 连接的首次完整握手
+        // 需要向服务器检索 RSA 公钥,mysql2 默认禁用(防中间人窃密),否则镜像
+        // 启动即报 PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED 退出。容器/内网直连场景
+        // 放开此限制;若数据库侧已改用 mysql_native_password 或启用 TLS,此项不生效
+        allowPublicKeyRetrieval: true,
       },
     },
   },
