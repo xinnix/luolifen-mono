@@ -71,20 +71,20 @@
 					/>
 				</el-form-item>
 
-				<el-form-item label="收货人编号">
+				<el-form-item label="收货方编号">
 					<el-input
 						v-model="filterForm.toDealerCode"
-						placeholder="收货人编号(模糊)"
+						placeholder="收货方编号(模糊)"
 						clearable
 						style="width: 160px"
 						@keyup.enter="handleSearch"
 					/>
 				</el-form-item>
 
-				<el-form-item label="收货人名称">
+				<el-form-item label="收货方名称">
 					<el-input
 						v-model="filterForm.toDealerName"
-						placeholder="收货人名称(模糊)"
+						placeholder="收货方名称(模糊)"
 						clearable
 						style="width: 180px"
 						@keyup.enter="handleSearch"
@@ -134,6 +134,12 @@
 						</el-icon>
 						导出
 					</el-button>
+					<el-button :loading="detailExportLoading" @click="handleDetailExport">
+						<el-icon>
+							<download />
+						</el-icon>
+						明细导出
+					</el-button>
 				</el-form-item>
 			</el-form>
 		</div>
@@ -173,6 +179,16 @@
 							show-overflow-tooltip
 						/>
 						<el-table-column
+							prop="fromDealerCode"
+							label="出货方编号"
+							width="120"
+							show-overflow-tooltip
+						>
+							<template #default="{ row }">
+								<span>{{ row.fromDealerCode || '-' }}</span>
+							</template>
+						</el-table-column>
+						<el-table-column
 							prop="fromDealerName"
 							label="出货方"
 							min-width="150"
@@ -184,7 +200,7 @@
 						</el-table-column>
 						<el-table-column
 							prop="dealerCode"
-							label="收货人编号"
+							label="收货方编号"
 							width="120"
 							show-overflow-tooltip
 						>
@@ -194,7 +210,7 @@
 						</el-table-column>
 						<el-table-column
 							prop="toDealerName"
-							label="收货人名称"
+							label="收货方名称"
 							min-width="170"
 							show-overflow-tooltip
 						>
@@ -413,6 +429,7 @@ import { ref, reactive, computed, onMounted, watch } from 'vue';
 import { ElMessage } from 'element-plus';
 import { Search, Refresh, Download } from '@element-plus/icons-vue';
 import * as XLSX from 'xlsx';
+import dayjs from 'dayjs';
 import { useCool } from '/@/cool';
 import { useUserStore } from '../../base/store/user';
 import OutboundStatisticsTable from '../components/OutboundStatisticsTable.vue';
@@ -775,9 +792,10 @@ const handleExport = async () => {
 			? rows.map((item: any, index: number) => ({
 					序号: index + 1,
 					出货单号: item.transferOrderNumber || '-',
+					出货方编号: item.fromDealerCode || '-',
 					出货方: item.fromDealerName || '-',
-					收货人编号: item.dealerCode || '-',
-					收货人名称: item.toDealerName || '-',
+					收货方编号: item.dealerCode || '-',
+					收货方名称: item.toDealerName || '-',
 					上级经销商: item.parentDealerName || '-',
 					省份: item.province || '-',
 					货号: item.catNumber || '-',
@@ -807,6 +825,63 @@ const handleExport = async () => {
 	} catch (error) {
 		console.error('导出失败:', error);
 		ElMessage.error('导出失败');
+	}
+};
+
+// 出货时间:null/空 → '-';Date 序列化后的值格式化为表格同款显示(参照 transferForAdmin)
+const formatDetailTime = (v: any): string => {
+	if (!v) return '-';
+	const d = dayjs(v);
+	return d.isValid() ? d.format('YYYY-MM-DD HH:mm:ss') : String(v);
+};
+
+// 明细导出(码级展开:一个整箱一行/一个散件码一行,均带产品码与箱码)
+// 筛选口径与列表查询一致,货号筛选落到码级(混装单只导匹配货号的行);
+// 与统计模式 mode 无关,按当前筛选条件导出全部命中单的明细
+const detailExportLoading = ref(false);
+const handleDetailExport = async () => {
+	try {
+		detailExportLoading.value = true;
+		// EPS 未及时生成新端点时走裸调(参照 loadProvinceOptions 写法)
+		const res = await service.request({
+			url: '/admin/inventory/outboundStats/exportDetail',
+			method: 'POST',
+			data: buildParams(1, 1)
+		});
+		const rows = res?.list || [];
+		if (!rows.length) {
+			ElMessage.warning('当前筛选条件下没有可导出的明细数据');
+			return;
+		}
+		const exportRows = rows.map((item: any, index: number) => ({
+			序号: index + 1,
+			出货单号: item.transferOrderNumber || '-',
+			出货方编号: item.fromDealerCode || '-',
+			出货方: item.fromDealerName || '-',
+			收货方编号: item.dealerCode || '-',
+			收货方名称: item.toDealerName || '-',
+			上级经销商: item.parentDealerName || '-',
+			省份: item.province || '-',
+			货号: item.catNumber || '-',
+			货品名称: item.productName || '-',
+			码类型: item.codeType || '-',
+			'产品码/箱码': item.code || '-',
+			出货数量: item.quantity ?? 0,
+			出货时间: formatDetailTime(item.transferStartTime),
+			操作人: item.senderName || '-'
+		}));
+		const ws = XLSX.utils.json_to_sheet(exportRows);
+		const wb = XLSX.utils.book_new();
+		XLSX.utils.book_append_sheet(wb, ws, '出货明细');
+		const now = new Date();
+		const dateStr = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+		XLSX.writeFile(wb, `出货明细_${dateStr}.xlsx`);
+		ElMessage.success(`明细导出成功,共 ${rows.length} 行`);
+	} catch (error) {
+		console.error('明细导出失败:', error);
+		ElMessage.error('明细导出失败');
+	} finally {
+		detailExportLoading.value = false;
 	}
 };
 

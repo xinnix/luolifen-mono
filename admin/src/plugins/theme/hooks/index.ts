@@ -26,6 +26,13 @@ export const useTheme = defineStore('theme', () => {
 			)
 	);
 
+	// 菜单分组的设置入口已隐藏(theme/config.ts 的 toolbar 被注释),isGroup 以
+	// config 为唯一口径:此处强制覆写,清洗 localStorage 历史残留(theme.isGroup
+	// 残留 true 会在每次启动经 setTheme 写回 app.info,导致顶部分组导航出现、
+	// 侧边栏菜单空置,且界面上无入口可关闭);覆写后初始化 setTheme(theme)
+	// 会把 false 写回 storage,残留即被自动清洗
+	theme.isGroup = config.app.menu.isGroup;
+
 	// 主题列表
 	const themes = ref(options.list);
 
