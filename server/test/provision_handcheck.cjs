@@ -20,12 +20,18 @@ const { DealerDealerEntity } = require('../dist/modules/dealer/entity/dealer');
 const TAG = 'prov-hc-';
 const PHONE_BASE = '13990' + String(Date.now()).slice(-5); // 测试手机号基座(10 位),批内加尾号凑 11 位
 
+// 数据库连接从环境变量来(server/.env 或外部注入),不再硬编码密码
+try {
+  process.loadEnvFile(require('path').join(__dirname, '..', '.env'));
+} catch {
+  // .env 不存在或加载失败时用外部环境变量/默认值
+}
 const DB_CONF = {
-  host: '127.0.0.1',
-  port: 3306,
-  user: 'root',
-  password: 'x12345678',
-  database: 'lily-dev',
+  host: process.env.MYSQL_HOST || '127.0.0.1',
+  port: Number(process.env.MYSQL_PORT) || 3306,
+  user: process.env.MYSQL_USERNAME || 'root',
+  password: process.env.MYSQL_PASSWORD ?? '',
+  database: process.env.MYSQL_DATABASE || 'lily-dev',
 };
 
 let conn;

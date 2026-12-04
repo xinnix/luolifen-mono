@@ -15,13 +15,18 @@ const TEST_SECRET = 'lkv-' + crypto.randomBytes(12).toString('hex');
 // 测试行前缀(避免与任何模板语法冲突)
 const TAG = 'lv-';
 
-// 本地库连接(config.local.ts 同款)
+// 本地库连接:从环境变量来(server/.env 或外部注入),不再硬编码密码
+try {
+  process.loadEnvFile(require('path').join(__dirname, '..', '.env'));
+} catch {
+  // .env 不存在或加载失败时用外部环境变量/默认值
+}
 const DB_CONF = {
-  host: '127.0.0.1',
-  port: 3306,
-  user: 'root',
-  password: 'x12345678',
-  database: 'lily-dev',
+  host: process.env.MYSQL_HOST || '127.0.0.1',
+  port: Number(process.env.MYSQL_PORT) || 3306,
+  user: process.env.MYSQL_USERNAME || 'root',
+  password: process.env.MYSQL_PASSWORD ?? '',
+  database: process.env.MYSQL_DATABASE || 'lily-dev',
 };
 
 function signHeaders(secret, appId, rawBody) {

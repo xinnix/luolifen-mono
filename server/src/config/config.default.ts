@@ -2,11 +2,9 @@ import { CoolConfig } from '@cool-midway/core';
 import { MidwayConfig } from '@midwayjs/core';
 import { CoolCacheStore } from '@cool-midway/core';
 import * as path from 'path';
+import { envNumber } from '../comm/env';
 import { pCachePath, pUploadPath } from '../comm/path';
 import { availablePort } from '../comm/port';
-
-// redis缓存
-// import { redisStore } from 'cache-manager-ioredis-yet';
 
 export default {
   // 确保每个项目唯一，项目首次启动会自动生成
@@ -55,20 +53,6 @@ export default {
       },
     },
   },
-  // cacheManager: {
-  //   clients: {
-  //     default: {
-  //       store: redisStore,
-  //       options: {
-  //         port: 6379,
-  //         host: '127.0.0.1',
-  //         password: '',
-  //         ttl: 0,
-  //         db: 0,
-  //       },
-  //     },
-  //   },
-  // },
   cool: {
     // 已经插件化，本地文件上传查看 plugin/config.ts，其他云存储查看对应插件的使用
     file: {},
@@ -94,10 +78,13 @@ export default {
       softDelete: true,
     },
     redis: {
-      host: '127.0.0.1',
-      port: 6379,
-      db: 12,
-      password: 'x12345678',
+      // 连接参数从环境变量来（server/.env 或外部注入），这里只留非敏感默认值；
+      // 密码没有代码兜底，本地在 server/.env 里配置（见 .env.example）。
+      host: process.env.REDIS_HOST || '127.0.0.1',
+      // 显式端口/库号（含 0）生效；未设或空串回默认
+      port: envNumber('REDIS_PORT', 6379),
+      db: envNumber('REDIS_DB', 12),
+      password: process.env.REDIS_PASSWORD ?? '',
     },
   } as CoolConfig,
 } as MidwayConfig;

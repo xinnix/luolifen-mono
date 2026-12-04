@@ -68,4 +68,4 @@ pnpm pm2:start / pm2:stop
 - 数据字典：仓库 `docs/dev/数据字典.md`（大文档，按需搜索，勿整读）。
 - 部署：`部署指南.md`；Docker：`Dockerfile`、`docker-compose.yml`（构建服务器容器，MySQL/Redis 需外部存在）。
 - 一次性迁移 SQL 放 `sql/`。
-- 私密参数只从环境变量来：员工端小程序 appid/secret（`WX_STAFF_MINI_APPID`、`WX_STAFF_MINI_SECRET`，登录用）、高德 key（`AMAP_WEB_KEY`）。本地放不入库的 `.env`（模板 `.env.example`），启动时由 `src/comm/load-env.ts` 加载。不要把这些值写回代码。顾客端小程序、企微、按品牌的公众号与支付配置在数据库里，由后台界面维护。
+- 私密参数只从环境变量来：员工端小程序 appid/secret（`WX_STAFF_MINI_APPID`、`WX_STAFF_MINI_SECRET`，登录用）、高德 key（`AMAP_WEB_KEY`）、数据库与 Redis 连接参数（`MYSQL_*` / `REDIS_*`，config 文件里只留非敏感默认值，密码没有代码兜底）。本地放不入库的 `.env`（模板 `.env.example`），启动时由 `src/comm/load-env.ts` 加载。不要把这些值写回代码。顾客端小程序、企微、按品牌的公众号与支付配置在数据库里，由后台界面维护。

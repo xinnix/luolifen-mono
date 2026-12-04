@@ -1,5 +1,6 @@
 import { CoolConfig } from '@cool-midway/core';
 import { MidwayConfig } from '@midwayjs/core';
+import { envNumber } from '../comm/env';
 import { entities } from '../entities';
 import { TenantSubscriber } from '../modules/base/db/tenant';
 
@@ -68,7 +69,7 @@ export default {
       default: {
         type: 'mysql',
         host: process.env.MYSQL_HOST,
-        port: process.env.MYSQL_PORT,
+        port: envNumber('MYSQL_PORT', 3306),
         username: process.env.MYSQL_USERNAME,
         password: process.env.MYSQL_PASSWORD,
         database: process.env.MYSQL_DATABASE,
@@ -103,9 +104,10 @@ export default {
     initMenu: false,
     redis: {
       host: process.env.REDIS_HOST || '127.0.0.1',
-      port: process.env.REDIS_PORT || 6379,
-      db: process.env.REDIS_DB || 1,
-      password: process.env.REDIS_PASSWORD || '',
+      // 显式端口/库号（含 0）生效；未设或空串回默认
+      port: envNumber('REDIS_PORT', 6379),
+      db: envNumber('REDIS_DB', 1),
+      password: process.env.REDIS_PASSWORD ?? '',
     },
   } as CoolConfig,
 } as unknown as MidwayConfig;

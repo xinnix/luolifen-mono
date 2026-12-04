@@ -2,9 +2,16 @@
 // 1. 所有已完成撤销(type=0)的流转单 → 是否有对应"撤销出库"回冲记录
 // 2. 各经销商/产品的 库存账面 vs 实际在库码数 一致性
 import mysql from 'mysql2/promise';
+import { fileURLToPath } from 'node:url';
 
+try {
+  // 数据库连接从环境变量来(server/.env 或外部注入);.env 不存在时用外部环境变量/默认值
+  process.loadEnvFile(fileURLToPath(new URL('../.env', import.meta.url)));
+} catch {}
 const conn = await mysql.createConnection({
-  host: '127.0.0.1', port: 3306, user: 'root', password: 'x12345678', database: 'lily-dev',
+  host: process.env.MYSQL_HOST || '127.0.0.1', port: Number(process.env.MYSQL_PORT) || 3306,
+  user: process.env.MYSQL_USERNAME || 'root', password: process.env.MYSQL_PASSWORD ?? '',
+  database: process.env.MYSQL_DATABASE || 'lily-dev',
   multipleStatements: true,
 });
 

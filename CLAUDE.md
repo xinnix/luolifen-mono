@@ -29,7 +29,7 @@ Production is still released from the **old** repositories: `/Users/xinnix/code/
 - This repository: all new work goes to `next`.
 - `main` mirrors the old production branches (`server` / `admin` / `userapp` at `8.x`, `staffapp` at `main`); `next` is the staging environment.
 - The `prod-*` remotes point at the old repositories and have a deliberately invalid push URL.
-- `server/.env` is an untracked local file (template `server/.env.example`); `server/src/comm/load-env.ts` loads it at startup, existing environment variables win. It holds the staff mini-program appid/secret and the AMap key. The WeChat Pay certificates are not present in this workspace; local development only uses `lily-dev`.
+- `server/.env` is an untracked local file (template `server/.env.example`); `server/src/comm/load-env.ts` loads it at startup, existing environment variables win. It holds the staff mini-program appid/secret, the AMap key, and the MySQL/Redis connection passwords. The WeChat Pay certificates are not present in this workspace; local development only uses `lily-dev`.
 
 ### Syncing production hotfixes
 
@@ -116,8 +116,7 @@ Durable facts that trip up new code (see also project memory):
 ## Database & Infrastructure
 
 Local dev (server `src/config/config.local.ts`):
-- MySQL `127.0.0.1:3306`, user `root`, password `x12345678`, database `lily-dev`, `synchronize: true`.
-- Redis `127.0.0.1:6379`, password `x12345678`, db `12`. Default cache store is file-based (`CoolCacheStore`) unless redis is enabled.
+- MySQL defaults to `127.0.0.1:3306` / `root` / `lily-dev` (`synchronize: true`); Redis defaults to `127.0.0.1:6379` db `12`. All connection parameters come from environment variables: locally fill `MYSQL_PASSWORD` / `REDIS_PASSWORD` in the untracked `server/.env` (template `server/.env.example`) — passwords have no code fallback. Default cache store is file-based (`CoolCacheStore`) unless redis is enabled.
 - The server listens on port `8001`; `admin` dev proxies `/dev/*` → `http://127.0.0.1:8001` and `/prod/*` → `https://yima.luolifen.cn`.
 - `server/docker-compose.yml` builds the server container (needs external MySQL/Redis) — it is for deployment, not for local DB provisioning.
 

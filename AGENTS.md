@@ -33,7 +33,7 @@ Production is still released from the **old** repositories. This repository is f
 
 - The old repositories are **read-only** as far as this repository is concerned. Do not push to them, restructure them, or change their CI. They are reachable here as the `prod-*` remotes, whose push URL is deliberately invalid.
 - Production keeps pulling `xinnix2000/luolifen:latest` from Docker Hub, built by the old server repository. This repository's CI pushes to GHCR only.
-- `server/.env` is an untracked local file (template `server/.env.example`), loaded at startup by `server/src/comm/load-env.ts`; it holds the staff mini-program appid/secret and the AMap key. The WeChat Pay certificates are **not** present in this workspace. Local development uses the local `lily-dev` database only.
+- `server/.env` is an untracked local file (template `server/.env.example`), loaded at startup by `server/src/comm/load-env.ts`; it holds the staff mini-program appid/secret, the AMap key, and the MySQL/Redis connection passwords. The WeChat Pay certificates are **not** present in this workspace. Local development uses the local `lily-dev` database only.
 
 ## Branches
 
@@ -127,8 +127,7 @@ pnpm lint:fix         # Fix code style issues
 ## Database & Infrastructure
 
 ### Local Development
-- MySQL `127.0.0.1:3306`, user `root`, password `x12345678`, database `lily-dev` (see `server/src/config/config.local.ts`)
-- Redis `127.0.0.1:6379` (password `x12345678`, db 12)
+- MySQL defaults to `127.0.0.1:3306` / `root` / `lily-dev`; Redis defaults to `127.0.0.1:6379` db 12. Connection parameters come from environment variables — locally fill `MYSQL_PASSWORD` / `REDIS_PASSWORD` in the untracked `server/.env` (template `server/.env.example`); passwords have no code fallback.
 - `server/docker-compose.yml` is for deploying the server container against an external MySQL/Redis, not for local database setup
 
 ### Module System

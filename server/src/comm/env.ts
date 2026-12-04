@@ -19,3 +19,19 @@ export const APP_ENV =
  * 在这里都要拦下来，只留日志。
  */
 export const isStaging = () => APP_ENV === 'staging';
+
+/**
+ * 读取数值型环境变量（端口、Redis 库号等）
+ *
+ * 未设或空串回默认值；显式 0 合法（如 REDIS_DB=0）；
+ * 设了但不是合法数字直接抛错——NaN 流进连接配置只会得到难懂的底层报错。
+ */
+export function envNumber(name: string, fallback: number): number {
+  const raw = process.env[name];
+  if (raw == null || raw === '') return fallback;
+  const v = Number(raw);
+  if (!Number.isFinite(v)) {
+    throw new Error(`[env] 环境变量 ${name}=${raw} 不是合法数字`);
+  }
+  return v;
+}

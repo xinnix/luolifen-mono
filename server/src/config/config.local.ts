@@ -1,5 +1,6 @@
 import { CoolConfig } from '@cool-midway/core';
 import { MidwayConfig } from '@midwayjs/core';
+import { envNumber } from '../comm/env';
 import { TenantSubscriber } from '../modules/base/db/tenant';
 
 /**
@@ -10,11 +11,15 @@ export default {
     dataSource: {
       default: {
         type: 'mysql',
-        host: '127.0.0.1',
-        port: 3306,
-        username: 'root',
-        password: 'x12345678',
-        database: 'lily-dev',
+        // 连接参数从环境变量来（server/.env 或外部注入），这里只留非敏感默认值；
+        // 密码没有代码兜底，缺了就是连不上，本地在 server/.env 里配置（见 .env.example）。
+        // 已存在的环境变量优先于 .env 文件。
+        host: process.env.MYSQL_HOST || '127.0.0.1',
+        // 显式端口（含 0）生效；未设或空串回默认
+        port: envNumber('MYSQL_PORT', 3306),
+        username: process.env.MYSQL_USERNAME || 'root',
+        password: process.env.MYSQL_PASSWORD ?? '',
+        database: process.env.MYSQL_DATABASE || 'lily-dev',
         // 自动建表 注意：线上部署的时候不要使用，有可能导致数据丢失
         synchronize: true,
         // 打印日志
