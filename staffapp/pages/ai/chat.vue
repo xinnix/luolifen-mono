@@ -277,7 +277,7 @@ function buildHistory() {
 		.map((m) => ({ role: m.role, content: m.content.slice(0, 2000) }));
 }
 
-function send(text?: string) {
+async function send(text?: string) {
 	const question = (text ?? input.value).trim();
 	if (!question || sending.value) return;
 	input.value = "";
@@ -348,39 +348,31 @@ function send(text?: string) {
 		scrollToBottom();
 	};
 
-	mallChatStream("/api/staff/chat/stream", { messages: buildHistory() }, onEvent)
-		.then(() => {
-			finish();
-		})
-		.catch(async (err: any) => {
-			// 页面已离开/已重置:中断导致的失败不再补发同步兜底(避免离页后白跑 LLM)
-			if (disposed) return;
-			// 流式不可用/传输失败 → 同步一问一答兜底(demo 注脚:一问一答也够用)
-			try {
-				const result = await mallChatSync<{
-					reply: string;
-					attachments?: MallChatCard[];
-					actions?: Array<{ key: string; label: string }>;
-				}>("/api/staff/chat", { messages: buildHistory() });
-				if (disposed) return;
-				assistant.content = result.reply;
-				assistant.cards = result.attachments;
-				assistant.actions = result.actions;
-				if (err instanceof MallStreamUnsupportedError) {
-					toast("当前微信版本暂不支持逐字输出,已切换为一问一答");
-				}
-				finish();
-			} catch (e2: any) {
-				if (disposed) return;
-				// 未就绪/网络不通统一口径(方案 D8 降级文案)
-				const raw = e2?.message || "";
-				assistant.content = raw.includes("服务暂不可用")
-					? "小芬还在搭建中,请稍后再试"
-					: raw || "这次没能查完,请缩小问题再试";
-				assistant.isError = true;
-				finish();
-			}
-		});
+	// 主路径走同步一问一答(参照美丽俱乐部 miniapp 的成熟方案):
+	// 开发者工具 enableChunked/onChunkReceived 常不触发,SSE 事件收不到但
+	// success 正常 resolve,不进降级分支 → 表面「没能查完」实际服务端已答。
+	// onEvent 流式渲染逻辑保留,真机验证流式可用后再切回 mallChatStream。
+	try {
+		const result = await mallChatSync<{
+			reply: string;
+			attachments?: MallChatCard[];
+			actions?: Array<{ key: string; label: string }>;
+		}>("/api/staff/chat", { messages: buildHistory() });
+		if (disposed) return;
+		assistant.content = result.reply;
+		assistant.cards = result.attachments;
+		assistant.actions = result.actions;
+		finish();
+	} catch (e2: any) {
+		if (disposed) return;
+		// 未就绪/网络不通统一口径(方案 D8 降级文案)
+		const raw = e2?.message || "";
+		assistant.content = raw.includes("服务暂不可用")
+			? "小芬还在搭建中,请稍后再试"
+			: raw || "这次没能查完,请缩小问题再试";
+		assistant.isError = true;
+		finish();
+	}
 }
 
 // 进入页面兜底建会话(失败静默,发问时再走报错文案);成功记录员工身份做角色化
