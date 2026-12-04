@@ -165,12 +165,14 @@ export async function ensureMallSession(): Promise<MallSession> {
 
 /**
  * 商城会话请求封装:带 Bearer token;401/会话失效自动重签重试一次,
- * 仍失败抛错给上层(提示「服务暂不可用」)
+ * 仍失败抛错给上层(提示「服务暂不可用」)。
+ * method 可显式指定(商户进件的 PUT my/form);缺省按有无 body 推断 POST/GET。
  */
 export async function mallRequest<T = any>(
 	path: string,
 	data?: any,
-	_retry = true
+	_retry = true,
+	method?: "GET" | "POST" | "PUT"
 ): Promise<T> {
 	let session: MallSession;
 	try {
@@ -181,7 +183,7 @@ export async function mallRequest<T = any>(
 	}
 	const res = await rawRequest(
 		`${session.mallBaseUrl.replace(/\/+$/, "")}${path}`,
-		data ? "POST" : "GET",
+		method || (data ? "POST" : "GET"),
 		data,
 		{ Authorization: `Bearer ${session.mallToken}` }
 	);
@@ -189,7 +191,7 @@ export async function mallRequest<T = any>(
 		// 会话失效:清状态后重签重试一次
 		if (_retry) {
 			clearMallSession();
-			return mallRequest<T>(path, data, false);
+			return mallRequest<T>(path, data, false, method);
 		}
 		throw new Error("服务暂不可用,请稍后再试");
 	}
@@ -530,7 +532,7 @@ export async function mallChatStream(
  * {success, data, ...};exchange 用 @Res() 直写不受影响,只有这里需要剥 data。
  * (裸形状响应如旧版网关直出,原样放行)
  */
-function unwrapMallBody<T>(body: any): T {
+export function unwrapMallBody<T>(body: any): T {
 	if (body && typeof body === "object" && body.success === true && "data" in body) {
 		return body.data as T;
 	}
@@ -579,4 +581,151 @@ export async function mallChatSync<
 		throw new Error(msg || `请求失败(HTTP ${res.statusCode})`);
 	}
 	return unwrapMallBody<T>(res.data);
+}
+
+// ============================================
+// 商户进件(门店/经销商 → 微信支付特约商户,meiliclub 服务商模式)
+// 后端:POST/GET /api/staff/merchants/**(StaffJwtGuard),响应经
+// TransformInterceptor 包裹 {success,data},统一 unwrapMallBody 拆包。
+// 表单形状与美丽俱乐部 @meiliclub/shared MerchantApplymentFormSchema 对齐;
+// 敏感字段(证件号/手机/卡号)在商城侧 AES-GCM 加密落库,接口只回掩码——
+// 掩码值(含 *)回传时商城沿用已存密文,无需全量重填。
+// ============================================
+
+/** 可进件主体下的商户/申请单视图(与商城 merchant.service 脱敏视图字段对齐) */
+export interface MallMerchantApplyment {
+	id: string;
+	businessCode: string;
+	wxApplymentId: number | null;
+	state: string; // DRAFT + 微信 8 态
+	stateDesc: string | null;
+	signUrl: string | null;
+	subMchid: string | null;
+	auditDetail: Array<{ param_name: string; reject_reason: string }> | null;
+	accountValidation: Record<string, any> | null;
+	form: any; // 掩码表单(结构与提交表单一致,敏感字段是掩码串)
+	submittedAt: string | null;
+	finishedAt: string | null;
+	createdAt: string;
+}
+
+export interface MallMerchantMy {
+	eligible: boolean;
+	merchant: {
+		id: string;
+		ownerType: "STORE" | "DEALER";
+		name: string;
+		subMchid: string | null;
+		applyState: string | null;
+		signState: string | null;
+		profitSharingStatus: string;
+	} | null;
+	applyment: MallMerchantApplyment | null;
+}
+
+/** 首页视图:可进件主体 + 商户/申请单状态(HQ/SELF eligible=false) */
+export async function mallMerchantMy(): Promise<MallMerchantMy> {
+	return unwrapMallBody<MallMerchantMy>(await mallRequest("/api/staff/merchants/my"));
+}
+
+/** 保存/更新草稿(掩码值回传沿用旧密文);进行中的申请单会报冲突 */
+export async function mallMerchantSaveForm(form: any): Promise<{ applymentId: string }> {
+	return unwrapMallBody<{ applymentId: string }>(
+		await mallRequest("/api/staff/merchants/my/form", { form }, true, "PUT")
+	);
+}
+
+/** 提交草稿到微信(媒体转传 + 敏感字段加密 + apply4sub);重提驳回单另存新单 */
+export async function mallMerchantSubmit(): Promise<{ applymentId: string; wxApplymentId: number }> {
+	return unwrapMallBody<{ applymentId: string; wxApplymentId: number }>(
+		await mallRequest("/api/staff/merchants/my/submit", {})
+	);
+}
+
+/** 申请单详情(脱敏) */
+export async function mallMerchantApplyment(): Promise<MallMerchantApplyment | null> {
+	return unwrapMallBody<MallMerchantApplyment | null>(
+		await mallRequest("/api/staff/merchants/my/applyment")
+	);
+}
+
+/** 手动触发查单同步(回调丢失时前端兜底),返回最新脱敏视图 */
+export async function mallMerchantSync(): Promise<MallMerchantApplyment | null> {
+	return unwrapMallBody<MallMerchantApplyment | null>(
+		await mallRequest("/api/staff/merchants/my/sync", {})
+	);
+}
+
+/**
+ * 证照图片上传(营业执照/身份证/小程序截图等)。
+ * uni.uploadFile 直传商城 /api/staff/merchants/media(FileInterceptor 'file',
+ * 5MB 内 JPG/PNG/BMP/WEBP);返回 {url,path,fileName},url 填进表单字段。
+ */
+export async function mallMerchantUploadMedia(
+	filePath: string,
+	_retry = true
+): Promise<{ url: string; path: string; fileName: string }> {
+	let session: MallSession;
+	try {
+		session = await ensureMallSession();
+	} catch (e: any) {
+		throw new Error("服务暂不可用,请稍后再试");
+	}
+	const url = `${session.mallBaseUrl.replace(/\/+$/, "")}/api/staff/merchants/media`;
+	return new Promise((resolve, reject) => {
+		uni.uploadFile({
+			url,
+			filePath,
+			name: "file",
+			header: { Authorization: `Bearer ${session.mallToken}` },
+			success: (res: any) => {
+				if (res.statusCode === 401 || res.statusCode === 403) {
+					if (_retry) {
+						clearMallSession();
+						mallMerchantUploadMedia(filePath, false).then(resolve, reject);
+					} else {
+						reject(new Error("登录已过期,请重新进入"));
+					}
+					return;
+				}
+				let body: any = null;
+				try {
+					body = typeof res.data === "string" ? JSON.parse(res.data) : res.data;
+				} catch (e) {
+					// 非 JSON 响应按失败处理
+				}
+				if (res.statusCode < 200 || res.statusCode >= 300) {
+					reject(new Error(body?.message || `上传失败(HTTP ${res.statusCode})`));
+					return;
+				}
+				const data = body && body.success ? body.data : body;
+				if (!data?.url) {
+					reject(new Error("上传响应缺少文件地址"));
+					return;
+				}
+				resolve({ url: data.url, path: data.path || "", fileName: data.fileName || "" });
+			},
+			fail: (err: any) => reject(new Error(err.errMsg || "上传失败,请重试")),
+		});
+	});
+}
+
+/** 选图(相册/拍摄)+ 上传到商城,返回可填进表单的图片地址 */
+export async function mallMerchantPickUpload(count = 1): Promise<string[]> {
+	const res: any = await new Promise((resolve, reject) => {
+		uni.chooseImage({
+			count,
+			sizeType: ["compressed"],
+			sourceType: ["album", "camera"],
+			success: resolve,
+			fail: (err: any) => reject(new Error(err.errMsg || "未选择图片")),
+		});
+	});
+	const paths: string[] = res.tempFilePaths || res.tempFiles?.map((f: any) => f.path) || [];
+	const urls: string[] = [];
+	for (const p of paths) {
+		const r = await mallMerchantUploadMedia(p);
+		urls.push(r.url);
+	}
+	return urls;
 }

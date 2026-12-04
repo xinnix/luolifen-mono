@@ -112,6 +112,24 @@
 		},
 
 		{
+			"root": "pages/merchant",
+			"pages": [
+				{
+					"path": "apply",
+					"style": {
+						"navigationBarTitleText": "商户进件"
+					}
+				},
+				{
+					"path": "progress",
+					"style": {
+						"navigationBarTitleText": "进件进度"
+					}
+				}
+			]
+		},
+
+		{
 			"root": "pages/user",
 			"pages": [
 				{

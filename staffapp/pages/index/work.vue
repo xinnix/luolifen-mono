@@ -176,6 +176,17 @@
 							<text class="function-desc">新增、删除美容师</text>
 						</view>
 					</view>
+
+					<!-- 商户进件（微信支付特约商户；门店/经销商管理员可见，页面内做资格兜底） -->
+					<view class="function-item" @click="goToMerchant" v-if="merchantEntryVisible">
+						<view class="function-icon merchant">
+							<uni-icons type="auth-filled" size="24" color="#D97706"></uni-icons>
+						</view>
+						<view class="function-content">
+							<text class="function-title">商户进件</text>
+							<text class="function-desc">营业执照开通微信收款</text>
+						</view>
+					</view>
 				</view>
 			</view>
 		</view>
@@ -314,6 +325,22 @@ const goToDeliverList = () => {
 // 跳转到用户退货（退货记录列表，列表内可扫码退货）
 const goToReturnList = () => {
 	goPage("/pages/transfer/returnList");
+};
+
+// 商户进件入口：按商城会话 scope 过滤（HQ/SELF 不可进件；无会话时也显示，页面内兜底提示）
+const merchantEntryVisible = computed(() => {
+	try {
+		const s = uni.getStorageSync("mall_session");
+		const scope = s?.staff?.scope;
+		return scope !== "HQ" && scope !== "SELF";
+	} catch (e) {
+		return true;
+	}
+});
+
+// 跳转到商户进件进度页（无申请单时页内引导发起）
+const goToMerchant = () => {
+	goPage("/pages/merchant/progress");
 };
 
 onShow(() => {
@@ -693,6 +720,10 @@ onLoad(() => {});
 
 			&.expert {
 				background: #f5f3ff;
+			}
+
+			&.merchant {
+				background: #fffbeb;
 			}
 		}
 	}
