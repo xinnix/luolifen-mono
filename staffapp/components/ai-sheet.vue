@@ -1,5 +1,5 @@
 <template>
-	<view v-if="visible" class="xf-overlay">
+	<view v-if="MOCK && mock && visible" class="xf-overlay">
 		<view class="xf-scrim" @tap="close"></view>
 		<view class="xf-sheet">
 			<view class="xf-handle"></view>
@@ -117,10 +117,23 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, ref, shallowRef, watch } from "vue";
 import UiIcon from "/@/components/ui-icon.vue";
-import { demo, roleData, toast } from "/@/mock/store";
+import { MOCK } from "/@/config/mock";
+import { toast } from "/@/utils/feedback";
 import type { Flow } from "/@/mock/staff";
+
+/** 演示层上下文；产线模式下 __MOCK__=false，dynamic import 不执行也不渲染本弹层。 */
+const mock = shallowRef<typeof import("/@/mock/context") | null>(null);
+if (MOCK) {
+	import("/@/mock/context")
+		.then((ctx) => {
+			mock.value = ctx;
+		})
+		.catch(() => {
+			// 演示模块缺失时保持产线行为（问小芬真接口页）。
+		});
+}
 
 interface Msg {
 	id: number;
@@ -146,7 +159,14 @@ const visible = computed({
 	set: (v: boolean) => emit("update:modelValue", v),
 });
 
-const role = computed(() => roleData());
+const demo = computed<any>(() => mock.value?.demo || { role: "guide", createdVisits: false });
+const role = computed<any>(() =>
+	mock.value?.roleData?.() || {
+		sheetSub: "问小芬真接口",
+		chips: [],
+		flows: {},
+	}
+);
 
 const msgs = ref<Msg[]>([]);
 const inputText = ref("");
@@ -202,16 +222,21 @@ function reset() {
 watch(
 	() => props.modelValue,
 	(v) => {
-		if (v) {
-			reset();
+		if (!v) return;
+		if (!MOCK) {
+			// 产线用已接真的 /pages/ai/chat，不渲染演示脚本与角色切换。
+			visible.value = false;
+			uni.navigateTo({ url: "/pages/ai/chat" });
+			return;
 		}
+		reset();
 	},
 );
 
 watch(
-	() => demo.role,
+	() => demo.value.role,
 	() => {
-		if (props.modelValue) {
+		if (MOCK && props.modelValue) {
 			reset();
 		}
 	},
@@ -273,8 +298,8 @@ function runFlow(key: string) {
 function confirmAction(m: Msg) {
 	const a = m.action!;
 	toast(a.tool[0] + " · " + a.tool[1]);
-	if (demo.role === "guide") {
-		demo.createdVisits = true;
+	if (demo.value.role === "guide") {
+		demo.value.createdVisits = true;
 	}
 	// 已确认的卡片变为完成态，避免重复点确认
 	m.kind = "done";
@@ -290,7 +315,7 @@ function cancelAction(m: Msg) {
 }
 
 function onLink(link: string, linkToast?: string, openFirst?: boolean) {
-	if (openFirst && demo.role === "guide") {
+	if (openFirst && demo.value.role === "guide") {
 		visible.value = false;
 		uni.navigateTo({ url: "/pages/task/detail?id=g1" });
 		return;

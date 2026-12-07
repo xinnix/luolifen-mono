@@ -1,4 +1,5 @@
 import { service } from "./index";
+import { formatDue, type DueKind } from "/@/utils/datetime";
 
 /**
  * 美丽俱乐部会话助手(拆分方案 §6:人的事走 meiliclub)
@@ -75,10 +76,34 @@ class MallSilentError extends Error {
 	silent = true;
 }
 
+/**
+ * 商城 HTTP 业务错误:保留 statusCode / errorCode,供到店核销等页面把
+ * 越权门店、已核销、已过期、无效券码翻译成各自文案。
+ */
+export class MallApiError extends Error {
+	statusCode: number;
+	code: string;
+	constructor(message: string, statusCode = 0, code = "") {
+		super(message);
+		this.name = "MallApiError";
+		this.statusCode = statusCode;
+		this.code = code || "";
+	}
+}
+
+/** 从 meiliclub 全局异常过滤器响应里提取可读消息与错误码。 */
+function toMallApiError(res: { statusCode: number; data: any }): MallApiError {
+	const body = res.data || {};
+	const message =
+		body.message || body.error?.message || body.msg || `请求失败(HTTP ${res.statusCode})`;
+	const code = body.errorCode || body.error?.code || body.code || "";
+	return new MallApiError(String(message), res.statusCode, String(code || ""));
+}
+
 /** uni.request 封装为 Promise */
 function rawRequest(
 	url: string,
-	method: "GET" | "POST",
+	method: "GET" | "POST" | "PUT",
 	data?: any,
 	headers?: Record<string, string>,
 	timeout = 15000
@@ -91,7 +116,7 @@ function rawRequest(
 			header: { "Content-Type": "application/json", ...(headers || {}) },
 			timeout,
 			success: (res) => resolve(res as any),
-			fail: (err) => reject(new Error(err.errMsg || "网络异常")),
+			fail: (err) => reject(new MallApiError(err.errMsg || "网络异常", 0, "NETWORK_ERROR")),
 		});
 	});
 }
@@ -179,7 +204,7 @@ export async function mallRequest<T = any>(
 		session = await ensureMallSession();
 	} catch (e: any) {
 		// 静默降级失败对外统一口径
-		throw new Error("服务暂不可用,请稍后再试");
+		throw new MallApiError("服务暂不可用,请稍后再试", 0, "MALL_SESSION_UNAVAILABLE");
 	}
 	const res = await rawRequest(
 		`${session.mallBaseUrl.replace(/\/+$/, "")}${path}`,
@@ -187,17 +212,17 @@ export async function mallRequest<T = any>(
 		data,
 		{ Authorization: `Bearer ${session.mallToken}` }
 	);
-	if (res.statusCode === 401 || res.statusCode === 403) {
+	if (res.statusCode === 401) {
 		// 会话失效:清状态后重签重试一次
 		if (_retry) {
 			clearMallSession();
 			return mallRequest<T>(path, data, false, method);
 		}
-		throw new Error("服务暂不可用,请稍后再试");
+		throw new MallApiError("登录状态已过期,请重新进入", 401, "STAFF_SESSION_EXPIRED");
 	}
+	// 403 是业务越权(例如到店券不属于本门店),不能当成会话失效吞掉。
 	if (res.statusCode < 200 || res.statusCode >= 300) {
-		const msg = (res.data && res.data.message) || "";
-		throw new Error(msg || `请求失败(HTTP ${res.statusCode})`);
+		throw toMallApiError(res);
 	}
 	return res.data as T;
 }
@@ -506,10 +531,11 @@ export async function mallChatStream(
 			}
 			throw new Error("服务暂不可用,请稍后再试");
 		}
-		if (!resp.ok || !resp.body) {
+		const body = resp.body;
+		if (!resp.ok || !body) {
 			throw new Error(`请求失败(HTTP ${resp.status})`);
 		}
-		const reader = resp.body.getReader();
+		const reader = (body as ReadableStream<Uint8Array>).getReader();
 		const decoder = createChunkDecoder();
 		const parser = createSseParser(onEvent);
 		for (;;) {
@@ -728,4 +754,370 @@ export async function mallMerchantPickUpload(count = 1): Promise<string[]> {
 		urls.push(r.url);
 	}
 	return urls;
+}
+
+// ============================================
+// B-P1 / D2：今天、任务、到店券核销
+//
+// 契约按推进计划 §三.6 与仓外 staff-split-plan.md §4.2 先替身开发：
+//   GET  /api/staff/today
+//     → { brief:{headline,items:[{title,kind,note,taskId?}],generatedAt?,ai?},
+//         metrics:[{value,label,delta?}], todayTasks:[Task] }
+//   GET  /api/staff/tasks?status=PENDING|DONE|...
+//     → { items:[Task], total }（兼容 list / tasks 数组与裸数组）
+//   GET  /api/staff/tasks/:id → Task + points/script/rows/...
+//   POST /api/staff/tasks/:id/complete    { outcome }
+//        /reschedule  { dueAt: ISO 时间 }
+//        /script      {} → { script, alt? }
+//        /urge        {}
+//   GET  /api/staff/orders/by-code/:token
+//   POST /api/staff/orders/:id/fulfill    {}（strict 空对象）
+//
+// 普通响应经 meiliclub TransformInterceptor 包成 {success,data}，统一在这里剥壳。
+// D1 字段命名若略有差异，normalize* 对常见别名做兼容；接口未上线时由页面显示空态/错误态。
+// ============================================
+
+export type MallStaffTaskStatus = "PENDING" | "DONE" | "DISMISSED" | "EXPIRED" | string;
+
+export interface MallStaffTask {
+	id: string;
+	kind: string;
+	title: string;
+	sub: string;
+	due: string;
+	dueKind: DueKind;
+	status: MallStaffTaskStatus;
+	dueAt?: string | null;
+	outcome?: string | null;
+	priority?: string | null;
+	actionKey?: string;
+	subjectType?: string;
+	sourceType?: string;
+}
+
+export interface MallStaffTaskDetail extends MallStaffTask {
+	points: string[];
+	script: string;
+	alt: string;
+	rows: [string, string][];
+	tip: string;
+	phone: string;
+	next: string;
+	canUrge: boolean;
+}
+
+export interface MallStaffBriefItem {
+	title: string;
+	kind: string;
+	note: string;
+	taskId?: string;
+}
+
+export interface MallStaffMetric {
+	v: string;
+	l: string;
+	d?: string;
+	tone?: string;
+}
+
+export interface MallStaffToday {
+	brief: {
+		headline: string;
+		items: MallStaffBriefItem[];
+		generatedAt: string;
+		ai: boolean;
+	};
+	metrics: MallStaffMetric[];
+	tasks: MallStaffTask[];
+}
+
+export interface MallStaffOrder {
+	orderId: string;
+	orderNo: string;
+	orderStatus: string;
+	couponStatus: string | null;
+	productName: string | null;
+	customerNickname: string;
+	store: { id: string; name: string } | null;
+	expireAt: string | null;
+	originalAmountFen: number | null;
+	discountFen: number | null;
+	canFulfill: boolean;
+	token?: string;
+}
+
+export interface MallStaffFulfillResult extends MallStaffOrder {
+	settlement: { id: string; amountFen: number; status: string } | null;
+	idempotent: boolean;
+}
+
+function pickFirst(...values: any[]): any {
+	return values.find((v) => v !== undefined && v !== null && v !== "");
+}
+
+function text(value: any, fallback = ""): string {
+	const v = pickFirst(value, fallback);
+	if (v === undefined || v === null) return "";
+	return typeof v === "object" ? JSON.stringify(v) : String(v);
+}
+
+function arrayFrom(value: any): any[] {
+	if (Array.isArray(value)) return value;
+	if (!value || typeof value !== "object") return [];
+	return arrayFrom(pickFirst(value.items, value.list, value.tasks, value.rows, value.data));
+}
+
+function rowsFrom(value: any): [string, string][] {
+	if (Array.isArray(value)) {
+		return value
+			.map((row: any) => {
+				if (Array.isArray(row)) return [text(row[0]), text(row[1])] as [string, string];
+				if (!row || typeof row !== "object") return ["", ""] as [string, string];
+				return [text(pickFirst(row.label, row.key, row.name, row.k)), text(pickFirst(row.value, row.v, row.text))] as [string, string];
+			})
+			.filter((row) => row[0] || row[1]);
+	}
+	if (value && typeof value === "object") {
+		return Object.keys(value).map((key) => [key, text(value[key])] as [string, string]);
+	}
+	return [];
+}
+
+function stringsFrom(value: any): string[] {
+	return arrayFrom(value).map((item) => text(item)).filter(Boolean);
+}
+
+function kindFrom(raw: any): string {
+	const key = text(raw, "follow").toUpperCase();
+	if (key.includes("REPURCHASE")) return "repurchase";
+	if (key.includes("BIRTHDAY")) return "birthday";
+	if (key.includes("AFTER") || key.includes("RETURN_VISIT")) return "after";
+	if (key.includes("RECEIVE") || key.includes("TRANSFER") || key.includes("INBOUND")) return "receive";
+	if (key.includes("EXCEPTION")) return "exception";
+	if (key.includes("STOCK") || key.includes("WARNING")) return "stock";
+	if (key.includes("URGE") || key.includes("MANAGE") || key.includes("SUPERVISE")) return "manage";
+	if (key.includes("AUDIT") || key.includes("CHECK")) return "audit";
+	if (key.includes("CONTENT") || key.includes("MATERIAL") || key.includes("MKT")) return "material";
+	if (key.includes("STORE_VISIT")) return "store_visit";
+	if (key.includes("FOLLOW")) return "follow";
+	return text(raw, "follow").toLowerCase();
+}
+
+/** Task 兼容 D1 的 camelCase / 现有 copilot_tasks 字段名。 */
+function normalizeTask(raw: any, fallbackId = ""): MallStaffTask | null {
+	if (!raw || typeof raw !== "object") return null;
+	const id = text(pickFirst(raw.id, raw.taskId, raw._id, fallbackId));
+	if (!id) return null;
+	const dueRaw = pickFirst(raw.dueAt, raw.dueDate, raw.due, raw.triggerAt, raw.deadline, "");
+	const due = formatDue(dueRaw, raw.dueKind);
+	const status = text(pickFirst(raw.status, "PENDING"), "PENDING").toUpperCase();
+	return {
+		id,
+		kind: kindFrom(pickFirst(raw.kind, raw.taskType, raw.type, raw.subjectType, "follow")),
+		title: text(pickFirst(raw.title, raw.subject, raw.name, "任务"), "任务"),
+		sub: text(pickFirst(raw.sub, raw.subtitle, raw.description, raw.note, raw.summary, "")),
+		due: due.label || (status === "EXPIRED" ? "已过期" : ""),
+		dueKind: due.dueKind || (status === "EXPIRED" ? "overdue" : ""),
+		status,
+		dueAt: dueRaw ? text(dueRaw) : null,
+		outcome: raw.outcome || raw.result || null,
+		priority: raw.priority || null,
+		actionKey: text(pickFirst(raw.actionKey, raw.action, raw.linkKey, "")),
+		subjectType: text(pickFirst(raw.subjectType, "")),
+		sourceType: text(pickFirst(raw.sourceType, "")),
+	};
+}
+
+function normalizeTaskDetail(raw: any, fallbackId = ""): MallStaffTaskDetail {
+	const body = raw?.task && typeof raw.task === "object" ? { ...raw.task, ...raw } : raw || {};
+	const base = normalizeTask(body, fallbackId) || {
+		id: fallbackId,
+		kind: "follow",
+		title: "任务详情暂不可用",
+		sub: "",
+		due: "",
+		dueKind: "" as DueKind,
+		status: "PENDING",
+	};
+	const payload = body.payload && typeof body.payload === "object" ? body.payload : {};
+	return {
+		...base,
+		points: stringsFrom(pickFirst(body.points, body.customerPoints, body.highlights, payload.points, payload.notes, [])),
+		script: text(pickFirst(body.script, body.suggestedScript, body.scriptText, payload.suggestText, "")),
+		alt: text(pickFirst(body.alt, body.scriptAlt, body.alternativeScript, "")),
+		rows: rowsFrom(pickFirst(body.rows, body.details, payload.rows, [])),
+		tip: text(pickFirst(body.tip, body.notice, payload.note, "")),
+		phone: text(pickFirst(body.phone, body.customerPhone, body.phoneNumber, "")),
+		next: text(pickFirst(body.next, body.suggestion, "")),
+		canUrge: body.canUrge === true || body.urgeable === true,
+	};
+}
+
+function normalizeToday(raw: any): MallStaffToday {
+	const body = unwrapMallBody<any>(raw) || {};
+	const briefRaw = pickFirst(body.brief, body.morningBrief, body.report, body.aiBrief, {});
+	const brief = typeof briefRaw === "string" ? { headline: briefRaw } : briefRaw || {};
+	const items = arrayFrom(pickFirst(brief.items, brief.top3, brief.priorities, brief.plan, []))
+		.map((it: any) => {
+			if (typeof it === "string") return { title: it, kind: "", note: "" };
+			const task = normalizeTask(it);
+			return {
+				title: text(pickFirst(it?.title, it?.name, task?.title, "")),
+				kind: text(pickFirst(it?.kind, it?.type, task?.kind, "")),
+				note: text(pickFirst(it?.note, it?.reason, it?.description, task?.sub, "")),
+				taskId: text(pickFirst(it?.taskId, it?.id, task?.id, "")),
+			};
+		})
+		.filter((it: any) => it.title)
+		.slice(0, 3);
+	const metrics = arrayFrom(pickFirst(body.metrics, body.stats, body.dataCards, body.overview?.metrics, []))
+		.map((m: any) => ({
+			v: text(pickFirst(m?.v, m?.value, m?.display, m?.number, "—"), "—"),
+			l: text(pickFirst(m?.l, m?.label, m?.name, "")),
+			d: text(pickFirst(m?.d, m?.delta, m?.change, "")),
+			tone: text(pickFirst(m?.tone, "")),
+		}))
+		.filter((m: any) => m.l || m.v !== "—")
+		.slice(0, 4);
+	const tasks = arrayFrom(pickFirst(body.todayTasks, body.todos, body.pendingTasks, body.tasks, []))
+		.map((t: any) => normalizeTask(t))
+		.filter((t: MallStaffTask | null): t is MallStaffTask => !!t)
+		.slice(0, 5);
+	return {
+		brief: {
+			headline: text(pickFirst(brief.headline, brief.text, brief.summary, brief.content, body.headline, "")),
+			items,
+			generatedAt: text(pickFirst(brief.generatedAt, body.generatedAt, "")),
+			ai: brief.ai !== false && body.ai !== false,
+		},
+		metrics,
+		tasks,
+	};
+}
+
+function normalizeOrder(raw: any): MallStaffOrder {
+	const body = unwrapMallBody<any>(raw) || {};
+	return {
+		orderId: text(pickFirst(body.orderId, body.id, "")),
+		orderNo: text(pickFirst(body.orderNo, body.orderNoText, "")),
+		orderStatus: text(pickFirst(body.orderStatus, body.status, "")),
+		couponStatus: body.couponStatus === null || body.couponStatus === undefined ? null : text(body.couponStatus),
+		productName: body.productName === null || body.productName === undefined ? null : text(body.productName),
+		customerNickname: text(pickFirst(body.customerNickname, body.customerName, body.nickname, "顾客"), "顾客"),
+		store: body.store
+			? { id: text(body.store.id, ""), name: text(body.store.name, "未关联门店") }
+			: null,
+		expireAt: body.expireAt || null,
+		originalAmountFen: Number.isFinite(Number(body.originalAmountFen)) ? Number(body.originalAmountFen) : null,
+		discountFen: Number.isFinite(Number(body.discountFen)) ? Number(body.discountFen) : null,
+		canFulfill: body.canFulfill === true,
+		token: text(pickFirst(body.token, "")),
+	};
+}
+
+/** 当天早报 + 今日待办 + 数据速览。 */
+export async function mallStaffToday(): Promise<MallStaffToday> {
+	const raw = await mallRequest("/api/staff/today", undefined, true, "GET");
+	return normalizeToday(raw);
+}
+
+/** 任务列表；total 优先用服务端计数，供角标使用。 */
+export async function mallStaffTasksMeta(
+	status: MallStaffTaskStatus = "PENDING"
+): Promise<{ items: MallStaffTask[]; total: number }> {
+	const query = status ? `?status=${encodeURIComponent(status)}` : "";
+	const raw = await mallRequest(`/api/staff/tasks${query}`, undefined, true, "GET");
+	const body = unwrapMallBody<any>(raw);
+	const list = arrayFrom(body).map((t) => normalizeTask(t)).filter(
+		(t): t is MallStaffTask => !!t
+	);
+	const totalRaw = body && typeof body === "object" ? pickFirst(body.total, body.count, body.pendingCount) : undefined;
+	const total = Number.isFinite(Number(totalRaw)) ? Number(totalRaw) : list.length;
+	return { items: list, total: Math.max(list.length, total || 0) };
+}
+
+export async function mallStaffTasks(status: MallStaffTaskStatus = "PENDING"): Promise<MallStaffTask[]> {
+	return (await mallStaffTasksMeta(status)).items;
+}
+
+export async function mallStaffTask(id: string): Promise<MallStaffTaskDetail> {
+	const raw = await mallRequest(`/api/staff/tasks/${encodeURIComponent(id)}`, undefined, true, "GET");
+	return normalizeTaskDetail(unwrapMallBody<any>(raw), id);
+}
+
+/** 四个任务动作统一走商城会话层，保留 401 重签与业务错误码。 */
+export async function mallStaffTaskAction(
+	id: string,
+	action: "complete" | "reschedule" | "script" | "urge",
+	body: Record<string, any> = {}
+): Promise<any> {
+	const raw = await mallRequest(
+		`/api/staff/tasks/${encodeURIComponent(id)}/${action}`,
+		body,
+		true,
+		"POST"
+	);
+	return unwrapMallBody<any>(raw);
+}
+
+export function mallStaffTaskComplete(id: string, outcome: string) {
+	return mallStaffTaskAction(id, "complete", { outcome });
+}
+
+export function mallStaffTaskReschedule(id: string, dueAt: string) {
+	return mallStaffTaskAction(id, "reschedule", { dueAt });
+}
+
+export async function mallStaffTaskScript(id: string): Promise<{ script: string; alt: string }> {
+	const body = await mallStaffTaskAction(id, "script", {});
+	const data = unwrapMallBody<any>(body);
+	return {
+		script: text(pickFirst(data?.script, data?.scriptText, data?.text, "")),
+		alt: text(pickFirst(data?.alt, data?.scriptAlt, data?.alternativeScript, "")),
+	};
+}
+
+export function mallStaffTaskUrge(id: string) {
+	return mallStaffTaskAction(id, "urge", {});
+}
+
+/** 员工票换会话时附带的身份，不额外发请求。 */
+export async function mallStaffIdentity() {
+	const session = await ensureMallSession();
+	return session.staff || {};
+}
+
+/** 扫顾客券码后查订单摘要；token 是 QR 原文 `${orderNo}.${hmac}`。 */
+export async function mallStaffOrderByCode(token: string): Promise<MallStaffOrder> {
+	const raw = await mallRequest(
+		`/api/staff/orders/by-code/${encodeURIComponent(token)}`,
+		undefined,
+		true,
+		"GET"
+	);
+	return { ...normalizeOrder(raw), token };
+}
+
+/** 确认核销；商城 strict zod 只接受空对象。 */
+export async function mallStaffFulfillOrder(orderId: string): Promise<MallStaffFulfillResult> {
+	const raw = await mallRequest(
+		`/api/staff/orders/${encodeURIComponent(orderId)}/fulfill`,
+		{},
+		true,
+		"POST"
+	);
+	const body = unwrapMallBody<any>(raw) || {};
+	return {
+		...normalizeOrder(body),
+		orderStatus: "COMPLETED",
+		couponStatus: "REDEEMED",
+		settlement: body.settlement
+			? {
+					id: text(body.settlement.id, ""),
+					amountFen: Number(body.settlement.amountFen) || 0,
+					status: text(body.settlement.status, ""),
+				}
+			: null,
+		idempotent: body.idempotent === true,
+	};
 }

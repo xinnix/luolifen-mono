@@ -5,68 +5,62 @@
 				<view class="lf-page-head__row">
 					<view>
 						<text class="lf-h1">资讯</text>
-						<text class="lf-page-head__desc">总部精选的美业资讯，小芬先帮你读</text>
-					</view>
-					<text class="lf-page-head__action" @tap="readAll">全部已读</text>
-				</view>
-			</view>
-
-			<view class="lf-body news-body">
-				<!-- 小芬简报 -->
-				<view class="brief">
-					<view class="brief__head">
-						<view class="brief__spark">
-							<ui-icon name="spark" :size="28" color="#2A2A2E" />
-						</view>
-						<text class="brief__title">小芬简报</text>
-						<text class="brief__unread">{{ unread }} 条还没看</text>
-					</view>
-					<text class="brief__text">
-						最值得看的是《{{ top.title }}》。{{ top.ai }}
-					</text>
-					<view class="lf-btn is-sm" @tap="openNews(top.id)">看这一条</view>
-				</view>
-
-				<!-- 分类 -->
-				<view class="cats">
-					<view
-						class="cat"
-						:class="{ 'is-on': demo.newsCat === 'all' }"
-						@tap="demo.newsCat = 'all'"
-					>
-						全部
-					</view>
-					<view
-						v-for="(name, key) in NEWS_CATS"
-						:key="key"
-						class="cat"
-						:class="{ 'is-on': demo.newsCat === key }"
-						@tap="demo.newsCat = key"
-					>
-						{{ name }}
-					</view>
-				</view>
-
-				<!-- 列表 -->
-				<view v-for="n in list" :key="n.id" class="news" @tap="openNews(n.id)">
-					<view class="news__top">
-						<view class="news__dot" :class="{ 'is-read': isRead(n.id, n.fresh) }"></view>
-						<text class="news__lab">
-							{{ NEWS_CATS[n.cat] }}{{ n.top ? " · 总部推荐" : "" }}
+						<text class="lf-page-head__desc">
+							{{ MOCK ? "总部精选的美业资讯，小芬先帮你读" : "总部精选资讯将在后续版本开放" }}
 						</text>
 					</view>
-					<text class="news__title">{{ n.title }}</text>
-					<view class="news__ai">
-						<ui-icon name="spark" :size="24" color="#B7C85A" />
-						<text>{{ n.ai }}</text>
-					</view>
-					<text class="news__foot">
-						{{ n.from }} · {{ n.reads }} 人看过 · {{ n.comments.length }} 条留言
-					</text>
+					<text v-if="MOCK && mock" class="lf-page-head__action" @tap="readAll">全部已读</text>
 				</view>
-
-				<view v-if="list.length === 0" class="lf-empty">这个分类下还没有资讯</view>
 			</view>
+
+			<!-- 1204 演示层：VITE_STAFF_MOCK=1 才动态加载 /@/mock/* -->
+			<template v-if="MOCK && mock">
+				<view class="lf-body news-body">
+					<view class="brief">
+						<view class="brief__head">
+							<view class="brief__spark"><ui-icon name="spark" :size="28" color="#2A2A2E" /></view>
+							<text class="brief__title">小芬简报</text>
+							<text class="brief__unread">{{ unread }} 条还没看</text>
+						</view>
+						<text class="brief__text">最值得看的是《{{ top.title }}》。{{ top.ai }}</text>
+						<view class="lf-btn is-sm" @tap="openNews(top.id)">看这一条</view>
+					</view>
+
+					<view class="cats">
+						<view class="cat" :class="{ 'is-on': demo.newsCat === 'all' }" @tap="demo.newsCat = 'all'">全部</view>
+						<view
+							v-for="(name, key) in NEWS_CATS"
+							:key="key"
+							class="cat"
+							:class="{ 'is-on': demo.newsCat === key }"
+							@tap="demo.newsCat = key"
+						>
+							{{ name }}
+						</view>
+					</view>
+
+					<view v-for="n in list" :key="n.id" class="news" @tap="openNews(n.id)">
+						<view class="news__top">
+							<view class="news__dot" :class="{ 'is-read': isRead(n.id, n.fresh) }"></view>
+							<text class="news__lab">{{ NEWS_CATS[n.cat] }}{{ n.top ? " · 总部推荐" : "" }}</text>
+						</view>
+						<text class="news__title">{{ n.title }}</text>
+						<view class="news__ai">
+							<ui-icon name="spark" :size="24" color="#B7C85A" />
+							<text>{{ n.ai }}</text>
+						</view>
+						<text class="news__foot">{{ n.from }} · {{ n.reads }} 人看过 · {{ n.comments.length }} 条留言</text>
+					</view>
+					<view v-if="!list.length" class="lf-empty">这个分类下还没有资讯</view>
+				</view>
+			</template>
+
+			<!-- 产线占位：M5 内容，不放演示数据 -->
+			<template v-else>
+				<view class="lf-body news-body">
+					<Soon desc="总部资讯、AI 摘要与留言将在 M5 开放。" icon="news" />
+				</view>
+			</template>
 
 			<ai-dock :placeholder="dockPlaceholder" @open="sheetVisible = true" />
 			<tabbar current="news" />
@@ -76,30 +70,54 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, ref } from "vue";
+import { computed, ref, shallowRef } from "vue";
 import AiDock from "/@/components/ai-dock.vue";
 import AiSheet from "/@/components/ai-sheet.vue";
+import Soon from "/@/components/soon.vue";
 import UiIcon from "/@/components/ui-icon.vue";
 import Tabbar from "./components/tabbar.vue";
-import { DOCK, NEWS, NEWS_CATS } from "/@/mock/staff";
-import { demo, isRead, toast, unreadNewsCount } from "/@/mock/store";
+import { MOCK } from "/@/config/mock";
+import { useStaffBadgeRefresh } from "/@/hooks/staff-badge";
+import { toast } from "/@/utils/feedback";
 
 const sheetVisible = ref(false);
+const mock = shallowRef<typeof import("/@/mock/context") | null>(null);
+if (MOCK) {
+	import("/@/mock/context")
+		.then((ctx) => {
+			mock.value = ctx;
+		})
+		.catch(() => undefined);
+}
 
-const top = NEWS[0];
-const unread = computed(() => unreadNewsCount());
-const dockPlaceholder = computed(() => DOCK[demo.role].news);
-const list = computed(() =>
-	NEWS.filter((n) => demo.newsCat === "all" || n.cat === demo.newsCat),
+const demo = computed<any>(() => mock.value?.demo || { role: "guide", newsCat: "all", readNews: {} });
+const NEWS = computed<any[]>(() => mock.value?.NEWS || []);
+const NEWS_CATS = computed<any>(() => mock.value?.NEWS_CATS || {});
+const DOCK = computed<any>(() => mock.value?.DOCK || {});
+const top = computed<any>(() => NEWS.value[0] || { id: "", title: "", ai: "" });
+const unread = computed(() => (mock.value ? mock.value.unreadNewsCount() : 0));
+const list = computed<any[]>(() =>
+	NEWS.value.filter((n) => demo.value.newsCat === "all" || n.cat === demo.value.newsCat)
+);
+const dockPlaceholder = computed(() =>
+	MOCK && mock.value ? DOCK.value[demo.value.role]?.news : "问小芬：今天有什么新资讯？"
 );
 
+useStaffBadgeRefresh();
+
+function isRead(id: string, fresh?: boolean) {
+	return mock.value ? mock.value.isRead(id, fresh) : true;
+}
+
 function openNews(id: string) {
-	uni.navigateTo({ url: "/pages/news/detail?id=" + id });
+	// 演示详情页独立路由；产线的 /pages/news/detail 是「即将上线」占位。
+	uni.navigateTo({ url: "/pages/news/detail-demo?id=" + encodeURIComponent(id) });
 }
 
 function readAll() {
-	NEWS.forEach((n) => {
-		demo.readNews[n.id] = true;
+	if (!mock.value) return;
+	NEWS.value.forEach((n) => {
+		demo.value.readNews[n.id] = true;
 	});
 	toast("已全部标为已读");
 }

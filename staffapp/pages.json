@@ -3,31 +3,36 @@
 		{
 			"path": "pages/index/today",
 			"style": {
-				"navigationStyle": "custom"
+				"navigationStyle": "custom",
+				"enablePullDownRefresh": true
 			}
 		},
 		{
 			"path": "pages/index/tasks",
 			"style": {
-				"navigationStyle": "custom"
+				"navigationStyle": "custom",
+				"enablePullDownRefresh": true
 			}
 		},
 		{
 			"path": "pages/index/marketing",
 			"style": {
-				"navigationStyle": "custom"
+				"navigationStyle": "custom",
+				"enablePullDownRefresh": true
 			}
 		},
 		{
 			"path": "pages/index/news",
 			"style": {
-				"navigationStyle": "custom"
+				"navigationStyle": "custom",
+				"enablePullDownRefresh": true
 			}
 		},
 		{
 			"path": "pages/index/tools",
 			"style": {
-				"navigationStyle": "custom"
+				"navigationStyle": "custom",
+				"enablePullDownRefresh": true
 			}
 		},
 		{
@@ -83,6 +88,24 @@
 		},
 		{
 			"path": "pages/index/admin",
+			"style": {
+				"navigationStyle": "custom"
+			}
+		},
+		{
+			"path": "pages/marketing/draft-demo",
+			"style": {
+				"navigationStyle": "custom"
+			}
+		},
+		{
+			"path": "pages/news/detail-demo",
+			"style": {
+				"navigationStyle": "custom"
+			}
+		},
+		{
+			"path": "pages/tools/store-visit",
 			"style": {
 				"navigationStyle": "custom"
 			}
@@ -151,7 +174,6 @@
 				}
 			]
 		},
-
 		{
 			"root": "pages/merchant",
 			"pages": [
@@ -169,7 +191,6 @@
 				}
 			]
 		},
-
 		{
 			"root": "pages/user",
 			"pages": [

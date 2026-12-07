@@ -12,110 +12,154 @@
 				</view>
 			</view>
 
-			<view class="lf-body tasks-body">
-				<!-- 汇总 -->
-				<view v-if="summary.type === 'self'" class="summary">
-					<view class="summary__title">
-						<text>{{ summary.title }}</text>
-						<text class="summary__num">{{ summary.done }} / {{ summary.total }}</text>
+			<!-- 1204 演示层：VITE_STAFF_MOCK=1 才动态加载 /@/mock/* -->
+			<template v-if="MOCK && mock">
+				<view class="lf-body tasks-body">
+					<view v-if="summary.type === 'self'" class="summary">
+						<view class="summary__title">
+							<text>{{ summary.title }}</text>
+							<text class="summary__num">{{ summary.done }} / {{ summary.total }}</text>
+						</view>
+						<view class="summary__bar">
+							<view class="summary__bar-in" :style="{ width: selfPct + '%' }"></view>
+						</view>
+						<view class="summary__foot">
+							<text>完成率 <text class="summary__pct">{{ selfPct }}%</text></text>
+							<text>{{ summary.foot }}</text>
+						</view>
 					</view>
-					<view class="summary__bar">
-						<view class="summary__bar-in" :style="{ width: selfPct + '%' }"></view>
+
+					<view v-else class="summary">
+						<view class="summary__title"><text>{{ summary.title }}</text></view>
+						<view class="people">
+							<view v-for="(row, i) in summary.rows" :key="i" class="people__row">
+								<view class="people__who">
+									<text class="people__name">{{ row.name }}</text>
+									<text class="people__sub">{{ row.sub }}</text>
+								</view>
+								<view class="people__right">
+									<text class="people__pct">{{ row.pct }}%</text>
+									<text class="people__meta">待办 {{ row.todo }}{{ row.od ? " · 逾期 " + row.od : "" }}</text>
+								</view>
+							</view>
+						</view>
 					</view>
-					<view class="summary__foot">
-						<text>完成率 <text class="summary__pct">{{ selfPct }}%</text></text>
-						<text>{{ summary.foot }}</text>
+
+					<view class="lf-seg tasks-seg">
+						<view class="lf-seg__item" :class="{ 'is-on': tab === 'todo' }" @tap="tab = 'todo'">
+							待办<text class="lf-seg__n">{{ todoTasks.length }}</text>
+						</view>
+						<view class="lf-seg__item" :class="{ 'is-on': tab === 'done' }" @tap="tab = 'done'">
+							已完成<text class="lf-seg__n">{{ doneRows.length }}</text>
+						</view>
 					</view>
+
+					<template v-if="tab === 'todo'">
+						<view v-for="t in todoTasks" :key="t.id" class="lf-task" @tap="openTask(t.id)">
+							<view class="lf-task__check" @tap.stop="complete(t.id)"></view>
+							<view class="lf-task__main">
+								<view class="lf-task__top">
+									<text class="lf-kind" :class="'is-' + toneOf(t.kind)">{{ kindOf(t.kind) }}</text>
+									<text
+										class="lf-task__due"
+										:class="{ 'is-warn': t.dueKind === 'warn', 'is-overdue': t.dueKind === 'overdue' }"
+									>
+										{{ t.due }}
+									</text>
+								</view>
+								<text class="lf-task__title">{{ t.title }}</text>
+								<text class="lf-task__sub">{{ t.sub }}</text>
+							</view>
+							<ui-icon name="chev" :size="28" color="#C4C4CC" />
+						</view>
+						<view v-if="!todoTasks.length" class="lf-empty">没有待办，今天的事都做完了</view>
+					</template>
+					<template v-else>
+						<view v-for="(d, i) in doneRows" :key="i" class="done">
+							<view class="done__ic"><ui-icon name="check" :size="26" color="#2A2A2E" /></view>
+							<view class="done__main">
+								<text class="done__title">{{ d[1] }}</text>
+								<view class="done__line">
+									<text class="lf-kind" :class="'is-' + toneOf(d[0])">{{ kindOf(d[0]) }}</text>
+									<text class="done__result">{{ d[2] }}</text>
+								</view>
+							</view>
+							<text class="done__time">{{ d[3] }}</text>
+						</view>
+					</template>
 				</view>
+			</template>
 
-				<view v-else class="summary">
-					<view class="summary__title">
-						<text>{{ summary.title }}</text>
+			<!-- 产线：GET /api/staff/tasks?status=；接口未上线时不显示演示数据 -->
+			<template v-else>
+				<view class="lf-body tasks-body">
+					<view v-if="loading && !pending.length && !done.length" class="lf-empty">正在加载任务…</view>
+					<view v-else-if="error" class="lf-card lf-card--flat state-card">
+						<text class="state-card__title">任务列表暂不可用</text>
+						<text class="state-card__text">{{ error }}</text>
+						<view class="lf-btn is-ghost is-sm retry" @tap="loadTasks">重新加载</view>
 					</view>
-					<view class="people">
-						<view v-for="(row, i) in summary.rows" :key="i" class="people__row">
-							<view class="people__who">
-								<text class="people__name">{{ row.name }}</text>
-								<text class="people__sub">{{ row.sub }}</text>
+					<template v-else>
+						<view v-if="summary.total" class="summary">
+							<view class="summary__title">
+								<text>{{ summary.title }}</text>
+								<text class="summary__num">{{ summary.done }} / {{ summary.total }}</text>
 							</view>
-							<view class="people__right">
-								<text class="people__pct">{{ row.pct }}%</text>
-								<text class="people__meta">
-									待办 {{ row.todo }}{{ row.od ? " · 逾期 " + row.od : "" }}
-								</text>
+							<view class="summary__bar">
+								<view class="summary__bar-in" :style="{ width: selfPct + '%' }"></view>
+							</view>
+							<view class="summary__foot">
+								<text>完成率 <text class="summary__pct">{{ selfPct }}%</text></text>
+								<text>{{ summary.foot }}</text>
 							</view>
 						</view>
-					</view>
+
+						<view class="lf-seg tasks-seg">
+							<view class="lf-seg__item" :class="{ 'is-on': tab === 'todo' }" @tap="tab = 'todo'">
+								待办<text class="lf-seg__n">{{ pending.length }}</text>
+							</view>
+							<view class="lf-seg__item" :class="{ 'is-on': tab === 'done' }" @tap="tab = 'done'">
+								已完成<text class="lf-seg__n">{{ done.length }}</text>
+							</view>
+						</view>
+
+						<template v-if="tab === 'todo'">
+							<view v-for="t in pending" :key="t.id" class="lf-task" @tap="openTask(t.id)">
+								<view class="lf-task__check" @tap.stop="complete(t.id)"></view>
+								<view class="lf-task__main">
+									<view class="lf-task__top">
+										<text class="lf-kind" :class="'is-' + toneOf(t.kind)">{{ kindOf(t.kind) }}</text>
+										<text
+											class="lf-task__due"
+											:class="{ 'is-warn': t.dueKind === 'warn', 'is-overdue': t.dueKind === 'overdue' }"
+										>
+											{{ t.due || taskStatusLabel(t.status) }}
+										</text>
+									</view>
+									<text class="lf-task__title">{{ t.title }}</text>
+									<text v-if="t.sub" class="lf-task__sub">{{ t.sub }}</text>
+								</view>
+								<ui-icon name="chev" :size="28" color="#C4C4CC" />
+							</view>
+							<view v-if="!pending.length" class="lf-empty">没有待办，今天的事都做完了</view>
+						</template>
+						<template v-else>
+							<view v-for="(d, i) in doneRows" :key="i" class="done">
+								<view class="done__ic"><ui-icon name="check" :size="26" color="#2A2A2E" /></view>
+								<view class="done__main">
+									<text class="done__title">{{ d[1] }}</text>
+									<view class="done__line">
+										<text class="lf-kind" :class="'is-' + toneOf(d[0])">{{ kindOf(d[0]) }}</text>
+										<text class="done__result">{{ d[2] }}</text>
+									</view>
+								</view>
+								<text class="done__time">{{ d[3] }}</text>
+							</view>
+							<view v-if="!doneRows.length" class="lf-empty">还没有已完成的任务</view>
+						</template>
+					</template>
 				</view>
-
-				<!-- 待办 / 已完成 -->
-				<view class="lf-seg tasks-seg">
-					<view
-						class="lf-seg__item"
-						:class="{ 'is-on': tab === 'todo' }"
-						@tap="tab = 'todo'"
-					>
-						待办<text class="lf-seg__n">{{ todoTasks.length }}</text>
-					</view>
-					<view
-						class="lf-seg__item"
-						:class="{ 'is-on': tab === 'done' }"
-						@tap="tab = 'done'"
-					>
-						已完成<text class="lf-seg__n">{{ doneList.length }}</text>
-					</view>
-				</view>
-
-				<!-- 待办列表 -->
-				<template v-if="tab === 'todo'">
-					<view
-						v-for="t in todoTasks"
-						:key="t.id"
-						class="lf-task"
-						@tap="openTask(t.id)"
-					>
-						<view class="lf-task__check" @tap.stop="complete(t.id)"></view>
-						<view class="lf-task__main">
-							<view class="lf-task__top">
-								<text class="lf-kind" :class="'is-' + toneOf(t.kind)">
-									{{ kindOf(t.kind) }}
-								</text>
-								<text
-									class="lf-task__due"
-									:class="{
-										'is-warn': t.dueKind === 'warn',
-										'is-overdue': t.dueKind === 'overdue',
-									}"
-								>
-									{{ t.due }}
-								</text>
-							</view>
-							<text class="lf-task__title">{{ t.title }}</text>
-							<text class="lf-task__sub">{{ t.sub }}</text>
-						</view>
-						<ui-icon name="chev" :size="28" color="#C4C4CC" />
-					</view>
-
-					<view v-if="todoTasks.length === 0" class="lf-empty">没有待办，今天的事都做完了</view>
-				</template>
-
-				<!-- 已完成 -->
-				<template v-else>
-					<view v-for="(d, i) in doneList" :key="i" class="done">
-						<view class="done__ic">
-							<ui-icon name="check" :size="26" color="#2A2A2E" />
-						</view>
-						<view class="done__main">
-							<text class="done__title">{{ d[1] }}</text>
-							<view class="done__line">
-								<text class="lf-kind" :class="'is-' + toneOf(d[0])">{{ kindOf(d[0]) }}</text>
-								<text class="done__result">{{ d[2] }}</text>
-							</view>
-						</view>
-						<text class="done__time">{{ d[3] }}</text>
-					</view>
-				</template>
-			</view>
+			</template>
 
 			<ai-dock :placeholder="dockPlaceholder" @open="sheetVisible = true" />
 			<tabbar current="tasks" />
@@ -125,57 +169,139 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, ref } from "vue";
+import { computed, ref, shallowRef } from "vue";
 import AiDock from "/@/components/ai-dock.vue";
 import AiSheet from "/@/components/ai-sheet.vue";
 import UiIcon from "/@/components/ui-icon.vue";
 import Tabbar from "./components/tabbar.vue";
-import { DOCK, KIND, KIND_TONE } from "/@/mock/staff";
+import { MOCK } from "/@/config/mock";
 import {
-	demo,
-	doneRows,
-	markDone,
-	roleData,
-	summaryData,
-	toast,
-	todoList,
-} from "/@/mock/store";
+	mallStaffTaskComplete,
+	mallStaffTasksMeta,
+	type MallStaffTask,
+} from "/@/cool/service/mall";
+import { refreshStaffBadge, setStaffBadge } from "/@/state/staff-badge";
+import { useStaffBadgeRefresh } from "/@/hooks/staff-badge";
+import { toast } from "/@/utils/feedback";
+import { staffServiceErrorMessage } from "/@/utils/staff-errors";
+import { kindOf, taskStatusLabel, toneOf } from "/@/utils/staff-view";
+
+type DoneRow = [string, string, string, string];
 
 const tab = ref<"todo" | "done">("todo");
 const sheetVisible = ref(false);
+const mock = shallowRef<typeof import("/@/mock/context") | null>(null);
+let mockPromise: Promise<any> | null = null;
+async function ensureMock() {
+	if (!MOCK) return null;
+	if (mock.value) return mock.value;
+	if (!mockPromise) {
+		mockPromise = import("/@/mock/context").then((ctx) => {
+			mock.value = ctx;
+			return ctx;
+		});
+	}
+	return mockPromise;
+}
+if (MOCK) void ensureMock();
 
-const role = computed(() => roleData());
-const summary = computed(() => summaryData());
-const todoTasks = computed(() => todoList());
-const doneList = computed(() => doneRows());
-const todayDue = computed(() => todoTasks.value.filter((t) => t.due === "今天").length);
+const pending = ref<MallStaffTask[]>([]);
+const done = ref<MallStaffTask[]>([]);
+const loading = ref(false);
+const error = ref("");
+let requestSeq = 0;
+
+const todoTasks = computed<any[]>(() =>
+	MOCK && mock.value ? mock.value.todoList() : pending.value
+);
+const doneRows = computed<DoneRow[]>(() => {
+	if (MOCK && mock.value) return mock.value.doneRows();
+	return done.value.map(
+		(t) =>
+			[
+				t.kind,
+				t.title,
+				t.outcome || taskStatusLabel(t.status),
+				t.due || "",
+			] as DoneRow
+	);
+});
+const summary = computed<any>(() => {
+	if (MOCK && mock.value) return mock.value.summaryData();
+	const total = pending.value.length + done.value.length;
+	return {
+		type: "self",
+		title: "我的任务",
+		done: done.value.length,
+		total,
+		foot: "来自任务接口",
+	};
+});
+const todayDue = computed(() => todoTasks.value.filter((t) => String(t.due || "").startsWith("今天")).length);
 const selfPct = computed(() => {
 	const s = summary.value;
 	if (s.type !== "self" || !s.total) return 0;
 	return Number(((s.done / s.total) * 100).toFixed(1));
 });
-const dockPlaceholder = computed(() => DOCK[demo.role].tasks);
+const dockPlaceholder = computed(() =>
+	MOCK && mock.value ? mock.value.DOCK[mock.value.demo.role].tasks : "问小芬：这周我完成了多少？"
+);
 
-function kindOf(kind: string) {
-	return (KIND[kind] || [kind])[0];
+async function loadTasks() {
+	const seq = ++requestSeq;
+	loading.value = true;
+	error.value = "";
+	try {
+		if (MOCK) {
+			await ensureMock();
+			return;
+		}
+		const [p, d] = await Promise.all([
+			mallStaffTasksMeta("PENDING"),
+			mallStaffTasksMeta("DONE"),
+		]);
+		if (seq !== requestSeq) return;
+		pending.value = p.items;
+		done.value = d.items;
+		setStaffBadge(p.total);
+	} catch (err: any) {
+		if (seq === requestSeq) {
+			error.value = staffServiceErrorMessage(err);
+			pending.value = [];
+			done.value = [];
+			setStaffBadge(0);
+		}
+	} finally {
+		if (seq === requestSeq) loading.value = false;
+	}
 }
 
-function toneOf(kind: string) {
-	return KIND_TONE[kind] || "lilac";
-}
+useStaffBadgeRefresh(loadTasks);
 
-function complete(id: string) {
-	const title = roleData().tasks.find((t) => t.id === id)?.title || "任务";
-	markDone(id, "已联系");
-	toast("已完成：" + title);
+async function complete(id: string) {
+	if (MOCK && mock.value) {
+		const title = mock.value.todoList().find((t: any) => t.id === id)?.title || "任务";
+		mock.value.markDone(id, "已联系");
+		toast("已完成：" + title);
+		void refreshStaffBadge();
+		return;
+	}
+	try {
+		await mallStaffTaskComplete(id, "已联系");
+		toast("已登记完成");
+		await Promise.all([loadTasks(), refreshStaffBadge()]);
+	} catch (err: any) {
+		toast(staffServiceErrorMessage(err));
+	}
 }
 
 function openTask(id: string) {
-	if (id === "xf1") {
+	if (MOCK && id === "xf1") {
 		toast("这是小芬刚建的 12 条汇总，明天开始逐条跟进");
 		return;
 	}
-	uni.navigateTo({ url: "/pages/task/detail?id=" + id });
+	if (!id) return;
+	uni.navigateTo({ url: "/pages/task/detail?id=" + encodeURIComponent(id) });
 }
 </script>
 
@@ -290,6 +416,28 @@ function openTask(id: string) {
 
 .tasks-seg {
 	margin: 24rpx 0;
+}
+
+.state-card {
+	padding: 34rpx 32rpx;
+}
+
+.state-card__title {
+	display: block;
+	font-size: 29rpx;
+	font-weight: 500;
+	margin-bottom: 10rpx;
+}
+
+.state-card__text {
+	display: block;
+	font-size: 23rpx;
+	line-height: 1.6;
+	color: #8a8a92;
+}
+
+.retry {
+	margin-top: 24rpx;
 }
 
 .done {

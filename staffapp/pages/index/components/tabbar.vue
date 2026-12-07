@@ -26,11 +26,11 @@
 </template>
 
 <script lang="ts" setup>
-import { computed } from "vue";
+import { computed, onMounted } from "vue";
 import { useCool } from "/@/cool";
 import { isStaging } from "/@/config";
 import UiIcon from "/@/components/ui-icon.vue";
-import { pendingCount, unreadNewsCount } from "/@/mock/store";
+import { refreshStaffBadge, staffBadge } from "/@/state/staff-badge";
 
 const props = defineProps({
 	// 指定当前 Tab；不传则按路由自动判断
@@ -38,6 +38,11 @@ const props = defineProps({
 });
 
 const { router } = useCool();
+
+onMounted(() => {
+	// 自定义 tabbar 在每次 reLaunch 后重新挂载，顺带兜底刷新一次角标。
+	void refreshStaffBadge();
+});
 
 const list = [
 	{ key: "today", label: "今天", icon: "sun", path: "/pages/index/today" },
@@ -67,11 +72,9 @@ function isOn(key: string) {
 
 function badgeOf(key: string) {
 	if (key === "tasks") {
-		return pendingCount();
+		return staffBadge.value;
 	}
-	if (key === "news") {
-		return unreadNewsCount();
-	}
+	// 资讯内容 M5 才上线，产线不显示演示未读数。
 	return 0;
 }
 

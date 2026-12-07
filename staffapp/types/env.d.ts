@@ -3,6 +3,12 @@
 /// <reference types="../build/cool/eps.d.ts" />
 /// <reference types="../uni_modules/cool-ui/types/index.d.ts" />
 
+/** vite.config.ts 注入：VITE_STAFF_MOCK=1 时为 true，默认 false。 */
+declare const __MOCK__: boolean;
+
+/** 微信小程序宿主全局；H5/编译时仅做 typeof 判断，不影响产线类型。 */
+declare const wx: any;
+
 declare module "*.vue" {
 	import { DefineComponent } from "vue";
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/ban-types

@@ -5,89 +5,171 @@
 				<view class="lf-nav__back" @tap="goBack">
 					<ui-icon name="back" :size="40" color="#2A2A2E" />
 				</view>
-				<view class="lf-nav__main">
-					<text class="lf-nav__title">{{ navTitle }}</text>
-				</view>
+				<view class="lf-nav__main"><text class="lf-nav__title">{{ navTitle }}</text></view>
 			</view>
 
-			<view v-if="task" class="lf-body detail-body">
-				<view class="meta">
-					<text class="lf-kind" :class="'is-' + toneOf(task.kind)">{{ kindOf(task.kind) }}</text>
-					<text class="meta__text">{{ task.due }} · {{ task.sub }}</text>
+			<!-- 1204 演示层：VITE_STAFF_MOCK=1 才动态加载 /@/mock/* -->
+			<template v-if="MOCK && mock">
+				<view v-if="demoTask" class="lf-body detail-body">
+					<view class="meta">
+						<text class="lf-kind" :class="'is-' + toneOf(demoTask.kind)">{{ kindOf(demoTask.kind) }}</text>
+						<text class="meta__text">{{ demoTask.due }} · {{ demoTask.sub }}</text>
+					</view>
+
+					<view v-if="demoTask._batch" class="lf-card">
+						<text class="batch-text">这是小芬刚建的 12 条批量回访，明天上午开始逐条排。到时会把每位顾客的话术先写好。</text>
+					</view>
+
+					<template v-else-if="isGoods">
+						<view class="lf-card">
+							<view class="rows">
+								<view v-for="(r, i) in demoTask.rows" :key="i" class="rows__row">
+									<text class="rows__k">{{ r[0] }}</text>
+									<text class="rows__v">{{ r[1] }}</text>
+								</view>
+							</view>
+							<text v-if="demoTask.tip" class="lf-tip">{{ demoTask.tip }}</text>
+						</view>
+						<view class="goods-actions">
+							<view v-if="demoTask.primary" class="lf-btn is-block" @tap="onPrimary">
+								{{ primaryDone && demoTask.primary.draft ? demoTask.primary.draft : demoTask.primary.label }}
+							</view>
+							<view v-if="demoTask.secondary" class="lf-btn is-ghost is-block" @tap="toast(demoTask.secondary.toast)">
+								{{ demoTask.secondary.label }}
+							</view>
+						</view>
+					</template>
+
+					<template v-else>
+						<view class="lf-card">
+							<text class="card__title">顾客要点</text>
+							<view class="points">
+								<view v-for="(p, i) in demoTask.points" :key="i" class="points__item">
+									<view class="points__dot"></view>
+									<text>{{ p }}</text>
+								</view>
+							</view>
+						</view>
+
+						<view class="lf-card script-card">
+							<view class="script__tools">
+								<view class="script__ai">
+									<ui-icon name="spark" :size="24" color="#6E47B0" />
+									<text>小芬写的 · 发送前可以改</text>
+								</view>
+								<text class="script__alt" @tap="toggleAlt">换一版</text>
+							</view>
+							<view class="script__box"><text>{{ script }}</text></view>
+							<view class="script__actions">
+								<view class="lf-btn is-ghost is-sm" @tap="copyScript">复制</view>
+								<text class="script__note">去微信粘贴发送，系统不代发</text>
+							</view>
+						</view>
+
+						<view class="lf-btn is-block call-btn" @tap="call">
+							<ui-icon name="phone" :size="30" color="#FFFFFF" />
+							<text>拨打</text>
+						</view>
+
+						<view class="lf-sec result-sec"><text class="lf-sec__title result-title">结果登记</text></view>
+						<view class="result-row">
+							<view
+								v-for="r in TASK_RESULTS"
+								:key="r"
+								class="result"
+								:class="{ 'is-on': currentResult === r }"
+								@tap="setResult(demoTask.id, r)"
+							>
+								{{ r }}
+							</view>
+						</view>
+
+						<view v-if="currentResult === '已联系' && demoTask.next" class="lf-card lf-card--lilac next">
+							<view class="next__head">
+								<view class="next__spark"><ui-icon name="spark" :size="26" color="#2A2A2E" /></view>
+								<text class="next__title">小芬建议</text>
+							</view>
+							<text class="next__text">{{ demoTask.next }}</text>
+							<view class="lf-btn is-sm" @tap="remember">好，帮我记上</view>
+						</view>
+					</template>
+				</view>
+			</template>
+
+			<!-- 产线：GET /api/staff/tasks/:id + complete/reschedule/script/urge -->
+			<template v-else>
+				<view v-if="loading && !task" class="lf-empty">正在加载任务详情…</view>
+				<view v-else-if="error" class="lf-body detail-body">
+					<view class="lf-card lf-card--flat state-card">
+						<text class="state-card__title">任务详情暂不可用</text>
+						<text class="state-card__text">{{ error }}</text>
+						<view class="lf-btn is-ghost is-sm retry" @tap="loadDetail">重新加载</view>
+					</view>
 				</view>
 
-				<!-- 小芬批量建的任务 -->
-				<view v-if="task._batch" class="lf-card">
-					<text class="batch-text">
-						这是小芬刚建的 12 条批量回访，明天上午开始逐条排。到时会把每位顾客的话术先写好。
-					</text>
-				</view>
+				<view v-else-if="task" class="lf-body detail-body">
+					<view class="meta">
+						<text class="lf-kind" :class="'is-' + toneOf(task.kind)">{{ kindOf(task.kind) }}</text>
+						<text class="meta__text">
+							{{ task.due || taskStatusLabel(task.status) }}{{ task.sub ? " · " + task.sub : "" }}
+						</text>
+					</view>
 
-				<!-- 货类任务 -->
-				<template v-else-if="isGoods">
-					<view class="lf-card">
-						<view class="rows">
-							<view v-for="(r, i) in task.rows" :key="i" class="rows__row">
-								<text class="rows__k">{{ r[0] }}</text>
-								<text class="rows__v">{{ r[1] }}</text>
+					<template v-if="isGoods">
+						<view class="lf-card">
+							<view v-if="task.rows.length" class="rows">
+								<view v-for="(r, i) in task.rows" :key="i" class="rows__row">
+									<text class="rows__k">{{ r[0] }}</text>
+									<text class="rows__v">{{ r[1] }}</text>
+								</view>
+							</view>
+							<text v-else class="state-card__text">暂无更多任务明细。</text>
+							<text v-if="task.tip" class="lf-tip">{{ task.tip }}</text>
+						</view>
+						<view v-if="task.actionKey" class="goods-actions">
+							<view class="lf-btn is-block" @tap="goAction">去处理</view>
+						</view>
+					</template>
+
+					<template v-else>
+						<view class="lf-card">
+							<text class="card__title">顾客要点</text>
+							<view v-if="task.points.length" class="points">
+								<view v-for="(p, i) in task.points" :key="i" class="points__item">
+									<view class="points__dot"></view>
+									<text>{{ p }}</text>
+								</view>
+							</view>
+							<text v-else class="state-card__text">暂无顾客要点。</text>
+						</view>
+
+						<view class="lf-card script-card">
+							<view class="script__tools">
+								<view class="script__ai">
+									<ui-icon name="spark" :size="24" color="#6E47B0" />
+									<text>小芬写的 · 发送前可以改</text>
+								</view>
+								<text class="script__alt" @tap="toggleAlt">换一版</text>
+							</view>
+							<view class="script__box" :class="{ 'is-empty': !script }">
+								<text>{{ script || "暂无话术，点「生成话术」让小芬写一版。" }}</text>
+							</view>
+							<view class="script__actions">
+								<view class="lf-btn is-ghost is-sm" @tap="copyScript">复制</view>
+								<view class="lf-btn is-ghost is-sm" @tap="generateScript(false)">生成话术</view>
 							</view>
 						</view>
-						<text v-if="task.tip" class="lf-tip">{{ task.tip }}</text>
-					</view>
-					<view class="goods-actions">
-						<view v-if="task.primary" class="lf-btn is-block" @tap="onPrimary">
-							{{ primaryDone && task.primary.draft ? task.primary.draft : task.primary.label }}
-						</view>
-						<view
-							v-if="task.secondary"
-							class="lf-btn is-ghost is-block"
-							@tap="toast(task.secondary.toast)"
-						>
-							{{ task.secondary.label }}
-						</view>
-					</view>
-				</template>
 
-				<!-- 顾客回访任务 -->
-				<template v-else>
-					<view class="lf-card">
-						<text class="card__title">顾客要点</text>
-						<view class="points">
-							<view v-for="(p, i) in task.points" :key="i" class="points__item">
-								<view class="points__dot"></view>
-								<text>{{ p }}</text>
-							</view>
+						<view v-if="task.phone" class="lf-btn is-block call-btn" @tap="call">
+							<ui-icon name="phone" :size="30" color="#FFFFFF" />
+							<text>拨打</text>
 						</view>
-					</view>
+					</template>
 
-					<view class="lf-card script-card">
-						<view class="script__tools">
-							<view class="script__ai">
-								<ui-icon name="spark" :size="24" color="#6E47B0" />
-								<text>小芬写的 · 发送前可以改</text>
-							</view>
-							<text class="script__alt" @tap="toggleAlt">换一版</text>
-						</view>
-						<view class="script__box">
-							<text>{{ script }}</text>
-						</view>
-						<view class="script__actions">
-							<view class="lf-btn is-ghost is-sm" @tap="copyScript">复制</view>
-							<text class="script__note">去微信粘贴发送，系统不代发</text>
-						</view>
-					</view>
-
-					<view class="lf-btn is-block call-btn" @tap="call">
-						<ui-icon name="phone" :size="30" color="#FFFFFF" />
-						<text>拨打</text>
-					</view>
-
-					<view class="lf-sec result-sec">
-						<text class="lf-sec__title result-title">结果登记</text>
-					</view>
+					<view class="lf-sec result-sec"><text class="lf-sec__title result-title">结果登记</text></view>
 					<view class="result-row">
 						<view
-							v-for="r in RESULTS"
+							v-for="r in TASK_RESULTS"
 							:key="r"
 							class="result"
 							:class="{ 'is-on': currentResult === r }"
@@ -97,20 +179,23 @@
 						</view>
 					</view>
 
-					<!-- 登记「已联系」后的小芬建议 -->
-					<view v-if="currentResult === '已联系' && task.next" class="lf-card lf-card--lilac next">
+					<view v-if="task.next" class="lf-card lf-card--lilac next">
 						<view class="next__head">
-							<view class="next__spark">
-								<ui-icon name="spark" :size="26" color="#2A2A2E" />
-							</view>
+							<view class="next__spark"><ui-icon name="spark" :size="26" color="#2A2A2E" /></view>
 							<text class="next__title">小芬建议</text>
 						</view>
 						<text class="next__text">{{ task.next }}</text>
-						<view class="lf-btn is-sm" @tap="remember">好，帮我记上</view>
 					</view>
-				</template>
-			</view>
 
+					<view class="detail-actions">
+						<view class="lf-btn is-ghost is-sm" @tap="reschedule">改期</view>
+						<view class="lf-btn is-ghost is-sm" @tap="generateScript(false)">生成话术</view>
+						<view class="lf-btn is-ghost is-sm" @tap="urge">催办</view>
+					</view>
+				</view>
+			</template>
+
+			<view v-if="busy" class="lf-loading"><view class="lf-loading__box">处理中…</view></view>
 			<ai-dock :placeholder="dockPlaceholder" @open="sheetVisible = true" />
 			<tabbar current="tasks" />
 			<ai-sheet v-model="sheetVisible" />
@@ -119,88 +204,282 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, ref } from "vue";
+import { computed, ref, shallowRef } from "vue";
 import { onLoad } from "@dcloudio/uni-app";
 import AiDock from "/@/components/ai-dock.vue";
 import AiSheet from "/@/components/ai-sheet.vue";
 import UiIcon from "/@/components/ui-icon.vue";
 import Tabbar from "/@/pages/index/components/tabbar.vue";
-import { DOCK, KIND, KIND_TONE, RESULTS } from "/@/mock/staff";
+import { MOCK } from "/@/config/mock";
 import {
-	copyText,
-	demo,
-	findTask,
-	roleData,
-	setResult,
-	toast,
-} from "/@/mock/store";
+	mallStaffTask,
+	mallStaffTaskComplete,
+	mallStaffTaskReschedule,
+	mallStaffTaskScript,
+	mallStaffTaskUrge,
+	type MallStaffTaskDetail,
+} from "/@/cool/service/mall";
+import { refreshStaffBadge } from "/@/state/staff-badge";
+import { copyText, toast } from "/@/utils/feedback";
+import { staffServiceErrorMessage } from "/@/utils/staff-errors";
+import { kindOf, taskStatusLabel, TASK_RESULTS, toneOf } from "/@/utils/staff-view";
 
-const taskId = ref("g1");
+const taskId = ref("");
 const sheetVisible = ref(false);
 const primaryDone = ref(false);
 
-const task = computed(() => findTask(taskId.value) || roleData().tasks[0] || null);
-const isGoods = computed(() => !task.value?.script);
+const mock = shallowRef<typeof import("/@/mock/context") | null>(null);
+let mockPromise: Promise<any> | null = null;
+async function ensureMock() {
+	if (!MOCK) return null;
+	if (mock.value) return mock.value;
+	if (!mockPromise) {
+		mockPromise = import("/@/mock/context").then((ctx) => {
+			mock.value = ctx;
+			return ctx;
+		});
+	}
+	return mockPromise;
+}
+
+const task = ref<MallStaffTaskDetail | null>(null);
+const loading = ref(false);
+const error = ref("");
+const busy = ref(false);
+const resultValue = ref("");
+const scriptText = ref("");
+const altText = ref("");
+const useAlt = ref(false);
+let requestSeq = 0;
+
+const demoTask = computed<any>(() => {
+	if (!MOCK || !mock.value) return null;
+	return mock.value.findTask(taskId.value) || mock.value.roleData().tasks[0] || null;
+});
+const currentResult = computed(() =>
+	MOCK && mock.value ? mock.value.demo.result[taskId.value] || "" : resultValue.value
+);
+const isGoods = computed(() => {
+	if (MOCK && mock.value) return !!demoTask.value && !demoTask.value.script && !demoTask.value._batch;
+	if (!task.value) return false;
+	return (
+		task.value.rows.length > 0 ||
+		!!task.value.actionKey ||
+		(!task.value.script && !task.value.points.length)
+	);
+});
 const navTitle = computed(() => {
-	if (!task.value) return "任务详情";
-	return task.value.script ? "回访" + task.value.title : task.value.title;
+	if (MOCK && mock.value) {
+		const t = demoTask.value;
+		if (!t) return "任务详情";
+		return t.script ? "回访" + t.title : t.title;
+	}
+	return task.value?.title || "任务详情";
 });
 const script = computed(() => {
+	if (MOCK && mock.value) {
+		const t = demoTask.value;
+		if (!t) return "";
+		return mock.value.demo.scriptAlt[t.id] ? t.alt || "" : t.script || "";
+	}
 	if (!task.value) return "";
-	return demo.scriptAlt[task.value.id] ? task.value.alt || "" : task.value.script || "";
+	return useAlt.value ? altText.value || scriptText.value : scriptText.value || task.value.script;
 });
-const currentResult = computed(() => demo.result[taskId.value] || "");
-const dockPlaceholder = computed(() =>
-	demo.role === "guide" ? "问小芬：这周我完成了多少？" : DOCK[demo.role].tasks,
-);
+const dockPlaceholder = computed(() => {
+	if (MOCK && mock.value) {
+		return mock.value.demo.role === "guide"
+			? "问小芬：这周我完成了多少？"
+			: mock.value.DOCK[mock.value.demo.role].tasks;
+	}
+	return "问小芬：这周我完成了多少？";
+});
 
-function kindOf(kind: string) {
-	return (KIND[kind] || [kind])[0];
-}
-
-function toneOf(kind: string) {
-	return KIND_TONE[kind] || "lilac";
-}
-
-function onLoad(options: any) {
-	if (options?.id) {
-		taskId.value = options.id;
+async function loadDetail() {
+	if (!taskId.value) {
+		error.value = "缺少任务编号，请从任务列表重新进入。";
+		return;
+	}
+	const seq = ++requestSeq;
+	loading.value = true;
+	error.value = "";
+	try {
+		const detail = await mallStaffTask(taskId.value);
+		if (seq !== requestSeq) return;
+		task.value = detail;
+		resultValue.value = detail.outcome || "";
+		scriptText.value = detail.script;
+		altText.value = detail.alt;
+		useAlt.value = false;
+	} catch (err: any) {
+		if (seq === requestSeq) {
+			error.value = staffServiceErrorMessage(err);
+			task.value = null;
+		}
+	} finally {
+		if (seq === requestSeq) loading.value = false;
 	}
 }
 
+onLoad((options: any) => {
+	taskId.value = options?.id ? String(options.id) : MOCK ? "g1" : "";
+	if (MOCK) void ensureMock();
+	else void loadDetail();
+});
+
 function goBack() {
 	uni.navigateBack({
-		fail: () => {
-			uni.reLaunch({ url: "/pages/index/tasks" });
-		},
+		fail: () => uni.reLaunch({ url: "/pages/index/tasks" }),
 	});
 }
 
 function toggleAlt() {
-	if (!task.value) return;
-	demo.scriptAlt[task.value.id] = !demo.scriptAlt[task.value.id];
+	if (MOCK && mock.value) {
+		const t = demoTask.value;
+		if (t) mock.value.demo.scriptAlt[t.id] = !mock.value.demo.scriptAlt[t.id];
+		return;
+	}
+	if (altText.value && scriptText.value) {
+		useAlt.value = !useAlt.value;
+		return;
+	}
+	void generateScript(true);
+}
+
+async function generateScript(preferAlt: boolean) {
+	if (MOCK || !task.value || busy.value) return;
+	busy.value = true;
+	try {
+		const res = await mallStaffTaskScript(task.value.id);
+		if (res.script) {
+			if (preferAlt && res.alt) {
+				altText.value = res.alt;
+				useAlt.value = true;
+			} else {
+				scriptText.value = res.script;
+				useAlt.value = false;
+				if (res.alt) altText.value = res.alt;
+			}
+			toast(preferAlt && res.alt ? "已换一版" : "话术已更新");
+		} else {
+			toast("暂时没有生成话术，请稍后重试");
+		}
+	} catch (err: any) {
+		toast(staffServiceErrorMessage(err));
+	} finally {
+		busy.value = false;
+	}
 }
 
 function copyScript() {
 	copyText(script.value, "已复制，去微信粘贴发送");
 }
 
+async function setResult(id: string, result: string) {
+	if (MOCK && mock.value) {
+		mock.value.setResult(id, result);
+		toast("已记下：" + result);
+		return;
+	}
+	if (busy.value) return;
+	busy.value = true;
+	try {
+		await mallStaffTaskComplete(id, result);
+		resultValue.value = result;
+		if (task.value) {
+			task.value = { ...task.value, status: "DONE", outcome: result };
+		}
+		toast("已登记：" + result);
+		void refreshStaffBadge();
+	} catch (err: any) {
+		toast(staffServiceErrorMessage(err));
+	} finally {
+		busy.value = false;
+	}
+}
+
+function reschedule() {
+	if (MOCK) {
+		toast("演示：已改期");
+		return;
+	}
+	if (!task.value || busy.value) return;
+	uni.showActionSheet({
+		itemList: ["明天 10:00", "后天 10:00", "下周一 10:00"],
+		success: async (res) => {
+			const days = [1, 2, 7][res.tapIndex] || 1;
+			const due = new Date();
+			due.setDate(due.getDate() + days);
+			due.setHours(10, 0, 0, 0);
+			busy.value = true;
+			try {
+				await mallStaffTaskReschedule(task.value!.id, due.toISOString());
+				toast("已改期");
+				await loadDetail();
+			} catch (err: any) {
+				toast(staffServiceErrorMessage(err));
+			} finally {
+				busy.value = false;
+			}
+		},
+	});
+}
+
+async function urge() {
+	if (MOCK) {
+		toast("演示：已催办");
+		return;
+	}
+	if (!task.value || busy.value) return;
+	busy.value = true;
+	try {
+		await mallStaffTaskUrge(task.value.id);
+		toast("已催办");
+	} catch (err: any) {
+		toast(staffServiceErrorMessage(err));
+	} finally {
+		busy.value = false;
+	}
+}
+
+const ACTION_ROUTES: Record<string, string> = {
+	RECEIVE: "/pages/transfer/inBoundList",
+	TRANSFER: "/pages/transfer/outBoundList",
+	EXCEPTION: "/pages/transfer/returnList",
+	STOCK: "/pages/datapanel/index",
+	STORE_VISIT: "/pages/tools/store-visit",
+};
+
+function goAction() {
+	const path = task.value?.actionKey ? ACTION_ROUTES[task.value.actionKey.toUpperCase()] : "";
+	if (path) uni.navigateTo({ url: path });
+	else toast("请从工具页处理");
+}
+
 function call() {
-	toast("演示：这里会调起拨号");
+	if (MOCK) {
+		toast("演示：这里会调起拨号");
+		return;
+	}
+	if (!task.value?.phone) {
+		toast("暂无可拨号码");
+		return;
+	}
+	uni.makePhoneCall({ phoneNumber: task.value.phone });
 }
 
 function remember() {
-	toast(task.value?.okToast || "已记下");
+	toast(demoTask.value?.okToast || "已记下");
 }
 
 function onPrimary() {
-	if (!task.value?.primary) return;
-	if (task.value.primary.draft) {
+	const t = demoTask.value;
+	if (!t?.primary) return;
+	if (t.primary.draft) {
 		primaryDone.value = true;
-		toast(task.value.primary.draftToast || "草稿已生成");
+		toast(t.primary.draftToast || "草稿已生成");
 		return;
 	}
-	toast(task.value.primary.toast || task.value.primary.label);
+	toast(t.primary.toast || t.primary.label);
 }
 </script>
 
@@ -265,11 +544,17 @@ function onPrimary() {
 	word-break: break-all;
 }
 
-.goods-actions {
+.goods-actions,
+.detail-actions {
 	display: flex;
 	flex-direction: column;
 	gap: 18rpx;
 	margin-top: 28rpx;
+}
+
+.detail-actions {
+	flex-direction: row;
+	flex-wrap: wrap;
 }
 
 .points {
@@ -328,16 +613,18 @@ function onPrimary() {
 	word-break: break-word;
 }
 
+.script__box.is-empty {
+	background: #f6f5f8;
+	color: #8a8a92;
+	font-family: $lf-sans;
+	font-size: 24rpx;
+}
+
 .script__actions {
 	display: flex;
 	align-items: center;
 	gap: 18rpx;
 	margin-top: 20rpx;
-}
-
-.script__note {
-	font-size: 21rpx;
-	color: #8a8a92;
 }
 
 .call-btn {
@@ -399,16 +686,33 @@ function onPrimary() {
 	flex: none;
 }
 
-.next__title {
-	font-size: 26rpx;
-	font-weight: 500;
-}
-
 .next__text {
 	display: block;
 	font-family: $lf-serif;
 	font-size: 27rpx;
 	line-height: 1.6;
 	margin-bottom: 20rpx;
+}
+
+.state-card {
+	padding: 34rpx 32rpx;
+}
+
+.state-card__title {
+	display: block;
+	font-size: 29rpx;
+	font-weight: 500;
+	margin-bottom: 10rpx;
+}
+
+.state-card__text {
+	display: block;
+	font-size: 23rpx;
+	line-height: 1.6;
+	color: #8a8a92;
+}
+
+.retry {
+	margin-top: 24rpx;
 }
 </style>
