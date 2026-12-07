@@ -1,136 +1,160 @@
 <template>
-	<cl-footer :flex="false" border :z-index="399" :padding="0">
-		<view class="tabbar">
+	<view class="staff-tabbar">
+		<view class="tabs">
 			<view
-				class="item"
-				v-for="(item, index) in list"
-				:key="index"
-				:class="{
-					'is-active': item.active,
-				}"
-				@tap="toLink(item.pagePath)"
+				v-for="item in list"
+				:key="item.key"
+				class="tab"
+				:class="{ 'is-on': isOn(item.key) }"
+				@tap="go(item)"
 			>
-				<view class="icon">
-					<image :src="item.icon" mode="aspectFit" />
+				<view class="tab__icon">
+					<ui-icon
+						:name="item.icon"
+						:size="42"
+						:color="isOn(item.key) ? '#2A2A2E' : '#8A8A92'"
+						:stroke="isOn(item.key) ? 1.85 : 1.7"
+					/>
+					<view v-if="badgeOf(item.key) > 0" class="tab__badge">{{ badgeOf(item.key) }}</view>
 				</view>
-				<text class="label">{{ item.text }}</text>
-				<view class="badge" v-if="item.number > 0">{{ item.number || 0 }}</view>
+				<text class="tab__label">{{ item.label }}</text>
 			</view>
 		</view>
-	</cl-footer>
+	</view>
 </template>
 
 <script lang="ts" setup>
 import { computed } from "vue";
 import { useCool } from "/@/cool";
-import { useI18n } from "vue-i18n";
+import UiIcon from "/@/components/ui-icon.vue";
+import { pendingCount, unreadNewsCount } from "/@/mock/store";
 
-const { router } = useCool();
-const { t } = useI18n();
-
-// 当前页面路径
-const pagePath = router.path;
-
-const list = computed(() => {
-	const arr = [...router.tabs];
-
-	return arr.map((e) => {
-		const active = pagePath?.includes(e.pagePath);
-
-		return {
-			...e,
-			icon: "/" + (active ? e.selectedIconPath : e.iconPath),
-			active,
-			number: 0,
-			text: t(e.text?.replaceAll("%", "")!),
-		};
-	});
+const props = defineProps({
+	// 指定当前 Tab；不传则按路由自动判断
+	current: { type: String, default: "" },
 });
 
-function toLink(pagePath: string) {
-	const to = (link: string) => {
-		// #ifdef H5
-		location.href = link;
-		// #endif
+const { router } = useCool();
 
-		// #ifdef APP-PLUS
-		plus.runtime.openURL(link);
-		// #endif
-	};
+const list = [
+	{ key: "today", label: "今天", icon: "sun", path: "/pages/index/today" },
+	{ key: "tasks", label: "任务", icon: "tasks", path: "/pages/index/tasks" },
+	{ key: "marketing", label: "营销", icon: "mega", path: "/pages/index/marketing" },
+	{ key: "news", label: "资讯", icon: "news", path: "/pages/index/news" },
+	{ key: "tools", label: "工具", icon: "grid", path: "/pages/index/tools" },
+];
 
-	switch (pagePath) {
-		case "cool":
-			to("https://cool-js.com");
-			break;
-
-		case "admin":
-			to("https://show.cool-admin.com");
-			break;
-
-		default:
-			router.push("/" + pagePath);
-			break;
+const currentKey = computed(() => {
+	if (props.current) {
+		return props.current;
 	}
+
+	const path = router.path || "";
+
+	if (path.includes("/pages/index/today")) return "today";
+	if (path.includes("/pages/index/tasks") || path.includes("/pages/task/")) return "tasks";
+	if (path.includes("/pages/index/marketing") || path.includes("/pages/marketing/")) return "marketing";
+	if (path.includes("/pages/index/news") || path.includes("/pages/news/")) return "news";
+	return "tools";
+});
+
+function isOn(key: string) {
+	return currentKey.value === key;
 }
 
-uni.hideTabBar();
+function badgeOf(key: string) {
+	if (key === "tasks") {
+		return pendingCount();
+	}
+	if (key === "news") {
+		return unreadNewsCount();
+	}
+	return 0;
+}
+
+function go(item: { key: string; path: string }) {
+	if (isOn(item.key)) {
+		return;
+	}
+	uni.reLaunch({ url: item.path });
+}
 </script>
 
 <style lang="scss" scoped>
-$icon-size: 56rpx;
+.staff-tabbar {
+	position: fixed;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	z-index: 399;
+	background: rgba(255, 255, 255, 0.94);
+	border-top: 1rpx solid #e6e6ec;
+	backdrop-filter: blur(18px);
+	-webkit-backdrop-filter: blur(18px);
+	padding: 10rpx 10rpx 10rpx;
+	padding-bottom: calc(10rpx + constant(safe-area-inset-bottom));
+	padding-bottom: calc(10rpx + env(safe-area-inset-bottom));
+}
 
-.tabbar {
+.tabs {
 	display: flex;
-	height: 120rpx;
-	width: 100%;
+	align-items: flex-end;
+}
 
-	.item {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		flex: 1;
-		position: relative;
+.tab {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 5rpx;
+	padding: 8rpx 0 4rpx;
+	position: relative;
+	color: #8a8a92;
+}
 
-		.icon {
-			height: $icon-size;
-			width: $icon-size;
+.tab__icon {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
 
-			image {
-				height: 100%;
-				width: 100%;
-			}
-		}
+.tab__label {
+	font-size: 20rpx;
+	font-weight: 500;
+	line-height: 1;
+}
 
-		.label {
-			font-size: 22rpx;
-			color: #bfbfbf;
-		}
+.tab.is-on {
+	color: #2a2a2e;
+}
 
-		.badge {
-			display: flex;
-			align-items: center;
-			justify-content: center;
-			position: absolute;
-			top: 20rpx;
-			transform: translateX(20rpx);
-			font-size: 20rpx;
-			height: 36rpx;
-			min-width: 36rpx;
-			padding: 0 6rpx;
-			background-color: #f56c6c;
-			border: 4rpx solid #fff;
-			color: #fff;
-			border-radius: 18rpx;
-			font-weight: bold;
-			box-sizing: border-box;
-		}
+.tab.is-on::after {
+	content: "";
+	position: absolute;
+	left: 50%;
+	bottom: 0;
+	width: 36rpx;
+	height: 4rpx;
+	border-radius: 4rpx;
+	background: #b7c85a;
+	transform: translateX(-50%);
+}
 
-		&.is-active {
-			.label {
-				color: $cl-color-primary;
-			}
-		}
-	}
+.tab__badge {
+	position: absolute;
+	left: 24rpx;
+	top: -8rpx;
+	min-width: 28rpx;
+	height: 28rpx;
+	padding: 0 8rpx;
+	border-radius: 14rpx;
+	background: #6e47b0;
+	color: #fff;
+	font-size: 18rpx;
+	line-height: 28rpx;
+	text-align: center;
+	font-weight: 500;
+	box-sizing: border-box;
 }
 </style>

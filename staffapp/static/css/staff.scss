@@ -1,0 +1,608 @@
+/* ============================================================
+ * 罗丽芬员工端 · 公共视觉（对齐 1204 演示 Demo）
+ * 页面通过全局类复用卡片、按钮、标签等基础件
+ * ============================================================ */
+
+.lf-page {
+	min-height: 100vh;
+	background: $lf-bg;
+	color: $lf-ink;
+	font-family: $lf-sans;
+	font-size: 27rpx;
+	line-height: 1.6;
+	-webkit-font-smoothing: antialiased;
+}
+
+.lf-body {
+	padding: 0 44rpx 330rpx;
+}
+
+.lf-nopad {
+	padding: 0;
+}
+
+/* 文字 */
+.lf-serif {
+	font-family: $lf-serif;
+}
+
+.lf-wordmark {
+	display: block;
+	font-family: $lf-serif;
+	font-size: 35rpx;
+	letter-spacing: 8rpx;
+	line-height: 1.1;
+	color: $lf-ink;
+}
+
+.lf-submark {
+	display: block;
+	margin-top: 8rpx;
+	font-size: 23rpx;
+	letter-spacing: 1rpx;
+	color: $lf-mute;
+}
+
+.lf-greet {
+	display: block;
+	margin: 34rpx 0 22rpx;
+	font-family: $lf-serif;
+	font-size: 54rpx;
+	line-height: 1.25;
+	letter-spacing: 1rpx;
+}
+
+.lf-h1 {
+	display: block;
+	margin: 0;
+	font-family: $lf-serif;
+	font-size: 54rpx;
+	line-height: 1.2;
+	letter-spacing: 1rpx;
+}
+
+.lf-h2 {
+	margin: 0;
+	font-family: $lf-serif;
+	font-size: 35rpx;
+	line-height: 1.3;
+	letter-spacing: 1rpx;
+}
+
+.lf-muted {
+	color: $lf-mute;
+}
+
+.lf-ink2 {
+	color: $lf-ink-2;
+}
+
+/* 页面头部 */
+.lf-page-head {
+	padding: 16rpx 44rpx 20rpx;
+}
+
+.lf-page-head__row {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 24rpx;
+}
+
+.lf-page-head__desc {
+	display: block;
+	margin-top: 10rpx;
+	font-size: 25rpx;
+	color: $lf-mute;
+}
+
+.lf-page-head__action {
+	display: block;
+	margin-top: 8rpx;
+	font-size: 24rpx;
+	color: $lf-purple;
+	font-weight: 500;
+	flex: none;
+}
+
+/* 导航（详情页） */
+.lf-nav {
+	display: flex;
+	align-items: center;
+	gap: 12rpx;
+	padding: 8rpx 28rpx 16rpx;
+	min-height: 76rpx;
+}
+
+.lf-nav__back {
+	width: 68rpx;
+	height: 68rpx;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: 50%;
+	flex: none;
+}
+
+.lf-nav__back:active {
+	background: rgba(42, 42, 46, 0.06);
+}
+
+.lf-nav__main {
+	flex: 1;
+	min-width: 0;
+}
+
+.lf-nav__title {
+	display: block;
+	font-size: 33rpx;
+	font-weight: 500;
+	line-height: 1.3;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.lf-nav__sub {
+	display: block;
+	margin-top: 4rpx;
+	font-size: 23rpx;
+	color: $lf-mute;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.lf-nav__close {
+	margin-left: auto;
+	width: 68rpx;
+	height: 68rpx;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+}
+
+/* 卡片 */
+.lf-card {
+	box-sizing: border-box;
+	background: $lf-paper;
+	border-radius: $lf-radius-lg;
+	padding: 32rpx;
+	border: 1rpx solid rgba(230, 230, 236, 0.9);
+	box-shadow: $lf-shadow;
+}
+
+.lf-card--lilac {
+	background: linear-gradient(180deg, #f7f2fb 0%, #ffffff 100%);
+	border-color: $lf-lilac-line;
+}
+
+.lf-card--flat {
+	box-shadow: none;
+}
+
+.lf-card + .lf-card {
+	margin-top: 23rpx;
+}
+
+/* 区块标题 */
+.lf-sec {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	margin: 42rpx 0 19rpx;
+	padding: 0 4rpx;
+}
+
+.lf-sec__title {
+	margin: 0;
+	font-family: $lf-serif;
+	font-size: 35rpx;
+	line-height: 1.2;
+	letter-spacing: 1rpx;
+}
+
+.lf-sec__link {
+	font-size: 24rpx;
+	font-weight: 500;
+	color: $lf-purple;
+}
+
+/* 按钮 */
+.lf-btn {
+	box-sizing: border-box;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 12rpx;
+	padding: 23rpx 34rpx;
+	border-radius: 999rpx;
+	font-size: 27rpx;
+	font-weight: 500;
+	line-height: 1;
+	background: $lf-cta;
+	color: #fff;
+	border: 1rpx solid transparent;
+}
+
+.lf-btn:active {
+	opacity: 0.86;
+}
+
+.lf-btn.is-ghost {
+	background: $lf-paper;
+	color: $lf-ink;
+	border-color: $lf-rule;
+}
+
+.lf-btn.is-lilac {
+	background: $lf-lilac;
+	color: $lf-purple;
+}
+
+.lf-btn.is-lime {
+	background: $lf-lime-soft;
+	color: $lf-ink;
+}
+
+.lf-btn.is-sm {
+	padding: 18rpx 28rpx;
+	font-size: 25rpx;
+}
+
+.lf-btn.is-block {
+	display: flex;
+	width: 100%;
+	padding: 25rpx 24rpx;
+}
+
+.lf-btn.is-disabled {
+	opacity: 0.45;
+}
+
+/* 标签 / 徽标 */
+.lf-kind {
+	display: inline-flex;
+	align-items: center;
+	padding: 5rpx 15rpx;
+	border-radius: 999rpx;
+	font-size: 21rpx;
+	font-weight: 500;
+	line-height: 1.15;
+}
+
+.lf-kind.is-lilac {
+	background: $lf-lilac;
+	color: $lf-purple;
+}
+
+.lf-kind.is-lime {
+	background: $lf-lime-soft;
+	color: #4a5530;
+}
+
+.lf-kind.is-quiet {
+	background: #f0f0f4;
+	color: $lf-mute;
+}
+
+.lf-pill {
+	display: inline-flex;
+	align-items: center;
+	padding: 5rpx 14rpx;
+	border-radius: 999rpx;
+	background: $lf-lilac;
+	color: $lf-purple;
+	font-size: 21rpx;
+	line-height: 1.2;
+}
+
+/* 数据卡 */
+.lf-metrics {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	gap: 19rpx;
+}
+
+.lf-metric {
+	background: $lf-paper;
+	border-radius: 35rpx;
+	padding: 26rpx 22rpx;
+	border: 1rpx solid $lf-rule;
+	box-sizing: border-box;
+}
+
+.lf-metric__v {
+	display: block;
+	font-size: 35rpx;
+	font-weight: 500;
+	line-height: 1.2;
+}
+
+.lf-metric__l {
+	display: block;
+	margin-top: 11rpx;
+	font-size: 21rpx;
+	color: $lf-mute;
+}
+
+.lf-metric__d {
+	display: block;
+	margin-top: 7rpx;
+	font-size: 21rpx;
+	font-weight: 500;
+	color: $lf-purple;
+}
+
+/* 初始头像 */
+.lf-ava {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: 50%;
+	font-family: $lf-serif;
+	flex: none;
+}
+
+/* 待办条目 */
+.lf-task {
+	box-sizing: border-box;
+	display: flex;
+	align-items: flex-start;
+	gap: 22rpx;
+	width: 100%;
+	padding: 27rpx;
+	border-radius: 35rpx;
+	background: $lf-paper;
+	border: 1rpx solid $lf-rule;
+	text-align: left;
+}
+
+.lf-task + .lf-task {
+	margin-top: 19rpx;
+}
+
+.lf-task__check {
+	width: 42rpx;
+	height: 42rpx;
+	border-radius: 50%;
+	border: 3rpx solid $lf-rule;
+	background: #fff;
+	flex: none;
+	margin-top: 3rpx;
+	box-sizing: border-box;
+}
+
+.lf-task__check.is-on {
+	background: $lf-lime;
+	border-color: $lf-lime;
+}
+
+.lf-task__main {
+	flex: 1;
+	min-width: 0;
+}
+
+.lf-task__top {
+	display: flex;
+	align-items: center;
+	gap: 14rpx;
+	margin-bottom: 7rpx;
+}
+
+.lf-task__due {
+	margin-left: auto;
+	font-size: 21rpx;
+	color: $lf-mute;
+	white-space: nowrap;
+}
+
+.lf-task__due.is-warn {
+	color: $lf-purple;
+}
+
+.lf-task__due.is-overdue {
+	color: $lf-ink;
+	font-weight: 500;
+}
+
+.lf-task__title {
+	display: block;
+	font-size: 29rpx;
+	font-weight: 500;
+	line-height: 1.35;
+}
+
+.lf-task__sub {
+	margin-top: 4rpx;
+	font-size: 23rpx;
+	color: $lf-mute;
+	line-height: 1.4;
+}
+
+/* 营销 / 资讯 teaser */
+.lf-teaser {
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	gap: 23rpx;
+	width: 100%;
+	padding: 23rpx;
+	border-radius: 35rpx;
+	background: $lf-paper;
+	border: 1rpx solid $lf-rule;
+	text-align: left;
+}
+
+.lf-teaser + .lf-teaser {
+	margin-top: 19rpx;
+}
+
+.lf-teaser__thumb {
+	width: 134rpx;
+	height: 134rpx;
+	border-radius: 38rpx;
+	background: $lf-lilac;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+}
+
+.lf-teaser__main {
+	flex: 1;
+	min-width: 0;
+}
+
+.lf-teaser__badge {
+	display: block;
+	font-size: 19rpx;
+	color: $lf-purple;
+	margin-bottom: 5rpx;
+}
+
+.lf-teaser__title {
+	display: block;
+	font-size: 27rpx;
+	font-weight: 500;
+	line-height: 1.35;
+}
+
+.lf-teaser__sub {
+	margin-top: 5rpx;
+	font-size: 23rpx;
+	color: $lf-mute;
+	line-height: 1.4;
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+}
+
+/* 空状态 */
+.lf-empty {
+	padding: 80rpx 30rpx;
+	text-align: center;
+	color: $lf-mute;
+	font-size: 25rpx;
+}
+
+/* 通用列表行 */
+.lf-rows {
+	display: flex;
+	flex-direction: column;
+}
+
+.lf-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 24rpx;
+	padding: 15rpx 0;
+	border-bottom: 1rpx solid $lf-rule;
+	font-size: 25rpx;
+}
+
+.lf-row:last-child {
+	border-bottom: 0;
+}
+
+.lf-row__k {
+	color: $lf-mute;
+	flex: none;
+}
+
+.lf-row__v {
+	text-align: right;
+	word-break: break-all;
+}
+
+/* 提示条 */
+.lf-tip {
+	display: block;
+	margin-top: 15rpx;
+	font-size: 23rpx;
+	line-height: 1.5;
+	color: $lf-mute;
+}
+
+/* 分段选择 */
+.lf-seg {
+	display: flex;
+	padding: 5rpx;
+	border-radius: 999rpx;
+	background: $lf-lilac;
+}
+
+.lf-seg__item {
+	flex: 1;
+	text-align: center;
+	padding: 17rpx 18rpx;
+	border-radius: 999rpx;
+	font-size: 25rpx;
+	font-weight: 500;
+	color: $lf-ink-2;
+	line-height: 1;
+}
+
+.lf-seg__item.is-on {
+	background: $lf-cta;
+	color: #fff;
+}
+
+.lf-seg__n {
+	font-style: normal;
+	margin-left: 8rpx;
+	opacity: 0.72;
+	font-size: 23rpx;
+}
+
+/* 筛选胶囊 */
+.lf-filters {
+	display: flex;
+	gap: 15rpx;
+	margin-bottom: 23rpx;
+}
+
+.lf-filters__item {
+	padding: 13rpx 24rpx;
+	border-radius: 999rpx;
+	border: 1rpx solid $lf-rule;
+	background: #fff;
+	font-size: 24rpx;
+	font-weight: 500;
+	color: $lf-ink-2;
+	line-height: 1;
+}
+
+.lf-filters__item.is-on {
+	background: $lf-cta;
+	color: #fff;
+	border-color: transparent;
+}
+
+/* 渐变加载遮罩 */
+.lf-loading {
+	position: fixed;
+	left: 0;
+	right: 0;
+	top: 0;
+	bottom: 0;
+	z-index: 800;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background: rgba(246, 245, 248, 0.76);
+	backdrop-filter: blur(6px);
+	-webkit-backdrop-filter: blur(6px);
+}
+
+.lf-loading__box {
+	padding: 38rpx 46rpx;
+	border-radius: 38rpx;
+	background: $lf-paper;
+	box-shadow: 0 30rpx 80rpx rgba(0, 0, 0, 0.12);
+	font-size: 27rpx;
+	font-weight: 500;
+}

@@ -1,11 +1,18 @@
 <template>
 	<view class="login-page">
+		<!-- 品牌字标 -->
+		<view class="brand">
+			<text class="brand__wordmark">LUOLIH-FEN</text>
+			<text class="brand__sub">罗丽芬经销商助手</text>
+		</view>
+
 		<!-- 主要内容区域 -->
 		<view class="main-content">
 			<!-- 用户信息 - 占据上半部分 -->
 			<view class="user-section">
 				<view class="user-name">罗丽芬</view>
 				<view class="user-role">经销商助手</view>
+				<text class="user-desc">门店员工端 · 让小芬帮你把今天安排好</text>
 			</view>
 		</view>
 
@@ -44,7 +51,7 @@
 
 				<!-- 协议勾选 -->
 				<view class="agreement-section">
-					<cl-checkbox v-model="agree" color="#FF4757" size="small">
+					<cl-checkbox v-model="agree" color="#6E47B0" size="small">
 						<text class="agreement-text">已阅读并同意 </text>
 						<text class="link-text" @click="goToServiceAgreement">《服务协议》</text>
 						<text class="link-text" @click="goToPrivacyPolicy">《隐私政策》</text>
@@ -125,7 +132,7 @@
 
 				<!-- 协议勾选 -->
 				<view class="agreement-section" v-if="loginStep === 1">
-					<cl-checkbox v-model="agree" color="#FF4757" size="small">
+					<cl-checkbox v-model="agree" color="#6E47B0" size="small">
 						<text class="agreement-text">已阅读并同意 </text>
 						<text class="link-text" @click="goToServiceAgreement">《服务协议》</text>
 						<text class="link-text" @click="goToPrivacyPolicy">《隐私政策》</text>
@@ -179,7 +186,7 @@
 
 				<!-- 协议勾选 -->
 				<view class="agreement-section">
-					<cl-checkbox v-model="agree" color="#FF4757" size="small">
+					<cl-checkbox v-model="agree" color="#6E47B0" size="small">
 						<text class="agreement-text">已阅读并同意 </text>
 						<text class="link-text" @click="goToServiceAgreement">《服务协议》</text>
 						<text class="link-text" @click="goToPrivacyPolicy">《隐私政策》</text>
@@ -576,11 +583,37 @@ function goToPrivacyPolicy() {
 <style lang="scss" scoped>
 .login-page {
 	min-height: 100vh;
-	background: linear-gradient(180deg, #ffe8e8 0%, #fff5f5 100%);
+	background: linear-gradient(180deg, #f7f2fb 0%, #f6f5f8 42%);
 	display: flex;
 	flex-direction: column;
 	position: relative;
 	padding: 0;
+	box-sizing: border-box;
+}
+
+/* 顶部字标（与今天页一致） */
+.brand {
+	padding: 28rpx 44rpx 0;
+	padding-top: calc(var(--status-bar-height) + 28rpx);
+	display: flex;
+	flex-direction: column;
+	gap: 8rpx;
+}
+
+.brand__wordmark {
+	display: block;
+	font-family: $lf-serif;
+	font-size: 35rpx;
+	letter-spacing: 8rpx;
+	line-height: 1.1;
+	color: $lf-ink;
+}
+
+.brand__sub {
+	display: block;
+	font-size: 23rpx;
+	letter-spacing: 1rpx;
+	color: $lf-mute;
 }
 
 .main-content {
@@ -589,57 +622,67 @@ function goToPrivacyPolicy() {
 	align-items: center;
 	justify-content: center;
 	padding: 0 60rpx;
-	min-height: 50vh; // 占据大部分屏幕空间
+	min-height: 44vh; // 占据大部分屏幕空间
 }
 
 .user-section {
 	text-align: center;
 
 	.user-name {
-		font-size: 64rpx;
-		font-weight: bold;
-		color: #ff4757;
-		margin-bottom: 24rpx;
-		letter-spacing: 4rpx;
-		line-height: 1.2;
+		font-family: $lf-serif;
+		font-size: 84rpx;
+		color: $lf-ink;
+		margin-bottom: 20rpx;
+		letter-spacing: 8rpx;
+		line-height: 1.15;
 	}
 
 	.user-role {
-		font-size: 36rpx;
-		color: #ff4757;
-		font-weight: 500;
-		letter-spacing: 2rpx;
-		line-height: 1.2;
+		font-size: 30rpx;
+		color: $lf-ink-2;
+		font-weight: 400;
+		letter-spacing: 6rpx;
+		line-height: 1.3;
+	}
+
+	.user-desc {
+		display: block;
+		margin-top: 24rpx;
+		font-size: 23rpx;
+		color: $lf-mute;
+		letter-spacing: 1rpx;
 	}
 }
 
 .bottom-section {
-	padding: 40rpx 60rpx 0;
+	padding: 40rpx 44rpx 0;
+	padding-bottom: calc(40rpx + constant(safe-area-inset-bottom));
+	padding-bottom: calc(40rpx + env(safe-area-inset-bottom));
 	background: transparent;
 }
 
 // 微信小程序：登录方式双 Tab
-.login-tabs {	display: flex;
+.login-tabs {
+	display: flex;
 	margin-bottom: 40rpx;
-	background: #fff;
-	border-radius: 48rpx;
-	padding: 8rpx;
-	box-shadow: 0 4rpx 16rpx rgba(255, 71, 87, 0.08);
+	background: $lf-lilac;
+	border-radius: 999rpx;
+	padding: 6rpx;
 
 	.tab-item {
 		flex: 1;
 		height: 72rpx;
 		line-height: 72rpx;
 		text-align: center;
-		font-size: 30rpx;
-		color: #999;
-		border-radius: 40rpx;
+		font-size: 28rpx;
+		color: $lf-ink-2;
+		border-radius: 999rpx;
 		transition: all 0.2s ease;
 
 		&.active {
-			background: linear-gradient(135deg, #ff4757 0%, #ff3742 100%);
+			background: $lf-cta;
 			color: #fff;
-			font-weight: bold;
+			font-weight: 500;
 		}
 	}
 }
@@ -647,19 +690,24 @@ function goToPrivacyPolicy() {
 .login-btn {
 	width: 100%;
 	height: 96rpx;
-	background: linear-gradient(135deg, #ff4757 0%, #ff3742 100%);
+	line-height: 96rpx;
+	background: $lf-cta;
 	color: #fff;
-	font-size: 36rpx;
-	font-weight: bold;
-	border-radius: 48rpx;
+	font-size: 32rpx;
+	font-weight: 500;
+	border-radius: 999rpx;
 	border: none;
-	box-shadow: 0 8rpx 24rpx rgba(255, 71, 87, 0.25);
+	box-shadow: 0 16rpx 40rpx rgba(28, 28, 34, 0.16);
 	margin-bottom: 40rpx;
 	transition: all 0.2s ease;
 
+	&::after {
+		border: none;
+	}
+
 	&:active {
 		transform: translateY(2rpx);
-		box-shadow: 0 4rpx 12rpx rgba(255, 71, 87, 0.3);
+		box-shadow: 0 8rpx 20rpx rgba(28, 28, 34, 0.2);
 	}
 
 	&[loading] {
@@ -667,20 +715,20 @@ function goToPrivacyPolicy() {
 	}
 
 	&.phone-btn {
-		background: linear-gradient(135deg, #10b981 0%, #059669 100%);
-		box-shadow: 0 8rpx 24rpx rgba(16, 185, 129, 0.25);
+		background: $lf-purple;
+		box-shadow: 0 16rpx 40rpx rgba(110, 71, 176, 0.2);
 
 		&:active {
-			box-shadow: 0 4rpx 12rpx rgba(16, 185, 129, 0.3);
+			box-shadow: 0 8rpx 20rpx rgba(110, 71, 176, 0.26);
 		}
 	}
 
 	&.admin-btn {
-		background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
-		box-shadow: 0 8rpx 24rpx rgba(59, 130, 246, 0.25);
+		background: $lf-purple;
+		box-shadow: 0 16rpx 40rpx rgba(110, 71, 176, 0.2);
 
 		&:active {
-			box-shadow: 0 4rpx 12rpx rgba(59, 130, 246, 0.3);
+			box-shadow: 0 8rpx 20rpx rgba(110, 71, 176, 0.26);
 		}
 	}
 }
@@ -689,16 +737,20 @@ function goToPrivacyPolicy() {
 	width: 100%;
 	height: 80rpx;
 	background: transparent;
-	color: #ff4757;
-	font-size: 32rpx;
+	color: $lf-purple;
+	font-size: 30rpx;
 	font-weight: 500;
-	border: 2rpx solid #ff4757;
-	border-radius: 40rpx;
+	border: 2rpx solid $lf-lilac-line;
+	border-radius: 999rpx;
 	margin-bottom: 40rpx;
 	transition: all 0.2s ease;
 
+	&::after {
+		border: none;
+	}
+
 	&:active {
-		background: rgba(255, 71, 87, 0.1);
+		background: $lf-lilac;
 	}
 }
 
@@ -709,14 +761,14 @@ function goToPrivacyPolicy() {
 	margin-bottom: 60rpx;
 
 	.agreement-text {
-		font-size: 26rpx;
-		color: #999;
+		font-size: 24rpx;
+		color: $lf-mute;
 		line-height: 1.4;
 	}
 
 	.link-text {
-		font-size: 26rpx;
-		color: #ff4757;
+		font-size: 24rpx;
+		color: $lf-purple;
 		line-height: 1.4;
 	}
 }
@@ -724,16 +776,16 @@ function goToPrivacyPolicy() {
 .step-tips {
 	margin-top: 32rpx;
 	padding: 24rpx;
-	background: rgba(255, 71, 87, 0.1);
-	border-radius: 12rpx;
-	border-left: 4rpx solid #ff4757;
+	background: $lf-lilac;
+	border-radius: 22rpx;
+	border-left: 4rpx solid $lf-purple;
 	margin-bottom: 40rpx;
 }
 
 .step-text {
-	font-size: 26rpx;
-	color: #ff4757;
-	line-height: 1.4;
+	font-size: 24rpx;
+	color: $lf-purple;
+	line-height: 1.5;
 }
 
 // 第三步：可关联的管理员账号列表
@@ -742,12 +794,13 @@ function goToPrivacyPolicy() {
 
 	.admin-bind-empty {
 		padding: 32rpx;
-		background: #fff;
-		border-radius: 16rpx;
+		background: $lf-paper;
+		border: 1rpx solid $lf-rule;
+		border-radius: 28rpx;
 
 		.empty-text {
-			font-size: 26rpx;
-			color: #999;
+			font-size: 24rpx;
+			color: $lf-mute;
 		}
 	}
 
@@ -755,8 +808,9 @@ function goToPrivacyPolicy() {
 		display: flex;
 		align-items: center;
 		padding: 24rpx;
-		background: #fff;
-		border-radius: 16rpx;
+		background: $lf-paper;
+		border: 1rpx solid $lf-rule;
+		border-radius: 28rpx;
 		margin-bottom: 16rpx;
 
 		&:active {
@@ -773,8 +827,8 @@ function goToPrivacyPolicy() {
 			overflow: hidden;
 
 			.admin-dealer {
-				font-size: 28rpx;
-				color: #333;
+				font-size: 27rpx;
+				color: $lf-ink;
 				font-weight: 500;
 				overflow: hidden;
 				text-overflow: ellipsis;
@@ -782,8 +836,8 @@ function goToPrivacyPolicy() {
 			}
 
 			.admin-name {
-				font-size: 24rpx;
-				color: #999;
+				font-size: 22rpx;
+				color: $lf-mute;
 				margin-top: 4rpx;
 				overflow: hidden;
 				text-overflow: ellipsis;
@@ -794,11 +848,12 @@ function goToPrivacyPolicy() {
 		.admin-bind-text {
 			flex-shrink: 0;
 			margin-left: 12rpx;
-			padding: 8rpx 28rpx;
-			font-size: 24rpx;
+			padding: 10rpx 28rpx;
+			font-size: 23rpx;
 			color: #fff;
-			background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+			background: $lf-cta;
 			border-radius: 999rpx;
+			line-height: 1;
 		}
 	}
 }
@@ -806,16 +861,16 @@ function goToPrivacyPolicy() {
 .error-tips {
 	margin-top: 32rpx;
 	padding: 24rpx;
-	background: rgba(255, 71, 87, 0.1);
-	border-radius: 12rpx;
-	border-left: 4rpx solid #ff4757;
+	background: #fbecec;
+	border-radius: 22rpx;
+	border-left: 4rpx solid #d08a8a;
 	margin-bottom: 40rpx;
 }
 
 .error-text {
-	font-size: 26rpx;
-	color: #ff4757;
-	line-height: 1.4;
+	font-size: 24rpx;
+	color: #a94442;
+	line-height: 1.5;
 }
 
 .home-indicator {
@@ -833,32 +888,31 @@ function goToPrivacyPolicy() {
 	.field {
 		display: flex;
 		align-items: center;
-		background: #fff;
-		border: 2rpx solid #ffe0e3;
-		border-radius: 48rpx;
-		padding: 0 32rpx;
+		background: $lf-paper;
+		border: 1rpx solid $lf-rule;
+		border-radius: 999rpx;
+		padding: 0 34rpx;
 		height: 96rpx;
 		margin-bottom: 24rpx;
-		box-shadow: 0 4rpx 16rpx rgba(255, 71, 87, 0.08);
 
 		.field-label {
-			width: 120rpx;
-			font-size: 28rpx;
-			color: #ff4757;
-			font-weight: 600;
+			width: 110rpx;
+			font-size: 27rpx;
+			color: $lf-purple;
+			font-weight: 500;
 			flex-shrink: 0;
 		}
 
 		.field-input {
 			flex: 1;
 			height: 100%;
-			font-size: 30rpx;
-			color: #333;
+			font-size: 29rpx;
+			color: $lf-ink;
 		}
 
 		.field-placeholder {
-			color: #c0c0c0;
-			font-size: 28rpx;
+			color: #a8a8b0;
+			font-size: 27rpx;
 		}
 	}
 
@@ -876,8 +930,8 @@ function goToPrivacyPolicy() {
 
 		.form-label {
 			display: block;
-			font-size: 28rpx;
-			color: #333;
+			font-size: 27rpx;
+			color: $lf-ink;
 			margin-bottom: 16rpx;
 			font-weight: 500;
 		}
@@ -885,42 +939,48 @@ function goToPrivacyPolicy() {
 		.avatar-btn {
 			width: 120rpx;
 			height: 120rpx;
-			border-radius: 60rpx;
-			border: 2rpx dashed #ddd;
+			border-radius: 50%;
+			border: 2rpx dashed $lf-lilac-line;
 			display: flex;
 			align-items: center;
 			justify-content: center;
-			background: #f5f5f5;
-			font-size: 24rpx;
-			color: #999;
+			background: $lf-lilac;
+			font-size: 22rpx;
+			color: $lf-purple;
 
 			image {
 				width: 100%;
 				height: 100%;
-				border-radius: 60rpx;
+				border-radius: 50%;
 			}
 		}
 
 		input {
 			width: 100%;
-			height: 80rpx;
-			padding: 0 24rpx;
-			border: 1rpx solid #ddd;
-			border-radius: 12rpx;
-			font-size: 28rpx;
-			background: #fff;
+			height: 88rpx;
+			padding: 0 28rpx;
+			border: 1rpx solid $lf-rule;
+			border-radius: 22rpx;
+			font-size: 27rpx;
+			background: $lf-paper;
+			box-sizing: border-box;
 		}
 	}
 
 	.save-btn {
 		width: 100%;
-		height: 80rpx;
-		background: #ff4757;
+		height: 88rpx;
+		line-height: 88rpx;
+		background: $lf-cta;
 		color: #fff;
-		font-size: 32rpx;
-		font-weight: bold;
-		border-radius: 12rpx;
+		font-size: 30rpx;
+		font-weight: 500;
+		border-radius: 999rpx;
 		border: none;
+
+		&::after {
+			border: none;
+		}
 	}
 }
 </style>
