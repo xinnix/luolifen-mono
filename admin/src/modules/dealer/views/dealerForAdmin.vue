@@ -22,8 +22,8 @@
 				</template>
 			</el-dropdown>
 
-			<!-- 导出按钮 -->
-			<cl-export-btn :columns="exportColumns" :data="onExportData" />
+			<!-- 导出按钮：未勾选任何行时禁用，导出内容以勾选为准 -->
+			<cl-export-btn :columns="exportColumns" :data="onExportData" :disabled="checkedCount === 0" />
 
 			<!-- 以下工具按钮暂时隐藏（补全坐标 / 补全地址 / 修复登录名），恢复时取消注释即可 -->
 			<!-- 补全坐标：为缺失坐标的经销商/门店按地址反查高德坐标
@@ -65,9 +65,15 @@
 		<cl-row>
 			<!-- 数据表格 - 分层动态加载 -->
 			<cl-table
-ref="Table" :key="tableId" :lazy="!isSearchMode" row-key="id"
-				:tree-props="{ children: 'children', hasChildren: 'hasChildren' }" :load="loadChildren"
-				:row-class-name="highlightRow">
+				ref="Table"
+				:key="tableId"
+				:lazy="!isSearchMode"
+				row-key="id"
+				:tree-props="{ children: 'children', hasChildren: 'hasChildren' }"
+				:load="loadChildren"
+				:row-class-name="highlightRow"
+				@selection-change="onSelectionChange"
+			>
 				<template #column-name="{ scope }">
 					<span :style="nameStyle(scope.row)">{{ scope.row.name }}<span v-if="scope.row.hasChildren && scope.row.childrenTotal !== undefined" class="child-count"> {{ scope.row.childrenActive }}/{{ scope.row.childrenTotal }}</span></span>
 				</template>
@@ -188,7 +194,7 @@ const importProgress = reactive({
 	visible: false,
 	percent: 0,
 	text: '',
-	status: ''
+	status: '' as '' | 'success' | 'exception' | 'warning'
 });
 
 // 新增下级弹窗状态
@@ -250,15 +256,55 @@ const exportColumns = computed(() => {
 	];
 });
 
-async function onExportData(data: any) {
-	const res = await service.dealer.dealer.list({
-		brandId: Crud.value?.params?.brandId,
-		level: Crud.value?.params?.level,
-		status: Crud.value?.params?.status,
-		keyWord: Crud.value?.params?.keyWord
-	});
+/**
+ * 导出以勾选内容为准：
+ * - 勾选的父节点视为整棵子树选中，导出时逐层展开真实下级（含表格中未加载的门店）
+ * - 已加载但被用户取消勾选的行视为明确排除，连同其子树剪掉
+ * - 无勾选时导出按钮已禁用，此处兜底拦截
+ */
+async function onExportData() {
+	if (lastSelection.size === 0) {
+		ElMessage.warning(t('请先勾选要导出的经销商或门店'));
+		return [];
+	}
+
+	// 导出全集：勾选行 + 勾选父节点的真实下级
+	const rowsMap = new Map<number, any>(lastSelection);
+	// 待下钻队列：勾选中「有下级」的行（isStore=1 为门店，是末端）
+	let queue = [...lastSelection.values()].filter(
+		(r: any) => r.isStore !== 1 && (r.childrenTotal || 0) > 0
+	);
+
+	while (queue.length > 0) {
+		// 分批并发查询，避免一次性打满后端；带品牌/状态筛选保持与表格口径一致
+		const batch = queue.splice(0, 8);
+		const childrenLists = await Promise.all(
+			batch.map((p: any) => {
+				const params: Record<string, any> = { parentId: p.id };
+				if (searchParams.brandId) params.brandId = searchParams.brandId;
+				if (searchParams.status !== null && searchParams.status !== '') {
+					params.status = searchParams.status;
+				}
+				return service.dealer.dealer.list(params).catch(() => []);
+			})
+		);
+
+		queue = [];
+		for (const child of childrenLists.flat() as any[]) {
+			// 去重：同一节点可能因多个勾选祖先重复入队
+			if (rowsMap.has(child.id)) continue;
+			// 已加载但未勾选 → 用户明确排除过，连同其子树一并剪掉
+			if (loadedRows.has(child.id)) continue;
+			rowsMap.set(child.id, child);
+			if (child.isStore !== 1 && (child.childrenTotal || 0) > 0) {
+				queue.push(child);
+			}
+		}
+	}
+
+	const rows = [...rowsMap.values()];
 	const levelNames = ['总部', '一级经销商', '二级经销商', '三级经销商', '四级经销商', '五级经销商'];
-	return res.map((item: any) => {
+	return rows.map((item: any) => {
 		return {
 			...item,
 			level: levelNames[item.level] || `${item.level}级经销商`,
@@ -267,13 +313,14 @@ async function onExportData(data: any) {
 			isStrategicStore: item.isStrategicStore === 1 ? '是' : '否',
 			isChainStore: item.isChainStore === 1 ? '是' : '否',
 			status: item.status === 1 ? t('启用') : t('禁用'),
-			brandNames: item.brandIds
+			brandNames: (item.brandIds || '')
 				.split(',')
+				.filter(Boolean)
 				.map((brandId: string) => {
 					return brandList.value.find((brand: any) => brand.id === Number(brandId))?.name;
 				})
 				.join(','),
-			parentName: res.find((t: any) => t.id === item.parentId)?.name
+			parentName: item.parentId ? rows.find((r: any) => r.id === item.parentId)?.name || '' : ''
 		};
 	});
 }
@@ -297,7 +344,11 @@ function onDealerImportConfig(Form: ClForm.Ref) {
 	];
 }
 
-// cl-table - 树形懒加载表格
+// ===== 勾选级联 & 按勾选导出 =====
+// 树形懒加载下 el-table 不做父子联动（表头全选也只作用于已加载行），
+// 这里以 lastSelection 为唯一事实源，el-table 的勾选状态只是它的视图投影：
+// - 勾选/取消任意行 → 已加载的子孙行同向级联（视图同步）
+// - 勾选的父节点视为「整棵子树选中」，导出时递归展开真实下级（含未加载的）
 const Table = useTable({
 	rowKey: 'id',
 	columns: [
@@ -403,6 +454,115 @@ const Table = useTable({
 	]
 });
 
+// ===== 勾选级联 & 按勾选导出 =====
+// 树形懒加载下 el-table 不做父子联动（表头全选也只作用于已加载行），
+// 这里以 lastSelection 为唯一事实源，el-table 的勾选状态只是它的视图投影：
+// - 勾选/取消任意行 → 已加载的子孙行同向级联（视图同步）
+// - 勾选的父节点视为「整棵子树选中」，导出时递归展开真实下级（含未加载的）
+
+// 勾选行集合（id → 行）：随 selection-change 同步，表格重建/刷新时清空
+let lastSelection = new Map<number, any>();
+// 勾选行数：驱动导出按钮禁用态（不直接读 crud.selection，避免表格重建后残留旧引用）
+const checkedCount = ref(0);
+// 程序化勾选中：屏蔽 onSelectionChange 重入（toggleRowSelection 会同步 emit）
+let cascading = false;
+// 已加载行缓存（id → 行）：普通模式顶层 + 懒加载子行 + 搜索模式建树，供导出剪枝判定
+const loadedRows = new Map<number, any>();
+// 父节点 id → 已加载直接子行：级联勾选时查找子孙
+const childrenCache = new Map<number, any[]>();
+
+/**
+ * 收集某行已加载的全部子孙（沿 childrenCache 递归，含各级）
+ */
+function getLoadedDescendants(row: any): any[] {
+	const out: any[] = [];
+	const stack = [row.id];
+	while (stack.length) {
+		const kids = childrenCache.get(stack.pop()) || [];
+		out.push(...kids);
+		stack.push(...kids.map((k: any) => k.id));
+	}
+	return out;
+}
+
+/**
+ * 勾选状态变化：diff 出本次操作的行，对已加载子孙做同向级联
+ * 说明：取消某个子节点不会回溯取消父节点（父仍显示勾选），
+ * 但导出时被取消的行及其子树会被剪掉，结果口径一致
+ */
+function onSelectionChange(selection: any[]) {
+	if (cascading) return;
+
+	const next = new Map<number, any>(selection.map((r: any) => [r.id, r]));
+	// 新增勾选 / 被取消的行
+	const added: any[] = [];
+	const removed: any[] = [];
+	for (const [id, r] of next) {
+		if (!lastSelection.has(id)) added.push(r);
+	}
+	for (const [id, r] of lastSelection) {
+		if (!next.has(id)) removed.push(r);
+	}
+
+	cascading = true;
+	try {
+		for (const r of added) {
+			for (const d of getLoadedDescendants(r)) {
+				Table.value?.toggleRowSelection(d, true);
+			}
+		}
+		for (const r of removed) {
+			for (const d of getLoadedDescendants(r)) {
+				Table.value?.toggleRowSelection(d, false);
+			}
+		}
+	} finally {
+		cascading = false;
+	}
+
+	// 以 el-table 的最终勾选状态重建事实源：
+	// 级联 toggle 的每次 emit 都会同步 crud.selection，这里对齐后 diff 基准不会漂移
+	const final = Crud.value?.selection || [];
+	lastSelection = new Map<number, any>(final.map((r: any) => [r.id, r]));
+	checkedCount.value = final.length;
+}
+
+/**
+ * 懒加载子节点返回后：若父行处于勾选态，新子行自动勾上
+ * （勾选父节点 = 子树全选，展开后看到的子行必须呈现勾选态）
+ */
+function syncCheckedToChildren(row: any, children: any[]) {
+	if (!lastSelection.has(row.id)) return;
+	cascading = true;
+	try {
+		for (const c of children) {
+			Table.value?.toggleRowSelection(c, true);
+		}
+	} finally {
+		cascading = false;
+	}
+	for (const c of children) {
+		lastSelection.set(c.id, c);
+	}
+	checkedCount.value = lastSelection.size;
+}
+
+/**
+ * 刷新/切换品牌/搜索后重置勾选与缓存：选择范围跟随当前所见数据
+ * crud.selection 是 cl-crud 的共享状态，表格重建不会自动清空；
+ * 残留的旧行引用会被其内部 refresh 流程在新数据里按 id「恢复勾选」，
+ * 导致跨筛选条件的勾选泄漏，必须在此显式清掉
+ */
+function resetSelectionState() {
+	lastSelection = new Map();
+	checkedCount.value = 0;
+	cascading = false;
+	loadedRows.clear();
+	childrenCache.clear();
+	Crud.value?.selection.splice(0, Crud.value?.selection.length || 0);
+	Table.value?.clearSelection();
+}
+
 // cl-search
 const Search = useSearch({
 	items: [
@@ -475,12 +635,18 @@ const Crud = useCrud(
 				prevState.brandId = searchParams.brandId;
 			}
 
-			// 先 nextTick 等待表格重建完成，再加载数据
+			// 先 nextTick 等待表格重建完成，再加载数据；重建后勾选与缓存一并重置
 			if (isSearch) {
-				return nextTick().then(() => handleSearchMode(render));
+				return nextTick().then(() => {
+					resetSelectionState();
+					return handleSearchMode(render);
+				});
 			}
 
-			return nextTick().then(() => handleNormalMode(render));
+			return nextTick().then(() => {
+				resetSelectionState();
+				return handleNormalMode(render);
+			});
 		}
 	}
 );
@@ -513,8 +679,11 @@ async function handleNormalMode(render: (data: any[]) => void) {
 				hasChildren: (x.childrenTotal || 0) > 0
 			}))
 	);
+	// 顶层行记入已加载缓存（勾选级联与导出剪枝依赖）
+	for (const r of roots) {
+		loadedRows.set(r.id, r);
+	}
 	render(roots);
-		console.log("[DEBUG] handleNormalMode roots:", roots.map(r => ({id: r.id, name: r.name, childrenCount: r.childrenCount})));
 	loadStats();
 
 	// 默认展开第一级：展开所有根节点，触发懒加载加载其子节点（一级经销商）
@@ -602,6 +771,12 @@ async function handleSearchMode(render: (data: any[]) => void) {
 		}
 	}
 
+	// 搜索模式为静态树，父子关系同样写入缓存，统一级联与导出剪枝的数据源
+	for (const node of nodeMap.values()) {
+		loadedRows.set(node.id, node);
+		childrenCache.set(node.id, node.children);
+	}
+
 	// 标记匹配项用于高亮
 	(function mark(nodes: any[]) {
 		for (const n of nodes) {
@@ -668,8 +843,14 @@ async function loadChildren(row: any, treeNode: any, resolve: (data: any[]) => v
 				hasChildren: (child.childrenTotal || 0) > 0
 			}))
 		);
+		// 子行关系记入缓存（勾选级联与导出剪枝依赖）
+		for (const c of children) {
+			loadedRows.set(c.id, c);
+		}
+		childrenCache.set(row.id, children);
 		resolve(children);
-		console.log("[DEBUG] loadChildren for", row.id, row.name, "got", children.length, "children, sample childrenCount:", children[0]?.childrenCount);
+		// 父行已勾选 → 新加载的子行自动勾上（子树全选的可视化）
+		syncCheckedToChildren(row, children);
 	} catch (error) {
 		console.error('加载子节点失败:', error);
 		resolve([]);
