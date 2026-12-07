@@ -16,6 +16,7 @@ pnpm build:mp-weixin  # 微信小程序发行 → dist/build/mp-weixin，用微�
 - 源码保持 HBuilderX 目录布局（根目录 `pages.json`/`manifest.json`），通过 `UNI_INPUT_DIR=$(pwd)` 原地编译，未挪进 `src/`。
 - **装完依赖后不要再用 HBuilderX 运行/发行本项目**：HBuilderX 会注入自带的 `@dcloudio/vite-plugin-uni`，与项目内安装的版本冲突。两端统一：命令行编译 + 微信开发者工具。
 - `userapp/` 仍是 HBuilderX 项目，不受影响。
+- 1204 演示层默认关闭：今天、任务、营销、资讯、工具页走真接口或「即将上线」空态。要看演示页，用 `VITE_STAFF_MOCK=1 pnpm dev:mp-weixin`（或同样带变量执行 `pnpm build:mp-weixin`）；`__MOCK__` 是编译期常量，产线包不会加载 `/@/mock/store`、角色切换和演示数据。
 
 ## 自动生成文件（禁止手动修改）
 

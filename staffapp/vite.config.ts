@@ -22,6 +22,9 @@ export default defineConfig(({ mode }) => {
 
 	return {
 		define: {
+			// 1204 演示层只在显式开启时进入运行时；产线包默认走真接口。
+			__MOCK__: JSON.stringify(env.VITE_STAFF_MOCK === "1"),
+			"import.meta.env.VITE_STAFF_MOCK": JSON.stringify(env.VITE_STAFF_MOCK ?? ""),
 			"import.meta.env.VITE_APP_ENV": JSON.stringify(env.VITE_APP_ENV ?? ""),
 			"import.meta.env.VITE_APP_HOST": JSON.stringify(env.VITE_APP_HOST ?? ""),
 		},

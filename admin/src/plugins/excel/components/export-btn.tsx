@@ -25,7 +25,8 @@ export default defineComponent({
 			type: Array as PropType<ClTable.Column[]>
 		},
 		data: [Function, Array],
-		maxExportLimit: Number // 最大导出条数，不传或者小于等于0为不限制
+		maxExportLimit: Number, // 最大导出条数，不传或者小于等于0为不限制
+		disabled: Boolean // 禁用导出（如表格无勾选行时）
 	},
 
 	setup(props, { slots }) {
@@ -198,7 +199,7 @@ export default defineComponent({
 
 		return () => {
 			return (
-				<el-button loading={loading.value} onClick={open}>
+				<el-button loading={loading.value} disabled={props.disabled || loading.value} onClick={open}>
 					{slots.default ? slots.default() : t('导出')}
 
 					<cl-form ref={Form} />

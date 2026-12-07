@@ -1,7 +1,54 @@
 {
 	"pages": [
 		{
-			"path": "pages/index/work",
+			"path": "pages/index/today",
+			"style": {
+				"navigationStyle": "custom",
+				"enablePullDownRefresh": true
+			}
+		},
+		{
+			"path": "pages/index/tasks",
+			"style": {
+				"navigationStyle": "custom",
+				"enablePullDownRefresh": true
+			}
+		},
+		{
+			"path": "pages/index/marketing",
+			"style": {
+				"navigationStyle": "custom",
+				"enablePullDownRefresh": true
+			}
+		},
+		{
+			"path": "pages/index/news",
+			"style": {
+				"navigationStyle": "custom",
+				"enablePullDownRefresh": true
+			}
+		},
+		{
+			"path": "pages/index/tools",
+			"style": {
+				"navigationStyle": "custom",
+				"enablePullDownRefresh": true
+			}
+		},
+		{
+			"path": "pages/task/detail",
+			"style": {
+				"navigationStyle": "custom"
+			}
+		},
+		{
+			"path": "pages/marketing/draft",
+			"style": {
+				"navigationStyle": "custom"
+			}
+		},
+		{
+			"path": "pages/news/detail",
 			"style": {
 				"navigationStyle": "custom"
 			}
@@ -12,7 +59,6 @@
 				"navigationStyle": "custom"
 			}
 		},
-
 		{
 			"path": "pages/datapanel/index",
 			"style": {
@@ -42,6 +88,24 @@
 		},
 		{
 			"path": "pages/index/admin",
+			"style": {
+				"navigationStyle": "custom"
+			}
+		},
+		{
+			"path": "pages/marketing/draft-demo",
+			"style": {
+				"navigationStyle": "custom"
+			}
+		},
+		{
+			"path": "pages/news/detail-demo",
+			"style": {
+				"navigationStyle": "custom"
+			}
+		},
+		{
+			"path": "pages/tools/store-visit",
 			"style": {
 				"navigationStyle": "custom"
 			}
@@ -110,7 +174,23 @@
 				}
 			]
 		},
-
+		{
+			"root": "pages/merchant",
+			"pages": [
+				{
+					"path": "apply",
+					"style": {
+						"navigationBarTitleText": "商户进件"
+					}
+				},
+				{
+					"path": "progress",
+					"style": {
+						"navigationBarTitleText": "进件进度"
+					}
+				}
+			]
+		},
 		{
 			"root": "pages/user",
 			"pages": [
@@ -181,27 +261,6 @@
 		"navigationBarTextStyle": "black",
 		"navigationBarTitleText": "罗丽芬经销商助手",
 		"navigationBarBackgroundColor": "#ffffff",
-		"backgroundColor": "#f6f7fa"
-	},
-	"tabBar": {
-		"backgroundColor": "#ffffff",
-		"borderStyle": "white",
-		"list": [
-			{
-				"pagePath": "pages/index/work",
-				"iconPath": "static/icon/tabbar/home.png",
-				"selectedIconPath": "static/icon/tabbar/home2.png",
-				"text": "工作台",
-				"visible": false
-			},
-
-			{
-				"pagePath": "pages/datapanel/index",
-				"iconPath": "static/icon/tabbar/admin.png",
-				"selectedIconPath": "static/icon/tabbar/admin2.png",
-				"text": "库存",
-				"visible": false
-			}
-		]
+		"backgroundColor": "#f6f5f8"
 	}
 }

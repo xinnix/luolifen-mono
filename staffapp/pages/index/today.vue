@@ -1,0 +1,651 @@
+<template>
+	<cl-page background-color="#F6F5F8">
+		<view class="lf-page">
+			<!-- 1204 演示层：VITE_STAFF_MOCK=1 才动态加载 /@/mock/* -->
+			<template v-if="MOCK && mock">
+				<view class="lf-body">
+					<view class="top">
+						<text class="lf-wordmark">LUOLIH-FEN</text>
+						<text class="lf-submark">罗丽芬经销商助手</text>
+					</view>
+
+					<view class="lf-greet">{{ hello }}，{{ mockRole.name }}</view>
+
+					<view class="identity" @tap="switcherVisible = true">
+						<view class="lf-ava identity__ava" :style="{ background: mockRole.bg, color: mockRole.fg }">
+							{{ mockRole.short }}
+						</view>
+						<view class="identity__meta">
+							<text class="identity__role">{{ mockRole.role }}</text>
+							<text class="identity__store">{{ mockRole.store }}</text>
+						</view>
+						<ui-icon name="down" :size="24" color="#8A8A92" />
+					</view>
+
+					<view class="role-switch">
+						<view
+							v-for="k in roleOrder"
+							:key="k"
+							class="role-switch__item"
+							:class="{ 'is-on': mockDemo.role === k }"
+							@tap="onSwitchRole(k)"
+						>
+							{{ roleLabel[k] }}
+						</view>
+					</view>
+
+					<view class="lf-card lf-card--lilac brief">
+						<view class="brief__head">
+							<view class="brief__spark">
+								<ui-icon name="spark" :size="28" color="#2A2A2E" />
+							</view>
+							<text class="brief__title">小芬 · 今天 08:00 已排好</text>
+							<text class="brief__ai">AI 生成</text>
+						</view>
+						<text class="brief__text">{{ mockRole.brief.headline }}</text>
+						<view class="brief__list">
+							<view v-for="(it, i) in mockRole.brief.items" :key="i" class="brief__item">
+								<view class="brief__n">{{ i + 1 }}</view>
+								<view class="brief__main">
+									<view class="brief__line">
+										<text class="brief__it">{{ it.title }}</text>
+										<text class="brief__kind">{{ it.kind }}</text>
+									</view>
+									<text class="brief__note">{{ it.note }}</text>
+								</view>
+							</view>
+						</view>
+						<view class="brief__actions">
+							<view
+								v-for="a in mockRole.brief.actions"
+								:key="a.key"
+								class="lf-btn is-sm"
+								:class="{ 'is-ghost': a.key !== 'start' }"
+								@tap="onBriefAction(a)"
+							>
+								{{ a.label }}
+							</view>
+						</view>
+					</view>
+
+					<view class="lf-sec">
+						<text class="lf-sec__title">{{ mockRole.mtitle }}</text>
+					</view>
+					<view class="lf-metrics">
+						<view v-for="(m, i) in mockRole.metrics" :key="i" class="lf-metric">
+							<text class="lf-metric__v">{{ m.v }}</text>
+							<text class="lf-metric__l">{{ m.l }}</text>
+							<text v-if="m.d" class="lf-metric__d">{{ m.d }}</text>
+						</view>
+					</view>
+
+					<view class="lf-sec">
+						<text class="lf-sec__title">今天的待办</text>
+						<text class="lf-sec__link" @tap="toTasks">全部</text>
+					</view>
+					<view v-for="t in mockTodo" :key="t.id" class="lf-task" @tap="openTask(t.id)">
+						<view class="lf-task__check"></view>
+						<view class="lf-task__main">
+							<view class="lf-task__top">
+								<text class="lf-kind" :class="'is-' + toneOf(t.kind)">{{ kindOf(t.kind) }}</text>
+								<text
+									class="lf-task__due"
+									:class="{ 'is-warn': t.dueKind === 'warn', 'is-overdue': t.dueKind === 'overdue' }"
+								>
+									{{ t.due }}
+								</text>
+							</view>
+							<text class="lf-task__title">{{ t.title }}</text>
+							<text class="lf-task__sub">{{ t.sub }}</text>
+						</view>
+						<ui-icon name="chev" :size="28" color="#C4C4CC" />
+					</view>
+
+					<view class="lf-sec"><text class="lf-sec__title">营销与资讯</text></view>
+					<view class="lf-teaser" @tap="toMarketing">
+						<view class="lf-teaser__thumb"><ui-icon name="image" :size="56" color="#6E47B0" /></view>
+						<view class="lf-teaser__main">
+							<text class="lf-teaser__badge">总部派发</text>
+							<text class="lf-teaser__title">{{ mktTitle }}</text>
+							<text class="lf-teaser__sub">可发朋友圈 / 小红书 / 抖音</text>
+						</view>
+						<ui-icon name="chev" :size="28" color="#C4C4CC" />
+					</view>
+					<view class="lf-teaser" @tap="openNews(newsId)">
+						<view class="lf-teaser__thumb"><ui-icon name="news" :size="56" color="#6E47B0" /></view>
+						<view class="lf-teaser__main">
+							<text class="lf-teaser__badge">资讯</text>
+							<text class="lf-teaser__title">{{ newsTitle }}</text>
+							<text class="lf-teaser__sub">{{ newsAi }}</text>
+						</view>
+						<ui-icon name="chev" :size="28" color="#C4C4CC" />
+					</view>
+				</view>
+			</template>
+
+			<!-- 产线：GET /api/staff/today；接口未上线时保留页面骨架和空/错态 -->
+			<template v-else>
+				<view class="lf-body">
+					<view class="top">
+						<text class="lf-wordmark">LUOLIH-FEN</text>
+						<text class="lf-submark">罗丽芬经销商助手</text>
+					</view>
+
+					<view class="lf-greet">{{ hello }}，{{ identity.name }}</view>
+					<view class="identity" @tap="switcherVisible = true">
+						<view class="lf-ava identity__ava" :style="{ background: identity.bg, color: identity.fg }">
+							{{ identity.short }}
+						</view>
+						<view class="identity__meta">
+							<text class="identity__role">{{ identity.role }}</text>
+							<text class="identity__store">{{ identity.store }}</text>
+						</view>
+						<ui-icon name="down" :size="24" color="#8A8A92" />
+					</view>
+
+					<view class="lf-card lf-card--lilac brief">
+						<view class="brief__head">
+							<view class="brief__spark"><ui-icon name="spark" :size="28" color="#2A2A2E" /></view>
+							<text class="brief__title">小芬 · 今日早报</text>
+							<text v-if="today.brief.ai" class="brief__ai">AI 生成</text>
+						</view>
+						<text v-if="loading" class="brief__text">正在生成今天的早报…</text>
+						<text v-else-if="error" class="brief__text">{{ error }}</text>
+						<text v-else-if="today.brief.headline" class="brief__text">{{ today.brief.headline }}</text>
+						<text v-else class="brief__text">今天还没有早报。下拉可刷新。</text>
+
+						<view v-if="today.brief.items.length" class="brief__list">
+							<view
+								v-for="(it, i) in today.brief.items"
+								:key="i"
+								class="brief__item"
+								@tap="openBriefItem(it)"
+							>
+								<view class="brief__n">{{ i + 1 }}</view>
+								<view class="brief__main">
+									<view class="brief__line">
+										<text class="brief__it">{{ it.title }}</text>
+										<text v-if="it.kind" class="brief__kind">{{ kindOf(it.kind) }}</text>
+									</view>
+									<text v-if="it.note" class="brief__note">{{ it.note }}</text>
+								</view>
+							</view>
+						</view>
+						<view v-if="error" class="brief__actions">
+							<view class="lf-btn is-ghost is-sm" @tap="loadToday">重新加载</view>
+						</view>
+					</view>
+
+					<view class="lf-sec"><text class="lf-sec__title">数据速览</text></view>
+					<view v-if="today.metrics.length" class="lf-metrics">
+						<view v-for="(m, i) in today.metrics" :key="i" class="lf-metric">
+							<text class="lf-metric__v">{{ m.v }}</text>
+							<text class="lf-metric__l">{{ m.l }}</text>
+							<text v-if="m.d" class="lf-metric__d">{{ m.d }}</text>
+						</view>
+					</view>
+					<view v-else class="lf-card lf-card--flat state-card">
+						<text class="state-card__text">{{ error ? "数据速览暂不可用" : "暂无数据速览" }}</text>
+					</view>
+
+					<view class="lf-sec">
+						<text class="lf-sec__title">今天的待办</text>
+						<text class="lf-sec__link" @tap="toTasks">全部</text>
+					</view>
+					<view
+						v-for="t in today.tasks"
+						:key="t.id"
+						class="lf-task"
+						@tap="openTask(t.id)"
+					>
+						<view class="lf-task__check"></view>
+						<view class="lf-task__main">
+							<view class="lf-task__top">
+								<text class="lf-kind" :class="'is-' + toneOf(t.kind)">{{ kindOf(t.kind) }}</text>
+								<text
+									class="lf-task__due"
+									:class="{ 'is-warn': t.dueKind === 'warn', 'is-overdue': t.dueKind === 'overdue' }"
+								>
+									{{ t.due }}
+								</text>
+							</view>
+							<text class="lf-task__title">{{ t.title }}</text>
+							<text v-if="t.sub" class="lf-task__sub">{{ t.sub }}</text>
+						</view>
+						<ui-icon name="chev" :size="28" color="#C4C4CC" />
+					</view>
+					<view v-if="!today.tasks.length" class="lf-empty">
+						{{ error ? "待办暂不可用，请下拉重试" : "今天没有待办" }}
+					</view>
+
+					<view class="lf-sec"><text class="lf-sec__title">营销与资讯</text></view>
+					<view class="lf-teaser" @tap="toMarketing">
+						<view class="lf-teaser__thumb"><ui-icon name="image" :size="56" color="#6E47B0" /></view>
+						<view class="lf-teaser__main">
+							<text class="lf-teaser__badge">营销</text>
+							<text class="lf-teaser__title">即将上线</text>
+							<text class="lf-teaser__sub">总部素材与一键成稿将在后续版本开放</text>
+						</view>
+						<ui-icon name="chev" :size="28" color="#C4C4CC" />
+					</view>
+					<view class="lf-teaser" @tap="toNews">
+						<view class="lf-teaser__thumb"><ui-icon name="news" :size="56" color="#6E47B0" /></view>
+						<view class="lf-teaser__main">
+							<text class="lf-teaser__badge">资讯</text>
+							<text class="lf-teaser__title">即将上线</text>
+							<text class="lf-teaser__sub">总部精选内容将在后续版本开放</text>
+						</view>
+						<ui-icon name="chev" :size="28" color="#C4C4CC" />
+					</view>
+				</view>
+			</template>
+
+			<ai-dock :placeholder="dockPlaceholder" @open="sheetVisible = true" />
+			<tabbar current="today" />
+			<ai-sheet v-model="sheetVisible" />
+			<account-switch v-model="switcherVisible" />
+		</view>
+	</cl-page>
+</template>
+
+<script lang="ts" setup>
+import { computed, ref, shallowRef } from "vue";
+import AccountSwitch from "/@/components/account-switch.vue";
+import AiDock from "/@/components/ai-dock.vue";
+import AiSheet from "/@/components/ai-sheet.vue";
+import UiIcon from "/@/components/ui-icon.vue";
+import Tabbar from "./components/tabbar.vue";
+import { MOCK } from "/@/config/mock";
+import { useUserStore } from "/@/cool/store/user";
+import {
+	mallStaffIdentity,
+	mallStaffToday,
+	type MallStaffBriefItem,
+	type MallStaffToday,
+} from "/@/cool/service/mall";
+import { useStaffBadgeRefresh } from "/@/hooks/staff-badge";
+import { toast } from "/@/utils/feedback";
+import { staffServiceErrorMessage } from "/@/utils/staff-errors";
+import { kindOf, toneOf } from "/@/utils/staff-view";
+
+const user = useUserStore();
+const sheetVisible = ref(false);
+const switcherVisible = ref(false);
+
+// 演示上下文只在编译期开关打开时动态 import；产线不加载 demo store / 角色切换。
+const mock = shallowRef<typeof import("/@/mock/context") | null>(null);
+let mockPromise: Promise<any> | null = null;
+async function ensureMock() {
+	if (!MOCK) return null;
+	if (mock.value) return mock.value;
+	if (!mockPromise) {
+		mockPromise = import("/@/mock/context").then((ctx) => {
+			mock.value = ctx;
+			return ctx;
+		});
+	}
+	return mockPromise;
+}
+if (MOCK) void ensureMock();
+
+const roleOrder: Array<"guide" | "manager" | "dealer"> = ["guide", "manager", "dealer"];
+const roleLabel: Record<string, string> = { guide: "美导", manager: "店长", dealer: "经销商" };
+const mockDemo = computed<any>(() => mock.value?.demo || { role: "guide" });
+const mockRole = computed<any>(() => mock.value?.roleData?.() || {
+	name: "员工",
+	short: "员",
+	role: "员工",
+	store: "",
+	bg: "#EFF6FF",
+	fg: "#1D4ED8",
+	mtitle: "数据速览",
+	metrics: [],
+	brief: { headline: "", items: [], actions: [] },
+	tasks: [],
+	placeholder: "问小芬：今天该做什么？",
+});
+const mockTodo = computed<any[]>(() => (mock.value ? mock.value.todoList().slice(0, 5) : []));
+const mockMkt = computed<any[]>(() => mock.value?.MKT || []);
+const mockNews = computed<any[]>(() => mock.value?.NEWS || []);
+const mktTitle = computed(() => mockMkt.value[0]?.title || "演示素材");
+const newsTitle = computed(() => mockNews.value[0]?.title || "演示资讯");
+const newsAi = computed(() => mockNews.value[0]?.ai || "");
+const newsId = computed(() => mockNews.value[0]?.id || "");
+
+const hello = computed(() => {
+	const h = new Date().getHours();
+	if (h < 11) return "早上好";
+	if (h < 18) return "下午好";
+	return "晚上好";
+});
+
+interface IdentityView {
+	name: string;
+	short: string;
+	role: string;
+	store: string;
+	bg: string;
+	fg: string;
+}
+const identity = ref<IdentityView>({
+	name: "员工",
+	short: "员",
+	role: "员工",
+	store: "未关联门店",
+	bg: "#EFF6FF",
+	fg: "#1D4ED8",
+});
+
+function emptyToday(): MallStaffToday {
+	return {
+		brief: { headline: "", items: [], generatedAt: "", ai: true },
+		metrics: [],
+		tasks: [],
+	};
+}
+const today = ref<MallStaffToday>(emptyToday());
+const loading = ref(false);
+const error = ref("");
+let requestSeq = 0;
+
+function applyIdentity(staff: any = {}) {
+	const info: any = user.info || {};
+	const admin = info.admin || {};
+	const scope = String(staff.scope || "");
+	const scopeLabel: Record<string, string> = {
+		HQ: "总部",
+		DEALER: "经销商",
+		STORE: "门店",
+		SELF: "美容师 / 美导",
+	};
+	const name = staff.name || admin.name || info.name || info.nickname || info.username || "员工";
+	identity.value = {
+		name: String(name),
+		short: String(name).slice(0, 1),
+		role: admin.roleName || scopeLabel[scope] || "员工",
+		store: staff.dealerName || admin.dealer?.name || info.dealerName || "未关联门店",
+		bg: scope === "HQ" || scope === "DEALER" ? "#ECFDF5" : "#EFF6FF",
+		fg: scope === "HQ" || scope === "DEALER" ? "#047857" : "#1D4ED8",
+	};
+}
+
+async function loadToday() {
+	const seq = ++requestSeq;
+	loading.value = true;
+	error.value = "";
+	try {
+		await Promise.all([
+			MOCK ? ensureMock() : Promise.resolve(null),
+			user.get().catch(() => undefined),
+			mallStaffIdentity().catch(() => ({})),
+		]).then((results) => applyIdentity(results[2] || {}));
+		if (MOCK && mock.value) mock.value.initRole(user.info);
+		if (seq !== requestSeq) return;
+		if (MOCK) {
+			// 演示模式保留 1204 数据，不请求 D1 接口。
+			today.value = emptyToday();
+		} else {
+			today.value = await mallStaffToday();
+		}
+	} catch (err: any) {
+		if (seq === requestSeq) {
+			error.value = staffServiceErrorMessage(err);
+			today.value = emptyToday();
+		}
+	} finally {
+		if (seq === requestSeq) loading.value = false;
+	}
+}
+
+useStaffBadgeRefresh(loadToday);
+
+const dockPlaceholder = computed(() =>
+	MOCK && mock.value ? mockRole.value.placeholder : "问小芬：今天该做什么？"
+);
+
+function onSwitchRole(k: "guide" | "manager" | "dealer") {
+	if (!mock.value || mockDemo.value.role === k) return;
+	mock.value.switchRole(k);
+	toast("已切换到「" + roleLabel[k] + "」视角");
+}
+
+function onBriefAction(a: { key: string; label: string; toast?: string }) {
+	if (a.key === "start") {
+		const first = mockRole.value.tasks[0];
+		if (first) openTask(first.id);
+		return;
+	}
+	if (a.key === "all") return toTasks();
+	toast(a.toast || a.label);
+}
+
+function openBriefItem(it: MallStaffBriefItem) {
+	if (it.taskId) openTask(it.taskId);
+	else toTasks();
+}
+
+function openTask(id: string) {
+	if (MOCK && id === "xf1") {
+		toast("这是小芬刚建的 12 条汇总，明天开始逐条跟进");
+		return;
+	}
+	if (!id) return;
+	uni.navigateTo({ url: "/pages/task/detail?id=" + encodeURIComponent(id) });
+}
+
+function toTasks() {
+	uni.reLaunch({ url: "/pages/index/tasks" });
+}
+
+function toMarketing() {
+	uni.reLaunch({ url: "/pages/index/marketing" });
+}
+
+function toNews() {
+	uni.reLaunch({ url: "/pages/index/news" });
+}
+
+function openNews(id: string) {
+	if (!id) return;
+	uni.navigateTo({ url: "/pages/news/detail-demo?id=" + encodeURIComponent(id) });
+}
+</script>
+
+<style lang="scss" scoped>
+.top {
+	padding-top: 10rpx;
+}
+
+.lf-wordmark,
+.lf-submark {
+	display: block;
+}
+
+.identity {
+	display: inline-flex;
+	align-items: center;
+	gap: 16rpx;
+	padding: 12rpx 20rpx;
+	border-radius: 999rpx;
+	background: #fff;
+	border: 1rpx solid #e6e6ec;
+	box-shadow: 0 12rpx 34rpx rgba(42, 42, 46, 0.04);
+	max-width: 100%;
+	box-sizing: border-box;
+}
+
+.identity__ava {
+	width: 58rpx;
+	height: 58rpx;
+	font-size: 26rpx;
+	font-weight: 500;
+}
+
+.identity__meta {
+	display: flex;
+	flex-direction: column;
+	gap: 4rpx;
+	min-width: 0;
+}
+
+.identity__role {
+	align-self: flex-start;
+	padding: 3rpx 13rpx;
+	border-radius: 999rpx;
+	background: #efe8f7;
+	color: #6e47b0;
+	font-size: 20rpx;
+	font-weight: 500;
+	line-height: 1.25;
+}
+
+.identity__store {
+	font-size: 23rpx;
+	color: #8a8a92;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.role-switch {
+	display: inline-flex;
+	padding: 5rpx;
+	border-radius: 999rpx;
+	background: #efe8f7;
+	gap: 4rpx;
+	margin: 22rpx 0 30rpx;
+}
+
+.role-switch__item {
+	padding: 13rpx 24rpx;
+	border-radius: 999rpx;
+	font-size: 23rpx;
+	font-weight: 500;
+	line-height: 1;
+	color: #5c5c64;
+}
+
+.role-switch__item.is-on {
+	background: #1c1c22;
+	color: #fff;
+}
+
+.brief__head {
+	display: flex;
+	align-items: center;
+	gap: 14rpx;
+	margin-bottom: 18rpx;
+}
+
+.brief__spark {
+	width: 44rpx;
+	height: 44rpx;
+	border-radius: 50%;
+	background: #e8edc8;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+}
+
+.brief__title {
+	font-size: 26rpx;
+	font-weight: 500;
+}
+
+.brief__ai {
+	margin-left: auto;
+	font-size: 20rpx;
+	color: #6e47b0;
+	background: #efe8f7;
+	padding: 5rpx 14rpx;
+	border-radius: 999rpx;
+}
+
+.brief__text {
+	display: block;
+	font-family: $lf-serif;
+	font-size: 27rpx;
+	line-height: 1.6;
+	color: #2a2a2e;
+	margin-bottom: 22rpx;
+}
+
+.brief__list {
+	display: flex;
+	flex-direction: column;
+	gap: 16rpx;
+}
+
+.brief__item {
+	display: flex;
+	align-items: flex-start;
+	gap: 15rpx;
+}
+
+.brief__n {
+	width: 36rpx;
+	height: 36rpx;
+	border-radius: 50%;
+	background: #efe8f7;
+	color: #6e47b0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	font-size: 21rpx;
+	font-weight: 500;
+	flex: none;
+	margin-top: 2rpx;
+}
+
+.brief__main {
+	flex: 1;
+	min-width: 0;
+}
+
+.brief__line {
+	display: flex;
+	align-items: center;
+	gap: 10rpx;
+	flex-wrap: wrap;
+}
+
+.brief__it {
+	font-size: 25rpx;
+	font-weight: 500;
+}
+
+.brief__kind {
+	font-size: 20rpx;
+	color: #8a8a92;
+}
+
+.brief__note {
+	display: block;
+	margin-top: 4rpx;
+	font-size: 22rpx;
+	color: #8a8a92;
+	line-height: 1.45;
+}
+
+.brief__actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 14rpx;
+	margin-top: 26rpx;
+}
+
+.state-card {
+	padding: 28rpx 32rpx;
+}
+
+.state-card__text {
+	display: block;
+	font-size: 24rpx;
+	color: #8a8a92;
+}
+
+.lf-task {
+	margin-bottom: 0;
+}
+</style>
