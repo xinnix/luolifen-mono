@@ -1,0 +1,344 @@
+<template>
+	<cl-page background-color="#F6F5F8">
+		<view class="lf-page">
+			<view class="lf-page-head">
+				<view class="lf-page-head__row">
+					<view>
+						<text class="lf-h1">任务</text>
+						<text class="lf-page-head__desc">
+							{{ todoTasks.length }} 条待办{{ todayDue ? " · " + todayDue + " 条今天到期" : "" }}
+						</text>
+					</view>
+				</view>
+			</view>
+
+			<view class="lf-body tasks-body">
+				<!-- 汇总 -->
+				<view v-if="summary.type === 'self'" class="summary">
+					<view class="summary__title">
+						<text>{{ summary.title }}</text>
+						<text class="summary__num">{{ summary.done }} / {{ summary.total }}</text>
+					</view>
+					<view class="summary__bar">
+						<view class="summary__bar-in" :style="{ width: selfPct + '%' }"></view>
+					</view>
+					<view class="summary__foot">
+						<text>完成率 <text class="summary__pct">{{ selfPct }}%</text></text>
+						<text>{{ summary.foot }}</text>
+					</view>
+				</view>
+
+				<view v-else class="summary">
+					<view class="summary__title">
+						<text>{{ summary.title }}</text>
+					</view>
+					<view class="people">
+						<view v-for="(row, i) in summary.rows" :key="i" class="people__row">
+							<view class="people__who">
+								<text class="people__name">{{ row.name }}</text>
+								<text class="people__sub">{{ row.sub }}</text>
+							</view>
+							<view class="people__right">
+								<text class="people__pct">{{ row.pct }}%</text>
+								<text class="people__meta">
+									待办 {{ row.todo }}{{ row.od ? " · 逾期 " + row.od : "" }}
+								</text>
+							</view>
+						</view>
+					</view>
+				</view>
+
+				<!-- 待办 / 已完成 -->
+				<view class="lf-seg tasks-seg">
+					<view
+						class="lf-seg__item"
+						:class="{ 'is-on': tab === 'todo' }"
+						@tap="tab = 'todo'"
+					>
+						待办<text class="lf-seg__n">{{ todoTasks.length }}</text>
+					</view>
+					<view
+						class="lf-seg__item"
+						:class="{ 'is-on': tab === 'done' }"
+						@tap="tab = 'done'"
+					>
+						已完成<text class="lf-seg__n">{{ doneList.length }}</text>
+					</view>
+				</view>
+
+				<!-- 待办列表 -->
+				<template v-if="tab === 'todo'">
+					<view
+						v-for="t in todoTasks"
+						:key="t.id"
+						class="lf-task"
+						@tap="openTask(t.id)"
+					>
+						<view class="lf-task__check" @tap.stop="complete(t.id)"></view>
+						<view class="lf-task__main">
+							<view class="lf-task__top">
+								<text class="lf-kind" :class="'is-' + toneOf(t.kind)">
+									{{ kindOf(t.kind) }}
+								</text>
+								<text
+									class="lf-task__due"
+									:class="{
+										'is-warn': t.dueKind === 'warn',
+										'is-overdue': t.dueKind === 'overdue',
+									}"
+								>
+									{{ t.due }}
+								</text>
+							</view>
+							<text class="lf-task__title">{{ t.title }}</text>
+							<text class="lf-task__sub">{{ t.sub }}</text>
+						</view>
+						<ui-icon name="chev" :size="28" color="#C4C4CC" />
+					</view>
+
+					<view v-if="todoTasks.length === 0" class="lf-empty">没有待办，今天的事都做完了</view>
+				</template>
+
+				<!-- 已完成 -->
+				<template v-else>
+					<view v-for="(d, i) in doneList" :key="i" class="done">
+						<view class="done__ic">
+							<ui-icon name="check" :size="26" color="#2A2A2E" />
+						</view>
+						<view class="done__main">
+							<text class="done__title">{{ d[1] }}</text>
+							<view class="done__line">
+								<text class="lf-kind" :class="'is-' + toneOf(d[0])">{{ kindOf(d[0]) }}</text>
+								<text class="done__result">{{ d[2] }}</text>
+							</view>
+						</view>
+						<text class="done__time">{{ d[3] }}</text>
+					</view>
+				</template>
+			</view>
+
+			<ai-dock :placeholder="dockPlaceholder" @open="sheetVisible = true" />
+			<tabbar current="tasks" />
+			<ai-sheet v-model="sheetVisible" />
+		</view>
+	</cl-page>
+</template>
+
+<script lang="ts" setup>
+import { computed, ref } from "vue";
+import AiDock from "/@/components/ai-dock.vue";
+import AiSheet from "/@/components/ai-sheet.vue";
+import UiIcon from "/@/components/ui-icon.vue";
+import Tabbar from "./components/tabbar.vue";
+import { DOCK, KIND, KIND_TONE } from "/@/mock/staff";
+import {
+	demo,
+	doneRows,
+	markDone,
+	roleData,
+	summaryData,
+	toast,
+	todoList,
+} from "/@/mock/store";
+
+const tab = ref<"todo" | "done">("todo");
+const sheetVisible = ref(false);
+
+const role = computed(() => roleData());
+const summary = computed(() => summaryData());
+const todoTasks = computed(() => todoList());
+const doneList = computed(() => doneRows());
+const todayDue = computed(() => todoTasks.value.filter((t) => t.due === "今天").length);
+const selfPct = computed(() => {
+	const s = summary.value;
+	if (s.type !== "self" || !s.total) return 0;
+	return Number(((s.done / s.total) * 100).toFixed(1));
+});
+const dockPlaceholder = computed(() => DOCK[demo.role].tasks);
+
+function kindOf(kind: string) {
+	return (KIND[kind] || [kind])[0];
+}
+
+function toneOf(kind: string) {
+	return KIND_TONE[kind] || "lilac";
+}
+
+function complete(id: string) {
+	const title = roleData().tasks.find((t) => t.id === id)?.title || "任务";
+	markDone(id, "已联系");
+	toast("已完成：" + title);
+}
+
+function openTask(id: string) {
+	if (id === "xf1") {
+		toast("这是小芬刚建的 12 条汇总，明天开始逐条跟进");
+		return;
+	}
+	uni.navigateTo({ url: "/pages/task/detail?id=" + id });
+}
+</script>
+
+<style lang="scss" scoped>
+.tasks-body {
+	padding-top: 10rpx;
+}
+
+.summary {
+	background: #fff;
+	border-radius: 40rpx;
+	padding: 32rpx;
+	border: 1rpx solid #e6e6ec;
+	margin-bottom: 24rpx;
+}
+
+.summary__title {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	font-size: 26rpx;
+	color: #5c5c64;
+}
+
+.summary__num {
+	font-size: 40rpx;
+	font-weight: 500;
+	color: #2a2a2e;
+}
+
+.summary__bar {
+	height: 16rpx;
+	border-radius: 8rpx;
+	background: #f0f0f4;
+	overflow: hidden;
+	margin: 22rpx 0 16rpx;
+}
+
+.summary__bar-in {
+	height: 100%;
+	background: #b7c85a;
+	border-radius: 8rpx;
+	transition: width 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.summary__foot {
+	display: flex;
+	justify-content: space-between;
+	font-size: 22rpx;
+	color: #8a8a92;
+}
+
+.summary__pct {
+	color: #2a2a2e;
+	font-weight: 500;
+}
+
+.people {
+	display: flex;
+	flex-direction: column;
+	margin-top: 12rpx;
+}
+
+.people__row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 20rpx;
+	padding: 18rpx 0;
+	border-bottom: 1rpx solid #e6e6ec;
+}
+
+.people__row:last-child {
+	border-bottom: 0;
+	padding-bottom: 0;
+}
+
+.people__who {
+	display: flex;
+	align-items: baseline;
+	gap: 10rpx;
+	min-width: 0;
+}
+
+.people__name {
+	font-size: 25rpx;
+	font-weight: 500;
+}
+
+.people__sub {
+	font-size: 22rpx;
+	color: #8a8a92;
+}
+
+.people__right {
+	text-align: right;
+	flex: none;
+}
+
+.people__pct {
+	display: block;
+	font-size: 27rpx;
+	font-weight: 500;
+	color: #6e47b0;
+}
+
+.people__meta {
+	display: block;
+	font-size: 20rpx;
+	color: #8a8a92;
+}
+
+.tasks-seg {
+	margin: 24rpx 0;
+}
+
+.done {
+	display: flex;
+	align-items: flex-start;
+	gap: 18rpx;
+	padding: 24rpx 0;
+	border-bottom: 1rpx solid #e6e6ec;
+}
+
+.done__ic {
+	width: 42rpx;
+	height: 42rpx;
+	border-radius: 50%;
+	background: #e8edc8;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+}
+
+.done__main {
+	flex: 1;
+	min-width: 0;
+}
+
+.done__title {
+	display: block;
+	font-size: 27rpx;
+	font-weight: 500;
+	line-height: 1.4;
+}
+
+.done__line {
+	display: flex;
+	align-items: center;
+	gap: 10rpx;
+	margin-top: 7rpx;
+}
+
+.done__result {
+	font-size: 22rpx;
+	color: #8a8a92;
+}
+
+.done__time {
+	font-size: 21rpx;
+	color: #8a8a92;
+	white-space: nowrap;
+	flex: none;
+}
+</style>
