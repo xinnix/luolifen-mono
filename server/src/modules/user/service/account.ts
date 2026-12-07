@@ -35,6 +35,7 @@ import {
   PHONE_ALREADY_BOUND,
 } from '../constant/errorCode';
 import { isStaging } from '../../../comm/env';
+import { WarningWarningService } from '../../warning/service/warning';
 
 /**
  * 领取被阻断错误：CoolCommException 子类，附加机器码 blockCode。
@@ -103,6 +104,9 @@ export class UserAccountService extends BaseService {
 
   @Inject()
   youzanService: YouzanService;
+
+  @Inject()
+  warningWarningService: WarningWarningService;
 
   @Inject()
   ctx;
@@ -1129,7 +1133,7 @@ export class UserAccountService extends BaseService {
       brandAccount?.dealerId &&
       brandAccount.dealerId !== itemCode.currentDealerId
     ) {
-      this.coolEventManager.emit('warning.create', {
+      await this.warningWarningService.createWarning({
         dealerId: 1, // 窜货预警处理单位都是总部
         warningType: 'CROSS_AREA',
         level: 1,

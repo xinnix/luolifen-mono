@@ -1,9 +1,5 @@
 import { Init, Inject, Provide, Logger } from '@midwayjs/core';
-import {
-  BaseService,
-  CoolCommException,
-  CoolEventManager,
-} from '@cool-midway/core';
+import { BaseService, CoolCommException } from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
 import { Repository } from 'typeorm';
 import { ILogger } from '@midwayjs/logger';
@@ -16,6 +12,7 @@ import { ItemCodeBatchService } from './batch';
 import { DealerDealerEntity } from '../../dealer/entity/dealer';
 import { ProductPointEntity } from '../../product/entity/point';
 import { UserAccountService } from '../../user/service/account';
+import { WarningWarningService } from '../../warning/service/warning';
 import { UserInfoEntity } from '../../user/entity/info';
 import * as dayjs from 'dayjs';
 /**
@@ -51,7 +48,7 @@ export class ItemcodeVerifyLogService extends BaseService {
   itemCodeBatchService: ItemCodeBatchService;
 
   @Inject()
-  coolEventManager: CoolEventManager;
+  warningWarningService: WarningWarningService;
 
   @Inject()
   userAccountService: UserAccountService;
@@ -167,7 +164,7 @@ export class ItemcodeVerifyLogService extends BaseService {
       throw new CoolCommException('未找到该码信息');
     }
     if (codeInfo.status == 0) {
-      await this.coolEventManager.emit('warning.create', {
+      await this.warningWarningService.createWarning({
         dealerId: 1, // 窜货预警处理单位都是总部
         warningType: 'CROSS_AREA',
         detail: `产品码：${decryptedCode}，并未收箱，但被扫码验证`,
@@ -186,7 +183,7 @@ export class ItemcodeVerifyLogService extends BaseService {
     }
     if (codeInfo.isInStore === 0) {
       // 发出窜货预警事件
-      await this.coolEventManager.emit('warning.create', {
+      await this.warningWarningService.createWarning({
         dealerId: 1, // 窜货预警处理单位都是总部
         warningType: 'CROSS_AREA',
         level: 1,
@@ -210,7 +207,7 @@ export class ItemcodeVerifyLogService extends BaseService {
         );
         storeDistanceKm = distance;
         if (distance > 100) {
-          await this.coolEventManager.emit('warning.create', {
+          await this.warningWarningService.createWarning({
             dealerId: 1, // 窜货预警处理单位都是总部
             warningType: 'CROSS_AREA',
             level: 2,
@@ -221,7 +218,7 @@ export class ItemcodeVerifyLogService extends BaseService {
     }
     if (codeInfo && codeInfo.transferStatus === 1) {
       // 发出窜货预警事件
-      await this.coolEventManager.emit('warning.create', {
+      await this.warningWarningService.createWarning({
         dealerId: 1, // 窜货预警处理单位都是总部
         warningType: 'CROSS_AREA',
         level: 1,

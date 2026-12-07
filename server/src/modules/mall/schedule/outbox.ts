@@ -9,8 +9,9 @@ import { ILogger } from '@midwayjs/logger';
 import { MallOutboxService } from '../service/outbox';
 
 /**
- * 事件发件箱投递:每分钟捞待投递事件 POST 目标商城,
- * 失败指数退避,连续 7 次死信(拆分方案 §5.5)
+ * 事件发件箱投递:每分钟捞待投递事件 POST 目标商城事件端点。
+ * 失败按定制方案固定退避表重试,连续 7 次或非重试型 4xx 进死信;
+ * staging 只记日志不发真实外发请求。
  */
 @Provide()
 @Schedule({

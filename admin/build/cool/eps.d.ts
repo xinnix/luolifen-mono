@@ -3067,6 +3067,88 @@ declare namespace Eps {
 		[key: string]: any;
 	}
 
+	interface OpenNotifyOutboxEntity {
+		/**
+		 * ID
+		 */
+		id?: number;
+
+		/**
+		 * 全局唯一事件ID
+		 */
+		eventId?: string;
+
+		/**
+		 * 事件类型（OUTBOX_EVENT_TYPES，见开放通道契约）
+		 */
+		type?: string;
+
+		/**
+		 * 事件载荷(JSON)
+		 */
+		payload?: json;
+
+		/**
+		 * 目标商城事件接口
+		 */
+		target?: string;
+
+		/**
+		 * 目标商城凭据AppId（HMAC 签名用）
+		 */
+		targetAppId?: string;
+
+		/**
+		 * 状态
+		 */
+		status?: number;
+
+		/**
+		 * 已重试次数
+		 */
+		retryCount?: number;
+
+		/**
+		 * 下次投递时间
+		 */
+		nextRetryTime?: Date;
+
+		/**
+		 * 进入死信时间
+		 */
+		deadLetterTime?: Date;
+
+		/**
+		 * 最近一次投递错误
+		 */
+		lastError?: json;
+
+		/**
+		 * 关联业务类型(transfer/return/warning 等)
+		 */
+		relatedType?: string;
+
+		/**
+		 * 关联业务ID
+		 */
+		relatedId?: number;
+
+		/**
+		 * 创建时间
+		 */
+		createTime?: string;
+
+		/**
+		 * 更新时间
+		 */
+		updateTime?: string;
+
+		/**
+		 * 任意键值
+		 */
+		[key: string]: any;
+	}
+
 	interface NewsNewsEntity {
 		/**
 		 * ID
@@ -7770,6 +7852,39 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
+	interface MallOutbox {
+		/**
+		 * 死信手工重发（重置为待投递）
+		 */
+		redeliver(data?: any): Promise<any>;
+
+		/**
+		 * 单个信息
+		 */
+		info(data?: any): Promise<OpenNotifyOutboxEntity>;
+
+		/**
+		 * 分页查询
+		 */
+		page(data?: any): Promise<{
+			pagination: { size: number; page: number; total: number; [key: string]: any };
+			list: OpenNotifyOutboxEntity[];
+			[key: string]: any;
+		}>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: { redeliver: string; info: string; page: string };
+
+		/**
+		 * 权限状态
+		 */
+		_permission: { redeliver: boolean; info: boolean; page: boolean };
+
+		request: Service["request"];
+	}
+
 	interface NewsNews {
 		/**
 		 * 删除
@@ -9475,7 +9590,7 @@ declare namespace Eps {
 			productbatch: ItemcodeProductbatch;
 			verifyflow: ItemcodeVerifyflow;
 		};
-		mall: { credential: MallCredential };
+		mall: { credential: MallCredential; outbox: MallOutbox };
 		news: { news: NewsNews };
 		order: { goods: OrderGoods; order: OrderOrder };
 		plugin: { info: PluginInfo };

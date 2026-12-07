@@ -70,6 +70,31 @@
 						"childMenus": []
 					}
 				]
+			},
+			{
+				"name": "事件发件箱",
+				"router": "/openchannel/outbox",
+				"perms": null,
+				"type": 1,
+				"icon": "icon-quick",
+				"orderNum": 2,
+				"viewPath": "modules/mall/views/outbox.vue",
+				"keepAlive": true,
+				"isShow": true,
+				"childMenus": [
+					{
+						"name": "手工重发",
+						"router": null,
+						"perms": "mall:outbox:redeliver",
+						"type": 2,
+						"icon": null,
+						"orderNum": 1,
+						"viewPath": null,
+						"keepAlive": false,
+						"isShow": true,
+						"childMenus": []
+					}
+				]
 			}
 		]
 	}

@@ -1,4 +1,4 @@
-import { Provide, Logger, ILogger } from '@midwayjs/core';
+import { Provide, Inject, Logger, ILogger } from '@midwayjs/core';
 import {
   BaseService,
   CoolCommException,
@@ -18,6 +18,7 @@ import { BaseSysUserEntity } from '../../base/entity/sys/user';
 import { InventoryStockEntity } from '../../inventory/entity/stock';
 import { InventoryAdjustEntity } from '../../inventory/entity/adjust';
 import { DealerDealerEntity } from '../../dealer/entity/dealer';
+import { WarningWarningService } from '../../warning/service/warning';
 import * as crypto from 'crypto';
 
 /**
@@ -54,6 +55,9 @@ export class ItemCodeCodeService extends BaseService {
 
   @Logger()
   logger: ILogger;
+
+  @Inject()
+  warningWarningService: WarningWarningService;
 
   async getInfoByCode(code: string, source?: string, operatorId?: number) {
     let operator = null;
@@ -105,7 +109,7 @@ export class ItemCodeCodeService extends BaseService {
     }
 
     if (codeInfo.currentDealerId !== operator.dealerId) {
-      this.coolEventManager.emit('warning.create', {
+      await this.warningWarningService.createWarning({
         dealerId: 1, // 窜货预警处理单位都是总部
         warningType: 'CROSS_AREA',
         level: 1,
