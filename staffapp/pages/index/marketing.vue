@@ -336,7 +336,8 @@ function dispatchLabel(it: MallStaffContentItem) {
 
 function publishedTime(it: MallStaffContentItem, p: MallContentPlatform) {
 	if (!it.publishedPlatforms.includes(p)) return "";
-	return formatNewsTime(it.publishedAt || it.dispatchedAt) || "已发";
+	// 发布时间缺失就只标「已发」，不拿派发时间冒充发布时间
+	return it.publishedAt ? formatNewsTime(it.publishedAt) || "已发" : "已发";
 }
 
 function openDraft(it: MallStaffContentItem, p: MallContentPlatform) {

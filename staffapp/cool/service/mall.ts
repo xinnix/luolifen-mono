@@ -1423,7 +1423,7 @@ function platformFromWire(value: any): MallContentPlatform | null {
 	const key = text(value).toUpperCase();
 	if (!key) return null;
 	if (key === "FX" || key.includes("MOMENT")) return "fx";
-	if (key === "XHS" || key.includes("XIAOHONGSHU") || key.includes("RED")) return "xhs";
+	if (key === "XHS" || key.includes("XIAOHONGSHU")) return "xhs";
 	if (key === "DY" || key === "XDY" || key.includes("DOUYIN") || key.includes("TIKTOK")) return "dy";
 	return null;
 }
