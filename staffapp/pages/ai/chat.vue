@@ -83,7 +83,7 @@
 			</scroll-view>
 
 			<!-- 预设问题 chips(按角色定制,横滑;prefill 型点击后预填输入框引导带产品名提问) -->
-			<view v-if="chips.length" class="chips-row">
+			<view v-if="messages.length === 0 && chips.length" class="chips-row">
 				<scroll-view scroll-x class="chips-scroll">
 					<view class="chips-inner">
 						<view v-for="(c, ci) in chips" :key="ci" class="chip" @click="tapChip(c)">
@@ -117,279 +117,41 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, nextTick, ref } from "vue";
 import { onLoad, onUnload } from "@dcloudio/uni-app";
-import { useUserStore } from "/@/cool/store/user";
-import {
-	ensureMallSession,
-	mallAbort,
-	mallChatStream,
-	mallChatSync,
-	MallStreamUnsupportedError,
-	type MallChatCard,
-	type MallChatEvent,
-} from "/@/cool/service/mall";
+import { useAiChat } from "/@/hooks/useAiChat";
 
 /**
- * 问小芬(员工端 AI 对话,初步集成:问库存/问收发货)。
+ * 问小芬(员工端 AI 对话整页形态;交互主入口是各页「问小芬」半屏弹层)。
  *
- * 链路:本仓签票换会话(mall.ts)→ 美丽俱乐部 staff_chat(SSE 流式)→
- * 服务端按登录身份解析数据范围查一物一码(只读)。
- * 交互范式照 demo:阶段提示 → 工具标签带耗时 → 正文 + 数据卡 → 跳转,合规注脚常驻。
+ * 会话逻辑抽在 useAiChat(mall.ts 链路:本仓签票换会话 → 美丽俱乐部
+ * staff_chat SSE 流式 → 按登录身份查一物一码,只读),整页与弹层共用,
+ * 本页只保留整页布局与 chips 显隐策略(仅空会话显示)。
  * 流式不可用(低版本微信)自动降级同步一问一答。
  */
 
-const user = useUserStore();
+const {
+	messages,
+	input,
+	inputFocus,
+	sending,
+	anchorId,
+	subtitle,
+	chips,
+	send,
+	tapChip,
+	goAction,
+	warmSession,
+	dispose,
+} = useAiChat();
 
-/** 轻提示(项目惯例:uni.showToast icon none) */
-function toast(msg: string) {
-	uni.showToast({ title: msg, icon: "none" });
-}
-
-// ============================================
-// 会话状态
-// ============================================
-
-interface ChatTool {
-	/** 工具名(tool_start/tool_end 按 name 对齐;tool_end 契约无 label) */
-	name: string;
-	label: string;
-	ms?: number;
-	ok?: boolean;
-}
-
-interface ChatMessage {
-	id: number;
-	role: "user" | "assistant";
-	/** 用户提问 / 助手正文 */
-	content: string;
-	/** 阶段提示(「正在查询数据…」) */
-	stage?: string;
-	/** 工具标签行(带耗时) */
-	tools?: ChatTool[];
-	/** 数据卡 */
-	cards?: MallChatCard[];
-	/** 跳转动作 */
-	actions?: Array<{ key: string; label: string }>;
-	/** 打字中指示 */
-	typing?: boolean;
-	/** 错误样式 */
-	isError?: boolean;
-}
-
-let msgSeq = 0;
-const messages = ref<ChatMessage[]>([]);
-const input = ref("");
-const inputFocus = ref(false);
-const sending = ref(false);
-/** scroll-into-view 锚点(空↔chat-bottom 切换触发滚动) */
-const anchorId = ref("chat-bottom");
-/** 页面已离开/会话已重置:中断流后不再补发同步兜底 */
-let disposed = false;
-/** 换会话返回的员工身份(优先于本地 user.info 做角色化) */
-const sessionStaff = ref<{ name?: string; scope?: string } | null>(null);
-
-/** 角色判定:优先 exchange 返回 scope,兜底本地 user.info(总部铁律 dealerId==1) */
-const dealer = computed(() => user.info?.admin?.dealer);
-const isStoreScope = computed(() => {
-	if (sessionStaff.value?.scope) return sessionStaff.value.scope === "STORE";
-	return dealer.value?.isStore === 1;
-});
-const isHqScope = computed(() => {
-	if (sessionStaff.value?.scope) return sessionStaff.value.scope === "HQ";
-	return user.info?.dealerId === 1;
-});
-
-/** 角色化副标题(demo 范式:店长「店里的事,问我就行」) */
-const subtitle = computed(() => {
-	if (isStoreScope.value) return "店里的事,问我就行";
-	if (isHqScope.value) return "全辖区的事,问我就行";
-	return "辖区的事,问我就行";
-});
-
-/** 预设问题 chips(P0 只放库存/收发货两类,全部可答;prefill 型引导带产品名输入) */
-interface ChatChip {
-	label: string;
-	/** 直接发送的问题;省略则预填输入框 */
-	q?: string;
-	/** 预填内容 */
-	prefill?: string;
-}
-
-const chips = computed<ChatChip[]>(() => {
-	if (messages.value.length > 0) return [];
-	return [
-		{
-			label: isStoreScope.value ? "店里哪些货快没了" : "辖区哪些门店的货快没了",
-			q: isStoreScope.value ? "店里哪些货快没了" : "辖区哪些门店的货快没了",
-		},
-		{ label: "帮我看看最近的在途单", q: "帮我看看最近的在途单" },
-		{ label: "最近有哪些待收货", q: "最近有哪些待收货" },
-		{ label: "帮我查一下 XX 还有多少货", prefill: "帮我查一下" },
-	];
-});
-
-/** chips 点击:prefill 型预填输入框并聚焦(引导补产品名),其余直接发 */
-function tapChip(c: ChatChip) {
-	if (c.prefill !== undefined) {
-		input.value = c.prefill;
-		inputFocus.value = false;
-		nextTick(() => {
-			inputFocus.value = true;
-		});
-		return;
-	}
-	send(c.q || c.label);
-}
-
-/** 跳转白名单(服务端只发语义 key,URL 映射在客户端;白名单外忽略) */
-const ACTION_PATHS: Record<string, string> = {
-	go_receive_list: "/pages/transfer/inBoundList",
-	go_deliver_list: "/pages/transfer/outBoundList",
-};
-
-function goAction(a: { key: string; label: string }) {
-	const path = ACTION_PATHS[a.key];
-	if (!path) {
-		// 白名单外的动作键忽略(契约外 key 不引导用户)
-		return;
-	}
-	uni.navigateTo({ url: path });
-}
-
-// ============================================
-// 发送与流式编排
-// ============================================
-
-/** 滚到底:锚点置空再 nextTick 挂回,保证每次都触发 */
-function scrollToBottom() {
-	anchorId.value = "";
-	nextTick(() => {
-		anchorId.value = "chat-bottom";
-	});
-}
-
-/** 取最近纯文本历史(卡片/工具行不回传;P0 无状态,前端携带;2000 字符与 ≤20 条是服务端硬限) */
-function buildHistory() {
-	return messages.value
-		.filter((m) => !!m.content && !m.isError)
-		.slice(-10)
-		.map((m) => ({ role: m.role, content: m.content.slice(0, 2000) }));
-}
-
-async function send(text?: string) {
-	const question = (text ?? input.value).trim();
-	if (!question || sending.value) return;
-	input.value = "";
-
-	// 用户气泡 + 助手占位;占位取数组尾部代理引用,后续直接改它才走响应式
-	messages.value.push({ id: ++msgSeq, role: "user", content: question });
-	messages.value.push({ id: ++msgSeq, role: "assistant", content: "", typing: true });
-	const assistant = messages.value[messages.value.length - 1];
-	sending.value = true;
-	scrollToBottom();
-
-	const onEvent = (e: MallChatEvent) => {
-		if (disposed) return;
-		switch (e.type) {
-			case "stage":
-				// 第一拍:阶段提示替换打字指示
-				assistant.typing = false;
-				assistant.stage = e.text || "";
-				break;
-			case "tool_start":
-				assistant.tools = [
-					...(assistant.tools || []),
-					{ name: e.name || "", label: e.label || e.name || "查询" },
-				];
-				break;
-			case "tool_end": {
-				// 工具行按 name 对齐补耗时(tool_end 契约无 label)
-				const tools = [...(assistant.tools || [])];
-				const idx = tools.map((t) => t.name).lastIndexOf(e.name || "");
-				if (idx >= 0) tools[idx] = { ...tools[idx], ms: e.ms, ok: e.ok };
-				assistant.tools = tools;
-				break;
-			}
-			case "delta":
-				// 第三拍:正文增量拼装
-				assistant.typing = false;
-				assistant.stage = "";
-				assistant.content += e.text || "";
-				break;
-			case "done":
-				// 收尾拍:数据卡 + 跳转动作
-				assistant.typing = false;
-				assistant.stage = "";
-				if (e.attachments?.length) assistant.cards = e.attachments;
-				if (e.actions?.length) assistant.actions = e.actions;
-				break;
-			case "error":
-				assistant.typing = false;
-				assistant.stage = "";
-				if (!assistant.content) {
-					assistant.content = e.message || "这次没能查完,请缩小问题再试";
-					assistant.isError = true;
-				}
-				break;
-		}
-		scrollToBottom();
-	};
-
-	const finish = () => {
-		if (disposed) return;
-		assistant.typing = false;
-		assistant.stage = "";
-		if (!assistant.content && !assistant.cards?.length) {
-			assistant.content = "这次没能查完,请缩小问题再试";
-			assistant.isError = true;
-		}
-		sending.value = false;
-		scrollToBottom();
-	};
-
-	// 主路径走同步一问一答(参照美丽俱乐部 miniapp 的成熟方案):
-	// 开发者工具 enableChunked/onChunkReceived 常不触发,SSE 事件收不到但
-	// success 正常 resolve,不进降级分支 → 表面「没能查完」实际服务端已答。
-	// onEvent 流式渲染逻辑保留,真机验证流式可用后再切回 mallChatStream。
-	try {
-		const result = await mallChatSync<{
-			reply: string;
-			attachments?: MallChatCard[];
-			actions?: Array<{ key: string; label: string }>;
-		}>("/api/staff/chat", { messages: buildHistory() });
-		if (disposed) return;
-		assistant.content = result.reply;
-		assistant.cards = result.attachments;
-		assistant.actions = result.actions;
-		finish();
-	} catch (e2: any) {
-		if (disposed) return;
-		// 未就绪/网络不通统一口径(方案 D8 降级文案)
-		const raw = e2?.message || "";
-		assistant.content = raw.includes("服务暂不可用")
-			? "小芬还在搭建中,请稍后再试"
-			: raw || "这次没能查完,请缩小问题再试";
-		assistant.isError = true;
-		finish();
-	}
-}
-
-// 进入页面兜底建会话(失败静默,发问时再走报错文案);成功记录员工身份做角色化
+// 进入页面兜底建会话(失败静默,发问时再走报错文案)
 onLoad(() => {
-	ensureMallSession()
-		.then((s) => {
-			sessionStaff.value = s.staff || null;
-		})
-		.catch(() => {
-			// 静默:未就绪不影响浏览,发问时统一报「小芬还在搭建中」
-		});
+	warmSession();
 });
 
 // 页面离开中断流式(防后台持续收流与离页兜底请求)
 onUnload(() => {
-	disposed = true;
-	mallAbort();
+	dispose();
 });
 </script>
 

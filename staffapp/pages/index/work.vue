@@ -119,7 +119,7 @@
 				</view>
 
 				<view class="function-grid">
-					<view class="function-item" @click="goToAiChat">
+					<view class="function-item" @click="sheetVisible = true">
 						<view class="function-icon ai">
 							<uni-icons type="chatbubble-filled" size="24" color="#2563EB"></uni-icons>
 						</view>
@@ -193,6 +193,9 @@
 		<!-- 账号切换弹层 -->
 		<account-switch v-model="switcherVisible" />
 
+		<!-- 问小芬半屏弹层(与各页 ai-dock 同一入口) -->
+		<ai-sheet v-model="sheetVisible" />
+
 		<tabbar />
 	</cl-page>
 </template>
@@ -202,6 +205,7 @@ import { ref, computed } from "vue";
 import { useUserStore } from "/@/cool/store/user";
 import Tabbar from "./components/tabbar.vue";
 import AccountSwitch from "/@/components/account-switch.vue";
+import AiSheet from "/@/components/ai-sheet.vue";
 import { onLoad, onShow } from "@dcloudio/uni-app";
 import { mockNotices, mockTodos, loadWorkStats, fallbackWorkStats, type WorkStats } from "./mock";
 
@@ -209,6 +213,9 @@ const user = useUserStore();
 
 // 账号切换弹层
 const switcherVisible = ref(false);
+
+// 问小芬弹层(会话建立由弹层内部 useAiChat 兜底)
+const sheetVisible = ref(false);
 
 // 发货按钮标题:门店显示退货管理,经销商显示发货/退货管理(口径与用户退货按钮一致)
 const deliverTitle = computed(() =>
@@ -300,11 +307,6 @@ const onMoreAction = () => {
 // 统一页面跳转
 const goPage = (path: string) => {
 	uni.navigateTo({ url: path });
-};
-
-// 跳转到 AI 助手（问小芬；会话建立由页面内部 ensureMallSession 兜底）
-const goToAiChat = () => {
-	goPage("/pages/ai/chat");
 };
 
 // 跳转到收货列表
