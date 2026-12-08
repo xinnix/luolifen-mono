@@ -1065,7 +1065,8 @@ export function mallStaffTaskComplete(id: string, outcome: string) {
 }
 
 export function mallStaffTaskReschedule(id: string, dueAt: string) {
-	return mallStaffTaskAction(id, "reschedule", { dueAt });
+	// 契约：reschedule 请求体为 { triggerAt }（strict zod，不收 dueAt）
+	return mallStaffTaskAction(id, "reschedule", { triggerAt: dueAt });
 }
 
 export async function mallStaffTaskScript(id: string): Promise<{ script: string; alt: string }> {
@@ -1124,13 +1125,14 @@ export async function mallStaffFulfillOrder(orderId: string): Promise<MallStaffF
 
 // ============================================
 // M5-T 任务汇总 + 分页
-// 契约按 M5 方案 §三.3.4 替身开发：
+// 契约按 meiliclub main（M5-T @e05ae0e0 实装）对齐：
 //   GET /api/staff/stats
 //     → { summary:{ type:'self'|'people', title, done?, total?, foot?,
 //                  rows?:[{ name, sub, todo, done, pct }] },
 //         monthly:{ todayTasks, completedTasks, pendingTasks, monthlyTasks } }
-//   GET /api/staff/tasks?status=&page=&pageSize= → { items, total }
-// people 行同时兼容 mock 先例的 od(逾期数) 字段；字段缺失一律给空态兜底。
+//       SELF=个人型；STORE=个人型+按员工 rows（本店）；DEALER/HQ=门店聚合 rows
+//   GET /api/staff/tasks?status=&limit=（limit 1-100，默认 50；strict zod，
+//       无 page/pageSize）→ 裸数组（无 total）。前端用「累计 limit 重取」模拟加载更多。
 // ============================================
 
 export interface MallStaffStatsRow {
@@ -1227,23 +1229,19 @@ export async function mallStaffStats(): Promise<MallStaffStats> {
 	return normalizeStats(raw);
 }
 
-/** 任务列表分页版；total 未知时退回本页条数。 */
-export async function mallStaffTasksPage(
+/** 任务列表（契约：status + limit 1-100；响应为裸数组，无 total）。 */
+export async function mallStaffTasksLimit(
 	status: MallStaffTaskStatus,
-	page = 1,
-	pageSize = 20
-): Promise<{ items: MallStaffTask[]; total: number }> {
-	const params: string[] = [`page=${page}`, `pageSize=${pageSize}`];
+	limit: number
+): Promise<MallStaffTask[]> {
+	const params: string[] = [`limit=${Math.min(Math.max(Math.floor(limit) || 20, 1), 100)}`];
 	if (status) {
 		params.unshift(`status=${encodeURIComponent(status)}`);
 	}
 	const raw = await mallRequest(`/api/staff/tasks?${params.join("&")}`, undefined, true, "GET");
-	const body = unwrapMallBody<any>(raw);
-	const items = arrayFrom(body)
+	return arrayFrom(unwrapMallBody<any>(raw))
 		.map((t) => normalizeTask(t))
 		.filter((t): t is MallStaffTask => !!t);
-	const total = numOf(pickFirst(body?.total, body?.count)) ?? items.length;
-	return { items, total };
 }
 
 // ============================================
@@ -1337,6 +1335,9 @@ export async function mallStaffInfoList(
 		params.unshift(`category=${encodeURIComponent(category)}`);
 	}
 	const raw = await mallRequest(`/api/staff/info?${params.join("&")}`, undefined, true, "GET");
+	// 实测外壳为平铺：{success, data:[行数组], total, page, pageSize, totalPages}——
+	// total 在外壳顶层，剥 data 后只剩行数组，故从原响应与拆包结果两处取。
+	const envelope = raw && typeof raw === "object" ? raw : {};
 	const body = unwrapMallBody<any>(raw) || {};
 	const items = arrayFrom(body)
 		.map(normalizeInfoItem)
@@ -1347,7 +1348,7 @@ export async function mallStaffInfoList(
 		.filter(Boolean);
 	return {
 		items,
-		total: numOf(pickFirst(body.total, body.count)) ?? items.length,
+		total: numOf(pickFirst(envelope.total, body.total, body.count)) ?? items.length,
 		categories: Array.from(new Set(serverCats)),
 	};
 }

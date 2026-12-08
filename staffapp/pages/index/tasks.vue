@@ -100,7 +100,8 @@
 						<view class="lf-btn is-ghost is-sm retry" @tap="loadTasks">重新加载</view>
 					</view>
 					<template v-else>
-						<view v-if="!summaryIsPeople && (summary.total ?? 0) > 0" class="summary">
+						<!-- 契约三形态：SELF=个人段；STORE=个人段+按员工 rows；DEALER/HQ=rows 表 -->
+						<view v-if="hasSelfSummary && (summary.total ?? 0) > 0" class="summary">
 							<view class="summary__title">
 								<text>{{ summary.title }}</text>
 								<text class="summary__num">{{ summary.done ?? 0 }} / {{ summary.total ?? 0 }}</text>
@@ -114,7 +115,7 @@
 							</view>
 						</view>
 
-						<view v-else-if="summaryIsPeople && summaryRows.length" class="summary">
+						<view v-if="summaryRows.length" class="summary">
 							<view class="summary__title"><text>{{ summary.title }}</text></view>
 							<view class="people">
 								<view v-for="(row, i) in summaryRows" :key="i" class="people__row">
@@ -199,20 +200,22 @@ import { MOCK } from "/@/config/mock";
 import {
 	mallStaffStats,
 	mallStaffTaskComplete,
-	mallStaffTasksPage,
+	mallStaffTasksLimit,
 	type MallStaffStatsRow,
 	type MallStaffStatsSummary,
 	type MallStaffTask,
 } from "/@/cool/service/mall";
-import { refreshStaffBadge, setStaffBadge } from "/@/state/staff-badge";
+import { refreshStaffBadge } from "/@/state/staff-badge";
 import { useStaffBadgeRefresh } from "/@/hooks/staff-badge";
 import { toast } from "/@/utils/feedback";
 import { staffServiceErrorMessage } from "/@/utils/staff-errors";
-import { kindOf, taskStatusLabel, toneOf } from "/@/utils/staff-view";
+import { kindOf, outcomeLabel, outcomeToEnum, taskStatusLabel, toneOf } from "/@/utils/staff-view";
 
 type DoneRow = [string, string, string, string];
 
 const PAGE_SIZE = 20;
+/** 后端 tasks 列表 limit 上限（契约 1-100）。 */
+const MAX_LIMIT = 100;
 
 const tab = ref<"todo" | "done">("todo");
 const sheetVisible = ref(false);
@@ -233,12 +236,8 @@ if (MOCK) void ensureMock();
 
 const pending = ref<MallStaffTask[]>([]);
 const done = ref<MallStaffTask[]>([]);
-const pendingTotal = ref(0);
-const doneTotal = ref(0);
-const pendingPage = ref(1);
-const donePage = ref(1);
-const pendingLast = ref(0);
-const doneLast = ref(0);
+const pendingLimit = ref(PAGE_SIZE);
+const doneLimit = ref(PAGE_SIZE);
 const pendingMore = ref(false);
 const doneMore = ref(false);
 const loading = ref(false);
@@ -257,7 +256,7 @@ const doneRows = computed<DoneRow[]>(() => {
 			[
 				t.kind,
 				t.title,
-				t.outcome || taskStatusLabel(t.status),
+				outcomeLabel(t.outcome) || taskStatusLabel(t.status),
 				t.due || "",
 			] as DoneRow
 	);
@@ -275,14 +274,19 @@ const summary = computed<any>(() => {
 		foot: "来自任务接口",
 	};
 });
-const summaryIsPeople = computed(() => summary.value?.type === "people");
+/** 契约：rows 与个人段互相独立（STORE=个人段+rows，DEALER=仅 rows，SELF=仅个人段）。 */
 const summaryRows = computed<MallStaffStatsRow[]>(() =>
-	(summaryIsPeople.value ? summary.value?.rows || [] : []) as MallStaffStatsRow[]
+	(summary.value?.rows || []) as MallStaffStatsRow[]
 );
+const hasSelfSummary = computed(() => {
+	const s = summary.value;
+	if (!s) return false;
+	return (s.done ?? null) !== null || (s.total ?? null) !== null;
+});
 const todayDue = computed(() => todoTasks.value.filter((t) => String(t.due || "").startsWith("今天")).length);
 const selfPct = computed(() => {
 	const s = summary.value;
-	if (summaryIsPeople.value || !s.total) return 0;
+	if (!s || s.total === null || s.total === undefined || !s.total) return 0;
 	const doneNum = Number(s.done ?? 0);
 	return Number(((doneNum / s.total) * 100).toFixed(1));
 });
@@ -305,29 +309,16 @@ function rowMeta(row: MallStaffStatsRow): string {
 	return `待办 ${row.todo}`;
 }
 
-function applyPage(
-	status: "PENDING" | "DONE",
-	res: { items: MallStaffTask[]; total: number },
-	append: boolean
-) {
+/** 契约无 page/total：用「累计 limit 重取」模拟加载更多；响应按同序覆盖。 */
+function applyLimit(status: "PENDING" | "DONE", items: MallStaffTask[], limit: number) {
 	const isPending = status === "PENDING";
 	const target = isPending ? pending : done;
-	const pageRef = isPending ? pendingPage : donePage;
-	const totalRef = isPending ? pendingTotal : doneTotal;
-	const lastRef = isPending ? pendingLast : doneLast;
+	const limitRef = isPending ? pendingLimit : doneLimit;
 	const moreRef = isPending ? pendingMore : doneMore;
-	const known = new Set(target.value.map((t) => t.id));
-	const fresh = append ? res.items.filter((t) => !known.has(t.id)) : res.items;
-	// 追加去重后一无所获：后端不识别分页，锁住加载更多
-	if (append && res.items.length && !fresh.length) {
-		moreRef.value = false;
-		return;
-	}
-	target.value = append ? [...target.value, ...fresh] : res.items;
-	totalRef.value = res.total || totalRef.value;
-	lastRef.value = res.items.length;
-	pageRef.value = append ? pageRef.value + 1 : 1;
-	moreRef.value = target.value.length < totalRef.value || lastRef.value >= PAGE_SIZE;
+	target.value = items;
+	limitRef.value = limit;
+	// 返回满页且还没到 100 上限，才认为可能还有更多
+	moreRef.value = items.length >= limit && limit < MAX_LIMIT;
 }
 
 async function loadTasks() {
@@ -340,23 +331,19 @@ async function loadTasks() {
 			return;
 		}
 		const [p, d] = await Promise.all([
-			mallStaffTasksPage("PENDING", 1, PAGE_SIZE),
-			mallStaffTasksPage("DONE", 1, PAGE_SIZE),
+			mallStaffTasksLimit("PENDING", PAGE_SIZE),
+			mallStaffTasksLimit("DONE", PAGE_SIZE),
 		]);
 		if (seq !== requestSeq) return;
-		applyPage("PENDING", p, false);
-		applyPage("DONE", d, false);
-		setStaffBadge(p.total);
+		applyLimit("PENDING", p, PAGE_SIZE);
+		applyLimit("DONE", d, PAGE_SIZE);
 	} catch (err: any) {
 		if (seq === requestSeq) {
 			error.value = staffServiceErrorMessage(err);
 			pending.value = [];
 			done.value = [];
-			pendingTotal.value = 0;
-			doneTotal.value = 0;
 			pendingMore.value = false;
 			doneMore.value = false;
-			setStaffBadge(0);
 		}
 	} finally {
 		if (seq === requestSeq) loading.value = false;
@@ -384,10 +371,13 @@ async function loadMore() {
 	loadingMore.value = true;
 	try {
 		const status: "PENDING" | "DONE" = tabAtStart === "todo" ? "PENDING" : "DONE";
-		const nextPage = (tabAtStart === "todo" ? pendingPage : donePage).value + 1;
-		const res = await mallStaffTasksPage(status, nextPage, PAGE_SIZE);
+		const nextLimit = Math.min(
+			(tabAtStart === "todo" ? pendingLimit : doneLimit).value + PAGE_SIZE,
+			MAX_LIMIT
+		);
+		const items = await mallStaffTasksLimit(status, nextLimit);
 		if (tab.value !== tabAtStart) return;
-		applyPage(status, res, true);
+		applyLimit(status, items, nextLimit);
 	} catch (err: any) {
 		toast(staffServiceErrorMessage(err));
 	} finally {
@@ -414,7 +404,8 @@ async function complete(id: string) {
 		return;
 	}
 	try {
-		await mallStaffTaskComplete(id, "已联系");
+		// 契约：complete 请求体 outcome 必须是后端枚举（CONTACTED），中文标签只用于展示
+		await mallStaffTaskComplete(id, outcomeToEnum("已联系"));
 		toast("已登记完成");
 		await Promise.all([loadTasks(), loadStats(), refreshStaffBadge()]);
 	} catch (err: any) {

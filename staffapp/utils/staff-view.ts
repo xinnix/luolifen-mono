@@ -33,6 +33,28 @@ export const KIND_TONE: Record<string, string> = {
 
 export const TASK_RESULTS = ["未接通", "已联系", "有意向", "已复购"];
 
+/** 后端 outcome 枚举 → 中文标签（契约 StaffTaskOutcomeSchema：NOT_REACHED/CONTACTED/INTERESTED/REPURCHASED）。 */
+const TASK_OUTCOME_LABEL: Record<string, string> = {
+	NOT_REACHED: "未接通",
+	CONTACTED: "已联系",
+	INTERESTED: "有意向",
+	REPURCHASED: "已复购",
+};
+
+/** 后端枚举 → 中文标签；未知值原样返回（后端新增枚举时不至于显示成空）。 */
+export function outcomeLabel(outcome: string | null | undefined): string {
+	if (!outcome) return "";
+	return TASK_OUTCOME_LABEL[outcome] || outcome;
+}
+
+/** 中文标签 → 后端枚举；非标签值（已是枚举）原样返回。 */
+export function outcomeToEnum(label: string): string {
+	for (const [en, zh] of Object.entries(TASK_OUTCOME_LABEL)) {
+		if (zh === label) return en;
+	}
+	return label;
+}
+
 const TASK_STATUS_LABEL: Record<string, string> = {
 	PENDING: "待办",
 	DONE: "已完成",
