@@ -118,6 +118,7 @@ pnpm lint:fix         # Fix code style issues
 - **Routing**: Vue Router with permission-based access control
 - **API**: Auto-generated service layer from backend endpoints
 - **Modules**: Feature-based modules in `src/modules/`
+- **Verification**: when verifying page behavior, use the ego-lite browser (the `ego-browser` skill) to open the page, interact and confirm with screenshots — don't judge from code alone. Local admin dev: `http://localhost:9000`.
 
 ### Mini Programs (UniApp Framework)
 - **Framework**: UniApp with Vue 3 for cross-platform mobile development

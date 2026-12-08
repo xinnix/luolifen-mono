@@ -104,6 +104,7 @@ These are enforced by team rules (`server/.cursorrules`, `server/.cursor/rules/*
 - **Services:** generated from backend EPS metadata — call `await this.service.<module>.<entity>.<method>(params)`. Never hardcode by hand.
 - **Routes/menus** are registered through menu.json / `config.ts` views+pipes (permission-controlled), not by registering routes manually.
 - **Busy table pages** (dealer trees etc.) use El-Table `lazy` + `load` for on-demand node loading rather than loading full trees.
+- **Verification:** when verifying page behavior, use the ego-lite browser (the `ego-browser` skill) to open the page, interact and confirm with screenshots — don't judge from code alone. Local admin dev: `http://localhost:9000`.
 
 ## Business Domain Conventions
 
