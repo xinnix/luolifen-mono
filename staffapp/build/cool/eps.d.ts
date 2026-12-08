@@ -2576,6 +2576,16 @@ declare namespace Eps {
 		verifyCode?: string;
 
 		/**
+		 * 核销员工ID(staff_staff.id，审计用)
+		 */
+		verifyStaffId?: number;
+
+		/**
+		 * 核销门店ID(dealer_dealer.id，审计用)
+		 */
+		verifyDealerId?: number;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: string;
@@ -3067,11 +3077,6 @@ declare namespace Eps {
 
 	interface CouponCoupon {
 		/**
-		 * verify
-		 */
-		verify(data?: any): Promise<any>;
-
-		/**
 		 * my
 		 */
 		my(data?: any): Promise<any>;
@@ -3079,12 +3084,12 @@ declare namespace Eps {
 		/**
 		 * 权限标识
 		 */
-		permission: { verify: string; my: string };
+		permission: { my: string };
 
 		/**
 		 * 权限状态
 		 */
-		_permission: { verify: boolean; my: boolean };
+		_permission: { my: boolean };
 
 		request: Service["request"];
 	}
@@ -4624,6 +4629,57 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
+	interface StaffBx {
+		/**
+		 * 员工端激活销售积分(美容师)
+		 */
+		activate(data?: any): Promise<any>;
+
+		/**
+		 * 员工端业绩登记(美导)
+		 */
+		add(data?: any): Promise<any>;
+
+		/**
+		 * 员工端美容师注册(门店)
+		 */
+		register(data?: any): Promise<any>;
+
+		/**
+		 * 员工端产品手册
+		 */
+		manual(data?: any): Promise<any>;
+
+		/**
+		 * 员工端存量券到店核销(门店柜台)
+		 */
+		verify(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			activate: string;
+			add: string;
+			register: string;
+			manual: string;
+			verify: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			activate: boolean;
+			add: boolean;
+			register: boolean;
+			manual: boolean;
+			verify: boolean;
+		};
+
+		request: Service["request"];
+	}
+
 	interface StaffInfo {
 		/**
 		 * 查询手机号可关联的管理员账号列表
@@ -5353,7 +5409,7 @@ declare namespace Eps {
 		order: { order: OrderOrder };
 		poster: { poster: PosterPoster };
 		product: { point: ProductPoint; product: ProductProduct; tag: ProductTag };
-		staff: { info: StaffInfo; login: StaffLogin; ticket: StaffTicket };
+		staff: { bx: StaffBx; info: StaffInfo; login: StaffLogin; ticket: StaffTicket };
 		swagger: Swagger;
 		user: {
 			account: UserAccount;

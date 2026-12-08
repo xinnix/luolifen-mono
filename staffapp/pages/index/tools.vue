@@ -40,6 +40,18 @@
 						</view>
 					</view>
 
+					<view class="lf-sec tools-sec"><text class="lf-sec__title">门店服务</text></view>
+					<view class="tools-grid">
+						<view v-for="t in storeTools" :key="t.title" class="tool" @tap="onTool(t)">
+							<view class="tool__ico" :class="'is-' + t.tint">
+								<ui-icon :name="t.icon" :size="40" :color="iconColor(t.tint)" />
+							</view>
+							<text class="tool__title">{{ t.title }}</text>
+							<text class="tool__desc">{{ t.desc }}</text>
+							<text class="tool__tag">真接口</text>
+						</view>
+					</view>
+
 					<view class="lf-sec tools-sec"><text class="lf-sec__title">货与门店</text></view>
 					<view class="tools-grid">
 						<view v-for="t in legacyTools" :key="t.title" class="tool" @tap="onTool(t)">
@@ -48,18 +60,6 @@
 							</view>
 							<text class="tool__title">{{ t.title }}</text>
 							<text class="tool__desc">{{ t.desc }}</text>
-						</view>
-					</view>
-
-					<view class="lf-sec tools-sec"><text class="lf-sec__title">后续能力</text></view>
-					<view class="tools-grid">
-						<view v-for="t in soonTools" :key="t.title" class="tool is-soon" @tap="onTool(t)">
-							<view class="tool__ico" :class="'is-' + t.tint">
-								<ui-icon :name="t.icon" :size="40" :color="iconColor(t.tint)" />
-							</view>
-							<text class="tool__title">{{ t.title }}</text>
-							<text class="tool__desc">{{ t.desc }}</text>
-							<text class="tool__tag is-soon-tag">即将上线</text>
 						</view>
 					</view>
 
@@ -94,7 +94,6 @@ interface ToolEntry {
 	tint: string;
 	path?: string;
 	action?: string;
-	soon?: boolean;
 }
 
 const sheetVisible = ref(false);
@@ -127,12 +126,12 @@ const legacyTools: ToolEntry[] = [
 	{ icon: "grid", title: "商户进件", desc: "门店微信支付进件", tint: "blue", path: "/pages/merchant/apply" },
 	{ icon: "user", title: "我的账户", desc: "账号、门店与退出登录", tint: "violet", path: "/pages/index/my" },
 ];
-const soonTools: ToolEntry[] = [
-	{ icon: "mic", title: "业绩登记", desc: "后续批次开放", tint: "amber", soon: true },
-	{ icon: "spark", title: "激活积分", desc: "后续批次开放", tint: "green", soon: true },
-	{ icon: "check", title: "存量券核销", desc: "后续批次开放", tint: "blue", soon: true },
-	{ icon: "staff", title: "美容师注册", desc: "后续批次开放", tint: "violet", soon: true },
-	{ icon: "layers", title: "产品手册", desc: "后续批次开放", tint: "amber", soon: true },
+const storeTools: ToolEntry[] = [
+	{ icon: "mic", title: "业绩登记", desc: "扫码登记美导业绩", tint: "amber", path: "/pages/tools/bx-form?kind=performance" },
+	{ icon: "spark", title: "激活积分", desc: "激活本人销售积分", tint: "green", path: "/pages/tools/bx-form?kind=points" },
+	{ icon: "check", title: "存量券核销", desc: "门店柜台核销顾客券", tint: "blue", path: "/pages/tools/bx-form?kind=coupon" },
+	{ icon: "staff", title: "美容师注册", desc: "登记本店美容师", tint: "violet", path: "/pages/tools/bx-form?kind=expert" },
+	{ icon: "layers", title: "产品手册", desc: "按产品查看手册", tint: "amber", path: "/pages/tools/bx-form?kind=manual" },
 ];
 
 const COLORS: Record<string, string> = {
@@ -163,10 +162,6 @@ const dockPlaceholder = computed(() =>
 useStaffBadgeRefresh();
 
 function onTool(t: ToolEntry) {
-	if (t.soon) {
-		toast("即将上线");
-		return;
-	}
 	if (MOCK && mock.value) {
 		const url = t.action ? DEMO_ROUTES[t.action] : t.path;
 		if (url) {
@@ -214,12 +209,6 @@ function onTool(t: ToolEntry) {
 	opacity: 0.94;
 }
 
-.tool.is-soon {
-	background: #f5f5f7;
-	border-color: #ececf0;
-	opacity: 0.64;
-}
-
 .tool__ico {
 	width: 72rpx;
 	height: 72rpx;
@@ -260,11 +249,6 @@ function onTool(t: ToolEntry) {
 	color: #4a5530;
 	font-size: 19rpx;
 	line-height: 1.3;
-}
-
-.tool__tag.is-soon-tag {
-	background: #e9e9ee;
-	color: #8a8a92;
 }
 
 .note {
