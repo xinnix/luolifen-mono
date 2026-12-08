@@ -222,7 +222,7 @@ import {
 import { refreshStaffBadge } from "/@/state/staff-badge";
 import { copyText, toast } from "/@/utils/feedback";
 import { staffServiceErrorMessage } from "/@/utils/staff-errors";
-import { kindOf, taskStatusLabel, TASK_RESULTS, toneOf } from "/@/utils/staff-view";
+import { kindOf, outcomeLabel, outcomeToEnum, taskStatusLabel, TASK_RESULTS, toneOf } from "/@/utils/staff-view";
 
 const taskId = ref("");
 const sheetVisible = ref(false);
@@ -306,7 +306,8 @@ async function loadDetail() {
 		const detail = await mallStaffTask(taskId.value);
 		if (seq !== requestSeq) return;
 		task.value = detail;
-		resultValue.value = detail.outcome || "";
+		// 后端 outcome 是枚举（CONTACTED），结果行选项是中文标签，展示前转换
+		resultValue.value = outcomeLabel(detail.outcome);
 		scriptText.value = detail.script;
 		altText.value = detail.alt;
 		useAlt.value = false;
@@ -383,10 +384,11 @@ async function setResult(id: string, result: string) {
 	if (busy.value) return;
 	busy.value = true;
 	try {
-		await mallStaffTaskComplete(id, result);
+		// 契约：outcome 必须传后端枚举（CONTACTED），中文标签只用于展示
+		await mallStaffTaskComplete(id, outcomeToEnum(result));
 		resultValue.value = result;
 		if (task.value) {
-			task.value = { ...task.value, status: "DONE", outcome: result };
+			task.value = { ...task.value, status: "DONE", outcome: outcomeToEnum(result) };
 		}
 		toast("已登记：" + result);
 		void refreshStaffBadge();
