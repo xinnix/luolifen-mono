@@ -477,7 +477,7 @@ export const STAFF_TICKET_SCOPE = 'staff:ticket';
 export const STAFF_TICKET_KEY_SUFFIX = 'staff-ticket:v1';
 export const STAFF_TICKET_TTL_SECONDS = 120;
 
-/** 一物一码 → 商城事件类型(M1 货的事件;顾客类 M3 再补) */
+/** 一物一码 → 商城事件类型(M1 货事件 8 条 + M3-R 顾客类事件 5 条) */
 export const OUTBOX_EVENT_TYPES = {
   TRANSFER_DISPATCHED: 'transfer.dispatched',
   TRANSFER_CONFIRMED: 'transfer.confirmed',
@@ -487,6 +487,12 @@ export const OUTBOX_EVENT_TYPES = {
   TRANSFER_EXCEPTION_RESOLVED: 'transfer.exception_resolved',
   RETURN_REGISTERED: 'return.registered',
   STOCK_WARNING_CREATED: 'stock.warning_created',
+  // ─── M3-R 顾客类事件(2026-12-08;契约键表见 OUTBOX_PAYLOAD_CONTRACT)───
+  CUSTOMER_POINTS_CLAIMED: 'customer.points_claimed',
+  CUSTOMER_POINTS_CLAIMED_FIRST: 'customer.points_claimed_first',
+  PERFORMANCE_REGISTERED: 'performance.registered',
+  PERFORMANCE_WINDOW_EXPIRING: 'performance.window_expiring',
+  STAFF_DEACTIVATED: 'staff.deactivated',
 } as const;
 export type OutboxEventType =
   (typeof OUTBOX_EVENT_TYPES)[keyof typeof OUTBOX_EVENT_TYPES];
@@ -545,6 +551,27 @@ export const OUTBOX_PAYLOAD_CONTRACT: Record<OutboxEventType, readonly string[]>
   [OUTBOX_EVENT_TYPES.STOCK_WARNING_CREATED]: [
     'brandId', 'warningId', 'dealerExternalId', 'dealerPath', 'dealerName',
     'warningType', 'warningKind', 'productName', 'detail', 'level',
+  ],
+  // ─── M3-R 顾客类事件(契约键表为两仓 SSOT,一字不差;商城 ItemcodeEventPayloadSchema
+  //      同键声明。顾客事件不带 userId——商城按 phone 唯一解析 User,任务 payload 剥明文手机号)───
+  [OUTBOX_EVENT_TYPES.CUSTOMER_POINTS_CLAIMED]: [
+    'brandId', 'phone', 'isFirst', 'productId', 'productName',
+    'dealerExternalId', 'dealerPath',
+  ],
+  [OUTBOX_EVENT_TYPES.CUSTOMER_POINTS_CLAIMED_FIRST]: [
+    'brandId', 'phone', 'isFirst', 'productId', 'productName',
+    'dealerExternalId', 'dealerPath',
+  ],
+  [OUTBOX_EVENT_TYPES.PERFORMANCE_REGISTERED]: [
+    'brandId', 'guidePhone', 'guideExtId', 'productId', 'productName',
+    'amountFen', 'periodLabel', 'dealerExternalId', 'dealerPath',
+  ],
+  [OUTBOX_EVENT_TYPES.PERFORMANCE_WINDOW_EXPIRING]: [
+    'brandId', 'guidePhone', 'guideExtId', 'productId', 'productName',
+    'amountFen', 'periodLabel', 'dealerExternalId', 'dealerPath', 'expiryDate',
+  ],
+  [OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED]: [
+    'brandId', 'staffExtId', 'phone',
   ],
 };
 

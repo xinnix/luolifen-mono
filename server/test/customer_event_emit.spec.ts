@@ -1,0 +1,213 @@
+import 'reflect-metadata';
+import {
+  OUTBOX_EVENT_TYPES,
+  OUTBOX_PAYLOAD_CONTRACT,
+} from '../src/modules/mall/open_mall_contract';
+import { UserAccountService } from '../src/modules/user/service/account';
+import { UserGuidePerformanceService } from '../src/modules/user/service/performance';
+import { BaseSysUserService } from '../src/modules/base/service/sys/user';
+
+/**
+ * M3-R 顾客类事件埋点单测（与业务同事务 + 契约键集）：
+ * - 核销领分（claimBuyPointsInTx）：isFirst 判定、恒发 points_claimed、
+ *   首次同事务加发 points_claimed_first、emit 携带同一 queryRunner（同提交同回滚）；
+ * - 业绩登记（recordForGuide）：事务回调内 emit，dedupeKey=performance-registered-{recordId}；
+ * - 员工停用（update status=0）：adminId 反查员工行逐个发 staff.deactivated。
+ * emit 落行行为（同事务写 outbox 行）由 queryRunner 参数传递保证；MallOutboxService.emit mock 断言。
+ */
+
+const contractDeclared = (type: string, payload: Record<string, unknown>) => {
+  const declared = OUTBOX_PAYLOAD_CONTRACT[type as keyof typeof OUTBOX_PAYLOAD_CONTRACT] ?? [];
+  return Object.keys(payload).filter(k => !declared.includes(k));
+};
+
+/** mock queryRunner（CoolTransaction 运行时注入的同一形态） */
+function fakeQueryRunner() {
+  const manager: any = {
+    findOne: jest.fn(),
+    count: jest.fn(async () => 0),
+    save: jest.fn(async (_e: any, v: any) => v),
+    insert: jest.fn(async () => undefined),
+    getRepository: jest.fn(),
+  };
+  return { manager };
+}
+
+describe('核销领分埋点（customer.points_claimed / _first）', () => {
+  const buildAccountService = () => {
+    const emits: any[] = [];
+    const svc: any = new UserAccountService();
+    (svc as any).mallOutboxService = {
+      emit: jest.fn(async (p: any) => {
+        emits.push(p);
+      }),
+    };
+    return { svc, emits };
+  };
+
+  const baseArgs = {
+    userId: 9,
+    code: 'CODE1',
+    buyPoint: 100,
+    brandId: 1,
+    productName: '焕颜精华液',
+    dealerId: 88,
+    dealerName: '滨江银泰店',
+    phone: '13800000000',
+  };
+
+  it('首次领取：同事务恒发 points_claimed + 加发 points_claimed_first，载荷键集 ⊆ 契约', async () => {
+    const { svc, emits } = buildAccountService();
+    const qr = fakeQueryRunner();
+    qr.manager.findOne.mockResolvedValue({
+      id: 555,
+      productId: 501,
+      currentDealerId: 88,
+      isSold: 0,
+      exceptionPending: 0,
+      isQualityIssue: false,
+    });
+    qr.manager.count.mockResolvedValue(0); // 无历史购买积分流水 = 首次
+    (svc as any).awardUserPointsInTx = jest.fn(async () => undefined);
+    (svc as any).writeOffCodeInTx = jest.fn(async () => undefined);
+
+    await svc.claimBuyPointsInTx(baseArgs, qr as any);
+
+    expect(emits).toHaveLength(2);
+    const [main, first] = emits;
+    expect(main.type).toBe(OUTBOX_EVENT_TYPES.CUSTOMER_POINTS_CLAIMED);
+    expect(main.dedupeKey).toBe('points-claimed-9-CODE1');
+    expect(main.queryRunner).toBe(qr); // 同事务
+    expect(main.payload.isFirst).toBe(true);
+    expect(contractDeclared(main.type, main.payload)).toEqual([]);
+    expect(first.type).toBe(OUTBOX_EVENT_TYPES.CUSTOMER_POINTS_CLAIMED_FIRST);
+    expect(first.dedupeKey).toBe('points-claimed-first-9-CODE1');
+    expect(first.queryRunner).toBe(qr);
+    expect(first.payload.isFirst).toBe(true);
+    // 范围标记：码归属门店
+    expect(main.payload.dealerExternalId).toBe(88);
+    expect(main.payload.dealerPath).toEqual([88]);
+  });
+
+  it('非首次：只发 points_claimed 一条，isFirst=false', async () => {
+    const { svc, emits } = buildAccountService();
+    const qr = fakeQueryRunner();
+    qr.manager.findOne.mockResolvedValue({
+      id: 556,
+      productId: 501,
+      currentDealerId: 88,
+      isSold: 0,
+      exceptionPending: 0,
+      isQualityIssue: false,
+    });
+    qr.manager.count.mockResolvedValue(3);
+    (svc as any).awardUserPointsInTx = jest.fn(async () => undefined);
+    (svc as any).writeOffCodeInTx = jest.fn(async () => undefined);
+
+    await svc.claimBuyPointsInTx(baseArgs, qr as any);
+
+    expect(emits).toHaveLength(1);
+    expect(emits[0].payload.isFirst).toBe(false);
+    expect(contractDeclared(emits[0].type, emits[0].payload)).toEqual([]);
+  });
+});
+
+describe('业绩登记埋点（performance.registered）', () => {
+  it('登记事务内 emit：dedupeKey 带 recordId、queryRunner=manager、载荷键集 ⊆ 契约', async () => {
+    const emits: any[] = [];
+    const svc: any = new UserGuidePerformanceService();
+    (svc as any).mallOutboxService = {
+      emit: jest.fn(async (p: any) => {
+        emits.push(p);
+      }),
+    };
+    (svc as any).userInfoEntity = {
+      findOne: jest.fn(async () => ({ id: 7, identityId: 21, phone: '13800000000' })),
+    };
+    (svc as any).userGuideEntity = {
+      findOne: jest.fn(async () => ({
+        id: 21,
+        name: '美导小王',
+        phone: '13900000001',
+        brandId: 1,
+      })),
+    };
+    const manager: any = {
+      findOne: jest.fn(async (_e: any, opts: any) => {
+        // 锁码 / 查重 / 码信息 / conf 逐个返回
+        if (opts.where.codeValue) {
+          return {
+            codeValue: opts.where.codeValue,
+            isInStore: 1,
+            isSold: 1,
+            soldTime: new Date(),
+            currentDealerId: 88,
+          };
+        }
+        if (opts.where.code) return null; // 无既有业绩
+        return { guidePerformanceRecordDays: 3 }; // conf
+      }),
+      save: jest.fn(async (_e: any, v: any) => ({ ...v, id: 881, brandId: 1 })),
+    };
+    (svc as any).dataSource = {
+      transaction: async (fn: (m: any) => Promise<any>) => fn(manager),
+    };
+    (svc as any).confConfService = {
+      isProductCodeExpired: jest.fn(async () => false),
+    };
+
+    const record = await svc.recordForGuide(
+      { id: 21, phone: '13900000001', brandId: 1 },
+      { code: 'CODE2', productId: 501, productName: '焕颜精华液', brandId: 1 },
+    );
+
+    expect(record.id).toBe(881);
+    expect(emits).toHaveLength(1);
+    const emitParams = emits[0];
+    expect(emitParams.type).toBe(OUTBOX_EVENT_TYPES.PERFORMANCE_REGISTERED);
+    expect(emitParams.queryRunner).toBe(manager); // 同事务
+    expect(emitParams.dedupeKey).toBe('performance-registered-881');
+    expect(emitParams.payload.guideExtId).toBe(21);
+    expect(emitParams.payload.guidePhone).toBe('13900000001');
+    expect(emitParams.payload.dealerExternalId).toBe(88);
+    expect(emitParams.payload.dealerPath).toEqual([88]);
+    expect(contractDeclared(emitParams.type, emitParams.payload)).toEqual([]);
+  });
+});
+
+describe('员工停用埋点（staff.deactivated）', () => {
+  it('update status=0：adminId 反查员工行逐个 emit，载荷键集 ⊆ 契约', async () => {
+    const emits: any[] = [];
+    const svc: any = new BaseSysUserService();
+    (svc as any).mallOutboxService = {
+      emit: jest.fn(async (p: any) => {
+        emits.push(p);
+      }),
+    };
+    (svc as any).midwayCache = { del: jest.fn(async () => undefined) };
+    (svc as any).staffStaffEntity = {
+      find: jest.fn(async () => [{ id: 301, phone: '13700000001', adminId: 5 }]),
+    };
+    (svc as any).baseSysUserEntity = {
+      findOneBy: jest.fn(async () => ({ id: 5, dealerId: 88, phone: '13600000001' })),
+      save: jest.fn(async (v: any) => v),
+    };
+    (svc as any).dealerDealerEntity = {
+      findOneBy: jest.fn(async () => ({ id: 88, brandIds: ['1'] })),
+    };
+    (svc as any).updateUserRole = jest.fn(async () => undefined);
+
+    await svc.update({ id: 5, status: 0 });
+
+    expect(emits).toHaveLength(1);
+    const emitParams = emits[0];
+    expect(emitParams.type).toBe(OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED);
+    expect(emitParams.payload).toMatchObject({
+      brandId: 1,
+      staffExtId: 301,
+      phone: '13700000001',
+    });
+    expect(emitParams.dedupeKey).toMatch(/^staff-deactivated-301-\d+$/);
+    expect(contractDeclared(emitParams.type, emitParams.payload)).toEqual([]);
+  });
+});

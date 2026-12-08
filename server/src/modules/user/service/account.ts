@@ -36,6 +36,10 @@ import {
 } from '../constant/errorCode';
 import { isStaging } from '../../../comm/env';
 import { WarningWarningService } from '../../warning/service/warning';
+import { MallOutboxService } from '../../mall/service/outbox';
+import {
+  OUTBOX_EVENT_TYPES,
+} from '../../mall/open_mall_contract';
 
 /**
  * 领取被阻断错误：CoolCommException 子类，附加机器码 blockCode。
@@ -107,6 +111,9 @@ export class UserAccountService extends BaseService {
 
   @Inject()
   warningWarningService: WarningWarningService;
+
+  @Inject()
+  mallOutboxService: MallOutboxService;
 
   @Inject()
   ctx;
@@ -1428,6 +1435,17 @@ export class UserAccountService extends BaseService {
     // 锁内权威复查
     await this.recheckCodeClaimable(locked);
 
+    // M3-R 首次判定（加分前查同事务视图，本条加分记录尚未落库）：
+    // 该用户此前无有效购买积分流水 = 首次领取。并发同用户领不同码存在极小竞态窗口
+    // （不同码不同行锁），可接受——最坏两条都标记首次，各建一次新客回访。
+    let isFirst = false;
+    if (queryRunner) {
+      const priorClaims = await queryRunner.manager.count(UserAccountRecordEntity, {
+        where: { userId, source: 'BUY_PRODUCT', status: 1 },
+      });
+      isFirst = priorClaims === 0;
+    }
+
     // 用户积分到账（本地加分段；账户不存在时按扫码领分入口创建并绑定门店）
     await this.awardUserPointsInTx(queryRunner, {
       userId,
@@ -1454,6 +1472,42 @@ export class UserAccountService extends BaseService {
         points: buyPoint,
       },
     });
+
+    // M3-R 顾客类事件（与核销同事务落发件箱行，业务回滚事件行同回滚）：
+    // customer.points_claimed 恒发；首次领取同事务再发 customer.points_claimed_first。
+    // 契约键表见 mall/open_mall_contract OUTBOX_PAYLOAD_CONTRACT（两仓 SSOT，一字不差）。
+    // 范围标记照货事件同款：码归属门店 dealerExternalId + [同 id] 路径。
+    if (queryRunner) {
+      const payload = {
+        brandId: brandId,
+        phone: phone ?? '',
+        isFirst,
+        productId: locked.productId,
+        productName,
+        dealerExternalId: locked.currentDealerId,
+        dealerPath: locked.currentDealerId != null ? [locked.currentDealerId] : [],
+      };
+      await this.mallOutboxService.emit({
+        type: OUTBOX_EVENT_TYPES.CUSTOMER_POINTS_CLAIMED,
+        payload,
+        brandId,
+        relatedType: 'item_code_code',
+        relatedId: locked.id,
+        dedupeKey: `points-claimed-${userId}-${code}`,
+        queryRunner,
+      });
+      if (isFirst) {
+        await this.mallOutboxService.emit({
+          type: OUTBOX_EVENT_TYPES.CUSTOMER_POINTS_CLAIMED_FIRST,
+          payload: { ...payload, isFirst: true },
+          brandId,
+          relatedType: 'item_code_code',
+          relatedId: locked.id,
+          dedupeKey: `points-claimed-first-${userId}-${code}`,
+          queryRunner,
+        });
+      }
+    }
 
     return locked;
   }
