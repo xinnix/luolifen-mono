@@ -140,9 +140,10 @@ export class BaseSysUserService extends BaseService {
       info.roleLabels = roles
         .filter(e => info.roleIdList.includes(e.id))
         .map(e => e.label);
+      // 员工端展示与中文判断(如「店长」)都依赖 label,故 roleName 输出 label,name 兜底
       info.roleName = roles
         .filter(e => info.roleIdList.includes(e.id))
-        .map(e => e.name)
+        .map(e => e.label || e.name)
         .join(',');
     }
 

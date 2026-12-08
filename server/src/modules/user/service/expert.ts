@@ -107,11 +107,16 @@ export class UserExpertService extends BaseService {
       name,
       phone,
       dealerId: dealer.id,
-      area: dealer.province + '/' + dealer.city + '/' + dealer.district,
+      // 字段可能为空,拼接前过滤,避免写出 "undefined" 字面量
+      area: [dealer.province, dealer.city, dealer.district].filter(Boolean).join('/'),
       address: dealer.address,
       salerCode: this.generateSalerCode(),
-      dealerName: parentDealer?.name + '-' + parentDealer?.dealerCode,
-      storeName: dealer?.name + '-' + dealer?.dealerCode,
+      // 上级门店与 dealerCode 都可能缺失,任一缺失就降级,避免 "undefined-undefined"
+      dealerName:
+        parentDealer?.name && parentDealer?.dealerCode
+          ? `${parentDealer.name}-${parentDealer.dealerCode}`
+          : parentDealer?.name || '',
+      storeName: dealer.dealerCode ? `${dealer.name}-${dealer.dealerCode}` : dealer.name,
       createType: '人工录入',
       createBy: operator?.name || '管理员',
       status: 1,
