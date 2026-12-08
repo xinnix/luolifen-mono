@@ -21,13 +21,13 @@ pnpm build:mp-weixin  # 微信小程序发行 → dist/build/mp-weixin，用微�
 ## 自动生成文件（禁止手动修改）
 
 - `build/cool/eps.json`、`build/cool/eps.d.ts` 由后端 EPS 元数据**自动生成**，禁止手动编辑。
-- 生成方式：`vite.config.ts` 中的 `@cool-vue/vite-plugin`（`cool({ type: "app" })`）从后端接口元数据生成；**无论 dev 还是 build，EPS 统一从 `http://127.0.0.1:8001/app/base/comm/eps` 拉取**（`config/proxy.ts` 里刻意保留的注释行是插件正则的锚点，删了会拉不到）；本地后端未启动时自动回退用仓库内已提交的 `build/cool/eps.json`。拉取成功会回写这两个文件——**改过后端接口后编译一次，把刷新的 eps 文件随代码一起 commit**（与 `admin/` 约定一致），否则别人/CI 构建的产物接口是旧的。
+- 生成方式：`vite.config.ts` 中的 `@cool-vue/vite-plugin`（`cool({ type: "app" })`）从后端接口元数据生成；**无论 dev 还是 build，EPS 统一从 `http://127.0.0.1:8082/app/base/comm/eps` 拉取**（`config/proxy.ts` 里刻意保留的注释行是插件正则的锚点，删了会拉不到）；本地后端未启动时自动回退用仓库内已提交的 `build/cool/eps.json`。拉取成功会回写这两个文件——**改过后端接口后编译一次，把刷新的 eps 文件随代码一起 commit**（与 `admin/` 约定一致），否则别人/CI 构建的产物接口是旧的。
 - 前端 `service.*` 的类型与请求方法均来源于此。需要新增/调整接口时，**改后端 controller/entity 后重新生成**，不要手改这两个文件。
 - 已知噪音：后端 `/open/mall/code/claim.get` 路由名带点，生成的 `claim.get(...)` 类型签名非法，prettier 格式化 `eps.d.ts` 会报红字 `Failed to format`——**不阻断编译**，`eps.json` 与运行时产物不受影响。
 
 ## 连哪个环境
 
-- 开发：`pnpm dev:mp-weixin` 后连 `127.0.0.1:8001`。
+- 开发：`pnpm dev:mp-weixin` 后连 `127.0.0.1:8082`。
 - 正式：`https://yima.luolifen.cn`，`pnpm build:mp-weixin` 即得。
 - 线上测试环境：`https://staging-yima.luolifen.cn`。在项目根目录放一个**不入库**的 `.env.production.local`，两行：
   ```

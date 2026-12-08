@@ -44,7 +44,7 @@ Always use `-s subtree`: it maps the old repository's root onto `server/` (or `a
 
 ## Development Commands
 
-### Backend (`server/`, port 8001)
+### Backend (`server/`, port 8082)
 ```bash
 cd server/
 pnpm dev              # watch mode, local config (src/config/config.local.ts)
@@ -58,7 +58,7 @@ pnpm pm2:start / pm2:stop
 ```
 `pnpm dev` regenerates `src/index.ts` via `cool check`; `pnpm build` regenerates `src/entities.ts` (auto-generated, do not hand-edit).
 
-### Admin (`admin/`, dev port 9000)
+### Admin (`admin/`, dev port 9002)
 ```bash
 cd admin/
 pnpm dev              # vite dev, proxies /dev/* and /prod/* via src/config/proxy.ts
@@ -104,7 +104,7 @@ These are enforced by team rules (`server/.cursorrules`, `server/.cursor/rules/*
 - **Services:** generated from backend EPS metadata — call `await this.service.<module>.<entity>.<method>(params)`. Never hardcode by hand.
 - **Routes/menus** are registered through menu.json / `config.ts` views+pipes (permission-controlled), not by registering routes manually.
 - **Busy table pages** (dealer trees etc.) use El-Table `lazy` + `load` for on-demand node loading rather than loading full trees.
-- **Verification:** when verifying page behavior, use the ego-lite browser (the `ego-browser` skill) to open the page, interact and confirm with screenshots — don't judge from code alone. Local admin dev: `http://localhost:9000`.
+- **Verification:** when verifying page behavior, use the ego-lite browser (the `ego-browser` skill) to open the page, interact and confirm with screenshots — don't judge from code alone. Local admin dev: `http://localhost:9002`.
 
 ## Business Domain Conventions
 
@@ -118,7 +118,7 @@ Durable facts that trip up new code (see also project memory):
 
 Local dev (server `src/config/config.local.ts`):
 - MySQL defaults to `127.0.0.1:3306` / `root` / `lily-dev` (`synchronize: true`); Redis defaults to `127.0.0.1:6379` db `12`. All connection parameters come from environment variables: locally fill `MYSQL_PASSWORD` / `REDIS_PASSWORD` in the untracked `server/.env` (template `server/.env.example`) — passwords have no code fallback. Default cache store is file-based (`CoolCacheStore`) unless redis is enabled.
-- The server listens on port `8001`; `admin` dev proxies `/dev/*` → `http://127.0.0.1:8001` and `/prod/*` → `https://yima.luolifen.cn`.
+- The server listens on port `8082`; `admin` dev proxies `/dev/*` → `http://127.0.0.1:8082` and `/prod/*` → `https://yima.luolifen.cn`.
 - `server/docker-compose.yml` builds the server container (needs external MySQL/Redis) — it is for deployment, not for local DB provisioning.
 
 Third-party parameters:

@@ -10,7 +10,7 @@ export default {
   // 确保每个项目唯一，项目首次启动会自动生成
   keys: 'add5a84f-4d1e-44f2-8100-256f985a6189',
   koa: {
-    port: availablePort(8001),
+    port: availablePort(8082),
   },
   // 请求体解析大小限制（koa-bodyparser 配置）
   bodyParser: {

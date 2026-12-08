@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Commands
 
 ```bash
-pnpm dev              # vite dev，端口 9000
+pnpm dev              # vite dev，端口 9002
 pnpm build            # 生产构建（vite build）
 pnpm build-demo       # demo 模式构建
 pnpm build-static     # static 模式构建（hash 路由）
@@ -16,7 +16,7 @@ pnpm lint             # eslint . --fix
 pnpm format           # prettier --write src/
 ```
 
-- 开发代理在 `src/config/proxy.ts`：`/dev/*` → `http://127.0.0.1:8001`（本机后端），`/prod/*` → `https://yima.luolifen.cn`。顶部 `value = 'dev'` 切换使用哪组代理。
+- 开发代理在 `src/config/proxy.ts`：`/dev/*` → `http://127.0.0.1:8082`（本机后端），`/prod/*` → `https://yima.luolifen.cn`。顶部 `value = 'dev'` 切换使用哪组代理。
 
 ## Architecture
 
