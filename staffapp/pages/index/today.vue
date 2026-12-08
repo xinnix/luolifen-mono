@@ -223,17 +223,17 @@
 						<view class="lf-teaser__thumb"><ui-icon name="image" :size="56" color="#6E47B0" /></view>
 						<view class="lf-teaser__main">
 							<text class="lf-teaser__badge">营销</text>
-							<text class="lf-teaser__title">即将上线</text>
-							<text class="lf-teaser__sub">总部素材与一键成稿将在后续版本开放</text>
+							<text class="lf-teaser__title">{{ mktTeaser?.title || "暂无待发内容" }}</text>
+							<text class="lf-teaser__sub">{{ mktTeaserSub }}</text>
 						</view>
 						<ui-icon name="chev" :size="28" color="#C4C4CC" />
 					</view>
-					<view class="lf-teaser" @tap="toNews">
+					<view class="lf-teaser" @tap="openTeaserNews">
 						<view class="lf-teaser__thumb"><ui-icon name="news" :size="56" color="#6E47B0" /></view>
 						<view class="lf-teaser__main">
 							<text class="lf-teaser__badge">资讯</text>
-							<text class="lf-teaser__title">即将上线</text>
-							<text class="lf-teaser__sub">总部精选内容将在后续版本开放</text>
+							<text class="lf-teaser__title">{{ newsTeaser?.title || "暂无新资讯" }}</text>
+							<text class="lf-teaser__sub">{{ newsTeaserSub }}</text>
 						</view>
 						<ui-icon name="chev" :size="28" color="#C4C4CC" />
 					</view>
@@ -258,8 +258,12 @@ import Tabbar from "./components/tabbar.vue";
 import { MOCK } from "/@/config/mock";
 import { useUserStore } from "/@/cool/store/user";
 import {
+	mallStaffContentList,
 	mallStaffIdentity,
+	mallStaffInfoList,
 	mallStaffToday,
+	type MallStaffContentItem,
+	type MallStaffInfoItem,
 	type MallStaffBriefItem,
 	type MallStaffToday,
 } from "/@/cool/service/mall";
@@ -346,6 +350,27 @@ function emptyToday(): MallStaffToday {
 const today = ref<MallStaffToday>(emptyToday());
 const loading = ref(false);
 const error = ref("");
+// 「营销与资讯」入口卡的最新一条真实内容(拉取失败静默,显示引导文案)
+const mktTeaser = ref<MallStaffContentItem | null>(null);
+const newsTeaser = ref<MallStaffInfoItem | null>(null);
+
+const MKT_CHANNEL_LABEL: Record<string, string> = {
+	WECOM_MOMENT: "朋友圈素材",
+	XIAOHONGSHU: "小红书素材",
+	DOUYIN: "抖音素材",
+	GENERIC: "通用物料",
+};
+const mktTeaserSub = computed(() => {
+	const it = mktTeaser.value;
+	if (!it) return "进入营销页查看";
+	const label = MKT_CHANNEL_LABEL[(it.channel || "").toUpperCase()] || it.channel;
+	return label ? `${label} · 点开去成稿` : "点开去成稿";
+});
+const newsTeaserSub = computed(() => {
+	const it = newsTeaser.value;
+	if (!it) return "进入资讯页查看";
+	return it.aiOneLine || it.summary || "查看详情";
+});
 let requestSeq = 0;
 
 function applyIdentity(staff: any = {}) {
@@ -386,6 +411,17 @@ async function loadToday() {
 			today.value = emptyToday();
 		} else {
 			today.value = await mallStaffToday();
+			// 「营销与资讯」入口卡的最新一条预览：静默拉取，失败只影响卡片文案
+			void Promise.all([
+				mallStaffContentList("all", 1, 1),
+				mallStaffInfoList("", 1, 1),
+			])
+				.then(([mkt, news]) => {
+					if (seq !== requestSeq) return;
+					mktTeaser.value = mkt.items[0] || null;
+					newsTeaser.value = news.items[0] || null;
+				})
+				.catch(() => undefined);
 		}
 	} catch (err: any) {
 		if (seq === requestSeq) {
@@ -443,6 +479,16 @@ function toMarketing() {
 
 function toNews() {
 	uni.reLaunch({ url: "/pages/index/news" });
+}
+
+// 产线入口卡：有最新资讯直接进详情，没有则去资讯页
+function openTeaserNews() {
+	const id = newsTeaser.value?.id || "";
+	if (!id) {
+		toNews();
+		return;
+	}
+	uni.navigateTo({ url: "/pages/news/detail?id=" + encodeURIComponent(id) });
 }
 
 function openNews(id: string) {
