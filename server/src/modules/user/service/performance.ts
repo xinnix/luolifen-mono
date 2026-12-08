@@ -1,7 +1,8 @@
 import { Init, Inject, Provide } from '@midwayjs/core';
 import { BaseService, CoolCommException } from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
-import { Repository } from 'typeorm';
+import { Repository, EntityManager, DataSource } from 'typeorm';
+import { InjectDataSource } from '@midwayjs/typeorm';
 import { UserInfoEntity } from '../entity/info';
 import { DealerDealerEntity } from '../../dealer/entity/dealer';
 import { UserWxEntity } from '../entity/wx';
@@ -71,6 +72,9 @@ export class UserGuidePerformanceService extends BaseService {
 
   @InjectEntityModel(ItemCodeVerifyFlowEntity)
   itemCodeVerifyFlowEntity: Repository<ItemCodeVerifyFlowEntity>;
+
+  @InjectDataSource()
+  dataSource: DataSource;
 
   @Inject()
   ctx;
@@ -215,16 +219,6 @@ export class UserGuidePerformanceService extends BaseService {
   }
 
   async add(param) {
-    const { code } = param;
-    //先查找是否存在该码的业绩记录
-    const isExist = await this.userGuidePerformanceRecordEntity.findOne({
-      where: {
-        code,
-      },
-    });
-    if (isExist) {
-      throw new CoolCommException('该码已被记录业绩');
-    }
     const user = await this.userInfoEntity.findOne({
       where: {
         id: param.userId,
@@ -248,8 +242,41 @@ export class UserGuidePerformanceService extends BaseService {
     if (!guide) {
       throw new CoolCommException('美导不存在');
     }
+    return this.recordForGuide(guide, param);
+  }
+
+  /**
+   * 以美导身份登记业绩（用户端与员工路由共用；身份与手机号校验由调用方负责）
+   */
+  async recordForGuide(guide: UserGuideEntity, param) {
+    const { code } = param;
+    // 同码并发登记:先锁住码行(item_code_code),串行化"查重 → 写入"
+    return this.dataSource.transaction(async manager => {
+      await manager.findOne(ItemCodeCodeEntity, {
+        where: { codeValue: code },
+        lock: { mode: 'pessimistic_write' },
+      });
+      return this.recordForGuideLocked(guide, param, manager);
+    });
+  }
+
+  private async recordForGuideLocked(
+    guide: UserGuideEntity,
+    param,
+    manager: EntityManager
+  ) {
+    const { code } = param;
+    //先查找是否存在该码的业绩记录
+    const isExist = await manager.findOne(UserGuidePerformanceRecordEntity, {
+      where: {
+        code,
+      },
+    });
+    if (isExist) {
+      throw new CoolCommException('该码已被记录业绩');
+    }
     // 记录业绩前置校验：该码必须已在门店，且美导扫码位置距码所在门店在设定范围内
-    const codeInfo = await this.itemCodeCodeEntity.findOne({
+    const codeInfo = await manager.findOne(ItemCodeCodeEntity, {
       where: { codeValue: code },
     });
     // 码不在门店 → 禁止记录（与距离阈值无关）
@@ -260,7 +287,7 @@ export class UserGuidePerformanceService extends BaseService {
     if (await this.confConfService.isProductCodeExpired(codeInfo)) {
       throw new CoolCommException('该产品码已超过积分期限，无法记录业绩');
     }
-    const conf = await this.confConfEntity.findOne({
+    const conf = await manager.findOne(ConfConfEntity, {
       where: {},
     });
     // 顾客扫码领取积分后 N×24 小时内可登记业绩（N=guidePerformanceRecordDays，0 不限制）
@@ -286,7 +313,7 @@ export class UserGuidePerformanceService extends BaseService {
       if (lat == null || lng == null) {
         // 回退到该码最近一次扫码流水中的坐标(流水每次扫码都记录,比原按码汇总行更准;
         // id DESC 兜同秒并列时排序稳定)
-        const log = await this.itemCodeVerifyFlowEntity.findOne({
+        const log = await manager.findOne(ItemCodeVerifyFlowEntity, {
           where: { code },
           order: { verifyTime: 'DESC', id: 'DESC' },
         });
@@ -299,7 +326,7 @@ export class UserGuidePerformanceService extends BaseService {
         );
       }
       if (codeInfo.currentDealerId) {
-        const store = await this.dealerDealerEntity.findOne({
+        const store = await manager.findOne(DealerDealerEntity, {
           where: { id: codeInfo.currentDealerId },
         });
         if (store?.coordinates) {
@@ -322,7 +349,7 @@ export class UserGuidePerformanceService extends BaseService {
       }
     }
     //创建业绩记录
-    const record = await this.userGuidePerformanceRecordEntity.save({
+    const record = await manager.save(UserGuidePerformanceRecordEntity, {
       ...param,
       guideId: guide.id,
     });

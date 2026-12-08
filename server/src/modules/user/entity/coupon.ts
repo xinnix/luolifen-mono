@@ -25,4 +25,11 @@ export class UserCouponEntity extends BaseEntity {
 
   @Column({ comment: '门店核销码', nullable: true })
   verifyCode: string;
+
+  // 核销审计列：仅记录是哪位员工、哪家门店核销，迁移时可空，不参与业务比对。
+  @Column({ comment: '核销员工ID(staff_staff.id，审计用)', nullable: true })
+  verifyStaffId: number;
+
+  @Column({ comment: '核销门店ID(dealer_dealer.id，审计用)', nullable: true })
+  verifyDealerId: number;
 }
