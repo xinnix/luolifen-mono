@@ -463,7 +463,10 @@
 }
 
 .lf-teaser__title {
-	display: block;
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
 	font-size: 27rpx;
 	font-weight: 500;
 	line-height: 1.35;

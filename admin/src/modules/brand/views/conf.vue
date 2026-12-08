@@ -94,6 +94,17 @@ const Upsert = useUpsert({
 			},
 		},
 		{
+			label: t("美丽俱乐部地址"),
+			prop: "mallBaseUrl",
+			component: {
+				name: "el-input",
+				props: {
+					clearable: true,
+					placeholder: "如 https://mall.example.com；员工票换取商城会话的基底地址，签票依赖"
+				}
+			},
+		},
+		{
 			label: t("小程序appid"),
 			prop: "appId",
 			component: { name: "el-input", props: { clearable: true } },
@@ -144,6 +155,12 @@ const Table = useTable({
 			formatter: (row) => row.isScoreLinked === 1 ? "关联" : "不关联"
 		},
 		{ label: t("绑定查询渠道"), prop: "boundApiChannel", minWidth: 140 },
+		{
+			label: t("美丽俱乐部地址"),
+			prop: "mallBaseUrl",
+			minWidth: 160,
+			formatter: (row: any) => row.mallBaseUrl || "（未配置，签票会失败）",
+		},
 		{ label: t("企业微信客服id"), prop: "corpId", minWidth: 120 },
 		{ label: t("客服电话"), prop: "servicePhone", minWidth: 120 },
 		{ label: t("开屏图"), prop: "splashScreen", component: { name: "cl-image" }, minWidth: 120 },

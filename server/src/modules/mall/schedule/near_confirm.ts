@@ -1,10 +1,5 @@
-import {
-  Provide,
-  Schedule,
-  CommonSchedule,
-  Inject,
-  Logger,
-} from '@midwayjs/core';
+import { Inject, Logger } from '@midwayjs/core';
+import { Job } from '@midwayjs/cron';
 import { ILogger } from '@midwayjs/logger';
 import { InjectEntityModel } from '@midwayjs/typeorm';
 import { Repository, And, MoreThan, LessThan } from 'typeorm';
@@ -18,13 +13,16 @@ import * as dayjs from 'dayjs';
  * 「即将自动确认」每日扫描(拆分方案 §5.5 埋点表最后一项):
  * 流转中且距自动确认不超过 2 天的单,发 transfer.near_auto_confirm 事件,
  * 商城侧生成提醒任务;dedupeKey 带日期,同一天重复扫描只发一次
+ *
+ * M3-P0 修复:原 `@Schedule`(来自 @midwayjs/core)注册到 common:schedule,
+ * 本仓无人消费该注册表,定时任务从未真正执行;改用 @midwayjs/cron 的 @Job,
+ * 回调方法名按 cron 组件约定为 onTick(同 outbox.ts 修复)。
  */
-@Provide()
-@Schedule({
-  cron: '0 9 * * *',
-  type: 'worker',
+@Job({
+  cronTime: '0 9 * * *',
+  start: true,
 })
-export class MallNearAutoConfirmScanSchedule implements CommonSchedule {
+export class MallNearAutoConfirmScanSchedule {
   @InjectEntityModel(InventoryTransferEntity)
   transferEntity: Repository<InventoryTransferEntity>;
 
@@ -37,7 +35,7 @@ export class MallNearAutoConfirmScanSchedule implements CommonSchedule {
   @Logger()
   logger: ILogger;
 
-  async exec() {
+  async onTick() {
     try {
       const globalConfig = await this.confEntity.findOne({
         where: {},
@@ -74,14 +72,17 @@ export class MallNearAutoConfirmScanSchedule implements CommonSchedule {
       }
       const today = (dayjs as any)().format('YYYY-MM-DD');
       for (const transfer of rows) {
+        // M3-P0 契约对齐：id String() 化、transferNo 键名、补 dealerExternalId/dealerPath（收货方范围）
         await this.mallOutboxService.emit({
           type: OUTBOX_EVENT_TYPES.TRANSFER_NEAR_AUTO_CONFIRM,
           payload: {
             brandId: transfer.brandId ?? null,
-            transferId: transfer.id,
-            transferOrderNumber: transfer.transferOrderNumber,
+            transferId: String(transfer.id),
+            transferNo: transfer.transferOrderNumber ?? undefined,
             toDealerId: transfer.toDealerId,
             toDealerName: transfer.toDealerName,
+            dealerExternalId: transfer.toDealerId,
+            dealerPath: [transfer.toDealerId],
             expectedConfirmDays: confirmDays,
             startTime: transfer.transferStartTime,
           },

@@ -286,6 +286,7 @@ export class InventoryStockService extends BaseService {
         dealerId: stock.dealerId,
         warningType: 'STOCK_LOW',
         level: 3,
+        productName: stock.productName,
         detail: `产品${stock.productName}当前库存${
           stock.currentStockQuantity
         }，低于${
@@ -305,6 +306,7 @@ export class InventoryStockService extends BaseService {
         dealerId: stock.dealerId,
         warningType: 'STOCK_HIGH',
         level: 2,
+        productName: stock.productName,
         detail: `产品${stock.productName}当前库存${
           stock.currentStockQuantity
         }，高于${
