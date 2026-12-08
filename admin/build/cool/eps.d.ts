@@ -6193,6 +6193,11 @@ declare namespace Eps {
 		getChildrenDealers(data?: any): Promise<any>;
 
 		/**
+		 * 按勾选节点一次性导出整棵子树
+		 */
+		exportSubTree(data?: any): Promise<any>;
+
+		/**
 		 * import
 		 */
 		import(data?: any): Promise<any>;
@@ -6252,6 +6257,7 @@ declare namespace Eps {
 			fillMissingCoordinates: string;
 			fillMissingAddresses: string;
 			getChildrenDealers: string;
+			exportSubTree: string;
 			import: string;
 			search: string;
 			update: string;
@@ -6274,6 +6280,7 @@ declare namespace Eps {
 			fillMissingCoordinates: boolean;
 			fillMissingAddresses: boolean;
 			getChildrenDealers: boolean;
+			exportSubTree: boolean;
 			import: boolean;
 			search: boolean;
 			update: boolean;

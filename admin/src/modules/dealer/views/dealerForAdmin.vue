@@ -258,9 +258,12 @@ const exportColumns = computed(() => {
 
 /**
  * 导出以勾选内容为准：
- * - 勾选的父节点视为整棵子树选中，导出时逐层展开真实下级（含表格中未加载的门店）
- * - 已加载但被用户取消勾选的行视为明确排除，连同其子树剪掉
+ * - 勾选的父节点视为整棵子树选中，由后端接口一次性返回真实下级（含表格中未加载的门店）
+ * - 已加载但被用户取消勾选的行视为明确排除，后端连同其子树剪掉
  * - 无勾选时导出按钮已禁用，此处兜底拦截
+ *
+ * 性能：后端一次调用完成收集（exportSubTree），替代此前逐层 BFS 调 list 的
+ * 数百次请求；「已加载」状态只有前端知道，故 excludeIds 必须由这里传入
  */
 async function onExportData() {
 	if (lastSelection.size === 0) {
@@ -268,41 +271,30 @@ async function onExportData() {
 		return [];
 	}
 
-	// 导出全集：勾选行 + 勾选父节点的真实下级
-	const rowsMap = new Map<number, any>(lastSelection);
-	// 待下钻队列：勾选中「有下级」的行（isStore=1 为门店，是末端）
-	let queue = [...lastSelection.values()].filter(
-		(r: any) => r.isStore !== 1 && (r.childrenTotal || 0) > 0
+	// 加载过但未勾选的行 = 用户明确取消，后端收集时连同其子树剪掉
+	const excludeIds = [...loadedRows.keys()].filter(
+		(id: number) => !lastSelection.has(id)
 	);
 
-	while (queue.length > 0) {
-		// 分批并发查询，避免一次性打满后端；带品牌/状态筛选保持与表格口径一致
-		const batch = queue.splice(0, 8);
-		const childrenLists = await Promise.all(
-			batch.map((p: any) => {
-				const params: Record<string, any> = { parentId: p.id };
-				if (searchParams.brandId) params.brandId = searchParams.brandId;
-				if (searchParams.status !== null && searchParams.status !== '') {
-					params.status = searchParams.status;
-				}
-				return service.dealer.dealer.list(params).catch(() => []);
-			})
-		);
-
-		queue = [];
-		for (const child of childrenLists.flat() as any[]) {
-			// 去重：同一节点可能因多个勾选祖先重复入队
-			if (rowsMap.has(child.id)) continue;
-			// 已加载但未勾选 → 用户明确排除过，连同其子树一并剪掉
-			if (loadedRows.has(child.id)) continue;
-			rowsMap.set(child.id, child);
-			if (child.isStore !== 1 && (child.childrenTotal || 0) > 0) {
-				queue.push(child);
-			}
-		}
+	const params: Record<string, any> = {
+		ids: [...lastSelection.keys()],
+		excludeIds
+	};
+	// 带品牌/状态筛选，保持与表格口径一致
+	if (searchParams.brandId) params.brandId = searchParams.brandId;
+	if (searchParams.status !== null && searchParams.status !== '') {
+		params.status = searchParams.status;
 	}
 
-	const rows = [...rowsMap.values()];
+	let rows: any[] = [];
+	try {
+		rows = await service.dealer.dealer.exportSubTree(params);
+	} catch (e) {
+		console.error('导出失败:', e);
+		ElMessage.error(t('导出失败，请重试'));
+		return [];
+	}
+
 	const levelNames = ['总部', '一级经销商', '二级经销商', '三级经销商', '四级经销商', '五级经销商'];
 	return rows.map((item: any) => {
 		return {
@@ -313,14 +305,18 @@ async function onExportData() {
 			isStrategicStore: item.isStrategicStore === 1 ? '是' : '否',
 			isChainStore: item.isChainStore === 1 ? '是' : '否',
 			status: item.status === 1 ? t('启用') : t('禁用'),
-			brandNames: (item.brandIds || '')
-				.split(',')
+			// brandIds：list 接口返回逗号串，exportSubTree 走实体读出为 string[]，两种形态都兼容
+			brandNames: (Array.isArray(item.brandIds)
+				? item.brandIds
+				: String(item.brandIds || '').split(',')
+			)
+				.map((s: string) => s.trim())
 				.filter(Boolean)
 				.map((brandId: string) => {
 					return brandList.value.find((brand: any) => brand.id === Number(brandId))?.name;
 				})
-				.join(','),
-			parentName: item.parentId ? rows.find((r: any) => r.id === item.parentId)?.name || '' : ''
+				.join(',')
+			// parentName 由后端补全（父节点不在导出集内也能正确显示上级）
 		};
 	});
 }
@@ -348,7 +344,7 @@ function onDealerImportConfig(Form: ClForm.Ref) {
 // 树形懒加载下 el-table 不做父子联动（表头全选也只作用于已加载行），
 // 这里以 lastSelection 为唯一事实源，el-table 的勾选状态只是它的视图投影：
 // - 勾选/取消任意行 → 已加载的子孙行同向级联（视图同步）
-// - 勾选的父节点视为「整棵子树选中」，导出时递归展开真实下级（含未加载的）
+// - 勾选的父节点视为「整棵子树选中」，导出时由后端接口展开真实下级（含未加载的）
 const Table = useTable({
 	rowKey: 'id',
 	columns: [
@@ -458,7 +454,7 @@ const Table = useTable({
 // 树形懒加载下 el-table 不做父子联动（表头全选也只作用于已加载行），
 // 这里以 lastSelection 为唯一事实源，el-table 的勾选状态只是它的视图投影：
 // - 勾选/取消任意行 → 已加载的子孙行同向级联（视图同步）
-// - 勾选的父节点视为「整棵子树选中」，导出时递归展开真实下级（含未加载的）
+// - 勾选的父节点视为「整棵子树选中」，导出时由后端接口展开真实下级（含未加载的）
 
 // 勾选行集合（id → 行）：随 selection-change 同步，表格重建/刷新时清空
 let lastSelection = new Map<number, any>();

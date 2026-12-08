@@ -42,7 +42,7 @@ export default ({ mode }: ConfigEnv): UserConfig => {
 		],
 		base: "/",
 		server: {
-			port: 9000,
+			port: 9002,
 			proxy,
 			hmr: {
 				overlay: true
