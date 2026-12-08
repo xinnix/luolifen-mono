@@ -552,18 +552,26 @@ export class InventoryReturnService extends BaseService {
     }
 
     // 8. 事件发件箱:退货登记(与业务同事务,业务回滚事件行一并回滚)
+    // M3-P0 契约对齐：id String() 化、returnNo/qualityIssue 键名、补 dealerExternalId/dealerPath（售出店范围）；
+    // productId/soldDealerId/returnOrderNumber 实体可空，空值不下发（undefined 不会进 JSON）
     await this.mallOutboxService.emit({
       type: OUTBOX_EVENT_TYPES.RETURN_REGISTERED,
       payload: {
         brandId: saved.brandId ?? null,
-        returnId: saved.id,
-        returnOrderNumber: saved.returnOrderNumber,
+        returnId: String(saved.id),
+        returnNo: saved.returnOrderNumber ?? undefined,
         codeValue,
-        productId: saved.productId,
-        productName: saved.productName,
-        soldDealerId: saved.soldDealerId,
-        soldDealerName: saved.soldDealerName,
-        isQualityIssue: saved.isQualityIssue,
+        productId: saved.productId ?? undefined,
+        productName: saved.productName ?? undefined,
+        soldDealerId: saved.soldDealerId ?? undefined,
+        soldDealerName: saved.soldDealerName ?? undefined,
+        ...(saved.soldDealerId != null
+          ? {
+              dealerExternalId: saved.soldDealerId,
+              dealerPath: [saved.soldDealerId],
+            }
+          : {}),
+        qualityIssue: saved.isQualityIssue === 1,
         operatorName: saved.operatorName,
       },
       brandId: saved.brandId ?? 0,

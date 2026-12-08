@@ -8,7 +8,10 @@ import { DealerDealerEntity } from '../../dealer/entity/dealer';
 import { BaseSysUserEntity } from '../../base/entity/sys/user';
 import { BaseSysUserService } from '../../base/service/sys/user';
 import { MallOutboxService } from '../../mall/service/outbox';
-import { OUTBOX_EVENT_TYPES } from '../../mall/open_mall_contract';
+import {
+  OUTBOX_EVENT_TYPES,
+  WARNING_KIND_MAP,
+} from '../../mall/open_mall_contract';
 
 /**
  * 库存预警信息。
@@ -43,6 +46,7 @@ export class WarningWarningService extends BaseService {
   /**
    * 创建预警并写发件箱（stock.warning_created）。
    * 目标商城凭据/地址未就绪时发件箱仍落行，由派发器重试/死信，不阻断业务。
+   * productName 可选透传（stock 调用点已知产品名时带上，商城任务标题/去重用）。
    */
   async createWarning(data: {
     dealerId: number;
@@ -50,6 +54,7 @@ export class WarningWarningService extends BaseService {
     detail: string;
     level?: number;
     meta?: any;
+    productName?: string;
     queryRunner?: QueryRunner;
   }): Promise<WarningWarningEntity | null> {
     const {
@@ -58,6 +63,7 @@ export class WarningWarningService extends BaseService {
       detail,
       level = 3,
       meta,
+      productName,
       queryRunner,
     } = data;
     let ownRunner: QueryRunner | undefined;
@@ -90,14 +96,19 @@ export class WarningWarningService extends BaseService {
         meta,
       });
 
+      // M3-P0 契约对齐：id String() 化、dealerExternalId/warningKind 键名、补 dealerPath；
+      // warningKind 值域映射（商城 enum LOW/HIGH/MIXED_SELL），映射不到的原样透传 → 商城死信并留值
       await this.mallOutboxService.emit({
         type: OUTBOX_EVENT_TYPES.STOCK_WARNING_CREATED,
         payload: {
           brandId,
-          warningId: saved.id,
-          dealerId,
+          warningId: String(saved.id),
+          dealerExternalId: dealerId,
+          dealerPath: [dealerId],
           dealerName,
           warningType,
+          warningKind: WARNING_KIND_MAP[warningType] ?? warningType,
+          productName,
           detail,
           level,
         },

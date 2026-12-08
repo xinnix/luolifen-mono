@@ -491,6 +491,63 @@ export const OUTBOX_EVENT_TYPES = {
 export type OutboxEventType =
   (typeof OUTBOX_EVENT_TYPES)[keyof typeof OUTBOX_EVENT_TYPES];
 
+// ─────────────────────────────────────────────────────────────────────────────
+// M3-P0 事件载荷契约（与美丽商城 infra/shared staff-tasks.ts ItemcodeEventPayloadSchema
+// 声明键逐一对齐；两仓各持一份拷贝，改动必须两边同步提交——开发总纲 §7.3 契约先行）
+//
+// 商城侧 id 类键收 z.union([string, number]) 宽松解析 + 收件箱归一化成 string，
+// 但 mono 侧仍统一 String() 化（契约主形态），warningKind 映射见 WARNING_KIND_MAP。
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** mono warningType → 商城 warningKind 值域映射。
+ * SLOW_MOVING（滞销预警）商城无对应值且当前无生产者，不映射——
+ * 原样透传会被商城 warningKind enum 拒收进死信并在 processError 留值（响亮暴露新类型）。 */
+export const WARNING_KIND_MAP: Record<string, 'LOW' | 'HIGH' | 'MIXED_SELL'> = {
+  STOCK_LOW: 'LOW',
+  STOCK_HIGH: 'HIGH',
+  CROSS_AREA: 'MIXED_SELL',
+};
+
+/** 各事件载荷的声明键全集（= 商城 ItemcodeEventPayloadSchema 声明键的子集；键名以商城字典为准）。
+ * 发件箱运行时据此告警键漂移，jest 守护测试据此断言。 */
+export const OUTBOX_PAYLOAD_CONTRACT: Record<OutboxEventType, readonly string[]> = {
+  [OUTBOX_EVENT_TYPES.TRANSFER_DISPATCHED]: [
+    'brandId', 'transferId', 'transferNo', 'fromDealerId', 'fromDealerName',
+    'toDealerId', 'toDealerName', 'dealerExternalId', 'dealerPath',
+    'productCount', 'boxCount', 'senderName',
+  ],
+  [OUTBOX_EVENT_TYPES.TRANSFER_CONFIRMED]: [
+    'brandId', 'transferId', 'transferNo', 'toDealerId', 'toDealerName',
+    'dealerExternalId', 'dealerPath', 'receiptMode', 'receiverName',
+  ],
+  [OUTBOX_EVENT_TYPES.TRANSFER_NEAR_AUTO_CONFIRM]: [
+    'brandId', 'transferId', 'transferNo', 'toDealerId', 'toDealerName',
+    'dealerExternalId', 'dealerPath', 'expectedConfirmDays', 'startTime',
+  ],
+  [OUTBOX_EVENT_TYPES.TRANSFER_REVOKED]: [
+    'brandId', 'transferId', 'transferNo', 'fromDealerId', 'toDealerId',
+    'dealerExternalId', 'dealerPath', 'revokeName',
+  ],
+  [OUTBOX_EVENT_TYPES.TRANSFER_EXCEPTION_REPORTED]: [
+    'brandId', 'transferId', 'transferNo', 'toDealerId', 'toDealerName',
+    'dealerExternalId', 'dealerPath', 'reporterName', 'description',
+    'underScannedCount', 'extraCodesCount',
+  ],
+  [OUTBOX_EVENT_TYPES.TRANSFER_EXCEPTION_RESOLVED]: [
+    'brandId', 'transferId', 'transferNo', 'toDealerId', 'toDealerName',
+    'dealerExternalId', 'dealerPath', 'resolverName', 'resolvedAll', 'resolvedCount',
+  ],
+  [OUTBOX_EVENT_TYPES.RETURN_REGISTERED]: [
+    'brandId', 'returnId', 'returnNo', 'codeValue', 'productId', 'productName',
+    'soldDealerId', 'soldDealerName', 'dealerExternalId', 'dealerPath',
+    'qualityIssue', 'operatorName',
+  ],
+  [OUTBOX_EVENT_TYPES.STOCK_WARNING_CREATED]: [
+    'brandId', 'warningId', 'dealerExternalId', 'dealerPath', 'dealerName',
+    'warningType', 'warningKind', 'productName', 'detail', 'level',
+  ],
+};
+
 /** 员工票载荷(拆分方案 §3.2;商城侧验签后换会话) */
 export const StaffTicketPayloadSchema = z.object({
   v: z.literal(1),

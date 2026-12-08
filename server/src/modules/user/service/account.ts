@@ -1137,6 +1137,7 @@ export class UserAccountService extends BaseService {
         dealerId: 1, // 窜货预警处理单位都是总部
         warningType: 'CROSS_AREA',
         level: 1,
+        productName: product.name,
         detail: `产品码：${itemCode.codeValue}，品牌${product.brandId}账户绑定的经销商为${brandAccount.dealerName}，购买了归属经销商为${itemCode.currentDealerName}的产品`,
       });
     }

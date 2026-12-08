@@ -1080,16 +1080,19 @@ export class InventoryTransferService extends BaseService {
     );
 
     // 12. 事件发件箱：流转单发出（与业务同事务，业务回滚事件行一并回滚）
+    // M3-P0 契约对齐：id String() 化、transferNo 键名、补 dealerExternalId/dealerPath（收货方范围）
     await this.mallOutboxService.emit({
       type: OUTBOX_EVENT_TYPES.TRANSFER_DISPATCHED,
       payload: {
         brandId: transfer.brandId ?? null,
-        transferId: transfer.id,
-        transferOrderNumber: transfer.transferOrderNumber,
+        transferId: String(transfer.id),
+        transferNo: transfer.transferOrderNumber ?? undefined,
         fromDealerId: transfer.fromDealerId,
         fromDealerName: transfer.fromDealerName,
         toDealerId: transfer.toDealerId,
         toDealerName: transfer.toDealerName,
+        dealerExternalId: transfer.toDealerId,
+        dealerPath: [transfer.toDealerId],
         productCount: itemCodes.length,
         boxCount: packedBoxCodes.length,
         senderName: transfer.senderName,
@@ -2075,14 +2078,17 @@ export class InventoryTransferService extends BaseService {
     }
 
     // 5. 事件发件箱：流转单撤销（与业务同事务）
+    // M3-P0 契约对齐：id String() 化、transferNo 键名、补 dealerExternalId/dealerPath（收货方范围）
     await this.mallOutboxService.emit({
       type: OUTBOX_EVENT_TYPES.TRANSFER_REVOKED,
       payload: {
         brandId: transfer.brandId ?? null,
-        transferId: transfer.id,
-        transferOrderNumber: transfer.transferOrderNumber,
+        transferId: String(transfer.id),
+        transferNo: transfer.transferOrderNumber ?? undefined,
         fromDealerId: transfer.fromDealerId,
         toDealerId: transfer.toDealerId,
+        dealerExternalId: transfer.toDealerId,
+        dealerPath: [transfer.toDealerId],
         revokeName: revoke.name,
       },
       brandId: transfer.brandId ?? 0,
@@ -2686,14 +2692,17 @@ export class InventoryTransferService extends BaseService {
     receiverName: string,
     queryRunner: QueryRunner
   ) {
+    // M3-P0 契约对齐：id String() 化、transferNo 键名、补 dealerExternalId/dealerPath（收货方范围）
     await this.mallOutboxService.emit({
       type: OUTBOX_EVENT_TYPES.TRANSFER_CONFIRMED,
       payload: {
         brandId: transfer.brandId ?? null,
-        transferId: transfer.id,
-        transferOrderNumber: transfer.transferOrderNumber,
+        transferId: String(transfer.id),
+        transferNo: transfer.transferOrderNumber ?? undefined,
         toDealerId: transfer.toDealerId,
         toDealerName: transfer.toDealerName,
+        dealerExternalId: transfer.toDealerId,
+        dealerPath: [transfer.toDealerId],
         receiptMode,
         receiverName,
       },
@@ -3425,14 +3434,17 @@ export class InventoryTransferService extends BaseService {
     });
 
     // 事件发件箱:收货异常上报(与业务同事务,业务回滚事件行一并回滚)
+    // M3-P0 契约对齐：id String() 化、transferNo 键名、补 dealerExternalId/dealerPath（收货方范围）
     await this.mallOutboxService.emit({
       type: OUTBOX_EVENT_TYPES.TRANSFER_EXCEPTION_REPORTED,
       payload: {
         brandId: transfer.brandId ?? null,
-        transferId,
-        transferOrderNumber: transfer.transferOrderNumber,
+        transferId: String(transferId),
+        transferNo: transfer.transferOrderNumber ?? undefined,
         toDealerId: transfer.toDealerId,
         toDealerName: transfer.toDealerName,
+        dealerExternalId: transfer.toDealerId,
+        dealerPath: [transfer.toDealerId],
         reporterName,
         description,
         underScannedCount: underScannedCodes.length,
@@ -3936,14 +3948,17 @@ export class InventoryTransferService extends BaseService {
     await manager.update(InventoryTransferEntity, transferId, updateData);
 
     // 事件发件箱:异常处理完成(有事务上下文时与业务同事务)
+    // M3-P0 契约对齐：id String() 化、transferNo 键名、补 dealerExternalId/dealerPath（收货方范围）
     await this.mallOutboxService.emit({
       type: OUTBOX_EVENT_TYPES.TRANSFER_EXCEPTION_RESOLVED,
       payload: {
         brandId: transfer.brandId ?? null,
-        transferId,
-        transferOrderNumber: transfer.transferOrderNumber,
+        transferId: String(transferId),
+        transferNo: transfer.transferOrderNumber ?? undefined,
         toDealerId: transfer.toDealerId,
         toDealerName: transfer.toDealerName,
+        dealerExternalId: transfer.toDealerId,
+        dealerPath: [transfer.toDealerId],
         resolverName,
         resolvedAll: updateData.exceptionStatus === 2,
         resolvedCount: codes.length,

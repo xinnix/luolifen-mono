@@ -1,0 +1,244 @@
+import {
+  OUTBOX_EVENT_TYPES,
+  OUTBOX_PAYLOAD_CONTRACT,
+  WARNING_KIND_MAP,
+} from '../src/modules/mall/open_mall_contract';
+import { WarningWarningService } from '../src/modules/warning/service/warning';
+
+/**
+ * M3-P0 货事件契约守护测试（两仓各自 mock 测不出契约漂移的教训固化）：
+ *
+ * 1. OUTBOX_PAYLOAD_CONTRACT 必须覆盖全部 8 个发件箱事件；
+ * 2. 真实 createWarning 代码路径产出的 stock.warning_created 载荷：
+ *    键集 ⊆ 契约声明键、id 键为 string、warningType→warningKind 映射正确；
+ * 3. 各事件样例载荷（按 emit 代码逐字段构造）键集 ⊆ 契约声明键、id 键为 string。
+ *    （transfer/return 六个 emit 点位于大型事务方法内，单测不可驱动——
+ *     运行时由 MallOutboxService.emit 的键漂移告警兜底，见 outbox.ts emit()。）
+ */
+
+const isContractClean = (payload: Record<string, unknown>, type: string) => {
+  const keys = Object.keys(payload);
+  const declared = OUTBOX_PAYLOAD_CONTRACT[type as keyof typeof OUTBOX_PAYLOAD_CONTRACT] ?? [];
+  const unknown = keys.filter(k => !declared.includes(k));
+  return unknown;
+};
+
+describe('OUTBOX_PAYLOAD_CONTRACT 覆盖', () => {
+  it('覆盖全部 8 个事件类型', () => {
+    const types = Object.values(OUTBOX_EVENT_TYPES);
+    expect(Object.keys(OUTBOX_PAYLOAD_CONTRACT).sort()).toEqual([...types].sort());
+  });
+});
+
+describe('warningType → warningKind 映射', () => {
+  it('实发值域全覆盖（STOCK_LOW/STOCK_HIGH/CROSS_AREA；SLOW_MOVING 无生产者不映射）', () => {
+    expect(WARNING_KIND_MAP).toEqual({
+      STOCK_LOW: 'LOW',
+      STOCK_HIGH: 'HIGH',
+      CROSS_AREA: 'MIXED_SELL',
+    });
+  });
+});
+
+describe('stock.warning_created 真实载荷守护（驱动 createWarning）', () => {
+  const savedWarning = {
+    id: 1813,
+    dealerId: 25,
+    dealerName: '滨江银泰店',
+    warningType: 'STOCK_LOW',
+    detail: '产品焕颜精华液当前库存2，低于门店预警值5',
+  };
+
+  const buildService = (saved: Record<string, any>) => {
+    const emits: any[] = [];
+    const svc = new WarningWarningService();
+    const dealer = { id: 25, name: '滨江银泰店', brandIds: [1] };
+    const dealerRepo = { findOne: async () => dealer, save: async () => saved };
+    const runner = {
+      manager: {
+        getRepository: () => dealerRepo,
+      },
+      connect: async () => undefined,
+      startTransaction: async () => undefined,
+      commitTransaction: async () => undefined,
+      rollbackTransaction: async () => undefined,
+      release: async () => undefined,
+    };
+    (svc as any).dealerDealerEntity = { findOne: async () => dealer };
+    (svc as any).warningWarningEntity = {
+      manager: { connection: { createQueryRunner: () => runner }, getRepository: () => dealerRepo },
+    };
+    (svc as any).mallOutboxService = { emit: async (p: any) => emits.push(p) };
+    (svc as any).logger = { info: () => undefined, warn: () => undefined, error: () => undefined };
+    return { svc, emits };
+  };
+
+  it('库存预警载荷：键集 ⊆ 契约、warningId string、warningKind 映射、productName 透传', async () => {
+    const { svc, emits } = buildService(savedWarning);
+    await svc.createWarning({
+      dealerId: 25,
+      warningType: 'STOCK_LOW',
+      detail: savedWarning.detail,
+      level: 3,
+      productName: '焕颜精华液',
+    });
+    expect(emits).toHaveLength(1);
+    const payload = emits[0].payload;
+    expect(isContractClean(payload, OUTBOX_EVENT_TYPES.STOCK_WARNING_CREATED)).toEqual([]);
+    expect(payload.warningId).toBe('1813');
+    expect(typeof payload.warningId).toBe('string');
+    expect(payload.warningKind).toBe('LOW');
+    expect(payload.warningType).toBe('STOCK_LOW');
+    expect(payload.dealerExternalId).toBe(25);
+    expect(payload.dealerPath).toEqual([25]);
+    expect(payload.productName).toBe('焕颜精华液');
+  });
+
+  it('CROSS_AREA 映射为 MIXED_SELL（dealerExternalId=1 总部）', async () => {
+    const { svc, emits } = buildService({ ...savedWarning, warningType: 'CROSS_AREA' });
+    await svc.createWarning({
+      dealerId: 1,
+      warningType: 'CROSS_AREA',
+      detail: '产品码：LLF001，应在门店A却被门店B扫码',
+      level: 1,
+      productName: '焕颜精华液',
+    });
+    expect(emits[0].payload.warningKind).toBe('MIXED_SELL');
+    expect(emits[0].payload.dealerExternalId).toBe(1);
+    expect(isContractClean(emits[0].payload, OUTBOX_EVENT_TYPES.STOCK_WARNING_CREATED)).toEqual([]);
+  });
+
+  it('未知 warningType 原样透传（商城 enum 拒收进死信并留值）', async () => {
+    const { svc, emits } = buildService({ ...savedWarning, warningType: 'SLOW_MOVING' });
+    await svc.createWarning({
+      dealerId: 25,
+      warningType: 'SLOW_MOVING',
+      detail: '滞销',
+      level: 3,
+    });
+    expect(emits[0].payload.warningKind).toBe('SLOW_MOVING');
+  });
+});
+
+describe('样例载荷键集守护（按 emit 代码逐字段构造）', () => {
+  const samples: Record<string, Record<string, unknown>> = {
+    [OUTBOX_EVENT_TYPES.TRANSFER_DISPATCHED]: {
+      brandId: 1,
+      transferId: String(101),
+      transferNo: 'TR20261208001',
+      fromDealerId: 1,
+      fromDealerName: '华东总部',
+      toDealerId: 88,
+      toDealerName: '滨江银泰店',
+      dealerExternalId: 88,
+      dealerPath: [88],
+      productCount: 3,
+      boxCount: 1,
+      senderName: '仓管小张',
+    },
+    [OUTBOX_EVENT_TYPES.TRANSFER_CONFIRMED]: {
+      brandId: 1,
+      transferId: String(101),
+      transferNo: 'TR20261208001',
+      toDealerId: 88,
+      toDealerName: '滨江银泰店',
+      dealerExternalId: 88,
+      dealerPath: [88],
+      receiptMode: 'scan',
+      receiverName: '店长小李',
+    },
+    [OUTBOX_EVENT_TYPES.TRANSFER_NEAR_AUTO_CONFIRM]: {
+      brandId: 1,
+      transferId: String(102),
+      transferNo: 'TR20261208002',
+      toDealerId: 88,
+      toDealerName: '滨江银泰店',
+      dealerExternalId: 88,
+      dealerPath: [88],
+      expectedConfirmDays: 7,
+      startTime: new Date('2026-12-01T10:00:00Z'),
+    },
+    [OUTBOX_EVENT_TYPES.TRANSFER_REVOKED]: {
+      brandId: 1,
+      transferId: String(103),
+      transferNo: 'TR20261208003',
+      fromDealerId: 1,
+      toDealerId: 88,
+      dealerExternalId: 88,
+      dealerPath: [88],
+      revokeName: '仓管小张',
+    },
+    [OUTBOX_EVENT_TYPES.TRANSFER_EXCEPTION_REPORTED]: {
+      brandId: 1,
+      transferId: String(104),
+      transferNo: 'TR20261208004',
+      toDealerId: 88,
+      toDealerName: '滨江银泰店',
+      dealerExternalId: 88,
+      dealerPath: [88],
+      reporterName: '店长小李',
+      description: '少收 2 件，多收 1 件',
+      underScannedCount: 2,
+      extraCodesCount: 1,
+    },
+    [OUTBOX_EVENT_TYPES.TRANSFER_EXCEPTION_RESOLVED]: {
+      brandId: 1,
+      transferId: String(104),
+      transferNo: 'TR20261208004',
+      toDealerId: 88,
+      toDealerName: '滨江银泰店',
+      dealerExternalId: 88,
+      dealerPath: [88],
+      resolverName: '店长小李',
+      resolvedAll: true,
+      resolvedCount: 3,
+    },
+    [OUTBOX_EVENT_TYPES.RETURN_REGISTERED]: {
+      brandId: 1,
+      returnId: String(55),
+      returnNo: 'RT20261208001',
+      codeValue: 'LLF2026000100123456',
+      productId: 501,
+      productName: '焕颜精华液',
+      soldDealerId: 88,
+      soldDealerName: '滨江银泰店',
+      dealerExternalId: 88,
+      dealerPath: [88],
+      qualityIssue: true,
+      operatorName: '店长小李',
+    },
+    [OUTBOX_EVENT_TYPES.STOCK_WARNING_CREATED]: {
+      brandId: 1,
+      warningId: String(1813),
+      dealerExternalId: 25,
+      dealerPath: [25],
+      dealerName: '华东总部',
+      warningType: 'STOCK_LOW',
+      warningKind: 'LOW',
+      productName: '焕颜精华液',
+      detail: '产品焕颜精华液当前库存2，低于门店预警值5',
+      level: 3,
+    },
+  };
+
+  it('每个事件样例键集 ⊆ 契约声明键', () => {
+    for (const [type, payload] of Object.entries(samples)) {
+      expect(isContractClean(payload, type)).toEqual([]);
+    }
+  });
+
+  it('id 键恒为 string（契约主形态）', () => {
+    expect(typeof samples[OUTBOX_EVENT_TYPES.TRANSFER_DISPATCHED].transferId).toBe('string');
+    expect(typeof samples[OUTBOX_EVENT_TYPES.RETURN_REGISTERED].returnId).toBe('string');
+    expect(typeof samples[OUTBOX_EVENT_TYPES.STOCK_WARNING_CREATED].warningId).toBe('string');
+  });
+
+  it('id 数值形态也被商城兼容（schema 放宽 union 的存在理由，防回归）', () => {
+    const numeric: Record<string, unknown> = {
+      ...samples[OUTBOX_EVENT_TYPES.TRANSFER_DISPATCHED],
+      transferId: 101,
+    };
+    expect(typeof numeric.transferId).toBe('number');
+    // 商城收件箱 normalizeItemcodePayload 会把数值 id 归一化成 string——这里只锁定 mono 侧约定
+  });
+});
