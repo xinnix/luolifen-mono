@@ -9,7 +9,10 @@ import { OpenNotifyOutboxEntity } from '../entity/outbox';
 import { OpenAppCredentialEntity } from '../entity/credential';
 import { BrandConfEntity } from '../../brand/entity/conf';
 import { computeOpenSign } from './sign';
-import { OutboxEventType } from '../open_mall_contract';
+import {
+  OutboxEventType,
+  OUTBOX_PAYLOAD_CONTRACT,
+} from '../open_mall_contract';
 import { isStaging } from '../../../comm/env';
 
 /** 发件箱状态 */
@@ -140,6 +143,25 @@ export class MallOutboxService {
       relatedType: params.relatedType,
       relatedId: params.relatedId,
     };
+
+    // M3-P0 契约守护：载荷键超出商城声明契约时告警（键漂移会让商城整包拒收进死信）。
+    // 只告警不阻断业务；契约以 open_mall_contract OUTBOX_PAYLOAD_CONTRACT 为准。
+    const contractKeys =
+      OUTBOX_PAYLOAD_CONTRACT[params.type as OutboxEventType];
+    if (contractKeys) {
+      const unknownKeys = Object.keys(params.payload ?? {}).filter(
+        k => !contractKeys.includes(k)
+      );
+      if (unknownKeys.length > 0) {
+        this.logger.warn(
+          `[事件发件箱] 事件 ${
+            row.eventId
+          } 载荷键超出商城契约: ${unknownKeys.join(
+            ','
+          )}，请同步 open_mall_contract OUTBOX_PAYLOAD_CONTRACT`
+        );
+      }
+    }
 
     try {
       await this.insertRow(row, params.queryRunner);
