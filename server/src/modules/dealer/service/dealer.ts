@@ -651,6 +651,115 @@ export class DealerDealerService extends BaseService {
   }
 
   /**
+   * 按勾选节点一次性导出整棵子树（dealerForAdmin 按勾选导出专用）
+   *
+   * 背景：前端原实现逐层 BFS 调 list({parentId}) 展开勾选节点的下级，
+   * 全选时请求数等于树中全部非末端节点数（数百次），且每次 list 都附带
+   * childrenTotal 聚合查询，白白放大后端压力；改为后端一次返回导出集。
+   *
+   * 实现：一次查全量未删除经销商（当前规模千级，单条 SQL 毫秒级），
+   * 内存建 parentId→children 映射后从勾选 id 收集后代。
+   * 若未来量级到数万行以上，再考虑递归 CTE（需先确认 MySQL ≥ 8.0）。
+   *
+   * 口径（与表格/原前端 BFS 保持一致）：
+   * - brandId/status 过滤：节点不匹配则连同其子树一起不导出（等价于
+   *   list 接口 WHERE 过滤后 BFS 自然止步的行为）
+   * - excludeIds：前端「已加载但未勾选」的行 = 用户明确取消，连同子树剪掉；
+   *   「已加载」状态只有前端知道，故必须由前端传入
+   * - isStore=1 为门店末端，不再向下收集
+   * - 多个勾选祖先的公共后代只导出一次（seen 去重）
+   */
+  async exportSubTree(param: {
+    ids: number[];
+    excludeIds?: number[];
+    brandId?: number | string;
+    status?: number | string;
+  }) {
+    // 勾选行 id：过滤非法值，防止脏参数
+    const seedIds = (param.ids || [])
+      .map((id) => Number(id))
+      .filter((id) => Number.isInteger(id) && id > 0);
+    if (seedIds.length === 0) return [];
+
+    const excludeSet = new Set(
+      (param.excludeIds || [])
+        .map((id) => Number(id))
+        .filter((id) => Number.isInteger(id) && id > 0)
+    );
+
+    // brandId/status 归一化：空值视为未筛选
+    const brandId = Number(param.brandId);
+    const status =
+      param.status !== undefined && param.status !== null && param.status !== ''
+        ? Number(param.status)
+        : undefined;
+
+    // 一次拉全量（不做列裁剪：导出列与实体字段基本重合，裁剪易漏字段）
+    const all = await this.dealerDealerEntity
+      .createQueryBuilder('a')
+      .where('a.isDeleted = 0')
+      .getMany();
+
+    const byId = new Map(all.map((r) => [r.id, r]));
+    // parentId → 直接子行（按 id 升序，与 list 接口 addOrderBy id asc 同序）
+    const childrenMap = new Map<number, any[]>();
+    for (const r of all) {
+      if (r.parentId == null) continue;
+      if (!childrenMap.has(r.parentId)) childrenMap.set(r.parentId, []);
+      childrenMap.get(r.parentId).push(r);
+    }
+    for (const kids of childrenMap.values()) {
+      kids.sort((x, y) => x.id - y.id);
+    }
+
+    // 可见性：等价于 list 接口的 WHERE（brandId 用 FIND_IN_SET 语义；
+    // brandIds 为 simple-array，实体读出可能是 string[]，也可能是逗号串）
+    const isVisible = (r: any) => {
+      if (status !== undefined && r.status !== status) return false;
+      if (Number.isFinite(brandId) && brandId > 0) {
+        const brandIdList = Array.isArray(r.brandIds)
+          ? r.brandIds
+          : String(r.brandIds || '').split(',');
+        if (!brandIdList.map((s) => s.trim()).includes(String(brandId))) {
+          return false;
+        }
+      }
+      return true;
+    };
+
+    const result: any[] = [];
+    const seen = new Set<number>();
+
+    // 收集 dealerId 的可见后代（exclude 剪枝、可见性过滤、门店不展开）
+    const collectChildren = (dealerId: number) => {
+      for (const child of childrenMap.get(dealerId) || []) {
+        if (seen.has(child.id)) continue;
+        if (excludeSet.has(child.id)) continue;
+        if (!isVisible(child)) continue;
+        seen.add(child.id);
+        result.push(child);
+        if (child.isStore !== 1) collectChildren(child.id);
+      }
+    };
+
+    for (const id of seedIds) {
+      const row = byId.get(id);
+      // 勾选行可能刚被他人删除，静默跳过；已加载但被取消的行不会出现在 ids 里，
+      // 这里对 excludeSet 的判断仅作防御
+      if (!row || seen.has(id) || excludeSet.has(id)) continue;
+      seen.add(id);
+      result.push(row);
+      if (row.isStore !== 1) collectChildren(id);
+    }
+
+    // 补 parentName：父节点不在导出集内（如仅勾选深层节点）也能正确显示上级
+    for (const r of result) {
+      r.parentName = r.parentId ? byId.get(r.parentId)?.name || '' : '';
+    }
+    return result;
+  }
+
+  /**
    * 统计数据
    */
   async stats(params: { brandId?: number; status?: number; keyWord?: string }) {

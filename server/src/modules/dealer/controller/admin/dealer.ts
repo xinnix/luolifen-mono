@@ -12,6 +12,10 @@ import { SelectQueryBuilder } from 'typeorm';
   entity: DealerDealerEntity,
   service: DealerDealerService,
   serviceApis: [
+    {
+      method: 'exportSubTree',
+      summary: '按勾选节点一次性导出整棵子树',
+    },
     { method: 'fillMissingCoordinates', summary: '补全缺失坐标的经销商' },
     { method: 'fillMissingAddresses', summary: '补全缺失地址的经销商' },
     {
