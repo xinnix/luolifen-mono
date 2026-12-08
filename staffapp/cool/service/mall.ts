@@ -1414,9 +1414,9 @@ function normalizeInfoComment(raw: any): MallStaffInfoComment | null {
 //   POST /api/staff/content/:id/publish {platform} → {status,publishedPlatforms,publishedAt,taskCreated}
 //     （platform 是 wire 枚举 WECOM_MOMENT|XIAOHONGSHU|DOUYIN；同平台幂等，换平台第二条任务）
 //   POST /api/staff/content/:id/remix {platform, refresh?}
-//     → {platform,cached,fixed,content}（M5-M2；422=违禁词未过，503=成稿服务不可用，
-//       合并前该端点 501 占位，页面按「成稿即将上线」降级）
-// 前端平台键统一 fx|xhs|dy，wire 枚举换算集中在这一层边界。
+//     → {platform,cached,fixed,content}（M5-M2 已实装 PR #12：platform 是前端键 fx|xhs|dy，
+//       content 为按平台键 map 只含所请求平台；422=违禁词改写后仍命中，503=成稿服务不可用）
+// 前端平台键统一 fx|xhs|dy：publish 走 wire 枚举换算，remix 直用前端键。
 // ============================================
 
 /** 前端平台键（页面/路由用），与 mock/demo 层一致 */
@@ -1756,17 +1756,17 @@ function normalizeRemixByPlatform(platform: MallContentPlatform, raw: any) {
 }
 
 /**
- * 一键成稿（M5-M2 契约替身）。refresh=true 强制重写；默认命中服务端缓存直出。
- * 422=违禁词未过（页面提示人工修改）；503/501=成稿服务不可用（页面降级「成稿即将上线」）。
+ * 一键成稿（M5-M2 已实装，meiliclub PR #12 @9bd028c）。refresh=true 强制重写；默认命中服务端缓存直出。
+ * 契约：入参与响应 platform 都用前端键 fx|xhs|dy（与 publish 的 wire 枚举并存互不混用）；
+ * content 是按平台键的 map、只含所请求平台；fixed=「已自动改掉 N 处不合规表述」（无命中 null）。
+ * 422=违禁词改写后仍命中（页面提示人工修改）；503=场景关闭/LLM 缺失（页面降级「成稿即将上线」）。
  */
 export async function mallStaffContentRemix(
 	id: string,
 	platform: MallContentPlatform,
 	refresh = false
 ): Promise<MallStaffContentRemix> {
-	const payload: Record<string, any> = {
-		platform: CONTENT_PLATFORM_WIRE[platform] || platform,
-	};
+	const payload: Record<string, any> = { platform };
 	if (refresh) payload.refresh = true;
 	const raw = await mallRequest(
 		`/api/staff/content/${encodeURIComponent(id)}/remix`,
@@ -1775,9 +1775,15 @@ export async function mallStaffContentRemix(
 		"POST"
 	);
 	const data = unwrapMallBody<any>(raw) || {};
-	const contentRaw = data.content !== undefined ? data.content : data;
+	// content 是 {[platform]: {...}} 平台键 map，只含所请求平台；旧替身形状（平铺）兜底
 	const resolved =
 		platformFromWire(pickFirst(data.platform, platform)) || (platform as MallContentPlatform);
+	const contentMap = data.content && typeof data.content === "object" ? data.content : null;
+	const contentRaw = contentMap
+		? pickFirst(contentMap[resolved], contentMap[platform])
+		: data.content !== undefined
+			? data.content
+			: data;
 	return {
 		platform: resolved,
 		cached: data.cached === true,
