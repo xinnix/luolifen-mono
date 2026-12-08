@@ -124,12 +124,18 @@ const brandSelectOptions = computed(() =>
 	)
 );
 
-// 接口作用域字典（与后端 open_error.ts OPEN_SCOPES 对齐）
+// 接口作用域字典（与后端 open_error.ts OPEN_SCOPES 对齐：字典/码四项 + 员工端只读查询五项 + 员工票）
 const SCOPE_OPTIONS = [
 	{ value: 'dict:read', label: '字典数据' },
 	{ value: 'code:inspect', label: '品牌识别' },
 	{ value: 'code:verify', label: '码验真' },
 	{ value: 'code:claim', label: '积分核销' },
+	{ value: 'query:inventory', label: '只读查询·库存' },
+	{ value: 'query:transfers', label: '只读查询·流转' },
+	{ value: 'query:performance', label: '只读查询·业绩' },
+	{ value: 'query:overview', label: '只读查询·总览' },
+	{ value: 'query:products', label: '只读查询·商品' },
+	{ value: 'staff:ticket', label: '员工票签发' },
 ];
 
 // simple-array 防御归一（正常由后端 page/info 归一为数组，此处兜底字符串形态）
