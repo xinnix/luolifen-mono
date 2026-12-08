@@ -320,7 +320,7 @@ const Search = useSearch({
 				name: 'el-input',
 				props: {
 					clearable: true,
-					placeholder: '经销商名称/流转单号',
+					placeholder: '经销商名称/流转单号/产品名称',
 					onChange(val: string) {
 						Crud.value?.refresh({
 							scopeDealerId: myDealerId,
