@@ -4453,6 +4453,16 @@ declare namespace Eps {
 		verifyCode?: string;
 
 		/**
+		 * 核销员工ID(staff_staff.id，审计用)
+		 */
+		verifyStaffId?: number;
+
+		/**
+		 * 核销门店ID(dealer_dealer.id，审计用)
+		 */
+		verifyDealerId?: number;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: string;
