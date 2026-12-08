@@ -1390,6 +1390,391 @@ function normalizeInfoComment(raw: any): MallStaffInfoComment | null {
 	};
 }
 
+// ============================================
+// M5-M1/M2 营销派发与一键成稿
+// 契约按 meiliclub main（M5-M1 @18f4cc5 实装；M5-M2 契约替身）：
+//   GET  /api/staff/content?filter=all|pending|published&page=&pageSize=
+//     → { items:[{id,title,brief,channel,contentType,dispatchedAt,
+//          receiptStatus,publishedPlatforms,publishedAt}],
+//         total,page,pageSize,totalPages,meta:{dispatched,pending,published} }
+//       （服务端返回无 data 键，TransformInterceptor 整体包进 envelope.data；
+//         total 从拆包体读、envelope 顶层兜底——两处取值照资讯列表先例）
+//   GET  /api/staff/content/:id → 概要+compliance+assets+我的回执（首次访问建 ALLOCATED）
+//   POST /api/staff/content/:id/publish {platform} → {status,publishedPlatforms,publishedAt,taskCreated}
+//     （platform 是 wire 枚举 WECOM_MOMENT|XIAOHONGSHU|DOUYIN；同平台幂等，换平台第二条任务）
+//   POST /api/staff/content/:id/remix {platform, refresh?}
+//     → {platform,cached,fixed,content}（M5-M2；422=违禁词未过，503=成稿服务不可用，
+//       合并前该端点 501 占位，页面按「成稿即将上线」降级）
+// 前端平台键统一 fx|xhs|dy，wire 枚举换算集中在这一层边界。
+// ============================================
+
+/** 前端平台键（页面/路由用），与 mock/demo 层一致 */
+export type MallContentPlatform = "fx" | "xhs" | "dy";
+
+/** 前端平台键 → meiliclub wire 枚举（publish/remix 的 zod strict 只认后者） */
+const CONTENT_PLATFORM_WIRE: Record<MallContentPlatform, string> = {
+	fx: "WECOM_MOMENT",
+	xhs: "XIAOHONGSHU",
+	dy: "DOUYIN",
+};
+
+/** wire 枚举/别名 → 前端平台键；不认识返回 null */
+function platformFromWire(value: any): MallContentPlatform | null {
+	const key = text(value).toUpperCase();
+	if (!key) return null;
+	if (key === "FX" || key.includes("MOMENT")) return "fx";
+	if (key === "XHS" || key.includes("XIAOHONGSHU")) return "xhs";
+	if (key === "DY" || key === "XDY" || key.includes("DOUYIN") || key.includes("TIKTOK")) return "dy";
+	return null;
+}
+
+export interface MallStaffContentItem {
+	id: string;
+	title: string;
+	brief: string;
+	channel: string;
+	contentType: string;
+	dispatchedAt: string;
+	/** 我的回执状态："" | ALLOCATED（已派达）| REMIXED（已成稿）| PUBLISHED（已发布） */
+	receiptStatus: string;
+	/** 我已回填发布的平台（前端键） */
+	publishedPlatforms: MallContentPlatform[];
+	publishedAt: string;
+}
+
+export interface MallStaffContentMeta {
+	dispatched: number;
+	pending: number;
+	published: number;
+}
+
+export interface MallStaffContentPage {
+	items: MallStaffContentItem[];
+	total: number;
+	meta: MallStaffContentMeta;
+}
+
+export interface MallStaffContentAsset {
+	id: string;
+	type: string;
+	caption: string;
+	url: string;
+}
+
+export interface MallStaffContentReceipt {
+	status: string;
+	publishedPlatforms: MallContentPlatform[];
+	publishedAt: string;
+}
+
+export interface MallStaffContentDetail {
+	id: string;
+	title: string;
+	brief: string;
+	channel: string;
+	contentType: string;
+	status: string;
+	/** 总部合规提示（字符串型才有意义；对象/空归一为 ""） */
+	compliance: string;
+	assets: MallStaffContentAsset[];
+	dispatchedAt: string;
+	receipt: MallStaffContentReceipt;
+}
+
+/** 朋友圈成稿：文案 + 配图建议 + 提示 */
+export interface MallStaffContentRemixFx {
+	text: string;
+	/** 配图建议：URL 直接展示，非 URL 文本按槽位说明展示 */
+	images: string[];
+	hint: string;
+}
+
+/** 小红书成稿：3 候选标题 + 正文 + 标签 + 配图建议 */
+export interface MallStaffContentRemixXhs {
+	titles: string[];
+	body: string;
+	tags: string[];
+	images: string[];
+	hint: string;
+}
+
+/** 抖音成稿：钩子 + 分镜表[时间段,画面,台词] + 拍摄提示 + 标签 */
+export interface MallStaffContentRemixDy {
+	hook: string;
+	shots: [string, string, string][];
+	tags: string[];
+	tip: string;
+}
+
+export interface MallStaffContentRemix {
+	platform: MallContentPlatform;
+	/** true=服务端缓存直出（未重调模型） */
+	cached: boolean;
+	/** 合规提示文案；空串=无提示 */
+	fixed: string;
+	fx: MallStaffContentRemixFx | null;
+	xhs: MallStaffContentRemixXhs | null;
+	dy: MallStaffContentRemixDy | null;
+}
+
+export interface MallStaffContentPublishResult {
+	status: string;
+	publishedPlatforms: MallContentPlatform[];
+	publishedAt: string;
+	/** 本次回填是否新建了看板任务（同平台重放为 false） */
+	taskCreated: boolean;
+}
+
+/** 平台显示名（产线页面用；demo 层的 PLATFORMS 只在 MOCK 分支使用） */
+export const MALL_CONTENT_PLATFORM_LABELS: Record<MallContentPlatform, string> = {
+	fx: "朋友圈",
+	xhs: "小红书",
+	dy: "抖音",
+};
+
+/** 回执状态显示名（与 meiliclub STAFF_CONTENT_RECEIPT_STATUS_LABELS 对齐） */
+export const MALL_RECEIPT_STATUS_LABELS: Record<string, string> = {
+	ALLOCATED: "已派达",
+	REMIXED: "已成稿",
+	PUBLISHED: "已发布",
+};
+
+/** 平台列表按钮文案 */
+export const MALL_CONTENT_PLATFORM_ACTIONS: Record<MallContentPlatform, string> = {
+	fx: "一键朋友圈",
+	xhs: "一键小红书",
+	dy: "一键抖音",
+};
+
+/**
+ * 配图建议归一：字符串数组原样保留（URL 或槽位说明）；
+ * 数字（mock 先例的「张数」形态）展开成「配图 N」槽位。
+ */
+function imageSlots(value: any): string[] {
+	if (typeof value === "number" && Number.isFinite(value) && value > 0) {
+		return Array.from({ length: Math.min(Math.floor(value), 9) }, (_, i) => `配图 ${i + 1}`);
+	}
+	return stringsFrom(value);
+}
+
+function normalizeContentPlatforms(value: any): MallContentPlatform[] {
+	const out: MallContentPlatform[] = [];
+	for (const raw of arrayFrom(value)) {
+		const key = typeof raw === "string" ? raw : text(pickFirst(raw?.platform, raw?.key, raw?.code));
+		const p = platformFromWire(key);
+		if (p && !out.includes(p)) out.push(p);
+	}
+	return out;
+}
+
+function normalizeContentItem(raw: any): MallStaffContentItem | null {
+	if (!raw || typeof raw !== "object") return null;
+	const id = text(pickFirst(raw.id, raw.contentTaskId, raw._id, ""));
+	if (!id) return null;
+	return {
+		id,
+		title: text(pickFirst(raw.title, "未命名内容"), "未命名内容"),
+		brief: softText(pickFirst(raw.brief, raw.summary, raw.digest)),
+		channel: softText(pickFirst(raw.channel)),
+		contentType: softText(pickFirst(raw.contentType, raw.type)),
+		dispatchedAt: text(pickFirst(raw.dispatchedAt, raw.staffDispatchedAt, "")),
+		receiptStatus: softText(pickFirst(raw.receiptStatus, raw.myReceiptStatus)).toUpperCase(),
+		publishedPlatforms: normalizeContentPlatforms(
+			pickFirst(raw.publishedPlatforms, raw.myPublishedPlatforms)
+		),
+		publishedAt: text(pickFirst(raw.publishedAt, "")),
+	};
+}
+
+function normalizeContentMeta(raw: any): MallStaffContentMeta {
+	const body = raw && typeof raw === "object" ? raw : {};
+	return {
+		dispatched: numOf(pickFirst(body.dispatched, body.dispatchedCount, body.totalCount)) ?? 0,
+		pending: numOf(pickFirst(body.pending, body.pendingCount)) ?? 0,
+		published: numOf(pickFirst(body.published, body.publishedCount)) ?? 0,
+	};
+}
+
+/** 营销内容列表（范围匹配 + 我的回执 + 统计三指标）。 */
+export async function mallStaffContentList(
+	filter: "all" | "pending" | "published" = "all",
+	page = 1,
+	pageSize = 20
+): Promise<MallStaffContentPage> {
+	const params: string[] = [
+		`filter=${encodeURIComponent(filter)}`,
+		`page=${Math.max(Math.floor(page) || 1, 1)}`,
+		`pageSize=${Math.min(Math.max(Math.floor(pageSize) || 20, 1), 50)}`
+	];
+	const raw = await mallRequest(`/api/staff/content?${params.join("&")}`, undefined, true, "GET");
+	// 实测外壳：整体（含 meta）被包进 envelope.data；total 优先拆包体、envelope 顶层兜底
+	const envelope = raw && typeof raw === "object" ? raw : {};
+	const body = unwrapMallBody<any>(raw) || {};
+	const items = arrayFrom(pickFirst(body.items, body.list, body.rows))
+		.map(normalizeContentItem)
+		.filter((it): it is MallStaffContentItem => !!it);
+	return {
+		items,
+		total: numOf(pickFirst(body.total, envelope.total, body.count)) ?? items.length,
+		meta: normalizeContentMeta(pickFirst(body.meta, envelope.meta, {})),
+	};
+}
+
+function normalizeContentAsset(raw: any): MallStaffContentAsset | null {
+	if (!raw || typeof raw !== "object") return null;
+	const id = text(pickFirst(raw.id, ""));
+	if (!id) return null;
+	return {
+		id,
+		type: softText(pickFirst(raw.type)),
+		caption: softText(pickFirst(raw.caption, raw.title, raw.name)),
+		url: softText(pickFirst(raw.assetUrl, raw.url, raw.image)),
+	};
+}
+
+function normalizeContentReceipt(raw: any): MallStaffContentReceipt {
+	const body = raw && typeof raw === "object" ? raw : {};
+	return {
+		status: softText(pickFirst(body.status, "ALLOCATED")).toUpperCase() || "ALLOCATED",
+		publishedPlatforms: normalizeContentPlatforms(body.publishedPlatforms),
+		publishedAt: text(pickFirst(body.publishedAt, "")),
+	};
+}
+
+/** 内容详情（概要+合规+素材+我的回执；首次访问服务端建 ALLOCATED）。 */
+export async function mallStaffContentDetail(id: string): Promise<MallStaffContentDetail> {
+	const raw = await mallRequest(
+		`/api/staff/content/${encodeURIComponent(id)}`,
+		undefined,
+		true,
+		"GET"
+	);
+	const body = unwrapMallBody<any>(raw) || {};
+	const assets = arrayFrom(pickFirst(body.assets, body.materials, []))
+		.map(normalizeContentAsset)
+		.filter((a): a is MallStaffContentAsset => !!a);
+	return {
+		id: text(pickFirst(body.id, id), id) || id,
+		title: text(pickFirst(body.title, "内容详情"), "内容详情"),
+		brief: softText(pickFirst(body.brief, body.summary)),
+		channel: softText(pickFirst(body.channel)),
+		contentType: softText(pickFirst(body.contentType, body.type)),
+		status: softText(pickFirst(body.status)).toUpperCase(),
+		compliance: softText(pickFirst(body.compliance, body.complianceTip)),
+		assets,
+		dispatchedAt: text(pickFirst(body.dispatchedAt, body.staffDispatchedAt, "")),
+		receipt: normalizeContentReceipt(body.receipt),
+	};
+}
+
+/** 发布回填（员工在平台手动发布后的人工确认；同平台幂等）。 */
+export async function mallStaffContentPublish(
+	id: string,
+	platform: MallContentPlatform
+): Promise<MallStaffContentPublishResult> {
+	const raw = await mallRequest(
+		`/api/staff/content/${encodeURIComponent(id)}/publish`,
+		{ platform: CONTENT_PLATFORM_WIRE[platform] || platform },
+		true,
+		"POST"
+	);
+	const body = unwrapMallBody<any>(raw) || {};
+	return {
+		status: softText(pickFirst(body.status, "PUBLISHED")).toUpperCase() || "PUBLISHED",
+		publishedPlatforms: normalizeContentPlatforms(body.publishedPlatforms),
+		publishedAt: text(pickFirst(body.publishedAt, "")),
+		taskCreated: body.taskCreated === true,
+	};
+}
+
+/** 按平台归一成稿正文（一次请求只回一个平台，按请求平台取字段，不靠键名嗅探）。 */
+function normalizeRemixByPlatform(platform: MallContentPlatform, raw: any) {
+	const body = raw && typeof raw === "object" ? raw : {};
+	const tags = stringsFrom(pickFirst(body.tags, body.tagList, []))
+		.map((t) => t.replace(/^#+/, "").trim())
+		.filter(Boolean);
+	if (platform === "fx") {
+		return {
+			fx: {
+				text: softText(pickFirst(body.text, body.copy, body.content)),
+				images: imageSlots(pickFirst(body.images, body.imageList, [])),
+				hint: softText(pickFirst(body.hint, body.imageHint, body.tip)),
+			} as MallStaffContentRemixFx,
+			xhs: null,
+			dy: null,
+		};
+	}
+	if (platform === "xhs") {
+		return {
+			fx: null,
+			xhs: {
+				titles: stringsFrom(pickFirst(body.titles, body.titleOptions, body.titleList, [])),
+				body: softText(pickFirst(body.body, body.content, body.text)),
+				tags,
+				images: imageSlots(pickFirst(body.images, body.imageList, [])),
+				hint: softText(pickFirst(body.hint, body.imageHint, body.tip)),
+			} as MallStaffContentRemixXhs,
+			dy: null,
+		};
+	}
+	const shots = arrayFrom(pickFirst(body.shots, body.storyboard, []))
+		.map((s: any): [string, string, string] | null => {
+			if (Array.isArray(s)) {
+				return [text(s[0]), text(s[1]), text(s[2])];
+			}
+			if (s && typeof s === "object") {
+				return [
+					text(pickFirst(s.time, s.period, s.slot, s[0])),
+					text(pickFirst(s.scene, s.visual, s.picture, s[1])),
+					text(pickFirst(s.line, s.dialogue, s.lines, s[2])),
+				];
+			}
+			return null;
+		})
+		.filter((s): s is [string, string, string] => !!s && !!(s[0] || s[1] || s[2]));
+	return {
+		fx: null,
+		xhs: null,
+		dy: {
+			hook: softText(pickFirst(body.hook, body.opening)),
+			shots,
+			tags,
+			tip: softText(pickFirst(body.tip, body.shootingTip, body.hint)),
+		} as MallStaffContentRemixDy,
+	};
+}
+
+/**
+ * 一键成稿（M5-M2 契约替身）。refresh=true 强制重写；默认命中服务端缓存直出。
+ * 422=违禁词未过（页面提示人工修改）；503/501=成稿服务不可用（页面降级「成稿即将上线」）。
+ */
+export async function mallStaffContentRemix(
+	id: string,
+	platform: MallContentPlatform,
+	refresh = false
+): Promise<MallStaffContentRemix> {
+	const payload: Record<string, any> = {
+		platform: CONTENT_PLATFORM_WIRE[platform] || platform,
+	};
+	if (refresh) payload.refresh = true;
+	const raw = await mallRequest(
+		`/api/staff/content/${encodeURIComponent(id)}/remix`,
+		payload,
+		true,
+		"POST"
+	);
+	const data = unwrapMallBody<any>(raw) || {};
+	const contentRaw = data.content !== undefined ? data.content : data;
+	const resolved =
+		platformFromWire(pickFirst(data.platform, platform)) || (platform as MallContentPlatform);
+	return {
+		platform: resolved,
+		cached: data.cached === true,
+		fixed: softText(pickFirst(data.fixed, data.complianceTip, data.notice)),
+		...normalizeRemixByPlatform(resolved, contentRaw),
+	};
+}
+
 /** 资讯详情（content 富文本 HTML；N1 阶段 comments 为空数组）。 */
 export async function mallStaffInfoDetail(id: string): Promise<MallStaffInfoDetail> {
 	const raw = await mallRequest(`/api/staff/info/${encodeURIComponent(id)}`, undefined, true, "GET");

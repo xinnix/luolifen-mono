@@ -7,7 +7,7 @@ import { NewsNewsService } from '../../service/news';
  * 商品信息
  */
 @CoolController({
-  api: ['add', 'delete', 'update', 'info', 'list', 'page'],
+  api: ['info', 'list', 'page'],
   entity: NewsNewsEntity,
   service: NewsNewsService,
   pageQueryOp: {
