@@ -57,7 +57,7 @@
 					</view>
 				</view>
 
-				<!-- 工作统计卡片（mock,任务系统上线后替换为真实接口） -->
+				<!-- 工作统计卡片（GET /api/staff/stats monthly；接口失败保留 fallbackMyStats） -->
 				<view class="stats-section">
 					<view class="stats-card">
 						<view class="stat-item">
@@ -139,6 +139,7 @@ import { useI18n } from "vue-i18n";
 import Tabbar from "./components/tabbar.vue";
 import AccountSwitch from "/@/components/account-switch.vue";
 import { fallbackMyStats } from "./mock";
+import { mallStaffStats, type MallStaffStatsMonthly } from "/@/cool/service/mall";
 
 const { router } = useCool();
 const { user } = useStore();
@@ -147,8 +148,32 @@ const { t } = useI18n();
 // 账号切换弹层
 const switcherVisible = ref(false);
 
-// 工作统计数据（mock 兜底,任务系统上线后替换为真实接口）
+// 工作统计：GET /api/staff/stats 的 monthly 四格；接口失败保留 fallbackMyStats 兜底
 const workStats = reactive({ ...fallbackMyStats });
+
+/** 把 monthly 字段填进四格；接口成功但字段缺失按 0 展示（真数据优先于兜底假数）。 */
+function applyMonthly(m: MallStaffStatsMonthly | undefined) {
+	if (!m) return;
+	const num = (v: unknown) => {
+		const n = Number(v);
+		return Number.isFinite(n) ? n : 0;
+	};
+	workStats.todayTasks = num(m.todayTasks);
+	workStats.completedTasks = num(m.completedTasks);
+	workStats.pendingTasks = num(m.pendingTasks);
+	workStats.monthlyTasks = num(m.monthlyTasks);
+}
+
+async function loadMyStats() {
+	if (!user.token) return;
+	try {
+		const stats = await mallStaffStats();
+		applyMonthly(stats?.monthly);
+	} catch (err) {
+		// 商城会话/接口未就绪：静默保留兜底数据，不打扰工作台
+		console.log("工作统计接口不可用,使用兜底数据:", err);
+	}
+}
 
 async function refresh() {
 	if (user.token) {
@@ -168,12 +193,13 @@ function toEdit() {
 }
 
 onPullDownRefresh(async () => {
-	await refresh();
+	await Promise.all([refresh(), loadMyStats()]);
 	uni.stopPullDownRefresh();
 });
 
 onShow(() => {
 	refresh();
+	loadMyStats();
 });
 </script>
 

@@ -100,17 +100,33 @@
 						<view class="lf-btn is-ghost is-sm retry" @tap="loadTasks">重新加载</view>
 					</view>
 					<template v-else>
-						<view v-if="summary.total" class="summary">
+						<view v-if="!summaryIsPeople && (summary.total ?? 0) > 0" class="summary">
 							<view class="summary__title">
 								<text>{{ summary.title }}</text>
-								<text class="summary__num">{{ summary.done }} / {{ summary.total }}</text>
+								<text class="summary__num">{{ summary.done ?? 0 }} / {{ summary.total ?? 0 }}</text>
 							</view>
 							<view class="summary__bar">
 								<view class="summary__bar-in" :style="{ width: selfPct + '%' }"></view>
 							</view>
 							<view class="summary__foot">
 								<text>完成率 <text class="summary__pct">{{ selfPct }}%</text></text>
-								<text>{{ summary.foot }}</text>
+								<text v-if="summary.foot">{{ summary.foot }}</text>
+							</view>
+						</view>
+
+						<view v-else-if="summaryIsPeople && summaryRows.length" class="summary">
+							<view class="summary__title"><text>{{ summary.title }}</text></view>
+							<view class="people">
+								<view v-for="(row, i) in summaryRows" :key="i" class="people__row">
+									<view class="people__who">
+										<text class="people__name">{{ row.name }}</text>
+										<text class="people__sub">{{ row.sub }}</text>
+									</view>
+									<view class="people__right">
+										<text class="people__pct">{{ rowPct(row) }}%</text>
+										<text class="people__meta">{{ rowMeta(row) }}</text>
+									</view>
+								</view>
 							</view>
 						</view>
 
@@ -142,6 +158,8 @@
 								<ui-icon name="chev" :size="28" color="#C4C4CC" />
 							</view>
 							<view v-if="!pending.length" class="lf-empty">没有待办，今天的事都做完了</view>
+							<view v-else-if="loadingMore && tab === 'todo'" class="load-more">加载中…</view>
+							<view v-else-if="tab === 'todo' && !pendingMore" class="load-more is-end">— 到底了 —</view>
 						</template>
 						<template v-else>
 							<view v-for="(d, i) in doneRows" :key="i" class="done">
@@ -156,6 +174,8 @@
 								<text class="done__time">{{ d[3] }}</text>
 							</view>
 							<view v-if="!doneRows.length" class="lf-empty">还没有已完成的任务</view>
+							<view v-else-if="loadingMore && tab === 'done'" class="load-more">加载中…</view>
+							<view v-else-if="tab === 'done' && !doneMore" class="load-more is-end">— 到底了 —</view>
 						</template>
 					</template>
 				</view>
@@ -170,14 +190,18 @@
 
 <script lang="ts" setup>
 import { computed, ref, shallowRef } from "vue";
+import { onReachBottom } from "@dcloudio/uni-app";
 import AiDock from "/@/components/ai-dock.vue";
 import AiSheet from "/@/components/ai-sheet.vue";
 import UiIcon from "/@/components/ui-icon.vue";
 import Tabbar from "./components/tabbar.vue";
 import { MOCK } from "/@/config/mock";
 import {
+	mallStaffStats,
 	mallStaffTaskComplete,
-	mallStaffTasksMeta,
+	mallStaffTasksPage,
+	type MallStaffStatsRow,
+	type MallStaffStatsSummary,
 	type MallStaffTask,
 } from "/@/cool/service/mall";
 import { refreshStaffBadge, setStaffBadge } from "/@/state/staff-badge";
@@ -187,6 +211,8 @@ import { staffServiceErrorMessage } from "/@/utils/staff-errors";
 import { kindOf, taskStatusLabel, toneOf } from "/@/utils/staff-view";
 
 type DoneRow = [string, string, string, string];
+
+const PAGE_SIZE = 20;
 
 const tab = ref<"todo" | "done">("todo");
 const sheetVisible = ref(false);
@@ -207,8 +233,18 @@ if (MOCK) void ensureMock();
 
 const pending = ref<MallStaffTask[]>([]);
 const done = ref<MallStaffTask[]>([]);
+const pendingTotal = ref(0);
+const doneTotal = ref(0);
+const pendingPage = ref(1);
+const donePage = ref(1);
+const pendingLast = ref(0);
+const doneLast = ref(0);
+const pendingMore = ref(false);
+const doneMore = ref(false);
 const loading = ref(false);
+const loadingMore = ref(false);
 const error = ref("");
+const statsSummary = ref<MallStaffStatsSummary | null>(null);
 let requestSeq = 0;
 
 const todoTasks = computed<any[]>(() =>
@@ -228,6 +264,8 @@ const doneRows = computed<DoneRow[]>(() => {
 });
 const summary = computed<any>(() => {
 	if (MOCK && mock.value) return mock.value.summaryData();
+	// 接口汇总优先；失败退回本地计数（原兜底形态）
+	if (statsSummary.value) return statsSummary.value;
 	const total = pending.value.length + done.value.length;
 	return {
 		type: "self",
@@ -237,15 +275,60 @@ const summary = computed<any>(() => {
 		foot: "来自任务接口",
 	};
 });
+const summaryIsPeople = computed(() => summary.value?.type === "people");
+const summaryRows = computed<MallStaffStatsRow[]>(() =>
+	(summaryIsPeople.value ? summary.value?.rows || [] : []) as MallStaffStatsRow[]
+);
 const todayDue = computed(() => todoTasks.value.filter((t) => String(t.due || "").startsWith("今天")).length);
 const selfPct = computed(() => {
 	const s = summary.value;
-	if (s.type !== "self" || !s.total) return 0;
-	return Number(((s.done / s.total) * 100).toFixed(1));
+	if (summaryIsPeople.value || !s.total) return 0;
+	const doneNum = Number(s.done ?? 0);
+	return Number(((doneNum / s.total) * 100).toFixed(1));
 });
 const dockPlaceholder = computed(() =>
 	MOCK && mock.value ? mock.value.DOCK[mock.value.demo.role].tasks : "问小芬：这周我完成了多少？"
 );
+
+/** people 行完成率：优先服务端 pct，缺失按 done/(todo+done) 推导。 */
+function rowPct(row: MallStaffStatsRow): string {
+	if (row.pct !== null && row.pct !== undefined) return String(row.pct);
+	const denom = row.todo + (row.done ?? 0);
+	if (!denom) return "0";
+	return (((row.done ?? 0) / denom) * 100).toFixed(1);
+}
+
+/** people 行右侧说明：有逾期显示逾期数，否则显示已完成数。 */
+function rowMeta(row: MallStaffStatsRow): string {
+	if (row.od) return `待办 ${row.todo} · 逾期 ${row.od}`;
+	if (row.done !== null && row.done !== undefined) return `待办 ${row.todo} · 已完成 ${row.done}`;
+	return `待办 ${row.todo}`;
+}
+
+function applyPage(
+	status: "PENDING" | "DONE",
+	res: { items: MallStaffTask[]; total: number },
+	append: boolean
+) {
+	const isPending = status === "PENDING";
+	const target = isPending ? pending : done;
+	const pageRef = isPending ? pendingPage : donePage;
+	const totalRef = isPending ? pendingTotal : doneTotal;
+	const lastRef = isPending ? pendingLast : doneLast;
+	const moreRef = isPending ? pendingMore : doneMore;
+	const known = new Set(target.value.map((t) => t.id));
+	const fresh = append ? res.items.filter((t) => !known.has(t.id)) : res.items;
+	// 追加去重后一无所获：后端不识别分页，锁住加载更多
+	if (append && res.items.length && !fresh.length) {
+		moreRef.value = false;
+		return;
+	}
+	target.value = append ? [...target.value, ...fresh] : res.items;
+	totalRef.value = res.total || totalRef.value;
+	lastRef.value = res.items.length;
+	pageRef.value = append ? pageRef.value + 1 : 1;
+	moreRef.value = target.value.length < totalRef.value || lastRef.value >= PAGE_SIZE;
+}
 
 async function loadTasks() {
 	const seq = ++requestSeq;
@@ -257,18 +340,22 @@ async function loadTasks() {
 			return;
 		}
 		const [p, d] = await Promise.all([
-			mallStaffTasksMeta("PENDING"),
-			mallStaffTasksMeta("DONE"),
+			mallStaffTasksPage("PENDING", 1, PAGE_SIZE),
+			mallStaffTasksPage("DONE", 1, PAGE_SIZE),
 		]);
 		if (seq !== requestSeq) return;
-		pending.value = p.items;
-		done.value = d.items;
+		applyPage("PENDING", p, false);
+		applyPage("DONE", d, false);
 		setStaffBadge(p.total);
 	} catch (err: any) {
 		if (seq === requestSeq) {
 			error.value = staffServiceErrorMessage(err);
 			pending.value = [];
 			done.value = [];
+			pendingTotal.value = 0;
+			doneTotal.value = 0;
+			pendingMore.value = false;
+			doneMore.value = false;
 			setStaffBadge(0);
 		}
 	} finally {
@@ -276,7 +363,47 @@ async function loadTasks() {
 	}
 }
 
-useStaffBadgeRefresh(loadTasks);
+/** 汇总卡：self=本人计数，people=店长/经销商视角 rows 表；失败保留本地兜底。 */
+async function loadStats() {
+	if (MOCK) return;
+	try {
+		const stats = await mallStaffStats();
+		statsSummary.value = stats.summary;
+	} catch (err) {
+		// 汇总失败不弹错，保留本地计数兜底
+		console.log("任务汇总接口不可用:", err);
+	}
+}
+
+async function loadMore() {
+	if (MOCK) return;
+	if (loadingMore.value || loading.value || error.value) return;
+	const tabAtStart = tab.value;
+	const more = tabAtStart === "todo" ? pendingMore : doneMore;
+	if (!more.value) return;
+	loadingMore.value = true;
+	try {
+		const status: "PENDING" | "DONE" = tabAtStart === "todo" ? "PENDING" : "DONE";
+		const nextPage = (tabAtStart === "todo" ? pendingPage : donePage).value + 1;
+		const res = await mallStaffTasksPage(status, nextPage, PAGE_SIZE);
+		if (tab.value !== tabAtStart) return;
+		applyPage(status, res, true);
+	} catch (err: any) {
+		toast(staffServiceErrorMessage(err));
+	} finally {
+		loadingMore.value = false;
+	}
+}
+
+onReachBottom(() => {
+	void loadMore();
+});
+
+async function refreshPage() {
+	await Promise.all([loadTasks(), loadStats()]);
+}
+
+useStaffBadgeRefresh(refreshPage);
 
 async function complete(id: string) {
 	if (MOCK && mock.value) {
@@ -289,7 +416,7 @@ async function complete(id: string) {
 	try {
 		await mallStaffTaskComplete(id, "已联系");
 		toast("已登记完成");
-		await Promise.all([loadTasks(), refreshStaffBadge()]);
+		await Promise.all([loadTasks(), loadStats(), refreshStaffBadge()]);
 	} catch (err: any) {
 		toast(staffServiceErrorMessage(err));
 	}
@@ -438,6 +565,17 @@ function openTask(id: string) {
 
 .retry {
 	margin-top: 24rpx;
+}
+
+.load-more {
+	text-align: center;
+	padding: 16rpx 0 8rpx;
+	font-size: 22rpx;
+	color: #a8a8b0;
+}
+
+.load-more.is-end {
+	color: #c4c4cc;
 }
 
 .done {

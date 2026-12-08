@@ -30,6 +30,7 @@ import { computed, onMounted } from "vue";
 import { useCool } from "/@/cool";
 import { isStaging } from "/@/config";
 import UiIcon from "/@/components/ui-icon.vue";
+import { refreshNewsBadge, newsBadge } from "/@/state/news-badge";
 import { refreshStaffBadge, staffBadge } from "/@/state/staff-badge";
 
 const props = defineProps({
@@ -42,6 +43,7 @@ const { router } = useCool();
 onMounted(() => {
 	// 自定义 tabbar 在每次 reLaunch 后重新挂载，顺带兜底刷新一次角标。
 	void refreshStaffBadge();
+	void refreshNewsBadge();
 });
 
 const list = [
@@ -74,7 +76,9 @@ function badgeOf(key: string) {
 	if (key === "tasks") {
 		return staffBadge.value;
 	}
-	// 资讯内容 M5 才上线，产线不显示演示未读数。
+	if (key === "news") {
+		return newsBadge.value;
+	}
 	return 0;
 }
 
