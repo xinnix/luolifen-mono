@@ -1,10 +1,11 @@
 <template>
-	<view class="ai-dock">
+	<!-- 整条可点:点输入区域即展开问小芬,「问一问」按钮同为视觉入口(冒泡触发同一事件) -->
+	<view class="ai-dock" @tap="$emit('open')">
 		<view class="ai-dock__spark">
 			<ui-icon name="spark" :size="32" color="#2A2A2E" />
 		</view>
 		<text class="ai-dock__prompt">{{ placeholder }}</text>
-		<view class="ai-dock__btn" @tap="$emit('open')">问一问</view>
+		<view class="ai-dock__btn">问一问</view>
 	</view>
 </template>
 

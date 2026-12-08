@@ -1,5 +1,5 @@
 <template>
-	<cl-page background-color="#F6F5F8">
+	<cl-page background-color="#F6F5F8" status-bar-background="#F6F5F8">
 		<view class="lf-page">
 			<!-- 1204 演示层：VITE_STAFF_MOCK=1 才动态加载 /@/mock/* -->
 			<template v-if="MOCK && mock">
@@ -19,7 +19,7 @@
 							<text class="identity__role">{{ mockRole.role }}</text>
 							<text class="identity__store">{{ mockRole.store }}</text>
 						</view>
-						<ui-icon name="down" :size="24" color="#8A8A92" />
+						<ui-icon class="identity__chev" name="down" :size="24" color="#8A8A92" />
 					</view>
 
 					<view class="role-switch">
@@ -140,7 +140,7 @@
 							<text class="identity__role">{{ identity.role }}</text>
 							<text class="identity__store">{{ identity.store }}</text>
 						</view>
-						<ui-icon name="down" :size="24" color="#8A8A92" />
+						<ui-icon class="identity__chev" name="down" :size="24" color="#8A8A92" />
 					</view>
 
 					<view class="lf-card lf-card--lilac brief">
@@ -462,7 +462,7 @@ function openNews(id: string) {
 }
 
 .identity {
-	display: inline-flex;
+	display: flex;
 	align-items: center;
 	gap: 16rpx;
 	padding: 12rpx 20rpx;
@@ -470,8 +470,13 @@ function openNews(id: string) {
 	background: #fff;
 	border: 1rpx solid #e6e6ec;
 	box-shadow: 0 12rpx 34rpx rgba(42, 42, 46, 0.04);
-	max-width: 100%;
 	box-sizing: border-box;
+	/* 全宽选择条:与下方卡片留出呼吸间距 */
+	margin-bottom: 24rpx;
+}
+
+.identity__chev {
+	margin-left: auto;
 }
 
 .identity__ava {

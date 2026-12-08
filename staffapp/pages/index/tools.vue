@@ -1,5 +1,5 @@
 <template>
-	<cl-page background-color="#F6F5F8">
+	<cl-page background-color="#F6F5F8" status-bar-background="#F6F5F8">
 		<view class="lf-page">
 			<view class="lf-page-head">
 				<text class="lf-h1">工具</text>
