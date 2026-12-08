@@ -316,3 +316,35 @@ describe('M3-R 顾客类事件样例键集守护（按 emit 代码逐字段构�
     expect(first.startsWith('points-claimed-first-')).toBe(true);
   });
 });
+
+describe('M3-C 顾客活动查询契约（customer_activity）', () => {
+  it('QUERY_ENDPOINTS/QUERY_SCOPES 同步登记（六端点，与商城侧 shared 镜像）', () => {
+    const {
+      QUERY_ENDPOINTS,
+      QUERY_SCOPES,
+    } = require('../src/modules/mall/open_mall_contract');
+    expect(Object.keys(QUERY_ENDPOINTS).sort()).toEqual(
+      ['customer_activity', 'inventory', 'overview', 'performance', 'products', 'transfers'].sort(),
+    );
+    expect(QUERY_SCOPES.customer_activity).toBe('query:customer_activity');
+    expect(QUERY_ENDPOINTS.customer_activity).toBe('/open/mall/query/customer_activity');
+  });
+
+  it('CustomerActivityQuerySchema：phone 必填、staffUserId 必填、page/size 默认与上限一致', () => {
+    const {
+      CustomerActivityQuerySchema,
+    } = require('../src/modules/mall/open_mall_contract');
+    const parsed = CustomerActivityQuerySchema.parse({
+      staffUserId: 12,
+      phone: '13800001111',
+    });
+    expect(parsed).toMatchObject({ staffUserId: 12, phone: '13800001111', page: 1, size: 20 });
+    expect(() => CustomerActivityQuerySchema.parse({ staffUserId: 12 })).toThrow();
+    expect(() =>
+      CustomerActivityQuerySchema.parse({ staffUserId: 12, phone: '123' })
+    ).toThrow();
+    expect(() =>
+      CustomerActivityQuerySchema.parse({ staffUserId: 12, phone: '13800001111', size: 201 })
+    ).toThrow();
+  });
+});
