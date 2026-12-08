@@ -17,8 +17,8 @@
 			<view class="user-info-card">
 				<view class="user-avatar">
 					<image
-						v-if="user.info?.headImg || user.info?.admin?.headImg"
-						:src="user.info?.admin?.headImg || user.info?.headImg"
+						v-if="user.info?.admin?.headImg || user.info?.avatar"
+						:src="user.info?.admin?.headImg || user.info?.avatar"
 						class="avatar-img"
 					></image>
 					<uni-icons v-else type="person-filled" size="40" color="#2563EB"></uni-icons>

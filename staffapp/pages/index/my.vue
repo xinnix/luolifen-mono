@@ -11,7 +11,8 @@
 			<view class="workspace-header">
 				<!-- 点击卡片弹出账号切换 -->
 				<view class="user-section" @tap="switcherVisible = true">
-					<cl-avatar :src="user.info?.avatarUrl" :size="100" />
+					<!-- 头像优先管理员头像，回退微信头像（avatarUrl 字段后端不存在） -->
+					<cl-avatar :src="user.info?.admin?.headImg || user.info?.avatar" :size="100" />
 
 					<view class="user-info">
 						<view class="user-name">

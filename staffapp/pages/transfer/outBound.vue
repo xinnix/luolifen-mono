@@ -995,27 +995,6 @@ function generateOutboundOrderNumber(): string {
 	return `TR${timestamp}${random}`;
 }
 
-// 处理从扫码页面返回的数据
-function handleScanResult(scanData: any[]) {
-	if (scanData && scanData.length > 0) {
-		// 将扫码数据转换为商品数据格式
-		const processedData = scanData
-			.map((item) => ({
-				...getGoodsInfo(item.code),
-				code: item.code,
-				isNewScanned: false,
-				expanded: false,
-			}))
-			.filter((item) => item.name); // 过滤无效数据
-
-		scannedGoods.value = processedData;
-
-		if (processedData.length > 0) {
-			showScanResult("success", `成功导入 ${processedData.length} 件商品`);
-		}
-	}
-}
-
 // 接收扫码页面返回的数据
 function onScanReturn(scannedItems: any[], statistics: any) {
 	console.log("接收到扫码数据:", scannedItems, statistics);
@@ -1048,38 +1027,6 @@ function onScanReturn(scannedItems: any[], statistics: any) {
 		if (scannedItems.length > 0) {
 			showScanResult("success", `成功导入 ${statistics.totalCount} 件商品`);
 		}
-	}
-}
-
-// 模拟获取商品信息
-function getGoodsInfo(code: string) {
-	// 这里应该调用实际的API获取商品信息
-	const isBox = code.startsWith("X");
-	const mockProducts = [
-		"高端护肤品A",
-		"奢华护肤品B",
-		"专业护肤品C",
-		"经典护肤品D",
-		"限量护肤品E",
-	];
-
-	const product = mockProducts[Math.floor(Math.random() * mockProducts.length)];
-
-	if (isBox) {
-		return {
-			name: product,
-			type: "box",
-			quantity: 20,
-			productId: code.substring(1, 8),
-			innerCodes: Array.from({ length: 20 }, (_, i) => `${code}_${i + 1}`),
-		};
-	} else {
-		return {
-			name: product,
-			type: "loose",
-			quantity: 1,
-			productId: code.substring(0, 5),
-		};
 	}
 }
 
@@ -1278,15 +1225,6 @@ onShow(() => {
 	// 获取从扫码页面返回的数据
 	const pages = getCurrentPages();
 	const currentPage = pages[pages.length - 1] as any;
-
-	console.log("当前页面数据:", currentPage);
-
-	if (currentPage.data && currentPage.data.scanResult) {
-		console.log("发现页面数据中的扫码结果:", currentPage.data.scanResult);
-		handleScanResult(currentPage.data.scanResult);
-		// 清除数据避免重复处理
-		currentPage.data.scanResult = null;
-	}
 
 	// 检查是否有直接设置的数据
 	const currentVm = currentPage.$vm || currentPage;
