@@ -19,7 +19,7 @@ Keep this managed block so 'openspec update' can refresh the instructions.
 
 # 罗丽芬数字化系统后端（server）
 
-Midway.js + TypeORM 后端（Cool-Admin 8.x），端口 `8001`。业务领域约定、本地环境见根目录 `../CLAUDE.md`。完整开发规范见 `.cursor/rules/*.mdc`（module/controller/service/db/task 等），本节是强制的核心规则。
+Midway.js + TypeORM 后端（Cool-Admin 8.x），本地开发端口 `8082`（容器内部署固定 `8001`）。业务领域约定、本地环境见根目录 `../CLAUDE.md`。完整开发规范见 `.cursor/rules/*.mdc`（module/controller/service/db/task 等），本节是强制的核心规则。
 
 ## 命令
 

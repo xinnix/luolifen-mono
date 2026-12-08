@@ -53,6 +53,12 @@ if (appEnv === 'staging') {
  * 本地开发 npm run prod 读取的配置文件
  */
 export default {
+  // 容器化部署（staging/生产）固定监听 8001：Dockerfile EXPOSE、compose 端口映射
+  // （如 staging 8011→8001）与 nginx 上游 server:8001 都按这个值接线。
+  // 本地开发的端口在 config.default.ts（现 8082），不要跟随它变。
+  koa: {
+    port: 8001,
+  },
   // 打开控制台日志输出：midway 默认在非 local/test/unittest 环境下禁用 console 输出，
   // 只写日志文件，导致 docker logs 里看不到报错（错误堆栈仅落在 logs/cool-admin/common-error.log）
   midwayLogger: {
