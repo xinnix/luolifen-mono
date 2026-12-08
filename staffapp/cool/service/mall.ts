@@ -1121,3 +1121,295 @@ export async function mallStaffFulfillOrder(orderId: string): Promise<MallStaffF
 		idempotent: body.idempotent === true,
 	};
 }
+
+// ============================================
+// M5-T 任务汇总 + 分页
+// 契约按 M5 方案 §三.3.4 替身开发：
+//   GET /api/staff/stats
+//     → { summary:{ type:'self'|'people', title, done?, total?, foot?,
+//                  rows?:[{ name, sub, todo, done, pct }] },
+//         monthly:{ todayTasks, completedTasks, pendingTasks, monthlyTasks } }
+//   GET /api/staff/tasks?status=&page=&pageSize= → { items, total }
+// people 行同时兼容 mock 先例的 od(逾期数) 字段；字段缺失一律给空态兜底。
+// ============================================
+
+export interface MallStaffStatsRow {
+	name: string;
+	sub: string;
+	todo: number;
+	/** 已完成数（契约字段）；mock 先例的逾期数放在 od。 */
+	done: number | null;
+	od: number | null;
+	pct: number | null;
+}
+
+export interface MallStaffStatsSummary {
+	type: "self" | "people" | string;
+	title: string;
+	done: number | null;
+	total: number | null;
+	foot: string;
+	rows: MallStaffStatsRow[];
+}
+
+export interface MallStaffStatsMonthly {
+	todayTasks: number | null;
+	completedTasks: number | null;
+	pendingTasks: number | null;
+	monthlyTasks: number | null;
+}
+
+export interface MallStaffStats {
+	summary: MallStaffStatsSummary;
+	monthly: MallStaffStatsMonthly;
+}
+
+/** 可选数字：缺失/非法返回 null，调用方自行决定兜底值。 */
+function numOf(value: any): number | null {
+	if (value === undefined || value === null || value === "") return null;
+	const n = Number(value);
+	return Number.isFinite(n) ? n : null;
+}
+
+/** 仅接受字符串，避免把对象字段 JSON 串进文案。 */
+function softText(value: any): string {
+	return typeof value === "string" ? value.trim() : "";
+}
+
+function normalizeStatsRow(raw: any): MallStaffStatsRow | null {
+	if (!raw || typeof raw !== "object") return null;
+	const name = text(pickFirst(raw.name, raw.title, ""));
+	if (!name) return null;
+	return {
+		name,
+		sub: softText(pickFirst(raw.sub, raw.subtitle, raw.desc, raw.description)),
+		todo: numOf(raw.todo) ?? 0,
+		done: numOf(pickFirst(raw.done, raw.completed, raw.finished)),
+		od: numOf(pickFirst(raw.od, raw.overdue, raw.overdueCount)),
+		pct: numOf(pickFirst(raw.pct, raw.percent, raw.completion)),
+	};
+}
+
+function normalizeStats(raw: any): MallStaffStats {
+	const body = unwrapMallBody<any>(raw) || {};
+	const sRaw =
+		body.summary && typeof body.summary === "object" ? body.summary : { rows: body.rows };
+	const rows = arrayFrom(pickFirst(sRaw.rows, sRaw.people, []))
+		.map(normalizeStatsRow)
+		.filter((r: MallStaffStatsRow | null): r is MallStaffStatsRow => !!r)
+		.slice(0, 20);
+	const isPeople = rows.length > 0;
+	const mRaw = body.monthly && typeof body.monthly === "object" ? body.monthly : {};
+	return {
+		summary: {
+			type: text(pickFirst(sRaw.type, isPeople ? "people" : "self"), isPeople ? "people" : "self"),
+			title: text(
+				pickFirst(sRaw.title, isPeople ? "按人员汇总" : "我的任务"),
+				isPeople ? "按人员汇总" : "我的任务"
+			),
+			done: numOf(pickFirst(sRaw.done, sRaw.completed)),
+			total: numOf(sRaw.total),
+			foot: softText(pickFirst(sRaw.foot, sRaw.note)),
+			rows,
+		},
+		monthly: {
+			todayTasks: numOf(pickFirst(mRaw.todayTasks, mRaw.today)),
+			completedTasks: numOf(pickFirst(mRaw.completedTasks, mRaw.completed, mRaw.doneTasks)),
+			pendingTasks: numOf(pickFirst(mRaw.pendingTasks, mRaw.pending, mRaw.todoTasks)),
+			monthlyTasks: numOf(pickFirst(mRaw.monthlyTasks, mRaw.monthTasks, mRaw.totalTasks)),
+		},
+	};
+}
+
+/** 任务汇总（self=本人视角 / people=店长看员工、经销商看门店）+ 我的页月度四格。 */
+export async function mallStaffStats(): Promise<MallStaffStats> {
+	const raw = await mallRequest("/api/staff/stats", undefined, true, "GET");
+	return normalizeStats(raw);
+}
+
+/** 任务列表分页版；total 未知时退回本页条数。 */
+export async function mallStaffTasksPage(
+	status: MallStaffTaskStatus,
+	page = 1,
+	pageSize = 20
+): Promise<{ items: MallStaffTask[]; total: number }> {
+	const params: string[] = [`page=${page}`, `pageSize=${pageSize}`];
+	if (status) {
+		params.unshift(`status=${encodeURIComponent(status)}`);
+	}
+	const raw = await mallRequest(`/api/staff/tasks?${params.join("&")}`, undefined, true, "GET");
+	const body = unwrapMallBody<any>(raw);
+	const items = arrayFrom(body)
+		.map((t) => normalizeTask(t))
+		.filter((t): t is MallStaffTask => !!t);
+	const total = numOf(pickFirst(body?.total, body?.count)) ?? items.length;
+	return { items, total };
+}
+
+// ============================================
+// M5-N1 资讯（总部资讯对员工可见）
+// 契约按 M5 方案 §五.5.2/§5.4 替身开发：
+//   GET  /api/staff/info?category=&page=&pageSize=
+//     → 行 { id,title,summary,coverImage,category,isPinned,viewCount,
+//            publishedAt,unread,commentsCount,aiOneLine }，置顶优先；
+//       响应若带聚合 categories 则用于分类 chips，缺失由前端从条目聚合兜底
+//   GET  /api/staff/info/unread-count → { count }
+//   POST /api/staff/info/:id/read（进详情标已读，幂等）
+//   POST /api/staff/info/read-all
+//   GET  /api/staff/info/:id → 详情（content 为富文本 HTML，N1 阶段 comments 为空数组）
+// ============================================
+
+export interface MallStaffInfoItem {
+	id: string;
+	title: string;
+	summary: string;
+	coverImage: string | null;
+	category: string;
+	isPinned: boolean;
+	viewCount: number;
+	publishedAt: string;
+	unread: boolean;
+	commentsCount: number;
+	aiOneLine: string;
+}
+
+export interface MallStaffInfoPage {
+	items: MallStaffInfoItem[];
+	total: number;
+	/** 服务端聚合的分类；空数组表示未提供，由前端从条目聚合。 */
+	categories: string[];
+}
+
+export interface MallStaffInfoComment {
+	id: string;
+	name: string;
+	role: string;
+	store: string;
+	time: string;
+	text: string;
+	likes: number;
+	official: boolean;
+}
+
+export interface MallStaffInfoDetail {
+	id: string;
+	title: string;
+	summary: string;
+	coverImage: string;
+	category: string;
+	source: string;
+	/** 富文本 HTML 正文（Quill）；空串时页面回退展示摘要。 */
+	content: string;
+	viewCount: number;
+	publishedAt: string;
+	comments: MallStaffInfoComment[];
+	/** N2 的 AI 总结（三要点/和你有关）；N1 阶段恒 false，仅预留免责条显示位。 */
+	hasAiSummary: boolean;
+}
+
+function normalizeInfoItem(raw: any): MallStaffInfoItem | null {
+	if (!raw || typeof raw !== "object") return null;
+	const id = text(pickFirst(raw.id, raw.articleId, raw._id, ""));
+	if (!id) return null;
+	return {
+		id,
+		title: text(pickFirst(raw.title, "未命名资讯"), "未命名资讯"),
+		summary: softText(pickFirst(raw.summary, raw.digest, raw.excerpt)),
+		coverImage: softText(pickFirst(raw.coverImage, raw.cover, raw.thumbnail, raw.image)),
+		category: softText(pickFirst(raw.category, raw.cat)),
+		isPinned: raw.isPinned === true || raw.pinned === true || raw.top === true,
+		viewCount: numOf(pickFirst(raw.viewCount, raw.reads, raw.views)) ?? 0,
+		publishedAt: text(pickFirst(raw.publishedAt, raw.publishAt, raw.published, raw.createdAt, "")),
+		unread: raw.unread === true || raw.isUnread === true,
+		commentsCount: numOf(pickFirst(raw.commentsCount, raw.commentCount)) ?? 0,
+		aiOneLine: softText(pickFirst(raw.aiOneLine, raw.aiOneSentence, raw.aiLine)),
+	};
+}
+
+/** 员工端资讯列表（audience=STAFF/BOTH + 已发布，置顶优先）。 */
+export async function mallStaffInfoList(
+	category = "",
+	page = 1,
+	pageSize = 20
+): Promise<MallStaffInfoPage> {
+	const params: string[] = [`page=${page}`, `pageSize=${pageSize}`];
+	if (category) {
+		params.unshift(`category=${encodeURIComponent(category)}`);
+	}
+	const raw = await mallRequest(`/api/staff/info?${params.join("&")}`, undefined, true, "GET");
+	const body = unwrapMallBody<any>(raw) || {};
+	const items = arrayFrom(body)
+		.map(normalizeInfoItem)
+		.filter((item): item is MallStaffInfoItem => !!item);
+	const serverCats = arrayFrom(pickFirst(body.categories, body.categoryList, body.catList, []))
+		.map((c: any) => (typeof c === "string" ? c : text(pickFirst(c?.name, c?.category, c?.value, ""))))
+		.map((c: string) => c.trim())
+		.filter(Boolean);
+	return {
+		items,
+		total: numOf(pickFirst(body.total, body.count)) ?? items.length,
+		categories: Array.from(new Set(serverCats)),
+	};
+}
+
+/** 资讯未读数（角标 + 简报卡）；裸数字响应也兼容。 */
+export async function mallStaffInfoUnreadCount(): Promise<number> {
+	const raw = await mallRequest("/api/staff/info/unread-count", undefined, true, "GET");
+	const body = unwrapMallBody<any>(raw);
+	const n = numOf(pickFirst(
+		body && typeof body === "object" ? pickFirst(body.count, body.unread, body.unreadCount) : body,
+		0
+	));
+	return n && n > 0 ? Math.floor(n) : 0;
+}
+
+/** 进详情标已读（幂等 upsert）。 */
+export async function mallStaffInfoRead(id: string): Promise<void> {
+	await mallRequest(`/api/staff/info/${encodeURIComponent(id)}/read`, {}, true, "POST");
+}
+
+/** 全部已读。 */
+export async function mallStaffInfoReadAll(): Promise<void> {
+	await mallRequest("/api/staff/info/read-all", {}, true, "POST");
+}
+
+function normalizeInfoComment(raw: any): MallStaffInfoComment | null {
+	if (!raw || typeof raw !== "object") return null;
+	const content = softText(pickFirst(raw.content, raw.text));
+	if (!content) return null;
+	return {
+		id: text(pickFirst(raw.id, raw.commentId, "")),
+		name: text(pickFirst(raw.authorName, raw.name, "员工"), "员工"),
+		role: softText(pickFirst(raw.authorRole, raw.role)),
+		store: softText(pickFirst(raw.storeName, raw.store)),
+		time: text(pickFirst(raw.createdAt, raw.time, "")),
+		text: content,
+		likes: numOf(pickFirst(raw.likesCount, raw.likes)) ?? 0,
+		official: raw.authorType === "ADMIN_OFFICIAL" || raw.official === true || raw.hq === true,
+	};
+}
+
+/** 资讯详情（content 富文本 HTML；N1 阶段 comments 为空数组）。 */
+export async function mallStaffInfoDetail(id: string): Promise<MallStaffInfoDetail> {
+	const raw = await mallRequest(`/api/staff/info/${encodeURIComponent(id)}`, undefined, true, "GET");
+	const body = unwrapMallBody<any>(raw) || {};
+	// 兼容 { article: {...}, ... } 包壳
+	const detailRaw =
+		body.article && typeof body.article === "object" ? { ...body.article, ...body } : body;
+	const comments = arrayFrom(pickFirst(detailRaw.comments, []))
+		.map(normalizeInfoComment)
+		.filter((c): c is MallStaffInfoComment => !!c);
+	return {
+		id: text(pickFirst(detailRaw.id, detailRaw.articleId, detailRaw._id, id), id) || id,
+		title: text(pickFirst(detailRaw.title, "资讯详情"), "资讯详情"),
+		summary: softText(pickFirst(detailRaw.summary, detailRaw.digest, detailRaw.excerpt)),
+		coverImage: softText(pickFirst(detailRaw.coverImage, detailRaw.cover, detailRaw.thumbnail)),
+		category: softText(pickFirst(detailRaw.category, detailRaw.cat)),
+		source: softText(pickFirst(detailRaw.source, detailRaw.author, detailRaw.origin, detailRaw.from)),
+		content: softText(pickFirst(detailRaw.content, detailRaw.html, detailRaw.contentHtml, detailRaw.body)),
+		viewCount: numOf(pickFirst(detailRaw.viewCount, detailRaw.reads, detailRaw.views)) ?? 0,
+		publishedAt: text(pickFirst(detailRaw.publishedAt, detailRaw.publishAt, detailRaw.published, detailRaw.createdAt, "")),
+		comments,
+		hasAiSummary: !!(detailRaw.aiSummary || detailRaw.aiPoints || detailRaw.takeaway),
+	};
+}

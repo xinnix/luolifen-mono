@@ -62,6 +62,25 @@ export function formatDue(
 	return { label, dueKind };
 }
 
+/**
+ * 资讯时间：今天/昨天/周X HH:MM，再早 M月D日（跨年补年份）。
+ * 解析失败原样返回，由调用方决定是否隐藏。
+ */
+export function formatNewsTime(value: unknown): string {
+	if (value === null || value === undefined || value === "") return "";
+	const d = toDate(value);
+	if (!d) return String(value);
+	const hm = clock(d);
+	const diff = Math.round((startOfDay(d) - startOfDay(new Date())) / 86400000);
+	if (diff === 0) return "今天 " + hm;
+	if (diff === 1) return "昨天 " + hm;
+	const wd = "日一二三四五六"[d.getDay()];
+	if (diff >= 2 && diff <= 6) return "周" + wd + " " + hm;
+	if (diff >= -6 && diff <= -2) return "上周" + wd + " " + hm;
+	const md = d.getMonth() + 1 + "月" + d.getDate() + "日";
+	return (d.getFullYear() === new Date().getFullYear() ? "" : d.getFullYear() + "年") + md + " " + hm;
+}
+
 /** 展示用完整时间；空值返回占位符。 */
 export function formatDateTime(value: unknown, fallback = "—") {
 	const d = toDate(value);
