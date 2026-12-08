@@ -804,6 +804,8 @@ export interface MallStaffTaskDetail extends MallStaffTask {
 	phone: string;
 	next: string;
 	canUrge: boolean;
+	/** 挂靠顾客的商城 User id（任务顶层 userId/payload 兜底）；空串=无顾客标识，页面不显示「查看顾客」 */
+	customerId: string;
 }
 
 export interface MallStaffBriefItem {
@@ -900,7 +902,16 @@ function kindFrom(raw: any): string {
 	if (key.includes("CONTENT") || key.includes("MATERIAL") || key.includes("MKT")) return "material";
 	if (key.includes("STORE_VISIT")) return "store_visit";
 	if (key.includes("FOLLOW")) return "follow";
+	if (key.includes("NEW_CUSTOMER")) return "follow";
+	if (key.includes("PERFORMANCE") || key.includes("DEADLINE")) return "audit";
+	if (key.includes("SKIN")) return "follow";
+	if (key.includes("SHIPMENT")) return "receive";
 	return text(raw, "follow").toLowerCase();
+}
+
+/** wire 任务类型 → 前端 kind 键（顾客详情任务历史等只读列表复用） */
+export function mallTaskKind(raw: string): string {
+	return kindFrom(raw);
 }
 
 /** Task 兼容 D1 的 camelCase / 现有 copilot_tasks 字段名。 */
@@ -950,6 +961,12 @@ function normalizeTaskDetail(raw: any, fallbackId = ""): MallStaffTaskDetail {
 		phone: text(pickFirst(body.phone, body.customerPhone, body.phoneNumber, "")),
 		next: text(pickFirst(body.next, body.suggestion, "")),
 		canUrge: body.canUrge === true || body.urgeable === true,
+		// 顾客标识：商城 User id（copilot_tasks.userId 顶层优先，payload 兜底；
+		// 仅 contactId 时顾客页无对应 id，不当作有标识）
+		customerId: text(
+			pickFirst(body.userId, body.customerId, payload.userId, payload.customerId, payload.customerUserId, ""),
+			""
+		),
 	};
 }
 
@@ -1922,5 +1939,359 @@ export async function mallStaffCommentLike(
 	return {
 		liked: body.liked === true,
 		likesCount: numOf(pickFirst(body.likesCount, body.likes)) ?? 0,
+	};
+}
+
+// ============================================
+// M3-F 顾客视图（我的顾客）
+// 契约按 m3-c worker spec（meiliclub M3-C 并行开发中，替身开发；联调挂账）：
+//   GET  /api/staff/customers?search=&page=&pageSize=
+//     → total 顶层（外壳形状照资讯列表先例）+ 行 { id, nickname, phoneMasked,
+//        levelName|null, pointsBalance, boundStoreName|null,
+//        boundBeauticianName|null, lastOrderAt|null }
+//     search 按昵称/手机号后 4 位
+//   GET  /api/staff/customers/:id
+//     → { profile, recentOrders[], coupons[], skinSummary|null, memories[],
+//         tasks[], itemcode[]|null, contactLinked }（分区渲染；itemcode null 整区隐藏）
+//   GET  /api/staff/customers/:id/phone → { phone }
+//     （真号仅此一处返回；列表/详情一律打码，拨号必须走本接口）
+//   POST /api/staff/customers/:id/memories { type, subject?, content }
+//     → 手写直落库（sourceType=STAFFAPP）；响应可带敏感类提示字段，
+//       过敏/健康类由页面在提交前二次确认（UI 弹窗先于请求）
+// 记忆 type 用 meiliclub ContactMemoryType 六类枚举；status=NEEDS_REVIEW
+// 视为 AI 待确认记忆，前端显示状态标。
+// ============================================
+
+/** 顾客列表行（手机号一律打码形态；真号只从 mallStaffCustomerPhone 取） */
+export interface MallStaffCustomer {
+	id: string;
+	nickname: string;
+	phoneMasked: string;
+	levelName: string | null;
+	pointsBalance: number | null;
+	boundStoreName: string | null;
+	boundBeauticianName: string | null;
+	lastOrderAt: string | null;
+}
+
+export interface MallStaffCustomerPage {
+	items: MallStaffCustomer[];
+	total: number;
+}
+
+/** 近期订单行（金额为分，展示层转元） */
+export interface MallStaffCustomerOrder {
+	id: string;
+	orderNo: string;
+	statusLabel: string;
+	paidFen: number | null;
+	createdAt: string;
+	itemSummary: string;
+}
+
+export interface MallStaffCustomerCoupon {
+	title: string;
+	statusLabel: string;
+	storeName: string | null;
+	redeemedAt: string | null;
+}
+
+/** 测肤摘要卡（契约绝不含 photoUrl，前端也不读任何照片字段） */
+export interface MallStaffCustomerSkinSummary {
+	reportDate: string;
+	skinType: string;
+	concerns: string[];
+	summary: string;
+}
+
+export interface MallStaffCustomerMemory {
+	id: string;
+	type: string;
+	subject: string;
+	content: string;
+	sourceType: string;
+	/** ACTIVE=已确认；NEEDS_REVIEW=AI 待确认（显示状态标） */
+	status: string;
+	createdAt: string;
+}
+
+/** 任务历史行（详情页只读列表） */
+export interface MallStaffCustomerTaskRef {
+	id: string;
+	taskType: string;
+	title: string;
+	status: string;
+	createdAt: string;
+}
+
+/** 一物一码码记录行；null=无记录（分区隐藏），[] =有分区无行 */
+export interface MallStaffCustomerItemcode {
+	kind: string;
+	soldAt: string;
+	productName: string;
+	dealerName: string;
+}
+
+export interface MallStaffCustomerDetail {
+	profile: MallStaffCustomer & { boundAt: string | null };
+	recentOrders: MallStaffCustomerOrder[];
+	coupons: MallStaffCustomerCoupon[];
+	skinSummary: MallStaffCustomerSkinSummary | null;
+	memories: MallStaffCustomerMemory[];
+	tasks: MallStaffCustomerTaskRef[];
+	itemcode: MallStaffCustomerItemcode[] | null;
+	contactLinked: boolean;
+}
+
+/** 写记忆表单的 type 选项（value=meiliclub ContactMemoryType 枚举）。
+ *  sensitive=true 的类型（过敏/健康类）提交前必须二次确认（方案 §七.8）。 */
+export interface MallMemoryTypeOption {
+	value: string;
+	label: string;
+	sensitive: boolean;
+}
+
+/** 敏感类内容关键词：所选 type 非敏感但内容涉过敏/健康/用药时同样弹确认 */
+export const MALL_MEMORY_SENSITIVE_PATTERN = /过敏|健康|疾病|用药|忌口|孕妇|妊娠/;
+
+export const MALL_MEMORY_TYPE_OPTIONS: MallMemoryTypeOption[] = [
+	{ value: "PREFERENCE", label: "偏好", sensitive: false },
+	{ value: "TABOO", label: "过敏/禁忌", sensitive: true },
+	{ value: "CYCLE", label: "复购周期", sensitive: false },
+	{ value: "HISTORY", label: "购买历史", sensitive: false },
+	{ value: "CONTEXT", label: "背景", sensitive: false },
+	{ value: "AUTHORIZATION", label: "授权", sensitive: false },
+];
+
+/** 记忆类型显示名；未知枚举原样返回（后端扩类时不至于显示成空） */
+export function mallMemoryTypeLabel(type: string): string {
+	const hit = MALL_MEMORY_TYPE_OPTIONS.find((t) => t.value === type);
+	return hit ? hit.label : type || "";
+}
+
+/** 所选类型或内容是否涉敏感（过敏/健康），提交前需弹窗确认 */
+export function mallMemoryNeedsConfirm(type: string, content: string): boolean {
+	const opt = MALL_MEMORY_TYPE_OPTIONS.find((t) => t.value === type);
+	if (opt?.sensitive) return true;
+	return MALL_MEMORY_SENSITIVE_PATTERN.test(content || "");
+}
+
+/** 可空文本字段：缺失/空串归一为 null（「无此数据」与「空态展示」分离） */
+function nullableText(value: any): string | null {
+	if (value === null || value === undefined) return null;
+	const s = typeof value === "string" ? value.trim() : String(value);
+	return s ? s : null;
+}
+
+function normalizeCustomer(raw: any): MallStaffCustomer | null {
+	if (!raw || typeof raw !== "object") return null;
+	const id = text(pickFirst(raw.id, raw.userId, raw.customerId, raw._id, ""));
+	if (!id) return null;
+	return {
+		id,
+		nickname: text(pickFirst(raw.nickname, raw.name, raw.customerName, "未命名顾客"), "未命名顾客"),
+		phoneMasked: softText(pickFirst(raw.phoneMasked, raw.maskedPhone, raw.phoneMask)),
+		levelName: nullableText(pickFirst(raw.levelName, raw.level, raw.memberLevelName)),
+		pointsBalance: numOf(raw.pointsBalance),
+		boundStoreName: nullableText(pickFirst(raw.boundStoreName, raw.storeName)),
+		boundBeauticianName: nullableText(pickFirst(raw.boundBeauticianName, raw.beauticianName)),
+		lastOrderAt: nullableText(pickFirst(raw.lastOrderAt, raw.lastOrderTime, raw.lastInteractionAt)),
+	};
+}
+
+function normalizeCustomerOrder(raw: any): MallStaffCustomerOrder | null {
+	if (!raw || typeof raw !== "object") return null;
+	const id = text(pickFirst(raw.id, raw.orderId, raw._id, ""));
+	if (!id) return null;
+	return {
+		id,
+		orderNo: softText(pickFirst(raw.orderNo, raw.orderNumber, raw.no)),
+		statusLabel: text(pickFirst(raw.statusLabel, raw.statusText, raw.status, ""), ""),
+		paidFen: numOf(pickFirst(raw.paidFen, raw.amountFen, raw.paidAmountFen)),
+		createdAt: text(pickFirst(raw.createdAt, raw.paidAt, raw.orderTime, "")),
+		itemSummary: softText(pickFirst(raw.itemSummary, raw.items, raw.productSummary)),
+	};
+}
+
+function normalizeCustomerCoupon(raw: any): MallStaffCustomerCoupon | null {
+	if (!raw || typeof raw !== "object") return null;
+	const title = text(pickFirst(raw.title, raw.name, raw.couponName, ""));
+	if (!title) return null;
+	return {
+		title,
+		statusLabel: text(pickFirst(raw.statusLabel, raw.statusText, raw.status, ""), ""),
+		storeName: nullableText(pickFirst(raw.storeName, raw.store)),
+		redeemedAt: nullableText(pickFirst(raw.redeemedAt, raw.redeemTime, raw.usedAt)),
+	};
+}
+
+function normalizeSkinSummary(raw: any): MallStaffCustomerSkinSummary | null {
+	if (!raw || typeof raw !== "object") return null;
+	const summary = softText(pickFirst(raw.summary, raw.conclusion, raw.text));
+	const skinType = softText(pickFirst(raw.skinType, raw.type));
+	const concerns = stringsFrom(pickFirst(raw.concerns, raw.focusPoints, []));
+	const reportDate = text(pickFirst(raw.reportDate, raw.date, raw.createdAt, ""));
+	// 全空视为无摘要（null → 分区隐藏）
+	if (!summary && !skinType && !concerns.length && !reportDate) return null;
+	return { reportDate, skinType, concerns, summary };
+}
+
+function normalizeCustomerMemory(raw: any): MallStaffCustomerMemory | null {
+	if (!raw || typeof raw !== "object") return null;
+	const content = softText(pickFirst(raw.content, raw.text));
+	const id = text(pickFirst(raw.id, raw.memoryId, raw._id, ""));
+	if (!id || !content) return null;
+	return {
+		id,
+		type: softText(pickFirst(raw.type, raw.memoryType)),
+		subject: softText(pickFirst(raw.subject, raw.title)),
+		content,
+		sourceType: softText(pickFirst(raw.sourceType, raw.source)).toUpperCase(),
+		status: softText(pickFirst(raw.status, "ACTIVE")).toUpperCase() || "ACTIVE",
+		createdAt: text(pickFirst(raw.createdAt, raw.updatedAt, "")),
+	};
+}
+
+function normalizeCustomerTaskRef(raw: any): MallStaffCustomerTaskRef | null {
+	if (!raw || typeof raw !== "object") return null;
+	const id = text(pickFirst(raw.id, raw.taskId, raw._id, ""));
+	if (!id) return null;
+	return {
+		id,
+		taskType: softText(pickFirst(raw.taskType, raw.kind, raw.type)),
+		title: text(pickFirst(raw.title, raw.subject, "任务"), "任务"),
+		status: softText(pickFirst(raw.status)).toUpperCase(),
+		createdAt: text(pickFirst(raw.createdAt, raw.triggerAt, "")),
+	};
+}
+
+function normalizeCustomerItemcodes(raw: any): MallStaffCustomerItemcode[] | null {
+	// 契约：null = 无码记录（分区隐藏）；仅显式数组才渲染，缺失/null/对象都按 null 处理
+	if (!Array.isArray(raw)) return null;
+	return raw
+		.map((row: any): MallStaffCustomerItemcode | null => {
+			if (!row || typeof row !== "object") return null;
+			const productName = softText(pickFirst(row.productName, row.product, row.name));
+			if (!productName) return null;
+			return {
+				kind: softText(pickFirst(row.kind, row.eventType, row.action)),
+				soldAt: text(pickFirst(row.soldAt, row.time, row.createdAt, "")),
+				productName,
+				dealerName: softText(pickFirst(row.dealerName, row.dealer)),
+			};
+		})
+		.filter((r): r is MallStaffCustomerItemcode => !!r);
+}
+
+/** 顾客列表（search 按昵称/手机号后 4 位）。total 顶层读照资讯列表先例：外壳与拆包体两处取。 */
+export async function mallStaffCustomers(
+	search = "",
+	page = 1,
+	pageSize = 20
+): Promise<MallStaffCustomerPage> {
+	const params: string[] = [
+		`page=${Math.max(Math.floor(page) || 1, 1)}`,
+		`pageSize=${Math.min(Math.max(Math.floor(pageSize) || 20, 1), 50)}`,
+	];
+	if (search) {
+		params.unshift(`search=${encodeURIComponent(search.trim())}`);
+	}
+	const raw = await mallRequest(`/api/staff/customers?${params.join("&")}`, undefined, true, "GET");
+	const envelope = raw && typeof raw === "object" ? raw : {};
+	const body = unwrapMallBody<any>(raw) || {};
+	const items = arrayFrom(pickFirst(body.items, body.list, body.rows))
+		.map(normalizeCustomer)
+		.filter((c): c is MallStaffCustomer => !!c);
+	return {
+		items,
+		total: numOf(pickFirst(envelope.total, body.total, body.count)) ?? items.length,
+	};
+}
+
+/** 顾客全貌聚合（分区卡渲染源）；itemcode=null 时页面整区隐藏。 */
+export async function mallStaffCustomerDetail(id: string): Promise<MallStaffCustomerDetail> {
+	const raw = await mallRequest(
+		`/api/staff/customers/${encodeURIComponent(id)}`,
+		undefined,
+		true,
+		"GET"
+	);
+	const body = unwrapMallBody<any>(raw) || {};
+	// 兼容 { profile: {...}, ... } 与字段平铺两种形状
+	const profileRaw =
+		body.profile && typeof body.profile === "object" ? { ...body, ...body.profile } : body;
+	const profile = normalizeCustomer(profileRaw) || {
+		id,
+		nickname: "顾客",
+		phoneMasked: "",
+		levelName: null,
+		pointsBalance: null,
+		boundStoreName: null,
+		boundBeauticianName: null,
+		lastOrderAt: null,
+	};
+	return {
+		profile: { ...profile, boundAt: nullableText(pickFirst(profileRaw.boundAt, profileRaw.boundTime)) },
+		recentOrders: arrayFrom(pickFirst(body.recentOrders, body.orders, []))
+			.map(normalizeCustomerOrder)
+			.filter((o): o is MallStaffCustomerOrder => !!o)
+			.slice(0, 10),
+		coupons: arrayFrom(pickFirst(body.coupons, []))
+			.map(normalizeCustomerCoupon)
+			.filter((c): c is MallStaffCustomerCoupon => !!c),
+		skinSummary: normalizeSkinSummary(pickFirst(body.skinSummary, body.skinReport, body.skin)),
+		memories: arrayFrom(pickFirst(body.memories, []))
+			.map(normalizeCustomerMemory)
+			.filter((m): m is MallStaffCustomerMemory => !!m),
+		tasks: arrayFrom(pickFirst(body.tasks, []))
+			.map(normalizeCustomerTaskRef)
+			.filter((t): t is MallStaffCustomerTaskRef => !!t)
+			.slice(0, 20),
+		itemcode: normalizeCustomerItemcodes(pickFirst(body.itemcode, body.itemCodes, body.codes)),
+		contactLinked: body.contactLinked === true,
+	};
+}
+
+/** 拨号取号（真号仅此一处；商城侧写审计行）。失败抛错由页面 toast。 */
+export async function mallStaffCustomerPhone(id: string): Promise<string> {
+	const raw = await mallRequest(
+		`/api/staff/customers/${encodeURIComponent(id)}/phone`,
+		undefined,
+		true,
+		"GET"
+	);
+	const body = unwrapMallBody<any>(raw) || {};
+	const phone = softText(pickFirst(body.phone, body.mobile, body.phoneNumber));
+	if (!phone) {
+		throw new MallApiError("暂无可拨号码", 0, "PHONE_MISSING");
+	}
+	return phone;
+}
+
+/** 写记忆响应：memory=落库行；tip=敏感类提示文案（后端可回，页面展示用） */
+export interface MallStaffMemoryAddResult {
+	memory: MallStaffCustomerMemory | null;
+	tip: string;
+}
+
+/** 手写记忆直落库（sourceType=STAFFAPP）。敏感类（过敏/健康）必须先过页面二次确认再调本函数。 */
+export async function mallStaffCustomerMemoryAdd(
+	id: string,
+	body: { type: string; subject?: string; content: string }
+): Promise<MallStaffMemoryAddResult> {
+	const payload: Record<string, any> = { type: body.type, content: body.content };
+	if (body.subject) payload.subject = body.subject;
+	const raw = await mallRequest(
+		`/api/staff/customers/${encodeURIComponent(id)}/memories`,
+		payload,
+		true,
+		"POST"
+	);
+	const data = unwrapMallBody<any>(raw) || {};
+	const memoryRaw =
+		data.memory && typeof data.memory === "object" ? data.memory : data;
+	return {
+		memory: normalizeCustomerMemory(memoryRaw),
+		tip: softText(pickFirst(data.tip, data.notice, data.sensitiveTip)),
 	};
 }

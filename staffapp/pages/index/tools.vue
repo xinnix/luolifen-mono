@@ -127,6 +127,7 @@ const legacyTools: ToolEntry[] = [
 	{ icon: "user", title: "我的账户", desc: "账号、门店与退出登录", tint: "violet", path: "/pages/index/my" },
 ];
 const storeTools: ToolEntry[] = [
+	{ icon: "user", title: "我的顾客", desc: "顾客资料、记忆与回访要点", tint: "violet", path: "/pages/customer/list" },
 	{ icon: "mic", title: "业绩登记", desc: "扫码登记美导业绩", tint: "amber", path: "/pages/tools/bx-form?kind=performance" },
 	{ icon: "spark", title: "激活积分", desc: "激活本人销售积分", tint: "green", path: "/pages/tools/bx-form?kind=points" },
 	{ icon: "check", title: "存量券核销", desc: "门店柜台核销顾客券", tint: "blue", path: "/pages/tools/bx-form?kind=coupon" },
