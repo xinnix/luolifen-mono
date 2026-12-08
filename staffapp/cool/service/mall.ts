@@ -955,7 +955,14 @@ function normalizeTaskDetail(raw: any, fallbackId = ""): MallStaffTaskDetail {
 
 function normalizeToday(raw: any): MallStaffToday {
 	const body = unwrapMallBody<any>(raw) || {};
-	const briefRaw = pickFirst(body.brief, body.morningBrief, body.report, body.aiBrief, {});
+	// meiliclub D1 实装形态:{ briefing: string, degraded, todos, glance, cached };
+	// brief/morningBrief 等对象形态是早期草案 key,保留兼容。
+	const briefRaw =
+		body.brief && typeof body.brief === "object"
+			? body.brief
+			: text(pickFirst(body.briefing, body.morningBrief, body.report, body.aiBrief, ""), "")
+			? { headline: text(pickFirst(body.briefing, body.morningBrief, body.report, body.aiBrief, "")), ai: body.degraded !== true }
+			: {};
 	const brief = typeof briefRaw === "string" ? { headline: briefRaw } : briefRaw || {};
 	const items = arrayFrom(pickFirst(brief.items, brief.top3, brief.priorities, brief.plan, []))
 		.map((it: any) => {
@@ -970,7 +977,24 @@ function normalizeToday(raw: any): MallStaffToday {
 		})
 		.filter((it: any) => it.title)
 		.slice(0, 3);
-	const metrics = arrayFrom(pickFirst(body.metrics, body.stats, body.dataCards, body.overview?.metrics, []))
+	// 数据速览:meiliclub glance 四计数(对象)转 metrics 数组;metrics/stats 等数组形态保留兼容
+	const glance = body.glance && typeof body.glance === "object" ? body.glance : null;
+	const metrics = arrayFrom(
+		pickFirst(
+			body.metrics,
+			body.stats,
+			body.dataCards,
+			body.overview?.metrics,
+			glance
+				? [
+						{ v: numOf(glance.pendingCount) ?? 0, l: "今日待办" },
+						{ v: numOf(glance.doneTodayCount) ?? 0, l: "今日完成" },
+						{ v: numOf(glance.overdueCount) ?? 0, l: "逾期", tone: "warn" },
+						{ v: numOf(glance.urgentCount) ?? 0, l: "紧急", tone: "warn" },
+					]
+				: []
+		)
+	)
 		.map((m: any) => ({
 			v: text(pickFirst(m?.v, m?.value, m?.display, m?.number, "—"), "—"),
 			l: text(pickFirst(m?.l, m?.label, m?.name, "")),
