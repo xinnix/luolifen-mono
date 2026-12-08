@@ -1286,7 +1286,17 @@ export interface MallStaffInfoComment {
 	time: string;
 	text: string;
 	likes: number;
+	/** 总部官方回复（ADMIN_OFFICIAL 行，金标头像展示） */
 	official: boolean;
+	/** 本员工已赞标（M5-N2；详情响应带，点赞开关后联动） */
+	myLiked: boolean;
+}
+
+/** AI 总结产物（M5-N2）：三要点 + 「和你有关」一句话 */
+export interface MallStaffInfoAiSummary {
+	points: string[];
+	takeaway: string;
+	generatedAt: string;
 }
 
 export interface MallStaffInfoDetail {
@@ -1301,8 +1311,8 @@ export interface MallStaffInfoDetail {
 	viewCount: number;
 	publishedAt: string;
 	comments: MallStaffInfoComment[];
-	/** N2 的 AI 总结（三要点/和你有关）；N1 阶段恒 false，仅预留免责条显示位。 */
-	hasAiSummary: boolean;
+	/** AI 总结缓存；null = 未生成（页面懒调 summary 端点） */
+	aiSummary: MallStaffInfoAiSummary | null;
 }
 
 function normalizeInfoItem(raw: any): MallStaffInfoItem | null {
@@ -1387,6 +1397,7 @@ function normalizeInfoComment(raw: any): MallStaffInfoComment | null {
 		text: content,
 		likes: numOf(pickFirst(raw.likesCount, raw.likes)) ?? 0,
 		official: raw.authorType === "ADMIN_OFFICIAL" || raw.official === true || raw.hq === true,
+		myLiked: raw.myLiked === true,
 	};
 }
 
@@ -1775,7 +1786,23 @@ export async function mallStaffContentRemix(
 	};
 }
 
-/** 资讯详情（content 富文本 HTML；N1 阶段 comments 为空数组）。 */
+/** AI 总结结构化解析：points 最多取 3 条（契约 points[3]），takeaway = 「和你有关」。 */
+function normalizeInfoAiSummary(raw: any): MallStaffInfoAiSummary | null {
+	if (!raw || typeof raw !== "object") return null;
+	const points = stringsFrom(pickFirst(raw.points, raw.keyPoints, []))
+		.map((p) => softText(p))
+		.filter((p): p is string => !!p)
+		.slice(0, 3);
+	const takeaway = softText(pickFirst(raw.takeaway, raw.relevant, raw.forYou));
+	if (!points.length && !takeaway) return null;
+	return {
+		points,
+		takeaway,
+		generatedAt: text(pickFirst(raw.generatedAt, raw.createdAt, "")),
+	};
+}
+
+/** 资讯详情（content 富文本 HTML；comments 时间正序；aiSummary null 时页面懒调 summary 端点）。 */
 export async function mallStaffInfoDetail(id: string): Promise<MallStaffInfoDetail> {
 	const raw = await mallRequest(`/api/staff/info/${encodeURIComponent(id)}`, undefined, true, "GET");
 	const body = unwrapMallBody<any>(raw) || {};
@@ -1796,6 +1823,74 @@ export async function mallStaffInfoDetail(id: string): Promise<MallStaffInfoDeta
 		viewCount: numOf(pickFirst(detailRaw.viewCount, detailRaw.reads, detailRaw.views)) ?? 0,
 		publishedAt: text(pickFirst(detailRaw.publishedAt, detailRaw.publishAt, detailRaw.published, detailRaw.createdAt, "")),
 		comments,
-		hasAiSummary: !!(detailRaw.aiSummary || detailRaw.aiPoints || detailRaw.takeaway),
+		aiSummary: normalizeInfoAiSummary(detailRaw.aiSummary),
+	};
+}
+
+// ============================================
+// M5-N2 资讯互动（留言 / 点赞 / AI 总结）——契约按 meiliclub PR #11（main@9174825 实装）
+// ============================================
+
+/** AI 总结（POST /api/staff/info/:id/summary）。后端无缓存时现场生成；无 LLM key 时 503「总结暂不可用，以原文为准」。 */
+export async function mallStaffInfoSummary(id: string): Promise<MallStaffInfoAiSummary | null> {
+	const raw = await mallRequest(
+		`/api/staff/info/${encodeURIComponent(id)}/summary`,
+		{},
+		true,
+		"POST"
+	);
+	const body = unwrapMallBody<any>(raw) || {};
+	// 兼容两种形状：{aiSummary:{...}, cached} 与直接 {...summary}
+	const summaryRaw =
+		body.aiSummary && typeof body.aiSummary === "object" ? body.aiSummary : body;
+	return normalizeInfoAiSummary(summaryRaw);
+}
+
+/** 发留言（POST /api/staff/info/:id/comments {content}）。422=违禁词未过（message 带命中词，页面直显）。 */
+export async function mallStaffInfoComment(id: string, content: string): Promise<MallStaffInfoComment> {
+	const raw = await mallRequest(
+		`/api/staff/info/${encodeURIComponent(id)}/comments`,
+		{ content },
+		true,
+		"POST"
+	);
+	const body = unwrapMallBody<any>(raw) || {};
+	const normalized = normalizeInfoComment(
+		body.comment && typeof body.comment === "object" ? body.comment : body
+	);
+	if (!normalized) {
+		// 回包形状异常时按已发送构造一行，保证列表能追加展示
+		return {
+			id: text(pickFirst(body.id, body.commentId, "")),
+			name: "我",
+			role: "",
+			store: "",
+			time: text(pickFirst(body.createdAt, "")),
+			text: content,
+			likes: 0,
+			official: false,
+			myLiked: false,
+		};
+	}
+	return normalized;
+}
+
+/**
+ * 评论点赞开关（POST /api/staff/comments/:id/like，幂等 toggle）。
+ * 返回后端权威的 liked/likesCount；越权或评论不可见时 404「评论不存在」。
+ */
+export async function mallStaffCommentLike(
+	commentId: string
+): Promise<{ liked: boolean; likesCount: number }> {
+	const raw = await mallRequest(
+		`/api/staff/comments/${encodeURIComponent(commentId)}/like`,
+		{},
+		true,
+		"POST"
+	);
+	const body = unwrapMallBody<any>(raw) || {};
+	return {
+		liked: body.liked === true,
+		likesCount: numOf(pickFirst(body.likesCount, body.likes)) ?? 0,
 	};
 }
