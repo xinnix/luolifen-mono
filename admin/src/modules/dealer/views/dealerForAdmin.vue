@@ -289,7 +289,10 @@ async function onExportData() {
 			})
 		);
 
-		queue = [];
+		// 新发现的下钻节点先收集再追加：splice 已移除本批父节点，
+		// queue 里剩余的是尚未处理的勾选父节点，绝不能清空——
+		// 否则全选时只有前 8 个父节点的子树被展开，其余整棵丢失
+		const next: any[] = [];
 		for (const child of childrenLists.flat() as any[]) {
 			// 去重：同一节点可能因多个勾选祖先重复入队
 			if (rowsMap.has(child.id)) continue;
@@ -297,9 +300,10 @@ async function onExportData() {
 			if (loadedRows.has(child.id)) continue;
 			rowsMap.set(child.id, child);
 			if (child.isStore !== 1 && (child.childrenTotal || 0) > 0) {
-				queue.push(child);
+				next.push(child);
 			}
 		}
+		queue.push(...next);
 	}
 
 	const rows = [...rowsMap.values()];
