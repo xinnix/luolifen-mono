@@ -43,11 +43,16 @@
 					<template v-else>
 						<view class="lf-card">
 							<text class="card__title">顾客要点</text>
-							<view class="points">
+							<view v-if="demoTask.points && demoTask.points.length" class="points">
 								<view v-for="(p, i) in demoTask.points" :key="i" class="points__item">
 									<view class="points__dot"></view>
 									<text>{{ p }}</text>
 								</view>
+							</view>
+							<text v-else class="state-card__text">暂无顾客要点。</text>
+							<view v-if="demoTask.customerId" class="view-customer-row" @tap="goCustomer">
+								<text class="view-customer">查看顾客资料</text>
+								<ui-icon name="right" :size="22" color="#6E47B0" />
 							</view>
 						</view>
 
@@ -141,6 +146,11 @@
 								</view>
 							</view>
 							<text v-else class="state-card__text">暂无顾客要点。</text>
+							<!-- 任务挂了顾客标识（copilot_tasks.userId）时给一条到顾客详情的通路 -->
+							<view v-if="task.customerId" class="view-customer-row" @tap="goCustomer">
+								<text class="view-customer">查看顾客资料</text>
+								<ui-icon name="right" :size="22" color="#6E47B0" />
+							</view>
 						</view>
 
 						<view class="lf-card script-card">
@@ -469,6 +479,13 @@ function call() {
 	uni.makePhoneCall({ phoneNumber: task.value.phone });
 }
 
+/** 任务带顾客标识时跳顾客详情（M3-F） */
+function goCustomer() {
+	const id = task.value?.customerId || demoTask.value?.customerId || "";
+	if (!id) return;
+	uni.navigateTo({ url: "/pages/customer/detail?id=" + encodeURIComponent(id) });
+}
+
 function remember() {
 	toast(demoTask.value?.okToast || "已记下");
 }
@@ -581,6 +598,19 @@ function onPrimary() {
 	background: #6e47b0;
 	flex: none;
 	margin-top: 16rpx;
+}
+
+.view-customer-row {
+	display: flex;
+	align-items: center;
+	gap: 8rpx;
+	margin-top: 20rpx;
+}
+
+.view-customer {
+	font-size: 23rpx;
+	font-weight: 500;
+	color: #6e47b0;
 }
 
 .script__tools {

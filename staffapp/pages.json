@@ -42,6 +42,19 @@
 			}
 		},
 		{
+			"path": "pages/customer/list",
+			"style": {
+				"navigationStyle": "custom",
+				"enablePullDownRefresh": true
+			}
+		},
+		{
+			"path": "pages/customer/detail",
+			"style": {
+				"navigationStyle": "custom"
+			}
+		},
+		{
 			"path": "pages/marketing/draft",
 			"style": {
 				"navigationStyle": "custom"
