@@ -1,9 +1,5 @@
 import { Provide, Inject, Logger, ILogger } from '@midwayjs/core';
-import {
-  BaseService,
-  CoolCommException,
-  CoolEventManager,
-} from '@cool-midway/core';
+import { BaseService, CoolCommException } from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
 import { QueryRunner, Repository } from 'typeorm';
 import { InventoryStockEntity } from '../entity/stock';
@@ -11,6 +7,7 @@ import { ProductProductEntity } from '../../product/entity/product';
 import { DealerDealerEntity } from '../../dealer/entity/dealer';
 import { ConfConfEntity } from '../../globalConf/entity/conf';
 import { InventoryAdjustEntity } from '../entity/adjust';
+import { WarningWarningService } from '../../warning/service/warning';
 
 /**
  * 库存服务
@@ -38,7 +35,7 @@ export class InventoryStockService extends BaseService {
   confConfEntity: Repository<ConfConfEntity>;
 
   @Inject()
-  coolEventManager: CoolEventManager;
+  warningWarningService: WarningWarningService;
 
   @Logger()
   logger: ILogger;
@@ -167,7 +164,7 @@ export class InventoryStockService extends BaseService {
     });
 
     // 库存预警检查
-    await this.checkWarning(stock);
+    await this.checkWarning(stock, queryRunner);
   }
 
   /**
@@ -233,15 +230,18 @@ export class InventoryStockService extends BaseService {
     });
 
     // 库存预警检查
-    await this.checkWarning(stock);
+    await this.checkWarning(stock, queryRunner);
   }
 
   /**
    * 库存预警检查（低库存/高库存）
    * 传入的 stock 为本次已更新的库存实体，经销商与全局配置不在业务事务内修改，
-   * 用同一 manager 读取即可。
+   * 用同一 manager 读取即可；queryRunner 透传给预警服务，使预警行与发件箱行同事务。
    */
-  private async checkWarning(stock: InventoryStockEntity) {
+  private async checkWarning(
+    stock: InventoryStockEntity,
+    queryRunner?: QueryRunner
+  ) {
     // 获取经销商信息
     const dealer = await this.dealerDealerEntity.findOne({
       where: { id: stock.dealerId },
@@ -282,7 +282,7 @@ export class InventoryStockService extends BaseService {
 
     // 检查低库存预警
     if (stock.currentStockQuantity <= lowStockThreshold) {
-      await this.coolEventManager.emit('warning.create', {
+      await this.warningWarningService.createWarning({
         dealerId: stock.dealerId,
         warningType: 'STOCK_LOW',
         level: 3,
@@ -295,12 +295,13 @@ export class InventoryStockService extends BaseService {
             ? '门店'
             : '总部'
         }预警值${lowStockThreshold}`,
+        queryRunner,
       });
     }
 
     // 检查高库存预警
     if (stock.currentStockQuantity >= highStockThreshold) {
-      await this.coolEventManager.emit('warning.create', {
+      await this.warningWarningService.createWarning({
         dealerId: stock.dealerId,
         warningType: 'STOCK_HIGH',
         level: 2,
@@ -313,6 +314,7 @@ export class InventoryStockService extends BaseService {
             ? '门店'
             : '总部'
         }预警值${highStockThreshold}`,
+        queryRunner,
       });
     }
   }

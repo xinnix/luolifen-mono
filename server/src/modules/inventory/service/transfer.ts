@@ -3355,14 +3355,18 @@ export class InventoryTransferService extends BaseService {
   /**
    * 上报收货异常
    */
-  async reportException(params: {
-    transferId: number;
-    description: string;
-    reporterId: number;
-    reporterName: string;
-    underScannedCodes?: string[];
-    extraCodes?: string[];
-  }) {
+  @CoolTransaction({ isolation: 'SERIALIZABLE' })
+  async reportException(
+    params: {
+      transferId: number;
+      description: string;
+      reporterId: number;
+      reporterName: string;
+      underScannedCodes?: string[];
+      extraCodes?: string[];
+    },
+    queryRunner?: QueryRunner
+  ) {
     const {
       transferId,
       description,
@@ -3371,6 +3375,9 @@ export class InventoryTransferService extends BaseService {
       underScannedCodes = [],
       extraCodes = [],
     } = params;
+    const manager = queryRunner
+      ? queryRunner.manager
+      : this.transferEntity.manager;
 
     // 查询流转单信息
     const transfer = await this.transferEntity.findOne({
@@ -3395,8 +3402,9 @@ export class InventoryTransferService extends BaseService {
       reportTime: new Date().toISOString(),
     };
 
-    // 更新流转单异常状态
-    await this.transferEntity.update(
+    // 更新流转单异常状态（与发件箱行同一事务）
+    await manager.update(
+      InventoryTransferEntity,
       { id: transferId },
       {
         exceptionStatus: 1, // 待处理
@@ -3416,7 +3424,7 @@ export class InventoryTransferService extends BaseService {
       extraCodesCount: extraCodes.length,
     });
 
-    // 事件发件箱:收货异常上报(无事务上下文,业务写后立即落行)
+    // 事件发件箱:收货异常上报(与业务同事务,业务回滚事件行一并回滚)
     await this.mallOutboxService.emit({
       type: OUTBOX_EVENT_TYPES.TRANSFER_EXCEPTION_REPORTED,
       payload: {
@@ -3434,6 +3442,7 @@ export class InventoryTransferService extends BaseService {
       relatedType: 'transfer',
       relatedId: transferId,
       dedupeKey: `transfer-${transferId}-exception-reported-${Date.now()}`,
+      queryRunner,
     });
 
     return {
