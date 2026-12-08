@@ -3077,11 +3077,6 @@ declare namespace Eps {
 
 	interface CouponCoupon {
 		/**
-		 * verify
-		 */
-		verify(data?: any): Promise<any>;
-
-		/**
 		 * my
 		 */
 		my(data?: any): Promise<any>;
@@ -3089,12 +3084,12 @@ declare namespace Eps {
 		/**
 		 * 权限标识
 		 */
-		permission: { verify: string; my: string };
+		permission: { my: string };
 
 		/**
 		 * 权限状态
 		 */
-		_permission: { verify: boolean; my: boolean };
+		_permission: { my: boolean };
 
 		request: Service["request"];
 	}

@@ -4,6 +4,7 @@ import { StaffBXService } from '../src/modules/staff/service/b_x';
 import { StaffGuardService } from '../src/modules/staff/service/guard';
 import { CouponService } from '../src/modules/coupon/service/coupon';
 import { StaffScope } from '../src/modules/staff/service/scope';
+import { AppCouponController } from '../src/modules/coupon/controller/app/coupon';
 
 /**
  * 接住清单(D4)单测:存量券核销三态、门店身份校验、范围过滤。
@@ -200,6 +201,13 @@ describe('范围过滤(StaffGuardService.inDealerScope)', () => {
     expect(() => guard.requireGuide(scopeOf({ guideId: undefined }))).toThrow(
       '仅美导可登记业绩'
     );
+  });
+});
+
+describe('旧 app 验券路由收口', () => {
+  it('用户端不再暴露 verifyCoupon,核销统一走员工路由', () => {
+    expect((AppCouponController.prototype as any).verifyCoupon).toBeUndefined();
+    expect((AppCouponController.prototype as any).myCoupons).toBeDefined();
   });
 });
 
