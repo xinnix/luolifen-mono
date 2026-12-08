@@ -46,12 +46,12 @@ export async function staffAddPerformance(input: {
 	latitude?: number;
 	longitude?: number;
 }): Promise<StaffPerformanceResult> {
-	return (await service.staff.bx.addPerformance(input)) as StaffPerformanceResult;
+	return (await service.staff.bx.add(input)) as StaffPerformanceResult;
 }
 
 /** 激活销售积分(美容师):码须属于本人可领范围,规则与 userapp 旧入口一致 */
 export async function staffActivateSalePoints(code: string) {
-	return await service.staff.bx.activateSalePoints({ code });
+	return await service.staff.bx.activate({ code });
 }
 
 /** 存量券到店核销(门店柜台):带核销码,服务端校验门店身份并行锁核销 */
@@ -59,7 +59,7 @@ export async function staffVerifyCoupon(input: {
 	userCouponId: number;
 	verifyCode: string;
 }): Promise<StaffCouponVerifyResult> {
-	return (await service.staff.bx.verifyCoupon(input)) as StaffCouponVerifyResult;
+	return (await service.staff.bx.verify(input)) as StaffCouponVerifyResult;
 }
 
 /** 美容师注册(门店):门店由员工范围决定,只传姓名和手机号 */
@@ -67,10 +67,10 @@ export async function staffRegisterExpert(input: {
 	name: string;
 	phone: string;
 }): Promise<StaffExpert> {
-	return (await service.staff.bx.registerExpert(input)) as StaffExpert;
+	return (await service.staff.bx.register(input)) as StaffExpert;
 }
 
 /** 产品手册:按产品 id 读取,品牌范围由服务端过滤 */
 export async function staffProductManual(productId: number): Promise<StaffProductManual> {
-	return (await service.staff.bx.productManual({ productId })) as StaffProductManual;
+	return (await service.staff.bx.manual({ productId })) as StaffProductManual;
 }
