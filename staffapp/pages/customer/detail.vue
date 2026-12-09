@@ -189,7 +189,7 @@
 						<view v-for="(row, i) in detail.itemcode" :key="i" class="codes__row">
 							<text class="codes__kind">{{ itemcodeKindLabel(row.kind) }}</text>
 							<view class="codes__main">
-								<text class="codes__product">{{ row.productName }}</text>
+								<text class="codes__product">{{ row.productName || "产品信息缺失" }}</text>
 								<text v-if="row.dealerName" class="codes__dealer">{{ row.dealerName }}</text>
 							</view>
 							<text class="codes__time">{{ formatNewsTime(row.soldAt) }}</text>
@@ -289,9 +289,9 @@ function fenToYuan(fen: number) {
 	return (fen / 100).toFixed(2).replace(/\.00$/, "");
 }
 
-/** AI 待确认记忆（NEEDS_REVIEW）显示状态标 */
+/** AI 待确认记忆显示状态标：契约英文枚举或商城映射后的中文标签都要命中 */
 function isPendingMemory(m: MallStaffCustomerMemory) {
-	return m.status === "NEEDS_REVIEW" || m.status === "PENDING";
+	return m.status === "NEEDS_REVIEW" || m.status === "PENDING" || m.status === "待确认";
 }
 
 const MEMORY_SOURCE_LABELS: Record<string, string> = {
@@ -312,6 +312,7 @@ const ITEMCODE_KIND_LABELS: Record<string, string> = {
 	CLAIM: "领用",
 	SOLD: "售出",
 	SALE: "售出",
+	PERFORMANCE: "业绩",
 	POINTS: "积分",
 	ACTIVATED: "激活",
 };
