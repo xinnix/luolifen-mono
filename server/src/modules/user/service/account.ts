@@ -605,7 +605,28 @@ export class UserAccountService extends BaseService {
     userAccountRecord.brandId = brandId;
     userAccountRecord.pool = pool;
     userAccountRecord.status = 1;
-    await queryRunner.manager.save(UserAccountRecordEntity, userAccountRecord);
+    const savedRecord = await queryRunner.manager.save(
+      UserAccountRecordEntity,
+      userAccountRecord
+    );
+
+    // D5-A 补埋：销售积分直领到账（sourceType=CLAIM）。单点覆盖 claimSalePointsInTx
+    // 三条直领支路（电商 / 关联模式·消费者已扫码 / 独立模式）与电商产品消费者扫码
+    // 派发（distributeSalePointsToExpert → updateUserPointsLocal，独立事务），同一
+    // award 调用只发一次；激活（ACTIVATE 桩走 addPointsToAccountWithLock）与退货
+    // 回收（RETURN 桩走 deduct）不经此处，不会双发。emit 与业务同事务，失败不阻断。
+    if (pool === 1 && detail.source === 'SALE_RECOMMEND' && points > 0) {
+      await this.emitStaffPointsChanged(queryRunner, {
+        brandId,
+        userId,
+        credentialId: String(savedRecord.id),
+        amount: points,
+        sourceType: 'CLAIM',
+        sourceId: String(savedRecord.id),
+        dedupeKey: `staff-points-claim-${savedRecord.id}`,
+        relatedId: savedRecord.id,
+      });
+    }
   }
 
   /**
@@ -922,12 +943,12 @@ export class UserAccountService extends BaseService {
       brandId: number;
       /** 销售积分领取人的 user_info.id（identity='expert'） */
       userId: number;
-      /** 幂等凭证 id（挂起记录 id / RETURN 负流水 id），商城按它去重入账 */
+      /** 幂等凭证 id（挂起记录 id / RETURN 负流水 id / CLAIM 流水行 id），商城按它去重入账 */
       credentialId: string;
       /** 入账数额（扣回为负） */
       amount: number;
-      sourceType: 'ACTIVATE' | 'RETURN';
-      /** 来源单据 id（挂起记录 / 退货单） */
+      sourceType: 'CLAIM' | 'ACTIVATE' | 'RETURN';
+      /** 来源单据 id（挂起记录 / 退货单 / CLAIM 即流水行 id） */
       sourceId: string;
       dedupeKey: string;
       /** outbox relatedId（流水/退货单行 id，可空） */

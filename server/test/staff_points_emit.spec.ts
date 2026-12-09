@@ -16,7 +16,10 @@ import { UserAccountService } from '../src/modules/user/service/account';
  *   （user_info.identityId，非 user_info.id）、dedupeKey=staff-points-activate-<id>；
  * - 退货扣回（emitStaffPointsChanged RETURN）：amount 负数透传，dedupeKey/凭证由调用方带；
  * - 身份解析失败（非 expert 档案）：跳过不 emit、不抛错（不阻断激活主流程）；
- * - 夹具导出：fixtures/staff-points-payloads.json 两份真实形状，键集 ⊆ 契约。
+ * - 直领到账（awardUserPointsInTx CLAIM，补埋）：单点覆盖 claimSalePointsInTx 三支路
+ *   （电商 / 关联模式·消费者已扫码 / 独立模式）与 distributeSalePointsToExpert 派发
+ *   （独立事务），凭证=流水行 id；购买/兑换/后台调整不触发，激活/退货桩不双发；
+ * - 夹具导出：fixtures/staff-points-payloads.json 三份真实形状，键集 ⊆ 契约。
  * emit 落行行为（同事务写 outbox 行）由 queryRunner 参数传递保证；MallOutboxService.emit mock 断言。
  */
 
@@ -194,6 +197,82 @@ describe('退货扣回埋点（emitStaffPointsChanged RETURN）', () => {
   });
 });
 
+describe('直领埋点（awardUserPointsInTx CLAIM，补埋 2026-12-09）', () => {
+  const buildAccountService = () => {
+    const emits: any[] = [];
+    const svc: any = new UserAccountService();
+    (svc as any).mallOutboxService = {
+      emit: jest.fn(async (p: any) => {
+        emits.push(p);
+      }),
+    };
+    return { svc, emits };
+  };
+
+  it('销售池直领同事务 emit：凭证=流水行 id、sourceType=CLAIM、dedupeKey=staff-points-claim-<id>', async () => {
+    const { svc, emits } = buildAccountService();
+    const qr = fakeQueryRunner();
+    // 顺序 findOne：award 的 user_info → emit helper 的 user_info → user_expert
+    qr.manager.findOne
+      .mockResolvedValueOnce({ id: 9, identity: 'expert', identityId: 301, phone: '13800000001' })
+      .mockResolvedValueOnce({ id: 9, identity: 'expert', identityId: 301, phone: '13800000001' })
+      .mockResolvedValueOnce({ id: 301, dealerId: 88, name: '王小丽' });
+    (svc as any).addPointsToAccountWithLock = jest.fn(async () => undefined);
+    (svc as any).associatePendingAccountsInTx = jest.fn(async () => undefined);
+    qr.manager.save.mockImplementation(async (_e: any, v: any) => ({ ...v, id: 7710 }));
+
+    await (svc as any).awardUserPointsInTx(qr, {
+      userId: 9,
+      points: 5,
+      allowCreate: true,
+      pool: 1,
+      detail: { code: 'D5AE2E0002', source: 'SALE_RECOMMEND', description: '葛林若喷雾', brandId: 1 },
+    });
+
+    expect(emits).toHaveLength(1);
+    const emitParams = emits[0];
+    expect(emitParams.type).toBe(OUTBOX_EVENT_TYPES.STAFF_POINTS_CHANGED);
+    expect(emitParams.dedupeKey).toBe('staff-points-claim-7710');
+    expect(emitParams.queryRunner).toBe(qr); // 同事务：直领回滚事件行同回滚
+    expect(emitParams.relatedId).toBe(7710);
+    expect(emitParams.payload).toMatchObject({
+      brandId: 1,
+      identityType: 'expert',
+      identityExtId: 301,
+      credentialId: '7710', // 流水行 id 字符串化
+      amount: 5,
+      sourceType: 'CLAIM',
+      sourceId: '7710',
+      dealerExternalId: 88,
+      dealerPath: [88],
+    });
+    expect(contractDeclared(emitParams.type, emitParams.payload)).toEqual([]);
+  });
+
+  it('非销售池/非直领来源/扣减不 emit（购买积分、兑换、后台调整不触发）', async () => {
+    const { svc, emits } = buildAccountService();
+    const qr = fakeQueryRunner();
+    qr.manager.findOne.mockResolvedValue({ id: 9, identity: 'expert', identityId: 301, phone: '13800000001' });
+    (svc as any).addPointsToAccountWithLock = jest.fn(async () => undefined);
+    qr.manager.save.mockImplementation(async (_e: any, v: any) => ({ ...v, id: 7711 }));
+
+    const cases = [
+      { pool: 0, points: 40, source: 'BUY_PRODUCT' }, // 购买积分
+      { pool: 1, points: -5, source: 'EXCHANGE_GIFT' }, // 兑换扣减
+      { pool: 1, points: 3, source: 'MANUAL' }, // 后台调整
+    ];
+    for (const c of cases) {
+      await (svc as any).awardUserPointsInTx(qr, {
+        userId: 9,
+        points: c.points,
+        pool: c.pool,
+        detail: { source: c.source, brandId: 1 },
+      });
+    }
+    expect(emits).toHaveLength(0);
+  });
+});
+
 describe('埋点与业务事务耦合（源码守护，照 open_notify_outbox 同款思路）', () => {
   it('account.ts 挂起激活的 emitStaffPointsChanged 调用块携带 queryRunner', () => {
     const source = sourceOf('src/modules/user/service/account.ts');
@@ -216,6 +295,19 @@ describe('埋点与业务事务耦合（源码守护，照 open_notify_outbox �
     const source = sourceOf('src/modules/user/service/account.ts');
     expect(source).toContain('recordId: savedRecord.id');
   });
+
+  it('awardUserPointsInTx 直领埋点：CLAIM 同事务 + 凭证=流水行 id（单点覆盖三支路与派发）', () => {
+    const source = sourceOf('src/modules/user/service/account.ts');
+    const awardStart = source.indexOf('private async awardUserPointsInTx');
+    const section = source.slice(awardStart, awardStart + 3500);
+    expect(section).toContain("sourceType: 'CLAIM'");
+    expect(section).toContain('emitStaffPointsChanged(queryRunner, {');
+    expect(section).toContain('staff-points-claim-');
+    // 单点埋在公共加分路径（三支路 + distributeSalePointsToExpert 都经此处），不在各支路重复
+    // （dedupeKey 前缀只在埋点出现一次；emitStaffPointsChanged 类型签名含 'CLAIM' 不计入）
+    const claimSiteCount = (source.match(/dedupeKey: `staff-points-claim-/g) ?? []).length;
+    expect(claimSiteCount).toBe(1);
+  });
 });
 
 describe('夹具导出（商城 ITEMCODE_EVENT_PAYLOAD_EXAMPLES 镜像源）', () => {
@@ -224,16 +316,16 @@ describe('夹具导出（商城 ITEMCODE_EVENT_PAYLOAD_EXAMPLES 镜像源）', (
     'test/fixtures/staff-points-payloads.json'
   );
 
-  it('fixtures 存在 ACTIVATE/RETURN 两份真实形状，键集 ⊆ 契约、类型与契约值域一致', () => {
+  it('fixtures 存在 ACTIVATE/CLAIM/RETURN 三份真实形状，键集 ⊆ 契约、类型与契约值域一致', () => {
     const fixtures = JSON.parse(fs.readFileSync(fixturesPath, 'utf8'));
     const examples = fixtures.examples;
-    expect(Object.keys(examples).sort()).toEqual(['ACTIVATE', 'RETURN']);
+    expect(Object.keys(examples).sort()).toEqual(['ACTIVATE', 'CLAIM', 'RETURN']);
     for (const [name, payload] of Object.entries<any>(examples)) {
       expect(contractDeclared(OUTBOX_EVENT_TYPES.STAFF_POINTS_CHANGED, payload)).toEqual([]);
       expect(typeof payload.credentialId).toBe('string');
       expect(typeof payload.identityExtId).toBe('number');
       expect(['guide', 'expert']).toContain(payload.identityType);
-      expect(['VERIFY', 'ACTIVATE', 'RETURN']).toContain(payload.sourceType);
+      expect(['CLAIM', 'VERIFY', 'ACTIVATE', 'RETURN']).toContain(payload.sourceType);
       expect(Number.isInteger(payload.amount)).toBe(true);
       if (name === 'RETURN') {
         expect(payload.amount).toBeLessThan(0);
@@ -241,6 +333,11 @@ describe('夹具导出（商城 ITEMCODE_EVENT_PAYLOAD_EXAMPLES 镜像源）', (
         expect(payload.amount).toBeGreaterThan(0);
       }
       expect(Array.isArray(payload.dealerPath)).toBe(true);
+      if (name === 'CLAIM') {
+        // 直领：凭证与来源同为流水行 id（awardUserPointsInTx 落行即凭证）
+        expect(payload.sourceType).toBe('CLAIM');
+        expect(payload.credentialId).toBe(payload.sourceId);
+      }
     }
   });
 });

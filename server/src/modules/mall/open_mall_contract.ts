@@ -579,7 +579,10 @@ export const OUTBOX_PAYLOAD_CONTRACT: Record<OutboxEventType, readonly string[]>
     'brandId', 'staffExtId', 'phone',
   ],
   // ─── D5-A 员工积分(契约键表为两仓 SSOT,一字不差;商城 ItemcodeEventPayloadSchema
-  //      同键声明。销售积分判定→美丽俱乐部入账/扣回,幂等键=credentialId 凭证 id)───
+  //      同键声明。销售积分判定→美丽俱乐部入账/扣回,幂等键=credentialId 凭证 id。
+  //      sourceType 值域: CLAIM 直领到账(awardUserPointsInTx 单点覆盖三支路+派发,
+  //      凭证=流水行 id) | ACTIVATE 挂起激活(凭证=挂起记录 id) | RETURN 退货扣回
+  //      (凭证=负流水行 id) | VERIFY 券核销(生产者待券侧积分方案,当前无)───
   [OUTBOX_EVENT_TYPES.STAFF_POINTS_CHANGED]: [
     'brandId', 'identityType', 'identityExtId', 'credentialId', 'amount',
     'sourceType', 'sourceId', 'dealerExternalId', 'dealerPath',
