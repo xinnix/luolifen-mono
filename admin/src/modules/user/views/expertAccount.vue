@@ -3,8 +3,10 @@
 		<cl-row>
 			<!-- 刷新按钮 -->
 			<cl-refresh-btn />
-			<!-- 导出按钮 -->
-			<cl-export-btn :columns="Table?.columns" :data="onExportData" />
+			<!-- 导出按钮（专用导出列集：含员工积分存量迁移所需的身份解析键） -->
+			<cl-export-btn :columns="exportColumns" :data="onExportData" />
+			<!-- 下载导入 CSV（机读表头，供美丽俱乐部 staff-points-import 脚本直读） -->
+			<el-button :loading="csvLoading" @click="downloadImportCsv">下载导入 CSV</el-button>
 			<cl-flex1 />
 
 			<!-- 搜索 -->
@@ -33,6 +35,8 @@ import { useCrud, useSearch, useTable } from '@cool-vue/crud';
 import { useI18n } from 'vue-i18n';
 import { useCool } from '/@/cool';
 import { ref, onMounted } from 'vue';
+import { ElMessage } from 'element-plus';
+import dayjs from 'dayjs';
 import { useUserStore } from '/@/modules/base/store/user';
 
 const { t } = useI18n();
@@ -50,6 +54,9 @@ const brandList = ref<any[]>([]);
 
 // 当前管理员可管理的品牌 ids（超管 / 未配置 → 空数组，视为不限品牌）
 const adminBrandIds = ref<number[]>([]);
+
+// 下载导入 CSV 的 loading
+const csvLoading = ref(false);
 
 /**
  * 把品牌 ids（可能为 string[] 或逗号分隔字符串）规整为数字数组
@@ -248,8 +255,59 @@ async function onExportData() {
 		...item,
 		nickName: item.name || item.nickName || '微信用户',
 		userPhone: item.userPhone || item.phone || '-',
-		expertDealerName: item.expertDealerName || item.dealerName || '-'
+		expertDealerName: item.expertDealerName || item.dealerName || '-',
+		// 员工积分存量迁移（D5-B）解析键：美丽俱乐部侧 staff_points_accounts
+		// 只认 identityType+identityExtId（=user_info.identityId=user_expert.id），
+		// 不做手机号匹配；identityExtId 为空=挂起账户（userId null），导入侧落失败清单
+		identityType: item.identity || '',
+		identityExtId: item.identityExtId ?? ''
 	}));
+}
+
+// 导出专用列集（不含头像/门店等展示列；与「下载导入 CSV」同字段名）
+const exportColumns: any[] = [
+	{ label: t('手机号'), prop: 'userPhone' },
+	{ label: t('姓名'), prop: 'nickName' },
+	{ label: t('identityType'), prop: 'identityType' },
+	{ label: t('identityExtId'), prop: 'identityExtId' },
+	{ label: t('销售积分'), prop: 'salePoints' },
+	{ label: t('brandId'), prop: 'brandId' },
+	{ label: t('品牌'), prop: 'brandName' }
+];
+
+// 客户端直出机读 CSV（表头与美丽俱乐部 staff-points-import 脚本对齐：
+// 手机号/姓名/identityType/identityExtId/销售积分/brandId/品牌），
+// 与 cl-export-btn（xlsx，运营人读）并行；纯前端 Blob，不落任何后端模型
+async function downloadImportCsv() {
+	csvLoading.value = true;
+	try {
+		const rows = await onExportData();
+		const header = ['手机号', '姓名', 'identityType', 'identityExtId', '销售积分', 'brandId', '品牌'];
+		const esc = (v: any) => {
+			const s = v === null || v === undefined ? '' : String(v);
+			return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+		};
+		const lines = [
+			header.join(','),
+			...rows.map(r =>
+				[r.userPhone, r.nickName, r.identityType, r.identityExtId, r.salePoints, r.brandId, r.brandName]
+					.map(esc)
+					.join(',')
+			)
+		];
+		// BOM：Excel 打开中文不乱码
+		const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+		const url = URL.createObjectURL(blob);
+		const a = document.createElement('a');
+		a.href = url;
+		a.download = `staff-points-import-${dayjs().format('YYYYMMDD-HHmmss')}.csv`;
+		a.click();
+		URL.revokeObjectURL(url);
+	} catch (err: any) {
+		ElMessage.error(err.message || '导出失败');
+	} finally {
+		csvLoading.value = false;
+	}
 }
 
 onMounted(async () => {

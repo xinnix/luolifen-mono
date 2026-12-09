@@ -29,6 +29,9 @@ import { SelectQueryBuilder } from 'typeorm';
       'b.phone as userPhone',
       'b.avatarUrl',
       'b.identity',
+      // 员工积分存量迁移（D5-B）：identityType+identityExtId 是美丽俱乐部侧
+      // staff_points_accounts 的唯一解析键（identityExtId=user_expert.id），导出专用列集靠它
+      'b.identityId as identityExtId',
       // 用户（多为美容师）在 user_info 上的归属门店名；美容师账户行(accountType=1)自身的
       // dealerId/dealerName 冗余字段在销售池加分时不落值，门店展示以此字段为主
       'e.name as expertDealerName',

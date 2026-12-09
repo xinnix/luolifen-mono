@@ -2367,3 +2367,94 @@ export async function mallStaffCustomerMemoryAdd(
 		tip: softText(pickFirst(data.cautionHint, data.tip, data.notice)),
 	};
 }
+
+// ============================================
+// 员工积分（D5-B）：销售积分余额/明细（员工端展示）+「去兑换」跳美丽俱乐部小程序
+// 后端：GET /api/staff/points、/api/staff/points/ledger（StaffJwtGuard），响应经
+// TransformInterceptor 包裹 {success,data}，unwrapMallBody 拆包。
+// 兑换（礼品目录/下单/兑换单）在美丽俱乐部商城内完成，员工端只做展示与入口。
+// ============================================
+
+/** 余额+账户并集（多身份取并集；无账户 balance=0、hasAccount=false） */
+export interface MallStaffPointsSummary {
+	balance: number;
+	totalEarned: number;
+	hasAccount: boolean;
+	accounts: Array<{
+		identityType: string;
+		identityExtId: number;
+		name: string;
+		brandId: number;
+		balance: number;
+		totalEarned: number;
+	}>;
+}
+
+/** 明细行（type: EARN|REVOKE|IMPORT|REDEEM；端点不回传手机号） */
+export interface MallStaffPointsLedgerItem {
+	id: string;
+	type: string;
+	amount: number;
+	balanceAfter: number;
+	sourceType: string | null;
+	sourceId: string | null;
+	createdAt: string;
+}
+
+export interface MallStaffPointsLedgerPage {
+	items: MallStaffPointsLedgerItem[];
+	total: number;
+	page: number;
+	pageSize: number;
+}
+
+/** 本人余额+累计（多身份并集；无账户返 0+空列表） */
+export async function mallStaffPoints(): Promise<MallStaffPointsSummary> {
+	return unwrapMallBody<MallStaffPointsSummary>(await mallRequest("/api/staff/points"));
+}
+
+/** 明细分页（时间倒序；meiliclub TransformInterceptor 白名单按 items 键包裹） */
+export async function mallStaffPointsLedger(
+	page = 1,
+	pageSize = 20
+): Promise<MallStaffPointsLedgerPage> {
+	return unwrapMallBody<MallStaffPointsLedgerPage>(
+		await mallRequest(`/api/staff/points/ledger?page=${page}&pageSize=${pageSize}`)
+	);
+}
+
+// 「去兑换」跳美丽俱乐部小程序（员工钱包兑换承接页 pages/staff-points/index）：
+// - appId 待发布配置（小程序发布需同时配 navigateToMiniProgramAppIdList）；
+//   空串守卫提示，不空才跳。
+// - 会话交接走 extraData：{ staffToken: mallToken, expireAt, name }，
+//   meiliclub 商城 App.onShow 捕获落本地 staff_session——员工在商城内直调
+//   /api/staff/*（Bearer mallToken），过期后回员工端重进即可。
+//   （C5 先例核实：staffapp 访问商城接口此前只有 mallRequest 直连，无跨小程序
+//   跳转先例；本批为首个 extraData 交接实现，参数形态以此为准。）
+const MEILICLUB_MALL_APPID = "";
+const MEILICLUB_MALL_POINTS_PATH = "pages/staff-points/index";
+
+/** 「去兑换」入口：未配置 appId 时提示待发布；跳转失败（用户取消/环境不支持）静默 */
+export function goMeiliclubPointsMall(): void {
+	if (!MEILICLUB_MALL_APPID) {
+		uni.showToast({ title: "兑换入口待发布配置", icon: "none" });
+		return;
+	}
+	const session = getSession();
+	if (!session) {
+		uni.showToast({ title: "服务暂不可用,请稍后再试", icon: "none" });
+		return;
+	}
+	uni.navigateToMiniProgram({
+		appId: MEILICLUB_MALL_APPID,
+		path: `/${MEILICLUB_MALL_POINTS_PATH}`,
+		extraData: {
+			staffToken: session.mallToken,
+			expireAt: session.expireAt,
+			name: session.staff?.name || ""
+		},
+		fail: () => {
+			// 用户取消跳转/低版本环境不支持：静默，不打断
+		}
+	});
+}
