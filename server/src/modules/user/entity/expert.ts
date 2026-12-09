@@ -37,6 +37,18 @@ export class UserExpertEntity extends BaseEntity {
   @Column({ comment: '所属门店', nullable: true })
   storeName: string;
 
+  /**
+   * 所属门店ID,指向 dealer_dealer.id 且该行 isStore=1;
+   * 与 dealerId(历史同步字段,语义混杂)解耦,是按门店查美容师的唯一权威口径(P2 巡店名单/店长管店依赖)。
+   * 新增/导入/迁移时随门店写入;存量由 sql/expert_store_backfill.sql 按 storeName 回填,不中的走管理端人工指认。
+   */
+  @Index()
+  @Column({
+    comment: '所属门店ID(dealer_dealer.id,isStore=1)',
+    nullable: true,
+  })
+  storeId: number;
+
   @Column({ comment: '帐号状态0禁用 1 启用', nullable: true })
   status: number;
 

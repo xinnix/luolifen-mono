@@ -25,8 +25,18 @@ interface MallSession {
 	mallToken: string;
 	/** 过期时间(毫秒时间戳) */
 	expireAt: number;
-	/** 换会话返回的员工身份(scope: HQ/DEALER/STORE/SELF),供页面角色化展示 */
-	staff?: { name: string; scope: string; dealerName?: string; brandName?: string };
+	/**
+	 * 换会话返回的员工身份,供页面角色化展示:
+	 * scope: HQ/DEALER/STORE/SELF;identities: ['guide'|'expert'](P1 新增,
+	 * meiliclub 回滚到老版本时缺省,消费方按形态未知处理)
+	 */
+	staff?: {
+		name: string;
+		scope: string;
+		dealerName?: string;
+		brandName?: string;
+		identities?: string[];
+	};
 }
 
 interface StaffTicket {
@@ -58,8 +68,10 @@ function setSession(s: MallSession) {
 }
 
 /**
- * 读取商城会话里的员工身份(scope/dealerName 等,只读,不续签不弹错)。
- * 首次进件等场景:商城商户行未创建(首次保存草稿才建),页面用它兜底展示归属主体。
+ * 读取商城会话里的员工身份(scope/dealerName/identities 等,只读,不续签不弹错)。
+ * - 首次进件等场景:商城商户行未创建(首次保存草稿才建),页面用它兜底展示归属主体;
+ * - 工具页形态推导:会话未建立或 scope 缺失时返回 null,调用方按「形态未知」处理
+ *   (全量展示——过滤失败方向是多看,不是少看)。
  */
 export function getMallStaff(): MallSession["staff"] | null {
 	return getSession()?.staff || null;
@@ -1002,23 +1014,27 @@ function normalizeToday(raw: any): MallStaffToday {
 		})
 		.filter((it: any) => it.title)
 		.slice(0, 3);
-	// 数据速览:meiliclub glance 四计数(对象)转 metrics 数组;metrics/stats 等数组形态保留兼容
+	// 数据速览(glance v2,P1 角色化):优先级 glance.metrics → body.metrics 等旧数组形态
+	// → glance 四计数兜底(老服务端/回滚形态)。
+	// 注意 pickFirst 无法表达「非空数组才采用」:HQ/无 metrics 时 glance.metrics 是 [] ,
+	// 必须落到四计数兜底而不是空数组,所以这里手动按非空数组找第一层。
 	const glance = body.glance && typeof body.glance === "object" ? body.glance : null;
+	const metricsSource = [glance?.metrics, body.metrics, body.stats, body.dataCards, body.overview?.metrics].find(
+		(v) => Array.isArray(v) && v.length > 0
+	);
+	// 四计数在 v2 契约里嵌套于 glance.counts(design §2);老版扁平形态计数直接挂在 glance 上
+	const glanceCounts =
+		glance?.counts && typeof glance.counts === "object" ? glance.counts : glance;
 	const metrics = arrayFrom(
-		pickFirst(
-			body.metrics,
-			body.stats,
-			body.dataCards,
-			body.overview?.metrics,
-			glance
+		metricsSource ||
+			(glanceCounts
 				? [
-						{ v: numOf(glance.pendingCount) ?? 0, l: "今日待办" },
-						{ v: numOf(glance.doneTodayCount) ?? 0, l: "今日完成" },
-						{ v: numOf(glance.overdueCount) ?? 0, l: "逾期", tone: "warn" },
-						{ v: numOf(glance.urgentCount) ?? 0, l: "紧急", tone: "warn" },
+						{ v: numOf(glanceCounts.pendingCount) ?? 0, l: "今日待办" },
+						{ v: numOf(glanceCounts.doneTodayCount) ?? 0, l: "今日完成" },
+						{ v: numOf(glanceCounts.overdueCount) ?? 0, l: "逾期", tone: "warn" },
+						{ v: numOf(glanceCounts.urgentCount) ?? 0, l: "紧急", tone: "warn" },
 					]
-				: []
-		)
+				: [])
 	)
 		.map((m: any) => ({
 			v: text(pickFirst(m?.v, m?.value, m?.display, m?.number, "—"), "—"),

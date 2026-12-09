@@ -21,6 +21,12 @@
 						{{ scope.row.dealerId ? '已同步' : '未同步' }}
 					</el-tag>
 				</template>
+				<template #column-storeTitle="{ scope }">
+					<el-tag v-if="scope.row.storeTitle" type="success" size="small">
+						{{ scope.row.storeTitle }}
+					</el-tag>
+					<el-tag v-else type="info" size="small">待指认</el-tag>
+				</template>
 			</cl-table>
 		</cl-row>
 
@@ -46,6 +52,7 @@ import { useI18n } from "vue-i18n";
 import { ElMessage } from 'element-plus';
 import { ref } from 'vue';
 import { useUserStore } from "../../base/store/user";
+import StoreSelect from "../components/store-select.vue";
 
 const { service } = useCool();
 const { t } = useI18n();
@@ -75,6 +82,14 @@ const Upsert = useUpsert({
 			component: { name: "el-input", props: { clearable: true } },
 			span: 12,
 			required: true,
+		},
+		{
+			// 门店归属确认:按门店查美容师的权威口径(design §6);
+			// 回填 SQL 同名多匹配不中的行在此人工指认
+			label: t("归属门店"),
+			prop: "storeId",
+			component: { vm: StoreSelect },
+			span: 24,
 		}
 	],
 });
@@ -89,6 +104,7 @@ const Table = useTable({
 		{ label: t("地区"), prop: "area", minWidth: 120 },
 		{ label: t("详细地址"), prop: "address", minWidth: 120 },
 		{ label: t("所属门店"), prop: "storeName", minWidth: 120 },
+		{ label: t("归属门店"), prop: "storeTitle", minWidth: 130 },
 		{
 			label: t("同步状态"),
 			prop: "dealerId",

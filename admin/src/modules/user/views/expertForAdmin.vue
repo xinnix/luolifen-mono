@@ -34,7 +34,13 @@
 						{{ scope.row.boundUserId ? '已关联' : '未关联' }}
 					</el-tag>
 				</template>
-				<template #column-adminUsername="{ scope }">
+				<template #column-storeTitle="{ scope }">
+				<el-tag v-if="scope.row.storeTitle" type="success" size="small">
+					{{ scope.row.storeTitle }}
+				</el-tag>
+				<el-tag v-else type="info" size="small">待指认</el-tag>
+			</template>
+			<template #column-adminUsername="{ scope }">
 					<template v-if="scope.row.adminUsername">
 						<el-tag type="success" size="small">{{ scope.row.adminUsername }}</el-tag>
 						<span v-if="scope.row.adminName" class="admin-name-text">{{ scope.row.adminName }}</span>
@@ -186,6 +192,14 @@ const Upsert = useUpsert({
 			component: { vm: StoreSelect },
 			span: 24,
 			required: true,
+		},
+		{
+			// 门店归属确认:按门店查美容师的权威口径(design §6);
+			// 回填 SQL 同名多匹配不中的行在此人工指认
+			label: t("归属门店"),
+			prop: "storeId",
+			component: { vm: StoreSelect },
+			span: 24,
 		}
 	],
 });
@@ -200,6 +214,7 @@ const Table = useTable({
 		{ label: t("地区"), prop: "area", minWidth: 120 },
 		{ label: t("详细地址"), prop: "address", minWidth: 120 },
 		{ label: t("所属门店"), prop: "storeName", minWidth: 120 },
+		{ label: t("归属门店"), prop: "storeTitle", minWidth: 130 },
 		{ label: t("微信关联"), prop: "boundUserId", minWidth: 110 },
 		{ label: t("员工端账号"), prop: "adminUsername", minWidth: 140 },
 		{
@@ -314,6 +329,12 @@ const Search = useSearch({
 					}
 				}
 			}
+		},
+		{
+			// 归属门店过滤:storeId 精确匹配(回填/指认后的按门店查美容师)
+			label: t("归属门店"),
+			prop: "storeId",
+			component: { vm: StoreSelect },
 		}
 	]
 });

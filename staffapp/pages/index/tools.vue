@@ -28,40 +28,46 @@
 			<!-- 产线入口清单：到店核销真接口 + 旧货页面 + B-X 灰置 -->
 			<template v-else>
 				<view class="lf-body tools-body">
-					<view class="lf-sec tools-sec"><text class="lf-sec__title">到店服务</text></view>
-					<view class="tools-grid">
-						<view v-for="t in primaryTools" :key="t.title" class="tool" @tap="onTool(t)">
-							<view class="tool__ico" :class="'is-' + t.tint">
-								<ui-icon :name="t.icon" :size="40" :color="iconColor(t.tint)" />
+					<template v-if="primaryToolsView.length">
+						<view class="lf-sec tools-sec"><text class="lf-sec__title">到店服务</text></view>
+						<view class="tools-grid">
+							<view v-for="t in primaryToolsView" :key="t.title" class="tool" @tap="onTool(t)">
+								<view class="tool__ico" :class="'is-' + t.tint">
+									<ui-icon :name="t.icon" :size="40" :color="iconColor(t.tint)" />
+								</view>
+								<text class="tool__title">{{ t.title }}</text>
+								<text class="tool__desc">{{ t.desc }}</text>
+								<text class="tool__tag">真接口</text>
 							</view>
-							<text class="tool__title">{{ t.title }}</text>
-							<text class="tool__desc">{{ t.desc }}</text>
-							<text class="tool__tag">真接口</text>
 						</view>
-					</view>
+					</template>
 
-					<view class="lf-sec tools-sec"><text class="lf-sec__title">门店服务</text></view>
-					<view class="tools-grid">
-						<view v-for="t in storeTools" :key="t.title" class="tool" @tap="onTool(t)">
-							<view class="tool__ico" :class="'is-' + t.tint">
-								<ui-icon :name="t.icon" :size="40" :color="iconColor(t.tint)" />
+					<template v-if="storeToolsView.length">
+						<view class="lf-sec tools-sec"><text class="lf-sec__title">门店服务</text></view>
+						<view class="tools-grid">
+							<view v-for="t in storeToolsView" :key="t.title" class="tool" @tap="onTool(t)">
+								<view class="tool__ico" :class="'is-' + t.tint">
+									<ui-icon :name="t.icon" :size="40" :color="iconColor(t.tint)" />
+								</view>
+								<text class="tool__title">{{ t.title }}</text>
+								<text class="tool__desc">{{ t.desc }}</text>
+								<text class="tool__tag">真接口</text>
 							</view>
-							<text class="tool__title">{{ t.title }}</text>
-							<text class="tool__desc">{{ t.desc }}</text>
-							<text class="tool__tag">真接口</text>
 						</view>
-					</view>
+					</template>
 
-					<view class="lf-sec tools-sec"><text class="lf-sec__title">货与门店</text></view>
-					<view class="tools-grid">
-						<view v-for="t in legacyTools" :key="t.title" class="tool" @tap="onTool(t)">
-							<view class="tool__ico" :class="'is-' + t.tint">
-								<ui-icon :name="t.icon" :size="40" :color="iconColor(t.tint)" />
+					<template v-if="legacyToolsView.length">
+						<view class="lf-sec tools-sec"><text class="lf-sec__title">货与门店</text></view>
+						<view class="tools-grid">
+							<view v-for="t in legacyToolsView" :key="t.title" class="tool" @tap="onTool(t)">
+								<view class="tool__ico" :class="'is-' + t.tint">
+									<ui-icon :name="t.icon" :size="40" :color="iconColor(t.tint)" />
+								</view>
+								<text class="tool__title">{{ t.title }}</text>
+								<text class="tool__desc">{{ t.desc }}</text>
 							</view>
-							<text class="tool__title">{{ t.title }}</text>
-							<text class="tool__desc">{{ t.desc }}</text>
 						</view>
-					</view>
+					</template>
 
 					<view class="note">
 						<text class="note__title">原有能力保留</text>
@@ -79,11 +85,13 @@
 
 <script lang="ts" setup>
 import { computed, ref, shallowRef } from "vue";
+import { onShow } from "@dcloudio/uni-app";
 import AiDock from "/@/components/ai-dock.vue";
 import AiSheet from "/@/components/ai-sheet.vue";
 import UiIcon from "/@/components/ui-icon.vue";
 import Tabbar from "./components/tabbar.vue";
 import { MOCK } from "/@/config/mock";
+import { getMallStaff } from "/@/cool/service/mall";
 import { useStaffBadgeRefresh } from "/@/hooks/staff-badge";
 import { toast } from "/@/utils/feedback";
 
@@ -92,9 +100,60 @@ interface ToolEntry {
 	title: string;
 	desc: string;
 	tint: string;
+	/** 过滤矩阵键(design §5);缺省 = 不参与过滤,始终展示 */
+	key?: string;
 	path?: string;
 	action?: string;
 }
+
+/** 角色形态(scope × identities 推导);null = 形态未知/总部,全量展示 */
+type Forma = "beautician" | "trainer" | "manager" | "owner" | null;
+
+/**
+ * 形态推导(与 meiliclub resolveForma 同规则的客户端镜像,design §1):
+ * 只用会话的 scope+identities,不解析 roles 中文标签;
+ * 推导不出(会话缺失/identities 缺省/新形态)一律返回 null → 全量展示,
+ * 过滤失败方向必须是「多看」而不是「少看」。
+ */
+function resolveForma(): Forma {
+	// getMallStaff 返回原始会话身份(进件页共用);scope 缺失按形态未知处理
+	const staff = getMallStaff();
+	if (!staff || !staff.scope) return null;
+	const scope = String(staff.scope);
+	const identities = Array.isArray(staff.identities)
+		? staff.identities.map((x) => String(x))
+		: [];
+	if (scope === "SELF") {
+		// guide 优先于 expert(与 mono 范围解析判定顺序一致)
+		if (identities.includes("guide")) return "trainer";
+		if (identities.includes("expert")) return "beautician";
+		return null;
+	}
+	if (scope === "STORE") return "manager";
+	if (scope === "DEALER") return "owner";
+	return null; // HQ 与未知 scope 维持全量
+}
+
+/**
+ * 工具页过滤矩阵(design §5):key → 可见形态全集。
+ * 形态未知(null)或矩阵没有该 key 时不过滤;矩阵之外的形态(未来新增)同样全量。
+ */
+const TOOL_MATRIX: Record<string, Exclude<Forma, null>[]> = {
+	storeVisit: ["beautician", "manager"],
+	bxPerformance: ["trainer", "manager"],
+	bxPoints: ["beautician", "manager"],
+	bxCoupon: ["beautician", "manager"],
+	bxExpert: ["manager"],
+	bxManual: ["beautician", "trainer", "manager"],
+	inbound: ["manager"],
+	outbound: ["manager"],
+	returnList: ["manager", "owner"],
+	scan: ["manager"],
+	stockData: ["manager", "owner"],
+	expertManage: ["manager"],
+	merchantApply: ["manager", "owner"],
+	myAccount: ["beautician", "trainer", "manager", "owner"],
+};
 
 const sheetVisible = ref(false);
 const mock = shallowRef<typeof import("/@/mock/context") | null>(null);
@@ -113,27 +172,47 @@ const primaryTools: ToolEntry[] = [
 		title: "到店核销",
 		desc: "扫顾客券码，查单并确认核销",
 		tint: "green",
+		key: "storeVisit",
 		path: "/pages/tools/store-visit",
 	},
 ];
 const legacyTools: ToolEntry[] = [
-	{ icon: "inbox", title: "收货管理", desc: "查看和处理收货流转单", tint: "blue", path: "/pages/transfer/inBoundList" },
-	{ icon: "plane", title: "发货管理", desc: "扫码发货与发货记录", tint: "green", path: "/pages/transfer/outBoundList" },
-	{ icon: "undo", title: "用户退货", desc: "处理退货与回收记录", tint: "red", path: "/pages/transfer/returnList" },
-	{ icon: "grid", title: "扫码", desc: "打开原有扫码页面", tint: "amber", path: "/pages/transfer/scan" },
-	{ icon: "layers", title: "库存数据", desc: "查库存与预警", tint: "violet", path: "/pages/datapanel/index" },
-	{ icon: "staff", title: "美容师管理", desc: "新增、删除美容师", tint: "violet", path: "/pages/user/expert" },
-	{ icon: "grid", title: "商户进件", desc: "门店微信支付进件", tint: "blue", path: "/pages/merchant/apply" },
-	{ icon: "user", title: "我的账户", desc: "账号、门店与退出登录", tint: "violet", path: "/pages/index/my" },
+	{ icon: "inbox", title: "收货管理", desc: "查看和处理收货流转单", tint: "blue", key: "inbound", path: "/pages/transfer/inBoundList" },
+	{ icon: "plane", title: "发货管理", desc: "扫码发货与发货记录", tint: "green", key: "outbound", path: "/pages/transfer/outBoundList" },
+	{ icon: "undo", title: "用户退货", desc: "处理退货与回收记录", tint: "red", key: "returnList", path: "/pages/transfer/returnList" },
+	{ icon: "grid", title: "扫码", desc: "打开原有扫码页面", tint: "amber", key: "scan", path: "/pages/transfer/scan" },
+	{ icon: "layers", title: "库存数据", desc: "查库存与预警", tint: "violet", key: "stockData", path: "/pages/datapanel/index" },
+	{ icon: "staff", title: "美容师管理", desc: "新增、删除美容师", tint: "violet", key: "expertManage", path: "/pages/user/expert" },
+	{ icon: "grid", title: "商户进件", desc: "门店微信支付进件", tint: "blue", key: "merchantApply", path: "/pages/merchant/apply" },
+	{ icon: "user", title: "我的账户", desc: "账号、门店与退出登录", tint: "violet", key: "myAccount", path: "/pages/index/my" },
 ];
 const storeTools: ToolEntry[] = [
+	// 我的顾客(M3-F,next 合入):未配 key,不参与形态过滤,全量展示(失败方向多看)
 	{ icon: "user", title: "我的顾客", desc: "顾客资料、记忆与回访要点", tint: "violet", path: "/pages/customer/list" },
-	{ icon: "mic", title: "业绩登记", desc: "扫码登记美导业绩", tint: "amber", path: "/pages/tools/bx-form?kind=performance" },
-	{ icon: "spark", title: "激活积分", desc: "激活本人销售积分", tint: "green", path: "/pages/tools/bx-form?kind=points" },
-	{ icon: "check", title: "存量券核销", desc: "门店柜台核销顾客券", tint: "blue", path: "/pages/tools/bx-form?kind=coupon" },
-	{ icon: "staff", title: "美容师注册", desc: "登记本店美容师", tint: "violet", path: "/pages/tools/bx-form?kind=expert" },
-	{ icon: "layers", title: "产品手册", desc: "按产品查看手册", tint: "amber", path: "/pages/tools/bx-form?kind=manual" },
+	{ icon: "mic", title: "业绩登记", desc: "扫码登记美导业绩", tint: "amber", key: "bxPerformance", path: "/pages/tools/bx-form?kind=performance" },
+	{ icon: "spark", title: "激活积分", desc: "激活本人销售积分", tint: "green", key: "bxPoints", path: "/pages/tools/bx-form?kind=points" },
+	{ icon: "check", title: "存量券核销", desc: "门店柜台核销顾客券", tint: "blue", key: "bxCoupon", path: "/pages/tools/bx-form?kind=coupon" },
+	{ icon: "staff", title: "美容师注册", desc: "登记本店美容师", tint: "violet", key: "bxExpert", path: "/pages/tools/bx-form?kind=expert" },
+	{ icon: "layers", title: "产品手册", desc: "按产品查看手册", tint: "amber", key: "bxManual", path: "/pages/tools/bx-form?kind=manual" },
 ];
+
+// 形态来源是缓存会话,切 tab(onShow)时刷新;不在本页触发签票/换会话
+const forma = ref<Forma>(resolveForma());
+onShow(() => {
+	forma.value = resolveForma();
+});
+
+/** 按形态过滤:形态未知/未配 key/矩阵无该项 → 展示(多看) */
+function byForma(t: ToolEntry): boolean {
+	const f = forma.value;
+	if (f === null || !t.key) return true;
+	const allowed = TOOL_MATRIX[t.key];
+	return !allowed || allowed.includes(f);
+}
+
+const primaryToolsView = computed(() => primaryTools.filter(byForma));
+const storeToolsView = computed(() => storeTools.filter(byForma));
+const legacyToolsView = computed(() => legacyTools.filter(byForma));
 
 const COLORS: Record<string, string> = {
 	blue: "#2563EB",
