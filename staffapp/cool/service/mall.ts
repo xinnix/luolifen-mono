@@ -58,6 +58,14 @@ function setSession(s: MallSession) {
 }
 
 /**
+ * 读取商城会话里的员工身份(scope/dealerName 等,只读,不续签不弹错)。
+ * 首次进件等场景:商城商户行未创建(首次保存草稿才建),页面用它兜底展示归属主体。
+ */
+export function getMallStaff(): MallSession["staff"] | null {
+	return getSession()?.staff || null;
+}
+
+/**
  * 清商城会话(登出/切换账号时调用)
  */
 export function clearMallSession() {
