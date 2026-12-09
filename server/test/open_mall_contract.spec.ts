@@ -24,9 +24,9 @@ const isContractClean = (payload: Record<string, unknown>, type: string) => {
 };
 
 describe('OUTBOX_PAYLOAD_CONTRACT 覆盖', () => {
-  it('覆盖全部 13 个事件类型（8 货 + 5 顾客类 M3-R）', () => {
+  it('覆盖全部 14 个事件类型（8 货 + 5 顾客类 M3-R + 1 员工积分 D5-A）', () => {
     const types = Object.values(OUTBOX_EVENT_TYPES);
-    expect(types).toHaveLength(13);
+    expect(types).toHaveLength(14);
     expect(Object.keys(OUTBOX_PAYLOAD_CONTRACT).sort()).toEqual([...types].sort());
   });
 });
