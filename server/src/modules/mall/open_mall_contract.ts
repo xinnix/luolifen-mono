@@ -460,6 +460,8 @@ export const QUERY_ENDPOINTS = {
   performance: '/open/mall/query/performance',
   overview: '/open/mall/query/overview',
   products: '/open/mall/query/products',
+  /** M3-C 顾客活动（按手机号查扫码/售出/业绩摘要；与商城侧 shared open-mall-contract 同步维护） */
+  customer_activity: '/open/mall/query/customer_activity',
 } as const;
 export type QueryType = keyof typeof QUERY_ENDPOINTS;
 
@@ -483,6 +485,7 @@ export const QUERY_SCOPES: Record<QueryType, string> = {
   performance: 'query:performance',
   overview: 'query:overview',
   products: 'query:products',
+  customer_activity: 'query:customer_activity',
 };
 
 /** 员工票作用域与签名域分离前缀(验签密钥 = appSecret + '|' + STAFF_TICKET_KEY_SUFFIX) */
@@ -490,7 +493,7 @@ export const STAFF_TICKET_SCOPE = 'staff:ticket';
 export const STAFF_TICKET_KEY_SUFFIX = 'staff-ticket:v1';
 export const STAFF_TICKET_TTL_SECONDS = 120;
 
-/** 一物一码 → 商城事件类型(M1 货的事件;顾客类 M3 再补) */
+/** 一物一码 → 商城事件类型(M1 货事件 8 条 + M3-R 顾客类事件 5 条) */
 export const OUTBOX_EVENT_TYPES = {
   TRANSFER_DISPATCHED: 'transfer.dispatched',
   TRANSFER_CONFIRMED: 'transfer.confirmed',
@@ -500,6 +503,12 @@ export const OUTBOX_EVENT_TYPES = {
   TRANSFER_EXCEPTION_RESOLVED: 'transfer.exception_resolved',
   RETURN_REGISTERED: 'return.registered',
   STOCK_WARNING_CREATED: 'stock.warning_created',
+  // ─── M3-R 顾客类事件(2026-12-08;契约键表见 OUTBOX_PAYLOAD_CONTRACT)───
+  CUSTOMER_POINTS_CLAIMED: 'customer.points_claimed',
+  CUSTOMER_POINTS_CLAIMED_FIRST: 'customer.points_claimed_first',
+  PERFORMANCE_REGISTERED: 'performance.registered',
+  PERFORMANCE_WINDOW_EXPIRING: 'performance.window_expiring',
+  STAFF_DEACTIVATED: 'staff.deactivated',
 } as const;
 export type OutboxEventType =
   (typeof OUTBOX_EVENT_TYPES)[keyof typeof OUTBOX_EVENT_TYPES];
@@ -559,6 +568,27 @@ export const OUTBOX_PAYLOAD_CONTRACT: Record<OutboxEventType, readonly string[]>
     'brandId', 'warningId', 'dealerExternalId', 'dealerPath', 'dealerName',
     'warningType', 'warningKind', 'productName', 'detail', 'level',
   ],
+  // ─── M3-R 顾客类事件(契约键表为两仓 SSOT,一字不差;商城 ItemcodeEventPayloadSchema
+  //      同键声明。顾客事件不带 userId——商城按 phone 唯一解析 User,任务 payload 剥明文手机号)───
+  [OUTBOX_EVENT_TYPES.CUSTOMER_POINTS_CLAIMED]: [
+    'brandId', 'phone', 'isFirst', 'productId', 'productName',
+    'dealerExternalId', 'dealerPath',
+  ],
+  [OUTBOX_EVENT_TYPES.CUSTOMER_POINTS_CLAIMED_FIRST]: [
+    'brandId', 'phone', 'isFirst', 'productId', 'productName',
+    'dealerExternalId', 'dealerPath',
+  ],
+  [OUTBOX_EVENT_TYPES.PERFORMANCE_REGISTERED]: [
+    'brandId', 'guidePhone', 'guideExtId', 'productId', 'productName',
+    'amountFen', 'periodLabel', 'dealerExternalId', 'dealerPath',
+  ],
+  [OUTBOX_EVENT_TYPES.PERFORMANCE_WINDOW_EXPIRING]: [
+    'brandId', 'guidePhone', 'guideExtId', 'productId', 'productName',
+    'amountFen', 'periodLabel', 'dealerExternalId', 'dealerPath', 'expiryDate',
+  ],
+  [OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED]: [
+    'brandId', 'staffExtId', 'phone',
+  ],
 };
 
 /** 员工票载荷(拆分方案 §3.2;商城侧验签后换会话) */
@@ -606,3 +636,33 @@ export const StaffQuerySchema = z.object({
   keyword: z.string().max(64).optional(),
 });
 export type StaffQuery = z.infer<typeof StaffQuerySchema>;
+
+/**
+ * M3-C 顾客活动查询入参（GET /open/mall/query/customer_activity）：
+ * 操作人 staffUserId + 顾客手机号（真实号码，签名通道传输，不进 LLM 上下文——
+ * 商城侧由服务端按 customerId 解析后调用）。与商城侧 shared 同名 schema 一字不差。
+ */
+export const CustomerActivityQuerySchema = StaffQuerySchema.extend({
+  /** 顾客手机号（必填；商城服务端解析注入，模型侧永不可见） */
+  phone: z.string().min(7).max(20),
+});
+export type CustomerActivityQuery = z.infer<typeof CustomerActivityQuerySchema>;
+
+/** 顾客活动行（扫码/售出/业绩三源并轨，时间倒序分页；与商城侧 shared 一字不差） */
+export const CustomerActivityRowSchema = z.object({
+  /** scan=扫码领分（会员端）/ sold=售出核销 / performance=美导业绩登记 */
+  kind: z.enum(['scan', 'sold', 'performance']),
+  /** 码值明文（签名通道可带；商城出口打码为尾 4 位） */
+  codeValue: z.string().nullable(),
+  productName: z.string().nullable(),
+  dealerName: z.string().nullable(),
+  /** 扫码入账积分（scan 行有值，其余 null） */
+  points: z.number().int().nullable(),
+  /** 事件时间（scan=领取时刻 / sold=售出时刻 / performance=登记时刻） */
+  soldAt: z.string().nullable(),
+  /** 核销渠道 mall=商城 member=会员端（scan 行有值，其余 null） */
+  channel: z.string().nullable(),
+  /** 退货标记（sold 行有值：1=已退） */
+  returnStatus: z.number().int().nullable(),
+});
+export type CustomerActivityRow = z.infer<typeof CustomerActivityRowSchema>;

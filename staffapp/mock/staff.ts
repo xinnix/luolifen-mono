@@ -2,8 +2,8 @@
  * 员工端演示数据
  *
  * 数据来源：1204 会议《罗丽芬经销商助手-门店员工端演示》data.js。
- * 今天 / 任务 / 营销 / 资讯 目前后端尚无对应接口，先以本文件 mock 数据驱动；
- * 收发货、库存、美容师等「工具」入口仍走原有真实接口。
+ * 今天 / 任务 / 营销 / 资讯 / 顾客 目前后端尚无对应接口（顾客端点 M3-C 并行开发中），
+ * 先以本文件 mock 数据驱动；收发货、库存、美容师等「工具」入口仍走原有真实接口。
  * 后续接入真实接口时，只需替换本文件与 mock/store.ts 的适配层。
  */
 
@@ -52,6 +52,8 @@ export interface Task {
 	sub: string;
 	due: string;
 	dueKind?: "" | "warn" | "overdue";
+	/** 挂靠顾客 id（M3-F 演示「查看顾客」跳转用） */
+	customerId?: string;
 	points?: string[];
 	script?: string;
 	alt?: string;
@@ -173,6 +175,7 @@ export const ROLES: Record<RoleKey, Role> = {
 				title: "李姐",
 				sub: "焕活精华露快用完了",
 				due: "今天",
+				customerId: "c1",
 				points: [
 					"45 天前买了焕活精华露 30ml × 2，按每天 2 泵算，这周用完",
 					"累计购买 4 次，认抗初老这条线",
@@ -1111,4 +1114,353 @@ export const DRAFT_POSTERS: Record<string, { src: string; dur: string }> = {
 	c2: { src: "dy-c2.jpg", dur: "0:10" },
 	c3: { src: "dy-c3.jpg", dur: "0:10" },
 	c4: { src: "dy-c4.jpg", dur: "0:10" },
+};
+
+// ============================================
+// M3-F 顾客视图演示数据（形状与 m3-c 契约一字不差）
+// 产线路径零引用：页面只读 mall.ts 真接口；本文件仅在 VITE_STAFF_MOCK=1
+// 时被动态 import。三条顾客分别覆盖「资料齐全 / 资料稀疏 / 无码记录」
+// 三种分区渲染形态。
+// ============================================
+
+export interface CustomerRow {
+	id: string;
+	nickname: string;
+	phoneMasked: string;
+	levelName: string | null;
+	pointsBalance: number;
+	boundStoreName: string | null;
+	boundBeauticianName: string | null;
+	lastOrderAt: string | null;
+}
+
+export interface CustomerOrderRow {
+	id: string;
+	orderNo: string;
+	statusLabel: string;
+	paidFen: number;
+	createdAt: string;
+	itemSummary: string;
+}
+
+export interface CustomerCouponRow {
+	title: string;
+	statusLabel: string;
+	storeName: string | null;
+	redeemedAt: string | null;
+}
+
+export interface CustomerSkinSummaryRow {
+	reportDate: string;
+	skinType: string;
+	concerns: string[];
+	summary: string;
+}
+
+export interface CustomerMemoryRow {
+	id: string;
+	type: string;
+	subject: string;
+	content: string;
+	sourceType: string;
+	status: string;
+	createdAt: string;
+}
+
+export interface CustomerTaskRow {
+	id: string;
+	taskType: string;
+	title: string;
+	status: string;
+	createdAt: string;
+}
+
+export interface CustomerItemcodeRow {
+	kind: string;
+	soldAt: string;
+	productName: string;
+	dealerName: string;
+}
+
+export interface CustomerDetailData {
+	profile: CustomerRow & { boundAt: string | null };
+	recentOrders: CustomerOrderRow[];
+	coupons: CustomerCouponRow[];
+	skinSummary: CustomerSkinSummaryRow | null;
+	memories: CustomerMemoryRow[];
+	tasks: CustomerTaskRow[];
+	itemcode: CustomerItemcodeRow[] | null;
+	contactLinked: boolean;
+}
+
+export const CUSTOMERS: CustomerRow[] = [
+	{
+		id: "c1",
+		nickname: "李婷（李姐）",
+		phoneMasked: "138****6204",
+		levelName: "金卡会员",
+		pointsBalance: 1860,
+		boundStoreName: "杭州西湖店",
+		boundBeauticianName: "周敏",
+		lastOrderAt: "2026-11-23T14:32:00+08:00",
+	},
+	{
+		id: "c2",
+		nickname: "王芳",
+		phoneMasked: "159****0871",
+		levelName: null,
+		pointsBalance: 120,
+		boundStoreName: "杭州西湖店",
+		boundBeauticianName: null,
+		lastOrderAt: "2026-10-02T10:15:00+08:00",
+	},
+	{
+		id: "c3",
+		nickname: "陈静",
+		phoneMasked: "186****3325",
+		levelName: "银卡会员",
+		pointsBalance: 430,
+		boundStoreName: "杭州滨江店",
+		boundBeauticianName: "孙悦",
+		lastOrderAt: "2026-12-01T16:48:00+08:00",
+	},
+];
+
+export const CUSTOMER_DETAIL: Record<string, CustomerDetailData> = {
+	c1: {
+		profile: {
+			id: "c1",
+			nickname: "李婷（李姐）",
+			phoneMasked: "138****6204",
+			levelName: "金卡会员",
+			pointsBalance: 1860,
+			boundStoreName: "杭州西湖店",
+			boundBeauticianName: "周敏",
+			lastOrderAt: "2026-11-23T14:32:00+08:00",
+			boundAt: "2025-03-14T11:20:00+08:00",
+		},
+		recentOrders: [
+			{
+				id: "o11",
+				orderNo: "SO202611230042",
+				statusLabel: "已完成",
+				paidFen: 46800,
+				createdAt: "2026-11-23T14:32:00+08:00",
+				itemSummary: "焕活精华露 30ml × 2、舒缓修护面膜 × 1",
+			},
+			{
+				id: "o12",
+				orderNo: "SO202610080120",
+				statusLabel: "已完成",
+				paidFen: 21900,
+				createdAt: "2026-10-08T10:05:00+08:00",
+				itemSummary: "氨基酸洁面慕斯 × 1",
+			},
+		],
+		coupons: [
+			{
+				title: "补水护理体验券",
+				statusLabel: "未使用",
+				storeName: "杭州西湖店",
+				redeemedAt: null,
+			},
+			{
+				title: "生日护理礼券",
+				statusLabel: "已使用",
+				storeName: "杭州西湖店",
+				redeemedAt: "2026-09-18T15:40:00+08:00",
+			},
+		],
+		skinSummary: {
+			reportDate: "2026-11-20T09:30:00+08:00",
+			skinType: "混合偏干",
+			concerns: ["暗沉", "换季干燥", "熬夜后出油"],
+			summary:
+				"整体水油失衡，T 区偏油两颊偏干。近期熬夜多，肤色发暗。建议以锁水为主，先做两周温和补水再考虑功效线。",
+		},
+		memories: [
+			{
+				id: "m11",
+				type: "TABOO",
+				subject: "过敏原",
+				content: "对山椒素过敏，外用含辣的产品会红肿刺痛",
+				sourceType: "staffapp",
+				status: "生效中",
+				createdAt: "2025-06-02T16:10:00+08:00",
+			},
+			{
+				id: "m12",
+				type: "PREFERENCE",
+				subject: "香型偏好",
+				content: "偏好无香型，闻到浓香会说头晕",
+				sourceType: "profile_run",
+				status: "待确认",
+				createdAt: "2026-11-24T08:12:00+08:00",
+			},
+			{
+				id: "m13",
+				type: "CYCLE",
+				subject: "复购周期",
+				content: "精华 30ml 按每天 2 泵约 5-6 周用完，复购窗口在第 5 周",
+				sourceType: "profile_run",
+				status: "生效中",
+				createdAt: "2026-11-24T08:12:00+08:00",
+			},
+			{
+				id: "m14",
+				type: "CONTEXT",
+				subject: "作息",
+				content: "最近带二宝睡眠少，只有周三、周五白天方便接电话",
+				sourceType: "profile_run",
+				status: "生效中",
+				createdAt: "2026-11-10T09:00:00+08:00",
+			},
+		],
+		tasks: [
+			{
+				id: "t11",
+				taskType: "REPURCHASE_REMIND",
+				title: "复购提醒：李姐精华快用完",
+				status: "PENDING",
+				createdAt: "2026-12-07T09:10:00+08:00",
+			},
+			{
+				id: "t12",
+				taskType: "SKIN_TEST_VISIT",
+				title: "测肤回访：李姐 11 月报告",
+				status: "DONE",
+				createdAt: "2026-11-21T10:00:00+08:00",
+			},
+			{
+				id: "t13",
+				taskType: "AFTERSALE_VISIT",
+				title: "售后回访：10 月洁面慕斯",
+				status: "DONE",
+				createdAt: "2026-10-11T09:30:00+08:00",
+			},
+		],
+		itemcode: [
+			{
+				kind: "scan",
+				soldAt: "2026-11-25T18:22:00+08:00",
+				productName: "焕活精华露 30ml（批次 B2611）",
+				dealerName: "杭州区域经销商",
+			},
+			{
+				kind: "sold",
+				soldAt: "2026-11-23T14:32:00+08:00",
+				productName: "舒缓修护面膜",
+				dealerName: "杭州西湖店",
+			},
+		],
+		contactLinked: true,
+	},
+	c2: {
+		profile: {
+			id: "c2",
+			nickname: "王芳",
+			phoneMasked: "159****0871",
+			levelName: null,
+			pointsBalance: 120,
+			boundStoreName: "杭州西湖店",
+			boundBeauticianName: null,
+			lastOrderAt: "2026-10-02T10:15:00+08:00",
+			boundAt: "2026-09-28T14:00:00+08:00",
+		},
+		recentOrders: [
+			{
+				id: "o21",
+				orderNo: "SO202610020075",
+				statusLabel: "已完成",
+				paidFen: 15900,
+				createdAt: "2026-10-02T10:15:00+08:00",
+				itemSummary: "护手霜 × 2",
+			},
+		],
+		coupons: [],
+		skinSummary: null,
+		memories: [
+			{
+				id: "m21",
+				type: "PREFERENCE",
+				subject: "沟通偏好",
+				content: "不爱接电话，微信回复快，白天发消息即可",
+				sourceType: "staffapp",
+				status: "生效中",
+				createdAt: "2026-10-03T11:20:00+08:00",
+			},
+		],
+		tasks: [
+			{
+				id: "t21",
+				taskType: "NEW_CUSTOMER_VISIT",
+				title: "新客回访：王芳首单",
+				status: "DONE",
+				createdAt: "2026-10-04T09:00:00+08:00",
+			},
+		],
+		itemcode: null,
+		contactLinked: false,
+	},
+	c3: {
+		profile: {
+			id: "c3",
+			nickname: "陈静",
+			phoneMasked: "186****3325",
+			levelName: "银卡会员",
+			pointsBalance: 430,
+			boundStoreName: "杭州滨江店",
+			boundBeauticianName: "孙悦",
+			lastOrderAt: "2026-12-01T16:48:00+08:00",
+			boundAt: "2026-01-06T10:30:00+08:00",
+		},
+		recentOrders: [
+			{
+				id: "o31",
+				orderNo: "SO202612010093",
+				statusLabel: "已支付",
+				paidFen: 39900,
+				createdAt: "2026-12-01T16:48:00+08:00",
+				itemSummary: "到店券 · 补水护理 × 1",
+			},
+		],
+		coupons: [],
+		skinSummary: {
+			reportDate: "2026-12-01T15:00:00+08:00",
+			skinType: "敏感肌",
+			concerns: ["泛红", "屏障受损"],
+			summary: "角质层薄，遇冷热交替易泛红。近期避免去角质与高浓度功效品，以修护舒缓为主。",
+		},
+		memories: [
+			{
+				id: "m31",
+				type: "TABOO",
+				subject: "护理禁忌",
+				content: "敏感肌，做护理前要先问最近有没有泛红刺痛",
+				sourceType: "staffapp",
+				status: "生效中",
+				createdAt: "2026-12-02T10:05:00+08:00",
+			},
+			{
+				id: "m32",
+				type: "HISTORY",
+				subject: "购买历史",
+				content: "今年第 4 次到店，稳定复购修护线",
+				sourceType: "profile_run",
+				status: "生效中",
+				createdAt: "2026-12-02T09:00:00+08:00",
+			},
+		],
+		tasks: [
+			{
+				id: "t31",
+				taskType: "STORE_VISIT",
+				title: "接待准备：陈静到店核销补水券",
+				status: "PENDING",
+				createdAt: "2026-12-01T17:00:00+08:00",
+			},
+		],
+		itemcode: [],
+		contactLinked: true,
+	},
 };

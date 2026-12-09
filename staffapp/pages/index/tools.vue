@@ -116,9 +116,13 @@ type Forma = "beautician" | "trainer" | "manager" | "owner" | null;
  * 过滤失败方向必须是「多看」而不是「少看」。
  */
 function resolveForma(): Forma {
+	// getMallStaff 返回原始会话身份(进件页共用);scope 缺失按形态未知处理
 	const staff = getMallStaff();
-	if (!staff) return null;
-	const { scope, identities } = staff;
+	if (!staff || !staff.scope) return null;
+	const scope = String(staff.scope);
+	const identities = Array.isArray(staff.identities)
+		? staff.identities.map((x) => String(x))
+		: [];
 	if (scope === "SELF") {
 		// guide 优先于 expert(与 mono 范围解析判定顺序一致)
 		if (identities.includes("guide")) return "trainer";
@@ -183,6 +187,8 @@ const legacyTools: ToolEntry[] = [
 	{ icon: "user", title: "我的账户", desc: "账号、门店与退出登录", tint: "violet", key: "myAccount", path: "/pages/index/my" },
 ];
 const storeTools: ToolEntry[] = [
+	// 我的顾客(M3-F,next 合入):未配 key,不参与形态过滤,全量展示(失败方向多看)
+	{ icon: "user", title: "我的顾客", desc: "顾客资料、记忆与回访要点", tint: "violet", path: "/pages/customer/list" },
 	{ icon: "mic", title: "业绩登记", desc: "扫码登记美导业绩", tint: "amber", key: "bxPerformance", path: "/pages/tools/bx-form?kind=performance" },
 	{ icon: "spark", title: "激活积分", desc: "激活本人销售积分", tint: "green", key: "bxPoints", path: "/pages/tools/bx-form?kind=points" },
 	{ icon: "check", title: "存量券核销", desc: "门店柜台核销顾客券", tint: "blue", key: "bxCoupon", path: "/pages/tools/bx-form?kind=coupon" },

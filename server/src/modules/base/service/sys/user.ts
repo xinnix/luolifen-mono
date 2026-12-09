@@ -12,6 +12,8 @@ import { CachingFactory, MidwayCache } from '@midwayjs/cache-manager';
 import { BaseSysRoleEntity } from '../../entity/sys/role';
 import { DealerDealerEntity } from '../../../dealer/entity/dealer';
 import { StaffStaffEntity } from '../../../staff/entity/staff';
+import { MallOutboxService } from '../../../mall/service/outbox';
+import { OUTBOX_EVENT_TYPES } from '../../../mall/open_mall_contract';
 
 /**
  * 系统用户
@@ -40,6 +42,9 @@ export class BaseSysUserService extends BaseService {
   dealerDealerEntity: Repository<DealerDealerEntity>;
   @InjectEntityModel(StaffStaffEntity)
   staffStaffEntity: Repository<StaffStaffEntity>;
+
+  @Inject()
+  mallOutboxService: MallOutboxService;
 
   @Inject()
   ctx;
@@ -327,6 +332,10 @@ export class BaseSysUserService extends BaseService {
     }
     if (param.status === 0) {
       await this.forbidden(param.id);
+      // M3-R 停用事件：管理账号禁用 → 该账号名下员工小程序（staff_staff.adminId）
+      // 全部即时失效商城侧会话。scope 解析第 2 步校验 admin.status=1，停用后中台
+      // 不再签票；事件让美丽俱乐部按 staffExtId 标停用并作废活跃会话（不等 2 小时）。
+      await this.emitStaffDeactivated(param.id);
     }
     await this.baseSysUserEntity.save(param);
     await this.updateUserRole(param);
@@ -338,6 +347,50 @@ export class BaseSysUserService extends BaseService {
    */
   async forbidden(userId) {
     await this.midwayCache.del(`admin:token:${userId}`);
+  }
+
+  /**
+   * M3-R 停用事件：adminId 反查名下员工小程序行，逐行发 staff.deactivated
+   * （契约键表见 mall/open_mall_contract OUTBOX_PAYLOAD_CONTRACT；emit 失败不阻断停用）。
+   * 软删（delete → isDeleted=1）不属「停用流程」，本批不发，PR 已注明。
+   */
+  private async emitStaffDeactivated(adminUserId: number): Promise<void> {
+    try {
+      const staffRows = await this.staffStaffEntity.find({
+        where: { adminId: adminUserId },
+      });
+      if (staffRows.length === 0) {
+        return;
+      }
+      const admin = await this.baseSysUserEntity.findOneBy({
+        id: Equal(adminUserId),
+      });
+      const dealer = admin?.dealerId
+        ? await this.dealerDealerEntity.findOneBy({ id: admin.dealerId })
+        : null;
+      const brandId = (dealer?.brandIds || [])
+        .map(e => parseInt(e, 10))
+        .find(e => !isNaN(e));
+      for (const staff of staffRows) {
+        await this.mallOutboxService.emit({
+          type: OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED,
+          payload: {
+            brandId: brandId ?? 0,
+            staffExtId: staff.id,
+            phone: staff.phone || admin?.phone || '',
+          },
+          brandId: brandId ?? 0,
+          relatedType: 'staff_staff',
+          relatedId: staff.id,
+          dedupeKey: `staff-deactivated-${staff.id}-${Math.floor(
+            Date.now() / 1000
+          )}`,
+        });
+      }
+    } catch (e) {
+      // 停用主流程不受事件失败影响（outbox.emit 自吞落行错误，这里兜查询异常）
+      console.warn('[员工停用事件] staff.deactivated 埋点失败（不阻断停用）', e);
+    }
   }
 
   async getInfoByPhone(phone: string) {

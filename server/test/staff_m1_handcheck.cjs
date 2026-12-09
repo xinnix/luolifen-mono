@@ -151,7 +151,7 @@ function check(name, cond, detail) {
   // 4. 测试凭据
   await dataSource.query(`DELETE FROM open_app_credential WHERE appId IN (?, 'meiliclub-local-noscope')`, [TEST_APPID]);
   await dataSource.query(
-    `INSERT INTO open_app_credential (appId, appSecret, brandIds, scopes, status, remark, createTime, updateTime) VALUES (?, ?, '*', 'dict:read,code:claim,query:inventory,query:transfers,query:performance,query:overview,query:products,staff:ticket', 1, '美丽俱乐部本地验证凭据', NOW(), NOW())`,
+    `INSERT INTO open_app_credential (appId, appSecret, brandIds, scopes, status, remark, createTime, updateTime) VALUES (?, ?, '*', 'dict:read,code:claim,query:inventory,query:transfers,query:performance,query:overview,query:products,query:customer_activity,staff:ticket', 1, '美丽俱乐部本地验证凭据', NOW(), NOW())`,
     [TEST_APPID, TEST_SECRET]
   );
   // 无查询作用域的凭据(测 403)

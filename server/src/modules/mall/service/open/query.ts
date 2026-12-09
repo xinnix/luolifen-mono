@@ -4,6 +4,8 @@ import { Repository, SelectQueryBuilder } from 'typeorm';
 import { InventoryStockEntity } from '../../../inventory/entity/stock';
 import { InventoryTransferEntity } from '../../../inventory/entity/transfer';
 import { InventorySoldRecordsEntity } from '../../../inventory/entity/soldRecords';
+import { ItemCodeClaimEntity } from '../../../itemcode/entity/claim';
+import { UserGuidePerformanceRecordEntity } from '../../../user/entity/guidePerformanceRecord';
 import { ProductProductEntity } from '../../../product/entity/product';
 import { DealerDealerEntity } from '../../../dealer/entity/dealer';
 import { UserGuidePerformanceRecordEntity } from '../../../user/entity/guidePerformanceRecord';
@@ -15,6 +17,8 @@ import {
   QueryType,
   StaffQuery,
   StaffQuerySchema,
+  CustomerActivityQuery,
+  CustomerActivityQuerySchema,
 } from '../../open_mall_contract';
 import { OpenCredential, openError, parseOpenInput } from '../../open_error';
 
@@ -34,6 +38,12 @@ export class MallOpenQueryService {
 
   @InjectEntityModel(InventorySoldRecordsEntity)
   inventorySoldRecordsEntity: Repository<InventorySoldRecordsEntity>;
+
+  @InjectEntityModel(ItemCodeClaimEntity)
+  itemCodeClaimEntity: Repository<ItemCodeClaimEntity>;
+
+  @InjectEntityModel(UserGuidePerformanceRecordEntity)
+  userGuidePerformanceRecordEntity: Repository<UserGuidePerformanceRecordEntity>;
 
   @InjectEntityModel(ProductProductEntity)
   productProductEntity: Repository<ProductProductEntity>;
@@ -70,7 +80,10 @@ export class MallOpenQueryService {
     rawQuery: Record<string, any>
   ) {
     const start = Date.now();
-    const q: StaffQuery = parseOpenInput(StaffQuerySchema, rawQuery);
+    const q: StaffQuery | CustomerActivityQuery =
+      queryType === 'customer_activity'
+        ? parseOpenInput(CustomerActivityQuerySchema, rawQuery)
+        : parseOpenInput(StaffQuerySchema, rawQuery);
     let scope: StaffScope | null = null;
     let rowCount = 0;
     let result = 'OK';
@@ -125,6 +138,12 @@ export class MallOpenQueryService {
         return this.overview(credential, scope, q);
       case 'products':
         return this.products(credential, scope, q);
+      case 'customer_activity':
+        return this.customerActivity(
+          credential,
+          scope,
+          q as CustomerActivityQuery
+        );
     }
   }
 
@@ -533,6 +552,121 @@ export class MallOpenQueryService {
     }
     qb.orderBy('a.id', 'DESC');
     return this.paged(qb, q);
+  }
+
+  /**
+   * GET /open/mall/query/customer_activity —— 顾客一物一码活动摘要(M3-C)
+   * 按手机号三源并轨:核销流水(scan)→ 售出记录(sold)→ 美导业绩(performance)。
+   * 范围锚点 = 售出记录 soldDealerId ∈ 操作人可见经销商 ∩ 凭据品牌;码有记录但
+   * 售出全部在范围/品牌外 → SCOPE_DENIED(越界报错,fail-closed 不泄露他辖区顾客)。
+   * 时间倒序合并分页(个人维度行数量级小,内存合并即可)。
+   */
+  private async customerActivity(
+    credential: OpenCredential,
+    scope: StaffScope,
+    q: CustomerActivityQuery
+  ) {
+    const brands = this.effBrands(credential, scope);
+    const dealerIds = await this.visibleDealerIds(scope, q);
+
+    const claims = await this.itemCodeClaimEntity.find({
+      where: { phone: q.phone, status: 'CLAIMED' },
+      order: { id: 'DESC' },
+    });
+    const codes = [...new Set(claims.map(c => c.codeValue))];
+    if (codes.length === 0) {
+      return { page: q.page, size: q.size, total: 0, rows: [] };
+    }
+
+    // 售出记录(范围锚点):码命中 + 经销商/品牌过滤
+    const soldQb = this.inventorySoldRecordsEntity
+      .createQueryBuilder('a')
+      .select([])
+      .where('a.codeValue IN (:...codes)', { codes });
+    [
+      'id',
+      'codeValue',
+      'productName',
+      'soldDealerId',
+      'soldDealerName',
+      'soldTime',
+      'returnStatus',
+    ].forEach(col => soldQb.addSelect(`a.${col}`, col));
+    this.dealerWhere(soldQb, 'a', 'soldDealerId', dealerIds);
+    this.brandWhere(soldQb, 'a', brands);
+    const soldRows = await soldQb.orderBy('a.id', 'DESC').getRawMany();
+
+    if (soldRows.length === 0) {
+      throw openError(403, 'SCOPE_DENIED', '该顾客不在您的数据范围内');
+    }
+    const inScopeCodes = new Set(soldRows.map(r => String(r.codeValue)));
+
+    // 美导业绩(无经销商列,锚定在范围内码上)
+    const perfQb = this.userGuidePerformanceRecordEntity
+      .createQueryBuilder('a')
+      .select([])
+      .where('a.code IN (:...codes)', { codes: [...inScopeCodes] });
+    ['id', 'code', 'productName', 'brandName', 'createTime'].forEach(col =>
+      perfQb.addSelect(`a.${col}`, col)
+    );
+    this.brandWhere(perfQb, 'a', brands);
+    const perfRows = await perfQb.orderBy('a.id', 'DESC').getRawMany();
+
+    const rows: any[] = [];
+    for (const c of claims) {
+      if (!inScopeCodes.has(c.codeValue)) continue;
+      rows.push({
+        kind: 'scan',
+        codeValue: c.codeValue,
+        productName: null,
+        dealerName: null,
+        points: c.points,
+        soldAt: this.formatTime(c.createTime),
+        channel: c.channel,
+        returnStatus: null,
+      });
+    }
+    for (const r of soldRows) {
+      rows.push({
+        kind: 'sold',
+        codeValue: String(r.codeValue ?? ''),
+        productName: r.productName ?? null,
+        dealerName: r.soldDealerName ?? null,
+        points: null,
+        soldAt: r.soldTime ? this.formatTime(r.soldTime) : null,
+        channel: null,
+        returnStatus: r.returnStatus != null ? Number(r.returnStatus) : null,
+      });
+    }
+    for (const r of perfRows) {
+      rows.push({
+        kind: 'performance',
+        codeValue: r.code ?? null,
+        productName: r.productName ?? null,
+        dealerName: null,
+        points: null,
+        soldAt: r.createTime ? this.formatTime(r.createTime) : null,
+        channel: null,
+        returnStatus: null,
+      });
+    }
+    rows.sort((a, b) => (b.soldAt ?? '').localeCompare(a.soldAt ?? ''));
+
+    const total = rows.length;
+    const startIdx = (q.page - 1) * q.size;
+    return {
+      page: q.page,
+      size: q.size,
+      total,
+      rows: rows.slice(startIdx, startIdx + q.size),
+    };
+  }
+
+  /** 时间列归一 ISO(TypeORM raw 的 Date/字符串两种形态;空值原样) */
+  private formatTime(v: any): string | null {
+    if (v == null) return null;
+    const d = v instanceof Date ? v : new Date(String(v).replace(/-/g, '/'));
+    return Number.isNaN(d.getTime()) ? String(v) : d.toISOString();
   }
 
   /**

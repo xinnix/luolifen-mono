@@ -305,11 +305,11 @@ import { computed, reactive, ref } from "vue";
 import { useUi } from "/$/cool-ui";
 import { onLoad } from "@dcloudio/uni-app";
 import {
+	getMallStaff,
 	mallMerchantMy,
 	mallMerchantSaveForm,
 	mallMerchantSubmit,
 	mallMerchantPickUpload,
-	type MallMerchantMy,
 } from "/@/cool/service/mall";
 import ImagePicker from "./components/image-picker.vue";
 
@@ -350,7 +350,8 @@ function emptyForm() {
 }
 
 const form = reactive(emptyForm());
-const owner = ref<MallMerchantMy["merchant"]>(null as any);
+// 进件主体(页面只用 ownerType/name 两个字段;首次进件时从商城会话兜底构造)
+const owner = ref<{ ownerType: "STORE" | "DEALER"; name: string } | null>(null);
 const step = ref(0);
 const loading = ref(false);
 const submitting = ref(false);
@@ -530,11 +531,17 @@ async function submit() {
 onLoad(async () => {
 	try {
 		const my = await mallMerchantMy();
-		if (!my.eligible || !my.merchant) {
+		// 无资格才拦截。eligible=true 且 merchant=null 是首次进件的正常状态:
+		// 商户行在首次保存草稿时由商城自动创建,主体卡从会话身份兜底展示。
+		if (!my.eligible) {
 			loadError.value = "当前账号没有可进件的门店/经销商（仅门店/经销商管理员可用）";
 			return;
 		}
-		owner.value = my.merchant;
+		const staff = getMallStaff();
+		owner.value = my.merchant ?? {
+			ownerType: staff?.scope === "DEALER" ? "DEALER" : "STORE",
+			name: staff?.dealerName || "",
+		};
 		// 已有进行中的申请单 → 直达进度页;草稿/驳回 → 掩码回填继续填
 		const state = my.applyment?.state;
 		if (state && state !== "DRAFT" && state !== "REJECTED") {

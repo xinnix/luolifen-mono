@@ -18,7 +18,8 @@ import { QueryType } from '../../open_mall_contract';
  * 商城开放通道员工范围查询 - 开放API
  * 自动路由前缀:/open/mall/query/*
  * 接口作用域(均 fail-closed):inventory→query:inventory、transfers→query:transfers、
- * performance→query:performance、overview→query:overview、products→query:products
+ * performance→query:performance、overview→query:overview、products→query:products、
+ * customer_activity→query:customer_activity(M3-C 顾客活动摘要)
  * 数据范围 = 服务端解析的操作人范围 ∩ 凭据品牌;每次调用落审计日志
  */
 @CoolController({
@@ -107,6 +108,19 @@ export class OpenMallQueryController extends BaseController {
   async products() {
     try {
       return await this.doQuery('products');
+    } catch (e) {
+      respondOpenError((this as any).baseCtx, e, this.logger);
+    }
+  }
+
+  /**
+   * GET /open/mall/query/customer_activity —— 顾客一物一码活动摘要(M3-C,按手机号)
+   */
+  @CoolTag(TagTypes.IGNORE_TOKEN)
+  @Get('/customer_activity')
+  async customerActivity() {
+    try {
+      return await this.doQuery('customer_activity');
     } catch (e) {
       respondOpenError((this as any).baseCtx, e, this.logger);
     }
