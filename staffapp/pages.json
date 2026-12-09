@@ -285,6 +285,17 @@
 					}
 				}
 			]
+		},
+		{
+			"root": "pages/points",
+			"pages": [
+				{
+					"path": "index",
+					"style": {
+						"navigationStyle": "custom"
+					}
+				}
+			]
 		}
 	],
 	"globalStyle": {
