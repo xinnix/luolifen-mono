@@ -8,7 +8,6 @@ import { ItemCodeClaimEntity } from '../../../itemcode/entity/claim';
 import { UserGuidePerformanceRecordEntity } from '../../../user/entity/guidePerformanceRecord';
 import { ProductProductEntity } from '../../../product/entity/product';
 import { DealerDealerEntity } from '../../../dealer/entity/dealer';
-import { UserGuidePerformanceRecordEntity } from '../../../user/entity/guidePerformanceRecord';
 import { UserAccountEntity } from '../../../user/entity/account';
 import { UserInfoEntity } from '../../../user/entity/info';
 import { OpenMallQueryLogEntity } from '../../entity/open_query_log';
@@ -50,9 +49,6 @@ export class MallOpenQueryService {
 
   @InjectEntityModel(DealerDealerEntity)
   dealerDealerEntity: Repository<DealerDealerEntity>;
-
-  @InjectEntityModel(UserGuidePerformanceRecordEntity)
-  userGuidePerformanceRecordEntity: Repository<UserGuidePerformanceRecordEntity>;
 
   @InjectEntityModel(UserAccountEntity)
   userAccountEntity: Repository<UserAccountEntity>;
