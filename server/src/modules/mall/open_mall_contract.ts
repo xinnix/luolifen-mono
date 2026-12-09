@@ -463,6 +463,19 @@ export const QUERY_ENDPOINTS = {
 } as const;
 export type QueryType = keyof typeof QUERY_ENDPOINTS;
 
+/**
+ * overview 响应（单对象，2026-12-09 角色化今天页 P1 扩展，见 mono
+ * openspec add-role-aware-staff-today design §3）：
+ *   - 恒返回：stockTotal / warningCount / transfersInFlight / soldTotal / soldToday
+ *   - myPerformanceMonth：仅操作人 scope=SELF_GUID（美导本人）返回
+ *     user_guide_performance_record 当月(UTC+8)条数；其余形态为 null（不适用）
+ *   - mySalePoints：仅操作人 scope=SELF_EXPERT（美容师本人）返回其
+ *     user_account(accountType=1, brandId∈生效品牌) 的 salePoints 合计；
+ *     其余形态为 null（不适用）
+ * null 表示「当前操作人不适用」，客户端不渲染该格；两字段只读，
+ * 范围与品牌口径沿用既有 fail-closed 规则。改这两字段须与 meiliclub 同步提交。
+ */
+
 /** 只读查询端点对应的作用域值(open_app_credential.scopes) */
 export const QUERY_SCOPES: Record<QueryType, string> = {
   inventory: 'query:inventory',
