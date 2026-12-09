@@ -826,6 +826,12 @@ export interface MallStaffTaskDetail extends MallStaffTask {
 	canUrge: boolean;
 	/** 挂靠顾客的商城 User id（任务顶层 userId/payload 兜底）；空串=无顾客标识，页面不显示「查看顾客」 */
 	customerId: string;
+	/** 业绩登记码（payload.codeValue，M4-C 任务详情跳业绩登记页预填）；空串=无码 */
+	codeValue: string;
+	/** 登记窗口到期日（payload.expiryDate，yyyy-MM-dd）；空串=无 */
+	expiryDate: string;
+	/** 商城任务类型（copilot_tasks.taskType，如 PERFORMANCE_DEADLINE）；空串=未知 */
+	taskType: string;
 }
 
 export interface MallStaffBriefItem {
@@ -987,6 +993,10 @@ function normalizeTaskDetail(raw: any, fallbackId = ""): MallStaffTaskDetail {
 			pickFirst(body.userId, body.customerId, payload.userId, payload.customerId, payload.customerUserId, ""),
 			""
 		),
+		// 业绩登记码（payload.codeValue，M4-C）：任务详情「去处理」跳业绩登记页预填
+		codeValue: text(payload.codeValue),
+		expiryDate: text(payload.expiryDate),
+		taskType: text(body.taskType),
 	};
 }
 
@@ -1145,6 +1155,36 @@ export async function mallStaffTaskScript(id: string): Promise<{ script: string;
 
 export function mallStaffTaskUrge(id: string) {
 	return mallStaffTaskAction(id, "urge", {});
+}
+
+// ============================================
+// 口述业绩草稿(M4-C):POST /api/staff/performance/draft
+// 商城侧只出草稿不落库;草稿字段对齐 mono 提交契约(码必填,产品/笔数/顾客为
+// 展示核对字段,提交走 mono staffAddPerformance)。语音不可用/AI 未启用时
+// 返回 degraded=true + issues,页面手动填写兜底,页面不依赖语音。
+// ============================================
+
+export interface MallPerformanceDraft {
+	draft: {
+		codeValue: string | null;
+		productName: string | null;
+		quantity: number | null;
+		customerName: string | null;
+		note: string | null;
+	};
+	missing: string[];
+	issues: string[];
+	degraded: boolean;
+}
+
+/** 口述文本 → 业绩登记草稿(商城会话;页面已扫/预填的码经 code 带给商城做一致性提示) */
+export async function mallPerformanceDraft(input: {
+	text: string;
+	code?: string;
+	productName?: string;
+}): Promise<MallPerformanceDraft> {
+	const raw = await mallRequest("/api/staff/performance/draft", input, true, "POST");
+	return unwrapMallBody<MallPerformanceDraft>(raw);
 }
 
 /** 员工票换会话时附带的身份，不额外发请求。 */

@@ -464,10 +464,24 @@ const ACTION_ROUTES: Record<string, string> = {
 	EXCEPTION: "/pages/transfer/returnList",
 	STOCK: "/pages/datapanel/index",
 	STORE_VISIT: "/pages/tools/store-visit",
+	// M4-C：业绩登记到期任务「去处理」跳业绩登记页
+	GO_PERFORMANCE: "/pages/performance/register",
 };
 
 function goAction() {
-	const path = task.value?.actionKey ? ACTION_ROUTES[task.value.actionKey.toUpperCase()] : "";
+	const t = task.value;
+	if (!t) return;
+	const key = (t.actionKey || "").toUpperCase();
+	// 业绩登记到期任务：带码跳业绩登记页（新任务 actionKey=go_performance；
+	// 存量任务 actionKey 仍是 go_customer，按 taskType 兜底，码缺失也能到页）
+	if (key === "GO_PERFORMANCE" || t.taskType === "PERFORMANCE_DEADLINE") {
+		const url = t.codeValue
+			? `/pages/performance/register?code=${encodeURIComponent(t.codeValue)}`
+			: "/pages/performance/register";
+		uni.navigateTo({ url });
+		return;
+	}
+	const path = key ? ACTION_ROUTES[key] : "";
 	if (path) uni.navigateTo({ url: path });
 	else toast("请从工具页处理");
 }
