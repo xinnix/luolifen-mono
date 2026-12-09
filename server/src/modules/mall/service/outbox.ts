@@ -1,6 +1,6 @@
 import { Provide, Logger } from '@midwayjs/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
-import { Repository, QueryRunner, LessThanOrEqual, IsNull } from 'typeorm';
+import { Repository, QueryRunner, EntityManager, LessThanOrEqual, IsNull } from 'typeorm';
 import * as crypto from 'crypto';
 import axios from 'axios';
 import { ILogger } from '@midwayjs/logger';
@@ -64,8 +64,10 @@ export interface OutboxEmitParams {
   relatedId?: number;
   /** 确定性幂等键（如 transfer-12-confirmed）：同键重复 emit 只落一行 */
   dedupeKey?: string;
-  /** 业务事务上下文：传入则用同一 queryRunner 写行（同提交/同回滚） */
-  queryRunner?: QueryRunner;
+  /** 业务事务上下文：传入则用同一 queryRunner 写行（同提交/同回滚）。
+   * M3-R：也接受 EntityManager（dataSource.transaction 回调形态，如美导业绩登记），
+   * 二者都直接落同一事务连接。 */
+  queryRunner?: QueryRunner | EntityManager;
 }
 
 interface OutboxTarget {
@@ -180,13 +182,16 @@ export class MallOutboxService {
     }
   }
 
-  /** 同事务写行：有 queryRunner 时绝不落到仓户外 */
+  /** 同事务写行：有事务上下文时绝不落到仓户外。
+   * QueryRunner 与 EntityManager 都归一成 manager 落行。 */
   private async insertRow(
     row: Partial<OpenNotifyOutboxEntity>,
-    queryRunner?: QueryRunner
+    tx?: QueryRunner | EntityManager
   ): Promise<void> {
-    if (queryRunner) {
-      await queryRunner.manager.insert(OpenNotifyOutboxEntity, row);
+    const manager: EntityManager | undefined =
+      (tx as QueryRunner | undefined)?.manager ?? (tx as EntityManager | undefined);
+    if (manager) {
+      await manager.insert(OpenNotifyOutboxEntity, row);
     } else {
       await this.outboxEntity.insert(row as any);
     }
@@ -416,20 +421,22 @@ export class MallOutboxService {
   /** 品牌 → 美丽俱乐部凭据 appId + 事件端点完整 URL */
   private async resolveTarget(
     brandId: number,
-    queryRunner?: QueryRunner
+    tx?: QueryRunner | EntityManager
   ): Promise<OutboxTarget> {
-    if (!queryRunner) {
+    const manager: EntityManager | undefined =
+      (tx as QueryRunner | undefined)?.manager ?? (tx as EntityManager | undefined);
+    if (!manager) {
       const hit = this.brandTargetCache.get(brandId);
       if (hit && hit.expireAt > Date.now()) {
         return { appId: hit.appId, target: hit.target };
       }
     }
 
-    const credentialRepo = queryRunner
-      ? queryRunner.manager.getRepository(OpenAppCredentialEntity)
+    const credentialRepo = manager
+      ? manager.getRepository(OpenAppCredentialEntity)
       : this.credentialEntity;
-    const brandConfRepo = queryRunner
-      ? queryRunner.manager.getRepository(BrandConfEntity)
+    const brandConfRepo = manager
+      ? manager.getRepository(BrandConfEntity)
       : this.brandConfEntity;
 
     const rows = await credentialRepo.find({ where: { status: 1 } });
@@ -448,7 +455,7 @@ export class MallOutboxService {
       target: buildEventTarget(conf?.mallBaseUrl),
     };
 
-    if (!queryRunner) {
+    if (!manager) {
       this.brandTargetCache.set(brandId, {
         ...result,
         expireAt: Date.now() + MallOutboxService.CREDENTIAL_TTL_MS,

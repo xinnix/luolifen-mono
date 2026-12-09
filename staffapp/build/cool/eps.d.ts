@@ -3574,6 +3574,11 @@ declare namespace Eps {
 
 	interface OpenMallQuery {
 		/**
+		 * customer_activity
+		 */
+		customer_activity(data?: any): Promise<any>;
+
+		/**
 		 * performance
 		 */
 		performance(data?: any): Promise<any>;
@@ -3602,6 +3607,7 @@ declare namespace Eps {
 		 * 权限标识
 		 */
 		permission: {
+			customer_activity: string;
 			performance: string;
 			inventory: string;
 			transfers: string;
@@ -3613,6 +3619,7 @@ declare namespace Eps {
 		 * 权限状态
 		 */
 		_permission: {
+			customer_activity: boolean;
 			performance: boolean;
 			inventory: boolean;
 			transfers: boolean;

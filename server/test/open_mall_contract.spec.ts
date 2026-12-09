@@ -24,8 +24,9 @@ const isContractClean = (payload: Record<string, unknown>, type: string) => {
 };
 
 describe('OUTBOX_PAYLOAD_CONTRACT 覆盖', () => {
-  it('覆盖全部 8 个事件类型', () => {
+  it('覆盖全部 13 个事件类型（8 货 + 5 顾客类 M3-R）', () => {
     const types = Object.values(OUTBOX_EVENT_TYPES);
+    expect(types).toHaveLength(13);
     expect(Object.keys(OUTBOX_PAYLOAD_CONTRACT).sort()).toEqual([...types].sort());
   });
 });
@@ -240,5 +241,110 @@ describe('样例载荷键集守护（按 emit 代码逐字段构造）', () => {
     };
     expect(typeof numeric.transferId).toBe('number');
     // 商城收件箱 normalizeItemcodePayload 会把数值 id 归一化成 string——这里只锁定 mono 侧约定
+  });
+});
+
+describe('M3-R 顾客类事件样例键集守护（按 emit 代码逐字段构造）', () => {
+  // 与埋点代码逐字段对齐：account.claimBuyPointsInTx / performance.recordForGuideLocked /
+  // schedule/performance_window / base/service/sys/user.emitStaffDeactivated
+  const customerSamples: Record<string, Record<string, unknown>> = {
+    [OUTBOX_EVENT_TYPES.CUSTOMER_POINTS_CLAIMED]: {
+      brandId: 1,
+      phone: '13800000000',
+      isFirst: false,
+      productId: 501,
+      productName: '焕颜精华液',
+      dealerExternalId: 88,
+      dealerPath: [88],
+    },
+    [OUTBOX_EVENT_TYPES.CUSTOMER_POINTS_CLAIMED_FIRST]: {
+      brandId: 1,
+      phone: '13800000000',
+      isFirst: true,
+      productId: 501,
+      productName: '焕颜精华液',
+      dealerExternalId: 88,
+      dealerPath: [88],
+    },
+    [OUTBOX_EVENT_TYPES.PERFORMANCE_REGISTERED]: {
+      brandId: 1,
+      guidePhone: '13900000001',
+      guideExtId: 21,
+      productId: 501,
+      productName: '焕颜精华液',
+      dealerExternalId: 88,
+      dealerPath: [88],
+    },
+    [OUTBOX_EVENT_TYPES.PERFORMANCE_WINDOW_EXPIRING]: {
+      brandId: 1,
+      guidePhone: '13900000001',
+      guideExtId: 21,
+      productId: 501,
+      productName: '焕颜精华液',
+      dealerExternalId: 88,
+      dealerPath: [88],
+      expiryDate: '2026-12-10',
+    },
+    [OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED]: {
+      brandId: 1,
+      staffExtId: 301,
+      phone: '13700000001',
+    },
+  };
+
+  it('每个顾客事件样例键集 ⊆ 契约声明键', () => {
+    for (const [type, payload] of Object.entries(customerSamples)) {
+      expect(isContractClean(payload, type)).toEqual([]);
+    }
+  });
+
+  it('isFirst 恒为 boolean（商城契约声明 z.boolean()）', () => {
+    expect(typeof customerSamples[OUTBOX_EVENT_TYPES.CUSTOMER_POINTS_CLAIMED].isFirst).toBe(
+      'boolean',
+    );
+    expect(
+      customerSamples[OUTBOX_EVENT_TYPES.CUSTOMER_POINTS_CLAIMED_FIRST].isFirst,
+    ).toBe(true);
+  });
+
+  it('首事件与 first 事件 dedupeKey 前缀不同（同事务两条不互吞）', () => {
+    // 埋点代码：points-claimed-{userId}-{code} / points-claimed-first-{userId}-{code}
+    const main = `points-claimed-9-CODE1`;
+    const first = `points-claimed-first-9-CODE1`;
+    expect(main).not.toEqual(first);
+    expect(main.startsWith('points-claimed-')).toBe(true);
+    expect(first.startsWith('points-claimed-first-')).toBe(true);
+  });
+});
+
+describe('M3-C 顾客活动查询契约（customer_activity）', () => {
+  it('QUERY_ENDPOINTS/QUERY_SCOPES 同步登记（六端点，与商城侧 shared 镜像）', () => {
+    const {
+      QUERY_ENDPOINTS,
+      QUERY_SCOPES,
+    } = require('../src/modules/mall/open_mall_contract');
+    expect(Object.keys(QUERY_ENDPOINTS).sort()).toEqual(
+      ['customer_activity', 'inventory', 'overview', 'performance', 'products', 'transfers'].sort(),
+    );
+    expect(QUERY_SCOPES.customer_activity).toBe('query:customer_activity');
+    expect(QUERY_ENDPOINTS.customer_activity).toBe('/open/mall/query/customer_activity');
+  });
+
+  it('CustomerActivityQuerySchema：phone 必填、staffUserId 必填、page/size 默认与上限一致', () => {
+    const {
+      CustomerActivityQuerySchema,
+    } = require('../src/modules/mall/open_mall_contract');
+    const parsed = CustomerActivityQuerySchema.parse({
+      staffUserId: 12,
+      phone: '13800001111',
+    });
+    expect(parsed).toMatchObject({ staffUserId: 12, phone: '13800001111', page: 1, size: 20 });
+    expect(() => CustomerActivityQuerySchema.parse({ staffUserId: 12 })).toThrow();
+    expect(() =>
+      CustomerActivityQuerySchema.parse({ staffUserId: 12, phone: '123' })
+    ).toThrow();
+    expect(() =>
+      CustomerActivityQuerySchema.parse({ staffUserId: 12, phone: '13800001111', size: 201 })
+    ).toThrow();
   });
 });

@@ -719,7 +719,7 @@ const Search = useSearch({
 				name: "el-input",
 				props: {
 					clearable: true,
-					placeholder: "经销商名称/流转单号/产品码/箱码",
+					placeholder: "经销商名称/流转单号/产品码/箱码/产品名称",
 					onChange(val: string) {
 						handleKeyWordChange(val);
 					}
@@ -733,7 +733,7 @@ const Search = useSearch({
 const TRACE_CODE_PATTERN = /^(?:[A-Z][0-9A-Z]{7}|[0-9]{8}|X\d{6}[A-Z]{2}\d{4})$/;
 
 // 关键字/按码追踪合一输入：码格式 → 后端路由为按码追踪并放宽状态展示全链路；
-// 普通关键字 → 经销商名称/流转单号模糊查询；清空 → 恢复初始状态
+// 普通关键字 → 经销商名称/流转单号/产品名称模糊查询；清空 → 恢复初始状态
 function handleKeyWordChange(val: string) {
 	const kw = (val || "").trim();
 	keyword.value = kw;

@@ -3179,7 +3179,7 @@ export class InventoryTransferService extends BaseService {
    * - 产品码/箱码格式 → 按码追踪：产品码命中自身码或所属套盒码的 productCodes（散件/套盒流转）
    *   以及所在箱码的 boxCodes（整箱流转）；箱码命中 boxCodes 或被收货方多收挂起（receiptMeta）；
    *   码格式但不存在 → 1 = 0 置空结果
-   * - 其他输入 → 经销商名称/流转单号模糊查询（替代 keyWordLikeFields，便于集中路由）
+   * - 其他输入 → 经销商名称/流转单号/产品名称模糊查询（替代 keyWordLikeFields，便于集中路由）
    * @returns [sql, params] 条件；空输入返回 null（不加条件）
    */
   async buildKeyWordCondition(kw: string): Promise<[string, any] | null> {
@@ -3234,11 +3234,23 @@ export class InventoryTransferService extends BaseService {
       // 真实输错的码在单号/经销商名称中同样匹配不到，结果仍为空
     }
 
-    // 非码格式（或码表不存在的回退）→ 经销商名称/流转单号模糊查询
-    // 注意：cool-midway 的 page 对同名命名参数只推一次值，三个字段须用不同参数名
+    // 非码格式（或码表不存在的回退）→ 经销商名称/流转单号/产品名称模糊查询
+    // 注意：cool-midway 的 page 对同名命名参数只推一次值，各字段须用不同参数名
+    // 产品名称存于 scannedMetadata（逐码明细，暂存单/早期单兜底，覆盖率 100%）
+    // 与 productStats（按 productId 聚合）两个 JSON 列，无商品子表，
+    // 用子串 LIKE 匹配（MySQL 对 JSON 列隐式转文本，同 receiptMeta LIKE 模式）；
+    // 两列都参与：productStats 更干净但暂存单缺失，scannedMetadata 全量覆盖。
+    // 同一码值匹配两列必须拆成两个不同参数名（同 scopeSelf 教训，见 admin/transfer.ts）
     return [
-      '(a.transferOrderNumber LIKE :kwOrder OR a.fromDealerName LIKE :kwFrom OR a.toDealerName LIKE :kwTo)',
-      { kwOrder: `%${kw}%`, kwFrom: `%${kw}%`, kwTo: `%${kw}%` },
+      `(a.transferOrderNumber LIKE :kwOrder OR a.fromDealerName LIKE :kwFrom OR a.toDealerName LIKE :kwTo
+        OR a.productStats LIKE :kwProductStats OR a.scannedMetadata LIKE :kwProductMeta)`,
+      {
+        kwOrder: `%${kw}%`,
+        kwFrom: `%${kw}%`,
+        kwTo: `%${kw}%`,
+        kwProductStats: `%${kw}%`,
+        kwProductMeta: `%${kw}%`,
+      },
     ];
   }
 

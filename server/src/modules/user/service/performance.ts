@@ -13,6 +13,8 @@ import { ConfConfService } from '../../globalConf/service/conf';
 import { ItemCodeCodeEntity } from '../../itemcode/entity/code';
 import { ItemCodeVerifyFlowEntity } from '../../itemcode/entity/verify_flow';
 import { PHONE_AUTH_REQUIRED } from '../constant/errorCode';
+import { MallOutboxService } from '../../mall/service/outbox';
+import { OUTBOX_EVENT_TYPES } from '../../mall/open_mall_contract';
 import dayjs = require('dayjs');
 
 /**
@@ -66,6 +68,9 @@ export class UserGuidePerformanceService extends BaseService {
 
   @Inject()
   confConfService: ConfConfService;
+
+  @Inject()
+  mallOutboxService: MallOutboxService;
 
   @InjectEntityModel(ItemCodeCodeEntity)
   itemCodeCodeEntity: Repository<ItemCodeCodeEntity>;
@@ -353,6 +358,30 @@ export class UserGuidePerformanceService extends BaseService {
       ...param,
       guideId: guide.id,
     });
+
+    // M3-R 业绩登记事件（与登记写同一事务，登记回滚事件行同回滚）。
+    // 契约键表见 mall/open_mall_contract OUTBOX_PAYLOAD_CONTRACT（两仓 SSOT）：
+    // guideExtId=美导档案 user_guide.id（商城按 staff_accounts.identities guide 身份解析派单）；
+    // 业绩行无金额/期间字段，amountFen/periodLabel 不发（契约 optional 键）。
+    await this.mallOutboxService.emit({
+      type: OUTBOX_EVENT_TYPES.PERFORMANCE_REGISTERED,
+      payload: {
+        brandId: record.brandId ?? guide.brandId ?? 0,
+        guidePhone: guide.phone ?? '',
+        guideExtId: guide.id,
+        productId: record.productId,
+        productName: record.productName,
+        dealerExternalId: codeInfo.currentDealerId,
+        dealerPath:
+          codeInfo.currentDealerId != null ? [codeInfo.currentDealerId] : [],
+      },
+      brandId: record.brandId ?? guide.brandId ?? 0,
+      relatedType: 'user_guide_performance_record',
+      relatedId: record.id,
+      dedupeKey: `performance-registered-${record.id}`,
+      queryRunner: manager,
+    });
+
     return record;
   }
 
