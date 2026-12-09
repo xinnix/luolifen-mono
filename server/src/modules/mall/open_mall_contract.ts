@@ -587,6 +587,8 @@ export const OUTBOX_PAYLOAD_CONTRACT: Record<OutboxEventType, readonly string[]>
   [OUTBOX_EVENT_TYPES.PERFORMANCE_WINDOW_EXPIRING]: [
     'brandId', 'guidePhone', 'guideExtId', 'productId', 'productName',
     'amountFen', 'periodLabel', 'dealerExternalId', 'dealerPath', 'expiryDate',
+    // M4-C：码值随事件进商城任务 payload，staffapp 任务详情跳业绩登记页预填
+    'codeValue',
   ],
   [OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED]: [
     'brandId', 'staffExtId', 'phone',

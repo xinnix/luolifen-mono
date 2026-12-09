@@ -189,7 +189,7 @@ const legacyTools: ToolEntry[] = [
 const storeTools: ToolEntry[] = [
 	// 我的顾客(M3-F,next 合入):未配 key,不参与形态过滤,全量展示(失败方向多看)
 	{ icon: "user", title: "我的顾客", desc: "顾客资料、记忆与回访要点", tint: "violet", path: "/pages/customer/list" },
-	{ icon: "mic", title: "业绩登记", desc: "扫码登记美导业绩", tint: "amber", key: "bxPerformance", path: "/pages/tools/bx-form?kind=performance" },
+	{ icon: "mic", title: "业绩登记", desc: "扫码/口述登记美导业绩", tint: "amber", key: "bxPerformance", path: "/pages/performance/register" },
 	{ icon: "spark", title: "激活积分", desc: "激活本人销售积分", tint: "green", key: "bxPoints", path: "/pages/tools/bx-form?kind=points" },
 	{ icon: "check", title: "存量券核销", desc: "门店柜台核销顾客券", tint: "blue", key: "bxCoupon", path: "/pages/tools/bx-form?kind=coupon" },
 	{ icon: "staff", title: "美容师注册", desc: "登记本店美容师", tint: "violet", key: "bxExpert", path: "/pages/tools/bx-form?kind=expert" },

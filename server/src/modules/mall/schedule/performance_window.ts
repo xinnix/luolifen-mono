@@ -126,6 +126,9 @@ export class MallPerformanceWindowExpiringScanSchedule {
               dealerPath:
                 code.currentDealerId != null ? [code.currentDealerId] : [],
               expiryDate: expiry,
+              // M4-C：码值随事件进商城任务 payload（copilot_tasks），
+              // staffapp 任务详情「去处理」跳业绩登记页预填（契约键表同步两仓）
+              codeValue: code.codeValue,
             },
             brandId: code.brandId ?? 0,
             relatedType: 'item_code_code',
