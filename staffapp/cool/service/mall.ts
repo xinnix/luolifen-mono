@@ -2171,11 +2171,15 @@ function normalizeCustomerItemcodes(raw: any): MallStaffCustomerItemcode[] | nul
 	return raw
 		.map((row: any): MallStaffCustomerItemcode | null => {
 			if (!row || typeof row !== "object") return null;
+			// 契约 productName 可空（如会员扫码领取的 claim 行不带产品）：
+			// kind/soldAt/productName 任一有值即渲染，产品名缺省由页面兜底
+			const kind = softText(pickFirst(row.kind, row.eventType, row.action));
+			const soldAt = text(pickFirst(row.soldAt, row.time, row.createdAt, ""));
 			const productName = softText(pickFirst(row.productName, row.product, row.name));
-			if (!productName) return null;
+			if (!kind && !soldAt && !productName) return null;
 			return {
-				kind: softText(pickFirst(row.kind, row.eventType, row.action)),
-				soldAt: text(pickFirst(row.soldAt, row.time, row.createdAt, "")),
+				kind,
+				soldAt,
 				productName,
 				dealerName: softText(pickFirst(row.dealerName, row.dealer)),
 			};
@@ -2199,7 +2203,10 @@ export async function mallStaffCustomers(
 	const raw = await mallRequest(`/api/staff/customers?${params.join("&")}`, undefined, true, "GET");
 	const envelope = raw && typeof raw === "object" ? raw : {};
 	const body = unwrapMallBody<any>(raw) || {};
-	const items = arrayFrom(pickFirst(body.items, body.list, body.rows))
+	// 商城外壳 {success, data: 行数组, total, page, ...}：unwrap 后 body 即行数组本身，
+	// 兼容再包一层 {data|items|rows: [...]} 的形状
+	const rows = Array.isArray(body) ? body : pickFirst(body.data, body.items, body.list, body.rows);
+	const items = arrayFrom(rows)
 		.map(normalizeCustomer)
 		.filter((c): c is MallStaffCustomer => !!c);
 	return {
@@ -2292,6 +2299,7 @@ export async function mallStaffCustomerMemoryAdd(
 		data.memory && typeof data.memory === "object" ? data.memory : data;
 	return {
 		memory: normalizeCustomerMemory(memoryRaw),
-		tip: softText(pickFirst(data.tip, data.notice, data.sensitiveTip)),
+		// 契约键 cautionHint：TABOO（过敏/健康）类非 null，页面提交成功后展示
+		tip: softText(pickFirst(data.cautionHint, data.tip, data.notice)),
 	};
 }

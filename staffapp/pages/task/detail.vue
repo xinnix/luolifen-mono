@@ -272,6 +272,11 @@ const currentResult = computed(() =>
 const isGoods = computed(() => {
 	if (MOCK && mock.value) return !!demoTask.value && !demoTask.value.script && !demoTask.value._batch;
 	if (!task.value) return false;
+	// M3-C 真链路回访任务详情接口不回 points/script（话术由前端现场生成），
+	// 按「两者皆空即货物任务」的启发式会误判——挂了顾客标识或回访族任务一律走顾客要点分支
+	if (task.value.customerId) return false;
+	const followKinds = ["follow", "repurchase", "after", "birthday", "store_visit"];
+	if (followKinds.includes(task.value.kind)) return false;
 	return (
 		task.value.rows.length > 0 ||
 		!!task.value.actionKey ||
