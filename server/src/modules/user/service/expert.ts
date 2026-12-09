@@ -48,7 +48,12 @@ export class UserExpertService extends BaseService {
       // 数组批量已收口到导入接口（行级校验 + 失败清单），避免无校验直插撞唯一索引
       throw new CoolCommException('批量导入请使用 Excel 导入功能');
     }
-    const { name, phone, dealerId: inputDealerId } = param;
+    const {
+      name,
+      phone,
+      dealerId: inputDealerId,
+      storeId: inputStoreId,
+    } = param;
     // 操作人：员工取绑定的管理员ID，管理员取自身ID；ctx.admin 仅在管理后台请求中存在
     const operatorId = this.ctx.staff?.adminId || this.ctx.admin?.userId;
     if (!operatorId) {
@@ -107,8 +112,9 @@ export class UserExpertService extends BaseService {
       name,
       phone,
       dealerId: dealer.id,
-      // 归属门店随新增写入(isStore=1 才是门店,防脏数据);存量行由回填 SQL 兜底
-      storeId: dealer.isStore === 1 ? dealer.id : null,
+      // 归属门店:表单显式指认优先(必须是门店 isStore=1);
+      // 未指认时随新增门店写入;存量行由回填 SQL 兜底
+      storeId: await this.resolveStoreId(inputStoreId, dealer),
       // 字段可能为空,拼接前过滤,避免写出 "undefined" 字面量
       area: [dealer.province, dealer.city, dealer.district]
         .filter(Boolean)
@@ -131,6 +137,26 @@ export class UserExpertService extends BaseService {
     // 同步预建员工端可关联账号(失败静默,登录时会兜底)
     await this.staffProvisionService.tryProvision(phone);
     return expert;
+  }
+
+  /**
+   * 归属门店(storeId)解析:显式指认优先且必须是门店(isStore=1);
+   * 未指认时,新增所属 dealer 本身是门店则随写,否则留空(归属未确认)
+   */
+  private async resolveStoreId(
+    inputStoreId: number | undefined,
+    dealer: DealerDealerEntity
+  ): Promise<number | null> {
+    if (inputStoreId) {
+      const store = await this.dealerDealerEntity.findOneBy({
+        id: inputStoreId,
+      });
+      if (!store || store.isStore !== 1) {
+        throw new CoolCommException('归属门店必须是门店(isStore=1)');
+      }
+      return store.id;
+    }
+    return dealer.isStore === 1 ? dealer.id : null;
   }
 
   async page(query: any, option?: any, connectionName?: any) {

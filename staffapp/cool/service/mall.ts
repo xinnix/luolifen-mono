@@ -1015,14 +1015,17 @@ function normalizeToday(raw: any): MallStaffToday {
 	const metricsSource = [glance?.metrics, body.metrics, body.stats, body.dataCards, body.overview?.metrics].find(
 		(v) => Array.isArray(v) && v.length > 0
 	);
+	// 四计数在 v2 契约里嵌套于 glance.counts(design §2);老版扁平形态计数直接挂在 glance 上
+	const glanceCounts =
+		glance?.counts && typeof glance.counts === "object" ? glance.counts : glance;
 	const metrics = arrayFrom(
 		metricsSource ||
-			(glance
+			(glanceCounts
 				? [
-						{ v: numOf(glance.pendingCount) ?? 0, l: "今日待办" },
-						{ v: numOf(glance.doneTodayCount) ?? 0, l: "今日完成" },
-						{ v: numOf(glance.overdueCount) ?? 0, l: "逾期", tone: "warn" },
-						{ v: numOf(glance.urgentCount) ?? 0, l: "紧急", tone: "warn" },
+						{ v: numOf(glanceCounts.pendingCount) ?? 0, l: "今日待办" },
+						{ v: numOf(glanceCounts.doneTodayCount) ?? 0, l: "今日完成" },
+						{ v: numOf(glanceCounts.overdueCount) ?? 0, l: "逾期", tone: "warn" },
+						{ v: numOf(glanceCounts.urgentCount) ?? 0, l: "紧急", tone: "warn" },
 					]
 				: [])
 	)
