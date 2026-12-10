@@ -7,6 +7,10 @@ import { TenantSubscriber } from '../modules/base/db/tenant';
  * 本地开发 npm run dev 读取的配置文件
  */
 export default {
+  // 本地端口默认 8082;同机并行会话(多 worktree 同时 dev)可用 SERVER_PORT 换端口
+  koa: {
+    port: envNumber('SERVER_PORT', 8082),
+  },
   typeorm: {
     dataSource: {
       default: {

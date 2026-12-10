@@ -5,11 +5,15 @@ import { InventoryStockEntity } from '../../../inventory/entity/stock';
 import { InventoryTransferEntity } from '../../../inventory/entity/transfer';
 import { InventorySoldRecordsEntity } from '../../../inventory/entity/soldRecords';
 import { ItemCodeClaimEntity } from '../../../itemcode/entity/claim';
+import { ItemCodeVerifyFlowEntity } from '../../../itemcode/entity/verify_flow';
 import { UserGuidePerformanceRecordEntity } from '../../../user/entity/guidePerformanceRecord';
 import { ProductProductEntity } from '../../../product/entity/product';
 import { DealerDealerEntity } from '../../../dealer/entity/dealer';
 import { UserAccountEntity } from '../../../user/entity/account';
 import { UserInfoEntity } from '../../../user/entity/info';
+import { UserCouponEntity } from '../../../user/entity/coupon';
+import { UserExpertEntity } from '../../../user/entity/expert';
+import { UserGuideEntity } from '../../../user/entity/guide';
 import { OpenMallQueryLogEntity } from '../../entity/open_query_log';
 import { StaffScopeService, StaffScope } from '../../../staff/service/scope';
 import {
@@ -18,6 +22,8 @@ import {
   StaffQuerySchema,
   CustomerActivityQuery,
   CustomerActivityQuerySchema,
+  StoreMetricsQuery,
+  StoreMetricsQuerySchema,
 } from '../../open_mall_contract';
 import { OpenCredential, openError, parseOpenInput } from '../../open_error';
 
@@ -55,6 +61,18 @@ export class MallOpenQueryService {
 
   @InjectEntityModel(UserInfoEntity)
   userInfoEntity: Repository<UserInfoEntity>;
+
+  @InjectEntityModel(UserCouponEntity)
+  userCouponEntity: Repository<UserCouponEntity>;
+
+  @InjectEntityModel(ItemCodeVerifyFlowEntity)
+  itemCodeVerifyFlowEntity: Repository<ItemCodeVerifyFlowEntity>;
+
+  @InjectEntityModel(UserExpertEntity)
+  userExpertEntity: Repository<UserExpertEntity>;
+
+  @InjectEntityModel(UserGuideEntity)
+  userGuideEntity: Repository<UserGuideEntity>;
 
   @InjectEntityModel(OpenMallQueryLogEntity)
   openMallQueryLogEntity: Repository<OpenMallQueryLogEntity>;
@@ -663,6 +681,282 @@ export class MallOpenQueryService {
     if (v == null) return null;
     const d = v instanceof Date ? v : new Date(String(v).replace(/-/g, '/'));
     return Number.isNaN(d.getTime()) ? String(v) : d.toISOString();
+  }
+
+  // ── 门店健康度·mono 域指标(H2a;契约见 open_mall_contract StoreMetrics*)──
+
+  /** mono 侧恒缺数据源的指标(出参恒 null,登记进 meta.missingMetrics,绝不编 0) */
+  private static STORE_METRICS_MISSING = [
+    'performanceAmountFen',
+    'soldAmountFen',
+  ];
+
+  /**
+   * GET /open/mall/query/store_metrics —— 门店健康度·mono 域指标聚合(H2a)
+   *
+   * 服务端对服务端批量查询：无员工操作人，鉴权恒等于签名凭据（scope+品牌），
+   * 入参 dealerExternalIds 仅作查询过滤。指标口径（实现事实，改须与商城同步）：
+   *   - performanceAmountFen / soldAmountFen：mono 无业绩/售出金额列，恒 null
+   *     （登记进 meta.missingMetrics，绝不编造 0）；
+   *   - stockCouponRedeemedCount：user_coupon.verifyDealerId+usedAt（status=1），
+   *     存量券无品牌维度，不受凭据品牌过滤；
+   *   - soldCount：inventory_sold_records.soldDealerId+soldTime（含已退，
+   *     口径对齐 overview 先例）；
+   *   - pointsBalanceTotal：user_expert.storeId → user_info(identity='expert')
+   *     → user_account(accountType=1) 的 salePoints 合计（余额指标，与窗口无关）；
+   *   - scanCount：员工扫码数（item_code_verify_flow identity 快照：expert 经
+   *     user_expert.storeId、guide 经 user_guide.dealerId 归店；顾客扫码/未登录
+   *     无门店锚点，不计入）。
+   * 门店集合：dealer_dealer.isStore=1 AND isDeleted=0；未知/非门店 id 静默忽略。
+   * 窗口含头含尾：dateStart 00:00:00 ≤ x ≤ dateEnd 23:59:59（服务器本地时区）。
+   */
+  async runStoreMetrics(
+    credential: OpenCredential,
+    rawQuery: Record<string, any>
+  ) {
+    const start = Date.now();
+    const q: StoreMetricsQuery = parseOpenInput(
+      StoreMetricsQuerySchema,
+      this.normalizeStoreMetricsQuery(rawQuery)
+    );
+    // 严格自然日校验:正则过了但 2026-02-30 这类日期须拒绝,否则窗口静默落空
+    for (const d of [q.dateStart, q.dateEnd]) {
+      if (!this.isValidCalendarDate(d)) {
+        throw openError(422, 'INVALID_PARAM', `日期不存在：${d}`);
+      }
+    }
+    let result = 'OK';
+    let rowCount = 0;
+    try {
+      const data = await this.storeMetrics(credential, q);
+      rowCount = data.items.length;
+      return data;
+    } catch (e: any) {
+      result = e?.code || 'INTERNAL_ERROR';
+      throw e;
+    } finally {
+      // 审计不阻塞主流程(与员工范围查询同表;服务端对服务端无操作人,操作人列为空)
+      try {
+        await this.openMallQueryLogEntity.insert({
+          credentialId: credential.credentialId,
+          appId: credential.appId,
+          adminUserId: null,
+          staffUserId: null,
+          queryType: 'store_metrics',
+          scopeType: null,
+          query: rawQuery,
+          rowCount,
+          costMs: Date.now() - start,
+          result,
+        });
+      } catch (e) {
+        // ignore
+      }
+    }
+  }
+
+  /** store_metrics 执行段:门店集合 → 四路聚合 → 逐店组装(缺源指标恒 null) */
+  private async storeMetrics(credential: OpenCredential, q: StoreMetricsQuery) {
+    // 门店集合:isStore=1 且未删;入参白名单仅作过滤(未知/非门店 id 静默忽略)
+    const allStores = await this.dealerDealerEntity.find({
+      select: ['id'],
+      where: { isStore: 1, isDeleted: 0 },
+    });
+    const requested = q.dealerExternalIds ? new Set(q.dealerExternalIds) : null;
+    const storeIds = allStores
+      .map(s => s.id)
+      .filter(id => requested === null || requested.has(id));
+    if (storeIds.length === 0) {
+      return {
+        items: [],
+        meta: {
+          missingMetrics: [...MallOpenQueryService.STORE_METRICS_MISSING],
+        },
+      };
+    }
+
+    // 品牌范围 = 凭据品牌(无员工操作人,不做员工品牌交集);'*'=不过滤,空=恒假
+    const brands = this.credentialBrands(credential);
+    // 含头含尾自然日窗口(datetime 列与完整秒串比较,本地时区即容器 TZ)
+    const winFrom = `${q.dateStart} 00:00:00`;
+    const winTo = `${q.dateEnd} 23:59:59`;
+
+    const [couponMap, soldMap, pointsMap, scanMap] = await Promise.all([
+      this.couponRedeemedMap(storeIds, winFrom, winTo),
+      this.soldCountMap(storeIds, winFrom, winTo, brands),
+      this.pointsBalanceMap(storeIds, brands),
+      this.scanCountMap(storeIds, winFrom, winTo, brands),
+    ]);
+
+    const items = storeIds.map(id => ({
+      dealerExternalId: String(id),
+      metrics: {
+        performanceAmountFen: null,
+        stockCouponRedeemedCount: couponMap.get(id) ?? 0,
+        soldCount: soldMap.get(id) ?? 0,
+        soldAmountFen: null,
+        pointsBalanceTotal: pointsMap.get(id) ?? 0,
+        scanCount: scanMap.get(id) ?? 0,
+      },
+    }));
+    return {
+      items,
+      meta: {
+        missingMetrics: [...MallOpenQueryService.STORE_METRICS_MISSING],
+      },
+    };
+  }
+
+  /** 入参归一:GET 传输 dealerExternalIds 为逗号分隔串(商城客户端 String() 拼参) */
+  private normalizeStoreMetricsQuery(raw: Record<string, any>) {
+    const rawIds = raw.dealerExternalIds;
+    let dealerExternalIds: string[] | undefined;
+    if (rawIds != null && rawIds !== '') {
+      const arr = Array.isArray(rawIds) ? rawIds : String(rawIds).split(',');
+      dealerExternalIds = arr
+        .map((s: any) => String(s).trim())
+        .filter((s: string) => s !== '');
+      // 归一后为空视同缺省(=全部门店),与契约「空=全部 isStore=1」一致
+      if (dealerExternalIds.length === 0) {
+        dealerExternalIds = undefined;
+      }
+    }
+    return { ...raw, dealerExternalIds };
+  }
+
+  /** 严格自然日校验(月份天数用本地 Date 求解,拒绝 2026-02-30 类日期) */
+  private isValidCalendarDate(s: string): boolean {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+    if (!m) return false;
+    const y = Number(m[1]);
+    const mo = Number(m[2]);
+    const d = Number(m[3]);
+    if (mo < 1 || mo > 12 || d < 1) return false;
+    return d <= new Date(y, mo, 0).getDate();
+  }
+
+  /**
+   * 品牌范围 = 凭据品牌(store_metrics 无员工操作人,不做员工品牌交集):
+   * '*'→null 不过滤;具体列表→IN(空数组恒假,fail-closed)
+   */
+  private credentialBrands(credential: OpenCredential): number[] | null {
+    if (credential.brandIds?.includes('*')) {
+      return null;
+    }
+    return (credential.brandIds || [])
+      .map(e => parseInt(e, 10))
+      .filter(e => !isNaN(e));
+  }
+
+  /** 存量券核销数:user_coupon.status=1 且 verifyDealerId+usedAt 落窗;无品牌维度不受凭据品牌过滤 */
+  private async couponRedeemedMap(
+    storeIds: number[],
+    winFrom: string,
+    winTo: string
+  ): Promise<Map<number, number>> {
+    const qb = this.userCouponEntity
+      .createQueryBuilder('a')
+      .select('a.verifyDealerId', 'dealerId')
+      .addSelect('COUNT(1)', 'cnt')
+      .where('a.status = 1')
+      .andWhere('a.verifyDealerId IS NOT NULL')
+      .andWhere('a.verifyDealerId IN (:...storeIds)', { storeIds })
+      .andWhere('a.usedAt >= :winFrom', { winFrom })
+      .andWhere('a.usedAt <= :winTo', { winTo })
+      .groupBy('a.verifyDealerId');
+    const rows = await qb.getRawMany();
+    return new Map(rows.map(r => [Number(r.dealerId), Number(r.cnt)]));
+  }
+
+  /** 售出数:sold_records.soldDealerId+soldTime,含已退(口径对齐 overview 先例) */
+  private async soldCountMap(
+    storeIds: number[],
+    winFrom: string,
+    winTo: string,
+    brands: number[] | null
+  ): Promise<Map<number, number>> {
+    const qb = this.inventorySoldRecordsEntity
+      .createQueryBuilder('a')
+      .select('a.soldDealerId', 'dealerId')
+      .addSelect('COUNT(1)', 'cnt')
+      .where('a.soldDealerId IN (:...storeIds)', { storeIds })
+      .andWhere('a.soldTime >= :winFrom', { winFrom })
+      .andWhere('a.soldTime <= :winTo', { winTo });
+    this.brandWhere(qb, 'a', brands);
+    const rows = await qb.groupBy('a.soldDealerId').getRawMany();
+    return new Map(rows.map(r => [Number(r.dealerId), Number(r.cnt)]));
+  }
+
+  /** 美容师销售积分余额:expert.storeId → user_info(identity=expert) → user_account(accountType=1) SUM(salePoints);余额与窗口无关 */
+  private async pointsBalanceMap(
+    storeIds: number[],
+    brands: number[] | null
+  ): Promise<Map<number, number>> {
+    const qb = this.userExpertEntity
+      .createQueryBuilder('e')
+      .select('e.storeId', 'dealerId')
+      .addSelect('COALESCE(SUM(ua.salePoints),0)', 'pts')
+      .leftJoin(
+        UserInfoEntity,
+        'ui',
+        "ui.identityId = e.id AND ui.identity = 'expert'"
+      )
+      .innerJoin(
+        UserAccountEntity,
+        'ua',
+        'ua.userId = ui.id AND ua.accountType = 1'
+      )
+      .where('e.storeId IN (:...storeIds)', { storeIds });
+    this.brandWhere(qb, 'ua', brands);
+    const rows = await qb.groupBy('e.storeId').getRawMany();
+    return new Map(rows.map(r => [Number(r.dealerId), Number(r.pts)]));
+  }
+
+  /** 员工扫码数:verify_flow.identity 快照归店(expert→storeId;guide→dealerId);顾客扫码/未登录无门店锚点不计 */
+  private async scanCountMap(
+    storeIds: number[],
+    winFrom: string,
+    winTo: string,
+    brands: number[] | null
+  ): Promise<Map<number, number>> {
+    const expertQb = this.itemCodeVerifyFlowEntity
+      .createQueryBuilder('f')
+      .select('e.storeId', 'dealerId')
+      .addSelect('COUNT(1)', 'cnt')
+      .leftJoin(
+        UserInfoEntity,
+        'ui',
+        "ui.id = f.userId AND ui.identity = 'expert'"
+      )
+      .innerJoin(UserExpertEntity, 'e', 'e.id = ui.identityId')
+      .where('f.verifyTime >= :winFrom', { winFrom })
+      .andWhere('f.verifyTime <= :winTo', { winTo })
+      .andWhere('e.storeId IN (:...storeIds)', { storeIds });
+    this.brandWhere(expertQb, 'f', brands);
+    const guideQb = this.itemCodeVerifyFlowEntity
+      .createQueryBuilder('f')
+      .select('g.dealerId', 'dealerId')
+      .addSelect('COUNT(1)', 'cnt')
+      .leftJoin(
+        UserInfoEntity,
+        'ui2',
+        "ui2.id = f.userId AND ui2.identity = 'guide'"
+      )
+      .innerJoin(UserGuideEntity, 'g', 'g.id = ui2.identityId')
+      .where('f.verifyTime >= :winFrom', { winFrom })
+      .andWhere('f.verifyTime <= :winTo', { winTo })
+      .andWhere('g.dealerId IN (:...storeIds)', { storeIds });
+    this.brandWhere(guideQb, 'f', brands);
+    const [expertRows, guideRows] = await Promise.all([
+      expertQb.groupBy('e.storeId').getRawMany(),
+      guideQb.groupBy('g.dealerId').getRawMany(),
+    ]);
+    const map = new Map<number, number>();
+    for (const r of [...expertRows, ...guideRows]) {
+      const id = Number(r.dealerId);
+      map.set(id, (map.get(id) || 0) + Number(r.cnt));
+    }
+    return map;
   }
 
   /**

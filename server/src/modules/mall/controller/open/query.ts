@@ -125,4 +125,23 @@ export class OpenMallQueryController extends BaseController {
       respondOpenError((this as any).baseCtx, e, this.logger);
     }
   }
+
+  /**
+   * GET /open/mall/query/store_metrics —— 门店健康度·mono 域指标聚合(H2a)
+   * 服务端对服务端批量查询：无员工操作人，凭据 scope+品牌即全部鉴权；
+   * 入参 dealerExternalIds 仅作查询过滤（契约见 StoreMetricsQuery/ResponseSchema）
+   */
+  @CoolTag(TagTypes.IGNORE_TOKEN)
+  @Get('/store_metrics')
+  async storeMetrics() {
+    try {
+      requireScope(this.credential, 'query:store_metrics');
+      return await this.mallOpenQueryService.runStoreMetrics(
+        this.credential,
+        (this as any).baseCtx.query
+      );
+    } catch (e) {
+      respondOpenError((this as any).baseCtx, e, this.logger);
+    }
+  }
 }
