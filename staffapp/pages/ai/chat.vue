@@ -1,6 +1,8 @@
 <template>
 	<cl-page>
 		<view class="ai-chat">
+			<!-- 长按说话中央浮层:挂页面根(ai-chat 无 transform 父级) -->
+			<VoiceHoldOverlay :recording="recording" :cancel="cancelPending" />
 			<!-- 合规条(demo 范式:常驻在对话区上方) -->
 			<view class="ai-notice">
 				<text class="ai-notice-text">内容由 AI 生成,仅供参考,请注意甄别</text>
@@ -95,6 +97,42 @@
 
 			<!-- 输入栏 -->
 			<view class="input-bar">
+				<!-- #ifdef MP-WEIXIN -->
+				<view class="mic-btn" @click="onMicHintTap">
+					<ui-icon name="mic" :size="36" color="#64748B" />
+				</view>
+				<view
+					class="input-wrap"
+					@longpress="beginVoice"
+					@touchmove="moveHold"
+					@touchend="endHold"
+					@touchcancel="endHold"
+				>
+					<input
+						v-model="input"
+						class="input"
+						:disabled="sending || transcribing"
+						:focus="inputFocus"
+						placeholder="可按住转文字"
+						placeholder-class="input-placeholder"
+						confirm-type="send"
+						@confirm="send()"
+						@longpress="beginVoice"
+						@touchmove="moveHold"
+						@touchend="endHold"
+						@touchcancel="endHold"
+					/>
+					<!-- 透明拦截层:盖住 input 承接手势(按住计时起录/快速抬起点按聚焦),input 不再是触摸目标 -->
+					<view
+						class="input-intercept"
+						@touchstart="onInterceptTouchStart"
+						@touchmove="moveHold"
+						@touchend="onInterceptTouchEnd"
+						@touchcancel="onInterceptTouchCancel"
+					/>
+				</view>
+				<!-- #endif -->
+				<!-- #ifndef MP-WEIXIN -->
 				<input
 					v-model="input"
 					class="input"
@@ -105,6 +143,7 @@
 					confirm-type="send"
 					@confirm="send()"
 				/>
+				<!-- #endif -->
 				<view class="send-btn" :class="{ disabled: sending || !input.trim() }" @click="send()">
 					<text class="send-btn-text">{{ sending ? "…" : "发送" }}</text>
 				</view>
@@ -117,8 +156,13 @@
 </template>
 
 <script lang="ts" setup>
+import { nextTick } from "vue";
 import { onLoad, onUnload } from "@dcloudio/uni-app";
+import UiIcon from "/@/components/ui-icon.vue";
+import VoiceHoldOverlay from "/@/components/voice-hold-overlay.vue";
+import { toast } from "/@/utils/feedback";
 import { useAiChat } from "/@/hooks/useAiChat";
+import { useVoiceInput } from "/@/hooks/useVoiceInput";
 
 /**
  * 问小芬(员工端 AI 对话整页形态;交互主入口是各页「问小芬」半屏弹层)。
@@ -143,6 +187,66 @@ const {
 	warmSession,
 	dispose,
 } = useAiChat();
+
+// 长按输入框说话(assistant-voice-input-plan §5):转写文字回填输入框,可编辑再发送;
+// 仅微信小程序渲染入口(H5 预览无语音),与 sending 互斥(回复中不起录)。
+// 手势在 input 与外层 wrapper 双绑(部分平台原生组件不冒泡),composable 幂等去重。
+const { recording, transcribing, cancelPending, startHold, moveHold, endHold } = useVoiceInput(
+	(text) => {
+		input.value = text;
+	},
+	{ canHold: () => !sending.value }
+);
+
+/** 长按输入框起录:先收键盘(:focus 受控 true→false 驱动 blur)再起录 */
+function beginVoice(e: { touches: { clientY: number }[] }) {
+	inputFocus.value = false;
+	startHold(e);
+}
+
+function onMicHintTap() {
+	toast("长按输入框即可语音输入");
+}
+
+// 语音输入恒可用:输入框被透明拦截层覆盖(input 不直接接收触摸,根治长按触发原生 focus 弹键盘):
+// 快速抬起(<300ms)视为点按 → 编程式聚焦真 input(键盘弹出,光标落尾部可接受);
+// 按住 ≥350ms → 自控计时起录(替代 longpress 事件:catch 形态在部分环境吞 longpress,
+// 自控计时跨模拟器/真机行为一致)。inputFocus 用 false→nextTick(true) 模式
+// (与 tapChip 同款)保证键盘收起后再点按仍能重新聚焦。
+const INTERCEPT_TAP_MS = 300;
+const INTERCEPT_HOLD_MS = 350;
+let interceptTouchStartAt = 0;
+let interceptHoldY = 0;
+let interceptHoldTimer: ReturnType<typeof setTimeout> | null = null;
+function clearInterceptTimer() {
+	if (interceptHoldTimer) {
+		clearTimeout(interceptHoldTimer);
+		interceptHoldTimer = null;
+	}
+}
+function onInterceptTouchStart(e: { touches: { clientY: number }[] }) {
+	interceptTouchStartAt = Date.now();
+	interceptHoldY = e.touches[0]?.clientY ?? 0;
+	clearInterceptTimer();
+	interceptHoldTimer = setTimeout(() => {
+		interceptHoldTimer = null;
+		beginVoice({ touches: [{ clientY: interceptHoldY }] });
+	}, INTERCEPT_HOLD_MS);
+}
+function onInterceptTouchEnd() {
+	clearInterceptTimer();
+	endHold(); // 未起录时幂等 no-op;按住起录过则走既有收尾
+	if (!recording.value && Date.now() - interceptTouchStartAt < INTERCEPT_TAP_MS) {
+		inputFocus.value = false;
+		nextTick(() => {
+			inputFocus.value = true;
+		});
+	}
+}
+function onInterceptTouchCancel() {
+	clearInterceptTimer();
+	endHold();
+}
 
 // 进入页面兜底建会话(失败静默,发问时再走报错文案)
 onLoad(() => {
@@ -439,6 +543,35 @@ onUnload(() => {
 		background-color: #f1f5f9;
 		border-radius: 999rpx;
 		font-size: 28rpx;
+	}
+
+	.mic-btn {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 72rpx;
+		height: 72rpx;
+		background-color: #f1f5f9;
+		border-radius: 999rpx;
+		flex: none;
+	}
+
+	/* input 包裹层:longpress 起录手势挂这里(input 双绑兜底不冒泡平台) */
+	.input-wrap {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		position: relative;
+	}
+
+	/* 语音拦截层:盖住 input 承接手势(长按起录/快速抬起点按聚焦),input 不接收触摸 */
+	.input-intercept {
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: 0;
+		bottom: 0;
+		z-index: 2;
 	}
 
 	.send-btn {

@@ -142,6 +142,58 @@ function rawRequest(
 }
 
 /**
+ * uni.uploadFile 原语封装为 Promise(响应体为 JSON 字符串,由调用方 parse)
+ */
+function uploadRequest(
+	url: string,
+	filePath: string,
+	name: string,
+	headers?: Record<string, string>,
+	timeout = 20000
+): Promise<{ statusCode: number; data: string }> {
+	return new Promise((resolve, reject) => {
+		uni.uploadFile({
+			url,
+			filePath,
+			name,
+			header: headers || {},
+			timeout,
+			success: (res) => resolve(res as any),
+			fail: (err) =>
+				reject(
+					new MallApiError(
+						err.errMsg?.includes("timeout") ? "识别超时,请重试" : "网络异常,请重试",
+						0,
+						"NETWORK_ERROR"
+					)
+				),
+		});
+	});
+}
+
+/**
+ * 设备级匿名 id(语音转写请求头 x-anon-id;mallToken 是 staff JWT,meiliclub
+ * user guard 认不出按匿名放行,匿名标识用于归属与风控)。
+ */
+function getOrCreateAnonId(): string {
+	let anonId = "";
+	try {
+		anonId = (uni.getStorageSync("mall_anon_id") as string) || "";
+	} catch (e) {
+		// storage 不可用按新生成处理
+	}
+	if (!/^[A-Za-z0-9_-]{8,64}$/.test(anonId)) {
+		anonId = `mono-${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
+		try {
+			uni.setStorageSync("mall_anon_id", anonId);
+		} catch (e) {
+			// ignore
+		}
+	}
+	return anonId;
+}
+
+/**
  * 签员工票(员工 token 鉴权,本仓接口)
  */
 async function issueTicket(): Promise<StaffTicket> {
@@ -254,6 +306,46 @@ export function warmUpMallSession() {
 	ensureMallSession().catch(() => {
 		// 静默:签票/换会话失败不弹错,商城功能被调用时再走 mallRequest 的报错路径
 	});
+}
+
+/**
+ * 商城会话文件上传封装(multipart):带 Bearer token + x-anon-id;401 清状态重签重试一次。
+ * 响应为 TransformInterceptor 壳 { success, data },此处 parse 后返回 body,
+ * 调用方取 body.data(如语音转写的 { text })。
+ */
+export async function mallUpload<T = any>(
+	path: string,
+	filePath: string,
+	name = "file",
+	_retry = true
+): Promise<T> {
+	let session: MallSession;
+	try {
+		session = await ensureMallSession();
+	} catch (e: any) {
+		throw new MallApiError("服务暂不可用,请稍后再试", 0, "MALL_SESSION_UNAVAILABLE");
+	}
+	const res = await uploadRequest(
+		`${session.mallBaseUrl.replace(/\/+$/, "")}${path}`,
+		filePath,
+		name,
+		{
+			Authorization: `Bearer ${session.mallToken}`,
+			"x-anon-id": getOrCreateAnonId(),
+		}
+	);
+	if (res.statusCode === 401 && _retry) {
+		clearMallSession();
+		return mallUpload<T>(path, filePath, name, false);
+	}
+	if (res.statusCode < 200 || res.statusCode >= 300) {
+		throw toMallApiError(res);
+	}
+	try {
+		return JSON.parse(res.data) as T;
+	} catch (e) {
+		throw new MallApiError("响应解析失败", res.statusCode, "BAD_RESPONSE");
+	}
 }
 
 // ============================================
