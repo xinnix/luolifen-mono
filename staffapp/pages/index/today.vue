@@ -176,6 +176,28 @@
 						</view>
 					</view>
 
+					<!-- 本店健康摘要卡(H4,SELF):失败/空数据整块隐藏,不影响 today 原有渲染 -->
+					<view v-if="storeHealth" class="lf-card health-teaser" @tap="toStoreHealth">
+						<view class="health-teaser__head">
+							<text class="health-teaser__title">本店健康</text>
+							<text class="health-teaser__date">数据截至 {{ storeHealthDate || storeHealth.date }}</text>
+						</view>
+						<view class="health-teaser__row">
+							<view class="health-teaser__dots">
+								<view
+									v-for="d in storeHealthDots"
+									:key="d.dim"
+									class="health-teaser__dot"
+									:style="{ background: d.color }"
+								/>
+							</view>
+							<text class="health-teaser__score">
+								{{ storeHealthScore == null ? "暂无综合分" : `综合分 ${storeHealthScore}` }}
+							</text>
+							<ui-icon name="chev" :size="28" color="#C4C4CC" />
+						</view>
+					</view>
+
 					<view class="lf-sec"><text class="lf-sec__title">数据速览</text></view>
 					<view v-if="today.metrics.length" class="lf-metrics">
 						<view v-for="(m, i) in today.metrics" :key="i" class="lf-metric">
@@ -249,7 +271,7 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, ref, shallowRef } from "vue";
+import { computed, onMounted, ref, shallowRef } from "vue";
 import AccountSwitch from "/@/components/account-switch.vue";
 import AiDock from "/@/components/ai-dock.vue";
 import AiSheet from "/@/components/ai-sheet.vue";
@@ -261,10 +283,12 @@ import {
 	mallStaffContentList,
 	mallStaffIdentity,
 	mallStaffInfoList,
+	mallStaffStoreHealth,
 	mallStaffToday,
 	type MallStaffContentItem,
 	type MallStaffInfoItem,
 	type MallStaffBriefItem,
+	type MallStaffHealthItem,
 	type MallStaffToday,
 } from "/@/cool/service/mall";
 import { useStaffBadgeRefresh } from "/@/hooks/staff-badge";
@@ -434,6 +458,44 @@ async function loadToday() {
 }
 
 useStaffBadgeRefresh(loadToday);
+
+// ─── 本店健康摘要卡(H4,SELF 形态) ────────────────────────────────────────
+// 美导/美容师(today 数据流不动,只加展示卡):onMounted 静默拉 days=1,
+// 失败/空数据/非 SELF 形态整块隐藏(对齐营销资讯 teaser 的静默先例);
+// scope 由健康接口响应自述,不另发身份请求。分档阈值镜像 STORE_HEALTH_DEFAULTS(80/50)。
+const storeHealth = ref<MallStaffHealthItem | null>(null);
+const storeHealthDate = ref("");
+
+function healthScoreColor(score: number | null): string {
+	if (score == null) return "#C4C4CC";
+	if (score >= 80) return "#16A34A";
+	if (score >= 50) return "#D97706";
+	return "#DC2626";
+}
+
+const storeHealthDots = computed(() => {
+	const five = storeHealth.value?.fiveScores;
+	if (!five) return [];
+	return (["acquisition", "visit", "performance", "team", "customer"] as const).map((dim) => ({
+		dim,
+		color: healthScoreColor(five[dim] ?? null),
+	}));
+});
+
+const storeHealthScore = computed(() => storeHealth.value?.totalScore ?? null);
+
+onMounted(() => {
+	if (MOCK) return; // 演示模式不请求真接口
+	void mallStaffStoreHealth(undefined, 1).then((res) => {
+		if (!res || res.scope !== "SELF" || !res.items.length) return;
+		storeHealth.value = res.items[0];
+		storeHealthDate.value = res.dataDate;
+	});
+});
+
+function toStoreHealth() {
+	uni.navigateTo({ url: "/pages/store/health" });
+}
 
 const dockPlaceholder = computed(() =>
 	MOCK && mock.value ? mockRole.value.placeholder : "问小芬：今天该做什么？"
@@ -698,5 +760,55 @@ function openNews(id: string) {
 
 .lf-task {
 	margin-bottom: 0;
+}
+
+/* 本店健康摘要卡(H4,SELF) */
+.health-teaser {
+	display: flex;
+	flex-direction: column;
+	gap: 18rpx;
+}
+
+.health-teaser__head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+}
+
+.health-teaser__title {
+	font-size: 28rpx;
+	font-weight: 700;
+	color: #2a2a2e;
+}
+
+.health-teaser__date {
+	font-size: 22rpx;
+	color: #a5a5ad;
+}
+
+.health-teaser__row {
+	display: flex;
+	align-items: center;
+	gap: 16rpx;
+}
+
+.health-teaser__dots {
+	display: flex;
+	align-items: center;
+	gap: 12rpx;
+}
+
+.health-teaser__dot {
+	width: 18rpx;
+	height: 18rpx;
+	border-radius: 50%;
+}
+
+.health-teaser__score {
+	flex: 1;
+	text-align: right;
+	font-size: 24rpx;
+	color: #5a5a62;
+	font-weight: 600;
 }
 </style>
