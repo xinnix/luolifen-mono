@@ -1,6 +1,8 @@
 <template>
 	<cl-page>
 		<view class="ai-chat">
+			<!-- 长按说话中央浮层:挂页面根(ai-chat 无 transform 父级) -->
+			<VoiceHoldOverlay :recording="recording" :cancel="cancelPending" />
 			<!-- 合规条(demo 范式:常驻在对话区上方) -->
 			<view class="ai-notice">
 				<text class="ai-notice-text">内容由 AI 生成,仅供参考,请注意甄别</text>
@@ -95,6 +97,34 @@
 
 			<!-- 输入栏 -->
 			<view class="input-bar">
+				<!-- #ifdef MP-WEIXIN -->
+				<view class="mic-btn" @click="onMicHintTap">
+					<ui-icon name="mic" :size="36" color="#64748B" />
+				</view>
+				<view
+					class="input-wrap"
+					@longpress="beginVoice"
+					@touchmove="moveHold"
+					@touchend="endHold"
+					@touchcancel="endHold"
+				>
+					<input
+						v-model="input"
+						class="input"
+						:disabled="sending || transcribing"
+						:focus="inputFocus"
+						placeholder="可按住转文字"
+						placeholder-class="input-placeholder"
+						confirm-type="send"
+						@confirm="send()"
+						@longpress="beginVoice"
+						@touchmove="moveHold"
+						@touchend="endHold"
+						@touchcancel="endHold"
+					/>
+				</view>
+				<!-- #endif -->
+				<!-- #ifndef MP-WEIXIN -->
 				<input
 					v-model="input"
 					class="input"
@@ -105,6 +135,7 @@
 					confirm-type="send"
 					@confirm="send()"
 				/>
+				<!-- #endif -->
 				<view class="send-btn" :class="{ disabled: sending || !input.trim() }" @click="send()">
 					<text class="send-btn-text">{{ sending ? "…" : "发送" }}</text>
 				</view>
@@ -118,7 +149,11 @@
 
 <script lang="ts" setup>
 import { onLoad, onUnload } from "@dcloudio/uni-app";
+import UiIcon from "/@/components/ui-icon.vue";
+import VoiceHoldOverlay from "/@/components/voice-hold-overlay.vue";
+import { toast } from "/@/utils/feedback";
 import { useAiChat } from "/@/hooks/useAiChat";
+import { useVoiceInput } from "/@/hooks/useVoiceInput";
 
 /**
  * 问小芬(员工端 AI 对话整页形态;交互主入口是各页「问小芬」半屏弹层)。
@@ -143,6 +178,26 @@ const {
 	warmSession,
 	dispose,
 } = useAiChat();
+
+// 长按输入框说话(assistant-voice-input-plan §5):转写文字回填输入框,可编辑再发送;
+// 仅微信小程序渲染入口(H5 预览无语音),与 sending 互斥(回复中不起录)。
+// 手势在 input 与外层 wrapper 双绑(部分平台原生组件不冒泡),composable 幂等去重。
+const { recording, transcribing, cancelPending, startHold, moveHold, endHold } = useVoiceInput(
+	(text) => {
+		input.value = text;
+	},
+	{ canHold: () => !sending.value }
+);
+
+/** 长按输入框起录:先收键盘(:focus 受控 true→false 驱动 blur)再起录 */
+function beginVoice(e: { touches: { clientY: number }[] }) {
+	inputFocus.value = false;
+	startHold(e);
+}
+
+function onMicHintTap() {
+	toast("长按输入框即可语音输入");
+}
 
 // 进入页面兜底建会话(失败静默,发问时再走报错文案)
 onLoad(() => {
@@ -439,6 +494,24 @@ onUnload(() => {
 		background-color: #f1f5f9;
 		border-radius: 999rpx;
 		font-size: 28rpx;
+	}
+
+	.mic-btn {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 72rpx;
+		height: 72rpx;
+		background-color: #f1f5f9;
+		border-radius: 999rpx;
+		flex: none;
+	}
+
+	/* input 包裹层:longpress 起录手势挂这里(input 双绑兜底不冒泡平台) */
+	.input-wrap {
+		flex: 1;
+		min-width: 0;
+		display: flex;
 	}
 
 	.send-btn {
