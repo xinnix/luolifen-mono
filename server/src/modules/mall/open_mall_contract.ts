@@ -465,6 +465,19 @@ export const QUERY_ENDPOINTS = {
 } as const;
 export type QueryType = keyof typeof QUERY_ENDPOINTS;
 
+/**
+ * overview 响应（单对象，2026-12-09 角色化今天页 P1 扩展，见 mono
+ * openspec add-role-aware-staff-today design §3）：
+ *   - 恒返回：stockTotal / warningCount / transfersInFlight / soldTotal / soldToday
+ *   - myPerformanceMonth：仅操作人 scope=SELF_GUID（美导本人）返回
+ *     user_guide_performance_record 当月(UTC+8)条数；其余形态为 null（不适用）
+ *   - mySalePoints：仅操作人 scope=SELF_EXPERT（美容师本人）返回其
+ *     user_account(accountType=1, brandId∈生效品牌) 的 salePoints 合计；
+ *     其余形态为 null（不适用）
+ * null 表示「当前操作人不适用」，客户端不渲染该格；两字段只读，
+ * 范围与品牌口径沿用既有 fail-closed 规则。改这两字段须与 meiliclub 同步提交。
+ */
+
 /** 只读查询端点对应的作用域值(open_app_credential.scopes) */
 export const QUERY_SCOPES: Record<QueryType, string> = {
   inventory: 'query:inventory',
@@ -496,6 +509,8 @@ export const OUTBOX_EVENT_TYPES = {
   PERFORMANCE_REGISTERED: 'performance.registered',
   PERFORMANCE_WINDOW_EXPIRING: 'performance.window_expiring',
   STAFF_DEACTIVATED: 'staff.deactivated',
+  // ─── D5-A 员工积分事件(2026-12-09;契约键表见 OUTBOX_PAYLOAD_CONTRACT)───
+  STAFF_POINTS_CHANGED: 'staff.points_changed',
 } as const;
 export type OutboxEventType =
   (typeof OUTBOX_EVENT_TYPES)[keyof typeof OUTBOX_EVENT_TYPES];
@@ -572,9 +587,20 @@ export const OUTBOX_PAYLOAD_CONTRACT: Record<OutboxEventType, readonly string[]>
   [OUTBOX_EVENT_TYPES.PERFORMANCE_WINDOW_EXPIRING]: [
     'brandId', 'guidePhone', 'guideExtId', 'productId', 'productName',
     'amountFen', 'periodLabel', 'dealerExternalId', 'dealerPath', 'expiryDate',
+    // M4-C：码值随事件进商城任务 payload，staffapp 任务详情跳业绩登记页预填
+    'codeValue',
   ],
   [OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED]: [
     'brandId', 'staffExtId', 'phone',
+  ],
+  // ─── D5-A 员工积分(契约键表为两仓 SSOT,一字不差;商城 ItemcodeEventPayloadSchema
+  //      同键声明。销售积分判定→美丽俱乐部入账/扣回,幂等键=credentialId 凭证 id。
+  //      sourceType 值域: CLAIM 直领到账(awardUserPointsInTx 单点覆盖三支路+派发,
+  //      凭证=流水行 id) | ACTIVATE 挂起激活(凭证=挂起记录 id) | RETURN 退货扣回
+  //      (凭证=负流水行 id) | VERIFY 券核销(生产者待券侧积分方案,当前无)───
+  [OUTBOX_EVENT_TYPES.STAFF_POINTS_CHANGED]: [
+    'brandId', 'identityType', 'identityExtId', 'credentialId', 'amount',
+    'sourceType', 'sourceId', 'dealerExternalId', 'dealerPath',
   ],
 };
 

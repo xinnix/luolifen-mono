@@ -49,6 +49,13 @@ import { DealerDealerService } from '../../../dealer/service/dealer';
         find.andWhere(`a.dealerId = ${reqDealerId}`);
       }
 
+      // 归属门店过滤（前端 POST body.storeId，门店归属确认后的按门店查美容师）：
+      // 同上内联值；storeId=null（归属未确认）的行不参与该过滤结果。
+      const reqStoreId = Number(ctx?.request?.body?.storeId);
+      if (Number.isFinite(reqStoreId) && reqStoreId > 0) {
+        find.andWhere(`a.storeId = ${reqStoreId}`);
+      }
+
       // 姓名模糊搜索（内联并转义反斜杠与单引号，防注入）
       if (name) {
         const nm = String(name).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
@@ -222,7 +229,9 @@ export class AdminUserExpertController extends BaseController {
         continue;
       }
       const parent = parentMap.get(Number(dealer.parentId));
-      await this.userExpertEntity.update(expert.id, {
+      // 匹配到的是门店(isStore=1)时同步归属门店;存量修复与回填 SQL 同口径
+      // (update 载荷条件组装,避免 undefined 进 UPDATE 语句)
+      const updateSet: Record<string, any> = {
         dealerId: dealer.id,
         storeName: dealer.name + '-' + dealer.dealerCode,
         dealerName: parent
@@ -232,7 +241,11 @@ export class AdminUserExpertController extends BaseController {
           .filter(Boolean)
           .join('/'),
         address: dealer.address || '',
-      });
+      };
+      if (Number(dealer.isStore) === 1) {
+        updateSet.storeId = dealer.id;
+      }
+      await this.userExpertEntity.update(expert.id, updateSet);
       successCount++;
     }
 

@@ -48,7 +48,12 @@ export class UserExpertService extends BaseService {
       // 数组批量已收口到导入接口（行级校验 + 失败清单），避免无校验直插撞唯一索引
       throw new CoolCommException('批量导入请使用 Excel 导入功能');
     }
-    const { name, phone, dealerId: inputDealerId } = param;
+    const {
+      name,
+      phone,
+      dealerId: inputDealerId,
+      storeId: inputStoreId,
+    } = param;
     // 操作人：员工取绑定的管理员ID，管理员取自身ID；ctx.admin 仅在管理后台请求中存在
     const operatorId = this.ctx.staff?.adminId || this.ctx.admin?.userId;
     if (!operatorId) {
@@ -107,8 +112,13 @@ export class UserExpertService extends BaseService {
       name,
       phone,
       dealerId: dealer.id,
+      // 归属门店:表单显式指认优先(必须是门店 isStore=1);
+      // 未指认时随新增门店写入;存量行由回填 SQL 兜底
+      storeId: await this.resolveStoreId(inputStoreId, dealer),
       // 字段可能为空,拼接前过滤,避免写出 "undefined" 字面量
-      area: [dealer.province, dealer.city, dealer.district].filter(Boolean).join('/'),
+      area: [dealer.province, dealer.city, dealer.district]
+        .filter(Boolean)
+        .join('/'),
       address: dealer.address,
       salerCode: this.generateSalerCode(),
       // 上级门店与 dealerCode 都可能缺失,任一缺失就降级,避免 "undefined-undefined"
@@ -116,7 +126,9 @@ export class UserExpertService extends BaseService {
         parentDealer?.name && parentDealer?.dealerCode
           ? `${parentDealer.name}-${parentDealer.dealerCode}`
           : parentDealer?.name || '',
-      storeName: dealer.dealerCode ? `${dealer.name}-${dealer.dealerCode}` : dealer.name,
+      storeName: dealer.dealerCode
+        ? `${dealer.name}-${dealer.dealerCode}`
+        : dealer.name,
       createType: '人工录入',
       createBy: operator?.name || '管理员',
       status: 1,
@@ -125,6 +137,26 @@ export class UserExpertService extends BaseService {
     // 同步预建员工端可关联账号(失败静默,登录时会兜底)
     await this.staffProvisionService.tryProvision(phone);
     return expert;
+  }
+
+  /**
+   * 归属门店(storeId)解析:显式指认优先且必须是门店(isStore=1);
+   * 未指认时,新增所属 dealer 本身是门店则随写,否则留空(归属未确认)
+   */
+  private async resolveStoreId(
+    inputStoreId: number | undefined,
+    dealer: DealerDealerEntity
+  ): Promise<number | null> {
+    if (inputStoreId) {
+      const store = await this.dealerDealerEntity.findOneBy({
+        id: inputStoreId,
+      });
+      if (!store || store.isStore !== 1) {
+        throw new CoolCommException('归属门店必须是门店(isStore=1)');
+      }
+      return store.id;
+    }
+    return dealer.isStore === 1 ? dealer.id : null;
   }
 
   async page(query: any, option?: any, connectionName?: any) {
@@ -166,6 +198,27 @@ export class UserExpertService extends BaseService {
             const a = adminMap.get(Number(item.adminUserId));
             item.adminUsername = a?.username || null;
             item.adminName = a?.name || null;
+          });
+        }
+        // 归属门店名(按 storeId 反查 dealer;null 表示归属未确认,列上显示待指认)
+        const storeIds = [
+          ...new Set(
+            list.map(item => Number(item.storeId)).filter(id => id > 0)
+          ),
+        ];
+        if (storeIds.length > 0) {
+          const stores = await this.dealerDealerEntity.find({
+            where: { id: In(storeIds) },
+            select: ['id', 'name', 'dealerCode'],
+          });
+          const storeMap = new Map(stores.map(s => [s.id, s] as [number, any]));
+          list.forEach((item: any) => {
+            const s = storeMap.get(Number(item.storeId));
+            item.storeTitle = s
+              ? s.dealerCode
+                ? `${s.name}-${s.dealerCode}`
+                : s.name
+              : null;
           });
         }
       }
@@ -410,6 +463,8 @@ export class UserExpertService extends BaseService {
         // 以门店信息为准回填（Excel 里手工填的经销商/地区/地址不作为依据）
         const parent = parentMap.get(Number(dealer.parentId));
         row.data.dealerId = dealer.id;
+        // 归属门店随导入写入(仅 isStore=1;level 兜底放行的非门店行不写)
+        row.data.storeId = Number(dealer.isStore) === 1 ? dealer.id : null;
         row.data.dealerName = parent
           ? parent.name + '-' + parent.dealerCode
           : dealer.name + '-' + dealer.dealerCode;
@@ -595,6 +650,8 @@ export class UserExpertService extends BaseService {
       : null;
     await this.userExpertEntity.update(expert.id, {
       dealerId: target.id,
+      // 迁移目标必为门店,归属门店随之更新
+      storeId: target.isStore === 1 ? target.id : null,
       storeName: target.name + '-' + target.dealerCode,
       dealerName: parent
         ? parent.name + '-' + parent.dealerCode

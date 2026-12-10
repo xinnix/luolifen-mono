@@ -274,6 +274,28 @@
 					}
 				}
 			]
+		},
+		{
+			"root": "pages/performance",
+			"pages": [
+				{
+					"path": "register",
+					"style": {
+						"navigationBarTitleText": "业绩登记"
+					}
+				}
+			]
+		},
+		{
+			"root": "pages/points",
+			"pages": [
+				{
+					"path": "index",
+					"style": {
+						"navigationStyle": "custom"
+					}
+				}
+			]
 		}
 	],
 	"globalStyle": {

@@ -25,8 +25,18 @@ interface MallSession {
 	mallToken: string;
 	/** 过期时间(毫秒时间戳) */
 	expireAt: number;
-	/** 换会话返回的员工身份(scope: HQ/DEALER/STORE/SELF),供页面角色化展示 */
-	staff?: { name: string; scope: string; dealerName?: string; brandName?: string };
+	/**
+	 * 换会话返回的员工身份,供页面角色化展示:
+	 * scope: HQ/DEALER/STORE/SELF;identities: ['guide'|'expert'](P1 新增,
+	 * meiliclub 回滚到老版本时缺省,消费方按形态未知处理)
+	 */
+	staff?: {
+		name: string;
+		scope: string;
+		dealerName?: string;
+		brandName?: string;
+		identities?: string[];
+	};
 }
 
 interface StaffTicket {
@@ -58,8 +68,10 @@ function setSession(s: MallSession) {
 }
 
 /**
- * 读取商城会话里的员工身份(scope/dealerName 等,只读,不续签不弹错)。
- * 首次进件等场景:商城商户行未创建(首次保存草稿才建),页面用它兜底展示归属主体。
+ * 读取商城会话里的员工身份(scope/dealerName/identities 等,只读,不续签不弹错)。
+ * - 首次进件等场景:商城商户行未创建(首次保存草稿才建),页面用它兜底展示归属主体;
+ * - 工具页形态推导:会话未建立或 scope 缺失时返回 null,调用方按「形态未知」处理
+ *   (全量展示——过滤失败方向是多看,不是少看)。
  */
 export function getMallStaff(): MallSession["staff"] | null {
 	return getSession()?.staff || null;
@@ -814,6 +826,12 @@ export interface MallStaffTaskDetail extends MallStaffTask {
 	canUrge: boolean;
 	/** 挂靠顾客的商城 User id（任务顶层 userId/payload 兜底）；空串=无顾客标识，页面不显示「查看顾客」 */
 	customerId: string;
+	/** 业绩登记码（payload.codeValue，M4-C 任务详情跳业绩登记页预填）；空串=无码 */
+	codeValue: string;
+	/** 登记窗口到期日（payload.expiryDate，yyyy-MM-dd）；空串=无 */
+	expiryDate: string;
+	/** 商城任务类型（copilot_tasks.taskType，如 PERFORMANCE_DEADLINE）；空串=未知 */
+	taskType: string;
 }
 
 export interface MallStaffBriefItem {
@@ -975,6 +993,10 @@ function normalizeTaskDetail(raw: any, fallbackId = ""): MallStaffTaskDetail {
 			pickFirst(body.userId, body.customerId, payload.userId, payload.customerId, payload.customerUserId, ""),
 			""
 		),
+		// 业绩登记码（payload.codeValue，M4-C）：任务详情「去处理」跳业绩登记页预填
+		codeValue: text(payload.codeValue),
+		expiryDate: text(payload.expiryDate),
+		taskType: text(body.taskType),
 	};
 }
 
@@ -1002,23 +1024,27 @@ function normalizeToday(raw: any): MallStaffToday {
 		})
 		.filter((it: any) => it.title)
 		.slice(0, 3);
-	// 数据速览:meiliclub glance 四计数(对象)转 metrics 数组;metrics/stats 等数组形态保留兼容
+	// 数据速览(glance v2,P1 角色化):优先级 glance.metrics → body.metrics 等旧数组形态
+	// → glance 四计数兜底(老服务端/回滚形态)。
+	// 注意 pickFirst 无法表达「非空数组才采用」:HQ/无 metrics 时 glance.metrics 是 [] ,
+	// 必须落到四计数兜底而不是空数组,所以这里手动按非空数组找第一层。
 	const glance = body.glance && typeof body.glance === "object" ? body.glance : null;
+	const metricsSource = [glance?.metrics, body.metrics, body.stats, body.dataCards, body.overview?.metrics].find(
+		(v) => Array.isArray(v) && v.length > 0
+	);
+	// 四计数在 v2 契约里嵌套于 glance.counts(design §2);老版扁平形态计数直接挂在 glance 上
+	const glanceCounts =
+		glance?.counts && typeof glance.counts === "object" ? glance.counts : glance;
 	const metrics = arrayFrom(
-		pickFirst(
-			body.metrics,
-			body.stats,
-			body.dataCards,
-			body.overview?.metrics,
-			glance
+		metricsSource ||
+			(glanceCounts
 				? [
-						{ v: numOf(glance.pendingCount) ?? 0, l: "今日待办" },
-						{ v: numOf(glance.doneTodayCount) ?? 0, l: "今日完成" },
-						{ v: numOf(glance.overdueCount) ?? 0, l: "逾期", tone: "warn" },
-						{ v: numOf(glance.urgentCount) ?? 0, l: "紧急", tone: "warn" },
+						{ v: numOf(glanceCounts.pendingCount) ?? 0, l: "今日待办" },
+						{ v: numOf(glanceCounts.doneTodayCount) ?? 0, l: "今日完成" },
+						{ v: numOf(glanceCounts.overdueCount) ?? 0, l: "逾期", tone: "warn" },
+						{ v: numOf(glanceCounts.urgentCount) ?? 0, l: "紧急", tone: "warn" },
 					]
-				: []
-		)
+				: [])
 	)
 		.map((m: any) => ({
 			v: text(pickFirst(m?.v, m?.value, m?.display, m?.number, "—"), "—"),
@@ -1129,6 +1155,36 @@ export async function mallStaffTaskScript(id: string): Promise<{ script: string;
 
 export function mallStaffTaskUrge(id: string) {
 	return mallStaffTaskAction(id, "urge", {});
+}
+
+// ============================================
+// 口述业绩草稿(M4-C):POST /api/staff/performance/draft
+// 商城侧只出草稿不落库;草稿字段对齐 mono 提交契约(码必填,产品/笔数/顾客为
+// 展示核对字段,提交走 mono staffAddPerformance)。语音不可用/AI 未启用时
+// 返回 degraded=true + issues,页面手动填写兜底,页面不依赖语音。
+// ============================================
+
+export interface MallPerformanceDraft {
+	draft: {
+		codeValue: string | null;
+		productName: string | null;
+		quantity: number | null;
+		customerName: string | null;
+		note: string | null;
+	};
+	missing: string[];
+	issues: string[];
+	degraded: boolean;
+}
+
+/** 口述文本 → 业绩登记草稿(商城会话;页面已扫/预填的码经 code 带给商城做一致性提示) */
+export async function mallPerformanceDraft(input: {
+	text: string;
+	code?: string;
+	productName?: string;
+}): Promise<MallPerformanceDraft> {
+	const raw = await mallRequest("/api/staff/performance/draft", input, true, "POST");
+	return unwrapMallBody<MallPerformanceDraft>(raw);
 }
 
 /** 员工票换会话时附带的身份，不额外发请求。 */
@@ -2310,4 +2366,95 @@ export async function mallStaffCustomerMemoryAdd(
 		// 契约键 cautionHint：TABOO（过敏/健康）类非 null，页面提交成功后展示
 		tip: softText(pickFirst(data.cautionHint, data.tip, data.notice)),
 	};
+}
+
+// ============================================
+// 员工积分（D5-B）：销售积分余额/明细（员工端展示）+「去兑换」跳美丽俱乐部小程序
+// 后端：GET /api/staff/points、/api/staff/points/ledger（StaffJwtGuard），响应经
+// TransformInterceptor 包裹 {success,data}，unwrapMallBody 拆包。
+// 兑换（礼品目录/下单/兑换单）在美丽俱乐部商城内完成，员工端只做展示与入口。
+// ============================================
+
+/** 余额+账户并集（多身份取并集；无账户 balance=0、hasAccount=false） */
+export interface MallStaffPointsSummary {
+	balance: number;
+	totalEarned: number;
+	hasAccount: boolean;
+	accounts: Array<{
+		identityType: string;
+		identityExtId: number;
+		name: string;
+		brandId: number;
+		balance: number;
+		totalEarned: number;
+	}>;
+}
+
+/** 明细行（type: EARN|REVOKE|IMPORT|REDEEM；端点不回传手机号） */
+export interface MallStaffPointsLedgerItem {
+	id: string;
+	type: string;
+	amount: number;
+	balanceAfter: number;
+	sourceType: string | null;
+	sourceId: string | null;
+	createdAt: string;
+}
+
+export interface MallStaffPointsLedgerPage {
+	items: MallStaffPointsLedgerItem[];
+	total: number;
+	page: number;
+	pageSize: number;
+}
+
+/** 本人余额+累计（多身份并集；无账户返 0+空列表） */
+export async function mallStaffPoints(): Promise<MallStaffPointsSummary> {
+	return unwrapMallBody<MallStaffPointsSummary>(await mallRequest("/api/staff/points"));
+}
+
+/** 明细分页（时间倒序；meiliclub TransformInterceptor 白名单按 items 键包裹） */
+export async function mallStaffPointsLedger(
+	page = 1,
+	pageSize = 20
+): Promise<MallStaffPointsLedgerPage> {
+	return unwrapMallBody<MallStaffPointsLedgerPage>(
+		await mallRequest(`/api/staff/points/ledger?page=${page}&pageSize=${pageSize}`)
+	);
+}
+
+// 「去兑换」跳美丽俱乐部小程序（员工钱包兑换承接页 pages/staff-points/index）：
+// - appId 待发布配置（小程序发布需同时配 navigateToMiniProgramAppIdList）；
+//   空串守卫提示，不空才跳。
+// - 会话交接走 extraData：{ staffToken: mallToken, expireAt, name }，
+//   meiliclub 商城 App.onShow 捕获落本地 staff_session——员工在商城内直调
+//   /api/staff/*（Bearer mallToken），过期后回员工端重进即可。
+//   （C5 先例核实：staffapp 访问商城接口此前只有 mallRequest 直连，无跨小程序
+//   跳转先例；本批为首个 extraData 交接实现，参数形态以此为准。）
+const MEILICLUB_MALL_APPID = "";
+const MEILICLUB_MALL_POINTS_PATH = "pages/staff-points/index";
+
+/** 「去兑换」入口：未配置 appId 时提示待发布；跳转失败（用户取消/环境不支持）静默 */
+export function goMeiliclubPointsMall(): void {
+	if (!MEILICLUB_MALL_APPID) {
+		uni.showToast({ title: "兑换入口待发布配置", icon: "none" });
+		return;
+	}
+	const session = getSession();
+	if (!session) {
+		uni.showToast({ title: "服务暂不可用,请稍后再试", icon: "none" });
+		return;
+	}
+	uni.navigateToMiniProgram({
+		appId: MEILICLUB_MALL_APPID,
+		path: `/${MEILICLUB_MALL_POINTS_PATH}`,
+		extraData: {
+			staffToken: session.mallToken,
+			expireAt: session.expireAt,
+			name: session.staff?.name || ""
+		},
+		fail: () => {
+			// 用户取消跳转/低版本环境不支持：静默，不打断
+		}
+	});
 }

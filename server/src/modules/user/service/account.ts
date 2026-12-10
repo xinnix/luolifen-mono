@@ -4,7 +4,7 @@ import {
   CoolCommException,
   CoolTransaction,
 } from '@cool-midway/core';
-import { Equal, Repository, Not, In, IsNull, QueryRunner } from 'typeorm';
+import { Equal, Repository, Not, In, IsNull, QueryRunner, EntityManager } from 'typeorm';
 import { InjectEntityModel } from '@midwayjs/typeorm';
 import axios from 'axios';
 import { randomUUID } from 'crypto';
@@ -605,7 +605,28 @@ export class UserAccountService extends BaseService {
     userAccountRecord.brandId = brandId;
     userAccountRecord.pool = pool;
     userAccountRecord.status = 1;
-    await queryRunner.manager.save(UserAccountRecordEntity, userAccountRecord);
+    const savedRecord = await queryRunner.manager.save(
+      UserAccountRecordEntity,
+      userAccountRecord
+    );
+
+    // D5-A 补埋：销售积分直领到账（sourceType=CLAIM）。单点覆盖 claimSalePointsInTx
+    // 三条直领支路（电商 / 关联模式·消费者已扫码 / 独立模式）与电商产品消费者扫码
+    // 派发（distributeSalePointsToExpert → updateUserPointsLocal，独立事务），同一
+    // award 调用只发一次；激活（ACTIVATE 桩走 addPointsToAccountWithLock）与退货
+    // 回收（RETURN 桩走 deduct）不经此处，不会双发。emit 与业务同事务，失败不阻断。
+    if (pool === 1 && detail.source === 'SALE_RECOMMEND' && points > 0) {
+      await this.emitStaffPointsChanged(queryRunner, {
+        brandId,
+        userId,
+        credentialId: String(savedRecord.id),
+        amount: points,
+        sourceType: 'CLAIM',
+        sourceId: String(savedRecord.id),
+        dedupeKey: `staff-points-claim-${savedRecord.id}`,
+        relatedId: savedRecord.id,
+      });
+    }
   }
 
   /**
@@ -843,11 +864,15 @@ export class UserAccountService extends BaseService {
     record.description = detail.description || '';
     record.brandId = brandId;
     record.status = 1;
-    await queryRunner.manager.save(UserAccountRecordEntity, record);
+    const savedRecord = await queryRunner.manager.save(
+      UserAccountRecordEntity,
+      record
+    );
 
     return {
       currentPoints: account.currentPoints,
       salePoints: account.salePoints,
+      recordId: savedRecord.id, // RETURN 负流水 id（D5-A 员工积分扣回的幂等凭证）
     };
   }
 
@@ -885,6 +910,92 @@ export class UserAccountService extends BaseService {
     pendingRecord.status = 1;
     pendingRecord.updateTime = new Date();
     await queryRunner.manager.save(UserAccountRecordEntity, pendingRecord);
+
+    // D5-A 员工积分事件（与激活同事务 emit，激活回滚事件行同回滚；emit 落行故障由
+    // MallOutboxService.emit 自吞，不阻断激活）。契约键表见 mall/open_mall_contract
+    // OUTBOX_PAYLOAD_CONTRACT（两仓 SSOT）：
+    // - sourceType=ACTIVATE，credentialId=挂起记录 id 字符串化（商城幂等键）；
+    // - amount=激活数额（正数）。
+    await this.emitStaffPointsChanged(queryRunner, {
+      brandId: pendingRecord.brandId,
+      userId: pendingRecord.userId,
+      credentialId: String(pendingRecord.id),
+      amount: pendingRecord.points,
+      sourceType: 'ACTIVATE',
+      sourceId: String(pendingRecord.id),
+      dedupeKey: `staff-points-activate-${pendingRecord.id}`,
+      relatedId: pendingRecord.id,
+    });
+  }
+
+  /**
+   * D5-A：发 staff.points_changed（销售积分判定 → 美丽俱乐部按凭证入账/扣回）。
+   *
+   * 目标账户照实解析（2026-12-09 核实）：销售积分领取人是 user_info（identity='expert'，
+   * 领取入口已拦截非美容师），identityExtId 取其档案 user_expert.id（identityId），
+   * 不是 user_info.id；guide 身份当前无销售积分流，契约保留值域。
+   * 事务上下文必传（emit 行与业务同提交/同回滚）；解析不到专家档案（数据异常）时
+   * 告警跳过不臆造身份；任何故障不抛出（emit 落行失败自吞，业务不受影响）。
+   */
+  async emitStaffPointsChanged(
+    tx: QueryRunner | EntityManager,
+    params: {
+      brandId: number;
+      /** 销售积分领取人的 user_info.id（identity='expert'） */
+      userId: number;
+      /** 幂等凭证 id（挂起记录 id / RETURN 负流水 id / CLAIM 流水行 id），商城按它去重入账 */
+      credentialId: string;
+      /** 入账数额（扣回为负） */
+      amount: number;
+      sourceType: 'CLAIM' | 'ACTIVATE' | 'RETURN';
+      /** 来源单据 id（挂起记录 / 退货单 / CLAIM 即流水行 id） */
+      sourceId: string;
+      dedupeKey: string;
+      /** outbox relatedId（流水/退货单行 id，可空） */
+      relatedId?: number;
+    }
+  ): Promise<void> {
+    try {
+      const manager: EntityManager =
+        (tx as QueryRunner).manager ?? (tx as EntityManager);
+      const userInfo = await manager.findOne(UserInfoEntity, {
+        where: { id: params.userId },
+      });
+      if (!userInfo || userInfo.identity !== 'expert' || !userInfo.identityId) {
+        console.warn(
+          `[员工积分事件] 用户 ${params.userId} 非美容师档案，跳过事件 ${params.dedupeKey}`
+        );
+        return;
+      }
+      const expert = await manager.findOne(UserExpertEntity, {
+        where: { id: userInfo.identityId },
+      });
+      await this.mallOutboxService.emit({
+        type: OUTBOX_EVENT_TYPES.STAFF_POINTS_CHANGED,
+        payload: {
+          brandId: params.brandId,
+          identityType: 'expert',
+          identityExtId: userInfo.identityId,
+          credentialId: params.credentialId,
+          amount: params.amount,
+          sourceType: params.sourceType,
+          sourceId: params.sourceId,
+          dealerExternalId: expert?.dealerId ?? undefined,
+          dealerPath: expert?.dealerId != null ? [expert.dealerId] : [],
+        },
+        brandId: params.brandId,
+        relatedType: 'user_account_record',
+        relatedId: params.relatedId,
+        dedupeKey: params.dedupeKey,
+        queryRunner: tx,
+      });
+    } catch (e) {
+      console.error(
+        '[员工积分事件] 发送失败（不影响主流程）:',
+        (e as Error).message,
+        { dedupeKey: params.dedupeKey, credentialId: params.credentialId }
+      );
+    }
   }
 
   /**

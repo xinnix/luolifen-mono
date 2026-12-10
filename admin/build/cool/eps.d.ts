@@ -4535,6 +4535,11 @@ declare namespace Eps {
 		storeName?: string;
 
 		/**
+		 * 所属门店ID(dealer_dealer.id,isStore=1)
+		 */
+		storeId?: number;
+
+		/**
 		 * 帐号状态0禁用 1 启用
 		 */
 		status?: number;

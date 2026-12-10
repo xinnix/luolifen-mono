@@ -8,6 +8,8 @@ import { ItemCodeClaimEntity } from '../../../itemcode/entity/claim';
 import { UserGuidePerformanceRecordEntity } from '../../../user/entity/guidePerformanceRecord';
 import { ProductProductEntity } from '../../../product/entity/product';
 import { DealerDealerEntity } from '../../../dealer/entity/dealer';
+import { UserAccountEntity } from '../../../user/entity/account';
+import { UserInfoEntity } from '../../../user/entity/info';
 import { OpenMallQueryLogEntity } from '../../entity/open_query_log';
 import { StaffScopeService, StaffScope } from '../../../staff/service/scope';
 import {
@@ -47,6 +49,12 @@ export class MallOpenQueryService {
 
   @InjectEntityModel(DealerDealerEntity)
   dealerDealerEntity: Repository<DealerDealerEntity>;
+
+  @InjectEntityModel(UserAccountEntity)
+  userAccountEntity: Repository<UserAccountEntity>;
+
+  @InjectEntityModel(UserInfoEntity)
+  userInfoEntity: Repository<UserInfoEntity>;
 
   @InjectEntityModel(OpenMallQueryLogEntity)
   openMallQueryLogEntity: Repository<OpenMallQueryLogEntity>;
@@ -411,7 +419,9 @@ export class MallOpenQueryService {
 
   /**
    * GET /open/mall/query/overview —— 工作台概览聚合(单对象):
-   * 库存合计/预警数/在途单数/累计与今日售出,口径与明细端点一致
+   * 库存合计/预警数/在途单数/累计与今日售出,口径与明细端点一致;
+   * 另按操作人形态追加 myPerformanceMonth(仅美导本人)与 mySalePoints(仅美容师本人),
+   * 其余形态为 null(「当前操作人不适用」,客户端不渲染该格)。
    */
   private async overview(
     credential: OpenCredential,
@@ -456,12 +466,54 @@ export class MallOpenQueryService {
     this.brandWhere(soldQb, 'a', brands);
     const soldAgg = await soldQb.getRawOne();
 
+    // 美导本人:当月(UTC+8)业绩登记条数;品牌口径沿用 effBrands fail-closed
+    let myPerformanceMonth: number | null = null;
+    if (scope.scopeType === 'SELF_GUID' && scope.guideId) {
+      const perfQb = this.userGuidePerformanceRecordEntity
+        .createQueryBuilder('a')
+        .select('COUNT(1)', 'cnt')
+        .where('a.guideId = :guideId', { guideId: scope.guideId })
+        .andWhere('a.createTime >= :monthStart', {
+          monthStart: this.monthStart(),
+        });
+      this.brandWhere(perfQb, 'a', brands);
+      const perfAgg = await perfQb.getRawOne();
+      myPerformanceMonth = Number(perfAgg?.cnt || 0);
+    }
+
+    // 美容师本人:销售积分余额。
+    // 链路:user_expert(scope.expertId,范围解析已按 adminUserId 反查)
+    //   → user_info(identity='expert', identityId=expert.id)反查小程序用户
+    //   → user_account(userId=用户, accountType=1 销售积分池, brandId∈生效品牌)求和。
+    // 适用但无小程序用户/无账户时按 0 计;非 SELF_EXPERT 一律 null。
+    let mySalePoints: number | null = null;
+    if (scope.scopeType === 'SELF_EXPERT' && scope.expertId) {
+      const boundUser = await this.userInfoEntity.findOneBy({
+        identity: 'expert',
+        identityId: scope.expertId,
+      });
+      if (boundUser) {
+        const accountQb = this.userAccountEntity
+          .createQueryBuilder('a')
+          .select('COALESCE(SUM(a.salePoints),0)', 'pts')
+          .where('a.userId = :userId', { userId: boundUser.id })
+          .andWhere('a.accountType = 1');
+        this.brandWhere(accountQb, 'a', brands);
+        const accountAgg = await accountQb.getRawOne();
+        mySalePoints = Number(accountAgg?.pts || 0);
+      } else {
+        mySalePoints = 0;
+      }
+    }
+
     return {
       stockTotal: Number(stockAgg?.stockTotal || 0),
       warningCount: Number(stockAgg?.warningCount || 0),
       transfersInFlight: Number(transferAgg?.cnt || 0),
       soldTotal: Number(soldAgg?.soldTotal || 0),
       soldToday: Number(soldAgg?.soldToday || 0),
+      myPerformanceMonth,
+      mySalePoints,
     };
   }
 
@@ -633,5 +685,16 @@ export class MallOpenQueryService {
     const d = new Date();
     d.setHours(0, 0, 0, 0);
     return d;
+  }
+
+  /**
+   * 当月起始时刻字符串 'YYYY-MM-01 00:00:00'(UTC+8)。
+   * createTime 为 varchar 本地时间(容器 TZ=Asia/Shanghai 即 UTC+8),
+   * 字典序即时间序,与 todayStart() 同口径
+   */
+  private monthStart(): string {
+    const d = new Date();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    return `${d.getFullYear()}-${mm}-01 00:00:00`;
   }
 }

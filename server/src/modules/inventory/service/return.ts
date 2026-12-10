@@ -324,6 +324,13 @@ export class InventoryReturnService extends BaseService {
     let reclaimedSalePoints = 0;
     let reclaimedUserCount = 0;
     const negativeWarnings: string[] = [];
+    // D5-A：销售积分回收组（pool=1，扣回后带凭证 id 发负数事件）
+    const saleReclaims: Array<{
+      userId: number;
+      brandId: number;
+      points: number;
+      recordId: number;
+    }> = [];
 
     // 3. 非质量问题退货：回收积分（允许余额为负）
     if (!isQualityIssue) {
@@ -397,6 +404,15 @@ export class InventoryReturnService extends BaseService {
             },
             queryRunner
           );
+        // 销售池组记下负流水凭证（退货单落库后统一发 staff.points_changed 扣回事件）
+        if (g.pool === 1 && result.recordId != null) {
+          saleReclaims.push({
+            userId: g.userId,
+            brandId: g.brandId,
+            points: g.points,
+            recordId: result.recordId,
+          });
+        }
         // 扣减后余额（按积分池取对应余额）
         const afterBalance =
           g.pool === 1 ? result.salePoints : result.currentPoints;
@@ -580,6 +596,23 @@ export class InventoryReturnService extends BaseService {
       dedupeKey: `return-${saved.id}-registered`,
       queryRunner,
     });
+
+    // 8.1 D5-A：销售积分扣回事件（pool=1 组，与退货同事务）。契约键表见
+    // mall/open_mall_contract OUTBOX_PAYLOAD_CONTRACT（两仓 SSOT）：
+    // - sourceType=RETURN，amount=-回收额（负数，商城允许扣成负余额）；
+    // - credentialId=RETURN 负流水记录 id（幂等凭证）；sourceId=退货单 id。
+    for (const reclaim of saleReclaims) {
+      await this.userAccountService.emitStaffPointsChanged(queryRunner, {
+        brandId: reclaim.brandId,
+        userId: reclaim.userId,
+        credentialId: String(reclaim.recordId),
+        amount: -reclaim.points,
+        sourceType: 'RETURN',
+        sourceId: String(saved.id),
+        dedupeKey: `staff-points-return-${reclaim.recordId}`,
+        relatedId: reclaim.recordId,
+      });
+    }
 
     return {
       ...saved,

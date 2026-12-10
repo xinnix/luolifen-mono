@@ -24,9 +24,9 @@ const isContractClean = (payload: Record<string, unknown>, type: string) => {
 };
 
 describe('OUTBOX_PAYLOAD_CONTRACT 覆盖', () => {
-  it('覆盖全部 13 个事件类型（8 货 + 5 顾客类 M3-R）', () => {
+  it('覆盖全部 14 个事件类型（8 货 + 5 顾客类 M3-R + 1 员工积分 D5-A）', () => {
     const types = Object.values(OUTBOX_EVENT_TYPES);
-    expect(types).toHaveLength(13);
+    expect(types).toHaveLength(14);
     expect(Object.keys(OUTBOX_PAYLOAD_CONTRACT).sort()).toEqual([...types].sort());
   });
 });
@@ -284,6 +284,8 @@ describe('M3-R 顾客类事件样例键集守护（按 emit 代码逐字段构�
       dealerExternalId: 88,
       dealerPath: [88],
       expiryDate: '2026-12-10',
+      // M4-C：码值随事件进商城任务 payload（schedule/performance_window emit 同步加键）
+      codeValue: '8863081512345678',
     },
     [OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED]: {
       brandId: 1,

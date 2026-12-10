@@ -120,6 +120,12 @@
 							<cl-icon name="time" :size="40" />
 						</template>
 					</cl-list-item>
+
+					<cl-list-item :label="t('我的积分')" @tap="toPoints">
+						<template #icon>
+							<cl-icon name="favor-fill" :size="40" />
+						</template>
+					</cl-list-item>
 				</cl-list>
 			</view>
 		</view>
@@ -186,6 +192,11 @@ async function refresh() {
 
 function toExpert() {
 	router.push("/pages/user/expert");
+}
+
+// 我的积分（D5-B）：销售积分余额/明细 +「去兑换」跳美丽俱乐部（分包页）
+function toPoints() {
+	router.push("/pages/points/index");
 }
 
 function toEdit() {

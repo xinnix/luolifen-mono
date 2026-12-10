@@ -1,0 +1,38 @@
+{
+  "description": "D5-A staff.points_changed 真实形状载荷（商城 ITEMCODE_EVENT_PAYLOAD_EXAMPLES 夹具镜像源；两仓契约键表 SSOT 见 mall/open_mall_contract OUTBOX_PAYLOAD_CONTRACT）。VERIFY 源当前无生产者：存量券核销不触发销售积分（2026-12-09 核实）。CLAIM=直领到账（awardUserPointsInTx 单点覆盖 claimSalePointsInTx 三支路 + distributeSalePointsToExpert），credentialId/sourceId 同为流水行 id。",
+  "examples": {
+    "ACTIVATE": {
+      "brandId": 1,
+      "identityType": "expert",
+      "identityExtId": 301,
+      "credentialId": "555",
+      "amount": 20,
+      "sourceType": "ACTIVATE",
+      "sourceId": "555",
+      "dealerExternalId": 88,
+      "dealerPath": [88]
+    },
+    "CLAIM": {
+      "brandId": 1,
+      "identityType": "expert",
+      "identityExtId": 301,
+      "credentialId": "7710",
+      "amount": 5,
+      "sourceType": "CLAIM",
+      "sourceId": "7710",
+      "dealerExternalId": 88,
+      "dealerPath": [88]
+    },
+    "RETURN": {
+      "brandId": 1,
+      "identityType": "expert",
+      "identityExtId": 301,
+      "credentialId": "8823",
+      "amount": -20,
+      "sourceType": "RETURN",
+      "sourceId": "55",
+      "dealerExternalId": 88,
+      "dealerPath": [88]
+    }
+  }
+}

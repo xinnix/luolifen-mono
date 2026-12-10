@@ -155,7 +155,19 @@
             "es6" : false,
             "minified" : true
         },
-        "usingComponents" : true
+        "usingComponents" : true,
+        "plugins" : {
+            "WechatSI" : {
+                "version" : "0.3.5",
+                "provider" : "wx069ba97219766d99"
+            }
+        },
+        "permission" : {
+            "scope.userLocation" : {
+                "desc" : "你的位置信息将用于业绩登记的门店距离核验"
+            }
+        },
+        "requiredPrivateInfos" : ["getLocation"]
     },
     "mp-alipay" : {
         "usingComponents" : true
