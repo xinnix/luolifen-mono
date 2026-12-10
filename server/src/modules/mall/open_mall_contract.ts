@@ -462,6 +462,13 @@ export const QUERY_ENDPOINTS = {
   products: '/open/mall/query/products',
   /** M3-C 顾客活动（按手机号查扫码/售出/业绩摘要；与商城侧 shared open-mall-contract 同步维护） */
   customer_activity: '/open/mall/query/customer_activity',
+  /**
+   * H2a 门店健康度·mono 域指标聚合（2026-12-10；服务端对服务端批量查询，
+   * 无员工操作人——鉴权恒等于签名凭据 scope+品牌，入参 dealerExternalIds
+   * 仅作查询过滤。schema 见 StoreMetricsQuery/ResponseSchema，与 meiliclub
+   * shared 同步维护）
+   */
+  store_metrics: '/open/mall/query/store_metrics',
 } as const;
 export type QueryType = keyof typeof QUERY_ENDPOINTS;
 
@@ -486,6 +493,7 @@ export const QUERY_SCOPES: Record<QueryType, string> = {
   overview: 'query:overview',
   products: 'query:products',
   customer_activity: 'query:customer_activity',
+  store_metrics: 'query:store_metrics',
 };
 
 /** 员工票作用域与签名域分离前缀(验签密钥 = appSecret + '|' + STAFF_TICKET_KEY_SUFFIX) */
@@ -679,3 +687,92 @@ export const CustomerActivityRowSchema = z.object({
   returnStatus: z.number().int().nullable(),
 });
 export type CustomerActivityRow = z.infer<typeof CustomerActivityRowSchema>;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// H2a 门店健康度·mono 域指标查询（2026-12-10；GET /open/mall/query/store_metrics，
+// 与 meiliclub shared 消费端同步维护，两端按本冻结形状各写一份、合并后联调——
+// M3-P0 教训：两端测试用对方真实载荷做夹具）
+//
+// 按门店（= mono dealer_dealer.isStore=1 行，dealerExternalId 即其 id）批量聚合。
+//   入参：dateStart/dateEnd（'YYYY-MM-DD'，本地时区自然日，窗口含头含尾）、
+//         dealerExternalIds（可选；GET 传输为逗号分隔字符串如 '12,88'，服务端归一；
+//         缺省/空 = 全部 isStore=1 门店；未知或非门店 id 静默忽略，不报错）。
+//   出参：items[].dealerExternalId 恒为 string（跨仓 id 形态）。
+//         逐指标可空——数据源缺失恒 null 并登记进 meta.missingMetrics，
+//         绝不编造 0；有数据源的指标空窗口是真 0 不是 null。
+//   当前实现口径（mono 侧数据源事实，改口径须两边同步提交）：
+//     - performanceAmountFen：mono 业绩登记（user_guide_performance_record）无金额列，
+//       恒 null；
+//     - soldAmountFen：mono 售出流水（inventory_sold_records）无金额列，恒 null；
+//     - stockCouponRedeemedCount：user_coupon.verifyDealerId + usedAt（status=1），
+//       存量券无品牌维度，不受凭据品牌过滤；
+//     - soldCount：inventory_sold_records.soldDealerId + soldTime（含已退，
+//       口径对齐 overview 先例）；
+//     - pointsBalanceTotal：user_expert.storeId → user_info(identity='expert')
+//       → user_account(accountType=1) 的 salePoints 合计（余额指标，与窗口无关）；
+//     - scanCount：员工扫码数（item_code_verify_flow identity 快照：expert 经
+//       user_expert.storeId、guide 经 user_guide.dealerId 归店；顾客扫码/未登录
+//       无门店锚点，不计入）。
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const StoreMetricsQuerySchema = z
+  .object({
+    dateStart: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'dateStart 须为 YYYY-MM-DD'),
+    dateEnd: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'dateEnd 须为 YYYY-MM-DD'),
+    /** mono dealer_dealer.id 白名单；GET 逗号分隔串由服务端归一成数组 */
+    dealerExternalIds: z.array(z.coerce.number().int().positive()).optional(),
+  })
+  .refine((v) => v.dateStart <= v.dateEnd, 'dateStart 不能晚于 dateEnd');
+export type StoreMetricsQuery = z.infer<typeof StoreMetricsQuerySchema>;
+
+export const StoreMetricsItemSchema = z.object({
+  dealerExternalId: z.string(),
+  metrics: z.object({
+    performanceAmountFen: z.number().int().nullable(),
+    stockCouponRedeemedCount: z.number().int().nullable(),
+    soldCount: z.number().int().nullable(),
+    soldAmountFen: z.number().int().nullable(),
+    pointsBalanceTotal: z.number().int().nullable(),
+    scanCount: z.number().int().nullable(),
+  }),
+});
+export type StoreMetricsItem = z.infer<typeof StoreMetricsItemSchema>;
+
+export const StoreMetricsResponseSchema = z.object({
+  items: z.array(StoreMetricsItemSchema),
+  meta: z.object({ missingMetrics: z.array(z.string()) }).optional(),
+});
+export type StoreMetricsResponse = z.infer<typeof StoreMetricsResponseSchema>;
+
+/** 门店指标响应示例（契约测试守护恒过 StoreMetricsResponseSchema） */
+export const EXAMPLE_STORE_METRICS_RESPONSE: StoreMetricsResponse = {
+  items: [
+    {
+      dealerExternalId: '88',
+      metrics: {
+        performanceAmountFen: null,
+        stockCouponRedeemedCount: 2,
+        soldCount: 7,
+        soldAmountFen: null,
+        pointsBalanceTotal: 3500,
+        scanCount: 12,
+      },
+    },
+    {
+      dealerExternalId: '89',
+      metrics: {
+        performanceAmountFen: null,
+        stockCouponRedeemedCount: 0,
+        soldCount: 0,
+        soldAmountFen: null,
+        pointsBalanceTotal: 0,
+        scanCount: 0,
+      },
+    },
+  ],
+  meta: {
+    missingMetrics: ['performanceAmountFen', 'soldAmountFen'],
+  },
+};

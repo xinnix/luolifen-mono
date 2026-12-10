@@ -320,13 +320,13 @@ describe('M3-R 顾客类事件样例键集守护（按 emit 代码逐字段构�
 });
 
 describe('M3-C 顾客活动查询契约（customer_activity）', () => {
-  it('QUERY_ENDPOINTS/QUERY_SCOPES 同步登记（六端点，与商城侧 shared 镜像）', () => {
+  it('QUERY_ENDPOINTS/QUERY_SCOPES 同步登记（七端点，与商城侧 shared 镜像）', () => {
     const {
       QUERY_ENDPOINTS,
       QUERY_SCOPES,
     } = require('../src/modules/mall/open_mall_contract');
     expect(Object.keys(QUERY_ENDPOINTS).sort()).toEqual(
-      ['customer_activity', 'inventory', 'overview', 'performance', 'products', 'transfers'].sort(),
+      ['customer_activity', 'inventory', 'overview', 'performance', 'products', 'store_metrics', 'transfers'].sort(),
     );
     expect(QUERY_SCOPES.customer_activity).toBe('query:customer_activity');
     expect(QUERY_ENDPOINTS.customer_activity).toBe('/open/mall/query/customer_activity');
