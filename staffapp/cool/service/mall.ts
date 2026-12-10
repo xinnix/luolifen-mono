@@ -1250,6 +1250,121 @@ export function mallStaffTaskUrge(id: string) {
 }
 
 // ============================================
+// 门店健康度(H4):GET /api/staff/health,签票链路同 today。
+// 契约 = meiliclub shared/store-health.ts StaffHealthResponseSchema:
+// scope(HQ/DEALER/STORE/SELF) + dataDate + items(快照行,按 date desc/storeName asc)。
+// 范围过滤在商城服务端(resolveScope),mono server 零改动;健康度是增强展示,
+// 签票/请求失败一律返回 null,由调用方静默兜底,不影响页面原有渲染。
+// ============================================
+
+export type MallStaffHealthScope = "HQ" | "DEALER" | "STORE" | "SELF";
+export type MallStaffHealthGrade = "GREEN" | "YELLOW" | "RED" | "UNKNOWN";
+
+export interface MallStaffHealthMetricEntry {
+	value: number | null;
+	prevValue: number | null;
+}
+
+export interface MallStaffHealthItem {
+	storeExternalId: string;
+	dealerExternalId: string | null;
+	storeName: string;
+	/** 快照自然日(YYYY-MM-DD) */
+	date: string;
+	/** 五维分 0-100;null = 该维全缺(前端灰态「暂缺」) */
+	fiveScores: {
+		acquisition: number | null;
+		visit: number | null;
+		performance: number | null;
+		team: number | null;
+		customer: number | null;
+	};
+	/** 加权综合分 0-100;全维缺 → null */
+	totalScore: number | null;
+	grade: MallStaffHealthGrade;
+	/** 全量指标记录(含只记录不打分的);条目为 null = 该指标数据源不可用 */
+	metrics: Record<string, MallStaffHealthMetricEntry | null>;
+	missingMetrics: string[];
+	computedAt: string;
+}
+
+export interface MallStaffHealth {
+	scope: MallStaffHealthScope;
+	dataDate: string;
+	items: MallStaffHealthItem[];
+}
+
+const HEALTH_GRADES: MallStaffHealthGrade[] = ["GREEN", "YELLOW", "RED", "UNKNOWN"];
+const HEALTH_SCOPES: MallStaffHealthScope[] = ["HQ", "DEALER", "STORE", "SELF"];
+const HEALTH_DIMS = ["acquisition", "visit", "performance", "team", "customer"] as const;
+
+function normalizeHealthItem(raw: any): MallStaffHealthItem | null {
+	if (!raw || typeof raw !== "object") return null;
+	const storeExternalId = text(pickFirst(raw.storeExternalId, raw.storeId, ""));
+	const storeName = text(pickFirst(raw.storeName, raw.name, ""));
+	// 两键皆缺的行无法定位门店,丢弃(宁缺毋错)
+	if (!storeExternalId && !storeName) return null;
+	const fiveRaw = raw.fiveScores && typeof raw.fiveScores === "object" ? raw.fiveScores : {};
+	const fiveScores = {} as MallStaffHealthItem["fiveScores"];
+	for (const dim of HEALTH_DIMS) fiveScores[dim] = numOf(fiveRaw[dim]);
+	const metrics: Record<string, MallStaffHealthMetricEntry | null> = {};
+	if (raw.metrics && typeof raw.metrics === "object") {
+		for (const [k, v] of Object.entries(raw.metrics)) {
+			if (!v || typeof v !== "object") {
+				metrics[k] = null;
+				continue;
+			}
+			metrics[k] = {
+				value: numOf((v as any).value),
+				prevValue: numOf((v as any).prevValue),
+			};
+		}
+	}
+	const gradeRaw = text(raw.grade, "").toUpperCase();
+	return {
+		storeExternalId,
+		dealerExternalId: raw.dealerExternalId == null ? null : text(raw.dealerExternalId),
+		storeName,
+		date: text(raw.date, ""),
+		fiveScores,
+		totalScore: numOf(raw.totalScore),
+		grade: (HEALTH_GRADES.includes(gradeRaw as any) ? gradeRaw : "UNKNOWN") as MallStaffHealthGrade,
+		metrics,
+		missingMetrics: arrayFrom(raw.missingMetrics).map((x: any) => text(x)).filter(Boolean),
+		computedAt: text(raw.computedAt, ""),
+	};
+}
+
+function normalizeStaffHealth(raw: any): MallStaffHealth {
+	const body = unwrapMallBody<any>(raw) || {};
+	const scopeRaw = text(body.scope, "").toUpperCase();
+	return {
+		scope: (HEALTH_SCOPES.includes(scopeRaw as any) ? scopeRaw : "SELF") as MallStaffHealthScope,
+		dataDate: text(body.dataDate, ""),
+		items: arrayFrom(body.items)
+			.map((it: any) => normalizeHealthItem(it))
+			.filter((it): it is MallStaffHealthItem => !!it),
+	};
+}
+
+/**
+ * 门店健康度查询(H4):date 缺省服务端取昨日(UTC+8);days 1-90(缺省 1)。
+ * 失败返回 null,调用方兜底静默(对齐「健康度是增强展示,不影响主流程」约定)。
+ */
+export async function mallStaffStoreHealth(date?: string, days = 1): Promise<MallStaffHealth | null> {
+	try {
+		const qs: string[] = [];
+		if (date) qs.push(`date=${encodeURIComponent(date)}`);
+		if (days && days > 1) qs.push(`days=${Math.min(Math.max(Math.round(days), 1), 90)}`);
+		const query = qs.length ? `?${qs.join("&")}` : "";
+		const raw = await mallRequest(`/api/staff/health${query}`, undefined, true, "GET");
+		return normalizeStaffHealth(raw);
+	} catch {
+		return null;
+	}
+}
+
+// ============================================
 // 口述业绩草稿(M4-C):POST /api/staff/performance/draft
 // 商城侧只出草稿不落库;草稿字段对齐 mono 提交契约(码必填,产品/笔数/顾客为
 // 展示核对字段,提交走 mono staffAddPerformance)。语音不可用/AI 未启用时

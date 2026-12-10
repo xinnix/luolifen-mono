@@ -140,6 +140,7 @@ function resolveForma(): Forma {
  */
 const TOOL_MATRIX: Record<string, Exclude<Forma, null>[]> = {
 	storeVisit: ["beautician", "manager"],
+	storeHealth: ["manager", "owner"],
 	bxPerformance: ["trainer", "manager"],
 	bxPoints: ["beautician", "manager"],
 	bxCoupon: ["beautician", "manager"],
@@ -187,6 +188,8 @@ const legacyTools: ToolEntry[] = [
 	{ icon: "user", title: "我的账户", desc: "账号、门店与退出登录", tint: "violet", key: "myAccount", path: "/pages/index/my" },
 ];
 const storeTools: ToolEntry[] = [
+	// 门店健康(H4):店长看本店、经销商看辖区,scope 感知在健康页内由服务端响应决定
+	{ icon: "sun", title: "门店健康", desc: "五维经营信号与分档", tint: "green", key: "storeHealth", path: "/pages/store/health" },
 	// 我的顾客(M3-F,next 合入):未配 key,不参与形态过滤,全量展示(失败方向多看)
 	{ icon: "user", title: "我的顾客", desc: "顾客资料、记忆与回访要点", tint: "violet", path: "/pages/customer/list" },
 	{ icon: "mic", title: "业绩登记", desc: "扫码/口述登记美导业绩", tint: "amber", key: "bxPerformance", path: "/pages/performance/register" },
