@@ -121,6 +121,15 @@
 						@touchend="endHold"
 						@touchcancel="endHold"
 					/>
+					<!-- 透明拦截层:盖住 input 承接手势(长按起录/快速抬起点按聚焦),input 不再是触摸目标 -->
+					<view
+						class="input-intercept"
+						@touchstart.stop="onInterceptTouchStart"
+						@longpress.stop="beginVoice"
+						@touchmove.stop="moveHold"
+						@touchend.stop="onInterceptTouchEnd"
+						@touchcancel.stop="endHold"
+					/>
 				</view>
 				<!-- #endif -->
 				<!-- #ifndef MP-WEIXIN -->
@@ -148,7 +157,7 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { onUnload } from "@dcloudio/uni-app";
 import UiIcon from "/@/components/ui-icon.vue";
 import VoiceHoldOverlay from "/@/components/voice-hold-overlay.vue";
@@ -254,6 +263,25 @@ function beginVoice(e: { touches: { clientY: number }[] }) {
 
 function onMicHintTap() {
 	toast("长按输入框即可语音输入");
+}
+
+// 语音输入恒可用:输入框被透明拦截层覆盖(input 不直接接收触摸,根治长按触发原生 focus 弹键盘):
+// 快速抬起(<300ms)视为点按 → 编程式聚焦真 input(键盘弹出,光标落尾部可接受);
+// 按住不松走 longpress 起录复用既有录音流。inputFocus 用 false→nextTick(true)
+// 模式(与 tapChip 同款)保证键盘收起后再点按仍能重新聚焦。
+const INTERCEPT_TAP_MS = 300;
+let interceptTouchStartAt = 0;
+function onInterceptTouchStart() {
+	interceptTouchStartAt = Date.now();
+}
+function onInterceptTouchEnd() {
+	endHold(); // 未起录时幂等 no-op;按住起录过则走既有收尾
+	if (!recording.value && Date.now() - interceptTouchStartAt < INTERCEPT_TAP_MS) {
+		inputFocus.value = false;
+		nextTick(() => {
+			inputFocus.value = true;
+		});
+	}
 }
 </script>
 
@@ -586,6 +614,17 @@ function onMicHintTap() {
 	flex: 1;
 	min-width: 0;
 	display: flex;
+	position: relative;
+}
+
+/* 语音拦截层:盖住 input 承接手势(长按起录/快速抬起点按聚焦),input 不接收触摸 */
+.input-intercept {
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: 0;
+	bottom: 0;
+	z-index: 2;
 }
 
 .xf-input__ph {
