@@ -1,6 +1,8 @@
 <template>
 	<view v-if="visible" class="xf-overlay">
 		<view class="xf-scrim" @tap="close"></view>
+		<!-- 长按说话中央浮层:挂 xf-overlay(scrim 与面板之间,z-index 内部最高) -->
+		<VoiceHoldOverlay :recording="recording" :cancel="cancelPending" />
 		<view class="xf-sheet" :style="kbStyle">
 			<view class="xf-handle"></view>
 
@@ -92,9 +94,36 @@
 			</view>
 
 			<view class="xf-composer">
-				<view class="xf-mic" @tap="tipVoice">
+				<!-- #ifdef MP-WEIXIN -->
+				<view class="xf-mic" @tap="onMicHintTap">
 					<ui-icon name="mic" :size="32" color="#8A8A92" />
 				</view>
+				<view
+					class="xf-input-wrap"
+					@longpress="beginVoice"
+					@touchmove="moveHold"
+					@touchend="endHold"
+					@touchcancel="endHold"
+				>
+					<input
+						v-model="input"
+						class="xf-input"
+						placeholder="可按住转文字"
+						placeholder-class="xf-input__ph"
+						confirm-type="send"
+						:focus="inputFocus"
+						:disabled="sending || transcribing"
+						:adjust-position="false"
+						@keyboardheightchange="onKb"
+						@confirm="send()"
+						@longpress="beginVoice"
+						@touchmove="moveHold"
+						@touchend="endHold"
+						@touchcancel="endHold"
+					/>
+				</view>
+				<!-- #endif -->
+				<!-- #ifndef MP-WEIXIN -->
 				<input
 					v-model="input"
 					class="xf-input"
@@ -107,6 +136,7 @@
 					@keyboardheightchange="onKb"
 					@confirm="send()"
 				/>
+				<!-- #endif -->
 				<view class="xf-send" :class="{ 'is-busy': sending }" @tap="send()">
 					<ui-icon name="send" :size="30" color="#FFFFFF" />
 				</view>
@@ -121,8 +151,10 @@
 import { computed, ref, watch } from "vue";
 import { onUnload } from "@dcloudio/uni-app";
 import UiIcon from "/@/components/ui-icon.vue";
+import VoiceHoldOverlay from "/@/components/voice-hold-overlay.vue";
 import { toast } from "/@/utils/feedback";
 import { useAiChat } from "/@/hooks/useAiChat";
+import { useVoiceInput } from "/@/hooks/useVoiceInput";
 
 /**
  * 问小芬产线半屏弹层(交互对齐 1204 设计稿):
@@ -204,8 +236,24 @@ function close() {
 	visible.value = false;
 }
 
-function tipVoice() {
-	toast("语音功能即将上线，先打字问我");
+// 长按输入框说话(assistant-voice-input-plan §5):转写文字回填输入框,可编辑再发送;
+// 仅微信小程序渲染入口(H5 预览无语音),与 sending 互斥(回复中不起录)。
+// 手势在 input 与外层 wrapper 双绑(部分平台原生组件不冒泡),composable 幂等去重。
+const { recording, transcribing, cancelPending, startHold, moveHold, endHold } = useVoiceInput(
+	(text) => {
+		input.value = text;
+	},
+	{ canHold: () => !sending.value }
+);
+
+/** 长按输入框起录:先收键盘(:focus 受控 true→false 驱动 blur)再起录 */
+function beginVoice(e: { touches: { clientY: number }[] }) {
+	inputFocus.value = false;
+	startHold(e);
+}
+
+function onMicHintTap() {
+	toast("长按输入框即可语音输入");
 }
 </script>
 
@@ -531,6 +579,13 @@ function tipVoice() {
 	font-size: 25rpx;
 	height: 56rpx;
 	line-height: 56rpx;
+}
+
+/* input 包裹层:longpress 起录手势挂这里(input 双绑兜底不冒泡平台) */
+.xf-input-wrap {
+	flex: 1;
+	min-width: 0;
+	display: flex;
 }
 
 .xf-input__ph {
