@@ -94,6 +94,8 @@ export function clearMallSession() {
  */
 class MallSilentError extends Error {
 	silent = true;
+	/** 商城侧 401 errorCode(契约 STAFF_TICKET_ERROR_CODES;非 401/缺省为空串) */
+	errorCode = "";
 }
 
 /**
@@ -212,8 +214,26 @@ async function exchangeSession(ticket: string, mallBaseUrl: string): Promise<Mal
 		{ ticket }
 	);
 	if (res.statusCode < 200 || res.statusCode >= 300) {
-		// meiliclub M1 未开工时 404 是常态:静默降级,不影响现有功能
-		throw new MallSilentError(`商城换会话未就绪(HTTP ${res.statusCode})`);
+		// 401 body = { message, errorCode }(契约 STAFF_TICKET_ERROR_CODES,message 兼容缺省);
+		// meiliclub 未开工时 404 是常态:仍静默降级不打扰用户,但把 statusCode/errorCode/
+		// message 落 console.warn,生产大面积失败时留得下诊断线索
+		const body = res.data || {};
+		const message = typeof body.message === "string" ? body.message : "";
+		let errorCode = typeof body.errorCode === "string" ? body.errorCode : "";
+		if (!errorCode && typeof body.error?.code === "string") {
+			// 兼容旧签名通道错误形态 { error: { code, message } }
+			errorCode = body.error?.code;
+		}
+		console.warn(
+			`[mall] 换会话失败 HTTP ${res.statusCode} errorCode=${errorCode || "-"} message=${message || "-"}`
+		);
+		const err = new MallSilentError(
+			errorCode
+				? `商城换会话被拒(${errorCode},HTTP ${res.statusCode})`
+				: `商城换会话未就绪(HTTP ${res.statusCode})`
+		);
+		err.errorCode = errorCode;
+		throw err;
 	}
 	// 约定响应 { token, expireAt(毫秒), staff:{name,scope,dealerName,brandName} };缺 expireAt 按 2 小时保守处理
 	const body = res.data || {};
@@ -240,20 +260,40 @@ export async function ensureMallSession(): Promise<MallSession> {
 		return pendingExchange;
 	}
 	pendingExchange = (async () => {
-		// 1. 签票
-		let ticketResult: StaffTicket;
-		try {
-			ticketResult = await issueTicket();
-		} catch (e: any) {
-			throw new MallSilentError(e?.message || "签发员工票失败");
+		// 票是 120 秒单次票:两机时钟偏移可能让刚签的票被商城判 TICKET_EXPIRED,
+		// 该码整链重试一次(最多两次签票+两次兑换),其余错误码不重试;
+		// 仍失败按静默降级路径抛错,用户无感
+		let lastError: MallSilentError | null = null;
+		for (let attempt = 1; attempt <= 2; attempt++) {
+			// 1. 签票(限流/未配置凭据等可读文案在 Error message 里,落 warn 供诊断)
+			let ticketResult: StaffTicket;
+			try {
+				ticketResult = await issueTicket();
+			} catch (e: any) {
+				console.warn(`[mall] 签发员工票失败: ${e?.message || e}`);
+				throw new MallSilentError(e?.message || "签发员工票失败");
+			}
+			// 2. 票换会话
+			try {
+				const session = await exchangeSession(
+					ticketResult.ticket,
+					ticketResult.mallBaseUrl
+				);
+				setSession(session);
+				return session;
+			} catch (e: any) {
+				lastError =
+					e instanceof MallSilentError
+						? e
+						: new MallSilentError(e?.message || "商城换会话失败");
+				// 仅票过期值得重签新票再试;未配置/无效/重放/停用重试无意义
+				if (lastError.errorCode !== "TICKET_EXPIRED") {
+					throw lastError;
+				}
+				console.warn(`[mall] 票被判过期,重签新票再试(${attempt}/2)`);
+			}
 		}
-		// 2. 票换会话
-		const session = await exchangeSession(
-			ticketResult.ticket,
-			ticketResult.mallBaseUrl
-		);
-		setSession(session);
-		return session;
+		throw lastError as MallSilentError;
 	})().finally(() => {
 		pendingExchange = null;
 	});
