@@ -82,7 +82,7 @@ export function useScan(
     const boxCodePattern = /^X\d{6}[A-Z]{2}\d{4}$/;
 
     let isValidFormat = false;
-    let source = 'normal';
+    const source = 'normal';
     let codeType = '';
 
     if (productCodePattern.test(code)) {
@@ -121,9 +121,11 @@ export function useScan(
       isValidFormat = true;
       codeType = 'box';
     } else if (miduoCodePattern.test(code)) {
-      isValidFormat = true;
-      source = 'miduo';
-      codeType = 'product';
+      // 米多码不再兼容出库发货，与扫到错误码同一逻辑拦截
+      ElMessage.warning(`米多码 ${code} 不支持出库扫描，请扫描系统产品码或箱码`);
+      playErrorSound();
+      scanInput.value = '';
+      return;
     }
 
     if (!isValidFormat) {
