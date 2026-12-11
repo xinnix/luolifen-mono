@@ -1,4 +1,4 @@
-import { Provide, Inject } from '@midwayjs/core';
+import { Provide, Inject, Logger, ILogger } from '@midwayjs/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
 import { Repository, Like, Equal } from 'typeorm';
 import * as jwt from 'jsonwebtoken';
@@ -51,6 +51,9 @@ export class StaffTicketService {
   @Inject()
   ctx: Context;
 
+  @Logger()
+  logger: ILogger;
+
   @Inject()
   staffScopeService: StaffScopeService;
 
@@ -89,12 +92,19 @@ export class StaffTicketService {
       staffUserId
     );
     if (!scope) {
+      // 生产加固(2026-12-11):失败分支留诊断日志,文案与 throw 行为不变
+      this.logger.warn(
+        `员工票签发失败 staffUserId=${staffUserId} reason=ACCOUNT_UNAVAILABLE 范围解析失败,账号不可用`
+      );
       throw new Error('账号不可用,请联系管理员');
     }
 
     // 3. 找签发凭据候选:美丽俱乐部的启用凭据,须含 staff:ticket 作用域
     const candidates = await this.loadIssuers();
     if (candidates.length === 0) {
+      this.logger.warn(
+        `员工票签发失败 staffUserId=${staffUserId} reason=CREDENTIAL_NOT_CONFIGURED 未配置美丽俱乐部凭据(或凭据未含 staff:ticket 作用域)`
+      );
       throw new Error('未配置美丽俱乐部凭据,无法签发');
     }
 
@@ -116,6 +126,9 @@ export class StaffTicketService {
       }
     }
     if (!brand || !issuer) {
+      this.logger.warn(
+        `员工票签发失败 staffUserId=${staffUserId} reason=BRAND_NOT_AUTHORIZED 员工品牌[${scope.brandIds}]无凭据授权品牌`
+      );
       throw new Error('品牌未授权,无法签发');
     }
 
@@ -124,6 +137,9 @@ export class StaffTicketService {
       brandId: Equal(brand.id),
     });
     if (!conf?.mallBaseUrl) {
+      this.logger.warn(
+        `员工票签发失败 staffUserId=${staffUserId} reason=MALL_BASE_URL_MISSING 品牌${brand.id}未配置 brand_conf.mallBaseUrl`
+      );
       throw new Error(`品牌 ${brand.id} 未配置美丽俱乐部地址`);
     }
 
@@ -168,6 +184,9 @@ export class StaffTicketService {
       t => t > now - StaffTicketService.RATE_LIMIT_WINDOW_MS
     );
     if (hits.length >= StaffTicketService.RATE_LIMIT_MAX) {
+      this.logger.warn(
+        `员工票签发失败 staffUserId=${staffUserId} reason=RATE_LIMITED 60秒窗口内签发超过${StaffTicketService.RATE_LIMIT_MAX}次`
+      );
       throw new Error('签发过于频繁,请稍后再试');
     }
     hits.push(now);
