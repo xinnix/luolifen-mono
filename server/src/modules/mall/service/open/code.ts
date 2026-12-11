@@ -232,10 +232,15 @@ export class MallOpenCodeService extends BaseService {
       if (!brandAllowed(credential.brandIds, existed.brandId)) {
         throw openError(403, 'BRAND_MISMATCH', '码的品牌与凭据不匹配');
       }
+      // 绑店两字段取码行当前值：幂等重入同样返回现值，不回溯核销时刻历史
+      const codeInfo = await this.itemCodeCodeEntity.findOneBy({
+        codeValue,
+      });
       return this.toClaimResult(
         existed,
         existed.points,
-        existed.expertBonus ?? null
+        existed.expertBonus ?? null,
+        codeInfo ?? null
       );
     }
 
@@ -311,7 +316,10 @@ export class MallOpenCodeService extends BaseService {
     return this.toClaimResult(
       claimRow,
       claimRow.points,
-      claimRow.expertBonus ?? null
+      claimRow.expertBonus ?? null,
+      // 核销事务不改动两字段（writeOffCodeInTx 只写 isSold/soldTime/buyerId），
+      // 事务前的码行读数即当前值
+      codeInfo
     );
   }
 
@@ -467,12 +475,16 @@ export class MallOpenCodeService extends BaseService {
 
   /**
    * 契约 ClaimResult 组装。
-   * soldAt 取核销行的 createTime（核销即售出登记时刻；幂等重试返回恒定值）
+   * soldAt 取核销行的 createTime（核销即售出登记时刻；幂等重试返回恒定值）。
+   * currentDealerId / isInStore（G6 扫码绑店补字段，2026-12-11 契约）取码行当前值，
+   * 不回溯核销时刻历史——调用方保证传入请求时刻的码行读数（fresh=事务前读数，
+   * 幂等 existed=现读）；码行缺失时兜底 null/false
    */
   private toClaimResult(
     row: ItemCodeClaimEntity,
     points: number,
-    expertBonus: ItemCodeClaimEntity['expertBonus']
+    expertBonus: ItemCodeClaimEntity['expertBonus'],
+    codeInfo: Pick<ItemCodeCodeEntity, 'currentDealerId' | 'isInStore'> | null
   ): ClaimResult {
     return {
       claimId: row.claimId,
@@ -481,6 +493,8 @@ export class MallOpenCodeService extends BaseService {
       productId: row.productId ?? null,
       soldAt: this.formatTime(row.createTime),
       expertBonus: expertBonus ?? null,
+      currentDealerId: codeInfo?.currentDealerId ?? null,
+      isInStore: codeInfo?.isInStore === 1,
     };
   }
 }

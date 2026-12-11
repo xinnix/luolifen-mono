@@ -1,8 +1,11 @@
 import {
+  ClaimResultSchema,
+  EXAMPLE_CLAIM_RESULT,
   OUTBOX_EVENT_TYPES,
   OUTBOX_PAYLOAD_CONTRACT,
   WARNING_KIND_MAP,
 } from '../src/modules/mall/open_mall_contract';
+import { MallOpenCodeService } from '../src/modules/mall/service/open/code';
 import { WarningWarningService } from '../src/modules/warning/service/warning';
 
 /**
@@ -348,5 +351,181 @@ describe('M3-C 顾客活动查询契约（customer_activity）', () => {
     expect(() =>
       CustomerActivityQuerySchema.parse({ staffUserId: 12, phone: '13800001111', size: 201 })
     ).toThrow();
+  });
+});
+
+// ============================================
+// G6 扫码绑店：code.claim 契约响应补 currentDealerId / isInStore（2026-12-11）
+// 契约文本与商城侧 shared 逐字一致；实现两路（fresh / 幂等 existed）都取
+// 码行 item_code_code 当前值，不回溯核销时刻历史——本块同时守护示例过
+// schema 与服务两路的字段装配。
+// ============================================
+
+describe('code.claim 契约响应（G6 扫码绑店补字段）', () => {
+  const PLAIN = 'LLF2026000100123456';
+
+  const credential = {
+    appId: 'test-app',
+    brandIds: ['*'],
+    scopes: ['code:claim'],
+    credentialId: 1,
+  };
+
+  const params = {
+    code: 'ENC-TOKEN',
+    claimRequestId: '9f1c2a34-5b6d-4e7f',
+    memberRef: 'usr_01HXQ8P3ZK',
+    phone: '13800000000',
+  };
+
+  /** 幂等重入用的既有核销行（与 params 同 claimRequestId；核销时刻在店 88） */
+  const existedRow = {
+    claimId: 'claim_0001a',
+    codeValue: PLAIN,
+    channel: 'mall',
+    claimRequestId: '9f1c2a34-5b6d-4e7f',
+    memberRef: 'usr_01HXQ8P3ZK',
+    phone: '13800000000',
+    points: 100,
+    status: 'CLAIMED',
+    brandId: 1,
+    productId: 501,
+    expertBonus: {
+      expertExternalId: 301,
+      phone: '13800000001',
+      amount: 20,
+      voucherId: 'v_9901',
+    },
+    createTime: new Date('2026-11-28T12:00:05'),
+  };
+
+  /**
+   * mock 协作者驱动真实 claim 链路（warning spec 同款风格）：
+   * codeInfo 即服务请求时刻读到的码行；existedRow 非空走幂等 existed 分支
+   */
+  const buildService = ({
+    codeInfo,
+    existedRow: existed = null,
+  }: {
+    codeInfo: Record<string, any>;
+    existedRow?: Record<string, any> | null;
+  }) => {
+    const svc = new MallOpenCodeService();
+    (svc as any).itemCodeBatchService = { decryptCode: () => PLAIN };
+    (svc as any).itemCodeCodeEntity = { findOneBy: async () => codeInfo };
+    (svc as any).itemCodeClaimEntity = { findOneBy: async () => existed };
+    (svc as any).productProductEntity = {
+      findOneBy: async () => ({ id: 501, buyPoint: 100, salePoint: 20, isEcommerce: 0 }),
+    };
+    (svc as any).productPointEntity = { findOneBy: async () => null };
+    (svc as any).confConfService = { isProductCodeExpired: async () => false };
+    (svc as any).logger = { warn: () => undefined, error: () => undefined };
+    const runner = {
+      manager: { findOne: async () => null },
+      connect: async () => undefined,
+      startTransaction: async () => undefined,
+      commitTransaction: async () => undefined,
+      rollbackTransaction: async () => undefined,
+      release: async () => undefined,
+    };
+    (svc as any).dataSource = { createQueryRunner: () => runner };
+    (svc as any).userAccountService = {
+      lockCodeForClaim: async () => ({ ...codeInfo, codeValue: PLAIN }),
+      recheckCodeClaimable: async () => undefined,
+      writeOffCodeInTx: async (_qr: any, _locked: any, opts: any) => ({
+        claimId: 'claim_new1',
+        codeValue: PLAIN,
+        channel: 'mall',
+        claimRequestId: opts.claim.claimRequestId,
+        memberRef: opts.claim.memberRef,
+        phone: opts.claim.phone,
+        points: opts.claim.points,
+        status: 'CLAIMED',
+        brandId: 1,
+        productId: opts.claim.productId,
+        expertBonus: opts.claim.expertBonus,
+        createTime: new Date('2026-12-11T12:00:05'),
+      }),
+    };
+    return svc;
+  };
+
+  it('EXAMPLE_CLAIM_RESULT 恒过 ClaimResultSchema（示例守护，含新字段）', () => {
+    expect(ClaimResultSchema.parse(EXAMPLE_CLAIM_RESULT)).toMatchObject({
+      currentDealerId: 88,
+      isInStore: true,
+    });
+  });
+
+  it('schema 形态：isInStore 缺失/非布尔拒绝，currentDealerId 可空', () => {
+    expect(() =>
+      ClaimResultSchema.parse({ ...EXAMPLE_CLAIM_RESULT, isInStore: undefined })
+    ).toThrow();
+    expect(() =>
+      ClaimResultSchema.parse({ ...EXAMPLE_CLAIM_RESULT, isInStore: 1 })
+    ).toThrow();
+    expect(
+      ClaimResultSchema.parse({ ...EXAMPLE_CLAIM_RESULT, currentDealerId: null })
+    ).toMatchObject({ currentDealerId: null, isInStore: true });
+  });
+
+  it('fresh 核销：响应带码行当前值（88 / isInStore=1 → true），整体过 schema', async () => {
+    const svc = buildService({
+      codeInfo: {
+        id: 7, codeValue: PLAIN, brandId: 1, productId: 501,
+        currentDealerId: 88, isInStore: 1,
+      },
+    });
+    const result = await svc.claim(params, credential);
+    expect(result.claimId).toBe('claim_new1');
+    expect(result.currentDealerId).toBe(88);
+    expect(result.isInStore).toBe(true);
+    expect(result.points).toBe(100);
+    expect(result.productId).toBe(501);
+    expect(result.expertBonus).toBeNull();
+    expect(ClaimResultSchema.safeParse(result).success).toBe(true);
+  });
+
+  it('fresh 核销：未进店的码（isInStore=0 → false），currentDealerId 照带', async () => {
+    const svc = buildService({
+      codeInfo: {
+        id: 7, codeValue: PLAIN, brandId: 1, productId: 501,
+        currentDealerId: 12, isInStore: 0,
+      },
+    });
+    const result = await svc.claim(params, credential);
+    expect(result.currentDealerId).toBe(12);
+    expect(result.isInStore).toBe(false);
+  });
+
+  it('幂等重入（existed 分支）：两字段取码行现值，不回溯核销时刻历史', async () => {
+    // 核销时刻在店 88（历史），现已转运出店（现值 null/0）——响应必须反映现值
+    const svc = buildService({
+      codeInfo: {
+        id: 7, codeValue: PLAIN, brandId: 1, productId: 501,
+        currentDealerId: null, isInStore: 0,
+      },
+      existedRow,
+    });
+    const result = await svc.claim(params, credential);
+    expect(result.claimId).toBe('claim_0001a');
+    expect(result.currentDealerId).toBeNull();
+    expect(result.isInStore).toBe(false);
+    // 幂等重试原样带回凭证与积分
+    expect(result.points).toBe(100);
+    expect(result.expertBonus).toMatchObject({ voucherId: 'v_9901' });
+  });
+
+  it('幂等重入：现值仍在店时同样带出（88 / true）', async () => {
+    const svc = buildService({
+      codeInfo: {
+        id: 7, codeValue: PLAIN, brandId: 1, productId: 501,
+        currentDealerId: 88, isInStore: 1,
+      },
+      existedRow,
+    });
+    const result = await svc.claim(params, credential);
+    expect(result.currentDealerId).toBe(88);
+    expect(result.isInStore).toBe(true);
   });
 });
