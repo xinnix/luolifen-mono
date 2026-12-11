@@ -5,6 +5,9 @@ import { router } from "../router";
 import { service } from "../service";
 import { useUserStore } from "./user";
 import { cancelPendingRefresh } from "../service/request";
+import { clearMallSession } from "../service/mall";
+import { resetStaffBadge } from "/@/state/staff-badge";
+import { resetNewsBadge } from "/@/state/news-badge";
 
 // 快照软上限，超出按 savedAt 淘汰最旧
 const MAX_SLOTS = 10;
@@ -185,10 +188,17 @@ const useAccountStore = defineStore("account", function () {
 			return false;
 		}
 
-		// 4、激活目标凭据
+		// 4、清商城会话与角标:mallToken 与账号绑定(约 2 小时有效),不清则切换后
+		// 商城域接口(today/健康度/营销资讯/角标)仍带旧账号会话,reLaunch 重建页面也
+		// 救不回来;角标是模块级 ref,跨页面重建残留旧账号数值,一并清零作废在途刷新
+		clearMallSession();
+		resetStaffBadge();
+		resetNewsBadge();
+
+		// 5、激活目标凭据
 		activate(target);
 
-		// 5、token 过期但 refreshToken 有效：独立静默刷新（不走 request.ts 队列）
+		// 6、token 过期但 refreshToken 有效：独立静默刷新（不走 request.ts 队列）
 		if (Date.now() >= target.tokenExpireAt) {
 			try {
 				const res = await service.staff.login.refreshToken({
@@ -212,7 +222,7 @@ const useAccountStore = defineStore("account", function () {
 			}
 		}
 
-		// 6、直连校验目标账号可用性
+		// 7、直连校验目标账号可用性
 		// 不走 user.get：其失败会自动 logout，会干扰回滚逻辑
 		try {
 			const info = await service.staff.info.person();
