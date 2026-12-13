@@ -199,28 +199,21 @@
 					</view>
 
 					<view class="lf-sec"><text class="lf-sec__title">数据速览</text></view>
-					<view v-if="today.metrics.length" class="lf-metrics">
+					<!-- 门店健康入口(H4,DEALER/HQ):速览网格第 5 张同款统计卡,
+					     大数字=待改善门店数,点击整卡进健康页;失败/空数据整卡隐藏 -->
+					<view v-if="today.metrics.length || healthSummary != null" class="lf-metrics">
 						<view v-for="(m, i) in today.metrics" :key="i" class="lf-metric">
 							<text class="lf-metric__v">{{ m.v }}</text>
 							<text class="lf-metric__l">{{ m.l }}</text>
 							<text v-if="m.d" class="lf-metric__d">{{ m.d }}</text>
 						</view>
+						<view v-if="healthSummary != null" class="lf-metric" @tap="toStoreHealth">
+							<text class="lf-metric__v">{{ healthSummary }}</text>
+							<text class="lf-metric__l">门店待改善</text>
+						</view>
 					</view>
 					<view v-else class="lf-card lf-card--flat state-card">
 						<text class="state-card__text">{{ error ? "数据速览暂不可用" : "暂无数据速览" }}</text>
-					</view>
-
-					<!-- 门店健康汇总条(H4,DEALER/HQ):门店 N 家 · 待改善 M 家,点击进健康页;
-					     失败/空数据整块隐藏(对齐健康 teaser 先例) -->
-					<view v-if="healthSummary" class="lf-card health-summary" @tap="toStoreHealth">
-						<view class="health-summary__spark">
-							<ui-icon name="sun" :size="30" color="#16A34A" />
-						</view>
-						<view class="health-summary__main">
-							<text class="health-summary__title">门店健康</text>
-							<text class="health-summary__meta">门店 {{ healthSummary.total }} 家 · 待改善 {{ healthSummary.warn }} 家</text>
-						</view>
-						<ui-icon name="chev" :size="28" color="#C4C4CC" />
 					</view>
 
 					<view class="lf-sec">
@@ -483,13 +476,13 @@ useStaffBadgeRefresh(loadToday);
 // 静默拉 days=1;失败/空数据整块隐藏(对齐营销资讯 teaser 的静默先例)。
 // scope 由健康接口响应自述,不另发身份请求:
 // - STORE/SELF:本店健康摘要卡(五维色点 + 综合分);
-// - DEALER/HQ:数据速览区汇总条「门店 N 家 · 待改善 M 家」
-//   (N = 当日快照行数,M = grade RED 数,口径与健康页列表一致)。
+// - DEALER/HQ:数据速览区第 5 张同款统计卡「门店待改善」
+//   (大数字 = 待改善门店数,即 grade RED 数,口径与健康页列表一致)。
 // 分档阈值镜像 STORE_HEALTH_DEFAULTS(80/50)。
 const storeHealth = ref<MallStaffHealthItem | null>(null);
 const storeHealthDate = ref("");
-// DEALER/HQ 形态的门店健康汇总;null = 不显示汇总条
-const healthSummary = ref<{ total: number; warn: number } | null>(null);
+// DEALER/HQ 形态的待改善门店数(grade RED 数);null = 不显示入口卡
+const healthSummary = ref<number | null>(null);
 
 function healthScoreColor(score: number | null): string {
 	if (score == null) return "#C4C4CC";
@@ -509,7 +502,7 @@ const storeHealthDots = computed(() => {
 
 const storeHealthScore = computed(() => storeHealth.value?.totalScore ?? null);
 
-/** 健康响应按形态分流到摘要卡 / 汇总条;失败(null)或空数据两者都清空隐藏 */
+/** 健康响应按形态分流到摘要卡 / 入口卡;失败(null)或空数据两者都清空隐藏 */
 function applyStoreHealth(res: MallStaffHealth | null) {
 	storeHealth.value = null;
 	healthSummary.value = null;
@@ -521,10 +514,7 @@ function applyStoreHealth(res: MallStaffHealth | null) {
 		storeHealth.value = rows[0];
 		storeHealthDate.value = res.dataDate;
 	} else {
-		healthSummary.value = {
-			total: rows.length,
-			warn: rows.filter((it) => it.grade === "RED").length,
-		};
+		healthSummary.value = rows.filter((it) => it.grade === "RED").length;
 	}
 }
 
@@ -845,42 +835,5 @@ function openNews(id: string) {
 	font-size: 24rpx;
 	color: #5a5a62;
 	font-weight: 600;
-}
-
-/* 门店健康汇总条(H4,DEALER/HQ) */
-.health-summary {
-	display: flex;
-	align-items: center;
-	gap: 16rpx;
-}
-
-.health-summary__spark {
-	width: 64rpx;
-	height: 64rpx;
-	border-radius: 16rpx;
-	background: #ecfdf5;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	flex: none;
-}
-
-.health-summary__main {
-	flex: 1;
-	display: flex;
-	flex-direction: column;
-	gap: 4rpx;
-	min-width: 0;
-}
-
-.health-summary__title {
-	font-size: 26rpx;
-	font-weight: 600;
-	color: #2a2a2e;
-}
-
-.health-summary__meta {
-	font-size: 23rpx;
-	color: #8a8a92;
 }
 </style>
