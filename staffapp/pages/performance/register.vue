@@ -21,7 +21,7 @@
 					<view class="lf-btn is-ghost is-sm again-btn" @tap="resetForNext">再记一笔</view>
 				</view>
 
-				<!-- 口述语音（微信小程序 + 插件可用才显示；语音不可用手动填写兜底） -->
+				<!-- 口述语音（微信小程序 + 录音可用才显示；语音不可用手动填写兜底） -->
 				<view v-if="voiceSupported" class="lf-card voice-card">
 					<view class="voice-head">
 						<text class="lf-card-title">口述登记</text>
@@ -35,7 +35,7 @@
 						@touchcancel="voiceStop"
 					>
 						<ui-icon name="mic" :size="40" color="#FFFFFF" />
-						<text class="mic-btn__text">{{ holding ? "松开 结束" : draftBusy ? "整理中…" : "按住 说话" }}</text>
+						<text class="mic-btn__text">{{ holding ? "松开 结束" : draftBusy ? "转写中…" : "按住 说话" }}</text>
 					</view>
 					<text v-if="recognizedText" class="voice-text">「{{ recognizedText }}」</text>
 					<!-- 草稿核对卡：AI 只出草稿，字段可改可清空，提交永远人手按 -->
@@ -128,13 +128,16 @@ const voice = createVoiceInput({
 		holding.value = true;
 		error.value = "";
 	},
-	onPartial: (t) => {
-		recognizedText.value = t;
+	// 服务端整段转写无实时逐字文本:松手后展示「转写中」(draftBusy 覆盖转写+草稿全程)
+	onTranscribing: () => {
+		draftBusy.value = true;
+		recognizedText.value = "";
 	},
 	onFinal: (t) => {
 		holding.value = false;
 		recognizedText.value = t;
 		if (!t || !t.trim()) {
+			draftBusy.value = false;
 			toast("没听清，再按住说一次试试");
 			return;
 		}
@@ -142,9 +145,11 @@ const voice = createVoiceInput({
 	},
 	onError: (message) => {
 		holding.value = false;
+		draftBusy.value = false;
 		toast(message);
 	},
 });
+const voiceSupported = voice.supported;
 
 function voiceStart() {
 	if (busy.value || draftBusy.value || result.value) return;

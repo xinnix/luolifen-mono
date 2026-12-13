@@ -1,6 +1,7 @@
 import { CoolController, BaseController } from '@cool-midway/core';
-import { Body, Get, Inject, Post, Query } from '@midwayjs/core';
+import { Body, Fields, Files, Get, Inject, Post, Query } from '@midwayjs/core';
 import { StaffBXService } from '../../service/b_x';
+import { StaffVoiceService } from '../../service/voice';
 import { StaffGuardService } from '../../service/guard';
 import { StaffScopeService } from '../../service/scope';
 import { StaffStaffEntity } from '../../entity/staff';
@@ -17,6 +18,9 @@ export class AppStaffBXController extends BaseController {
 
   @Inject()
   bxService: StaffBXService;
+
+  @Inject()
+  voiceService: StaffVoiceService;
 
   @Inject()
   guard: StaffGuardService;
@@ -77,6 +81,16 @@ export class AppStaffBXController extends BaseController {
     }
     const scope = await this.guard.currentScope();
     return this.ok(await this.bxService.verifyCoupon(scope, parsed.data));
+  }
+
+  @Post('/voice/transcribe', { summary: '员工端口述语音转写(口述业绩用)' })
+  async transcribeVoice(
+    @Files() files: Array<{ data: Buffer; size?: number; filename?: string }>,
+    @Fields() _fields: Record<string, any>
+  ) {
+    // 语音是通用工具:只验登录与账号可用,不消费门店/品牌范围
+    await this.guard.currentScope();
+    return this.ok(await this.voiceService.transcribe(files?.[0]));
   }
 
   @Get('/product/manual', { summary: '员工端产品手册' })

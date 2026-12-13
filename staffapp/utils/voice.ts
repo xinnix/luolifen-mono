@@ -1,18 +1,23 @@
 /**
- * 按住说话（语音→文字）：微信「同声传译」插件，只有微信小程序端可用（M4-C）。
- * 契约搬开颜 apps/kaiyan/src/utils/voice.ts（搬契约不搬码）：插件 provider/appId、
- * 按住说话→文本、manager 疑似跨页面单例的回调路由、错误转人话。
- * H5 / 插件不可用时 supported=false，页面隐藏麦克风入口（手动填写是兜底，页面不依赖语音）。
+ * 按住说话(语音→文字):录音上传 → mono /app/staff/bx/voice/transcribe → 美丽俱乐部 ASR(add-staff-voice-asr)。
+ * 契约对齐美丽俱乐部 apps/miniapp useAssistantVoice:mp3 ≤60s、松手上传、<800ms 太短丢弃、
+ * 授权拒绝引导 openSetting。仅微信小程序端启用(H5 录音兼容性参差且生产仅小程序,supported=false 隐藏入口)。
+ * 与旧 WechatSI 插件版的差异:录音过程无实时逐字文本(服务端整段转写),
+ * 松手后先回调 onTranscribing(页面展示「转写中」),全文经 onFinal 回来。
+ * 手动填写是兜底,页面不依赖语音。
  */
+
+import { useStore } from "/@/cool/store";
+import { config } from "/@/config";
 
 export interface VoiceInputOptions {
 	/** 按下并真正开始录音 */
 	onStart?: () => void;
-	/** 识别中的当前整句临时文本（不是增量片段） */
-	onPartial?: (text: string) => void;
-	/** 松手后的最终文本；一个字都没听清时是空串 */
+	/** 松手后、转写返回前(页面展示「转写中」) */
+	onTranscribing?: () => void;
+	/** 转写完成;一个字都没听清时是空串 */
 	onFinal?: (text: string) => void;
-	/** 权限被拒 / 网络 / 识别失败；message 已是给人看的中文 */
+	/** 权限被拒 / 网络 / 识别失败;message 已是给人看的中文 */
 	onError?: (message: string) => void;
 }
 
@@ -21,69 +26,116 @@ export interface VoiceInput {
 	supported: boolean;
 	/** 按下时调用 */
 	start(): void;
-	/** 松手时调用；最终文本经 onFinal 回来 */
+	/** 松手时调用;最终文本经 onFinal 回来 */
 	stop(): void;
 }
 
-interface WechatSIRecordRecognitionManager {
-	start(options: { lang?: string; duration?: number }): void;
-	stop(): void;
-	onStart: (callback: () => void) => void;
-	onRecognize: (callback: (res: { result?: string }) => void) => void;
-	onStop: (callback: (res: { result?: string }) => void) => void;
-	onError: (callback: (res: { retcode?: number; msg?: string }) => void) => void;
-}
-
-// manager 疑似跨页面单例：回调统一路由给「最近一次 start 的那一页」，
-// 避免栈里还活着的旧页面把回调覆盖掉
-let active: VoiceInputOptions | null = null;
-let manager: WechatSIRecordRecognitionManager | null | undefined;
-
-function readableError(retcode?: number): string {
-	if (retcode === 10005) return "无法录音：请在小程序设置里允许使用麦克风";
-	if (retcode === -1) return "没听清，松开重说一次试试";
-	return `语音识别失败（${retcode ?? "?"}），请重试或手动填写`;
-}
-
-function ensureManager(): WechatSIRecordRecognitionManager | null {
-	if (manager !== undefined) return manager;
-	// requirePlugin 是微信小程序运行时的全局；H5 上没有，靠 typeof 守卫短路
-	if (typeof requirePlugin === "undefined") {
-		manager = null;
-		return manager;
-	}
-	try {
-		const plugin = requirePlugin("WechatSI") as {
-			getRecordRecognitionManager(): WechatSIRecordRecognitionManager;
-		};
-		manager = plugin.getRecordRecognitionManager();
-		manager.onStart = () => active?.onStart?.();
-		manager.onRecognize = (res) => active?.onPartial?.(res.result ?? "");
-		manager.onStop = (res) => active?.onFinal?.(res.result ?? "");
-		manager.onError = (res) => active?.onError?.(readableError(res.retcode));
-	} catch {
-		manager = null;
-	}
-	return manager;
-}
+/** 最短有效录音(ms):过短丢弃避免空识别 */
+const MIN_HOLD_MS = 800;
+/** 单次录音上限(ms):RecorderManager duration 参数,到点自动 onStop */
+const MAX_HOLD_MS = 60000;
 
 export function createVoiceInput(options: VoiceInputOptions): VoiceInput {
-	const supported = ensureManager() !== null;
+	// #ifdef MP-WEIXIN
+	const supported = typeof uni.getRecorderManager === "function";
+	// #endif
+	// #ifndef MP-WEIXIN
+	const supported = false;
+	// #endif
+
 	let holding = false;
+	let transcribing = false;
+	let holdStartAt = 0;
+	let recorder: UniApp.RecorderManager | null = null;
+
+	function ensureRecorder(): UniApp.RecorderManager {
+		if (recorder) return recorder;
+		recorder = uni.getRecorderManager();
+		// 松手/到点 → 上传转写;取消与过短丢弃
+		recorder.onStop((res) => {
+			holding = false;
+			const heldMs = Date.now() - holdStartAt;
+			if (!res.tempFilePath || heldMs < MIN_HOLD_MS) {
+				options.onError?.("说话时间太短，请按住再说");
+				return;
+			}
+			options.onTranscribing?.();
+			transcribe(res.tempFilePath);
+		});
+		recorder.onError((res) => {
+			holding = false;
+			// 授权拒绝(start 时自动弹授权窗,用户拒绝后走这里):引导去设置页开权限
+			if (/auth|deny|permission/i.test(res.errMsg ?? "")) {
+				uni.showModal({
+					title: "需要录音权限",
+					content: "语音输入需要使用麦克风，请在设置中允许",
+					confirmText: "去设置",
+					success: (r) => {
+						if (r.confirm) uni.openSetting();
+					},
+				});
+				options.onError?.("无法录音：请在设置里允许使用麦克风");
+				return;
+			}
+			options.onError?.("录音失败，请重试或手动填写");
+		});
+		return recorder;
+	}
+
+	/** 上传录音 → mono 转写端点(不走 EPS service 封装:uni.request 不支持文件) */
+	function transcribe(filePath: string) {
+		transcribing = true;
+		const { user } = useStore();
+		uni.uploadFile({
+			url: `${config.baseUrl}/app/staff/bx/voice/transcribe`,
+			filePath,
+			name: "file",
+			header: {
+				AuthorizationStaff: user.token || "",
+			},
+			success(res) {
+				try {
+					const { code, data, message } = JSON.parse(res.data) as {
+						code: number;
+						data?: { text?: string };
+						message?: string;
+					};
+					if (code == 1000) {
+						options.onFinal?.((data?.text ?? "").trim());
+					} else {
+						// mono/上游的中文文案原样透出(登录失效/未开放/识别失败等)
+						options.onError?.(message || "语音识别失败，请重试或改用文字输入");
+					}
+				} catch {
+					options.onError?.("语音识别失败，请重试或改用文字输入");
+				}
+			},
+			fail() {
+				options.onError?.("语音识别失败，请重试或改用文字输入");
+			},
+			complete() {
+				transcribing = false;
+			},
+		});
+	}
+
 	return {
 		supported,
 		start() {
-			const m = ensureManager();
-			if (!m || holding) return;
+			if (!supported || holding || transcribing) return;
+			// 未授权时 start() 自动弹授权窗;拒绝走 onError → 引导 openSetting
+			holdStartAt = Date.now();
 			holding = true;
-			active = options;
-			m.start({ lang: "zh_CN", duration: 60000 });
+			ensureRecorder().start({ format: "mp3", duration: MAX_HOLD_MS });
 		},
 		stop() {
-			holding = false;
-			const m = ensureManager();
-			// 只停自己发起的录音：别的页面正在录时不跟着摁停
-			if (m && active === options) m.stop();
+			if (!holding) return;
+			// 松手 → recorder.onStop → transcribe
+			try {
+				recorder?.stop();
+			} catch {
+				// 已停止/未起录时 stop 抛错:忽略
+			}
 		},
 	};
 }

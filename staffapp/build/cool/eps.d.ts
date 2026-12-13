@@ -3584,6 +3584,11 @@ declare namespace Eps {
 		customer_activity(data?: any): Promise<any>;
 
 		/**
+		 * store_metrics
+		 */
+		store_metrics(data?: any): Promise<any>;
+
+		/**
 		 * performance
 		 */
 		performance(data?: any): Promise<any>;
@@ -3613,6 +3618,7 @@ declare namespace Eps {
 		 */
 		permission: {
 			customer_activity: string;
+			store_metrics: string;
 			performance: string;
 			inventory: string;
 			transfers: string;
@@ -3625,6 +3631,7 @@ declare namespace Eps {
 		 */
 		_permission: {
 			customer_activity: boolean;
+			store_metrics: boolean;
 			performance: boolean;
 			inventory: boolean;
 			transfers: boolean;
@@ -4619,6 +4626,11 @@ declare namespace Eps {
 		activate(data?: any): Promise<any>;
 
 		/**
+		 * 员工端口述语音转写(口述业绩用)
+		 */
+		transcribe(data?: any): Promise<any>;
+
+		/**
 		 * 员工端业绩登记(美导)
 		 */
 		add(data?: any): Promise<any>;
@@ -4643,6 +4655,7 @@ declare namespace Eps {
 		 */
 		permission: {
 			activate: string;
+			transcribe: string;
 			add: string;
 			register: string;
 			manual: string;
@@ -4654,6 +4667,7 @@ declare namespace Eps {
 		 */
 		_permission: {
 			activate: boolean;
+			transcribe: boolean;
 			add: boolean;
 			register: boolean;
 			manual: boolean;

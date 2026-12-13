@@ -4252,6 +4252,11 @@ declare namespace Eps {
 		identity?: string;
 
 		/**
+		 * 身份id
+		 */
+		identityExtId?: number;
+
+		/**
 		 * 名称
 		 */
 		expertDealerName?: string;
