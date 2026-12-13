@@ -32,7 +32,8 @@
 					}}</view>
 					<view class="user-meta">
 						<text class="role-text">{{
-							user.info?.admin?.roleName || user.info?.roleName || "未知角色"
+							mapRoleLabel(user.info?.admin?.roleName || user.info?.roleName) ||
+							"未知角色"
 						}}</text>
 						<text class="dealer-text">{{
 							user.info?.admin?.dealerName || user.info?.dealerName || "未知经销商"
@@ -166,7 +167,7 @@
 					<view
 						class="function-item"
 						@click="goToProductExpert"
-						v-if="(user.info?.admin?.roleName || '').includes('店长')"
+						v-if="mapRoleLabel(user.info?.admin?.roleName).includes('店长')"
 					>
 						<view class="function-icon expert">
 							<uni-icons type="staff" size="24" color="#7C3AED"></uni-icons>
@@ -203,6 +204,7 @@
 <script lang="ts" setup>
 import { ref, computed } from "vue";
 import { useUserStore } from "/@/cool/store/user";
+import { mapRoleLabel } from "/@/utils/staff-roles";
 import Tabbar from "./components/tabbar.vue";
 import AccountSwitch from "/@/components/account-switch.vue";
 import AiSheet from "/@/components/ai-sheet.vue";

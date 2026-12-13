@@ -34,7 +34,7 @@
 							<text class="dealer">{{ slot.dealerName || "未关联门店" }}</text>
 							<text class="meta">
 								{{ slot.loginType === "mini" ? "微信登录" : slot.username }}
-								<template v-if="slot.roleName"> · {{ slot.roleName }}</template>
+								<template v-if="slot.roleName"> · {{ mapRoleLabel(slot.roleName) }}</template>
 							</text>
 						</view>
 
@@ -92,6 +92,7 @@
 <script lang="ts" setup>
 import { computed, reactive, ref, watch } from "vue";
 import { useCool, useStore } from "/@/cool";
+import { mapRoleLabel } from "/@/utils/staff-roles";
 import type { AccountSlot } from "/@/cool/store/account";
 
 const props = defineProps({

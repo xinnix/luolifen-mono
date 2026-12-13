@@ -52,6 +52,7 @@ import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import Tabbar from "./components/tabbar.vue";
 import { useUserStore } from "/@/cool/store/user";
+import { mapRoleLabel } from "/@/utils/staff-roles";
 
 const { service } = useCool();
 const { t } = useI18n();
@@ -68,8 +69,8 @@ const userAvatar = computed(
 	() => user.info?.admin?.headImg || user.info?.avatar || "",
 );
 
-// 角色（店长/美容师等）
-const roleName = computed(() => user.info?.admin?.roleName || "未关联");
+// 角色（店长/美容师等）；机器键（store_manager 等）译中文，未知键原样
+const roleName = computed(() => mapRoleLabel(user.info?.admin?.roleName) || "未关联");
 
 // 所属经销商/门店名称
 const dealerName = computed(() => user.info?.dealerName || "未关联经销商");

@@ -302,6 +302,7 @@ import { useStaffBadgeRefresh } from "/@/hooks/staff-badge";
 import { toast } from "/@/utils/feedback";
 import { staffServiceErrorMessage } from "/@/utils/staff-errors";
 import { kindOf, toneOf } from "/@/utils/staff-view";
+import { mapRoleLabel, mapScopeLabel } from "/@/utils/staff-roles";
 
 const user = useUserStore();
 const sheetVisible = ref(false);
@@ -408,17 +409,12 @@ function applyIdentity(staff: any = {}) {
 	const info: any = user.info || {};
 	const admin = info.admin || {};
 	const scope = String(staff.scope || "");
-	const scopeLabel: Record<string, string> = {
-		HQ: "总部",
-		DEALER: "经销商",
-		STORE: "门店",
-		SELF: "美容师 / 美导",
-	};
 	const name = staff.name || admin.name || info.name || info.nickname || info.username || "员工";
 	identity.value = {
 		name: String(name),
 		short: String(name).slice(0, 1),
-		role: admin.roleName || scopeLabel[scope] || "员工",
+		// roleName 可能是机器键（如 dealer_op），统一走映射译中文，scope 兜底
+		role: mapRoleLabel(admin.roleName) || mapScopeLabel(scope) || "员工",
 		store: staff.dealerName || admin.dealer?.name || info.dealerName || "未关联门店",
 		bg: scope === "HQ" || scope === "DEALER" ? "#ECFDF5" : "#EFF6FF",
 		fg: scope === "HQ" || scope === "DEALER" ? "#047857" : "#1D4ED8",

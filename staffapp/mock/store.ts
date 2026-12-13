@@ -5,6 +5,7 @@
  * 真实接口接入后，把这里的状态与方法替换成 store / service 调用即可。
  */
 import { reactive } from "vue";
+import { mapRoleLabel } from "/@/utils/staff-roles";
 import {
 	DONE_SEEDS,
 	KIND,
@@ -40,7 +41,8 @@ export function kindLabel(kind: string) {
 /** 根据真实登录身份推导演示角色 */
 export function deriveRole(info: any): RoleKey {
 	const admin = info?.admin;
-	const roleName: string = admin?.roleName || "";
+	// 机器键（store_manager 等）译中文后再做「店长」判断，中英文键都命中
+	const roleName: string = mapRoleLabel(admin?.roleName || "");
 	const isStore = admin?.dealer?.isStore;
 
 	if (roleName.includes("店长")) {
