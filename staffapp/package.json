@@ -6,7 +6,8 @@
 		"dev": "UNI_INPUT_DIR=$(pwd) uni",
 		"dev:mp-weixin": "UNI_INPUT_DIR=$(pwd) uni -p mp-weixin",
 		"build": "UNI_INPUT_DIR=$(pwd) uni build",
-		"build:mp-weixin": "UNI_INPUT_DIR=$(pwd) uni build -p mp-weixin"
+		"build:mp-weixin": "UNI_INPUT_DIR=$(pwd) uni build -p mp-weixin",
+		"test": "vitest run"
 	},
 	"dependencies": {
 		"@dcloudio/uni-app": "3.0.0-5000520260324001",
@@ -40,6 +41,7 @@
 		"@vue/tsconfig": "^0.5.1",
 		"sass": "^1.98.0",
 		"typescript": "~5.5.4",
-		"vite": "5.2.8"
+		"vite": "5.2.8",
+		"vitest": "^2.1.9"
 	}
 }
