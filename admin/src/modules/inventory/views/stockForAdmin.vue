@@ -1,35 +1,37 @@
 <template>
 	<cl-crud ref="Crud">
 		<cl-row>
-			<!-- 经销商树形选择 -->
-
 			<!-- 刷新按钮 -->
 			<cl-refresh-btn />
+			<!-- 导出按钮 -->
+			<cl-export-btn :columns="Table?.columns" :data="onExportData" />
 			<cl-flex1 />
-			<!-- 品牌筛选 -->
-			<el-select 
-				v-model="selectedBrandId" 
-				placeholder="按品牌筛选" 
-				clearable 
+			<!-- 品牌筛选：默认当前管理员可管理品牌，不可清空 -->
+			<el-select
+				v-model="selectedBrandId"
+				placeholder="按品牌筛选"
+				filterable
 				style="width: 200px; margin-right: 10px"
 				@change="handleBrandChange"
 			>
-				<el-option label="全部品牌" :value="''" />
-				<el-option 
-					v-for="brand in brandList" 
-					:key="brand.id" 
-					:label="brand.name" 
-					:value="brand.id" 
+				<el-option
+					v-for="brand in brandOptions"
+					:key="brand.value"
+					:label="brand.label"
+					:value="brand.value"
 				/>
 			</el-select>
-			<!-- 经销商筛选 -->
-			<el-tree-select
-v-model="selectedDealerId" :data="dealerTreeData" :props="{
-				label: 'name',
-				children: 'children',
-				value: 'id'
-			}" placeholder="按经销商筛选" clearable style="width: 300px; margin-right: 10px" @change="handleDealerChange"
-				:check-strictly="true" />
+			<!-- 经销商筛选：懒加载树浏览 + 关键字平铺检索（参照出库面板/出库统计） -->
+			<dealer-search-tree-picker
+				v-model="selectedDealerId"
+				style="width: 300px"
+				placeholder="展开选择或输入名称/编号搜索"
+				:load="loadDealerTreeLazy"
+				:search="searchDealerOptions"
+				:cache-data="pickerCache"
+				:extra-options="[{ id: 1, label: '总部' }]"
+				@change="handleDealerChange"
+			/>
 		</cl-row>
 
 		<cl-row>
@@ -49,29 +51,157 @@ v-model="selectedDealerId" :data="dealerTreeData" :props="{
 </template>
 
 <script lang="ts" setup>
-import { useCrud, useTable, useAdvSearch } from '@cool-vue/crud';
+import { useCrud, useTable } from '@cool-vue/crud';
 import { useCool } from '/@/cool';
 import { useI18n } from 'vue-i18n';
 import { computed, ref, reactive, h, onMounted } from 'vue';
 import { ElMessage } from 'element-plus';
+import dayjs from 'dayjs';
+import { useUserStore } from '/@/modules/base/store/user';
+import DealerSearchTreePicker from '../components/DealerSearchTreePicker.vue';
 
 const { service } = useCool();
 const { t } = useI18n();
+const user = useUserStore();
 
-// 经销商树形数据
-interface DealerNode {
-	id?: number;
-	name: string;
-	parentId?: number;
-	children?: DealerNode[];
+// ============ 品牌筛选 ============
+
+// 品牌列表（仅启用品牌）
+const brandList = ref<any[]>([]);
+// 未加载时 undefined（显示占位符）；「全部品牌」用 0 哨兵——
+// el-select 对空字符串 value 会回显占位符而非选项名，故不能用 ''
+const selectedBrandId = ref<number | undefined>(undefined);
+
+// 品牌下拉选项：限定在当前管理员可管理品牌范围内
+// （brandIds 后端为 simple-array string[]，须 String() 比对，勿用 number 直接比）。
+// 可管辖全部品牌（超管/未配置 brandIds）时提供「全部品牌」显式选项（value=0，等效不过滤）；
+// select 不带 clearable，保证品牌筛选永远有值、不可清空（与 dealerForAdmin 口径一致）
+const brandOptions = computed(() => {
+	const userBrandIds = (user.info as any)?.brandIds;
+	let opts = brandList.value.map((x: any) => ({ label: x.name, value: x.id }));
+	if (userBrandIds && userBrandIds.length > 0) {
+		opts = opts.filter((x: any) => userBrandIds.includes(String(x.value)));
+	}
+	const canViewAllBrands =
+		!userBrandIds ||
+		userBrandIds.length === 0 ||
+		brandList.value.every((x: any) => userBrandIds.includes(String(x.id)));
+	if (canViewAllBrands && opts.length > 1) {
+		opts = [{ label: '全部品牌', value: 0 }, ...opts];
+	}
+	return opts;
+});
+
+// 获取品牌列表，并在就绪后设置默认品牌 + 首次刷新表格
+// （首次刷新统一走这里，避免 useCrud 先用无品牌条件请求一次）
+const getBrandList = async () => {
+	try {
+		const res = await service.brand.brand.list({ status: 1 });
+		brandList.value = res || [];
+	} catch (error) {
+		console.error('获取品牌数据失败:', error);
+		ElMessage.error('获取品牌数据失败');
+	}
+	// 默认选中第一个可管理品牌；品牌接口失败时兜底为全部品牌，保证表格有数据
+	const first = brandOptions.value.find((x: any) => x.value !== 0);
+	selectedBrandId.value = first ? first.value : 0;
+	refresh({ brandId: selectedBrandId.value || undefined });
+};
+
+// 处理品牌选择变化（不可清空；「全部品牌」为显式 0，等效不过滤）
+const handleBrandChange = (value: number) => {
+	selectedBrandId.value = value;
+	refresh({
+		dealerId: selectedDealerId.value || undefined,
+		brandId: value || undefined
+	});
+};
+
+// ============ 经销商筛选 ============
+
+// 参照出库统计 outboundStats：懒加载树浏览 + 关键字平铺检索（DealerSearchTreePicker）。
+// 口径：根层为总部(1)直属下级、逐层展开（仅启用经销商）；总部本身通过顶部快捷项选择；
+// 清除已选 = 查看全部经销商。树/检索均不带品牌过滤——库存的品牌来自产品维度，
+// 与经销商代理品牌（brandIds）独立，按代理品牌过滤会造成漏项（同 outboundStats 的取舍）。
+const pickerCache = ref<any[]>([{ id: 1, name: '总部', label: '总部' }]);
+const selectedDealerId = ref<number | undefined>(undefined);
+
+// 树节点展示名：名称 + 编号便于核认
+const dealerTreeLabel = (d: any) => (d.dealerCode ? `${d.name} (${d.dealerCode})` : d.name);
+
+// 拉取某层子经销商（启用）并写入展示缓存（供选中名回显）
+async function fetchDealerChildren(parentId: number) {
+	const res = await service.dealer.dealer.list({ parentId, status: 1 });
+	const children = (res || []).map((d: any) => ({
+		id: d.id,
+		name: d.name,
+		label: dealerTreeLabel(d),
+		value: d.id,
+		dealerCode: d.dealerCode,
+		parentId: d.parentId,
+		level: d.level,
+		isLeaf: d.level >= 2 || d.isStore === 1
+	}));
+	children.forEach((c: any) => {
+		if (!pickerCache.value.some((x) => x.id === c.id)) {
+			pickerCache.value.push(c);
+		}
+	});
+	return children;
 }
 
-const dealerTreeData = ref<DealerNode[]>([]);
-const selectedDealerId = ref<number | null>(null);
+// 根层单飞加载：挂载预热与树首次渲染共用同一次请求，打开面板无需等待
+let rootLoadPromise: Promise<any[]> | null = null;
+function loadDealerRoot(): Promise<any[]> {
+	if (!rootLoadPromise) {
+		rootLoadPromise = fetchDealerChildren(1).catch((err) => {
+			// 失败后清空缓存请求，允许树再次展开时重试
+			rootLoadPromise = null;
+			throw err;
+		});
+	}
+	return rootLoadPromise;
+}
 
-// 品牌数据
-const brandList = ref<any[]>([]);
-const selectedBrandId = ref<string>('');
+// 懒加载树：根层为总部直属下级，逐层展开
+const loadDealerTreeLazy = async (node: any, resolve: (data: any[]) => void) => {
+	try {
+		const children =
+			node.level === 0 ? await loadDealerRoot() : await fetchDealerChildren(node.data.id);
+		resolve(children);
+	} catch (error) {
+		console.error('加载经销商树失败:', error);
+		resolve([]);
+	}
+};
+
+// 关键字检索：总部下辖全部层级平铺（名称/编号模糊，启用+未删除，后端 dealer.search）
+const searchDealerOptions = async (keyWord: string) => {
+	const kw = (keyWord || '').trim();
+	if (!kw) return [];
+	const res = await service.dealer.dealer.search({ parentId: 1, keyWord: kw });
+	const rows = (res || []).map((d: any) => ({
+		id: d.id,
+		name: d.name,
+		dealerCode: d.dealerCode,
+		level: d.level,
+		label: dealerTreeLabel(d)
+	}));
+	rows.forEach((r: any) => {
+		if (!pickerCache.value.some((x) => x.id === r.id)) {
+			pickerCache.value.push(r);
+		}
+	});
+	return rows;
+};
+
+// 处理经销商选择变化：精确匹配该经销商库存（清除 = 全部经销商）
+const handleDealerChange = (value?: number) => {
+	refresh({
+		dealerId: value || undefined,
+		brandId: selectedBrandId.value || undefined
+	});
+};
 
 // 全局配置数据
 const globalConfig = ref<any>({
@@ -80,19 +210,6 @@ const globalConfig = ref<any>({
 	storeHighStockThreshold: 500,
 	storeLowStockThreshold: 50
 });
-
-// 获取品牌列表数据
-const getBrandList = async () => {
-	try {
-		const res = await service.brand.brand.list({ status: 1 });
-		if (res) {
-			brandList.value = res;
-		}
-	} catch (error) {
-		console.error('获取品牌数据失败:', error);
-		ElMessage.error('获取品牌数据失败');
-	}
-};
 
 // 获取全局配置
 const getGlobalConfig = async () => {
@@ -107,75 +224,13 @@ const getGlobalConfig = async () => {
 	}
 };
 
-// 获取经销商树形数据
-const getDealerTreeData = async () => {
-	try {
-		const res = await service.dealer.dealer.list();
-		if (res) {
-			// 构建树形结构
-			const buildTree = (items: any[]): DealerNode[] => {
-				const map: Record<number, DealerNode> = {};
-				const roots: DealerNode[] = [];
-
-				// 首先创建一个映射表
-				items.forEach(item => {
-					if (item.id) {
-						map[item.id] = { ...item, children: [] };
-					}
-				});
-
-				// 构建树形结构
-				items.forEach(item => {
-					if (item.parentId && item.id) {
-						if (map[item.parentId]) {
-							map[item.parentId].children?.push(map[item.id]);
-						}
-					} else if (item.id) {
-						roots.push(map[item.id]);
-					}
-				});
-
-				return roots;
-			};
-
-			dealerTreeData.value = buildTree(res);
-			console.log(dealerTreeData.value);
-		}
-	} catch (error) {
-		console.error('获取经销商数据失败:', error);
-		ElMessage.error('获取经销商数据失败');
-	}
-};
-
-// 处理经销商选择变化
-const handleDealerChange = value => {
-	if (value) {
-		refresh({ 
-			dealerId: value, 
-			brandId: selectedBrandId.value || undefined 
-		});
-	} else {
-		refresh({
-			dealerId: null,
-			brandId: selectedBrandId.value || undefined
-		});
-	}
-};
-
-// 处理品牌选择变化
-const handleBrandChange = value => {
-	selectedBrandId.value = value;
-	refresh({ 
-		dealerId: selectedDealerId.value,
-		brandId: value || undefined
-	});
-};
-
 // 页面加载时获取数据
 onMounted(() => {
-	getDealerTreeData();
-	getBrandList();
+	// 预热经销商树首层：打开面板时数据已就绪（未就绪时选择器内有根层加载指示兜底）
+	loadDealerRoot().catch(() => {});
 	getGlobalConfig();
+	// 品牌列表就绪后设置默认品牌并首次刷新表格
+	getBrandList();
 });
 
 // 库存调整数据
@@ -315,19 +370,44 @@ const Table = useTable({
 	]
 });
 
-// cl-crud
-const Crud = useCrud(
-	{
-		service: service.inventory.stock
-	},
-	app => {
-		app.refresh({});
-	}
-);
+// cl-crud（首次刷新由 getBrandList 在默认品牌就绪后执行，避免无品牌条件的重复请求）
+const Crud = useCrud({
+	service: service.inventory.stock
+});
 
 // 刷新
 function refresh(params?: any) {
 	Crud.value?.refresh(params);
+}
+
+// 导出：走分页接口循环取全量，复用当前品牌/经销商筛选。
+// 注意 cl-export-btn 的 data 函数不会自动应用列 formatter，
+// 虚拟列（库存状态）与时间列需在此处转成展示值
+async function onExportData() {
+	try {
+		const all: any[] = [];
+		const size = 1000;
+		const base: any = {
+			brandId: Crud.value?.params?.brandId,
+			dealerId: Crud.value?.params?.dealerId
+		};
+		for (let page = 1; ; page++) {
+			const res = await service.inventory.stock.page({ ...base, page, size });
+			const list = res.list || [];
+			all.push(...list);
+			const total = res.pagination?.total ?? 0;
+			if (list.length < size || all.length >= total) break;
+		}
+		return all.map((item: any) => ({
+			...item,
+			warningStatus: getStockStatus(item).text,
+			updateTime: item.updateTime ? dayjs(item.updateTime).format('YYYY-MM-DD HH:mm:ss') : ''
+		}));
+	} catch (error) {
+		console.error('导出库存数据失败:', error);
+		ElMessage.error('导出失败，请稍后重试');
+		return null;
+	}
 }
 </script>
 
