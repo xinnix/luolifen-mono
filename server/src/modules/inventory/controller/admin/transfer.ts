@@ -16,7 +16,7 @@ import { InventoryTransferEntity } from '../../entity/transfer';
   entity: InventoryTransferEntity,
   service: InventoryTransferService,
   pageQueryOp: {
-    fieldEq: ['status', 'type', 'exceptionStatus', 'brandId'],
+    fieldEq: ['status', 'type', 'exceptionStatus', 'brandId', 'isQuickReturn'],
     // 关键字筛选不再用 keyWordLikeFields：keyWord 在 where 中智能路由
     // （码格式 → 按码追踪，否则 → 经销商名称/流转单号/产品名称模糊查询，见 InventoryTransferService.buildKeyWordCondition）
     where: async ctx => {
