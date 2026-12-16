@@ -21,6 +21,18 @@
 					:value="brand.value"
 				/>
 			</el-select>
+			<!-- 机构类型筛选：总部/区域经销商/门店，清空 = 全部机构 -->
+			<el-select
+				v-model="selectedDealerLevel"
+				placeholder="按机构类型筛选"
+				clearable
+				style="width: 160px; margin-right: 10px"
+				@change="handleDealerLevelChange"
+			>
+				<el-option label="总部" :value="0" />
+				<el-option label="区域经销商" :value="1" />
+				<el-option label="门店" :value="2" />
+			</el-select>
 			<!-- 经销商筛选：懒加载树浏览 + 关键字平铺检索（参照出库面板/出库统计） -->
 			<dealer-search-tree-picker
 				v-model="selectedDealerId"
@@ -31,6 +43,16 @@
 				:cache-data="pickerCache"
 				:extra-options="[{ id: 1, label: '总部' }]"
 				@change="handleDealerChange"
+			/>
+			<!-- 产品名称搜索：回车或清空时生效 -->
+			<el-input
+				v-model="productNameKeyword"
+				placeholder="产品名称搜索"
+				clearable
+				style="width: 200px"
+				:prefix-icon="Search"
+				@keyup.enter="handleProductNameSearch"
+				@clear="handleProductNameSearch"
 			/>
 		</cl-row>
 
@@ -56,6 +78,7 @@ import { useCool } from '/@/cool';
 import { useI18n } from 'vue-i18n';
 import { computed, ref, reactive, h, onMounted } from 'vue';
 import { ElMessage } from 'element-plus';
+import { Search } from '@element-plus/icons-vue';
 import dayjs from 'dayjs';
 import { useUserStore } from '/@/modules/base/store/user';
 import DealerSearchTreePicker from '../components/DealerSearchTreePicker.vue';
@@ -105,16 +128,48 @@ const getBrandList = async () => {
 	// 默认选中第一个可管理品牌；品牌接口失败时兜底为全部品牌，保证表格有数据
 	const first = brandOptions.value.find((x: any) => x.value !== 0);
 	selectedBrandId.value = first ? first.value : 0;
-	refresh({ brandId: selectedBrandId.value || undefined });
+	refresh(currentFilters());
 };
 
 // 处理品牌选择变化（不可清空；「全部品牌」为显式 0，等效不过滤）
 const handleBrandChange = (value: number) => {
 	selectedBrandId.value = value;
-	refresh({
+	refresh(currentFilters());
+};
+
+// ============ 机构类型筛选 ============
+
+// 0-总部 1-区域经销商 2-门店；未选（清空）= 全部机构。
+// 注意：0 是总部的合法值，不能套用品牌筛选用 0 当「全部」哨兵的口径
+const selectedDealerLevel = ref<number | undefined>(undefined);
+
+// ============ 产品名称搜索 ============
+
+const productNameKeyword = ref('');
+
+// ============ 筛选条件汇总 ============
+
+// 统一收集当前筛选条件后刷新（refresh 内部会 merge 进 crud.params）。
+// undefined 的键在请求序列化时被丢弃，即「不过滤」
+function currentFilters() {
+	const level = selectedDealerLevel.value;
+	return {
+		brandId: selectedBrandId.value || undefined,
 		dealerId: selectedDealerId.value || undefined,
-		brandId: value || undefined
-	});
+		// 仅 0/1/2 为有效机构类型（兼容 clearable 清空后可能出现的 ''/undefined）
+		dealerLevel: level === 0 || level === 1 || level === 2 ? level : undefined,
+		productName: productNameKeyword.value.trim() || undefined
+	};
+}
+
+// 处理机构类型选择变化（清空 = 全部机构）
+const handleDealerLevelChange = () => {
+	refresh(currentFilters());
+};
+
+// 产品名称模糊搜索：回车或清空时生效
+const handleProductNameSearch = () => {
+	refresh(currentFilters());
 };
 
 // ============ 经销商筛选 ============
@@ -197,10 +252,8 @@ const searchDealerOptions = async (keyWord: string) => {
 
 // 处理经销商选择变化：精确匹配该经销商库存（清除 = 全部经销商）
 const handleDealerChange = (value?: number) => {
-	refresh({
-		dealerId: value || undefined,
-		brandId: selectedBrandId.value || undefined
-	});
+	selectedDealerId.value = value;
+	refresh(currentFilters());
 };
 
 // 全局配置数据
@@ -248,6 +301,17 @@ const logData = reactive({
 	productName: '',
 	records: []
 });
+
+// 机构类型展示口径（与 returnStats 的层级标签一致）
+const dealerLevelNames: Record<number, string> = { 0: '总部', 1: '区域经销商', 2: '门店' };
+const dealerLevelTagType = (level: number) =>
+	(({ 0: 'info', 1: 'primary', 2: 'warning' } as Record<number, string>)[level] || 'info');
+
+// 上级机构展示文本：总部无上级，其他机构展示上级经销商
+const getParentDealerText = (row: any) => {
+	if (row.dealerLevel === 0) return '-';
+	return row.parentDealerName || '-';
+};
 
 // 获取库存状态
 const getStockStatus = (row: any) => {
@@ -308,6 +372,30 @@ const Table = useTable({
 			minWidth: 220,
 			sortable: 'custom',
 			align: 'left'
+		},
+		{
+			// 机构类型标识：总部/区域经销商/门店
+			label: t('机构类型'),
+			prop: 'dealerLevelName',
+			minWidth: 110,
+			formatter(row) {
+				const level = row.dealerLevel;
+				if (level === null || level === undefined) return '-';
+				return h(
+					'el-tag',
+					{ size: 'small', type: dealerLevelTagType(level) },
+					dealerLevelNames[level] || `级别${level}`
+				);
+			}
+		},
+		{
+			// 上级机构：区域经销商→总部、门店→区域经销商；总部无上级
+			label: t('上级机构'),
+			prop: 'parentDealerName',
+			minWidth: 160,
+			formatter(row) {
+				return getParentDealerText(row);
+			}
 		},
 		{
 			label: t('品牌名'),
@@ -380,16 +468,18 @@ function refresh(params?: any) {
 	Crud.value?.refresh(params);
 }
 
-// 导出：走分页接口循环取全量，复用当前品牌/经销商筛选。
+// 导出：走分页接口循环取全量，复用当前品牌/经销商/机构类型/产品名称筛选。
 // 注意 cl-export-btn 的 data 函数不会自动应用列 formatter，
-// 虚拟列（库存状态）与时间列需在此处转成展示值
+// 虚拟列（库存状态/机构类型/上级机构）与时间列需在此处转成展示值
 async function onExportData() {
 	try {
 		const all: any[] = [];
 		const size = 1000;
 		const base: any = {
 			brandId: Crud.value?.params?.brandId,
-			dealerId: Crud.value?.params?.dealerId
+			dealerId: Crud.value?.params?.dealerId,
+			dealerLevel: Crud.value?.params?.dealerLevel,
+			productName: Crud.value?.params?.productName
 		};
 		for (let page = 1; ; page++) {
 			const res = await service.inventory.stock.page({ ...base, page, size });
@@ -401,6 +491,8 @@ async function onExportData() {
 		return all.map((item: any) => ({
 			...item,
 			warningStatus: getStockStatus(item).text,
+			dealerLevelName: dealerLevelNames[item.dealerLevel] ?? '-',
+			parentDealerName: getParentDealerText(item),
 			updateTime: item.updateTime ? dayjs(item.updateTime).format('YYYY-MM-DD HH:mm:ss') : ''
 		}));
 	} catch (error) {
