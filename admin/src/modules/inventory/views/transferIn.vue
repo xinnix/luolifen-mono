@@ -7,11 +7,6 @@
 			<!-- <cl-add-btn /> -->
 			<!-- 删除按钮 -->
 			<!-- <cl-multi-delete-btn /> -->
-			<!-- 快捷退货入库按钮 -->
-			<el-button type="danger" @click="openReturnInboundPanel" v-permission="service.inventory.transfer.permission.quickReturnInbound">
-				<el-icon><refresh-left /></el-icon>
-				快捷退货入库
-			</el-button>
 			<!-- 异常转运徽章：只在有异常时显示 -->
 			<div
 v-if="unhandledExceptionCount > 0" class="exception-badge-wrapper" @click="filterUnhandledExceptions"
@@ -33,12 +28,7 @@ v-if="unhandledExceptionCount > 0" class="exception-badge-wrapper" @click="filte
 
 		<cl-row>
 			<!-- 数据表格 -->
-			<cl-table ref="Table">
-				<!-- 更多操作(撤销入库) -->
-				<template #slot-more="{ scope }">
-					<op-more :scope="scope" :items="transferInMoreItems(scope.row)" />
-				</template>
-			</cl-table>
+			<cl-table ref="Table" />
 		</cl-row>
 
 		<cl-row>
@@ -58,11 +48,6 @@ v-if="unhandledExceptionCount > 0" class="exception-badge-wrapper" @click="filte
 v-model:visible="detailDrawerVisible" :transfer-data="currentTransfer" :is-inbound="true"
 		@confirmed="handleConfirmed" @logistics-updated="refresh" />
 
-	<!-- 快捷退货入库面板组件 -->
-	<return-inbound-panel
-v-model="returnInboundPanelVisible" @success="handleReturnInboundSuccess"
-		@minimize="handleMinimizeEvent" ref="ReturnInboundPanelRef" />
-
 	<!-- 异常详情/解决二合一弹窗（待处理时内嵌逐码解决） -->
 	<exception-detail-dialog v-model:visible="exceptionDetailVisible" :transfer-data="currentTransfer" @success="handleResolveExceptionSuccess" />
 </template>
@@ -76,19 +61,12 @@ defineOptions({
 import { useCrud, useTable, useUpsert, useSearch } from '@cool-vue/crud';
 import { useCool } from '/@/cool';
 import { useI18n } from 'vue-i18n';
-import { ref, nextTick, onMounted, onActivated, onUnmounted } from 'vue';
-import { ElMessage, ElMessageBox } from 'element-plus';
-import {
-	Document,
-	Download,
-	RefreshLeft,
-	Warning
-} from '@element-plus/icons-vue';
+import { ref, nextTick } from 'vue';
+import { ElMessage } from 'element-plus';
+import { Warning } from '@element-plus/icons-vue';
 import { useUserStore } from '../../base/store/user';
-import { getMinimizedDraftKey, getRestoreDraftKey } from '../composables/useMinimizedDraft';
 import * as XLSX from 'xlsx';
 import TransferDetailPanel from '../components/TransferDetailPanel.vue';
-import ReturnInboundPanel from '../components/ReturnInboundPanel.vue';
 import ExceptionDetailDialog from '../components/exception-detail-dialog.vue';
 
 const { service } = useCool();
@@ -107,156 +85,6 @@ const exceptionDetailVisible = ref(false);
 
 // 搜索关键词
 const keyword = ref<string>('');
-
-// 退货入库面板状态
-const returnInboundPanelVisible = ref(false);
-
-// 打开退货入库面板
-function openReturnInboundPanel() {
-	returnInboundPanelVisible.value = true;
-}
-
-// 处理退货入库成功
-function handleReturnInboundSuccess(data: any) {
-	ElMessage.success('退货入库成功');
-	// 清除缩小状态
-	if (lastMinimizedDraftId) {
-		removeMinimizedDraft(lastMinimizedDraftId);
-		lastMinimizedDraftId = null;
-	}
-	// 刷新列表
-	Crud.value?.refresh();
-	// 更新异常数量
-	setTimeout(() => {
-		updateExceptionCount();
-	}, 500);
-}
-
-// 缩小暂存相关（参考 transferOut.vue，key 按当前管理员隔离）
-let lastMinimizedDraftId: number | null = null;
-const ReturnInboundPanelRef = ref();
-
-// 处理从 ReturnInboundPanel 发来的缩小事件
-function handleMinimizeEvent(info: { draftId: number; transferOrderNumber: string; fromDealerName: string; itemCount: number }) {
-	// 读取已有草稿列表，追加新记录
-	let drafts: any[] = [];
-	try {
-		const raw = localStorage.getItem(getMinimizedDraftKey());
-		if (raw) {
-			drafts = JSON.parse(raw);
-			if (!Array.isArray(drafts)) drafts = [];
-		}
-	} catch { drafts = []; }
-
-	// 去重：同一草稿不重复添加
-	if (!drafts.some((d: any) => d.draftId === info.draftId)) {
-		drafts.push({
-			draftId: info.draftId,
-			transferOrderNumber: info.transferOrderNumber,
-			dealerName: info.fromDealerName,
-			itemCount: info.itemCount,
-			brandName: (info as any).brandName || '',
-			flow: 'quick-return', // 快捷退货草稿（与出库页面的普通/退货草稿区分）
-			timestamp: Date.now()
-		});
-	}
-
-	lastMinimizedDraftId = info.draftId;
-	localStorage.setItem(getMinimizedDraftKey(), JSON.stringify(drafts));
-	ElMessage.success('退货数据已暂存，页面底部可恢复');
-	// 通知全局恢复条刷新
-	const event = new CustomEvent('minimized-draft:changed', { detail: drafts });
-	window.dispatchEvent(event);
-}
-
-// 移除指定草稿（退货成功后 / 恢复后调用）
-function removeMinimizedDraft(draftId: number) {
-	try {
-		const raw = localStorage.getItem(getMinimizedDraftKey());
-		if (!raw) return;
-		let drafts = JSON.parse(raw);
-		if (!Array.isArray(drafts)) { localStorage.removeItem(getMinimizedDraftKey()); return; }
-		drafts = drafts.filter((d: any) => d.draftId !== draftId);
-		if (drafts.length > 0) {
-			localStorage.setItem(getMinimizedDraftKey(), JSON.stringify(drafts));
-		} else {
-			localStorage.removeItem(getMinimizedDraftKey());
-		}
-		// 通知全局恢复条刷新
-		const event = new CustomEvent('minimized-draft:changed', { detail: drafts });
-		window.dispatchEvent(event);
-	} catch (error) {
-		console.error('移除暂存状态失败:', error);
-	}
-}
-
-// 读取并解析「恢复草稿」标记：返回 { draftId, flow }；标记缺失或无效时返回 null
-function readRestoreDraftMarker(): { draftId: number; flow: string } | null {
-	const raw = localStorage.getItem(getRestoreDraftKey());
-	if (!raw) return null;
-	let draftId = 0;
-	let flow = 'outbound';
-	try {
-		const parsed = JSON.parse(raw);
-		if (parsed && parsed.draftId) {
-			draftId = Number(parsed.draftId);
-			flow = parsed.flow || 'outbound';
-		} else {
-			draftId = Number(raw);
-		}
-	} catch {
-		draftId = Number(raw);
-	}
-	if (!draftId || isNaN(draftId) || draftId <= 0) {
-		localStorage.removeItem(getRestoreDraftKey());
-		return null;
-	}
-	return { draftId, flow };
-}
-
-// 入库页面消费恢复标记（仅处理快捷退货草稿，出库草稿交由出库页面处理）
-function consumeRestoreDraftMarker() {
-	const marker = readRestoreDraftMarker();
-	if (marker && marker.flow === 'quick-return') {
-		localStorage.removeItem(getRestoreDraftKey());
-		console.log('[入库页面] 检测到恢复草稿请求, draftId:', marker.draftId);
-		restoreMinimizedDraft(marker.draftId);
-	}
-}
-
-// 恢复缩小暂存的草稿
-async function restoreMinimizedDraft(draftId: number) {
-	// 恢复成功后主动清除标记，避免残留导致重复/跨页误恢复
-	localStorage.removeItem(getRestoreDraftKey());
-	removeMinimizedDraft(draftId);
-	try {
-		const draftData = await service.inventory.transfer.info({ id: draftId });
-		if (!draftData) {
-			ElMessage.error('暂存数据不存在，可能已被删除');
-			return;
-		}
-		// editDraft 内部会打开弹窗并恢复数据
-		ReturnInboundPanelRef.value?.editDraft(draftData);
-	} catch (error: any) {
-		console.error('恢复暂存数据失败:', error);
-		ElMessage.error(`恢复暂存数据失败: ${error.message || '请稍后重试'}`);
-	}
-}
-
-// 处理从 MinimizedDraftBar 发来的恢复草稿事件（仅处理快捷退货草稿）
-function handleRestoreDraftEvent(e: Event) {
-	const detail = (e as CustomEvent).detail;
-	if (detail && detail.draftId) {
-		const draftId = Number(detail.draftId);
-		const flow = detail.flow || 'outbound';
-		// 只处理快捷退货草稿，出库草稿交由出库页面处理
-		if (!isNaN(draftId) && draftId > 0 && flow === 'quick-return') {
-			console.log('[入库页面] 接收到恢复草稿事件, draftId:', draftId);
-			restoreMinimizedDraft(draftId);
-		}
-	}
-}
-
 
 // cl-upsert
 const Upsert = useUpsert({
@@ -472,7 +300,7 @@ const Table = useTable({
 			align: 'left',
 			headerAlign: 'left',
 			buttons({ scope }) {
-				// 常用度排序：查看详情 > 异常详情 > 撤销（撤销进「更多」）
+				// 常用度排序：查看详情 > 异常详情（快捷退货单已拆至独立页面「快捷退货」，此列表仅普通入库）
 				const buttons: any[] = [
 					{
 						label: '查看详情',
@@ -492,24 +320,6 @@ const Table = useTable({
 							openExceptionDetailDialog(scope.row);
 						}
 					});
-				}
-
-				// 快捷退货入库是自动确认的单（无「流转中」阶段），撤销即冲正本次入库；
-				// 仅已完成快捷退货单显示，文案用「撤销入库」与出库页撤销流转单区分；
-				// 受 revokeQuickReturn 权限控制（op 按钮支持 hidden，隐藏后不渲染），已满两个可见时收起进更多
-				if (scope.row.status === 1 && scope.row.isQuickReturn === 1) {
-					if (buttons.length >= 2) {
-						buttons.push('slot-more');
-					} else {
-						buttons.push({
-							label: '撤销入库',
-							type: 'danger',
-							hidden: !service.inventory.transfer._permission.revokeQuickReturn,
-							onClick({ scope }) {
-								handleRevoke(scope.row);
-							}
-						});
-					}
 				}
 
 				return buttons;
@@ -638,7 +448,9 @@ const Crud = useCrud(
 	app => {
 		app.refresh({
 			toDealerId: user.info?.dealerId,
-			status: selectedStatus.value
+			status: selectedStatus.value,
+			// 快捷退货单已拆至独立页面「快捷退货」，入库列表只展示普通入库
+			isQuickReturn: 0
 		});
 		// 确保 dealerId 存在后再加载未处理异常数量
 		if (user.info?.dealerId) {
@@ -731,9 +543,11 @@ function filterByExceptionStatus(status: number | null) {
 async function updateExceptionCount() {
 	try {
 		console.log('[入库页面] 开始统计异常数量, dealerId:', user.info?.dealerId);
-		// 只统计已完成的流转单中的异常，因为异常只有在收货确认后才会产生
+		// 只统计已完成的普通流转单中的异常，因为异常只有在收货确认后才会产生
+		// （快捷退货单整单确认不产生异常，且已拆至独立页面统计）
 		const result = await service.inventory.transfer.page({
 			toDealerId: user.info?.dealerId,
+			isQuickReturn: 0, // 排除快捷退货单
 			status: 1, // 只统计已完成的流转单
 			exceptionStatus: 1, // 未处理的异常
 			size: 1, // 只需要获取总数
@@ -763,76 +577,7 @@ function handleResolveExceptionSuccess() {
 	}, 500);
 }
 
-// 撤销快捷退货入库（冲正）
-// 更多操作：快捷退货撤销入库，受 revokeQuickReturn 权限控制
-function transferInMoreItems(row: any) {
-	const items: any[] = [];
-
-	if (
-		row.status === 1 &&
-		row.isQuickReturn === 1 &&
-		service.inventory.transfer._permission.revokeQuickReturn
-	) {
-		items.push({
-			label: '撤销入库',
-			type: 'danger',
-			onClick: () => handleRevoke(row)
-		});
-	}
-
-	return items;
-}
-
-function handleRevoke(row: any) {
-	ElMessageBox.confirm(
-		`确定要撤销转运单 ${row.transferOrderNumber} 的入库吗？\n\n撤销入库后：\n• 所有码将返回原经销商\n• 库存状态将回滚\n• 此操作不可逆转`,
-		'撤销入库确认',
-		{
-			confirmButtonText: '确定撤销入库',
-			cancelButtonText: '取消',
-			type: 'warning',
-			dangerouslyUseHTMLString: true
-		}
-	)
-		.then(async () => {
-			try {
-				// 调用撤销接口
-				await service.inventory.transfer.revokeQuickReturn({
-					transferId: row.id
-				});
-
-				ElMessage.success('入库已撤销');
-				// 刷新列表
-				refresh();
-			} catch (error: any) {
-				ElMessage.error(error.message || '撤销失败');
-			}
-		})
-		.catch(() => {
-			// 用户取消操作
-		});
-}
-
-// 恢复草稿事件监听与初始化（参考 transferOut.vue）
-onMounted(() => {
-	// 注册自定义事件监听，用于接收从 MinimizedDraftBar 发来的恢复草稿事件
-	window.addEventListener('restore-minimized-draft', handleRestoreDraftEvent);
-
-	// 检测 localStorage 标记：从缩小恢复条跳转回来，自动恢复草稿（仅快捷退货草稿）
-	consumeRestoreDraftMarker();
-});
-
-// keep-alive 重新激活时检查 localStorage 恢复标记
-onActivated(() => {
-	// 每次激活时重新注册事件监听（keep-alive 重新激活时 listener 可能丢失）
-	window.addEventListener('restore-minimized-draft', handleRestoreDraftEvent);
-	consumeRestoreDraftMarker();
-});
-
-onUnmounted(() => {
-	window.removeEventListener('restore-minimized-draft', handleRestoreDraftEvent);
-});
-</script>
+// keep-alive</script>
 
 <style scoped>
 /* ===== 异常转运徽章样式 ===== */

@@ -1617,6 +1617,7 @@ async function saveDraft(): Promise<number | null> {
 		id: currentDraftId.value,
 		transferOrderNumber: returnOrderNumber.value,
 		type: 1, // 退货
+		isQuickReturn: 1, // 快捷退货草稿标记：新快捷退货页面按此字段查询暂存单
 		fromDealerId: selectedSourceDealerId.value,
 		fromDealerName: selectedSourceDealerName.value,
 		toDealerId: user.info?.dealerId,
@@ -1683,27 +1684,30 @@ async function handleMinimize() {
 	}
 }
 
-// 处理弹窗关闭
+// 处理弹窗关闭（对齐 OutboundPanel：有数据时提供「暂存并关闭」，避免退货员误关丢数据）
 const handleDialogClose = async () => {
-	if (scannedItems.value.length > 0) {
+	const hasData = selectedSourceDealerId.value && scannedItems.value.length > 0
+	if (hasData) {
 		try {
-			await ElMessageBox.confirm(
-				'关闭后将丢失当前数据，确定要关闭吗？',
-				'确认关闭',
-				{
-					confirmButtonText: '确定',
-					cancelButtonText: '取消',
-					type: 'warning'
-				}
-			)
-			// 用户确认关闭：若存在暂存草稿则删除，避免残留
-			await deleteDraft()
-			resetForm()
-			visible.value = false
-		} catch {
-			// 用户取消
+			await ElMessageBox.confirm('当前有未保存的退货数据，是否要暂存？', '确认关闭', {
+				confirmButtonText: '暂存并关闭',
+				cancelButtonText: '直接关闭',
+				distinguishCancelAndClose: true,
+				type: 'warning'
+			})
+			// 用户点击"暂存并关闭"：保存草稿并通知宿主页面显示恢复条（handleMinimize 内部保存+关弹窗）
+			await handleMinimize()
+		} catch (action: any) {
+			if (action === 'cancel') {
+				// 用户点击"直接关闭"：丢弃数据（编辑草稿场景则删除草稿），关闭弹窗
+				await deleteDraft()
+				resetForm()
+				visible.value = false
+			}
+			// 'close'（点击弹窗右上角 X）→ 不做任何操作，弹窗保持打开
 		}
 	} else {
+		// 无数据但存在草稿（编辑暂存后清空列表），删除草稿避免残留
 		await deleteDraft()
 		resetForm()
 		visible.value = false
