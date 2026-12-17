@@ -23,6 +23,18 @@ import { generateOutboundOrderNumber } from './useCodeValidation';
  */
 const AUTO_SAVE_ENABLED = true;
 
+/**
+ * 自动保存的可选定制项（默认行为即出库面板语义，快捷退货等场景按需覆盖）
+ */
+export interface AutoSaveOptions {
+  /** 自定义草稿字段构造（返回除 id 外的完整 draftData）；不传则按出库语义构造 */
+  buildDraftData?: (validItems: any[]) => Record<string, any>;
+  /** resetForm 时刷新单号（自行写入外部单号 ref）；不传则写入出库单号生成器结果 */
+  refreshOrderNumber?: () => void;
+  /** 提交进行中的提示文案；默认「正在提交出库，请稍候」 */
+  submitHint?: string;
+}
+
 export function useAutoSave(
   service: any,
   scannedItems: Ref<any[]>,
@@ -35,6 +47,7 @@ export function useAutoSave(
   userInfo: Ref<any>,
   sourceDealerId?: Ref<number | undefined>,
   remark?: Ref<string>,
+  options?: AutoSaveOptions,
 ) {
   // ============ 状态 ============
   const isEditingDraft = ref(false);
@@ -43,7 +56,7 @@ export function useAutoSave(
   // 防止与 outBound 并发的 update(status:2)/add 把单据打回暂存或产生含在途码的僵尸草稿
   const isSubmitting = ref(false);
 
-  const autoSaveTimer = ref<number | null>(null);
+  const autoSaveTimer = ref<ReturnType<typeof setInterval> | null>(null);
   const autoSaveInterval = ref(5000);
   const lastAutoSaveTime = ref<Date | null>(null);
   const isAutoSaving = ref(false);
@@ -51,6 +64,28 @@ export function useAutoSave(
   const saveDebounceTimer = ref<ReturnType<typeof setTimeout> | null>(null);
 
   // ============ 自动保存函数 ============
+
+  // 构造草稿字段（除 id 外）：默认按出库语义；快捷退货等场景通过 options.buildDraftData 覆盖
+  function buildDraftPayload(validItems: any[]) {
+    if (options?.buildDraftData) {
+      return options.buildDraftData(validItems);
+    }
+    return {
+      transferOrderNumber: outboundOrderNumber.value,
+      type: selectedType.value,
+      fromDealerId: selectedType.value === 2 && sourceDealerId?.value ? sourceDealerId.value : (userInfo.value?.dealerId),
+      fromDealerName: userInfo.value?.dealerName,
+      toDealerId: selectedDealerId.value,
+      toDealerName: selectedDealerName.value,
+      brandId: selectedBrandId.value,
+      brandName: selectedBrandId.value ? (brandsData.value.find((b: any) => b.id === selectedBrandId.value)?.name || '') : '',
+      scannedMetadata: validItems,
+      remark: remark?.value?.trim() || undefined,
+      status: 2,
+    };
+  }
+
+  const submitWarningText = () => options?.submitHint || '正在提交出库，请稍候';
 
   function debouncedAutoSave() {
     if (!AUTO_SAVE_ENABLED) return;
@@ -135,17 +170,7 @@ export function useAutoSave(
 
       const draftData: any = {
         id: currentDraftId.value,
-        transferOrderNumber: outboundOrderNumber.value,
-        type: selectedType.value,
-        fromDealerId: selectedType.value === 2 && sourceDealerId?.value ? sourceDealerId.value : (userInfo.value?.dealerId),
-        fromDealerName: userInfo.value?.dealerName,
-        toDealerId: selectedDealerId.value,
-        toDealerName: selectedDealerName.value,
-        brandId: selectedBrandId.value,
-        brandName: selectedBrandId.value ? (brandsData.value.find((b: any) => b.id === selectedBrandId.value)?.name || '') : '',
-        scannedMetadata: validItems,
-        remark: remark?.value?.trim() || undefined,
-        status: 2,
+        ...buildDraftPayload(validItems),
       };
 
       const epoch = saveEpoch.value;
@@ -189,7 +214,7 @@ export function useAutoSave(
 
   async function manualSave() {
     if (isSubmitting.value) {
-      ElMessage.warning('正在提交出库，请稍候');
+      ElMessage.warning(submitWarningText());
       return;
     }
 
@@ -225,7 +250,11 @@ export function useAutoSave(
     }
     // 预生成新的出库单号：缩小后面板会被重置但不会重新调用 openNew，
     // 若不在此刷新，下一次缩小会复用同一单号，导致多个缩小单号一致
-    outboundOrderNumber.value = generateOutboundOrderNumber();
+    if (options?.refreshOrderNumber) {
+      options.refreshOrderNumber();
+    } else {
+      outboundOrderNumber.value = generateOutboundOrderNumber();
+    }
   }
 
   async function deleteDraft() {
@@ -251,7 +280,7 @@ export function useAutoSave(
 
   async function saveDraft(userInfo: any, emitRefresh: () => void, autoClose = false): Promise<number | null> {
     if (isSubmitting.value) {
-      ElMessage.warning('正在提交出库，请稍候');
+      ElMessage.warning(submitWarningText());
       return null;
     }
 
@@ -274,17 +303,7 @@ export function useAutoSave(
 
     const draftData: any = {
       id: currentDraftId.value,
-      transferOrderNumber: outboundOrderNumber.value,
-      type: selectedType.value,
-      fromDealerId: selectedType.value === 2 && sourceDealerId?.value ? sourceDealerId.value : (userInfo?.dealerId),
-      fromDealerName: userInfo?.dealerName,
-      toDealerId: selectedDealerId.value,
-      toDealerName: selectedDealerName.value,
-      brandId: selectedBrandId.value,
-      brandName: selectedBrandId.value ? (brandsData.value.find((b: any) => b.id === selectedBrandId.value)?.name || '') : '',
-      scannedMetadata: validItems,
-      remark: remark?.value?.trim() || undefined,
-      status: 2,
+      ...buildDraftPayload(validItems),
     };
 
     try {
@@ -322,8 +341,16 @@ export function useAutoSave(
 
   // ============ 生命周期 ============
 
+  // 页面隐藏时兜底保存（保存监听器引用以便卸载时移除，避免组件销毁后泄漏）
+  const onVisibilityChange = () => {
+    if (document.hidden && selectedDealerId.value && scannedItems.value.length > 0) {
+      debouncedAutoSave();
+    }
+  };
+
   onUnmounted(() => {
     stopAutoSave();
+    document.removeEventListener('visibilitychange', onVisibilityChange);
   });
 
   onBeforeUnmount(() => {
@@ -334,11 +361,7 @@ export function useAutoSave(
   });
 
   onMounted(() => {
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden && selectedDealerId.value && scannedItems.value.length > 0) {
-        debouncedAutoSave();
-      }
-    });
+    document.addEventListener('visibilitychange', onVisibilityChange);
   });
 
   // ============ 暴露 ============

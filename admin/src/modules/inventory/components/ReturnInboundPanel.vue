@@ -27,6 +27,16 @@ v-model="visible" width="95%" :close-on-click-modal="false"
 						<span>退货信息</span>
 					</div>
 					<div class="section-status">
+						<!-- 自动保存状态 -->
+						<div v-if="selectedSourceDealerId && scannedItems.length > 0" class="auto-save-status">
+							<el-icon v-if="isAutoSaving" class="is-spinning" style="color: #f59e0b">
+								<loading />
+							</el-icon>
+							<el-icon v-else style="color: #10b981">
+								<check />
+							</el-icon>
+							<span class="save-text">已自动保存</span>
+						</div>
 						<!-- 模式标签 -->
 						<el-tag type="danger" size="small" class="mode-tag">
 							退货入库模式
@@ -541,6 +551,7 @@ import {
 import { useCool } from '/@/cool'
 import { useUserStore } from '../../base/store/user'
 import { useBrand } from '../composables/useBrand'
+import { useAutoSave } from '../composables/useAutoSave'
 import { playSuccessSound, playErrorSound, initAudioEffects } from '/@/utils/audioEffects'
 
 // Props
@@ -581,9 +592,7 @@ const formData = reactive({
 // 退货单号（自动生成）
 const returnOrderNumber = ref('')
 
-// 暂存（缩小）相关状态
-const isEditingDraft = ref(false)
-const currentDraftId = ref<number | null>(null)
+// 暂存（缩小）相关状态：isEditingDraft / currentDraftId 由 useAutoSave 统一提供（见下方）
 const isRestoringDraft = ref(false)
 
 // 来源经销商相关（树状懒加载浏览 + 全局搜索平铺列表）
@@ -721,6 +730,53 @@ const generateReturnOrderNumber = () => {
 	returnOrderNumber.value = `RT${year}${month}${day}${hour}${minute}${second}${random}`
 }
 
+// 自动保存组合式函数：与出库面板共用同一套防护（isSubmitting 提交旗标 / saveEpoch 竞态守卫 /
+// 页面隐藏防抖保存 / 卸载兜底保存），草稿字段按快捷退货语义构造（from=来源经销商，to=当前用户，
+// type=1、isQuickReturn=1），保证自动保存创建的暂存单能被快捷退货页面列表正常查询与恢复
+const autoSaveType = ref(1) // 快捷退货固定 type=1（退货），仅用于满足组合式函数签名
+const {
+	isEditingDraft,
+	currentDraftId,
+	isAutoSaving,
+	isSubmitting,
+	saveEpoch,
+	waitForSaveComplete,
+	startAutoSave,
+	stopAutoSave,
+	deleteDraft,
+	saveDraft: autoSaveSaveDraft,
+	resetForm: autoSaveResetForm
+} = useAutoSave(
+	service,
+	scannedItems,
+	selectedSourceDealerId,
+	autoSaveType,
+	selectedSourceDealerName,
+	selectedBrandId,
+	brandsData,
+	returnOrderNumber,
+	toRef(user, 'info'),
+	undefined,
+	undefined,
+	{
+		submitHint: '正在提交入库，请稍候',
+		refreshOrderNumber: generateReturnOrderNumber,
+		buildDraftData: (validItems: any[]) => ({
+			transferOrderNumber: returnOrderNumber.value,
+			type: 1, // 退货
+			isQuickReturn: 1, // 快捷退货草稿标记：快捷退货页面按此字段查询暂存单
+			fromDealerId: selectedSourceDealerId.value,
+			fromDealerName: selectedSourceDealerName.value,
+			toDealerId: user.info?.dealerId,
+			toDealerName: user.info?.dealerName,
+			brandId: selectedBrandId.value,
+			brandName: selectedBrandId.value ? (brandsData.value.find((b: any) => b.id === selectedBrandId.value)?.name || '') : '',
+			scannedMetadata: validItems,
+			status: 2 // 暂存中
+		})
+	}
+)
+
 // 懒加载来源经销商树（按品牌加载，参考 OutboundPanel 的 loadDealerTreeLazy）
 async function loadSourceDealerTreeLazy(node: any, resolve: (data: any[]) => void) {
 	try {
@@ -818,6 +874,13 @@ const handleBrandFilterChange = async (brandId: number | undefined) => {
 		}
 	}
 
+	// 切换品牌前先停自动保存并清理已关联草稿（对齐出库面板切换经销商的处理），
+	// 避免旧品牌草稿在后续自动保存中被新品牌数据覆写
+	stopAutoSave()
+	await waitForSaveComplete()
+	saveEpoch.value++
+	await deleteDraft()
+
 	selectedBrandId.value = brandId
 	scannedItems.value = []
 	lastScannedItem.value = null
@@ -827,6 +890,8 @@ const handleBrandFilterChange = async (brandId: number | undefined) => {
 	// 品牌变化后重建经销商树（lazy 树按品牌加载）
 	dealerInfoCache.value = new Map()
 	dealerTreeCacheData.value = []
+	// 面板仍打开，重新启动自动保存（待重新选择来源经销商并录入商品后才会实际写入）
+	startAutoSave()
 }
 
 // 处理来源经销商选择变化
@@ -1549,31 +1614,48 @@ const confirmReturnInbound = async () => {
 		return
 	}
 
-	try {
-		await ElMessageBox.confirm(
-			`确定要提交退货入库吗？
+	const tryConfirm = async () => {
+		try {
+			await ElMessageBox.confirm(
+				`确定要提交退货入库吗？
 
 退货单号：${returnOrderNumber.value}
 来源经销商：${selectedSourceDealerDisplay.value}
 退货商品：${statistics.value.totalProducts} 件`,
-			'确认退货入库',
-			{
-				confirmButtonText: '确定提交',
-				cancelButtonText: '取消',
-				type: 'warning'
-			}
-		)
-
-		// 确定品牌：优先使用筛选的品牌，否则从第一个扫描商品推断（参考 OutboundPanel）
-		let returnBrandId = selectedBrandId.value;
-		let returnBrandName = brandsData.value.find((b: any) => b.id === returnBrandId)?.name || '';
-		if (!returnBrandId) {
-			const firstItem = scannedItems.value.find((item: any) => item.brandId);
-			if (firstItem) {
-				returnBrandId = firstItem.brandId;
-				returnBrandName = brandsData.value.find((b: any) => b.id === firstItem.brandId)?.name || firstItem.brandName || '';
-			}
+				'确认退货入库',
+				{
+					confirmButtonText: '确定提交',
+					cancelButtonText: '取消',
+					type: 'warning'
+				}
+			)
+			return true
+		} catch {
+			return false
 		}
+	}
+
+	if (!(await tryConfirm())) return
+
+	// 确定品牌：优先使用筛选的品牌，否则从第一个扫描商品推断（参考 OutboundPanel）
+	let returnBrandId = selectedBrandId.value;
+	let returnBrandName = brandsData.value.find((b: any) => b.id === returnBrandId)?.name || '';
+	if (!returnBrandId) {
+		const firstItem = scannedItems.value.find((item: any) => item.brandId);
+		if (firstItem) {
+			returnBrandId = firstItem.brandId;
+			returnBrandName = brandsData.value.find((b: any) => b.id === firstItem.brandId)?.name || firstItem.brandName || '';
+		}
+	}
+
+	// 先停自动保存再发请求：防止提交在途时自动保存的 update(status:2) 晚于提交落库后
+	// 经 deleteDraft 与暂存写入并发产生僵尸草稿；isSubmitting 同步拦住提交期间
+	// visibilitychange/缩小/关闭弹窗等一切路径的暂存写入（与出库面板同一套防护）
+	stopAutoSave()
+	isSubmitting.value = true
+	try {
+		// 等待在途自动保存完成，避免 deleteDraft 与 update 并发导致 500
+		await waitForSaveComplete()
 
 		const res = await service.inventory.transfer.quickReturnInbound({
 
@@ -1585,7 +1667,8 @@ const confirmReturnInbound = async () => {
 
 		})
 
-
+		// 提交已落库，先复位提交旗标再清理草稿（deleteDraft 内部会跳过 isSubmitting 期间的删除）
+		isSubmitting.value = false
 		ElMessage.success('退货入库成功')
 		emit('success', res.data)
 		// 成功后清理暂存草稿并直接关闭弹窗（不经过关闭确认）
@@ -1594,70 +1677,12 @@ const confirmReturnInbound = async () => {
 		visible.value = false
 
 	} catch (error) {
-		if (error !== 'cancel') {
-			console.error('退货入库失败:', error)
-			ElMessage.error('退货入库失败')
-		}
-	}
-}
-
-// 保存暂存草稿（缩小暂存，参考 OutboundPanel）
-async function saveDraft(): Promise<number | null> {
-	if (!selectedSourceDealerId.value || scannedItems.value.length === 0) return null
-
-	const validItems = scannedItems.value.filter(
-		(item: any) => !item.loadError && item.status !== 'loading'
-	)
-	if (validItems.length === 0) {
-		ElMessage.warning('没有有效的商品数据可以暂存')
-		return null
-	}
-
-	const draftData: any = {
-		id: currentDraftId.value,
-		transferOrderNumber: returnOrderNumber.value,
-		type: 1, // 退货
-		isQuickReturn: 1, // 快捷退货草稿标记：新快捷退货页面按此字段查询暂存单
-		fromDealerId: selectedSourceDealerId.value,
-		fromDealerName: selectedSourceDealerName.value,
-		toDealerId: user.info?.dealerId,
-		toDealerName: user.info?.dealerName,
-		brandId: selectedBrandId.value,
-		brandName: selectedBrandId.value ? (brandsData.value.find((b: any) => b.id === selectedBrandId.value)?.name || '') : '',
-		scannedMetadata: validItems,
-		status: 2 // 暂存中
-	}
-
-	try {
-		let savedId: number | null = null
-		if (isEditingDraft.value && currentDraftId.value) {
-			await service.inventory.transfer.update(draftData)
-			savedId = currentDraftId.value
-		} else {
-			const result = await service.inventory.transfer.add(draftData)
-			savedId = result?.id || null
-			if (savedId) {
-				currentDraftId.value = savedId
-				isEditingDraft.value = true
-			}
-		}
-		return savedId
-	} catch (error: any) {
-		console.error('暂存失败:', error)
-		ElMessage.error(`暂存失败: ${error.message || '请稍后重试'}`)
-		return null
-	}
-}
-
-// 删除暂存草稿
-async function deleteDraft() {
-	if (!currentDraftId.value) return
-	try {
-		await service.inventory.transfer.delete({ ids: [currentDraftId.value] })
-		currentDraftId.value = null
-		isEditingDraft.value = false
-	} catch (error: any) {
-		console.error('删除草稿失败:', error)
+		console.error('退货入库失败:', error)
+		ElMessage.error('退货入库失败')
+		// 失败后面板数据仍在编辑中，恢复自动保存
+		startAutoSave()
+	} finally {
+		isSubmitting.value = false
 	}
 }
 
@@ -1676,16 +1701,24 @@ async function handleMinimize() {
 		brandName: selectedBrandId.value ? (brandsData.value.find((b: any) => b.id === selectedBrandId.value)?.name || '') : ''
 	}
 
-	const draftId = await saveDraft()
+	const draftId = await autoSaveSaveDraft(user.info, () => {}, false)
 	if (draftId) {
 		emit('minimize', { draftId, ...minimizeInfo })
+		stopAutoSave()
 		resetForm()
 		visible.value = false
+	} else {
+		// 暂存失败（面板保持打开）：若自动保存此前已被停止，重新启动，避免后续录入不再自动暂存
+		startAutoSave()
 	}
 }
 
 // 处理弹窗关闭（对齐 OutboundPanel：有数据时提供「暂存并关闭」，避免退货员误关丢数据）
 const handleDialogClose = async () => {
+	stopAutoSave()
+	// 等待正在进行的自动保存完成，避免与 deleteDraft/saveDraft 并发导致 500
+	await waitForSaveComplete()
+
 	const hasData = selectedSourceDealerId.value && scannedItems.value.length > 0
 	if (hasData) {
 		try {
@@ -1703,8 +1736,10 @@ const handleDialogClose = async () => {
 				await deleteDraft()
 				resetForm()
 				visible.value = false
+			} else {
+				// 点击确认框右上角 X：弹窗保持打开，恢复自动保存（本函数开头已停止）
+				startAutoSave()
 			}
-			// 'close'（点击弹窗右上角 X）→ 不做任何操作，弹窗保持打开
 		}
 	} else {
 		// 无数据但存在草稿（编辑暂存后清空列表），删除草稿避免残留
@@ -1716,16 +1751,13 @@ const handleDialogClose = async () => {
 
 // 重置表单
 const resetForm = () => {
+	// 扫码列表 / 来源经销商 / 草稿状态 / 退货单号由自动保存组合式函数统一重置
+	autoSaveResetForm()
 	selectedBrandId.value = undefined
-	selectedSourceDealerId.value = undefined
-	scannedItems.value = []
 	lastScannedItem.value = null
 	scanInput.value = ''
 	scanMode.value = 'normal'
 	isReturnInfoCollapsed.value = false
-	isEditingDraft.value = false
-	currentDraftId.value = null
-	generateReturnOrderNumber()
 }
 
 
@@ -1746,6 +1778,11 @@ watch(visible, async (newVal) => {
 		}
 		// 来源经销商为懒加载树，无需预取，展开时按品牌加载
 		fetchGlobalConf()
+		// 启动自动保存（条件不满足时定时器空转检查，无副作用）
+		startAutoSave()
+	} else {
+		// 面板关闭后停止自动保存，避免残留定时器
+		stopAutoSave()
 	}
 })
 
@@ -1801,6 +1838,8 @@ async function editDraft(draftData: any) {
 		}
 	} finally {
 		isRestoringDraft.value = false
+		// 草稿数据恢复完成后启动自动保存，继续编辑期间持续暂存
+		startAutoSave()
 	}
 }
 
@@ -1827,6 +1866,37 @@ onMounted(() => {
 <style scoped>
 .return-inbound-dialog {
 	--el-dialog-padding-primary: 20px;
+}
+
+/* ===== 自动保存状态指示器（对齐 OutboundPanel） ===== */
+.auto-save-status {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	padding: 4px 8px;
+	background: rgba(16, 185, 129, 0.1);
+	border: 1px solid rgba(16, 185, 129, 0.2);
+	border-radius: 6px;
+	font-size: 12px;
+	color: #059669;
+}
+
+.save-text {
+	font-weight: 500;
+}
+
+.is-spinning {
+	animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+	from {
+		transform: rotate(0deg);
+	}
+
+	to {
+		transform: rotate(360deg);
+	}
 }
 
 /* ===== 自定义标题栏样式（参考 OutboundPanel） ===== */
