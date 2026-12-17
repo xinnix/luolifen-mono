@@ -229,6 +229,16 @@ const Table = useTable({
 			}
 		},
 		{
+			// 上级经销商：与“所属门店”同口径 —— 账户归属门店的上级优先，
+			// 账户无归属时兜底用户归属门店的上级（后端 expertParentDealerName）
+			label: t('上级经销商'),
+			prop: 'parentDealerName',
+			minWidth: 130,
+			formatter: (row: any) => {
+				return row.accountParentDealerName || row.expertParentDealerName || '-';
+			}
+		},
+		{
 			label: t('创建时间'),
 			prop: 'createTime',
 			sortable: 'desc',
@@ -321,7 +331,9 @@ async function onExportData() {
 		...item,
 		nickName: item.name || item.nickName || '微信用户',
 		userPhone: item.userPhone || item.phone || '-',
-		isBound: item.isBound === 1 ? '已关联' : '未关联'
+		isBound: item.isBound === 1 ? '已关联' : '未关联',
+		// 导出不走列 formatter，需在此补齐上级经销商列的值（口径同表格列）
+		parentDealerName: item.accountParentDealerName || item.expertParentDealerName || '-'
 	}));
 }
 

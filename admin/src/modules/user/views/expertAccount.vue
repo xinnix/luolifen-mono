@@ -151,6 +151,16 @@ const Table = useTable({
 			}
 		},
 		{
+			// 上级经销商：与“所属门店”同口径 —— 用户归属门店的上级优先，
+			// 兜底账户归属门店的上级（后端 accountParentDealerName）
+			label: t('上级经销商'),
+			prop: 'parentDealerName',
+			minWidth: 130,
+			formatter: (row: any) => {
+				return row.expertParentDealerName || row.accountParentDealerName || '-';
+			}
+		},
+		{
 			label: t('创建时间'),
 			prop: 'createTime',
 			sortable: 'desc',
@@ -256,6 +266,8 @@ async function onExportData() {
 		nickName: item.name || item.nickName || '微信用户',
 		userPhone: item.userPhone || item.phone || '-',
 		expertDealerName: item.expertDealerName || item.dealerName || '-',
+		// 导出不走列 formatter，需在此补齐上级经销商列的值（口径同表格列）
+		parentDealerName: item.expertParentDealerName || item.accountParentDealerName || '-',
 		// 员工积分存量迁移（D5-B）解析键：美丽俱乐部侧 staff_points_accounts
 		// 只认 identityType+identityExtId（=user_info.identityId=user_expert.id），
 		// 不做手机号匹配；identityExtId 为空=挂起账户（userId null），导入侧落失败清单
