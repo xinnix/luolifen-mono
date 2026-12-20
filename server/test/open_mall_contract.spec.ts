@@ -329,7 +329,7 @@ describe('M3-C 顾客活动查询契约（customer_activity）', () => {
       QUERY_SCOPES,
     } = require('../src/modules/mall/open_mall_contract');
     expect(Object.keys(QUERY_ENDPOINTS).sort()).toEqual(
-      ['customer_activity', 'inventory', 'overview', 'performance', 'products', 'store_metrics', 'transfers'].sort(),
+      ['customer_activity', 'guide_overview', 'inventory', 'overview', 'performance', 'products', 'store_metrics', 'transfers'].sort(),
     );
     expect(QUERY_SCOPES.customer_activity).toBe('query:customer_activity');
     expect(QUERY_ENDPOINTS.customer_activity).toBe('/open/mall/query/customer_activity');
@@ -527,5 +527,29 @@ describe('code.claim 契约响应（G6 扫码绑店补字段）', () => {
     const result = await svc.claim(params, credential);
     expect(result.currentDealerId).toBe(88);
     expect(result.isInStore).toBe(true);
+  });
+});
+
+// ============================================
+// 美导巡店总览查询契约（guide_overview，2026-12-20）
+// ============================================
+
+describe('guide_overview 契约注册与示例守护', () => {
+  it('QUERY_ENDPOINTS/QUERY_SCOPES 登记 guide_overview', () => {
+    const {
+      QUERY_ENDPOINTS,
+      QUERY_SCOPES,
+    } = require('../src/modules/mall/open_mall_contract');
+    expect(QUERY_ENDPOINTS.guide_overview).toBe('/open/mall/query/guide_overview');
+    expect(QUERY_SCOPES.guide_overview).toBe('query:guide_overview');
+  });
+
+  it('EXAMPLE_GUIDE_OVERVIEW_RESPONSE 恒过 GuideOverviewResponseSchema', () => {
+    const {
+      EXAMPLE_GUIDE_OVERVIEW_RESPONSE,
+      GuideOverviewResponseSchema,
+    } = require('../src/modules/mall/open_mall_contract');
+    const r = GuideOverviewResponseSchema.safeParse(EXAMPLE_GUIDE_OVERVIEW_RESPONSE);
+    expect(r.success).toBe(true);
   });
 });

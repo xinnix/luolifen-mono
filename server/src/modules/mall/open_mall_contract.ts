@@ -475,6 +475,8 @@ export const QUERY_ENDPOINTS = {
    * shared 同步维护）
    */
   store_metrics: '/open/mall/query/store_metrics',
+  /** 美导巡店与下辖门店总览（2026-12-20；与 meiliclub shared 同步维护） */
+  guide_overview: '/open/mall/query/guide_overview',
 } as const;
 export type QueryType = keyof typeof QUERY_ENDPOINTS;
 
@@ -500,6 +502,7 @@ export const QUERY_SCOPES: Record<QueryType, string> = {
   products: 'query:products',
   customer_activity: 'query:customer_activity',
   store_metrics: 'query:store_metrics',
+  guide_overview: 'query:guide_overview',
 };
 
 /** 员工票作用域与签名域分离前缀(验签密钥 = appSecret + '|' + STAFF_TICKET_KEY_SUFFIX) */
@@ -801,4 +804,146 @@ export const EXAMPLE_STORE_METRICS_RESPONSE: StoreMetricsResponse = {
   meta: {
     missingMetrics: ['performanceAmountFen', 'soldAmountFen'],
   },
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 美导巡店与下辖门店总览查询（2026-12-20；GET /open/mall/query/guide_overview，
+// 与 meiliclub 侧 infra/shared/src/itemcode/open-mall-contract.ts 一字不差同步）
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const GuideOverviewQuerySchema = z.object({
+  staffUserId: z.coerce.number().int().positive(),
+  days: z.coerce.number().int().min(1).max(90).default(30),
+  /** 仅 HQ 可用：下钻到某个经销商子树；DEALER 传范围外 dealerId 报 SCOPE_DENIED */
+  dealerId: z.coerce.number().int().positive().optional(),
+});
+
+export const GuideOverviewGuideSchema = z.object({
+  guideExtId: z.number().int(),          // user_guide.id
+  name: z.string(),
+  guideCode: z.string().nullable(),
+  phoneTail: z.string().nullable(),      // 手机号后 4 位（脱敏）
+  status: z.number().int().nullable(),
+  ownerType: z.enum(['DEALER', 'HQ']),   // dealerId=总部行 → HQ
+  dealerId: z.number().int().nullable(),
+  dealerName: z.string().nullable(),
+  storeCount: z.number().int(),          // 当前下辖门店数（有效 isStore=1 未删）
+  visitedStoreCount: z.number().int(),   // 窗口内本人签到过的下辖门店数
+  visitRate: z.number().nullable(),      // visitedStoreCount/storeCount，0..1 保留 4 位小数；分母 0 → null
+  lastVisitAt: z.string().nullable(),    // 窗口内本人最近签到时间 ISO；无 → null
+});
+
+export const GuideOverviewManagingGuideSchema = z.object({
+  guideExtId: z.number().int(),
+  name: z.string(),
+  ownerType: z.enum(['DEALER', 'HQ']),
+  visited: z.boolean(),                  // 窗口内该美导在该店有签到
+  lastVisitAt: z.string().nullable(),
+});
+
+export const GuideOverviewStoreSchema = z.object({
+  storeExtId: z.number().int(),          // dealer_dealer.id (isStore=1)
+  name: z.string(),
+  dealerId: z.number().int().nullable(), // 门店上级经销商 id（parentId 对应非门店行，缺失可 null）
+  dealerName: z.string().nullable(),
+  managingGuides: z.array(GuideOverviewManagingGuideSchema),
+  visitCount: z.number().int(),          // 窗口内该店签到记录条数（全部美导）
+  visited: z.boolean(),                  // visitCount > 0
+  lastVisitAt: z.string().nullable(),    // 窗口内该店最近签到时间 ISO
+});
+
+export const GuideOverviewResponseSchema = z.object({
+  days: z.number().int(),
+  generatedAt: z.string(),               // ISO
+  summary: z.object({
+    guideCount: z.number().int(),            // 归属本范围的美导数（不含门店）
+    activeGuideCount: z.number().int(),      // 窗口内有签到的美导数
+    storeCount: z.number().int(),            // 被任意美导下辖的本辖区门店数（=stores.length）
+    visitedStoreCount: z.number().int(),     // 窗口内被签到过的门店数
+    visitRate: z.number().nullable(),        // visitedStoreCount/storeCount，0..1 4 位小数；分母 0 → null
+  }),
+  guides: z.array(GuideOverviewGuideSchema),
+  stores: z.array(GuideOverviewStoreSchema),
+});
+export type GuideOverviewResponse = z.infer<typeof GuideOverviewResponseSchema>;
+
+/** 美导巡店总览响应示例（契约测试守护恒过 GuideOverviewResponseSchema） */
+export const EXAMPLE_GUIDE_OVERVIEW_RESPONSE: GuideOverviewResponse = {
+  days: 30,
+  generatedAt: '2026-12-20T02:00:00.000Z',
+  summary: {
+    guideCount: 2,
+    activeGuideCount: 1,
+    storeCount: 2,
+    visitedStoreCount: 1,
+    visitRate: 0.5,
+  },
+  guides: [
+    {
+      guideExtId: 11,
+      name: '张美导',
+      guideCode: 'G0001',
+      phoneTail: '8000',
+      status: 1,
+      ownerType: 'DEALER',
+      dealerId: 25,
+      dealerName: '杭州地区经销',
+      storeCount: 2,
+      visitedStoreCount: 1,
+      visitRate: 0.5,
+      lastVisitAt: '2026-12-19T03:20:00.000Z',
+    },
+    {
+      guideExtId: 12,
+      name: '李美导',
+      guideCode: null,
+      phoneTail: null,
+      status: 1,
+      ownerType: 'HQ',
+      dealerId: 1,
+      dealerName: '总部',
+      storeCount: 0,
+      visitedStoreCount: 0,
+      visitRate: null,
+      lastVisitAt: null,
+    },
+  ],
+  stores: [
+    {
+      storeExtId: 88,
+      name: '滨江银泰店',
+      dealerId: 25,
+      dealerName: '杭州地区经销',
+      managingGuides: [
+        {
+          guideExtId: 11,
+          name: '张美导',
+          ownerType: 'DEALER',
+          visited: true,
+          lastVisitAt: '2026-12-19T03:20:00.000Z',
+        },
+      ],
+      visitCount: 1,
+      visited: true,
+      lastVisitAt: '2026-12-19T03:20:00.000Z',
+    },
+    {
+      storeExtId: 89,
+      name: '西湖文化广场店',
+      dealerId: 25,
+      dealerName: '杭州地区经销',
+      managingGuides: [
+        {
+          guideExtId: 11,
+          name: '张美导',
+          ownerType: 'DEALER',
+          visited: false,
+          lastVisitAt: null,
+        },
+      ],
+      visitCount: 0,
+      visited: false,
+      lastVisitAt: null,
+    },
+  ],
 };
