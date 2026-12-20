@@ -140,6 +140,7 @@ function resolveForma(): Forma {
  */
 const TOOL_MATRIX: Record<string, Exclude<Forma, null>[]> = {
 	storeVisit: ["beautician", "manager"],
+	guideVisit: ["trainer"],
 	storeHealth: ["manager", "owner"],
 	bxPerformance: ["trainer", "manager"],
 	bxPoints: ["beautician", "manager"],
@@ -175,6 +176,15 @@ const primaryTools: ToolEntry[] = [
 		tint: "green",
 		key: "storeVisit",
 		path: "/pages/tools/store-visit",
+	},
+	// 美导巡店签到(item 103):仅 trainer 形态可见
+	{
+		icon: "sun",
+		title: "巡店签到",
+		desc: "到下辖门店定位签到",
+		tint: "amber",
+		key: "guideVisit",
+		path: "/pages/guide/visit",
 	},
 ];
 const legacyTools: ToolEntry[] = [
