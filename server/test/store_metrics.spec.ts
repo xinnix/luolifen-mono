@@ -118,6 +118,7 @@ describe('store_metrics 契约注册', () => {
     expect(Object.keys(QUERY_ENDPOINTS).sort()).toEqual(
       [
         'customer_activity',
+        'guide_overview',
         'inventory',
         'overview',
         'performance',

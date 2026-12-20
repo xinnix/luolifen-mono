@@ -1,12 +1,17 @@
 import { Init, Inject, Provide } from '@midwayjs/core';
-import { BaseService, CoolCommException } from '@cool-midway/core';
+import {
+  BaseService,
+  CoolCommException,
+  CoolTransaction,
+} from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { In, QueryRunner, Repository } from 'typeorm';
 import { UserInfoEntity } from '../entity/info';
 import { DealerDealerEntity } from '../../dealer/entity/dealer';
 import { UserWxEntity } from '../entity/wx';
 import { BaseSysUserEntity } from '../../base/entity/sys/user';
 import { UserGuideEntity } from '../entity/guide';
+import { UserGuideStoreEntity } from '../entity/guideStore';
 import { UserExpertEntity } from '../entity/expert';
 import { UserGuidePerformanceRecordEntity } from '../entity/guidePerformanceRecord';
 import { BrandBrandEntity } from '../../brand/entity/brand';
@@ -41,6 +46,9 @@ export class UserGuideService extends BaseService {
 
   @InjectEntityModel(BrandBrandEntity)
   brandBrandEntity: Repository<BrandBrandEntity>;
+
+  @InjectEntityModel(UserGuideStoreEntity)
+  userGuideStoreEntity: Repository<UserGuideStoreEntity>;
 
   @Inject()
   ctx;
@@ -272,6 +280,267 @@ export class UserGuideService extends BaseService {
       name: a.name || a.nickName,
       dealerName: a.dealerName,
       bound: Number(guide.adminUserId) === a.id,
+    }));
+  }
+
+  // ── 美导归属与下辖门店配置(2026-12-20) ──
+
+  /**
+   * 美导是否有效(未删除;isDeleted 存量可能为 NULL,按 0 或 NULL 均有效判定)
+   */
+  private isGuideNotDeleted(guide: UserGuideEntity): boolean {
+    return Number(guide?.isDeleted) !== 1;
+  }
+
+  /**
+   * 校验美导存在且未删
+   */
+  private async requireAliveGuide(
+    guideId: number,
+    manager?: any
+  ): Promise<UserGuideEntity> {
+    if (!Number.isInteger(guideId) || guideId <= 0) {
+      throw new CoolCommException('美导ID不正确');
+    }
+    const guide = manager
+      ? await manager.findOne(UserGuideEntity, { where: { id: guideId } })
+      : await this.userGuideEntity.findOneBy({ id: guideId });
+    if (!guide || !this.isGuideNotDeleted(guide)) {
+      throw new CoolCommException('美导不存在');
+    }
+    return guide;
+  }
+
+  /**
+   * 调整美导归属(总部或经销商，不能是门店)
+   * - 校验美导存在未删、归属行存在未删且 isStore != 1；
+   * - 更新 user_guide.dealerId/dealerName；
+   * - 清员工范围解析缓存，归属变化即时生效。
+   */
+  async bindDealer(id: number, dealerId: number) {
+    if (!Number.isInteger(dealerId) || dealerId <= 0) {
+      throw new CoolCommException('请选择归属经销商');
+    }
+    await this.requireAliveGuide(id);
+    const dealer = await this.dealerDealerEntity.findOneBy({ id: dealerId });
+    if (!dealer || Number(dealer.isDeleted) === 1) {
+      throw new CoolCommException('归属经销商不存在');
+    }
+    if (Number(dealer.isStore) === 1) {
+      throw new CoolCommException('归属只能选择总部或经销商，不能是门店');
+    }
+    await this.userGuideEntity.update(id, {
+      dealerId: dealer.id,
+      dealerName: dealer.name,
+    });
+    // 60s TTL 短缓存，全清代价可接受，保证归属变更即时生效
+    this.staffScopeService.clearCache();
+    return await this.userGuideEntity.findOneBy({ id });
+  }
+
+  /**
+   * 可作「归属」的选项：未删且启用的非门店行（总部 + 各经销商）
+   * 总部行（level=0 或 id=1 或无上级）标 isHq 并排最前，其余按名称排序。
+   */
+  async dealerOptions() {
+    const dealers = await this.dealerDealerEntity.find({
+      where: { isDeleted: 0, status: 1 },
+      select: ['id', 'name', 'level', 'parentId', 'isStore'],
+    });
+    const options = dealers
+      .filter(d => Number(d.isStore) !== 1)
+      .map(d => ({
+        id: d.id,
+        name: d.name,
+        isHq: Number(d.level) === 0 || d.id === 1 || d.parentId == null,
+      }));
+    options.sort(
+      (a, b) =>
+        Number(b.isHq) - Number(a.isHq) ||
+        String(a.name || '').localeCompare(String(b.name || ''), 'zh')
+    );
+    return options;
+  }
+
+  /**
+   * 可选门店列表（isStore=1 未删启用；可按名称关键字模糊搜索、按上级经销商过滤）
+   * 返回 { id: 门店id, name, dealerId: 上级经销商id, dealerName: 上级经销商名 }
+   */
+  async storeOptions(params: {
+    keyword?: string;
+    dealerId?: number;
+    limit?: number;
+  }) {
+    const keyword = String(params?.keyword ?? '').trim();
+    const dealerId = Number(params?.dealerId);
+    let limit = Number(params?.limit);
+    if (!Number.isInteger(limit) || limit <= 0) limit = 50;
+    limit = Math.min(limit, 200);
+
+    const qb = this.dealerDealerEntity
+      .createQueryBuilder('s')
+      .select(['s.id', 's.name', 's.parentId'])
+      .where('s.isStore = 1')
+      .andWhere('s.isDeleted = 0')
+      .andWhere('s.status = 1');
+    if (keyword) {
+      qb.andWhere('s.name LIKE :kw', { kw: `%${keyword}%` });
+    }
+    if (Number.isInteger(dealerId) && dealerId > 0) {
+      qb.andWhere('s.parentId = :dealerId', { dealerId });
+    }
+    qb.orderBy('s.name', 'ASC').take(limit);
+    const stores = await qb.getMany();
+    return this.attachParentDealer(stores);
+  }
+
+  /**
+   * 门店行补齐上级经销商名（二次批量查询，避免 N+1）
+   */
+  private async attachParentDealer(
+    stores: Array<{ id: number; name: string; parentId?: number }>
+  ) {
+    const parentIds = [
+      ...new Set(
+        stores
+          .map(s => Number(s.parentId))
+          .filter(id => Number.isInteger(id) && id > 0)
+      ),
+    ];
+    const parents =
+      parentIds.length > 0
+        ? await this.dealerDealerEntity.find({
+            where: { id: In(parentIds) },
+            select: ['id', 'name'],
+          })
+        : [];
+    const parentMap = new Map(
+      parents.map(p => [p.id, p.name] as [number, string])
+    );
+    return stores.map(s => ({
+      id: s.id,
+      name: s.name,
+      dealerId: s.parentId != null ? Number(s.parentId) : null,
+      dealerName:
+        s.parentId != null ? parentMap.get(Number(s.parentId)) ?? null : null,
+    }));
+  }
+
+  /**
+   * 某美导已绑定的下辖门店（仅返回仍存在、isStore=1 且未删的门店）
+   */
+  async guideStores(guideId: number) {
+    if (!Number.isInteger(guideId) || guideId <= 0) {
+      throw new CoolCommException('美导ID不正确');
+    }
+    const bindings = await this.userGuideStoreEntity.find({
+      where: { guideId },
+      select: ['storeId'],
+    });
+    const storeIds = [...new Set(bindings.map(b => b.storeId))];
+    if (storeIds.length === 0) {
+      return [];
+    }
+    const stores = await this.dealerDealerEntity.find({
+      where: { id: In(storeIds), isStore: 1, isDeleted: 0 },
+      select: ['id', 'name', 'parentId'],
+    });
+    stores.sort((a, b) =>
+      String(a.name || '').localeCompare(String(b.name || ''), 'zh')
+    );
+    return this.attachParentDealer(stores);
+  }
+
+  /**
+   * 整体替换某美导的下辖门店（事务内先删后插）
+   * storeIds 去重转 int；校验每个 id 都是有效门店；空数组 = 清空绑定（允许）。
+   * 返回保存后的绑定列表（同 guideStores 结构）。
+   */
+  @CoolTransaction({ isolation: 'SERIALIZABLE' })
+  async saveStores(
+    guideIdInput: any,
+    storeIdsInput: any,
+    operator?: { id?: number; name?: string },
+    queryRunner?: QueryRunner
+  ) {
+    const guideId = Number(guideIdInput);
+    if (!Number.isInteger(guideId) || guideId <= 0) {
+      throw new CoolCommException('美导ID不正确');
+    }
+    if (!Array.isArray(storeIdsInput)) {
+      throw new CoolCommException('门店列表格式不正确');
+    }
+    const storeIds: number[] = [];
+    for (const raw of storeIdsInput) {
+      const v = Number(raw);
+      if (!Number.isInteger(v) || v <= 0) {
+        throw new CoolCommException(`门店ID不正确：${raw}`);
+      }
+      if (!storeIds.includes(v)) {
+        storeIds.push(v);
+      }
+    }
+    // 无事务上下文时降级到普通仓库（单测直接调用场景）
+    const manager = queryRunner?.manager ?? this.userGuideStoreEntity.manager;
+    await this.requireAliveGuide(guideId, manager);
+
+    if (storeIds.length > 0) {
+      const stores = await manager.find(DealerDealerEntity, {
+        where: { id: In(storeIds), isStore: 1, isDeleted: 0 },
+        select: ['id'],
+      });
+      const validIds = new Set(stores.map((s: any) => Number(s.id)));
+      const invalidIds = storeIds.filter(id => !validIds.has(id));
+      if (invalidIds.length > 0) {
+        throw new CoolCommException(
+          `以下门店不存在或不是有效门店：${invalidIds.join('、')}`
+        );
+      }
+    }
+
+    await manager.delete(UserGuideStoreEntity, { guideId });
+    if (storeIds.length > 0) {
+      const createBy =
+        operator?.name || (operator?.id != null ? String(operator.id) : '');
+      const rows = storeIds.map(storeId =>
+        manager.create(UserGuideStoreEntity, { guideId, storeId, createBy })
+      );
+      await manager.save(UserGuideStoreEntity, rows);
+    }
+
+    const savedStores =
+      storeIds.length > 0
+        ? await manager.find(DealerDealerEntity, {
+            where: { id: In(storeIds), isStore: 1, isDeleted: 0 },
+            select: ['id', 'name', 'parentId'],
+          })
+        : [];
+    savedStores.sort((a: any, b: any) =>
+      String(a.name || '').localeCompare(String(b.name || ''), 'zh')
+    );
+    const parentIds = [
+      ...new Set(
+        savedStores
+          .map((s: any) => Number(s.parentId))
+          .filter((id: number) => Number.isInteger(id) && id > 0)
+      ),
+    ];
+    const parents =
+      parentIds.length > 0
+        ? await manager.find(DealerDealerEntity, {
+            where: { id: In(parentIds) },
+            select: ['id', 'name'],
+          })
+        : [];
+    const parentMap = new Map(
+      parents.map((p: any) => [p.id, p.name] as [number, string])
+    );
+    return savedStores.map((s: any) => ({
+      id: s.id,
+      name: s.name,
+      dealerId: s.parentId != null ? Number(s.parentId) : null,
+      dealerName:
+        s.parentId != null ? parentMap.get(Number(s.parentId)) ?? null : null,
     }));
   }
 
