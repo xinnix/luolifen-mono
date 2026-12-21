@@ -1,5 +1,5 @@
 import { BaseEntity } from '../../base/entity/base';
-import { Column, Entity } from 'typeorm';
+import { Column, Entity, Index } from 'typeorm';
 
 /**
  * 描述
@@ -29,6 +29,10 @@ export class StaffStaffEntity extends BaseEntity {
 
   @Column({ comment: '关联管理员ID', nullable: true })
   adminId: number;
+
+  @Index()
+  @Column({ comment: '企业微信成员userid', nullable: true })
+  qywxUserId: string;
 
   @Column({ comment: '是否删除', nullable: true })
   isDeleted: number;

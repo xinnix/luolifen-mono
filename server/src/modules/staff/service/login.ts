@@ -9,6 +9,7 @@ import { BaseSysUserEntity } from '../../base/entity/sys/user';
 import { v1 as uuid } from 'uuid';
 import * as md5 from 'md5';
 import { PluginService } from '../../plugin/service/info';
+import { QYWX_NOT_BOUND, StaffQywxService } from './qywx';
 
 /**
  * 登录
@@ -23,6 +24,9 @@ export class StaffLoginService extends BaseService {
 
   @Inject()
   staffWxService: StaffWxService;
+
+  @Inject()
+  staffQywxService: StaffQywxService;
 
   @Config('module.staff.jwt')
   jwtConfig;
@@ -55,7 +59,8 @@ export class StaffLoginService extends BaseService {
    * @param loginData 登录数据对象
    */
   async mini(loginData) {
-    const { code, encryptedData, iv, phoneCode, signature } = loginData;
+    const { code, encryptedData, iv, phoneCode, signature, qywxCode } =
+      loginData;
 
     // 如果没有phoneCode，说明是第一步微信登录
     if (!phoneCode) {
@@ -69,7 +74,7 @@ export class StaffLoginService extends BaseService {
       if (wxUserInfo) {
         // 保存微信信息
         wxUserInfo = await this.saveWxInfo(wxUserInfo);
-        return await this.wxLoginToken(wxUserInfo);
+        return await this.wxLoginWithBind(wxUserInfo, qywxCode);
       }
     } else {
       // 如果有phoneCode，说明是完整登录（包含手机号）
@@ -83,9 +88,90 @@ export class StaffLoginService extends BaseService {
       if (wxUserInfo) {
         // 保存微信信息
         wxUserInfo = await this.saveWxInfo(wxUserInfo);
-        return await this.wxLoginToken(wxUserInfo);
+        return await this.wxLoginWithBind(wxUserInfo, qywxCode);
       }
     }
+  }
+
+  /**
+   * 微信登录签发 + 可选顺手绑定企业微信 userid（qywxCode 交换失败不影响登录）
+   */
+  async wxLoginWithBind(wxUserInfo, qywxCode?: string) {
+    const result = await this.wxLoginToken(wxUserInfo);
+    if (qywxCode) {
+      const unionid = wxUserInfo.unionid
+        ? wxUserInfo.unionid
+        : wxUserInfo.openid;
+      const staff = await this.staffStaffEntity.findOneBy({ unionid });
+      if (staff) {
+        await this.staffQywxService.bindStaff(staff.id, qywxCode);
+      }
+    }
+    return result;
+  }
+
+  /**
+   * 企业微信登录（企微内 wx.qy.login 得 code -> userid -> 映射员工账号并签发）
+   * 映射顺序：staff_staff.qywxUserId 命中 -> base_sys_user.qywxUserId 命中其关联 staff 行；
+   * 均未命中返回 QYWX_NOT_BOUND 业务码，不签发 token。
+   */
+  async qywxLogin(params: { code: string }) {
+    const userid = await this.staffQywxService.code2UserId(params?.code);
+
+    // 1、先按员工行已绑定的 qywxUserId 命中
+    let staff = await this.staffStaffEntity.findOneBy({ qywxUserId: userid });
+
+    if (!staff) {
+      // 2、按后台管理员已绑定的 qywxUserId 找管理员，再找其关联的 staff 行（bindAdmin 关系：staff.adminId）
+      const admin = await this.baseSysUserEntity.findOneBy({
+        qywxUserId: userid,
+        isDeleted: 0,
+      });
+      if (admin) {
+        if (admin.status === 0) {
+          throw new CoolCommException('该账号已被禁用，请联系管理员');
+        }
+        staff = await this.staffStaffEntity.findOneBy({
+          adminId: admin.id,
+          isDeleted: 0,
+        });
+        if (staff) {
+          // 命中后把 userid 落到员工行，后续直接按员工行命中
+          await this.staffQywxService.saveStaffQywxUserId(staff.id, userid);
+        }
+      }
+    }
+
+    if (!staff) {
+      return {
+        code: QYWX_NOT_BOUND,
+        message: '企业微信账号未绑定员工账号，请使用微信或账号密码登录',
+      };
+    }
+    if (staff.status === 0) {
+      throw new CoolCommException('该账号已被禁用，请联系管理员');
+    }
+
+    return await this.qywxLoginResult(staff);
+  }
+
+  /**
+   * 企业微信登录签发结果（结构对齐 accountLogin，含 token 与员工信息）
+   */
+  private async qywxLoginResult(staff: StaffStaffEntity) {
+    const admin = staff.adminId
+      ? await this.baseSysUserEntity.findOneBy({ id: staff.adminId })
+      : null;
+    const data = await this.token({ id: staff.id });
+    return {
+      ...data,
+      staffId: staff.id,
+      adminId: staff.adminId || null,
+      nickname: admin?.name || admin?.nickName || staff.nickname || '',
+      avatar: admin?.headImg || staff.avatar || '',
+      dealerName: admin?.dealerName || '',
+      phone: admin?.phone || staff.phone || '',
+    };
   }
 
   /**
@@ -94,7 +180,11 @@ export class StaffLoginService extends BaseService {
    * 使 staff 端现有接口与鉴权中间件无需改动。
    * @param params { username, password }
    */
-  async accountLogin(params: { username: string; password: string }) {
+  async accountLogin(params: {
+    username: string;
+    password: string;
+    qywxCode?: string;
+  }) {
     // 1、用后台管理员表校验账号密码
     // 用户名精确匹配（区分大小写），与创建时唯一性检查同口径
     const user = await this.baseSysUserEntity
@@ -143,6 +233,11 @@ export class StaffLoginService extends BaseService {
     }
     if (staff.status === 0) {
       throw new CoolCommException('该账号已被禁用，请联系管理员');
+    }
+
+    // 2.5、若从企微环境回落而来，顺手绑定企业微信 userid（失败不影响登录）
+    if (params.qywxCode) {
+      await this.staffQywxService.bindStaff(staff.id, params.qywxCode);
     }
 
     // 3、签发 staff token（现有通用方法）

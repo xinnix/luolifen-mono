@@ -8,6 +8,7 @@ import { StaffScopeService, StaffScope } from './scope';
 import { OpenAppCredentialEntity } from '../../mall/entity/credential';
 import { BrandBrandEntity } from '../../brand/entity/brand';
 import { BrandConfEntity } from '../../brand/entity/conf';
+import { StaffStaffEntity } from '../entity/staff';
 import {
   STAFF_TICKET_KEY_SUFFIX,
   STAFF_TICKET_SCOPE,
@@ -47,6 +48,9 @@ export class StaffTicketService {
 
   @InjectEntityModel(BrandConfEntity)
   brandConfEntity: Repository<BrandConfEntity>;
+
+  @InjectEntityModel(StaffStaffEntity)
+  staffStaffEntity: Repository<StaffStaffEntity>;
 
   @Inject()
   ctx: Context;
@@ -254,6 +258,10 @@ export class StaffTicketService {
       SELF_GUID: 'SELF',
       SELF_EXPERT: 'SELF',
     } as const;
+    // 企业微信成员 userid（员工端企微登录绑定后带出，商城侧落 StaffAccount.wecomUserid）
+    const staffRow = await this.staffStaffEntity.findOneBy({
+      id: scope.staffUserId,
+    });
     return {
       v: 1,
       iss: 'luolifen-itemcode',
@@ -267,6 +275,7 @@ export class StaffTicketService {
         adminExtId: scope.adminId,
         name: scope.name,
         phone: scope.phone || null,
+        ...(staffRow?.qywxUserId ? { qywxUserId: staffRow.qywxUserId } : {}),
       },
       org: {
         dealerId: scope.dealerId,
