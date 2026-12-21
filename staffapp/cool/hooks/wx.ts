@@ -205,6 +205,55 @@ export function useWx() {
 		});
 	}
 
+	// 是否企业微信客户端环境（仅微信小程序；企业微信内 wx.qy 存在）
+	function isWorkEnv(): boolean {
+		// #ifdef MP-WEIXIN
+		// @ts-ignore
+		return (
+			typeof wx !== "undefined" &&
+			!!(wx as any).qy &&
+			typeof (wx as any).qy.login === "function"
+		);
+		// #endif
+
+		// #ifndef MP-WEIXIN
+		return false;
+		// #endif
+	}
+
+	// 企业微信登录 code（仅企微客户端内可用；普通微信环境不调用）
+	function qyLoginCode(): Promise<string> {
+		return new Promise((resolve, reject) => {
+			// #ifdef MP-WEIXIN
+			// @ts-ignore
+			if (
+				typeof wx === "undefined" ||
+				!(wx as any).qy ||
+				typeof (wx as any).qy.login !== "function"
+			) {
+				return reject({ message: t("当前环境不支持企业微信登录") });
+			}
+			// @ts-ignore
+			(wx as any).qy.login({
+				success(res: any) {
+					if (res?.code) {
+						resolve(res.code);
+					} else {
+						reject({ message: t("企业微信登录失败") });
+					}
+				},
+				fail(err: any) {
+					reject({ message: err?.errMsg || t("企业微信登录失败") });
+				},
+			});
+			// #endif
+
+			// #ifndef MP-WEIXIN
+			reject({ message: t("当前环境不支持企业微信登录") });
+			// #endif
+		});
+	}
+
 	// 微信小程序登录
 	async function miniLogin(): Promise<{ code: string; [key: string]: any }> {
 		return new Promise((resolve, reject) => {
@@ -282,6 +331,8 @@ export function useWx() {
 		mpLogin,
 		mpPay,
 		miniLogin,
+		isWorkEnv,
+		qyLoginCode,
 		miniPay,
 		appLogin,
 		appPay,

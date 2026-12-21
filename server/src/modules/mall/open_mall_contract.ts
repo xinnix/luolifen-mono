@@ -655,6 +655,8 @@ export const StaffTicketPayloadSchema = z.object({
     adminExtId: z.number().int().nullable(),
     name: z.string(),
     phone: z.string().nullable(),
+    /** 企业微信成员 userid（员工端企微登录绑定后带出；两仓一字不差） */
+    qywxUserId: z.string().min(1).optional(),
   }),
   org: z.object({
     dealerId: z.number().int(),
