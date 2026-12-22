@@ -28,7 +28,7 @@ pnpm build:mp-weixin  # 微信小程序发行 → dist/build/mp-weixin，用微�
 ## 连哪个环境
 
 - 开发：`pnpm dev:mp-weixin` 后连 `127.0.0.1:8082`。
-- 正式：`https://yima.luolifen.cn`，`pnpm build:mp-weixin` 即得。
+- 正式：`https://yima.classmaster.cn`，`pnpm build:mp-weixin` 即得。
 - 线上测试环境：`https://staging-yima.luolifen.cn`。在项目根目录放一个**不入库**的 `.env.production.local`，两行：
   ```
   VITE_APP_ENV=staging
