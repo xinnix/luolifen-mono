@@ -60,7 +60,12 @@
 
 				<view class="lf-sec">
 					<text class="lf-sec__title">下辖门店</text>
-					<text class="lf-sec__meta">共 {{ detail.stores.length }} 家</text>
+					<view class="sec-right">
+						<text class="lf-sec__meta">共 {{ detail.stores.length }} 家</text>
+						<view class="sec-right__btn" @tap="toStores">
+							<text class="sec-right__link">调整管辖门店</text>
+						</view>
+					</view>
 				</view>
 				<view v-if="!detail.stores.length" class="lf-card state-card">
 					<text class="state-card__text">暂无下辖门店</text>
@@ -97,7 +102,7 @@
 
 <script lang="ts" setup>
 import { computed, ref } from "vue";
-import { onLoad, onPullDownRefresh } from "@dcloudio/uni-app";
+import { onLoad, onPullDownRefresh, onShow } from "@dcloudio/uni-app";
 import UiIcon from "/@/components/ui-icon.vue";
 import {
 	mallStaffGuideDetail,
@@ -205,11 +210,29 @@ function openStore(s: MallGuideOverviewStore) {
 	});
 }
 
+function toStores() {
+	if (!guideId.value) return;
+	uni.navigateTo({
+		url: `/pages/guide/stores?id=${guideId.value}&days=${days.value}`,
+	});
+}
+
 function goBack() {
 	uni.navigateBack({
 		fail: () => uni.reLaunch({ url: "/pages/index/index" }),
 	});
 }
+
+// 首次 onShow 与 onLoad 同帧跳过，避免重复拉取；从「调整管辖门店」返回时刷新详情
+let firstShow = true;
+
+onShow(() => {
+	if (firstShow) {
+		firstShow = false;
+		return;
+	}
+	void load();
+});
 
 onLoad((options: any) => {
 	// uni H5 会对 query 再编一层，统一 decode 还原（照 health.vue 先例）
@@ -300,6 +323,29 @@ onPullDownRefresh(async () => {
 .lf-sec__meta {
 	font-size: 22rpx;
 	color: #8a8a92;
+}
+
+.sec-right {
+	display: flex;
+	align-items: center;
+	gap: 16rpx;
+}
+
+.sec-right__btn {
+	padding: 8rpx 18rpx;
+	border-radius: 999rpx;
+	background: #f1eaf9;
+}
+
+.sec-right__btn:active {
+	opacity: 0.75;
+}
+
+.sec-right__link {
+	font-size: 22rpx;
+	font-weight: 600;
+	color: #6e47b0;
+	line-height: 1.3;
 }
 
 .state-card {
