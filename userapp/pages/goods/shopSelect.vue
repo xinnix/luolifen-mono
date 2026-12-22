@@ -95,7 +95,9 @@ const filterCity = ref<string>(''); // 需要筛选的城市
 const allowOtherCity = ref<boolean>(false); // 是否允许浏览其他城市门店
 
 // 选中的门店ID
-const selectedShopId = ref<string>('');
+const selectedShopId = ref<number | string>('');
+// 上一页带入的当前门店ID（用于默认选中，便于保持用户已确认的门店）
+const initShopId = ref<number | null>(null);
 
 // 分页参数
 const pageNum = ref(1);
@@ -343,6 +345,19 @@ async function loadMore() {
     await loadShops();
 }
 
+// 默认选中门店：上一页当前门店（若已加载） > 有定位时最近的门店；都没有则返回空，交由用户手动选择
+function pickDefaultShopId(): number | string {
+    if (initShopId.value) {
+        const matched = allShops.value.find((shop: any) => Number(shop.id) === initShopId.value);
+        if (matched) return matched.id;
+    }
+    if (userLocation.value) {
+        const nearest = allShops.value.find((shop: any) => Number.isFinite(shop.distanceKm));
+        if (nearest) return nearest.id;
+    }
+    return '';
+}
+
 // 加载门店：阶段一首屏只拉本省（或本市）按距离排序展示；其余省份触底/点击后分页懒加载
 async function loadShops() {
     if (loading.value) return;
@@ -372,9 +387,10 @@ async function loadShops() {
             allShops.value = scoped.map(withDistance).sort(byDistance);
             mainDone.value = true;
 
-            // 默认选中本省/本市最近的门店，与确认订单页就近选择口径一致
-            if (!selectedShopId.value && allShops.value.length > 0) {
-                selectedShopId.value = allShops.value[0].id;
+            // 默认选中：优先沿用上一页当前门店；否则选最近且有有效距离的门店；
+            // 无定位时不自动选列表第一条（接口默认 id 倒序 = 最新录入门店，与用户无关）
+            if (!selectedShopId.value) {
+                selectedShopId.value = pickDefaultShopId();
             }
             return;
         }
@@ -397,7 +413,9 @@ async function loadShops() {
 
         if (result && result.list) {
             const existIds = new Set(allShops.value.map((shop: any) => shop.id));
-            const freshShops = result.list.filter((shop: any) => !existIds.has(shop.id));
+            const freshShops = result.list
+                .filter((shop: any) => !existIds.has(shop.id))
+                .map(withDistance);
 
             allShops.value = [...allShops.value, ...freshShops];
 
@@ -408,9 +426,10 @@ async function loadShops() {
                 pageNum.value++;
             }
 
-            // 无法确定首屏范围时（阶段一未启用），保持默认选中第一个门店
+            // 无法确定首屏范围时（阶段一未启用）才设置默认选中：有定位时选最近门店，
+            // 无定位时不自动选中（避免默认拿到接口 id 倒序的第一条 = 最新录入门店）
             if (!selectedShopId.value && allShops.value.length > 0) {
-                selectedShopId.value = allShops.value[0].id;
+                selectedShopId.value = pickDefaultShopId();
             }
         }
     } catch (error) {
@@ -460,15 +479,23 @@ function confirmSelection() {
 onLoad(async (options: any) => {
     try {
         // 从上一页获取传递过来的城市和位置信息
-        const { city, latitude, longitude, allowOtherCity: allowOther } = options || {};
+        const { city, latitude, longitude, shopId, allowOtherCity: allowOther } = options || {};
         filterCity.value = city || '';
         allowOtherCity.value = allowOther === 'true';
+        const initId = Number(shopId);
+        initShopId.value = Number.isFinite(initId) && initId > 0 ? initId : null;
 
-        // 如果传递了位置信息，直接使用
-        if (latitude && longitude) {
+        // 如果传递了位置信息，直接使用（注意 uni 页面参数可能为字符串 "undefined"）
+        const latNum = Number(latitude);
+        const lngNum = Number(longitude);
+        if (
+            latitude !== undefined && longitude !== undefined &&
+            latitude !== '' && longitude !== '' &&
+            Number.isFinite(latNum) && Number.isFinite(lngNum)
+        ) {
             userLocation.value = {
-                latitude: Number(latitude),
-                longitude: Number(longitude)
+                latitude: latNum,
+                longitude: lngNum
             };
             locationPermissionGranted.value = true;
         } else {
