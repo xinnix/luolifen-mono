@@ -9,8 +9,8 @@ import { MallCredentialService } from '../src/modules/mall/service/credential';
  * 3. 每个作用域都有非空中文标签，服务接口返回副本。
  */
 describe('OPEN_SCOPE_OPTIONS 与 OPEN_SCOPES 同源', () => {
-  it('选项数量与顺序恒等于 OPEN_SCOPES（13 项）', () => {
-    expect(OPEN_SCOPES).toHaveLength(13);
+  it('选项数量与顺序恒等于 OPEN_SCOPES（14 项，含 item 113 写入作用域）', () => {
+    expect(OPEN_SCOPES).toHaveLength(14);
     expect(OPEN_SCOPE_OPTIONS).toHaveLength(OPEN_SCOPES.length);
     expect(OPEN_SCOPE_OPTIONS.map(o => o.value)).toEqual([...OPEN_SCOPES]);
   });
@@ -36,6 +36,7 @@ describe('OPEN_SCOPE_OPTIONS 与 OPEN_SCOPES 同源', () => {
     expect(labelOf('query:store_metrics')).toBe('只读查询·门店指标');
     expect(labelOf('query:guide_overview')).toBe('只读查询·美导巡店');
     expect(labelOf('dict:read')).toBe('字典数据');
+    expect(labelOf('write:guide_stores')).toBe('美导下辖门店调整');
   });
 });
 
