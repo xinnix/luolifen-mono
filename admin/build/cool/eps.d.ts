@@ -7824,6 +7824,11 @@ declare namespace Eps {
 		resetSecret(data?: any): Promise<any>;
 
 		/**
+		 * 接口作用域字典（与后端 OPEN_SCOPES 同源）
+		 */
+		scopes(data?: any): Promise<any>;
+
+		/**
 		 * 删除
 		 */
 		delete(data?: any): Promise<any>;
@@ -7857,6 +7862,7 @@ declare namespace Eps {
 		 */
 		permission: {
 			resetSecret: string;
+			scopes: string;
 			delete: string;
 			update: string;
 			info: string;
@@ -7869,6 +7875,7 @@ declare namespace Eps {
 		 */
 		_permission: {
 			resetSecret: boolean;
+			scopes: boolean;
 			delete: boolean;
 			update: boolean;
 			info: boolean;

@@ -92,6 +92,40 @@ export const OPEN_SCOPES = [
 export type OpenScope = (typeof OPEN_SCOPES)[number];
 
 /**
+ * 作用域中文标签：Record<OpenScope, string> 由编译器强制覆盖 OPEN_SCOPES 全部项，
+ * 新增作用域漏写标签会编译报错（避免管理端手写字典再次漂移）
+ */
+export const OPEN_SCOPE_LABELS: Record<OpenScope, string> = {
+  'dict:read': '字典数据',
+  'code:inspect': '品牌识别',
+  'code:verify': '码验真',
+  'code:claim': '积分核销',
+  'query:inventory': '只读查询·库存',
+  'query:transfers': '只读查询·流转',
+  'query:performance': '只读查询·业绩',
+  'query:overview': '只读查询·总览',
+  'query:products': '只读查询·商品',
+  'query:customer_activity': '只读查询·顾客活动',
+  'query:store_metrics': '只读查询·门店指标',
+  'query:guide_overview': '只读查询·美导巡店',
+  'staff:ticket': '员工票签发',
+};
+
+export interface OpenScopeOption {
+  value: OpenScope;
+  label: string;
+}
+
+/**
+ * 管理端作用域选项字典：value 完全由 OPEN_SCOPES 派生（顺序一致），
+ * 供 /admin/mall/credential/scopes 返回给管理端凭据页
+ */
+export const OPEN_SCOPE_OPTIONS: OpenScopeOption[] = OPEN_SCOPES.map(value => ({
+  value,
+  label: OPEN_SCOPE_LABELS[value],
+}));
+
+/**
  * 凭据是否授权某接口；未授权抛 403 SCOPE_DENIED（契约外附加错误码，design.md 已备案）
  */
 export function requireScope(
