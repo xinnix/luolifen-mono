@@ -842,11 +842,31 @@ export const EXAMPLE_STORE_METRICS_RESPONSE: StoreMetricsResponse = {
 // 与 meiliclub 侧 infra/shared/src/itemcode/open-mall-contract.ts 一字不差同步）
 // ─────────────────────────────────────────────────────────────────────────────
 
+/**
+ * 布尔入参归一（GET query 传字符串，POST 传布尔）：
+ * 显式接受 true/false 布尔或 'true'/'false' 字符串，其余值交由 z.boolean 校验拒绝。
+ * 不用 z.coerce.boolean：'false' 会被 coerce 成 true（经典坑）
+ */
+const strictBooleanInput = z.preprocess(value => {
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'string') {
+    const s = value.trim().toLowerCase();
+    if (s === 'true') return true;
+    if (s === 'false') return false;
+  }
+  return value;
+}, z.boolean());
+
 export const GuideOverviewQuerySchema = z.object({
   staffUserId: z.coerce.number().int().positive(),
   days: z.coerce.number().int().min(1).max(90).default(30),
   /** 仅 HQ 可用：下钻到某个经销商子树；DEALER 传范围外 dealerId 报 SCOPE_DENIED */
   dealerId: z.coerce.number().int().positive().optional(),
+  /**
+   * 是否包含辖区全部有效门店（含未被任何美导绑定的门店），缺省 false 保持原口径。
+   * 接受 true/false 布尔或 'true'/'false' 字符串（GET query 为字符串）
+   */
+  includeUnbound: strictBooleanInput.optional().default(false),
 });
 
 export const GuideOverviewGuideSchema = z.object({
@@ -889,7 +909,7 @@ export const GuideOverviewResponseSchema = z.object({
   summary: z.object({
     guideCount: z.number().int(),            // 归属本范围的美导数（不含门店）
     activeGuideCount: z.number().int(),      // 窗口内有签到的美导数
-    storeCount: z.number().int(),            // 被任意美导下辖的本辖区门店数（=stores.length）
+    storeCount: z.number().int(),            // 被任意美导下辖的本辖区门店数（includeUnbound=true 时仍按被绑定门店集合计算，≠stores.length）
     visitedStoreCount: z.number().int(),     // 窗口内被签到过的门店数
     visitRate: z.number().nullable(),        // visitedStoreCount/storeCount，0..1 4 位小数；分母 0 → null
   }),
@@ -977,4 +997,71 @@ export const EXAMPLE_GUIDE_OVERVIEW_RESPONSE: GuideOverviewResponse = {
       lastVisitAt: null,
     },
   ],
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 美导下辖门店/下辖美导调整（item 113，2026-12-22；POST /open/mall/guide/*，
+// 与 meiliclub 侧 infra/shared/src/itemcode/open-mall-contract.ts 一字不差同步）
+//
+// 权限：凭据 scopes 必须含 write:guide_stores；操作人 scopeType 必须为 HQ 或 DEALER。
+//   - DEALER：只能操作 dealerSubtree(scope.dealerId) 子树内的门店与美导；
+//     越权 → 403 SCOPE_DENIED；无效实体 → 422 INVALID_PARAM。
+//   - HQ：范围为全部有效门店与存活美导。
+// 写操作 id 均去重，返回升序数组。
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** 美导下辖关系写接口作用域（open_app_credential.scopes） */
+export const GUIDE_WRITE_SCOPE = 'write:guide_stores';
+
+/** 美导下辖关系写端点路径（完整路径，与 QUERY_ENDPOINTS 同惯例） */
+export const GUIDE_ENDPOINTS = {
+  /** 替换某美导的下辖门店 */
+  set_stores: '/open/mall/guide/set_stores',
+  /** 替换某门店在本操作人可见美导集合内的绑定美导 */
+  set_guides: '/open/mall/guide/set_guides',
+} as const;
+export type GuideEndpointType = keyof typeof GUIDE_ENDPOINTS;
+
+/** set_stores 入参：staffUserId 操作人（staff_staff.id），guideExtId 美导 id，storeExtIds 门店 id 列表（去重；空数组=清空） */
+export const GuideSetStoresRequestSchema = z.object({
+  staffUserId: z.number().int().positive(),
+  guideExtId: z.number().int().positive(),
+  storeExtIds: z.array(z.number().int().positive()),
+});
+export type GuideSetStoresRequest = z.infer<typeof GuideSetStoresRequestSchema>;
+
+/** set_stores 出参：保存后的该美导下辖门店 id 升序去重 */
+export const GuideSetStoresResponseSchema = z.object({
+  ok: z.literal(true),
+  guideExtId: z.number().int(),
+  storeExtIds: z.array(z.number().int()),
+});
+export type GuideSetStoresResponse = z.infer<typeof GuideSetStoresResponseSchema>;
+
+/** set_guides 入参：staffUserId 操作人，storeExtId 门店 id，guideExtIds 美导 id 列表（去重；空数组=清空可见美导绑定） */
+export const GuideSetGuidesRequestSchema = z.object({
+  staffUserId: z.number().int().positive(),
+  storeExtId: z.number().int().positive(),
+  guideExtIds: z.array(z.number().int().positive()),
+});
+export type GuideSetGuidesRequest = z.infer<typeof GuideSetGuidesRequestSchema>;
+
+/** set_guides 出参：保存后该门店的全部绑定美导 id 升序去重（含操作人不可见而保留的绑定） */
+export const GuideSetGuidesResponseSchema = z.object({
+  ok: z.literal(true),
+  storeExtId: z.number().int(),
+  guideExtIds: z.array(z.number().int()),
+});
+export type GuideSetGuidesResponse = z.infer<typeof GuideSetGuidesResponseSchema>;
+
+export const EXAMPLE_GUIDE_SET_STORES_RESPONSE: GuideSetStoresResponse = {
+  ok: true,
+  guideExtId: 11,
+  storeExtIds: [88, 89],
+};
+
+export const EXAMPLE_GUIDE_SET_GUIDES_RESPONSE: GuideSetGuidesResponse = {
+  ok: true,
+  storeExtId: 88,
+  guideExtIds: [11, 12],
 };

@@ -711,11 +711,16 @@ export class MallOpenQueryService {
    *   - 美导归属若指向门店行（数据脏），向上取到非门店经销商，保证不丢人；
    *   - 窗口：visitDate ∈ [today_utc8-(days-1), today_utc8]（UTC+8 日桶，含今天）；
    *   - visitRate = visitedStoreCount / storeCount，0..1 保留 4 位小数，分母 0 → null。
+   *   - includeUnbound（缺省 false）：true 时 stores 返回本辖区全部有效门店（含未被
+   *     任何美导绑定者，managingGuides=[]）；未绑定门店的 visitCount/visited/lastVisitAt
+   *     仍按窗口内该门店全部签到统计。guides 与 summary 口径保持不变：summary.storeCount
+   *     / visitedStoreCount / visitRate 恒按「被任意有效美导绑定的本辖区门店」集合计算，
+   *     不等于 includeUnbound=true 时的 stores.length。
    */
   private async guideOverview(
     credential: OpenCredential,
     scope: StaffScope,
-    q: { staffUserId: number; days: number; dealerId?: number }
+    q: GuideOverviewQuery
   ): Promise<GuideOverviewResponse> {
     if (scope.scopeType !== 'HQ' && scope.scopeType !== 'DEALER') {
       throw openError(403, 'SCOPE_DENIED', '仅总部或经销商可查看美导巡店总览');
@@ -905,61 +910,69 @@ export class MallOpenQueryService {
     });
     guides.sort((a, b) => a.guideExtId - b.guideExtId);
 
-    // stores 组装：本辖区有效门店 ∩ 被任意有效美导下辖
+    // stores 组装：本辖区有效门店。
+    // includeUnbound=false（缺省）：仅返回被任意有效美导绑定的门店；
+    // includeUnbound=true：返回本辖区全部有效门店（未绑定门店 managingGuides=[]）。
     const scopedStores = (allDealers || []).filter((d: any) => {
       if (Number(d.isStore) !== 1 || Number(d.isDeleted) !== 0) return false;
       if (!scopeSet) return true;
       return d.parentId != null && scopeSet.has(Number(d.parentId));
     });
-    const stores = scopedStores
-      .filter((d: any) => bindingsByStore.has(Number(d.id)))
-      .map((d: any) => {
-        const sid = Number(d.id);
-        const managingIds = [...(bindingsByStore.get(sid) || [])].sort(
-          (a, b) => a - b
-        );
-        const managingGuides = managingIds.map(gid => {
-          const g = aliveGuideMap.get(gid);
-          const owner = ownerOf(g);
-          const gsVisits = visitsByGuideStore.get(`${gid}:${sid}`) || [];
-          return {
-            guideExtId: gid,
-            name: g?.name ?? '',
-            ownerType: owner.ownerType,
-            visited: gsVisits.length > 0,
-            lastVisitAt: maxIso(gsVisits),
-          };
-        });
-        const sVisits = visitsByStore.get(sid) || [];
-        const parent =
-          d.parentId != null ? dealerMap.get(Number(d.parentId)) : null;
-        const dealer = parent && Number(parent.isStore) !== 1 ? parent : null;
+    // summary 口径恒按被绑定门店集合计算，与 includeUnbound 无关
+    const boundStores = scopedStores.filter((d: any) =>
+      bindingsByStore.has(Number(d.id))
+    );
+    const visibleStores = q.includeUnbound ? scopedStores : boundStores;
+    const stores = visibleStores.map((d: any) => {
+      const sid = Number(d.id);
+      const managingIds = [...(bindingsByStore.get(sid) || [])].sort(
+        (a, b) => a - b
+      );
+      const managingGuides = managingIds.map(gid => {
+        const g = aliveGuideMap.get(gid);
+        const owner = ownerOf(g);
+        const gsVisits = visitsByGuideStore.get(`${gid}:${sid}`) || [];
         return {
-          storeExtId: sid,
-          name: d.name ?? '',
-          dealerId: dealer ? Number(dealer.id) : null,
-          dealerName: dealer?.name ?? null,
-          managingGuides,
-          visitCount: sVisits.length,
-          visited: sVisits.length > 0,
-          lastVisitAt: maxIso(sVisits),
+          guideExtId: gid,
+          name: g?.name ?? '',
+          ownerType: owner.ownerType,
+          visited: gsVisits.length > 0,
+          lastVisitAt: maxIso(gsVisits),
         };
       });
+      const sVisits = visitsByStore.get(sid) || [];
+      const parent =
+        d.parentId != null ? dealerMap.get(Number(d.parentId)) : null;
+      const dealer = parent && Number(parent.isStore) !== 1 ? parent : null;
+      return {
+        storeExtId: sid,
+        name: d.name ?? '',
+        dealerId: dealer ? Number(dealer.id) : null,
+        dealerName: dealer?.name ?? null,
+        managingGuides,
+        visitCount: sVisits.length,
+        visited: sVisits.length > 0,
+        lastVisitAt: maxIso(sVisits),
+      };
+    });
     stores.sort((a, b) =>
       String(a.name || '').localeCompare(String(b.name || ''), 'zh')
     );
 
-    const visitedStoreCount = stores.filter(s => s.visited).length;
-    const storeCount = stores.length;
+    // summary 门店指标：恒按被绑定门店集合（boundStores）统计
+    const boundVisitedStoreCount = boundStores.filter(
+      (d: any) => (visitsByStore.get(Number(d.id)) || []).length > 0
+    ).length;
+    const boundStoreCount = boundStores.length;
     return {
       days: q.days,
       generatedAt: new Date().toISOString(),
       summary: {
         guideCount: guides.length,
         activeGuideCount,
-        storeCount,
-        visitedStoreCount,
-        visitRate: this.ratio4(visitedStoreCount, storeCount),
+        storeCount: boundStoreCount,
+        visitedStoreCount: boundVisitedStoreCount,
+        visitRate: this.ratio4(boundVisitedStoreCount, boundStoreCount),
       },
       guides,
       stores,

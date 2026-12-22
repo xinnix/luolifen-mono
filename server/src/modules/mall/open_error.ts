@@ -78,7 +78,8 @@ export interface OpenCredential {
 
 /**
  * 可调用接口 scope（凭据 scopes 字段的合法取值，simple-array 存储；
- * 字典/码四项 + 员工端只读查询五项 + 员工票,与 open_mall_contract 同源）
+ * 字典/码四项 + 员工端只读查询八项 + 员工票 + 美导下辖关系写入一项,
+ * 与 open_mall_contract 同源）
  */
 export const OPEN_SCOPES = [
   'dict:read',
@@ -87,6 +88,8 @@ export const OPEN_SCOPES = [
   'code:claim',
   ...Object.values(QUERY_SCOPES),
   STAFF_TICKET_SCOPE,
+  // 员工端下钻改造（item 113）：美导下辖门店/下辖美导调整
+  'write:guide_stores',
 ] as const;
 
 export type OpenScope = (typeof OPEN_SCOPES)[number];
@@ -109,6 +112,7 @@ export const OPEN_SCOPE_LABELS: Record<OpenScope, string> = {
   'query:store_metrics': '只读查询·门店指标',
   'query:guide_overview': '只读查询·美导巡店',
   'staff:ticket': '员工票签发',
+  'write:guide_stores': '美导下辖门店调整',
 };
 
 export interface OpenScopeOption {

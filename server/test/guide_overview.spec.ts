@@ -467,3 +467,140 @@ describe('guide_overview 归属指向门店行的脏数据处理', () => {
     });
   });
 });
+
+describe('guide_overview includeUnbound 扩展（item 113）', () => {
+  it('入参 schema：缺省 false；显式布尔或 true/false 字符串归一；非法值拒绝', () => {
+    expect(GuideOverviewQuerySchema.parse({ staffUserId: 20 }).includeUnbound).toBe(false);
+    expect(GuideOverviewQuerySchema.parse({ staffUserId: 20, includeUnbound: true }).includeUnbound).toBe(true);
+    expect(GuideOverviewQuerySchema.parse({ staffUserId: 20, includeUnbound: false }).includeUnbound).toBe(false);
+    // GET query 字符串：不能用 z.coerce.boolean（'false' 会被误转成 true）
+    expect(GuideOverviewQuerySchema.parse({ staffUserId: 20, includeUnbound: 'true' }).includeUnbound).toBe(true);
+    expect(GuideOverviewQuerySchema.parse({ staffUserId: 20, includeUnbound: 'false' }).includeUnbound).toBe(false);
+    expect(() =>
+      GuideOverviewQuerySchema.parse({ staffUserId: 20, includeUnbound: 'yes' })
+    ).toThrow();
+    expect(() =>
+      GuideOverviewQuerySchema.parse({ staffUserId: 20, includeUnbound: '1' })
+    ).toThrow();
+  });
+
+  it('DEALER includeUnbound=true：返回辖区全部有效门店，未绑定门店 managingGuides=[]，签到仍计入，summary 口径不变', async () => {
+    const scope = scopeOf({ scopeType: 'DEALER', dealerId: 25, brandIds: [1] });
+    const dealers = [
+      ...DEALERS,
+      { id: 92, name: '未绑定店', level: 2, parentId: 25, isStore: 1, isDeleted: 0 },
+    ];
+    const visits = [
+      ...VISITS,
+      {
+        id: 5,
+        guideId: 11, // 美导未绑定该店，但窗口内到店签到过
+        storeId: 92,
+        visitDate: '2026-12-19',
+        visitedAt: new Date('2026-12-19T02:00:00Z'),
+      },
+    ];
+    const svc = buildService({ scope, dealers, visits });
+    const res = await svc.run('guide_overview', CRED(['*']), {
+      staffUserId: 20,
+      days: 30,
+      includeUnbound: 'true',
+    });
+
+    expect(res.stores.map((s: any) => s.storeExtId).sort((a: number, b: number) => a - b)).toEqual([
+      88, 89, 92,
+    ]);
+    const s92 = res.stores.find((s: any) => s.storeExtId === 92);
+    expect(s92).toMatchObject({
+      name: '未绑定店',
+      dealerId: 25,
+      dealerName: '杭州经销',
+      managingGuides: [],
+      visitCount: 1,
+      visited: true,
+      lastVisitAt: '2026-12-19T02:00:00.000Z',
+    });
+    // guides 口径不变：未被绑定门店不计入美导下辖门店数
+    const g11 = res.guides.find((g: any) => g.guideExtId === 11);
+    expect(g11).toMatchObject({
+      storeCount: 2,
+      visitedStoreCount: 1,
+      visitRate: 0.5,
+    });
+    // summary 仍按「被绑定门店集合」计算（88、89），未绑定门店不参与分母
+    expect(res.summary).toEqual({
+      guideCount: 2,
+      activeGuideCount: 1,
+      storeCount: 2,
+      visitedStoreCount: 1,
+      visitRate: 0.5,
+    });
+    expect(GuideOverviewResponseSchema.safeParse(res).success).toBe(true);
+  });
+
+  it('DEALER includeUnbound=false（含字符串 "false"）与缺省行为一致：仅返回被绑定门店', async () => {
+    const scope = scopeOf({ scopeType: 'DEALER', dealerId: 25, brandIds: [1] });
+    const dealers = [
+      ...DEALERS,
+      { id: 92, name: '未绑定店', level: 2, parentId: 25, isStore: 1, isDeleted: 0 },
+    ];
+    for (const extra of [{}, { includeUnbound: false }, { includeUnbound: 'false' }]) {
+      const svc = buildService({ scope, dealers });
+      const res = await svc.run('guide_overview', CRED(['*']), {
+        staffUserId: 20,
+        days: 30,
+        ...extra,
+      });
+      expect(res.stores.map((s: any) => s.storeExtId)).toEqual([88, 89]);
+      expect(res.summary).toEqual({
+        guideCount: 2,
+        activeGuideCount: 1,
+        storeCount: 2,
+        visitedStoreCount: 1,
+        visitRate: 0.5,
+      });
+    }
+  });
+
+  it('HQ includeUnbound=true：全部有效门店（含未被有效美导绑定的 90），已删门店 91 仍排除', async () => {
+    const scope = scopeOf({
+      scopeType: 'HQ',
+      dealerId: 1,
+      brandIds: [],
+    });
+    const visits = [
+      ...VISITS,
+      {
+        id: 6,
+        guideId: 12,
+        storeId: 90,
+        visitDate: '2026-12-18',
+        visitedAt: new Date('2026-12-18T02:00:00Z'),
+      },
+    ];
+    const svc = buildService({ scope, visits });
+    const res = await svc.run('guide_overview', CRED(['*']), {
+      staffUserId: 20,
+      days: 30,
+      includeUnbound: true,
+    });
+    expect(res.stores.map((s: any) => s.storeExtId).sort((a: number, b: number) => a - b)).toEqual([
+      88, 89, 90,
+    ]);
+    const s90 = res.stores.find((s: any) => s.storeExtId === 90);
+    expect(s90).toMatchObject({
+      managingGuides: [],
+      visitCount: 1,
+      visited: true,
+      lastVisitAt: '2026-12-18T02:00:00.000Z',
+    });
+    // summary 不变：仍按被绑定门店 88、89 计算
+    expect(res.summary).toEqual({
+      guideCount: 4,
+      activeGuideCount: 2,
+      storeCount: 2,
+      visitedStoreCount: 1,
+      visitRate: 0.5,
+    });
+  });
+});
