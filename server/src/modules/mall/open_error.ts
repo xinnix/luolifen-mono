@@ -80,6 +80,12 @@ export interface OpenCredential {
  * 可调用接口 scope（凭据 scopes 字段的合法取值，simple-array 存储；
  * 字典/码四项 + 员工端只读查询八项 + 员工票 + 美导下辖关系写入一项,
  * 与 open_mall_contract 同源）
+ *
+ * 契约约定：
+ *   - 新增写接口请单建 scope（write:*），不复用 write:guide_stores（该 scope 只授权
+ *     美导下辖门店/下辖美导调整接口，避免一处授权顺带放开其它写接口）；
+ *   - 改 OPEN_SCOPES 须同步 meiliclub 的 infra/shared/src/itemcode/open-mall-contract.ts
+ *     黄金清单（两仓测试各自断言同一份全量清单）。
  */
 export const OPEN_SCOPES = [
   'dict:read',
@@ -115,19 +121,51 @@ export const OPEN_SCOPE_LABELS: Record<OpenScope, string> = {
   'write:guide_stores': '美导下辖门店调整',
 };
 
+/** 作用域分组（管理端凭据页按组分区展示；由 scope 前缀派生，不手写第二份清单） */
+export type OpenScopeGroup = 'basic' | 'query' | 'write' | 'staff';
+
+/** 作用域分组中文名（Record 约束漏写组名编译报错） */
+export const OPEN_SCOPE_GROUP_LABELS: Record<OpenScopeGroup, string> = {
+  basic: '基础接口',
+  query: '只读查询',
+  write: '写入',
+  staff: '员工票',
+};
+
+/**
+ * 由 scope 值派生分组：query:* → 只读查询、write:* → 写入、staff:* → 员工票、
+ * 其余（dict:* / code:* 等）→ 基础接口
+ */
+export function deriveOpenScopeGroup(scope: string): OpenScopeGroup {
+  if (scope.startsWith('query:')) return 'query';
+  if (scope.startsWith('write:')) return 'write';
+  if (scope.startsWith('staff:')) return 'staff';
+  return 'basic';
+}
+
 export interface OpenScopeOption {
   value: OpenScope;
   label: string;
+  /** 分组键：basic/query/write/staff */
+  group: OpenScopeGroup;
+  /** 分组中文名 */
+  groupLabel: string;
 }
 
 /**
  * 管理端作用域选项字典：value 完全由 OPEN_SCOPES 派生（顺序一致），
- * 供 /admin/mall/credential/scopes 返回给管理端凭据页
+ * group/groupLabel 由 value 前缀派生，供 /admin/mall/credential/scopes 返回给管理端凭据页。
+ * value/label 为既有字段，保持兼容不删
  */
-export const OPEN_SCOPE_OPTIONS: OpenScopeOption[] = OPEN_SCOPES.map(value => ({
-  value,
-  label: OPEN_SCOPE_LABELS[value],
-}));
+export const OPEN_SCOPE_OPTIONS: OpenScopeOption[] = OPEN_SCOPES.map(value => {
+  const group = deriveOpenScopeGroup(value);
+  return {
+    value,
+    label: OPEN_SCOPE_LABELS[value],
+    group,
+    groupLabel: OPEN_SCOPE_GROUP_LABELS[group],
+  };
+});
 
 /**
  * 凭据是否授权某接口；未授权抛 403 SCOPE_DENIED（契约外附加错误码，design.md 已备案）
