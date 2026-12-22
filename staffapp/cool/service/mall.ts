@@ -2928,6 +2928,183 @@ export async function mallStaffGuideDetail(
 	}
 }
 
+// ============================================
+// 下辖门店 & 美导下钻（item 113）
+// 契约 = meiliclub 新接口（字段以下层为准）：
+//   GET /api/staff/guide-overview/stores?days=7|30
+//     → { scope, days, dataDate, healthDate,
+//         summary:{guideCount,activeGuideCount,visitRate,visitedStoreCount,boundStoreCount,storeCount,redStoreCount},
+//         guides:[...], stores:[...] }
+//   PUT /api/staff/guide-overview/guides/:guideExtId/stores { storeExternalIds:number[] }
+//     → StaffGuideDetailResponse（同 GET .../guides/:id）
+//   PUT /api/staff/guide-overview/stores/:storeExternalId/guides { guideExtIds:number[] }
+//     → { ok:true, storeExternalId, guideExtIds }
+// 读接口失败返回 null 静默兜底；写接口抛可读 Error 供页面 toast。
+// ============================================
+
+export interface MallGuideStoresSummary {
+	guideCount: number;
+	activeGuideCount: number;
+	visitRate: number | null;
+	visitedStoreCount: number;
+	boundStoreCount: number;
+	storeCount: number;
+	redStoreCount: number;
+}
+
+export interface MallGuideStores {
+	scope: MallGuideOwnerType;
+	days: number;
+	dataDate: string;
+	healthDate: string;
+	summary: MallGuideStoresSummary;
+	guides: MallGuideOverviewGuide[];
+	stores: MallGuideOverviewStore[];
+}
+
+export interface MallGuideStoreGuidesSaveResult {
+	ok: true;
+	storeExternalId: number;
+	guideExtIds: number[];
+}
+
+function normalizeGuideStoresSummary(raw: any): MallGuideStoresSummary {
+	const body = raw && typeof raw === "object" ? raw : {};
+	return {
+		guideCount: numOf(body.guideCount) ?? 0,
+		activeGuideCount: numOf(body.activeGuideCount) ?? 0,
+		visitRate: numOf(body.visitRate),
+		visitedStoreCount: numOf(body.visitedStoreCount) ?? 0,
+		boundStoreCount: numOf(body.boundStoreCount) ?? 0,
+		storeCount: numOf(body.storeCount) ?? 0,
+		redStoreCount: numOf(body.redStoreCount) ?? 0,
+	};
+}
+
+/** 下辖门店响应归一（导出供单测）；宽容解析：字段缺失给安全默认，坏数据不抛。 */
+export function normalizeGuideStores(raw: any, fallbackDays = 30): MallGuideStores {
+	const body = unwrapMallBody<any>(raw) || {};
+	return {
+		scope: guideOwnerTypeOf(body.scope),
+		days: numOf(body.days) ?? fallbackDays,
+		dataDate: text(body.dataDate, ""),
+		healthDate: text(body.healthDate, ""),
+		summary: normalizeGuideStoresSummary(body.summary),
+		guides: arrayFrom(body.guides)
+			.map(normalizeGuideOverviewGuide)
+			.filter((g): g is MallGuideOverviewGuide => !!g),
+		stores: arrayFrom(body.stores)
+			.map(normalizeGuideStore)
+			.filter((s): s is MallGuideOverviewStore => !!s),
+	};
+}
+
+/** 归一 id 数组：去空、去重、只留正整数（导出供单测）。 */
+export function normalizeGuideIdList(value: unknown): number[] {
+	const out: number[] = [];
+	for (const raw of arrayFrom(value)) {
+		const n = numOf(raw);
+		if (n == null || n <= 0 || !Number.isInteger(n)) continue;
+		if (!out.includes(n)) out.push(n);
+	}
+	return out;
+}
+
+/** 保存门店负责美导响应归一（导出供单测）；响应缺字段时用请求值兜底。 */
+export function normalizeGuideStoreGuidesResult(
+	raw: any,
+	storeExternalId: number,
+	guideExtIds: number[]
+): MallGuideStoreGuidesSaveResult {
+	const body = unwrapMallBody<any>(raw) || {};
+	const id = numOf(pickFirst(body.storeExternalId, body.storeId));
+	const hasList = body.guideExtIds !== undefined || body.guideIds !== undefined;
+	return {
+		ok: body.ok !== false,
+		storeExternalId: id != null && id > 0 ? id : storeExternalId,
+		guideExtIds: hasList
+			? normalizeGuideIdList(pickFirst(body.guideExtIds, body.guideIds))
+			: normalizeGuideIdList(guideExtIds),
+	};
+}
+
+/**
+ * 下辖门店 & 美导下钻数据：days 默认 30。
+ * 失败返回 null，调用方静默兜底。
+ */
+export async function mallStaffGuideStores(days = 30): Promise<MallGuideStores | null> {
+	try {
+		const d = normalizeGuideDays(days, 30);
+		const raw = await mallRequest(
+			`/api/staff/guide-overview/stores?days=${d}`,
+			undefined,
+			true,
+			"GET"
+		);
+		return normalizeGuideStores(raw, d);
+	} catch {
+		return null;
+	}
+}
+
+/** 写接口错误：保留后端可读消息，失败时由页面 toast 展示。 */
+function guideWriteError(err: any, fallback: string): Error {
+	const message = String(err?.message || err?.msg || "").trim();
+	return new Error(message || fallback);
+}
+
+/**
+ * 调整美导管辖门店：PUT .../guides/:guideExtId/stores。
+ * 成功返回该美导最新详情；失败抛可读错误。
+ */
+export async function mallStaffSaveGuideStores(
+	guideExtId: number,
+	storeExternalIds: number[]
+): Promise<MallGuideDetail> {
+	const id = numOf(guideExtId);
+	if (id == null || id <= 0) throw new Error("缺少美导参数，请返回重试");
+	const ids = normalizeGuideIdList(storeExternalIds);
+	try {
+		const raw = await mallRequest(
+			`/api/staff/guide-overview/guides/${encodeURIComponent(String(id))}/stores`,
+			{ storeExternalIds: ids },
+			true,
+			"PUT"
+		);
+		const detail = normalizeGuideDetail(raw, id);
+		if (!detail) throw new Error("美导详情暂不可用，请稍后再试");
+		return detail;
+	} catch (err) {
+		throw guideWriteError(err, "保存管辖门店失败，请稍后重试");
+	}
+}
+
+/**
+ * 指定门店负责美导：PUT .../stores/:storeExternalId/guides。
+ * 成功返回归一结果；失败抛可读错误。
+ */
+export async function mallStaffSaveStoreGuides(
+	storeExternalId: number,
+	guideExtIds: number[]
+): Promise<MallGuideStoreGuidesSaveResult> {
+	const id = numOf(storeExternalId);
+	if (id == null || id <= 0) throw new Error("缺少门店参数，请返回重试");
+	const ids = normalizeGuideIdList(guideExtIds);
+	try {
+		const raw = await mallRequest(
+			`/api/staff/guide-overview/stores/${encodeURIComponent(String(id))}/guides`,
+			{ guideExtIds: ids },
+			true,
+			"PUT"
+		);
+		const res = normalizeGuideStoreGuidesResult(raw, id, ids);
+		if (!res.ok) throw new Error("保存负责美导失败，请稍后重试");
+		return res;
+	} catch (err) {
+		throw guideWriteError(err, "保存负责美导失败，请稍后重试");
+	}
+}
+
 /** 「去兑换」入口：未配置 appId 时提示待发布；跳转失败（用户取消/环境不支持）静默 */
 export function goMeiliclubPointsMall(): void {
 	if (!MEILICLUB_MALL_APPID) {

@@ -144,10 +144,23 @@
 			}
 		},
 		{
+			"path": "pages/guide/list",
+			"style": {
+				"navigationStyle": "custom",
+				"enablePullDownRefresh": true
+			}
+		},
+		{
 			"path": "pages/guide/detail",
 			"style": {
 				"navigationStyle": "custom",
 				"enablePullDownRefresh": true
+			}
+		},
+		{
+			"path": "pages/guide/stores",
+			"style": {
+				"navigationStyle": "custom"
 			}
 		},
 		{

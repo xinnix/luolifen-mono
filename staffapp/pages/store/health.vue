@@ -16,14 +16,9 @@
 				<text class="state-card__text">加载中…</text>
 			</view>
 
-			<view v-else-if="error" class="lf-card state-card is-tap" @tap="load">
+			<view v-else-if="error" class="lf-card state-card is-tap" @tap="load()">
 				<text class="state-card__text">{{ error }}</text>
 				<text class="state-card__retry">点击重试</text>
-			</view>
-
-			<view v-else-if="mode === 'list' && !listRows.length" class="lf-card state-card">
-				<text class="state-card__text">暂无门店健康数据</text>
-				<text class="state-card__hint">健康度每日晨间更新，可下拉刷新或稍后再看</text>
 			</view>
 
 			<view v-else-if="mode === 'detail' && !detail" class="lf-card state-card">
@@ -31,43 +26,80 @@
 				<text class="state-card__hint">健康度每日晨间更新，数据为昨日口径；也可下拉刷新</text>
 			</view>
 
-			<!-- 门店列表（scope=HQ/DEALER）：门店名 + 五维迷你色点 + 综合分，点行进单店 -->
+			<!-- 门店列表（scope=HQ/DEALER，item 113）：全部下辖门店 + 健康分档 + 负责美导 + 指定美导 -->
 			<template v-else-if="mode === 'list'">
 				<view class="lf-sec">
-					<text class="lf-sec__title">门店健康 · 共 {{ listRows.length }} 家</text>
-					<text class="lf-sec__meta">数据截至 {{ dataDateText }}</text>
+					<text class="lf-sec__title">{{ listTitle }} · 共 {{ listRows.length }} 家</text>
+					<text class="lf-sec__meta">数据截至 {{ listDataDate }}</text>
 				</view>
-				<view class="lf-card list-card">
+				<view class="lf-filters">
 					<view
-						v-for="row in listRows"
-						:key="row.storeExternalId || row.storeName"
-						class="list-row"
-						@tap="openStore(row)"
+						class="lf-filters__item"
+						:class="{ 'is-on': gradeFilter === 'ALL' }"
+						@tap="setGradeFilter('ALL')"
 					>
-						<view class="list-row__main">
-							<text class="list-row__name">{{ row.storeName || "未命名门店" }}</text>
-							<view class="list-row__dots">
-								<view
-									v-for="d in dotViews(row)"
-									:key="d.dim"
-									class="list-row__dot"
-									:style="{ background: d.color }"
-								/>
+						全部 {{ allStoreRows.length }}
+					</view>
+					<view
+						class="lf-filters__item"
+						:class="{ 'is-on': gradeFilter === 'RED' }"
+						@tap="setGradeFilter('RED')"
+					>
+						待改善 {{ redStoreRows.length }}
+					</view>
+				</view>
+				<view v-if="!listRows.length" class="lf-card state-card">
+					<text class="state-card__text">
+						{{ gradeFilter === "RED" ? "暂无待改善门店" : "暂无下辖门店" }}
+					</text>
+					<text class="state-card__hint">健康度每日晨间更新，可下拉刷新或稍后再看</text>
+				</view>
+				<view v-else class="lf-card list-card">
+					<view
+						v-for="s in listRows"
+						:key="s.storeExternalId || s.storeName"
+						class="store-row"
+					>
+						<view class="store-row__top" @tap="openStore(s)">
+							<view class="store-row__main">
+								<view class="store-row__name-line">
+									<view
+										class="store-row__dot"
+										:style="{ background: gradeMeta(s.health?.grade || '').color }"
+									/>
+									<text class="store-row__name">{{ s.storeName || "未命名门店" }}</text>
+								</view>
+								<text v-if="s.dealerName" class="store-row__dealer">{{ s.dealerName }}</text>
+							</view>
+							<view class="store-row__side">
+								<template v-if="s.health">
+									<text
+										class="list-row__score"
+										:class="{ 'is-none': s.health.totalScore == null }"
+									>
+										{{ s.health.totalScore == null ? "暂无" : String(s.health.totalScore) }}
+									</text>
+									<text
+										class="list-row__grade"
+										:style="{ color: gradeMeta(s.health.grade || '').color }"
+									>
+										{{ gradeMeta(s.health.grade || "").label }}
+									</text>
+								</template>
+								<text v-else class="store-row__nohealth">暂无健康数据</text>
+							</view>
+							<ui-icon name="chev" :size="28" color="#C4C4CC" />
+						</view>
+						<view class="store-row__foot">
+							<text class="store-row__guides">负责美导：{{ managingText(s) }}</text>
+							<view class="store-row__pick" @tap.stop="openPick(s)">
+								<text class="store-row__pick-text">指定美导</text>
 							</view>
 						</view>
-						<view class="list-row__side">
-							<text class="list-row__score" :class="{ 'is-none': row.totalScore == null }">
-								{{ row.totalScore == null ? "暂无" : String(row.totalScore) }}
-							</text>
-							<text class="list-row__grade" :style="{ color: gradeMeta(row.grade).color }">
-								{{ gradeMeta(row.grade).label }}
-							</text>
-						</view>
-						<ui-icon name="chev" :size="28" color="#C4C4CC" />
 					</view>
 				</view>
 				<view class="legend">
-					<text class="legend__item">点门店看五维详情</text>
+					<text class="legend__item">点门店看健康详情</text>
 				</view>
 			</template>
 
@@ -149,6 +181,47 @@
 					</template>
 				</view>
 			</template>
+
+			<!-- 指定美导弹层（list 模式）：候选 = 响应里的 guides，已选 = 该店 managingGuides -->
+			<view v-if="pickStore" class="pick-mask" @tap="closePick">
+				<view class="pick-sheet" @tap.stop>
+					<view class="pick-sheet__head">
+						<text class="pick-sheet__title">指定美导 · {{ pickStore.storeName }}</text>
+						<text class="pick-sheet__sub">可多选，保存后生效</text>
+					</view>
+					<view v-if="!guideCandidates.length" class="pick-sheet__state">
+						<text class="pick-sheet__state-text">暂无可分配美导</text>
+					</view>
+					<scroll-view v-else scroll-y class="pick-sheet__list">
+						<view
+							v-for="g in guideCandidates"
+							:key="g.guideExtId"
+							class="pick-row"
+							@tap="togglePick(g)"
+						>
+							<view class="check" :class="{ 'is-on': pickIds.includes(g.guideExtId) }">
+								<text v-if="pickIds.includes(g.guideExtId)" class="check__mark">✓</text>
+							</view>
+							<view class="pick-row__main">
+								<text class="pick-row__name">{{ g.name }}</text>
+								<text class="pick-row__sub">
+									{{ ownerLabel(g.ownerType) }}{{ g.dealerName ? ` · ${g.dealerName}` : "" }} · 下辖 {{ g.storeCount }} 店
+								</text>
+							</view>
+						</view>
+					</scroll-view>
+					<view class="pick-sheet__actions">
+						<view class="lf-btn is-ghost is-sm pick-sheet__btn" @tap="closePick">取消</view>
+						<view
+							class="lf-btn is-sm pick-sheet__btn"
+							:class="{ 'is-disabled': pickSubmitting || !guideCandidates.length }"
+							@tap="savePick"
+						>
+							{{ pickSubmitting ? "保存中…" : "保存" }}
+						</view>
+					</view>
+				</view>
+			</view>
 		</view>
 	</cl-page>
 </template>
@@ -158,16 +231,22 @@ import { onLoad, onPullDownRefresh, onShow } from "@dcloudio/uni-app";
 import { computed, ref } from "vue";
 import UiIcon from "/@/components/ui-icon.vue";
 import {
+	mallStaffGuideStores,
+	mallStaffSaveStoreGuides,
 	mallStaffStoreHealth,
+	type MallGuideOverviewGuide,
+	type MallGuideOverviewStore,
+	type MallGuideStores,
 	type MallStaffHealth,
 	type MallStaffHealthItem,
 } from "/@/cool/service/mall";
+import { toast } from "/@/utils/feedback";
 
 /**
- * 门店健康度（H4，mono server 零改动）：
- * 数据走 mall.ts mallStaffStoreHealth → 商城 GET /api/staff/health（签票链路同 today）。
- * scope=HQ/DEALER → 门店列表下钻（?store=storeExternalId&name=门店名 进单店）；
- * scope=STORE/SELF → 直接单店详情。近 7 日色条再拉 days=7，失败静默省略。
+ * 门店健康度（H4 + item 113）：
+ * STORE/SELF 与单店详情走 mallStaffStoreHealth → GET /api/staff/health（行为不变）；
+ * DEALER/HQ 列表走 mallStaffGuideStores(30) → GET /api/staff/guide-overview/stores，
+ * 展示全部下辖门店、负责美导，并支持「指定美导」与 ?grade=RED 预筛。
  * 只读页面：无图表库，色点/色条纯 CSS；任何失败走空态，不白屏。
  */
 
@@ -249,8 +328,10 @@ const loading = ref(true);
 const error = ref("");
 /** days=1 主数据（null = 本次尚未取到） */
 const resp = ref<MallStaffHealth | null>(null);
-/** 列表行（HQ/DEALER，dataDate 当日） */
-const listRows = ref<MallStaffHealthItem[]>([]);
+/** DEALER/HQ 列表数据（item 113，来自 guide-overview/stores） */
+const guideStores = ref<MallGuideStores | null>(null);
+/** 列表分档预筛：从首页「门店待改善」进入时预设 RED */
+const gradeFilter = ref<"ALL" | "RED">("ALL");
 /** 单店详情（STORE/SELF 或下钻目标） */
 const detail = ref<MallStaffHealthItem | null>(null);
 /** 下钻目标门店（空 = 非下钻） */
@@ -274,15 +355,101 @@ const navSub = computed(() =>
 
 const dataDateText = computed(() => resp.value?.dataDate || "");
 
-// ─── 列表/详情视图加工 ────────────────────────────────────────────────────
+// ─── 列表视图加工（DEALER/HQ，数据源 = guide-overview/stores） ────────────
 
-/** 五维迷你色点（列表行复用） */
-function dotViews(row: MallStaffHealthItem) {
-	return DIMENSIONS.map((d) => ({
-		dim: d.key,
-		color: scoreColor(row.fiveScores?.[d.key] ?? null),
-	}));
+function byScoreThenName(a: MallGuideOverviewStore, b: MallGuideOverviewStore): number {
+	const sa = a.health?.totalScore == null ? -1 : a.health.totalScore;
+	const sb = b.health?.totalScore == null ? -1 : b.health.totalScore;
+	if (sa !== sb) return sb - sa;
+	return (a.storeName || "").localeCompare(b.storeName || "");
 }
+
+const allStoreRows = computed<MallGuideOverviewStore[]>(() =>
+	[...(guideStores.value?.stores || [])].sort(byScoreThenName)
+);
+
+const redStoreRows = computed(() =>
+	allStoreRows.value.filter((s) => s.health?.grade === "RED")
+);
+
+const listRows = computed<MallGuideOverviewStore[]>(() =>
+	gradeFilter.value === "RED" ? redStoreRows.value : allStoreRows.value
+);
+
+const listDataDate = computed(
+	() => guideStores.value?.healthDate || guideStores.value?.dataDate || dataDateText.value
+);
+
+const listTitle = computed(() => (gradeFilter.value === "RED" ? "待改善门店" : "下辖门店健康"));
+
+const guideCandidates = computed<MallGuideOverviewGuide[]>(
+	() => guideStores.value?.guides || []
+);
+
+function setGradeFilter(v: "ALL" | "RED") {
+	if (gradeFilter.value === v) return;
+	gradeFilter.value = v;
+}
+
+function ownerLabel(ownerType: string): string {
+	return ownerType === "HQ" ? "总部" : "经销商";
+}
+
+function managingText(s: MallGuideOverviewStore): string {
+	if (!s.managingGuides.length) return "未指定";
+	return s.managingGuides.map((g) => g.name).join("、");
+}
+
+// ─── 指定美导弹层 ─────────────────────────────────────────────────────────
+
+const pickStore = ref<MallGuideOverviewStore | null>(null);
+const pickIds = ref<number[]>([]);
+const pickSubmitting = ref(false);
+
+function openPick(s: MallGuideOverviewStore) {
+	pickStore.value = s;
+	pickIds.value = s.managingGuides
+		.map((g) => g.guideExtId)
+		.filter((id) => id > 0);
+}
+
+function closePick() {
+	if (pickSubmitting.value) return;
+	pickStore.value = null;
+	pickIds.value = [];
+}
+
+function togglePick(g: MallGuideOverviewGuide) {
+	if (pickSubmitting.value) return;
+	if (pickIds.value.includes(g.guideExtId)) {
+		pickIds.value = pickIds.value.filter((id) => id !== g.guideExtId);
+	} else {
+		pickIds.value = [...pickIds.value, g.guideExtId];
+	}
+}
+
+async function savePick() {
+	if (pickSubmitting.value || !pickStore.value) return;
+	const storeId = pickStore.value.storeExternalId;
+	if (!storeId) {
+		toast("缺少门店参数，无法保存");
+		return;
+	}
+	pickSubmitting.value = true;
+	try {
+		await mallStaffSaveStoreGuides(storeId, pickIds.value);
+		toast("负责美导已保存");
+		pickStore.value = null;
+		pickIds.value = [];
+		await load(true);
+	} catch (err: any) {
+		toast(String(err?.message || "保存失败，请稍后重试"));
+	} finally {
+		pickSubmitting.value = false;
+	}
+}
+
+// ─── 列表/详情视图加工 ────────────────────────────────────────────────────
 
 const fiveViews = computed(() => {
 	const five = detail.value?.fiveScores || {};
@@ -373,17 +540,20 @@ const weekDays = computed(() => {
 
 // ─── 数据流 ────────────────────────────────────────────────────────────────
 
-async function load() {
-	loading.value = true;
-	error.value = "";
-	listRows.value = [];
-	detail.value = null;
-	weekRows.value = [];
+async function load(silent = false) {
+	if (!silent) {
+		loading.value = true;
+		error.value = "";
+		resp.value = null;
+		guideStores.value = null;
+		detail.value = null;
+		weekRows.value = [];
+	}
 	const res = await mallStaffStoreHealth(undefined, 1);
 	if (!res) {
 		// 签票/请求/解析失败：友好空态，不白屏
 		loading.value = false;
-		error.value = "门店健康服务暂不可用，请稍后再试";
+		error.value = "健康服务暂不可用，请稍后再试";
 		return;
 	}
 	resp.value = res;
@@ -398,17 +568,17 @@ async function load() {
 			res.items.find((it) => it.storeExternalId === drillStoreId.value) ||
 			null;
 	} else {
-		// 列表：dataDate 当日行，综合分降序（缺分排后），同名稳定
-		const rows = res.items.filter((it) => it.date === res.dataDate);
-		rows.sort((a, b) => {
-			const sa = a.totalScore == null ? -1 : a.totalScore;
-			const sb = b.totalScore == null ? -1 : b.totalScore;
-			if (sa !== sb) return sb - sa;
-			return a.storeName.localeCompare(b.storeName);
-		});
-		listRows.value = rows;
+		// DEALER/HQ 列表（item 113）：数据源改为 guide-overview/stores 全部下辖门店
+		const gs = await mallStaffGuideStores(30);
+		if (!gs) {
+			loading.value = false;
+			error.value = "门店健康服务暂不可用，请稍后再试";
+			return;
+		}
+		guideStores.value = gs;
 	}
 	loading.value = false;
+	if (!selfScope && !drillStoreId.value) return;
 	// 近 7 日色条：静默拉 days=7，失败/空整块省略（不影响主卡）
 	void mallStaffStoreHealth(undefined, 7).then((week) => {
 		if (!week || !week.items.length) return;
@@ -433,6 +603,8 @@ onLoad((options: any) => {
 	};
 	drillStoreId.value = dec(options?.store);
 	drillStoreName.value = dec(options?.name);
+	// 首页「门店待改善」入口预筛 RED，页面内可切回全部
+	if (dec(options?.grade).toUpperCase() === "RED") gradeFilter.value = "RED";
 });
 
 onShow(() => {
@@ -444,7 +616,7 @@ onPullDownRefresh(async () => {
 	uni.stopPullDownRefresh();
 });
 
-function openStore(row: MallStaffHealthItem) {
+function openStore(row: { storeExternalId?: number; storeName?: string }) {
 	if (!row.storeExternalId) return;
 	// name 先 encodeURIComponent;uni H5 会再编一次,onLoad 处再 decode 一次还原(小程序端一次即可)
 	const name = encodeURIComponent(row.storeName || "");
@@ -849,5 +1021,237 @@ function goBack() {
 	&.is-down {
 		color: #dc2626;
 	}
+}
+
+/* ─── 门店列表（item 113：健康分档 + 负责美导 + 指定美导） ─── */
+.store-row {
+	padding: 24rpx 0;
+
+	& + .store-row {
+		border-top: 1rpx solid #f2f2f5;
+	}
+}
+
+.store-row__top {
+	display: flex;
+	align-items: center;
+	gap: 16rpx;
+}
+
+.store-row__top:active {
+	opacity: 0.75;
+}
+
+.store-row__main {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 8rpx;
+}
+
+.store-row__name-line {
+	display: flex;
+	align-items: center;
+	gap: 12rpx;
+	min-width: 0;
+}
+
+.store-row__dot {
+	flex: none;
+	width: 18rpx;
+	height: 18rpx;
+	border-radius: 50%;
+}
+
+.store-row__name {
+	font-size: 30rpx;
+	font-weight: 600;
+	color: #2a2a2e;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.store-row__dealer {
+	font-size: 22rpx;
+	color: #a5a5ad;
+}
+
+.store-row__side {
+	flex: none;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: 6rpx;
+}
+
+.store-row__nohealth {
+	font-size: 22rpx;
+	color: #a5a5ad;
+}
+
+.store-row__foot {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16rpx;
+	margin-top: 16rpx;
+	padding-top: 16rpx;
+	border-top: 1rpx dashed #f0f0f4;
+}
+
+.store-row__guides {
+	flex: 1;
+	min-width: 0;
+	font-size: 23rpx;
+	color: #8a8a92;
+	line-height: 1.45;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.store-row__pick {
+	flex: none;
+	padding: 10rpx 22rpx;
+	border-radius: 999rpx;
+	background: #f1eaf9;
+}
+
+.store-row__pick:active {
+	opacity: 0.75;
+}
+
+.store-row__pick-text {
+	font-size: 22rpx;
+	font-weight: 600;
+	color: #6e47b0;
+	line-height: 1.2;
+}
+
+/* ─── 指定美导弹层 ─── */
+.pick-mask {
+	position: fixed;
+	left: 0;
+	right: 0;
+	top: 0;
+	bottom: 0;
+	z-index: 900;
+	background: rgba(0, 0, 0, 0.42);
+	display: flex;
+	flex-direction: column;
+	justify-content: flex-end;
+}
+
+.pick-sheet {
+	background: #ffffff;
+	border-radius: 28rpx 28rpx 0 0;
+	padding: 32rpx 32rpx calc(24rpx + env(safe-area-inset-bottom));
+	box-sizing: border-box;
+	max-height: 78vh;
+	display: flex;
+	flex-direction: column;
+	gap: 20rpx;
+}
+
+.pick-sheet__head {
+	display: flex;
+	flex-direction: column;
+	gap: 8rpx;
+}
+
+.pick-sheet__title {
+	font-size: 32rpx;
+	font-weight: 700;
+	color: #2a2a2e;
+}
+
+.pick-sheet__sub {
+	font-size: 23rpx;
+	color: #8a8a92;
+}
+
+.pick-sheet__state {
+	padding: 48rpx 0;
+	text-align: center;
+}
+
+.pick-sheet__state-text {
+	font-size: 26rpx;
+	color: #a5a5ad;
+}
+
+.pick-sheet__list {
+	max-height: 50vh;
+}
+
+.pick-row {
+	display: flex;
+	align-items: center;
+	gap: 18rpx;
+	padding: 22rpx 0;
+}
+
+.pick-row + .pick-row {
+	border-top: 1rpx solid #f2f2f5;
+}
+
+.pick-row:active {
+	opacity: 0.75;
+}
+
+.pick-row__main {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 6rpx;
+}
+
+.pick-row__name {
+	font-size: 28rpx;
+	font-weight: 600;
+	color: #2a2a2e;
+}
+
+.pick-row__sub {
+	font-size: 22rpx;
+	color: #8a8a92;
+	line-height: 1.4;
+}
+
+.pick-sheet__actions {
+	display: flex;
+	gap: 20rpx;
+	padding-top: 8rpx;
+}
+
+.pick-sheet__btn {
+	flex: 1;
+	padding: 22rpx 0;
+}
+
+.check {
+	flex: none;
+	width: 40rpx;
+	height: 40rpx;
+	border-radius: 12rpx;
+	border: 2rpx solid #d5d5de;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+
+	&.is-on {
+		background: #6e47b0;
+		border-color: #6e47b0;
+	}
+}
+
+.check__mark {
+	font-size: 24rpx;
+	color: #ffffff;
+	line-height: 1;
 }
 </style>

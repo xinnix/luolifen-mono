@@ -199,10 +199,10 @@
 					</view>
 
 					<view class="lf-sec"><text class="lf-sec__title">数据速览</text></view>
-					<!-- 门店健康入口(H4,DEALER/HQ):速览网格第 5 张同款统计卡,
-					     大数字=待改善门店数,点击整卡进健康页;失败/空数据整卡隐藏 -->
+					<!-- 经销商看板四张卡(item 113)：统一由 guide-overview/stores 的 summary 驱动；
+					     失败/空数据整块隐藏，不影响 today 原有渲染 -->
 					<view
-						v-if="today.metrics.length || healthSummary != null || guideOverview != null"
+						v-if="today.metrics.length || guideStores != null"
 						class="lf-metrics"
 					>
 						<view v-for="(m, i) in today.metrics" :key="i" class="lf-metric">
@@ -210,27 +210,27 @@
 							<text class="lf-metric__l">{{ m.l }}</text>
 							<text v-if="m.d" class="lf-metric__d">{{ m.d }}</text>
 						</view>
-						<view v-if="healthSummary != null" class="lf-metric" @tap="toStoreHealth">
-							<text class="lf-metric__v">{{ healthSummary }}</text>
-							<text class="lf-metric__l">门店待改善</text>
-						</view>
-						<view v-if="guideOverview" class="lf-metric" @tap="toGuideOverview">
-							<text class="lf-metric__v">{{ guideOverview.summary.guideCount }}</text>
+						<view v-if="guideStores" class="lf-metric" @tap="toGuideList">
+							<text class="lf-metric__v">{{ guideStores.summary.guideCount }}</text>
 							<text class="lf-metric__l">下辖美导</text>
 						</view>
-						<view v-if="guideOverview" class="lf-metric" @tap="toGuideOverview">
+						<view v-if="guideStores" class="lf-metric" @tap="toGuideList">
 							<text class="lf-metric__v">{{ guideVisitRateText }}</text>
 							<text class="lf-metric__l">美导到店率</text>
 							<text class="lf-metric__d">
-								活跃 {{ guideOverview.summary.activeGuideCount }}/{{ guideOverview.summary.guideCount }} 人
+								活跃 {{ guideStores.summary.activeGuideCount }}/{{ guideStores.summary.guideCount }} 人
 							</text>
 						</view>
-						<view v-if="guideOverview" class="lf-metric" @tap="toGuideOverview">
-							<text class="lf-metric__v">{{ guideOverview.summary.storeCount }}</text>
-							<text class="lf-metric__l">管辖门店</text>
-							<text v-if="guideOverview.summary.redStoreCount > 0" class="lf-metric__d">
-								待改善 {{ guideOverview.summary.redStoreCount }} 家
+						<view v-if="guideStores" class="lf-metric" @tap="toStoreHealth">
+							<text class="lf-metric__v">{{ guideStores.summary.storeCount }}</text>
+							<text class="lf-metric__l">下辖门店</text>
+							<text v-if="guideStores.summary.redStoreCount > 0" class="lf-metric__d">
+								待改善 {{ guideStores.summary.redStoreCount }} 家
 							</text>
+						</view>
+						<view v-if="guideStores" class="lf-metric" @tap="toStoreHealthRed">
+							<text class="lf-metric__v">{{ guideStores.summary.redStoreCount }}</text>
+							<text class="lf-metric__l">门店待改善</text>
 						</view>
 					</view>
 					<view v-else class="lf-card lf-card--flat state-card">
@@ -321,12 +321,12 @@ import { MOCK } from "/@/config/mock";
 import { useUserStore } from "/@/cool/store/user";
 import {
 	mallStaffContentList,
-	mallStaffGuideOverview,
+	mallStaffGuideStores,
 	mallStaffIdentity,
 	mallStaffInfoList,
 	mallStaffStoreHealth,
 	mallStaffToday,
-	type MallGuideOverview,
+	type MallGuideStores,
 	type MallStaffContentItem,
 	type MallStaffInfoItem,
 	type MallStaffBriefItem,
@@ -480,10 +480,10 @@ async function loadToday() {
 				if (seq !== requestSeq) return;
 				applyStoreHealth(res);
 			});
-			// 美导巡店总览(DEALER 看板,item 103):独立 ref,失败/scope!=DEALER 隐藏
-			void mallStaffGuideOverview(30).then((res) => {
+			// 经销商看板数据(item 113):独立 ref,失败/scope!=DEALER 隐藏
+			void mallStaffGuideStores(30).then((res) => {
 				if (seq !== requestSeq) return;
-				applyGuideOverview(res);
+				applyGuideStores(res);
 			});
 			// 美导本人巡店签到入口摘要:非美导身份会报错,静默隐藏
 			void staffGuideStores()
@@ -514,7 +514,7 @@ async function loadToday() {
 		if (seq === requestSeq) {
 			error.value = staffServiceErrorMessage(err);
 			today.value = emptyToday();
-			guideOverview.value = null;
+			guideStores.value = null;
 			guideStoresSummary.value = null;
 		}
 	} finally {
@@ -534,8 +534,6 @@ useStaffBadgeRefresh(loadToday);
 // 分档阈值镜像 STORE_HEALTH_DEFAULTS(80/50)。
 const storeHealth = ref<MallStaffHealthItem | null>(null);
 const storeHealthDate = ref("");
-// DEALER/HQ 形态的待改善门店数(grade RED 数);null = 不显示入口卡
-const healthSummary = ref<number | null>(null);
 
 function healthScoreColor(score: number | null): string {
 	if (score == null) return "#C4C4CC";
@@ -555,10 +553,9 @@ const storeHealthDots = computed(() => {
 
 const storeHealthScore = computed(() => storeHealth.value?.totalScore ?? null);
 
-/** 健康响应按形态分流到摘要卡 / 入口卡;失败(null)或空数据两者都清空隐藏 */
+/** 健康响应按形态分流:STORE/SELF 本店摘要卡;DEALER/HQ 看板改由 guideStores 驱动 */
 function applyStoreHealth(res: MallStaffHealth | null) {
 	storeHealth.value = null;
-	healthSummary.value = null;
 	if (!res || !res.items.length) return;
 	// 只取当日快照行(与健康页列表同口径:date === dataDate)
 	const rows = res.items.filter((it) => it.date === res.dataDate);
@@ -566,8 +563,6 @@ function applyStoreHealth(res: MallStaffHealth | null) {
 	if (res.scope === "STORE" || res.scope === "SELF") {
 		storeHealth.value = rows[0];
 		storeHealthDate.value = res.dataDate;
-	} else {
-		healthSummary.value = rows.filter((it) => it.grade === "RED").length;
 	}
 }
 
@@ -575,29 +570,33 @@ function toStoreHealth() {
 	uni.navigateTo({ url: "/pages/store/health" });
 }
 
-// ─── 美导巡店总览入口(DEALER 看板,item 103) ───────────────────────────────
-// 与 healthSummary 同模式:独立 ref,不进 today.metrics 数组的解析;
+function toStoreHealthRed() {
+	uni.navigateTo({ url: "/pages/store/health?grade=RED" });
+}
+
+// ─── 经销商看板(item 113):下辖门店 & 美导下钻 ───────────────────────────────
+// 与 storeHealth 同模式:独立 ref,不进 today.metrics 数组的解析;
 // 仅 scope === "DEALER" 渲染,失败/空/HQ 形态整块隐藏(不影响 today 原有渲染)。
-const guideOverview = ref<MallGuideOverview | null>(null);
+const guideStores = ref<MallGuideStores | null>(null);
 // 美导本人巡店签到入口摘要(仅美导身份能拉到):null = 隐藏
 const guideStoresSummary = ref<{ total: number; checked: number } | null>(null);
 
 const guideVisitRateText = computed(() => {
-	const rate = guideOverview.value?.summary.visitRate;
+	const rate = guideStores.value?.summary.visitRate;
 	if (rate == null) return "—";
 	return Math.round(rate * 100) + "%";
 });
 
-function applyGuideOverview(res: MallGuideOverview | null) {
+function applyGuideStores(res: MallGuideStores | null) {
 	if (!res || res.scope !== "DEALER") {
-		guideOverview.value = null;
+		guideStores.value = null;
 		return;
 	}
-	guideOverview.value = res;
+	guideStores.value = res;
 }
 
-function toGuideOverview() {
-	uni.navigateTo({ url: "/pages/guide/overview" });
+function toGuideList() {
+	uni.navigateTo({ url: "/pages/guide/list" });
 }
 
 function toGuideVisit() {
