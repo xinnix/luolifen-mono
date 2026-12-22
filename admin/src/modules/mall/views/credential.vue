@@ -67,9 +67,14 @@
 					<el-button size="small" :loading="scopeLoading" @click="loadScopes">重试</el-button>
 				</el-alert>
 				<el-checkbox-group v-else v-model="addForm.scopes" v-loading="scopeLoading">
-					<el-checkbox v-for="s in scopeSelectOptions" :key="s.value" :value="s.value">
-						{{ s.label }}
-					</el-checkbox>
+					<div v-for="g in scopeGroups" :key="g.group" class="scope-group">
+						<div class="scope-group__title">{{ g.groupLabel }}</div>
+						<div class="scope-group__items">
+							<el-checkbox v-for="s in g.options" :key="s.value" :value="s.value">
+								{{ s.label }}
+							</el-checkbox>
+						</div>
+					</div>
 				</el-checkbox-group>
 				<div class="form-tip">按需最小授权；不勾选则该凭据无法调用对应接口</div>
 			</el-form-item>
@@ -121,11 +126,26 @@ defineOptions({
 	name: 'mall-credential',
 });
 
-import { ref, reactive, computed, onMounted } from 'vue';
-import { ElMessage, ElMessageBox } from 'element-plus';
+import { ref, reactive, computed, onMounted, h, defineComponent } from 'vue';
+import {
+	ElMessage,
+	ElMessageBox,
+	ElAlert,
+	ElButton,
+	ElCheckbox,
+	ElCheckboxGroup,
+} from 'element-plus';
 import { Plus, CopyDocument } from '@element-plus/icons-vue';
 import { useCrud, useTable, useUpsert, useSearch } from '@cool-vue/crud';
 import { useCool } from '/@/cool';
+import {
+	type ScopeOption,
+	normalizeScopeOption,
+	groupScopeOptions,
+	defaultAddScopes,
+	missingReadonlyScopes,
+	toScopeArray,
+} from '../utils/scopes';
 
 const { service } = useCool();
 
@@ -144,19 +164,12 @@ const brandSelectOptions = computed(() =>
 );
 
 // 接口作用域字典：由后端 /admin/mall/credential/scopes 下发（与 OPEN_SCOPES 同源，前端不再手写）
-interface ScopeOption {
-	value: string;
-	label: string;
-}
-
 const scopeOptions = ref<ScopeOption[]>([]);
 const scopeLoading = ref(false);
 const scopeLoadError = ref('');
 
-// el-checkbox-group / cl-upsert 共用同一份选项；computed 保证接口晚到或重试后响应式更新
-const scopeSelectOptions = computed(() =>
-	scopeOptions.value.map(o => ({ label: o.label, value: o.value }))
-);
+// 按分组分区展示（基础接口 / 只读查询 / 写入 / 员工票）；computed 保证接口晚到或重试后响应式更新
+const scopeGroups = computed(() => groupScopeOptions(scopeOptions.value));
 
 // 作用域 value → 中文标签映射（表格展示用；未识别的值保持原样显示）
 const scopeLabelMap = computed(() => new Map(scopeOptions.value.map(o => [o.value, o.label])));
@@ -171,10 +184,7 @@ async function loadScopes() {
 		if (list.length === 0) {
 			throw new Error('接口返回为空');
 		}
-		scopeOptions.value = list.map((o: any) => ({
-			value: String(o.value),
-			label: String(o.label ?? o.value),
-		}));
+		scopeOptions.value = list.map(normalizeScopeOption);
 	} catch (e: any) {
 		console.error('加载接口作用域选项失败:', e);
 		scopeLoadError.value = e?.message || '请求失败';
@@ -184,16 +194,14 @@ async function loadScopes() {
 	}
 }
 
-// 默认全选（fail-closed 下漏勾会直接不可用）
-function allScopeValues(): string[] {
-	return scopeOptions.value.map(o => o.value);
+// 签发默认勾选：仅「基础接口 + 只读查询」，写入/员工票不默认勾（更安全）
+function defaultScopes(): string[] {
+	return defaultAddScopes(scopeOptions.value);
 }
 
 // simple-array 防御归一（正常由后端 page/info 归一为数组，此处兜底字符串形态）
 function toArray(v: any): string[] {
-	if (Array.isArray(v)) return v;
-	if (typeof v === 'string') return v ? v.split(',').filter(Boolean) : [];
-	return [];
+	return toScopeArray(v);
 }
 
 // 品牌集合展示：'*' → 全部；数字 → 品牌名
@@ -253,6 +261,97 @@ const Table = useTable({
 	],
 });
 
+/**
+ * 编辑弹窗「可调接口」自定义字段：
+ * - 按分组分区展示 scope 选项（与签发弹窗一致）；
+ * - 若当前凭据缺少任一已注册的 query:* 只读 scope，显示提示条并提供「一键勾选」
+ *   把缺失项并入当前表单（保存后生效）。
+ * 由 cl-upsert 通过 vm 注册；options 通过 component.props 注入，保持无状态。
+ */
+const CredentialScopesField = defineComponent({
+	name: 'credential-scopes-field',
+	inheritAttrs: false,
+	props: {
+		modelValue: { type: Array, default: () => [] },
+		disabled: { type: Boolean, default: false },
+		// 页面传入 scopeOptions 这个 Ref；渲染时取 .value 以保持响应式（接口晚到/重试后同步）
+		options: { type: Object, default: null },
+	},
+	emits: ['update:modelValue'],
+	setup(props, { emit }) {
+		return () => {
+			const options: ScopeOption[] =
+				(props.options as any)?.value ?? (props.options as any) ?? [];
+			const current = toScopeArray(props.modelValue);
+			const missing = missingReadonlyScopes(current, options);
+			const groups = groupScopeOptions(options);
+			const children: any[] = [];
+
+			if (missing.length > 0) {
+				children.push(
+					h(
+						ElAlert,
+						{
+							type: 'warning',
+							showIcon: true,
+							closable: false,
+							class: 'scope-missing-alert',
+							title: `缺少只读查询权限：${missing.map(o => o.value).join('、')}`,
+						},
+						{
+							default: () =>
+								h('div', { class: 'scope-missing-actions' }, [
+									h('span', '保存后生效，可一键补齐缺失的只读查询权限。'),
+									h(
+										ElButton,
+										{
+											size: 'small',
+											type: 'primary',
+											onClick: () => {
+												const merged = Array.from(
+													new Set([...current, ...missing.map(o => o.value)])
+												);
+												emit('update:modelValue', merged);
+											},
+										},
+										() => '一键勾选'
+									),
+								]),
+						}
+					)
+				);
+			}
+
+			children.push(
+				h(
+					ElCheckboxGroup,
+					{
+						modelValue: current,
+						'class': 'scope-groups',
+						disabled: props.disabled,
+						'onUpdate:modelValue': (val: any) => emit('update:modelValue', toScopeArray(val)),
+					},
+					() =>
+						groups.map(g =>
+							h('div', { class: 'scope-group', key: g.group }, [
+								h('div', { class: 'scope-group__title' }, g.groupLabel),
+								h(
+									'div',
+									{ class: 'scope-group__items' },
+									g.options.map(s =>
+										h(ElCheckbox, { key: s.value, value: s.value }, () => s.label)
+									)
+								),
+							])
+						)
+				)
+			);
+
+			return h('div', { class: 'scope-field' }, children);
+		};
+	},
+});
+
 // cl-upsert：编辑可改授权集合/状态/备注（AppId/密钥后端本就禁改）
 const Upsert = useUpsert({
 	items: [
@@ -277,10 +376,11 @@ const Upsert = useUpsert({
 			label: '可调接口',
 			prop: 'scopes',
 			component: {
-				name: 'el-checkbox-group',
-				// computed 引用后端拉取的选项：接口晚到/重试后编辑弹窗选项同步更新
-				options: scopeSelectOptions,
-			},
+				name: 'credential-scopes-field',
+				// 注入响应式字典 Ref（组件本身无状态，避免全局注册闭包持有旧页面 ref）
+				props: { options: scopeOptions },
+				vm: CredentialScopesField,
+			} as any,
 		},
 		{
 			label: '状态',
@@ -318,7 +418,7 @@ const addVisible = ref(false);
 const addLoading = ref(false);
 const addForm = reactive({
 	brandIds: [] as string[],
-	scopes: allScopeValues(), // 默认全选（fail-closed 下漏勾会直接不可用）；选项晚到时在 openAdd 里补齐
+	scopes: [] as string[], // 默认勾「基础接口 + 只读查询」；选项晚到时在 openAdd 里补齐
 	remark: '',
 });
 
@@ -335,14 +435,14 @@ async function loadBrands() {
 async function openAdd() {
 	addForm.brandIds = [];
 	addForm.remark = '';
-	addForm.scopes = allScopeValues();
+	addForm.scopes = defaultScopes();
 	addVisible.value = true;
-	// 选项尚未加载成功（首次慢或上次失败）时拉取，加载完成后默认全选
+	// 选项尚未加载成功（首次慢或上次失败）时拉取，加载完成后按默认规则勾选
 	if (scopeOptions.value.length === 0 && !scopeLoadError.value) {
 		await loadScopes();
 	}
 	if (addVisible.value && addForm.scopes.length === 0 && scopeOptions.value.length > 0) {
-		addForm.scopes = allScopeValues();
+		addForm.scopes = defaultScopes();
 	}
 }
 
@@ -455,5 +555,40 @@ onMounted(() => {
 			flex: 1;
 		}
 	}
+}
+</style>
+
+<style lang="scss">
+/* 作用域分组/缺失提示同时出现在签发弹窗（页面内）与编辑弹窗（cl-upsert 自定义字段），用非 scoped 样式覆盖两处 */
+.scope-group {
+	margin-bottom: 8px;
+
+	&:last-child {
+		margin-bottom: 0;
+	}
+
+	&__title {
+		font-size: 12px;
+		font-weight: 600;
+		color: #606266;
+		line-height: 22px;
+	}
+
+	&__items {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+	}
+}
+
+.scope-missing-alert {
+	margin-bottom: 10px;
+}
+
+.scope-missing-actions {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	margin-top: 6px;
 }
 </style>
