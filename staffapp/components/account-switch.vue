@@ -47,7 +47,7 @@
 				</scroll-view>
 
 				<view class="footer">
-					<button class="add-btn" @tap="view = 'add'">+ 添加账号</button>
+					<button class="add-btn" @tap="openAdd">+ 添加账号</button>
 				</view>
 			</template>
 
@@ -119,12 +119,24 @@ const addForm = reactive({
 });
 const addLoading = ref(false);
 
+// 清空添加账号表单（账号、密码）
+function resetAddForm() {
+	addForm.username = "";
+	addForm.password = "";
+}
+
+// 进入添加账号视图前清空表单：添加成功后会回到列表视图（弹层不关闭），
+// 再次点「+ 添加账号」时不能残留上一次输入的账号和密码
+function openAdd() {
+	resetAddForm();
+	view.value = "add";
+}
+
 // 打开弹层时回到列表视图并清空表单
 watch(visible, (value) => {
 	if (value) {
 		view.value = "list";
-		addForm.username = "";
-		addForm.password = "";
+		resetAddForm();
 	}
 });
 
@@ -180,6 +192,8 @@ async function submitAdd() {
 		// 登录响应已附带账号展示信息，直接入列（不切换活跃会话）
 		account.upsertFromLogin(result, addForm.username);
 		uni.showToast({ title: "添加成功，点击列表可切换", icon: "none" });
+		// 添加成功后立即清空表单，避免账号密码残留在内存/下次进入表单
+		resetAddForm();
 		view.value = "list";
 	} catch (err: any) {
 		uni.showToast({ title: err.message || "登录失败，请重试", icon: "none" });
