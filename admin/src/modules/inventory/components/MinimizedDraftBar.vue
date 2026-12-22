@@ -50,13 +50,17 @@ const router = useRouter();
 const drafts = ref<DraftItem[]>([]);
 const loadingId = ref<number | null>(null);
 
-// 在出库（transferOut）或入库（transferIn）页面展示缩小恢复卡片
+// 在出库（transferOut）、入库（transferIn）或快捷退货（quickReturn）页面展示缩小恢复卡片
 const visible = computed(() => {
 	const p = router.currentRoute.value.path;
-	return p.startsWith('/inventory/transferOut') || p.startsWith('/inventory/transferIn');
+	return (
+		p.startsWith('/inventory/transferOut') ||
+		p.startsWith('/inventory/transferIn') ||
+		p.startsWith('/inventory/quickReturn')
+	);
 });
 
-// 按当前页面过滤草稿：出库页只展示出库草稿，入库页只展示快捷退货草稿
+// 按当前页面过滤草稿：出库页只展示出库草稿，入库/快捷退货页只展示快捷退货草稿
 const isOutboundPage = computed(() => router.currentRoute.value.path.startsWith('/inventory/transferOut'));
 
 const visibleDrafts = computed(() => {
@@ -113,8 +117,8 @@ async function handleRestore(draft: DraftItem) {
 		window.dispatchEvent(
 			new CustomEvent('restore-minimized-draft', { detail: { draftId: draft.draftId, flow } })
 		);
-		// 快捷退货草稿跳转入库页面，出库草稿跳转出库页面
-		const target = draft.flow === 'quick-return' ? '/inventory/transferIn' : '/inventory/transferOut';
+		// 快捷退货草稿跳转快捷退货页面，出库草稿跳转出库页面
+		const target = draft.flow === 'quick-return' ? '/inventory/quickReturn' : '/inventory/transferOut';
 		await router.push(target);
 	} catch (error) {
 		console.error('导航到对应页面失败:', error);

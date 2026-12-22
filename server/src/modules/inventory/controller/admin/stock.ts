@@ -27,6 +27,11 @@ import { DealerDealerEntity } from '../../../dealer/entity/dealer';
         column: 'a.productId',
         requestParam: 'productId',
       },
+      // 机构类型：0-总部 1-区域经销商 2-门店（0 为合法值，Cool 内部按 ===0 放行）
+      {
+        column: 'c.level',
+        requestParam: 'dealerLevel',
+      },
     ],
     fieldLike: [
       {
@@ -45,6 +50,8 @@ import { DealerDealerEntity } from '../../../dealer/entity/dealer';
       'catNumber',
       'price',
       'c.level as dealerLevel',
+      // 上级机构名称：总部无上级，LEFT JOIN 为 NULL，前端显示 "-"
+      'd.name as parentDealerName',
     ],
     join: [
       {
@@ -56,6 +63,12 @@ import { DealerDealerEntity } from '../../../dealer/entity/dealer';
         entity: DealerDealerEntity,
         alias: 'c',
         condition: 'a.dealerId = c.id',
+      },
+      {
+        // 上级经销商：区域经销商→总部、门店→区域经销商
+        entity: DealerDealerEntity,
+        alias: 'd',
+        condition: 'c.parentId = d.id',
       },
     ],
     addOrderBy: {

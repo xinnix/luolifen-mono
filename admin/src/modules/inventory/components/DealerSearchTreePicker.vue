@@ -67,10 +67,17 @@
 								</el-icon>
 							</div>
 						</div>
+						<!-- 根层加载中指示：懒加载树首次渲染时根层请求在途，
+						     避免空白/「暂无数据」被误认为没有经销商 -->
+						<div v-if="treeLoading" class="picker-status picker-status-loading">
+							<el-icon class="is-loading"><loading /></el-icon>
+							<span>加载中...</span>
+						</div>
 						<el-tree
+							v-show="!treeLoading"
 							node-key="id"
 							lazy
-							:load="load"
+							:load="wrappedLoad"
 							:props="treeProps"
 							highlight-current
 							:current-node-key="modelValue ?? undefined"
@@ -160,6 +167,9 @@ const searching = ref(false);
 const searchLoading = ref(false);
 const searchResults = ref<any[]>([]);
 const lastLabel = ref('');
+// 根层加载中状态：懒加载树首次渲染（首次打开面板）时根层请求在途的指示。
+// el-tree 懒加载根层请求期间面板为空白并显示「暂无数据」，容易误导为没有经销商
+const treeLoading = ref(false);
 // 关闭后的短窗口时间戳：防止隐藏过渡/回焦导致面板再次自动弹出
 let reopenGuardUntil = 0;
 
@@ -185,6 +195,17 @@ const inputDisplay = computed(() => (focused.value ? keyword.value : selectedLab
 const showClear = computed(() => !props.disabled && (!!keyword.value || props.modelValue != null));
 
 function noop() {}
+
+// 包装外部 load：仅跟踪根层（level 0）加载状态；子层展开由 el-tree 节点自带 loading 指示
+async function wrappedLoad(node: any, resolve: (data: any[]) => void) {
+	const isRoot = node.level === 0;
+	if (isRoot) treeLoading.value = true;
+	try {
+		await props.load(node, resolve);
+	} finally {
+		if (isRoot) treeLoading.value = false;
+	}
+}
 
 function syncPanelWidth() {
 	const w = rootRef.value?.offsetWidth;

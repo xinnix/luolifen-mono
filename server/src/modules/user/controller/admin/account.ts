@@ -36,6 +36,12 @@ import { SelectQueryBuilder } from 'typeorm';
       // dealerId/dealerName 冗余字段在销售池加分时不落值，门店展示以此字段为主
       'e.name as expertDealerName',
       'd.name as brandName',
+      // 所属门店的上级经销商（两个口径并列下发，前端按各页“所属门店”列的取源顺序选取）：
+      // - expertParentDealerName：用户归属门店(user_info.dealerId)的上级
+      // - accountParentDealerName：账户归属经销商(user_account.dealerId)的上级，
+      //   覆盖后台新增的未关联用户（无 user_info）仅有账户归属的场景
+      'f.name as expertParentDealerName',
+      'h.name as accountParentDealerName',
     ],
     join: [
       {
@@ -54,6 +60,27 @@ import { SelectQueryBuilder } from 'typeorm';
         entity: DealerDealerEntity,
         alias: 'e',
         condition: 'b.dealerId = e.id',
+        type: 'leftJoin',
+      },
+      {
+        // 用户归属门店的上级经销商（dealer 表按不同 alias 多次 join，参考 inventory/stock.ts）
+        entity: DealerDealerEntity,
+        alias: 'f',
+        condition: 'e.parentId = f.id',
+        type: 'leftJoin',
+      },
+      {
+        // 账户归属经销商（仅用于追溯其上级，名称取自账户冗余字段 a.dealerName）
+        entity: DealerDealerEntity,
+        alias: 'g',
+        condition: 'a.dealerId = g.id',
+        type: 'leftJoin',
+      },
+      {
+        // 账户归属经销商的上级经销商
+        entity: DealerDealerEntity,
+        alias: 'h',
+        condition: 'g.parentId = h.id',
         type: 'leftJoin',
       },
     ],
