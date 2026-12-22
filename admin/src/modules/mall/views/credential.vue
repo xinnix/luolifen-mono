@@ -14,6 +14,16 @@
 			<cl-search ref="Search" />
 		</cl-row>
 
+		<el-alert
+			v-if="scopeLoadError"
+			type="error"
+			show-icon
+			class="scope-alert"
+			:title="`接口作用域选项加载失败：${scopeLoadError}`"
+			@close="scopeLoadError = ''">
+			<el-button size="small" :loading="scopeLoading" @click="loadScopes">重试</el-button>
+		</el-alert>
+
 		<cl-row>
 			<cl-table ref="Table">
 				<template #slot-reset="{ scope }">
@@ -47,8 +57,17 @@
 				<div class="form-tip">不勾选任何品牌将无法访问任何数据</div>
 			</el-form-item>
 			<el-form-item label="可调接口" required>
-				<el-checkbox-group v-model="addForm.scopes">
-					<el-checkbox v-for="s in SCOPE_OPTIONS" :key="s.value" :value="s.value">
+				<el-alert
+					v-if="scopeLoadError"
+					type="error"
+					:closable="false"
+					show-icon
+					class="scope-alert"
+					:title="`作用域选项加载失败：${scopeLoadError}`">
+					<el-button size="small" :loading="scopeLoading" @click="loadScopes">重试</el-button>
+				</el-alert>
+				<el-checkbox-group v-else v-model="addForm.scopes" v-loading="scopeLoading">
+					<el-checkbox v-for="s in scopeSelectOptions" :key="s.value" :value="s.value">
 						{{ s.label }}
 					</el-checkbox>
 				</el-checkbox-group>
@@ -124,19 +143,51 @@ const brandSelectOptions = computed(() =>
 	)
 );
 
-// 接口作用域字典（与后端 open_error.ts OPEN_SCOPES 对齐：字典/码四项 + 员工端只读查询五项 + 员工票）
-const SCOPE_OPTIONS = [
-	{ value: 'dict:read', label: '字典数据' },
-	{ value: 'code:inspect', label: '品牌识别' },
-	{ value: 'code:verify', label: '码验真' },
-	{ value: 'code:claim', label: '积分核销' },
-	{ value: 'query:inventory', label: '只读查询·库存' },
-	{ value: 'query:transfers', label: '只读查询·流转' },
-	{ value: 'query:performance', label: '只读查询·业绩' },
-	{ value: 'query:overview', label: '只读查询·总览' },
-	{ value: 'query:products', label: '只读查询·商品' },
-	{ value: 'staff:ticket', label: '员工票签发' },
-];
+// 接口作用域字典：由后端 /admin/mall/credential/scopes 下发（与 OPEN_SCOPES 同源，前端不再手写）
+interface ScopeOption {
+	value: string;
+	label: string;
+}
+
+const scopeOptions = ref<ScopeOption[]>([]);
+const scopeLoading = ref(false);
+const scopeLoadError = ref('');
+
+// el-checkbox-group / cl-upsert 共用同一份选项；computed 保证接口晚到或重试后响应式更新
+const scopeSelectOptions = computed(() =>
+	scopeOptions.value.map(o => ({ label: o.label, value: o.value }))
+);
+
+// 作用域 value → 中文标签映射（表格展示用；未识别的值保持原样显示）
+const scopeLabelMap = computed(() => new Map(scopeOptions.value.map(o => [o.value, o.label])));
+
+async function loadScopes() {
+	if (scopeLoading.value) return;
+	scopeLoading.value = true;
+	scopeLoadError.value = '';
+	try {
+		const res: any = await service.mall.credential.scopes();
+		const list = Array.isArray(res) ? res : [];
+		if (list.length === 0) {
+			throw new Error('接口返回为空');
+		}
+		scopeOptions.value = list.map((o: any) => ({
+			value: String(o.value),
+			label: String(o.label ?? o.value),
+		}));
+	} catch (e: any) {
+		console.error('加载接口作用域选项失败:', e);
+		scopeLoadError.value = e?.message || '请求失败';
+		ElMessage.error(`加载接口作用域选项失败：${scopeLoadError.value}`);
+	} finally {
+		scopeLoading.value = false;
+	}
+}
+
+// 默认全选（fail-closed 下漏勾会直接不可用）
+function allScopeValues(): string[] {
+	return scopeOptions.value.map(o => o.value);
+}
 
 // simple-array 防御归一（正常由后端 page/info 归一为数组，此处兜底字符串形态）
 function toArray(v: any): string[] {
@@ -156,7 +207,7 @@ function brandText(brandIds?: string[] | string): string {
 function scopeText(scopes?: string[] | string): string {
 	const arr = toArray(scopes);
 	if (arr.length === 0) return '（无授权）';
-	return arr.map(s => SCOPE_OPTIONS.find(o => o.value === s)?.label || s).join('、');
+	return arr.map(s => scopeLabelMap.value.get(s) || s).join('、');
 }
 
 // cl-table
@@ -227,7 +278,8 @@ const Upsert = useUpsert({
 			prop: 'scopes',
 			component: {
 				name: 'el-checkbox-group',
-				options: SCOPE_OPTIONS.map(o => ({ label: o.label, value: o.value })),
+				// computed 引用后端拉取的选项：接口晚到/重试后编辑弹窗选项同步更新
+				options: scopeSelectOptions,
 			},
 		},
 		{
@@ -266,7 +318,7 @@ const addVisible = ref(false);
 const addLoading = ref(false);
 const addForm = reactive({
 	brandIds: [] as string[],
-	scopes: SCOPE_OPTIONS.map(o => o.value), // 默认全选（fail-closed 下漏勾会直接不可用）
+	scopes: allScopeValues(), // 默认全选（fail-closed 下漏勾会直接不可用）；选项晚到时在 openAdd 里补齐
 	remark: '',
 });
 
@@ -280,11 +332,18 @@ async function loadBrands() {
 	}
 }
 
-function openAdd() {
+async function openAdd() {
 	addForm.brandIds = [];
-	addForm.scopes = SCOPE_OPTIONS.map(o => o.value);
 	addForm.remark = '';
+	addForm.scopes = allScopeValues();
 	addVisible.value = true;
+	// 选项尚未加载成功（首次慢或上次失败）时拉取，加载完成后默认全选
+	if (scopeOptions.value.length === 0 && !scopeLoadError.value) {
+		await loadScopes();
+	}
+	if (addVisible.value && addForm.scopes.length === 0 && scopeOptions.value.length > 0) {
+		addForm.scopes = allScopeValues();
+	}
 }
 
 async function submitAdd() {
@@ -358,8 +417,11 @@ function refresh(params?: any) {
 	Crud.value?.refresh(params);
 }
 
-// 初始化：加载品牌映射
-onMounted(loadBrands);
+// 初始化：加载品牌映射与接口作用域字典
+onMounted(() => {
+	loadBrands();
+	loadScopes();
+});
 </script>
 
 <style lang="scss" scoped>
@@ -367,6 +429,10 @@ onMounted(loadBrands);
 	font-size: 12px;
 	color: #909399;
 	line-height: 20px;
+}
+
+.scope-alert {
+	margin-bottom: 12px;
 }
 
 .secret-field {

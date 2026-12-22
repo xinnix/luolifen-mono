@@ -5,7 +5,7 @@ import { Repository } from 'typeorm';
 import { CachingFactory, MidwayCache } from '@midwayjs/cache-manager';
 import * as crypto from 'crypto';
 import { OpenAppCredentialEntity } from '../entity/credential';
-import { OPEN_SCOPES, OpenScope } from '../open_error';
+import { OPEN_SCOPES, OPEN_SCOPE_OPTIONS, OpenScope } from '../open_error';
 
 /**
  * 开放通道凭据服务
@@ -62,6 +62,14 @@ export class MallCredentialService extends BaseService {
   async info(id: any, ignoreProperty?: string[]) {
     const row = (await super.info(id, ignoreProperty)) as Record<string, any>;
     return this.normalizeAuthorization(row);
+  }
+
+  /**
+   * 接口作用域字典（管理端凭据页选项）：值与标签均与后端 OPEN_SCOPES 同源，
+   * 返回副本避免调用方改写常量
+   */
+  async scopes() {
+    return OPEN_SCOPE_OPTIONS.map(o => ({ ...o }));
   }
 
   /**

@@ -29,6 +29,7 @@ import { MallCredentialService } from '../../service/credential';
   },
   serviceApis: [
     { method: 'resetSecret', summary: '重置开放通道Secret（仅本次响应展示）' },
+    { method: 'scopes', summary: '接口作用域字典（与后端 OPEN_SCOPES 同源）' },
   ],
 })
 export class AdminMallCredentialController extends BaseController {}
