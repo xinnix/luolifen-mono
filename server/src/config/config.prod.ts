@@ -14,8 +14,6 @@ const STAGING_JWT_SECRETS = [
   'JWT_SECRET_STAFF',
   'JWT_SECRET_USER',
 ];
-// 3. 企业微信登录配置 WX_WORK_CORP_ID / WX_WORK_SECRET 为可选（2026-12-21）：
-//    缺失时不拒绝启动，仅员工端企业微信登录不可用（回退后台 conf_conf 企微配置；均无则接口返回明确错误）。
 const STAFF_MINI_ENV = ['WX_STAFF_MINI_APPID', 'WX_STAFF_MINI_SECRET'];
 const missingEnv = (keys: string[]) => keys.filter(key => !process.env[key]);
 

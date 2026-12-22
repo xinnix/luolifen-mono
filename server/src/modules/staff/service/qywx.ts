@@ -1,10 +1,19 @@
-import { BaseService, CoolCache, CoolCommException } from '@cool-midway/core';
-import { Config, Inject, ILogger, Logger, Provide } from '@midwayjs/core';
+import { BaseService, CoolCommException } from '@cool-midway/core';
+import { Inject, ILogger, Logger, Provide } from '@midwayjs/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
 import axios from 'axios';
+import * as crypto from 'crypto';
 import { Repository } from 'typeorm';
-import { ConfConfEntity } from '../../globalConf/entity/conf';
+import { BrandConfEntity } from '../../brand/entity/conf';
+import { OpenAppCredentialEntity } from '../../mall/entity/credential';
+import { computeOpenSign } from '../../mall/service/sign';
+import {
+  MALL_NOTIFY_ENDPOINTS,
+  StaffWecomSessionQuerySchema,
+  StaffWecomSessionResponseSchema,
+} from '../../mall/open_mall_contract';
 import { StaffStaffEntity } from '../entity/staff';
+import { isStaging } from '../../../comm/env';
 
 /**
  * 企业微信登录未绑定员工账号业务码（不签发 token，前端据此回落原登录方式）
@@ -12,18 +21,45 @@ import { StaffStaffEntity } from '../entity/staff';
 export const QYWX_NOT_BOUND = 'QYWX_NOT_BOUND';
 
 /**
- * 员工端企业微信登录（wx.qy.login -> jscode2session -> userid）
+ * 企业微信登录不可用（meiliclub 未配置/不可达/返回异常）：
+ * 独立异常类型供上层识别并回落微信或账号密码登录，不让登录整体 500
+ */
+export class StaffQywxUnavailableError extends CoolCommException {
+  constructor(message = '企业微信登录不可用，请使用微信或账号密码登录') {
+    super(message);
+  }
+}
+
+/** 单次外呼超时（5–10 秒，登录链路不能被慢上游拖住） */
+const WECOM_SESSION_TIMEOUT_MS = 8000;
+
+/** 凭据 + 商城地址缓存时长（60 秒，同 outbox/ticket 口径） */
+const TARGET_CACHE_TTL_MS = 60 * 1000;
+
+interface WecomTarget {
+  appId: string;
+  appSecret: string;
+  mallBaseUrl: string;
+}
+
+/**
+ * 员工端企业微信登录（wx.qy.login -> meiliclub 开放查询 staff_wecom_session -> userid）
  *
- * 流程：小程序在企微内调 wx.qy.login 得 code -> 本服务用企微应用
- * access_token 调 /cgi-bin/miniprogram/jscode2session 换企微成员 userid。
+ * 流程：小程序在企微内调 wx.qy.login 得 code -> 本服务用开放通道签名协议
+ * 调 meiliclub POST /api/open/staff/wecom-session 换企微成员 userid
+ * （企微凭据与 qyapi 调用统一收在美丽俱乐部，mono 不再持有企微配置）。
+ *
+ * 出站签名与凭据沿用开放通道现有口径：open_app_credential（备注含美丽俱乐部、启用）
+ * 取 appId/appSecret，brand_conf.mallBaseUrl 作基底地址，签名算法同
+ * mall/service/sign.ts 的 computeOpenSign；rawBody 即发送的 JSON 原文。
  */
 @Provide()
 export class StaffQywxService extends BaseService {
-  @Config('module.staff')
-  config;
+  @InjectEntityModel(OpenAppCredentialEntity)
+  credentialEntity: Repository<OpenAppCredentialEntity>;
 
-  @InjectEntityModel(ConfConfEntity)
-  confConfEntity: Repository<ConfConfEntity>;
+  @InjectEntityModel(BrandConfEntity)
+  brandConfEntity: Repository<BrandConfEntity>;
 
   @InjectEntityModel(StaffStaffEntity)
   staffStaffEntity: Repository<StaffStaffEntity>;
@@ -38,57 +74,63 @@ export class StaffQywxService extends BaseService {
   private codeCache = new Map<string, { userId: string; expireAt: number }>();
   private static CODE_CACHE_TTL_MS = 5 * 60 * 1000;
 
-  /**
-   * 取企微应用配置：环境变量 WX_WORK_CORP_ID / WX_WORK_SECRET 优先，
-   * 未配置时回退后台 conf_conf 已有企微应用配置（corpId/corpSecret）
-   */
-  async getCorpConfig(): Promise<{ corpId: string; secret: string } | null> {
-    const work = this.config?.wx?.work || {};
-    if (work.corpId && work.secret) {
-      return { corpId: work.corpId, secret: work.secret };
-    }
-    try {
-      const conf = await this.confConfEntity.findOne({ where: {} });
-      if (conf?.corpId && conf?.corpSecret) {
-        return { corpId: conf.corpId, secret: conf.corpSecret };
-      }
-    } catch (err) {
-      this.logger.warn(`读取企业微信配置失败: ${err?.message || err}`);
-    }
-    return null;
-  }
+  /** 凭据 + 美丽俱乐部地址缓存（60 秒，避免每次登录查库） */
+  private targetCache: { target: WecomTarget | null; expireAt: number } | null =
+    null;
 
   /**
-   * 获取企微 access_token（缓存，参考 msg/service/qywx.ts）
+   * 解析出呼目标：美丽俱乐部启用的开放通道凭据 + 品牌配置里的 mallBaseUrl。
+   * 登录发生在用户身份确认之前，没有品牌上下文：优先按凭据 brandIds 里第一个
+   * 具体品牌匹配 brand_conf，匹配不到（如 '*' 通配）取 mallBaseUrl 最小的有效品牌配置。
+   * 任一缺失返回 null（fail-closed，不发起外呼）。
    */
-  @CoolCache(7000)
-  async getAccessToken(): Promise<string> {
-    const cfg = await this.getCorpConfig();
-    if (!cfg) {
-      throw new CoolCommException('企业微信登录未配置');
+  async resolveTarget(): Promise<WecomTarget | null> {
+    const now = Date.now();
+    if (this.targetCache && this.targetCache.expireAt > now) {
+      return this.targetCache.target;
     }
-    const res = await axios.get(
-      'https://qyapi.weixin.qq.com/cgi-bin/gettoken',
-      {
-        params: {
-          corpid: cfg.corpId,
-          corpsecret: cfg.secret,
-        },
-      }
+    const credentialRows = await this.credentialEntity.find({
+      where: { status: 1 },
+    });
+    // simple-array 无法用 LIKE，启用凭据一次取回后内存过滤备注（同 outbox）
+    const credentials = (credentialRows || []).filter(e =>
+      (e.remark || '').includes('美丽俱乐部')
     );
-    return this.parseAccessToken(res?.data);
-  }
+    const confRows = (await this.brandConfEntity.find()) || [];
+    const withUrl = confRows
+      .map(conf => ({
+        brandId: Number(conf.brandId),
+        url: String(conf.mallBaseUrl || '')
+          .trim()
+          .replace(/\/+$/, ''),
+      }))
+      .filter(item => item.url)
+      .sort((a, b) => a.brandId - b.brandId);
 
-  /**
-   * 解析 gettoken 响应
-   */
-  parseAccessToken(data: any): string {
-    if (!data || data.errcode || !data.access_token) {
-      throw new CoolCommException(
-        `企业微信登录失败：${data?.errmsg || '获取access_token失败'}`
-      );
+    let target: WecomTarget | null = null;
+    for (const cred of credentials) {
+      const brandIds = (cred.brandIds || []).filter(Boolean);
+      const concreteBrandIds = brandIds
+        .filter(id => id !== '*')
+        .map(id => Number(id))
+        .filter(id => Number.isFinite(id) && id > 0);
+      const conf =
+        withUrl.find(item => concreteBrandIds.includes(item.brandId)) ||
+        withUrl[0];
+      if (conf) {
+        target = {
+          appId: cred.appId,
+          appSecret: cred.appSecret,
+          mallBaseUrl: conf.url,
+        };
+        break;
+      }
     }
-    return data.access_token;
+    this.targetCache = {
+      target,
+      expireAt: now + TARGET_CACHE_TTL_MS,
+    };
+    return target;
   }
 
   /**
@@ -102,36 +144,89 @@ export class StaffQywxService extends BaseService {
     if (hit && hit.expireAt > Date.now()) {
       return hit.userId;
     }
-    const cfg = await this.getCorpConfig();
-    if (!cfg) {
-      throw new CoolCommException('企业微信登录未配置');
+    const parsedQuery = StaffWecomSessionQuerySchema.safeParse({ code });
+    if (!parsedQuery.success) {
+      throw new CoolCommException('企业微信登录凭证不合法');
     }
-    const accessToken = await this.getAccessToken();
-    const res = await axios.get(
-      'https://qyapi.weixin.qq.com/cgi-bin/miniprogram/jscode2session',
-      {
-        params: {
-          access_token: accessToken,
-          js_code: code,
-          grant_type: 'authorization_code',
+    const target = await this.resolveTarget();
+    if (!target) {
+      this.logger.warn(
+        '企业微信登录不可用：未配置美丽俱乐部开放通道凭据或 mallBaseUrl'
+      );
+      throw new StaffQywxUnavailableError();
+    }
+    // 线上测试环境不得把数据带出系统：不发起外呼，模拟失败由上层回落原登录
+    if (isStaging()) {
+      this.logger.info(
+        '[企微登录] staging 已拦截真实外发，未请求 staff_wecom_session'
+      );
+      throw new StaffQywxUnavailableError();
+    }
+
+    try {
+      const rawBody = JSON.stringify(parsedQuery.data);
+      const timestamp = String(Math.floor(Date.now() / 1000));
+      const nonce = crypto.randomUUID().replace(/-/g, '');
+      const sign = computeOpenSign(
+        target.appSecret,
+        target.appId,
+        timestamp,
+        nonce,
+        rawBody
+      );
+      const url = `${target.mallBaseUrl}${MALL_NOTIFY_ENDPOINTS.staffWecomSession}`;
+      const res = await axios.post(url, rawBody, {
+        headers: {
+          'Content-Type': 'application/json',
+          'X-App-Id': target.appId,
+          'X-Timestamp': timestamp,
+          'X-Nonce': nonce,
+          'X-Sign': sign,
+          'X-Request-Id': crypto.randomUUID(),
         },
+        timeout: WECOM_SESSION_TIMEOUT_MS,
+        // 保持 body 原样字符串，保证签名与请求体逐字节一致
+        transformRequest: [(data: any) => data],
+      });
+      const userId = this.parseWecomSession(res?.data);
+      this.cacheCode(code, userId);
+      return userId;
+    } catch (err: any) {
+      const status = err?.response?.status;
+      const message = err?.response?.data?.message;
+      this.logger.warn(
+        `企业微信登录换取 userid 失败: 上游 ${status ?? '无响应'} ${
+          JSON.stringify(err?.response?.data)?.slice(0, 200) ?? ''
+        } ${err?.message || err}`
+      );
+      // 统一转成可识别业务异常（非 500），上层回落原登录方式
+      if (err instanceof StaffQywxUnavailableError) {
+        throw err;
       }
-    );
-    const userId = this.parseJscode2Session(res?.data);
-    this.cacheCode(code, userId);
-    return userId;
+      throw new StaffQywxUnavailableError(
+        typeof message === 'string' && message
+          ? `企业微信登录不可用：${message}`
+          : undefined
+      );
+    }
   }
 
   /**
-   * 解析 jscode2session 响应（{ corpid, userid, session_key }，userid 不是 openid）
+   * 解析 staff_wecom_session 响应（{ userid }）。
+   * 美丽俱乐部有全局响应包装 { success, statusCode, data: { userid } }，
+   * 兼容裸 { userid } 形状（同 staff/service/voice.ts）。
    */
-  parseJscode2Session(data: any): string {
-    if (!data || data.errcode || !data.userid) {
+  parseWecomSession(data: any): string {
+    const rawUserId = data?.data?.userid ?? data?.userid;
+    const parsed = StaffWecomSessionResponseSchema.safeParse({
+      userid: rawUserId,
+    });
+    if (!parsed.success) {
       throw new CoolCommException(
-        `企业微信登录失败：${data?.errmsg || '获取企业微信身份失败'}`
+        `企业微信登录失败：${data?.message || '获取企业微信身份失败'}`
       );
     }
-    return data.userid;
+    return parsed.data.userid;
   }
 
   /**
