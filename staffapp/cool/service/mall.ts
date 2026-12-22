@@ -2681,6 +2681,253 @@ export async function mallStaffPointsLedger(
 const MEILICLUB_MALL_APPID = "";
 const MEILICLUB_MALL_POINTS_PATH = "pages/staff-points/index";
 
+// ============================================
+// 美导巡店总览（item 103）：经销商看板穿透
+// 契约 = meiliclub infra/shared/src/staff-guide-overview.ts：
+//   GET /api/staff/guide-overview?days=7|30
+//     → { scope:'DEALER'|'HQ', days, dataDate,
+//         summary:{guideCount,activeGuideCount,storeCount,visitedStoreCount,visitRate,redStoreCount},
+//         guides:[...], stores:[...] }
+//   GET /api/staff/guide-overview/guides/:guideExtId?days=
+//     → { scope, days, dataDate, guide, stores }
+// visitRate 是 0..1 小数，分母 0 时 null。
+// 签票/请求/解析失败一律返回 null，由调用方静默兜底（对齐 mallStaffStoreHealth）。
+// ============================================
+
+export type MallGuideOwnerType = "DEALER" | "HQ";
+
+export interface MallGuideOverviewGuide {
+	guideExtId: number;
+	name: string;
+	guideCode: string | null;
+	phoneTail: string | null;
+	status: number | null;
+	ownerType: MallGuideOwnerType;
+	dealerId: number | null;
+	dealerName: string | null;
+	storeCount: number;
+	visitedStoreCount: number;
+	visitRate: number | null;
+	lastVisitAt: string | null;
+}
+
+export interface MallGuideManagingGuide {
+	guideExtId: number;
+	name: string;
+	ownerType: MallGuideOwnerType;
+	visited: boolean;
+	lastVisitAt: string | null;
+}
+
+export interface MallGuideOverviewStore {
+	storeExternalId: number;
+	storeName: string;
+	dealerId: number | null;
+	dealerName: string | null;
+	health: { totalScore: number | null; grade: string | null } | null;
+	managingGuides: MallGuideManagingGuide[];
+	visitCount: number;
+	visited: boolean;
+	lastVisitAt: string | null;
+}
+
+export interface MallGuideOverview {
+	scope: MallGuideOwnerType;
+	days: number;
+	dataDate: string;
+	summary: {
+		guideCount: number;
+		activeGuideCount: number;
+		storeCount: number;
+		visitedStoreCount: number;
+		visitRate: number | null;
+		redStoreCount: number;
+	};
+	guides: MallGuideOverviewGuide[];
+	stores: MallGuideOverviewStore[];
+}
+
+export interface MallGuideDetail {
+	scope: string;
+	days: number;
+	dataDate: string;
+	guide: MallGuideOverviewGuide;
+	stores: MallGuideOverviewStore[];
+}
+
+function guideOwnerTypeOf(value: any): MallGuideOwnerType {
+	return text(value).toUpperCase() === "HQ" ? "HQ" : "DEALER";
+}
+
+function normalizeGuideOverviewGuide(raw: any): MallGuideOverviewGuide | null {
+	if (!raw || typeof raw !== "object") return null;
+	const guideExtId = numOf(pickFirst(raw.guideExtId, raw.guideId, raw.id));
+	if (guideExtId == null) return null;
+	return {
+		guideExtId,
+		name: text(pickFirst(raw.name, raw.guideName, "美导"), "美导"),
+		guideCode: nullableText(raw.guideCode),
+		phoneTail: nullableText(pickFirst(raw.phoneTail, raw.phoneLast4, raw.phone)),
+		status: numOf(raw.status),
+		ownerType: guideOwnerTypeOf(raw.ownerType),
+		dealerId: numOf(raw.dealerId),
+		dealerName: nullableText(raw.dealerName),
+		storeCount: numOf(raw.storeCount) ?? 0,
+		visitedStoreCount: numOf(raw.visitedStoreCount) ?? 0,
+		visitRate: numOf(raw.visitRate),
+		lastVisitAt: nullableText(raw.lastVisitAt),
+	};
+}
+
+function normalizeGuideManagingGuide(raw: any): MallGuideManagingGuide | null {
+	if (!raw || typeof raw !== "object") return null;
+	const guideExtId = numOf(pickFirst(raw.guideExtId, raw.guideId, raw.id));
+	const name = text(pickFirst(raw.name, raw.guideName, ""));
+	if (guideExtId == null && !name) return null;
+	return {
+		guideExtId: guideExtId ?? 0,
+		name: name || "美导",
+		ownerType: guideOwnerTypeOf(raw.ownerType),
+		visited: raw.visited === true,
+		lastVisitAt: nullableText(raw.lastVisitAt),
+	};
+}
+
+function normalizeGuideHealth(raw: any): MallGuideOverviewStore["health"] {
+	if (!raw || typeof raw !== "object") return null;
+	const totalScore = numOf(pickFirst(raw.totalScore, raw.score));
+	const grade = nullableText(raw.grade);
+	// 两字段皆空视为无健康数据，页面显示「暂无健康数据」
+	if (totalScore == null && grade == null) return null;
+	return { totalScore, grade };
+}
+
+function normalizeGuideStore(raw: any): MallGuideOverviewStore | null {
+	if (!raw || typeof raw !== "object") return null;
+	const storeExternalId = numOf(pickFirst(raw.storeExternalId, raw.storeId));
+	const storeName = text(pickFirst(raw.storeName, raw.name, ""));
+	// 两组键皆缺的行无法定位门店，丢弃（宁缺毋错）
+	if (storeExternalId == null && !storeName) return null;
+	return {
+		storeExternalId: storeExternalId ?? 0,
+		storeName: storeName || "未命名门店",
+		dealerId: numOf(raw.dealerId),
+		dealerName: nullableText(raw.dealerName),
+		health: normalizeGuideHealth(raw.health),
+		managingGuides: arrayFrom(raw.managingGuides)
+			.map(normalizeGuideManagingGuide)
+			.filter((g): g is MallGuideManagingGuide => !!g),
+		visitCount: numOf(raw.visitCount) ?? 0,
+		visited: raw.visited === true,
+		lastVisitAt: nullableText(raw.lastVisitAt),
+	};
+}
+
+function normalizeGuideSummary(raw: any): MallGuideOverview["summary"] {
+	const body = raw && typeof raw === "object" ? raw : {};
+	return {
+		guideCount: numOf(body.guideCount) ?? 0,
+		activeGuideCount: numOf(body.activeGuideCount) ?? 0,
+		storeCount: numOf(body.storeCount) ?? 0,
+		visitedStoreCount: numOf(body.visitedStoreCount) ?? 0,
+		visitRate: numOf(body.visitRate),
+		redStoreCount: numOf(body.redStoreCount) ?? 0,
+	};
+}
+
+function normalizeGuideDays(days: unknown, fallback = 30): number {
+	const n = numOf(days);
+	if (n == null) return fallback;
+	return Math.min(Math.max(Math.round(n), 1), 90);
+}
+
+/** 巡检响应归一（导出供单测）；宽容解析：字段缺失给安全默认，坏数据不抛。 */
+export function normalizeGuideOverview(raw: any, fallbackDays = 30): MallGuideOverview {
+	const body = unwrapMallBody<any>(raw) || {};
+	return {
+		scope: guideOwnerTypeOf(body.scope),
+		days: numOf(body.days) ?? fallbackDays,
+		dataDate: text(body.dataDate, ""),
+		summary: normalizeGuideSummary(body.summary),
+		guides: arrayFrom(body.guides)
+			.map(normalizeGuideOverviewGuide)
+			.filter((g): g is MallGuideOverviewGuide => !!g),
+		stores: arrayFrom(body.stores)
+			.map(normalizeGuideStore)
+			.filter((s): s is MallGuideOverviewStore => !!s),
+	};
+}
+
+/**
+ * 美导巡店总览（经销商看板穿透页）：days 默认 30。
+ * 失败返回 null，调用方静默兜底（对齐 mallStaffStoreHealth）。
+ */
+export async function mallStaffGuideOverview(days = 30): Promise<MallGuideOverview | null> {
+	try {
+		const d = normalizeGuideDays(days, 30);
+		const raw = await mallRequest(
+			`/api/staff/guide-overview?days=${d}`,
+			undefined,
+			true,
+			"GET"
+		);
+		return normalizeGuideOverview(raw, d);
+	} catch {
+		return null;
+	}
+}
+
+/** 单美导详情响应归一（导出供单测）；guide 缺失/坏数据返回 null。 */
+export function normalizeGuideDetail(
+	raw: any,
+	guideExtId: number,
+	fallbackDays = 30
+): MallGuideDetail | null {
+	const body = unwrapMallBody<any>(raw) || {};
+	// 无 guide 对象视为无效响应（页面进可重试错误态），不伪造默认美导
+	if (!body.guide || typeof body.guide !== "object") return null;
+	const guideRaw = body.guide;
+	const guide = normalizeGuideOverviewGuide({
+		...guideRaw,
+		// 响应缺 guideExtId 时用请求 id 兜底
+		guideExtId: pickFirst(guideRaw.guideExtId, guideRaw.guideId, guideExtId),
+	});
+	if (!guide) return null;
+	return {
+		scope: text(body.scope, ""),
+		days: numOf(body.days) ?? fallbackDays,
+		dataDate: text(body.dataDate, ""),
+		guide,
+		stores: arrayFrom(body.stores)
+			.map(normalizeGuideStore)
+			.filter((s): s is MallGuideOverviewStore => !!s),
+	};
+}
+
+/**
+ * 单美导详情页：guideExtId 必填，days 默认 30。
+ * 失败或响应缺少美导信息返回 null，页面进可重试错误态。
+ */
+export async function mallStaffGuideDetail(
+	guideExtId: number,
+	days = 30
+): Promise<MallGuideDetail | null> {
+	try {
+		const id = numOf(guideExtId);
+		if (id == null) return null;
+		const d = normalizeGuideDays(days, 30);
+		const raw = await mallRequest(
+			`/api/staff/guide-overview/guides/${encodeURIComponent(String(id))}?days=${d}`,
+			undefined,
+			true,
+			"GET"
+		);
+		return normalizeGuideDetail(raw, id, d);
+	} catch {
+		return null;
+	}
+}
+
 /** 「去兑换」入口：未配置 appId 时提示待发布；跳转失败（用户取消/环境不支持）静默 */
 export function goMeiliclubPointsMall(): void {
 	if (!MEILICLUB_MALL_APPID) {

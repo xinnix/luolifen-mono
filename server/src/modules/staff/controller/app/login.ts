@@ -7,6 +7,7 @@ import {
 } from '@cool-midway/core';
 import { Body, Inject, Post } from '@midwayjs/core';
 import { StaffLoginService } from '../../service/login';
+import { QYWX_NOT_BOUND } from '../../service/qywx';
 
 /**
  * 登录
@@ -20,7 +21,7 @@ export class AppStaffLoginController extends BaseController {
   @CoolTag(TagTypes.IGNORE_TOKEN)
   @Post('/mini', { summary: '小程序登录' })
   async mini(@Body() body) {
-    const { code, encryptedData, iv, phoneCode, signature } = body;
+    const { code, encryptedData, iv, phoneCode, signature, qywxCode } = body;
     return this.ok(
       await this.staffLoginService.mini({
         code,
@@ -28,8 +29,21 @@ export class AppStaffLoginController extends BaseController {
         iv,
         phoneCode,
         signature,
+        qywxCode,
       })
     );
+  }
+
+  @CoolTag(TagTypes.IGNORE_TOKEN)
+  @Post('/qywx', { summary: '企业微信登录' })
+  async qywx(@Body() body) {
+    const result: any = await this.staffLoginService.qywxLogin({
+      code: body?.code,
+    });
+    if (result?.code === QYWX_NOT_BOUND) {
+      return this.fail(result.message, QYWX_NOT_BOUND as any);
+    }
+    return this.ok(result);
   }
 
   @CoolTag(TagTypes.IGNORE_TOKEN)

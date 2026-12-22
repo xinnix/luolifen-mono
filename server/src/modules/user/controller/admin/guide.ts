@@ -1,4 +1,4 @@
-import { Body, Inject, Post } from '@midwayjs/core';
+import { Body, Get, Inject, Post, Query } from '@midwayjs/core';
 import { CoolController, BaseController } from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
 import { Repository, Not, IsNull, In, SelectQueryBuilder } from 'typeorm';
@@ -103,6 +103,9 @@ export class AdminUserGuideController extends BaseController {
   @Inject()
   userGuideService: UserGuideService;
 
+  @Inject()
+  ctx;
+
   /**
    * 批量导入美导（Excel，行级校验，失败行收集进 failList 供前端导出失败清单）
    */
@@ -136,6 +139,76 @@ export class AdminUserGuideController extends BaseController {
   @Post('/bindCandidates')
   async bindCandidates(@Body('id') id: number) {
     return this.ok(await this.userGuideService.bindCandidates(Number(id)));
+  }
+
+  /**
+   * 调整美导归属（总部或经销商，不能是门店）
+   */
+  @Post('/bindDealer')
+  async bindDealer(@Body() body: any) {
+    return this.ok(
+      await this.userGuideService.bindDealer(
+        Number(body?.id),
+        Number(body?.dealerId)
+      )
+    );
+  }
+
+  /**
+   * 可作归属的经销商/总部选项
+   */
+  @Get('/dealerOptions')
+  async dealerOptions() {
+    return this.ok(await this.userGuideService.dealerOptions());
+  }
+
+  /**
+   * 可选门店列表（下辖门店配置用）
+   */
+  @Get('/storeOptions')
+  async storeOptions(@Query() query: any) {
+    const dealerId =
+      query?.dealerId != null && query?.dealerId !== ''
+        ? Number(query.dealerId)
+        : undefined;
+    const limit =
+      query?.limit != null && query?.limit !== ''
+        ? Number(query.limit)
+        : undefined;
+    return this.ok(
+      await this.userGuideService.storeOptions({
+        keyword: query?.keyword,
+        dealerId,
+        limit,
+      })
+    );
+  }
+
+  /**
+   * 某美导已绑定的下辖门店
+   */
+  @Get('/stores')
+  async stores(@Query('guideId') guideId: any) {
+    return this.ok(await this.userGuideService.guideStores(Number(guideId)));
+  }
+
+  /**
+   * 保存某美导的下辖门店（整体替换）
+   */
+  @Post('/saveStores')
+  async saveStores(@Body() body: any) {
+    const admin = this.ctx?.admin;
+    const operator = {
+      id: admin?.userId != null ? Number(admin.userId) : undefined,
+      name: admin?.name ? String(admin.name) : undefined,
+    };
+    return this.ok(
+      await this.userGuideService.saveStores(
+        body?.guideId,
+        body?.storeIds,
+        operator
+      )
+    );
   }
 
   /**

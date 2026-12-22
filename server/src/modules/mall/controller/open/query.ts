@@ -19,7 +19,8 @@ import { QueryType } from '../../open_mall_contract';
  * 自动路由前缀:/open/mall/query/*
  * 接口作用域(均 fail-closed):inventory→query:inventory、transfers→query:transfers、
  * performance→query:performance、overview→query:overview、products→query:products、
- * customer_activity→query:customer_activity(M3-C 顾客活动摘要)
+ * customer_activity→query:customer_activity(M3-C 顾客活动摘要)、
+ * guide_overview→query:guide_overview(美导巡店与下辖门店总览)
  * 数据范围 = 服务端解析的操作人范围 ∩ 凭据品牌;每次调用落审计日志
  */
 @CoolController({
@@ -140,6 +141,19 @@ export class OpenMallQueryController extends BaseController {
         this.credential,
         (this as any).baseCtx.query
       );
+    } catch (e) {
+      respondOpenError((this as any).baseCtx, e, this.logger);
+    }
+  }
+
+  /**
+   * GET /open/mall/query/guide_overview —— 美导巡店与下辖门店总览(2026-12-20)
+   */
+  @CoolTag(TagTypes.IGNORE_TOKEN)
+  @Get('/guide_overview')
+  async guideOverview() {
+    try {
+      return await this.doQuery('guide_overview');
     } catch (e) {
       respondOpenError((this as any).baseCtx, e, this.logger);
     }

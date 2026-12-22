@@ -9159,14 +9159,39 @@ declare namespace Eps {
 		bindAdminUser(data?: any): Promise<any>;
 
 		/**
+		 * dealerOptions
+		 */
+		dealerOptions(data?: any): Promise<any>;
+
+		/**
 		 * importGuides
 		 */
 		importGuides(data?: any): Promise<any>;
 
 		/**
+		 * storeOptions
+		 */
+		storeOptions(data?: any): Promise<any>;
+
+		/**
 		 * syncDealerId
 		 */
 		syncDealerId(data?: any): Promise<any>;
+
+		/**
+		 * bindDealer
+		 */
+		bindDealer(data?: any): Promise<any>;
+
+		/**
+		 * saveStores
+		 */
+		saveStores(data?: any): Promise<any>;
+
+		/**
+		 * stores
+		 */
+		stores(data?: any): Promise<any>;
 
 		/**
 		 * 删除
@@ -9209,8 +9234,13 @@ declare namespace Eps {
 			unbindAdminUser: string;
 			bindCandidates: string;
 			bindAdminUser: string;
+			dealerOptions: string;
 			importGuides: string;
+			storeOptions: string;
 			syncDealerId: string;
+			bindDealer: string;
+			saveStores: string;
+			stores: string;
 			delete: string;
 			update: string;
 			info: string;
@@ -9226,8 +9256,13 @@ declare namespace Eps {
 			unbindAdminUser: boolean;
 			bindCandidates: boolean;
 			bindAdminUser: boolean;
+			dealerOptions: boolean;
 			importGuides: boolean;
+			storeOptions: boolean;
 			syncDealerId: boolean;
+			bindDealer: boolean;
+			saveStores: boolean;
+			stores: boolean;
 			delete: boolean;
 			update: boolean;
 			info: boolean;

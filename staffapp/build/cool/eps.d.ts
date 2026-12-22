@@ -2278,6 +2278,11 @@ declare namespace Eps {
 		adminId?: number;
 
 		/**
+		 * 企业微信成员userid
+		 */
+		qywxUserId?: string;
+
+		/**
 		 * 是否删除
 		 */
 		isDeleted?: number;
@@ -4752,14 +4757,19 @@ declare namespace Eps {
 		mini(data?: any): Promise<any>;
 
 		/**
+		 * 企业微信登录
+		 */
+		qywx(data?: any): Promise<any>;
+
+		/**
 		 * 权限标识
 		 */
-		permission: { refreshToken: string; account: string; mini: string };
+		permission: { refreshToken: string; account: string; mini: string; qywx: string };
 
 		/**
 		 * 权限状态
 		 */
-		_permission: { refreshToken: boolean; account: boolean; mini: boolean };
+		_permission: { refreshToken: boolean; account: boolean; mini: boolean; qywx: boolean };
 
 		request: Service["request"];
 	}

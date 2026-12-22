@@ -230,6 +230,7 @@
 <script lang="ts" setup>
 import { ctx } from "virtual:ctx";
 import { computed, reactive, ref } from "vue";
+import { onLoad } from "@dcloudio/uni-app";
 import { useApp, useCool, useStore, useWx } from "/@/cool";
 import { config } from "/@/config";
 import { cloneDeep, isEmpty } from "lodash-es";
@@ -290,6 +291,42 @@ const loginStep = ref(1);
 // 微信登录返回的临时数据
 const wxLoginData = ref<any>(null);
 
+// 企业微信登录 code：企微内自动登录失败后，原登录请求携带它顺手绑定员工账号
+const qywxCode = ref("");
+
+// 企业微信内打开时自动企微登录（普通微信环境不走这里）
+onLoad(() => {
+	// #ifdef MP-WEIXIN
+	if (wx.isWorkEnv()) {
+		tryQywxLogin();
+	}
+	// #endif
+});
+
+async function tryQywxLogin() {
+	loading.value = true;
+	bindError.value = "";
+	try {
+		const code = await wx.qyLoginCode();
+		qywxCode.value = code;
+		const result: any = await service.staff.login.qywx({ code });
+		// 设置token（与普通登录成功后的状态写入一致）
+		user.setToken(result);
+		await user.get();
+		uni.showToast({ title: "企业微信登录成功", icon: "none" });
+		checkAdminBinding();
+	} catch (err: any) {
+		// 未绑定员工账号（QYWX_NOT_BOUND）或交换失败：继续展示原登录页，
+		// 用户用微信/账号密码登录时请求会带上 qywxCode 完成绑定
+		if (err?.code === "QYWX_NOT_BOUND") {
+			bindError.value =
+				err.message || "企业微信账号未绑定员工账号，请使用微信或账号密码登录";
+		}
+	} finally {
+		loading.value = false;
+	}
+}
+
 // ===== 安卓 App：账号密码登录 =====
 const accountLoading = ref(false);
 const accountForm = reactive({
@@ -323,6 +360,7 @@ async function accountLogin() {
 		const result = await service.staff.login.account({
 			username: accountForm.username,
 			password: accountForm.password,
+			...(qywxCode.value ? { qywxCode: qywxCode.value } : {}),
 		});
 		// 设置token
 		user.setToken(result);
@@ -365,6 +403,8 @@ async function wxLogin() {
 			encryptedData: res.encryptedData,
 			iv: res.iv,
 			signature: res.signature,
+			// 企微内自动登录未绑定后回落微信登录时，顺手把企微 userid 绑到员工行
+			...(qywxCode.value ? { qywxCode: qywxCode.value } : {}),
 		};
 
 		// 调用第一步登录接口
