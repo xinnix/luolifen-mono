@@ -34,12 +34,6 @@ export default () => {
         secret: '',
         token: '',
       },
-      // 企业微信：员工端小程序在企微内登录用（wx.qy.login -> jscode2session）。
-      // 缺失时不阻塞启动，只让企微登录不可用并返回明确错误；未配置时回退后台 conf_conf 已有企微应用配置
-      work: {
-        corpId: process.env.WX_WORK_CORP_ID || '',
-        secret: process.env.WX_WORK_SECRET || '',
-      },
     },
     // jwt
     jwt: {

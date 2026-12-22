@@ -672,6 +672,35 @@ export const StaffTicketPayloadSchema = z.object({
 });
 export type StaffTicketPayload = z.infer<typeof StaffTicketPayloadSchema>;
 
+// ─────────────────────────────────────────────────────────────────────────────
+// 员工企微登录：mono → meiliclub 入站签名端点（2026-12-22）
+// 企微凭据与 qyapi 调用统一收进 meiliclub；mono 用同一套开放通道签名协议
+// （X-App-Id / X-Timestamp / X-Nonce / X-Sign / X-Request-Id，rawBody 即 JSON 原文）
+// 调 POST {mallBaseUrl}/api/open/staff/wecom-session，把 wx.qy.login 的 code
+// 换成企微成员 userid。字段名与 meiliclub shared 同步维护，改动两边同步提交。
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** 商城侧入站端点（mono → meiliclub；商城 REST 全局前缀 api） */
+export const MALL_NOTIFY_ENDPOINTS = {
+  staffWecomSession: '/api/open/staff/wecom-session',
+} as const;
+
+/** 企微登录 code 换成员 userid 入参：{ code: string }（1..512） */
+export const StaffWecomSessionQuerySchema = z.object({
+  code: z.string().min(1).max(512),
+});
+export type StaffWecomSessionQuery = z.infer<
+  typeof StaffWecomSessionQuerySchema
+>;
+
+/** 企微登录 code 换成员 userid 出参：{ userid: string } */
+export const StaffWecomSessionResponseSchema = z.object({
+  userid: z.string().min(1),
+});
+export type StaffWecomSessionResponse = z.infer<
+  typeof StaffWecomSessionResponseSchema
+>;
+
 /** 员工范围类只读查询入参(GET query 归一后走此 schema;范围类参数一律忽略,服务端解析) */
 export const StaffQuerySchema = z.object({
   /** 操作人小程序用户ID(staff_staff.id,必填) */
