@@ -1,6 +1,7 @@
 <template>
 	<cl-page background-color="#F6F5F8" status-bar-background="#F6F5F8">
 		<view class="lf-page">
+			<experience-bar />
 			<view class="lf-page-head">
 				<text class="lf-h1">营销</text>
 				<text class="lf-page-head__desc">
@@ -149,6 +150,7 @@
 </template>
 
 <script lang="ts" setup>
+import ExperienceBar from "/@/components/experience-bar.vue";
 import { computed, ref, shallowRef } from "vue";
 import { onReachBottom } from "@dcloudio/uni-app";
 import AiDock from "/@/components/ai-dock.vue";

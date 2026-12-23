@@ -1,6 +1,7 @@
 <template>
 	<cl-page background-color="#F6F5F8">
 		<view class="lf-page">
+			<experience-bar />
 			<view class="lf-nav">
 				<view class="lf-nav__back" @tap="goBack">
 					<ui-icon name="back" :size="40" color="#2A2A2E" />
@@ -99,6 +100,8 @@
 </template>
 
 <script lang="ts" setup>
+import { expCallToast, isExperienceActive, writeToast } from "/@/utils/experience-feedback";
+import ExperienceBar from "/@/components/experience-bar.vue";
 import { ref } from "vue";
 import { onLoad } from "@dcloudio/uni-app";
 import UiIcon from "/@/components/ui-icon.vue";
@@ -193,6 +196,12 @@ async function callDraft(text: string) {
 // ── 手动填写 ──
 
 function scanCode() {
+	// 体验模式：不调起相机，直接填入演示产品码
+	if (isExperienceActive()) {
+		code.value = "LF26121000731";
+		error.value = "";
+		return;
+	}
 	uni.scanCode({
 		onlyFromCamera: false,
 		scanType: ["qrCode"],
@@ -214,6 +223,8 @@ function clearCode() {
 
 /** 提交定位（best effort：拿不到也允许提交，mono 侧有验真流水坐标兜底与距离文案） */
 function getLocation(): Promise<{ latitude?: number; longitude?: number }> {
+	// 体验模式：不申请定位权限
+	if (isExperienceActive()) return Promise.resolve({});
 	return new Promise((resolve) => {
 		uni.getLocation({
 			type: "gcj02",
@@ -239,7 +250,7 @@ async function submit() {
 				? { latitude: loc.latitude, longitude: loc.longitude }
 				: {}),
 		});
-		toast("业绩已登记");
+		writeToast("业绩已登记");
 	} catch (err: any) {
 		// mono 校验文案原样透出（超期/不在门店/距离/重复登记等）
 		error.value = staffServiceErrorMessage(err);

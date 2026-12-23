@@ -1,5 +1,6 @@
 <template>
 	<cl-page>
+		<experience-bar />
 		<view class="page-home">
 
 
@@ -46,6 +47,7 @@
 </template>
 
 <script lang="ts" setup>
+import ExperienceBar from "/@/components/experience-bar.vue";
 import { useCool } from "/@/cool";
 import { onLoad } from "@dcloudio/uni-app";
 import { computed } from "vue";

@@ -1,6 +1,7 @@
 <template>
 	<cl-page background-color="#F6F5F8" status-bar-background="#F6F5F8">
 		<view class="lf-page">
+			<experience-bar />
 			<view class="lf-page-head">
 				<view class="lf-page-head__row">
 					<view>
@@ -119,6 +120,8 @@
 </template>
 
 <script lang="ts" setup>
+import { expCallToast, isExperienceActive, writeToast } from "/@/utils/experience-feedback";
+import ExperienceBar from "/@/components/experience-bar.vue";
 import { computed, ref, shallowRef } from "vue";
 import { onReachBottom } from "@dcloudio/uni-app";
 import AiDock from "/@/components/ai-dock.vue";
@@ -293,7 +296,7 @@ async function readAllProd() {
 	readAllBusy.value = true;
 	try {
 		await mallStaffInfoReadAll();
-		toast("已全部标为已读");
+		writeToast("已全部标为已读");
 		await Promise.all([loadNews(), refreshNewsBadge()]);
 	} catch (err: any) {
 		toast(staffServiceErrorMessage(err));

@@ -1,6 +1,7 @@
 <template>
 	<cl-page background-color="#F6F5F8">
 		<view class="lf-page">
+			<experience-bar />
 			<view class="lf-nav">
 				<view class="lf-nav__back" @tap="goBack">
 					<ui-icon name="back" :size="40" color="#2A2A2E" />
@@ -214,6 +215,8 @@
 </template>
 
 <script lang="ts" setup>
+import { expCallToast, isExperienceActive, writeToast } from "/@/utils/experience-feedback";
+import ExperienceBar from "/@/components/experience-bar.vue";
 import { computed, ref, shallowRef } from "vue";
 import { onLoad } from "@dcloudio/uni-app";
 import AiDock from "/@/components/ai-dock.vue";
@@ -405,7 +408,7 @@ async function setResult(id: string, result: string) {
 		if (task.value) {
 			task.value = { ...task.value, status: "DONE", outcome: outcomeToEnum(result) };
 		}
-		toast("已登记：" + result);
+		writeToast("已登记：" + result);
 		void refreshStaffBadge();
 	} catch (err: any) {
 		toast(staffServiceErrorMessage(err));
@@ -430,7 +433,7 @@ function reschedule() {
 			busy.value = true;
 			try {
 				await mallStaffTaskReschedule(task.value!.id, due.toISOString());
-				toast("已改期");
+				writeToast("已改期");
 				await loadDetail();
 			} catch (err: any) {
 				toast(staffServiceErrorMessage(err));
@@ -450,7 +453,7 @@ async function urge() {
 	busy.value = true;
 	try {
 		await mallStaffTaskUrge(task.value.id);
-		toast("已催办");
+		writeToast("已催办");
 	} catch (err: any) {
 		toast(staffServiceErrorMessage(err));
 	} finally {
@@ -489,6 +492,10 @@ function goAction() {
 function call() {
 	if (MOCK) {
 		toast("演示：这里会调起拨号");
+		return;
+	}
+	if (isExperienceActive()) {
+		expCallToast();
 		return;
 	}
 	if (!task.value?.phone) {

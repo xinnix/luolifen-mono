@@ -1,5 +1,6 @@
 <template>
 	<cl-page>
+		<experience-bar />
 		<view class="expert-page">
 			<!-- 头部操作区域 -->
 			<view class="header-section">
@@ -188,10 +189,17 @@
 </template>
 
 <script setup lang="ts">
+import ExperienceBar from "/@/components/experience-bar.vue";
 import { ref, reactive, onMounted } from "vue";
 import { useCool } from "/@/cool";
 import { useStore } from "/@/cool/store";
 import { useUserStore } from "/@/cool/store/user";
+import { writeToast } from "/@/utils/experience-feedback";
+import {
+	experience,
+	getExperiencePersona,
+	isExperienceActive,
+} from "/@/mock/experience/state";
 
 const { service } = useCool();
 const store = useStore();
@@ -250,9 +258,10 @@ const loadExpertList = async () => {
 			params.keyWord = searchKeyword.value;
 		}
 
+		const persona = experience.active ? getExperiencePersona(experience.role) : null;
 		const res = await service.user.expert.page({
 			...params,
-			dealerId: user.info?.dealerId,
+			dealerId: persona ? Number(getExperienceUserDealerId()) : user.info?.dealerId,
 		});
 		expertList.value = res.list || [];
 	} catch (error) {
@@ -264,9 +273,21 @@ const loadExpertList = async () => {
 	}
 };
 
+function getExperienceUserDealerId(): number {
+	return experience.role === "manager" ? 3 : 2;
+}
+
 // 加载经销商信息
 const loadDealerInfo = async () => {
 	try {
+		if (experience.active) {
+			const p = getExperiencePersona(experience.role);
+			if (p) {
+				dealerInfo.value.name = p.store;
+				inviteCode.value = "DEMO001";
+				return;
+			}
+		}
 		// 从用户信息中获取经销商信息
 		const userInfo = store.user.info;
 		if (userInfo && userInfo.dealerName) {
@@ -361,7 +382,7 @@ const saveExpert = async () => {
 		}
 
 		// 新增前校验：员工需已绑定经销商管理员（有门店），否则后端无法确定归属门店
-		if (!isEdit.value && !user.info?.dealerId) {
+		if (!isEdit.value && !user.info?.dealerId && !isExperienceActive()) {
 			uni.showToast({
 				title: "当前账号未绑定门店，无法新增美容师",
 				icon: "none",
@@ -380,17 +401,11 @@ const saveExpert = async () => {
 			// 编辑
 			data.id = currentExpert.value.id;
 			await service.user.expert.update(data);
-			uni.showToast({
-				title: "更新成功",
-				icon: "success",
-			});
+			writeToast("更新成功");
 		} else {
 			// 新增
 			await service.user.expert.add(data);
-			uni.showToast({
-				title: "添加成功",
-				icon: "success",
-			});
+			writeToast("添加成功");
 		}
 
 		closeExpertModal();
@@ -417,10 +432,7 @@ const deleteExpert = async (expert: any) => {
 
 		if (res.confirm) {
 			await service.user.expert.delete({ ids: [expert.id] });
-			uni.showToast({
-				title: "删除成功",
-				icon: "success",
-			});
+			writeToast("删除成功");
 			loadExpertList();
 		}
 	} catch (error) {
@@ -449,10 +461,7 @@ const toggleExpertStatus = async (expert: any) => {
 				status: newStatus,
 			});
 
-			uni.showToast({
-				title: `${statusText}成功`,
-				icon: "success",
-			});
+			writeToast(`${statusText}成功`);
 
 			loadExpertList();
 		}

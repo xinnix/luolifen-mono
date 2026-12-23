@@ -1,5 +1,6 @@
 <template>
 	<cl-page status-bar-background="transparent">
+		<experience-bar />
 		<!-- #ifdef MP -->
 		<cl-sticky>
 			<cl-topbar :show-back="false" :border="false" background-color="transparent" />
@@ -11,38 +12,53 @@
 			<view class="workspace-header">
 				<!-- 点击卡片弹出账号切换 -->
 				<view class="user-section" @tap="switcherVisible = true">
+					<!-- 体验模式：使用本地角色头像；真实登录沿用管理员/微信头像 -->
+					<view
+						v-if="expPersona"
+						class="exp-ava"
+						:style="{ background: expPersona.bg, color: expPersona.fg }"
+					>
+						{{ expPersona.avatarText }}
+					</view>
 					<!-- 头像优先管理员头像，回退微信头像（avatarUrl 字段后端不存在） -->
-					<cl-avatar :src="user.info?.admin?.headImg || user.info?.avatar" :size="100" />
+					<cl-avatar v-else :src="user.info?.admin?.headImg || user.info?.avatar" :size="100" />
 
 					<view class="user-info">
 						<view class="user-name">
 							<cl-text :size="32" bold color="#1F2937">{{
-								user.info?.admin?.name || t("未登录")
+								expPersona ? expPersona.name : user.info?.admin?.name || t("未登录")
 							}}</cl-text>
 						</view>
 
 						<view class="user-details">
+							<view class="detail-item" v-if="expPersona">
+								<cl-icon name="user" :size="20" color="#6E47B0" />
+								<cl-text :size="24" color="#6E47B0" :margin="[8, 0, 0, 0]">
+									{{ expPersona.roleLabel }} · 体验模式
+								</cl-text>
+							</view>
+
 							<view class="detail-item">
 								<cl-icon name="phone" :size="20" color="#6B7280" />
 								<cl-text :size="24" color="#6B7280" :margin="[8, 0, 0, 0]">
-									{{ user.info?.phone || "未绑定手机" }}
+									{{ expPersona ? expPersona.phone : user.info?.phone || "未绑定手机" }}
 								</cl-text>
 							</view>
 
-							<view class="detail-item" v-if="user.info?.dealerName">
+							<view class="detail-item" v-if="expPersona || user.info?.dealerName">
 								<cl-icon name="shop" :size="20" color="#6B7280" />
 								<cl-text :size="24" color="#6B7280" :margin="[8, 0, 0, 0]">
-									{{ user.info?.dealerName }}
+									{{ expPersona ? expPersona.store : user.info?.dealerName }}
 								</cl-text>
 							</view>
 
-							<view class="detail-item" v-if="user.info?.adminId">
+							<view class="detail-item" v-if="!expPersona && user.info?.adminId">
 								<cl-icon name="user" :size="20" color="#10B981" />
 								<cl-text :size="24" color="#10B981" :margin="[8, 0, 0, 0]">
 									已关联管理员账号
 								</cl-text>
 							</view>
-							<view class="detail-item" v-else>
+							<view class="detail-item" v-else-if="!expPersona">
 								<cl-icon name="warning" :size="20" color="#F59E0B" />
 								<cl-text :size="24" color="#F59E0B" :margin="[8, 0, 0, 0]">
 									未关联管理员账号
@@ -51,8 +67,8 @@
 						</view>
 					</view>
 
-					<!-- 编辑入口（阻止冒泡，不触发账号切换） -->
-					<view class="edit-icon" @tap.stop="toEdit">
+					<!-- 编辑入口（阻止冒泡，不触发账号切换）；体验模式隐藏 -->
+					<view class="edit-icon" v-if="!expPersona" @tap.stop="toEdit">
 						<cl-icon name="edit" :size="24" color="#9CA3AF" />
 					</view>
 				</view>
@@ -109,9 +125,18 @@
 
 			<view class="menu">
 				<cl-list :radius="24" :border="false">
-					<cl-list-item :label="t('切换账号')" @tap="switcherVisible = true">
+					<cl-list-item
+						:label="expPersona ? '切换角色' : t('切换账号')"
+						@tap="onSwitchTap"
+					>
 						<template #icon>
 							<cl-icon name="user" :size="40" />
+						</template>
+					</cl-list-item>
+
+					<cl-list-item v-if="expPersona" label="退出体验" @tap="onExitExperience">
+						<template #icon>
+							<cl-icon name="close" :size="40" />
 						</template>
 					</cl-list-item>
 
@@ -138,9 +163,15 @@
 </template>
 
 <script lang="ts" setup>
+import ExperienceBar from "/@/components/experience-bar.vue";
 import { onPullDownRefresh, onShow } from "@dcloudio/uni-app";
 import { useCool, useStore } from "/@/cool";
-import { reactive, ref } from "vue";
+import { computed, reactive, ref } from "vue";
+import {
+	exitExperience,
+	experience,
+	getExperiencePersona,
+} from "/@/mock/experience/state";
 import { useI18n } from "vue-i18n";
 import Tabbar from "./components/tabbar.vue";
 import AccountSwitch from "/@/components/account-switch.vue";
@@ -153,6 +184,11 @@ const { t } = useI18n();
 
 // 账号切换弹层
 const switcherVisible = ref(false);
+
+// 体验模式：展示本地角色人设，不读写真实登录态
+const expPersona = computed(() =>
+	experience.active ? getExperiencePersona(experience.role) : null
+);
 
 // 工作统计：GET /api/staff/stats 的 monthly 四格；接口失败保留 fallbackMyStats 兜底
 const workStats = reactive({ ...fallbackMyStats });
@@ -171,7 +207,7 @@ function applyMonthly(m: MallStaffStatsMonthly | undefined) {
 }
 
 async function loadMyStats() {
-	if (!user.token) return;
+	if (!user.token && !experience.active) return;
 	try {
 		const stats = await mallStaffStats();
 		applyMonthly(stats?.monthly);
@@ -182,6 +218,8 @@ async function loadMyStats() {
 }
 
 async function refresh() {
+	// 体验模式：不拉真实用户信息、绝不走 logout（会清掉真实登录态）
+	if (experience.active) return;
 	if (user.token) {
 		// get 失败时内部已 logout 并跳转登录页，这里吞掉避免未处理异常
 		await user.get().catch(() => {});
@@ -203,6 +241,16 @@ function toEdit() {
 	router.push("/pages/user/edit");
 }
 
+function onSwitchTap() {
+	// 体验模式：打开角色切换弹层（account-switch 内体验态面板）
+	switcherVisible.value = true;
+}
+
+function onExitExperience() {
+	exitExperience();
+	uni.reLaunch({ url: "/pages/user/login" });
+}
+
 onPullDownRefresh(async () => {
 	await Promise.all([refresh(), loadMyStats()]);
 	uni.stopPullDownRefresh();
@@ -216,6 +264,19 @@ onShow(() => {
 
 <style lang="scss" scoped>
 $gap: 24rpx;
+
+.exp-ava {
+	flex: none;
+	width: 100rpx;
+	height: 100rpx;
+	border-radius: 50%;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	font-family: $lf-serif;
+	font-size: 38rpx;
+	font-weight: 600;
+}
 
 .page-my {
 	padding: $gap;

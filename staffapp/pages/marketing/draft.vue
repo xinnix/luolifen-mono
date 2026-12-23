@@ -1,6 +1,7 @@
 <template>
 	<cl-page background-color="#F6F5F8">
 		<view class="lf-page">
+			<experience-bar />
 			<view class="lf-nav">
 				<view class="lf-nav__back" @tap="goBack">
 					<ui-icon name="back" :size="40" color="#2A2A2E" />
@@ -155,6 +156,8 @@
 </template>
 
 <script lang="ts" setup>
+import { expCallToast, isExperienceActive, writeToast } from "/@/utils/experience-feedback";
+import ExperienceBar from "/@/components/experience-bar.vue";
 // 成稿页（M5-M2 契约替身）：GET /api/staff/content/:id + POST …/remix + POST …/publish。
 // 单模板双数据源：产线走真接口；VITE_STAFF_MOCK=1 时用 1204 演示数据走同一渲染路径
 // （动态 import，产线包不加载 mock 模块）。
@@ -313,7 +316,7 @@ async function markPublished() {
 			demoStore.published[contentId.value + ":" + plat.value] = "刚刚";
 		}
 		publishDone.value = true;
-		toast("已记为发布");
+		writeToast("已记为发布");
 		setTimeout(() => goBack(), 400);
 		return;
 	}
@@ -322,7 +325,7 @@ async function markPublished() {
 	try {
 		await mallStaffContentPublish(contentId.value, plat.value);
 		publishDone.value = true;
-		toast("已记为发布");
+		writeToast("已记为发布");
 		setTimeout(() => goBack(), 400);
 	} catch (err: any) {
 		toast(staffServiceErrorMessage(err));

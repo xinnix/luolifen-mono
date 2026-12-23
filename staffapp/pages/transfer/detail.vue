@@ -1,5 +1,6 @@
 <template>
 	<cl-page>
+		<experience-bar />
 		<view class="detail-page" v-if="transfer">
 			<!-- 顶部导航栏 -->
 			<!-- <view class="header">
@@ -191,6 +192,7 @@
 </template>
 
 <script lang="ts" setup>
+import ExperienceBar from "/@/components/experience-bar.vue";
 import { onLoad } from "@dcloudio/uni-app";
 import { ref, computed } from "vue";
 import { service } from "/@/cool";

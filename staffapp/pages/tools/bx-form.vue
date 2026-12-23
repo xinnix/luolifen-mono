@@ -1,6 +1,7 @@
 <template>
 	<cl-page background-color="#F6F5F8">
 		<view class="lf-page">
+			<experience-bar />
 			<view class="lf-nav">
 				<view class="lf-nav__back" @tap="goBack">
 					<ui-icon name="back" :size="40" color="#2A2A2E" />
@@ -80,6 +81,8 @@
 </template>
 
 <script lang="ts" setup>
+import { expCallToast, isExperienceActive, writeToast } from "/@/utils/experience-feedback";
+import ExperienceBar from "/@/components/experience-bar.vue";
 import { computed, ref } from "vue";
 import { onLoad } from "@dcloudio/uni-app";
 import UiIcon from "/@/components/ui-icon.vue";
@@ -128,6 +131,12 @@ const resultDesc = computed(() => {
 });
 
 function scanCode() {
+	// 体验模式：不调起相机，直接填入演示码
+	if (isExperienceActive()) {
+		code.value = "LF26121000731";
+		error.value = "";
+		return;
+	}
 	uni.scanCode({
 		onlyFromCamera: false,
 		scanType: ["qrCode"],
@@ -182,7 +191,7 @@ async function submit() {
 				phone: expertPhone.value,
 			});
 		}
-		toast(META[kind.value].done);
+		writeToast(META[kind.value].done);
 	} catch (err: any) {
 		error.value = String(err?.message || "提交失败，请稍后重试");
 	} finally {

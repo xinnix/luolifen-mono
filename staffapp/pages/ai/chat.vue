@@ -1,5 +1,6 @@
 <template>
 	<cl-page>
+		<experience-bar />
 		<view class="ai-chat">
 			<!-- 长按说话中央浮层:挂页面根(ai-chat 无 transform 父级) -->
 			<VoiceHoldOverlay :recording="recording" :cancel="cancelPending" />
@@ -156,6 +157,7 @@
 </template>
 
 <script lang="ts" setup>
+import ExperienceBar from "/@/components/experience-bar.vue";
 import { nextTick } from "vue";
 import { onLoad, onUnload } from "@dcloudio/uni-app";
 import UiIcon from "/@/components/ui-icon.vue";

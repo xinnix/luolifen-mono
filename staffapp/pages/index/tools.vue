@@ -1,6 +1,7 @@
 <template>
 	<cl-page background-color="#F6F5F8" status-bar-background="#F6F5F8">
 		<view class="lf-page">
+			<experience-bar />
 			<view class="lf-page-head">
 				<text class="lf-h1">工具</text>
 				<text class="lf-page-head__desc">到店核销、收发货、库存这些照常在这里办</text>
@@ -31,13 +32,19 @@
 					<template v-if="primaryToolsView.length">
 						<view class="lf-sec tools-sec"><text class="lf-sec__title">到店服务</text></view>
 						<view class="tools-grid">
-							<view v-for="t in primaryToolsView" :key="t.title" class="tool" @tap="onTool(t)">
+							<view
+								v-for="t in primaryToolsView"
+								:key="t.title"
+								class="tool"
+								:class="{ 'is-disabled': isExpPlaceholder(t) }"
+								@tap="onTool(t)"
+							>
 								<view class="tool__ico" :class="'is-' + t.tint">
 									<ui-icon :name="t.icon" :size="40" :color="iconColor(t.tint)" />
 								</view>
 								<text class="tool__title">{{ t.title }}</text>
 								<text class="tool__desc">{{ t.desc }}</text>
-								<text class="tool__tag">真接口</text>
+								<text v-if="!expActive" class="tool__tag">真接口</text>
 							</view>
 						</view>
 					</template>
@@ -45,13 +52,19 @@
 					<template v-if="storeToolsView.length">
 						<view class="lf-sec tools-sec"><text class="lf-sec__title">门店服务</text></view>
 						<view class="tools-grid">
-							<view v-for="t in storeToolsView" :key="t.title" class="tool" @tap="onTool(t)">
+							<view
+								v-for="t in storeToolsView"
+								:key="t.title"
+								class="tool"
+								:class="{ 'is-disabled': isExpPlaceholder(t) }"
+								@tap="onTool(t)"
+							>
 								<view class="tool__ico" :class="'is-' + t.tint">
 									<ui-icon :name="t.icon" :size="40" :color="iconColor(t.tint)" />
 								</view>
 								<text class="tool__title">{{ t.title }}</text>
 								<text class="tool__desc">{{ t.desc }}</text>
-								<text class="tool__tag">真接口</text>
+								<text v-if="!expActive" class="tool__tag">真接口</text>
 							</view>
 						</view>
 					</template>
@@ -59,12 +72,19 @@
 					<template v-if="legacyToolsView.length">
 						<view class="lf-sec tools-sec"><text class="lf-sec__title">货与门店</text></view>
 						<view class="tools-grid">
-							<view v-for="t in legacyToolsView" :key="t.title" class="tool" @tap="onTool(t)">
+							<view
+								v-for="t in legacyToolsView"
+								:key="t.title"
+								class="tool"
+								:class="{ 'is-disabled': isExpPlaceholder(t) }"
+								@tap="onTool(t)"
+							>
 								<view class="tool__ico" :class="'is-' + t.tint">
 									<ui-icon :name="t.icon" :size="40" :color="iconColor(t.tint)" />
 								</view>
 								<text class="tool__title">{{ t.title }}</text>
 								<text class="tool__desc">{{ t.desc }}</text>
+								<text v-if="isExpPlaceholder(t)" class="tool__tag tool__tag--off">体验模式不含此功能</text>
 							</view>
 						</view>
 					</template>
@@ -84,6 +104,7 @@
 </template>
 
 <script lang="ts" setup>
+import ExperienceBar from "/@/components/experience-bar.vue";
 import { computed, ref, shallowRef } from "vue";
 import { onShow } from "@dcloudio/uni-app";
 import AiDock from "/@/components/ai-dock.vue";
@@ -94,6 +115,7 @@ import { MOCK } from "/@/config/mock";
 import { getMallStaff } from "/@/cool/service/mall";
 import { useStaffBadgeRefresh } from "/@/hooks/staff-badge";
 import { toast } from "/@/utils/feedback";
+import { experience, isExperienceActive } from "/@/mock/experience/state";
 
 interface ToolEntry {
 	icon: string;
@@ -211,13 +233,25 @@ const storeTools: ToolEntry[] = [
 
 // 形态来源是缓存会话,切 tab(onShow)时刷新;不在本页触发签票/换会话
 const forma = ref<Forma>(resolveForma());
+const expActive = computed(() => experience.active);
 onShow(() => {
 	forma.value = resolveForma();
 });
 
+/** 体验模式占位功能：仓储与商户进件，点击进占位页 */
+const EXP_PLACEHOLDER_KEYS = ["inbound", "outbound", "returnList", "scan", "stockData", "merchantApply"];
+
+function isExpPlaceholder(t: ToolEntry): boolean {
+	return isExperienceActive() && !!t.key && EXP_PLACEHOLDER_KEYS.includes(t.key);
+}
+
 /** 按形态过滤:形态未知/未配 key/矩阵无该项 → 展示(多看) */
 function byForma(t: ToolEntry): boolean {
 	const f = forma.value;
+	// 体验模式：总部/经销商不展示「我的顾客」（与角色×页面矩阵一致）
+	if (isExperienceActive() && !t.key && t.path === "/pages/customer/list") {
+		return experience.role !== "hq" && experience.role !== "dealer";
+	}
 	if (f === null || !t.key) return true;
 	const allowed = TOOL_MATRIX[t.key];
 	return !allowed || allowed.includes(f);
@@ -269,6 +303,13 @@ function onTool(t: ToolEntry) {
 		return;
 	}
 	if (!t.path) return;
+	// 体验模式：仓储/商户进件走占位页
+	if (isExpPlaceholder(t)) {
+		uni.navigateTo({
+			url: "/pages/experience/placeholder?title=" + encodeURIComponent(t.title),
+		});
+		return;
+	}
 	uni.navigateTo({ url: t.path });
 }
 </script>
@@ -333,6 +374,10 @@ function onTool(t: ToolEntry) {
 	color: #8a8a92;
 }
 
+.tool.is-disabled {
+	opacity: 0.5;
+}
+
 .tool__tag {
 	display: inline-block;
 	margin-top: 16rpx;
@@ -342,6 +387,11 @@ function onTool(t: ToolEntry) {
 	color: #4a5530;
 	font-size: 19rpx;
 	line-height: 1.3;
+}
+
+.tool__tag--off {
+	background: #e6e6ec;
+	color: #5c5c64;
 }
 
 .note {

@@ -1,4 +1,18 @@
 import { service } from "./index";
+import { isExperienceActive } from "/@/mock/experience/state";
+import { experienceLegacyRequest } from "./experience";
+
+/** 体验模式拦截：命中本地分发器，未命中抛错，绝不发真实请求 */
+async function guard<T>(path: string, input: any, method = "POST"): Promise<T> {
+	if (isExperienceActive()) {
+		return (await experienceLegacyRequest(path, input, method)) as T;
+	}
+	return null as unknown as T;
+}
+
+function isExp() {
+	return isExperienceActive();
+}
 
 /**
  * 员工端接住清单接口(D4,拆分方案 §5.5)。
@@ -46,11 +60,13 @@ export async function staffAddPerformance(input: {
 	latitude?: number;
 	longitude?: number;
 }): Promise<StaffPerformanceResult> {
+	if (isExp()) return guard<StaffPerformanceResult>("app/staff/bx/performance/add", input);
 	return (await service.staff.bx.add(input)) as StaffPerformanceResult;
 }
 
 /** 激活销售积分(美容师):码须属于本人可领范围,规则与 userapp 旧入口一致 */
 export async function staffActivateSalePoints(code: string) {
+	if (isExp()) return guard<any>("app/staff/bx/sale-points/activate", { code });
 	return await service.staff.bx.activate({ code });
 }
 
@@ -59,6 +75,7 @@ export async function staffVerifyCoupon(input: {
 	userCouponId: number;
 	verifyCode: string;
 }): Promise<StaffCouponVerifyResult> {
+	if (isExp()) return guard<StaffCouponVerifyResult>("app/staff/bx/coupon/verify", input);
 	return (await service.staff.bx.verify(input)) as StaffCouponVerifyResult;
 }
 
@@ -67,10 +84,12 @@ export async function staffRegisterExpert(input: {
 	name: string;
 	phone: string;
 }): Promise<StaffExpert> {
+	if (isExp()) return guard<StaffExpert>("app/staff/bx/expert/register", input);
 	return (await service.staff.bx.register(input)) as StaffExpert;
 }
 
 /** 产品手册:按产品 id 读取,品牌范围由服务端过滤 */
 export async function staffProductManual(productId: number): Promise<StaffProductManual> {
+	if (isExp()) return guard<StaffProductManual>("app/staff/bx/product/manual", { productId }, "GET");
 	return (await service.staff.bx.manual({ productId })) as StaffProductManual;
 }
