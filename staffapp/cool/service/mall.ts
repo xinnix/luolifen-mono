@@ -1436,6 +1436,56 @@ export async function mallStaffStoreHealth(date?: string, days = 1): Promise<Mal
 }
 
 // ============================================
+// 分账详情（item 121，企微模板卡片 → staffapp 分账详情页）
+// 契约（固定，meiliclub 并行实现）：
+//   GET /api/staff/settlement/ledger/:id
+//   响应经 TransformInterceptor 包 { success, data }，统一 unwrapMallBody 拆包。
+//   403 = 无权查看（业务越权，不能当会话失效吞掉）；404 = 分账记录不存在。
+// 错误直接向上抛 MallApiError（保留 statusCode），由页面区分文案。
+// ============================================
+
+export interface MallStaffProfitSharingLedgerDetail {
+	id: string;
+	orderNo: string;
+	/** 订单来源：OrderSource（MINIAPP / STORE / STORE_COUPON / KF_SESSION 等） */
+	source: string;
+	status: "PENDING" | "SETTLED_OFFLINE" | "VOID";
+	/** 分账基数（分） */
+	calcBaseFen: number;
+	/** 经销商比例（bps），如 2000 = 20% */
+	dealerRateBps: number;
+	/** 经销商店金额（分） */
+	dealerAmountFen: number;
+	/** 门店比例（bps），如 1000 = 10% */
+	storeRateBps: number;
+	storeAmountFen: number;
+	brandAmountFen: number;
+	dealerName: string | null;
+	storeName: string | null;
+	/** ISO */
+	recordedAt: string;
+	/** ISO */
+	settledAt: string | null;
+	settleNote: string | null;
+	viewerRole: "DEALER" | "STORE" | "HQ";
+	/** DEALER→dealerAmountFen，STORE→storeAmountFen，HQ→null */
+	viewerAmountFen: number | null;
+}
+
+/** 分账详情（403 越权 / 404 不存在由调用方按 MallApiError.statusCode 区分） */
+export async function mallStaffProfitSharingLedger(
+	id: string
+): Promise<MallStaffProfitSharingLedgerDetail> {
+	const raw = await mallRequest(
+		`/api/staff/settlement/ledger/${encodeURIComponent(id)}`,
+		undefined,
+		true,
+		"GET"
+	);
+	return unwrapMallBody<MallStaffProfitSharingLedgerDetail>(raw);
+}
+
+// ============================================
 // 口述业绩草稿(M4-C):POST /api/staff/performance/draft
 // 商城侧只出草稿不落库;草稿字段对齐 mono 提交契约(码必填,产品/笔数/顾客为
 // 展示核对字段,提交走 mono staffAddPerformance)。语音不可用/AI 未启用时
