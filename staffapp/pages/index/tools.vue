@@ -115,7 +115,11 @@ import { MOCK } from "/@/config/mock";
 import { getMallStaff } from "/@/cool/service/mall";
 import { useStaffBadgeRefresh } from "/@/hooks/staff-badge";
 import { toast } from "/@/utils/feedback";
+import { resolveStaffForma, type StaffForma } from "/@/utils/staff-roles";
 import { experience, isExperienceActive } from "/@/mock/experience/state";
+
+/** 角色形态(scope × identities 推导);null = 形态未知/总部,全量展示 */
+type Forma = StaffForma;
 
 interface ToolEntry {
 	icon: string;
@@ -128,32 +132,14 @@ interface ToolEntry {
 	action?: string;
 }
 
-/** 角色形态(scope × identities 推导);null = 形态未知/总部,全量展示 */
-type Forma = "beautician" | "trainer" | "manager" | "owner" | null;
-
 /**
- * 形态推导(与 meiliclub resolveForma 同规则的客户端镜像,design §1):
- * 只用会话的 scope+identities,不解析 roles 中文标签;
+ * 形态推导(与 meiliclub resolveForma 同规则的客户端镜像,design §1,单一实现见 utils/staff-roles):
  * 推导不出(会话缺失/identities 缺省/新形态)一律返回 null → 全量展示,
  * 过滤失败方向必须是「多看」而不是「少看」。
  */
 function resolveForma(): Forma {
 	// getMallStaff 返回原始会话身份(进件页共用);scope 缺失按形态未知处理
-	const staff = getMallStaff();
-	if (!staff || !staff.scope) return null;
-	const scope = String(staff.scope);
-	const identities = Array.isArray(staff.identities)
-		? staff.identities.map((x) => String(x))
-		: [];
-	if (scope === "SELF") {
-		// guide 优先于 expert(与 mono 范围解析判定顺序一致)
-		if (identities.includes("guide")) return "trainer";
-		if (identities.includes("expert")) return "beautician";
-		return null;
-	}
-	if (scope === "STORE") return "manager";
-	if (scope === "DEALER") return "owner";
-	return null; // HQ 与未知 scope 维持全量
+	return resolveStaffForma(getMallStaff());
 }
 
 /**
