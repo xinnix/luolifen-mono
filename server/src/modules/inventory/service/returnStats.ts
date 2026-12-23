@@ -70,79 +70,22 @@ export class InventoryReturnStatsService extends BaseService {
     const endAt =
       endTime && endTime.length === 10 ? `${endTime} 23:59:59` : endTime;
 
-    // 状态筛选:白名单内插值(无外部输入拼接,无注入风险),暂存(2)一律排除
-    let statusWhere = 'AND a.status = 1';
-    if (status === 'all') {
-      statusWhere = 'AND a.status IN (0, 1, 3)';
-    } else {
-      const n = Number(status);
-      if (n === 0 || n === 3) {
-        statusWhere = `AND a.status = ${n}`;
-      }
-    }
-
-    // SQL 只负责筛选命中单(动态条件一律 setSql 参数化,禁止字符串拼接)
-    const sql = `
-      SELECT
-        a.id,
-        a.transferOrderNumber,
-        a.fromDealerId,
-        a.fromDealerName,
-        f.dealerCode,
-        f.level AS fromDealerLevel,
-        a.isQuickReturn,
-        a.status,
-        a.exceptionStatus,
-        a.senderName,
-        a.transferStartTime,
-        a.transferConfirmTime,
-        a.brandId,
-        a.brandName,
-        a.productStats,
-        a.remark
-      FROM inventory_transfer a
-      LEFT JOIN dealer_dealer f ON f.id = a.fromDealerId AND f.isDeleted = 0
-      WHERE a.toDealerId = 1
-        AND a.type = 1
-        AND a.status IN (0, 1, 3)
-        AND a.transferStartTime IS NOT NULL
-        ${statusWhere}
-        ${this.setSql(
-          startAt,
-          'AND COALESCE(a.transferConfirmTime, a.transferStartTime) >= ?',
-          [startAt]
-        )}
-        ${this.setSql(
-          endAt,
-          'AND COALESCE(a.transferConfirmTime, a.transferStartTime) <= ?',
-          [endAt]
-        )}
-        ${this.setSql(brandId, 'AND a.brandId = ?', [brandId])}
-        ${this.setSql(
-          catNumber,
-          "AND JSON_SEARCH(a.productStats, 'all', ?, NULL, '$.*.catNumber') IS NOT NULL",
-          [catNumber]
-        )}
-        ${this.setSql(transferOrderNumber, 'AND a.transferOrderNumber LIKE ?', [
-          `%${transferOrderNumber}%`,
-        ])}
-        ${this.setSql(fromDealerCode, 'AND f.dealerCode LIKE ?', [
-          `%${fromDealerCode}%`,
-        ])}
-        ${this.setSql(fromDealerName, 'AND a.fromDealerName LIKE ?', [
-          `%${fromDealerName}%`,
-        ])}
-        ${this.setSql(fromDealerLevel, 'AND f.level = ?', [fromDealerLevel])}
-        ${this.setSql(isQuickReturn, 'AND a.isQuickReturn = ?', [
-          isQuickReturn,
-        ])}
-      ORDER BY
-        COALESCE(a.transferConfirmTime, a.transferStartTime) DESC,
-        a.id DESC
-    `;
-    // 次序键 id 保证同秒单据排序稳定;展开后 order 模式保持单序
+    // 筛选命中单(口径与明细导出共用 buildOrderQuery,保证单一来源)
     // nativeQuery 不带第二参时自动消费 setSql 累积的 this.sqlParams(框架既定机制)
-    const orders = await this.nativeQuery(sql);
+    const orders = await this.nativeQuery(
+      this.buildOrderQuery({
+        status,
+        startAt,
+        endAt,
+        brandId,
+        catNumber,
+        transferOrderNumber,
+        fromDealerCode,
+        fromDealerName,
+        fromDealerLevel,
+        isQuickReturn,
+      })
+    );
 
     // JS 展开 productStats:行构造(mode=order)与货号聚合(mode=product)
     const rows: any[] = [];
@@ -251,5 +194,295 @@ export class InventoryReturnStatsService extends BaseService {
         productKinds: catSet.size,
       },
     };
+  }
+
+  /**
+   * 构造退货单筛选 SQL(统计分页与明细导出共用,保证口径单一来源)
+   * SQL 只负责筛选命中单,动态条件一律 setSql 参数化,禁止字符串拼接;
+   * includeScanned 时额外带出扫码明细列(仅明细导出用,统计分页不必加重查询)
+   */
+  private buildOrderQuery(
+    filter: {
+      status?: number | string;
+      startAt?: string;
+      endAt?: string;
+      brandId?: number;
+      catNumber?: string;
+      transferOrderNumber?: string;
+      fromDealerCode?: string;
+      fromDealerName?: string;
+      fromDealerLevel?: number;
+      isQuickReturn?: number;
+    },
+    includeScanned = false
+  ) {
+    const {
+      status,
+      startAt,
+      endAt,
+      brandId,
+      catNumber,
+      transferOrderNumber,
+      fromDealerCode,
+      fromDealerName,
+      fromDealerLevel,
+      isQuickReturn,
+    } = filter;
+
+    // 状态筛选:白名单内插值(无外部输入拼接,无注入风险),暂存(2)一律排除
+    let statusWhere = 'AND a.status = 1';
+    if (status === 'all') {
+      statusWhere = 'AND a.status IN (0, 1, 3)';
+    } else {
+      const n = Number(status);
+      if (n === 0 || n === 3) {
+        statusWhere = `AND a.status = ${n}`;
+      }
+    }
+
+    return `
+      SELECT
+        a.id,
+        a.transferOrderNumber,
+        a.fromDealerId,
+        a.fromDealerName,
+        f.dealerCode,
+        f.level AS fromDealerLevel,
+        a.isQuickReturn,
+        a.status,
+        a.exceptionStatus,
+        a.senderName,
+        a.transferStartTime,
+        a.transferConfirmTime,
+        a.brandId,
+        a.brandName,
+        a.productStats,
+        a.remark${includeScanned ? ',\n        a.scannedMetadata' : ''}
+      FROM inventory_transfer a
+      LEFT JOIN dealer_dealer f ON f.id = a.fromDealerId AND f.isDeleted = 0
+      WHERE a.toDealerId = 1
+        AND a.type = 1
+        AND a.status IN (0, 1, 3)
+        AND a.transferStartTime IS NOT NULL
+        ${statusWhere}
+        ${this.setSql(
+          startAt,
+          'AND COALESCE(a.transferConfirmTime, a.transferStartTime) >= ?',
+          [startAt]
+        )}
+        ${this.setSql(
+          endAt,
+          'AND COALESCE(a.transferConfirmTime, a.transferStartTime) <= ?',
+          [endAt]
+        )}
+        ${this.setSql(brandId, 'AND a.brandId = ?', [brandId])}
+        ${this.setSql(
+          catNumber,
+          "AND JSON_SEARCH(a.productStats, 'all', ?, NULL, '$.*.catNumber') IS NOT NULL",
+          [catNumber]
+        )}
+        ${this.setSql(transferOrderNumber, 'AND a.transferOrderNumber LIKE ?', [
+          `%${transferOrderNumber}%`,
+        ])}
+        ${this.setSql(fromDealerCode, 'AND f.dealerCode LIKE ?', [
+          `%${fromDealerCode}%`,
+        ])}
+        ${this.setSql(fromDealerName, 'AND a.fromDealerName LIKE ?', [
+          `%${fromDealerName}%`,
+        ])}
+        ${this.setSql(fromDealerLevel, 'AND f.level = ?', [fromDealerLevel])}
+        ${this.setSql(isQuickReturn, 'AND a.isQuickReturn = ?', [
+          isQuickReturn,
+        ])}
+      ORDER BY
+        COALESCE(a.transferConfirmTime, a.transferStartTime) DESC,
+        a.id DESC
+    `;
+  }
+
+  /**
+   * 退货明细导出(码级展开)
+   * 行粒度:一个整箱一行(箱码,数量 = 箱内件数)、一个散件码一行(产品码,
+   * 数量 1);拆箱箱条目(防御分支,真实数据无)展开为箱内每码一行。
+   * 筛选口径与 page 完全一致(共用 buildOrderQuery),货号筛选落到码级:
+   * 混装单只导出匹配货号的行。导出全部命中单不分页;当前量级
+   * (命中单数百、展开行数千)毫秒级,若未来达数万行应改流式/分批导出。
+   */
+  async exportDetail(params: any) {
+    const {
+      startTime,
+      endTime,
+      brandId,
+      catNumber,
+      transferOrderNumber,
+      fromDealerCode,
+      fromDealerName,
+      fromDealerLevel,
+      isQuickReturn,
+      status,
+    } = params;
+
+    // 与 page 同款入参归一:纯日期补齐时分秒
+    const startAt =
+      startTime && startTime.length === 10
+        ? `${startTime} 00:00:00`
+        : startTime;
+    const endAt =
+      endTime && endTime.length === 10 ? `${endTime} 23:59:59` : endTime;
+
+    const orders = await this.nativeQuery(
+      this.buildOrderQuery(
+        {
+          status,
+          startAt,
+          endAt,
+          brandId,
+          catNumber,
+          transferOrderNumber,
+          fromDealerCode,
+          fromDealerName,
+          fromDealerLevel,
+          isQuickReturn,
+        },
+        true
+      )
+    );
+
+    // 货号筛选归一为字符串,落到码级过滤(混装单只导匹配货号的行)
+    const catFilter =
+      catNumber != null && catNumber !== '' ? String(catNumber) : '';
+
+    const rows: any[] = [];
+    for (const order of orders) {
+      rows.push(...this.expandOrderDetail(order, catFilter));
+    }
+    return { list: rows, total: rows.length };
+  }
+
+  /**
+   * scannedMetadata 归一化:json 列正常为数组;历史脏数据可能为 JSON
+   * 字符串或 null(与 outboundStats 同口径)
+   */
+  private normalizeScannedList(raw: any): any[] {
+    if (!raw) return [];
+    let value = raw;
+    if (typeof value === 'string') {
+      try {
+        value = JSON.parse(value);
+      } catch {
+        return [];
+      }
+    }
+    return Array.isArray(value)
+      ? value.filter((e: any) => e && typeof e === 'object')
+      : [];
+  }
+
+  /**
+   * 单张退货单 → 码级明细行(纯函数,展开语义与 outboundStats.expandOrderDetail 一致)
+   *  - 整箱(含历史缺 status,「非拆箱即整箱」兜底):箱码一行,数量 = 箱内件数
+   *  - 拆箱箱(status/packStatus === 2,防御分支,真实数据无):箱内每码一行
+   *    数量 1;箱内码快照为空时退化为箱码一行数量 0,让异常可见
+   *  - 散件:产品码一行,数量 1
+   *  - 单内按码值去重(箱码级 + 箱内码与散件交叉),跨单不合并
+   *  - 无扫码明细的单:货号筛选下不出行;否则保留一行数量 0,保证单据可见
+   */
+  private expandOrderDetail(order: any, catFilter: string): any[] {
+    const base = {
+      transferId: order.id,
+      transferOrderNumber: order.transferOrderNumber,
+      dealerCode: order.dealerCode || '',
+      fromDealerName: order.fromDealerName || '',
+      fromDealerLevel: order.fromDealerLevel ?? null,
+      brandName: order.brandName || '',
+      isQuickReturn: order.isQuickReturn,
+      status: order.status,
+      transferConfirmTime: order.transferConfirmTime,
+      transferStartTime: order.transferStartTime,
+      senderName: order.senderName,
+    };
+
+    const items = this.normalizeScannedList(order.scannedMetadata);
+    if (items.length === 0) {
+      return catFilter
+        ? []
+        : [
+            {
+              ...base,
+              catNumber: '',
+              productName: '',
+              codeType: '',
+              code: '',
+              quantity: 0,
+            },
+          ];
+    }
+
+    const stats =
+      order.productStats && typeof order.productStats === 'object'
+        ? order.productStats
+        : {};
+    // 货号/名称兜底:条目 → productStats[productId] → 空串(前端展示 '-')
+    const resolve = (item: any) => {
+      const stat =
+        item?.productId != null ? stats[String(item.productId)] : null;
+      return {
+        catNumber: String(item?.catNumber || stat?.catNumber || ''),
+        productName: String(
+          item?.productName || stat?.productName || '未知产品'
+        ),
+      };
+    };
+
+    const rows: any[] = [];
+    const seen = new Set<string>(); // 单内按码值去重,跨单不合并
+    const push = (code: any, quantity: number, codeType: string, item: any) => {
+      const codeText = String(code ?? '');
+      if (!codeText || seen.has(codeText)) {
+        return;
+      }
+      seen.add(codeText);
+      const { catNumber, productName } = resolve(item);
+      // 货号筛选落到码级:非匹配货号的行不导出
+      if (catFilter && catNumber !== catFilter) {
+        return;
+      }
+      rows.push({
+        ...base,
+        catNumber,
+        productName,
+        codeType,
+        code: codeText,
+        quantity,
+      });
+    };
+
+    for (const item of items) {
+      const codes: string[] = Array.isArray(item.productCodes)
+        ? item.productCodes.filter(Boolean)
+        : [];
+      // 类型别名兼容:内联扫码写 type,OutboundPanel 早期版本写 codeType
+      const kind = item.type || item.codeType;
+      const isBox = kind === 'box';
+      // 数值化比较 status:Excel 导入散件带字符串脏值 status:'loaded'
+      const isUnpacked =
+        Number(item.status) === 2 || Number(item.packStatus) === 2;
+
+      if (isBox && isUnpacked) {
+        if (codes.length === 0) {
+          push(item.code, 0, '箱码', item);
+        } else {
+          for (const pc of codes) {
+            push(pc, 1, '产品码', item);
+          }
+        }
+      } else if (isBox) {
+        push(item.code, codes.length, '箱码', item);
+      } else {
+        push(item.code, 1, '产品码', item);
+      }
+    }
+
+    return rows;
   }
 }

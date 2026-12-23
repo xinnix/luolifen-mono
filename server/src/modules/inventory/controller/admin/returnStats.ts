@@ -24,4 +24,15 @@ export class AdminInventoryReturnStatsController extends BaseController {
   async statsPage(@Body() params: any) {
     return this.ok(await this.inventoryReturnStatsService.page(params));
   }
+
+  /**
+   * 退货明细导出(码级展开:一个整箱一行/一个散件码一行,均带产品码与箱码)
+   * 筛选口径与 statsPage 完全一致,货号筛选落到码级
+   */
+  @Post('/exportDetail')
+  async exportDetail(@Body() params: any) {
+    return this.ok(
+      await this.inventoryReturnStatsService.exportDetail(params)
+    );
+  }
 }
