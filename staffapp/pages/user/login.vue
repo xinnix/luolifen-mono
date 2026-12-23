@@ -71,7 +71,7 @@
 					:class="{ active: activeTab === 'wx' }"
 					@tap="activeTab = 'wx'"
 				>
-					微信登录
+					{{ wxEntryLabel }}
 				</view>
 				<view
 					class="tab-item"
@@ -84,10 +84,24 @@
 
 			<!-- 微信登录流程 -->
 			<view v-if="activeTab === 'wx'">
-				<!-- 第一步：微信登录 -->
-				<button v-if="loginStep === 1" class="login-btn" @click="wxLogin" :disabled="loading">
-					{{ loading ? "登录中..." : "登录" }}
-				</button>
+				<!-- 第一步：登录入口（企微内主入口为企业微信登录，次要入口为微信登录；普通微信内为微信登录） -->
+				<template v-if="loginStep === 1">
+					<template v-if="inWorkEnv">
+						<button class="login-btn" @click="qywxLogin" :disabled="loading">
+							{{ loading ? "登录中..." : "企业微信登录" }}
+						</button>
+						<button
+							class="skip-btn wx-fallback-btn"
+							@click="wxLogin"
+							:disabled="loading"
+						>
+							使用微信登录
+						</button>
+					</template>
+					<button v-else class="login-btn" @click="wxLogin" :disabled="loading">
+						{{ loading ? "登录中..." : "微信登录" }}
+					</button>
+				</template>
 
 				<!-- 第二步：获取手机号 -->
 				<button
@@ -239,12 +253,16 @@
 <script lang="ts" setup>
 import { ctx } from "virtual:ctx";
 import { computed, reactive, ref } from "vue";
-import { onLoad } from "@dcloudio/uni-app";
 import { useApp, useCool, useStore, useWx } from "/@/cool";
 import { config } from "/@/config";
 import { cloneDeep, isEmpty } from "lodash-es";
 import { useI18n } from "vue-i18n";
 import { warmUpMallSession } from "/@/cool/service/mall";
+import {
+	getLoginErrorMessage,
+	getQywxLoginErrorMessage,
+	getWxEntryLabel,
+} from "/@/utils/wx-login";
 
 const { service, router, refs, setRefs, storage, upload } = useCool();
 const { user, account } = useStore();
@@ -300,19 +318,33 @@ const loginStep = ref(1);
 // 微信登录返回的临时数据
 const wxLoginData = ref<any>(null);
 
-// 企业微信登录 code：企微内自动登录失败后，原登录请求携带它顺手绑定员工账号
+// 是否企业微信客户端环境（仅微信小程序；非 MP-WEIXIN 构建恒为 false）
+const inWorkEnv = ref(wx.isWorkEnv());
+
+// 微信登录 Tab / 主按钮文案：企微内为「企业微信登录」，普通微信内为「微信登录」
+const wxEntryLabel = computed(() => getWxEntryLabel(inWorkEnv.value));
+
+// 企业微信登录 code：企微内登录失败后，微信/账号登录请求携带它顺手绑定员工账号
 const qywxCode = ref("");
 
-// 企业微信内打开时自动企微登录（普通微信环境不走这里）
-onLoad(() => {
-	// #ifdef MP-WEIXIN
-	if (wx.isWorkEnv()) {
-		tryQywxLogin();
+// 静默获取企业微信登录 code（仅企微环境；失败不阻断微信/账号登录，仅无法顺手绑定）
+async function ensureQywxCode() {
+	if (!inWorkEnv.value || qywxCode.value) {
+		return;
 	}
-	// #endif
-});
+	try {
+		qywxCode.value = await wx.qyLoginCode();
+	} catch {
+		// 取不到企微 code 时继续原登录流程
+	}
+}
 
-async function tryQywxLogin() {
+// 企业微信登录（仅在企微客户端内由用户点击主按钮触发）
+async function qywxLogin() {
+	if (!agree.value) {
+		uni.showToast({ title: "请先同意协议", icon: "none" });
+		return;
+	}
 	loading.value = true;
 	bindError.value = "";
 	try {
@@ -325,12 +357,10 @@ async function tryQywxLogin() {
 		uni.showToast({ title: "企业微信登录成功", icon: "none" });
 		checkAdminBinding();
 	} catch (err: any) {
-		// 未绑定员工账号（QYWX_NOT_BOUND）或交换失败：继续展示原登录页，
-		// 用户用微信/账号密码登录时请求会带上 qywxCode 完成绑定
-		if (err?.code === "QYWX_NOT_BOUND") {
-			bindError.value =
-				err.message || "企业微信账号未绑定员工账号，请使用微信或账号密码登录";
-		}
+		// 所有失败路径都在页面展示错误：未绑定给出引导文案，其余取服务端 / 企微错误信息
+		const message = getQywxLoginErrorMessage(err);
+		bindError.value = message;
+		uni.showToast({ title: message, icon: "none" });
 	} finally {
 		loading.value = false;
 	}
@@ -366,6 +396,8 @@ async function accountLogin() {
 	}
 	accountLoading.value = true;
 	try {
+		// 企微内账号登录同样携带 qywxCode 顺手绑定企微 userid
+		await ensureQywxCode();
 		const result = await service.staff.login.account({
 			username: accountForm.username,
 			password: accountForm.password,
@@ -403,6 +435,8 @@ async function wxLogin() {
 	const appId = uni.getAccountInfoSync().miniProgram.appId;
 
 	try {
+		// 企微内点击「使用微信登录」时先取 qywxCode，请求携带它顺手绑定员工账号
+		await ensureQywxCode();
 		const res = await wx.miniLogin();
 
 		// 第一步：发送微信登录请求，获取用户身份信息
@@ -443,7 +477,7 @@ async function wxLogin() {
 			uni.showToast({ title: "微信授权成功，请授权手机号", icon: "none" });
 		}
 	} catch (err: any) {
-		const message = err.message || "微信登录失败";
+		const message = getLoginErrorMessage(err, "微信登录失败，请重试");
 		bindError.value = message; // 持久展示错误原因
 		uni.showToast({ title: message, icon: "none" });
 	}
@@ -821,6 +855,12 @@ function goExperience() {
 
 .exp-btn--wx {
 	margin-top: 0;
+}
+
+// 企微环境内次要入口：使用微信登录
+.wx-fallback-btn {
+	margin-top: -12rpx;
+	margin-bottom: 32rpx;
 }
 
 .agreement-section {
