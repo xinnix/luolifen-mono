@@ -1,10 +1,16 @@
 import { isExperienceActive } from "/@/mock/experience/state";
+// #ifndef H5
+// 小程序端不支持运行时动态 import（uni-mp-vite 的 dynamicImportPolyfill 会把
+// import() 降级成路径字符串，调用其导出会报 "xxx is not a function"），只能静态引入。
+import * as handlersModule from "/@/mock/experience/handlers";
+// #endif
 
 /**
  * 体验模式服务层入口（静态薄封装）。
  *
  * state 模块轻量、随主包加载；fixtures / handlers 放独立模块，
- * 只有体验态真正发起请求时才动态 import（正常模式永不加载）。
+ * H5 端只有体验态真正发起请求时才动态 import（正常模式永不加载）；
+ * 小程序端因构建限制只能静态引入。
  */
 
 export {
@@ -25,7 +31,12 @@ export {
 } from "/@/mock/experience/state";
 
 async function loadHandlers() {
+	// #ifdef H5
 	return import("/@/mock/experience/handlers");
+	// #endif
+	// #ifndef H5
+	return handlersModule;
+	// #endif
 }
 
 /** 接管 mall.ts 的 mallRequest */

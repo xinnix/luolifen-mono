@@ -1,5 +1,5 @@
 <template>
-	<view v-if="active" class="exp-bar">
+	<view v-if="active" class="exp-bar" :style="barStyle">
 		<view class="exp-bar__main">
 			<view class="exp-bar__badge">体验模式</view>
 			<text class="exp-bar__text">演示数据 · 当前角色：{{ persona?.roleLabel }}·{{ persona?.name }}</text>
@@ -21,6 +21,22 @@ import {
 
 const active = computed(() => experience.active);
 const persona = computed(() => getExperiencePersona(experience.role));
+
+/** 微信小程序右上角胶囊安全区：右侧预留胶囊宽度 + 间距，避免「切换角色 / 退出体验」被遮挡 */
+const barStyle = computed(() => {
+	// #ifdef MP-WEIXIN
+	try {
+		const rect = (uni as any).getMenuButtonBoundingClientRect?.();
+		const windowWidth = uni.getSystemInfoSync().windowWidth || 0;
+		if (rect && rect.left > 0 && windowWidth > 0) {
+			return { paddingRight: `${Math.ceil(windowWidth - rect.left + 8)}px` };
+		}
+	} catch (e) {
+		// 读取失败时退回默认样式
+	}
+	// #endif
+	return {};
+});
 
 function toRoles() {
 	// 回到角色选择页时默认重置 demo store（startExperience 会触发 reset）
