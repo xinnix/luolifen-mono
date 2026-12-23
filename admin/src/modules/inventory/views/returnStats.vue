@@ -132,6 +132,12 @@
 						</el-icon>
 						导出
 					</el-button>
+					<el-button :loading="detailExportLoading" @click="handleDetailExport">
+						<el-icon>
+							<download />
+						</el-icon>
+						明细导出
+					</el-button>
 				</el-form-item>
 			</el-form>
 		</div>
@@ -372,6 +378,7 @@ import { ref, reactive, computed, onMounted, watch } from "vue";
 import { ElMessage } from "element-plus";
 import { Search, Refresh, Download } from "@element-plus/icons-vue";
 import * as XLSX from "xlsx";
+import dayjs from "dayjs";
 import { useCool } from "/@/cool";
 import { useUserStore } from "../../base/store/user";
 import OutboundStatisticsTable from "../components/OutboundStatisticsTable.vue";
@@ -714,6 +721,63 @@ const handleExport = async () => {
 	} catch (error) {
 		console.error("导出失败:", error);
 		ElMessage.error("导出失败");
+	}
+};
+
+// 退货时间:null/空 → '-';Date 序列化后的值格式化为表格同款显示(参照 outboundStats)
+const formatDetailTime = (v: any): string => {
+	if (!v) return "-";
+	const d = dayjs(v);
+	return d.isValid() ? d.format("YYYY-MM-DD HH:mm:ss") : String(v);
+};
+
+// 明细导出(码级展开:一个整箱一行/一个散件码一行,均带产品码与箱码)
+// 筛选口径与列表查询一致,货号筛选落到码级(混装单只导匹配货号的行);
+// 与统计模式 mode 无关,按当前筛选条件导出全部命中单的明细
+const detailExportLoading = ref(false);
+const handleDetailExport = async () => {
+	try {
+		detailExportLoading.value = true;
+		// EPS 未及时生成新端点时走裸调(参照 outboundStats.handleDetailExport 写法)
+		const res = await service.request({
+			url: "/admin/inventory/returnStats/exportDetail",
+			method: "POST",
+			data: buildParams(1, 1),
+		});
+		const rows = res?.list || [];
+		if (!rows.length) {
+			ElMessage.warning("当前筛选条件下没有可导出的明细数据");
+			return;
+		}
+		const exportRows = rows.map((item: any, index: number) => ({
+			序号: index + 1,
+			退货单号: item.transferOrderNumber || "-",
+			退货方编号: item.dealerCode || "-",
+			退货方名称: item.fromDealerName || "-",
+			来源层级: levelNames[item.fromDealerLevel] || "-",
+			品牌: item.brandName || "-",
+			货号: item.catNumber || "-",
+			货品名称: item.productName || "-",
+			码类型: item.codeType || "-",
+			"产品码/箱码": item.code || "-",
+			退货数量: item.quantity ?? 0,
+			退货方式: item.isQuickReturn === 1 ? "快捷退货" : "手动退货",
+			退货时间: formatDetailTime(item.transferConfirmTime || item.transferStartTime),
+			状态: statusNames[item.status] || "-",
+			操作人: item.senderName || "-",
+		}));
+		const ws = XLSX.utils.json_to_sheet(exportRows);
+		const wb = XLSX.utils.book_new();
+		XLSX.utils.book_append_sheet(wb, ws, "退货明细");
+		const now = new Date();
+		const dateStr = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}`;
+		XLSX.writeFile(wb, `退货明细_${dateStr}.xlsx`);
+		ElMessage.success(`明细导出成功,共 ${rows.length} 行`);
+	} catch (error) {
+		console.error("明细导出失败:", error);
+		ElMessage.error("明细导出失败");
+	} finally {
+		detailExportLoading.value = false;
 	}
 };
 
