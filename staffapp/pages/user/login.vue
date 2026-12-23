@@ -49,6 +49,9 @@
 					{{ accountLoading ? "登录中..." : "登录" }}
 				</button>
 
+				<!-- 体验模式：无需登录，走本地演示数据 -->
+				<button class="skip-btn exp-btn" @click="goExperience">先逛逛 · 体验模式</button>
+
 				<!-- 协议勾选 -->
 				<view class="agreement-section">
 					<cl-checkbox v-model="agree" color="#6E47B0" size="small">
@@ -127,6 +130,9 @@
 					</template>
 				</view>
 
+				<!-- 体验模式：无需登录，走本地演示数据 -->
+				<button class="skip-btn exp-btn exp-btn--wx" @click="goExperience">先逛逛 · 体验模式</button>
+
 				<view class="agreement-section">
 					<text class="agreement-text">该小程序仅限罗丽芬旗下经销商相关管理人员使用</text>
 				</view>
@@ -184,6 +190,9 @@
 				>
 					{{ accountLoading ? "登录中..." : "登录" }}
 				</button>
+
+				<!-- 体验模式：无需登录，走本地演示数据 -->
+				<button class="skip-btn exp-btn" @click="goExperience">先逛逛 · 体验模式</button>
 
 				<!-- 协议勾选 -->
 				<view class="agreement-section">
@@ -622,6 +631,13 @@ function goToPrivacyPolicy() {
 		url: "/pages/user/privacy-policy",
 	});
 }
+
+// 进入体验模式角色选择页（不登录、不勾协议）
+function goExperience() {
+	uni.navigateTo({
+		url: "/pages/experience/index",
+	});
+}
 </script>
 
 <style lang="scss" scoped>
@@ -796,6 +812,15 @@ function goToPrivacyPolicy() {
 	&:active {
 		background: $lf-lilac;
 	}
+}
+
+.exp-btn {
+	margin-top: 24rpx;
+	margin-bottom: 32rpx;
+}
+
+.exp-btn--wx {
+	margin-top: 0;
 }
 
 .agreement-section {

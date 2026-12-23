@@ -4,6 +4,7 @@ import { deepMerge, storage } from "../utils";
 import { router } from "../router";
 import { service } from "../service";
 import { clearMallSession } from "../service/mall";
+import { isExperienceActive, getExperienceUserInfo } from "/@/mock/experience/state";
 import type { User } from "../types";
 
 // 本地缓存
@@ -87,6 +88,10 @@ const useUserStore = defineStore("user", function () {
 
 	// 获取用户信息
 	async function get() {
+		// 体验模式：返回内存中的体验用户信息，不发请求、不写 userInfo、绝不触发登出
+		if (isExperienceActive()) {
+			return getExperienceUserInfo() as any;
+		}
 		return service.staff.info
 			.person()
 			.then((res) => {

@@ -1,6 +1,7 @@
 <template>
 	<cl-page background-color="#F6F5F8" status-bar-background="#F6F5F8">
 		<view class="lf-page">
+			<experience-bar />
 			<view class="lf-nav">
 				<view class="lf-nav__back" @tap="goBack">
 					<ui-icon name="back" :size="40" color="#2A2A2E" />
@@ -207,6 +208,8 @@
 </template>
 
 <script lang="ts" setup>
+import { expCallToast, isExperienceActive, writeToast } from "/@/utils/experience-feedback";
+import ExperienceBar from "/@/components/experience-bar.vue";
 import { computed, ref, shallowRef } from "vue";
 import { onLoad } from "@dcloudio/uni-app";
 import UiIcon from "/@/components/ui-icon.vue";
@@ -376,6 +379,10 @@ async function callCustomer() {
 		toast("演示：这里会取号并调起拨号");
 		return;
 	}
+	if (isExperienceActive()) {
+		expCallToast();
+		return;
+	}
 	if (!detail.value || busy.value) return;
 	busy.value = true;
 	try {
@@ -466,7 +473,7 @@ async function doSubmitMemory() {
 		} else {
 			await loadDetail();
 		}
-		toast(res.tip || "已写入记忆");
+		writeToast(res.tip || "已写入记忆");
 		formSubject.value = "";
 		formContent.value = "";
 	} catch (err: any) {

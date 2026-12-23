@@ -7,6 +7,11 @@ import {
 	type MallChatCard,
 	type MallChatEvent,
 } from "/@/cool/service/mall";
+import {
+	experience,
+	getExperienceChatChips,
+	getExperiencePersona,
+} from "/@/mock/experience/state";
 
 /**
  * 问小芬会话逻辑（自 pages/ai/chat.vue 抽出，整页与半屏弹层共用）。
@@ -64,17 +69,23 @@ export function useAiChat() {
 
 	/** 角色判定:优先 exchange 返回 scope,兜底本地 user.info(总部铁律 dealerId==1) */
 	const dealer = computed(() => user.info?.admin?.dealer);
+	const expPersona = computed(() =>
+		experience.active ? getExperiencePersona(experience.role) : null
+	);
 	const isStoreScope = computed(() => {
+		if (expPersona.value) return expPersona.value.scope === "STORE";
 		if (sessionStaff.value?.scope) return sessionStaff.value.scope === "STORE";
 		return dealer.value?.isStore === 1;
 	});
 	const isHqScope = computed(() => {
+		if (expPersona.value) return expPersona.value.scope === "HQ";
 		if (sessionStaff.value?.scope) return sessionStaff.value.scope === "HQ";
 		return user.info?.dealerId === 1;
 	});
 
 	/** 角色化副标题(demo 范式:店长「店里的事,问我就行」) */
 	const subtitle = computed(() => {
+		if (expPersona.value) return `体验模式 · ${expPersona.value.roleLabel}视角`;
 		if (isStoreScope.value) return "店里的事，问我就行";
 		if (isHqScope.value) return "全辖区的事，问我就行";
 		return "辖区的事，问我就行";
@@ -82,6 +93,9 @@ export function useAiChat() {
 
 	/** 开场白(照 demo「先看…,或者…」句式,只承诺真能力:库存/收发货查询) */
 	const greeting = computed(() => {
+		if (expPersona.value) {
+			return `体验模式：我是${expPersona.value.name}（${expPersona.value.roleLabel}），可以问我今天的任务、顾客、门店和积分。`;
+		}
 		if (isStoreScope.value) {
 			return "先看店里哪些货快没了，或者让我帮你查库存、看收发货。";
 		}
@@ -102,6 +116,9 @@ export function useAiChat() {
 
 	/** chips 清单(常量;何时显示由调用方决定:整页仅空会话,弹层常驻) */
 	const chips = computed<ChatChip[]>(() => {
+		if (expPersona.value) {
+			return getExperienceChatChips().map((c) => ({ label: c, q: c }));
+		}
 		return [
 			{
 				label: isStoreScope.value ? "店里哪些货快没了" : "辖区哪些门店的货快没了",
@@ -132,8 +149,21 @@ export function useAiChat() {
 		go_deliver_list: "/pages/transfer/outBoundList",
 	};
 
+	/** 体验模式动作白名单：指向演示数据可用的真实页面 */
+	const EXP_ACTION_PATHS: Record<string, string> = {
+		go_task_list: "/pages/index/tasks",
+		go_store_health: "/pages/store/health",
+		go_customer_list: "/pages/customer/list",
+		go_guide_list: "/pages/guide/list",
+		go_performance: "/pages/performance/register",
+		go_points: "/pages/points/index",
+		go_customer_wyy: "/pages/customer/detail?id=wyy",
+	};
+
 	function goAction(a: { key: string; label: string }) {
-		const path = ACTION_PATHS[a.key];
+		const path = experience.active
+			? EXP_ACTION_PATHS[a.key]
+			: ACTION_PATHS[a.key];
 		if (!path) {
 			// 白名单外的动作键忽略(契约外 key 不引导用户)
 			return;

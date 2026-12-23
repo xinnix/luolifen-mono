@@ -1,0 +1,101 @@
+<template>
+	<view v-if="active" class="exp-bar">
+		<view class="exp-bar__main">
+			<view class="exp-bar__badge">体验模式</view>
+			<text class="exp-bar__text">演示数据 · 当前角色：{{ persona?.roleLabel }}·{{ persona?.name }}</text>
+		</view>
+		<view class="exp-bar__actions">
+			<text class="exp-bar__btn" @tap="toRoles">切换角色</text>
+			<text class="exp-bar__btn exp-bar__btn--exit" @tap="onExit">退出体验</text>
+		</view>
+	</view>
+</template>
+
+<script lang="ts" setup>
+import { computed } from "vue";
+import {
+	exitExperience,
+	experience,
+	getExperiencePersona,
+} from "/@/mock/experience/state";
+
+const active = computed(() => experience.active);
+const persona = computed(() => getExperiencePersona(experience.role));
+
+function toRoles() {
+	// 回到角色选择页时默认重置 demo store（startExperience 会触发 reset）
+	uni.navigateTo({ url: "/pages/experience/index?from=bar" });
+}
+
+function onExit() {
+	exitExperience();
+	uni.reLaunch({ url: "/pages/user/login" });
+}
+</script>
+
+<style lang="scss" scoped>
+.exp-bar {
+	position: sticky;
+	top: 0;
+	z-index: 95;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8rpx;
+	padding: 12rpx 18rpx;
+	background: #2a2a2e;
+	color: #ffffff;
+	font-size: 19rpx;
+	line-height: 1.4;
+}
+
+.exp-bar__main {
+	display: flex;
+	align-items: center;
+	gap: 8rpx;
+	flex: 1;
+	min-width: 0;
+}
+
+.exp-bar__badge {
+	flex: none;
+	padding: 2rpx 10rpx;
+	border-radius: 999rpx;
+	background: $lf-lime;
+	color: #2a2a2e;
+	font-size: 18rpx;
+	font-weight: 600;
+	letter-spacing: 0;
+	white-space: nowrap;
+}
+
+.exp-bar__text {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	color: rgba(255, 255, 255, 0.86);
+}
+
+.exp-bar__actions {
+	display: flex;
+	align-items: center;
+	gap: 10rpx;
+	flex: none;
+}
+
+.exp-bar__btn {
+	padding: 3rpx 10rpx;
+	border-radius: 999rpx;
+	border: 1rpx solid rgba(255, 255, 255, 0.38);
+	color: #ffffff;
+	font-size: 18rpx;
+	white-space: nowrap;
+}
+
+.exp-bar__btn--exit {
+	border-color: rgba(255, 255, 255, 0.2);
+	color: rgba(255, 255, 255, 0.7);
+}
+</style>

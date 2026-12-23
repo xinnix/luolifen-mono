@@ -1,6 +1,7 @@
 <template>
 	<cl-page background-color="#F6F5F8" status-bar-background="#F6F5F8">
 		<view class="lf-page">
+			<experience-bar />
 			<!-- 1204 演示层：VITE_STAFF_MOCK=1 才动态加载 /@/mock/* -->
 			<template v-if="MOCK && mock">
 				<view class="lf-body">
@@ -11,7 +12,7 @@
 
 					<view class="lf-greet">{{ hello }}，{{ mockRole.name }}</view>
 
-					<view class="identity" @tap="switcherVisible = true">
+					<view class="identity" @tap="onIdentityTap">
 						<view class="lf-ava identity__ava" :style="{ background: mockRole.bg, color: mockRole.fg }">
 							{{ mockRole.short }}
 						</view>
@@ -132,7 +133,7 @@
 					</view>
 
 					<view class="lf-greet">{{ hello }}，{{ identity.name }}</view>
-					<view class="identity" @tap="switcherVisible = true">
+					<view class="identity" @tap="onIdentityTap">
 						<view class="lf-ava identity__ava" :style="{ background: identity.bg, color: identity.fg }">
 							{{ identity.short }}
 						</view>
@@ -311,6 +312,7 @@
 </template>
 
 <script lang="ts" setup>
+import ExperienceBar from "/@/components/experience-bar.vue";
 import { computed, ref, shallowRef } from "vue";
 import AccountSwitch from "/@/components/account-switch.vue";
 import AiDock from "/@/components/ai-dock.vue";
@@ -335,6 +337,10 @@ import {
 	type MallStaffToday,
 } from "/@/cool/service/mall";
 import { staffGuideStores } from "/@/cool/service/staff-guide";
+import {
+	experience,
+	getExperiencePersona,
+} from "/@/mock/experience/state";
 import { useStaffBadgeRefresh } from "/@/hooks/staff-badge";
 import { toast } from "/@/utils/feedback";
 import { staffServiceErrorMessage } from "/@/utils/staff-errors";
@@ -443,6 +449,21 @@ const newsTeaserSub = computed(() => {
 let requestSeq = 0;
 
 function applyIdentity(staff: any = {}) {
+	// 体验模式：身份卡直接取本地角色人设
+	if (experience.active) {
+		const p = getExperiencePersona(experience.role);
+		if (p) {
+			identity.value = {
+				name: p.name,
+				short: p.avatarText,
+				role: p.roleLabel,
+				store: p.store,
+				bg: p.bg,
+				fg: p.fg,
+			};
+			return;
+		}
+	}
 	const info: any = user.info || {};
 	const admin = info.admin || {};
 	const scope = String(staff.scope || "");
@@ -564,6 +585,15 @@ function applyStoreHealth(res: MallStaffHealth | null) {
 		storeHealth.value = rows[0];
 		storeHealthDate.value = res.dataDate;
 	}
+}
+
+function onIdentityTap() {
+	// 体验模式：点身份卡回角色选择页
+	if (experience.active) {
+		uni.navigateTo({ url: "/pages/experience/index?from=bar" });
+		return;
+	}
+	switcherVisible.value = true;
 }
 
 function toStoreHealth() {

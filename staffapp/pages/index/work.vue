@@ -1,5 +1,6 @@
 <template>
 	<cl-page>
+		<experience-bar />
 		<view class="work-page">
 			<!-- #ifdef MP -->
 			<cl-sticky>
@@ -202,6 +203,7 @@
 </template>
 
 <script lang="ts" setup>
+import ExperienceBar from "/@/components/experience-bar.vue";
 import { ref, computed } from "vue";
 import { useUserStore } from "/@/cool/store/user";
 import { mapRoleLabel } from "/@/utils/staff-roles";

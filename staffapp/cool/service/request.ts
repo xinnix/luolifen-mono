@@ -3,6 +3,8 @@ import { router } from "../router";
 import { isDev, config } from "../../config";
 import { storage } from "../utils";
 import { getLocale, t } from "/@/locale";
+import { isExperienceActive } from "/@/mock/experience/state";
+import { experienceLegacyRequest } from "./experience";
 
 // 请求队列（排队项携带各自的 reject，便于切换账号时整队取消）
 let requests: { run: (token: string) => void; reject: (err: any) => void }[] = [];
@@ -35,6 +37,27 @@ export default function request(options: any) {
 	}
 
 	return new Promise(async (resolve, reject) => {
+		// 体验模式：旧接口全部走本地分发，绝不发真实请求、绝不触发 401 登出
+		if (isExperienceActive()) {
+			Promise.resolve()
+				.then(() =>
+					experienceLegacyRequest(
+						String(options.url || ""),
+						options.data,
+						String(options.method || "POST").toUpperCase()
+					)
+				)
+				.then((data) => resolve(data))
+				.catch((err: any) =>
+					reject({
+						message: err?.message || "体验模式：该功能暂未包含",
+						code: err?.code || "EXPERIENCE_UNSUPPORTED",
+						status: 200,
+					})
+				);
+			return;
+		}
+
 		// 继续请求
 		function next() {
 			uni.request({

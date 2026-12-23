@@ -1,4 +1,6 @@
 import { service } from "./index";
+import { experienceMallRequest, experienceChatSync, experienceChatStream } from "./experience";
+import { isExperienceActive, getExperienceMallSession } from "/@/mock/experience/state";
 import { formatDue, type DueKind } from "/@/utils/datetime";
 
 /**
@@ -51,6 +53,10 @@ let pendingExchange: Promise<MallSession> | null = null;
 
 /** 读取本地会话(未过期才返回) */
 function getSession(): MallSession | null {
+	// 体验模式：返回内存假会话，不读 mall_session
+	if (isExperienceActive()) {
+		return getExperienceMallSession() as MallSession | null;
+	}
 	try {
 		const s = uni.getStorageSync(MALL_SESSION_KEY);
 		if (s && s.mallToken && s.expireAt > Date.now() + EXPIRE_MARGIN_MS) {
@@ -81,6 +87,11 @@ export function getMallStaff(): MallSession["staff"] | null {
  * 清商城会话(登出/切换账号时调用)
  */
 export function clearMallSession() {
+	// 体验模式：只清内存态，绝不动真实 mall_session
+	if (isExperienceActive()) {
+		pendingExchange = null;
+		return;
+	}
 	try {
 		uni.removeStorageSync(MALL_SESSION_KEY);
 	} catch (e) {
@@ -252,6 +263,11 @@ async function exchangeSession(ticket: string, mallBaseUrl: string): Promise<Mal
  * 确保商城会话可用并返回;并发调用合并为一次
  */
 export async function ensureMallSession(): Promise<MallSession> {
+	// 体验模式：直接返回假会话，不签票、不换会话、不落 storage
+	if (isExperienceActive()) {
+		const exp = getExperienceMallSession();
+		if (exp) return exp as MallSession;
+	}
 	const hit = getSession();
 	if (hit) {
 		return hit;
@@ -311,6 +327,10 @@ export async function mallRequest<T = any>(
 	_retry = true,
 	method?: "GET" | "POST" | "PUT"
 ): Promise<T> {
+	// 体验模式：全部走本地分发器，绝不发真实网络请求
+	if (isExperienceActive()) {
+		return experienceMallRequest(path, data, method || (data ? "POST" : "GET")) as Promise<T>;
+	}
 	let session: MallSession;
 	try {
 		session = await ensureMallSession();
@@ -343,6 +363,8 @@ export async function mallRequest<T = any>(
  * 登录成功后异步触发会话建立;失败静默(不影响登录)
  */
 export function warmUpMallSession() {
+	// 体验模式：不签票、不换真实会话
+	if (isExperienceActive()) return;
 	ensureMallSession().catch(() => {
 		// 静默:签票/换会话失败不弹错,商城功能被调用时再走 mallRequest 的报错路径
 	});
@@ -359,6 +381,9 @@ export async function mallUpload<T = any>(
 	name = "file",
 	_retry = true
 ): Promise<T> {
+	if (isExperienceActive()) {
+		throw new MallApiError("体验模式：暂不支持文件上传", 0, "EXPERIENCE_UNSUPPORTED");
+	}
 	let session: MallSession;
 	try {
 		session = await ensureMallSession();
@@ -571,6 +596,9 @@ export async function mallChatStream(
 	onEvent: (e: MallChatEvent) => void,
 	_retry = true
 ): Promise<void> {
+	if (isExperienceActive()) {
+		return experienceChatStream(path, data, onEvent);
+	}
 	let session: MallSession;
 	try {
 		session = await ensureMallSession();
@@ -724,6 +752,9 @@ export function unwrapMallBody<T>(body: any): T {
 export async function mallChatSync<
 	T = { reply: string; attachments?: MallChatCard[]; actions?: Array<{ key: string; label: string }> }
 >(path: string, data: any): Promise<T> {
+	if (isExperienceActive()) {
+		return (await experienceChatSync(path, data)) as T;
+	}
 	let session: MallSession;
 	try {
 		session = await ensureMallSession();
@@ -3107,6 +3138,10 @@ export async function mallStaffSaveStoreGuides(
 
 /** 「去兑换」入口：未配置 appId 时提示待发布；跳转失败（用户取消/环境不支持）静默 */
 export function goMeiliclubPointsMall(): void {
+	if (isExperienceActive()) {
+		uni.showToast({ title: "体验模式：兑换入口仅演示", icon: "none" });
+		return;
+	}
 	if (!MEILICLUB_MALL_APPID) {
 		uni.showToast({ title: "兑换入口待发布配置", icon: "none" });
 		return;

@@ -6,6 +6,43 @@
 		border-radius="24rpx"
 	>
 		<view class="account-switch">
+			<!-- 体验模式：角色切换面板，不走真实账号切换/登录逻辑 -->
+			<template v-if="expActive">
+				<view class="header">
+					<text class="title">切换角色</text>
+					<text class="tip">体验模式 · 演示数据，切换后重置本地演示进度</text>
+				</view>
+				<scroll-view class="list" scroll-y>
+					<view
+						v-for="p in expRoles"
+						:key="p.key"
+						class="item"
+						@tap="pickExpRole(p.key)"
+					>
+						<view
+							class="exp-ava"
+							:style="{ background: p.bg, color: p.fg }"
+						>
+							{{ p.avatarText }}
+						</view>
+						<view class="info">
+							<view class="name-row">
+								<text class="name">{{ p.roleLabel }}·{{ p.name }}</text>
+								<text v-if="expRole === p.key" class="badge current">当前</text>
+							</view>
+							<text class="dealer">{{ p.store }}</text>
+							<text class="meta">{{ p.desc }}</text>
+						</view>
+						<view class="check-icon" v-if="expRole === p.key">
+							<cl-icon name="check" :size="36" color="#10B981" />
+						</view>
+					</view>
+				</scroll-view>
+				<view class="footer">
+					<button class="add-btn" @tap="exitExp">退出体验</button>
+				</view>
+			</template>
+			<template v-else>
 			<!-- 列表视图 -->
 			<template v-if="view === 'list'">
 				<view class="header">
@@ -85,6 +122,7 @@
 					</button>
 				</view>
 			</template>
+			</template>
 		</view>
 	</cl-popup>
 </template>
@@ -94,6 +132,14 @@ import { computed, reactive, ref, watch } from "vue";
 import { useCool, useStore } from "/@/cool";
 import { mapRoleLabel } from "/@/utils/staff-roles";
 import type { AccountSlot } from "/@/cool/store/account";
+import {
+	EXPERIENCE_PERSONAS,
+	EXPERIENCE_ROLE_ORDER,
+	experience,
+	exitExperience,
+	startExperience,
+	type ExperienceRoleKey,
+} from "/@/mock/experience/state";
 
 const props = defineProps({
 	modelValue: Boolean,
@@ -111,6 +157,25 @@ const visible = computed({
 
 // 弹层内部视图：列表 / 添加账号
 const view = ref<"list" | "add">("list");
+
+// 体验模式面板
+const expActive = computed(() => experience.active);
+const expRole = computed(() => experience.role);
+const expRoles = computed(() =>
+	EXPERIENCE_ROLE_ORDER.map((k) => EXPERIENCE_PERSONAS[k])
+);
+
+function pickExpRole(key: ExperienceRoleKey) {
+	startExperience(key);
+	visible.value = false;
+	uni.reLaunch({ url: "/pages/index/today" });
+}
+
+function exitExp() {
+	exitExperience();
+	visible.value = false;
+	uni.reLaunch({ url: "/pages/user/login" });
+}
 
 // 添加账号表单
 const addForm = reactive({
@@ -207,6 +272,19 @@ async function submitAdd() {
 .account-switch {
 	display: flex;
 	flex-direction: column;
+
+	.exp-ava {
+		flex-shrink: 0;
+		width: 80rpx;
+		height: 80rpx;
+		border-radius: 50%;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		font-family: $lf-serif;
+		font-size: 32rpx;
+		font-weight: 600;
+	}
 
 	.header {
 		display: flex;

@@ -1,5 +1,6 @@
 <template>
 	<cl-page>
+		<experience-bar />
 		<view class="return-list-page">
 			<!-- 搜索区域 -->
 			<view class="search-section">
@@ -109,6 +110,7 @@
 </template>
 
 <script lang="ts" setup>
+import ExperienceBar from "/@/components/experience-bar.vue";
 import { ref } from "vue";
 import { usePager, service } from "/@/cool";
 import { onShow } from "@dcloudio/uni-app";

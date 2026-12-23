@@ -1,4 +1,6 @@
 import { service } from "./index";
+import { isExperienceActive } from "/@/mock/experience/state";
+import { experienceLegacyRequest } from "./experience";
 
 /**
  * 美导巡店签到接口（item 103，mono 员工端路由 /app/staff/guide/*）。
@@ -105,11 +107,13 @@ function normalizeGuideVisit(raw: any): StaffGuideVisit | null {
 
 /** 美导下辖门店列表（含今日签到状态）；非美导身份/失败抛错由页面处理。 */
 export async function staffGuideStores(): Promise<StaffGuideStoreList> {
-	const raw: any = await service.request({
-		url: "app/staff/guide/stores",
-		method: "GET",
-		params: {},
-	});
+	const raw: any = isExperienceActive()
+		? await experienceLegacyRequest("app/staff/guide/stores", {}, "GET")
+		: await service.request({
+				url: "app/staff/guide/stores",
+				method: "GET",
+				params: {},
+			});
 	const body = raw && typeof raw === "object" ? raw : {};
 	const guideRaw = body.guide && typeof body.guide === "object" ? body.guide : {};
 	return {
@@ -128,15 +132,18 @@ export async function staffGuideStores(): Promise<StaffGuideStoreList> {
 export async function staffGuideCheckin(
 	input: StaffGuideCheckinInput
 ): Promise<StaffGuideCheckinResult> {
-	const raw: any = await service.request({
-		url: "app/staff/guide/checkin",
-		method: "POST",
-		data: {
-			storeId: input.storeId,
-			latitude: input.latitude,
-			longitude: input.longitude,
-		},
-	});
+	const payload = {
+		storeId: input.storeId,
+		latitude: input.latitude,
+		longitude: input.longitude,
+	};
+	const raw: any = isExperienceActive()
+		? await experienceLegacyRequest("app/staff/guide/checkin", payload, "POST")
+		: await service.request({
+				url: "app/staff/guide/checkin",
+				method: "POST",
+				data: payload,
+			});
 	const body = raw && typeof raw === "object" ? raw : {};
 	return {
 		id: numOf(body.id),
@@ -153,11 +160,13 @@ export async function staffGuideCheckin(
 /** 近 N 天签到记录（缺省 30 天）。 */
 export async function staffGuideVisits(days = 30): Promise<StaffGuideVisits> {
 	const d = Math.min(Math.max(Math.round(Number(days)) || 30, 1), 90);
-	const raw: any = await service.request({
-		url: "app/staff/guide/visits",
-		method: "GET",
-		params: { days: d },
-	});
+	const raw: any = isExperienceActive()
+		? await experienceLegacyRequest("app/staff/guide/visits", { days: d }, "GET")
+		: await service.request({
+				url: "app/staff/guide/visits",
+				method: "GET",
+				params: { days: d },
+			});
 	const body = raw && typeof raw === "object" ? raw : {};
 	return {
 		days: Number.isFinite(Number(body.days)) ? Number(body.days) : d,

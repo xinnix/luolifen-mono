@@ -1,5 +1,6 @@
 <template>
 	<cl-page>
+		<experience-bar />
 		<view class="inventory-page">
 			<!-- 顶部导航栏 -->
 			<view class="header">
@@ -115,6 +116,7 @@
 </template>
 
 <script lang="ts" setup>
+import ExperienceBar from "/@/components/experience-bar.vue";
 import { ref, computed, onMounted } from "vue";
 import { onPullDownRefresh } from "@dcloudio/uni-app";
 import { service } from "/@/cool";
