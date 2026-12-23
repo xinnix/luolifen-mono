@@ -1,6 +1,7 @@
 <template>
 	<cl-page background-color="#F6F5F8">
 		<view class="lf-page" v-if="MOCK">
+			<experience-bar />
 			<view class="lf-nav">
 				<view class="lf-nav__back" @tap="goBack">
 					<ui-icon name="back" :size="40" color="#2A2A2E" />
@@ -165,6 +166,7 @@
 </template>
 
 <script lang="ts" setup>
+import ExperienceBar from "/@/components/experience-bar.vue";
 import { computed, ref } from "vue";
 import { onLoad } from "@dcloudio/uni-app";
 import AiDock from "/@/components/ai-dock.vue";

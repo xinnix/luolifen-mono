@@ -1,5 +1,6 @@
 <template>
 	<cl-page :padding="20">
+		<experience-bar />
 		<view class="page">
 			<view v-if="loadError" class="hint-empty">
 				<text>{{ loadError }}</text>
@@ -131,6 +132,7 @@
 </template>
 
 <script lang="ts" setup>
+import ExperienceBar from "/@/components/experience-bar.vue";
 import { computed, ref } from "vue";
 import { onShow } from "@dcloudio/uni-app";
 import {

@@ -1,5 +1,6 @@
 <template>
 	<cl-page>
+		<experience-bar />
 		<view class="outbound-page">
 			<!-- 顶部固定区域（吸顶） -->
 			<view class="page-sticky-header">
@@ -184,6 +185,7 @@
 </template>
 
 <script lang="ts" setup>
+import ExperienceBar from "/@/components/experience-bar.vue";
 import { ref, computed } from "vue";
 import { usePager, service } from "/@/cool";
 import { useUserStore } from "/@/cool/store/user";

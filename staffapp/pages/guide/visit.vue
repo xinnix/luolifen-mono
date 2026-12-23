@@ -1,6 +1,7 @@
 <template>
 	<cl-page background-color="#F6F5F8">
 		<view class="lf-page guide-page">
+			<experience-bar />
 			<view class="lf-nav">
 				<view class="lf-nav__back" @tap="goBack">
 					<ui-icon name="back" :size="40" color="#2A2A2E" />
@@ -87,6 +88,8 @@
 </template>
 
 <script lang="ts" setup>
+import { expCallToast, isExperienceActive, writeToast } from "/@/utils/experience-feedback";
+import ExperienceBar from "/@/components/experience-bar.vue";
 import { computed, ref } from "vue";
 import { onPullDownRefresh, onShow } from "@dcloudio/uni-app";
 import UiIcon from "/@/components/ui-icon.vue";
@@ -169,6 +172,8 @@ async function loadAll() {
 
 /** 取定位（gcj02）；失败交给调用方提示开启权限 */
 function getLocation(): Promise<{ latitude: number; longitude: number }> {
+	// 体验模式：不申请定位权限，返回门店演示坐标
+	if (isExperienceActive()) return Promise.resolve({ latitude: 30.259, longitude: 120.13 });
 	return new Promise((resolve, reject) => {
 		uni.getLocation({
 			type: "gcj02",
@@ -194,7 +199,7 @@ async function checkin(store: StaffGuideStore) {
 			latitude: loc.latitude,
 			longitude: loc.longitude,
 		});
-		toast(res.idempotent ? "今日已签到" : "签到成功");
+		writeToast(res.idempotent ? "今日已签到" : "签到成功");
 		await loadAll();
 	} catch (err: any) {
 		if (err?.loc) {

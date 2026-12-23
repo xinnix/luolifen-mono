@@ -1,5 +1,6 @@
 <template>
 	<cl-page>
+		<experience-bar />
 		<view class="inbound-page">
 			<!-- 搜索区域 -->
 			<view class="search-section">
@@ -182,6 +183,7 @@
 </template>
 
 <script lang="ts" setup>
+import ExperienceBar from "/@/components/experience-bar.vue";
 import { ref, computed } from "vue";
 import { usePager, service } from "/@/cool";
 import { useUserStore } from "/@/cool/store/user";

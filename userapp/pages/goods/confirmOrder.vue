@@ -424,81 +424,96 @@ async function getCityFromLocation(latitude: number, longitude: number): Promise
     });
 }
 
+// 普通消费者的归属门店记录在品牌积分账户（user_account.dealerId）上，
+// user_info.dealerId 仅员工/美容师/美导身份才会写入，不能作为消费者绑定门店的判断依据
+function getAccountBoundDealerId(): number | null {
+    // 优先取当前订单礼品所属品牌的账户
+    for (const item of goodsList.value) {
+        const acc = item.brandId != null ? brandAccounts.value[item.brandId] : null;
+        if (acc?.dealerId) {
+            return Number(acc.dealerId);
+        }
+    }
+    // 兜底：任意品牌账户
+    for (const acc of Object.values(brandAccounts.value)) {
+        if (acc?.dealerId) {
+            return Number(acc.dealerId);
+        }
+    }
+    return null;
+}
+
+// 在候选门店中按定位取最近门店；无有效坐标的门店不参与距离比较
+function pickNearestStore(stores: any[], location: { latitude: number; longitude: number }): any {
+    let nearestStore: any = null;
+    let minDistance = Infinity;
+    for (const store of stores || []) {
+        if (!store?.coordinates || store.coordinates.length < 2) continue;
+        const lat = Number(store.coordinates[0]);
+        const lng = Number(store.coordinates[1]);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat === 0 || lng === 0) continue;
+        const distance = calculateDistance(location.latitude, location.longitude, lat, lng);
+        if (distance < minDistance) {
+            minDistance = distance;
+            nearestStore = store;
+        }
+    }
+    return nearestStore;
+}
+
 async function getMyStore() {
+    // 1. 员工/美容师/美导身份：user_info.dealerId 即所属门店，固定不可更换
     if (user.info?.dealerId) {
         currentShop.value = await service.dealer.dealer.info({
             id: user.info?.dealerId
         })
-    } else {
-        // 获取用户位置和城市
-        const location = await getUserLocation();
-        let cityStores: any[] = [];
+        return;
+    }
 
-        if (location) {
-            // 获取城市信息
-            const city = await getCityFromLocation(location.latitude, location.longitude);
-            userCity.value = city;
+    // 2. 普通消费者：优先使用品牌积分账户绑定的门店（首次扫码领分时归属的门店），
+    //    不能回退到门店列表第一条（接口默认按 id 倒序 = 最新录入的门店，与用户所在地无关）
+    const boundDealerId = getAccountBoundDealerId();
+    if (boundDealerId) {
+        currentShop.value = await service.dealer.dealer.info({
+            id: boundDealerId
+        });
+        return;
+    }
 
-            if (city) {
-                // 查询该城市的所有门店
-                const allStores = await service.dealer.dealer.list({
-                    isStore: 1
-                });
+    // 3. 无绑定门店：按定位所在城市就近选择
+    const location = await getUserLocation();
+    if (!location) {
+        // 定位失败且无绑定门店：不随意指派门店，交由用户手动选择
+        currentShop.value = null;
+        return;
+    }
 
-                // 过滤出当前城市的门店
-                cityStores = allStores.filter((store: any) => store.city === city);
+    const city = await getCityFromLocation(location.latitude, location.longitude);
+    userCity.value = city;
 
-                if (cityStores.length > 0) {
-                    // 计算距离并选择最近的门店
-                    let nearestStore = cityStores[0];
-                    let minDistance = Infinity;
+    const allStores = await service.dealer.dealer.list({
+        isStore: 1
+    });
 
-                    for (const store of cityStores) {
-                        if (store.coordinates && store.coordinates.length >= 2) {
-                            const [lat, lng] = store.coordinates;
-                            const distance = calculateDistance(
-                                location.latitude,
-                                location.longitude,
-                                Number(lat),
-                                Number(lng)
-                            );
+    if (city) {
+        // 过滤出当前城市的门店
+        const cityStores = (allStores || []).filter((store: any) => store.city === city);
 
-                            if (distance < minDistance) {
-                                minDistance = distance;
-                                nearestStore = store;
-                            }
-                        }
-                    }
-
-                    currentShop.value = nearestStore;
-                    console.log('选择最近的门店:', nearestStore.name, '距离:', minDistance, 'km');
-                } else {
-                    // 当前城市没有门店，提示用户
-                    currentShop.value = null;
-                    uni.showToast({
-                        title: `${city}暂无门店，请选择其他城市门店`,
-                        icon: 'none',
-                        duration: 3000
-                    });
-                }
-            } else {
-                // 地址解析失败，使用默认逻辑
-                const res = await service.dealer.dealer.list({
-                    isStore: 1
-                });
-                if (res && res.length > 0) {
-                    currentShop.value = res[0];
-                }
-            }
+        if (cityStores.length > 0) {
+            const nearestStore = pickNearestStore(cityStores, location) || cityStores[0];
+            currentShop.value = nearestStore;
         } else {
-            // 获取位置失败，使用默认逻辑
-            const res = await service.dealer.dealer.list({
-                isStore: 1
+            // 当前城市没有门店，提示用户
+            currentShop.value = null;
+            uni.showToast({
+                title: `${city}暂无门店，请选择其他城市门店`,
+                icon: 'none',
+                duration: 3000
             });
-            if (res && res.length > 0) {
-                currentShop.value = res[0];
-            }
         }
+    } else {
+        // 逆地理失败：按定位在全国有坐标的门店中就近取一家（仍无法确定则交由用户手动选择）
+        currentShop.value = pickNearestStore(allStores || [], location);
     }
 }
 // 门店卡整卡点击进入选择门店页（门店账号固定自家门店，不可更换）
@@ -515,6 +530,7 @@ function goShopSelect() {
             city: userCity.value,
             latitude: userLocation.value?.latitude,
             longitude: userLocation.value?.longitude,
+            shopId: currentShop.value?.id,
             allowOtherCity: 'true' // 允许浏览其他城市门店
         }
     });

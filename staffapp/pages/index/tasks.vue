@@ -1,6 +1,7 @@
 <template>
 	<cl-page background-color="#F6F5F8" status-bar-background="#F6F5F8">
 		<view class="lf-page">
+			<experience-bar />
 			<view class="lf-page-head">
 				<view class="lf-page-head__row">
 					<view>
@@ -190,6 +191,8 @@
 </template>
 
 <script lang="ts" setup>
+import { expCallToast, isExperienceActive, writeToast } from "/@/utils/experience-feedback";
+import ExperienceBar from "/@/components/experience-bar.vue";
 import { computed, ref, shallowRef } from "vue";
 import { onReachBottom } from "@dcloudio/uni-app";
 import AiDock from "/@/components/ai-dock.vue";
@@ -406,7 +409,7 @@ async function complete(id: string) {
 	try {
 		// 契约：complete 请求体 outcome 必须是后端枚举（CONTACTED），中文标签只用于展示
 		await mallStaffTaskComplete(id, outcomeToEnum("已联系"));
-		toast("已登记完成");
+		writeToast("已登记完成");
 		await Promise.all([loadTasks(), loadStats(), refreshStaffBadge()]);
 	} catch (err: any) {
 		toast(staffServiceErrorMessage(err));

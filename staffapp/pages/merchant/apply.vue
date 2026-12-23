@@ -1,5 +1,6 @@
 <template>
 	<cl-page :padding="20">
+		<experience-bar />
 		<view class="page">
 			<!-- 资格提示 -->
 			<view v-if="!owner" class="hint-empty">
@@ -301,6 +302,7 @@
 </template>
 
 <script lang="ts" setup>
+import ExperienceBar from "/@/components/experience-bar.vue";
 import { computed, reactive, ref } from "vue";
 import { useUi } from "/$/cool-ui";
 import { onLoad } from "@dcloudio/uni-app";
