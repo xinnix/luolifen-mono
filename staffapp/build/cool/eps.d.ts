@@ -3582,6 +3582,30 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
+	interface OpenMallGuide {
+		/**
+		 * set_stores
+		 */
+		set_stores(data?: any): Promise<any>;
+
+		/**
+		 * set_guides
+		 */
+		set_guides(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: { set_stores: string; set_guides: string };
+
+		/**
+		 * 权限状态
+		 */
+		_permission: { set_stores: boolean; set_guides: boolean };
+
+		request: Service["request"];
+	}
+
 	interface OpenMallQuery {
 		/**
 		 * customer_activity
@@ -3589,9 +3613,19 @@ declare namespace Eps {
 		customer_activity(data?: any): Promise<any>;
 
 		/**
+		 * guide_overview
+		 */
+		guide_overview(data?: any): Promise<any>;
+
+		/**
 		 * store_metrics
 		 */
 		store_metrics(data?: any): Promise<any>;
+
+		/**
+		 * guide_stores
+		 */
+		guide_stores(data?: any): Promise<any>;
 
 		/**
 		 * performance
@@ -3623,7 +3657,9 @@ declare namespace Eps {
 		 */
 		permission: {
 			customer_activity: string;
+			guide_overview: string;
 			store_metrics: string;
+			guide_stores: string;
 			performance: string;
 			inventory: string;
 			transfers: string;
@@ -3636,7 +3672,9 @@ declare namespace Eps {
 		 */
 		_permission: {
 			customer_activity: boolean;
+			guide_overview: boolean;
 			store_metrics: boolean;
+			guide_stores: boolean;
 			performance: boolean;
 			inventory: boolean;
 			transfers: boolean;
@@ -4682,6 +4720,35 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
+	interface StaffGuide {
+		/**
+		 * 美导巡店签到
+		 */
+		checkin(data?: any): Promise<any>;
+
+		/**
+		 * 美导下辖门店列表
+		 */
+		stores(data?: any): Promise<any>;
+
+		/**
+		 * 美导近期签到记录
+		 */
+		visits(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: { checkin: string; stores: string; visits: string };
+
+		/**
+		 * 权限状态
+		 */
+		_permission: { checkin: boolean; stores: boolean; visits: boolean };
+
+		request: Service["request"];
+	}
+
 	interface StaffInfo {
 		/**
 		 * 查询手机号可关联的管理员账号列表
@@ -5404,7 +5471,12 @@ declare namespace Eps {
 				transaction: OpenDemoTransaction;
 			};
 			itemcode: { kit: OpenItemcodeKit; packlog: OpenItemcodePacklog };
-			mall: { code: OpenMallCode; dict: OpenMallDict; query: OpenMallQuery };
+			mall: {
+				code: OpenMallCode;
+				dict: OpenMallDict;
+				guide: OpenMallGuide;
+				query: OpenMallQuery;
+			};
 		};
 		dict: { info: DictInfo };
 		globalConf: { conf: GlobalConfConf };
@@ -5416,7 +5488,13 @@ declare namespace Eps {
 		order: { order: OrderOrder };
 		poster: { poster: PosterPoster };
 		product: { point: ProductPoint; product: ProductProduct; tag: ProductTag };
-		staff: { bx: StaffBx; info: StaffInfo; login: StaffLogin; ticket: StaffTicket };
+		staff: {
+			bx: StaffBx;
+			guide: StaffGuide;
+			info: StaffInfo;
+			login: StaffLogin;
+			ticket: StaffTicket;
+		};
 		swagger: Swagger;
 		user: {
 			account: UserAccount;

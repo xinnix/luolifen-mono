@@ -2141,6 +2141,11 @@ declare namespace Eps {
 		dealerLevel?: number;
 
 		/**
+		 * 名称
+		 */
+		parentDealerName?: string;
+
+		/**
 		 * 任意键值
 		 */
 		[key: string]: any;
@@ -4265,6 +4270,16 @@ declare namespace Eps {
 		 * 名称
 		 */
 		brandName?: string;
+
+		/**
+		 * 名称
+		 */
+		expertParentDealerName?: string;
+
+		/**
+		 * 名称
+		 */
+		accountParentDealerName?: string;
 
 		/**
 		 * 任意键值
@@ -7824,11 +7839,6 @@ declare namespace Eps {
 		resetSecret(data?: any): Promise<any>;
 
 		/**
-		 * 接口作用域字典（与后端 OPEN_SCOPES 同源）
-		 */
-		scopes(data?: any): Promise<any>;
-
-		/**
 		 * 删除
 		 */
 		delete(data?: any): Promise<any>;
@@ -7837,6 +7847,11 @@ declare namespace Eps {
 		 * 修改
 		 */
 		update(data?: any): Promise<any>;
+
+		/**
+		 * 接口作用域字典（与后端 OPEN_SCOPES 同源）
+		 */
+		scopes(data?: any): Promise<any>;
 
 		/**
 		 * 单个信息
@@ -7862,9 +7877,9 @@ declare namespace Eps {
 		 */
 		permission: {
 			resetSecret: string;
-			scopes: string;
 			delete: string;
 			update: string;
+			scopes: string;
 			info: string;
 			page: string;
 			add: string;
@@ -7875,9 +7890,9 @@ declare namespace Eps {
 		 */
 		_permission: {
 			resetSecret: boolean;
-			scopes: boolean;
 			delete: boolean;
 			update: boolean;
+			scopes: boolean;
 			info: boolean;
 			page: boolean;
 			add: boolean;
