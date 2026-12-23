@@ -119,6 +119,7 @@ describe('store_metrics 契约注册', () => {
       [
         'customer_activity',
         'guide_overview',
+        'guide_stores',
         'inventory',
         'overview',
         'performance',
