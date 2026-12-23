@@ -201,12 +201,13 @@
 
 					<view class="lf-sec"><text class="lf-sec__title">数据速览</text></view>
 					<!-- 经销商看板四张卡(item 113)：统一由 guide-overview/stores 的 summary 驱动；
-					     失败/空数据整块隐藏，不影响 today 原有渲染 -->
+					     失败/空数据整块隐藏，不影响 today 原有渲染；
+					     美容师(item 125)由 shownMetrics 在 meiliclub 三卡后追加「我的顾客」卡 -->
 					<view
-						v-if="today.metrics.length || guideStores != null"
+						v-if="shownMetrics.length || guideStores != null"
 						class="lf-metrics"
 					>
-						<view v-for="(m, i) in today.metrics" :key="i" class="lf-metric">
+						<view v-for="(m, i) in shownMetrics" :key="i" class="lf-metric">
 							<text class="lf-metric__v">{{ m.v }}</text>
 							<text class="lf-metric__l">{{ m.l }}</text>
 							<text v-if="m.d" class="lf-metric__d">{{ m.d }}</text>
@@ -323,6 +324,7 @@ import { MOCK } from "/@/config/mock";
 import { useUserStore } from "/@/cool/store/user";
 import {
 	mallStaffContentList,
+	mallStaffCustomers,
 	mallStaffGuideStores,
 	mallStaffIdentity,
 	mallStaffInfoList,
@@ -345,7 +347,8 @@ import { useStaffBadgeRefresh } from "/@/hooks/staff-badge";
 import { toast } from "/@/utils/feedback";
 import { staffServiceErrorMessage } from "/@/utils/staff-errors";
 import { kindOf, toneOf } from "/@/utils/staff-view";
-import { mapRoleLabel, mapScopeLabel } from "/@/utils/staff-roles";
+import { mapRoleLabel, mapScopeLabel, resolveStaffForma, type StaffForma } from "/@/utils/staff-roles";
+import { withMyCustomersMetric } from "/@/utils/today-metrics";
 
 const user = useUserStore();
 const sheetVisible = ref(false);
@@ -448,6 +451,20 @@ const newsTeaserSub = computed(() => {
 });
 let requestSeq = 0;
 
+// ─── 美容师「我的顾客」速览卡 ──────────────────────────────────────────────
+// 口径：复用「我的顾客」列表接口 GET /api/staff/customers 的 total
+// （绑定 ∪ 企微归属并集，与 pages/customer/list 同源），只取 pageSize=1 的总数；
+// 仅美容师形态（SELF + expert）展示并跳列表页；请求失败保持 null（不造 0，整卡隐藏）。
+const staffForma = ref<StaffForma>(null);
+const myCustomersTotal = ref<number | null>(null);
+const shownMetrics = computed(() =>
+	withMyCustomersMetric(today.value.metrics, staffForma.value, myCustomersTotal.value)
+);
+
+function toCustomers() {
+	uni.navigateTo({ url: "/pages/customer/list" });
+}
+
 function applyIdentity(staff: any = {}) {
 	// 体验模式：身份卡直接取本地角色人设
 	if (experience.active) {
@@ -483,12 +500,17 @@ async function loadToday() {
 	const seq = ++requestSeq;
 	loading.value = true;
 	error.value = "";
+	staffForma.value = null;
+	myCustomersTotal.value = null;
 	try {
-		await Promise.all([
+		const results = await Promise.all([
 			MOCK ? ensureMock() : Promise.resolve(null),
 			user.get().catch(() => undefined),
 			mallStaffIdentity().catch(() => ({})),
-		]).then((results) => applyIdentity(results[2] || {}));
+		]);
+		const staff: any = results[2] || {};
+		applyIdentity(staff);
+		staffForma.value = resolveStaffForma(staff);
 		if (MOCK && mock.value) mock.value.initRole(user.info);
 		if (seq !== requestSeq) return;
 		if (MOCK) {
@@ -496,6 +518,17 @@ async function loadToday() {
 			today.value = emptyToday();
 		} else {
 			today.value = await mallStaffToday();
+			// 美容师「我的顾客」数量：复用列表接口 total，静默拉取，失败隐藏卡片
+			if (staffForma.value === "beautician") {
+				void mallStaffCustomers("", 1, 1)
+					.then((res) => {
+						if (seq !== requestSeq) return;
+						myCustomersTotal.value = res.total;
+					})
+					.catch(() => {
+						if (seq === requestSeq) myCustomersTotal.value = null;
+					});
+			}
 			// 门店健康(H4):与 today 同生命周期,复用 requestSeq 防串号;失败静默
 			void mallStaffStoreHealth(undefined, 1).then((res) => {
 				if (seq !== requestSeq) return;
@@ -537,6 +570,7 @@ async function loadToday() {
 			today.value = emptyToday();
 			guideStores.value = null;
 			guideStoresSummary.value = null;
+			myCustomersTotal.value = null;
 		}
 	} finally {
 		if (seq === requestSeq) loading.value = false;

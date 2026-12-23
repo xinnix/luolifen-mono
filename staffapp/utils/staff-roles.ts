@@ -18,6 +18,32 @@
  * - dealer_keeper 经销商库管（产品文档规划标签，暂未落地，预置兜底）
  */
 
+/** 角色形态（与 meiliclub resolveForma 同规则的客户端镜像；null = 形态未知/总部） */
+export type StaffForma = "beautician" | "trainer" | "manager" | "owner" | null;
+
+/**
+ * 由会话身份（scope × identities）推导角色形态：
+ * 只用 scope + identities，不解析中文角色标签；guide 优先于 expert（与 mono 范围解析一致）。
+ * 推导不出（会话缺失 / identities 缺省 / 新形态）一律返回 null，调用方按「形态未知」处理。
+ */
+export function resolveStaffForma(
+	staff?: { scope?: string | null; identities?: unknown } | null
+): StaffForma {
+	if (!staff || !staff.scope) return null;
+	const scope = String(staff.scope).toUpperCase();
+	const identities = Array.isArray(staff.identities)
+		? staff.identities.map((x) => String(x))
+		: [];
+	if (scope === "SELF") {
+		if (identities.includes("guide")) return "trainer";
+		if (identities.includes("expert")) return "beautician";
+		return null;
+	}
+	if (scope === "STORE") return "manager";
+	if (scope === "DEALER") return "owner";
+	return null;
+}
+
 /** 机器角色键 → 中文显示名 */
 export const ROLE_LABELS: Record<string, string> = {
 	admin: "管理员",

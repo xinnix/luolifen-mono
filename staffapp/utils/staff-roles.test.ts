@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mapRoleLabel, mapScopeLabel } from "./staff-roles";
+import { mapRoleLabel, mapScopeLabel, resolveStaffForma } from "./staff-roles";
 
 describe("mapRoleLabel 角色键中文映射", () => {
 	it("已知机器键译中文", () => {
@@ -53,5 +53,24 @@ describe("mapScopeLabel 数据范围映射", () => {
 		expect(mapScopeLabel("OTHER")).toBe("OTHER");
 		expect(mapScopeLabel("")).toBe("");
 		expect(mapScopeLabel(undefined)).toBe("");
+	});
+});
+
+describe("resolveStaffForma 角色形态推导（与 meiliclub 同规则）", () => {
+	it("四种形态按 scope × identities 推导", () => {
+		expect(resolveStaffForma({ scope: "STORE", identities: [] })).toBe("manager");
+		expect(resolveStaffForma({ scope: "DEALER", identities: [] })).toBe("owner");
+		expect(resolveStaffForma({ scope: "SELF", identities: ["guide"] })).toBe("trainer");
+		expect(resolveStaffForma({ scope: "SELF", identities: ["expert"] })).toBe("beautician");
+	});
+
+	it("guide 优先于 expert；HQ / 未知 / 缺省一律 null", () => {
+		expect(resolveStaffForma({ scope: "SELF", identities: ["expert", "guide"] })).toBe("trainer");
+		expect(resolveStaffForma({ scope: "SELF", identities: [] })).toBeNull();
+		expect(resolveStaffForma({ scope: "HQ", identities: [] })).toBeNull();
+		expect(resolveStaffForma({ scope: "SELF" })).toBeNull();
+		expect(resolveStaffForma({})).toBeNull();
+		expect(resolveStaffForma(null)).toBeNull();
+		expect(resolveStaffForma(undefined)).toBeNull();
 	});
 });

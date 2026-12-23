@@ -127,6 +127,36 @@ describe("体验模式本地 handlers", () => {
 		expect(requestSpy).not.toHaveBeenCalled();
 	});
 
+	it("美容师体验角色：数据速览追加我的顾客卡，数量与顾客列表 total 一致", async () => {
+		const { resolveStaffForma } = await import("/@/utils/staff-roles");
+		const { withMyCustomersMetric } = await import("/@/utils/today-metrics");
+
+		state.startExperience("expert");
+		const forma = resolveStaffForma(state.getExperienceStaff());
+		expect(forma).toBe("beautician");
+
+		const today: any = await handlers.experienceMallRequest("/api/staff/today", undefined, "GET");
+		expect(today.data.metrics).toHaveLength(3);
+
+		const list: any = await handlers.experienceMallRequest(
+			"/api/staff/customers?page=1&pageSize=1",
+			undefined,
+			"GET"
+		);
+		expect(list.total).toBe(3);
+
+		const shown = withMyCustomersMetric(today.data.metrics, forma, list.total);
+		expect(shown).toHaveLength(4);
+		expect(shown[3]).toEqual({ v: "3", l: "我的顾客" });
+
+		// 美导同为 SELF 但形态是 trainer，不展示「我的顾客」
+		state.startExperience("guide");
+		const guideForma = resolveStaffForma(state.getExperienceStaff());
+		expect(guideForma).toBe("trainer");
+		expect(withMyCustomersMetric(today.data.metrics, guideForma, list.total)).toHaveLength(3);
+		expect(requestSpy).not.toHaveBeenCalled();
+	});
+
 	it("未命中接口抛 EXPERIENCE_UNSUPPORTED，绝不外发", async () => {
 		state.startExperience("expert");
 		await expect(
