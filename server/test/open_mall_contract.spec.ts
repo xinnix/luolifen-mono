@@ -329,7 +329,7 @@ describe('M3-C 顾客活动查询契约（customer_activity）', () => {
       QUERY_SCOPES,
     } = require('../src/modules/mall/open_mall_contract');
     expect(Object.keys(QUERY_ENDPOINTS).sort()).toEqual(
-      ['customer_activity', 'guide_overview', 'inventory', 'overview', 'performance', 'products', 'store_metrics', 'transfers'].sort(),
+      ['customer_activity', 'guide_overview', 'guide_stores', 'inventory', 'overview', 'performance', 'products', 'store_metrics', 'transfers'].sort(),
     );
     expect(QUERY_SCOPES.customer_activity).toBe('query:customer_activity');
     expect(QUERY_ENDPOINTS.customer_activity).toBe('/open/mall/query/customer_activity');

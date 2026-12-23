@@ -28,6 +28,9 @@ import {
   StoreMetricsQuery,
   StoreMetricsQuerySchema,
   GuideOverviewResponse,
+  GuideStoresResponse,
+  GuideStoresQuery,
+  GuideStoresQuerySchema,
 } from '../../open_mall_contract';
 import { z } from 'zod';
 import { GuideOverviewQuerySchema } from '../../open_mall_contract';
@@ -108,6 +111,11 @@ export class MallOpenQueryService {
     rawQuery: Record<string, any>
   ) {
     const start = Date.now();
+    // guide_stores 面向管理端只读（无员工操作人，凭据 scope 即授权）：
+    // 不走 staffUserId 范围解析，直接按 HQ 视角返回全量并落同表审计
+    if (queryType === 'guide_stores') {
+      return this.runGuideStores(credential, rawQuery, start);
+    }
     const q: StaffQuery | CustomerActivityQuery | GuideOverviewQuery =
       queryType === 'customer_activity'
         ? parseOpenInput(CustomerActivityQuerySchema, rawQuery)
@@ -693,6 +701,206 @@ export class MallOpenQueryService {
       size: q.size,
       total,
       rows: rows.slice(startIdx, startIdx + q.size),
+    };
+  }
+
+  // ── 美导服务门店只读查询(GET /open/mall/query/guide_stores;契约见 GuideStores*) ──
+
+  /**
+   * guide_stores 执行段：入参校验 → HQ 视角全量查询 → 审计落行(open_mall_query_log)
+   * 无员工操作人：adminUserId/staffUserId 留空，scopeType 记 HQ（凭据 scope 授权的全量视角）
+   */
+  private async runGuideStores(
+    credential: OpenCredential,
+    rawQuery: Record<string, any>,
+    start: number
+  ): Promise<GuideStoresResponse> {
+    const q: GuideStoresQuery = parseOpenInput(
+      GuideStoresQuerySchema,
+      rawQuery
+    );
+    let rowCount = 0;
+    let result = 'OK';
+    try {
+      const data = await this.guideStores(q);
+      rowCount = data.guides.length;
+      return data;
+    } catch (e: any) {
+      result = e?.code || 'INTERNAL_ERROR';
+      throw e;
+    } finally {
+      // 审计不阻塞主流程:写失败仅吞掉,不影响响应
+      try {
+        await this.openMallQueryLogEntity.insert({
+          credentialId: credential.credentialId,
+          appId: credential.appId,
+          adminUserId: null,
+          staffUserId: null,
+          queryType: 'guide_stores',
+          scopeType: 'HQ',
+          query: rawQuery,
+          rowCount,
+          costMs: Date.now() - start,
+          result,
+        });
+      } catch (e) {
+        // ignore
+      }
+    }
+  }
+
+  /**
+   * 美导服务门店只读查询（item 124）：存活美导 + 其有效下辖门店
+   *
+   * 口径（与 guide_overview / item 113 写接口一致）：
+   *   - 只返回存活美导（isDeleted 为 0 或 NULL）与其有效下辖门店（isStore=1 且未删）；
+   *     无效/已删门店绑定忽略，无绑定门店的美导仍返回且 storeCount=0；
+   *   - 美导归属指向门店行（数据脏）时向上取到非门店经销商，不丢人；
+   *   - 总部行判定：dealer_dealer.id === 1 或 level === 0 → ownerType=HQ；
+   *   - dealerId 可选：按归属经销商子树过滤（口径同 guide_overview HQ 下钻），
+   *     不存在的经销商 → 403 SCOPE_DENIED；
+   *   - keyword 可选：匹配美导姓名/编号或下辖门店名（命中门店名时保留该美导完整门店列表）；
+   *   - guides 按 guideExtId 升序，stores 按 storeExtId 升序（输出确定性）。
+   * 凭据 scope=query:guide_stores 即授权全量 HQ 视角，不要求 staffUserId。
+   */
+  private async guideStores(q: GuideStoresQuery): Promise<GuideStoresResponse> {
+    // 全量经销商一次取回内存索引（门店 1000+ 量级，避免 N+1）
+    const allDealers = (await this.dealerDealerEntity.find()) || [];
+    const dealerMap = new Map<number, any>();
+    for (const d of allDealers) {
+      dealerMap.set(Number(d.id), d);
+    }
+    const isHqRow = (d: any) =>
+      !!d && (Number(d.level) === 0 || Number(d.id) === 1);
+    // 归属解析：指向门店行时向上取到非门店经销商（与 guide_overview 同口径）
+    const resolveOwnerDealerId = (dealerId: any): number | null => {
+      let cur = dealerId != null ? Number(dealerId) : NaN;
+      let guard = 20;
+      while (Number.isInteger(cur) && cur > 0 && guard-- > 0) {
+        const d = dealerMap.get(cur);
+        if (!d) return cur;
+        if (Number(d.isStore) !== 1) return cur;
+        if (d.parentId == null) return null;
+        cur = Number(d.parentId);
+      }
+      return null;
+    };
+
+    // 可选 dealerId 子树过滤（HQ 视角下钻；不存在的经销商 403，同 guide_overview）
+    let scopeSet: Set<number> | null = null;
+    if (q.dealerId != null) {
+      if (!dealerMap.has(q.dealerId)) {
+        throw openError(403, 'SCOPE_DENIED', '指定经销商不存在');
+      }
+      scopeSet = new Set(await this.dealerSubtree(q.dealerId));
+    }
+
+    // 有效门店集合（isStore=1 且未删）
+    const validStoreIds = new Set<number>();
+    for (const d of allDealers) {
+      if (Number(d.isStore) === 1 && Number(d.isDeleted) === 0) {
+        validStoreIds.add(Number(d.id));
+      }
+    }
+
+    // 全部未删美导（isDeleted 为 0 或 NULL）
+    const aliveGuides =
+      (await this.userGuideEntity
+        .createQueryBuilder('a')
+        .select([
+          'a.id',
+          'a.name',
+          'a.guideCode',
+          'a.phone',
+          'a.status',
+          'a.dealerId',
+          'a.dealerName',
+        ])
+        .where('(a.isDeleted = 0 OR a.isDeleted IS NULL)')
+        .getMany()) || [];
+    const aliveGuideMap = new Map<number, any>();
+    for (const g of aliveGuides) {
+      aliveGuideMap.set(Number(g.id), g);
+    }
+
+    // 绑定关系：只保留存活美导 + 有效门店
+    const allBindings = (await this.userGuideStoreEntity.find()) || [];
+    const bindingsByGuide = new Map<number, Set<number>>();
+    for (const b of allBindings) {
+      const gid = Number(b.guideId);
+      const sid = Number(b.storeId);
+      if (!aliveGuideMap.has(gid) || !validStoreIds.has(sid)) continue;
+      if (!bindingsByGuide.has(gid)) bindingsByGuide.set(gid, new Set());
+      bindingsByGuide.get(gid)!.add(sid);
+    }
+
+    const ownerOf = (g: any) => {
+      const ownerDealerId = resolveOwnerDealerId(g?.dealerId);
+      const d = ownerDealerId != null ? dealerMap.get(ownerDealerId) : null;
+      return {
+        ownerDealerId,
+        ownerDealerName: d?.name ?? g?.dealerName ?? null,
+        ownerType: (isHqRow(d) ? 'HQ' : 'DEALER') as 'HQ' | 'DEALER',
+      };
+    };
+
+    const kw = (q.keyword || '').trim().toLowerCase();
+    const guides = aliveGuides
+      .filter(g => {
+        if (!scopeSet) return true;
+        const owner = ownerOf(g);
+        return owner.ownerDealerId != null && scopeSet.has(owner.ownerDealerId);
+      })
+      .map(g => {
+        const gid = Number(g.id);
+        const owner = ownerOf(g);
+        const phone = g.phone != null ? String(g.phone).trim() : '';
+        const storeIds = [...(bindingsByGuide.get(gid) || [])].sort(
+          (a, b) => a - b
+        );
+        const stores = storeIds.map(sid => {
+          const d = dealerMap.get(sid);
+          const parent =
+            d?.parentId != null ? dealerMap.get(Number(d.parentId)) : null;
+          const dealer = parent && Number(parent.isStore) !== 1 ? parent : null;
+          return {
+            storeExtId: sid,
+            name: d?.name ?? '',
+            dealerId: dealer ? Number(dealer.id) : null,
+            dealerName: dealer?.name ?? null,
+          };
+        });
+        return {
+          guideExtId: gid,
+          name: g.name ?? '',
+          guideCode: g.guideCode || null,
+          phoneTail: phone.length >= 4 ? phone.slice(-4) : null,
+          status: g.status != null ? Number(g.status) : null,
+          ownerType: owner.ownerType,
+          dealerId: owner.ownerDealerId ?? null,
+          dealerName: owner.ownerDealerName ?? null,
+          storeCount: stores.length,
+          stores,
+        };
+      })
+      .filter(g => {
+        if (!kw) return true;
+        if (String(g.name || '').toLowerCase().includes(kw)) return true;
+        if (
+          g.guideCode &&
+          String(g.guideCode).toLowerCase().includes(kw)
+        ) {
+          return true;
+        }
+        return g.stores.some(s =>
+          String(s.name || '').toLowerCase().includes(kw)
+        );
+      });
+    guides.sort((a, b) => a.guideExtId - b.guideExtId);
+
+    return {
+      generatedAt: new Date().toISOString(),
+      guides,
     };
   }
 

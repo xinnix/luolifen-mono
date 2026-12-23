@@ -117,6 +117,7 @@ export const OPEN_SCOPE_LABELS: Record<OpenScope, string> = {
   'query:customer_activity': '只读查询·顾客活动',
   'query:store_metrics': '只读查询·门店指标',
   'query:guide_overview': '只读查询·美导巡店',
+  'query:guide_stores': '只读查询·美导服务门店',
   'staff:ticket': '员工票签发',
   'write:guide_stores': '美导下辖门店调整',
 };
