@@ -459,6 +459,45 @@ export async function experienceMallRequest(
 		return ok(healthPayload(Number(query.days) || 1));
 	}
 
+	// ---- 分账详情（item 121）：按体验角色决定 viewerRole ----
+	const ledgerMatch = pathname.match(/^\/api\/staff\/settlement\/ledger\/([^/]+)$/);
+	if (ledgerMatch && m === "GET") {
+		const ledgerId = decodeURIComponent(ledgerMatch[1]);
+		const persona = currentPersona();
+		const viewerRole =
+			persona.key === "hq" ? "HQ" : persona.key === "dealer" ? "DEALER" : "STORE";
+		const calcBaseFen = 39800;
+		const dealerRateBps = 2000;
+		const storeRateBps = 1000;
+		const dealerAmountFen = 7960;
+		const storeAmountFen = 3980;
+		const brandAmountFen = calcBaseFen - dealerAmountFen - storeAmountFen;
+		return ok({
+			id: ledgerId,
+			orderNo: "ML202612230001",
+			source: "MINIAPP",
+			status: "SETTLED_OFFLINE",
+			calcBaseFen,
+			dealerRateBps,
+			dealerAmountFen,
+			storeRateBps,
+			storeAmountFen,
+			brandAmountFen,
+			dealerName: "罗丽芬经销商（体验）",
+			storeName: "体验门店",
+			recordedAt: "2026-12-23T02:00:00.000Z",
+			settledAt: "2026-12-23T03:30:00.000Z",
+			settleNote: "线下对账后已结算",
+			viewerRole,
+			viewerAmountFen:
+				viewerRole === "DEALER"
+					? dealerAmountFen
+					: viewerRole === "STORE"
+						? storeAmountFen
+						: null,
+		});
+	}
+
 	// ---- 口述业绩草稿 ----
 	if (pathname === "/api/staff/performance/draft" && m === "POST") {
 		const draft = JSON.parse(JSON.stringify(F.PERF_DRAFT));
