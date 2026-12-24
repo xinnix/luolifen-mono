@@ -117,12 +117,14 @@
 					<ui-icon name="mic" :size="32" :color="voiceMode ? '#6E47B0' : '#8A8A92'" />
 				</view>
 				<!-- #endif -->
-				<!-- 语音模式：大按钮点击说话/点击停止 + 键盘图标切回文字输入 -->
+				<!-- 语音模式：大按钮按住说话/松手结束 + 键盘图标切回文字输入 -->
 				<template v-if="voiceMode">
 					<view
 						class="xf-voice-btn"
 						:class="{ 'is-recording': recording, 'is-busy': voiceBusy }"
-						@tap="onVoiceButtonTap"
+						@touchstart="onVoicePressStart"
+						@touchend="onVoicePressEnd"
+						@touchcancel="onVoicePressEnd"
 					>
 						<view v-if="recording" class="xf-voice-dot"></view>
 						<view v-if="recording" class="xf-voice-wave">
@@ -192,8 +194,8 @@ import { useAiVoice } from "/@/hooks/useAiVoice";
  * 把整块弹层向上平移,收起时归位;H5 开发预览没有该事件时不顶起(仅影响预览)。
  * 会话在页面存续期内保留(关掉再开不丢上下文);页面卸载时 dispose 中断请求。
  *
- * 语音(点按说话):点左侧话筒切到语音模式(输入栏变「点击说话」大按钮,右侧键盘图标切回),
- * 再点一次结束并转写;结果卡显示在输入栏上方可直接编辑,可发送/取消/重新说。
+ * 语音(按住说话):点左侧话筒切到语音模式(输入栏变「按住 说话」大按钮,右侧键盘图标切回),
+ * 按住开始录音、松手结束并转写;结果卡显示在输入栏上方可直接编辑,可发送/取消/重新说。
  * 仅微信小程序且录音可用时显示话筒入口(H5 保持纯文字输入)。
  */
 
@@ -240,7 +242,7 @@ const kbStyle = computed(() => {
 	return `bottom: ${kbHeight.value}px;`;
 });
 
-// 语音输入(点按说话):转写结果独立展示在输入栏上方(可编辑),与 sending 互斥。
+// 语音输入(按住说话):转写结果独立展示在输入栏上方(可编辑),与 sending 互斥。
 const {
 	voiceMode,
 	resultOpen,
@@ -254,7 +256,8 @@ const {
 	voiceTip,
 	exitVoiceMode,
 	toggleVoiceMode,
-	onVoiceButtonTap,
+	onVoicePressStart,
+	onVoicePressEnd,
 	cancelRecording,
 	setResultText,
 	discardResult,
@@ -640,7 +643,7 @@ function close() {
 	color: #a8a8b0;
 }
 
-/* 语音模式：大按钮（点击说话/点击停止）+ 键盘切回键 */
+/* 语音模式：大按钮（按住说话/松手结束）+ 键盘切回键 */
 .xf-voice-btn {
 	flex: 1;
 	min-width: 0;
