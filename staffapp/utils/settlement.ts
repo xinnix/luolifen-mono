@@ -62,8 +62,51 @@ export function viewerRoleLabel(role: string | null | undefined): string {
 	const key = String(role || "").toUpperCase();
 	if (key === "DEALER") return "经销商分账";
 	if (key === "STORE") return "门店分账";
+	if (key === "BEAUTICIAN") return "美容师";
 	if (key === "HQ") return "分账总览";
 	return "分账详情";
+}
+
+/** 分账详情中与角色/美容师行相关的字段子集（便于纯函数与页面共用）。 */
+export interface ProfitSharingLedgerShareLike {
+	viewerRole?: string | null;
+	viewerAmountFen?: number | null;
+	beauticianRateBps?: number | null;
+	beauticianAmountFen?: number | null;
+	beauticianExternalId?: number | null;
+}
+
+/**
+ * 是否展示「美容师」分账行：规则/字段存在即展示。
+ * 老数据（后端未下发 beautician* 字段）一律视为不存在，不展示。
+ * 比例 > 0 但金额因基数过小为 0 时仍展示（按比例判定）。
+ */
+export function hasBeauticianShare(ledger: ProfitSharingLedgerShareLike | null | undefined): boolean {
+	if (!ledger) return false;
+	const rate = Number(ledger.beauticianRateBps);
+	if (Number.isFinite(rate) && rate > 0) return true;
+	const amount = Number(ledger.beauticianAmountFen);
+	if (Number.isFinite(amount) && amount > 0) return true;
+	return ledger.beauticianExternalId != null;
+}
+
+/**
+ * 查看人本单分得金额（分）：优先 viewerAmountFen；
+ * 美容师视角后端未带 viewerAmountFen 时回退 beauticianAmountFen；其余（HQ/缺失）返回 null。
+ */
+export function resolveViewerAmountFen(
+	ledger: ProfitSharingLedgerShareLike | null | undefined
+): number | null {
+	if (!ledger) return null;
+	if (ledger.viewerAmountFen != null) {
+		const n = Number(ledger.viewerAmountFen);
+		if (Number.isFinite(n)) return n;
+	}
+	if (String(ledger.viewerRole || "").toUpperCase() === "BEAUTICIAN" && ledger.beauticianAmountFen != null) {
+		const n = Number(ledger.beauticianAmountFen);
+		if (Number.isFinite(n)) return n;
+	}
+	return null;
 }
 
 /** 时间格式化为 YYYY-MM-DD HH:mm（本地时区）；空值返回占位符。 */

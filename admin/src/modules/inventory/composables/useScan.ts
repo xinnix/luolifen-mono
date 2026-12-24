@@ -505,6 +505,7 @@ export function useScan(
         scannedItems.value[itemIndex] = {
           ...scannedItems.value[itemIndex],
           productName: '获取失败',
+          status: 'error',
           loadError: true,
           errorMessage: error.message || '网络错误，请重试'
         };
@@ -696,6 +697,7 @@ export function useScan(
     scannedItems.value[itemIndex] = {
       ...item,
       productName: '加载中...',
+      status: 'loading',
       loadError: false,
       errorMessage: ''
     };

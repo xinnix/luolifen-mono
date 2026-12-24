@@ -465,13 +465,23 @@ export async function experienceMallRequest(
 		const ledgerId = decodeURIComponent(ledgerMatch[1]);
 		const persona = currentPersona();
 		const viewerRole =
-			persona.key === "hq" ? "HQ" : persona.key === "dealer" ? "DEALER" : "STORE";
+			persona.key === "hq"
+				? "HQ"
+				: persona.key === "dealer"
+					? "DEALER"
+					: persona.key === "expert"
+						? "BEAUTICIAN"
+						: "STORE";
 		const calcBaseFen = 39800;
 		const dealerRateBps = 2000;
 		const storeRateBps = 1000;
+		const beauticianRateBps = 500;
 		const dealerAmountFen = 7960;
 		const storeAmountFen = 3980;
-		const brandAmountFen = calcBaseFen - dealerAmountFen - storeAmountFen;
+		const beauticianAmountFen = 1990;
+		const beauticianExternalId = 1001;
+		const brandAmountFen =
+			calcBaseFen - dealerAmountFen - storeAmountFen - beauticianAmountFen;
 		return ok({
 			id: ledgerId,
 			orderNo: "ML202612230001",
@@ -482,6 +492,9 @@ export async function experienceMallRequest(
 			dealerAmountFen,
 			storeRateBps,
 			storeAmountFen,
+			beauticianRateBps,
+			beauticianAmountFen,
+			beauticianExternalId,
 			brandAmountFen,
 			dealerName: "罗丽芬经销商（体验）",
 			storeName: "体验门店",
@@ -494,7 +507,9 @@ export async function experienceMallRequest(
 					? dealerAmountFen
 					: viewerRole === "STORE"
 						? storeAmountFen
-						: null,
+						: viewerRole === "BEAUTICIAN"
+							? beauticianAmountFen
+							: null,
 		});
 	}
 

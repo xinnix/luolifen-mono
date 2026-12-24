@@ -816,16 +816,26 @@ async function confirmOutbound() {
 		const failedItems = scannedItems.value.filter(item => item.loadError);
 		const loadingItems = scannedItems.value.filter(item => item.status === 'loading' || item.status === 'binding');
 
+		// 列出问题项目的码值，便于用户定位（超过 5 个时截断）
+		const formatItemCodes = (items: any[]) => {
+			const codes = items.map(item => item.code).filter(Boolean);
+			const shown = codes.slice(0, 5).join('、');
+			return codes.length > 5 ? `${shown} 等 ${codes.length} 个` : shown;
+		};
+
 		let message = '无法出库：';
 		if (loadingItems.length > 0) {
-			message += `有 ${loadingItems.length} 个项目正在处理中；`;
+			message += `有 ${loadingItems.length} 个项目正在处理中（${formatItemCodes(loadingItems)}）；`;
 		}
 		if (failedItems.length > 0) {
-			message += `有 ${failedItems.length} 个项目获取信息失败；`;
+			message += `有 ${failedItems.length} 个项目获取信息失败（${formatItemCodes(failedItems)}）；`;
 		}
 		message += '请等待处理完成或重试网络错误的项目后再出库。';
 
-		ElMessage.warning(message);
+		ElMessageBox.alert(message, '无法出库', {
+			type: 'warning',
+			confirmButtonText: '确定'
+		});
 		return;
 	}
 
@@ -1147,9 +1157,16 @@ async function handleDialogClose() {
 		}
 
 		if (draftData.scannedMetadata) {
-		scannedItems.value = draftData.scannedMetadata;
+			// 历史草稿可能残留 loading/binding 在途中间态：恢复时已不存在对应的异步请求，
+			// 若不重置会永久命中「正在处理中」拦截且界面无重试入口（仅 loadError 有重试按钮）
+			scannedItems.value = (Array.isArray(draftData.scannedMetadata) ? draftData.scannedMetadata : []).map(
+				(item: any) =>
+					item && (item.status === 'loading' || item.status === 'binding')
+						? { ...item, status: 'normal' }
+						: item
+			);
 		} else {
-		scannedItems.value = [];
+			scannedItems.value = [];
 		}
 
 		await handleTypeSelectChange(selectedType.value);

@@ -43,9 +43,9 @@
 							</text>
 						</view>
 					</view>
-					<template v-if="detail.viewerAmountFen != null">
+					<template v-if="viewerAmount != null">
 						<text class="hero-card__label">您分得</text>
-						<text class="hero-card__amount">{{ formatFen(detail.viewerAmountFen) }}</text>
+						<text class="hero-card__amount">{{ formatFen(viewerAmount) }}</text>
 					</template>
 					<template v-else>
 						<text class="hero-card__label">分账基数</text>
@@ -87,6 +87,17 @@
 							<text class="share-row__sub">门店 · {{ formatRateBps(detail.storeRateBps) }}</text>
 						</view>
 						<text class="share-row__amount">{{ formatFen(detail.storeAmountFen) }}</text>
+					</view>
+					<view
+						v-if="showBeauticianRow"
+						class="share-row"
+						:class="{ 'is-self': detail.viewerRole === 'BEAUTICIAN' }"
+					>
+						<view class="share-row__main">
+							<text class="share-row__name">美容师</text>
+							<text class="share-row__sub">美容师 · {{ formatRateBps(detail.beauticianRateBps) }}</text>
+						</view>
+						<text class="share-row__amount">{{ formatFen(detail.beauticianAmountFen) }}</text>
 					</view>
 					<view class="share-row">
 						<view class="share-row__main">
@@ -141,6 +152,8 @@ import {
 	settlementSourceLabel,
 	settlementStatusLabel,
 	settlementStatusTone,
+	hasBeauticianShare,
+	resolveViewerAmountFen,
 	viewerRoleLabel,
 } from "/@/utils/settlement";
 
@@ -163,6 +176,10 @@ const statusText = computed(() => settlementStatusLabel(detail.value?.status));
 const statusTone = computed(() => settlementStatusTone(detail.value?.status));
 const sourceText = computed(() => settlementSourceLabel(detail.value?.source));
 const viewerRoleText = computed(() => viewerRoleLabel(detail.value?.viewerRole));
+/** 美容师视角：顶部金额优先 viewerAmountFen，缺失时回退 beauticianAmountFen */
+const viewerAmount = computed(() => resolveViewerAmountFen(detail.value));
+/** 仅当规则/字段存在时展示美容师分账行（老数据不展示） */
+const showBeauticianRow = computed(() => hasBeauticianShare(detail.value));
 
 function classifyError(err: any): { message: string; canRetry: boolean } {
 	const status =
