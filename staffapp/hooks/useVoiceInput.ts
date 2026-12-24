@@ -3,8 +3,8 @@ import { mallUpload } from "/@/cool/service/mall";
 import { toast } from "/@/utils/feedback";
 
 /**
- * 小芬「点按说话」语音转文字（半屏弹层与整页共用，美丽俱乐部 assistant-voice-input-plan §2/§5）:
- * 点击话筒切到语音模式 → 点「点击说话」开始录音（mp3，≤60s）→ 再点一次结束并上传
+ * 小芬「按住说话」语音转文字（半屏弹层与整页共用，美丽俱乐部 assistant-voice-input-plan §2/§5）:
+ * 点击话筒切到语音模式 → 按住「按住 说话」开始录音（mp3，≤60s）→ 松手结束并上传
  * meiliclub /api/assistant/asr 转写 → 结果交给调用方显示（可编辑后再发送/取消/重新说）。
  * 仅微信小程序启用（H5 / 无录音能力时 supported=false，调用方不显示语音入口）；录音/授权逻辑
  * 与 meiliclub miniapp 的 useAssistantVoice 同构，上传/会话层换 mallUpload。
@@ -45,6 +45,8 @@ export function useVoiceInput(
 	let elapsedTimer: ReturnType<typeof setInterval> | null = null;
 	/** 取消标记：true 时本次 onStop 丢弃录音、不上传 */
 	let cancelPending = false;
+	/** 已请求停止：等 onStop 回调期间防止重复 stop（touchend/touchcancel 幂等） */
+	let stopRequested = false;
 	/** 页面/弹层销毁：忽略迟到回调 */
 	let disposed = false;
 
@@ -64,10 +66,11 @@ export function useVoiceInput(
 		}, 250);
 	}
 
-	/** 录音结束（再点停止/取消/60s 到点）→ 上传转写；取消与过短丢弃 */
+	/** 录音结束（松手/取消/60s 到点）→ 上传转写；取消与过短丢弃 */
 	function finishRecording(tempFilePath: string | undefined) {
 		clearElapsedTimer();
 		recording.value = false;
+		stopRequested = false;
 		elapsed.value = 0;
 		const cancelled = cancelPending;
 		cancelPending = false;
@@ -108,6 +111,7 @@ export function useVoiceInput(
 		recorder.onError((res) => {
 			clearElapsedTimer();
 			recording.value = false;
+			stopRequested = false;
 			elapsed.value = 0;
 			cancelPending = false;
 			if (disposed) return;
@@ -129,7 +133,7 @@ export function useVoiceInput(
 		return recorder;
 	}
 
-	/** 点击开始录音：幂等防重入（录音中/转写中/发送中不重复起录） */
+	/** 按住开始录音：幂等防重入（录音中/转写中/发送中不重复起录） */
 	function start(): boolean {
 		if (
 			!supported.value ||
@@ -141,6 +145,7 @@ export function useVoiceInput(
 			return false;
 		}
 		cancelPending = false;
+		stopRequested = false;
 		startedAt = Date.now();
 		// 未授权时 start() 自动弹授权窗；拒绝走 onError(auth deny) → 引导 openSetting
 		const rec = ensureRecorder();
@@ -150,15 +155,17 @@ export function useVoiceInput(
 		return true;
 	}
 
-	/** 点击停止录音 → recorder.onStop → 上传转写 */
+	/** 松手停止录音 → recorder.onStop → 上传转写（幂等，重复调用只 stop 一次） */
 	function stop() {
-		if (!recording.value) return;
+		if (!recording.value || stopRequested) return;
+		stopRequested = true;
 		try {
 			recorder?.stop();
 		} catch {
 			// 已停止/未起录时 stop 抛错：按取消收尾
 			clearElapsedTimer();
 			recording.value = false;
+			stopRequested = false;
 			elapsed.value = 0;
 			cancelPending = false;
 		}
@@ -166,23 +173,19 @@ export function useVoiceInput(
 
 	/** 取消本次录音：停止且不上传（onStop 里按取消标记丢弃） */
 	function cancel() {
-		if (!recording.value) return;
+		if (!recording.value || stopRequested) return;
+		stopRequested = true;
 		cancelPending = true;
 		try {
 			recorder?.stop();
 		} catch {
 			cancelPending = false;
+			stopRequested = false;
 			clearElapsedTimer();
 			recording.value = false;
 			elapsed.value = 0;
 			toast("已取消");
 		}
-	}
-
-	/** 点按切换：未录 → 开始；录音中 → 结束并转写 */
-	function toggle() {
-		if (recording.value) stop();
-		else start();
 	}
 
 	/** 组件/页面销毁：停止录音与计时，忽略迟到回调 */
@@ -191,12 +194,14 @@ export function useVoiceInput(
 		clearElapsedTimer();
 		if (recording.value) {
 			cancelPending = true;
+			stopRequested = true;
 			try {
 				recorder?.stop();
 			} catch {
 				// 已停止/未起录时忽略
 			}
 			recording.value = false;
+			stopRequested = false;
 			elapsed.value = 0;
 		}
 	}
@@ -213,7 +218,6 @@ export function useVoiceInput(
 		start,
 		stop,
 		cancel,
-		toggle,
 		dispose,
 	};
 }

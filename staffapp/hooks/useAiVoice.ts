@@ -3,7 +3,7 @@ import { MAX_VOICE_MS, useVoiceInput } from "./useVoiceInput";
 
 /**
  * 小芬语音输入交互状态（ai-chat-sheet 半屏弹层与 pages/ai/chat 整页共用）:
- * 文字模式 ⇄ 语音模式切换、点击说话/点击停止、转写结果（可编辑）发送/取消/重新说。
+ * 文字模式 ⇄ 语音模式切换、按住说话/松手结束、转写结果（可编辑）发送/取消/重新说。
  * 只搭状态与动作，模板与视觉各自随入口主题；发送直接复用 useAiChat.send（trim 非空 + sending 互斥）。
  */
 
@@ -54,8 +54,8 @@ export function useAiVoice(options: UseAiVoiceOptions) {
 	const voiceButtonLabel = computed(() => {
 		if (transcribing.value) return "正在识别…";
 		if (options.sending.value) return "小芬回复中…";
-		if (recording.value) return "点击停止";
-		return "点击说话";
+		if (recording.value) return "松开 结束";
+		return "按住 说话";
 	});
 
 	const voiceTip = computed(() => {
@@ -64,7 +64,7 @@ export function useAiVoice(options: UseAiVoiceOptions) {
 		if (recording.value) {
 			return `录音中 ${elapsedLabel.value} / 最长 ${maxSeconds} 秒`;
 		}
-		return `点击按钮说话，单次最长 ${maxSeconds} 秒`;
+		return `按住按钮说话，单次最长 ${maxSeconds} 秒`;
 	});
 
 	/** 转写结果是否可发送（非空 + 非 sending） */
@@ -99,11 +99,15 @@ export function useAiVoice(options: UseAiVoiceOptions) {
 		else enterVoiceMode();
 	}
 
-	/** 点语音大按钮：开始录音 ⇄ 结束录音并转写（sending/transcribing 时不可起录） */
-	function onVoiceButtonTap() {
+	/** 按住语音大按钮（touchstart）：开始录音（sending/transcribing 时不可起录） */
+	function onVoicePressStart() {
 		if (options.sending.value || transcribing.value) return;
+		voice.start();
+	}
+
+	/** 松开语音大按钮（touchend/touchcancel）：结束录音并转写（未起录时幂等无操作） */
+	function onVoicePressEnd() {
 		if (recording.value) voice.stop();
-		else voice.start();
 	}
 
 	/** 取消录音（不上传，等 onStop 丢弃后提示已取消） */
@@ -122,12 +126,11 @@ export function useAiVoice(options: UseAiVoiceOptions) {
 		resultOpen.value = false;
 	}
 
-	/** 重新说：丢弃转写结果并立即重新起录（sending/transcribing 时只丢弃） */
+	/** 重新说：丢弃转写结果并回到语音模式（长按语义下需重新按住按钮起录，不自动起录） */
 	function retryVoice() {
 		if (options.sending.value) return;
 		discardResult();
 		if (!voiceMode.value) enterVoiceMode();
-		if (!transcribing.value) voice.start();
 	}
 
 	/** 发送转写结果：trim 非空 + sending 互斥，复用现有发送流程 */
@@ -164,7 +167,8 @@ export function useAiVoice(options: UseAiVoiceOptions) {
 		enterVoiceMode,
 		exitVoiceMode,
 		toggleVoiceMode,
-		onVoiceButtonTap,
+		onVoicePressStart,
+		onVoicePressEnd,
 		cancelRecording,
 		setResultText,
 		discardResult,

@@ -91,6 +91,7 @@ describe("useAiVoice 语音模式与转写结果", () => {
 		expect(ai.voiceMode.value).toBe(true);
 		expect(inputFocus.value).toBe(false);
 		expect(onEnterVoice).toHaveBeenCalledTimes(1);
+		expect(ai.voiceButtonLabel.value).toBe("按住 说话");
 
 		ai.toggleVoiceMode();
 		expect(ai.voiceMode.value).toBe(false);
@@ -98,18 +99,19 @@ describe("useAiVoice 语音模式与转写结果", () => {
 		expect(inputFocus.value).toBe(true);
 	});
 
-	it("点击语音按钮开始录音，再点结束并转写；结果进入可编辑结果卡", async () => {
+	it("按住语音按钮开始录音，松手结束并转写；结果进入可编辑结果卡", async () => {
 		const { ai } = setup();
 		ai.toggleVoiceMode();
-		ai.onVoiceButtonTap();
+		expect(ai.voiceButtonLabel.value).toBe("按住 说话");
+		ai.onVoicePressStart();
 		expect(ai.recording.value).toBe(true);
-		expect(ai.voiceButtonLabel.value).toBe("点击停止");
+		expect(ai.voiceButtonLabel.value).toBe("松开 结束");
 
 		vi.advanceTimersByTime(1250);
 		expect(ai.elapsedLabel.value).toBe("00:01");
 		expect(ai.voiceTip.value).toBe("录音中 00:01 / 最长 60 秒");
 
-		ai.onVoiceButtonTap();
+		ai.onVoicePressEnd();
 		expect(recorder.stop).toHaveBeenCalledTimes(1);
 		mallUploadMock.mockResolvedValue({ data: { text: "帮我查一下在途单" } });
 		recorder.emitStop("/tmp/voice.mp3");
@@ -120,6 +122,29 @@ describe("useAiVoice 语音模式与转写结果", () => {
 		expect(ai.resultOpen.value).toBe(true);
 		expect(ai.resultText.value).toBe("帮我查一下在途单");
 		expect(ai.transcribing.value).toBe(false);
+		expect(ai.voiceButtonLabel.value).toBe("按住 说话");
+	});
+
+	it("点按不切换录音状态：只有按住开始、松手停止", () => {
+		const { ai } = setup();
+		ai.toggleVoiceMode();
+		// 未按住就松手（如空触摸/取消）幂等无操作
+		ai.onVoicePressEnd();
+		expect(ai.recording.value).toBe(false);
+		expect(recorder.stop).not.toHaveBeenCalled();
+
+		ai.onVoicePressStart();
+		expect(ai.recording.value).toBe(true);
+		// 按住期间重复 touchstart 不重复起录
+		ai.onVoicePressStart();
+		expect(recorder.start).toHaveBeenCalledTimes(1);
+
+		// 松手结束一次后，再松手不重复 stop
+		ai.onVoicePressEnd();
+		ai.onVoicePressEnd();
+		expect(recorder.stop).toHaveBeenCalledTimes(1);
+		recorder.emitStop("/tmp/voice.mp3");
+		expect(ai.recording.value).toBe(false);
 	});
 
 	it("编辑后的转写结果发送：trim 后走现有 send，清空结果但保留语音模式", () => {
@@ -135,7 +160,7 @@ describe("useAiVoice 语音模式与转写结果", () => {
 		expect(ai.voiceMode.value).toBe(true);
 	});
 
-	it("空白结果不可发送；取消/重新说分别丢弃与重新起录", () => {
+	it("空白结果不可发送；取消/重新说分别丢弃与回到按住说话", () => {
 		const { ai, send } = setup();
 		ai.toggleVoiceMode();
 		ai.resultOpen.value = true;
@@ -151,8 +176,11 @@ describe("useAiVoice 语音模式与转写结果", () => {
 		ai.resultText.value = "上一次识别";
 		ai.retryVoice();
 		expect(ai.resultOpen.value).toBe(false);
-		expect(ai.recording.value).toBe(true);
-		expect(recorder.start).toHaveBeenCalledTimes(1);
+		expect(ai.resultText.value).toBe("");
+		expect(ai.voiceMode.value).toBe(true);
+		// 长按语义下重新说不自动起录，等用户重新按住按钮
+		expect(ai.recording.value).toBe(false);
+		expect(recorder.start).not.toHaveBeenCalled();
 	});
 
 	it("sending 互斥：回复中不可起录/重新说/发送，按钮显示回复中", () => {
@@ -162,11 +190,14 @@ describe("useAiVoice 语音模式与转写结果", () => {
 		ai.resultText.value = "查库存";
 		sending.value = true;
 
-		ai.onVoiceButtonTap();
+		ai.onVoicePressStart();
 		expect(ai.recording.value).toBe(false);
 		expect(recorder.start).not.toHaveBeenCalled();
 		expect(ai.voiceButtonLabel.value).toBe("小芬回复中…");
 		expect(ai.voiceBusy.value).toBe(true);
+
+		ai.onVoicePressEnd();
+		expect(recorder.stop).not.toHaveBeenCalled();
 
 		ai.sendResult();
 		expect(send).not.toHaveBeenCalled();
@@ -179,7 +210,7 @@ describe("useAiVoice 语音模式与转写结果", () => {
 	it("取消录音：停止录音且结果卡不出现", () => {
 		const { ai } = setup();
 		ai.toggleVoiceMode();
-		ai.onVoiceButtonTap();
+		ai.onVoicePressStart();
 		vi.advanceTimersByTime(1200);
 		ai.cancelRecording();
 		expect(recorder.stop).toHaveBeenCalledTimes(1);
@@ -194,7 +225,7 @@ describe("useAiVoice 语音模式与转写结果", () => {
 	it("录音中切回文字模式或关闭弹层会取消录音", () => {
 		const { ai } = setup();
 		ai.toggleVoiceMode();
-		ai.onVoiceButtonTap();
+		ai.onVoicePressStart();
 		ai.exitVoiceMode(false);
 		expect(ai.voiceMode.value).toBe(false);
 		expect(recorder.stop).toHaveBeenCalledTimes(1);
@@ -202,7 +233,7 @@ describe("useAiVoice 语音模式与转写结果", () => {
 		// 再起一次，模拟关闭弹层
 		recorder.emitStop("/tmp/cancel1.mp3");
 		ai.toggleVoiceMode();
-		ai.onVoiceButtonTap();
+		ai.onVoicePressStart();
 		ai.cancelOnClose();
 		expect(recorder.stop).toHaveBeenCalledTimes(2);
 	});
