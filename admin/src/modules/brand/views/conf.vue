@@ -43,6 +43,44 @@ const { service } = useCool();
 const { t } = useI18n();
 const brandList = ref([]);
 
+/**
+ * 美丽俱乐部根地址校验：允许留空（该品牌不接入美丽俱乐部时）；
+ * 非空时必须为 http/https 根地址，不能带空白、查询参数、# 片段或 /api/... 路径后缀。
+ * 下游会拼接 /api/open/itemcode/events、/api/open/staff/wecom-session、
+ * /api/staff/auth/exchange 等路径，带后缀会导致 URL 错误。
+ */
+function validateMallBaseUrl(_rule: any, value: any, callback: (err?: Error) => void) {
+	const raw = String(value ?? "").trim();
+	if (!raw) {
+		callback();
+		return;
+	}
+	if (/\s/.test(raw)) {
+		callback(new Error("地址不能包含空白字符"));
+		return;
+	}
+	let url: URL;
+	try {
+		url = new URL(raw);
+	} catch {
+		callback(new Error("请输入合法 URL，如 https://mall.example.com"));
+		return;
+	}
+	if (url.protocol !== "http:" && url.protocol !== "https:") {
+		callback(new Error("仅支持 http:// 或 https:// 开头"));
+		return;
+	}
+	if (url.search || url.hash) {
+		callback(new Error("地址不能带查询参数或 # 片段"));
+		return;
+	}
+	if (/\/api(\/|$)/.test(url.pathname)) {
+		callback(new Error("请填写根地址，不要包含 /api/... 路径后缀"));
+		return;
+	}
+	callback();
+}
+
 // cl-upsert
 const Upsert = useUpsert({
 	items: [
@@ -94,15 +132,33 @@ const Upsert = useUpsert({
 			},
 		},
 		{
-			label: t("美丽俱乐部地址"),
+			renderLabel({ h }) {
+				return h("span", null, [
+					t("美丽俱乐部地址"),
+					h(ElTooltip, {
+						content: "影响范围：① 员工票签发接口返回给员工端作为换商城会话的基底地址；② 企业微信登录换取 userid（{地址}/api/open/staff/wecom-session）；③ 事件发件箱投递（{地址}/api/open/itemcode/events）。请填写根地址（如 https://mall.example.com），不要带 /api/... 路径后缀；留空会导致三条链路失败。",
+						placement: "top"
+					}, {
+						default: () => h("span", {
+							style: "display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; border: 1px solid #d9d9d9; color: #999; font-size: 12px; cursor: pointer; margin-left: 4px;"
+						}, "?")
+					})
+				]);
+			},
 			prop: "mallBaseUrl",
 			component: {
 				name: "el-input",
 				props: {
 					clearable: true,
-					placeholder: "如 https://mall.example.com；员工票换取商城会话的基底地址，签票依赖"
+					placeholder: "根地址，如 https://mall.example.com（不要带 /api/... 后缀）"
 				}
 			},
+			rules: [
+				{
+					validator: validateMallBaseUrl,
+					trigger: "blur"
+				}
+			]
 		},
 		{
 			label: t("小程序appid"),
@@ -159,7 +215,7 @@ const Table = useTable({
 			label: t("美丽俱乐部地址"),
 			prop: "mallBaseUrl",
 			minWidth: 160,
-			formatter: (row: any) => row.mallBaseUrl || "（未配置，签票会失败）",
+			formatter: (row: any) => row.mallBaseUrl || "（未配置，签票/企微登录/事件推送均会失败）",
 		},
 		{ label: t("企业微信客服id"), prop: "corpId", minWidth: 120 },
 		{ label: t("客服电话"), prop: "servicePhone", minWidth: 120 },
