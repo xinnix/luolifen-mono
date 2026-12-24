@@ -159,8 +159,10 @@ export function useAutoSave(
     console.log('开始执行自动保存...');
 
     try {
+      // loading/binding 为前端在途中间态，不得写入草稿：恢复时不会有请求去推进它，会永久卡住出库校验
       const validItems = scannedItems.value.filter(
-        (item: any) => !item.loadError && item.status !== 'loading'
+        (item: any) =>
+          !item.loadError && item.status !== 'loading' && item.status !== 'binding'
       );
 
       if (validItems.length === 0) {
@@ -292,8 +294,10 @@ export function useAutoSave(
       return null;
     }
 
+    // 同自动保存：过滤掉 loadError 与 loading/binding 在途中间态
     const validItems = scannedItems.value.filter(
-      (item: any) => !item.loadError && item.status !== 'loading'
+      (item: any) =>
+        !item.loadError && item.status !== 'loading' && item.status !== 'binding'
     );
 
     if (validItems.length === 0) {
