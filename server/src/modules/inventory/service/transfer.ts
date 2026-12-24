@@ -224,19 +224,89 @@ export class InventoryTransferService extends BaseService {
       );
     }
 
-    // 纵深防御:暂存单内的码若已在途(转运中),说明单据状态与码状态不一致
-    // (如出库后单据被误改回暂存),此时删除会让码永久卡"转运中",必须禁止
+    // 纵深防御:暂存单内的码若已在途(转运中),需要区分在途状态的归属后再放行/拦截:
+    // - 若码在途由其他流转中单据持有(如本暂存单是陈旧草稿,码已经由另一张单发出),
+    //   或处于收货异常挂起(归属异常流转单),删除本暂存单不会改变码的流转状态,放行;
+    // - 若在途码没有任何其他单据认领,说明单据与码状态脱节(如历史事故残留),
+    //   删除会让码永久卡"转运中",仍禁止删除
+    const stagedCodeMap = new Map<string, string[]>();
+    const allStagedCodes = new Set<string>();
     for (const transfer of transfers) {
       const codes = this.expandClaimedCodes(transfer.scannedMetadata);
       if (codes.length === 0) continue;
-      const inTransitCodes = await this.itemCodeCodeEntity.findBy({
-        codeValue: In(codes),
-        transferStatus: CodeTransferStatus.IN_TRANSIT,
+      stagedCodeMap.set(transfer.transferOrderNumber, codes);
+      codes.forEach(code => allStagedCodes.add(code));
+    }
+    if (stagedCodeMap.size > 0) {
+      const inTransitRows = await manager.find(this.itemCodeCodeEntity.target, {
+        where: {
+          codeValue: In(Array.from(allStagedCodes)),
+          transferStatus: CodeTransferStatus.IN_TRANSIT,
+        },
+        select: ['codeValue', 'exceptionPending', 'exceptionTransferId'],
       });
-      if (inTransitCodes.length > 0) {
-        throw new CoolCommException(
-          `流转单 ${transfer.transferOrderNumber} 内存在转运中的产品码,数据状态异常,禁止删除,请联系管理员处理`
+      if (inTransitRows.length > 0) {
+        const inTransitSet = new Set(inTransitRows.map(r => r.codeValue));
+        const ownedCodes = new Set<string>();
+        // 其他流转中单据认领的码(扫描明细箱码展开 + productCodes 列)
+        const activeTransfers = await manager.find(
+          this.transferEntity.target,
+          {
+            where: { status: TransferStatus.IN_TRANSIT },
+            select: ['id', 'scannedMetadata', 'productCodes'],
+          }
         );
+        for (const active of activeTransfers) {
+          if (idList.includes(active.id)) continue;
+          for (const code of this.expandClaimedCodes(active.scannedMetadata)) {
+            ownedCodes.add(code);
+          }
+          for (const code of active.productCodes || []) {
+            ownedCodes.add(code);
+          }
+        }
+        // 收货异常挂起码:在途状态归属其异常流转单
+        const exceptionTransferIds = Array.from(
+          new Set(
+            inTransitRows
+              .filter(
+                r =>
+                  r.exceptionPending === 1 &&
+                  r.exceptionTransferId != null &&
+                  !idList.includes(r.exceptionTransferId)
+              )
+              .map(r => r.exceptionTransferId)
+          )
+        );
+        if (exceptionTransferIds.length > 0) {
+          const exceptionTransfers = await manager.find(
+            this.transferEntity.target,
+            {
+              where: { id: In(exceptionTransferIds) },
+              select: ['id'],
+            }
+          );
+          const validExceptionIds = new Set(exceptionTransfers.map(t => t.id));
+          for (const row of inTransitRows) {
+            if (
+              row.exceptionPending === 1 &&
+              row.exceptionTransferId != null &&
+              validExceptionIds.has(row.exceptionTransferId)
+            ) {
+              ownedCodes.add(row.codeValue);
+            }
+          }
+        }
+        for (const [orderNumber, codes] of stagedCodeMap) {
+          const uncovered = codes.filter(
+            code => inTransitSet.has(code) && !ownedCodes.has(code)
+          );
+          if (uncovered.length > 0) {
+            throw new CoolCommException(
+              `流转单 ${orderNumber} 内产品码 ${uncovered.join(',')} 处于转运中且无其他流转单认领,数据状态异常,禁止删除,请联系管理员处理`
+            );
+          }
+        }
       }
     }
 
