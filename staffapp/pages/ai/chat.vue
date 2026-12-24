@@ -1,7 +1,13 @@
 <template>
 	<cl-page>
 		<experience-bar />
-		<view class="ai-chat">
+		<!-- 全屏兜底监听：手指滑出按钮区域/松在页面任意处也能结束录音（处理函数未录音时幂等） -->
+		<view
+			class="ai-chat"
+			@touchmove="onVoicePressMove"
+			@touchend="onVoicePressEnd"
+			@touchcancel="onVoicePressEnd"
+		>
 			<!-- 合规条(demo 范式:常驻在对话区上方) -->
 			<view class="ai-notice">
 				<text class="ai-notice-text">内容由 AI 生成,仅供参考,请注意甄别</text>
@@ -119,14 +125,19 @@
 					<ui-icon name="mic" :size="36" :color="voiceMode ? '#2563EB' : '#64748B'" />
 				</view>
 				<!-- #endif -->
-				<!-- 语音模式：大按钮按住说话/松手结束 + 键盘图标切回文字输入 -->
+				<!-- 语音模式：大按钮按住说话/松手结束（上滑取消）+ 键盘图标切回文字输入 -->
 				<template v-if="voiceMode">
 					<view
 						class="voice-btn"
-						:class="{ 'is-recording': recording, 'is-busy': voiceBusy }"
-						@touchstart="onVoicePressStart"
-						@touchend="onVoicePressEnd"
-						@touchcancel="onVoicePressEnd"
+						:class="{
+							'is-recording': recording,
+							'is-cancel': recording && cancelPending,
+							'is-busy': voiceBusy,
+						}"
+						@touchstart.stop.prevent="onVoicePressStart"
+						@touchmove.stop.prevent="onVoicePressMove"
+						@touchend.stop="onVoicePressEnd"
+						@touchcancel.stop="onVoicePressEnd"
 					>
 						<view v-if="recording" class="voice-dot"></view>
 						<view v-if="recording" class="voice-wave">
@@ -220,6 +231,7 @@ const {
 	supported: voiceSupported,
 	recording,
 	transcribing,
+	cancelPending,
 	elapsedLabel,
 	voiceBusy,
 	voiceButtonLabel,
@@ -227,6 +239,7 @@ const {
 	exitVoiceMode,
 	toggleVoiceMode,
 	onVoicePressStart,
+	onVoicePressMove,
 	onVoicePressEnd,
 	cancelRecording,
 	setResultText,
@@ -572,6 +585,11 @@ onUnload(() => {
 		&.is-recording {
 			background-color: #dc2626;
 			animation: voicePulse 1.2s ease-in-out infinite;
+		}
+
+		&.is-cancel {
+			background-color: #64748b;
+			animation: none;
 		}
 
 		&.is-busy {

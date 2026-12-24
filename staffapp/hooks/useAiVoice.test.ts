@@ -21,19 +21,32 @@ async function flushPromises() {
 	for (let i = 0; i < 5; i++) await Promise.resolve();
 }
 
-function createRecorderStub() {
+function createRecorderStub(autoStart = true) {
+	let startCb: (() => void) | null = null;
 	let stopCb: ((res: { tempFilePath?: string }) => void) | null = null;
 	let errorCb: ((res: { errMsg?: string }) => void) | null = null;
-	const start = vi.fn();
+	let auto = autoStart;
+	const start = vi.fn(() => {
+		if (auto) startCb?.();
+	});
 	const stop = vi.fn();
 	return {
 		start,
 		stop,
+		setAutoStart(v: boolean) {
+			auto = v;
+		},
+		onStart(cb: () => void) {
+			startCb = cb;
+		},
 		onStop(cb: (res: { tempFilePath?: string }) => void) {
 			stopCb = cb;
 		},
 		onError(cb: (res: { errMsg?: string }) => void) {
 			errorCb = cb;
+		},
+		emitStart() {
+			startCb?.();
 		},
 		emitStop(tempFilePath?: string) {
 			stopCb?.({ tempFilePath });
@@ -109,7 +122,7 @@ describe("useAiVoice 语音模式与转写结果", () => {
 
 		vi.advanceTimersByTime(1250);
 		expect(ai.elapsedLabel.value).toBe("00:01");
-		expect(ai.voiceTip.value).toBe("录音中 00:01 / 最长 60 秒");
+		expect(ai.voiceTip.value).toBe("录音中 00:01 / 最长 60 秒，上滑取消");
 
 		ai.onVoicePressEnd();
 		expect(recorder.stop).toHaveBeenCalledTimes(1);
@@ -144,6 +157,71 @@ describe("useAiVoice 语音模式与转写结果", () => {
 		ai.onVoicePressEnd();
 		expect(recorder.stop).toHaveBeenCalledTimes(1);
 		recorder.emitStop("/tmp/voice.mp3");
+		expect(ai.recording.value).toBe(false);
+	});
+
+	it("上滑超过阈值松手取消不上传，滑回阈值内恢复为正常结束", () => {
+		const { ai } = setup();
+		ai.toggleVoiceMode();
+		ai.onVoicePressStart({ touches: [{ clientY: 500 }] });
+		expect(ai.recording.value).toBe(true);
+		expect(ai.cancelPending.value).toBe(false);
+
+		// 上滑 40px 达标 → 取消态
+		ai.onVoicePressMove({ touches: [{ clientY: 460 }] });
+		expect(ai.cancelPending.value).toBe(true);
+		expect(ai.voiceButtonLabel.value).toBe("松开 取消");
+		expect(ai.voiceTip.value).toBe("松开手指取消本次录音");
+
+		// 未达阈值（差 1px）仍是录音态
+		ai.onVoicePressMove({ touches: [{ clientY: 461 }] });
+		expect(ai.cancelPending.value).toBe(false);
+		expect(ai.voiceButtonLabel.value).toBe("松开 结束");
+
+		// 再次上滑取消后松手：取消录音不上传
+		ai.onVoicePressMove({ touches: [{ clientY: 450 }] });
+		expect(ai.cancelPending.value).toBe(true);
+		ai.onVoicePressEnd();
+		expect(recorder.stop).toHaveBeenCalledTimes(1);
+		expect(ai.cancelPending.value).toBe(false);
+		vi.advanceTimersByTime(1200);
+		recorder.emitStop("/tmp/up-cancel.mp3");
+		expect(toastMock).toHaveBeenCalledWith("已取消");
+		expect(mallUploadMock).not.toHaveBeenCalled();
+		expect(ai.resultOpen.value).toBe(false);
+		expect(ai.recording.value).toBe(false);
+	});
+
+	it("手指滑出按钮区域松手（全屏兜底 touchend）同样立即结束并转写", async () => {
+		const { ai } = setup();
+		ai.toggleVoiceMode();
+		ai.onVoicePressStart({ touches: [{ clientY: 500 }] });
+		vi.advanceTimersByTime(1200);
+		// 手指向下滑出按钮区域（未上滑取消），全屏容器收到 touchend
+		ai.onVoicePressMove({ touches: [{ clientY: 700 }] });
+		expect(ai.cancelPending.value).toBe(false);
+		ai.onVoicePressEnd();
+		expect(recorder.stop).toHaveBeenCalledTimes(1);
+
+		mallUploadMock.mockResolvedValue({ data: { text: "查一下今天的门店业绩" } });
+		recorder.emitStop("/tmp/slide-out.mp3");
+		await flushPromises();
+		expect(ai.resultOpen.value).toBe(true);
+		expect(ai.resultText.value).toBe("查一下今天的门店业绩");
+	});
+
+	it("起录窗口内松手（onStart 未回调）立即收尾：onStart 后补 stop 一次", () => {
+		recorder.setAutoStart(false);
+		const { ai } = setup();
+		ai.toggleVoiceMode();
+		ai.onVoicePressStart({ touches: [{ clientY: 500 }] });
+		expect(ai.recording.value).toBe(true);
+		ai.onVoicePressEnd();
+		// onStart 前不调用底层 stop，但已记录松手
+		expect(recorder.stop).not.toHaveBeenCalled();
+		recorder.emitStart();
+		expect(recorder.stop).toHaveBeenCalledTimes(1);
+		recorder.emitStop("/tmp/window.mp3");
 		expect(ai.recording.value).toBe(false);
 	});
 
