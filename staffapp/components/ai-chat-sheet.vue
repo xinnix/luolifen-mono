@@ -1,5 +1,12 @@
 <template>
-	<view v-if="visible" class="xf-overlay">
+		<!-- 全屏兜底监听：手指滑出按钮区域/松在弹层任意处也能结束录音（处理函数未录音时幂等） -->
+		<view
+			v-if="visible"
+			class="xf-overlay"
+			@touchmove="onVoicePressMove"
+			@touchend="onVoicePressEnd"
+			@touchcancel="onVoicePressEnd"
+		>
 		<view class="xf-scrim" @tap="close"></view>
 		<view class="xf-sheet" :style="kbStyle">
 			<view class="xf-handle"></view>
@@ -117,14 +124,19 @@
 					<ui-icon name="mic" :size="32" :color="voiceMode ? '#6E47B0' : '#8A8A92'" />
 				</view>
 				<!-- #endif -->
-				<!-- 语音模式：大按钮按住说话/松手结束 + 键盘图标切回文字输入 -->
+				<!-- 语音模式：大按钮按住说话/松手结束（上滑取消）+ 键盘图标切回文字输入 -->
 				<template v-if="voiceMode">
 					<view
 						class="xf-voice-btn"
-						:class="{ 'is-recording': recording, 'is-busy': voiceBusy }"
-						@touchstart="onVoicePressStart"
-						@touchend="onVoicePressEnd"
-						@touchcancel="onVoicePressEnd"
+						:class="{
+							'is-recording': recording,
+							'is-cancel': recording && cancelPending,
+							'is-busy': voiceBusy,
+						}"
+						@touchstart.stop.prevent="onVoicePressStart"
+						@touchmove.stop.prevent="onVoicePressMove"
+						@touchend.stop="onVoicePressEnd"
+						@touchcancel.stop="onVoicePressEnd"
 					>
 						<view v-if="recording" class="xf-voice-dot"></view>
 						<view v-if="recording" class="xf-voice-wave">
@@ -250,6 +262,7 @@ const {
 	supported: voiceSupported,
 	recording,
 	transcribing,
+	cancelPending,
 	elapsedLabel,
 	voiceBusy,
 	voiceButtonLabel,
@@ -257,6 +270,7 @@ const {
 	exitVoiceMode,
 	toggleVoiceMode,
 	onVoicePressStart,
+	onVoicePressMove,
 	onVoicePressEnd,
 	cancelRecording,
 	setResultText,
@@ -661,6 +675,11 @@ function close() {
 	&.is-recording {
 		background: #b3261e;
 		animation: xfPulse 1.2s ease-in-out infinite;
+	}
+
+	&.is-cancel {
+		background: #5c5c64;
+		animation: none;
 	}
 
 	&.is-busy {

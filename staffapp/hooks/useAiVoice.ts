@@ -26,6 +26,15 @@ export function formatVoiceDuration(seconds: number): string {
 	return `${mm}:${ss}`;
 }
 
+/** 上滑取消阈值(px)：按住后手指上移超过该距离，松手取消本次录音（不上传） */
+export const CANCEL_SLIDE_PX = 40;
+
+/** 触摸事件里取第一个触点的 Y 坐标（无触点/无事件时返回 null） */
+function touchY(e?: { touches?: Array<{ clientY?: number }> }): number | null {
+	const y = e?.touches?.[0]?.clientY;
+	return typeof y === "number" ? y : null;
+}
+
 export function useAiVoice(options: UseAiVoiceOptions) {
 	/** 输入栏模式：false 文字输入 / true 语音按钮 */
 	const voiceMode = ref(false);
@@ -33,6 +42,10 @@ export function useAiVoice(options: UseAiVoiceOptions) {
 	const resultOpen = ref(false);
 	/** 转写结果（可直接编辑，发送前 trim 校验） */
 	const resultText = ref("");
+	/** 上滑取消态（按住中手指上移超过阈值，松手取消） */
+	const cancelPending = ref(false);
+	/** 本次按住起始 Y 坐标 */
+	let pressStartY: number | null = null;
 
 	const voice = useVoiceInput(
 		(text) => {
@@ -54,7 +67,7 @@ export function useAiVoice(options: UseAiVoiceOptions) {
 	const voiceButtonLabel = computed(() => {
 		if (transcribing.value) return "正在识别…";
 		if (options.sending.value) return "小芬回复中…";
-		if (recording.value) return "松开 结束";
+		if (recording.value) return cancelPending.value ? "松开 取消" : "松开 结束";
 		return "按住 说话";
 	});
 
@@ -62,7 +75,8 @@ export function useAiVoice(options: UseAiVoiceOptions) {
 		if (transcribing.value) return "正在识别语音，请稍候…";
 		if (options.sending.value) return "小芬回复中，稍后可继续语音";
 		if (recording.value) {
-			return `录音中 ${elapsedLabel.value} / 最长 ${maxSeconds} 秒`;
+			if (cancelPending.value) return "松开手指取消本次录音";
+			return `录音中 ${elapsedLabel.value} / 最长 ${maxSeconds} 秒，上滑取消`;
 		}
 		return `按住按钮说话，单次最长 ${maxSeconds} 秒`;
 	});
@@ -82,7 +96,7 @@ export function useAiVoice(options: UseAiVoiceOptions) {
 
 	/** 退出语音模式：录音中先取消；可选重新聚焦输入框（切回文字模式） */
 	function exitVoiceMode(focusInput = true) {
-		if (recording.value) voice.cancel();
+		if (recording.value) cancelRecording();
 		if (!voiceMode.value) return;
 		voiceMode.value = false;
 		if (focusInput) {
@@ -99,19 +113,40 @@ export function useAiVoice(options: UseAiVoiceOptions) {
 		else enterVoiceMode();
 	}
 
-	/** 按住语音大按钮（touchstart）：开始录音（sending/transcribing 时不可起录） */
-	function onVoicePressStart() {
+	/** 按住语音大按钮（touchstart）：记录起始位置并开始录音（sending/transcribing 时不可起录） */
+	function onVoicePressStart(e?: { touches?: Array<{ clientY?: number }> }) {
 		if (options.sending.value || transcribing.value) return;
+		pressStartY = touchY(e);
+		cancelPending.value = false;
 		voice.start();
 	}
 
-	/** 松开语音大按钮（touchend/touchcancel）：结束录音并转写（未起录时幂等无操作） */
-	function onVoicePressEnd() {
-		if (recording.value) voice.stop();
+	/** 按住中滑动（touchmove）：上滑超过阈值标记取消，滑回阈值内恢复 */
+	function onVoicePressMove(e?: { touches?: Array<{ clientY?: number }> }) {
+		if (!recording.value) return;
+		const y = touchY(e);
+		if (y == null) return;
+		const dy = pressStartY == null ? 0 : y - pressStartY;
+		cancelPending.value = dy <= -CANCEL_SLIDE_PX;
 	}
 
-	/** 取消录音（不上传，等 onStop 丢弃后提示已取消） */
+	/**
+	 * 松手（touchend/touchcancel，按钮或全屏容器兜底均可触发）：
+	 * 上滑取消态 → 取消不上传；否则结束录音并转写；未起录时幂等无操作。
+	 */
+	function onVoicePressEnd() {
+		const cancelled = cancelPending.value;
+		cancelPending.value = false;
+		pressStartY = null;
+		if (!recording.value) return;
+		if (cancelled) voice.cancel();
+		else voice.stop();
+	}
+
+	/** 取消录音（按钮/切回文字/关闭弹层；不上传，等 onStop 丢弃后提示已取消） */
 	function cancelRecording() {
+		cancelPending.value = false;
+		pressStartY = null;
 		if (recording.value) voice.cancel();
 	}
 
@@ -129,6 +164,7 @@ export function useAiVoice(options: UseAiVoiceOptions) {
 	/** 重新说：丢弃转写结果并回到语音模式（长按语义下需重新按住按钮起录，不自动起录） */
 	function retryVoice() {
 		if (options.sending.value) return;
+		cancelPending.value = false;
 		discardResult();
 		if (!voiceMode.value) enterVoiceMode();
 	}
@@ -143,11 +179,15 @@ export function useAiVoice(options: UseAiVoiceOptions) {
 
 	/** 关闭弹层/离页时取消进行中的录音 */
 	function cancelOnClose() {
+		cancelPending.value = false;
+		pressStartY = null;
 		if (recording.value) voice.cancel();
 	}
 
 	/** 销毁：停录音与计时，忽略迟到回调 */
 	function dispose() {
+		cancelPending.value = false;
+		pressStartY = null;
 		voice.dispose();
 	}
 
@@ -159,6 +199,7 @@ export function useAiVoice(options: UseAiVoiceOptions) {
 		recording,
 		transcribing,
 		elapsed,
+		cancelPending,
 		elapsedLabel,
 		voiceBusy,
 		voiceButtonLabel,
@@ -168,6 +209,7 @@ export function useAiVoice(options: UseAiVoiceOptions) {
 		exitVoiceMode,
 		toggleVoiceMode,
 		onVoicePressStart,
+		onVoicePressMove,
 		onVoicePressEnd,
 		cancelRecording,
 		setResultText,

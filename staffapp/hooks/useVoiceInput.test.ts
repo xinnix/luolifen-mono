@@ -23,19 +23,32 @@ async function flushPromises() {
 }
 
 /** 可手动触发回调的 RecorderManager 桩 */
-function createRecorderStub() {
+function createRecorderStub(autoStart = true) {
+	let startCb: (() => void) | null = null;
 	let stopCb: ((res: { tempFilePath?: string }) => void) | null = null;
 	let errorCb: ((res: { errMsg?: string }) => void) | null = null;
-	const start = vi.fn();
+	let auto = autoStart;
+	const start = vi.fn(() => {
+		if (auto) startCb?.();
+	});
 	const stop = vi.fn();
 	return {
 		start,
 		stop,
+		setAutoStart(v: boolean) {
+			auto = v;
+		},
+		onStart(cb: () => void) {
+			startCb = cb;
+		},
 		onStop(cb: (res: { tempFilePath?: string }) => void) {
 			stopCb = cb;
 		},
 		onError(cb: (res: { errMsg?: string }) => void) {
 			errorCb = cb;
+		},
+		emitStart() {
+			startCb?.();
 		},
 		emitStop(tempFilePath?: string) {
 			stopCb?.({ tempFilePath });
@@ -95,6 +108,38 @@ describe("useVoiceInput 按住说话", () => {
 		voice.stop();
 		expect(recorder.stop).toHaveBeenCalledTimes(1);
 		expect(voice.recording.value).toBe(true); // 等 onStop 回调收尾
+	});
+
+	it("起录窗口内松手（onStart 尚未回调）先记停止，onStart 后补 stop 一次", () => {
+		recorder.setAutoStart(false);
+		const voice = useVoiceInput(vi.fn());
+		voice.start();
+		voice.stop();
+		// 底层尚未 onStart，这次 stop 延后到 onStart 后执行，避免被吞
+		expect(recorder.stop).not.toHaveBeenCalled();
+
+		// 窗口内重复松手/touchcancel 不重复计 stop
+		voice.stop();
+		recorder.emitStart();
+		expect(recorder.stop).toHaveBeenCalledTimes(1);
+		expect(voice.recording.value).toBe(true);
+
+		recorder.emitStop("/tmp/window.mp3");
+		expect(voice.recording.value).toBe(false);
+	});
+
+	it("起录窗口内取消：onStart 后补 stop，onStop 按取消丢弃不上传", () => {
+		recorder.setAutoStart(false);
+		const voice = useVoiceInput(vi.fn());
+		voice.start();
+		voice.cancel();
+		expect(recorder.stop).not.toHaveBeenCalled();
+		recorder.emitStart();
+		expect(recorder.stop).toHaveBeenCalledTimes(1);
+		recorder.emitStop("/tmp/cancel-window.mp3");
+		expect(toastMock).toHaveBeenCalledWith("已取消");
+		expect(mallUploadMock).not.toHaveBeenCalled();
+		expect(voice.recording.value).toBe(false);
 	});
 
 	it("未起录时 stop 幂等无操作", () => {
