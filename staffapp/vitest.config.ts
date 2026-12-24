@@ -10,6 +10,7 @@ export default defineConfig({
 		},
 	},
 	test: {
-		include: ["utils/**/*.test.ts"],
+		// utils：纯工具函数；hooks：问小芬语音输入等组合逻辑（uni / 网络模块在用例内 stub）
+		include: ["utils/**/*.test.ts", "hooks/**/*.test.ts"],
 	},
 });

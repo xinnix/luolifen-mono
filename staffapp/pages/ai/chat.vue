@@ -2,8 +2,6 @@
 	<cl-page>
 		<experience-bar />
 		<view class="ai-chat">
-			<!-- 长按说话中央浮层:挂页面根(ai-chat 无 transform 父级) -->
-			<VoiceHoldOverlay :recording="recording" :cancel="cancelPending" />
 			<!-- 合规条(demo 范式:常驻在对话区上方) -->
 			<view class="ai-notice">
 				<text class="ai-notice-text">内容由 AI 生成,仅供参考,请注意甄别</text>
@@ -96,58 +94,78 @@
 				</scroll-view>
 			</view>
 
+			<!-- 语音识别结果卡：输入栏上方，文字可编辑后再发送/取消/重新说 -->
+			<view v-if="resultOpen" class="voice-result">
+				<AiVoiceResult
+					:text="resultText"
+					:sending="sending"
+					tone="blue"
+					@update:text="setResultText"
+					@send="sendResult"
+					@cancel="discardResult"
+					@retry="retryVoice"
+				/>
+			</view>
+
 			<!-- 输入栏 -->
-			<view class="input-bar">
+			<view class="input-bar" :class="{ 'is-voice': voiceMode }">
 				<!-- #ifdef MP-WEIXIN -->
-				<view class="mic-btn" @click="onMicHintTap">
-					<ui-icon name="mic" :size="36" color="#64748B" />
-				</view>
 				<view
-					class="input-wrap"
-					@longpress="beginVoice"
-					@touchmove="moveHold"
-					@touchend="endHold"
-					@touchcancel="endHold"
+					v-if="voiceSupported"
+					class="mic-btn"
+					:class="{ 'is-active': voiceMode }"
+					@click="toggleVoiceMode"
 				>
+					<ui-icon name="mic" :size="36" :color="voiceMode ? '#2563EB' : '#64748B'" />
+				</view>
+				<!-- #endif -->
+				<!-- 语音模式：大按钮点击说话/点击停止 + 键盘图标切回文字输入 -->
+				<template v-if="voiceMode">
+					<view
+						class="voice-btn"
+						:class="{ 'is-recording': recording, 'is-busy': voiceBusy }"
+						@click="onVoiceButtonTap"
+					>
+						<view v-if="recording" class="voice-dot"></view>
+						<view v-if="recording" class="voice-wave">
+							<view
+								v-for="i in 4"
+								:key="i"
+								class="voice-wave__bar"
+								:class="`b${i}`"
+							></view>
+						</view>
+						<text class="voice-btn-text">{{ voiceButtonLabel }}</text>
+						<text v-if="recording" class="voice-btn-time">{{ elapsedLabel }}</text>
+					</view>
+					<view class="kb-btn" @click="exitVoiceMode()">
+						<ui-icon name="keyboard" :size="36" color="#64748B" />
+					</view>
+				</template>
+				<!-- 文字模式：原生输入框 + 发送键 -->
+				<template v-else>
 					<input
 						v-model="input"
 						class="input"
 						:disabled="sending || transcribing"
 						:focus="inputFocus"
-						placeholder="可按住转文字"
+						placeholder="问库存、问收发货…"
 						placeholder-class="input-placeholder"
 						confirm-type="send"
 						@confirm="send()"
-						@longpress="beginVoice"
-						@touchmove="moveHold"
-						@touchend="endHold"
-						@touchcancel="endHold"
 					/>
-					<!-- 透明拦截层:盖住 input 承接手势(按住计时起录/快速抬起点按聚焦),input 不再是触摸目标 -->
 					<view
-						class="input-intercept"
-						@touchstart="onInterceptTouchStart"
-						@touchmove="moveHold"
-						@touchend="onInterceptTouchEnd"
-						@touchcancel="onInterceptTouchCancel"
-					/>
-				</view>
-				<!-- #endif -->
-				<!-- #ifndef MP-WEIXIN -->
-				<input
-					v-model="input"
-					class="input"
-					:disabled="sending"
-					:focus="inputFocus"
-					placeholder="问库存、问收发货…"
-					placeholder-class="input-placeholder"
-					confirm-type="send"
-					@confirm="send()"
-				/>
-				<!-- #endif -->
-				<view class="send-btn" :class="{ disabled: sending || !input.trim() }" @click="send()">
-					<text class="send-btn-text">{{ sending ? "…" : "发送" }}</text>
-				</view>
+						class="send-btn"
+						:class="{ disabled: sending || transcribing || !input.trim() }"
+						@click="send()"
+					>
+						<text class="send-btn-text">{{ sending ? "…" : "发送" }}</text>
+					</view>
+				</template>
+			</view>
+			<view v-if="voiceMode" class="voice-tip">
+				<text class="voice-tip-text">{{ voiceTip }}</text>
+				<text v-if="recording" class="voice-tip-cancel" @click="cancelRecording">取消录音</text>
 			</view>
 			<view class="footer-notice">
 				<text class="footer-notice-text">内容由 AI 生成,请确认后再执行</text>
@@ -158,13 +176,11 @@
 
 <script lang="ts" setup>
 import ExperienceBar from "/@/components/experience-bar.vue";
-import { nextTick } from "vue";
 import { onLoad, onUnload } from "@dcloudio/uni-app";
 import UiIcon from "/@/components/ui-icon.vue";
-import VoiceHoldOverlay from "/@/components/voice-hold-overlay.vue";
-import { toast } from "/@/utils/feedback";
+import AiVoiceResult from "/@/components/ai-voice-result.vue";
 import { useAiChat } from "/@/hooks/useAiChat";
-import { useVoiceInput } from "/@/hooks/useVoiceInput";
+import { useAiVoice } from "/@/hooks/useAiVoice";
 
 /**
  * 问小芬(员工端 AI 对话整页形态;交互主入口是各页「问小芬」半屏弹层)。
@@ -173,6 +189,10 @@ import { useVoiceInput } from "/@/hooks/useVoiceInput";
  * staff_chat SSE 流式 → 按登录身份查一物一码,只读),整页与弹层共用,
  * 本页只保留整页布局与 chips 显隐策略(仅空会话显示)。
  * 流式不可用(低版本微信)自动降级同步一问一答。
+ *
+ * 语音(点按说话):点左侧话筒切到语音模式(输入栏变「点击说话」大按钮,右侧键盘图标切回),
+ * 再点一次结束并转写;结果卡显示在输入栏上方可直接编辑,可发送/取消/重新说。
+ * 仅微信小程序且录音可用时显示话筒入口(H5 保持纯文字输入)。
  */
 
 const {
@@ -190,73 +210,43 @@ const {
 	dispose,
 } = useAiChat();
 
-// 长按输入框说话(assistant-voice-input-plan §5):转写文字回填输入框,可编辑再发送;
-// 仅微信小程序渲染入口(H5 预览无语音),与 sending 互斥(回复中不起录)。
-// 手势在 input 与外层 wrapper 双绑(部分平台原生组件不冒泡),composable 幂等去重。
-const { recording, transcribing, cancelPending, startHold, moveHold, endHold } = useVoiceInput(
-	(text) => {
-		input.value = text;
-	},
-	{ canHold: () => !sending.value }
-);
-
-/** 长按输入框起录:先收键盘(:focus 受控 true→false 驱动 blur)再起录 */
-function beginVoice(e: { touches: { clientY: number }[] }) {
-	inputFocus.value = false;
-	startHold(e);
-}
-
-function onMicHintTap() {
-	toast("长按输入框即可语音输入");
-}
-
-// 语音输入恒可用:输入框被透明拦截层覆盖(input 不直接接收触摸,根治长按触发原生 focus 弹键盘):
-// 快速抬起(<300ms)视为点按 → 编程式聚焦真 input(键盘弹出,光标落尾部可接受);
-// 按住 ≥350ms → 自控计时起录(替代 longpress 事件:catch 形态在部分环境吞 longpress,
-// 自控计时跨模拟器/真机行为一致)。inputFocus 用 false→nextTick(true) 模式
-// (与 tapChip 同款)保证键盘收起后再点按仍能重新聚焦。
-const INTERCEPT_TAP_MS = 300;
-const INTERCEPT_HOLD_MS = 350;
-let interceptTouchStartAt = 0;
-let interceptHoldY = 0;
-let interceptHoldTimer: ReturnType<typeof setTimeout> | null = null;
-function clearInterceptTimer() {
-	if (interceptHoldTimer) {
-		clearTimeout(interceptHoldTimer);
-		interceptHoldTimer = null;
-	}
-}
-function onInterceptTouchStart(e: { touches: { clientY: number }[] }) {
-	interceptTouchStartAt = Date.now();
-	interceptHoldY = e.touches[0]?.clientY ?? 0;
-	clearInterceptTimer();
-	interceptHoldTimer = setTimeout(() => {
-		interceptHoldTimer = null;
-		beginVoice({ touches: [{ clientY: interceptHoldY }] });
-	}, INTERCEPT_HOLD_MS);
-}
-function onInterceptTouchEnd() {
-	clearInterceptTimer();
-	endHold(); // 未起录时幂等 no-op;按住起录过则走既有收尾
-	if (!recording.value && Date.now() - interceptTouchStartAt < INTERCEPT_TAP_MS) {
-		inputFocus.value = false;
-		nextTick(() => {
-			inputFocus.value = true;
-		});
-	}
-}
-function onInterceptTouchCancel() {
-	clearInterceptTimer();
-	endHold();
-}
+// 语音输入(点按说话):转写结果独立展示在输入栏上方(可编辑),与 sending 互斥。
+const {
+	voiceMode,
+	resultOpen,
+	resultText,
+	supported: voiceSupported,
+	recording,
+	transcribing,
+	elapsedLabel,
+	voiceBusy,
+	voiceButtonLabel,
+	voiceTip,
+	exitVoiceMode,
+	toggleVoiceMode,
+	onVoiceButtonTap,
+	cancelRecording,
+	setResultText,
+	discardResult,
+	retryVoice,
+	sendResult,
+	cancelOnClose,
+	dispose: disposeVoice,
+} = useAiVoice({
+	inputFocus,
+	sending,
+	send,
+});
 
 // 进入页面兜底建会话(失败静默,发问时再走报错文案)
 onLoad(() => {
 	warmSession();
 });
 
-// 页面离开中断流式(防后台持续收流与离页兜底请求)
+// 页面离开取消录音并中断流式(防后台持续收流与离页兜底请求)
 onUnload(() => {
+	cancelOnClose();
+	disposeVoice();
 	dispose();
 });
 </script>
@@ -556,24 +546,103 @@ onUnload(() => {
 		background-color: #f1f5f9;
 		border-radius: 999rpx;
 		flex: none;
+
+		&.is-active {
+			background-color: #dbeafe;
+		}
 	}
 
-	/* input 包裹层:longpress 起录手势挂这里(input 双绑兜底不冒泡平台) */
-	.input-wrap {
+	/* 语音模式：大按钮（点击说话/点击停止）+ 键盘切回键 */
+	.voice-btn {
 		flex: 1;
 		min-width: 0;
+		height: 72rpx;
+		padding: 0 24rpx;
+		background-color: #2563eb;
+		border-radius: 999rpx;
 		display: flex;
-		position: relative;
+		align-items: center;
+		justify-content: center;
+		gap: 12rpx;
+		box-sizing: border-box;
+
+		&.is-recording {
+			background-color: #dc2626;
+			animation: voicePulse 1.2s ease-in-out infinite;
+		}
+
+		&.is-busy {
+			opacity: 0.55;
+		}
+
+		.voice-btn-text {
+			font-size: 28rpx;
+			font-weight: 500;
+			color: #ffffff;
+			line-height: 1;
+		}
+
+		.voice-btn-time {
+			font-size: 24rpx;
+			color: #ffffff;
+			opacity: 0.9;
+			line-height: 1;
+		}
+
+		.voice-dot {
+			width: 14rpx;
+			height: 14rpx;
+			border-radius: 50%;
+			background-color: #ffffff;
+			flex: none;
+			animation: voiceBlink 0.9s ease-in-out infinite;
+		}
+
+		.voice-wave {
+			height: 30rpx;
+			display: flex;
+			align-items: center;
+			gap: 4rpx;
+			flex: none;
+
+			.voice-wave__bar {
+				width: 4rpx;
+				border-radius: 999rpx;
+				background-color: #ffffff;
+				animation: voiceWave 0.8s ease-in-out infinite;
+
+				&.b1 {
+					height: 12rpx;
+					animation-delay: 0s;
+				}
+
+				&.b2 {
+					height: 26rpx;
+					animation-delay: 0.12s;
+				}
+
+				&.b3 {
+					height: 20rpx;
+					animation-delay: 0.24s;
+				}
+
+				&.b4 {
+					height: 12rpx;
+					animation-delay: 0.36s;
+				}
+			}
+		}
 	}
 
-	/* 语音拦截层:盖住 input 承接手势(长按起录/快速抬起点按聚焦),input 不接收触摸 */
-	.input-intercept {
-		position: absolute;
-		left: 0;
-		right: 0;
-		top: 0;
-		bottom: 0;
-		z-index: 2;
+	.kb-btn {
+		width: 72rpx;
+		height: 72rpx;
+		border-radius: 999rpx;
+		background-color: #f1f5f9;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		flex: none;
 	}
 
 	.send-btn {
@@ -593,6 +662,60 @@ onUnload(() => {
 			font-size: 26rpx;
 			color: #ffffff;
 		}
+	}
+}
+
+/* 语音识别结果卡（输入栏上方） */
+.voice-result {
+	margin: 0 24rpx 12rpx;
+}
+
+.voice-tip {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 18rpx;
+	padding: 0 24rpx 8rpx;
+	background-color: #ffffff;
+	font-size: 22rpx;
+	color: #94a3b8;
+
+	.voice-tip-cancel {
+		color: #dc2626;
+		font-weight: 500;
+	}
+}
+
+@keyframes voicePulse {
+	0%,
+	100% {
+		box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.35);
+	}
+
+	50% {
+		box-shadow: 0 0 0 10rpx rgba(220, 38, 38, 0);
+	}
+}
+
+@keyframes voiceBlink {
+	0%,
+	100% {
+		opacity: 1;
+	}
+
+	50% {
+		opacity: 0.3;
+	}
+}
+
+@keyframes voiceWave {
+	0%,
+	100% {
+		transform: scaleY(0.5);
+	}
+
+	50% {
+		transform: scaleY(1);
 	}
 }
 

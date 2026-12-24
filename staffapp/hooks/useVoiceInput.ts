@@ -1,59 +1,101 @@
-import { ref } from "vue";
+import { getCurrentInstance, onUnmounted, ref } from "vue";
 import { mallUpload } from "/@/cool/service/mall";
 import { toast } from "/@/utils/feedback";
 
 /**
- * 小芬「长按输入框说话」语音转文字(美丽俱乐部 assistant-voice-input-plan §2/§5):
- * 长按输入框起录(mp3, ≤60s)→ 松手上传 meiliclub /api/assistant/asr 转写 → 文字回填输入框待发送。
- * 仅微信小程序启用(H5 预览不渲染入口,调用方 #ifdef MP-WEIXIN);录音/手势/授权逻辑
- * 与 meiliclub miniapp 的 useAssistantVoice 同构,上传/会话层换 mallUpload。
- * 手势:longpress 起录 / touchmove 上滑(dy < -40px)标记取消 / touchend 收尾;
- * 入口手势由调用方在 input 与其外层 wrapper 双绑(部分平台原生组件不冒泡),startHold 幂等去重;
- * 按住中提示走 voice-hold-overlay 中央浮层(松手结束 / 上滑取消,无秒数)。
- * 授权拒绝引导 openSetting;转写结果不自动发送(识别错误可改,防污染对话历史)。
+ * 小芬「点按说话」语音转文字（半屏弹层与整页共用，美丽俱乐部 assistant-voice-input-plan §2/§5）:
+ * 点击话筒切到语音模式 → 点「点击说话」开始录音（mp3，≤60s）→ 再点一次结束并上传
+ * meiliclub /api/assistant/asr 转写 → 结果交给调用方显示（可编辑后再发送/取消/重新说）。
+ * 仅微信小程序启用（H5 / 无录音能力时 supported=false，调用方不显示语音入口）；录音/授权逻辑
+ * 与 meiliclub miniapp 的 useAssistantVoice 同构，上传/会话层换 mallUpload。
+ * 授权拒绝引导 openSetting；转写结果不自动发送（识别错误可改，防污染对话历史）。
  */
 
-/** 上滑取消阈值(px) */
-const CANCEL_SLIDE_PX = 40;
-/** 最短有效录音(ms):过短丢弃避免空识别 */
-const MIN_HOLD_MS = 800;
-/** 单次录音上限(ms):RecorderManager duration 参数,到点自动 onStop */
-const MAX_HOLD_MS = 60_000;
+/** 最短有效录音(ms)：过短丢弃避免空识别 */
+const MIN_VOICE_MS = 800;
+/** 单次录音上限(ms)：RecorderManager duration 参数，到点自动 onStop */
+export const MAX_VOICE_MS = 60_000;
+
+export interface UseVoiceInputOptions {
+	/** 返回 false 时不允许起录（如小芬回复中 sending 互斥） */
+	canStart?: () => boolean;
+}
+
+/** 当前平台是否可用录音：仅微信小程序且运行时存在 RecorderManager */
+function detectSupported(): boolean {
+	let supported = false;
+	// #ifdef MP-WEIXIN
+	supported = typeof uni !== "undefined" && typeof uni.getRecorderManager === "function";
+	// #endif
+	return supported;
+}
 
 export function useVoiceInput(
 	onTranscribed: (text: string) => void,
-	options?: { /** 返回 false 时不允许起录(如小芬回复中 sending 互斥) */ canHold?: () => boolean }
+	options?: UseVoiceInputOptions
 ) {
+	const supported = ref(detectSupported());
 	const recording = ref(false);
 	const transcribing = ref(false);
-	/** 上滑取消标记(touchmove 置位,touchend 消费) */
-	const cancelPending = ref(false);
+	/** 录音已进行秒数（UI 计时显示；到 60s 由 RecorderManager 自动停止） */
+	const elapsed = ref(0);
 
 	let recorder: UniApp.RecorderManager | null = null;
-	let holdStartAt = 0;
-	let touchStartY = 0;
+	let startedAt = 0;
+	let elapsedTimer: ReturnType<typeof setInterval> | null = null;
+	/** 取消标记：true 时本次 onStop 丢弃录音、不上传 */
+	let cancelPending = false;
+	/** 页面/弹层销毁：忽略迟到回调 */
+	let disposed = false;
 
-	/** 录音结束(松手/取消/60s 到点)→ 上传转写;取消与过短丢弃 */
+	function clearElapsedTimer() {
+		if (elapsedTimer) {
+			clearInterval(elapsedTimer);
+			elapsedTimer = null;
+		}
+	}
+
+	function startElapsedTimer() {
+		clearElapsedTimer();
+		elapsed.value = 0;
+		elapsedTimer = setInterval(() => {
+			const maxSeconds = Math.floor(MAX_VOICE_MS / 1000);
+			elapsed.value = Math.min(Math.floor((Date.now() - startedAt) / 1000), maxSeconds);
+		}, 250);
+	}
+
+	/** 录音结束（再点停止/取消/60s 到点）→ 上传转写；取消与过短丢弃 */
 	function finishRecording(tempFilePath: string | undefined) {
+		clearElapsedTimer();
 		recording.value = false;
-		const cancelled = cancelPending.value;
-		cancelPending.value = false;
-		const heldMs = Date.now() - holdStartAt;
+		elapsed.value = 0;
+		const cancelled = cancelPending;
+		cancelPending = false;
 		if (cancelled) {
-			toast("已取消");
+			if (!disposed) toast("已取消");
 			return;
 		}
-		if (!tempFilePath || heldMs < MIN_HOLD_MS) {
-			toast("说话时间太短");
+		const recordedMs = Date.now() - startedAt;
+		if (disposed) return;
+		if (!tempFilePath || recordedMs < MIN_VOICE_MS) {
+			toast("说话时间太短，请再说一次");
 			return;
 		}
 		transcribing.value = true;
 		mallUpload<{ data?: { text?: string } }>("/api/assistant/asr", tempFilePath)
 			.then((body) => {
-				const text = body?.data?.text || "";
-				if (text.trim()) onTranscribed(text);
+				if (disposed) return;
+				const text = (body?.data?.text || "").trim();
+				if (text) {
+					onTranscribed(text);
+				} else {
+					toast("没听清，请再说一次");
+				}
 			})
-			.catch((e: any) => toast(e?.message || "识别失败,请重试"))
+			.catch((e: any) => {
+				if (disposed) return;
+				toast(e?.message || "识别失败，请重试");
+			})
 			.finally(() => {
 				transcribing.value = false;
 			});
@@ -64,13 +106,16 @@ export function useVoiceInput(
 		recorder = uni.getRecorderManager();
 		recorder.onStop((res) => finishRecording(res.tempFilePath));
 		recorder.onError((res) => {
+			clearElapsedTimer();
 			recording.value = false;
-			cancelPending.value = false;
-			// 授权拒绝(start 时自动弹授权窗,用户拒绝后走这里):引导去设置页开权限
+			elapsed.value = 0;
+			cancelPending = false;
+			if (disposed) return;
+			// 授权拒绝(start 时自动弹授权窗，用户拒绝后走这里)：引导去设置页开权限
 			if (/auth|deny|permission/i.test(res.errMsg ?? "")) {
 				uni.showModal({
 					title: "需要录音权限",
-					content: "语音输入需要使用麦克风,请在设置中允许",
+					content: "语音输入需要使用麦克风，请在设置中允许",
 					confirmText: "去设置",
 					success: (r) => {
 						if (r.confirm) uni.openSetting();
@@ -79,49 +124,96 @@ export function useVoiceInput(
 				return;
 			}
 			console.error("录音错误:", res.errMsg);
-			toast("录音失败,请重试");
+			toast("录音失败，请重试");
 		});
 		return recorder;
 	}
 
-	function startHold(e: { touches: { clientY: number }[] }) {
-		// 幂等防重入:手势在 input 与外层 wrapper 双绑(防部分平台不冒泡),可能触发两次
-		if (recording.value || transcribing.value || options?.canHold?.() === false) return;
-		touchStartY = e.touches[0]?.clientY ?? 0;
-		holdStartAt = Date.now();
-		cancelPending.value = false;
-		// 未授权时 start() 自动弹授权窗;拒绝走 onError(auth deny)→ 引导 openSetting
-		const rec = ensureRecorder();
-		rec.start({ format: "mp3", duration: MAX_HOLD_MS });
-		recording.value = true;
-	}
-
-	function moveHold(e: { touches: { clientY: number }[] }) {
-		if (!recording.value) return;
-		const dy = (e.touches[0]?.clientY ?? 0) - touchStartY;
-		if (dy < -CANCEL_SLIDE_PX && !cancelPending.value) {
-			cancelPending.value = true;
-		} else if (dy >= -CANCEL_SLIDE_PX && cancelPending.value) {
-			// 滑回按钮区视为未取消(微信同款宽容手势)
-			cancelPending.value = false;
+	/** 点击开始录音：幂等防重入（录音中/转写中/发送中不重复起录） */
+	function start(): boolean {
+		if (
+			!supported.value ||
+			disposed ||
+			recording.value ||
+			transcribing.value ||
+			options?.canStart?.() === false
+		) {
+			return false;
 		}
+		cancelPending = false;
+		startedAt = Date.now();
+		// 未授权时 start() 自动弹授权窗；拒绝走 onError(auth deny) → 引导 openSetting
+		const rec = ensureRecorder();
+		rec.start({ format: "mp3", duration: MAX_VOICE_MS });
+		recording.value = true;
+		startElapsedTimer();
+		return true;
 	}
 
-	function endHold() {
+	/** 点击停止录音 → recorder.onStop → 上传转写 */
+	function stop() {
 		if (!recording.value) return;
 		try {
 			recorder?.stop();
-		} catch (e) {
-			// 已停止/未起录时 stop 抛错:按取消收尾
+		} catch {
+			// 已停止/未起录时 stop 抛错：按取消收尾
+			clearElapsedTimer();
+			recording.value = false;
+			elapsed.value = 0;
+			cancelPending = false;
 		}
 	}
 
+	/** 取消本次录音：停止且不上传（onStop 里按取消标记丢弃） */
+	function cancel() {
+		if (!recording.value) return;
+		cancelPending = true;
+		try {
+			recorder?.stop();
+		} catch {
+			cancelPending = false;
+			clearElapsedTimer();
+			recording.value = false;
+			elapsed.value = 0;
+			toast("已取消");
+		}
+	}
+
+	/** 点按切换：未录 → 开始；录音中 → 结束并转写 */
+	function toggle() {
+		if (recording.value) stop();
+		else start();
+	}
+
+	/** 组件/页面销毁：停止录音与计时，忽略迟到回调 */
+	function dispose() {
+		disposed = true;
+		clearElapsedTimer();
+		if (recording.value) {
+			cancelPending = true;
+			try {
+				recorder?.stop();
+			} catch {
+				// 已停止/未起录时忽略
+			}
+			recording.value = false;
+			elapsed.value = 0;
+		}
+	}
+
+	if (getCurrentInstance()) {
+		onUnmounted(dispose);
+	}
+
 	return {
+		supported,
 		recording,
 		transcribing,
-		cancelPending,
-		startHold,
-		moveHold,
-		endHold,
+		elapsed,
+		start,
+		stop,
+		cancel,
+		toggle,
+		dispose,
 	};
 }
