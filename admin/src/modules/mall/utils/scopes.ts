@@ -99,3 +99,34 @@ export function missingReadonlyScopes(current: unknown, options: ScopeOption[]):
 	const present = new Set(toScopeArray(current));
 	return options.filter(o => o.group === 'query' && !present.has(o.value));
 }
+
+/**
+ * 出站/签票三条链路硬编码要求凭据 remark 包含的关键字：
+ * 员工票签发（staff/service/ticket.ts）、事件发件箱（mall/service/outbox.ts）、
+ * 企微登录换 userid（staff/service/qywx.ts）都按 remark 含「美丽俱乐部」筛选启用凭据。
+ */
+export const MALL_CREDENTIAL_REMARK_KEYWORD = '美丽俱乐部';
+
+/** 凭据备注是否包含出站链路要求的「美丽俱乐部」关键字 */
+export function remarkHasMallKeyword(remark: unknown): boolean {
+	return String(remark ?? '').includes(MALL_CREDENTIAL_REMARK_KEYWORD);
+}
+
+/**
+ * 跨系统联调关键 scope：不勾选时接口可用但对应链路会 403 / 报错。
+ * 仅用于提示，不改变默认勾选规则（写入与员工票仍按需手动授权）。
+ */
+export const CRITICAL_INTEGRATION_SCOPES = [
+	'query:guide_stores',
+	'write:guide_stores',
+	'staff:ticket',
+] as const;
+
+/** 当前表单缺少的跨系统联调关键 scope（options 中已注册的项才提示） */
+export function missingCriticalScopes(current: unknown, options: ScopeOption[]): ScopeOption[] {
+	const present = new Set(toScopeArray(current));
+	const known = new Map(options.map(o => [o.value, o]));
+	return CRITICAL_INTEGRATION_SCOPES.filter(v => known.has(v) && !present.has(v)).map(
+		v => known.get(v) as ScopeOption
+	);
+}

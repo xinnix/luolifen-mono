@@ -77,9 +77,33 @@
 					</div>
 				</el-checkbox-group>
 				<div class="form-tip">按需最小授权；不勾选则该凭据无法调用对应接口</div>
+				<el-alert
+					v-if="addMissingCritical.length > 0"
+					type="warning"
+					:closable="false"
+					show-icon
+					class="scope-alert"
+					:title="`缺少跨系统联调关键权限：${addMissingCritical.map(o => o.value).join('、')}`">
+					<div class="scope-missing-actions">
+						<span>未勾选时员工票签发、员工端换商城会话或美导下辖门店查询/调整会失败，请按需手动勾选。</span>
+					</div>
+				</el-alert>
 			</el-form-item>
 			<el-form-item label="备注">
-				<el-input v-model="addForm.remark" placeholder="如：meiliclub 联调" maxlength="200" />
+				<el-input
+					v-model="addForm.remark"
+					placeholder="须含「美丽俱乐部」，如：美丽俱乐部-生产联调"
+					maxlength="200" />
+				<div class="form-tip">
+					备注必须包含「美丽俱乐部」：员工签票、企业微信登录、事件发件箱三条出站链路按此关键字查找凭据。
+				</div>
+				<el-alert
+					v-if="!addRemarkValid"
+					type="warning"
+					:closable="false"
+					show-icon
+					class="remark-warning-alert"
+					title="备注未包含「美丽俱乐部」：保存后员工签票、企业微信登录、事件发件箱将全部失效" />
 			</el-form-item>
 		</el-form>
 		<template #footer>
@@ -134,6 +158,7 @@ import {
 	ElButton,
 	ElCheckbox,
 	ElCheckboxGroup,
+	ElInput,
 } from 'element-plus';
 import { Plus, CopyDocument } from '@element-plus/icons-vue';
 import { useCrud, useTable, useUpsert, useSearch } from '@cool-vue/crud';
@@ -144,6 +169,9 @@ import {
 	groupScopeOptions,
 	defaultAddScopes,
 	missingReadonlyScopes,
+	missingCriticalScopes,
+	remarkHasMallKeyword,
+	MALL_CREDENTIAL_REMARK_KEYWORD,
 	toScopeArray,
 } from '../utils/scopes';
 
@@ -322,6 +350,25 @@ const CredentialScopesField = defineComponent({
 				);
 			}
 
+			// 缺员工票/美导下辖门店调整等关键权限（写入/签票不自动勾选，仅提示手动评估）
+			const missingCritical = missingCriticalScopes(current, options).filter(
+				o => o.group !== 'query'
+			);
+			if (missingCritical.length > 0) {
+				children.push(
+					h(ElAlert, {
+						type: 'warning',
+						showIcon: true,
+						closable: false,
+						class: 'scope-missing-alert',
+						title: `缺少员工端关键权限：${missingCritical
+							.map(o => `${o.value}（${o.label}）`)
+							.join('、')}`,
+						description: '未勾选时员工票签发、美导下辖门店调整会直接失败，请确认是否需要授权。',
+					})
+				);
+			}
+
 			children.push(
 				h(
 					ElCheckboxGroup,
@@ -348,6 +395,51 @@ const CredentialScopesField = defineComponent({
 			);
 
 			return h('div', { class: 'scope-field' }, children);
+		};
+	},
+});
+
+/**
+ * 编辑弹窗「备注」自定义字段：输入框 + 出站链路说明；
+ * 备注不含「美丽俱乐部」时显示醒目告警（三条出站/签票链路按此关键字筛凭据）。
+ */
+const CredentialRemarkField = defineComponent({
+	name: 'credential-remark-field',
+	inheritAttrs: false,
+	props: {
+		modelValue: { type: String, default: '' },
+		disabled: { type: Boolean, default: false },
+	},
+	emits: ['update:modelValue'],
+	setup(props, { emit }) {
+		return () => {
+			const remark = String(props.modelValue ?? '');
+			const children: any[] = [
+				h(ElInput, {
+					modelValue: remark,
+					maxlength: 200,
+					disabled: props.disabled,
+					placeholder: `须含「${MALL_CREDENTIAL_REMARK_KEYWORD}」，如：${MALL_CREDENTIAL_REMARK_KEYWORD}-生产联调`,
+					'onUpdate:modelValue': (val: string) => emit('update:modelValue', val),
+				}),
+				h(
+					'div',
+					{ class: 'form-tip' },
+					`备注必须包含「${MALL_CREDENTIAL_REMARK_KEYWORD}」：员工签票、企业微信登录、事件发件箱三条出站链路按此关键字查找凭据。`
+				),
+			];
+			if (!remarkHasMallKeyword(remark)) {
+				children.push(
+					h(ElAlert, {
+						type: 'warning',
+						showIcon: true,
+						closable: false,
+						class: 'remark-warning-alert',
+						title: `备注未包含「${MALL_CREDENTIAL_REMARK_KEYWORD}」：保存后员工签票、企业微信登录、事件发件箱将全部失效`,
+					})
+				);
+			}
+			return h('div', { class: 'remark-field' }, children);
 		};
 	},
 });
@@ -396,7 +488,10 @@ const Upsert = useUpsert({
 		{
 			label: '备注',
 			prop: 'remark',
-			component: { name: 'el-input', props: { maxlength: 200 } },
+			component: {
+				name: 'credential-remark-field',
+				vm: CredentialRemarkField,
+			} as any,
 		},
 	],
 });
@@ -421,6 +516,12 @@ const addForm = reactive({
 	scopes: [] as string[], // 默认勾「基础接口 + 只读查询」；选项晚到时在 openAdd 里补齐
 	remark: '',
 });
+
+// 签发弹窗实时提示：缺跨系统关键 scope / 备注不含「美丽俱乐部」
+const addMissingCritical = computed(() =>
+	missingCriticalScopes(addForm.scopes, scopeOptions.value)
+);
+const addRemarkValid = computed(() => remarkHasMallKeyword(addForm.remark));
 
 async function loadBrands() {
 	try {
@@ -529,6 +630,10 @@ onMounted(() => {
 	font-size: 12px;
 	color: #909399;
 	line-height: 20px;
+}
+
+.remark-warning-alert {
+	margin-top: 8px;
 }
 
 .scope-alert {
