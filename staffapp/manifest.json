@@ -152,7 +152,8 @@
         "appid" : "wx379969ae538733fc",
         "setting" : {
             "urlCheck" : true,
-            "es6" : false,
+            "es6" : true,
+            "enhance" : true,
             "minified" : true
         },
         "usingComponents" : true,
