@@ -47,6 +47,8 @@ export function useVoiceInput(
 	let cancelPending = false;
 	/** 已请求停止：等 onStop 回调期间防止重复 stop（touchend/touchcancel 幂等） */
 	let stopRequested = false;
+	/** start() 已调用但 recorder.onStart 尚未回调（异步起录窗口，首次授权/底层准备期间） */
+	let starting = false;
 	/** 页面/弹层销毁：忽略迟到回调 */
 	let disposed = false;
 
@@ -55,6 +57,15 @@ export function useVoiceInput(
 			clearInterval(elapsedTimer);
 			elapsedTimer = null;
 		}
+	}
+
+	/** 复位录音态与计时（不触发上传/提示） */
+	function resetRecordingState() {
+		clearElapsedTimer();
+		recording.value = false;
+		starting = false;
+		stopRequested = false;
+		elapsed.value = 0;
 	}
 
 	function startElapsedTimer() {
@@ -70,6 +81,7 @@ export function useVoiceInput(
 	function finishRecording(tempFilePath: string | undefined) {
 		clearElapsedTimer();
 		recording.value = false;
+		starting = false;
 		stopRequested = false;
 		elapsed.value = 0;
 		const cancelled = cancelPending;
@@ -107,12 +119,30 @@ export function useVoiceInput(
 	function ensureRecorder(): UniApp.RecorderManager {
 		if (recorder) return recorder;
 		recorder = uni.getRecorderManager();
+		recorder.onStart(() => {
+			starting = false;
+			if (disposed) {
+				try {
+					recorder?.stop();
+				} catch {
+					// 已销毁：尽力停掉底层录音
+				}
+				return;
+			}
+			// 松手/取消发生在起录窗口（onStart 之前）：此时补一次 stop，
+			// 否则起录尚未完成时调用的 stop 会被底层忽略，表现为「松手不停、再点一下才停」。
+			if (recording.value && stopRequested) {
+				try {
+					recorder?.stop();
+				} catch {
+					resetRecordingState();
+					cancelPending = false;
+				}
+			}
+		});
 		recorder.onStop((res) => finishRecording(res.tempFilePath));
 		recorder.onError((res) => {
-			clearElapsedTimer();
-			recording.value = false;
-			stopRequested = false;
-			elapsed.value = 0;
+			resetRecordingState();
 			cancelPending = false;
 			if (disposed) return;
 			// 授权拒绝(start 时自动弹授权窗，用户拒绝后走这里)：引导去设置页开权限
@@ -149,9 +179,17 @@ export function useVoiceInput(
 		startedAt = Date.now();
 		// 未授权时 start() 自动弹授权窗；拒绝走 onError(auth deny) → 引导 openSetting
 		const rec = ensureRecorder();
-		rec.start({ format: "mp3", duration: MAX_VOICE_MS });
+		// 先置态再 start：onStart 可能同步/很快回调，状态需已就绪
 		recording.value = true;
+		starting = true;
 		startElapsedTimer();
+		try {
+			rec.start({ format: "mp3", duration: MAX_VOICE_MS });
+		} catch {
+			resetRecordingState();
+			cancelPending = false;
+			return false;
+		}
 		return true;
 	}
 
@@ -159,14 +197,13 @@ export function useVoiceInput(
 	function stop() {
 		if (!recording.value || stopRequested) return;
 		stopRequested = true;
+		// 起录窗口内松手：等 onStart 再 stop，避免底层忽略这次 stop
+		if (starting) return;
 		try {
 			recorder?.stop();
 		} catch {
 			// 已停止/未起录时 stop 抛错：按取消收尾
-			clearElapsedTimer();
-			recording.value = false;
-			stopRequested = false;
-			elapsed.value = 0;
+			resetRecordingState();
 			cancelPending = false;
 		}
 	}
@@ -176,14 +213,13 @@ export function useVoiceInput(
 		if (!recording.value || stopRequested) return;
 		stopRequested = true;
 		cancelPending = true;
+		// 起录窗口内取消：等 onStart 再 stop，onStop 按 cancelPending 丢弃
+		if (starting) return;
 		try {
 			recorder?.stop();
 		} catch {
 			cancelPending = false;
-			stopRequested = false;
-			clearElapsedTimer();
-			recording.value = false;
-			elapsed.value = 0;
+			resetRecordingState();
 			toast("已取消");
 		}
 	}
@@ -200,9 +236,7 @@ export function useVoiceInput(
 			} catch {
 				// 已停止/未起录时忽略
 			}
-			recording.value = false;
-			stopRequested = false;
-			elapsed.value = 0;
+			resetRecordingState();
 		}
 	}
 
