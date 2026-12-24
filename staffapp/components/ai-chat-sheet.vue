@@ -1,8 +1,6 @@
 <template>
 	<view v-if="visible" class="xf-overlay">
 		<view class="xf-scrim" @tap="close"></view>
-		<!-- 长按说话中央浮层:挂 xf-overlay(scrim 与面板之间,z-index 内部最高) -->
-		<VoiceHoldOverlay :recording="recording" :cancel="cancelPending" />
 		<view class="xf-sheet" :style="kbStyle">
 			<view class="xf-handle"></view>
 
@@ -93,22 +91,61 @@
 				</view>
 			</view>
 
-			<view class="xf-composer">
+			<!-- 语音识别结果卡：输入栏上方，文字可编辑后再发送/取消/重新说 -->
+			<view v-if="resultOpen" class="xf-voice-result">
+				<AiVoiceResult
+					:text="resultText"
+					:sending="sending"
+					tone="purple"
+					custom-keyboard
+					@update:text="setResultText"
+					@send="sendResult"
+					@cancel="discardResult"
+					@retry="retryVoice"
+					@keyboardheightchange="onKb"
+				/>
+			</view>
+
+			<view class="xf-composer" :class="{ 'is-voice': voiceMode }">
 				<!-- #ifdef MP-WEIXIN -->
-				<view class="xf-mic" @tap="onMicHintTap">
-					<ui-icon name="mic" :size="32" color="#8A8A92" />
-				</view>
 				<view
-					class="xf-input-wrap"
-					@longpress="beginVoice"
-					@touchmove="moveHold"
-					@touchend="endHold"
-					@touchcancel="endHold"
+					v-if="voiceSupported"
+					class="xf-mic"
+					:class="{ 'is-active': voiceMode }"
+					@tap="toggleVoiceMode"
 				>
+					<ui-icon name="mic" :size="32" :color="voiceMode ? '#6E47B0' : '#8A8A92'" />
+				</view>
+				<!-- #endif -->
+				<!-- 语音模式：大按钮点击说话/点击停止 + 键盘图标切回文字输入 -->
+				<template v-if="voiceMode">
+					<view
+						class="xf-voice-btn"
+						:class="{ 'is-recording': recording, 'is-busy': voiceBusy }"
+						@tap="onVoiceButtonTap"
+					>
+						<view v-if="recording" class="xf-voice-dot"></view>
+						<view v-if="recording" class="xf-voice-wave">
+							<view
+								v-for="i in 4"
+								:key="i"
+								class="xf-voice-wave__bar"
+								:class="`b${i}`"
+							></view>
+						</view>
+						<text class="xf-voice-btn__text">{{ voiceButtonLabel }}</text>
+						<text v-if="recording" class="xf-voice-btn__time">{{ elapsedLabel }}</text>
+					</view>
+					<view class="xf-kb-btn" @tap="exitVoiceMode()">
+						<ui-icon name="keyboard" :size="32" color="#8A8A92" />
+					</view>
+				</template>
+				<!-- 文字模式：原生输入框 + 发送键 -->
+				<template v-else>
 					<input
 						v-model="input"
 						class="xf-input"
-						placeholder="可按住转文字"
+						placeholder="也可以自己打字"
 						placeholder-class="xf-input__ph"
 						confirm-type="send"
 						:focus="inputFocus"
@@ -116,38 +153,20 @@
 						:adjust-position="false"
 						@keyboardheightchange="onKb"
 						@confirm="send()"
-						@longpress="beginVoice"
-						@touchmove="moveHold"
-						@touchend="endHold"
-						@touchcancel="endHold"
 					/>
-					<!-- 透明拦截层:盖住 input 承接手势(按住计时起录/快速抬起点按聚焦),input 不再是触摸目标 -->
 					<view
-						class="input-intercept"
-						@touchstart="onInterceptTouchStart"
-						@touchmove="moveHold"
-						@touchend="onInterceptTouchEnd"
-						@touchcancel="onInterceptTouchCancel"
-					/>
-				</view>
-				<!-- #endif -->
-				<!-- #ifndef MP-WEIXIN -->
-				<input
-					v-model="input"
-					class="xf-input"
-					placeholder="也可以自己打字"
-					placeholder-class="xf-input__ph"
-					confirm-type="send"
-					:focus="inputFocus"
-					:disabled="sending"
-					:adjust-position="false"
-					@keyboardheightchange="onKb"
-					@confirm="send()"
-				/>
-				<!-- #endif -->
-				<view class="xf-send" :class="{ 'is-busy': sending }" @tap="send()">
-					<ui-icon name="send" :size="30" color="#FFFFFF" />
-				</view>
+						class="xf-send"
+						:class="{ 'is-busy': sending || transcribing }"
+						@tap="send()"
+					>
+						<ui-icon name="send" :size="30" color="#FFFFFF" />
+					</view>
+				</template>
+			</view>
+
+			<view v-if="voiceMode" class="xf-voice-tip">
+				<text class="xf-voice-tip__text">{{ voiceTip }}</text>
+				<text v-if="recording" class="xf-voice-tip__cancel" @tap="cancelRecording">取消录音</text>
 			</view>
 
 			<text class="xf-ai-line">内容由 AI 生成，请确认后再发送</text>
@@ -156,13 +175,12 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { onUnload } from "@dcloudio/uni-app";
 import UiIcon from "/@/components/ui-icon.vue";
-import VoiceHoldOverlay from "/@/components/voice-hold-overlay.vue";
-import { toast } from "/@/utils/feedback";
+import AiVoiceResult from "/@/components/ai-voice-result.vue";
 import { useAiChat } from "/@/hooks/useAiChat";
-import { useVoiceInput } from "/@/hooks/useVoiceInput";
+import { useAiVoice } from "/@/hooks/useAiVoice";
 
 /**
  * 问小芬产线半屏弹层(交互对齐 1204 设计稿):
@@ -173,6 +191,10 @@ import { useVoiceInput } from "/@/hooks/useVoiceInput";
  * 键盘:input 关掉原生顶页(adjust-position=false),监听 keyboardheightchange
  * 把整块弹层向上平移,收起时归位;H5 开发预览没有该事件时不顶起(仅影响预览)。
  * 会话在页面存续期内保留(关掉再开不丢上下文);页面卸载时 dispose 中断请求。
+ *
+ * 语音(点按说话):点左侧话筒切到语音模式(输入栏变「点击说话」大按钮,右侧键盘图标切回),
+ * 再点一次结束并转写;结果卡显示在输入栏上方可直接编辑,可发送/取消/重新说。
+ * 仅微信小程序且录音可用时显示话筒入口(H5 保持纯文字输入)。
  */
 
 const props = defineProps({
@@ -202,26 +224,6 @@ const {
 	dispose,
 } = useAiChat();
 
-/** 首次打开:问候语 + 静默建会话;之后再开保留历史 */
-let greeted = false;
-watch(
-	() => props.modelValue,
-	(v) => {
-		if (!v) return;
-		if (!greeted) {
-			greeted = true;
-			messages.value.push({ id: Date.now(), role: "assistant", content: greeting.value });
-			warmSession();
-		}
-	},
-);
-
-// 页面卸载兜底:组件内注册的页面生命周期在小程序端尽力触发,
-// 未触发时同步兜底请求自行结束,无副作用(流式尚未作为主路径)。
-onUnload(() => {
-	dispose();
-});
-
 // ============================================
 // 键盘顶起(mp-weixin:adjust-position=false + keyboardheightchange)
 // ============================================
@@ -238,70 +240,68 @@ const kbStyle = computed(() => {
 	return `bottom: ${kbHeight.value}px;`;
 });
 
-function close() {
-	// 收起弹层;键盘顶起量归位,进行中的请求照常落到会话里
-	kbHeight.value = 0;
-	visible.value = false;
-}
-
-// 长按输入框说话(assistant-voice-input-plan §5):转写文字回填输入框,可编辑再发送;
-// 仅微信小程序渲染入口(H5 预览无语音),与 sending 互斥(回复中不起录)。
-// 手势在 input 与外层 wrapper 双绑(部分平台原生组件不冒泡),composable 幂等去重。
-const { recording, transcribing, cancelPending, startHold, moveHold, endHold } = useVoiceInput(
-	(text) => {
-		input.value = text;
+// 语音输入(点按说话):转写结果独立展示在输入栏上方(可编辑),与 sending 互斥。
+const {
+	voiceMode,
+	resultOpen,
+	resultText,
+	supported: voiceSupported,
+	recording,
+	transcribing,
+	elapsedLabel,
+	voiceBusy,
+	voiceButtonLabel,
+	voiceTip,
+	exitVoiceMode,
+	toggleVoiceMode,
+	onVoiceButtonTap,
+	cancelRecording,
+	setResultText,
+	discardResult,
+	retryVoice,
+	sendResult,
+	cancelOnClose,
+	dispose: disposeVoice,
+} = useAiVoice({
+	inputFocus,
+	sending,
+	send,
+	onEnterVoice: () => {
+		// 切语音模式时收起键盘顶起量,避免弹层悬空
+		kbHeight.value = 0;
 	},
-	{ canHold: () => !sending.value }
+});
+
+/** 首次打开:问候语 + 静默建会话;之后再开保留历史 */
+let greeted = false;
+watch(
+	() => props.modelValue,
+	(v) => {
+		if (!v) {
+			// 关闭弹层时取消进行中的录音(不上传)
+			cancelOnClose();
+			return;
+		}
+		if (!greeted) {
+			greeted = true;
+			messages.value.push({ id: Date.now(), role: "assistant", content: greeting.value });
+			warmSession();
+		}
+	},
 );
 
-/** 长按输入框起录:先收键盘(:focus 受控 true→false 驱动 blur)再起录 */
-function beginVoice(e: { touches: { clientY: number }[] }) {
-	inputFocus.value = false;
-	startHold(e);
-}
+// 页面卸载兜底:组件内注册的页面生命周期在小程序端尽力触发,
+// 未触发时同步兜底请求自行结束,无副作用(流式尚未作为主路径)。
+onUnload(() => {
+	disposeVoice();
+	dispose();
+});
 
-function onMicHintTap() {
-	toast("长按输入框即可语音输入");
-}
-
-// 语音输入恒可用:输入框被透明拦截层覆盖(input 不直接接收触摸,根治长按触发原生 focus 弹键盘):
-// 快速抬起(<300ms)视为点按 → 编程式聚焦真 input(键盘弹出,光标落尾部可接受);
-// 按住 ≥350ms → 自控计时起录(替代 longpress 事件:catch 形态在部分环境吞 longpress,
-// 自控计时跨模拟器/真机行为一致)。inputFocus 用 false→nextTick(true) 模式
-// (与 tapChip 同款)保证键盘收起后再点按仍能重新聚焦。
-const INTERCEPT_TAP_MS = 300;
-const INTERCEPT_HOLD_MS = 350;
-let interceptTouchStartAt = 0;
-let interceptHoldY = 0;
-let interceptHoldTimer: ReturnType<typeof setTimeout> | null = null;
-function clearInterceptTimer() {
-	if (interceptHoldTimer) {
-		clearTimeout(interceptHoldTimer);
-		interceptHoldTimer = null;
-	}
-}
-function onInterceptTouchStart(e: { touches: { clientY: number }[] }) {
-	interceptTouchStartAt = Date.now();
-	interceptHoldY = e.touches[0]?.clientY ?? 0;
-	clearInterceptTimer();
-	interceptHoldTimer = setTimeout(() => {
-		interceptHoldTimer = null;
-		beginVoice({ touches: [{ clientY: interceptHoldY }] });
-	}, INTERCEPT_HOLD_MS);
-}
-function onInterceptTouchEnd() {
-	clearInterceptTimer();
-	endHold(); // 未起录时幂等 no-op;按住起录过则走既有收尾
-	if (!recording.value && Date.now() - interceptTouchStartAt < INTERCEPT_TAP_MS) {
-		inputFocus.value = false;
-		nextTick(() => {
-			inputFocus.value = true;
-		});
-	}
-}
-function onInterceptTouchCancel() {
-	clearInterceptTimer();
-	endHold();
+function close() {
+	// 收起弹层;取消录制中的语音,键盘顶起量归位,进行中的请求照常落到会话里
+	cancelOnClose();
+	kbHeight.value = 0;
+	visible.value = false;
 }
 </script>
 
@@ -409,8 +409,9 @@ function onInterceptTouchCancel() {
 }
 
 .xf-msgs {
-	height: 44vh;
-	flex: none;
+	/* 可收缩：转写结果卡出现时压缩消息区，避免弹层超过 max-height 溢出 */
+	flex: 0 1 44vh;
+	min-height: 240rpx;
 	padding: 4rpx 30rpx 10rpx;
 	box-sizing: border-box;
 }
@@ -615,10 +616,16 @@ function onInterceptTouchCancel() {
 .xf-mic {
 	width: 56rpx;
 	height: 56rpx;
+	border-radius: 50%;
 	display: flex;
 	align-items: center;
 	justify-content: center;
 	flex: none;
+	transition: background 0.2s ease;
+
+	&.is-active {
+		background: #efe8f7;
+	}
 }
 
 .xf-input {
@@ -629,26 +636,155 @@ function onInterceptTouchCancel() {
 	line-height: 56rpx;
 }
 
-/* input 包裹层:longpress 起录手势挂这里(input 双绑兜底不冒泡平台) */
-.xf-input-wrap {
-	flex: 1;
-	min-width: 0;
-	display: flex;
-	position: relative;
-}
-
-/* 语音拦截层:盖住 input 承接手势(长按起录/快速抬起点按聚焦),input 不接收触摸 */
-.input-intercept {
-	position: absolute;
-	left: 0;
-	right: 0;
-	top: 0;
-	bottom: 0;
-	z-index: 2;
-}
-
 .xf-input__ph {
 	color: #a8a8b0;
+}
+
+/* 语音模式：大按钮（点击说话/点击停止）+ 键盘切回键 */
+.xf-voice-btn {
+	flex: 1;
+	min-width: 0;
+	height: 68rpx;
+	padding: 0 20rpx;
+	border-radius: 999rpx;
+	background: linear-gradient(135deg, #6e47b0, #5a3596);
+	color: #ffffff;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 10rpx;
+	box-sizing: border-box;
+
+	&.is-recording {
+		background: #b3261e;
+		animation: xfPulse 1.2s ease-in-out infinite;
+	}
+
+	&.is-busy {
+		opacity: 0.55;
+	}
+}
+
+.xf-voice-btn__text {
+	font-size: 26rpx;
+	font-weight: 500;
+	line-height: 1;
+}
+
+.xf-voice-btn__time {
+	font-size: 22rpx;
+	line-height: 1;
+	opacity: 0.9;
+}
+
+.xf-voice-dot {
+	width: 14rpx;
+	height: 14rpx;
+	border-radius: 50%;
+	background: #ffffff;
+	flex: none;
+	animation: xfBlink 0.9s ease-in-out infinite;
+}
+
+.xf-voice-wave {
+	height: 28rpx;
+	display: flex;
+	align-items: center;
+	gap: 4rpx;
+	flex: none;
+}
+
+.xf-voice-wave__bar {
+	width: 4rpx;
+	border-radius: 999rpx;
+	background: #ffffff;
+	animation: xfWave 0.8s ease-in-out infinite;
+
+	&.b1 {
+		height: 12rpx;
+		animation-delay: 0s;
+	}
+
+	&.b2 {
+		height: 24rpx;
+		animation-delay: 0.12s;
+	}
+
+	&.b3 {
+		height: 18rpx;
+		animation-delay: 0.24s;
+	}
+
+	&.b4 {
+		height: 12rpx;
+		animation-delay: 0.36s;
+	}
+}
+
+.xf-kb-btn {
+	width: 56rpx;
+	height: 56rpx;
+	border-radius: 50%;
+	background: #efe8f7;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+}
+
+.xf-voice-tip {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 18rpx;
+	padding: 8rpx 30rpx 0;
+	font-size: 20rpx;
+	color: #8a8a92;
+	flex: none;
+}
+
+.xf-voice-tip__cancel {
+	color: #b3261e;
+	font-weight: 500;
+}
+
+/* 语音识别结果卡（输入栏上方） */
+.xf-voice-result {
+	margin: 10rpx 30rpx 0;
+	flex: none;
+}
+
+@keyframes xfPulse {
+	0%,
+	100% {
+		box-shadow: 0 0 0 0 rgba(179, 38, 30, 0.35);
+	}
+
+	50% {
+		box-shadow: 0 0 0 10rpx rgba(179, 38, 30, 0);
+	}
+}
+
+@keyframes xfBlink {
+	0%,
+	100% {
+		opacity: 1;
+	}
+
+	50% {
+		opacity: 0.3;
+	}
+}
+
+@keyframes xfWave {
+	0%,
+	100% {
+		transform: scaleY(0.5);
+	}
+
+	50% {
+		transform: scaleY(1);
+	}
 }
 
 .xf-send {

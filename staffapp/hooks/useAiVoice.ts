@@ -1,0 +1,176 @@
+import { computed, nextTick, ref, type Ref } from "vue";
+import { MAX_VOICE_MS, useVoiceInput } from "./useVoiceInput";
+
+/**
+ * 小芬语音输入交互状态（ai-chat-sheet 半屏弹层与 pages/ai/chat 整页共用）:
+ * 文字模式 ⇄ 语音模式切换、点击说话/点击停止、转写结果（可编辑）发送/取消/重新说。
+ * 只搭状态与动作，模板与视觉各自随入口主题；发送直接复用 useAiChat.send（trim 非空 + sending 互斥）。
+ */
+
+export interface UseAiVoiceOptions {
+	/** useAiChat 的输入框聚焦 ref（切语音收键盘、切回文字重新聚焦） */
+	inputFocus: Ref<boolean>;
+	/** useAiChat 的发送中 ref（回复中不可起录） */
+	sending: Ref<boolean>;
+	/** useAiChat 的发送方法（传入文字时直接发送该文字） */
+	send: (text?: string) => void | Promise<void>;
+	/** 进入语音模式时回调（如半屏弹层收起键盘顶起量） */
+	onEnterVoice?: () => void;
+}
+
+/** 录音时长秒数 → mm:ss（UI 计时展示） */
+export function formatVoiceDuration(seconds: number): string {
+	const s = Math.max(0, Math.floor(seconds || 0));
+	const mm = String(Math.floor(s / 60)).padStart(2, "0");
+	const ss = String(s % 60).padStart(2, "0");
+	return `${mm}:${ss}`;
+}
+
+export function useAiVoice(options: UseAiVoiceOptions) {
+	/** 输入栏模式：false 文字输入 / true 语音按钮 */
+	const voiceMode = ref(false);
+	/** 转写结果卡是否显示 */
+	const resultOpen = ref(false);
+	/** 转写结果（可直接编辑，发送前 trim 校验） */
+	const resultText = ref("");
+
+	const voice = useVoiceInput(
+		(text) => {
+			resultText.value = text;
+			resultOpen.value = true;
+		},
+		{ canStart: () => !options.sending.value }
+	);
+
+	const { supported, recording, transcribing, elapsed } = voice;
+
+	const maxSeconds = Math.floor(MAX_VOICE_MS / 1000);
+
+	/** 语音按钮不可点（识别中/小芬回复中） */
+	const voiceBusy = computed(() => transcribing.value || options.sending.value);
+
+	const elapsedLabel = computed(() => formatVoiceDuration(elapsed.value));
+
+	const voiceButtonLabel = computed(() => {
+		if (transcribing.value) return "正在识别…";
+		if (options.sending.value) return "小芬回复中…";
+		if (recording.value) return "点击停止";
+		return "点击说话";
+	});
+
+	const voiceTip = computed(() => {
+		if (transcribing.value) return "正在识别语音，请稍候…";
+		if (options.sending.value) return "小芬回复中，稍后可继续语音";
+		if (recording.value) {
+			return `录音中 ${elapsedLabel.value} / 最长 ${maxSeconds} 秒`;
+		}
+		return `点击按钮说话，单次最长 ${maxSeconds} 秒`;
+	});
+
+	/** 转写结果是否可发送（非空 + 非 sending） */
+	const canSendResult = computed(
+		() => !options.sending.value && resultText.value.trim().length > 0
+	);
+
+	/** 进入语音模式：收起键盘（inputFocus=false） */
+	function enterVoiceMode() {
+		if (!supported.value || voiceMode.value) return;
+		voiceMode.value = true;
+		options.inputFocus.value = false;
+		options.onEnterVoice?.();
+	}
+
+	/** 退出语音模式：录音中先取消；可选重新聚焦输入框（切回文字模式） */
+	function exitVoiceMode(focusInput = true) {
+		if (recording.value) voice.cancel();
+		if (!voiceMode.value) return;
+		voiceMode.value = false;
+		if (focusInput) {
+			options.inputFocus.value = false;
+			nextTick(() => {
+				options.inputFocus.value = true;
+			});
+		}
+	}
+
+	/** 点话筒图标：文字模式 ⇄ 语音模式 */
+	function toggleVoiceMode() {
+		if (voiceMode.value) exitVoiceMode();
+		else enterVoiceMode();
+	}
+
+	/** 点语音大按钮：开始录音 ⇄ 结束录音并转写（sending/transcribing 时不可起录） */
+	function onVoiceButtonTap() {
+		if (options.sending.value || transcribing.value) return;
+		if (recording.value) voice.stop();
+		else voice.start();
+	}
+
+	/** 取消录音（不上传，等 onStop 丢弃后提示已取消） */
+	function cancelRecording() {
+		if (recording.value) voice.cancel();
+	}
+
+	/** 编辑转写结果（结果卡 textarea 双向更新） */
+	function setResultText(text: string) {
+		resultText.value = text;
+	}
+
+	/** 丢弃转写结果并关闭结果卡 */
+	function discardResult() {
+		resultText.value = "";
+		resultOpen.value = false;
+	}
+
+	/** 重新说：丢弃转写结果并立即重新起录（sending/transcribing 时只丢弃） */
+	function retryVoice() {
+		if (options.sending.value) return;
+		discardResult();
+		if (!voiceMode.value) enterVoiceMode();
+		if (!transcribing.value) voice.start();
+	}
+
+	/** 发送转写结果：trim 非空 + sending 互斥，复用现有发送流程 */
+	function sendResult() {
+		const text = resultText.value.trim();
+		if (!text || options.sending.value) return;
+		discardResult();
+		options.send(text);
+	}
+
+	/** 关闭弹层/离页时取消进行中的录音 */
+	function cancelOnClose() {
+		if (recording.value) voice.cancel();
+	}
+
+	/** 销毁：停录音与计时，忽略迟到回调 */
+	function dispose() {
+		voice.dispose();
+	}
+
+	return {
+		voiceMode,
+		resultOpen,
+		resultText,
+		supported,
+		recording,
+		transcribing,
+		elapsed,
+		elapsedLabel,
+		voiceBusy,
+		voiceButtonLabel,
+		voiceTip,
+		canSendResult,
+		enterVoiceMode,
+		exitVoiceMode,
+		toggleVoiceMode,
+		onVoiceButtonTap,
+		cancelRecording,
+		setResultText,
+		discardResult,
+		retryVoice,
+		sendResult,
+		cancelOnClose,
+		dispose,
+	};
+}
