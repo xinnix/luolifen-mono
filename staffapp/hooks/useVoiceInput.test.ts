@@ -67,7 +67,7 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-describe("useVoiceInput 点按说话", () => {
+describe("useVoiceInput 按住说话", () => {
 	it("录音能力不可用时 supported=false 且不起录", () => {
 		delete uniMock.getRecorderManager;
 		const voice = useVoiceInput(vi.fn());
@@ -88,13 +88,20 @@ describe("useVoiceInput 点按说话", () => {
 		expect(voice.elapsed.value).toBe(2);
 	});
 
-	it("toggle 切换开始/停止，再点停止调 recorder.stop", () => {
+	it("松手 stop 调 recorder.stop，等 onStop 回调后收尾", () => {
 		const voice = useVoiceInput(vi.fn());
-		voice.toggle();
+		voice.start();
 		expect(voice.recording.value).toBe(true);
-		voice.toggle();
+		voice.stop();
 		expect(recorder.stop).toHaveBeenCalledTimes(1);
 		expect(voice.recording.value).toBe(true); // 等 onStop 回调收尾
+	});
+
+	it("未起录时 stop 幂等无操作", () => {
+		const voice = useVoiceInput(vi.fn());
+		voice.stop();
+		expect(recorder.stop).not.toHaveBeenCalled();
+		expect(voice.recording.value).toBe(false);
 	});
 
 	it("停止后上传转写，结果 trim 后回调 onTranscribed", async () => {
