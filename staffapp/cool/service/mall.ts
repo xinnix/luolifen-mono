@@ -1459,6 +1459,12 @@ export interface MallStaffProfitSharingLedgerDetail {
 	/** 门店比例（bps），如 1000 = 10% */
 	storeRateBps: number;
 	storeAmountFen: number;
+	/** 美容师比例（bps）；规则未配置美容师分账时可能缺省或为 0 */
+	beauticianRateBps?: number | null;
+	/** 美容师分得金额（分） */
+	beauticianAmountFen?: number | null;
+	/** 美容师外部 id（对应 expert 档案）；未配置为 null */
+	beauticianExternalId?: number | null;
 	brandAmountFen: number;
 	dealerName: string | null;
 	storeName: string | null;
@@ -1467,8 +1473,8 @@ export interface MallStaffProfitSharingLedgerDetail {
 	/** ISO */
 	settledAt: string | null;
 	settleNote: string | null;
-	viewerRole: "DEALER" | "STORE" | "HQ";
-	/** DEALER→dealerAmountFen，STORE→storeAmountFen，HQ→null */
+	viewerRole: "DEALER" | "STORE" | "BEAUTICIAN" | "HQ";
+	/** DEALER→dealerAmountFen，STORE→storeAmountFen，BEAUTICIAN→beauticianAmountFen，HQ→null */
 	viewerAmountFen: number | null;
 }
 
