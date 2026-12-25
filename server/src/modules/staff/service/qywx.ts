@@ -13,7 +13,6 @@ import {
   StaffWecomSessionResponseSchema,
 } from '../../mall/open_mall_contract';
 import { StaffStaffEntity } from '../entity/staff';
-import { isStaging } from '../../../comm/env';
 
 /**
  * 企业微信登录未绑定员工账号业务码（不签发 token，前端据此回落原登录方式）
@@ -155,14 +154,6 @@ export class StaffQywxService extends BaseService {
       );
       throw new StaffQywxUnavailableError();
     }
-    // 线上测试环境不得把数据带出系统：不发起外呼，模拟失败由上层回落原登录
-    if (isStaging()) {
-      this.logger.info(
-        '[企微登录] staging 已拦截真实外发，未请求 staff_wecom_session'
-      );
-      throw new StaffQywxUnavailableError();
-    }
-
     try {
       const rawBody = JSON.stringify(parsedQuery.data);
       const timestamp = String(Math.floor(Date.now() / 1000));
