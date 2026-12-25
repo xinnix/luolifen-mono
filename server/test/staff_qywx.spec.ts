@@ -34,8 +34,8 @@ const mockedStaging = isStaging as jest.Mock;
  * 员工端企业微信登录守护（2026-12-22 改用 meiliclub 入站签名端点）：
  * 1. mono → meiliclub POST /api/open/staff/wecom-session 签名外呼（X-App-Id 等头、
  *    rawBody 逐字节一致、超时、响应包裹兼容）；
- * 2. 失败分支（未配置 / staging / 网络 / 上游错误 / 响应缺 userid）抛可识别错误，
- *    由上层回落原登录，不缓存失败 code；
+ * 2. 失败分支（未配置 / 网络 / 上游错误 / 响应缺 userid）抛可识别错误，
+ *    由上层回落原登录，不缓存失败 code；staging 环境同样正常外呼；
  * 3. code2UserId 5 分钟缓存、bindStaff 失败不影响正常登录；
  * 4. userid 映射优先级（staff.qywxUserId -> admin.qywxUserId -> 其 staff 行 -> QYWX_NOT_BOUND）；
  * 5. 员工票 payload 可选带 qywxUserId，并通过两仓契约 schema。
@@ -206,14 +206,14 @@ describe('code2UserId 签名外呼与短期缓存', () => {
     expect(mockedPost).not.toHaveBeenCalled();
   });
 
-  it('staging 不外发：抛不可用错误并记日志（上层回落原登录）', async () => {
+  it('staging 也正常外呼：发起请求并返回 userid', async () => {
     mockedStaging.mockReturnValue(true);
-    const { svc, infos } = buildQywxService();
-    await expect(svc.code2UserId('code-1')).rejects.toThrow(
-      StaffQywxUnavailableError
-    );
-    expect(mockedPost).not.toHaveBeenCalled();
-    expect(infos.join('\n')).toContain('staging 已拦截真实外发');
+    const { svc } = buildQywxService();
+    mockedPost.mockResolvedValue({
+      data: { success: true, statusCode: 200, data: { userid: 'zhangsan' } },
+    });
+    await expect(svc.code2UserId('code-1')).resolves.toBe('zhangsan');
+    expect(mockedPost).toHaveBeenCalledTimes(1);
   });
 
   it('网络失败：抛不可用错误且不缓存失败 code（下次重试仍外呼）', async () => {
