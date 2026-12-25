@@ -88,9 +88,7 @@
 				<text class="disclaimer">小芬的总结由 AI 生成，仅供参考，以原文为准</text>
 			</view>
 
-			<ai-dock :placeholder="dockPlaceholder" @open="sheetVisible = true" />
 			<tabbar current="news" />
-			<ai-sheet v-model="sheetVisible" />
 		</view>
 
 		<view v-else class="lf-page">
@@ -110,25 +108,17 @@
 import ExperienceBar from "/@/components/experience-bar.vue";
 import { computed, ref } from "vue";
 import { onLoad } from "@dcloudio/uni-app";
-import AiDock from "/@/components/ai-dock.vue";
-import AiSheet from "/@/components/ai-sheet.vue";
 import Soon from "/@/components/soon.vue";
 import UiIcon from "/@/components/ui-icon.vue";
 import Tabbar from "/@/pages/index/components/tabbar.vue";
 import { MOCK } from "/@/config/mock";
-import { DOCK, NEWS, NEWS_CATS } from "/@/mock/staff";
+import { NEWS, NEWS_CATS } from "/@/mock/staff";
 import { demo, toast } from "/@/mock/store";
 
 const newsId = ref("n1");
-const sheetVisible = ref(false);
 const comment = ref("");
 
 const news = computed(() => NEWS.find((n) => n.id === newsId.value) || NEWS[0]);
-
-const dockPlaceholder = computed(() => {
-	if (demo.role === "guide") return "问小芬：帮我总结一下检测报告那条";
-	return DOCK[demo.role].news;
-});
 
 function onLoad(options: any) {
 	if (options?.id) {

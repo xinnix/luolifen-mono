@@ -147,9 +147,7 @@
 				<text class="disclaimer">内容由 AI 生成，请确认后再发布 · 系统不代发</text>
 			</view>
 
-			<ai-dock :placeholder="dockPlaceholder" @open="sheetVisible = true" />
 			<tabbar current="marketing" />
-			<ai-sheet v-model="sheetVisible" />
 		</view>
 
 		<view v-else class="lf-page">
@@ -169,14 +167,11 @@
 import ExperienceBar from "/@/components/experience-bar.vue";
 import { computed, ref } from "vue";
 import { onLoad } from "@dcloudio/uni-app";
-import AiDock from "/@/components/ai-dock.vue";
-import AiSheet from "/@/components/ai-sheet.vue";
 import Soon from "/@/components/soon.vue";
 import UiIcon from "/@/components/ui-icon.vue";
 import Tabbar from "/@/pages/index/components/tabbar.vue";
 import { MOCK } from "/@/config/mock";
 import {
-	DOCK,
 	DRAFT_POSTERS,
 	DRAFT_SLOTS,
 	MKT,
@@ -186,7 +181,6 @@ import { copyText, demo, toast } from "/@/mock/store";
 
 const itemId = ref("c1");
 const plat = ref("xhs");
-const sheetVisible = ref(false);
 
 const item = computed(() => MKT.find((x) => x.id === itemId.value) || MKT[0]);
 const platform = computed(() => PLATFORMS[plat.value] || PLATFORMS.xhs);
@@ -203,11 +197,6 @@ const poster = computed(
 const hint = computed(() => {
 	if (plat.value === "xhs") return item.value.xhs.hint;
 	return item.value.fx.hint;
-});
-
-const dockPlaceholder = computed(() => {
-	if (demo.role === "guide") return "问小芬：帮我改短一点";
-	return DOCK[demo.role].marketing;
 });
 
 function onLoad(options: any) {

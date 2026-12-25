@@ -3,12 +3,10 @@ import { mallUpload } from "/@/cool/service/mall";
 import { toast } from "/@/utils/feedback";
 
 /**
- * 小芬「按住说话」语音转文字（半屏弹层与整页共用，美丽俱乐部 assistant-voice-input-plan §2/§5）:
- * 点击话筒切到语音模式 → 按住「按住 说话」开始录音（mp3，≤60s）→ 松手结束并上传
- * meiliclub /api/assistant/asr 转写 → 结果交给调用方显示（可编辑后再发送/取消/重新说）。
- * 仅微信小程序启用（H5 / 无录音能力时 supported=false，调用方不显示语音入口）；录音/授权逻辑
- * 与 meiliclub miniapp 的 useAssistantVoice 同构，上传/会话层换 mallUpload。
- * 授权拒绝引导 openSetting；转写结果不自动发送（识别错误可改，防污染对话历史）。
+ * 小芬「按住说话」语音录音与 ASR 转写底层 hook：
+ * - 按住起录（mp3，800ms~60s，含起录窗口竞争态保护：onStart 前松手会在 onStart 补 stop）；
+ * - 松手上传 `/api/staff/asr`（若服务端返回 404 自动兼容回落一次 `/api/assistant/asr`）；
+ * - 仅微信小程序且录音能力存在时启用（supported=true）；授权拒绝引导 openSetting。
  */
 
 /** 最短有效录音(ms)：过短丢弃避免空识别 */
@@ -28,6 +26,31 @@ function detectSupported(): boolean {
 	supported = typeof uni !== "undefined" && typeof uni.getRecorderManager === "function";
 	// #endif
 	return supported;
+}
+
+/** 从 ASR 响应体提取纯文本（兼容 { data: { text } } 与 { text }） */
+function extractAsrText(body: any): string {
+	return String(body?.data?.text ?? body?.text ?? "").trim();
+}
+
+/** 优先调 /api/staff/asr，404 自动兼容回落一次 /api/assistant/asr */
+async function uploadAsrWithFallback(filePath: string): Promise<string> {
+	try {
+		const res = await mallUpload<{ data?: { text?: string }; text?: string }>(
+			"/api/staff/asr",
+			filePath
+		);
+		return extractAsrText(res);
+	} catch (err: any) {
+		if (err?.statusCode === 404) {
+			const fallbackRes = await mallUpload<{ data?: { text?: string }; text?: string }>(
+				"/api/assistant/asr",
+				filePath
+			);
+			return extractAsrText(fallbackRes);
+		}
+		throw err;
+	}
 }
 
 export function useVoiceInput(
@@ -97,10 +120,9 @@ export function useVoiceInput(
 			return;
 		}
 		transcribing.value = true;
-		mallUpload<{ data?: { text?: string } }>("/api/assistant/asr", tempFilePath)
-			.then((body) => {
+		uploadAsrWithFallback(tempFilePath)
+			.then((text) => {
 				if (disposed) return;
-				const text = (body?.data?.text || "").trim();
 				if (text) {
 					onTranscribed(text);
 				} else {
@@ -177,9 +199,7 @@ export function useVoiceInput(
 		cancelPending = false;
 		stopRequested = false;
 		startedAt = Date.now();
-		// 未授权时 start() 自动弹授权窗；拒绝走 onError(auth deny) → 引导 openSetting
 		const rec = ensureRecorder();
-		// 先置态再 start：onStart 可能同步/很快回调，状态需已就绪
 		recording.value = true;
 		starting = true;
 		startElapsedTimer();
@@ -197,12 +217,10 @@ export function useVoiceInput(
 	function stop() {
 		if (!recording.value || stopRequested) return;
 		stopRequested = true;
-		// 起录窗口内松手：等 onStart 再 stop，避免底层忽略这次 stop
 		if (starting) return;
 		try {
 			recorder?.stop();
 		} catch {
-			// 已停止/未起录时 stop 抛错：按取消收尾
 			resetRecordingState();
 			cancelPending = false;
 		}
@@ -213,7 +231,6 @@ export function useVoiceInput(
 		if (!recording.value || stopRequested) return;
 		stopRequested = true;
 		cancelPending = true;
-		// 起录窗口内取消：等 onStart 再 stop，onStop 按 cancelPending 丢弃
 		if (starting) return;
 		try {
 			recorder?.stop();
@@ -234,7 +251,7 @@ export function useVoiceInput(
 			try {
 				recorder?.stop();
 			} catch {
-				// 已停止/未起录时忽略
+				// ignore
 			}
 			resetRecordingState();
 		}

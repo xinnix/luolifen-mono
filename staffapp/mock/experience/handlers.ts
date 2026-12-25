@@ -1197,14 +1197,91 @@ export function experienceChatSync(_path: string, data: any) {
 	};
 }
 
-export function experienceChatStream(path: string, data: any, onEvent: (e: any) => void) {
-	return new Promise<void>((resolve) => {
+export function experienceChatStream(
+	path: string,
+	data: any,
+	onEvent: (e: any) => void,
+	onAbortRegister?: (abortFn: () => void) => void
+) {
+	return new Promise<void>((resolve, reject) => {
 		const result = experienceChatSync(path, data);
-		onEvent({ type: "stage", text: "正在整理演示数据…" });
-		onEvent({ type: "tool_start", name: "experience", label: "读取体验数据" });
-		onEvent({ type: "tool_end", name: "experience", ms: 320, ok: true });
-		onEvent({ type: "delta", text: result.reply });
-		onEvent({ type: "done", attachments: result.attachments, actions: result.actions });
-		resolve();
+		const timers: ReturnType<typeof setTimeout>[] = [];
+		let aborted = false;
+		let settled = false;
+
+		const clearAll = () => {
+			while (timers.length) {
+				const t = timers.pop();
+				if (t != null) clearTimeout(t);
+			}
+		};
+
+		const abortFn = () => {
+			if (settled) return;
+			aborted = true;
+			settled = true;
+			clearAll();
+			const err: any = new Error("请求已中止");
+			err.aborted = true;
+			err.name = "MallAbortError";
+			reject(err);
+		};
+		onAbortRegister?.(abortFn);
+
+		const schedule = (ms: number, fn: () => void) => {
+			const id = setTimeout(() => {
+				if (aborted || settled) return;
+				fn();
+			}, ms);
+			timers.push(id);
+		};
+
+		// 模拟真实流式节奏：阶段 → 工具调用 → 逐段输出 → 卡片/动作收尾
+		onEvent({ type: "stage", text: "正在查询业务数据…" });
+		schedule(120, () => {
+			onEvent({ type: "tool_start", name: "experience", label: "读取门店与经营数据" });
+		});
+		schedule(360, () => {
+			onEvent({ type: "tool_end", name: "experience", ms: 240, ok: true });
+		});
+
+		const text = result.reply || "";
+		const chunkSize = 4;
+		let offset = 0;
+		let delay = 420;
+		while (offset < text.length) {
+			const piece = text.slice(offset, offset + chunkSize);
+			offset += chunkSize;
+			const at = delay;
+			delay += 28;
+			schedule(at, () => {
+				onEvent({ type: "delta", text: piece });
+			});
+		}
+
+		schedule(delay + 30, () => {
+			if (aborted || settled) return;
+			settled = true;
+			onEvent({ type: "done", attachments: result.attachments, actions: result.actions });
+			resolve();
+		});
 	});
+}
+
+let asrSeq = 0;
+
+/** 体验模式模拟语音转写：返回贴合当前角色的高频问题，不再因无上传服务报错 */
+export function experienceAsrUpload(_path: string, _filePath: string) {
+	const role = currentRole();
+	const rolePrompts: Record<string, string[]> = {
+		hq: ["今天全国大盘怎么样？", "哪家门店需要重点关注？", "总部待办有哪些？"],
+		dealer: ["辖区哪家店最需要关注？", "哪几单快被自动确认了？", "11 月辖区卖了多少？"],
+		guide: ["我今天该跟进谁？", "我这个月卖了多少？", "给 30 天没来的顾客建回访"],
+		manager: ["今天谁的任务逾期了？", "店里哪一项要改善？", "我这个月卖了多少？"],
+		expert: ["我今天先回访谁？", "我的销售积分有多少？", "王艳最近来过吗？"],
+	};
+	const list = rolePrompts[role] || rolePrompts.expert;
+	const text = list[asrSeq % list.length];
+	asrSeq += 1;
+	return { data: { text } };
 }

@@ -112,9 +112,7 @@
 				</view>
 			</template>
 
-			<ai-dock :placeholder="dockPlaceholder" @open="sheetVisible = true" />
 			<tabbar current="news" />
-			<ai-sheet v-model="sheetVisible" />
 		</view>
 	</cl-page>
 </template>
@@ -124,8 +122,6 @@ import { expCallToast, isExperienceActive, writeToast } from "/@/utils/experienc
 import ExperienceBar from "/@/components/experience-bar.vue";
 import { computed, ref, shallowRef } from "vue";
 import { onReachBottom } from "@dcloudio/uni-app";
-import AiDock from "/@/components/ai-dock.vue";
-import AiSheet from "/@/components/ai-sheet.vue";
 import UiIcon from "/@/components/ui-icon.vue";
 import Tabbar from "./components/tabbar.vue";
 import { MOCK } from "/@/config/mock";
@@ -140,7 +136,6 @@ import { toast } from "/@/utils/feedback";
 import { staffServiceErrorMessage } from "/@/utils/staff-errors";
 import { formatNewsTime } from "/@/utils/datetime";
 
-const sheetVisible = ref(false);
 const mock = shallowRef<typeof import("/@/mock/context") | null>(null);
 if (MOCK) {
 	import("/@/mock/context")
@@ -153,14 +148,10 @@ if (MOCK) {
 const demo = computed<any>(() => mock.value?.demo || { role: "guide", newsCat: "all", readNews: {} });
 const NEWS = computed<any[]>(() => mock.value?.NEWS || []);
 const NEWS_CATS = computed<any>(() => mock.value?.NEWS_CATS || {});
-const DOCK = computed<any>(() => mock.value?.DOCK || {});
 const top = computed<any>(() => NEWS.value[0] || { id: "", title: "", ai: "" });
 const unread = computed(() => (MOCK && mock.value ? mock.value.unreadNewsCount() : newsBadge.value));
 const list = computed<any[]>(() =>
 	NEWS.value.filter((n) => demo.value.newsCat === "all" || n.cat === demo.value.newsCat)
-);
-const dockPlaceholder = computed(() =>
-	MOCK && mock.value ? DOCK.value[demo.value.role]?.news : "问小芬：今天有什么新资讯？"
 );
 
 // ============================================
