@@ -243,37 +243,6 @@
 				</view>
 			</scroll-view>
 
-			<!-- 语音录制浮层提示（动态声波 + 计时 + 清晰手势高亮：松手直接发送 / 上滑取消 / 右滑转文字） -->
-			<view v-if="voice.recording.value || voice.transcribing.value" class="db-voice-hud">
-				<view class="db-voice-hud__card" :class="`is-${voice.gesture.value}`">
-					<view class="db-voice-hud__top">
-						<view v-if="voice.recording.value" class="db-voice-wave" :class="`is-${voice.gesture.value}`">
-							<view v-for="i in 5" :key="i" class="db-voice-wave__bar" :class="`b${i}`"></view>
-						</view>
-						<text class="db-voice-hud__status">
-							{{ voice.transcribing.value ? "正在识别语音…" : voice.voiceButtonLabel.value }}
-						</text>
-						<text v-if="voice.recording.value" class="db-voice-hud__time">
-							{{ voice.elapsedLabel.value }}
-						</text>
-					</view>
-					<view v-if="voice.recording.value" class="db-voice-hud__hints">
-						<text
-							class="db-voice-hud__hint"
-							:class="{ 'is-cancel-on': voice.gesture.value === 'cancel' }"
-						>↑ 松手取消发送</text>
-						<text
-							class="db-voice-hud__hint"
-							:class="{ 'is-send-on': voice.gesture.value === 'send' }"
-						>松手直接发送</text>
-						<text
-							class="db-voice-hud__hint"
-							:class="{ 'is-text-on': voice.gesture.value === 'to_text' }"
-						>→ 松手转文字编辑</text>
-					</view>
-				</view>
-			</view>
-
 			<!-- 右滑转文字轻提示条（用户微调后发送或清空即收起） -->
 			<view v-if="toTextBanner && !voice.voiceMode.value" class="db-totext-bar">
 				<text class="db-totext-bar__text">已转为文字，可微调后发送</text>
@@ -404,6 +373,92 @@
 				</view>
 			</view>
 		</view>
+
+		<!-- 按住说话：全屏沉浸式聆听浮层（动态声波/涟漪 + 计时 + 手势提示；松手/取消/转写完成平滑淡出回到面板） -->
+		<view
+			v-if="voiceOverlayVisible"
+			class="db-voice-full"
+			:class="[
+				`is-${voice.gesture.value}`,
+				{
+					'is-leaving': voiceOverlayLeaving,
+					'is-transcribing': voice.transcribing.value,
+				},
+			]"
+			:style="voiceOverlayStyle"
+		>
+			<view class="db-voice-full__glow"></view>
+
+			<view class="db-voice-full__head">
+				<view class="db-voice-full__badge">
+					<ui-icon name="spark" :size="24" color="#FFFFFF" />
+					<text class="db-voice-full__brand">小芬 · 语音输入</text>
+				</view>
+			</view>
+
+			<view class="db-voice-full__stage">
+				<view class="db-voice-full__ripple-wrap">
+					<view v-if="voice.recording.value" class="db-voice-full__ripple r1"></view>
+					<view v-if="voice.recording.value" class="db-voice-full__ripple r2"></view>
+					<view v-if="voice.recording.value" class="db-voice-full__ripple r3"></view>
+					<view class="db-voice-full__orb" :class="`is-${voice.gesture.value}`">
+						<view
+							v-if="voice.recording.value"
+							class="db-voice-full__wave"
+							:class="`is-${voice.gesture.value}`"
+						>
+							<view
+								v-for="i in 7"
+								:key="i"
+								class="db-voice-full__wave-bar"
+								:class="`b${i}`"
+							></view>
+						</view>
+						<ui-icon v-else name="mic" :size="52" color="#FFFFFF" />
+					</view>
+				</view>
+
+				<text v-if="voice.recording.value" class="db-voice-full__time">
+					{{ voice.elapsedLabel.value }}
+				</text>
+				<text v-else class="db-voice-full__time is-transcribing">识别中</text>
+
+				<text class="db-voice-full__status">
+					{{
+						voice.transcribing.value
+							? "正在识别语音…"
+							: voice.voiceButtonLabel.value
+					}}
+				</text>
+			</view>
+
+			<view class="db-voice-full__foot">
+				<view v-if="voice.recording.value" class="db-voice-full__hints">
+					<view
+						class="db-voice-full__hint"
+						:class="{ 'is-cancel-on': voice.gesture.value === 'cancel' }"
+					>
+						<text class="db-voice-full__hint-icon">↑</text>
+						<text class="db-voice-full__hint-text">上滑取消</text>
+					</view>
+					<view
+						class="db-voice-full__hint"
+						:class="{ 'is-send-on': voice.gesture.value === 'send' }"
+					>
+						<text class="db-voice-full__hint-icon">●</text>
+						<text class="db-voice-full__hint-text">松手直接发送</text>
+					</view>
+					<view
+						class="db-voice-full__hint"
+						:class="{ 'is-text-on': voice.gesture.value === 'to_text' }"
+					>
+						<text class="db-voice-full__hint-icon">→</text>
+						<text class="db-voice-full__hint-text">右滑转文字</text>
+					</view>
+				</view>
+				<text v-else class="db-voice-full__sub">请稍候，马上为你整理并回到对话</text>
+			</view>
+		</view>
 	</view>
 </template>
 
@@ -523,6 +578,47 @@ const voice = useAiVoice({
 	},
 });
 
+// ── 全屏聆听浮层：起录/转写时覆盖全屏，松手/取消/转写完成后平滑淡出回到半屏面板 ──
+const VOICE_OVERLAY_LEAVE_MS = 220;
+const voiceOverlayVisible = ref(false);
+const voiceOverlayLeaving = ref(false);
+let voiceOverlayLeaveTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearVoiceOverlayLeaveTimer() {
+	if (voiceOverlayLeaveTimer) {
+		clearTimeout(voiceOverlayLeaveTimer);
+		voiceOverlayLeaveTimer = null;
+	}
+}
+
+const voiceOverlayActive = computed(() => voice.recording.value || voice.transcribing.value);
+
+const voiceOverlayStyle = computed(() => {
+	const top = safeMetrics.statusBarHeight;
+	return top ? `padding-top: ${top + 20}px;` : "";
+});
+
+watch(
+	voiceOverlayActive,
+	(active) => {
+		if (active) {
+			clearVoiceOverlayLeaveTimer();
+			voiceOverlayLeaving.value = false;
+			voiceOverlayVisible.value = true;
+			return;
+		}
+		if (!voiceOverlayVisible.value) return;
+		clearVoiceOverlayLeaveTimer();
+		voiceOverlayLeaving.value = true;
+		voiceOverlayLeaveTimer = setTimeout(() => {
+			voiceOverlayVisible.value = false;
+			voiceOverlayLeaving.value = false;
+			voiceOverlayLeaveTimer = null;
+		}, VOICE_OVERLAY_LEAVE_MS);
+	},
+	{ immediate: true }
+);
+
 function onHoldTouchStart(e: any) {
 	holdTouchAt = Date.now();
 	voice.onVoicePressStart(e);
@@ -587,6 +683,9 @@ watch(panelVisible, (v) => {
 		voice.cancelOnClose();
 		toTextBanner.value = false;
 		kbHeight.value = 0;
+		clearVoiceOverlayLeaveTimer();
+		voiceOverlayVisible.value = false;
+		voiceOverlayLeaving.value = false;
 	} else {
 		store.scrollToBottom();
 	}
@@ -601,6 +700,7 @@ watch(
 
 onUnmounted(() => {
 	detachHoldMouse();
+	clearVoiceOverlayLeaveTimer();
 	voice.dispose();
 });
 
@@ -1247,118 +1347,340 @@ function onToggleTools(m: AiChatMessage) {
 	color: #86909c;
 }
 
-// ── 语音录制实时浮层提示 ──
-.db-voice-hud {
-	flex: none;
-	padding: 12rpx 28rpx 4rpx;
-	background: #fafbfd;
-}
+// ── 全屏沉浸式聆听浮层（覆盖全屏，松手/取消/转写完成平滑淡出） ──
+.db-voice-full {
+	position: fixed;
+	left: 0;
+	right: 0;
+	top: 0;
+	bottom: 0;
+	z-index: 1100;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: space-between;
+	padding: 96rpx 48rpx calc(84rpx + constant(safe-area-inset-bottom));
+	padding: 96rpx 48rpx calc(84rpx + env(safe-area-inset-bottom));
+	box-sizing: border-box;
+	overflow: hidden;
+	background-color: #1a1435;
+	color: #ffffff;
+	transition: background-color 0.22s ease;
+	animation: dbVoiceOverlayIn 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 
-.db-voice-hud__card {
-	padding: 18rpx 24rpx;
-	border-radius: 24rpx;
-	background: #ffffff;
-	border: 1rpx solid #e4dbf9;
-	box-shadow: 0 8rpx 24rpx rgba(110, 75, 196, 0.12);
+	&.is-leaving {
+		pointer-events: none;
+		animation: dbVoiceOverlayOut 0.22s ease-in both;
+	}
 
 	&.is-cancel {
-		background: #fff5f5;
-		border-color: #fecaca;
+		background-color: #3a121d;
 	}
 
 	&.is-to_text {
-		background: #f6f3fd;
-		border-color: #6e4bc4;
+		background-color: #191a45;
 	}
 }
 
-.db-voice-hud__top {
+.db-voice-full__glow {
+	position: absolute;
+	left: 50%;
+	top: 40%;
+	width: 760rpx;
+	height: 760rpx;
+	margin: -380rpx 0 0 -380rpx;
+	border-radius: 50%;
+	background: radial-gradient(circle, rgba(124, 92, 224, 0.42) 0%, rgba(124, 92, 224, 0) 70%);
+	pointer-events: none;
+	transition: background 0.22s ease;
+}
+
+.db-voice-full.is-cancel .db-voice-full__glow {
+	background: radial-gradient(circle, rgba(239, 68, 68, 0.4) 0%, rgba(239, 68, 68, 0) 70%);
+}
+
+.db-voice-full.is-to_text .db-voice-full__glow {
+	background: radial-gradient(circle, rgba(99, 102, 241, 0.42) 0%, rgba(99, 102, 241, 0) 70%);
+}
+
+.db-voice-full__head {
+	position: relative;
+	z-index: 1;
+	display: flex;
+	justify-content: center;
+}
+
+.db-voice-full__badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 10rpx;
+	padding: 12rpx 26rpx;
+	border-radius: 999rpx;
+	background: rgba(255, 255, 255, 0.12);
+	border: 1rpx solid rgba(255, 255, 255, 0.16);
+}
+
+.db-voice-full__brand {
+	font-size: 24rpx;
+	font-weight: 500;
+	color: rgba(255, 255, 255, 0.9);
+	letter-spacing: 1rpx;
+}
+
+.db-voice-full__stage {
+	position: relative;
+	z-index: 1;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+}
+
+.db-voice-full__ripple-wrap {
+	position: relative;
+	width: 360rpx;
+	height: 360rpx;
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	gap: 14rpx;
 }
 
-.db-voice-hud__status {
-	font-size: 26rpx;
+.db-voice-full__ripple {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: 220rpx;
+	height: 220rpx;
+	margin: -110rpx 0 0 -110rpx;
+	border-radius: 50%;
+	border: 2rpx solid rgba(190, 170, 255, 0.6);
+	animation: dbVoiceRipple 2.1s ease-out infinite;
+
+	&.r2 {
+		animation-delay: 0.7s;
+	}
+
+	&.r3 {
+		animation-delay: 1.4s;
+	}
+}
+
+.db-voice-full.is-cancel .db-voice-full__ripple {
+	border-color: rgba(248, 113, 113, 0.62);
+}
+
+.db-voice-full__orb {
+	position: relative;
+	z-index: 1;
+	width: 220rpx;
+	height: 220rpx;
+	border-radius: 50%;
+	background: linear-gradient(135deg, #8b6cf0, #5b38b2);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	box-shadow: 0 0 70rpx rgba(124, 92, 224, 0.62);
+	transition: background 0.2s ease, box-shadow 0.2s ease;
+	animation: dbVoiceOrbPulse 1.8s ease-in-out infinite;
+
+	&.is-cancel {
+		background: linear-gradient(135deg, #f87171, #dc2626);
+		box-shadow: 0 0 70rpx rgba(220, 38, 38, 0.62);
+	}
+
+	&.is-to_text {
+		background: linear-gradient(135deg, #818cf8, #4338ca);
+		box-shadow: 0 0 70rpx rgba(67, 56, 202, 0.62);
+	}
+}
+
+.db-voice-full__wave {
+	height: 110rpx;
+	display: flex;
+	align-items: center;
+	gap: 12rpx;
+}
+
+.db-voice-full__wave-bar {
+	width: 10rpx;
+	height: 90rpx;
+	border-radius: 999rpx;
+	background: #ffffff;
+	transform-origin: center;
+	animation: dbVoiceBar 0.86s ease-in-out infinite;
+
+	&.b1 {
+		height: 42rpx;
+		animation-delay: 0s;
+	}
+	&.b2 {
+		height: 66rpx;
+		animation-delay: 0.12s;
+	}
+	&.b3 {
+		height: 86rpx;
+		animation-delay: 0.24s;
+	}
+	&.b4 {
+		height: 104rpx;
+		animation-delay: 0.36s;
+	}
+	&.b5 {
+		height: 82rpx;
+		animation-delay: 0.48s;
+	}
+	&.b6 {
+		height: 60rpx;
+		animation-delay: 0.6s;
+	}
+	&.b7 {
+		height: 40rpx;
+		animation-delay: 0.72s;
+	}
+}
+
+.db-voice-full__time {
+	margin-top: 32rpx;
+	font-size: 68rpx;
+	line-height: 1;
 	font-weight: 600;
-	color: #1f2329;
-}
-
-.db-voice-hud__time {
-	font-size: 23rpx;
-	color: #6e4bc4;
+	color: #ffffff;
 	font-variant-numeric: tabular-nums;
+	letter-spacing: 3rpx;
+
+	&.is-transcribing {
+		font-size: 44rpx;
+		letter-spacing: 6rpx;
+		color: rgba(255, 255, 255, 0.85);
+	}
 }
 
-.db-voice-hud__hints {
-	margin-top: 12rpx;
+.db-voice-full__status {
+	margin-top: 22rpx;
+	font-size: 30rpx;
+	font-weight: 500;
+	color: rgba(255, 255, 255, 0.86);
+	text-align: center;
+}
+
+.db-voice-full__foot {
+	position: relative;
+	z-index: 1;
+	width: 100%;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+}
+
+.db-voice-full__hints {
+	width: 100%;
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
+	gap: 14rpx;
 }
 
-.db-voice-hud__hint {
-	font-size: 21rpx;
-	color: #9ca3af;
-	padding: 4rpx 12rpx;
-	border-radius: 999rpx;
+.db-voice-full__hint {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 8rpx;
+	padding: 20rpx 8rpx;
+	border-radius: 28rpx;
+	background: rgba(255, 255, 255, 0.08);
+	border: 1rpx solid rgba(255, 255, 255, 0.12);
+	transition: background 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
 
 	&.is-send-on {
-		color: #6e4bc4;
-		background: #f4f0fc;
-		font-weight: 500;
+		background: rgba(255, 255, 255, 0.2);
+		border-color: rgba(255, 255, 255, 0.46);
+		transform: translateY(-6rpx);
 	}
 
 	&.is-cancel-on {
-		color: #dc2626;
-		background: #fee2e2;
-		font-weight: 600;
+		background: rgba(220, 38, 38, 0.3);
+		border-color: rgba(248, 113, 113, 0.9);
+		transform: translateY(-6rpx);
 	}
 
 	&.is-text-on {
-		color: #6e4bc4;
-		background: #ebe3fa;
-		font-weight: 600;
+		background: rgba(99, 102, 241, 0.36);
+		border-color: rgba(165, 180, 252, 0.9);
+		transform: translateY(-6rpx);
 	}
 }
 
-.db-voice-wave {
-	height: 28rpx;
-	display: flex;
-	align-items: center;
-	gap: 5rpx;
+.db-voice-full__hint-icon {
+	font-size: 32rpx;
+	line-height: 1;
+	color: #ffffff;
 }
 
-.db-voice-wave__bar {
-	width: 5rpx;
-	border-radius: 999rpx;
-	background: #6e4bc4;
-	animation: dbWave 0.72s ease-in-out infinite;
+.db-voice-full__hint-text {
+	font-size: 22rpx;
+	font-weight: 500;
+	color: rgba(255, 255, 255, 0.82);
+	white-space: nowrap;
+}
 
-	&.b1 {
-		height: 12rpx;
+.db-voice-full__sub {
+	font-size: 25rpx;
+	color: rgba(255, 255, 255, 0.62);
+	text-align: center;
+}
+
+@keyframes dbVoiceOverlayIn {
+	from {
+		opacity: 0;
+		transform: scale(1.04);
 	}
-	&.b2 {
-		height: 24rpx;
-		animation-delay: 0.1s;
-	}
-	&.b3 {
-		height: 28rpx;
-		animation-delay: 0.2s;
-	}
-	&.b4 {
-		height: 20rpx;
-		animation-delay: 0.3s;
-	}
-	&.b5 {
-		height: 12rpx;
-		animation-delay: 0.4s;
+	to {
+		opacity: 1;
+		transform: scale(1);
 	}
 }
 
-.db-voice-wave.is-cancel .db-voice-wave__bar {
-	background: #dc2626;
+@keyframes dbVoiceOverlayOut {
+	from {
+		opacity: 1;
+		transform: scale(1);
+	}
+	to {
+		opacity: 0;
+		transform: scale(0.96);
+	}
+}
+
+@keyframes dbVoiceRipple {
+	0% {
+		transform: scale(1);
+		opacity: 0.75;
+	}
+	100% {
+		transform: scale(1.85);
+		opacity: 0;
+	}
+}
+
+@keyframes dbVoiceOrbPulse {
+	0%,
+	100% {
+		transform: scale(1);
+	}
+	50% {
+		transform: scale(1.05);
+	}
+}
+
+@keyframes dbVoiceBar {
+	0%,
+	100% {
+		transform: scaleY(0.42);
+	}
+	50% {
+		transform: scaleY(1);
+	}
 }
 
 .db-totext-bar {

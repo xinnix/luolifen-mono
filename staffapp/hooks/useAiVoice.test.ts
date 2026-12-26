@@ -68,11 +68,13 @@ beforeEach(() => {
 		getRecorderManager: vi.fn(() => recorder),
 		showModal: vi.fn(),
 		openSetting: vi.fn(),
+		vibrateShort: vi.fn(),
 	};
 });
 
 afterEach(() => {
 	vi.useRealTimers();
+	vi.unstubAllGlobals();
 });
 
 function setup(extra?: { onToText?: (text: string) => void }) {
@@ -224,5 +226,82 @@ describe("useAiVoice 瘦身语音手势（松手直发 / 上滑取消 / 右滑�
 		expect(ai.onVoicePressStart()).toBe(false);
 		expect(ai.recording.value).toBe(false);
 		expect(ai.voiceButtonLabel.value).toBe("小芬回复中…");
+	});
+});
+
+describe("useAiVoice 长按起录振动反馈", () => {
+	it("起录成功瞬间振一次（medium），一次按住不重复振", () => {
+		const { ai } = setup();
+		ai.toggleVoiceMode();
+		const vibrateShort = (globalThis as any).uni.vibrateShort;
+
+		expect(ai.onVoicePressStart({ touches: [{ clientX: 160, clientY: 600 }] })).toBe(true);
+		expect(vibrateShort).toHaveBeenCalledTimes(1);
+		expect(vibrateShort).toHaveBeenCalledWith({ type: "medium" });
+
+		// 录音中重复按下不再起录也不重复振动
+		expect(ai.onVoicePressStart({ touches: [{ clientX: 160, clientY: 600 }] })).toBe(false);
+		expect(vibrateShort).toHaveBeenCalledTimes(1);
+
+		ai.onVoicePressEnd();
+		expect(vibrateShort).toHaveBeenCalledTimes(1);
+	});
+
+	it("按下立刻上滑取消仍只振一次、不漏振不重复振", () => {
+		const { ai } = setup();
+		ai.toggleVoiceMode();
+		const vibrateShort = (globalThis as any).uni.vibrateShort;
+
+		ai.onVoicePressStart({ touches: [{ clientX: 160, clientY: 600 }] });
+		ai.onVoicePressMove({ touches: [{ clientX: 160, clientY: 540 }] });
+		ai.onVoicePressEnd();
+		recorder.emitStop("/tmp/quick-cancel.mp3");
+
+		expect(vibrateShort).toHaveBeenCalledTimes(1);
+		expect(toastMock).toHaveBeenCalledWith("已取消");
+	});
+
+	it("未起录（sending 互斥 / 转写中）时不振动", () => {
+		const { ai, sending } = setup();
+		const vibrateShort = (globalThis as any).uni.vibrateShort;
+
+		sending.value = true;
+		expect(ai.onVoicePressStart()).toBe(false);
+		expect(vibrateShort).not.toHaveBeenCalled();
+
+		sending.value = false;
+		ai.toggleVoiceMode();
+		ai.onVoicePressStart();
+		vi.advanceTimersByTime(1200);
+		ai.onVoicePressEnd();
+		recorder.emitStop("/tmp/busy.mp3");
+		expect(ai.transcribing.value).toBe(true);
+		expect(ai.onVoicePressStart()).toBe(false);
+		expect(vibrateShort).toHaveBeenCalledTimes(1);
+	});
+
+	it("H5 环境使用 navigator.vibrate 兜底", () => {
+		const vibrate = vi.fn();
+		vi.stubGlobal("navigator", { vibrate });
+		(globalThis as any).uni.vibrateShort.mockClear();
+
+		const { ai } = setup();
+		ai.toggleVoiceMode();
+		expect(ai.onVoicePressStart({ clientX: 100, clientY: 500 })).toBe(true);
+
+		expect(vibrate).toHaveBeenCalledTimes(1);
+		expect((globalThis as any).uni.vibrateShort).not.toHaveBeenCalled();
+	});
+
+	it("振动接口抛错不影响起录", () => {
+		(globalThis as any).uni.vibrateShort.mockImplementation(() => {
+			throw new Error("vibrate fail");
+		});
+		vi.stubGlobal("navigator", {});
+
+		const { ai } = setup();
+		ai.toggleVoiceMode();
+		expect(ai.onVoicePressStart({ touches: [{ clientX: 160, clientY: 600 }] })).toBe(true);
+		expect(ai.recording.value).toBe(true);
 	});
 });
