@@ -110,7 +110,7 @@ describe("useAiVoice 瘦身语音手势（松手直发 / 上滑取消 / 右滑�
 		ai.onVoicePressStart({ touches: [{ clientX: 160, clientY: 600 }] });
 		expect(ai.recording.value).toBe(true);
 		expect(ai.gesture.value).toBe("send");
-		expect(ai.voiceButtonLabel.value).toBe("松手 直发");
+		expect(ai.voiceButtonLabel.value).toBe("松手直接发送");
 
 		vi.advanceTimersByTime(1200);
 		ai.onVoicePressEnd({ changedTouches: [{ clientX: 162, clientY: 598 }] });
@@ -131,7 +131,7 @@ describe("useAiVoice 瘦身语音手势（松手直发 / 上滑取消 / 右滑�
 		ai.onVoicePressMove({ touches: [{ clientX: 160, clientY: 600 - CANCEL_SLIDE_PX }] });
 		expect(ai.gesture.value).toBe("cancel");
 		expect(ai.cancelPending.value).toBe(true);
-		expect(ai.voiceButtonLabel.value).toBe("松开 取消");
+		expect(ai.voiceButtonLabel.value).toBe("松手取消发送");
 
 		// 滑回阈值内恢复松手直发
 		ai.onVoicePressMove({ touches: [{ clientX: 160, clientY: 600 - CANCEL_SLIDE_PX + 5 }] });
@@ -157,7 +157,7 @@ describe("useAiVoice 瘦身语音手势（松手直发 / 上滑取消 / 右滑�
 		ai.onVoicePressMove({ touches: [{ clientX: 140 + EDIT_SLIDE_PX, clientY: 596 }] });
 		expect(ai.gesture.value).toBe("to_text");
 		expect(ai.toTextPending.value).toBe(true);
-		expect(ai.voiceButtonLabel.value).toBe("松开 转文字");
+		expect(ai.voiceButtonLabel.value).toBe("松手转文字编辑");
 
 		vi.advanceTimersByTime(1300);
 		ai.onVoicePressEnd({ changedTouches: [{ clientX: 210, clientY: 595 }] });
@@ -167,9 +167,26 @@ describe("useAiVoice 瘦身语音手势（松手直发 / 上滑取消 / 右滑�
 		await flushPromises();
 
 		expect(send).not.toHaveBeenCalled();
+		expect(toastMock).toHaveBeenCalledWith("已转为文字，可微调后发送");
 		expect(input.value).toBe("帮我写一段回访话术");
 		expect(ai.voiceMode.value).toBe(false);
 		expect(inputFocus.value).toBe(true);
+	});
+
+	it("支持 H5 鼠标事件坐标（clientX/clientY）完成右滑转文字", async () => {
+		const { ai, input, send } = setup();
+		ai.toggleVoiceMode();
+		ai.onVoicePressStart({ clientX: 100, clientY: 500 });
+		ai.onVoicePressMove({ clientX: 175, clientY: 498 });
+		expect(ai.gesture.value).toBe("to_text");
+		vi.advanceTimersByTime(1000);
+		ai.onVoicePressEnd({ clientX: 180, clientY: 498 });
+
+		mallUploadMock.mockResolvedValue({ data: { text: "看看本店健康度" } });
+		recorder.emitStop("/tmp/mouse-totext.mp3");
+		await flushPromises();
+		expect(send).not.toHaveBeenCalled();
+		expect(input.value).toBe("看看本店健康度");
 	});
 
 	it("支持自定义 onToText（供悬浮球长按自动开半屏并填回输入框）", async () => {

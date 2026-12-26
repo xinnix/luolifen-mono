@@ -14,6 +14,7 @@ vi.mock("/@/utils/feedback", () => ({
 }));
 
 import { MAX_VOICE_MS, useVoiceInput } from "./useVoiceInput";
+import { __resetExperienceStateForTest, startExperience } from "/@/mock/experience/state";
 
 async function flushPromises() {
 	for (let i = 0; i < 6; i++) await Promise.resolve();
@@ -68,8 +69,12 @@ beforeEach(() => {
 		getRecorderManager: vi.fn(() => recorder),
 		showModal: vi.fn(),
 		openSetting: vi.fn(),
+		getStorageSync: () => "",
+		setStorageSync: () => undefined,
+		removeStorageSync: () => undefined,
 	};
 	(globalThis as any).uni = uniMock;
+	__resetExperienceStateForTest();
 });
 
 afterEach(() => {
@@ -218,5 +223,51 @@ describe("useVoiceInput 按住说话与 ASR 回落", () => {
 
 		expect(mallUploadMock).not.toHaveBeenCalled();
 		expect(onTranscribed).not.toHaveBeenCalled();
+	});
+
+	it("体验模式 H5 无原生 RecorderManager 时放开语音，走本地模拟录音计时并完成转写", async () => {
+		delete uniMock.getRecorderManager;
+		startExperience("manager");
+
+		const onTranscribed = vi.fn();
+		const voice = useVoiceInput(onTranscribed);
+		expect(voice.supported.value).toBe(true);
+		expect(voice.start()).toBe(true);
+		expect(voice.recording.value).toBe(true);
+		expect(voice.simulated.value).toBe(true);
+
+		vi.advanceTimersByTime(1100);
+		expect(voice.elapsed.value).toBe(1);
+
+		mallUploadMock.mockResolvedValue({ data: { text: "小芬，看看今天店里谁的任务逾期了？" } });
+		voice.stop();
+		expect(voice.recording.value).toBe(false);
+		expect(voice.transcribing.value).toBe(true);
+		expect(mallUploadMock).toHaveBeenCalledWith(
+			"/api/staff/asr",
+			"experience://simulated-voice.mp3"
+		);
+
+		await flushPromises();
+		expect(onTranscribed).toHaveBeenCalledWith("小芬，看看今天店里谁的任务逾期了？");
+		expect(voice.transcribing.value).toBe(false);
+	});
+
+	it("体验模式小程序麦克风授权被拒时自动回落本地模拟录音，不弹报错窗", async () => {
+		startExperience("expert");
+		const onTranscribed = vi.fn();
+		const voice = useVoiceInput(onTranscribed);
+		voice.start();
+
+		recorder.emitError("operateRecorder:fail auth deny");
+		expect(uniMock.showModal).not.toHaveBeenCalled();
+		expect(voice.recording.value).toBe(true);
+		expect(voice.simulated.value).toBe(true);
+
+		vi.advanceTimersByTime(1000);
+		mallUploadMock.mockResolvedValue({ data: { text: "小芬，我今天最该先回访谁？" } });
+		voice.stop();
+		await flushPromises();
+		expect(onTranscribed).toHaveBeenCalledWith("小芬，我今天最该先回访谁？");
 	});
 });

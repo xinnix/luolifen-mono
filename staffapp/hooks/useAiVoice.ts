@@ -1,12 +1,13 @@
 import { computed, nextTick, ref, type Ref } from "vue";
 import { MAX_VOICE_MS, useVoiceInput } from "./useVoiceInput";
+import { toast } from "/@/utils/feedback";
 
 /**
  * 小芬语音交互状态机（瘦身版：5 步 → 1~2 步）：
  * - 按住说话，松手默认直接发送（不再强制弹出挡屏的二次确认卡）；
  * - 上滑 ≥40px：取消本次录音（不上传）；
- * - 右滑 ≥60px：转写完成后回填到输入框并切回文字模式聚焦，供微调后再发；
- * - 兼容全屏根节点 touchend/touchcancel 兜底（含 changedTouches 坐标读取），避免滑出按钮后松手丢失。
+ * - 右滑 ≥60px：转写完成后回填到输入框并切回文字模式聚焦，并给出轻提示「已转为文字，可微调后发送」；
+ * - 兼容全屏根节点 touchend/touchcancel/mouseup 兜底（支持 TouchEvent 与 H5 MouseEvent 坐标读取）。
  */
 
 export type VoiceGestureAction = "send" | "cancel" | "to_text";
@@ -40,10 +41,15 @@ export const CANCEL_SLIDE_PX = 40;
 export const EDIT_SLIDE_PX = 60;
 
 type TouchPoint = { clientX?: number; clientY?: number };
-type TouchLikeEvent = { touches?: TouchPoint[]; changedTouches?: TouchPoint[] };
+type PointerLikeEvent = {
+	touches?: TouchPoint[];
+	changedTouches?: TouchPoint[];
+	clientX?: number;
+	clientY?: number;
+};
 
-function touchPoint(e?: TouchLikeEvent): { x: number | null; y: number | null } {
-	const pt = e?.touches?.[0] || e?.changedTouches?.[0];
+function pointerPoint(e?: PointerLikeEvent): { x: number | null; y: number | null } {
+	const pt = e?.touches?.[0] || e?.changedTouches?.[0] || e;
 	return {
 		x: typeof pt?.clientX === "number" ? pt.clientX : null,
 		y: typeof pt?.clientY === "number" ? pt.clientY : null,
@@ -69,6 +75,7 @@ export function useAiVoice(options: UseAiVoiceOptions) {
 			const clean = text.trim();
 			if (!clean) return;
 			if (releaseAction === "to_text") {
+				toast("已转为文字，可微调后发送");
 				if (options.onToText) {
 					options.onToText(clean);
 				} else {
@@ -87,7 +94,7 @@ export function useAiVoice(options: UseAiVoiceOptions) {
 		{ canStart: () => !options.sending.value }
 	);
 
-	const { supported, recording, transcribing, elapsed } = voice;
+	const { supported, recording, transcribing, simulated, elapsed } = voice;
 
 	const maxSeconds = Math.floor(MAX_VOICE_MS / 1000);
 
@@ -97,12 +104,12 @@ export function useAiVoice(options: UseAiVoiceOptions) {
 	const elapsedLabel = computed(() => formatVoiceDuration(elapsed.value));
 
 	const voiceButtonLabel = computed(() => {
-		if (transcribing.value) return "正在识别…";
+		if (transcribing.value) return "正在识别语音…";
 		if (options.sending.value) return "小芬回复中…";
 		if (recording.value) {
-			if (gesture.value === "cancel") return "松开 取消";
-			if (gesture.value === "to_text") return "松开 转文字";
-			return "松手 直发";
+			if (gesture.value === "cancel") return "松手取消发送";
+			if (gesture.value === "to_text") return "松手转文字编辑";
+			return "松手直接发送";
 		}
 		return "按住说话 · 松手直发";
 	});
@@ -111,8 +118,8 @@ export function useAiVoice(options: UseAiVoiceOptions) {
 		if (transcribing.value) return "正在识别语音，请稍候…";
 		if (options.sending.value) return "小芬回复中，稍后可继续语音";
 		if (recording.value) {
-			if (gesture.value === "cancel") return "松开手指取消本次录音";
-			if (gesture.value === "to_text") return "松开后转为文字，可编辑后再发";
+			if (gesture.value === "cancel") return "松手取消本次发送";
+			if (gesture.value === "to_text") return "松手后转为文字，可微调再发";
 			return `录音中 ${elapsedLabel.value} · 松手直发 / 上滑取消 / 右滑转文字`;
 		}
 		return `按住说话松手直发（最长 ${maxSeconds} 秒，上滑取消 · 右滑转文字）`;
@@ -145,9 +152,9 @@ export function useAiVoice(options: UseAiVoiceOptions) {
 	}
 
 	/** 按住开始录音（sending/transcribing 时不可起录） */
-	function onVoicePressStart(e?: TouchLikeEvent): boolean {
+	function onVoicePressStart(e?: PointerLikeEvent): boolean {
 		if (options.sending.value || transcribing.value) return false;
-		const pt = touchPoint(e);
+		const pt = pointerPoint(e);
 		pressStartX = pt.x;
 		pressStartY = pt.y;
 		gesture.value = "send";
@@ -156,8 +163,8 @@ export function useAiVoice(options: UseAiVoiceOptions) {
 	}
 
 	/** 根据当前坐标更新手势态（上滑优先判定取消，其次右滑判定转文字） */
-	function updateGestureFromEvent(e?: TouchLikeEvent) {
-		const pt = touchPoint(e);
+	function updateGestureFromEvent(e?: PointerLikeEvent) {
+		const pt = pointerPoint(e);
 		const dy = pt.y != null && pressStartY != null ? pt.y - pressStartY : 0;
 		const dx = pt.x != null && pressStartX != null ? pt.x - pressStartX : 0;
 
@@ -170,19 +177,22 @@ export function useAiVoice(options: UseAiVoiceOptions) {
 		}
 	}
 
-	/** 按住中滑动（touchmove） */
-	function onVoicePressMove(e?: TouchLikeEvent) {
+	/** 按住中滑动（touchmove / mousemove） */
+	function onVoicePressMove(e?: PointerLikeEvent) {
 		if (!recording.value) return;
 		updateGestureFromEvent(e);
 	}
 
 	/**
-	 * 松手（touchend/touchcancel，按钮或全屏容器兜底均可触发）：
-	 * 读取 changedTouches 做最后一次手势校准；未起录时幂等无操作。
+	 * 松手（touchend / touchcancel / mouseup，按钮或全屏容器兜底均可触发）：
+	 * 读取 changedTouches 或 mouse 坐标做最后一次手势校准；未起录时幂等无操作。
 	 */
-	function onVoicePressEnd(e?: TouchLikeEvent) {
-		if (recording.value && e && (e.touches?.length || e.changedTouches?.length)) {
-			updateGestureFromEvent(e);
+	function onVoicePressEnd(e?: PointerLikeEvent) {
+		if (recording.value && e) {
+			const pt = pointerPoint(e);
+			if (pt.x != null || pt.y != null) {
+				updateGestureFromEvent(e);
+			}
 		}
 		const action = gesture.value;
 		gesture.value = "send";
@@ -224,6 +234,7 @@ export function useAiVoice(options: UseAiVoiceOptions) {
 		supported,
 		recording,
 		transcribing,
+		simulated,
 		elapsed,
 		cancelPending,
 		toTextPending,

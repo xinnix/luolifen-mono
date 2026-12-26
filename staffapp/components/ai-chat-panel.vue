@@ -84,6 +84,16 @@
 								<ui-icon name="chev" :size="26" color="#9CA3AF" />
 							</view>
 						</view>
+
+						<!-- 语音轻引导（微信小程序与体验模式 H5 均支持语音对话） -->
+						<view
+							v-if="voice.supported.value"
+							class="db-empty__voice-hint"
+							@tap="onQuickEnterVoice"
+						>
+							<ui-icon name="mic" :size="26" color="#6E4BC4" />
+							<text class="db-empty__voice-text">试试点左下角话筒，按住直接开口问我</text>
+						</view>
 					</view>
 
 					<!-- 对话流 -->
@@ -233,15 +243,15 @@
 				</view>
 			</scroll-view>
 
-			<!-- 语音录制浮层提示（按住说话期间清晰提示：松手直发 / 上滑取消 / 右滑转文字） -->
+			<!-- 语音录制浮层提示（动态声波 + 计时 + 清晰手势高亮：松手直接发送 / 上滑取消 / 右滑转文字） -->
 			<view v-if="voice.recording.value || voice.transcribing.value" class="db-voice-hud">
 				<view class="db-voice-hud__card" :class="`is-${voice.gesture.value}`">
 					<view class="db-voice-hud__top">
-						<view v-if="voice.recording.value" class="db-voice-wave">
-							<view v-for="i in 4" :key="i" class="db-voice-wave__bar" :class="`b${i}`"></view>
+						<view v-if="voice.recording.value" class="db-voice-wave" :class="`is-${voice.gesture.value}`">
+							<view v-for="i in 5" :key="i" class="db-voice-wave__bar" :class="`b${i}`"></view>
 						</view>
 						<text class="db-voice-hud__status">
-							{{ voice.transcribing.value ? "正在转写语音…" : voice.voiceButtonLabel.value }}
+							{{ voice.transcribing.value ? "正在识别语音…" : voice.voiceButtonLabel.value }}
 						</text>
 						<text v-if="voice.recording.value" class="db-voice-hud__time">
 							{{ voice.elapsedLabel.value }}
@@ -251,23 +261,31 @@
 						<text
 							class="db-voice-hud__hint"
 							:class="{ 'is-cancel-on': voice.gesture.value === 'cancel' }"
-						>↑ 上滑取消</text>
+						>↑ 松手取消发送</text>
 						<text
 							class="db-voice-hud__hint"
 							:class="{ 'is-send-on': voice.gesture.value === 'send' }"
-						>松手直发</text>
+						>松手直接发送</text>
 						<text
 							class="db-voice-hud__hint"
 							:class="{ 'is-text-on': voice.gesture.value === 'to_text' }"
-						>→ 右滑转文字</text>
+						>→ 松手转文字编辑</text>
 					</view>
+				</view>
+			</view>
+
+			<!-- 右滑转文字轻提示条（用户微调后发送或清空即收起） -->
+			<view v-if="toTextBanner && !voice.voiceMode.value" class="db-totext-bar">
+				<text class="db-totext-bar__text">已转为文字，可微调后发送</text>
+				<view class="db-totext-bar__close" @tap="toTextBanner = false">
+					<ui-icon name="close" :size="22" color="#6E4BC4" />
 				</view>
 			</view>
 
 			<!-- 底部输入区（文字默认 / 话筒切按住直发 / 生成中切换为 ■ 停止生成） -->
 			<view class="db-composer-wrap" :style="composerWrapStyle">
 				<view class="db-composer" :class="{ 'is-voice': voice.voiceMode.value }">
-					<!-- 话筒切语音模式（微信小程序录音可用时展示） -->
+					<!-- 话筒切语音模式（微信小程序录音可用或体验模式全端展示） -->
 					<view
 						v-if="voice.supported.value && !voice.voiceMode.value"
 						class="db-composer__tool"
@@ -276,12 +294,13 @@
 						<ui-icon name="mic" :size="34" color="#4E5969" />
 					</view>
 
-					<!-- 语音模式：按住说话 · 松手直发 -->
+					<!-- 语音模式：按住说话 · 松手直发（同时支持移动端触摸与 H5 鼠标按住体验） -->
 					<template v-if="voice.voiceMode.value">
 						<view class="db-composer__tool" @tap="voice.exitVoiceMode(true)">
 							<ui-icon name="keyboard" :size="34" color="#4E5969" />
 						</view>
 						<view
+							ref="holdBtnRef"
 							class="db-voice-hold"
 							:class="{
 								'is-recording': voice.recording.value,
@@ -289,7 +308,7 @@
 								'is-totext': voice.recording.value && voice.toTextPending.value,
 								'is-busy': voice.voiceBusy.value,
 							}"
-							@touchstart.stop.prevent="voice.onVoicePressStart"
+							@touchstart.stop.prevent="onHoldTouchStart"
 							@touchmove.stop.prevent="voice.onVoicePressMove"
 							@touchend.stop="voice.onVoicePressEnd"
 							@touchcancel.stop="voice.onVoicePressEnd"
@@ -389,7 +408,7 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, ref, watch } from "vue";
+import { computed, onUnmounted, ref, watch, watchEffect } from "vue";
 import { storeToRefs } from "pinia";
 import UiIcon from "/@/components/ui-icon.vue";
 import AiMarkdown from "/@/components/ai-markdown.vue";
@@ -480,23 +499,109 @@ const composerWrapStyle = computed(() => {
 });
 
 // ── 语音交互（瘦身版：松手直发 / 上滑取消 / 右滑转文字微调） ──
+const toTextBanner = ref(false);
+const holdBtnRef = ref<any>(null);
+let holdTouchAt = 0;
+let holdMouseActive = false;
+
 const voice = useAiVoice({
 	input,
 	inputFocus,
 	sending,
-	send: (txt) => store.send(txt),
+	send: (txt) => {
+		toTextBanner.value = false;
+		void store.send(txt);
+	},
+	onToText: (txt) => {
+		store.input = txt;
+		toTextBanner.value = true;
+		voice.exitVoiceMode(true);
+	},
 	onEnterVoice: () => {
 		kbHeight.value = 0;
+		toTextBanner.value = false;
 	},
 });
 
+function onHoldTouchStart(e: any) {
+	holdTouchAt = Date.now();
+	voice.onVoicePressStart(e);
+}
+
+function onHoldWindowMouseMove(e: MouseEvent) {
+	if (!holdMouseActive) return;
+	voice.onVoicePressMove(e);
+}
+
+function onHoldWindowMouseUp(e: MouseEvent) {
+	if (!holdMouseActive) return;
+	holdMouseActive = false;
+	detachHoldMouse();
+	voice.onVoicePressEnd(e);
+}
+
+function detachHoldMouse() {
+	// #ifdef H5
+	if (typeof window !== "undefined") {
+		window.removeEventListener("mousemove", onHoldWindowMouseMove);
+		window.removeEventListener("mouseup", onHoldWindowMouseUp);
+	}
+	// #endif
+}
+
+function onHoldMouseDown(e: MouseEvent) {
+	// #ifdef H5
+	if (Date.now() - holdTouchAt < 500) return;
+	if (e.button !== 0) return;
+	e.preventDefault();
+	holdMouseActive = true;
+	voice.onVoicePressStart(e);
+	if (typeof window !== "undefined") {
+		window.addEventListener("mousemove", onHoldWindowMouseMove);
+		window.addEventListener("mouseup", onHoldWindowMouseUp);
+	}
+	// #endif
+}
+
+// #ifdef H5
+// uni-app H5 的 <uni-view> 不会透传 Vue 层的 @mousedown，直接绑定原生 DOM mousedown
+watchEffect((onCleanup) => {
+	const raw = holdBtnRef.value;
+	const el: HTMLElement | null = raw?.$el || (raw instanceof HTMLElement ? raw : null);
+	if (!el || typeof el.addEventListener !== "function") return;
+	el.addEventListener("mousedown", onHoldMouseDown);
+	onCleanup(() => {
+		el.removeEventListener("mousedown", onHoldMouseDown);
+	});
+});
+// #endif
+
+function onQuickEnterVoice() {
+	voice.enterVoiceMode();
+}
+
 watch(panelVisible, (v) => {
 	if (!v) {
+		detachHoldMouse();
+		holdMouseActive = false;
 		voice.cancelOnClose();
+		toTextBanner.value = false;
 		kbHeight.value = 0;
 	} else {
 		store.scrollToBottom();
 	}
+});
+
+watch(
+	() => store.input,
+	(val) => {
+		if (!val) toTextBanner.value = false;
+	}
+);
+
+onUnmounted(() => {
+	detachHoldMouse();
+	voice.dispose();
 });
 
 function onGlobalTouchMove(e: any) {
@@ -511,6 +616,7 @@ function onSend() {
 	if (sending.value || voice.transcribing.value) return;
 	const val = store.input.trim();
 	if (!val) return;
+	toTextBanner.value = false;
 	void store.send();
 }
 
@@ -818,6 +924,27 @@ function onToggleTools(m: AiChatMessage) {
 	color: #1f2329;
 	font-weight: 500;
 	line-height: 1.4;
+}
+
+.db-empty__voice-hint {
+	margin-top: 26rpx;
+	padding: 12rpx 22rpx;
+	border-radius: 999rpx;
+	background: #f4f0fc;
+	border: 1rpx solid #e4dbf9;
+	display: inline-flex;
+	align-items: center;
+	gap: 8rpx;
+
+	&:active {
+		background: #ebe3fa;
+	}
+}
+
+.db-empty__voice-text {
+	font-size: 22rpx;
+	color: #5b38b2;
+	font-weight: 500;
 }
 
 // ── 消息气泡 ──
@@ -1197,33 +1324,65 @@ function onToggleTools(m: AiChatMessage) {
 }
 
 .db-voice-wave {
-	height: 26rpx;
+	height: 28rpx;
 	display: flex;
 	align-items: center;
-	gap: 4rpx;
+	gap: 5rpx;
 }
 
 .db-voice-wave__bar {
-	width: 4rpx;
+	width: 5rpx;
 	border-radius: 999rpx;
 	background: #6e4bc4;
-	animation: dbWave 0.75s ease-in-out infinite;
+	animation: dbWave 0.72s ease-in-out infinite;
 
 	&.b1 {
 		height: 12rpx;
 	}
 	&.b2 {
 		height: 24rpx;
-		animation-delay: 0.12s;
+		animation-delay: 0.1s;
 	}
 	&.b3 {
-		height: 18rpx;
-		animation-delay: 0.24s;
+		height: 28rpx;
+		animation-delay: 0.2s;
 	}
 	&.b4 {
-		height: 12rpx;
-		animation-delay: 0.36s;
+		height: 20rpx;
+		animation-delay: 0.3s;
 	}
+	&.b5 {
+		height: 12rpx;
+		animation-delay: 0.4s;
+	}
+}
+
+.db-voice-wave.is-cancel .db-voice-wave__bar {
+	background: #dc2626;
+}
+
+.db-totext-bar {
+	flex: none;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 10rpx 28rpx;
+	background: #f4f0fc;
+	border-top: 1rpx solid #e6defa;
+}
+
+.db-totext-bar__text {
+	font-size: 22rpx;
+	color: #5b38b2;
+	font-weight: 500;
+}
+
+.db-totext-bar__close {
+	width: 40rpx;
+	height: 40rpx;
+	display: flex;
+	align-items: center;
+	justify-content: center;
 }
 
 // ── 输入栏 ──
