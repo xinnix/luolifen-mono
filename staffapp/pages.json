@@ -55,6 +55,13 @@
 			}
 		},
 		{
+			"path": "pages/customer/from-chat",
+			"style": {
+				"navigationStyle": "custom",
+				"navigationBarTitleText": "顾客助手"
+			}
+		},
+		{
 			"path": "pages/marketing/draft",
 			"style": {
 				"navigationStyle": "custom"

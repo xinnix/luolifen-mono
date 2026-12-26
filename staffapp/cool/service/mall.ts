@@ -7,6 +7,11 @@ import {
 } from "./experience";
 import { isExperienceActive, getExperienceMallSession } from "/@/mock/experience/state";
 import { formatDue, type DueKind } from "/@/utils/datetime";
+import {
+	CUSTOMER_NOT_FOUND_CODE,
+	EXTERNAL_USER_ID_MISSING_CODE,
+	extractCustomerUserId,
+} from "/@/utils/from-chat";
 
 /**
  * 美丽俱乐部会话助手(拆分方案 §6:人的事走 meiliclub)
@@ -2796,6 +2801,50 @@ export async function mallStaffCustomerDetail(id: string): Promise<MallStaffCust
 		itemcode: normalizeCustomerItemcodes(pickFirst(body.itemcode, body.itemCodes, body.codes)),
 		contactLinked: body.contactLinked === true,
 	};
+}
+
+/**
+ * 企微 external_userid → 小程序顾客 id 解析（企微聊天工具栏进入场景）。
+ * 契约：GET /api/staff/customers/by-external/:externalUserId
+ *   → { userId }（经 TransformInterceptor 包壳 { success, data: { userId } }）
+ * 找不到 / 未关联小程序账号 / 不在员工范围 → HTTP 404，统一转成 CUSTOMER_NOT_FOUND。
+ */
+export async function mallStaffCustomerByExternal(
+	externalUserId: string
+): Promise<{ userId: string }> {
+	const externalId = String(externalUserId || "").trim();
+	if (!externalId) {
+		throw new MallApiError("缺少外部联系人标识", 0, EXTERNAL_USER_ID_MISSING_CODE);
+	}
+	let raw: any;
+	try {
+		raw = await mallRequest(
+			`/api/staff/customers/by-external/${encodeURIComponent(externalId)}`,
+			undefined,
+			true,
+			"GET"
+		);
+	} catch (e: any) {
+		if (e?.statusCode === 404 || e?.status === 404) {
+			throw new MallApiError(
+				"未找到该客户对应的顾客资料，客户可能尚未绑定小程序账号或不在您的顾客范围内",
+				404,
+				CUSTOMER_NOT_FOUND_CODE
+			);
+		}
+		throw e;
+	}
+	const body = unwrapMallBody<any>(raw);
+	// 兼容剥壳后的 { userId } 与未剥壳/多包一层的 data.userId
+	const userId = extractCustomerUserId(body) || extractCustomerUserId(raw);
+	if (!userId) {
+		throw new MallApiError(
+			"未找到该客户对应的顾客资料，客户可能尚未绑定小程序账号或不在您的顾客范围内",
+			404,
+			CUSTOMER_NOT_FOUND_CODE
+		);
+	}
+	return { userId };
 }
 
 /** 拨号取号（真号仅此一处；商城侧写审计行）。失败抛错由页面 toast。 */
