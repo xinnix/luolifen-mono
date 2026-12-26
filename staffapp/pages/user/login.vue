@@ -113,6 +113,11 @@
 					绑定手机号
 				</button>
 
+				<!-- 第二步返回：授权失败或想换方式时回到入口（企微内可重新点「企业微信登录」或改用账号登录） -->
+				<view v-if="loginStep === 2" class="step-back" @tap="backToStepOne">
+					<text class="step-back-text">返回上一步</text>
+				</view>
+
 				<!-- 第三步：关联管理员账号（同手机号可能有多个门店账号，让用户选择） -->
 				<view v-if="loginStep === 3" class="admin-bind-section">
 					<view v-if="adminListLoading" class="admin-bind-empty">
@@ -158,6 +163,11 @@
 						<text class="link-text" @click="goToServiceAgreement">《服务协议》</text>
 						<text class="link-text" @click="goToPrivacyPolicy">《隐私政策》</text>
 					</cl-checkbox>
+				</view>
+
+				<!-- 企微登录未绑定 → 转入微信登录 + 手机号绑定流程的引导提示 -->
+				<view class="step-tips" v-if="qywxBindGuide && loginStep <= 2">
+					<text class="step-text">{{ qywxBindGuide }}</text>
 				</view>
 
 				<!-- 登录步骤提示 -->
@@ -259,9 +269,11 @@ import { cloneDeep, isEmpty } from "lodash-es";
 import { useI18n } from "vue-i18n";
 import { warmUpMallSession } from "/@/cool/service/mall";
 import {
-	getLoginErrorMessage,
+	QYWX_NOT_BOUND_GUIDE,
 	getQywxLoginErrorMessage,
 	getWxEntryLabel,
+	getWxLoginErrorMessage,
+	isQywxNotBoundError,
 } from "/@/utils/wx-login";
 
 const { service, router, refs, setRefs, storage, upload } = useCool();
@@ -327,6 +339,9 @@ const wxEntryLabel = computed(() => getWxEntryLabel(inWorkEnv.value));
 // 企业微信登录 code：企微内登录失败后，微信/账号登录请求携带它顺手绑定员工账号
 const qywxCode = ref("");
 
+// 企微未绑定后进入微信登录 + 手机号绑定流程时的引导文案（空串表示不在该流程）
+const qywxBindGuide = ref("");
+
 // 静默获取企业微信登录 code（仅企微环境；失败不阻断微信/账号登录，仅无法顺手绑定）
 async function ensureQywxCode() {
 	if (!inWorkEnv.value || qywxCode.value) {
@@ -347,6 +362,8 @@ async function qywxLogin() {
 	}
 	loading.value = true;
 	bindError.value = "";
+	qywxBindGuide.value = "";
+	let fallbackToWx = false;
 	try {
 		const code = await wx.qyLoginCode();
 		qywxCode.value = code;
@@ -357,12 +374,26 @@ async function qywxLogin() {
 		uni.showToast({ title: "企业微信登录成功", icon: "none" });
 		checkAdminBinding();
 	} catch (err: any) {
-		// 所有失败路径都在页面展示错误：未绑定给出引导文案，其余取服务端 / 企微错误信息
-		const message = getQywxLoginErrorMessage(err);
-		bindError.value = message;
-		uni.showToast({ title: message, icon: "none" });
+		if (isQywxNotBoundError(err)) {
+			// 首次企业微信登录未绑定员工账号：保留 qywxCode，转入微信登录 + 手机号绑定流程，
+			// 由 wxLogin 携带 qywxCode 在服务端自动写回员工行 qywxUserId
+			fallbackToWx = true;
+		} else {
+			// 其余失败路径在页面展示服务端 / 企微错误信息
+			const message = getQywxLoginErrorMessage(err);
+			bindError.value = message;
+			uni.showToast({ title: message, icon: "none" });
+		}
 	} finally {
 		loading.value = false;
+	}
+	if (fallbackToWx) {
+		activeTab.value = "wx";
+		loginStep.value = 1;
+		bindError.value = "";
+		qywxBindGuide.value = QYWX_NOT_BOUND_GUIDE;
+		uni.showToast({ title: QYWX_NOT_BOUND_GUIDE, icon: "none" });
+		await wxLogin();
 	}
 }
 
@@ -375,6 +406,8 @@ const accountForm = reactive({
 
 // 登录完成统一出口：快照落盘 + 跳转
 function finishLogin(loginType: "account" | "mini", username?: string) {
+	// 企微绑定引导已完成，清空引导状态
+	qywxBindGuide.value = "";
 	// 把当前会话（含 token/userInfo）写入本地账号快照，供切换账号使用
 	account.syncCurrent(loginType, username);
 	type.value = loginType;
@@ -464,6 +497,8 @@ async function wxLogin() {
 
 		if (userHasPhone) {
 			uni.showToast({ title: "微信授权成功，正在自动登录...", icon: "none" });
+			// 已有手机号，企微 bind 已完成，清空引导提示
+			qywxBindGuide.value = "";
 			// 如果已有手机号，直接完成登录
 			setTimeout(() => {
 				// 检查是否需要关联管理员账号
@@ -477,7 +512,9 @@ async function wxLogin() {
 			uni.showToast({ title: "微信授权成功，请授权手机号", icon: "none" });
 		}
 	} catch (err: any) {
-		const message = getLoginErrorMessage(err, "微信登录失败，请重试");
+		// 企微内微信授权失败时兜底引导改用「账号登录」；回到第一步便于重试
+		const message = getWxLoginErrorMessage(err, inWorkEnv.value);
+		loginStep.value = 1;
 		bindError.value = message; // 持久展示错误原因
 		uni.showToast({ title: message, icon: "none" });
 	}
@@ -491,6 +528,9 @@ async function getPhoneNumber(e: any) {
 	const { detail } = e;
 
 	if (detail.errMsg !== "getPhoneNumber:ok") {
+		// 拒绝/取消手机号授权：回到第一步，企微内可再次点击「企业微信登录」重试或改用账号登录
+		loginStep.value = 1;
+		bindError.value = "";
 		uni.showToast({ title: "获取手机号失败，请重试", icon: "none" });
 		return;
 	}
@@ -515,6 +555,8 @@ async function getPhoneNumber(e: any) {
 		}
 
 		uni.showToast({ title: "手机号绑定成功", icon: "none" });
+		// 手机号验证已完成，清空企微绑定引导提示
+		qywxBindGuide.value = "";
 
 		// 重新获取用户信息
 		await user.get();
@@ -560,6 +602,12 @@ async function bindAdmin(adminId?: number) {
 // 跳过关联
 function skipBind() {
 	finishLogin("mini");
+}
+
+// 第二步返回入口：清掉错误提示，便于重新选择登录方式（企微内可重试企业微信登录或改用账号登录）
+function backToStepOne() {
+	loginStep.value = 1;
+	bindError.value = "";
 }
 
 async function reqLogin(key: LoginType, data: any) {
@@ -895,6 +943,18 @@ function goExperience() {
 	font-size: 24rpx;
 	color: $lf-purple;
 	line-height: 1.5;
+}
+
+// 第二步返回上一步链接
+.step-back {
+	text-align: center;
+	padding: 12rpx 0;
+	margin-bottom: 24rpx;
+}
+
+.step-back-text {
+	font-size: 24rpx;
+	color: $lf-purple;
 }
 
 // 第三步：可关联的管理员账号列表

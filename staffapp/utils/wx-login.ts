@@ -2,12 +2,33 @@
  * 登录页微信 / 企业微信登录的纯逻辑工具（便于单测）
  */
 
+/** 企业微信登录未绑定员工账号业务码（与服务端 staff/service/qywx.ts 一致） */
+export const QYWX_NOT_BOUND_CODE = "QYWX_NOT_BOUND";
+
+/** 企微未绑定后转入微信登录 + 手机号绑定的引导文案 */
+export const QYWX_NOT_BOUND_GUIDE = "首次使用企业微信登录，请先验证手机号完成账号绑定";
+
 /**
  * 从错误对象中提取可读提示：兼容服务端/请求层 { message } 与微信回调 { msg } 两种字段
  */
 export function getLoginErrorMessage(err: any, fallback: string): string {
 	const msg = err?.message || err?.msg;
 	return typeof msg === "string" && msg.trim() ? msg : fallback;
+}
+
+/**
+ * 是否企业微信登录未绑定员工账号：
+ * 优先按业务码 code 判断；兼容仅带「未绑定员工账号」文案的返回形态
+ */
+export function isQywxNotBoundError(err: any): boolean {
+	if (!err) {
+		return false;
+	}
+	if (err.code === QYWX_NOT_BOUND_CODE) {
+		return true;
+	}
+	const msg = err.message || err.msg;
+	return typeof msg === "string" && msg.includes("未绑定员工账号");
 }
 
 /**
@@ -21,11 +42,20 @@ export function getWxEntryLabel(inWorkEnv: boolean): string {
  * 企业微信登录失败提示：未绑定返回专属引导文案，其余错误取 err 字段并兜底
  */
 export function getQywxLoginErrorMessage(err: any): string {
-	if (err?.code === "QYWX_NOT_BOUND") {
-		return getLoginErrorMessage(
-			err,
-			"企业微信账号未绑定员工账号，请使用微信或账号密码登录"
-		);
+	if (isQywxNotBoundError(err)) {
+		return getLoginErrorMessage(err, "企业微信账号未绑定员工账号，请使用微信或账号密码登录");
 	}
 	return getLoginErrorMessage(err, "企业微信登录失败，请重试");
+}
+
+/**
+ * 微信登录失败提示：企微客户端内微信授权常不可用，兜底引导改用「账号登录」
+ * （账号登录同样携带 qywxCode，可顺手绑定企微 userid）
+ */
+export function getWxLoginErrorMessage(err: any, inWorkEnv: boolean): string {
+	const base = getLoginErrorMessage(err, "微信登录失败，请重试");
+	if (!inWorkEnv) {
+		return base;
+	}
+	return `${base}，请改用「账号登录」完成登录`;
 }

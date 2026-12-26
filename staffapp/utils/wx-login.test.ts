@@ -1,14 +1,55 @@
 import { describe, expect, it } from "vitest";
 import {
+	QYWX_NOT_BOUND_GUIDE,
 	getLoginErrorMessage,
 	getQywxLoginErrorMessage,
 	getWxEntryLabel,
+	getWxLoginErrorMessage,
+	isQywxNotBoundError,
 } from "./wx-login";
 
 describe("登录入口文案", () => {
 	it("企微内展示企业微信登录，普通微信展示微信登录", () => {
 		expect(getWxEntryLabel(true)).toBe("企业微信登录");
 		expect(getWxEntryLabel(false)).toBe("微信登录");
+	});
+});
+
+describe("企微未绑定判定", () => {
+	it("按业务码 QYWX_NOT_BOUND 判定", () => {
+		expect(isQywxNotBoundError({ code: "QYWX_NOT_BOUND" })).toBe(true);
+		expect(
+			isQywxNotBoundError({
+				code: "QYWX_NOT_BOUND",
+				message: "企业微信账号未绑定员工账号，请使用微信或账号密码登录",
+				status: 200,
+			})
+		).toBe(true);
+	});
+
+	it("仅有 message/msg 含「未绑定员工账号」时兼容判定", () => {
+		expect(
+			isQywxNotBoundError({
+				message: "企业微信账号未绑定员工账号，请使用微信或账号密码登录",
+			})
+		).toBe(true);
+		expect(isQywxNotBoundError({ msg: "当前企业微信未绑定员工账号" })).toBe(true);
+	});
+
+	it("其他错误不触发引导", () => {
+		expect(
+			isQywxNotBoundError({ message: "企业微信登录不可用，请使用微信或账号密码登录" })
+		).toBe(false);
+		expect(isQywxNotBoundError({ code: 1001, message: "服务异常" })).toBe(false);
+		expect(isQywxNotBoundError({ msg: "qy.login:fail" })).toBe(false);
+		expect(isQywxNotBoundError("未绑定员工账号")).toBe(false);
+		expect(isQywxNotBoundError(null)).toBe(false);
+		expect(isQywxNotBoundError(undefined)).toBe(false);
+	});
+
+	it("引导文案明确提示先验证手机号完成绑定", () => {
+		expect(QYWX_NOT_BOUND_GUIDE).toContain("手机号");
+		expect(QYWX_NOT_BOUND_GUIDE).toContain("绑定");
 	});
 });
 
@@ -41,5 +82,16 @@ describe("登录错误提示", () => {
 		).toBe("企业微信登录不可用，请使用微信或账号密码登录");
 		expect(getQywxLoginErrorMessage({ msg: "qy.login:fail" })).toBe("qy.login:fail");
 		expect(getQywxLoginErrorMessage(null)).toBe("企业微信登录失败，请重试");
+	});
+
+	it("微信登录失败在企微内兜底引导改用账号登录，普通环境保持原提示", () => {
+		expect(getWxLoginErrorMessage({ message: "登录授权失败" }, true)).toBe(
+			"登录授权失败，请改用「账号登录」完成登录"
+		);
+		expect(getWxLoginErrorMessage({}, true)).toBe(
+			"微信登录失败，请重试，请改用「账号登录」完成登录"
+		);
+		expect(getWxLoginErrorMessage({ message: "登录授权失败" }, false)).toBe("登录授权失败");
+		expect(getWxLoginErrorMessage(null, false)).toBe("微信登录失败，请重试");
 	});
 });
