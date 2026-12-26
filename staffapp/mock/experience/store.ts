@@ -48,6 +48,10 @@ export interface DemoStore {
 	commentLikes: Record<string, { liked: boolean; likesCount: number }>;
 	/** 小芬对话计数（仅演示使用） */
 	chatCount: number;
+	/** 体验模式语音口述轮播游标（按角色隔离，切角色自动复位） */
+	asrCursorByRole: Record<string, number>;
+	/** 体验模式悬浮球首次轻引导是否已展示 */
+	fabVoiceHintShown: boolean;
 }
 
 function initialExperts() {
@@ -79,6 +83,8 @@ function createInitial(): DemoStore {
 		commentsAdded: {},
 		commentLikes: {},
 		chatCount: 0,
+		asrCursorByRole: {},
+		fabVoiceHintShown: false,
 	};
 }
 

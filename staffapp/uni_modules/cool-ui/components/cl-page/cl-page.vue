@@ -34,6 +34,9 @@
 		<!-- 内容插槽 -->
 		<slot></slot>
 
+		<!-- 全局可拖拽贴边小芬悬浮球 + 统一对话弹层（登录/体验选角/独立对话页自动隐藏） -->
+		<ai-floating-assistant v-if="!hideAiFab" :disabled="hideAiFab" />
+
 		<!-- 底部安全区域 -->
 		<view class="safe-area-bottom" v-if="!fullscreen"></view>
 	</view>
@@ -53,13 +56,23 @@ import { useApp, useCool } from "/@/cool";
 import { parseRpx } from "/@/cool/utils";
 import { isString } from "lodash-es";
 import { useI18n } from "vue-i18n";
+import AiFloatingAssistant from "/@/components/ai-floating-assistant.vue";
 
 export default defineComponent({
 	name: "cl-page",
 
+	components: {
+		AiFloatingAssistant,
+	},
+
 	props: {
 		// 是否全屏显示，高度100%
 		fullscreen: Boolean,
+		// 隐藏小芬悬浮助手（独立对话页等场景显式关闭）
+		hideAiFab: {
+			type: Boolean,
+			default: false,
+		},
 		// 內间距
 		padding: {
 			type: [Number, String],

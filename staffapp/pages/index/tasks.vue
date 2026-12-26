@@ -183,9 +183,7 @@
 				</view>
 			</template>
 
-			<ai-dock :placeholder="dockPlaceholder" @open="sheetVisible = true" />
 			<tabbar current="tasks" />
-			<ai-sheet v-model="sheetVisible" />
 		</view>
 	</cl-page>
 </template>
@@ -195,8 +193,6 @@ import { expCallToast, isExperienceActive, writeToast } from "/@/utils/experienc
 import ExperienceBar from "/@/components/experience-bar.vue";
 import { computed, ref, shallowRef } from "vue";
 import { onReachBottom } from "@dcloudio/uni-app";
-import AiDock from "/@/components/ai-dock.vue";
-import AiSheet from "/@/components/ai-sheet.vue";
 import UiIcon from "/@/components/ui-icon.vue";
 import Tabbar from "./components/tabbar.vue";
 import { MOCK } from "/@/config/mock";
@@ -221,7 +217,6 @@ const PAGE_SIZE = 20;
 const MAX_LIMIT = 100;
 
 const tab = ref<"todo" | "done">("todo");
-const sheetVisible = ref(false);
 const mock = shallowRef<typeof import("/@/mock/context") | null>(null);
 let mockPromise: Promise<any> | null = null;
 async function ensureMock() {
@@ -293,9 +288,6 @@ const selfPct = computed(() => {
 	const doneNum = Number(s.done ?? 0);
 	return Number(((doneNum / s.total) * 100).toFixed(1));
 });
-const dockPlaceholder = computed(() =>
-	MOCK && mock.value ? mock.value.DOCK[mock.value.demo.role].tasks : "问小芬：这周我完成了多少？"
-);
 
 /** people 行完成率：优先服务端 pct，缺失按 done/(todo+done) 推导。 */
 function rowPct(row: MallStaffStatsRow): string {

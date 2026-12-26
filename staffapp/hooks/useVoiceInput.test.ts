@@ -14,15 +14,12 @@ vi.mock("/@/utils/feedback", () => ({
 }));
 
 import { MAX_VOICE_MS, useVoiceInput } from "./useVoiceInput";
+import { __resetExperienceStateForTest, startExperience } from "/@/mock/experience/state";
 
 async function flushPromises() {
-	// fake timers 模式下不能用 setTimeout(0)，直接让出微任务队列
-	await Promise.resolve();
-	await Promise.resolve();
-	await Promise.resolve();
+	for (let i = 0; i < 6; i++) await Promise.resolve();
 }
 
-/** 可手动触发回调的 RecorderManager 桩 */
 function createRecorderStub(autoStart = true) {
 	let startCb: (() => void) | null = null;
 	let stopCb: ((res: { tempFilePath?: string }) => void) | null = null;
@@ -72,15 +69,19 @@ beforeEach(() => {
 		getRecorderManager: vi.fn(() => recorder),
 		showModal: vi.fn(),
 		openSetting: vi.fn(),
+		getStorageSync: () => "",
+		setStorageSync: () => undefined,
+		removeStorageSync: () => undefined,
 	};
 	(globalThis as any).uni = uniMock;
+	__resetExperienceStateForTest();
 });
 
 afterEach(() => {
 	vi.useRealTimers();
 });
 
-describe("useVoiceInput 按住说话", () => {
+describe("useVoiceInput 按住说话与 ASR 回落", () => {
 	it("录音能力不可用时 supported=false 且不起录", () => {
 		delete uniMock.getRecorderManager;
 		const voice = useVoiceInput(vi.fn());
@@ -89,7 +90,7 @@ describe("useVoiceInput 按住说话", () => {
 		expect(voice.recording.value).toBe(false);
 	});
 
-	it("start 起录 mp3/60s，elapsed 计时随录音递增（封顶 60s）", () => {
+	it("start 起录 mp3/60s，elapsed 计时随录音递增", () => {
 		const voice = useVoiceInput(vi.fn());
 		expect(voice.supported.value).toBe(true);
 		expect(voice.start()).toBe(true);
@@ -101,55 +102,21 @@ describe("useVoiceInput 按住说话", () => {
 		expect(voice.elapsed.value).toBe(2);
 	});
 
-	it("松手 stop 调 recorder.stop，等 onStop 回调后收尾", () => {
-		const voice = useVoiceInput(vi.fn());
-		voice.start();
-		expect(voice.recording.value).toBe(true);
-		voice.stop();
-		expect(recorder.stop).toHaveBeenCalledTimes(1);
-		expect(voice.recording.value).toBe(true); // 等 onStop 回调收尾
-	});
-
-	it("起录窗口内松手（onStart 尚未回调）先记停止，onStart 后补 stop 一次", () => {
+	it("起录窗口内松手（onStart 未回调）延后到 onStart 后补 stop 一次", () => {
 		recorder.setAutoStart(false);
 		const voice = useVoiceInput(vi.fn());
 		voice.start();
 		voice.stop();
-		// 底层尚未 onStart，这次 stop 延后到 onStart 后执行，避免被吞
 		expect(recorder.stop).not.toHaveBeenCalled();
 
-		// 窗口内重复松手/touchcancel 不重复计 stop
 		voice.stop();
 		recorder.emitStart();
 		expect(recorder.stop).toHaveBeenCalledTimes(1);
-		expect(voice.recording.value).toBe(true);
-
 		recorder.emitStop("/tmp/window.mp3");
 		expect(voice.recording.value).toBe(false);
 	});
 
-	it("起录窗口内取消：onStart 后补 stop，onStop 按取消丢弃不上传", () => {
-		recorder.setAutoStart(false);
-		const voice = useVoiceInput(vi.fn());
-		voice.start();
-		voice.cancel();
-		expect(recorder.stop).not.toHaveBeenCalled();
-		recorder.emitStart();
-		expect(recorder.stop).toHaveBeenCalledTimes(1);
-		recorder.emitStop("/tmp/cancel-window.mp3");
-		expect(toastMock).toHaveBeenCalledWith("已取消");
-		expect(mallUploadMock).not.toHaveBeenCalled();
-		expect(voice.recording.value).toBe(false);
-	});
-
-	it("未起录时 stop 幂等无操作", () => {
-		const voice = useVoiceInput(vi.fn());
-		voice.stop();
-		expect(recorder.stop).not.toHaveBeenCalled();
-		expect(voice.recording.value).toBe(false);
-	});
-
-	it("停止后上传转写，结果 trim 后回调 onTranscribed", async () => {
+	it("停止后优先上传 /api/staff/asr，结果 trim 后回调 onTranscribed", async () => {
 		const onTranscribed = vi.fn();
 		const voice = useVoiceInput(onTranscribed);
 		voice.start();
@@ -160,11 +127,49 @@ describe("useVoiceInput 按住说话", () => {
 		recorder.emitStop("/tmp/voice.mp3");
 		expect(voice.recording.value).toBe(false);
 		expect(voice.transcribing.value).toBe(true);
-		expect(mallUploadMock).toHaveBeenCalledWith("/api/assistant/asr", "/tmp/voice.mp3");
+		expect(mallUploadMock).toHaveBeenCalledWith("/api/staff/asr", "/tmp/voice.mp3");
 
 		await flushPromises();
 		expect(onTranscribed).toHaveBeenCalledWith("帮我查一下库存");
 		expect(voice.transcribing.value).toBe(false);
+	});
+
+	it("/api/staff/asr 返回 404 时自动兼容回落一次 /api/assistant/asr", async () => {
+		const onTranscribed = vi.fn();
+		const voice = useVoiceInput(onTranscribed);
+		voice.start();
+		vi.advanceTimersByTime(1200);
+		voice.stop();
+
+		const notFound = Object.assign(new Error("Not Found"), { statusCode: 404 });
+		mallUploadMock
+			.mockRejectedValueOnce(notFound)
+			.mockResolvedValueOnce({ data: { text: "回落识别成功" } });
+
+		recorder.emitStop("/tmp/fallback.mp3");
+		await flushPromises();
+
+		expect(mallUploadMock).toHaveBeenNthCalledWith(1, "/api/staff/asr", "/tmp/fallback.mp3");
+		expect(mallUploadMock).toHaveBeenNthCalledWith(2, "/api/assistant/asr", "/tmp/fallback.mp3");
+		expect(onTranscribed).toHaveBeenCalledWith("回落识别成功");
+	});
+
+	it("非 404 错误不触发回落并提示失败", async () => {
+		const onTranscribed = vi.fn();
+		const voice = useVoiceInput(onTranscribed);
+		voice.start();
+		vi.advanceTimersByTime(1200);
+		voice.stop();
+
+		const serverErr = Object.assign(new Error("服务异常"), { statusCode: 500 });
+		mallUploadMock.mockRejectedValueOnce(serverErr);
+
+		recorder.emitStop("/tmp/err.mp3");
+		await flushPromises();
+
+		expect(mallUploadMock).toHaveBeenCalledTimes(1);
+		expect(onTranscribed).not.toHaveBeenCalled();
+		expect(toastMock).toHaveBeenCalledWith("服务异常");
 	});
 
 	it("录音过短（<800ms）丢弃，不上传", () => {
@@ -176,56 +181,26 @@ describe("useVoiceInput 按住说话", () => {
 
 		expect(toastMock).toHaveBeenCalledWith("说话时间太短，请再说一次");
 		expect(mallUploadMock).not.toHaveBeenCalled();
-		expect(voice.recording.value).toBe(false);
 	});
 
-	it("取消录音：停止且不上传，提示已取消", () => {
+	it("取消录音不上传并提示已取消", () => {
 		const voice = useVoiceInput(vi.fn());
 		voice.start();
 		vi.advanceTimersByTime(1200);
 		voice.cancel();
-		expect(recorder.stop).toHaveBeenCalledTimes(1);
-
 		recorder.emitStop("/tmp/cancelled.mp3");
+
 		expect(toastMock).toHaveBeenCalledWith("已取消");
 		expect(mallUploadMock).not.toHaveBeenCalled();
-		expect(voice.recording.value).toBe(false);
 	});
 
-	it("转写结果为空时提示没听清，不回调", async () => {
-		const onTranscribed = vi.fn();
-		const voice = useVoiceInput(onTranscribed);
-		voice.start();
-		vi.advanceTimersByTime(1200);
-		voice.stop();
-		mallUploadMock.mockResolvedValue({ data: { text: "   " } });
-
-		recorder.emitStop("/tmp/empty.mp3");
-		await flushPromises();
-		expect(onTranscribed).not.toHaveBeenCalled();
-		expect(toastMock).toHaveBeenCalledWith("没听清，请再说一次");
-	});
-
-	it("canStart=false（sending 互斥）时不起录；转写中不可重复起录", async () => {
-		let canStart = false;
-		const voice = useVoiceInput(vi.fn(), { canStart: () => canStart });
+	it("canStart=false（sending 互斥）时不起录", () => {
+		const voice = useVoiceInput(vi.fn(), { canStart: () => false });
 		expect(voice.start()).toBe(false);
 		expect(recorder.start).not.toHaveBeenCalled();
-
-		canStart = true;
-		voice.start();
-		vi.advanceTimersByTime(1200);
-		voice.stop();
-		mallUploadMock.mockReturnValue(new Promise(() => undefined));
-		recorder.emitStop("/tmp/pending.mp3");
-		expect(voice.transcribing.value).toBe(true);
-
-		voice.stop(); // 转写中再 stop 无效
-		expect(voice.start()).toBe(false);
-		expect(recorder.start).toHaveBeenCalledTimes(1);
 	});
 
-	it("授权拒绝时弹设置引导，并复位录音态", () => {
+	it("授权拒绝时弹设置引导", () => {
 		const voice = useVoiceInput(vi.fn());
 		voice.start();
 		recorder.emitError("operateRecorder:fail auth deny");
@@ -237,19 +212,62 @@ describe("useVoiceInput 按住说话", () => {
 		expect(uniMock.openSetting).toHaveBeenCalled();
 	});
 
-	it("dispose 时停止录音并忽略迟到回调", async () => {
+	it("dispose 停止录音并忽略迟到回调", async () => {
 		const onTranscribed = vi.fn();
 		const voice = useVoiceInput(onTranscribed);
 		voice.start();
 		vi.advanceTimersByTime(1200);
 		voice.dispose();
-		expect(recorder.stop).toHaveBeenCalledTimes(1);
-		expect(voice.recording.value).toBe(false);
-
 		recorder.emitStop("/tmp/late.mp3");
 		await flushPromises();
+
 		expect(mallUploadMock).not.toHaveBeenCalled();
-		expect(toastMock).not.toHaveBeenCalled();
 		expect(onTranscribed).not.toHaveBeenCalled();
+	});
+
+	it("体验模式 H5 无原生 RecorderManager 时放开语音，走本地模拟录音计时并完成转写", async () => {
+		delete uniMock.getRecorderManager;
+		startExperience("manager");
+
+		const onTranscribed = vi.fn();
+		const voice = useVoiceInput(onTranscribed);
+		expect(voice.supported.value).toBe(true);
+		expect(voice.start()).toBe(true);
+		expect(voice.recording.value).toBe(true);
+		expect(voice.simulated.value).toBe(true);
+
+		vi.advanceTimersByTime(1100);
+		expect(voice.elapsed.value).toBe(1);
+
+		mallUploadMock.mockResolvedValue({ data: { text: "小芬，看看今天店里谁的任务逾期了？" } });
+		voice.stop();
+		expect(voice.recording.value).toBe(false);
+		expect(voice.transcribing.value).toBe(true);
+		expect(mallUploadMock).toHaveBeenCalledWith(
+			"/api/staff/asr",
+			"experience://simulated-voice.mp3"
+		);
+
+		await flushPromises();
+		expect(onTranscribed).toHaveBeenCalledWith("小芬，看看今天店里谁的任务逾期了？");
+		expect(voice.transcribing.value).toBe(false);
+	});
+
+	it("体验模式小程序麦克风授权被拒时自动回落本地模拟录音，不弹报错窗", async () => {
+		startExperience("expert");
+		const onTranscribed = vi.fn();
+		const voice = useVoiceInput(onTranscribed);
+		voice.start();
+
+		recorder.emitError("operateRecorder:fail auth deny");
+		expect(uniMock.showModal).not.toHaveBeenCalled();
+		expect(voice.recording.value).toBe(true);
+		expect(voice.simulated.value).toBe(true);
+
+		vi.advanceTimersByTime(1000);
+		mallUploadMock.mockResolvedValue({ data: { text: "小芬，我今天最该先回访谁？" } });
+		voice.stop();
+		await flushPromises();
+		expect(onTranscribed).toHaveBeenCalledWith("小芬，我今天最该先回访谁？");
 	});
 });

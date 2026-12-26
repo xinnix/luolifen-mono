@@ -1,5 +1,10 @@
 import { service } from "./index";
-import { experienceMallRequest, experienceChatSync, experienceChatStream } from "./experience";
+import {
+	experienceMallRequest,
+	experienceChatSync,
+	experienceChatStream,
+	experienceAsrUpload,
+} from "./experience";
 import { isExperienceActive, getExperienceMallSession } from "/@/mock/experience/state";
 import { formatDue, type DueKind } from "/@/utils/datetime";
 
@@ -133,16 +138,17 @@ function toMallApiError(res: { statusCode: number; data: any }): MallApiError {
 	return new MallApiError(String(message), res.statusCode, String(code || ""));
 }
 
-/** uni.request 封装为 Promise */
+/** uni.request 封装为 Promise（可选回调 RequestTask 以支持主动 abort） */
 function rawRequest(
 	url: string,
 	method: "GET" | "POST" | "PUT",
 	data?: any,
 	headers?: Record<string, string>,
-	timeout = 15000
+	timeout = 15000,
+	onTask?: (task: any) => void
 ): Promise<{ statusCode: number; data: any }> {
 	return new Promise((resolve, reject) => {
-		uni.request({
+		const task = uni.request({
 			url,
 			method,
 			data,
@@ -151,6 +157,9 @@ function rawRequest(
 			success: (res) => resolve(res as any),
 			fail: (err) => reject(new MallApiError(err.errMsg || "网络异常", 0, "NETWORK_ERROR")),
 		});
+		if (task && onTask) {
+			onTask(task);
+		}
 	});
 }
 
@@ -382,6 +391,9 @@ export async function mallUpload<T = any>(
 	_retry = true
 ): Promise<T> {
 	if (isExperienceActive()) {
+		if (path === "/api/staff/asr" || path === "/api/assistant/asr") {
+			return (await experienceAsrUpload(path, filePath)) as T;
+		}
 		throw new MallApiError("体验模式：暂不支持文件上传", 0, "EXPERIENCE_UNSUPPORTED");
 	}
 	let session: MallSession;
@@ -451,20 +463,64 @@ export class MallStreamUnsupportedError extends Error {
 	}
 }
 
+/** 主动中止 AI 对话请求（用户点「停止生成」/ 切账号 / 建新对话） */
+export class MallAbortError extends Error {
+	aborted = true;
+	constructor() {
+		super("已停止生成");
+		this.name = "MallAbortError";
+	}
+}
+
+/** 判断错误是否由主动中止触发 */
+export function isMallAbortError(err: any): boolean {
+	return !!(
+		err &&
+		(err.aborted === true || err.name === "MallAbortError" || err.name === "AbortError")
+	);
+}
+
 /** 同步兜底超时:对话含多轮工具查询,放宽到 70 秒 */
 const CHAT_SYNC_TIMEOUT_MS = 70000;
 
-/** 进行中的流式任务(页面返回/重发时中断) */
+/** 进行中的对话任务（流式与同步统一可中断） */
 let activeStreamAbort: (() => void) | null = null;
 
-/** 中断进行中的流式请求(幂等) */
+/** 中断进行中的 AI 对话请求（流式与同步均可中止，幂等） */
 export function mallAbort() {
+	const fn = activeStreamAbort;
+	activeStreamAbort = null;
 	try {
-		activeStreamAbort?.();
+		fn?.();
 	} catch (e) {
 		// ignore
 	}
-	activeStreamAbort = null;
+}
+
+/** 流式路径转同步兜底路径（/api/staff/chat/stream → /api/staff/chat） */
+function toChatSyncPath(path: string): string {
+	return path.replace(/\/stream$/, "") || "/api/staff/chat";
+}
+
+/** 透明降级同步一问一答，并模拟 delta + done 喂回流式事件监听 */
+async function fallbackStreamToSync(
+	path: string,
+	data: any,
+	onEvent: (e: MallChatEvent) => void
+): Promise<void> {
+	const result = await mallChatSync<{
+		reply: string;
+		attachments?: MallChatCard[];
+		actions?: Array<{ key: string; label: string }>;
+	}>(toChatSyncPath(path), data);
+	if (result?.reply) {
+		onEvent({ type: "delta", text: result.reply });
+	}
+	onEvent({
+		type: "done",
+		attachments: result?.attachments,
+		actions: result?.actions,
+	});
 }
 
 /** SSE 帧解析:字符串缓冲按空行切帧、剥 "data:" 前缀、JSON.parse */
@@ -597,7 +653,13 @@ export async function mallChatStream(
 	_retry = true
 ): Promise<void> {
 	if (isExperienceActive()) {
-		return experienceChatStream(path, data, onEvent);
+		try {
+			return await experienceChatStream(path, data, onEvent, (fn) => {
+				activeStreamAbort = fn;
+			});
+		} finally {
+			activeStreamAbort = null;
+		}
 	}
 	let session: MallSession;
 	try {
@@ -618,8 +680,13 @@ export async function mallChatStream(
 	}
 	return new Promise<void>((resolve, reject) => {
 		let settled = false;
+		let receivedEvents = 0;
+		let userAborted = false;
 		const decoder = createChunkDecoder();
-		const parser = createSseParser(onEvent);
+		const parser = createSseParser((e) => {
+			receivedEvents += 1;
+			onEvent(e);
+		});
 		let task: MpRequestTask;
 		try {
 			task = wxApi.request({
@@ -633,12 +700,26 @@ export async function mallChatStream(
 					if (settled) return;
 					settled = true;
 					activeStreamAbort = null;
+					if (userAborted) {
+						reject(new MallAbortError());
+						return;
+					}
 					reject(new Error(err.errMsg || "连接中断"));
 				},
 				success: () => {
 					if (settled) return;
 					settled = true;
 					activeStreamAbort = null;
+					if (userAborted) {
+						reject(new MallAbortError());
+						return;
+					}
+					// 开发者工具或部分基础库 enableChunked 可能不触发 onChunkReceived 但直接 success：
+					// 0 事件且未被主动中止时透明降级补发同步请求，避免假失败。
+					if (receivedEvents === 0) {
+						fallbackStreamToSync(path, data, onEvent).then(resolve, reject);
+						return;
+					}
 					resolve();
 				},
 			});
@@ -648,7 +729,18 @@ export async function mallChatStream(
 			reject(new MallStreamUnsupportedError());
 			return;
 		}
-		activeStreamAbort = () => task.abort();
+		activeStreamAbort = () => {
+			userAborted = true;
+			try {
+				task.abort();
+			} catch (e) {
+				// ignore
+			}
+			if (!settled) {
+				settled = true;
+				reject(new MallAbortError());
+			}
+		};
 		// 基础库过低没有 onChunkReceived:流式不可用,页面降级同步
 		if (typeof task.onChunkReceived !== "function") {
 			try {
@@ -688,6 +780,7 @@ export async function mallChatStream(
 			}
 		});
 		task.onChunkReceived((res) => {
+			if (userAborted || settled) return;
 			parser.feed(decoder.decode(res.buffer));
 		});
 	});
@@ -695,7 +788,12 @@ export async function mallChatStream(
 
 	// #ifdef H5
 	const controller = new AbortController();
-	activeStreamAbort = () => controller.abort();
+	let h5Received = 0;
+	let h5Aborted = false;
+	activeStreamAbort = () => {
+		h5Aborted = true;
+		controller.abort();
+	};
 	try {
 		const resp = await fetch(url, {
 			method: "POST",
@@ -717,12 +815,25 @@ export async function mallChatStream(
 		}
 		const reader = (body as ReadableStream<Uint8Array>).getReader();
 		const decoder = createChunkDecoder();
-		const parser = createSseParser(onEvent);
+		const parser = createSseParser((e) => {
+			h5Received += 1;
+			onEvent(e);
+		});
 		for (;;) {
 			const { done, value } = await reader.read();
 			if (done) break;
+			if (h5Aborted) throw new MallAbortError();
 			parser.feed(decoder.decode(value as unknown as ArrayBuffer));
 		}
+		if (!h5Aborted && h5Received === 0) {
+			activeStreamAbort = null;
+			await fallbackStreamToSync(path, data, onEvent);
+		}
+	} catch (err: any) {
+		if (h5Aborted || isMallAbortError(err)) {
+			throw new MallAbortError();
+		}
+		throw err;
 	} finally {
 		activeStreamAbort = null;
 	}
@@ -747,7 +858,7 @@ export function unwrapMallBody<T>(body: any): T {
 
 /**
  * AI 对话同步兜底(POST /api/staff/chat):低版本微信/不支持 chunked 时一问一答。
- * 复用 mallRequest 会话与重试语义,仅超时放宽到 70 秒。
+ * 复用 mallRequest 会话与重试语义,挂载可取消 RequestTask，使 mallAbort() 同步同样可中断。
  */
 export async function mallChatSync<
 	T = { reply: string; attachments?: MallChatCard[]; actions?: Array<{ key: string; label: string }> }
@@ -761,24 +872,54 @@ export async function mallChatSync<
 	} catch (e: any) {
 		throw new Error("服务暂不可用,请稍后再试");
 	}
-	const res = await rawRequest(
-		`${session.mallBaseUrl.replace(/\/+$/, "")}${path}`,
-		"POST",
-		data,
-		{ Authorization: `Bearer ${session.mallToken}` },
-		CHAT_SYNC_TIMEOUT_MS
-	);
+
+	let userAborted = false;
+	const runSyncOnce = async (s: MallSession) => {
+		let currentTask: any = null;
+		activeStreamAbort = () => {
+			userAborted = true;
+			try {
+				currentTask?.abort?.();
+			} catch (e) {
+				// ignore
+			}
+		};
+		try {
+			const res = await rawRequest(
+				`${s.mallBaseUrl.replace(/\/+$/, "")}${path}`,
+				"POST",
+				data,
+				{ Authorization: `Bearer ${s.mallToken}` },
+				CHAT_SYNC_TIMEOUT_MS,
+				(task) => {
+					currentTask = task;
+					if (userAborted) {
+						try {
+							task?.abort?.();
+						} catch (e) {
+							// ignore
+						}
+					}
+				}
+			);
+			if (userAborted) throw new MallAbortError();
+			return res;
+		} catch (err: any) {
+			if (userAborted || isMallAbortError(err)) {
+				throw new MallAbortError();
+			}
+			throw err;
+		} finally {
+			activeStreamAbort = null;
+		}
+	};
+
+	const res = await runSyncOnce(session);
 	if (res.statusCode === 401 || res.statusCode === 403) {
 		clearMallSession();
-		// 重签一次(次数上限在 mallRequest 语义内:这里手动补一次)
 		const s2 = await ensureMallSession();
-		const res2 = await rawRequest(
-			`${s2.mallBaseUrl.replace(/\/+$/, "")}${path}`,
-			"POST",
-			data,
-			{ Authorization: `Bearer ${s2.mallToken}` },
-			CHAT_SYNC_TIMEOUT_MS
-		);
+		if (userAborted) throw new MallAbortError();
+		const res2 = await runSyncOnce(s2);
 		if (res2.statusCode < 200 || res2.statusCode >= 300) {
 			const msg = (res2.data && res2.data.message) || "";
 			throw new Error(msg || `请求失败(HTTP ${res2.statusCode})`);

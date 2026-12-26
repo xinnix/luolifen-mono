@@ -64,9 +64,17 @@ export async function experienceChatSync(path: string, data?: any) {
 export async function experienceChatStream(
 	path: string,
 	data: any,
-	onEvent: (e: any) => void
+	onEvent: (e: any) => void,
+	onAbortRegister?: (abortFn: () => void) => void
 ): Promise<void> {
 	if (!isExperienceActive()) throw new Error("体验模式未开启");
 	const mod = await loadHandlers();
-	await mod.experienceChatStream(path, data, onEvent);
+	await mod.experienceChatStream(path, data, onEvent, onAbortRegister);
+}
+
+/** 接管问小芬语音转写（体验模式模拟转写，不再报错） */
+export async function experienceAsrUpload(path: string, filePath: string) {
+	if (!isExperienceActive()) throw new Error("体验模式未开启");
+	const mod = await loadHandlers();
+	return mod.experienceAsrUpload(path, filePath);
 }

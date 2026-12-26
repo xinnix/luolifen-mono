@@ -1159,10 +1159,165 @@ export async function experienceLegacyRequest(
 }
 
 // ============================================
-// 问小芬
+// 问小芬（体验模式：贴合角色的业务工具 + Markdown 回答 + 智能兜底 + 轮播语音口述）
 // ============================================
 
-export function experienceChatSync(_path: string, data: any) {
+interface ExperienceFlowMeta {
+	tools: Array<{ name: string; label: string; ms: number }>;
+	markdownText?: string;
+}
+
+/** 按角色与命中关键词下标补充更真实的业务工具名与 Markdown 重点排版 */
+function resolveExperienceFlowMeta(role: string, flowIndex: number): ExperienceFlowMeta {
+	const table: Record<string, Array<ExperienceFlowMeta>> = {
+		hq: [
+			{
+				tools: [
+					{ name: "hq_dashboard", label: "查全国大盘指标", ms: 260 },
+					{ name: "store_health_rank", label: "查待改善门店清单", ms: 210 },
+				],
+				markdownText:
+					"### 今日全国经营大盘\n- 合作门店 `486 家`，活跃美导 `132 人`，美导到店率 **72%**\n- 当前共 **12 家门店** 处于 `待改善` 分档\n- **杭州区域** 增长最快，但 **芸之美·星光店** 仍需重点跟进",
+			},
+			{
+				tools: [{ name: "store_health_rank", label: "查门店健康度排行", ms: 280 }],
+				markdownText:
+					"### 重点待改善门店\n1. **芸之美·星光店**：综合分 `44 分`（`待改善`），员工扫码数与任务完成率均偏低\n2. **清本美业·西湖店**：综合分 `71 分`（`中`），引流与到店维度有提升空间",
+			},
+			{
+				tools: [{ name: "hq_todos", label: "查总部待办事项", ms: 240 }],
+				markdownText:
+					"### 总部今日 4 项待办\n- **跨区扫码预警核查**（待处理）\n- **回访积压督办**（3 个辖区超标）\n- **换季保湿专题派发**（待下发门店）\n- **礼盒安全库存关注**",
+			},
+		],
+		dealer: [
+			{
+				tools: [{ name: "dealer_store_health", label: "查辖区门店健康度", ms: 290 }],
+				markdownText:
+					"### 辖区门店关注清单\n- 最需重点关注：**芸之美·星光店**（综合分 `44 分`，`待改善`，回访积压连续 6 天排第一）\n- 业绩贡献最高：**拾光美肌·滨江店**（**90 分 · 优**），但 **屏障修护精华** 已低于安全库存",
+			},
+			{
+				tools: [{ name: "transfer_in_transit", label: "查辖区在途流转单", ms: 250 }],
+				markdownText:
+					"### 即将自动确认的在途单\n辖区有 **2 单货** 将在 **明天 18:00** 自动确认收货，门店尚未验货：\n- **清本美业·西湖店**：`4 箱` 待验货\n- **拾光美肌·滨江店**：`2 箱` 待验货",
+			},
+			{
+				tools: [
+					{ name: "dealer_sales", label: "查辖区月度销售", ms: 240 },
+					{ name: "dealer_settlement", label: "查月度分账汇总", ms: 190 },
+				],
+				markdownText:
+					"### 11 月辖区经营速览\n- 辖区总销售 `36.6 万`（共 5 家门店，环比 **+6.2%**）\n- 11 月记账分账 `¥54,960`",
+			},
+		],
+		guide: [
+			{
+				tools: [{ name: "guide_performance", label: "查本月登记业绩", ms: 260 }],
+				markdownText:
+					"### 本月个人业绩汇总\n- 已登记业绩 `¥12,860`，共 **38 笔**\n- 门店排名 **第 2 名**，环比上月增长 `+18.4%`",
+			},
+			{
+				tools: [{ name: "guide_tasks", label: "查今日待跟进顾客", ms: 240 }],
+				markdownText:
+					"### 今日优先跟进名单（共 4 位）\n1. **李姐**（`复购提醒`）：精华预计本周用完，最适合今天沟通复购\n2. **王姐**（`常规回访`）：建议下午确认使用反馈\n3. **张阿姨**（`生日关怀`）：可附赠护理体验提醒",
+			},
+			{
+				tools: [{ name: "dormant_customers", label: "筛 30 天未到店老客", ms: 310 }],
+				markdownText:
+					"### 30 天未到店老客筛查\n共找到 **12 位** 沉睡老客（如 **李姐**、**赵先生** 已 45 天未到店）。\n体验模式不会写入真实任务，可点下方直接查看现有回访安排。",
+			},
+		],
+		manager: [
+			{
+				tools: [{ name: "store_tasks_overdue", label: "查门店逾期任务", ms: 270 }],
+				markdownText:
+					"### 本店逾期回访汇总\n当前有 **2 位员工** 共 **5 条逾期回访**：\n- **王倩（小王）**：逾期 `3 条`（昨天休息，建议明早优先提醒）\n- **李婷（小李）**：逾期 `2 条`",
+			},
+			{
+				tools: [{ name: "store_health_detail", label: "查本店五维健康度", ms: 290 }],
+				markdownText:
+					"### 清本美业·西湖店健康诊断\n- 综合分 `71 分`（分档：`中`），当前任务完成率 **64%**\n- 相对薄弱维度：**引流** `62 分`、**到店** `68 分`，建议优先跟进到店体验券核销",
+			},
+			{
+				tools: [{ name: "store_sales", label: "查本店月度业绩", ms: 230 }],
+				markdownText:
+					"### 11 月本店销售表现\n- 本月销售 `¥68,200`，环比上月 `+4.8%`\n- 在辖区 5 家门店中排 **第 3 名**，现有会员 **128 位**",
+			},
+		],
+		expert: [
+			{
+				tools: [{ name: "expert_followups", label: "查今日待回访顾客", ms: 250 }],
+				markdownText:
+					"### 今日优先回访建议（共 3 位）\n1. **王艳**（`到店接待`）：昨天 AI 测肤后领了到店券，今天可能到店，建议先备好护理位\n2. **钱初**（`复购提醒`）：核心单品周期将至\n3. **许棠**（`售后回访`）：确认上次护理后的舒缓效果",
+			},
+			{
+				tools: [{ name: "expert_points", label: "查个人销售积分", ms: 220 }],
+				markdownText:
+					"### 我的销售积分账户\n- 当前可用余额 `1,260 分`（累计获得 **3,480 分**）\n- 最近入账 `+120 分`（一物一码核销），最近兑换 `-149 分`",
+			},
+			{
+				tools: [{ name: "customer_profile", label: "搜顾客档案与测肤记录", ms: 280 }],
+				markdownText:
+					"### 顾客档案 · 王艳\n- **昨天到店**：完成 AI 测肤，结果为 **偏干、屏障偏弱**\n- **领券状态**：已领 `到店体验券`（待使用）\n- **近 30 天**：累计到店 **3 次**，昨天商城刚下单",
+			},
+		],
+	};
+
+	const roleTable = table[role] || table.expert;
+	return roleTable[flowIndex] || { tools: [{ name: "experience", label: "查询门店业务数据", ms: 240 }] };
+}
+
+/** 未命中预设关键词时的自然角色化兜底回复（不生硬重复第 0 条） */
+function buildExperienceFallbackReply(role: string, question: string) {
+	const persona = currentPersona();
+	const shortQ = question.length > 16 ? `${question.slice(0, 16)}…` : question;
+	const hintsByRole: Record<
+		string,
+		{ bullets: string[]; actionKey: string; actionLabel: string }
+	> = {
+		hq: {
+			bullets: ["**全国大盘指标** 与活跃美导到店率", "**待改善门店清单** 与重点督办项", "**总部待办** 进展"],
+			actionKey: "go_store_health",
+			actionLabel: "看门店健康",
+		},
+		dealer: {
+			bullets: ["**辖区 5 家门店** 健康度排名", "**即将自动确认** 的在途流转单", "**11 月辖区销售** 与分账汇总"],
+			actionKey: "go_store_health",
+			actionLabel: "看门店健康",
+		},
+		guide: {
+			bullets: ["**本月登记业绩** 与门店排名", "**今日优先跟进顾客** 清单", "**30 天未到店** 老客筛查"],
+			actionKey: "go_task_list",
+			actionLabel: "看任务",
+		},
+		manager: {
+			bullets: ["**员工逾期任务** 与提醒建议", "**本店五维健康度** 薄弱项诊断", "**本月门店销售** 与辖区排名"],
+			actionKey: "go_store_health",
+			actionLabel: "看门店健康",
+		},
+		expert: {
+			bullets: ["**今日优先回访** 顾客与到店准备", "**个人销售积分** 余额与明细", "**王艳** 等顾客的测肤与领券记录"],
+			actionKey: "go_customer_list",
+			actionLabel: "我的顾客",
+		},
+	};
+	const cfg = hintsByRole[role] || hintsByRole.expert;
+	const reply = [
+		`收到你问的「**${shortQ || "业务情况"}**」。`,
+		`当前处于演示数据环境，你可以继续直接语音或打字问我这些真实场景：`,
+		...cfg.bullets.map((b) => `- ${b}`),
+		`（${persona.roleLabel}·${persona.name} 体验视角）`,
+	].join("\n");
+
+	return {
+		reply,
+		attachments: [],
+		actions: [{ key: cfg.actionKey, label: cfg.actionLabel }],
+		tools: [{ name: "experience_context", label: "检索角色业务上下文", ms: 220 }],
+	};
+}
+
+function resolveExperienceChatResult(data: any) {
 	const role = currentRole();
 	demo.chatCount += 1;
 	const messages: Array<{ role: string; content: string }> = Array.isArray(data?.messages)
@@ -1171,11 +1326,14 @@ export function experienceChatSync(_path: string, data: any) {
 	const last = [...messages].reverse().find((m) => m.role === "user");
 	const question = String(last?.content || "").trim();
 	const flows = F.CHAT_FLOWS[role] || F.CHAT_FLOWS.expert;
-	const hit =
-		flows.find((f) => f.match.some((k) => question.includes(k))) || flows[0];
-	if (!hit) {
-		return { reply: "体验模式：可以问我今天的任务、顾客、门店和积分。", attachments: [], actions: [] };
+	const hitIndex = flows.findIndex((f) => f.match.some((k) => question.includes(k)));
+
+	if (hitIndex < 0) {
+		return buildExperienceFallbackReply(role, question);
 	}
+
+	const hit = flows[hitIndex];
+	const meta = resolveExperienceFlowMeta(role, hitIndex);
 	const persona = currentPersona();
 	const attachments = hit.card
 		? [
@@ -1190,21 +1348,171 @@ export function experienceChatSync(_path: string, data: any) {
 	const actions = hit.actionKey
 		? [{ key: hit.actionKey, label: hit.actionLabel || "去看看" }]
 		: [];
+	const bodyText = meta.markdownText || hit.text;
 	return {
-		reply: `${hit.text}（${persona.roleLabel}·${persona.name} 体验视角）`,
+		reply: `${bodyText}\n（${persona.roleLabel}·${persona.name} 体验视角）`,
 		attachments,
 		actions,
+		tools: meta.tools,
 	};
 }
 
-export function experienceChatStream(path: string, data: any, onEvent: (e: any) => void) {
-	return new Promise<void>((resolve) => {
-		const result = experienceChatSync(path, data);
-		onEvent({ type: "stage", text: "正在整理演示数据…" });
-		onEvent({ type: "tool_start", name: "experience", label: "读取体验数据" });
-		onEvent({ type: "tool_end", name: "experience", ms: 320, ok: true });
-		onEvent({ type: "delta", text: result.reply });
-		onEvent({ type: "done", attachments: result.attachments, actions: result.actions });
-		resolve();
+export function experienceChatSync(_path: string, data: any) {
+	const { reply, attachments, actions } = resolveExperienceChatResult(data);
+	return { reply, attachments, actions };
+}
+
+export function experienceChatStream(
+	_path: string,
+	data: any,
+	onEvent: (e: any) => void,
+	onAbortRegister?: (abortFn: () => void) => void
+) {
+	return new Promise<void>((resolve, reject) => {
+		const result = resolveExperienceChatResult(data);
+		const timers: ReturnType<typeof setTimeout>[] = [];
+		let aborted = false;
+		let settled = false;
+
+		const clearAll = () => {
+			while (timers.length) {
+				const t = timers.pop();
+				if (t != null) clearTimeout(t);
+			}
+		};
+
+		const abortFn = () => {
+			if (settled) return;
+			aborted = true;
+			settled = true;
+			clearAll();
+			const err: any = new Error("请求已中止");
+			err.aborted = true;
+			err.name = "MallAbortError";
+			reject(err);
+		};
+		onAbortRegister?.(abortFn);
+
+		const schedule = (ms: number, fn: () => void) => {
+			const id = setTimeout(() => {
+				if (aborted || settled) return;
+				fn();
+			}, ms);
+			timers.push(id);
+		};
+
+		// 模拟真实流式节奏：stage → 逐项 tool_start/tool_end（真实业务工具名+耗时）→ 逐段 Markdown delta → done
+		onEvent({ type: "stage", text: "正在理解问题并查询业务数据…" });
+		let cursor = 100;
+		for (const tool of result.tools) {
+			const startAt = cursor;
+			const endAt = startAt + Math.min(260, Math.max(140, Math.round(tool.ms * 0.75)));
+			schedule(startAt, () => {
+				onEvent({ type: "tool_start", name: tool.name, label: tool.label });
+			});
+			schedule(endAt, () => {
+				onEvent({ type: "tool_end", name: tool.name, ms: tool.ms, ok: true });
+			});
+			cursor = endAt + 40;
+		}
+
+		const text = result.reply || "";
+		const chunkSize = 5;
+		let offset = 0;
+		let delay = cursor + 30;
+		while (offset < text.length) {
+			const piece = text.slice(offset, offset + chunkSize);
+			offset += chunkSize;
+			const at = delay;
+			delay += 24;
+			schedule(at, () => {
+				onEvent({ type: "delta", text: piece });
+			});
+		}
+
+		schedule(delay + 30, () => {
+			if (aborted || settled) return;
+			settled = true;
+			onEvent({ type: "done", attachments: result.attachments, actions: result.actions });
+			resolve();
+		});
+	});
+}
+
+/** 体验模式五角色口语化模拟口述库（每角色 4 句，均自然命中对应 CHAT_FLOWS 关键词） */
+const EXPERIENCE_VOICE_SCRIPTS: Record<
+	string,
+	Array<{ text: string; routeHint?: string }>
+> = {
+	hq: [
+		{ text: "小芬，帮我看看今天全国大盘怎么样？", routeHint: "today" },
+		{ text: "哪家门店最需要重点关注改善？", routeHint: "health" },
+		{ text: "今天总部有哪些待办任务要先处理？", routeHint: "tasks" },
+		{ text: "帮我汇总一下今天的整体大盘情况怎么样" },
+	],
+	dealer: [
+		{ text: "帮我看看辖区里哪家店最需要重点关注？", routeHint: "health" },
+		{ text: "最近哪几单在途流转单快被自动确认了？", routeHint: "tasks" },
+		{ text: "查一下我们辖区 11 月一共卖了多少业绩？", routeHint: "today" },
+		{ text: "辖区门店健康分偏低需要改善的是哪家店？" },
+	],
+	guide: [
+		{ text: "小芬，我今天该先跟进回访谁？", routeHint: "tasks" },
+		{ text: "帮我查一下我这个月登记了多少业绩？", routeHint: "performance" },
+		{ text: "帮我筛一下 30 天没来的老顾客建回访", routeHint: "customer" },
+		{ text: "看看今天有哪些重点顾客要跟进联系" },
+	],
+	manager: [
+		{ text: "小芬，看看今天店里谁的任务逾期了？", routeHint: "tasks" },
+		{ text: "我们门店健康度里哪一项最需要改善？", routeHint: "health" },
+		{ text: "帮我查一下本店 11 月卖了多少业绩？", routeHint: "today" },
+		{ text: "店里现在还有谁的回访任务逾期没做完？" },
+	],
+	expert: [
+		{ text: "小芬，我今天最该先回访谁？", routeHint: "tasks" },
+		{ text: "帮我查一下王艳最近来过店里吗？", routeHint: "customer" },
+		{ text: "我现在账户里的销售积分有多少？", routeHint: "points" },
+		{ text: "今天要回访的顾客里谁最有可能到店？" },
+	],
+};
+
+function currentPageRouteHint(): string {
+	try {
+		if (typeof getCurrentPages === "function") {
+			const pages = getCurrentPages();
+			const last: any = pages[pages.length - 1];
+			return String(last?.route || "").toLowerCase();
+		}
+	} catch {
+		// ignore
+	}
+	return "";
+}
+
+/** 体验模式模拟语音转写：450ms 轻反馈 + 按角色轮播 4 句口语化业务口述（首次优先贴合当前页面上下文） */
+export function experienceAsrUpload(_path: string, _filePath: string) {
+	const role = currentRole();
+	const scripts = EXPERIENCE_VOICE_SCRIPTS[role] || EXPERIENCE_VOICE_SCRIPTS.expert;
+	const usedCount = demo.asrCursorByRole[role] || 0;
+
+	let pickedIndex = usedCount % scripts.length;
+	// 该角色首次语音时，若当前所在页面匹配某条上下文口述，优先选用该句
+	if (usedCount === 0) {
+		const route = currentPageRouteHint();
+		if (route) {
+			const ctxIdx = scripts.findIndex((s) => s.routeHint && route.includes(s.routeHint));
+			if (ctxIdx >= 0) {
+				pickedIndex = ctxIdx;
+			}
+		}
+	}
+
+	const text = scripts[pickedIndex].text;
+	demo.asrCursorByRole[role] = usedCount === 0 ? pickedIndex + 1 : usedCount + 1;
+
+	return new Promise<{ data: { text: string } }>((resolve) => {
+		setTimeout(() => {
+			resolve({ data: { text } });
+		}, 450);
 	});
 }

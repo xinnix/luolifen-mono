@@ -139,9 +139,7 @@
 				</view>
 			</template>
 
-			<ai-dock :placeholder="dockPlaceholder" @open="sheetVisible = true" />
 			<tabbar current="marketing" />
-			<ai-sheet v-model="sheetVisible" />
 			<view v-if="generating" class="lf-loading">
 				<view class="lf-loading__box">{{ generatingText }}</view>
 			</view>
@@ -153,8 +151,6 @@
 import ExperienceBar from "/@/components/experience-bar.vue";
 import { computed, ref, shallowRef } from "vue";
 import { onReachBottom } from "@dcloudio/uni-app";
-import AiDock from "/@/components/ai-dock.vue";
-import AiSheet from "/@/components/ai-sheet.vue";
 import UiIcon from "/@/components/ui-icon.vue";
 import Tabbar from "./components/tabbar.vue";
 import { MOCK } from "/@/config/mock";
@@ -171,7 +167,6 @@ import {
 import { staffServiceErrorMessage } from "/@/utils/staff-errors";
 import { formatNewsTime } from "/@/utils/datetime";
 
-const sheetVisible = ref(false);
 const generating = ref(false);
 const generatingText = ref("");
 const mock = shallowRef<typeof import("/@/mock/context") | null>(null);
@@ -187,7 +182,6 @@ const demo = computed<any>(() => mock.value?.demo || { mktFilter: "all", role: "
 const MKT = computed<any[]>(() => mock.value?.MKT || []);
 const MKT_STATS = computed<any>(() => mock.value?.MKT_STATS || {});
 const PLATFORMS = computed<any>(() => mock.value?.PLATFORMS || {});
-const DOCK = computed<any>(() => mock.value?.DOCK || {});
 const mockPlatforms = ["fx", "xhs", "dy"];
 const mockFilters: { k: "all" | "todo" | "done"; label: string }[] = [
 	{ k: "all", label: "全部" },
@@ -204,9 +198,6 @@ const mockItems = computed<any[]>(() =>
 		);
 		return demo.value.mktFilter === "done" ? done : !done;
 	})
-);
-const dockPlaceholder = computed(() =>
-	MOCK && mock.value ? DOCK.value[demo.value.role]?.marketing : "问小芬：帮我写一条朋友圈"
 );
 
 // ============================================

@@ -14,7 +14,9 @@
 }
 
 .lf-body {
-	padding: 0 44rpx 330rpx;
+	padding: 0 44rpx 168rpx;
+	padding-bottom: calc(168rpx + constant(safe-area-inset-bottom));
+	padding-bottom: calc(168rpx + env(safe-area-inset-bottom));
 }
 
 .lf-nopad {

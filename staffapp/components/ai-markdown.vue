@@ -1,0 +1,93 @@
+<template>
+	<view class="aimd">
+		<view
+			v-for="(block, bi) in blocks"
+			:key="bi"
+			class="aimd__block"
+			:class="`is-${block.type}`"
+		>
+			<text v-if="block.marker" class="aimd__marker">{{ block.marker }}</text>
+			<view class="aimd__line">
+				<text
+					v-for="(sp, si) in block.spans"
+					:key="si"
+					user-select
+					class="aimd__span"
+					:class="`is-${sp.type}`"
+				>{{ sp.text }}</text>
+			</view>
+		</view>
+	</view>
+</template>
+
+<script lang="ts" setup>
+import { computed } from "vue";
+import { parseLightMarkdown } from "/@/utils/ai-chat-helpers";
+
+const props = defineProps({
+	content: { type: String, default: "" },
+});
+
+const blocks = computed(() => parseLightMarkdown(props.content));
+</script>
+
+<style lang="scss" scoped>
+.aimd {
+	display: flex;
+	flex-direction: column;
+	gap: 10rpx;
+}
+
+.aimd__block {
+	display: flex;
+	align-items: flex-start;
+	line-height: 1.62;
+	font-size: 27rpx;
+	color: #1f2329;
+
+	&.is-heading {
+		margin-top: 4rpx;
+		font-size: 29rpx;
+		font-weight: 600;
+		color: #161823;
+	}
+
+	&.is-ul,
+	&.is-ol {
+		gap: 10rpx;
+		padding-left: 4rpx;
+	}
+}
+
+.aimd__marker {
+	flex: none;
+	color: #6e4bc4;
+	font-weight: 600;
+	line-height: 1.62;
+}
+
+.aimd__line {
+	flex: 1;
+	min-width: 0;
+	word-break: break-word;
+	white-space: pre-wrap;
+}
+
+.aimd__span {
+	&.is-bold {
+		font-weight: 600;
+		color: #161823;
+	}
+
+	&.is-code {
+		display: inline;
+		padding: 2rpx 10rpx;
+		margin: 0 4rpx;
+		border-radius: 8rpx;
+		background: #f3effb;
+		color: #5b38b2;
+		font-size: 24rpx;
+		font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+	}
+}
+</style>
