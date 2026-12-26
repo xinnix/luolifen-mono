@@ -96,9 +96,7 @@
 				</view>
 			</template>
 
-			<ai-dock :placeholder="dockPlaceholder" @open="sheetVisible = true" />
 			<tabbar current="tools" />
-			<ai-sheet v-model="sheetVisible" />
 		</view>
 	</cl-page>
 </template>
@@ -107,8 +105,6 @@
 import ExperienceBar from "/@/components/experience-bar.vue";
 import { computed, ref, shallowRef } from "vue";
 import { onShow } from "@dcloudio/uni-app";
-import AiDock from "/@/components/ai-dock.vue";
-import AiSheet from "/@/components/ai-sheet.vue";
 import UiIcon from "/@/components/ui-icon.vue";
 import Tabbar from "./components/tabbar.vue";
 import { MOCK } from "/@/config/mock";
@@ -165,7 +161,6 @@ const TOOL_MATRIX: Record<string, Exclude<Forma, null>[]> = {
 	myAccount: ["beautician", "trainer", "manager", "owner"],
 };
 
-const sheetVisible = ref(false);
 const mock = shallowRef<typeof import("/@/mock/context") | null>(null);
 if (MOCK) {
 	import("/@/mock/context")
@@ -267,10 +262,6 @@ const DEMO_ROUTES: Record<string, string> = {
 function iconColor(tint: string) {
 	return COLORS[tint] || "#6E47B0";
 }
-
-const dockPlaceholder = computed(() =>
-	MOCK && mock.value ? mock.value.DOCK[mock.value.demo.role].tools : "问小芬：怎么核销到店券？"
-);
 
 useStaffBadgeRefresh();
 

@@ -207,9 +207,7 @@
 			</template>
 
 			<view v-if="busy" class="lf-loading"><view class="lf-loading__box">处理中…</view></view>
-			<ai-dock :placeholder="dockPlaceholder" @open="sheetVisible = true" />
 			<tabbar current="tasks" />
-			<ai-sheet v-model="sheetVisible" />
 		</view>
 	</cl-page>
 </template>
@@ -219,8 +217,6 @@ import { expCallToast, isExperienceActive, writeToast } from "/@/utils/experienc
 import ExperienceBar from "/@/components/experience-bar.vue";
 import { computed, ref, shallowRef } from "vue";
 import { onLoad } from "@dcloudio/uni-app";
-import AiDock from "/@/components/ai-dock.vue";
-import AiSheet from "/@/components/ai-sheet.vue";
 import UiIcon from "/@/components/ui-icon.vue";
 import Tabbar from "/@/pages/index/components/tabbar.vue";
 import { MOCK } from "/@/config/mock";
@@ -238,7 +234,6 @@ import { staffServiceErrorMessage } from "/@/utils/staff-errors";
 import { kindOf, outcomeLabel, outcomeToEnum, taskStatusLabel, TASK_RESULTS, toneOf } from "/@/utils/staff-view";
 
 const taskId = ref("");
-const sheetVisible = ref(false);
 const primaryDone = ref(false);
 
 const mock = shallowRef<typeof import("/@/mock/context") | null>(null);
@@ -302,14 +297,6 @@ const script = computed(() => {
 	}
 	if (!task.value) return "";
 	return useAlt.value ? altText.value || scriptText.value : scriptText.value || task.value.script;
-});
-const dockPlaceholder = computed(() => {
-	if (MOCK && mock.value) {
-		return mock.value.demo.role === "guide"
-			? "问小芬：这周我完成了多少？"
-			: mock.value.DOCK[mock.value.demo.role].tasks;
-	}
-	return "问小芬：这周我完成了多少？";
 });
 
 async function loadDetail() {

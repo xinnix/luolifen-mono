@@ -304,9 +304,7 @@
 				</view>
 			</template>
 
-			<ai-dock :placeholder="dockPlaceholder" @open="sheetVisible = true" />
 			<tabbar current="today" />
-			<ai-sheet v-model="sheetVisible" />
 			<account-switch v-model="switcherVisible" />
 		</view>
 	</cl-page>
@@ -316,8 +314,6 @@
 import ExperienceBar from "/@/components/experience-bar.vue";
 import { computed, ref, shallowRef } from "vue";
 import AccountSwitch from "/@/components/account-switch.vue";
-import AiDock from "/@/components/ai-dock.vue";
-import AiSheet from "/@/components/ai-sheet.vue";
 import UiIcon from "/@/components/ui-icon.vue";
 import Tabbar from "./components/tabbar.vue";
 import { MOCK } from "/@/config/mock";
@@ -351,7 +347,6 @@ import { mapRoleLabel, mapScopeLabel, resolveStaffForma, type StaffForma } from 
 import { withMyCustomersMetric } from "/@/utils/today-metrics";
 
 const user = useUserStore();
-const sheetVisible = ref(false);
 const switcherVisible = ref(false);
 
 // 演示上下文只在编译期开关打开时动态 import；产线不加载 demo store / 角色切换。
@@ -666,10 +661,6 @@ function toGuideList() {
 function toGuideVisit() {
 	uni.navigateTo({ url: "/pages/guide/visit" });
 }
-
-const dockPlaceholder = computed(() =>
-	MOCK && mock.value ? mockRole.value.placeholder : "问小芬：今天该做什么？"
-);
 
 function onSwitchRole(k: "guide" | "manager" | "dealer") {
 	if (!mock.value || mockDemo.value.role === k) return;
