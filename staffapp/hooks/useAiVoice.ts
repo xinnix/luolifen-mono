@@ -1,6 +1,7 @@
 import { computed, nextTick, ref, type Ref } from "vue";
 import { MAX_VOICE_MS, useVoiceInput } from "./useVoiceInput";
 import { toast } from "/@/utils/feedback";
+import { triggerVoiceHaptic } from "/@/utils/haptics";
 
 /**
  * 小芬语音交互状态机（瘦身版：5 步 → 1~2 步）：
@@ -159,7 +160,10 @@ export function useAiVoice(options: UseAiVoiceOptions) {
 		pressStartY = pt.y;
 		gesture.value = "send";
 		releaseAction = "send";
-		return voice.start();
+		const started = voice.start();
+		// 仅在真正起录成功时振动一次：起录失败/重复按下不会多振
+		if (started) triggerVoiceHaptic();
+		return started;
 	}
 
 	/** 根据当前坐标更新手势态（上滑优先判定取消，其次右滑判定转文字） */
