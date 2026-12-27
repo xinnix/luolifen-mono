@@ -690,10 +690,6 @@ export type StaffTicketPayload = z.infer<typeof StaffTicketPayloadSchema>;
 /** 商城侧入站端点（mono → meiliclub；商城 REST 全局前缀 api） */
 export const MALL_NOTIFY_ENDPOINTS = {
   staffWecomSession: '/api/open/staff/wecom-session',
-  /** 企微 OAuth2 授权页：取授权跳转地址（mono → meiliclub） */
-  staffWecomOauthUrl: '/api/open/staff/wecom-oauth-url',
-  /** 企微 OAuth2 授权页：code 换企微成员身份（mono → meiliclub） */
-  staffWecomOauthUser: '/api/open/staff/wecom-oauth-user',
 } as const;
 
 /** 企微登录 code 换成员 userid 入参：{ code: string }（1..512） */
@@ -715,51 +711,83 @@ export type StaffWecomSessionResponse = z.infer<
 >;
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 员工企微 OAuth2 授权页（2026-12-27）：
-// mono 公开 H5 授权页经同一签名开放通道向 meiliclub 取授权跳转地址、
-// 用授权回调 code 换企微成员身份。字段名与 meiliclub 同名 schema 一字不差，
-// 改动两边同步提交。
+// 员工企微身份绑定写回（2026-12-27）：
+// 企微 OAuth2 授权与本地匹配统一在 meiliclub 完成；匹配后由 meiliclub 经开放
+// 通道签名调用 mono POST /open/mall/staff/bind_wecom_identity，把 wecom userid +
+// 手机号（及可选的专家/美导线索）落到 mono 人员主档并绑定员工账号。
+// 鉴权：开放通道签名 + 凭据 scope 必须含 write:person_bind。
+// 幂等：同一 wecomUserId 重复调用返回同一 person/staff；唯一性校验不覆盖他人。
+// 字段名与 meiliclub shared 同步维护，改动两边同步提交。
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** 取企微 OAuth2 授权地址入参：{ redirectUri, state } */
-export const StaffWecomOAuthUrlRequestSchema = z.object({
-  /** mono 授权回调地址（对外基址 + /app/staff/login/qywx-oauth/callback） */
-  redirectUri: z.string().min(1).max(2048),
-  /** 一次性签名 state（mono 校验） */
-  state: z.string().min(1).max(2048),
+/** 员工企微身份绑定写回作用域（open_app_credential.scopes） */
+export const STAFF_BIND_WECOM_SCOPE = 'write:person_bind';
+
+/** 员工企微身份绑定写回端点路径（完整路径，与 QUERY_ENDPOINTS 同惯例） */
+export const STAFF_ENDPOINTS = {
+  bind_wecom_identity: '/open/mall/staff/bind_wecom_identity',
+} as const;
+export type StaffEndpointType = keyof typeof STAFF_ENDPOINTS;
+
+/** 绑定失败原因枚举（与 meiliclub 侧文案映射对齐） */
+export const WECOM_BIND_REASONS = [
+  'INVALID_INPUT',
+  'NO_PERSON_MATCH',
+  'MULTIPLE_PERSON',
+  'SHARED_PHONE',
+  'WECOM_BOUND_OTHER',
+  'STAFF_DISABLED',
+  'CONFLICT',
+] as const;
+export type WecomBindReason = (typeof WECOM_BIND_REASONS)[number];
+
+/** 绑定匹配方式：wecom=企微身份已绑定幂等命中 / expert=专家线索 / guide=美导线索 / phone=手机号唯一命中 */
+export const WECOM_BIND_MATCHED_BY = ['wecom', 'expert', 'guide', 'phone'] as const;
+export type WecomBindMatchedBy = (typeof WECOM_BIND_MATCHED_BY)[number];
+
+/** bind_wecom_identity 入参 */
+export const StaffBindWecomIdentityRequestSchema = z.object({
+  /** 企业微信成员 userid（非空） */
+  wecomUserId: z.string().trim().min(1).max(128),
+  /** 企微通讯录手机号（规范化 11 位，严格校验） */
+  mobile: z.string().regex(/^1[3-9]\d{9}$/, 'mobile 须为规范化 11 位手机号'),
+  /** 商城匹配到的专家档案 id（user_expert.id，可选） */
+  matchedExpertId: z.number().int().positive().optional(),
+  /** 商城匹配到的美导档案 id（user_guide.id，可选） */
+  matchedGuideId: z.number().int().positive().optional(),
 });
-export type StaffWecomOAuthUrlRequest = z.infer<
-  typeof StaffWecomOAuthUrlRequestSchema
+export type StaffBindWecomIdentityRequest = z.infer<
+  typeof StaffBindWecomIdentityRequestSchema
 >;
 
-/** 取企微 OAuth2 授权地址出参：{ url } */
-export const StaffWecomOAuthUrlResponseSchema = z.object({
-  /** 企微 OAuth2 授权跳转地址（浏览器 302 过去） */
-  url: z.string().min(1).max(4096),
+/** bind_wecom_identity 出参（成功带 personId/staffId/matchedBy；失败带 reason） */
+export const StaffBindWecomIdentityResponseSchema = z.object({
+  ok: z.boolean(),
+  /** 绑定到的人员主档 id（base_person.id，成功时返回） */
+  personId: z.number().int().positive().optional(),
+  /** 绑定到的员工行 id（staff_staff.id，成功时返回） */
+  staffId: z.number().int().positive().optional(),
+  /** 匹配方式（成功时返回） */
+  matchedBy: z.enum(WECOM_BIND_MATCHED_BY).optional(),
+  /** 失败原因（失败时返回） */
+  reason: z.enum(WECOM_BIND_REASONS).optional(),
 });
-export type StaffWecomOAuthUrlResponse = z.infer<
-  typeof StaffWecomOAuthUrlResponseSchema
+export type StaffBindWecomIdentityResponse = z.infer<
+  typeof StaffBindWecomIdentityResponseSchema
 >;
 
-/** 企微 OAuth2 code 换成员身份入参：{ code } */
-export const StaffWecomOAuthUserRequestSchema = z.object({
-  code: z.string().min(1).max(512),
-});
-export type StaffWecomOAuthUserRequest = z.infer<
-  typeof StaffWecomOAuthUserRequestSchema
->;
+export const EXAMPLE_BIND_WECOM_IDENTITY_REQUEST: StaffBindWecomIdentityRequest = {
+  wecomUserId: 'zhangsan',
+  mobile: '13800138000',
+  matchedExpertId: 301,
+};
 
-/** 企微 OAuth2 code 换成员身份出参：{ userid, mobile?, name? } */
-export const StaffWecomOAuthUserResponseSchema = z.object({
-  userid: z.string().min(1),
-  /** 企微通讯录手机号（可选，认领用） */
-  mobile: z.string().optional(),
-  /** 企微通讯录姓名（可选） */
-  name: z.string().optional(),
-});
-export type StaffWecomOAuthUserResponse = z.infer<
-  typeof StaffWecomOAuthUserResponseSchema
->;
+export const EXAMPLE_BIND_WECOM_IDENTITY_RESPONSE: StaffBindWecomIdentityResponse = {
+  ok: true,
+  personId: 88,
+  staffId: 9,
+  matchedBy: 'expert',
+};
 
 /** 员工范围类只读查询入参(GET query 归一后走此 schema;范围类参数一律忽略,服务端解析) */
 export const StaffQuerySchema = z.object({
