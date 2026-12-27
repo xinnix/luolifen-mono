@@ -371,6 +371,11 @@ declare namespace Eps {
 		qywxUserId?: string;
 
 		/**
+		 * 人员主档ID(base_person.id)
+		 */
+		personId?: number;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: string;
@@ -4605,6 +4610,11 @@ declare namespace Eps {
 		isDeleted?: number;
 
 		/**
+		 * 人员主档ID(base_person.id)
+		 */
+		personId?: number;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: string;
@@ -4685,6 +4695,11 @@ declare namespace Eps {
 		 * 是否删除
 		 */
 		isDeleted?: number;
+
+		/**
+		 * 人员主档ID(base_person.id)
+		 */
+		personId?: number;
 
 		/**
 		 * 创建时间
@@ -4802,6 +4817,11 @@ declare namespace Eps {
 		 * 身份id
 		 */
 		identityId?: number;
+
+		/**
+		 * 人员主档ID(base_person.id,仅员工/导购身份时写)
+		 */
+		personId?: number;
 
 		/**
 		 * 创建时间
@@ -5252,6 +5272,92 @@ declare namespace Eps {
 			login: boolean;
 			html: boolean;
 			eps: boolean;
+		};
+
+		request: Service["request"];
+	}
+
+	interface BasePerson {
+		/**
+		 * 手工绑定身份标识到人员主档
+		 */
+		bindIdentityManual(data?: any): Promise<any>;
+
+		/**
+		 * 解绑人员身份标识
+		 */
+		unbindIdentity(data?: any): Promise<any>;
+
+		/**
+		 * 标记/恢复手机号为公用号
+		 */
+		setPhoneShared(data?: any): Promise<any>;
+
+		/**
+		 * 改挂源表行到指定主档或新建主档
+		 */
+		moveSourceRow(data?: any): Promise<any>;
+
+		/**
+		 * 人员主档详情（标识/关联档案/冲突）
+		 */
+		personDetail(data?: any): Promise<any>;
+
+		/**
+		 * 身份对账冲突清单
+		 */
+		conflictList(data?: any): Promise<any>;
+
+		/**
+		 * 合并两个人员主档
+		 */
+		mergePersons(data?: any): Promise<any>;
+
+		/**
+		 * 人员状态变更（在职/离职停用）
+		 */
+		changeStatus(data?: any): Promise<any>;
+
+		/**
+		 * 人员主档分页列表
+		 */
+		personPage(data?: any): Promise<any>;
+
+		/**
+		 * 人员主档人工操作审计日志
+		 */
+		opLogs(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			bindIdentityManual: string;
+			unbindIdentity: string;
+			setPhoneShared: string;
+			moveSourceRow: string;
+			personDetail: string;
+			conflictList: string;
+			mergePersons: string;
+			changeStatus: string;
+			personPage: string;
+			opLogs: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			bindIdentityManual: boolean;
+			unbindIdentity: boolean;
+			setPhoneShared: boolean;
+			moveSourceRow: boolean;
+			personDetail: boolean;
+			conflictList: boolean;
+			mergePersons: boolean;
+			changeStatus: boolean;
+			personPage: boolean;
+			opLogs: boolean;
 		};
 
 		request: Service["request"];
@@ -6991,6 +7097,11 @@ declare namespace Eps {
 
 	interface InventoryReturnStats {
 		/**
+		 * exportDetail
+		 */
+		exportDetail(data?: any): Promise<any>;
+
+		/**
 		 * page
 		 */
 		page(data?: any): Promise<{
@@ -7002,12 +7113,12 @@ declare namespace Eps {
 		/**
 		 * 权限标识
 		 */
-		permission: { page: string };
+		permission: { exportDetail: string; page: string };
 
 		/**
 		 * 权限状态
 		 */
-		_permission: { page: boolean };
+		_permission: { exportDetail: boolean; page: boolean };
 
 		request: Service["request"];
 	}
@@ -9635,6 +9746,7 @@ declare namespace Eps {
 			coding: BaseCoding;
 			comm: BaseComm;
 			open: BaseOpen;
+			person: BasePerson;
 			sys: {
 				department: BaseSysDepartment;
 				log: BaseSysLog;

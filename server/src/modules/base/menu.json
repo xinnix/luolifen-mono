@@ -976,5 +976,212 @@
                 ]
             }
         ]
+    },
+    {
+        "name": "人员主档",
+        "router": "/person",
+        "perms": null,
+        "type": 0,
+        "icon": "icon-user",
+        "orderNum": 19,
+        "viewPath": null,
+        "keepAlive": true,
+        "isShow": true,
+        "childMenus": [
+            {
+                "name": "人员主档",
+                "router": "/person/master",
+                "perms": null,
+                "type": 1,
+                "icon": "icon-user",
+                "orderNum": 1,
+                "viewPath": "modules/base/views/person.vue",
+                "keepAlive": true,
+                "isShow": true,
+                "childMenus": [
+                    {
+                        "name": "查询",
+                        "router": null,
+                        "perms": "base:person:personPage,base:person:personDetail,base:person:opLogs",
+                        "type": 2,
+                        "icon": null,
+                        "orderNum": 1,
+                        "viewPath": null,
+                        "keepAlive": true,
+                        "isShow": true,
+                        "childMenus": []
+                    },
+                    {
+                        "name": "合并主档",
+                        "router": null,
+                        "perms": "base:person:mergePersons",
+                        "type": 2,
+                        "icon": null,
+                        "orderNum": 2,
+                        "viewPath": null,
+                        "keepAlive": true,
+                        "isShow": true,
+                        "childMenus": []
+                    },
+                    {
+                        "name": "解绑标识",
+                        "router": null,
+                        "perms": "base:person:unbindIdentity",
+                        "type": 2,
+                        "icon": null,
+                        "orderNum": 3,
+                        "viewPath": null,
+                        "keepAlive": true,
+                        "isShow": true,
+                        "childMenus": []
+                    },
+                    {
+                        "name": "绑定标识",
+                        "router": null,
+                        "perms": "base:person:bindIdentityManual",
+                        "type": 2,
+                        "icon": null,
+                        "orderNum": 4,
+                        "viewPath": null,
+                        "keepAlive": true,
+                        "isShow": true,
+                        "childMenus": []
+                    },
+                    {
+                        "name": "标记公用号",
+                        "router": null,
+                        "perms": "base:person:setPhoneShared",
+                        "type": 2,
+                        "icon": null,
+                        "orderNum": 5,
+                        "viewPath": null,
+                        "keepAlive": true,
+                        "isShow": true,
+                        "childMenus": []
+                    },
+                    {
+                        "name": "改挂源表行",
+                        "router": null,
+                        "perms": "base:person:moveSourceRow",
+                        "type": 2,
+                        "icon": null,
+                        "orderNum": 6,
+                        "viewPath": null,
+                        "keepAlive": true,
+                        "isShow": true,
+                        "childMenus": []
+                    },
+                    {
+                        "name": "状态变更",
+                        "router": null,
+                        "perms": "base:person:changeStatus",
+                        "type": 2,
+                        "icon": null,
+                        "orderNum": 7,
+                        "viewPath": null,
+                        "keepAlive": true,
+                        "isShow": true,
+                        "childMenus": []
+                    }
+                ]
+            },
+            {
+                "name": "身份对账",
+                "router": "/person/conflict",
+                "perms": null,
+                "type": 1,
+                "icon": "icon-match",
+                "orderNum": 2,
+                "viewPath": "modules/base/views/personConflict.vue",
+                "keepAlive": true,
+                "isShow": true,
+                "childMenus": [
+                    {
+                        "name": "查询",
+                        "router": null,
+                        "perms": "base:person:conflictList,base:person:personDetail,base:person:opLogs",
+                        "type": 2,
+                        "icon": null,
+                        "orderNum": 1,
+                        "viewPath": null,
+                        "keepAlive": true,
+                        "isShow": true,
+                        "childMenus": []
+                    },
+                    {
+                        "name": "合并主档",
+                        "router": null,
+                        "perms": "base:person:mergePersons",
+                        "type": 2,
+                        "icon": null,
+                        "orderNum": 2,
+                        "viewPath": null,
+                        "keepAlive": true,
+                        "isShow": true,
+                        "childMenus": []
+                    },
+                    {
+                        "name": "解绑标识",
+                        "router": null,
+                        "perms": "base:person:unbindIdentity",
+                        "type": 2,
+                        "icon": null,
+                        "orderNum": 3,
+                        "viewPath": null,
+                        "keepAlive": true,
+                        "isShow": true,
+                        "childMenus": []
+                    },
+                    {
+                        "name": "绑定标识",
+                        "router": null,
+                        "perms": "base:person:bindIdentityManual",
+                        "type": 2,
+                        "icon": null,
+                        "orderNum": 4,
+                        "viewPath": null,
+                        "keepAlive": true,
+                        "isShow": true,
+                        "childMenus": []
+                    },
+                    {
+                        "name": "标记公用号",
+                        "router": null,
+                        "perms": "base:person:setPhoneShared",
+                        "type": 2,
+                        "icon": null,
+                        "orderNum": 5,
+                        "viewPath": null,
+                        "keepAlive": true,
+                        "isShow": true,
+                        "childMenus": []
+                    },
+                    {
+                        "name": "改挂源表行",
+                        "router": null,
+                        "perms": "base:person:moveSourceRow",
+                        "type": 2,
+                        "icon": null,
+                        "orderNum": 6,
+                        "viewPath": null,
+                        "keepAlive": true,
+                        "isShow": true,
+                        "childMenus": []
+                    },
+                    {
+                        "name": "状态变更",
+                        "router": null,
+                        "perms": "base:person:changeStatus",
+                        "type": 2,
+                        "icon": null,
+                        "orderNum": 7,
+                        "viewPath": null,
+                        "keepAlive": true,
+                        "isShow": true,
+                        "childMenus": []
+                    }
+                ]
+            }
+        ]
     }
 ]
