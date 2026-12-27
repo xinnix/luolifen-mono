@@ -7,7 +7,7 @@
 		<web-view v-if="canAuthorize" :src="startUrl"></web-view>
 		<!-- #endif -->
 
-		<!-- H5 / 体验模式 / 非企微环境 / 缺少 bindToken：降级提示 -->
+		<!-- H5 / 体验模式 / 非企微环境：降级提示 -->
 		<view v-if="!canAuthorize" class="fallback">
 			<text class="fallback__title">暂无法进行企业微信授权</text>
 			<text class="fallback__desc">{{ fallbackReason }}</text>
@@ -17,8 +17,8 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, ref } from "vue";
-import { onLoad, onUnload } from "@dcloudio/uni-app";
+import { computed } from "vue";
+import { onUnload } from "@dcloudio/uni-app";
 import { storage, useWx } from "/@/cool";
 import { config } from "/@/config";
 import { STAFF_LOGIN_URL, isExperienceActive } from "/@/mock/experience/state";
@@ -27,15 +27,13 @@ import { markQywxOauthReturned } from "/@/utils/qywx-oauth";
 
 const wx = useWx();
 
-// 当前短时 bindToken（由登录页跳转时通过查询参数传入）
-const bindToken = ref("");
+// 授权 H5 入口：美丽俱乐部（meiliclub）对外基址 + /api/staff/qywx-oauth/start
+// （meiliclub 自行生成签名 state 并完成授权回调匹配，不再依赖 bindToken 参数）
+const startUrl = computed(() => buildQywxOauthStartUrl(config.mallHost));
 
-// 授权 H5 入口：沿用 service 请求的 API 基址（config.baseUrl），不写死域名
-const startUrl = computed(() => buildQywxOauthStartUrl(config.baseUrl, bindToken.value));
-
-// 仅微信小程序 + 企微环境 + 非体验模式 + 有 bindToken 时拉起 web-view
+// 仅微信小程序 + 企微环境 + 非体验模式时拉起 web-view
 const canAuthorize = computed(
-	() => !isExperienceActive() && wx.isWorkEnv() && !!bindToken.value && !!startUrl.value
+	() => !isExperienceActive() && wx.isWorkEnv() && !!startUrl.value
 );
 
 const fallbackReason = computed(() => {
@@ -49,16 +47,8 @@ const fallbackReason = computed(() => {
 	if (!wx.isWorkEnv()) {
 		return "当前不在企业微信客户端内，无法使用企业微信授权，请返回登录使用微信登录或账号登录";
 	}
-	if (!bindToken.value) {
-		return "授权凭证缺失，请返回登录页重新点击「企业微信登录」";
-	}
 	return "当前环境暂不支持企业微信授权，请返回登录使用其他方式登录";
 	// #endif
-});
-
-onLoad((options: any) => {
-	const token = options?.bindToken;
-	bindToken.value = typeof token === "string" ? token : token ? String(token) : "";
 });
 
 // 离开授权页（web-view 结果页自动返回或用户手动返回）时写入一次性标记，

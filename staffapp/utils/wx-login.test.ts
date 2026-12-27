@@ -172,18 +172,17 @@ describe("企微 OAuth2 授权响应解析与授权地址", () => {
 		expect(getQywxOauthEnabled(null)).toBe(false);
 	});
 
-	it("拼接授权 H5 入口地址并编码 bindToken，兼容尾斜杠与空值", () => {
-		expect(
-			buildQywxOauthStartUrl("https://yima.classmaster.cn/api", "token-abc")
-		).toBe(
-			"https://yima.classmaster.cn/api/app/staff/login/qywx-oauth/start?bindToken=token-abc"
+	it("拼接美丽俱乐部授权 H5 入口地址，兼容尾斜杠与空值", () => {
+		expect(buildQywxOauthStartUrl("https://meiliclub.classmaster.cn")).toBe(
+			"https://meiliclub.classmaster.cn/api/staff/qywx-oauth/start"
 		);
-		expect(
-			buildQywxOauthStartUrl("http://127.0.0.1:8082/", "a+b/c=d")
-		).toBe(
-			"http://127.0.0.1:8082/app/staff/login/qywx-oauth/start?bindToken=a%2Bb%2Fc%3Dd"
+		expect(buildQywxOauthStartUrl("https://mall-staging.luolifen.cn/")).toBe(
+			"https://mall-staging.luolifen.cn/api/staff/qywx-oauth/start"
 		);
-		expect(buildQywxOauthStartUrl("https://yima.classmaster.cn/api", "")).toBe("");
-		expect(buildQywxOauthStartUrl("", "token-abc")).toBe("");
+		expect(buildQywxOauthStartUrl("http://127.0.0.1:3030///")).toBe(
+			"http://127.0.0.1:3030/api/staff/qywx-oauth/start"
+		);
+		expect(buildQywxOauthStartUrl("")).toBe("");
+		expect(buildQywxOauthStartUrl("   ")).toBe("");
 	});
 });
