@@ -3,6 +3,7 @@ import * as path from 'path';
 import {
   BackfillInput,
   BackfillPlan,
+  buildPersonExport,
   detectSystemAccount,
   isRealUnionid,
   maskPhone,
@@ -772,5 +773,180 @@ describe('DDL 与 entity 一致性守护', () => {
     ]) {
       expect(read(f)).toContain('personId: number;');
     }
+  });
+});
+
+
+describe('人员映射导出（meiliclub 批 2 消费）', () => {
+  const baseInput = (): BackfillInput => ({
+    baseUsers: [
+      {
+        id: 1,
+        username: 'zhangsan',
+        name: '张三',
+        phone: '13800138000',
+        qywxUserId: null,
+        personId: 10,
+      },
+      {
+        id: 2,
+        username: 'lisi',
+        name: '李四',
+        phone: '13900139000',
+        qywxUserId: 'base-lisi',
+        personId: 11,
+      },
+      {
+        id: 3,
+        username: 'zhangsan2',
+        name: '张三',
+        phone: '13800138000',
+        personId: 10,
+      },
+      {
+        id: 4,
+        username: 'left',
+        name: '离职人员',
+        phone: '13700137000',
+        personId: 12,
+      },
+      {
+        id: 5,
+        username: 'merged',
+        name: '已合并',
+        phone: '13600136000',
+        personId: 13,
+      },
+    ],
+    guides: [{ id: 21, name: '张三', phone: '13800138000', personId: 10 }],
+    experts: [
+      { id: 32, name: '张三', phone: '13800138000', personId: 10 },
+      { id: 31, name: '张三', phone: '13800138000', personId: 10 },
+    ],
+    staffs: [
+      {
+        id: 42,
+        phone: '13800138000',
+        qywxUserId: 'staff-zhangsan',
+        personId: 10,
+      },
+      { id: 43, phone: '13900139000', qywxUserId: null, personId: 11 },
+      // 未绑定（待本次 plan 绑定）：按手机号命中已有 person 10
+      { id: 44, phone: '13800138000', qywxUserId: 'staff-44' },
+    ],
+    persons: [
+      { id: 10, name: '张三', phone: '13800138000', phoneKind: 'personal', status: 1 },
+      { id: 11, name: '李四', phone: '13900139000', phoneKind: 'personal', status: 1 },
+      { id: 12, name: '离职人员', phone: '13700137000', phoneKind: 'personal', status: 0 },
+      { id: 13, name: '已合并', phone: '13600136000', phoneKind: 'personal', status: 2, mergedIntoId: 10 },
+    ],
+    dealerPhones: [],
+    identities: [],
+  });
+
+  it('只导出在职未合并 person；ID 列表升序去重；wecom 取值 prio 与字段顺序固定', () => {
+    const input = baseInput();
+    const plan = planPersonBackfill(input);
+    const doc = buildPersonExport(input, plan, {
+      mode: 'apply',
+      generatedAt: '2026-12-27 12:00:00',
+    });
+    expect(doc.format).toBe('luolifen-person-map');
+    expect(doc.version).toBe(1);
+    expect(doc.encoding).toBe('UTF-8');
+    expect(doc.mode).toBe('apply');
+    expect(doc.generatedAt).toBe('2026-12-27 12:00:00');
+    expect(Object.keys(doc.fields)).toEqual([
+      'personId',
+      'personName',
+      'phone',
+      'wecomUserid',
+      'expertIds',
+      'guideIds',
+      'staffIds',
+      'baseUserIds',
+    ]);
+    // 离职(12) 与已合并(13) 不导出
+    expect(doc.persons.map(p => p.personId)).toEqual([10, 11]);
+
+    const p10 = doc.persons[0];
+    expect(Object.keys(p10)).toEqual([
+      'personId',
+      'personName',
+      'phone',
+      'wecomUserid',
+      'expertIds',
+      'guideIds',
+      'staffIds',
+      'baseUserIds',
+    ]);
+    expect(p10).toEqual({
+      personId: 10,
+      personName: '张三',
+      phone: '13800138000',
+      wecomUserid: 'staff-zhangsan', // staff 优先于 base
+      expertIds: [31, 32],
+      guideIds: [21],
+      staffIds: [42, 44], // 44 由本次 plan 绑定到已有 person 10
+      baseUserIds: [1, 3],
+    });
+    const p11 = doc.persons[1];
+    expect(p11.wecomUserid).toBe('base-lisi'); // staff 无值时回落 base
+    expect(p11.staffIds).toEqual([43]);
+    expect(p11.baseUserIds).toEqual([2]);
+  });
+
+  it('dry-run 导出：计划新建 person personId=null，apply 传入 refToId 后解析为真实 id', () => {
+    const input: BackfillInput = {
+      baseUsers: [
+        {
+          id: 1,
+          username: 'zhangsan',
+          name: '张三',
+          phone: '13800138000',
+          personId: 10,
+        },
+        {
+          id: 2,
+          username: 'wangwu',
+          name: '王五',
+          phone: '13900139000',
+        },
+      ],
+      persons: [
+        { id: 10, name: '张三', phone: '13800138000', phoneKind: 'personal', status: 1 },
+      ],
+      dealerPhones: [],
+      identities: [],
+    };
+    const plan = planPersonBackfill(input);
+    expect(plan.newPersons).toHaveLength(1);
+    const dry = buildPersonExport(input, plan, {
+      mode: 'dry-run',
+      generatedAt: '2026-12-27 12:00:00',
+    });
+    expect(dry.persons).toHaveLength(2);
+    expect(dry.persons[0].personId).toBe(10);
+    // 新建 person 在 dry-run 中 personId 为 null，排在已有 person 之后
+    expect(dry.persons[1].personId).toBeNull();
+    expect(dry.persons[1].baseUserIds).toEqual([2]);
+    expect(dry.note).toContain('dry-run');
+
+    const applied = buildPersonExport(input, plan, {
+      mode: 'apply',
+      refToId: new Map([[plan.newPersons[0].key, 101]]),
+      generatedAt: '2026-12-27 12:00:00',
+    });
+    expect(applied.persons.map(p => p.personId)).toEqual([10, 101]);
+    expect(applied.persons[1].personName).toBe('王五');
+  });
+
+  it('空输入输出稳定空列表与元数据（不抛错）', () => {
+    const doc = buildPersonExport({}, planPersonBackfill({}), {
+      mode: 'apply',
+      generatedAt: '2026-12-27 12:00:00',
+    });
+    expect(doc.persons).toEqual([]);
+    expect(doc.format).toBe('luolifen-person-map');
   });
 });

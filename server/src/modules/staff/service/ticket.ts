@@ -276,6 +276,9 @@ export class StaffTicketService {
         name: scope.name,
         phone: scope.phone || null,
         ...(staffRow?.qywxUserId ? { qywxUserId: staffRow.qywxUserId } : {}),
+        ...(staffRow?.personId
+          ? { personExtId: Number(staffRow.personId) }
+          : {}),
       },
       org: {
         dealerId: scope.dealerId,

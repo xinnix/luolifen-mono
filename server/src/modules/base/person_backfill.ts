@@ -1447,3 +1447,256 @@ function isKnownIdentityType(type: string): type is IdentityType {
 export function planPersonBackfill(input: BackfillInput): BackfillPlan {
   return new PersonBackfillPlanner(input).run();
 }
+
+// ---------------------------------------------------------------------------
+// 人员映射导出（供 meiliclub 侧批 2 回填消费）
+// ---------------------------------------------------------------------------
+
+/** 导出文件中的单个人员映射条目（字段顺序固定，便于 diff 与消费） */
+export interface PersonExportEntry {
+  /** base_person.id；dry-run 模式下本次计划新建人员尚未入库，为 null */
+  personId: number | null;
+  personName: string;
+  /** 主手机号（规范化 11 位；无则为 null） */
+  phone: string | null;
+  /** 企微成员 userid；取值优先级见 PersonExportDocument.fields */
+  wecomUserid: string | null;
+  /** 绑定到该 person 的 user_expert.id 列表（升序） */
+  expertIds: number[];
+  guideIds: number[];
+  staffIds: number[];
+  baseUserIds: number[];
+}
+
+/** 导出文档（UTF-8 JSON，顶层含格式/编码/字段说明元数据） */
+export interface PersonExportDocument {
+  format: 'luolifen-person-map';
+  version: 1;
+  encoding: 'UTF-8';
+  generatedAt: string;
+  mode: 'apply' | 'dry-run';
+  source: 'luolifen-mono base_person';
+  note: string;
+  fields: Record<string, string>;
+  persons: PersonExportEntry[];
+}
+
+export interface PersonExportOptions {
+  /** apply：已写库并带 refToId 解析；dry-run：仅预览，计划新建人员 personId=null */
+  mode?: 'apply' | 'dry-run';
+  /** 临时引用（new:<序号> / p:<id>）→ 真实 personId；apply 后传入 insertId 映射 */
+  refToId?: Map<string, number> | Record<string, number>;
+  /** 生成时间 'YYYY-MM-DD HH:mm:ss'（默认调用时当前时间） */
+  generatedAt?: string;
+}
+
+const PERSON_EXPORT_FIELDS: Record<string, string> = {
+  personId: '人员主档ID（base_person.id）；dry-run 模式下计划新建人员为 null',
+  personName: '姓名（base_person.name，空串表示无姓名）',
+  phone: '主手机号（base_person.phone，规范化 11 位；无则为 null）',
+  wecomUserid:
+    '企微成员 userid：优先 staff_staff.qywxUserId（staffIds 升序首个非空），其次 base_sys_user.qywxUserId（baseUserIds 升序首个非空），再次 base_person_identity.identityType=wecom_userid；无则为 null',
+  expertIds:
+    '绑定的 user_expert.id 列表（升序，含停用/软删来源行，便于历史映射）',
+  guideIds: '绑定的 user_guide.id 列表（升序）',
+  staffIds: '绑定的 staff_staff.id 列表（升序）',
+  baseUserIds: '绑定的 base_sys_user.id 列表（升序）',
+};
+
+function formatLocalTimestamp(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(
+    d.getHours()
+  )}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
+/**
+ * 构建人员映射导出文档（纯函数，不依赖数据库）。
+ *
+ * 只包含在职/有效 person：base_person.status = 1（排除 0 离职、2 已合并）；
+ * 来源 ID 列表取已绑定（personId 非空或本次 plan.bindings）的全部来源行。
+ * 排序：已有 personId 升序在前，计划新建（personId=null）按计划顺序在后；
+ * 各 ID 列表升序去重，字段顺序固定，输出稳定。
+ */
+export function buildPersonExport(
+  input: BackfillInput,
+  plan: BackfillPlan,
+  options: PersonExportOptions = {}
+): PersonExportDocument {
+  const mode = options.mode ?? 'apply';
+  const generatedAt = options.generatedAt ?? formatLocalTimestamp(new Date());
+  const refToId = new Map<string, number>();
+  if (options.refToId instanceof Map) {
+    for (const [k, v] of options.refToId) refToId.set(k, Number(v));
+  } else if (options.refToId) {
+    for (const [k, v] of Object.entries(options.refToId))
+      refToId.set(k, Number(v));
+  }
+
+  const entries = new Map<string, PersonExportEntry>();
+  for (const p of input.persons ?? []) {
+    const status = Number(p.status ?? 1);
+    const merged = p.mergedIntoId != null && Number(p.mergedIntoId) > 0;
+    if (status !== 1 || merged) continue;
+    const ref = `p:${p.id}`;
+    if (entries.has(ref)) continue;
+    entries.set(ref, {
+      personId: Number(p.id),
+      personName: cleanText(p.name),
+      phone: normalizePhone(p.phone) ?? (cleanText(p.phone) || null),
+      wecomUserid: null,
+      expertIds: [],
+      guideIds: [],
+      staffIds: [],
+      baseUserIds: [],
+    });
+  }
+  for (const p of plan.newPersons) {
+    if (Number(p.status ?? 1) !== 1) continue;
+    if (entries.has(p.key)) continue;
+    const resolved = refToId.get(p.key);
+    entries.set(p.key, {
+      personId:
+        resolved != null && Number.isFinite(resolved) ? Number(resolved) : null,
+      personName: cleanText(p.name),
+      phone: normalizePhone(p.phone) ?? (cleanText(p.phone) || null),
+      wecomUserid: null,
+      expertIds: [],
+      guideIds: [],
+      staffIds: [],
+      baseUserIds: [],
+    });
+  }
+
+  // ref -> 各来源表 id 集合
+  const idSets = new Map<
+    string,
+    Record<'expert' | 'guide' | 'staff' | 'base', Set<number>>
+  >();
+  const ensureSets = (ref: string) => {
+    let s = idSets.get(ref);
+    if (!s) {
+      s = {
+        expert: new Set<number>(),
+        guide: new Set<number>(),
+        staff: new Set<number>(),
+        base: new Set<number>(),
+      };
+      idSets.set(ref, s);
+    }
+    return s;
+  };
+  const collectExisting = (
+    rows: Array<{ id: number; personId?: number | null }> | undefined,
+    kind: 'expert' | 'guide' | 'staff' | 'base'
+  ) => {
+    for (const row of rows ?? []) {
+      if (row.personId == null || Number(row.personId) <= 0) continue;
+      const ref = `p:${Number(row.personId)}`;
+      if (!entries.has(ref)) continue;
+      ensureSets(ref)[kind].add(Number(row.id));
+    }
+  };
+  collectExisting(input.baseUsers, 'base');
+  collectExisting(input.guides, 'guide');
+  collectExisting(input.experts, 'expert');
+  collectExisting(input.staffs, 'staff');
+
+  const kindByTable: Record<
+    SourceTable,
+    'expert' | 'guide' | 'staff' | 'base' | null
+  > = {
+    base_sys_user: 'base',
+    user_guide: 'guide',
+    user_expert: 'expert',
+    staff_staff: 'staff',
+    user_info: null,
+  };
+  for (const b of plan.bindings) {
+    const kind = kindByTable[b.sourceTable];
+    if (!kind) continue;
+    if (!entries.has(b.personRef)) continue;
+    ensureSets(b.personRef)[kind].add(Number(b.sourceId));
+  }
+
+  // 来源行索引，用于解析 wecomUserid
+  const staffById = new Map<number, RawStaffRow>();
+  for (const s of input.staffs ?? []) staffById.set(Number(s.id), s);
+  const baseById = new Map<number, RawBaseUser>();
+  for (const u of input.baseUsers ?? []) baseById.set(Number(u.id), u);
+  const identityWecomByPerson = new Map<number, string[]>();
+  for (const it of input.identities ?? []) {
+    if (it.identityType !== 'wecom_userid') continue;
+    const value = cleanText(it.identityValue);
+    if (!value) continue;
+    const pid = Number(it.personId);
+    const arr = identityWecomByPerson.get(pid) ?? [];
+    arr.push(value);
+    identityWecomByPerson.set(pid, arr);
+  }
+
+  const result: PersonExportEntry[] = [];
+  for (const [ref, entry] of entries) {
+    const sets = idSets.get(ref);
+    const expertIds = sets ? Array.from(sets.expert).sort((a, b) => a - b) : [];
+    const guideIds = sets ? Array.from(sets.guide).sort((a, b) => a - b) : [];
+    const staffIds = sets ? Array.from(sets.staff).sort((a, b) => a - b) : [];
+    const baseUserIds = sets ? Array.from(sets.base).sort((a, b) => a - b) : [];
+
+    let wecom: string | null = null;
+    for (const id of staffIds) {
+      const v = cleanText(staffById.get(id)?.qywxUserId);
+      if (v) {
+        wecom = v;
+        break;
+      }
+    }
+    if (!wecom) {
+      for (const id of baseUserIds) {
+        const v = cleanText(baseById.get(id)?.qywxUserId);
+        if (v) {
+          wecom = v;
+          break;
+        }
+      }
+    }
+    if (!wecom && entry.personId != null) {
+      const arr = identityWecomByPerson.get(entry.personId);
+      if (arr && arr.length) wecom = arr[0];
+    }
+
+    result.push({
+      personId: entry.personId,
+      personName: entry.personName,
+      phone: entry.phone,
+      wecomUserid: wecom,
+      expertIds,
+      guideIds,
+      staffIds,
+      baseUserIds,
+    });
+  }
+
+  result.sort((a, b) => {
+    if (a.personId != null && b.personId != null)
+      return a.personId - b.personId;
+    if (a.personId != null) return -1;
+    if (b.personId != null) return 1;
+    return 0;
+  });
+
+  return {
+    format: 'luolifen-person-map',
+    version: 1,
+    encoding: 'UTF-8',
+    generatedAt,
+    mode,
+    source: 'luolifen-mono base_person',
+    note:
+      '仅包含有效/在职人员主档（base_person.status=1 且未合并）。' +
+      '来源 ID 列表包含绑定到该 person 的全部来源行（含停用/软删行，用于历史映射）。' +
+      'dry-run 模式下计划新建人员 personId 为 null，仅作预览；正式消费请使用 --apply 后导出的文件。',
+    fields: { ...PERSON_EXPORT_FIELDS },
+    persons: result,
+  };
+}

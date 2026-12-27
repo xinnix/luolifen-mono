@@ -1,11 +1,13 @@
 import {
   ClaimResultSchema,
   EXAMPLE_CLAIM_RESULT,
+  ExpertDictSchema,
   OUTBOX_EVENT_TYPES,
   OUTBOX_PAYLOAD_CONTRACT,
   WARNING_KIND_MAP,
 } from '../src/modules/mall/open_mall_contract';
 import { MallOpenCodeService } from '../src/modules/mall/service/open/code';
+import { MallOpenDictService } from '../src/modules/mall/service/open/dict';
 import { WarningWarningService } from '../src/modules/warning/service/warning';
 
 /**
@@ -551,5 +553,59 @@ describe('guide_overview 契约注册与示例守护', () => {
     } = require('../src/modules/mall/open_mall_contract');
     const r = GuideOverviewResponseSchema.safeParse(EXAMPLE_GUIDE_OVERVIEW_RESPONSE);
     expect(r.success).toBe(true);
+  });
+});
+
+
+describe('开放字典 experts 可选 personExtId（人员主档批 2）', () => {
+  const baseExpert = {
+    externalId: 107,
+    salerCode: 'E107',
+    name: '演示·小芳',
+    phone: '13800138000',
+    dealerExternalId: 25,
+    storeName: '滨江银泰店',
+    status: '1',
+    updateTime: '2026-12-27 10:00:00',
+  };
+
+  it('旧字典项不带 personExtId 仍可解析（向后兼容），带 personExtId 透传', () => {
+    expect(ExpertDictSchema.parse(baseExpert)).toEqual(baseExpert);
+    const withPerson = { ...baseExpert, personExtId: 88 };
+    expect(ExpertDictSchema.parse(withPerson)).toEqual(withPerson);
+    // 非正整数拒绝
+    expect(() => ExpertDictSchema.parse({ ...baseExpert, personExtId: 0 })).toThrow();
+    expect(() => ExpertDictSchema.parse({ ...baseExpert, personExtId: -1 })).toThrow();
+  });
+
+  it('mapExpert：user_expert.personId 有值则输出 personExtId，为空则不输出该键', () => {
+    const svc = new MallOpenDictService();
+    const withPerson: any = (svc as any).mapExpert({
+      id: 107,
+      salerCode: 'E107',
+      name: '演示·小芳',
+      phone: '13800138000',
+      dealerId: 25,
+      storeName: '滨江银泰店',
+      personId: 88,
+      status: 1,
+      updateTime: '2026-12-27 10:00:00',
+    });
+    expect(withPerson.personExtId).toBe(88);
+    expect(ExpertDictSchema.parse(withPerson)).toEqual(withPerson);
+
+    const withoutPerson: any = (svc as any).mapExpert({
+      id: 107,
+      salerCode: 'E107',
+      name: '演示·小芳',
+      phone: '13800138000',
+      dealerId: 25,
+      storeName: '滨江银泰店',
+      personId: null,
+      status: 1,
+      updateTime: '2026-12-27 10:00:00',
+    });
+    expect('personExtId' in withoutPerson).toBe(false);
+    expect(ExpertDictSchema.parse(withoutPerson)).toEqual(withoutPerson);
   });
 });
