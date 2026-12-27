@@ -4,6 +4,7 @@ import { config } from "/@/config";
 import { getUrlParam, storage } from "../utils";
 import { service } from "../service";
 import { useI18n } from "vue-i18n";
+import { fetchFreshWxLoginCode } from "/@/utils/wx-login";
 // #ifdef H5
 import wx from "weixin-js-sdk";
 // #endif
@@ -15,9 +16,9 @@ export function useWx() {
 	// 授权码
 	const code = ref("");
 
-	// 获取授权码
+	// 获取授权码（失败时置空并 resolve，避免调用方永久挂起或复用失效 code）
 	async function getCode() {
-		return new Promise((resolve) => {
+		return new Promise<string>((resolve) => {
 			// #ifdef MP-WEIXIN
 			uni.login({
 				provider: "weixin",
@@ -25,7 +26,14 @@ export function useWx() {
 					code.value = res.code;
 					resolve(res.code);
 				},
+				fail: () => {
+					code.value = "";
+					resolve("");
+				},
 			});
+			// #endif
+			// #ifndef MP-WEIXIN
+			resolve("");
 			// #endif
 		});
 	}
@@ -264,25 +272,20 @@ export function useWx() {
 				lang: "zh_CN",
 				desc: t("授权信息仅用于用户登录"),
 				success({ iv, encryptedData, signature, rawData }) {
-					function next() {
-						resolve({
-							iv,
-							encryptedData,
-							signature,
-							rawData,
-							code: code.value,
-						});
-					}
-
-					// 检查登录状态是否过期
-					uni.checkSession({
-						success() {
-							next();
+					// 每次登录都重新获取 code：uni.login 的 code 一次性且会过期，
+					// 复用 onShow 时缓存的旧 code 会导致服务端 jscode2session 失败
+					fetchFreshWxLoginCode(getCode).then(
+						(freshCode) => {
+							resolve({
+								iv,
+								encryptedData,
+								signature,
+								rawData,
+								code: freshCode,
+							});
 						},
-						fail() {
-							getCode().then(next);
-						},
-					});
+						(err) => reject(err)
+					);
 				},
 				fail(err) {
 					console.error(err);

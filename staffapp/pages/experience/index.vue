@@ -47,7 +47,9 @@
 			</view>
 
 			<view class="foot">
-				<text class="foot__btn" @tap="backLogin">返回登录</text>
+				<text class="foot__btn" @tap="backLogin">{{
+					currentRole ? "退出体验 · 返回登录" : "返回登录"
+				}}</text>
 			</view>
 		</view>
 	</cl-page>
@@ -58,7 +60,9 @@ import { computed } from "vue";
 import {
 	EXPERIENCE_PERSONAS,
 	EXPERIENCE_ROLE_ORDER,
+	STAFF_LOGIN_URL,
 	experience,
+	exitExperience,
 	getExperiencePersona,
 	startExperience,
 	type ExperiencePersona,
@@ -89,7 +93,9 @@ function resume() {
 }
 
 function backLogin() {
-	uni.reLaunch({ url: "/pages/user/login" });
+	// 返回登录即退出体验：清掉 experience_session，避免残留体验态拦截真实账号登录请求
+	exitExperience();
+	uni.reLaunch({ url: STAFF_LOGIN_URL });
 }
 </script>
 

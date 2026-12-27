@@ -1,5 +1,6 @@
 <template>
 	<view class="return-page">
+		<experience-bar />
 		<!-- 顶部导航栏 -->
 		<view class="nav-bar">
 			<view class="nav-back" @click="goBack">
@@ -273,6 +274,7 @@
 </template>
 
 <script setup lang="ts">
+import ExperienceBar from "/@/components/experience-bar.vue";
 import { ref, computed } from "vue";
 import { service } from "/@/cool";
 import { useUserStore } from "/@/cool/store/user";

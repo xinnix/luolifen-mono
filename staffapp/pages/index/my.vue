@@ -178,6 +178,7 @@ import { onPullDownRefresh, onShow } from "@dcloudio/uni-app";
 import { useCool, useStore } from "/@/cool";
 import { computed, reactive, ref } from "vue";
 import {
+	EXPERIENCE_ROLES_URL,
 	exitExperience,
 	experience,
 	getExperiencePersona,
@@ -318,7 +319,7 @@ function onSwitchTap() {
 
 function onExitExperience() {
 	exitExperience();
-	uni.reLaunch({ url: "/pages/user/login" });
+	uni.reLaunch({ url: EXPERIENCE_ROLES_URL });
 }
 
 onPullDownRefresh(async () => {

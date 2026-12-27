@@ -135,6 +135,7 @@ import type { AccountSlot } from "/@/cool/store/account";
 import {
 	EXPERIENCE_PERSONAS,
 	EXPERIENCE_ROLE_ORDER,
+	EXPERIENCE_ROLES_URL,
 	experience,
 	exitExperience,
 	startExperience,
@@ -174,7 +175,7 @@ function pickExpRole(key: ExperienceRoleKey) {
 function exitExp() {
 	exitExperience();
 	visible.value = false;
-	uni.reLaunch({ url: "/pages/user/login" });
+	uni.reLaunch({ url: EXPERIENCE_ROLES_URL });
 }
 
 // 添加账号表单

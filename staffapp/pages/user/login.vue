@@ -26,7 +26,7 @@
 					<input
 						v-model="accountForm.username"
 						class="field-input"
-						placeholder="请输入管理员账号"
+						placeholder="请输入手机号或账号"
 						placeholder-class="field-placeholder"
 					/>
 				</view>
@@ -192,7 +192,7 @@
 					<input
 						v-model="accountForm.username"
 						class="field-input"
-						placeholder="请输入管理员账号"
+						placeholder="请输入手机号或账号"
 						placeholder-class="field-placeholder"
 					/>
 				</view>

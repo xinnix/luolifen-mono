@@ -478,6 +478,8 @@ export class StaffLoginService extends BaseService {
    * 账号密码登录（安卓 App / 非微信环境）
    * 复用后台管理员(base_sys_user)的账号体系校验，登录后仍签发 staff token，
    * 使 staff 端现有接口与鉴权中间件无需改动。
+   * 账号字段支持用户名（精确匹配）或手机号（用户名查不到且输入为合法手机号时回退按手机号匹配），
+   * 兼容「手机号 + 手机号后六位」等账号习惯。
    * @param params { username, password }
    */
   async accountLogin(params: {
@@ -488,13 +490,24 @@ export class StaffLoginService extends BaseService {
   }) {
     // 1、用后台管理员表校验账号密码
     // 用户名精确匹配（区分大小写），与创建时唯一性检查同口径
-    const user = await this.baseSysUserEntity
+    let user = await this.baseSysUserEntity
       .createQueryBuilder('user')
       .where('user.username COLLATE utf8mb4_bin = :username', {
         username: params.username,
       })
       .andWhere('user.isDeleted = 0')
       .getOne();
+    // 用户名未命中且输入是手机号：按手机号回退匹配（同手机号多账号时取密码命中的启用账号）
+    const loginPhone = normalizePhone(params.username);
+    if (!user && loginPhone) {
+      const hashed = md5(params.password);
+      const phoneAccounts = await this.baseSysUserEntity.find({
+        where: { phone: loginPhone, isDeleted: 0 },
+        order: { id: 'ASC' },
+      });
+      const matched = phoneAccounts.filter(a => a.password === hashed);
+      user = matched.find(a => a.status !== 0) || matched[0] || null;
+    }
     if (!user || user.status === 0 || user.password !== md5(params.password)) {
       throw new CoolCommException('账户或密码不正确');
     }
