@@ -106,6 +106,19 @@ describe('契约常量与 schema', () => {
     ).toEqual({ userid: 'zhangsan' });
     expect(() => StaffWecomSessionResponseSchema.parse({})).toThrow();
   });
+
+  it('StaffWecomSessionResponseSchema 可选 mobile：旧响应不带仍可解析，带 mobile 透传', () => {
+    expect(
+      StaffWecomSessionResponseSchema.parse({
+        userid: 'zhangsan',
+        mobile: '13800138000',
+      })
+    ).toEqual({ userid: 'zhangsan', mobile: '13800138000' });
+    // 旧端只回 userid 时保持向后兼容
+    expect(StaffWecomSessionResponseSchema.parse({ userid: 'zhangsan' })).toEqual({
+      userid: 'zhangsan',
+    });
+  });
 });
 
 describe('resolveTarget 目标解析', () => {
@@ -470,5 +483,44 @@ describe('员工票 payload 可选 qywxUserId', () => {
     );
     expect('qywxUserId' in payload.staff).toBe(false);
     expect(StaffTicketPayloadSchema.parse(payload)).toEqual(payload);
+  });
+
+  it('员工行有 personId 时带入可选 staff.personExtId 并符合契约 schema', async () => {
+    const svc = buildTicketService({
+      id: 7,
+      qywxUserId: 'zhangsan',
+      personId: 42,
+    });
+    const payload: any = await (svc as any).buildPayload(
+      scope,
+      { id: 1, name: '' },
+      'app-mall',
+      1700000000
+    );
+    expect(payload.staff.personExtId).toBe(42);
+    expect(StaffTicketPayloadSchema.parse(payload)).toEqual(payload);
+  });
+
+  it('未回填 personId 时不带 staff.personExtId，旧票形状仍可解析', async () => {
+    const svc = buildTicketService({ id: 7, qywxUserId: null, personId: null });
+    const payload: any = await (svc as any).buildPayload(
+      scope,
+      { id: 1, name: '' },
+      'app-mall',
+      1700000000
+    );
+    expect('personExtId' in payload.staff).toBe(false);
+    expect(StaffTicketPayloadSchema.parse(payload)).toEqual(payload);
+    // 旧端发出的无 personExtId 票体（不含 qywxUserId）仍应通过校验
+    const legacy = {
+      ...payload,
+      staff: {
+        extId: payload.staff.extId,
+        adminExtId: payload.staff.adminExtId,
+        name: payload.staff.name,
+        phone: payload.staff.phone,
+      },
+    };
+    expect(StaffTicketPayloadSchema.parse(legacy)).toEqual(legacy);
   });
 });

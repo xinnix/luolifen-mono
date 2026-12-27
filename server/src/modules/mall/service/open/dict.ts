@@ -211,6 +211,7 @@ export class MallOpenDictService extends BaseService {
       phone: row.phone ?? null,
       dealerExternalId: row.dealerId ?? null,
       storeName: row.storeName ?? null,
+      ...(row.personId ? { personExtId: Number(row.personId) } : {}),
       status: String(row.status ?? 0),
       updateTime: row.updateTime as unknown as string,
     };

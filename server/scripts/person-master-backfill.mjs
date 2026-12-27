@@ -12,9 +12,15 @@
  *   # 写库（单事务：建 person → 回填 personId → 写 identity）
  *   node scripts/person-master-backfill.mjs --apply ...同上连接参数
  *
+ *   # 同时导出人员映射文件（供 meiliclub 侧批 2 回填消费；dry-run 也可导出，
+ *   # 格式为 UTF-8 JSON，含 format/version/encoding/fields 元数据；dry-run 中
+ *   # 计划新建人员 personId 为 null，仅作预览，正式消费请用 --apply 导出的文件）
+ *   node scripts/person-master-backfill.mjs --apply --export ./person-map.json ...同上
+ *
  * 连接参数也支持环境变量 MYSQL_HOST / MYSQL_PORT / MYSQL_USERNAME /
  * MYSQL_PASSWORD / MYSQL_DATABASE（未传时尝试加载 server/.env）。
  */
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createRequire } from 'module';
@@ -35,6 +41,11 @@ const argOf = name => {
   return i >= 0 ? args[i + 1] : undefined;
 };
 const APPLY = args.includes('--apply') || args.includes('--execute');
+const EXPORT_PATH = argOf('--export');
+if (args.includes('--export') && (!EXPORT_PATH || EXPORT_PATH.startsWith('--'))) {
+  console.error('--export 需要提供输出文件路径，例如 --export ./person-map.json');
+  process.exit(1);
+}
 
 const dbConf = {
   host: argOf('--host') || process.env.MYSQL_HOST || process.env.DB_HOST || '127.0.0.1',
@@ -298,6 +309,19 @@ try {
 
   if (!APPLY) {
     printSummary(plan, 'DRY-RUN', null);
+    if (EXPORT_PATH) {
+      const doc = core.buildPersonExport(snapshot, plan, {
+        mode: 'dry-run',
+        generatedAt: now(),
+      });
+      const target = path.resolve(EXPORT_PATH);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, JSON.stringify(doc, null, 2) + '\n', 'utf8');
+      console.log('');
+      console.log(
+        `已导出人员映射（dry-run 预览，计划新建人员 personId=null）: ${target}（${doc.persons.length} 人）`
+      );
+    }
     console.log('');
     console.log('提示：dry-run 未写库；确认后加 --apply 执行。');
   } else {
@@ -308,6 +332,20 @@ try {
       `新建 person: ${res.personsInserted}，回填 personId: ${res.boundUpdated}（并发跳过 ${res.boundSkipped}），写入 identity: ${res.identitiesInserted}（已存在跳过 ${res.identitiesSkipped}）`
     );
     printSummary(plan, 'APPLY', res.refMap);
+    if (EXPORT_PATH) {
+      const doc = core.buildPersonExport(snapshot, plan, {
+        mode: 'apply',
+        refToId: res.refMap,
+        generatedAt: now(),
+      });
+      const target = path.resolve(EXPORT_PATH);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, JSON.stringify(doc, null, 2) + '\n', 'utf8');
+      console.log('');
+      console.log(
+        `已导出人员映射（apply）: ${target}（${doc.persons.length} 人）`
+      );
+    }
   }
 } finally {
   await conn.end();

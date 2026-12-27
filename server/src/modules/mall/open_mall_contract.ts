@@ -113,6 +113,8 @@ export const ExpertDictSchema = z.object({
   /** 所属门店（中台 dealerId，指向 isStore=true 的经销商行） */
   dealerExternalId: z.number().int().nullable(),
   storeName: z.string().nullable(),
+  /** 人员主档ID（= user_expert.personId；为空/未回填时不带，向后兼容） */
+  personExtId: z.number().int().positive().optional(),
   status: z.string(),
   updateTime: sourceTimeSchema,
 });
@@ -660,6 +662,8 @@ export const StaffTicketPayloadSchema = z.object({
     phone: z.string().nullable(),
     /** 企业微信成员 userid（员工端企微登录绑定后带出；两仓一字不差） */
     qywxUserId: z.string().min(1).optional(),
+    /** 人员主档ID（= staff_staff.personId；为空/未回填时不带，向后兼容） */
+    personExtId: z.number().int().positive().optional(),
   }),
   org: z.object({
     dealerId: z.number().int(),
@@ -696,9 +700,11 @@ export type StaffWecomSessionQuery = z.infer<
   typeof StaffWecomSessionQuerySchema
 >;
 
-/** 企微登录 code 换成员 userid 出参：{ userid: string } */
+/** 企微登录 code 换成员 userid 出参：{ userid: string, mobile?: string } */
 export const StaffWecomSessionResponseSchema = z.object({
   userid: z.string().min(1),
+  /** 企微通讯录手机号（可选，批 3 绑定用；上游未返回时不带，向后兼容） */
+  mobile: z.string().optional(),
 });
 export type StaffWecomSessionResponse = z.infer<
   typeof StaffWecomSessionResponseSchema
