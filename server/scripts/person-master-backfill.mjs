@@ -119,7 +119,7 @@ async function loadSnapshot(conn) {
     'SELECT id, name, phone, adminUserId, isDeleted, personId FROM user_guide ORDER BY id'
   );
   const [experts] = await conn.query(
-    'SELECT id, name, phone, adminUserId, isDeleted, personId FROM user_expert ORDER BY id'
+    'SELECT id, name, phone, openid, adminUserId, isDeleted, personId FROM user_expert ORDER BY id'
   );
   const [staffs] = await conn.query(
     'SELECT id, phone, adminId, qywxUserId, unionid, openid, nickname, isDeleted, personId FROM staff_staff ORDER BY id'
@@ -162,6 +162,12 @@ function printSummary(plan, mode, resolved) {
   console.log(`系统账号打标排除: ${s.excludedSystem}`);
   console.log(`其他跳过（普通 C 端顾客）: ${s.skippedOther}`);
   console.log(`人工清单: ${s.manualCount}`);
+  console.log(
+    `计划写入 identity 行: ${s.identityRowsPlanned}（${Object.entries(s.identityByType)
+      .sort()
+      .map(([k, v]) => `${k}=${v}`)
+      .join(', ') || '-'}）`
+  );
   console.log('按匹配规则:');
   for (const [k, v] of Object.entries(s.byRule).sort()) console.log(`  ${k}: ${v}`);
   console.log('按人工原因:');

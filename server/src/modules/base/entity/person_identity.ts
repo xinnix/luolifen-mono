@@ -4,13 +4,18 @@ import { Column, Entity, Index } from 'typeorm';
 /**
  * 人员主档身份键绑定/审计表
  *
- * 每条来源行（sourceTable + sourceId）最多一条绑定记录，作为回填写入的幂等键；
- * (identityType, identityValue) 迁移期不加唯一约束，冲突显性化后人工清理。
+ * 同一来源行可有多个外部标识（phone / wecom_userid / unionid / openid 等），
+ * 以 (sourceTable, sourceId, identityType, identityValue) 唯一防重；
+ * 同一 identityValue 跨来源允许重复，冲突显性化后人工清理。
  */
 @Entity('base_person_identity')
-@Index('uk_base_person_identity_source', ['sourceTable', 'sourceId'], {
-  unique: true,
-})
+@Index(
+  'uk_base_person_identity_source_identity',
+  ['sourceTable', 'sourceId', 'identityType', 'identityValue'],
+  {
+    unique: true,
+  }
+)
 @Index('idx_base_person_identity_type_value', ['identityType', 'identityValue'])
 export class BasePersonIdentityEntity extends BaseEntity {
   @Index('idx_base_person_identity_person')

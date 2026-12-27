@@ -9,8 +9,10 @@
 --      phoneKind：personal 个人号 / shared 公用号（命中 dealer_dealer.phone 或同号异名）
 --      status：1 在职 / 0 离职 / 2 已合并（mergedIntoId 指向保留 person）。
 --   2) base_person_identity（来源行身份键绑定/审计表）：
---      UNIQUE(sourceTable, sourceId) 作为回填写入幂等键；
+--      同一来源行可能有多个外部标识（phone / wecom_userid / unionid / openid 等），
+--      按 (sourceTable, sourceId, identityType, identityValue) 唯一防重；
 --      INDEX(identityType, identityValue) 供按身份键查 person；
+--      同一 identityValue 跨来源允许重复，以便把冲突显性化；
 --      (identityType, identityValue) 唯一约束迁移期先不加，冲突显性化后人工清理。
 --   3) 源表加可空 personId + 普通索引：base_sys_user / staff_staff /
 --      user_guide / user_expert / user_info（user_info 仅员工/导购身份时写）。
@@ -56,13 +58,37 @@ CREATE TABLE IF NOT EXISTS `base_person_identity` (
   `updateTime` varchar(255) DEFAULT NULL COMMENT '更新时间',
   `tenantId` int DEFAULT NULL COMMENT '租户ID',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_base_person_identity_source` (`sourceTable`, `sourceId`),
+  UNIQUE KEY `uk_base_person_identity_source_identity` (`sourceTable`, `sourceId`, `identityType`, `identityValue`),
   KEY `idx_base_person_identity_person` (`personId`),
   KEY `idx_base_person_identity_type_value` (`identityType`, `identityValue`),
   KEY `idx_base_person_identity_create_time` (`createTime`),
   KEY `idx_base_person_identity_update_time` (`updateTime`),
   KEY `idx_base_person_identity_tenant_id` (`tenantId`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='人员主档身份键绑定表';
+
+-- 兼容旧版 (sourceTable, sourceId) 唯一键：若历史上按旧口径建过表，先删旧唯一键，
+-- 再补四列唯一键（可重复执行）。
+SET @ddl = IF(
+  (SELECT COUNT(*) FROM information_schema.statistics
+   WHERE table_schema = DATABASE() AND table_name = 'base_person_identity'
+     AND index_name = 'uk_base_person_identity_source') > 0,
+  'ALTER TABLE `base_person_identity` DROP INDEX `uk_base_person_identity_source`',
+  'SELECT ''旧唯一键 uk_base_person_identity_source 不存在,跳过删除'' AS note'
+);
+PREPARE stmt FROM @ddl;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+SET @ddl = IF(
+  (SELECT COUNT(*) FROM information_schema.statistics
+   WHERE table_schema = DATABASE() AND table_name = 'base_person_identity'
+     AND index_name = 'uk_base_person_identity_source_identity') = 0,
+  'ALTER TABLE `base_person_identity` ADD UNIQUE KEY `uk_base_person_identity_source_identity` (`sourceTable`, `sourceId`, `identityType`, `identityValue`)',
+  'SELECT ''唯一键 uk_base_person_identity_source_identity 已存在,跳过创建'' AS note'
+);
+PREPARE stmt FROM @ddl;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
 
 -- ---------- 段 3：源表幂等加 personId 列与普通索引 ----------
 -- 逐表检查 information_schema：列不存在才 ALTER；索引按“该表是否已有 personId 列索引”

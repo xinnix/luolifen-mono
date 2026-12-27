@@ -86,6 +86,7 @@ export interface RawExpertRow {
   id: number;
   name?: string | null;
   phone?: string | null;
+  openid?: string | null;
   adminUserId?: number | null;
   isDeleted?: number | null;
   personId?: number | null;
@@ -202,6 +203,10 @@ export interface BackfillStats {
   byRule: Record<string, number>;
   byReason: Record<string, number>;
   manualBySource: Record<string, number>;
+  /** 计划写入的 identity 行数（同一来源行可多条） */
+  identityRowsPlanned: number;
+  /** 计划写入的 identity 行按身份键类型分布 */
+  identityByType: Record<string, number>;
 }
 
 export interface BackfillPlan {
@@ -358,7 +363,7 @@ class PersonBackfillPlanner {
   private identityIndex = new Map<string, Set<string>>();
   /** `${sourceTable}:${sourceId}` -> person ref（已绑定来源行） */
   private sourcePerson = new Map<string, string>();
-  /** 已写入 identity 的来源行（每来源行最多一条） */
+  /** 已写入 identity 的去重键 `${sourceTable}:${sourceId}:${type}:${value}`（同一来源行可多条） */
   private identityRecorded = new Set<string>();
 
   private baseUserRef = new Map<number, string>();
@@ -384,6 +389,8 @@ class PersonBackfillPlanner {
       byRule: {},
       byReason: {},
       manualBySource: {},
+      identityRowsPlanned: 0,
+      identityByType: {},
     };
     this.buildSharedPhoneSets();
     this.initExistingPersons();
@@ -484,7 +491,6 @@ class PersonBackfillPlanner {
       const ref = `p:${Number(personId)}`;
       const srcKey = `${table}:${id}`;
       this.sourcePerson.set(srcKey, ref);
-      this.identityRecorded.add(srcKey);
       return ref;
     };
     const indexIfActive = (ref: string | null, keys: KeySpec[]) => {
@@ -523,7 +529,10 @@ class PersonBackfillPlanner {
       const ref = markBound('user_expert', e.id, e.personId);
       if (!ref) continue;
       this.expertRef.set(e.id, ref);
-      indexIfActive(ref, [{ type: 'phone', value: e.phone || '' }]);
+      indexIfActive(ref, [
+        { type: 'phone', value: e.phone || '' },
+        { type: 'user_openid', value: e.openid || '' },
+      ]);
     }
     for (const s of this.input.staffs ?? []) {
       const ref = markBound('staff_staff', s.id, s.personId);
@@ -657,13 +666,14 @@ class PersonBackfillPlanner {
     ref: string,
     type: IdentityType,
     value: string,
-    isShared = false
+    isShared = false,
+    verified = true
   ) {
-    const srcKey = `${table}:${sourceId}`;
-    if (this.identityRecorded.has(srcKey)) return;
     const norm = normalizeIdentityValue(type, value);
     if (!norm) return;
-    this.identityRecorded.add(srcKey);
+    const dedupeKey = `${table}:${sourceId}:${type}:${norm}`;
+    if (this.identityRecorded.has(dedupeKey)) return;
+    this.identityRecorded.add(dedupeKey);
     this.identities.push({
       personRef: ref,
       identityType: type,
@@ -672,13 +682,18 @@ class PersonBackfillPlanner {
       sourceId,
       isPrimary: type === 'phone' ? 1 : 0,
       isShared: isShared ? 1 : 0,
-      verified: 1,
+      verified: verified ? 1 : 0,
     });
+    this.stats.identityRowsPlanned++;
+    this.stats.identityByType[type] =
+      (this.stats.identityByType[type] ?? 0) + 1;
   }
 
   /**
-   * 绑定后挂接身份键：先查冲突（指向其他 person 则进人工清单、不写索引），
-   * 无冲突则写索引，并为该来源行记录第一条身份键（sourceTable+sourceId 唯一）。
+   * 绑定后挂接身份键：同一来源行的所有适用外部标识都各写一条 identity
+   * （phone / wecom_userid / unionid / openid 等，按 (sourceTable, sourceId,
+   * identityType, identityValue) 去重）；先查冲突（指向其他 person 则进人工清单、
+   * 不写索引，identity 以 verified=0 记录以便审计显性化冲突）。
    */
   private attachKeys(
     table: SourceTable,
@@ -715,6 +730,15 @@ class PersonBackfillPlanner {
           'IDENTITY_CONFLICT',
           [ref, ...others],
           `人工核对 ${spec.type} 身份键归属（已指向其他人员主档，本键未写入索引）`
+        );
+        this.recordIdentity(
+          table,
+          sourceId,
+          ref,
+          spec.type,
+          value,
+          false,
+          false
         );
         continue;
       }
@@ -1093,21 +1117,20 @@ class PersonBackfillPlanner {
         }
       }
 
+      const keys: KeySpec[] = [];
       if (phone) {
-        this.attachKeys(
-          table,
-          row.id,
-          ref,
-          [
-            {
-              type: 'phone',
-              value: phone,
-              isShared: this.isSharedPhone(phone),
-            },
-          ],
-          displayName,
-          row.phone
-        );
+        keys.push({
+          type: 'phone',
+          value: phone,
+          isShared: this.isSharedPhone(phone),
+        });
+      }
+      if (table === 'user_expert') {
+        const openid = cleanText((row as RawExpertRow).openid);
+        if (openid) keys.push({ type: 'user_openid', value: openid });
+      }
+      if (keys.length > 0) {
+        this.attachKeys(table, row.id, ref, keys, displayName, row.phone);
       }
     }
   }

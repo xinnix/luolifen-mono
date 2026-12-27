@@ -483,6 +483,12 @@ describe('人工清单与冲突', () => {
     )!;
     expect(conflict).toBeTruthy();
     expect(conflict.candidatePersonRefs.length).toBeGreaterThanOrEqual(1);
+    // 冲突身份键仍按来源行记录（verified=0），便于审计
+    const conflictIdentity = plan.identities.find(
+      i => i.sourceTable === 'staff_staff' && i.sourceId === 9 && i.identityType === 'phone'
+    )!;
+    expect(conflictIdentity).toBeTruthy();
+    expect(conflictIdentity.verified).toBe(0);
   });
 });
 
@@ -538,6 +544,137 @@ describe('幂等重跑', () => {
   });
 });
 
+describe('同一来源行多身份键', () => {
+  it('base 行同时有 phone 与 qywxUserId → 写两行 identity，phone 为主键', () => {
+    const plan = planPersonBackfill({
+      baseUsers: [
+        {
+          id: 1,
+          username: 'zs',
+          name: '张三',
+          phone: '+86 138-0013-8000',
+          qywxUserId: 'wx_zs',
+        },
+      ],
+    });
+    const rows = plan.identities.filter(
+      i => i.sourceTable === 'base_sys_user' && i.sourceId === 1
+    );
+    expect(rows).toHaveLength(2);
+    expect(rows.map(r => r.identityType).sort()).toEqual(['phone', 'wecom_userid']);
+    const phoneRow = rows.find(r => r.identityType === 'phone')!;
+    const wecomRow = rows.find(r => r.identityType === 'wecom_userid')!;
+    expect(phoneRow.identityValue).toBe('13800138000');
+    expect(phoneRow.isPrimary).toBe(1);
+    expect(wecomRow.identityValue).toBe('wx_zs');
+    expect(wecomRow.isPrimary).toBe(0);
+    expect(plan.stats.identityRowsPlanned).toBe(2);
+    expect(plan.stats.identityByType).toEqual({
+      phone: 1,
+      wecom_userid: 1,
+    });
+  });
+
+  it('staff 行写 phone / qywxUserId / 真实 unionid / openid 多行；占位 unionid 不写', () => {
+    const plan = planPersonBackfill({
+      staffs: [
+        {
+          id: 1,
+          phone: '13800138000',
+          adminId: null,
+          qywxUserId: 'wx_1',
+          unionid: 'o_real_1',
+          openid: 'openid_1',
+          nickname: '甲',
+        },
+        {
+          id: 2,
+          phone: '13800138001',
+          adminId: null,
+          qywxUserId: '',
+          unionid: 'admin-9',
+          openid: '',
+          nickname: '乙',
+        },
+      ],
+    });
+    const rows1 = plan.identities.filter(
+      i => i.sourceTable === 'staff_staff' && i.sourceId === 1
+    );
+    expect(rows1.map(r => r.identityType).sort()).toEqual([
+      'phone',
+      'staff_openid',
+      'unionid',
+      'wecom_userid',
+    ]);
+    expect(rows1.every(r => r.identityValue !== '')).toBe(true);
+    // 占位 unionid 不写，只有 phone 一条
+    const rows2 = plan.identities.filter(
+      i => i.sourceTable === 'staff_staff' && i.sourceId === 2
+    );
+    expect(rows2.map(r => r.identityType)).toEqual(['phone']);
+  });
+
+  it('expert 的 openid 写为 user_openid 身份键', () => {
+    const plan = planPersonBackfill({
+      experts: [
+        { id: 1, name: '美容师', phone: '13800138000', openid: 'u_open_1' },
+      ],
+    });
+    const rows = plan.identities.filter(
+      i => i.sourceTable === 'user_expert' && i.sourceId === 1
+    );
+    expect(rows.map(r => r.identityType).sort()).toEqual(['phone', 'user_openid']);
+  });
+
+  it('同一 identityValue 跨来源可重复写入以显性化冲突，重跑不重复插入', () => {
+    const input: BackfillInput = {
+      baseUsers: [
+        { id: 1, username: 'zs1', name: '张三', phone: '13800138000' },
+        { id: 2, username: 'zs2', name: '张三', phone: '13800138000' },
+      ],
+      staffs: [
+        {
+          id: 11,
+          phone: '13800138000',
+          adminId: 1,
+          qywxUserId: 'wx_same',
+          unionid: 'o_same',
+          openid: 'openid_same',
+          nickname: '张三',
+        },
+        {
+          id: 12,
+          phone: '13800138000',
+          adminId: 2,
+          qywxUserId: 'wx_same',
+          unionid: 'o_same',
+          openid: 'openid_same',
+          nickname: '张三',
+        },
+      ],
+    };
+    const first = planPersonBackfill(input);
+    // 同一 phone/unionid/openid 值在不同来源行各自落一行 identity
+    const phoneRows = first.identities.filter(
+      i => i.identityType === 'phone' && i.identityValue === '13800138000'
+    );
+    expect(phoneRows.map(i => i.sourceTable)).toEqual(
+      expect.arrayContaining(['base_sys_user', 'base_sys_user', 'staff_staff', 'staff_staff'])
+    );
+    expect(phoneRows).toHaveLength(4);
+    const unionRows = first.identities.filter(i => i.identityType === 'unionid');
+    expect(unionRows).toHaveLength(2);
+    expect(unionRows.every(i => i.identityValue === 'o_same')).toBe(true);
+
+    // 按唯一键去重后，重跑计划写入 identity 为 0
+    const afterFirst = applyPlanToSnapshot(input, first);
+    const second = planPersonBackfill(afterFirst);
+    expect(second.identities).toHaveLength(0);
+    expect(second.stats.identityRowsPlanned).toBe(0);
+  });
+});
+
 describe('DDL 与 entity 一致性守护', () => {
   const sql = fs.readFileSync(
     path.join(__dirname, '../sql/base_person_master_20261227.sql'),
@@ -585,13 +722,25 @@ describe('DDL 与 entity 一致性守护', () => {
     );
     for (const c of identityCols) expect(identityDdl).toContain('`' + c + '`');
     expect(identityDdl).toContain(
+      'UNIQUE KEY `uk_base_person_identity_source_identity` (`sourceTable`, `sourceId`, `identityType`, `identityValue`)'
+    );
+    // 旧版两列唯一键须被删除（兼容历史建表），且不在建表段出现
+    expect(identityDdl).not.toContain(
       'UNIQUE KEY `uk_base_person_identity_source` (`sourceTable`, `sourceId`)'
+    );
+    expect(sql).toContain(
+      'DROP INDEX `uk_base_person_identity_source`'
+    );
+    expect(sql).toContain(
+      'ADD UNIQUE KEY `uk_base_person_identity_source_identity` (`sourceTable`, `sourceId`, `identityType`, `identityValue`)'
     );
     expect(identityDdl).toContain(
       'KEY `idx_base_person_identity_type_value` (`identityType`, `identityValue`)'
     );
-    // (type,value) 唯一约束迁移期不加
-    expect(identityDdl).not.toMatch(/UNIQUE KEY[^)]*identityValue/);
+    // 不单独对 (identityType, identityValue) 加唯一约束（仅随来源行四列唯一）
+    expect(identityDdl).not.toMatch(
+      /UNIQUE KEY[^(]*\(`identityType`, `identityValue`\)/
+    );
   });
 
   it('五张源表均以 information_schema 守卫幂等加 personId 列与索引', () => {
