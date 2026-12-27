@@ -43,18 +43,12 @@ export default () => {
         token: '',
       },
     },
-    // 企业微信 OAuth2 授权页（H5）
+    // 企业微信授权开关（授权页已迁至美丽俱乐部，mono 仅透出开关）
     qywx: {
-      // 是否开启授权页入口（默认关闭）；开启后 /app/staff/login/qywx 的
-      // QYWX_NOT_BOUND 失败体 data.oauthEnabled 为 true，员工端据此展示授权入口
+      // 是否开启授权入口（默认关闭）；开启后 /app/staff/login/qywx 的
+      // QYWX_NOT_BOUND 失败体 data.oauthEnabled 为 true，员工端据此拉起
+      // 美丽俱乐部的企微授权页完成绑定
       oauthEnabled: envFlag(process.env.STAFF_QYWX_OAUTH_ENABLED),
-      // mono 对外基址（如 https://yima.luolifen.cn），用于拼 OAuth 回调地址；
-      // 未配置时授权页 start 返回可读错误页。环境变量 APP_BASE_URL（兼容 SERVER_URL）
-      oauthBaseUrl: String(
-        process.env.APP_BASE_URL || process.env.SERVER_URL || ''
-      )
-        .trim()
-        .replace(/\/+$/, ''),
     },
     // jwt
     jwt: {

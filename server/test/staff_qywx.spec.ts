@@ -14,13 +14,11 @@ import { StaffTicketService } from '../src/modules/staff/service/ticket';
 import {
   MALL_NOTIFY_ENDPOINTS,
   StaffTicketPayloadSchema,
-  StaffWecomOAuthUrlRequestSchema,
-  StaffWecomOAuthUrlResponseSchema,
-  StaffWecomOAuthUserRequestSchema,
-  StaffWecomOAuthUserResponseSchema,
   StaffWecomSessionQuerySchema,
   StaffWecomSessionResponseSchema,
 } from '../src/modules/mall/open_mall_contract';
+import { AppStaffLoginController } from '../src/modules/staff/controller/app/login';
+import { QYWX_NOT_BOUND as QYWX_NOT_BOUND_CODE } from '../src/modules/staff/service/qywx';
 import { computeOpenSign } from '../src/modules/mall/service/sign';
 import { isStaging } from '../src/comm/env';
 import { createFakeRepo } from './person_test_helpers';
@@ -146,69 +144,6 @@ describe('契约常量与 schema', () => {
     });
   });
 
-  it('企微 OAuth2 授权页端点与四个 schema（与 meiliclub 同名同字段）', () => {
-    expect(MALL_NOTIFY_ENDPOINTS.staffWecomOauthUrl).toBe(
-      '/api/open/staff/wecom-oauth-url'
-    );
-    expect(MALL_NOTIFY_ENDPOINTS.staffWecomOauthUser).toBe(
-      '/api/open/staff/wecom-oauth-user'
-    );
-
-    // StaffWecomOAuthUrlRequest: { redirectUri, state }
-    expect(
-      StaffWecomOAuthUrlRequestSchema.parse({
-        redirectUri: 'https://yima.luolifen.cn/app/staff/login/qywx-oauth/callback',
-        state: 'signed-state',
-      })
-    ).toEqual({
-      redirectUri: 'https://yima.luolifen.cn/app/staff/login/qywx-oauth/callback',
-      state: 'signed-state',
-    });
-    expect(() => StaffWecomOAuthUrlRequestSchema.parse({})).toThrow();
-    expect(() =>
-      StaffWecomOAuthUrlRequestSchema.parse({ redirectUri: '', state: 'x' })
-    ).toThrow();
-    expect(() =>
-      StaffWecomOAuthUrlRequestSchema.parse({
-        redirectUri: 'https://a.example.com/cb',
-        state: '',
-      })
-    ).toThrow();
-
-    // StaffWecomOAuthUrlResponse: { url }
-    expect(
-      StaffWecomOAuthUrlResponseSchema.parse({
-        url: 'https://open.weixin.qq.com/connect/oauth2/authorize?x=1',
-      })
-    ).toEqual({ url: 'https://open.weixin.qq.com/connect/oauth2/authorize?x=1' });
-    expect(() => StaffWecomOAuthUrlResponseSchema.parse({})).toThrow();
-    expect(() => StaffWecomOAuthUrlResponseSchema.parse({ url: '' })).toThrow();
-
-    // StaffWecomOAuthUserRequest: { code }
-    expect(StaffWecomOAuthUserRequestSchema.parse({ code: 'oauth-code' })).toEqual({
-      code: 'oauth-code',
-    });
-    expect(() => StaffWecomOAuthUserRequestSchema.parse({ code: '' })).toThrow();
-    expect(() =>
-      StaffWecomOAuthUserRequestSchema.parse({ code: 'x'.repeat(513) })
-    ).toThrow();
-
-    // StaffWecomOAuthUserResponse: { userid, mobile?, name? }
-    expect(
-      StaffWecomOAuthUserResponseSchema.parse({ userid: 'zhangsan' })
-    ).toEqual({ userid: 'zhangsan' });
-    expect(
-      StaffWecomOAuthUserResponseSchema.parse({
-        userid: 'zhangsan',
-        mobile: '13800138000',
-        name: '张三',
-      })
-    ).toEqual({ userid: 'zhangsan', mobile: '13800138000', name: '张三' });
-    expect(() => StaffWecomOAuthUserResponseSchema.parse({})).toThrow();
-    expect(() =>
-      StaffWecomOAuthUserResponseSchema.parse({ userid: '' })
-    ).toThrow();
-  });
 });
 
 describe('resolveTarget 目标解析', () => {
@@ -1085,6 +1020,68 @@ describe('企业微信登录 userid 映射优先级与无感认领', () => {
       expect(saved).toEqual([{ staffUserId: 9, userId: 'zhangsan' }]);
       expect(binds.some((b: any) => b.identityType === 'phone')).toBe(true);
     }
+  });
+});
+
+describe('企微授权入口开关与 /app/staff/login/qywx 失败体 oauthEnabled 透出', () => {
+  beforeEach(() => {
+    delete process.env.STAFF_QYWX_OAUTH_ENABLED;
+  });
+
+  it('oauthEnabled 开关读取：默认 false，env / 配置均可开启', () => {
+    const { svc } = buildQywxService();
+    expect(svc.isWecomOAuthEnabled()).toBe(false);
+    for (const value of ['true', 'TRUE', '1', 'yes', 'on']) {
+      process.env.STAFF_QYWX_OAUTH_ENABLED = value;
+      expect(svc.isWecomOAuthEnabled()).toBe(true);
+    }
+    for (const value of ['false', '0', 'no', '']) {
+      process.env.STAFF_QYWX_OAUTH_ENABLED = value;
+      expect(svc.isWecomOAuthEnabled()).toBe(false);
+    }
+    process.env.STAFF_QYWX_OAUTH_ENABLED = 'false';
+    (svc as any).qywxConfig = { oauthEnabled: true };
+    expect(svc.isWecomOAuthEnabled()).toBe(true);
+    process.env.STAFF_QYWX_OAUTH_ENABLED = 'true';
+    (svc as any).qywxConfig = { oauthEnabled: false };
+    expect(svc.isWecomOAuthEnabled()).toBe(false);
+  });
+
+  it('QYWX_NOT_BOUND 失败体 data 同时带 bindToken 与 oauthEnabled（默认 false）', async () => {
+    const ctrl: any = new AppStaffLoginController();
+    ctrl.staffLoginService = {
+      qywxLogin: async () => ({
+        code: QYWX_NOT_BOUND_CODE,
+        message: '企业微信账号未绑定员工账号，请使用微信或账号密码登录',
+        bindToken: 'bind-token',
+      }),
+    };
+    ctrl.staffQywxService = { isWecomOAuthEnabled: () => false };
+    const res: any = await ctrl.qywx({ code: 'c1' });
+    expect(res.code).toBe(QYWX_NOT_BOUND_CODE);
+    expect(res.data).toEqual({ bindToken: 'bind-token', oauthEnabled: false });
+  });
+
+  it('开关开启时 oauthEnabled=true；成功登录响应不含该字段', async () => {
+    const ctrl: any = new AppStaffLoginController();
+    ctrl.staffLoginService = {
+      qywxLogin: async () => ({
+        code: QYWX_NOT_BOUND_CODE,
+        message: '未绑定',
+        bindToken: 'bt',
+      }),
+    };
+    ctrl.staffQywxService = { isWecomOAuthEnabled: () => true };
+    const failRes: any = await ctrl.qywx({ code: 'c1' });
+    expect(failRes.data).toEqual({ bindToken: 'bt', oauthEnabled: true });
+
+    ctrl.staffLoginService = {
+      qywxLogin: async () => ({ token: 'staff-token', staffId: 9 }),
+    };
+    const okRes: any = await ctrl.qywx({ code: 'c2' });
+    expect(okRes.code).toBe(1000);
+    expect(okRes.data).toEqual({ token: 'staff-token', staffId: 9 });
+    expect(okRes.data.oauthEnabled).toBeUndefined();
   });
 });
 

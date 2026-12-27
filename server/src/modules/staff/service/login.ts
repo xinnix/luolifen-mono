@@ -6,6 +6,9 @@ import { StaffStaffEntity } from '../entity/staff';
 import { StaffWxService } from './wx';
 import * as jwt from 'jsonwebtoken';
 import { BaseSysUserEntity } from '../../base/entity/sys/user';
+import { BasePersonEntity } from '../../base/entity/person';
+import { UserExpertEntity } from '../../user/entity/expert';
+import { UserGuideEntity } from '../../user/entity/guide';
 import { v1 as uuid } from 'uuid';
 import * as md5 from 'md5';
 import { PluginService } from '../../plugin/service/info';
@@ -14,7 +17,7 @@ import { BasePersonService } from '../../base/service/person';
 import { StaffProvisionService } from './provision';
 import { normalizePhone } from '../../base/person_backfill';
 
-/** 企业微信无感认领失败原因（qywxLogin / OAuth 授权页共用） */
+/** 企业微信无感认领失败原因（qywxLogin / 开放绑定写回共用） */
 export type WecomClaimFailureReason =
   | 'NO_MOBILE'
   | 'NO_PERSON_MATCH'
@@ -22,11 +25,33 @@ export type WecomClaimFailureReason =
   | 'SHARED_PHONE'
   | 'WECOM_BOUND_OTHER'
   | 'STAFF_DISABLED'
+  | 'CONFLICT'
   | 'UPSTREAM_ERROR';
 
+/** 企微身份匹配方式 */
+export type WecomClaimMatchedBy = 'wecom' | 'expert' | 'guide' | 'phone';
+
+/** 开放绑定写回的线索入参（专家/美导档案 id） */
+export interface WecomClaimOptions {
+  matchedExpertId?: number;
+  matchedGuideId?: number;
+}
+
 export type WecomClaimResult =
-  | { ok: true; staff: StaffStaffEntity }
+  | {
+      ok: true;
+      staff: StaffStaffEntity;
+      personId: number;
+      matchedBy: WecomClaimMatchedBy;
+    }
   | { ok: false; reason: WecomClaimFailureReason };
+
+/** 解析后的有效线索（指向唯一在职人员主档） */
+interface ResolvedWecomClue {
+  personId: number;
+  source: 'expert' | 'guide';
+  person: any;
+}
 
 /**
  * 登录
@@ -38,6 +63,15 @@ export class StaffLoginService extends BaseService {
 
   @InjectEntityModel(BaseSysUserEntity)
   baseSysUserEntity: Repository<BaseSysUserEntity>;
+
+  @InjectEntityModel(BasePersonEntity)
+  personEntity: Repository<BasePersonEntity>;
+
+  @InjectEntityModel(UserExpertEntity)
+  userExpertEntity: Repository<UserExpertEntity>;
+
+  @InjectEntityModel(UserGuideEntity)
+  userGuideEntity: Repository<UserGuideEntity>;
 
   @Inject()
   staffWxService: StaffWxService;
@@ -190,7 +224,7 @@ export class StaffLoginService extends BaseService {
       }
     }
 
-    // 3、两级映射均未命中：按人员主档唯一手机号无感认领（与 OAuth 授权页共用）
+    // 3、两级映射均未命中：按人员主档唯一手机号无感认领（与开放绑定写回共用）
     if (!staff && mobile) {
       const claim: any = await this.claimWecomIdentity(userid, mobile);
       if (claim.ok && claim.staff) {
@@ -243,10 +277,14 @@ export class StaffLoginService extends BaseService {
 
   /**
    * 按企业微信 userid + 规范化手机号在人员主档无感认领员工账号（批 3 抽取，
-   * qywxLogin 与企微 OAuth 授权页 callback 共用）：
+   * qywxLogin 与开放绑定写回 bind_wecom_identity 共用）：
    * - 手机号不合法/缺失 → NO_MOBILE；
+   * - wecom_userid 已绑定某 person：与其线索/手机号唯一命中冲突 → WECOM_BOUND_OTHER，
+   *   一致或没有冲突候选 → 幂等成功返回该 person（matchedBy=wecom）；
+   * - 否则优先用专家/美导线索（user_expert.personId / user_guide.personId）：
+   *   线索失效（档案不存在/未挂 personId）记 warn 回落手机号规则；线索与手机号
+   *   唯一命中 person 冲突 → CONFLICT；
    * - 手机号 shared / 多命中 / 无命中 → 不猜；
-   * - wecom_userid 或管理员主档已绑他人 → 冲突不覆盖（WECOM_BOUND_OTHER）；
    * - 命中唯一有效 person 后找该 person 下 staff 行（personId 直查 → adminId 反查 →
    *   provision → 新建占位行），写回 staff_staff.qywxUserId/personId、
    *   base_sys_user.personId，写 phone/wecom_userid 身份键（verified，唯一性校验）；
@@ -254,7 +292,8 @@ export class StaffLoginService extends BaseService {
    */
   async claimWecomIdentity(
     userid: string,
-    mobile?: string | null
+    mobile?: string | null,
+    options?: WecomClaimOptions
   ): Promise<WecomClaimResult> {
     const normalized = normalizePhone(mobile);
     if (!normalized) {
@@ -266,7 +305,7 @@ export class StaffLoginService extends BaseService {
       return { ok: false, reason: 'UPSTREAM_ERROR' };
     }
     try {
-      return await this.claimWecomIdentityInner(uid, normalized);
+      return await this.claimWecomIdentityInner(uid, normalized, options);
     } catch (err: any) {
       this.logger?.warn?.(
         `企业微信登录自动认领异常（回落未绑定）: ${err?.message || err}`
@@ -278,43 +317,120 @@ export class StaffLoginService extends BaseService {
   /** claimWecomIdentity 的主体（异常统一由外层转 UPSTREAM_ERROR） */
   private async claimWecomIdentityInner(
     userid: string,
-    normalized: string
+    normalized: string,
+    options?: WecomClaimOptions
   ): Promise<WecomClaimResult> {
-    const resolved = await this.basePersonService.resolvePersonByPhone(
-      normalized
-    );
-    if (resolved.reason !== 'ok' || !resolved.person) {
-      if (resolved.reason === 'shared' || resolved.reason === 'multi') {
-        this.logger?.warn?.(
-          `企业微信登录自动认领放弃：手机号命中 ${resolved.reason} (${
-            (resolved.personIds || []).join(',') || '-'
-          })`
-        );
-      }
-      if (resolved.reason === 'shared') {
-        return { ok: false, reason: 'SHARED_PHONE' };
-      }
-      if (resolved.reason === 'multi') {
-        return { ok: false, reason: 'MULTIPLE_PERSON' };
-      }
-      return { ok: false, reason: 'NO_PERSON_MATCH' };
+    // 0) 解析专家/美导线索（仅开放绑定写回传；无效线索记 warn 后回落手机号规则）
+    const clueResult = await this.resolveWecomClue(options);
+    if (clueResult.kind === 'conflict') {
+      return { ok: false, reason: 'CONFLICT' };
     }
-    const person = resolved.person;
-    const personId = Number(person.id);
+    const clue = clueResult.kind === 'ok' ? clueResult.clue : null;
 
-    // a) WECOM_USERID 已绑定到另一个 person → 冲突不覆盖
+    let person: any;
+    let personId: number;
+    let matchedBy: WecomClaimMatchedBy;
+
+    // a) WECOM_USERID 已绑定：一致性校验后幂等返回，或冲突不覆盖
     const wecomPersonIds = await this.basePersonService.getIdentityPersonIds(
       'wecom_userid',
       userid
     );
-    if (wecomPersonIds.some(id => Number(id) !== personId)) {
-      this.logger?.warn?.(
-        `企业微信登录自动认领放弃：wecom_userid ${userid} 已绑定其他人员主档 ${wecomPersonIds.join(
-          ','
-        )}`
+    if (wecomPersonIds.length > 0) {
+      const uniqueIds = Array.from(new Set(wecomPersonIds.map(Number)));
+      if (uniqueIds.length > 1) {
+        this.logger?.warn?.(
+          `企微身份绑定放弃：wecom_userid ${userid} 已绑定其他人员主档 ${uniqueIds.join(
+            ','
+          )}`
+        );
+        return { ok: false, reason: 'WECOM_BOUND_OTHER' };
+      }
+      const boundId = uniqueIds[0];
+      if (clue && clue.personId !== boundId) {
+        this.logger?.warn?.(
+          `企微身份绑定放弃：wecom_userid ${userid} 已绑定其他人员主档 ${boundId}，与${
+            clue.source === 'expert' ? '专家' : '美导'
+          }线索 ${clue.personId} 不一致`
+        );
+        return { ok: false, reason: 'WECOM_BOUND_OTHER' };
+      }
+      const phoneRes = await this.basePersonService.resolvePersonByPhone(
+        normalized
       );
-      return { ok: false, reason: 'WECOM_BOUND_OTHER' };
+      if (
+        phoneRes.reason === 'ok' &&
+        phoneRes.person &&
+        Number(phoneRes.person.id) !== boundId
+      ) {
+        this.logger?.warn?.(
+          `企微身份绑定放弃：wecom_userid ${userid} 已绑定其他人员主档 ${boundId}，与手机号唯一命中人员主档 ${phoneRes.person.id} 不一致`
+        );
+        return { ok: false, reason: 'WECOM_BOUND_OTHER' };
+      }
+      person =
+        phoneRes.reason === 'ok' &&
+        phoneRes.person &&
+        Number(phoneRes.person.id) === boundId
+          ? phoneRes.person
+          : await this.loadCluePerson(boundId);
+      if (!person) {
+        person = { id: boundId, name: '' };
+      }
+      personId = boundId;
+      matchedBy = 'wecom';
+    } else if (clue) {
+      // b) 无企微绑定但命中有效线索：与手机号唯一命中冲突则 CONFLICT，否则线索优先
+      const phoneRes = await this.basePersonService.resolvePersonByPhone(
+        normalized
+      );
+      if (
+        phoneRes.reason === 'ok' &&
+        phoneRes.person &&
+        Number(phoneRes.person.id) !== clue.personId
+      ) {
+        this.logger?.warn?.(
+          `企微身份绑定冲突：${
+            clue.source === 'expert' ? '专家' : '美导'
+          }线索指向人员主档 ${clue.personId}，手机号唯一命中人员主档 ${
+            phoneRes.person.id
+          }`
+        );
+        return { ok: false, reason: 'CONFLICT' };
+      }
+      person = clue.person;
+      personId = clue.personId;
+      matchedBy = clue.source;
+    } else {
+      // c) 手机号规则：唯一命中在职未合并非公用号 person 才绑定
+      const resolved = await this.basePersonService.resolvePersonByPhone(
+        normalized
+      );
+      if (resolved.reason !== 'ok' || !resolved.person) {
+        if (resolved.reason === 'shared' || resolved.reason === 'multi') {
+          this.logger?.warn?.(
+            `企业微信登录自动认领放弃：手机号命中 ${resolved.reason} (${
+              (resolved.personIds || []).join(',') || '-'
+            })`
+          );
+        }
+        if (resolved.reason === 'shared') {
+          return { ok: false, reason: 'SHARED_PHONE' };
+        }
+        if (resolved.reason === 'multi') {
+          return { ok: false, reason: 'MULTIPLE_PERSON' };
+        }
+        return { ok: false, reason: 'NO_PERSON_MATCH' };
+      }
+      person = resolved.person;
+      personId = Number(person.id);
+      matchedBy = 'phone';
     }
+
+    if (!Number.isFinite(personId) || personId <= 0) {
+      return { ok: false, reason: 'NO_PERSON_MATCH' };
+    }
+
     const adminByQywx = await this.baseSysUserEntity.findOneBy({
       qywxUserId: userid,
       isDeleted: 0,
@@ -363,7 +479,7 @@ export class StaffLoginService extends BaseService {
         const created = await this.staffStaffEntity.save({
           openid: '',
           unionid: `qywx-${userid}`,
-          nickname: person.name || '',
+          nickname: person?.name || '',
           avatar: '',
           gender: 0,
           phone: normalized,
@@ -441,7 +557,129 @@ export class StaffLoginService extends BaseService {
     }
     await this.staffQywxService.saveStaffQywxUserId(staff.id, userid);
 
-    return { ok: true, staff };
+    return { ok: true, staff, personId, matchedBy };
+  }
+
+  /**
+   * 解析专家/美导线索：专家优先；两条线索指向不同 person → conflict；
+   * 线索失效（档案不存在/已删/未挂 personId/person 非在职已合并）记 warn 返回 none
+   * （由调用方回落手机号规则，不直接报错）。
+   */
+  private async resolveWecomClue(
+    options?: WecomClaimOptions
+  ): Promise<
+    | { kind: 'none' }
+    | { kind: 'ok'; clue: ResolvedWecomClue }
+    | { kind: 'conflict' }
+  > {
+    const expertId = Number(options?.matchedExpertId);
+    const guideId = Number(options?.matchedGuideId);
+    const hasExpert = Number.isFinite(expertId) && expertId > 0;
+    const hasGuide = Number.isFinite(guideId) && guideId > 0;
+    if (!hasExpert && !hasGuide) {
+      return { kind: 'none' };
+    }
+    const expertClue = hasExpert ? await this.lookupExpertClue(expertId) : null;
+    const guideClue = hasGuide ? await this.lookupGuideClue(guideId) : null;
+    if (expertClue && guideClue && expertClue.personId !== guideClue.personId) {
+      this.logger?.warn?.(
+        `企微身份绑定线索冲突：专家线索 ${expertId} → person ${expertClue.personId}，美导线索 ${guideId} → person ${guideClue.personId}`
+      );
+      return { kind: 'conflict' };
+    }
+    if (expertClue) {
+      return { kind: 'ok', clue: expertClue };
+    }
+    if (guideClue) {
+      return { kind: 'ok', clue: guideClue };
+    }
+    return { kind: 'none' };
+  }
+
+  /** 专家线索：user_expert.id → personId */
+  private async lookupExpertClue(
+    id: number
+  ): Promise<ResolvedWecomClue | null> {
+    if (!this.userExpertEntity) {
+      this.logger?.warn?.('企微身份绑定专家线索不可用：缺少 userExpertEntity');
+      return null;
+    }
+    const row = await this.userExpertEntity.findOneBy({ id });
+    if (!row || Number(row.isDeleted ?? 0) === 1) {
+      this.logger?.warn?.(
+        `企微身份绑定专家线索失效：user_expert#${id} 不存在或已删除，回落手机号规则`
+      );
+      return null;
+    }
+    const personId = Number(row.personId);
+    if (!Number.isFinite(personId) || personId <= 0) {
+      this.logger?.warn?.(
+        `企微身份绑定专家线索失效：user_expert#${id} 未挂人员主档，回落手机号规则`
+      );
+      return null;
+    }
+    const person = await this.loadCluePerson(personId, `user_expert#${id}`);
+    if (!person) {
+      return null;
+    }
+    return { personId, source: 'expert', person };
+  }
+
+  /** 美导线索：user_guide.id → personId */
+  private async lookupGuideClue(id: number): Promise<ResolvedWecomClue | null> {
+    if (!this.userGuideEntity) {
+      this.logger?.warn?.('企微身份绑定美导线索不可用：缺少 userGuideEntity');
+      return null;
+    }
+    const row = await this.userGuideEntity.findOneBy({ id });
+    if (!row || Number(row.isDeleted ?? 0) === 1) {
+      this.logger?.warn?.(
+        `企微身份绑定美导线索失效：user_guide#${id} 不存在或已删除，回落手机号规则`
+      );
+      return null;
+    }
+    const personId = Number(row.personId);
+    if (!Number.isFinite(personId) || personId <= 0) {
+      this.logger?.warn?.(
+        `企微身份绑定美导线索失效：user_guide#${id} 未挂人员主档，回落手机号规则`
+      );
+      return null;
+    }
+    const person = await this.loadCluePerson(personId, `user_guide#${id}`);
+    if (!person) {
+      return null;
+    }
+    return { personId, source: 'guide', person };
+  }
+
+  /**
+   * 读取线索指向/已绑定的人员主档：无 personEntity（单测精简注入）时返回最小对象；
+   * 主档不存在/已合并/非在职时记 warn 返回 null。
+   */
+  private async loadCluePerson(
+    personId: number,
+    label = `person#${personId}`
+  ): Promise<any | null> {
+    if (!this.personEntity) {
+      return { id: personId, name: '' };
+    }
+    const person = await this.personEntity.findOneBy({ id: personId });
+    if (!person) {
+      this.logger?.warn?.(
+        `企微身份绑定线索失效：${label} 指向的人员主档 ${personId} 不存在`
+      );
+      return null;
+    }
+    const merged =
+      Number(person.status) === 2 ||
+      (person.mergedIntoId != null && Number(person.mergedIntoId) > 0);
+    if (merged || Number(person.status) !== 1) {
+      this.logger?.warn?.(
+        `企微身份绑定线索失效：${label} 指向的人员主档 ${personId} 非在职或已合并`
+      );
+      return null;
+    }
+    return person;
   }
 
   /** 该 person 下的 staff_staff（未删除，多条取启用且最新并 warn） */

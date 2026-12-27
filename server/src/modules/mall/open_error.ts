@@ -78,7 +78,7 @@ export interface OpenCredential {
 
 /**
  * 可调用接口 scope（凭据 scopes 字段的合法取值，simple-array 存储；
- * 字典/码四项 + 员工端只读查询八项 + 员工票 + 美导下辖关系写入一项,
+ * 字典/码四项 + 员工端只读查询九项 + 员工票 + 美导下辖关系写入一项 + 企微身份绑定写回一项,
  * 与 open_mall_contract 同源）
  *
  * 契约约定：
@@ -96,6 +96,8 @@ export const OPEN_SCOPES = [
   STAFF_TICKET_SCOPE,
   // 员工端下钻改造（item 113）：美导下辖门店/下辖美导调整
   'write:guide_stores',
+  // 员工企微身份绑定写回（meiliclub 匹配后写回 mono 人员主档）
+  'write:person_bind',
 ] as const;
 
 export type OpenScope = (typeof OPEN_SCOPES)[number];
@@ -120,6 +122,7 @@ export const OPEN_SCOPE_LABELS: Record<OpenScope, string> = {
   'query:guide_stores': '只读查询·美导服务门店',
   'staff:ticket': '员工票签发',
   'write:guide_stores': '美导下辖门店调整',
+  'write:person_bind': '企微身份绑定写回',
 };
 
 /** 作用域分组（管理端凭据页按组分区展示；由 scope 前缀派生，不手写第二份清单） */
