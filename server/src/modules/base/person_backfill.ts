@@ -7,8 +7,11 @@
  *
  * 口径（设计已与 owner 定稿，详见调研报告 §5）：
  *  - 手机号规范化：trim、去空白/连字符、去掉 +86/0086 前缀，校验 ^1[3-9]\d{9}$；
- *  - 公用号判定：命中 dealer_dealer.phone，或同一手机号出现 ≥2 个不同姓名；
- *    公用号标 phoneKind=shared，不参与自动绑定；
+ *  - 公用号（shared）判定：仅由「同一规范化手机号对应多个不同 person」决定
+ *    （例如跨来源/同表同号异名形成多个主档，或同号命中多条已有主档）；
+ *    同号同名归并到同一 person 的不算 shared；无手机号 phoneKind=unknown；
+ *    命中 dealer_dealer.phone 仅作为提示/报表信息（dealerPhones），
+ *    不影响 phoneKind/isShared，也不影响自动绑定与企微认领；
  *  - 占位 unionid（admin-* / demo-* / qywx-* / 空）不参与 unionid 匹配；
  *  - 系统内置/机器人账号（username=admin、超管角色、robot/bot/system 前缀、
  *    名称含机器人、备注系统内置）打标排除，不建主档并进清单；
@@ -140,7 +143,7 @@ export interface BackfillInput {
   experts?: RawExpertRow[];
   staffs?: RawStaffRow[];
   userInfos?: RawUserInfoRow[];
-  /** dealer_dealer.phone（全部非空值；命中即视为公用号） */
+  /** dealer_dealer.phone（全部非空值；仅作命中提示/报表，不参与 shared 判定） */
   dealerPhones?: Array<string | null | undefined>;
   /** 现有 base_person 快照 */
   persons?: ExistingPerson[];
@@ -215,6 +218,48 @@ export interface BackfillPlan {
   identities: PlannedIdentity[];
   manual: ManualItem[];
   stats: BackfillStats;
+  /** 存量标记刷新计划（对已有 base_person / phone 身份行的 phoneKind 与 isShared 重算） */
+  refresh: PersonRefreshPlan;
+}
+
+/** 已有 base_person.phoneKind 的刷新项 */
+export interface PersonPhoneKindUpdate {
+  personId: number;
+  /** 规范化后的手机号（无有效手机号为 null） */
+  phone: string | null;
+  from: string;
+  to: PhoneKind;
+}
+
+/** 已有 base_person_identity（phone 行）isShared 的刷新项；其他字段保持不动 */
+export interface IdentitySharedUpdate {
+  identityId?: number;
+  personId: number;
+  identityType: string;
+  identityValue: string;
+  sourceTable: string;
+  sourceId: number;
+  from: number;
+  to: number;
+}
+
+export interface PersonRefreshStats {
+  /** 判定为公用号的规范化手机号数量（同号多主档或同号异名） */
+  sharedPhoneCount: number;
+  /** 命中 dealer_dealer.phone 的已有主档数量（仅提示，不影响标记） */
+  dealerHintPersons: number;
+  personPhoneKindChanged: number;
+  personPhoneKindBefore: Record<string, number>;
+  personPhoneKindAfter: Record<string, number>;
+  phoneIdentitySharedChanged: number;
+  phoneIdentitySharedBefore: Record<string, number>;
+  phoneIdentitySharedAfter: Record<string, number>;
+}
+
+export interface PersonRefreshPlan {
+  personPhoneKind: PersonPhoneKindUpdate[];
+  identityShared: IdentitySharedUpdate[];
+  stats: PersonRefreshStats;
 }
 
 // ---------------------------------------------------------------------------
@@ -346,6 +391,24 @@ class PersonBackfillPlanner {
   private input: BackfillInput;
   private dealerPhones = new Set<string>();
   private phoneNameSets = new Map<string, Set<string>>();
+  /** 按新口径判定为公用号的规范化手机号（同号多主档或同号异名） */
+  private sharedPhones = new Set<string>();
+  /** 已有主档刷新后的 phoneKind（供匹配阶段使用，避免沿用旧 shared 标记） */
+  private refreshedPhoneKindById = new Map<number, PhoneKind>();
+  private refreshPlan: PersonRefreshPlan = {
+    personPhoneKind: [],
+    identityShared: [],
+    stats: {
+      sharedPhoneCount: 0,
+      dealerHintPersons: 0,
+      personPhoneKindChanged: 0,
+      personPhoneKindBefore: {},
+      personPhoneKindAfter: {},
+      phoneIdentitySharedChanged: 0,
+      phoneIdentitySharedBefore: {},
+      phoneIdentitySharedAfter: {},
+    },
+  };
 
   private newPersons: PlannedPerson[] = [];
   private bindings: PersonBinding[] = [];
@@ -393,6 +456,7 @@ class PersonBackfillPlanner {
       identityByType: {},
     };
     this.buildSharedPhoneSets();
+    this.computeRefreshPlan();
     this.initExistingPersons();
     this.initExistingIdentities();
     this.initBoundSources();
@@ -400,6 +464,12 @@ class PersonBackfillPlanner {
 
   // ---------------- 初始化 ----------------
 
+  /**
+   * 计算公用号手机号集合：
+   * 1) 同一规范化手机号出现 ≥2 个不同姓名（跨来源/同表同号异名，回填会形成多主档）；
+   * 2) 同一规范化手机号对应 ≥2 个不同 person（主档 phone、phone 身份行、已绑定来源行）。
+   * dealer_dealer.phone 不参与 shared 判定，只做提示统计。
+   */
   private buildSharedPhoneSets() {
     for (const raw of this.input.dealerPhones ?? []) {
       const p = normalizePhone(raw);
@@ -432,18 +502,164 @@ class PersonBackfillPlanner {
       const n = cleanName(ui.realName);
       if (n) addName(ui.phone, n);
     }
+
+    // 同号对应的不同 person 集合（排除已合并主档 status=2）
+    const mergedStatus = new Map<number, number>();
+    for (const p of this.input.persons ?? []) {
+      mergedStatus.set(Number(p.id), Number(p.status ?? 1));
+    }
+    const phonePersons = new Map<string, Set<number>>();
+    const addPersonPhone = (
+      phoneRaw: string | null | undefined,
+      personId: number | null | undefined
+    ) => {
+      const pid = Number(personId);
+      if (!Number.isFinite(pid) || pid <= 0) return;
+      if (mergedStatus.get(pid) === 2) return;
+      const phone = normalizePhone(phoneRaw);
+      if (!phone) return;
+      let set = phonePersons.get(phone);
+      if (!set) {
+        set = new Set();
+        phonePersons.set(phone, set);
+      }
+      set.add(pid);
+    };
+    for (const p of this.input.persons ?? []) {
+      if (Number(p.status ?? 1) === 2) continue;
+      addPersonPhone(p.phone, p.id);
+    }
+    for (const it of this.input.identities ?? []) {
+      if (String(it.identityType || '').trim() !== 'phone') continue;
+      addPersonPhone(it.identityValue, it.personId);
+    }
+    const bindSources: Array<{
+      personId?: number | null;
+      phone?: string | null;
+      isDeleted?: number | null;
+    }> = [
+      ...(this.input.baseUsers ?? []),
+      ...(this.input.guides ?? []),
+      ...(this.input.experts ?? []),
+      ...(this.input.staffs ?? []),
+      ...(this.input.userInfos ?? []),
+    ];
+    for (const row of bindSources) {
+      if (Number(row.isDeleted) === 1) continue;
+      addPersonPhone(row.phone, row.personId);
+    }
+
+    this.sharedPhones = new Set<string>();
+    for (const [phone, names] of this.phoneNameSets) {
+      if (names.size >= 2) this.sharedPhones.add(phone);
+    }
+    for (const [phone, ids] of phonePersons) {
+      if (ids.size >= 2) this.sharedPhones.add(phone);
+    }
   }
 
   private isSharedPhone(phone: string): boolean {
-    if (this.dealerPhones.has(phone)) return true;
-    return (this.phoneNameSets.get(phone)?.size ?? 0) >= 2;
+    return this.sharedPhones.has(phone);
+  }
+
+  /**
+   * 计算存量标记刷新计划（纯逻辑，不写库）：
+   * - 已有 base_person（跳过已合并 status=2）：按新口径重算 phoneKind；
+   * - 已有 base_person_identity 的 phone 行：按新口径重算 isShared；
+   *   其他身份类型与其他字段（verified/isPrimary 等）保持不动。
+   */
+  private computeRefreshPlan() {
+    const beforeKind: Record<string, number> = {};
+    const afterKind: Record<string, number> = {};
+    const kindUpdates: PersonPhoneKindUpdate[] = [];
+    let dealerHintPersons = 0;
+
+    for (const p of this.input.persons ?? []) {
+      const pid = Number(p.id);
+      const phone = normalizePhone(p.phone);
+      const rawKind = String(p.phoneKind ?? '').trim();
+      const currentKind = rawKind || (phone ? 'personal' : 'unknown');
+      beforeKind[currentKind] = (beforeKind[currentKind] ?? 0) + 1;
+      if (Number(p.status ?? 1) === 2) {
+        // 已合并主档不参与标记刷新
+        afterKind[currentKind] = (afterKind[currentKind] ?? 0) + 1;
+        this.refreshedPhoneKindById.set(
+          pid,
+          normalizePhoneKind(p.phoneKind, phone)
+        );
+        continue;
+      }
+      if (phone && this.dealerPhones.has(phone)) dealerHintPersons++;
+      const nextKind: PhoneKind = !phone
+        ? 'unknown'
+        : this.sharedPhones.has(phone)
+        ? 'shared'
+        : 'personal';
+      afterKind[nextKind] = (afterKind[nextKind] ?? 0) + 1;
+      this.refreshedPhoneKindById.set(pid, nextKind);
+      if (currentKind !== nextKind) {
+        kindUpdates.push({
+          personId: pid,
+          phone,
+          from: currentKind,
+          to: nextKind,
+        });
+      }
+    }
+
+    const beforeShared: Record<string, number> = {};
+    const afterShared: Record<string, number> = {};
+    const identityUpdates: IdentitySharedUpdate[] = [];
+    for (const it of this.input.identities ?? []) {
+      if (String(it.identityType || '').trim() !== 'phone') continue;
+      const value = normalizePhone(it.identityValue);
+      const from = Number(it.isShared ?? 0) === 1 ? 1 : 0;
+      beforeShared[String(from)] = (beforeShared[String(from)] ?? 0) + 1;
+      if (!value) {
+        // 非法手机号身份行无法按手机号判定，保持原值
+        afterShared[String(from)] = (afterShared[String(from)] ?? 0) + 1;
+        continue;
+      }
+      const to = this.sharedPhones.has(value) ? 1 : 0;
+      afterShared[String(to)] = (afterShared[String(to)] ?? 0) + 1;
+      if (from !== to) {
+        identityUpdates.push({
+          identityId: it.id,
+          personId: Number(it.personId),
+          identityType: 'phone',
+          identityValue: value,
+          sourceTable: String(it.sourceTable || ''),
+          sourceId: Number(it.sourceId),
+          from,
+          to,
+        });
+      }
+    }
+
+    this.refreshPlan = {
+      personPhoneKind: kindUpdates,
+      identityShared: identityUpdates,
+      stats: {
+        sharedPhoneCount: this.sharedPhones.size,
+        dealerHintPersons,
+        personPhoneKindChanged: kindUpdates.length,
+        personPhoneKindBefore: beforeKind,
+        personPhoneKindAfter: afterKind,
+        phoneIdentitySharedChanged: identityUpdates.length,
+        phoneIdentitySharedBefore: beforeShared,
+        phoneIdentitySharedAfter: afterShared,
+      },
+    };
   }
 
   private initExistingPersons() {
     for (const p of this.input.persons ?? []) {
       const ref = `p:${p.id}`;
       const phone = normalizePhone(p.phone) ?? (cleanText(p.phone) || null);
-      const phoneKind = normalizePhoneKind(p.phoneKind, phone);
+      // 使用刷新后的 phoneKind，避免存量旧 shared 标记影响本次匹配
+      const phoneKind =
+        this.refreshedPhoneKindById.get(Number(p.id)) ??
+        normalizePhoneKind(p.phoneKind, phone);
       const status = Number(p.status ?? 1);
       this.persons.set(ref, {
         name: cleanText(p.name) || null,
@@ -470,9 +686,7 @@ class PersonBackfillPlanner {
       if (!value) continue;
       if (
         type === 'phone' &&
-        (it.isShared === 1 ||
-          p.phoneKind === 'shared' ||
-          this.isSharedPhone(value))
+        (p.phoneKind === 'shared' || this.isSharedPhone(value))
       ) {
         this.addPhoneAll(value, ref);
         continue;
@@ -811,6 +1025,7 @@ class PersonBackfillPlanner {
       identities: this.identities,
       manual: this.manual,
       stats: this.stats,
+      refresh: this.refreshPlan,
     };
   }
 
@@ -848,7 +1063,7 @@ class PersonBackfillPlanner {
 
       if (phone) {
         if (this.isSharedPhone(phone)) {
-          // 公用号：同号异名/门店公用号，不跨账号合并；各账号独立建共享主档并进人工清单
+          // 公用号：同号异名或同号对应多个主档，不跨账号合并；各账号独立建共享主档并进人工清单
           ref = this.createPerson(
             table,
             u.id,
@@ -1021,7 +1236,7 @@ class PersonBackfillPlanner {
         item.phoneRaw,
         'SHARED_PHONE',
         cands,
-        '确认公用手机号归属（命中门店/经销商电话或同号异名，未自动跨账号绑定）'
+        '确认公用手机号归属（同号异名或同号对应多个主档，未自动跨账号绑定）'
       );
     }
   }

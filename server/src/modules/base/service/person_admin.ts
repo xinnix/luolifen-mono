@@ -1591,9 +1591,8 @@ export class BasePersonAdminService extends BaseService {
       const phone = normalizePhone(phoneRaw);
       let phoneKind = 'unknown';
       if (phone) {
-        const dealerPhones = ((await repos.dealer.find({})) || [])
-          .map(d => normalizePhone(d.phone))
-          .filter(Boolean);
+        // 新口径：命中 dealer_dealer.phone 不再直接标 shared（仅作提示），
+        // 仅当同手机号已有 shared 主档或 isShared=1 身份行时沿用 shared
         const personsAll = (await repos.person.find({})) || [];
         const otherShared =
           personsAll.some(
@@ -1606,8 +1605,7 @@ export class BasePersonAdminService extends BaseService {
               normalizePhone(it.identityValue) === phone &&
               Number(it.isShared ?? 0) === 1
           );
-        phoneKind =
-          dealerPhones.includes(phone) || otherShared ? 'shared' : 'personal';
+        phoneKind = otherShared ? 'shared' : 'personal';
       }
       const saved: any = await repos.person.save({
         name: String(nameRaw ?? '').trim() || null,

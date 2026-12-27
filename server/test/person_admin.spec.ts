@@ -501,6 +501,24 @@ describe('BasePersonAdminService 冲突清单', () => {
       expect.arrayContaining([1, 2])
     );
   });
+
+  it('命中 dealer_dealer.phone 仅作为 DEALER_PHONE_HINT 提示，不影响 shared 与认领', async () => {
+    const { svc, repos } = buildAdminService({
+      dealers: [{ id: 900, phone: '13800138000' }],
+    });
+    const res = await svc.conflictList({ page: 1, size: 200 });
+    const hint = res.list.find(
+      (x: any) => x.reasonCode === 'DEALER_PHONE_HINT'
+    );
+    expect(hint).toBeTruthy();
+    expect(hint.severity).toBe('low');
+    expect(hint.phoneMasked).toBe('138****8000');
+    expect(hint.detail).toContain('仅作提示');
+    expect(hint.detail).toContain('不影响公用号判定');
+    expect(res.list.filter((x: any) => x.reasonCode === 'DEALER_PHONE_HINT')).toHaveLength(1);
+    // 主档标记不受 dealer 命中影响
+    expect((await repos.person.findOneBy({ id: 1 })).phoneKind).toBe('personal');
+  });
 });
 
 describe('BasePersonAdminService 合并主档', () => {
@@ -825,6 +843,30 @@ describe('BasePersonAdminService 改挂源表行', () => {
       res.toPersonId
     );
     expect(await repos.opLog.find({ action: 'moveSourceRow' })).toHaveLength(1);
+  }, 15000);
+
+  it('改挂并新建 person：手机号命中 dealer_dealer.phone 仍建 personal 主档', async () => {
+    const { svc, repos } = buildAdminService({
+      dealers: [{ id: 900, phone: '13100131000' }],
+    });
+    const res: any = await svc.moveSourceRow({
+      sourceTable: 'staff_staff',
+      sourceId: 21,
+      createNew: { name: '经销商号', phone: '13100131000' },
+    });
+    expect(res.ok).toBe(true);
+    expect(res.createdPerson).toBe(true);
+    const person = await repos.person.findOneBy({ id: res.toPersonId });
+    expect(person).toMatchObject({
+      name: '经销商号',
+      phone: '13100131000',
+      phoneKind: 'personal',
+    });
+    for (const it of await repos.identity.find({
+      where: { personId: res.toPersonId },
+    })) {
+      if (it.identityType === 'phone') expect(Number(it.isShared)).toBe(0);
+    }
   }, 15000);
 
   it('身份键被第三方主档占用时拒绝改挂', async () => {

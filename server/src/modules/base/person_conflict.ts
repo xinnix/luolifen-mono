@@ -36,9 +36,19 @@ export const CONFLICT_REASON_META: Record<string, ConflictReasonMeta> = {
   SHARED_PHONE: {
     label: '共用手机号',
     severity: 'medium',
-    description: '手机号被判定或标记为公用号（命中门店/经销商电话或同号异名），不参与自动认领',
+    description:
+      '手机号被判定或标记为公用号（同一手机号对应多个不同人员主档，或同号异名，或人工标记），不参与自动认领',
     suggestedAction: '确认归属后可合并主档/改挂源表行，或恢复为个人号',
     actionTypes: ['unmarkShared', 'merge', 'moveSource'],
+  },
+  DEALER_PHONE_HINT: {
+    label: '命中门店/经销商电话（提示）',
+    severity: 'low',
+    description:
+      '手机号与门店/经销商联系电话重合，仅作提示，不影响公用号（shared）判定、不影响企微自动认领',
+    suggestedAction:
+      '确认是否门店共用号；如确需禁止自动认领，可人工标记为公用号',
+    actionTypes: ['markShared'],
   },
   PHONE_MULTI_MATCH: {
     label: '手机号多主档命中',
@@ -606,7 +616,7 @@ export function detectPersonConflicts(
     });
   }
 
-  // ---------------- 5) 已标 shared / 命中门店电话 ----------------
+  // ---------------- 5) 已标 shared / 命中门店电话提示 ----------------
   const sharedSeenPhones = new Set<string>();
   for (const p of persons) {
     const pid = Number(p.id);
@@ -645,14 +655,14 @@ export function detectPersonConflicts(
       continue;
     }
     if (phone && dealerPhoneSet.has(phone)) {
-      // 门店/经销商电话与账号手机号重叠：仅当同号出现在多条来源行时提示
+      // 门店/经销商电话与账号手机号重叠：仅作提示/报表信息，不影响 shared 判定与认领
       const rows = rowsByPhone.get(phone) ?? [];
       if (rows.length >= 1 && sharedSeenPhones.has(phone)) continue;
-      const meta = metaOf('SHARED_PHONE');
+      const meta = metaOf('DEALER_PHONE_HINT');
       sharedSeenPhones.add(phone);
       push({
-        id: `SHARED_PHONE:dealer:${phone}`,
-        reasonCode: 'SHARED_PHONE',
+        id: `DEALER_PHONE_HINT:dealer:${phone}`,
+        reasonCode: 'DEALER_PHONE_HINT',
         reasonLabel: meta.label,
         severity: meta.severity,
         sourceTable: null,
@@ -662,9 +672,9 @@ export function detectPersonConflicts(
         phoneMasked: maskPhone(phone),
         personIds: [pid],
         candidatePersonIds: Array.from(phoneToPersonIds.get(phone) ?? []),
-        detail: `手机号 ${maskPhone(
+        detail: `提示：手机号 ${maskPhone(
           phone
-        )} 命中门店/经销商联系电话，疑似公用号（主档 #${pid}）`,
+        )} 命中门店/经销商联系电话（主档 #${pid}），仅作提示，不影响公用号判定与企微自动认领`,
         suggestedAction: meta.suggestedAction,
         actionTypes: meta.actionTypes,
       });

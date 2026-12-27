@@ -17,6 +17,13 @@
  *   # 计划新建人员 personId 为 null，仅作预览，正式消费请用 --apply 导出的文件）
  *   node scripts/person-master-backfill.mjs --apply --export ./person-map.json ...同上
  *
+ *   # 仅刷新存量标记（幂等）：按新口径重算已有 base_person.phoneKind 与
+ *   # base_person_identity 的 phone 行 isShared；不新建 person、不改 personId
+ *   node scripts/person-master-backfill.mjs --refresh-shared [--apply] [--export ./person-map.json] ...
+ *
+ * 正常 --apply 时也会一并写入 plan.refresh 中的存量标记刷新项；
+ * dry-run 会预览将刷新的行数与前后分布。
+ *
  * 连接参数也支持环境变量 MYSQL_HOST / MYSQL_PORT / MYSQL_USERNAME /
  * MYSQL_PASSWORD / MYSQL_DATABASE（未传时尝试加载 server/.env）。
  */
@@ -41,6 +48,7 @@ const argOf = name => {
   return i >= 0 ? args[i + 1] : undefined;
 };
 const APPLY = args.includes('--apply') || args.includes('--execute');
+const REFRESH_ONLY = args.includes('--refresh-shared');
 const EXPORT_PATH = argOf('--export');
 if (args.includes('--export') && (!EXPORT_PATH || EXPORT_PATH.startsWith('--'))) {
   console.error('--export 需要提供输出文件路径，例如 --export ./person-map.json');
@@ -209,6 +217,129 @@ function printSummary(plan, mode, resolved) {
   }
 }
 
+function formatDist(dist) {
+  const keys = Object.keys(dist || {}).sort();
+  return keys.length ? keys.map(k => `${k}=${dist[k]}`).join(', ') : '-';
+}
+
+function changeBreakdown(updates, field) {
+  const m = {};
+  for (const u of updates || []) {
+    const key = `${u.from}->${u[field]}`;
+    m[key] = (m[key] || 0) + 1;
+  }
+  return formatDist(m);
+}
+
+function printRefreshSummary(refresh, mode, actual) {
+  if (!refresh) return;
+  const s = refresh.stats;
+  console.log('');
+  console.log(`=== 存量标记刷新 ${mode} ===`);
+  console.log(
+    `按新口径判定公用号手机号: ${s.sharedPhoneCount} 个（同号异名或同号对应多个主档）`
+  );
+  console.log(
+    `命中 dealer_dealer.phone 的提示主档（不影响 shared 标记）: ${s.dealerHintPersons} 个`
+  );
+  console.log(
+    `base_person.phoneKind 计划刷新: ${s.personPhoneKindChanged} 行${
+      actual ? `（实际更新 ${actual.personPhoneKindUpdated} 行）` : ''
+    }`
+  );
+  console.log(
+    `  before: ${formatDist(s.personPhoneKindBefore)}`
+  );
+  console.log(
+    `  after:  ${formatDist(s.personPhoneKindAfter)}`
+  );
+  console.log(
+    `  变更明细: ${changeBreakdown(refresh.personPhoneKind, 'to')}`
+  );
+  console.log(
+    `base_person_identity(phone).isShared 计划刷新: ${s.phoneIdentitySharedChanged} 行${
+      actual ? `（实际更新 ${actual.identitySharedUpdated} 行）` : ''
+    }`
+  );
+  console.log(
+    `  before: isShared=1 ${s.phoneIdentitySharedBefore['1'] ?? 0} 行 / isShared=0 ${s.phoneIdentitySharedBefore['0'] ?? 0} 行`
+  );
+  console.log(
+    `  after:  isShared=1 ${s.phoneIdentitySharedAfter['1'] ?? 0} 行 / isShared=0 ${s.phoneIdentitySharedAfter['0'] ?? 0} 行`
+  );
+  console.log(
+    `  变更明细: ${changeBreakdown(refresh.identityShared, 'to')}`
+  );
+  if (refresh.personPhoneKind.length) {
+    console.log('phoneKind 刷新样例（最多 20 条，手机号脱敏）:');
+    for (const u of refresh.personPhoneKind.slice(0, 20)) {
+      console.log(
+        `  person#${u.personId} phone=${maskPhoneSafe(u.phone)} ${u.from} -> ${u.to}`
+      );
+    }
+    if (refresh.personPhoneKind.length > 20) {
+      console.log(`  ... 其余 ${refresh.personPhoneKind.length - 20} 条省略`);
+    }
+  }
+  if (refresh.identityShared.length) {
+    console.log('isShared 刷新样例（最多 20 条，手机号脱敏）:');
+    for (const u of refresh.identityShared.slice(0, 20)) {
+      console.log(
+        `  identity#${u.identityId ?? '-'} person#${u.personId} ${u.sourceTable}#${u.sourceId} phone=${maskPhoneSafe(u.identityValue)} isShared ${u.from} -> ${u.to}`
+      );
+    }
+    if (refresh.identityShared.length > 20) {
+      console.log(`  ... 其余 ${refresh.identityShared.length - 20} 条省略`);
+    }
+  }
+}
+
+function maskPhoneSafe(raw) {
+  const s = String(raw || '').replace(/\s/g, '');
+  if (!s) return '-';
+  if (s.length >= 7) return `${s.slice(0, 3)}****${s.slice(-4)}`;
+  if (s.length >= 3) return `${s.slice(0, 1)}****${s.slice(-1)}`;
+  return '****';
+}
+
+async function applyRefresh(conn, refresh, ts) {
+  let personPhoneKindUpdated = 0;
+  for (const u of refresh?.personPhoneKind || []) {
+    // 仅在当前值仍不等于目标值时更新（幂等 + 并发保护）
+    const [res] = await conn.query(
+      'UPDATE base_person SET phoneKind = ?, updateTime = ? WHERE id = ? AND NOT (phoneKind <=> ?)',
+      [u.to, ts, u.personId, u.to]
+    );
+    personPhoneKindUpdated += res.affectedRows;
+  }
+  let identitySharedUpdated = 0;
+  for (const u of refresh?.identityShared || []) {
+    let res;
+    if (u.identityId != null) {
+      [res] = await conn.query(
+        'UPDATE base_person_identity SET isShared = ?, updateTime = ? WHERE id = ? AND NOT (isShared <=> ?)',
+        [u.to, ts, u.identityId, u.to]
+      );
+    } else {
+      [res] = await conn.query(
+        'UPDATE base_person_identity SET isShared = ?, updateTime = ? WHERE personId = ? AND sourceTable = ? AND sourceId = ? AND identityType = ? AND identityValue = ? AND NOT (isShared <=> ?)',
+        [
+          u.to,
+          ts,
+          u.personId,
+          u.sourceTable,
+          u.sourceId,
+          u.identityType,
+          u.identityValue,
+          u.to,
+        ]
+      );
+    }
+    identitySharedUpdated += res.affectedRows;
+  }
+  return { personPhoneKindUpdated, identitySharedUpdated };
+}
+
 async function applyPlan(conn, plan) {
   const ts = now();
   const refMap = new Map();
@@ -280,6 +411,8 @@ async function applyPlan(conn, plan) {
       else identitiesSkipped++;
     }
 
+    const refreshRes = await applyRefresh(conn, plan.refresh, ts);
+
     await conn.commit();
     return {
       personsInserted,
@@ -288,6 +421,7 @@ async function applyPlan(conn, plan) {
       identitiesInserted,
       identitiesSkipped,
       refMap,
+      ...refreshRes,
     };
   } catch (e) {
     await conn.rollback();
@@ -308,10 +442,62 @@ try {
   const plan = core.planPersonBackfill(snapshot);
 
   if (!APPLY) {
-    printSummary(plan, 'DRY-RUN', null);
+    if (REFRESH_ONLY) {
+      printRefreshSummary(plan.refresh, 'DRY-RUN（仅刷新存量标记）', null);
+      if (EXPORT_PATH) {
+        const doc = core.buildPersonExport(snapshot, plan, {
+          mode: 'dry-run',
+          generatedAt: now(),
+        });
+        const target = path.resolve(EXPORT_PATH);
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(target, JSON.stringify(doc, null, 2) + '\n', 'utf8');
+        console.log('');
+        console.log(
+          `已导出人员映射（dry-run 预览）: ${target}（${doc.persons.length} 人）`
+        );
+      }
+      console.log('');
+      console.log('提示：dry-run 未写库；确认后加 --apply 执行 --refresh-shared。');
+    } else {
+      printSummary(plan, 'DRY-RUN', null);
+      printRefreshSummary(plan.refresh, 'DRY-RUN 预览', null);
+      if (EXPORT_PATH) {
+        const doc = core.buildPersonExport(snapshot, plan, {
+          mode: 'dry-run',
+          generatedAt: now(),
+        });
+        const target = path.resolve(EXPORT_PATH);
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(target, JSON.stringify(doc, null, 2) + '\n', 'utf8');
+        console.log('');
+        console.log(
+          `已导出人员映射（dry-run 预览，计划新建人员 personId=null）: ${target}（${doc.persons.length} 人）`
+        );
+      }
+      console.log('');
+      console.log('提示：dry-run 未写库；确认后加 --apply 执行。');
+    }
+  } else if (REFRESH_ONLY) {
+    const ts = now();
+    await conn.beginTransaction();
+    let refreshRes;
+    try {
+      refreshRes = await applyRefresh(conn, plan.refresh, ts);
+      await conn.commit();
+    } catch (e) {
+      await conn.rollback();
+      throw e;
+    }
+    console.log('');
+    console.log('=== APPLY 写库结果（仅刷新存量标记）===');
+    console.log(
+      `更新 base_person.phoneKind: ${refreshRes.personPhoneKindUpdated} 行，更新 base_person_identity.isShared(phone): ${refreshRes.identitySharedUpdated} 行（未新建 person、未改 personId）`
+    );
+    printRefreshSummary(plan.refresh, 'APPLY', refreshRes);
     if (EXPORT_PATH) {
       const doc = core.buildPersonExport(snapshot, plan, {
-        mode: 'dry-run',
+        mode: 'apply',
         generatedAt: now(),
       });
       const target = path.resolve(EXPORT_PATH);
@@ -319,11 +505,9 @@ try {
       fs.writeFileSync(target, JSON.stringify(doc, null, 2) + '\n', 'utf8');
       console.log('');
       console.log(
-        `已导出人员映射（dry-run 预览，计划新建人员 personId=null）: ${target}（${doc.persons.length} 人）`
+        `已导出人员映射（apply）: ${target}（${doc.persons.length} 人）`
       );
     }
-    console.log('');
-    console.log('提示：dry-run 未写库；确认后加 --apply 执行。');
   } else {
     const res = await applyPlan(conn, plan);
     console.log('');
@@ -331,7 +515,11 @@ try {
     console.log(
       `新建 person: ${res.personsInserted}，回填 personId: ${res.boundUpdated}（并发跳过 ${res.boundSkipped}），写入 identity: ${res.identitiesInserted}（已存在跳过 ${res.identitiesSkipped}）`
     );
+    console.log(
+      `存量标记刷新：base_person.phoneKind 更新 ${res.personPhoneKindUpdated} 行，base_person_identity.isShared(phone) 更新 ${res.identitySharedUpdated} 行`
+    );
     printSummary(plan, 'APPLY', res.refMap);
+    printRefreshSummary(plan.refresh, 'APPLY', res);
     if (EXPORT_PATH) {
       const doc = core.buildPersonExport(snapshot, plan, {
         mode: 'apply',
