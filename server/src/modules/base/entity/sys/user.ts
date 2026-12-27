@@ -76,4 +76,8 @@ export class BaseSysUserEntity extends BaseEntity {
 
   @Column({ comment: 'qywxUserId', nullable: true })
   qywxUserId: string;
+
+  @Index()
+  @Column({ comment: '人员主档ID(base_person.id)', nullable: true })
+  personId: number;
 }
