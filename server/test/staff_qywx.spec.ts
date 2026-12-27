@@ -1,9 +1,12 @@
 import 'reflect-metadata';
 import axios from 'axios';
+import * as jwt from 'jsonwebtoken';
 import { CoolCommException } from '@cool-midway/core';
 import {
   StaffQywxService,
   QYWX_NOT_BOUND,
+  QYWX_BIND_TOKEN_PURPOSE,
+  QYWX_BIND_TOKEN_TTL_SECONDS,
   StaffQywxUnavailableError,
 } from '../src/modules/staff/service/qywx';
 import { StaffLoginService } from '../src/modules/staff/service/login';
@@ -16,6 +19,7 @@ import {
 } from '../src/modules/mall/open_mall_contract';
 import { computeOpenSign } from '../src/modules/mall/service/sign';
 import { isStaging } from '../src/comm/env';
+import { createFakeRepo } from './person_test_helpers';
 
 jest.mock('axios', () => ({
   __esModule: true,
@@ -46,11 +50,28 @@ const buildQywxService = (
   opts: {
     credentials?: any[];
     brandConfs?: any[];
+    staffRow?: any;
+    personService?: any;
   } = {}
 ) => {
   const warns: string[] = [];
   const infos: string[] = [];
-  const updates: any[] = [];
+  const staffStaffEntity = createFakeRepo(
+    opts.staffRow
+      ? [opts.staffRow]
+      : [
+          {
+            id: 8,
+            personId: null,
+            adminId: null,
+            phone: '',
+            unionid: '',
+            isDeleted: 0,
+            status: 1,
+          },
+        ]
+  );
+  const updates = staffStaffEntity._calls.update;
   const svc = new StaffQywxService();
   (svc as any).credentialEntity = {
     find: async () =>
@@ -75,12 +96,13 @@ const buildQywxService = (
     info: (msg: string) => infos.push(String(msg)),
     error: () => undefined,
   };
-  (svc as any).staffStaffEntity = {
-    update: async (cond: any, data: any) => {
-      updates.push({ cond, data });
-    },
+  (svc as any).staffStaffEntity = staffStaffEntity;
+  (svc as any).jwtConfig = { secret: 'test-staff-secret' };
+  (svc as any).basePersonService = opts.personService ?? {
+    ensureStaffPerson: async () => 1,
+    bindIdentity: async () => ({ ok: true }),
   };
-  return { svc, warns, infos, updates };
+  return { svc, warns, infos, updates, staffStaffEntity };
 };
 
 beforeEach(() => {
@@ -288,39 +310,246 @@ describe('code2UserId 签名外呼与短期缓存', () => {
   });
 });
 
-describe('企业微信登录 userid 映射优先级', () => {
-  const buildLoginService = (opts: {
-    staffByQywx?: any;
-    staffByAdmin?: any;
-    adminByQywx?: any;
-    adminById?: any;
-    staffById?: any;
-  }) => {
+describe('code2Session 解析 mobile 与缓存', () => {
+  it('返回并缓存规范化 mobile，code2UserId 保持兼容', async () => {
+    const { svc } = buildQywxService();
+    mockedPost.mockResolvedValue({
+      data: {
+        success: true,
+        statusCode: 200,
+        data: { userid: 'zhangsan', mobile: '+86 138-0013-8000' },
+      },
+    });
+    await expect(svc.code2Session('code-m')).resolves.toEqual({
+      userId: 'zhangsan',
+      mobile: '13800138000',
+    });
+    await expect(svc.code2UserId('code-m')).resolves.toBe('zhangsan');
+    await expect(svc.code2Session('code-m')).resolves.toEqual({
+      userId: 'zhangsan',
+      mobile: '13800138000',
+    });
+    expect(mockedPost).toHaveBeenCalledTimes(1);
+    expect(svc['codeCache'].get('code-m')).toMatchObject({
+      userId: 'zhangsan',
+      mobile: '13800138000',
+    });
+  });
+
+  it('mobile 非法/缺失视为 null（不阻断解析），0086/特殊符号规范化', async () => {
+    const { svc } = buildQywxService();
+    mockedPost.mockResolvedValue({
+      data: { data: { userid: 'zhangsan', mobile: '12345' } },
+    });
+    await expect(svc.code2Session('c1')).resolves.toEqual({
+      userId: 'zhangsan',
+      mobile: null,
+    });
+    mockedPost.mockResolvedValue({ data: { data: { userid: 'lisi' } } });
+    await expect(svc.code2Session('c2')).resolves.toEqual({
+      userId: 'lisi',
+      mobile: null,
+    });
+    mockedPost.mockResolvedValue({
+      data: { data: { userid: 'wangwu', mobile: '0086 138－0013－8000' } },
+    });
+    await expect(svc.code2Session('c3')).resolves.toEqual({
+      userId: 'wangwu',
+      mobile: '13800138000',
+    });
+    expect(svc.parseWecomSessionDetail({ data: { userid: 'x', mobile: 123 } })).toEqual({
+      userId: 'x',
+      mobile: null,
+    });
+  });
+});
+
+describe('bindToken 签发与校验', () => {
+  it('签发含 userid/mobile/exp(10分钟)/purpose 的短时令牌，验签通过', () => {
+    const { svc } = buildQywxService();
+    const token = svc.createBindToken('zhangsan', '+86 13800138000');
+    const decoded: any = jwt.verify(token, 'test-staff-secret');
+    expect(decoded.purpose).toBe(QYWX_BIND_TOKEN_PURPOSE);
+    expect(decoded.userid).toBe('zhangsan');
+    expect(decoded.mobile).toBe('13800138000');
+    expect(decoded.exp - decoded.iat).toBe(QYWX_BIND_TOKEN_TTL_SECONDS);
+    expect(QYWX_BIND_TOKEN_TTL_SECONDS).toBe(600);
+    expect(svc.verifyBindToken(token)).toEqual({
+      userid: 'zhangsan',
+      mobile: '13800138000',
+    });
+  });
+
+  it('无 mobile 时不带 mobile 字段，verify 返回 mobile null', () => {
+    const { svc } = buildQywxService();
+    const token = svc.createBindToken('lisi', null);
+    const decoded: any = jwt.verify(token, 'test-staff-secret');
+    expect('mobile' in decoded).toBe(false);
+    expect(svc.verifyBindToken(token)).toEqual({ userid: 'lisi', mobile: null });
+  });
+
+  it('篡改/错误密钥/错误用途/空令牌均校验失败', () => {
+    const { svc } = buildQywxService();
+    const token = svc.createBindToken('zhangsan', '13800138000');
+    const tampered = `${token.slice(0, -3)}abc`;
+    expect(svc.verifyBindToken(tampered)).toBeNull();
+    expect(svc.verifyBindToken('')).toBeNull();
+    expect(svc.verifyBindToken(undefined)).toBeNull();
+    const otherSecret = jwt.sign(
+      { purpose: QYWX_BIND_TOKEN_PURPOSE, userid: 'zhangsan' },
+      'other-secret',
+      { expiresIn: 600 }
+    );
+    expect(svc.verifyBindToken(otherSecret)).toBeNull();
+    // 员工登录 token（无 purpose）不能当作 bindToken
+    const staffToken = jwt.sign(
+      { isRefresh: false, id: 7 },
+      'test-staff-secret',
+      { expiresIn: 600 }
+    );
+    expect(svc.verifyBindToken(staffToken)).toBeNull();
+    const wrongPurpose = jwt.sign(
+      { purpose: 'other-branch', userid: 'zhangsan' },
+      'test-staff-secret',
+      { expiresIn: 600 }
+    );
+    expect(svc.verifyBindToken(wrongPurpose)).toBeNull();
+  });
+
+  it('过期令牌校验失败', () => {
+    const { svc } = buildQywxService();
+    const expired = jwt.sign(
+      { purpose: QYWX_BIND_TOKEN_PURPOSE, userid: 'zhangsan' },
+      'test-staff-secret',
+      { expiresIn: -10 }
+    );
+    expect(svc.verifyBindToken(expired)).toBeNull();
+  });
+});
+
+describe('bindStaff bindToken 优先与旧 code 兼容', () => {
+  it('有 bindToken 时直接验签绑定，不再消费 qywxCode（不调 code2UserId）', async () => {
+    const { svc } = buildQywxService();
+    const token = svc.createBindToken('lisi', '13800138000');
+    const code2UserId = jest.spyOn(svc, 'code2UserId');
+    await svc.bindStaff(8, 'legacy-code', token);
+    expect(code2UserId).not.toHaveBeenCalled();
+    expect(mockedPost).not.toHaveBeenCalled();
+    expect((svc as any).staffStaffEntity._rows.find((r: any) => r.id === 8).qywxUserId).toBe('lisi');
+  });
+
+  it('bindToken 无效/过期只记 warn，不写 qywxUserId', async () => {
+    const { svc, warns, updates } = buildQywxService();
+    await svc.bindStaff(8, undefined, 'bad-token');
+    expect(updates.length).toBe(0);
+    expect(warns.some(w => w.includes('员工 8 绑定企业微信失败'))).toBe(true);
+  });
+
+  it('无 bindToken 时保留旧 qywxCode 路径兼容', async () => {
+    const { svc } = buildQywxService();
+    mockedPost.mockResolvedValue({ data: { userid: 'lisi' } });
+    await svc.bindStaff(8, 'code-legacy');
+    expect(mockedPost).toHaveBeenCalledTimes(1);
+    expect((svc as any).staffStaffEntity._rows.find((r: any) => r.id === 8).qywxUserId).toBe('lisi');
+  });
+
+  it('saveStaffQywxUserId 写 WECOM_USERID 身份键并带唯一性校验（冲突不覆盖）', async () => {
+    const bindCalls: any[] = [];
+    const { svc, warns, updates } = buildQywxService({
+      staffRow: { id: 8, personId: 30, adminId: null, phone: '', status: 1 },
+      personService: {
+        ensureStaffPerson: async () => 30,
+        bindIdentity: async (input: any) => {
+          bindCalls.push(input);
+          return { ok: false, reason: 'CONFLICT', conflictPersonIds: [99] };
+        },
+      },
+    });
+    await svc.saveStaffQywxUserId(8, 'zhangsan');
+    expect(bindCalls).toEqual([
+      {
+        personId: 30,
+        identityType: 'wecom_userid',
+        identityValue: 'zhangsan',
+        sourceTable: 'staff_staff',
+        sourceId: 8,
+        verified: 1,
+      },
+    ]);
+    expect(updates.length).toBe(0);
+    expect(warns.some(w => w.includes('已绑定其他人员主档 99'))).toBe(true);
+  });
+});
+
+describe('企业微信登录 userid 映射优先级与无感认领', () => {
+  const buildLoginService = (
+    opts: {
+      staffRows?: any[];
+      adminRows?: any[];
+      mobile?: string | null;
+      sessionError?: Error;
+      resolvePersonByPhone?: (phone: string) => any;
+      wecomPersonIds?: number[];
+      provisionResult?: any;
+      bindIdentity?: (input: any) => any;
+      basePersonService?: any;
+    } = {}
+  ) => {
     const saved: any[] = [];
     const tokens: any[] = [];
+    const warns: string[] = [];
+    const binds: any[] = [];
+    const provisionCalls: string[] = [];
+    const staffRepo = createFakeRepo(opts.staffRows ?? []);
+    const adminRepo = createFakeRepo(opts.adminRows ?? []);
     const svc = new StaffLoginService();
+    (svc as any).logger = {
+      warn: (msg: string) => warns.push(String(msg)),
+      info: () => undefined,
+      error: () => undefined,
+    };
     (svc as any).staffQywxService = {
+      code2Session: async () => {
+        if (opts.sessionError) {
+          throw opts.sessionError;
+        }
+        return { userId: 'zhangsan', mobile: opts.mobile ?? null };
+      },
       code2UserId: async () => 'zhangsan',
       saveStaffQywxUserId: async (staffUserId: number, userId: string) => {
         saved.push({ staffUserId, userId });
+        await staffRepo.update({ id: staffUserId }, { qywxUserId: userId });
       },
       bindStaff: async () => undefined,
+      createBindToken: (userid: string, mobile?: string | null) =>
+        `bind-token-${userid}-${mobile || ''}`,
     };
-    (svc as any).staffStaffEntity = {
-      findOneBy: async (where: any) => {
-        if (where.qywxUserId) return opts.staffByQywx ?? null;
-        if (where.adminId !== undefined) return opts.staffByAdmin ?? null;
-        if (where.id === 7) return opts.staffById ?? null;
-        return null;
+    (svc as any).basePersonService = opts.basePersonService ?? {
+      resolvePersonByPhone: async (phone: string) =>
+        opts.resolvePersonByPhone
+          ? opts.resolvePersonByPhone(phone)
+          : { person: null, reason: 'not_found' },
+      getIdentityPersonIds: async () => opts.wecomPersonIds ?? [],
+      ensureStaffPerson: async (staff: any) => {
+        if (!staff.personId) {
+          await staffRepo.update({ id: staff.id }, { personId: 77 });
+          return 77;
+        }
+        return Number(staff.personId);
+      },
+      bindIdentity: async (input: any) => {
+        binds.push(input);
+        return opts.bindIdentity ? opts.bindIdentity(input) : { ok: true };
       },
     };
-    (svc as any).baseSysUserEntity = {
-      findOneBy: async (where: any) => {
-        if (where.qywxUserId) return opts.adminByQywx ?? null;
-        if (where.id === 3) return opts.adminById ?? null;
-        return null;
+    (svc as any).staffProvisionService = {
+      provisionByPhone: async (phone: string) => {
+        provisionCalls.push(phone);
+        return opts.provisionResult ?? null;
       },
     };
+    (svc as any).staffStaffEntity = staffRepo;
+    (svc as any).baseSysUserEntity = adminRepo;
     (svc as any).token = async (info: any) => {
       tokens.push(info);
       return {
@@ -330,7 +559,16 @@ describe('企业微信登录 userid 映射优先级', () => {
         refreshExpire: 200,
       };
     };
-    return { svc, saved, tokens };
+    return {
+      svc,
+      saved,
+      tokens,
+      warns,
+      binds,
+      provisionCalls,
+      staffRepo,
+      adminRepo,
+    };
   };
 
   it('先按 staff.qywxUserId 命中：直接签发，不查管理员绑定', async () => {
@@ -338,20 +576,23 @@ describe('企业微信登录 userid 映射优先级', () => {
       id: 7,
       adminId: 3,
       status: 1,
+      qywxUserId: 'zhangsan',
       nickname: '张三',
       avatar: 'a.png',
       phone: '13800000000',
     };
     let adminQueried = false;
     const { svc, saved, tokens } = buildLoginService({
-      staffByQywx: staff,
-      adminById: {
-        id: 3,
-        name: '张三',
-        headImg: 'a.png',
-        dealerName: '一号店',
-        phone: '13800000000',
-      },
+      staffRows: [staff],
+      adminRows: [
+        {
+          id: 3,
+          name: '张三',
+          headImg: 'a.png',
+          dealerName: '一号店',
+          phone: '13800000000',
+        },
+      ],
     });
     const originFind = (svc as any).baseSysUserEntity.findOneBy;
     (svc as any).baseSysUserEntity.findOneBy = async (where: any) => {
@@ -383,14 +624,19 @@ describe('企业微信登录 userid 映射优先级', () => {
     };
     let adminIdQueried: any = null;
     const { svc, saved, tokens } = buildLoginService({
-      staffByQywx: null,
-      adminByQywx: { id: 4, status: 1 },
-      staffByAdmin: staff,
-      adminById: { id: 4, name: '管理员四', dealerName: '二号店' },
+      staffRows: [staff],
+      adminRows: [
+        { id: 4, status: 1, isDeleted: 0, qywxUserId: 'zhangsan', name: '管理员四', dealerName: '二号店' },
+      ],
     });
     const originFind = (svc as any).staffStaffEntity.findOneBy;
+    const adminRow = { ...staff };
+    delete (adminRow as any).qywxUserId;
     (svc as any).staffStaffEntity.findOneBy = async (where: any) => {
-      if (where.adminId !== undefined) adminIdQueried = where;
+      if (where.adminId !== undefined && where.isDeleted !== undefined) {
+        adminIdQueried = where;
+        return adminRow;
+      }
       return originFind(where);
     };
 
@@ -401,21 +647,23 @@ describe('企业微信登录 userid 映射优先级', () => {
     expect(result.token).toBe('staff-token');
   });
 
-  it('均未命中：返回 QYWX_NOT_BOUND 业务码，不签发 token', async () => {
+  it('均未命中且无 mobile：返回 QYWX_NOT_BOUND 业务码 + bindToken，不签发 token', async () => {
     const { svc, tokens } = buildLoginService({
-      staffByQywx: null,
-      adminByQywx: null,
+      staffRows: [],
+      adminRows: [],
+      mobile: null,
     });
     const result: any = await svc.qywxLogin({ code: 'code-3' });
     expect(result.code).toBe(QYWX_NOT_BOUND);
     expect(result.message).toContain('未绑定员工账号');
+    expect(result.bindToken).toBe('bind-token-zhangsan-');
     expect(result.token).toBeUndefined();
     expect(tokens).toEqual([]);
   });
 
   it('命中禁用员工：抛禁用错误', async () => {
     const { svc } = buildLoginService({
-      staffByQywx: { id: 9, adminId: 4, status: 0 },
+      staffRows: [{ id: 9, adminId: 4, status: 0, qywxUserId: 'zhangsan' }],
     });
     await expect(svc.qywxLogin({ code: 'code-4' })).rejects.toThrow(
       '该账号已被禁用，请联系管理员'
@@ -423,14 +671,218 @@ describe('企业微信登录 userid 映射优先级', () => {
   });
 
   it('换取 userid 不可用：抛给调用方，由前端回落原登录（不签发 token）', async () => {
-    const { svc, tokens } = buildLoginService({});
-    (svc as any).staffQywxService.code2UserId = async () => {
-      throw new StaffQywxUnavailableError();
-    };
+    const { svc, tokens } = buildLoginService({
+      sessionError: new StaffQywxUnavailableError(),
+    });
     await expect(svc.qywxLogin({ code: 'code-5' })).rejects.toThrow(
       StaffQywxUnavailableError
     );
     expect(tokens).toEqual([]);
+  });
+
+  it('未绑定 + 唯一手机号命中人员主档 → 经 provision 找到 admin 对应 staff 自动认领并签发', async () => {
+    const person = { id: 20, name: '张三', phone: '13800138000' };
+    const { svc, saved, tokens, binds, provisionCalls, staffRepo, adminRepo } =
+      buildLoginService({
+        staffRows: [{ id: 9, adminId: 5, status: 1, isDeleted: 0, phone: '' }],
+        adminRows: [
+          { id: 5, name: '张三', status: 1, isDeleted: 0, personId: null },
+        ],
+        mobile: '+86 138-0013-8000',
+        resolvePersonByPhone: async () => ({
+          person,
+          reason: 'ok',
+          personIds: [20],
+        }),
+        provisionResult: { adminId: 5, created: true, source: 'expert' },
+      });
+
+    const result: any = await svc.qywxLogin({ code: 'code-new' });
+    expect(result.token).toBe('staff-token');
+    expect(result.staffId).toBe(9);
+    expect(tokens).toEqual([{ id: 9 }]);
+    expect(provisionCalls).toEqual(['13800138000']);
+    // 写回 staff_staff.qywxUserId + personId
+    const row = staffRepo._rows.find((r: any) => r.id === 9);
+    expect(row.qywxUserId).toBe('zhangsan');
+    expect(row.personId).toBe(20);
+    // 确保 base_sys_user.personId 已挂
+    expect(adminRepo._rows.find((r: any) => r.id === 5).personId).toBe(20);
+    // 写 phone 身份键（sourceTable=staff_staff, sourceId=9, verified）
+    expect(binds).toEqual([
+      {
+        personId: 20,
+        identityType: 'phone',
+        identityValue: '13800138000',
+        sourceTable: 'staff_staff',
+        sourceId: 9,
+        isPrimary: 1,
+        verified: 1,
+      },
+    ]);
+    expect(saved).toEqual([{ staffUserId: 9, userId: 'zhangsan' }]);
+  });
+
+  it('无 staff 行且 provision 无账号 → 新建占位 staff 行后签发', async () => {
+    const person = { id: 21, name: '李四', phone: '13900139000' };
+    const { svc, saved, provisionCalls, staffRepo } = buildLoginService({
+      staffRows: [],
+      adminRows: [],
+      mobile: '13900139000',
+      resolvePersonByPhone: async () => ({
+        person,
+        reason: 'ok',
+        personIds: [21],
+      }),
+      provisionResult: null,
+    });
+    const result: any = await svc.qywxLogin({ code: 'code-placeholder' });
+    expect(result.token).toBe('staff-token');
+    expect(provisionCalls).toEqual(['13900139000']);
+    const created = staffRepo._rows.find((r: any) => r.unionid === 'qywx-zhangsan');
+    expect(created).toMatchObject({
+      openid: '',
+      unionid: 'qywx-zhangsan',
+      phone: '13900139000',
+      adminId: null,
+      personId: 21,
+      qywxUserId: 'zhangsan',
+      status: 1,
+      isDeleted: 0,
+    });
+    expect(saved).toEqual([{ staffUserId: created.id, userId: 'zhangsan' }]);
+  });
+
+  it('手机号命中 shared / 多 person → 不猜，保持 QYWX_NOT_BOUND + bindToken', async () => {
+    for (const reason of ['shared', 'multi'] as const) {
+      const { svc, binds, provisionCalls, saved } = buildLoginService({
+        mobile: '13800138000',
+        resolvePersonByPhone: async () => ({
+          person: null,
+          reason,
+          personIds: reason === 'multi' ? [1, 2] : [1],
+        }),
+      });
+      const result: any = await svc.qywxLogin({ code: 'code-x' });
+      expect(result.code).toBe(QYWX_NOT_BOUND);
+      expect(result.bindToken).toBe('bind-token-zhangsan-13800138000');
+      expect(result.token).toBeUndefined();
+      expect(binds).toEqual([]);
+      expect(provisionCalls).toEqual([]);
+      expect(saved).toEqual([]);
+    }
+  });
+
+  it('wecom_userid 已绑定到其他 person → 冲突不覆盖，保持 QYWX_NOT_BOUND', async () => {
+    const person = { id: 20, name: '张三' };
+    const { svc, warns, binds, saved } = buildLoginService({
+      mobile: '13800138000',
+      resolvePersonByPhone: async () => ({
+        person,
+        reason: 'ok',
+        personIds: [20],
+      }),
+      wecomPersonIds: [99],
+    });
+    const result: any = await svc.qywxLogin({ code: 'code-conflict' });
+    expect(result.code).toBe(QYWX_NOT_BOUND);
+    expect(result.bindToken).toBeTruthy();
+    expect(binds).toEqual([]);
+    expect(saved).toEqual([]);
+    expect(warns.some(w => w.includes('已绑定其他人员主档 99'))).toBe(true);
+  });
+
+  it('person 下多条 staff_staff：取启用且最新并 warn', async () => {
+    const person = { id: 20, name: '张三' };
+    const { svc, warns, staffRepo } = buildLoginService({
+      staffRows: [
+        { id: 25, personId: 20, adminId: null, status: 1, isDeleted: 0 },
+        { id: 30, personId: 20, adminId: null, status: 0, isDeleted: 0 },
+        { id: 28, personId: 20, adminId: null, status: 1, isDeleted: 1 },
+      ],
+      mobile: '13800138000',
+      resolvePersonByPhone: async () => ({
+        person,
+        reason: 'ok',
+        personIds: [20],
+      }),
+    });
+    const result: any = await svc.qywxLogin({ code: 'code-multi-staff' });
+    expect(result.staffId).toBe(25);
+    expect(warns.some(w => w.includes('命中多条 staff_staff'))).toBe(true);
+    expect(staffRepo._rows.find((r: any) => r.id === 25).qywxUserId).toBe('zhangsan');
+  });
+
+  it('认领到的 staff 已禁用：抛禁用错误', async () => {
+    const person = { id: 20, name: '张三' };
+    const { svc } = buildLoginService({
+      staffRows: [
+        { id: 25, personId: 20, adminId: null, status: 0, isDeleted: 0 },
+      ],
+      mobile: '13800138000',
+      resolvePersonByPhone: async () => ({
+        person,
+        reason: 'ok',
+        personIds: [20],
+      }),
+    });
+    await expect(svc.qywxLogin({ code: 'code-disabled' })).rejects.toThrow(
+      '该账号已被禁用，请联系管理员'
+    );
+  });
+
+  it('wxLoginWithBind 携带 qywxBindToken 时优先透传给 bindStaff；旧 qywxCode 兼容', async () => {
+    const calls: any[] = [];
+    const { svc } = buildLoginService({
+      staffRows: [{ id: 7, unionid: 'o_real', status: 1, personId: 20 }],
+    });
+    (svc as any).staffQywxService.bindStaff = async (
+      staffId: number,
+      code?: string,
+      bindToken?: string
+    ) => {
+      calls.push({ staffId, code, bindToken });
+    };
+    (svc as any).wxLoginToken = async () => ({ token: 'wx-token' });
+
+    await svc.wxLoginWithBind(
+      { unionid: 'o_real', openid: 'o_open' },
+      'legacy-code',
+      'bind-token'
+    );
+    expect(calls).toEqual([
+      { staffId: 7, code: 'legacy-code', bindToken: 'bind-token' },
+    ]);
+
+    await svc.wxLoginWithBind({ unionid: 'o_real', openid: 'o_open' }, 'legacy-code');
+    expect(calls[1]).toEqual({
+      staffId: 7,
+      code: 'legacy-code',
+      bindToken: undefined,
+    });
+  });
+
+  it('wxLoginToken 新建 staff 行时挂接 personId（ensureStaffPerson）', async () => {
+    let ensuredStaff: any = null;
+    const { svc, staffRepo } = buildLoginService({
+      staffRows: [],
+    });
+    (svc as any).basePersonService.ensureStaffPerson = async (staff: any) => {
+      ensuredStaff = staff;
+      await staffRepo.update({ id: staff.id }, { personId: 88 });
+      return 88;
+    };
+    await svc.wxLoginToken({
+      unionid: 'o_brand_new',
+      openid: 'o_open_new',
+      nickName: '新人',
+      avatarUrl: '',
+      gender: 0,
+    });
+    const created = staffRepo._rows.find((r: any) => r.unionid === 'o_brand_new');
+    expect(created).toBeTruthy();
+    expect(ensuredStaff).toMatchObject({ id: created.id, unionid: 'o_brand_new' });
+    expect(created.personId).toBe(88);
   });
 });
 

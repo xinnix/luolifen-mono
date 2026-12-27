@@ -9,6 +9,31 @@ export const QYWX_NOT_BOUND_CODE = "QYWX_NOT_BOUND";
 export const QYWX_NOT_BOUND_GUIDE = "首次使用企业微信登录，请先验证手机号完成账号绑定";
 
 /**
+ * 从业务失败对象提取短时 bindToken（服务端 QYWX_NOT_BOUND 响应 data.bindToken）
+ */
+export function getQywxBindToken(err: any): string {
+	const token = err?.data?.bindToken ?? err?.bindToken;
+	return typeof token === "string" ? token : "";
+}
+
+/**
+ * 企微绑定请求参数：优先携带短时 bindToken（不跨请求复用一次性 qywxCode），
+ * 仅在拿不到 bindToken 时回退旧 qywxCode 路径
+ */
+export function getQywxBindParams(
+	qywxBindToken: string,
+	qywxCode: string
+): { qywxBindToken?: string; qywxCode?: string } {
+	if (qywxBindToken) {
+		return { qywxBindToken };
+	}
+	if (qywxCode) {
+		return { qywxCode };
+	}
+	return {};
+}
+
+/**
  * 从错误对象中提取可读提示：兼容服务端/请求层 { message } 与微信回调 { msg } 两种字段
  */
 export function getLoginErrorMessage(err: any, fallback: string): string {

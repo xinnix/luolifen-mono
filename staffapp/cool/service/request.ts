@@ -120,7 +120,8 @@ export default function request(options: any) {
 								resolve(data);
 								break;
 							default:
-								reject({ message, code, status: res.statusCode });
+								// 业务失败体可能携带 data（如 QYWX_NOT_BOUND 的 bindToken），透传给调用方
+								reject({ message, code, status: res.statusCode, data });
 						}
 					} else {
 						reject({

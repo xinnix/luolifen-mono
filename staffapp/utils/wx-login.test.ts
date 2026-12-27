@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
 	QYWX_NOT_BOUND_GUIDE,
 	getLoginErrorMessage,
+	getQywxBindParams,
+	getQywxBindToken,
 	getQywxLoginErrorMessage,
 	getWxEntryLabel,
 	getWxLoginErrorMessage,
@@ -93,5 +95,29 @@ describe("登录错误提示", () => {
 		);
 		expect(getWxLoginErrorMessage({ message: "登录授权失败" }, false)).toBe("登录授权失败");
 		expect(getWxLoginErrorMessage(null, false)).toBe("微信登录失败，请重试");
+	});
+});
+
+describe("企微 bindToken 提取与请求参数", () => {
+	it("从业务失败对象 data.bindToken 提取短时令牌", () => {
+		expect(
+			getQywxBindToken({
+				code: "QYWX_NOT_BOUND",
+				message: "未绑定员工账号",
+				data: { bindToken: "token-abc" },
+			})
+		).toBe("token-abc");
+		expect(getQywxBindToken({ bindToken: "token-top" })).toBe("token-top");
+		expect(getQywxBindToken({ code: "QYWX_NOT_BOUND" })).toBe("");
+		expect(getQywxBindToken(null)).toBe("");
+		expect(getQywxBindToken({ data: { bindToken: 123 } })).toBe("");
+	});
+
+	it("优先携带 bindToken，无 bindToken 时回退旧 qywxCode，均无则空对象", () => {
+		expect(getQywxBindParams("token-abc", "code-old")).toEqual({
+			qywxBindToken: "token-abc",
+		});
+		expect(getQywxBindParams("", "code-old")).toEqual({ qywxCode: "code-old" });
+		expect(getQywxBindParams("", "")).toEqual({});
 	});
 });

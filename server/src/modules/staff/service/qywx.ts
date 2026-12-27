@@ -1,8 +1,9 @@
 import { BaseService, CoolCommException } from '@cool-midway/core';
-import { Inject, ILogger, Logger, Provide } from '@midwayjs/core';
+import { Config, Inject, ILogger, Logger, Provide } from '@midwayjs/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
 import axios from 'axios';
 import * as crypto from 'crypto';
+import * as jwt from 'jsonwebtoken';
 import { Repository } from 'typeorm';
 import { BrandConfEntity } from '../../brand/entity/conf';
 import { OpenAppCredentialEntity } from '../../mall/entity/credential';
@@ -13,11 +14,29 @@ import {
   StaffWecomSessionResponseSchema,
 } from '../../mall/open_mall_contract';
 import { StaffStaffEntity } from '../entity/staff';
+import { BasePersonService } from '../../base/service/person';
+import { normalizePhone } from '../../base/person_backfill';
 
 /**
  * 企业微信登录未绑定员工账号业务码（不签发 token，前端据此回落原登录方式）
  */
 export const QYWX_NOT_BOUND = 'QYWX_NOT_BOUND';
+
+/** 短时绑定令牌用途标记（防止被员工登录 token 等其他分支复用） */
+export const QYWX_BIND_TOKEN_PURPOSE = 'staff-qywx-bind';
+/** 短时绑定令牌有效期（10 分钟） */
+export const QYWX_BIND_TOKEN_TTL_SECONDS = 10 * 60;
+
+export interface QywxSessionResult {
+  userId: string;
+  /** 企微通讯录手机号（规范化 11 位；上游未返回/不合法为 null） */
+  mobile: string | null;
+}
+
+export interface QywxBindTokenPayload {
+  userid: string;
+  mobile: string | null;
+}
 
 /**
  * 企业微信登录不可用（meiliclub 未配置/不可达/返回异常）：
@@ -63,14 +82,23 @@ export class StaffQywxService extends BaseService {
   @InjectEntityModel(StaffStaffEntity)
   staffStaffEntity: Repository<StaffStaffEntity>;
 
+  @Inject()
+  basePersonService: BasePersonService;
+
+  @Config('module.staff.jwt')
+  jwtConfig;
+
   @Logger()
   logger: ILogger;
 
   /**
-   * code -> userid 短期缓存：qywx 登录接口换过一次的 code 是一次性的，
-   * 原登录接口携带同一 qywxCode 做绑定时直接复用结果，避免重复消费失败。
+   * code -> { userid, mobile } 短期缓存：qywx 登录接口换过一次的 code 是一次性的，
+   * 登录与绑定链路可复用本次解析结果；不重新消费 qyapi。
    */
-  private codeCache = new Map<string, { userId: string; expireAt: number }>();
+  private codeCache = new Map<
+    string,
+    { userId: string; mobile: string | null; expireAt: number }
+  >();
   private static CODE_CACHE_TTL_MS = 5 * 60 * 1000;
 
   /** 凭据 + 美丽俱乐部地址缓存（60 秒，避免每次登录查库） */
@@ -136,12 +164,20 @@ export class StaffQywxService extends BaseService {
    * 用小程序 code 换企微成员 userid（优先命中短期缓存）
    */
   async code2UserId(code: string): Promise<string> {
+    const session = await this.code2Session(code);
+    return session.userId;
+  }
+
+  /**
+   * 用小程序 code 换企微成员 userid + 可选通讯录手机号（优先命中短期缓存）
+   */
+  async code2Session(code: string): Promise<QywxSessionResult> {
     if (!code) {
       throw new CoolCommException('缺少企业微信登录凭证');
     }
     const hit = this.codeCache.get(code);
     if (hit && hit.expireAt > Date.now()) {
-      return hit.userId;
+      return { userId: hit.userId, mobile: hit.mobile || null };
     }
     const parsedQuery = StaffWecomSessionQuerySchema.safeParse({ code });
     if (!parsedQuery.success) {
@@ -179,9 +215,9 @@ export class StaffQywxService extends BaseService {
         // 保持 body 原样字符串，保证签名与请求体逐字节一致
         transformRequest: [(data: any) => data],
       });
-      const userId = this.parseWecomSession(res?.data);
-      this.cacheCode(code, userId);
-      return userId;
+      const { userId, mobile } = this.parseWecomSessionDetail(res?.data);
+      this.cacheCode(code, userId, mobile);
+      return { userId, mobile };
     } catch (err: any) {
       const status = err?.response?.status;
       const message = err?.response?.data?.message;
@@ -203,12 +239,20 @@ export class StaffQywxService extends BaseService {
   }
 
   /**
-   * 解析 staff_wecom_session 响应（{ userid }）。
-   * 美丽俱乐部有全局响应包装 { success, statusCode, data: { userid } }，
-   * 兼容裸 { userid } 形状（同 staff/service/voice.ts）。
+   * 解析 staff_wecom_session 响应（{ userid, mobile? }）。
+   * 美丽俱乐部有全局响应包装 { success, statusCode, data: { userid, mobile } }，
+   * 兼容裸 { userid, mobile } 形状（同 staff/service/voice.ts）。
    */
   parseWecomSession(data: any): string {
+    return this.parseWecomSessionDetail(data).userId;
+  }
+
+  /**
+   * 解析 userid 与可选 mobile；mobile 规范化校验失败视为无（不阻断登录）
+   */
+  parseWecomSessionDetail(data: any): QywxSessionResult {
     const rawUserId = data?.data?.userid ?? data?.userid;
+    const rawMobile = data?.data?.mobile ?? data?.mobile;
     const parsed = StaffWecomSessionResponseSchema.safeParse({
       userid: rawUserId,
     });
@@ -217,13 +261,16 @@ export class StaffQywxService extends BaseService {
         `企业微信登录失败：${data?.message || '获取企业微信身份失败'}`
       );
     }
-    return parsed.data.userid;
+    return {
+      userId: parsed.data.userid,
+      mobile: normalizePhone(rawMobile),
+    };
   }
 
   /**
-   * 记录 code -> userid 缓存，顺带清理过期项防止长期驻留
+   * 记录 code -> { userid, mobile } 缓存，顺带清理过期项防止长期驻留
    */
-  cacheCode(code: string, userId: string) {
+  cacheCode(code: string, userId: string, mobile: string | null = null) {
     const now = Date.now();
     if (this.codeCache.size > 2000) {
       for (const [key, item] of this.codeCache) {
@@ -234,19 +281,85 @@ export class StaffQywxService extends BaseService {
     }
     this.codeCache.set(code, {
       userId,
+      mobile: mobile || null,
       expireAt: now + StaffQywxService.CODE_CACHE_TTL_MS,
     });
   }
 
+  private getJwtSecret(): string {
+    return this.jwtConfig?.secret || 'luolifen-staff-jwt-secret';
+  }
+
   /**
-   * 原登录（微信 code / 账号密码）携带 qywxCode 时顺手绑定：
-   * 换 userid 失败只记日志，不影响正常登录
+   * 签发短时 bindToken（初始登录未绑定后，微信/账号登录携带它完成企微绑定，
+   * 替代跨请求复用一次性 qywxCode）
    */
-  async bindStaff(staffUserId: number, qywxCode?: string): Promise<void> {
-    if (!qywxCode || !staffUserId) {
+  createBindToken(userid: string, mobile?: string | null): string {
+    const payload: any = {
+      purpose: QYWX_BIND_TOKEN_PURPOSE,
+      userid: String(userid || '').trim(),
+    };
+    const normalizedMobile = normalizePhone(mobile);
+    if (normalizedMobile) {
+      payload.mobile = normalizedMobile;
+    }
+    return jwt.sign(payload, this.getJwtSecret(), {
+      expiresIn: QYWX_BIND_TOKEN_TTL_SECONDS,
+    });
+  }
+
+  /**
+   * 校验 bindToken：验签 + 过期 + 用途标记 + userid 非空；失败返回 null
+   */
+  verifyBindToken(token?: string): QywxBindTokenPayload | null {
+    if (!token || typeof token !== 'string') {
+      return null;
+    }
+    try {
+      const info: any = jwt.verify(token, this.getJwtSecret());
+      if (!info || info.purpose !== QYWX_BIND_TOKEN_PURPOSE) {
+        return null;
+      }
+      if (typeof info.userid !== 'string' || !info.userid.trim()) {
+        return null;
+      }
+      return {
+        userid: info.userid.trim(),
+        mobile: normalizePhone(info.mobile),
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * 原登录（微信 code / 账号密码）携带 qywxBindToken 或旧 qywxCode 时顺手绑定：
+   * 优先校验 bindToken（不再消费 qywxCode）；无 bindToken 时兼容旧 code 路径。
+   * 失败只记日志，不影响正常登录
+   */
+  async bindStaff(
+    staffUserId: number,
+    qywxCode?: string,
+    qywxBindToken?: string
+  ): Promise<void> {
+    if (!staffUserId) {
+      return;
+    }
+    if (!qywxBindToken && !qywxCode) {
       return;
     }
     try {
+      if (qywxBindToken) {
+        const payload = this.verifyBindToken(qywxBindToken);
+        if (!payload) {
+          this.logger.warn(
+            `员工 ${staffUserId} 绑定企业微信失败: qywxBindToken 无效或已过期`
+          );
+          return;
+        }
+        await this.saveStaffQywxUserId(staffUserId, payload.userid);
+        return;
+      }
       const userId = await this.code2UserId(qywxCode);
       await this.saveStaffQywxUserId(staffUserId, userId);
     } catch (err) {
@@ -257,9 +370,47 @@ export class StaffQywxService extends BaseService {
   }
 
   /**
-   * 写入员工行 qywxUserId
+   * 写入员工行 qywxUserId，并统一绑定 WECOM_USERID 身份键（唯一性校验：
+   * 已被其他 person 绑定则冲突不覆盖，记录 warn）
    */
   async saveStaffQywxUserId(staffUserId: number, userId: string) {
+    if (!staffUserId || !userId) {
+      return;
+    }
+    const staff = await this.staffStaffEntity.findOneBy({ id: staffUserId });
+    if (staff && this.basePersonService) {
+      let personId =
+        staff.personId && Number(staff.personId) > 0
+          ? Number(staff.personId)
+          : null;
+      if (!personId) {
+        try {
+          personId = await this.basePersonService.ensureStaffPerson(staff);
+        } catch (err: any) {
+          this.logger.warn(
+            `员工 ${staffUserId} 挂接人员主档失败: ${err?.message || err}`
+          );
+        }
+      }
+      if (personId) {
+        const res = await this.basePersonService.bindIdentity({
+          personId,
+          identityType: 'wecom_userid',
+          identityValue: userId,
+          sourceTable: 'staff_staff',
+          sourceId: staffUserId,
+          verified: 1,
+        });
+        if (!res.ok && res.reason === 'CONFLICT') {
+          this.logger.warn(
+            `员工 ${staffUserId} 绑定企业微信失败: wecom_userid ${userId} 已绑定其他人员主档 ${(
+              res.conflictPersonIds || []
+            ).join(',')}`
+          );
+          return;
+        }
+      }
+    }
     await this.staffStaffEntity.update(
       { id: staffUserId },
       { qywxUserId: userId }
