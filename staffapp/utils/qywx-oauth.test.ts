@@ -1,0 +1,333 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+	QYWX_BIND_TOKEN_TTL_MS,
+	QYWX_OAUTH_PENDING_KEY,
+	QYWX_OAUTH_RETURNED_KEY,
+	buildQywxOauthPageUrl,
+	clearQywxOauthMarkers,
+	consumeQywxOauthReturn,
+	createQywxOauthFlow,
+	markQywxOauthPending,
+	markQywxOauthReturned,
+	resolveQywxNotBoundAction,
+	type QywxOauthFlowDeps,
+	type QywxOauthStorage,
+} from "./qywx-oauth";
+
+function notBoundError(overrides: any = {}) {
+	const { data, ...rest } = overrides;
+	return {
+		code: "QYWX_NOT_BOUND",
+		message: "企业微信账号未绑定员工账号，请使用微信或账号密码登录",
+		status: 200,
+		...rest,
+		data: { bindToken: "bind-1", oauthEnabled: true, ...(data || {}) },
+	};
+}
+
+function createFakeStorage(): QywxOauthStorage & { map: Map<string, any> } {
+	const map = new Map<string, any>();
+	return {
+		map,
+		get: (key) => (map.has(key) ? map.get(key) : ""),
+		set: (key, value) => {
+			map.set(key, value);
+		},
+		remove: (key) => {
+			map.delete(key);
+		},
+	};
+}
+
+function setupFlow(options: {
+	loginImpl: (code: string) => Promise<any>;
+	inWorkEnv?: boolean;
+	now?: () => number;
+}) {
+	let clock = 1000;
+	let codeSeq = 0;
+	const redirects: string[] = [];
+	const successes: any[] = [];
+	const errors: string[] = [];
+	const legacy: string[] = [];
+	const bindTokens: string[] = [];
+	const getCode = vi.fn(async () => `code-${++codeSeq}`);
+	const loginQywx = vi.fn(options.loginImpl);
+	const deps: QywxOauthFlowDeps = {
+		inWorkEnv: () => options.inWorkEnv ?? true,
+		getCode,
+		loginQywx,
+		now: options.now || (() => clock),
+		onBindToken: (t) => bindTokens.push(t),
+		onSuccess: (r) => {
+			successes.push(r);
+		},
+		onError: (m) => errors.push(m),
+		onLegacyFallback: (t) => {
+			legacy.push(t);
+		},
+		onOauthRedirect: (t) => redirects.push(t),
+	};
+	const flow = createQywxOauthFlow(deps);
+	return {
+		flow,
+		deps,
+		redirects,
+		successes,
+		errors,
+		legacy,
+		bindTokens,
+		getCode,
+		loginQywx,
+		setClock: (v: number) => {
+			clock = v;
+		},
+		getClock: () => clock,
+	};
+}
+
+describe("未绑定动作判定", () => {
+	it("企微环境 + oauthEnabled + bindToken：首跳授权页，返回后停留提示", () => {
+		const base = { oauthEnabled: true, inWorkEnv: true, bindToken: "bind-1" };
+		expect(resolveQywxNotBoundAction({ ...base, fromOauthReturn: false })).toBe("oauth");
+		expect(resolveQywxNotBoundAction({ ...base, fromOauthReturn: true })).toBe(
+			"oauth-prompt"
+		);
+	});
+
+	it("oauthEnabled 关闭/非企微环境/缺 bindToken 回落旧微信登录", () => {
+		expect(
+			resolveQywxNotBoundAction({
+				oauthEnabled: false,
+				inWorkEnv: true,
+				bindToken: "bind-1",
+				fromOauthReturn: false,
+			})
+		).toBe("wx-fallback");
+		expect(
+			resolveQywxNotBoundAction({
+				oauthEnabled: true,
+				inWorkEnv: false,
+				bindToken: "bind-1",
+				fromOauthReturn: false,
+			})
+		).toBe("wx-fallback");
+		expect(
+			resolveQywxNotBoundAction({
+				oauthEnabled: true,
+				inWorkEnv: true,
+				bindToken: "",
+				fromOauthReturn: false,
+			})
+		).toBe("wx-fallback");
+	});
+});
+
+describe("授权页路径与一次性返回标记", () => {
+	it("授权页路径拼接编码后的 bindToken", () => {
+		expect(buildQywxOauthPageUrl("a+b")).toBe("/pages/user/qywx-oauth?bindToken=a%2Bb");
+	});
+
+	it("等待标记与返回标记只消费一次，且消费后同时清空", () => {
+		const storage = createFakeStorage();
+		markQywxOauthPending(storage);
+		expect(storage.map.get(QYWX_OAUTH_PENDING_KEY)).toBe("1");
+		expect(consumeQywxOauthReturn(storage)).toBe(true);
+		expect(consumeQywxOauthReturn(storage)).toBe(false);
+		expect(storage.map.has(QYWX_OAUTH_PENDING_KEY)).toBe(false);
+
+		markQywxOauthPending(storage);
+		markQywxOauthReturned(storage);
+		expect(consumeQywxOauthReturn(storage)).toBe(true);
+		expect(storage.map.has(QYWX_OAUTH_RETURNED_KEY)).toBe(false);
+		expect(storage.map.has(QYWX_OAUTH_PENDING_KEY)).toBe(false);
+
+		markQywxOauthReturned(storage);
+		clearQywxOauthMarkers(storage);
+		expect(consumeQywxOauthReturn(storage)).toBe(false);
+	});
+});
+
+describe("企微 OAuth 登录状态机", () => {
+	it("oauthEnabled=true：未绑定时自动跳转授权页一次", async () => {
+		const t = setupFlow({ loginImpl: async () => Promise.reject(notBoundError()) });
+		await t.flow.login();
+
+		expect(t.getCode).toHaveBeenCalledTimes(1);
+		expect(t.redirects).toEqual(["bind-1"]);
+		expect(t.successes).toEqual([]);
+		expect(t.legacy).toEqual([]);
+		expect(t.errors).toEqual([]);
+		const state = t.flow.snapshot();
+		expect(state.bindToken).toBe("bind-1");
+		expect(state.redirecting).toBe(true);
+		expect(state.promptVisible).toBe(false);
+	});
+
+	it("从授权页返回自动重试成功并清空状态", async () => {
+		let attempt = 0;
+		const t = setupFlow({
+			loginImpl: async (code: string) => {
+				attempt++;
+				if (attempt === 1) {
+					throw notBoundError();
+				}
+				return { token: `token-${code}` };
+			},
+		});
+
+		await t.flow.login();
+		expect(t.redirects).toEqual(["bind-1"]);
+
+		await t.flow.handleOauthReturn();
+
+		expect(t.getCode).toHaveBeenCalledTimes(2);
+		expect(t.successes).toEqual([{ token: "token-code-2" }]);
+		expect(t.redirects).toEqual(["bind-1"]);
+		const state = t.flow.snapshot();
+		expect(state.bindToken).toBe("");
+		expect(state.bindTokenAt).toBe(0);
+		expect(state.promptVisible).toBe(false);
+		expect(state.redirecting).toBe(false);
+		expect(state.busy).toBe(false);
+		expect(t.bindTokens[t.bindTokens.length - 1]).toBe("");
+	});
+
+	it("返回后仍失败：不再自动跳转，进入停留态展示手动按钮", async () => {
+		const t = setupFlow({
+			loginImpl: async () => Promise.reject(notBoundError({ data: { bindToken: "bind-2" } })),
+		});
+
+		await t.flow.login();
+		expect(t.redirects).toEqual(["bind-2"]);
+
+		await t.flow.handleOauthReturn();
+
+		// 不循环跳转：仍只有首次一次跳转
+		expect(t.redirects).toEqual(["bind-2"]);
+		expect(t.successes).toEqual([]);
+		expect(t.errors).toEqual([]);
+		const state = t.flow.snapshot();
+		expect(state.promptVisible).toBe(true);
+		expect(state.redirecting).toBe(false);
+		expect(state.bindToken).toBe("bind-2");
+
+		// 再次收到返回事件也不会自动跳转
+		await t.flow.handleOauthReturn();
+		expect(t.redirects).toEqual(["bind-2"]);
+		expect(t.flow.snapshot().promptVisible).toBe(true);
+	});
+
+	it("重新授权按钮：bindToken 新鲜时复用当前 token 直接跳转", async () => {
+		const t = setupFlow({ loginImpl: async () => Promise.reject(notBoundError()) });
+		await t.flow.login();
+		await t.flow.handleOauthReturn();
+		expect(t.flow.snapshot().promptVisible).toBe(true);
+
+		// 时间仍在有效期内（默认 now() 恒 0）
+		await t.flow.reauthorize();
+
+		expect(t.redirects).toEqual(["bind-1", "bind-1"]);
+		expect(t.loginQywx).toHaveBeenCalledTimes(2); // 重新授权未额外请求登录接口
+		const state = t.flow.snapshot();
+		expect(state.promptVisible).toBe(false);
+		expect(state.redirecting).toBe(true);
+	});
+
+	it("重新授权按钮：bindToken 过期时先重新走 qywxLogin 取新 bindToken 再跳转", async () => {
+		let attempt = 0;
+		const t = setupFlow({
+			loginImpl: async () => {
+				attempt++;
+				return Promise.reject(
+					notBoundError({ data: { bindToken: `bind-${attempt}` } })
+				);
+			},
+		});
+		await t.flow.login();
+		await t.flow.handleOauthReturn();
+		expect(t.redirects).toEqual(["bind-1"]);
+
+		// 超过服务端有效期（10 分钟）后点重新授权
+		t.setClock(QYWX_BIND_TOKEN_TTL_MS + 1);
+		await t.flow.reauthorize();
+
+		expect(t.loginQywx).toHaveBeenCalledTimes(3);
+		expect(t.redirects).toEqual(["bind-1", "bind-3"]);
+		expect(t.flow.snapshot().bindToken).toBe("bind-3");
+		expect(t.flow.snapshot().redirecting).toBe(true);
+	});
+
+	it("oauthEnabled=false：保持旧行为，回落微信登录（onLegacyFallback）", async () => {
+		const t = setupFlow({
+			loginImpl: async () =>
+				Promise.reject(notBoundError({ data: { bindToken: "bind-old", oauthEnabled: false } })),
+		});
+		await t.flow.login();
+
+		expect(t.redirects).toEqual([]);
+		expect(t.legacy).toEqual(["bind-old"]);
+		expect(t.flow.snapshot().bindToken).toBe("bind-old");
+		expect(t.flow.snapshot().promptVisible).toBe(false);
+		expect(t.flow.snapshot().redirecting).toBe(false);
+	});
+
+	it("oauthEnabled 缺省：向后兼容旧服务端，同样回落微信登录", async () => {
+		const t = setupFlow({
+			loginImpl: async () => {
+				const err: any = notBoundError();
+				delete err.data.oauthEnabled;
+				throw err;
+			},
+		});
+		await t.flow.login();
+
+		expect(t.redirects).toEqual([]);
+		expect(t.legacy).toEqual(["bind-1"]);
+	});
+
+	it("oauthEnabled=true 但非企微环境：不跳授权页，回落微信登录", async () => {
+		const t = setupFlow({
+			inWorkEnv: false,
+			loginImpl: async () => Promise.reject(notBoundError()),
+		});
+		await t.flow.login();
+
+		expect(t.redirects).toEqual([]);
+		expect(t.legacy).toEqual(["bind-1"]);
+	});
+
+	it("未绑定以外的失败：展示错误提示，不跳转不回落", async () => {
+		const t = setupFlow({
+			loginImpl: async () => Promise.reject({ message: "企业微信登录不可用" }),
+		});
+		await t.flow.login();
+
+		expect(t.errors).toEqual(["企业微信登录不可用"]);
+		expect(t.redirects).toEqual([]);
+		expect(t.legacy).toEqual([]);
+		expect(t.flow.snapshot().promptVisible).toBe(false);
+	});
+
+	it("成功登录后清空 bindToken 与相关状态", async () => {
+		const t = setupFlow({
+			loginImpl: async () => Promise.reject(notBoundError({ data: { oauthEnabled: false } })),
+		});
+		// 先进入旧回落，保存 bindToken
+		await t.flow.login();
+		expect(t.flow.snapshot().bindToken).toBe("bind-1");
+
+		// 之后点击重新授权（过期）走登录并成功
+		t.setClock(QYWX_BIND_TOKEN_TTL_MS + 1);
+		t.loginQywx.mockImplementationOnce(async () => ({ token: "ok" }));
+		await t.flow.reauthorize();
+
+		expect(t.successes).toEqual([{ token: "ok" }]);
+		const state = t.flow.snapshot();
+		expect(state.bindToken).toBe("");
+		expect(state.bindTokenAt).toBe(0);
+		expect(state.promptVisible).toBe(false);
+		expect(state.redirecting).toBe(false);
+		expect(t.bindTokens[t.bindTokens.length - 1]).toBe("");
+	});
+});
