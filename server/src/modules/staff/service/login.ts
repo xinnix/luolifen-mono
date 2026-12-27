@@ -14,6 +14,20 @@ import { BasePersonService } from '../../base/service/person';
 import { StaffProvisionService } from './provision';
 import { normalizePhone } from '../../base/person_backfill';
 
+/** 企业微信无感认领失败原因（qywxLogin / OAuth 授权页共用） */
+export type WecomClaimFailureReason =
+  | 'NO_MOBILE'
+  | 'NO_PERSON_MATCH'
+  | 'MULTIPLE_PERSON'
+  | 'SHARED_PHONE'
+  | 'WECOM_BOUND_OTHER'
+  | 'STAFF_DISABLED'
+  | 'UPSTREAM_ERROR';
+
+export type WecomClaimResult =
+  | { ok: true; staff: StaffStaffEntity }
+  | { ok: false; reason: WecomClaimFailureReason };
+
 /**
  * 登录
  */
@@ -176,17 +190,13 @@ export class StaffLoginService extends BaseService {
       }
     }
 
-    // 3、两级映射均未命中：按人员主档唯一手机号无感认领
-    if (!staff && mobile && this.basePersonService) {
-      try {
-        staff = await this.tryClaimByMobile(mobile, userid);
-      } catch (err) {
-        if (err instanceof CoolCommException) {
-          throw err;
-        }
-        this.logger?.warn?.(
-          `企业微信登录自动认领异常（回落未绑定）: ${err?.message || err}`
-        );
+    // 3、两级映射均未命中：按人员主档唯一手机号无感认领（与 OAuth 授权页共用）
+    if (!staff && mobile) {
+      const claim: any = await this.claimWecomIdentity(userid, mobile);
+      if (claim.ok && claim.staff) {
+        staff = claim.staff;
+      } else if (claim.reason === 'STAFF_DISABLED') {
+        throw new CoolCommException('该账号已被禁用，请联系管理员');
       }
     }
 
@@ -232,19 +242,44 @@ export class StaffLoginService extends BaseService {
   }
 
   /**
-   * 按手机号在人员主档解析唯一有效 person 并完成认领：
-   * - shared / 多命中 / 无命中 / wecom_userid 已绑他人 → 不猜，返回 null；
-   * - 命中后找该 person 下 staff 行（personId 直查 → adminId 反查 → provision → 新建占位行）；
-   * - 写回 staff_staff.qywxUserId/personId、base_sys_user.personId，写 phone/wecom_userid 身份键。
+   * 按企业微信 userid + 规范化手机号在人员主档无感认领员工账号（批 3 抽取，
+   * qywxLogin 与企微 OAuth 授权页 callback 共用）：
+   * - 手机号不合法/缺失 → NO_MOBILE；
+   * - 手机号 shared / 多命中 / 无命中 → 不猜；
+   * - wecom_userid 或管理员主档已绑他人 → 冲突不覆盖（WECOM_BOUND_OTHER）；
+   * - 命中唯一有效 person 后找该 person 下 staff 行（personId 直查 → adminId 反查 →
+   *   provision → 新建占位行），写回 staff_staff.qywxUserId/personId、
+   *   base_sys_user.personId，写 phone/wecom_userid 身份键（verified，唯一性校验）；
+   * - 员工已禁用 → STAFF_DISABLED；上游/数据库异常 → UPSTREAM_ERROR（只记 warn 不抛）。
    */
-  private async tryClaimByMobile(
-    mobile: string,
-    userid: string
-  ): Promise<StaffStaffEntity | null> {
+  async claimWecomIdentity(
+    userid: string,
+    mobile?: string | null
+  ): Promise<WecomClaimResult> {
     const normalized = normalizePhone(mobile);
     if (!normalized) {
-      return null;
+      return { ok: false, reason: 'NO_MOBILE' };
     }
+    const uid = String(userid ?? '').trim();
+    if (!uid || !this.basePersonService) {
+      this.logger?.warn?.('企业微信登录自动认领缺少 userid 或人员主档服务');
+      return { ok: false, reason: 'UPSTREAM_ERROR' };
+    }
+    try {
+      return await this.claimWecomIdentityInner(uid, normalized);
+    } catch (err: any) {
+      this.logger?.warn?.(
+        `企业微信登录自动认领异常（回落未绑定）: ${err?.message || err}`
+      );
+      return { ok: false, reason: 'UPSTREAM_ERROR' };
+    }
+  }
+
+  /** claimWecomIdentity 的主体（异常统一由外层转 UPSTREAM_ERROR） */
+  private async claimWecomIdentityInner(
+    userid: string,
+    normalized: string
+  ): Promise<WecomClaimResult> {
     const resolved = await this.basePersonService.resolvePersonByPhone(
       normalized
     );
@@ -256,7 +291,13 @@ export class StaffLoginService extends BaseService {
           })`
         );
       }
-      return null;
+      if (resolved.reason === 'shared') {
+        return { ok: false, reason: 'SHARED_PHONE' };
+      }
+      if (resolved.reason === 'multi') {
+        return { ok: false, reason: 'MULTIPLE_PERSON' };
+      }
+      return { ok: false, reason: 'NO_PERSON_MATCH' };
     }
     const person = resolved.person;
     const personId = Number(person.id);
@@ -272,7 +313,7 @@ export class StaffLoginService extends BaseService {
           ','
         )}`
       );
-      return null;
+      return { ok: false, reason: 'WECOM_BOUND_OTHER' };
     }
     const adminByQywx = await this.baseSysUserEntity.findOneBy({
       qywxUserId: userid,
@@ -283,7 +324,7 @@ export class StaffLoginService extends BaseService {
         this.logger?.warn?.(
           `企业微信登录自动认领放弃：wecom_userid ${userid} 已绑定管理员所属其他人员主档 ${adminByQywx.personId}`
         );
-        return null;
+        return { ok: false, reason: 'WECOM_BOUND_OTHER' };
       }
     }
 
@@ -342,7 +383,7 @@ export class StaffLoginService extends BaseService {
           this.logger?.warn?.(
             `企业微信登录自动认领创建员工占位行失败: personId=${personId}`
           );
-          return null;
+          return { ok: false, reason: 'UPSTREAM_ERROR' };
         }
       }
     }
@@ -351,7 +392,7 @@ export class StaffLoginService extends BaseService {
       this.logger?.warn?.(
         `企业微信登录自动认领放弃：员工 ${staff.id} 已挂其他人员主档 ${staff.personId}`
       );
-      return null;
+      return { ok: false, reason: 'WECOM_BOUND_OTHER' };
     }
 
     let admin: BaseSysUserEntity | null = null;
@@ -361,12 +402,12 @@ export class StaffLoginService extends BaseService {
         this.logger?.warn?.(
           `企业微信登录自动认领放弃：管理员 ${admin.id} 已挂其他人员主档 ${admin.personId}`
         );
-        return null;
+        return { ok: false, reason: 'WECOM_BOUND_OTHER' };
       }
     }
 
     if (Number(staff.status) === 0) {
-      throw new CoolCommException('该账号已被禁用，请联系管理员');
+      return { ok: false, reason: 'STAFF_DISABLED' };
     }
 
     // c) 写回 staff_staff.qywxUserId、personId，确保 base_sys_user.personId 已挂
@@ -400,7 +441,7 @@ export class StaffLoginService extends BaseService {
     }
     await this.staffQywxService.saveStaffQywxUserId(staff.id, userid);
 
-    return staff;
+    return { ok: true, staff };
   }
 
   /** 该 person 下的 staff_staff（未删除，多条取启用且最新并 warn） */

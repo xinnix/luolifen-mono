@@ -690,6 +690,10 @@ export type StaffTicketPayload = z.infer<typeof StaffTicketPayloadSchema>;
 /** 商城侧入站端点（mono → meiliclub；商城 REST 全局前缀 api） */
 export const MALL_NOTIFY_ENDPOINTS = {
   staffWecomSession: '/api/open/staff/wecom-session',
+  /** 企微 OAuth2 授权页：取授权跳转地址（mono → meiliclub） */
+  staffWecomOauthUrl: '/api/open/staff/wecom-oauth-url',
+  /** 企微 OAuth2 授权页：code 换企微成员身份（mono → meiliclub） */
+  staffWecomOauthUser: '/api/open/staff/wecom-oauth-user',
 } as const;
 
 /** 企微登录 code 换成员 userid 入参：{ code: string }（1..512） */
@@ -708,6 +712,53 @@ export const StaffWecomSessionResponseSchema = z.object({
 });
 export type StaffWecomSessionResponse = z.infer<
   typeof StaffWecomSessionResponseSchema
+>;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 员工企微 OAuth2 授权页（2026-12-27）：
+// mono 公开 H5 授权页经同一签名开放通道向 meiliclub 取授权跳转地址、
+// 用授权回调 code 换企微成员身份。字段名与 meiliclub 同名 schema 一字不差，
+// 改动两边同步提交。
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** 取企微 OAuth2 授权地址入参：{ redirectUri, state } */
+export const StaffWecomOAuthUrlRequestSchema = z.object({
+  /** mono 授权回调地址（对外基址 + /app/staff/login/qywx-oauth/callback） */
+  redirectUri: z.string().min(1).max(2048),
+  /** 一次性签名 state（mono 校验） */
+  state: z.string().min(1).max(2048),
+});
+export type StaffWecomOAuthUrlRequest = z.infer<
+  typeof StaffWecomOAuthUrlRequestSchema
+>;
+
+/** 取企微 OAuth2 授权地址出参：{ url } */
+export const StaffWecomOAuthUrlResponseSchema = z.object({
+  /** 企微 OAuth2 授权跳转地址（浏览器 302 过去） */
+  url: z.string().min(1).max(4096),
+});
+export type StaffWecomOAuthUrlResponse = z.infer<
+  typeof StaffWecomOAuthUrlResponseSchema
+>;
+
+/** 企微 OAuth2 code 换成员身份入参：{ code } */
+export const StaffWecomOAuthUserRequestSchema = z.object({
+  code: z.string().min(1).max(512),
+});
+export type StaffWecomOAuthUserRequest = z.infer<
+  typeof StaffWecomOAuthUserRequestSchema
+>;
+
+/** 企微 OAuth2 code 换成员身份出参：{ userid, mobile?, name? } */
+export const StaffWecomOAuthUserResponseSchema = z.object({
+  userid: z.string().min(1),
+  /** 企微通讯录手机号（可选，认领用） */
+  mobile: z.string().optional(),
+  /** 企微通讯录姓名（可选） */
+  name: z.string().optional(),
+});
+export type StaffWecomOAuthUserResponse = z.infer<
+  typeof StaffWecomOAuthUserResponseSchema
 >;
 
 /** 员工范围类只读查询入参(GET query 归一后走此 schema;范围类参数一律忽略,服务端解析) */
