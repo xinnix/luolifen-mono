@@ -100,3 +100,28 @@ export function getWxLoginErrorMessage(err: any, inWorkEnv: boolean): string {
 	}
 	return `${base}，请改用「账号登录」完成登录`;
 }
+
+/** 企业微信 OAuth2 授权未返回/无法匹配员工档案时的通用引导文案 */
+export const QYWX_OAUTH_GUIDE =
+	"当前企业微信账号尚未匹配员工档案，请完成手机号授权以绑定员工账号；若授权失败，可改用其他方式登录";
+
+/**
+ * 是否应走企业微信 OAuth2 授权手机号流程（服务端 QYWX_NOT_BOUND 响应 data.oauthEnabled）
+ * 缺省或非 true 均按关闭处理，保持旧服务端回落微信登录的兼容行为
+ */
+export function getQywxOauthEnabled(err: any): boolean {
+	const enabled = err?.data?.oauthEnabled ?? err?.oauthEnabled;
+	return enabled === true;
+}
+
+/**
+ * 拼接企业微信 OAuth2 授权 H5 入口地址：
+ * <mono API 基址>/app/staff/login/qywx-oauth/start?bindToken=<encodeURIComponent(bindToken)>
+ */
+export function buildQywxOauthStartUrl(apiBaseUrl: string, bindToken: string): string {
+	const base = String(apiBaseUrl || "").replace(/\/+$/, "");
+	if (!base || !bindToken) {
+		return "";
+	}
+	return `${base}/app/staff/login/qywx-oauth/start?bindToken=${encodeURIComponent(bindToken)}`;
+}

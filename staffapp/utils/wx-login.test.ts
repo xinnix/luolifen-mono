@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
 	QYWX_NOT_BOUND_GUIDE,
+	buildQywxOauthStartUrl,
 	fetchFreshWxLoginCode,
 	getLoginErrorMessage,
 	getQywxBindParams,
 	getQywxBindToken,
 	getQywxLoginErrorMessage,
+	getQywxOauthEnabled,
 	getWxEntryLabel,
 	getWxLoginErrorMessage,
 	isQywxNotBoundError,
@@ -142,5 +144,46 @@ describe("微信登录 code 每次重新获取", () => {
 		await expect(
 			fetchFreshWxLoginCode(async () => undefined, "登录授权失败")
 		).rejects.toMatchObject({ message: "登录授权失败" });
+	});
+});
+
+describe("企微 OAuth2 授权响应解析与授权地址", () => {
+	it("从 QYWX_NOT_BOUND 失败体读取 oauthEnabled，缺省/非布尔 true 视为关闭", () => {
+		expect(
+			getQywxOauthEnabled({
+				code: "QYWX_NOT_BOUND",
+				data: { bindToken: "token-abc", oauthEnabled: true },
+			})
+		).toBe(true);
+		expect(
+			getQywxOauthEnabled({
+				code: "QYWX_NOT_BOUND",
+				data: { bindToken: "token-abc" },
+			})
+		).toBe(false);
+		expect(
+			getQywxOauthEnabled({
+				code: "QYWX_NOT_BOUND",
+				data: { bindToken: "token-abc", oauthEnabled: false },
+			})
+		).toBe(false);
+		expect(getQywxOauthEnabled({ code: "QYWX_NOT_BOUND" })).toBe(false);
+		expect(getQywxOauthEnabled({ data: { oauthEnabled: "true" } })).toBe(false);
+		expect(getQywxOauthEnabled(null)).toBe(false);
+	});
+
+	it("拼接授权 H5 入口地址并编码 bindToken，兼容尾斜杠与空值", () => {
+		expect(
+			buildQywxOauthStartUrl("https://yima.classmaster.cn/api", "token-abc")
+		).toBe(
+			"https://yima.classmaster.cn/api/app/staff/login/qywx-oauth/start?bindToken=token-abc"
+		);
+		expect(
+			buildQywxOauthStartUrl("http://127.0.0.1:8082/", "a+b/c=d")
+		).toBe(
+			"http://127.0.0.1:8082/app/staff/login/qywx-oauth/start?bindToken=a%2Bb%2Fc%3Dd"
+		);
+		expect(buildQywxOauthStartUrl("https://yima.classmaster.cn/api", "")).toBe("");
+		expect(buildQywxOauthStartUrl("", "token-abc")).toBe("");
 	});
 });

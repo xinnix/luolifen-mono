@@ -342,6 +342,12 @@
 					}
 				},
 				{
+					"path": "qywx-oauth",
+					"style": {
+						"navigationBarTitleText": "企业微信授权"
+					}
+				},
+				{
 					"path": "captcha",
 					"style": {
 						"navigationStyle": "custom"

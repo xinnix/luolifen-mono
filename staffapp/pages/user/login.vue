@@ -69,14 +69,14 @@
 				<view
 					class="tab-item"
 					:class="{ active: activeTab === 'wx' }"
-					@tap="activeTab = 'wx'"
+					@tap="selectTab('wx')"
 				>
 					{{ wxEntryLabel }}
 				</view>
 				<view
 					class="tab-item"
 					:class="{ active: activeTab === 'account' }"
-					@tap="activeTab = 'account'"
+					@tap="selectTab('account')"
 				>
 					账号登录
 				</view>
@@ -86,7 +86,27 @@
 			<view v-if="activeTab === 'wx'">
 				<!-- 第一步：登录入口（企微内主入口为企业微信登录，次要入口为微信登录；普通微信内为微信登录） -->
 				<template v-if="loginStep === 1">
-					<template v-if="inWorkEnv">
+					<!-- 授权页返回仍未绑定：停留展示引导 + 手动按钮，避免失败时无限自动跳转 -->
+					<template v-if="qywxOauthPrompt">
+						<button class="login-btn" @click="reauthorizeQywx" :disabled="loading">
+							{{ loading ? "登录中..." : "重新授权手机号" }}
+						</button>
+						<button
+							class="skip-btn wx-fallback-btn"
+							@click="useWxLogin"
+							:disabled="loading"
+						>
+							使用微信登录
+						</button>
+						<button
+							class="skip-btn wx-fallback-btn"
+							@click="selectTab('account')"
+							:disabled="loading"
+						>
+							账号登录
+						</button>
+					</template>
+					<template v-else-if="inWorkEnv">
 						<button class="login-btn" @click="qywxLogin" :disabled="loading">
 							{{ loading ? "登录中..." : "企业微信登录" }}
 						</button>
@@ -263,6 +283,7 @@
 <script lang="ts" setup>
 import { ctx } from "virtual:ctx";
 import { computed, reactive, ref } from "vue";
+import { onShow } from "@dcloudio/uni-app";
 import { useApp, useCool, useStore, useWx } from "/@/cool";
 import { config } from "/@/config";
 import { cloneDeep, isEmpty } from "lodash-es";
@@ -270,13 +291,18 @@ import { useI18n } from "vue-i18n";
 import { warmUpMallSession } from "/@/cool/service/mall";
 import {
 	QYWX_NOT_BOUND_GUIDE,
+	QYWX_OAUTH_GUIDE,
 	getQywxBindParams,
-	getQywxBindToken,
-	getQywxLoginErrorMessage,
 	getWxEntryLabel,
 	getWxLoginErrorMessage,
-	isQywxNotBoundError,
 } from "/@/utils/wx-login";
+import {
+	buildQywxOauthPageUrl,
+	clearQywxOauthMarkers,
+	consumeQywxOauthReturn,
+	createQywxOauthFlow,
+	markQywxOauthPending,
+} from "/@/utils/qywx-oauth";
 
 const { service, router, refs, setRefs, storage, upload } = useCool();
 const { user, account } = useStore();
@@ -347,10 +373,80 @@ const qywxBindToken = ref("");
 // 企微未绑定后进入微信登录 + 手机号绑定流程时的引导文案（空串表示不在该流程）
 const qywxBindGuide = ref("");
 
+// 从授权页返回仍未绑定时的停留态（展示引导 + 重新授权手机号 / 使用微信登录 / 账号登录）
+const qywxOauthPrompt = ref(false);
+
 // 清空企微绑定状态（登录成功后调用，避免旧凭证跨会话复用）
 function clearQywxBindState() {
 	qywxBindToken.value = "";
 	qywxCode.value = "";
+}
+
+// 清空企微 OAuth 授权相关状态与一次性返回标记
+function clearQywxOauthState() {
+	qywxOauthPrompt.value = false;
+	qywxOauthFlow.clear();
+	qywxBindGuide.value = "";
+	clearQywxOauthMarkers(storage);
+}
+
+// 企微登录状态机（自动跳授权页 / 授权页返回自动重试 / 重新授权 / 旧行为回落）
+const qywxOauthFlow = createQywxOauthFlow({
+	inWorkEnv: () => inWorkEnv.value,
+	getCode: () => wx.qyLoginCode(),
+	loginQywx: async (code: string) => {
+		qywxCode.value = code;
+		return service.staff.login.qywx({ code });
+	},
+	onBindToken: (token: string) => {
+		qywxBindToken.value = token;
+		// bindToken 有效时清掉一次性 qywxCode，避免跨请求复用已消费的 code
+		if (token) {
+			qywxCode.value = "";
+		}
+	},
+	onSuccess: async (result: any) => {
+		// 设置token（与普通登录成功后的状态写入一致）
+		user.setToken(result);
+		await user.get();
+		clearQywxBindState();
+		qywxOauthPrompt.value = false;
+		qywxBindGuide.value = "";
+		clearQywxOauthMarkers(storage);
+		uni.showToast({ title: "企业微信登录成功", icon: "none" });
+		checkAdminBinding();
+	},
+	onError: (message: string) => {
+		// 其余失败路径在页面展示服务端 / 企微错误信息
+		bindError.value = message;
+		uni.showToast({ title: message, icon: "none" });
+	},
+	onLegacyFallback: async () => {
+		// oauthEnabled=false 或缺省：保持旧行为，转入微信登录 + 手机号绑定流程
+		activeTab.value = "wx";
+		loginStep.value = 1;
+		bindError.value = "";
+		qywxOauthPrompt.value = false;
+		qywxBindGuide.value = QYWX_NOT_BOUND_GUIDE;
+		uni.showToast({ title: QYWX_NOT_BOUND_GUIDE, icon: "none" });
+		await wxLogin();
+	},
+	onOauthRedirect: (bindToken: string) => {
+		// 先写等待标记再跳转授权页，返回时 onShow 据此自动重试
+		markQywxOauthPending(storage);
+		uni.navigateTo({ url: buildQywxOauthPageUrl(bindToken) });
+	},
+});
+
+// 同步状态机状态到页面（停留态展示引导文案 + 手动按钮）
+function syncQywxOauthState() {
+	const state = qywxOauthFlow.snapshot();
+	qywxBindToken.value = state.bindToken;
+	qywxOauthPrompt.value = state.promptVisible;
+	if (state.promptVisible) {
+		bindError.value = "";
+		qywxBindGuide.value = QYWX_OAUTH_GUIDE;
+	}
 }
 
 // 静默获取企业微信登录 code（仅企微环境；失败不阻断微信/账号登录，仅无法顺手绑定）
@@ -365,8 +461,30 @@ async function ensureQywxCode() {
 	}
 }
 
-// 企业微信登录（仅在企微客户端内由用户点击主按钮触发）
-async function qywxLogin() {
+// 企业微信登录（主按钮 / 授权页返回自动重试 / 重新授权统一走状态机）
+async function qywxLogin(options: { fromOauthReturn?: boolean } = {}) {
+	if (!options.fromOauthReturn && !agree.value) {
+		uni.showToast({ title: "请先同意协议", icon: "none" });
+		return;
+	}
+	loading.value = true;
+	bindError.value = "";
+	qywxBindGuide.value = "";
+	qywxCode.value = "";
+	try {
+		await qywxOauthFlow.login(options);
+	} finally {
+		loading.value = false;
+		syncQywxOauthState();
+		// 已跳转授权页时保留等待标记；其余路径清掉可能晚于 onShow 写入的返回标记
+		if (!qywxOauthFlow.snapshot().redirecting) {
+			clearQywxOauthMarkers(storage);
+		}
+	}
+}
+
+// 「重新授权手机号」：用当前 bindToken 再跳授权页；过期或缺失先重新走一次 qywxLogin 取新 token
+async function reauthorizeQywx() {
 	if (!agree.value) {
 		uni.showToast({ title: "请先同意协议", icon: "none" });
 		return;
@@ -374,47 +492,44 @@ async function qywxLogin() {
 	loading.value = true;
 	bindError.value = "";
 	qywxBindGuide.value = "";
-	clearQywxBindState();
-	let fallbackToWx = false;
+	qywxCode.value = "";
 	try {
-		const code = await wx.qyLoginCode();
-		qywxCode.value = code;
-		const result: any = await service.staff.login.qywx({ code });
-		// 设置token（与普通登录成功后的状态写入一致）
-		user.setToken(result);
-		await user.get();
-		clearQywxBindState();
-		uni.showToast({ title: "企业微信登录成功", icon: "none" });
-		checkAdminBinding();
-	} catch (err: any) {
-		if (isQywxNotBoundError(err)) {
-			// 首次企业微信登录未绑定员工账号：保存短时 bindToken，转入微信登录 + 手机号绑定流程，
-			// 由 wxLogin / accountLogin 携带 bindToken 在服务端写回员工行 qywxUserId。
-			// bindToken 有效时清掉一次性 qywxCode，避免跨请求复用已消费的 code。
-			const bindToken = getQywxBindToken(err);
-			if (bindToken) {
-				qywxBindToken.value = bindToken;
-				qywxCode.value = "";
-			}
-			fallbackToWx = true;
-		} else {
-			// 其余失败路径在页面展示服务端 / 企微错误信息
-			const message = getQywxLoginErrorMessage(err);
-			bindError.value = message;
-			uni.showToast({ title: message, icon: "none" });
-		}
+		await qywxOauthFlow.reauthorize();
 	} finally {
 		loading.value = false;
-	}
-	if (fallbackToWx) {
-		activeTab.value = "wx";
-		loginStep.value = 1;
-		bindError.value = "";
-		qywxBindGuide.value = QYWX_NOT_BOUND_GUIDE;
-		uni.showToast({ title: QYWX_NOT_BOUND_GUIDE, icon: "none" });
-		await wxLogin();
+		syncQywxOauthState();
+		if (!qywxOauthFlow.snapshot().redirecting) {
+			clearQywxOauthMarkers(storage);
+		}
 	}
 }
+
+// 停留态次按钮：使用微信登录（bindToken 由 wxLogin 请求携带顺手绑定，成功后统一清理）
+async function useWxLogin() {
+	qywxOauthPrompt.value = false;
+	qywxBindGuide.value = "";
+	await wxLogin();
+}
+
+// 切换登录 Tab：切到账号登录视为放弃企微授权引导，清空 bindToken 与相关状态
+function selectTab(tab: "wx" | "account") {
+	if (tab === activeTab.value) {
+		return;
+	}
+	activeTab.value = tab;
+	if (tab === "account") {
+		clearQywxOauthState();
+	}
+}
+
+// 从授权页返回（uni.navigateBack 或 web-view 页 onUnload 写入标记）：自动重试企微登录
+onShow(() => {
+	const returned = consumeQywxOauthReturn(storage);
+	if (!returned || !inWorkEnv.value) {
+		return;
+	}
+	qywxLogin({ fromOauthReturn: true });
+});
 
 // ===== 安卓 App：账号密码登录 =====
 const accountLoading = ref(false);
@@ -426,8 +541,8 @@ const accountForm = reactive({
 // 登录完成统一出口：快照落盘 + 跳转
 function finishLogin(loginType: "account" | "mini", username?: string) {
 	// 企微绑定引导已完成，清空引导状态与一次性绑定凭证
-	qywxBindGuide.value = "";
 	clearQywxBindState();
+	clearQywxOauthState();
 	// 把当前会话（含 token/userInfo）写入本地账号快照，供切换账号使用
 	account.syncCurrent(loginType, username);
 	type.value = loginType;
@@ -508,6 +623,7 @@ async function wxLogin() {
 
 		// 绑定凭证已随登录请求消费，清空避免跨会话复用
 		clearQywxBindState();
+		qywxOauthFlow.clear();
 
 		// 设置token
 		user.setToken(result);
