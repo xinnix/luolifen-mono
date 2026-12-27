@@ -109,6 +109,17 @@
 						<ui-icon name="chev" :size="28" color="#C4C4CC" />
 					</view>
 
+					<view v-if="settlementVisible" class="lf-teaser" @tap="toSettlement">
+						<view class="lf-teaser__thumb">
+							<ui-icon name="layers" :size="56" color="#6E47B0" />
+						</view>
+						<view class="lf-teaser__main">
+							<text class="lf-teaser__badge">结算</text>
+							<text class="lf-teaser__title">分账结算</text>
+							<text class="lf-teaser__sub">{{ settlementSubtitle || "查看结算批次与发票" }}</text>
+						</view>
+						<ui-icon name="chev" :size="28" color="#C4C4CC" />
+					</view>
 					<view class="lf-sec"><text class="lf-sec__title">营销与资讯</text></view>
 					<view class="lf-teaser" @tap="toMarketing">
 						<view class="lf-teaser__thumb"><ui-icon name="image" :size="56" color="#6E47B0" /></view>
@@ -266,6 +277,20 @@
 						<ui-icon name="chev" :size="28" color="#C4C4CC" />
 					</view>
 
+					<!-- 分账结算入口：员工(美容师/美导)/店长/经销商可见，总部可选只读；非目标角色不显示 -->
+					<view v-if="settlementVisible" class="lf-teaser" @tap="toSettlement">
+						<view class="lf-teaser__thumb">
+							<ui-icon name="layers" :size="56" color="#6E47B0" />
+						</view>
+						<view class="lf-teaser__main">
+							<text class="lf-teaser__badge">结算</text>
+							<text class="lf-teaser__title">分账结算</text>
+							<text class="lf-teaser__sub">{{ settlementSubtitle || "查看结算批次与发票" }}</text>
+						</view>
+						<ui-icon name="chev" :size="28" color="#C4C4CC" />
+					</view>
+
+
 					<view class="lf-sec">
 						<text class="lf-sec__title">今天的待办</text>
 						<text class="lf-sec__link" @tap="toTasks">全部</text>
@@ -358,6 +383,11 @@ import { toast } from "/@/utils/feedback";
 import { staffServiceErrorMessage } from "/@/utils/staff-errors";
 import { kindOf, toneOf } from "/@/utils/staff-view";
 import { mapRoleLabel, mapScopeLabel, resolveStaffForma, type StaffForma } from "/@/utils/staff-roles";
+import {
+	resolveSettlementRole,
+	settlementEntrySubtitle,
+	type SettlementRoleKind,
+} from "/@/utils/settlement";
 import { MY_CUSTOMERS_LABEL, withMyCustomersMetric } from "/@/utils/today-metrics";
 
 const user = useUserStore();
@@ -466,6 +496,21 @@ let requestSeq = 0;
 // 仅美容师形态（SELF + expert）展示并跳列表页；请求失败保持 null（不造 0，整卡隐藏）。
 const staffForma = ref<StaffForma>(null);
 const myCustomersTotal = ref<number | null>(null);
+// 分账结算入口：按会话 scope × identities 推导（员工/店长/经销商/总部可见）
+const settlementRole = ref<SettlementRoleKind>(null);
+const settlementVisible = computed(() => {
+	if (MOCK) return true;
+	return settlementRole.value !== null;
+});
+const settlementSubtitle = computed(() => {
+	if (MOCK && mock.value) {
+		const r = String(mockDemo.value?.role || "");
+		return settlementEntrySubtitle(
+			r === "dealer" ? "dealer" : r === "manager" ? "manager" : "employee"
+		);
+	}
+	return settlementEntrySubtitle(settlementRole.value);
+});
 const shownMetrics = computed(() =>
 	withMyCustomersMetric(today.value.metrics, staffForma.value, myCustomersTotal.value)
 );
@@ -520,6 +565,7 @@ async function loadToday() {
 		const staff: any = results[2] || {};
 		applyIdentity(staff);
 		staffForma.value = resolveStaffForma(staff);
+		settlementRole.value = resolveSettlementRole(staff);
 		if (MOCK && mock.value) mock.value.initRole(user.info);
 		if (seq !== requestSeq) return;
 		if (MOCK) {
@@ -580,6 +626,7 @@ async function loadToday() {
 			guideStores.value = null;
 			guideStoresSummary.value = null;
 			myCustomersTotal.value = null;
+			settlementRole.value = null;
 		}
 	} finally {
 		if (seq === requestSeq) loading.value = false;
@@ -670,6 +717,10 @@ function applyGuideStores(res: MallGuideStores | null) {
 
 function toGuideList() {
 	uni.navigateTo({ url: "/pages/guide/list" });
+}
+
+function toSettlement() {
+	uni.navigateTo({ url: "/pages/settlement/batches" });
 }
 
 function toGuideVisit() {

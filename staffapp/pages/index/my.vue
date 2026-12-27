@@ -151,6 +151,13 @@
 							<cl-icon name="favor-fill" :size="40" />
 						</template>
 					</cl-list-item>
+
+					<!-- 分账结算：员工(美容师/美导)/店长/经销商可见，总部可选只读；非目标角色不显示 -->
+					<cl-list-item v-if="settlementVisible" label="分账结算" @tap="toSettlement">
+						<template #icon>
+							<cl-icon name="wallet-fill" :size="40" />
+						</template>
+					</cl-list-item>
 				</cl-list>
 			</view>
 		</view>
@@ -176,7 +183,18 @@ import { useI18n } from "vue-i18n";
 import Tabbar from "./components/tabbar.vue";
 import AccountSwitch from "/@/components/account-switch.vue";
 import { fallbackMyStats } from "./mock";
-import { mallStaffStats, type MallStaffStatsMonthly } from "/@/cool/service/mall";
+import {
+	getMallStaff,
+	mallStaffIdentity,
+	mallStaffStats,
+	type MallStaffStatsMonthly,
+} from "/@/cool/service/mall";
+import { MOCK } from "/@/config/mock";
+import {
+	resolveSettlementRole,
+	resolveSettlementRoleFromUserInfo,
+	type SettlementRoleKind,
+} from "/@/utils/settlement";
 
 const { router } = useCool();
 const { user } = useStore();
@@ -217,6 +235,35 @@ async function loadMyStats() {
 	}
 }
 
+// 分账结算入口角色：经销商/店长/美容师(美导)/总部可见
+const settlementRole = ref<SettlementRoleKind>(null);
+const settlementVisible = computed(() => settlementRole.value !== null);
+
+async function loadSettlementRole() {
+	if (MOCK) {
+		settlementRole.value = "employee";
+		return;
+	}
+	if (expPersona.value) {
+		settlementRole.value = resolveSettlementRole({
+			scope: expPersona.value.scope,
+			identities: expPersona.value.identities,
+		});
+		return;
+	}
+	try {
+		const staff = await mallStaffIdentity();
+		const resolved = resolveSettlementRole(staff) || resolveSettlementRole(getMallStaff());
+		if (resolved) {
+			settlementRole.value = resolved;
+			return;
+		}
+	} catch (e) {
+		// 会话未建立：回退用户信息推导
+	}
+	settlementRole.value = resolveSettlementRoleFromUserInfo(user.info);
+}
+
 async function refresh() {
 	// 体验模式：不拉真实用户信息、绝不走 logout（会清掉真实登录态）
 	if (experience.active) return;
@@ -237,6 +284,10 @@ function toPoints() {
 	router.push("/pages/points/index");
 }
 
+function toSettlement() {
+	router.push("/pages/settlement/batches");
+}
+
 function toEdit() {
 	router.push("/pages/user/edit");
 }
@@ -252,13 +303,14 @@ function onExitExperience() {
 }
 
 onPullDownRefresh(async () => {
-	await Promise.all([refresh(), loadMyStats()]);
+	await Promise.all([refresh(), loadMyStats(), loadSettlementRole()]);
 	uni.stopPullDownRefresh();
 });
 
 onShow(() => {
 	refresh();
 	loadMyStats();
+	loadSettlementRole();
 });
 </script>
 
