@@ -14,6 +14,10 @@ import { StaffTicketService } from '../src/modules/staff/service/ticket';
 import {
   MALL_NOTIFY_ENDPOINTS,
   StaffTicketPayloadSchema,
+  StaffWecomOAuthUrlRequestSchema,
+  StaffWecomOAuthUrlResponseSchema,
+  StaffWecomOAuthUserRequestSchema,
+  StaffWecomOAuthUserResponseSchema,
   StaffWecomSessionQuerySchema,
   StaffWecomSessionResponseSchema,
 } from '../src/modules/mall/open_mall_contract';
@@ -140,6 +144,70 @@ describe('契约常量与 schema', () => {
     expect(StaffWecomSessionResponseSchema.parse({ userid: 'zhangsan' })).toEqual({
       userid: 'zhangsan',
     });
+  });
+
+  it('企微 OAuth2 授权页端点与四个 schema（与 meiliclub 同名同字段）', () => {
+    expect(MALL_NOTIFY_ENDPOINTS.staffWecomOauthUrl).toBe(
+      '/api/open/staff/wecom-oauth-url'
+    );
+    expect(MALL_NOTIFY_ENDPOINTS.staffWecomOauthUser).toBe(
+      '/api/open/staff/wecom-oauth-user'
+    );
+
+    // StaffWecomOAuthUrlRequest: { redirectUri, state }
+    expect(
+      StaffWecomOAuthUrlRequestSchema.parse({
+        redirectUri: 'https://yima.luolifen.cn/app/staff/login/qywx-oauth/callback',
+        state: 'signed-state',
+      })
+    ).toEqual({
+      redirectUri: 'https://yima.luolifen.cn/app/staff/login/qywx-oauth/callback',
+      state: 'signed-state',
+    });
+    expect(() => StaffWecomOAuthUrlRequestSchema.parse({})).toThrow();
+    expect(() =>
+      StaffWecomOAuthUrlRequestSchema.parse({ redirectUri: '', state: 'x' })
+    ).toThrow();
+    expect(() =>
+      StaffWecomOAuthUrlRequestSchema.parse({
+        redirectUri: 'https://a.example.com/cb',
+        state: '',
+      })
+    ).toThrow();
+
+    // StaffWecomOAuthUrlResponse: { url }
+    expect(
+      StaffWecomOAuthUrlResponseSchema.parse({
+        url: 'https://open.weixin.qq.com/connect/oauth2/authorize?x=1',
+      })
+    ).toEqual({ url: 'https://open.weixin.qq.com/connect/oauth2/authorize?x=1' });
+    expect(() => StaffWecomOAuthUrlResponseSchema.parse({})).toThrow();
+    expect(() => StaffWecomOAuthUrlResponseSchema.parse({ url: '' })).toThrow();
+
+    // StaffWecomOAuthUserRequest: { code }
+    expect(StaffWecomOAuthUserRequestSchema.parse({ code: 'oauth-code' })).toEqual({
+      code: 'oauth-code',
+    });
+    expect(() => StaffWecomOAuthUserRequestSchema.parse({ code: '' })).toThrow();
+    expect(() =>
+      StaffWecomOAuthUserRequestSchema.parse({ code: 'x'.repeat(513) })
+    ).toThrow();
+
+    // StaffWecomOAuthUserResponse: { userid, mobile?, name? }
+    expect(
+      StaffWecomOAuthUserResponseSchema.parse({ userid: 'zhangsan' })
+    ).toEqual({ userid: 'zhangsan' });
+    expect(
+      StaffWecomOAuthUserResponseSchema.parse({
+        userid: 'zhangsan',
+        mobile: '13800138000',
+        name: '张三',
+      })
+    ).toEqual({ userid: 'zhangsan', mobile: '13800138000', name: '张三' });
+    expect(() => StaffWecomOAuthUserResponseSchema.parse({})).toThrow();
+    expect(() =>
+      StaffWecomOAuthUserResponseSchema.parse({ userid: '' })
+    ).toThrow();
   });
 });
 
@@ -883,6 +951,140 @@ describe('企业微信登录 userid 映射优先级与无感认领', () => {
     expect(created).toBeTruthy();
     expect(ensuredStaff).toMatchObject({ id: created.id, unionid: 'o_brand_new' });
     expect(created.personId).toBe(88);
+  });
+
+  it('claimWecomIdentity：无手机号/无 person 命中/多 person/公用号分别返回对应 reason', async () => {
+    // NO_MOBILE
+    {
+      const { svc } = buildLoginService({});
+      await expect(svc.claimWecomIdentity('zhangsan', null)).resolves.toEqual({
+        ok: false,
+        reason: 'NO_MOBILE',
+      });
+      await expect(svc.claimWecomIdentity('zhangsan', '123')).resolves.toEqual({
+        ok: false,
+        reason: 'NO_MOBILE',
+      });
+    }
+    // NO_PERSON_MATCH：not_found / inactive / invalid
+    for (const reason of ['not_found', 'inactive', 'invalid'] as const) {
+      const { svc } = buildLoginService({
+        mobile: '13800138000',
+        resolvePersonByPhone: async () => ({ person: null, reason }),
+      });
+      await expect(
+        svc.claimWecomIdentity('zhangsan', '+86 138-0013-8000')
+      ).resolves.toEqual({ ok: false, reason: 'NO_PERSON_MATCH' });
+    }
+    // MULTIPLE_PERSON
+    {
+      const { svc, binds, saved } = buildLoginService({
+        mobile: '13800138000',
+        resolvePersonByPhone: async () => ({
+          person: null,
+          reason: 'multi',
+          personIds: [1, 2],
+        }),
+      });
+      await expect(
+        svc.claimWecomIdentity('zhangsan', '13800138000')
+      ).resolves.toEqual({ ok: false, reason: 'MULTIPLE_PERSON' });
+      expect(binds).toEqual([]);
+      expect(saved).toEqual([]);
+    }
+    // SHARED_PHONE
+    {
+      const { svc, binds, saved, warns } = buildLoginService({
+        mobile: '13800138000',
+        resolvePersonByPhone: async () => ({
+          person: null,
+          reason: 'shared',
+          personIds: [1],
+        }),
+      });
+      await expect(
+        svc.claimWecomIdentity('zhangsan', '13800138000')
+      ).resolves.toEqual({ ok: false, reason: 'SHARED_PHONE' });
+      expect(binds).toEqual([]);
+      expect(saved).toEqual([]);
+      expect(warns.some(w => w.includes('手机号命中 shared'))).toBe(true);
+    }
+  });
+
+  it('claimWecomIdentity：wecom_userid 已绑他人 / 员工禁用 / 上游异常 / 成功', async () => {
+    const person = { id: 20, name: '张三' };
+    // WECOM_BOUND_OTHER
+    {
+      const { svc, binds, saved } = buildLoginService({
+        mobile: '13800138000',
+        resolvePersonByPhone: async () => ({
+          person,
+          reason: 'ok',
+          personIds: [20],
+        }),
+        wecomPersonIds: [99],
+      });
+      await expect(
+        svc.claimWecomIdentity('zhangsan', '13800138000')
+      ).resolves.toEqual({ ok: false, reason: 'WECOM_BOUND_OTHER' });
+      expect(binds).toEqual([]);
+      expect(saved).toEqual([]);
+    }
+    // STAFF_DISABLED
+    {
+      const { svc, saved } = buildLoginService({
+        staffRows: [{ id: 25, personId: 20, adminId: null, status: 0, isDeleted: 0 }],
+        mobile: '13800138000',
+        resolvePersonByPhone: async () => ({
+          person,
+          reason: 'ok',
+          personIds: [20],
+        }),
+      });
+      await expect(
+        svc.claimWecomIdentity('zhangsan', '13800138000')
+      ).resolves.toEqual({ ok: false, reason: 'STAFF_DISABLED' });
+      expect(saved).toEqual([]);
+    }
+    // UPSTREAM_ERROR：人员主档查询抛错只记 warn 不向外抛
+    {
+      const { svc, warns } = buildLoginService({
+        mobile: '13800138000',
+        resolvePersonByPhone: async () => {
+          throw new Error('db down');
+        },
+      });
+      await expect(
+        svc.claimWecomIdentity('zhangsan', '13800138000')
+      ).resolves.toEqual({ ok: false, reason: 'UPSTREAM_ERROR' });
+      expect(warns.some(w => w.includes('企业微信登录自动认领异常'))).toBe(true);
+    }
+    // 成功：返回 ok + staff，并写回 qywxUserId/personId、身份键与绑定
+    {
+      const { svc, saved, binds, staffRepo } = buildLoginService({
+        staffRows: [{ id: 9, adminId: 5, status: 1, isDeleted: 0, phone: '' }],
+        adminRows: [{ id: 5, name: '张三', status: 1, isDeleted: 0, personId: null }],
+        mobile: '13800138000',
+        resolvePersonByPhone: async () => ({
+          person,
+          reason: 'ok',
+          personIds: [20],
+        }),
+        provisionResult: { adminId: 5, created: true },
+      });
+      const res: any = await svc.claimWecomIdentity(
+        'zhangsan',
+        '+86 138-0013-8000'
+      );
+      expect(res.ok).toBe(true);
+      expect(res.staff.id).toBe(9);
+      expect(staffRepo._rows.find((r: any) => r.id === 9)).toMatchObject({
+        qywxUserId: 'zhangsan',
+        personId: 20,
+      });
+      expect(saved).toEqual([{ staffUserId: 9, userId: 'zhangsan' }]);
+      expect(binds.some((b: any) => b.identityType === 'phone')).toBe(true);
+    }
   });
 });
 

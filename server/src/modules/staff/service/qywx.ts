@@ -10,6 +10,10 @@ import { OpenAppCredentialEntity } from '../../mall/entity/credential';
 import { computeOpenSign } from '../../mall/service/sign';
 import {
   MALL_NOTIFY_ENDPOINTS,
+  StaffWecomOAuthUrlRequestSchema,
+  StaffWecomOAuthUrlResponseSchema,
+  StaffWecomOAuthUserRequestSchema,
+  StaffWecomOAuthUserResponseSchema,
   StaffWecomSessionQuerySchema,
   StaffWecomSessionResponseSchema,
 } from '../../mall/open_mall_contract';
@@ -36,6 +40,24 @@ export interface QywxSessionResult {
 export interface QywxBindTokenPayload {
   userid: string;
   mobile: string | null;
+}
+
+/** 企微 OAuth2 授权 code 换回的身份 */
+export interface WecomOAuthUserResult {
+  userId: string;
+  /** 通讯录手机号（规范化 11 位；未返回/不合法为 null） */
+  mobile: string | null;
+  /** 通讯录姓名（未返回为 null） */
+  name: string | null;
+}
+
+/** 环境变量布尔解析：1/true/yes/on 视为真 */
+function parseEnvFlag(raw: any): boolean {
+  return ['1', 'true', 'yes', 'on'].includes(
+    String(raw ?? '')
+      .trim()
+      .toLowerCase()
+  );
 }
 
 /**
@@ -87,6 +109,9 @@ export class StaffQywxService extends BaseService {
 
   @Config('module.staff.jwt')
   jwtConfig;
+
+  @Config('module.staff.qywx')
+  qywxConfig;
 
   @Logger()
   logger: ILogger;
@@ -192,30 +217,12 @@ export class StaffQywxService extends BaseService {
     }
     try {
       const rawBody = JSON.stringify(parsedQuery.data);
-      const timestamp = String(Math.floor(Date.now() / 1000));
-      const nonce = crypto.randomUUID().replace(/-/g, '');
-      const sign = computeOpenSign(
-        target.appSecret,
-        target.appId,
-        timestamp,
-        nonce,
+      const data = await this.postSigned(
+        target,
+        MALL_NOTIFY_ENDPOINTS.staffWecomSession,
         rawBody
       );
-      const url = `${target.mallBaseUrl}${MALL_NOTIFY_ENDPOINTS.staffWecomSession}`;
-      const res = await axios.post(url, rawBody, {
-        headers: {
-          'Content-Type': 'application/json',
-          'X-App-Id': target.appId,
-          'X-Timestamp': timestamp,
-          'X-Nonce': nonce,
-          'X-Sign': sign,
-          'X-Request-Id': crypto.randomUUID(),
-        },
-        timeout: WECOM_SESSION_TIMEOUT_MS,
-        // 保持 body 原样字符串，保证签名与请求体逐字节一致
-        transformRequest: [(data: any) => data],
-      });
-      const { userId, mobile } = this.parseWecomSessionDetail(res?.data);
+      const { userId, mobile } = this.parseWecomSessionDetail(data);
       this.cacheCode(code, userId, mobile);
       return { userId, mobile };
     } catch (err: any) {
@@ -265,6 +272,191 @@ export class StaffQywxService extends BaseService {
       userId: parsed.data.userid,
       mobile: normalizePhone(rawMobile),
     };
+  }
+
+  /**
+   * 开放通道签名 POST（沿用 wecom-session 的签名口径）
+   * rawBody 必须与签名原文逐字节一致
+   */
+  private async postSigned(
+    target: WecomTarget,
+    endpointPath: string,
+    rawBody: string
+  ): Promise<any> {
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const nonce = crypto.randomUUID().replace(/-/g, '');
+    const sign = computeOpenSign(
+      target.appSecret,
+      target.appId,
+      timestamp,
+      nonce,
+      rawBody
+    );
+    const url = `${target.mallBaseUrl}${endpointPath}`;
+    const res = await axios.post(url, rawBody, {
+      headers: {
+        'Content-Type': 'application/json',
+        'X-App-Id': target.appId,
+        'X-Timestamp': timestamp,
+        'X-Nonce': nonce,
+        'X-Sign': sign,
+        'X-Request-Id': crypto.randomUUID(),
+      },
+      timeout: WECOM_SESSION_TIMEOUT_MS,
+      // 保持 body 原样字符串，保证签名与请求体逐字节一致
+      transformRequest: [(data: any) => data],
+    });
+    return res?.data;
+  }
+
+  /**
+   * 取企微 OAuth2 授权跳转地址（mono 授权页 → meiliclub staff_wecom_oauth_url）
+   */
+  async wecomOAuthUrl(params: {
+    redirectUri: string;
+    state: string;
+  }): Promise<{ url: string }> {
+    const parsed = StaffWecomOAuthUrlRequestSchema.safeParse(params || {});
+    if (!parsed.success) {
+      throw new CoolCommException('企业微信授权参数不合法');
+    }
+    const target = await this.resolveTarget();
+    if (!target) {
+      this.logger.warn(
+        '企业微信授权不可用：未配置美丽俱乐部开放通道凭据或 mallBaseUrl'
+      );
+      throw new StaffQywxUnavailableError('企业微信授权不可用，请稍后重试');
+    }
+    try {
+      const rawBody = JSON.stringify(parsed.data);
+      const data = await this.postSigned(
+        target,
+        MALL_NOTIFY_ENDPOINTS.staffWecomOauthUrl,
+        rawBody
+      );
+      const rawUrl = data?.data?.url ?? data?.url;
+      const resp = StaffWecomOAuthUrlResponseSchema.safeParse({ url: rawUrl });
+      if (!resp.success) {
+        throw new CoolCommException('企业微信授权地址响应缺少 url');
+      }
+      return { url: resp.data.url };
+    } catch (err: any) {
+      const status = err?.response?.status;
+      const message = err?.response?.data?.message;
+      this.logger.warn(
+        `企业微信授权取跳转地址失败: 上游 ${status ?? '无响应'} ${
+          JSON.stringify(err?.response?.data)?.slice(0, 200) ?? ''
+        } ${err?.message || err}`
+      );
+      if (err instanceof StaffQywxUnavailableError) {
+        throw err;
+      }
+      throw new StaffQywxUnavailableError(
+        typeof message === 'string' && message
+          ? `企业微信授权不可用：${message}`
+          : undefined
+      );
+    }
+  }
+
+  /**
+   * 用 OAuth2 授权回调 code 换企微成员身份（mono 授权页 → meiliclub staff_wecom_oauth_user）
+   * 兼容 meiliclub 全局响应包装 { success, statusCode, data } 与裸响应
+   */
+  async wecomOAuthUser(params: {
+    code: string;
+  }): Promise<WecomOAuthUserResult> {
+    const parsed = StaffWecomOAuthUserRequestSchema.safeParse(params || {});
+    if (!parsed.success) {
+      throw new CoolCommException('缺少企业微信授权码');
+    }
+    const target = await this.resolveTarget();
+    if (!target) {
+      this.logger.warn(
+        '企业微信授权不可用：未配置美丽俱乐部开放通道凭据或 mallBaseUrl'
+      );
+      throw new StaffQywxUnavailableError('企业微信授权不可用，请稍后重试');
+    }
+    try {
+      const rawBody = JSON.stringify(parsed.data);
+      const data = await this.postSigned(
+        target,
+        MALL_NOTIFY_ENDPOINTS.staffWecomOauthUser,
+        rawBody
+      );
+      return this.parseWecomOAuthUser(data);
+    } catch (err: any) {
+      const status = err?.response?.status;
+      const message = err?.response?.data?.message;
+      this.logger.warn(
+        `企业微信授权换取身份失败: 上游 ${status ?? '无响应'} ${
+          JSON.stringify(err?.response?.data)?.slice(0, 200) ?? ''
+        } ${err?.message || err}`
+      );
+      if (err instanceof StaffQywxUnavailableError) {
+        throw err;
+      }
+      throw new StaffQywxUnavailableError(
+        typeof message === 'string' && message
+          ? `企业微信授权不可用：${message}`
+          : undefined
+      );
+    }
+  }
+
+  /** 解析 staff_wecom_oauth_user 响应：{ userid, mobile?, name? } */
+  parseWecomOAuthUser(data: any): WecomOAuthUserResult {
+    const rawUserId = data?.data?.userid ?? data?.userid;
+    const rawMobile = data?.data?.mobile ?? data?.mobile;
+    const rawName = data?.data?.name ?? data?.name;
+    const payload: any = { userid: rawUserId };
+    if (rawMobile !== undefined && rawMobile !== null) {
+      payload.mobile = rawMobile;
+    }
+    if (rawName !== undefined && rawName !== null) {
+      payload.name = rawName;
+    }
+    const parsed = StaffWecomOAuthUserResponseSchema.safeParse(payload);
+    if (!parsed.success) {
+      throw new CoolCommException(
+        `企业微信授权失败：${data?.message || '获取企业微信身份失败'}`
+      );
+    }
+    return {
+      userId: parsed.data.userid,
+      mobile: normalizePhone(parsed.data.mobile),
+      name:
+        typeof parsed.data.name === 'string' && parsed.data.name.trim()
+          ? parsed.data.name.trim()
+          : null,
+    };
+  }
+
+  /** 企微 OAuth 授权页开关（STAFF_QYWX_OAUTH_ENABLED，默认关闭） */
+  isWecomOAuthEnabled(): boolean {
+    const cfg = (this as any).qywxConfig;
+    if (cfg && typeof cfg === 'object' && 'oauthEnabled' in cfg) {
+      return !!cfg.oauthEnabled;
+    }
+    return parseEnvFlag(process.env.STAFF_QYWX_OAUTH_ENABLED);
+  }
+
+  /**
+   * mono 对外基址（用于拼 OAuth 回调地址），无尾斜杠；未配置返回空串
+   * 配置项 module.staff.qywx.oauthBaseUrl，环境变量 APP_BASE_URL（兼容 SERVER_URL）
+   */
+  getWecomOAuthBaseUrl(): string {
+    const cfg = (this as any).qywxConfig;
+    if (
+      cfg &&
+      typeof cfg === 'object' &&
+      typeof cfg.oauthBaseUrl === 'string' &&
+      cfg.oauthBaseUrl
+    ) {
+      return cfg.oauthBaseUrl.trim().replace(/\/+$/, '');
+    }
+    const raw = process.env.APP_BASE_URL || process.env.SERVER_URL || '';
+    return String(raw).trim().replace(/\/+$/, '');
   }
 
   /**

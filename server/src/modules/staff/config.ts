@@ -1,5 +1,13 @@
 import { ModuleConfig } from '@cool-midway/core';
 
+/** 环境变量布尔解析：1/true/yes/on 视为真 */
+const envFlag = (raw: any): boolean =>
+  ['1', 'true', 'yes', 'on'].includes(
+    String(raw ?? '')
+      .trim()
+      .toLowerCase()
+  );
+
 /**
  * 模块配置
  */
@@ -34,6 +42,19 @@ export default () => {
         secret: '',
         token: '',
       },
+    },
+    // 企业微信 OAuth2 授权页（H5）
+    qywx: {
+      // 是否开启授权页入口（默认关闭）；开启后 /app/staff/login/qywx 的
+      // QYWX_NOT_BOUND 失败体 data.oauthEnabled 为 true，员工端据此展示授权入口
+      oauthEnabled: envFlag(process.env.STAFF_QYWX_OAUTH_ENABLED),
+      // mono 对外基址（如 https://yima.luolifen.cn），用于拼 OAuth 回调地址；
+      // 未配置时授权页 start 返回可读错误页。环境变量 APP_BASE_URL（兼容 SERVER_URL）
+      oauthBaseUrl: String(
+        process.env.APP_BASE_URL || process.env.SERVER_URL || ''
+      )
+        .trim()
+        .replace(/\/+$/, ''),
     },
     // jwt
     jwt: {
