@@ -67,6 +67,23 @@ function applyPlanToSnapshot(input: BackfillInput, plan: BackfillPlan): Backfill
       isShared: it.isShared,
     });
   }
+  // 同步模拟存量标记刷新
+  for (const u of plan.refresh?.personPhoneKind ?? []) {
+    const p = next.persons!.find(x => Number(x.id) === u.personId);
+    if (p) p.phoneKind = u.to;
+  }
+  for (const u of plan.refresh?.identityShared ?? []) {
+    const it = next.identities!.find(
+      x =>
+        (u.identityId != null && x.id === u.identityId) ||
+        (x.personId === u.personId &&
+          x.sourceTable === u.sourceTable &&
+          x.sourceId === u.sourceId &&
+          x.identityType === u.identityType &&
+          x.identityValue === u.identityValue)
+    );
+    if (it) it.isShared = u.to;
+  }
   return next;
 }
 
@@ -178,26 +195,43 @@ describe('系统内置/机器人账号打标排除', () => {
 });
 
 describe('公用号判定', () => {
-  it('命中 dealer_dealer.phone → phoneKind=shared、不跨账号合并、进人工清单', () => {
+  it('单 person 手机号命中 dealer_dealer.phone → 仍为 personal，不标 shared、不进人工清单', () => {
     const plan = planPersonBackfill({
       dealerPhones: ['0571-88888888', '13900139000'],
       baseUsers: [
         { id: 1, username: 'u1', name: '张三', phone: '13900139000' },
-        { id: 2, username: 'u2', name: '李四', phone: '139-0013-9000' },
       ],
     });
-    // 公用号不自动合并：两条账号各自建 shared 主档
-    expect(plan.newPersons).toHaveLength(2);
-    expect(plan.newPersons.every(p => p.phoneKind === 'shared')).toBe(true);
-    expect(plan.newPersons[0].key).not.toBe(plan.newPersons[1].key);
-    expect(plan.bindings.every(b => b.rule === 'shared_phone_seed')).toBe(true);
-    // 不写进自动匹配索引：其他来源同号不能自动匹配
-    expect(
-      plan.identities.filter(i => i.sourceTable === 'base_sys_user').every(i => i.isShared === 1)
-    ).toBe(true);
-    const sharedManual = plan.manual.filter(m => m.reasonCode === 'SHARED_PHONE');
-    expect(sharedManual).toHaveLength(2);
-    expect(sharedManual[0].candidatePersonRefs.length).toBeGreaterThanOrEqual(2);
+    expect(plan.newPersons).toHaveLength(1);
+    expect(plan.newPersons[0].phoneKind).toBe('personal');
+    expect(plan.bindings).toHaveLength(1);
+    expect(plan.bindings[0].rule).toBe('new_person_phone');
+    const phoneIdentity = plan.identities.find(
+      i => i.sourceTable === 'base_sys_user' && i.identityType === 'phone'
+    )!;
+    expect(phoneIdentity.isShared).toBe(0);
+    expect(plan.manual.filter(m => m.reasonCode === 'SHARED_PHONE')).toHaveLength(0);
+    // dealer 命中仅作为提示统计，不影响标记
+    expect(plan.refresh.stats.dealerHintPersons).toBe(0);
+    expect(plan.refresh.stats.sharedPhoneCount).toBe(0);
+  });
+
+  it('同号同名且命中 dealer_dealer.phone → 归并为一个 personal person，不算 shared', () => {
+    const plan = planPersonBackfill({
+      dealerPhones: ['13900139000'],
+      baseUsers: [
+        { id: 1, username: 'u1', name: '张三', phone: '13900139000' },
+        { id: 2, username: 'u2', name: '张三', phone: '139-0013-9000' },
+      ],
+    });
+    expect(plan.newPersons).toHaveLength(1);
+    expect(plan.newPersons[0].phoneKind).toBe('personal');
+    expect(plan.bindings).toHaveLength(2);
+    expect(new Set(plan.bindings.map(b => b.personRef)).size).toBe(1);
+    expect(plan.bindings[0].rule).toBe('new_person_phone');
+    expect(plan.bindings[1].rule).toBe('phone_unique');
+    expect(plan.identities.every(i => i.isShared === 0)).toBe(true);
+    expect(plan.manual).toHaveLength(0);
   });
 
   it('同号异名（非 dealer 电话）也判定 shared，不合并，双方进人工清单', () => {
@@ -442,7 +476,7 @@ describe('user_info 回填规则', () => {
 });
 
 describe('人工清单与冲突', () => {
-  it('同手机号命中多个已有 person → PHONE_MULTI_MATCH，输出脱敏与候选 personId', () => {
+  it('同手机号命中多个已有 person → 判定 shared，走 SHARED_PHONE 人工清单并输出脱敏与候选', () => {
     const plan = planPersonBackfill({
       persons: [
         { id: 7, name: '甲', phone: '13800138000', phoneKind: 'personal', status: 1 },
@@ -451,11 +485,14 @@ describe('人工清单与冲突', () => {
       guides: [{ id: 3, name: '丙', phone: '13800138000' }],
     });
     const m = plan.manual.find(x => x.sourceTable === 'user_guide' && x.sourceId === 3)!;
-    expect(m.reasonCode).toBe('PHONE_MULTI_MATCH');
+    expect(m.reasonCode).toBe('SHARED_PHONE');
     expect(m.phone).toBe('138****8000');
     expect(m.candidatePersonIds.sort()).toEqual([7, 8]);
     expect(m.suggestedAction).toBeTruthy();
     expect(plan.bindings).toHaveLength(0);
+    // 存量刷新：两个主档均为 personal -> shared，phone 身份行 isShared 0 -> 1
+    expect(plan.refresh.personPhoneKind).toHaveLength(2);
+    expect(plan.refresh.personPhoneKind.every(u => u.to === 'shared')).toBe(true);
   });
 
   it('非空非法手机号进 INVALID_PHONE 人工清单', () => {
@@ -673,6 +710,194 @@ describe('同一来源行多身份键', () => {
     const second = planPersonBackfill(afterFirst);
     expect(second.identities).toHaveLength(0);
     expect(second.stats.identityRowsPlanned).toBe(0);
+  });
+});
+
+describe('存量标记刷新（幂等）', () => {
+  it('单 person 手机号与 dealer_dealer.phone 重合：存量 shared 刷新为 personal，isShared 1→0', () => {
+    const input: BackfillInput = {
+      dealerPhones: ['13900139000'],
+      persons: [
+        {
+          id: 10,
+          name: '张三',
+          phone: '13900139000',
+          phoneKind: 'shared',
+          status: 1,
+        },
+      ],
+      identities: [
+        {
+          id: 100,
+          personId: 10,
+          identityType: 'phone',
+          identityValue: '13900139000',
+          sourceTable: 'base_sys_user',
+          sourceId: 1,
+          isShared: 1,
+        },
+        {
+          id: 101,
+          personId: 10,
+          identityType: 'unionid',
+          identityValue: 'o_union',
+          sourceTable: 'staff_staff',
+          sourceId: 2,
+          isShared: 1,
+        },
+      ],
+      baseUsers: [
+        {
+          id: 1,
+          username: 'zs',
+          name: '张三',
+          phone: '13900139000',
+          personId: 10,
+        },
+      ],
+    };
+    const plan = planPersonBackfill(input);
+    expect(plan.newPersons).toHaveLength(0);
+    expect(plan.bindings).toHaveLength(0);
+    expect(plan.identities).toHaveLength(0);
+    expect(plan.refresh.personPhoneKind).toEqual([
+      { personId: 10, phone: '13900139000', from: 'shared', to: 'personal' },
+    ]);
+    expect(plan.refresh.identityShared).toEqual([
+      {
+        identityId: 100,
+        personId: 10,
+        identityType: 'phone',
+        identityValue: '13900139000',
+        sourceTable: 'base_sys_user',
+        sourceId: 1,
+        from: 1,
+        to: 0,
+      },
+    ]);
+    // 非 phone 身份行保持不动
+    expect(
+      plan.refresh.identityShared.some(u => u.identityType !== 'phone')
+    ).toBe(false);
+    expect(plan.refresh.stats).toMatchObject({
+      sharedPhoneCount: 0,
+      dealerHintPersons: 1,
+      personPhoneKindChanged: 1,
+      phoneIdentitySharedChanged: 1,
+      personPhoneKindBefore: { shared: 1 },
+      personPhoneKindAfter: { personal: 1 },
+      phoneIdentitySharedBefore: { '1': 1 },
+      phoneIdentitySharedAfter: { '0': 1 },
+    });
+    // 再跑一次幂等：0 变化
+    const after = applyPlanToSnapshot(input, plan);
+    const second = planPersonBackfill(after);
+    expect(second.refresh.personPhoneKind).toHaveLength(0);
+    expect(second.refresh.identityShared).toHaveLength(0);
+    expect(second.refresh.stats.personPhoneKindChanged).toBe(0);
+    expect(second.refresh.stats.phoneIdentitySharedChanged).toBe(0);
+  });
+
+  it('同号多 person：personal 刷新为 shared，phone 身份行 isShared 0→1', () => {
+    const input: BackfillInput = {
+      persons: [
+        { id: 11, name: '林静', phone: '18965885858', phoneKind: 'personal', status: 1 },
+        { id: 12, name: '林静', phone: '18965885858', phoneKind: 'personal', status: 1 },
+      ],
+      identities: [
+        {
+          id: 110,
+          personId: 11,
+          identityType: 'phone',
+          identityValue: '18965885858',
+          sourceTable: 'user_expert',
+          sourceId: 1,
+          isShared: 0,
+        },
+        {
+          id: 111,
+          personId: 12,
+          identityType: 'phone',
+          identityValue: '18965885858',
+          sourceTable: 'user_expert',
+          sourceId: 2,
+          isShared: 0,
+        },
+      ],
+    };
+    const plan = planPersonBackfill(input);
+    expect(plan.refresh.personPhoneKind).toHaveLength(2);
+    expect(plan.refresh.personPhoneKind.every(u => u.to === 'shared')).toBe(true);
+    expect(plan.refresh.identityShared).toHaveLength(2);
+    expect(plan.refresh.identityShared.every(u => u.to === 1)).toBe(true);
+    const second = planPersonBackfill(applyPlanToSnapshot(input, plan));
+    expect(second.refresh.personPhoneKind).toHaveLength(0);
+    expect(second.refresh.identityShared).toHaveLength(0);
+  });
+
+  it('无手机号主档刷新为 unknown；同号同名单 person 保持 personal', () => {
+    const input: BackfillInput = {
+      persons: [
+        { id: 20, name: '无号', phone: null, phoneKind: 'shared', status: 1 },
+        { id: 21, name: '张三', phone: '13800138000', phoneKind: 'personal', status: 1 },
+      ],
+      identities: [
+        {
+          id: 200,
+          personId: 21,
+          identityType: 'phone',
+          identityValue: '13800138000',
+          sourceTable: 'base_sys_user',
+          sourceId: 1,
+          isShared: 0,
+        },
+      ],
+      baseUsers: [
+        { id: 1, username: 'zs', name: '张三', phone: '13800138000', personId: 21 },
+        { id: 2, username: 'zs2', name: '张三', phone: '13800138000', personId: 21 },
+      ],
+    };
+    const plan = planPersonBackfill(input);
+    expect(plan.refresh.personPhoneKind).toEqual([
+      { personId: 20, phone: null, from: 'shared', to: 'unknown' },
+    ]);
+    expect(plan.refresh.identityShared).toHaveLength(0);
+    expect(plan.refresh.stats.personPhoneKindAfter).toMatchObject({
+      unknown: 1,
+      personal: 1,
+    });
+  });
+
+  it('同号异名跨来源（即使尚未形成多主档）也判定 shared', () => {
+    const input: BackfillInput = {
+      persons: [
+        { id: 30, name: '谢翠连', phone: '13859591008', phoneKind: 'shared', status: 1 },
+      ],
+      identities: [
+        {
+          id: 300,
+          personId: 30,
+          identityType: 'phone',
+          identityValue: '13859591008',
+          sourceTable: 'base_sys_user',
+          sourceId: 1,
+          isShared: 1,
+        },
+      ],
+      baseUsers: [
+        { id: 1, username: 'xcl', name: '谢翠连', phone: '13859591008', personId: 30 },
+      ],
+      experts: [
+        { id: 2, name: '谢翠莲', phone: '13859591008', adminUserId: null },
+      ],
+    };
+    const plan = planPersonBackfill(input);
+    expect(plan.refresh.personPhoneKind).toHaveLength(0);
+    expect(plan.refresh.identityShared).toHaveLength(0);
+    const m = plan.manual.find(
+      x => x.sourceTable === 'user_expert' && x.sourceId === 2
+    )!;
+    expect(m.reasonCode).toBe('SHARED_PHONE');
   });
 });
 
