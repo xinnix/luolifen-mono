@@ -52,9 +52,12 @@ export function resolveQywxNotBoundAction(input: QywxOauthActionInput): QywxNotB
 	return fromOauthReturn ? "oauth-prompt" : "oauth";
 }
 
-/** 授权页路径 + bindToken 查询参数（每次使用当前 bindToken） */
-export function buildQywxOauthPageUrl(bindToken: string): string {
-	return `${QYWX_OAUTH_PAGE_PATH}?bindToken=${encodeURIComponent(bindToken)}`;
+/**
+ * 授权页路径（授权页 H5 已迁至美丽俱乐部端，入口由 web-view 直接打开 mallHost 地址，
+ * 小程序侧授权页不再需要携带 bindToken 查询参数）
+ */
+export function buildQywxOauthPageUrl(): string {
+	return QYWX_OAUTH_PAGE_PATH;
 }
 
 /** 最小同步存储接口（与 cool/utils/storage 的 get/set/remove 兼容，便于单测注入） */

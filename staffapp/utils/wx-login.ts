@@ -116,12 +116,16 @@ export function getQywxOauthEnabled(err: any): boolean {
 
 /**
  * 拼接企业微信 OAuth2 授权 H5 入口地址：
- * <mono API 基址>/app/staff/login/qywx-oauth/start?bindToken=<encodeURIComponent(bindToken)>
+ * <meiliclub 对外基址>/api/staff/qywx-oauth/start
+ * 授权页由美丽俱乐部端承载（自行生成签名 state → 302 企微授权 → 回调匹配并写入 mono），
+ * 无需 bindToken 参数；bindToken 仅保留给微信/账号登录回落携带绑定。
  */
-export function buildQywxOauthStartUrl(apiBaseUrl: string, bindToken: string): string {
-	const base = String(apiBaseUrl || "").replace(/\/+$/, "");
-	if (!base || !bindToken) {
+export function buildQywxOauthStartUrl(mallBaseUrl: string): string {
+	const base = String(mallBaseUrl || "")
+		.trim()
+		.replace(/\/+$/, "");
+	if (!base) {
 		return "";
 	}
-	return `${base}/app/staff/login/qywx-oauth/start?bindToken=${encodeURIComponent(bindToken)}`;
+	return `${base}/api/staff/qywx-oauth/start`;
 }

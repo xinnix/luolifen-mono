@@ -431,10 +431,10 @@ const qywxOauthFlow = createQywxOauthFlow({
 		uni.showToast({ title: QYWX_NOT_BOUND_GUIDE, icon: "none" });
 		await wxLogin();
 	},
-	onOauthRedirect: (bindToken: string) => {
+	onOauthRedirect: () => {
 		// 先写等待标记再跳转授权页，返回时 onShow 据此自动重试
 		markQywxOauthPending(storage);
-		uni.navigateTo({ url: buildQywxOauthPageUrl(bindToken) });
+		uni.navigateTo({ url: buildQywxOauthPageUrl() });
 	},
 });
 

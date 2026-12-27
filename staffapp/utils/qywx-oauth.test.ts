@@ -124,8 +124,8 @@ describe("未绑定动作判定", () => {
 });
 
 describe("授权页路径与一次性返回标记", () => {
-	it("授权页路径拼接编码后的 bindToken", () => {
-		expect(buildQywxOauthPageUrl("a+b")).toBe("/pages/user/qywx-oauth?bindToken=a%2Bb");
+	it("授权页路径不再携带 bindToken 查询参数", () => {
+		expect(buildQywxOauthPageUrl()).toBe("/pages/user/qywx-oauth");
 	});
 
 	it("等待标记与返回标记只消费一次，且消费后同时清空", () => {
