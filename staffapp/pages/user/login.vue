@@ -270,6 +270,8 @@ import { useI18n } from "vue-i18n";
 import { warmUpMallSession } from "/@/cool/service/mall";
 import {
 	QYWX_NOT_BOUND_GUIDE,
+	getQywxBindParams,
+	getQywxBindToken,
 	getQywxLoginErrorMessage,
 	getWxEntryLabel,
 	getWxLoginErrorMessage,
@@ -339,12 +341,21 @@ const wxEntryLabel = computed(() => getWxEntryLabel(inWorkEnv.value));
 // 企业微信登录 code：企微内登录失败后，微信/账号登录请求携带它顺手绑定员工账号
 const qywxCode = ref("");
 
+// 企微未绑定后服务端下发的短时 bindToken：微信/账号登录请求优先携带它完成绑定
+const qywxBindToken = ref("");
+
 // 企微未绑定后进入微信登录 + 手机号绑定流程时的引导文案（空串表示不在该流程）
 const qywxBindGuide = ref("");
 
+// 清空企微绑定状态（登录成功后调用，避免旧凭证跨会话复用）
+function clearQywxBindState() {
+	qywxBindToken.value = "";
+	qywxCode.value = "";
+}
+
 // 静默获取企业微信登录 code（仅企微环境；失败不阻断微信/账号登录，仅无法顺手绑定）
 async function ensureQywxCode() {
-	if (!inWorkEnv.value || qywxCode.value) {
+	if (!inWorkEnv.value || qywxCode.value || qywxBindToken.value) {
 		return;
 	}
 	try {
@@ -363,6 +374,7 @@ async function qywxLogin() {
 	loading.value = true;
 	bindError.value = "";
 	qywxBindGuide.value = "";
+	clearQywxBindState();
 	let fallbackToWx = false;
 	try {
 		const code = await wx.qyLoginCode();
@@ -371,12 +383,19 @@ async function qywxLogin() {
 		// 设置token（与普通登录成功后的状态写入一致）
 		user.setToken(result);
 		await user.get();
+		clearQywxBindState();
 		uni.showToast({ title: "企业微信登录成功", icon: "none" });
 		checkAdminBinding();
 	} catch (err: any) {
 		if (isQywxNotBoundError(err)) {
-			// 首次企业微信登录未绑定员工账号：保留 qywxCode，转入微信登录 + 手机号绑定流程，
-			// 由 wxLogin 携带 qywxCode 在服务端自动写回员工行 qywxUserId
+			// 首次企业微信登录未绑定员工账号：保存短时 bindToken，转入微信登录 + 手机号绑定流程，
+			// 由 wxLogin / accountLogin 携带 bindToken 在服务端写回员工行 qywxUserId。
+			// bindToken 有效时清掉一次性 qywxCode，避免跨请求复用已消费的 code。
+			const bindToken = getQywxBindToken(err);
+			if (bindToken) {
+				qywxBindToken.value = bindToken;
+				qywxCode.value = "";
+			}
 			fallbackToWx = true;
 		} else {
 			// 其余失败路径在页面展示服务端 / 企微错误信息
@@ -406,8 +425,9 @@ const accountForm = reactive({
 
 // 登录完成统一出口：快照落盘 + 跳转
 function finishLogin(loginType: "account" | "mini", username?: string) {
-	// 企微绑定引导已完成，清空引导状态
+	// 企微绑定引导已完成，清空引导状态与一次性绑定凭证
 	qywxBindGuide.value = "";
+	clearQywxBindState();
 	// 把当前会话（含 token/userInfo）写入本地账号快照，供切换账号使用
 	account.syncCurrent(loginType, username);
 	type.value = loginType;
@@ -429,12 +449,12 @@ async function accountLogin() {
 	}
 	accountLoading.value = true;
 	try {
-		// 企微内账号登录同样携带 qywxCode 顺手绑定企微 userid
+		// 企微内账号登录同样携带 bindToken / qywxCode 顺手绑定企微 userid
 		await ensureQywxCode();
 		const result = await service.staff.login.account({
 			username: accountForm.username,
 			password: accountForm.password,
-			...(qywxCode.value ? { qywxCode: qywxCode.value } : {}),
+			...getQywxBindParams(qywxBindToken.value, qywxCode.value),
 		});
 		// 设置token
 		user.setToken(result);
@@ -468,7 +488,7 @@ async function wxLogin() {
 	const appId = uni.getAccountInfoSync().miniProgram.appId;
 
 	try {
-		// 企微内点击「使用微信登录」时先取 qywxCode，请求携带它顺手绑定员工账号
+		// 企微内点击「使用微信登录」时先取 bindToken / qywxCode，请求携带它顺手绑定员工账号
 		await ensureQywxCode();
 		const res = await wx.miniLogin();
 
@@ -480,11 +500,14 @@ async function wxLogin() {
 			iv: res.iv,
 			signature: res.signature,
 			// 企微内自动登录未绑定后回落微信登录时，顺手把企微 userid 绑到员工行
-			...(qywxCode.value ? { qywxCode: qywxCode.value } : {}),
+			...getQywxBindParams(qywxBindToken.value, qywxCode.value),
 		};
 
 		// 调用第一步登录接口
 		const result = await service.staff.login.mini(loginData);
+
+		// 绑定凭证已随登录请求消费，清空避免跨会话复用
+		clearQywxBindState();
 
 		// 设置token
 		user.setToken(result);

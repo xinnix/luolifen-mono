@@ -10,6 +10,7 @@ import { StaffWxService } from './wx';
 import { BaseSysUserEntity } from '../../base/entity/sys/user';
 import { BaseSysUserService } from '../../base/service/sys/user';
 import { StaffProvisionService } from './provision';
+import { BasePersonService } from '../../base/service/person';
 
 /**
  * 用户信息
@@ -34,8 +35,11 @@ export class StaffStaffService extends BaseService {
   @Inject()
   staffProvisionService: StaffProvisionService;
 
+  @Inject()
+  basePersonService: BasePersonService;
+
   /**
-   * 绑定小程序手机号
+   * 绑定小程序手机号（同时统一写入人员主档 phone 身份键，失败不阻断旧流程）
    * @param userId
    * @param code
    * @param encryptedData
@@ -47,6 +51,44 @@ export class StaffStaffService extends BaseService {
       { id: Equal(userId) },
       { phone: phone.phoneNumber }
     );
+    if (this.basePersonService) {
+      try {
+        const staff = await this.staffStaffEntity.findOneBy({
+          id: Equal(userId),
+        });
+        if (staff) {
+          const target = { ...staff, phone: phone.phoneNumber };
+          const personId =
+            target.personId && Number(target.personId) > 0
+              ? Number(target.personId)
+              : await this.basePersonService.ensureStaffPerson(target);
+          if (personId) {
+            const res = await this.basePersonService.bindIdentity({
+              personId,
+              identityType: 'phone',
+              identityValue: phone.phoneNumber,
+              sourceTable: 'staff_staff',
+              sourceId: Number(userId),
+              isPrimary: 1,
+              verified: 1,
+            });
+            if (!res.ok) {
+              console.warn(
+                `[staff-bindPhone] 员工 ${userId} 写人员主档 phone 身份键失败: ${
+                  res.reason
+                } ${(res.conflictPersonIds || []).join(',')}`
+              );
+            }
+          }
+        }
+      } catch (err: any) {
+        console.warn(
+          `[staff-bindPhone] 员工 ${userId} 挂接人员主档失败（不影响绑定手机号）: ${
+            err?.message || err
+          }`
+        );
+      }
+    }
     return phone;
   }
 

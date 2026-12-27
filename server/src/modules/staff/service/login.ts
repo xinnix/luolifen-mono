@@ -1,4 +1,4 @@
-import { Config, Inject, Provide } from '@midwayjs/core';
+import { Config, Inject, Logger, ILogger, Provide } from '@midwayjs/core';
 import { BaseService, CoolCommException } from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
 import { Equal, Repository } from 'typeorm';
@@ -9,7 +9,10 @@ import { BaseSysUserEntity } from '../../base/entity/sys/user';
 import { v1 as uuid } from 'uuid';
 import * as md5 from 'md5';
 import { PluginService } from '../../plugin/service/info';
-import { QYWX_NOT_BOUND, StaffQywxService } from './qywx';
+import { QYWX_NOT_BOUND, QywxSessionResult, StaffQywxService } from './qywx';
+import { BasePersonService } from '../../base/service/person';
+import { StaffProvisionService } from './provision';
+import { normalizePhone } from '../../base/person_backfill';
 
 /**
  * 登录
@@ -28,11 +31,20 @@ export class StaffLoginService extends BaseService {
   @Inject()
   staffQywxService: StaffQywxService;
 
+  @Inject()
+  basePersonService: BasePersonService;
+
+  @Inject()
+  staffProvisionService: StaffProvisionService;
+
   @Config('module.staff.jwt')
   jwtConfig;
 
   @Inject()
   pluginService: PluginService;
+
+  @Logger()
+  logger: ILogger;
 
   /**
    * 保存微信信息
@@ -59,8 +71,15 @@ export class StaffLoginService extends BaseService {
    * @param loginData 登录数据对象
    */
   async mini(loginData) {
-    const { code, encryptedData, iv, phoneCode, signature, qywxCode } =
-      loginData;
+    const {
+      code,
+      encryptedData,
+      iv,
+      phoneCode,
+      signature,
+      qywxCode,
+      qywxBindToken,
+    } = loginData;
 
     // 如果没有phoneCode，说明是第一步微信登录
     if (!phoneCode) {
@@ -74,7 +93,7 @@ export class StaffLoginService extends BaseService {
       if (wxUserInfo) {
         // 保存微信信息
         wxUserInfo = await this.saveWxInfo(wxUserInfo);
-        return await this.wxLoginWithBind(wxUserInfo, qywxCode);
+        return await this.wxLoginWithBind(wxUserInfo, qywxCode, qywxBindToken);
       }
     } else {
       // 如果有phoneCode，说明是完整登录（包含手机号）
@@ -88,35 +107,50 @@ export class StaffLoginService extends BaseService {
       if (wxUserInfo) {
         // 保存微信信息
         wxUserInfo = await this.saveWxInfo(wxUserInfo);
-        return await this.wxLoginWithBind(wxUserInfo, qywxCode);
+        return await this.wxLoginWithBind(wxUserInfo, qywxCode, qywxBindToken);
       }
     }
   }
 
   /**
-   * 微信登录签发 + 可选顺手绑定企业微信 userid（qywxCode 交换失败不影响登录）
+   * 微信登录签发 + 可选顺手绑定企业微信 userid（优先 bindToken，旧 qywxCode 兼容）
    */
-  async wxLoginWithBind(wxUserInfo, qywxCode?: string) {
+  async wxLoginWithBind(wxUserInfo, qywxCode?: string, qywxBindToken?: string) {
     const result = await this.wxLoginToken(wxUserInfo);
-    if (qywxCode) {
+    if (qywxBindToken || qywxCode) {
       const unionid = wxUserInfo.unionid
         ? wxUserInfo.unionid
         : wxUserInfo.openid;
       const staff = await this.staffStaffEntity.findOneBy({ unionid });
       if (staff) {
-        await this.staffQywxService.bindStaff(staff.id, qywxCode);
+        await this.staffQywxService.bindStaff(
+          staff.id,
+          qywxCode,
+          qywxBindToken
+        );
       }
     }
     return result;
   }
 
   /**
-   * 企业微信登录（企微内 wx.qy.login 得 code -> userid -> 映射员工账号并签发）
+   * 企业微信登录（企微内 wx.qy.login 得 code -> userid + 可选 mobile -> 映射员工账号并签发）
    * 映射顺序：staff_staff.qywxUserId 命中 -> base_sys_user.qywxUserId 命中其关联 staff 行；
-   * 均未命中返回 QYWX_NOT_BOUND 业务码，不签发 token。
+   * 均未命中且 mobile 合法时按人员主档唯一手机号自动认领（含创建占位 staff 行）；
+   * 仍不命中返回 QYWX_NOT_BOUND 业务码 + 短时 bindToken，不签发 token。
    */
   async qywxLogin(params: { code: string }) {
-    const userid = await this.staffQywxService.code2UserId(params?.code);
+    let session: QywxSessionResult;
+    if (typeof (this.staffQywxService as any).code2Session === 'function') {
+      session = await this.staffQywxService.code2Session(params?.code);
+    } else {
+      session = {
+        userId: await this.staffQywxService.code2UserId(params?.code),
+        mobile: null,
+      };
+    }
+    const userid = session.userId;
+    const mobile = normalizePhone(session.mobile) || null;
 
     // 1、先按员工行已绑定的 qywxUserId 命中
     let staff = await this.staffStaffEntity.findOneBy({ qywxUserId: userid });
@@ -142,17 +176,283 @@ export class StaffLoginService extends BaseService {
       }
     }
 
+    // 3、两级映射均未命中：按人员主档唯一手机号无感认领
+    if (!staff && mobile && this.basePersonService) {
+      try {
+        staff = await this.tryClaimByMobile(mobile, userid);
+      } catch (err) {
+        if (err instanceof CoolCommException) {
+          throw err;
+        }
+        this.logger?.warn?.(
+          `企业微信登录自动认领异常（回落未绑定）: ${err?.message || err}`
+        );
+      }
+    }
+
     if (!staff) {
-      return {
-        code: QYWX_NOT_BOUND,
-        message: '企业微信账号未绑定员工账号，请使用微信或账号密码登录',
-      };
+      return this.qywxNotBoundResult(userid, mobile);
     }
     if (staff.status === 0) {
       throw new CoolCommException('该账号已被禁用，请联系管理员');
     }
+    // 确保员工行已挂人员主档（员工票 personExtId 依赖）
+    if (!staff.personId && this.basePersonService) {
+      try {
+        const personId = await this.basePersonService.ensureStaffPerson(staff);
+        if (personId) {
+          staff.personId = personId;
+        }
+      } catch (err: any) {
+        this.logger?.warn?.(
+          `员工 ${staff.id} 挂接人员主档失败（不影响登录）: ${
+            err?.message || err
+          }`
+        );
+      }
+    }
 
     return await this.qywxLoginResult(staff);
+  }
+
+  /** 未绑定业务返回（携带短时 bindToken，保持 code=QYWX_NOT_BOUND 约定） */
+  private qywxNotBoundResult(
+    userid: string,
+    mobile: string | null,
+    message = '企业微信账号未绑定员工账号，请使用微信或账号密码登录'
+  ) {
+    const res: any = {
+      code: QYWX_NOT_BOUND,
+      message,
+    };
+    if (typeof this.staffQywxService.createBindToken === 'function') {
+      res.bindToken = this.staffQywxService.createBindToken(userid, mobile);
+    }
+    return res;
+  }
+
+  /**
+   * 按手机号在人员主档解析唯一有效 person 并完成认领：
+   * - shared / 多命中 / 无命中 / wecom_userid 已绑他人 → 不猜，返回 null；
+   * - 命中后找该 person 下 staff 行（personId 直查 → adminId 反查 → provision → 新建占位行）；
+   * - 写回 staff_staff.qywxUserId/personId、base_sys_user.personId，写 phone/wecom_userid 身份键。
+   */
+  private async tryClaimByMobile(
+    mobile: string,
+    userid: string
+  ): Promise<StaffStaffEntity | null> {
+    const normalized = normalizePhone(mobile);
+    if (!normalized) {
+      return null;
+    }
+    const resolved = await this.basePersonService.resolvePersonByPhone(
+      normalized
+    );
+    if (resolved.reason !== 'ok' || !resolved.person) {
+      if (resolved.reason === 'shared' || resolved.reason === 'multi') {
+        this.logger?.warn?.(
+          `企业微信登录自动认领放弃：手机号命中 ${resolved.reason} (${
+            (resolved.personIds || []).join(',') || '-'
+          })`
+        );
+      }
+      return null;
+    }
+    const person = resolved.person;
+    const personId = Number(person.id);
+
+    // a) WECOM_USERID 已绑定到另一个 person → 冲突不覆盖
+    const wecomPersonIds = await this.basePersonService.getIdentityPersonIds(
+      'wecom_userid',
+      userid
+    );
+    if (wecomPersonIds.some(id => Number(id) !== personId)) {
+      this.logger?.warn?.(
+        `企业微信登录自动认领放弃：wecom_userid ${userid} 已绑定其他人员主档 ${wecomPersonIds.join(
+          ','
+        )}`
+      );
+      return null;
+    }
+    const adminByQywx = await this.baseSysUserEntity.findOneBy({
+      qywxUserId: userid,
+      isDeleted: 0,
+    });
+    if (adminByQywx) {
+      if (adminByQywx.personId && Number(adminByQywx.personId) !== personId) {
+        this.logger?.warn?.(
+          `企业微信登录自动认领放弃：wecom_userid ${userid} 已绑定管理员所属其他人员主档 ${adminByQywx.personId}`
+        );
+        return null;
+      }
+    }
+
+    // b) 找该 person 下的 staff_staff：personId 直查 → adminId 反查 → provision → 新建占位行
+    let staff = await this.findStaffUnderPerson(personId);
+    if (!staff) {
+      const admins = (await this.baseSysUserEntity.find({
+        where: { personId },
+      })) as BaseSysUserEntity[];
+      const adminIds = (admins || [])
+        .filter(item => Number(item.isDeleted ?? 0) !== 1)
+        .map(item => Number(item.id))
+        .filter(id => Number.isFinite(id) && id > 0);
+      staff = await this.findStaffByAdmins(adminIds);
+    }
+
+    let provision: any = null;
+    if (!staff) {
+      try {
+        if (this.staffProvisionService?.provisionByPhone) {
+          provision = await this.staffProvisionService.provisionByPhone(
+            normalized
+          );
+        }
+      } catch (err: any) {
+        this.logger?.warn?.(
+          `企业微信登录自动认领 provisionByPhone 失败（继续建占位行）: ${
+            err?.message || err
+          }`
+        );
+      }
+      if (provision?.adminId) {
+        staff = await this.findStaffByAdmins([Number(provision.adminId)]);
+      }
+      if (!staff) {
+        const created = await this.staffStaffEntity.save({
+          openid: '',
+          unionid: `qywx-${userid}`,
+          nickname: person.name || '',
+          avatar: '',
+          gender: 0,
+          phone: normalized,
+          adminId: provision?.adminId ? Number(provision.adminId) : null,
+          personId,
+          qywxUserId: userid,
+          status: 1,
+          isDeleted: 0,
+        } as any);
+        staff = created;
+        if (!staff?.id) {
+          staff = await this.staffStaffEntity.findOneBy({
+            unionid: `qywx-${userid}`,
+          });
+        }
+        if (!staff) {
+          this.logger?.warn?.(
+            `企业微信登录自动认领创建员工占位行失败: personId=${personId}`
+          );
+          return null;
+        }
+      }
+    }
+
+    if (staff.personId && Number(staff.personId) !== personId) {
+      this.logger?.warn?.(
+        `企业微信登录自动认领放弃：员工 ${staff.id} 已挂其他人员主档 ${staff.personId}`
+      );
+      return null;
+    }
+
+    let admin: BaseSysUserEntity | null = null;
+    if (staff.adminId) {
+      admin = await this.baseSysUserEntity.findOneBy({ id: staff.adminId });
+      if (admin?.personId && Number(admin.personId) !== personId) {
+        this.logger?.warn?.(
+          `企业微信登录自动认领放弃：管理员 ${admin.id} 已挂其他人员主档 ${admin.personId}`
+        );
+        return null;
+      }
+    }
+
+    if (Number(staff.status) === 0) {
+      throw new CoolCommException('该账号已被禁用，请联系管理员');
+    }
+
+    // c) 写回 staff_staff.qywxUserId、personId，确保 base_sys_user.personId 已挂
+    await this.staffStaffEntity.update(
+      { id: staff.id },
+      { qywxUserId: userid, personId }
+    );
+    staff.qywxUserId = userid;
+    staff.personId = personId;
+    if (admin && !admin.personId) {
+      await this.baseSysUserEntity.update({ id: admin.id }, { personId });
+      admin.personId = personId;
+    }
+
+    // d) 写 base_person_identity：phone + wecom_userid（verified，幂等去重，唯一性校验）
+    const phoneRes = await this.basePersonService.bindIdentity({
+      personId,
+      identityType: 'phone',
+      identityValue: normalized,
+      sourceTable: 'staff_staff',
+      sourceId: Number(staff.id),
+      isPrimary: 1,
+      verified: 1,
+    });
+    if (!phoneRes.ok) {
+      this.logger?.warn?.(
+        `企业微信登录认领写 phone 身份键失败: ${phoneRes.reason} ${(
+          phoneRes.conflictPersonIds || []
+        ).join(',')}`
+      );
+    }
+    await this.staffQywxService.saveStaffQywxUserId(staff.id, userid);
+
+    return staff;
+  }
+
+  /** 该 person 下的 staff_staff（未删除，多条取启用且最新并 warn） */
+  private async findStaffUnderPerson(
+    personId: number
+  ): Promise<StaffStaffEntity | null> {
+    const rows = ((await this.staffStaffEntity.find({
+      where: { personId },
+    })) || []) as StaffStaffEntity[];
+    const active = rows.filter(row => Number(row.isDeleted ?? 0) !== 1);
+    return this.pickStaffRow(active, `personId=${personId}`);
+  }
+
+  /** 按 adminId 列表反查 staff_staff（未删除，多条取启用且最新并 warn） */
+  private async findStaffByAdmins(
+    adminIds: number[]
+  ): Promise<StaffStaffEntity | null> {
+    const rows: StaffStaffEntity[] = [];
+    for (const adminId of adminIds) {
+      const list = ((await this.staffStaffEntity.find({
+        where: { adminId },
+      })) || []) as StaffStaffEntity[];
+      rows.push(...list);
+    }
+    const active = rows.filter(row => Number(row.isDeleted ?? 0) !== 1);
+    return this.pickStaffRow(active, `adminId=${adminIds.join(',')}`);
+  }
+
+  /** 多条取启用且 id 最新（id 递增）；多条时 warn */
+  private pickStaffRow(
+    rows: StaffStaffEntity[],
+    source: string
+  ): StaffStaffEntity | null {
+    if (!rows || rows.length === 0) {
+      return null;
+    }
+    if (rows.length > 1) {
+      this.logger?.warn?.(
+        `企业微信登录自动认领命中多条 staff_staff(${source}): ${rows
+          .map(r => r.id)
+          .join(',')}，取启用且最新一条`
+      );
+    }
+    const sorted = [...rows].sort((a, b) => {
+      const aActive = Number(a.status) === 1 ? 0 : 1;
+      const bActive = Number(b.status) === 1 ? 0 : 1;
+      if (aActive !== bActive) {
+        return aActive - bActive;
+      }
+      return Number(b.id) - Number(a.id);
+    });
+    return sorted[0];
   }
 
   /**
@@ -184,6 +484,7 @@ export class StaffLoginService extends BaseService {
     username: string;
     password: string;
     qywxCode?: string;
+    qywxBindToken?: string;
   }) {
     // 1、用后台管理员表校验账号密码
     // 用户名精确匹配（区分大小写），与创建时唯一性检查同口径
@@ -229,15 +530,36 @@ export class StaffLoginService extends BaseService {
           status: 1,
           isDeleted: 0,
         });
+        // 新建员工行挂接人员主档（失败不影响登录）
+        if (this.basePersonService) {
+          try {
+            const personId = await this.basePersonService.ensureStaffPerson(
+              staff
+            );
+            if (personId) {
+              staff.personId = personId;
+            }
+          } catch (err: any) {
+            this.logger?.warn?.(
+              `账号登录新建员工 ${staff.id} 挂接人员主档失败（不影响登录）: ${
+                err?.message || err
+              }`
+            );
+          }
+        }
       }
     }
     if (staff.status === 0) {
       throw new CoolCommException('该账号已被禁用，请联系管理员');
     }
 
-    // 2.5、若从企微环境回落而来，顺手绑定企业微信 userid（失败不影响登录）
-    if (params.qywxCode) {
-      await this.staffQywxService.bindStaff(staff.id, params.qywxCode);
+    // 2.5、若从企微环境回落而来，顺手绑定企业微信 userid（优先 bindToken，失败不影响登录）
+    if (params.qywxBindToken || params.qywxCode) {
+      await this.staffQywxService.bindStaff(
+        staff.id,
+        params.qywxCode,
+        params.qywxBindToken
+      );
     }
 
     // 3、签发 staff token（现有通用方法）
@@ -268,17 +590,33 @@ export class StaffLoginService extends BaseService {
       //   wxUserInfo.avatarUrl,
       //   uuid() + '.png'
       // );
-      userInfo = {
+      userInfo = await this.staffStaffEntity.save({
         unionid,
         openid: wxUserInfo.openid,
         nickname: wxUserInfo.nickName,
         avatar: wxUserInfo.avatarUrl,
         gender: wxUserInfo.gender,
         isDeleted: 0,
-      };
-      await this.staffStaffEntity.insert(userInfo);
+      });
     } else if (userInfo.status === 0) {
       throw new CoolCommException('该账号已被禁用，请联系管理员');
+    }
+    // 挂接人员主档：按真实 unionid 唯一命中或 phone 唯一命中，否则新建（失败不影响登录）
+    if (!userInfo.personId && this.basePersonService) {
+      try {
+        const personId = await this.basePersonService.ensureStaffPerson(
+          userInfo
+        );
+        if (personId) {
+          userInfo.personId = personId;
+        }
+      } catch (err: any) {
+        this.logger?.warn?.(
+          `微信登录员工 ${userInfo.id} 挂接人员主档失败（不影响登录）: ${
+            err?.message || err
+          }`
+        );
+      }
     }
     return this.token({ id: userInfo.id });
   }

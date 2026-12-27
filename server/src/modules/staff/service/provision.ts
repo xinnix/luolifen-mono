@@ -9,6 +9,7 @@ import { BaseSysUserRoleEntity } from '../../base/entity/sys/user_role';
 import { UserGuideEntity } from '../../user/entity/guide';
 import { UserExpertEntity } from '../../user/entity/expert';
 import { StaffScopeService } from './scope';
+import { BasePersonService } from '../../base/service/person';
 
 /**
  * 自动供给角色定义(name 唯一;menuIdList 空 = 无后台菜单权限,纯小程序登录身份)
@@ -55,6 +56,9 @@ export class StaffProvisionService {
 
   @Inject()
   staffScopeService: StaffScopeService;
+
+  @Inject()
+  basePersonService: BasePersonService;
 
   /**
    * 幂等建供给角色(按 name 查找,无则建),返回 name → roleId
@@ -145,6 +149,7 @@ export class StaffProvisionService {
 
     let adminId: number;
     let created = true;
+    let adminRow: BaseSysUserEntity = null;
     try {
       const admin = await this.baseSysUserEntity.save({
         username,
@@ -162,6 +167,7 @@ export class StaffProvisionService {
         }#${profile.id}`,
       });
       adminId = admin.id;
+      adminRow = admin;
     } catch (e) {
       // 并发兜底:同手机号并发建号时重查一次,查不到才向上抛
       const again = await this.baseSysUserEntity.findOne({
@@ -173,6 +179,19 @@ export class StaffProvisionService {
       }
       adminId = again.id;
       created = false;
+    }
+
+    // 3.5、新建账号时挂接人员主档并写 phone 身份键（失败不阻断供给旧流程）
+    if (adminRow && this.basePersonService) {
+      try {
+        await this.basePersonService.ensurePersonForBaseUser(adminRow, clean);
+      } catch (e: any) {
+        console.warn(
+          `[staff-provision] 手机号 ${clean} 挂接人员主档失败（不阻断供给）: ${
+            e?.message || e
+          }`
+        );
+      }
     }
 
     // 4、绑最小角色(幂等,已绑不重复插)

@@ -2288,6 +2288,11 @@ declare namespace Eps {
 		isDeleted?: number;
 
 		/**
+		 * 人员主档ID(base_person.id)
+		 */
+		personId?: number;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: string;
@@ -2713,6 +2718,11 @@ declare namespace Eps {
 		isDeleted?: number;
 
 		/**
+		 * 人员主档ID(base_person.id)
+		 */
+		personId?: number;
+
+		/**
 		 * 创建时间
 		 */
 		createTime?: string;
@@ -2828,6 +2838,11 @@ declare namespace Eps {
 		 * 身份id
 		 */
 		identityId?: number;
+
+		/**
+		 * 人员主档ID(base_person.id,仅员工/导购身份时写)
+		 */
+		personId?: number;
 
 		/**
 		 * 创建时间

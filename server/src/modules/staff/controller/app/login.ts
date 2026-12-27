@@ -21,7 +21,15 @@ export class AppStaffLoginController extends BaseController {
   @CoolTag(TagTypes.IGNORE_TOKEN)
   @Post('/mini', { summary: '小程序登录' })
   async mini(@Body() body) {
-    const { code, encryptedData, iv, phoneCode, signature, qywxCode } = body;
+    const {
+      code,
+      encryptedData,
+      iv,
+      phoneCode,
+      signature,
+      qywxCode,
+      qywxBindToken,
+    } = body;
     return this.ok(
       await this.staffLoginService.mini({
         code,
@@ -30,6 +38,7 @@ export class AppStaffLoginController extends BaseController {
         phoneCode,
         signature,
         qywxCode,
+        qywxBindToken,
       })
     );
   }
@@ -41,7 +50,13 @@ export class AppStaffLoginController extends BaseController {
       code: body?.code,
     });
     if (result?.code === QYWX_NOT_BOUND) {
-      return this.fail(result.message, QYWX_NOT_BOUND as any);
+      // 保持 HTTP 200 + 业务码 QYWX_NOT_BOUND 约定；附带短时 bindToken 供后续
+      // 微信/账号登录携带完成绑定（放 data 字段，兼容原 fail 响应结构）
+      const failBody: any = this.fail(result.message, QYWX_NOT_BOUND as any);
+      if (result.bindToken) {
+        failBody.data = { bindToken: result.bindToken };
+      }
+      return failBody;
     }
     return this.ok(result);
   }
