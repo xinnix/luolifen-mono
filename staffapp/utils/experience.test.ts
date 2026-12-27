@@ -191,3 +191,21 @@ describe("体验模式本地 handlers", () => {
 		expect(requestSpy).not.toHaveBeenCalled();
 	});
 });
+
+describe("退出体验后的落点（B08 多人轮换）", () => {
+	it("退出态回角色选择页、清空体验角色与 experience_session", () => {
+		expect(state.EXPERIENCE_ROLES_URL).toBe("/pages/experience/index");
+		expect(state.STAFF_LOGIN_URL).toBe("/pages/user/login");
+
+		state.startExperience("expert");
+		expect(state.experience.active).toBe(true);
+		expect(state.getExperiencePersona()?.key).toBe("expert");
+
+		state.exitExperience();
+		expect(state.experience.active).toBe(false);
+		expect(state.experience.role).toBe("");
+		expect(state.getExperiencePersona()).toBeNull();
+		expect(state.isExperienceActive()).toBe(false);
+		expect(storageMap.has(state.EXPERIENCE_STORAGE_KEY)).toBe(false);
+	});
+});

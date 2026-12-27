@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	QYWX_NOT_BOUND_GUIDE,
+	fetchFreshWxLoginCode,
 	getLoginErrorMessage,
 	getQywxBindParams,
 	getQywxBindToken,
@@ -119,5 +120,27 @@ describe("企微 bindToken 提取与请求参数", () => {
 		});
 		expect(getQywxBindParams("", "code-old")).toEqual({ qywxCode: "code-old" });
 		expect(getQywxBindParams("", "")).toEqual({});
+	});
+});
+
+describe("微信登录 code 每次重新获取", () => {
+	it("每次调用都触发 getCode 并返回最新 code", async () => {
+		let n = 0;
+		const getCode = async () => `code-${++n}`;
+		await expect(fetchFreshWxLoginCode(getCode)).resolves.toBe("code-1");
+		await expect(fetchFreshWxLoginCode(getCode)).resolves.toBe("code-2");
+		expect(n).toBe(2);
+	});
+
+	it("取不到 code 或空白时抛出可读错误", async () => {
+		await expect(fetchFreshWxLoginCode(async () => "")).rejects.toMatchObject({
+			message: "微信登录失败，请重试",
+		});
+		await expect(fetchFreshWxLoginCode(async () => "   ")).rejects.toMatchObject({
+			message: "微信登录失败，请重试",
+		});
+		await expect(
+			fetchFreshWxLoginCode(async () => undefined, "登录授权失败")
+		).rejects.toMatchObject({ message: "登录授权失败" });
 	});
 });

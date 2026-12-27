@@ -1,5 +1,6 @@
 <template>
 	<view class="code-detail-page">
+		<experience-bar />
 		<!-- 顶部导航栏 -->
 		<!-- <view class="header">
             <view class="header-left" @click="goBack">
@@ -488,6 +489,7 @@
 </template>
 
 <script lang="ts" setup>
+import ExperienceBar from "/@/components/experience-bar.vue";
 import { onLoad } from "@dcloudio/uni-app";
 import { ref, computed, nextTick, watch } from "vue";
 import { service } from "/@/cool";

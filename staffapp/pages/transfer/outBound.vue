@@ -1,5 +1,6 @@
 <template>
 	<view class="outbound-page">
+		<experience-bar />
 		<!-- 顶部导航栏 -->
 
 		<!-- 基本信息卡片 -->
@@ -383,6 +384,7 @@
 </template>
 
 <script setup lang="ts">
+import ExperienceBar from "/@/components/experience-bar.vue";
 import { ref, computed, onMounted, onActivated } from "vue";
 import { useUserStore } from "/@/cool/store/user";
 import { service } from "/@/cool/service";

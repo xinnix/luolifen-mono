@@ -14,6 +14,7 @@
 <script lang="ts" setup>
 import { computed } from "vue";
 import {
+	EXPERIENCE_ROLES_URL,
 	exitExperience,
 	experience,
 	getExperiencePersona,
@@ -44,8 +45,10 @@ function toRoles() {
 }
 
 function onExit() {
+	// 退出体验：只清体验态（不触碰真实登录态），回到角色选择页便于现场多人轮换，
+	// 需要真实登录可从角色选择页底部「返回登录」进入
 	exitExperience();
-	uni.reLaunch({ url: "/pages/user/login" });
+	uni.reLaunch({ url: EXPERIENCE_ROLES_URL });
 }
 </script>
 

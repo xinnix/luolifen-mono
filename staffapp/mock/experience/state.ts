@@ -11,6 +11,12 @@ import { reactive } from "vue";
 
 export const EXPERIENCE_STORAGE_KEY = "experience_session";
 
+/** 体验角色选择页路径（退出体验后的落点，便于现场多人轮换角色） */
+export const EXPERIENCE_ROLES_URL = "/pages/experience/index";
+
+/** 登录页路径（角色选择页「返回登录」落点） */
+export const STAFF_LOGIN_URL = "/pages/user/login";
+
 /** 写操作统一轻提示文案 */
 export const EXPERIENCE_TOAST = "体验模式：模拟提交，未写入系统";
 

@@ -1,5 +1,6 @@
 <template>
 	<view class="scan-page">
+		<experience-bar />
 		<!-- 顶部导航栏 -->
 		<!-- <view class="header">
             <view class="header-left" @click="goBack">
@@ -357,6 +358,7 @@
 </template>
 
 <script setup lang="ts">
+import ExperienceBar from "/@/components/experience-bar.vue";
 /**
  * 扫码页面 - 重构版本
  * 对接真实后端接口，替换原有的模拟数据逻辑

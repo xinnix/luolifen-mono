@@ -9,6 +9,22 @@ export const QYWX_NOT_BOUND_CODE = "QYWX_NOT_BOUND";
 export const QYWX_NOT_BOUND_GUIDE = "首次使用企业微信登录，请先验证手机号完成账号绑定";
 
 /**
+ * 每次发起微信登录都重新取一次 uni.login code：
+ * code 一次性且有时效，复用 onShow 缓存的旧 code 会导致服务端 jscode2session 失败，
+ * 取不到 code 时抛出可读错误（由登录页统一提示）。
+ */
+export async function fetchFreshWxLoginCode(
+	getCode: () => Promise<string | undefined | null>,
+	fallbackMessage = "微信登录失败，请重试"
+): Promise<string> {
+	const code = await getCode();
+	if (typeof code !== "string" || !code.trim()) {
+		throw { message: fallbackMessage };
+	}
+	return code;
+}
+
+/**
  * 从业务失败对象提取短时 bindToken（服务端 QYWX_NOT_BOUND 响应 data.bindToken）
  */
 export function getQywxBindToken(err: any): string {
