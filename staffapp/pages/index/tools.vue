@@ -16,7 +16,7 @@
 								<ui-icon :name="t.icon" :size="40" :color="iconColor(t.tint)" />
 							</view>
 							<text class="tool__title">{{ t.title }}</text>
-							<text class="tool__desc">{{ t.desc }}</text>
+							<text class="tool__desc">{{ displayDesc(t) }}</text>
 						</view>
 					</view>
 					<view class="note">
@@ -43,7 +43,7 @@
 									<ui-icon :name="t.icon" :size="40" :color="iconColor(t.tint)" />
 								</view>
 								<text class="tool__title">{{ t.title }}</text>
-								<text class="tool__desc">{{ t.desc }}</text>
+								<text class="tool__desc">{{ displayDesc(t) }}</text>
 								<text v-if="!expActive" class="tool__tag">真接口</text>
 							</view>
 						</view>
@@ -63,7 +63,7 @@
 									<ui-icon :name="t.icon" :size="40" :color="iconColor(t.tint)" />
 								</view>
 								<text class="tool__title">{{ t.title }}</text>
-								<text class="tool__desc">{{ t.desc }}</text>
+								<text class="tool__desc">{{ displayDesc(t) }}</text>
 								<text v-if="!expActive" class="tool__tag">真接口</text>
 							</view>
 						</view>
@@ -83,7 +83,7 @@
 									<ui-icon :name="t.icon" :size="40" :color="iconColor(t.tint)" />
 								</view>
 								<text class="tool__title">{{ t.title }}</text>
-								<text class="tool__desc">{{ t.desc }}</text>
+								<text class="tool__desc">{{ displayDesc(t) }}</text>
 								<text v-if="isExpPlaceholder(t)" class="tool__tag tool__tag--off">体验模式不含此功能</text>
 							</view>
 						</view>
@@ -118,9 +118,13 @@ import {
 	isExperienceActive,
 } from "/@/mock/experience/state";
 import {
+	formatFenGrouped,
 	resolveSettlementRole,
+	sumUnsettledFen,
+	type SettlementBatchSummary,
 	type SettlementRoleKind,
 } from "/@/utils/settlement";
+import { loadSettlementSummary } from "/@/utils/settlement-summary";
 
 /** 角色形态(scope × identities 推导);null = 形态未知/总部,全量展示 */
 type Forma = StaffForma;
@@ -209,7 +213,7 @@ const legacyTools: ToolEntry[] = [
 	{ icon: "grid", title: "商户进件", desc: "门店微信支付进件", tint: "blue", key: "merchantApply", path: "/pages/merchant/apply" },
 	{ icon: "user", title: "我的账户", desc: "账号、门店与退出登录", tint: "violet", key: "myAccount", path: "/pages/index/my" },
 	// 分账结算（员工/店长/经销商端入口）：按角色可见，非目标角色不显示；总部可选只读
-	{ icon: "layers", title: "分账结算", desc: "结算批次与发票", tint: "green", key: "settlementBatches", path: "/pages/settlement/batches" },
+	{ icon: "layers", title: "分账结算", desc: "分账明细与结算批次", tint: "green", key: "settlementBatches", path: "/pages/settlement/ledgers" },
 ];
 const storeTools: ToolEntry[] = [
 	// 门店健康(H4):店长看本店、经销商看辖区,scope 感知在健康页内由服务端响应决定
@@ -236,9 +240,26 @@ function resolveSettlementEntryRole(): SettlementRoleKind {
 	return resolveSettlementRole(getMallStaff());
 }
 const expActive = computed(() => experience.active);
+// 分账入口九宫格描述可展示未结金额（会话级缓存；失败保持静态描述）
+const settlementSummary = ref<SettlementBatchSummary | null>(null);
+function displayDesc(t: { desc: string; key?: string; action?: string }): string {
+	if (
+		settlementSummary.value &&
+		(t.key === "settlementBatches" || t.action === "settlement")
+	) {
+		return `未结 ${formatFenGrouped(sumUnsettledFen(settlementSummary.value))}`;
+	}
+	return t.desc;
+}
+async function refreshSettlementSummary() {
+	if (!MOCK && settlementRole.value === null) return;
+	const roleKey = MOCK ? String(mock.value?.demo?.role || "guide") : undefined;
+	settlementSummary.value = await loadSettlementSummary({ roleKey });
+}
 onShow(() => {
 	forma.value = resolveForma();
 	settlementRole.value = resolveSettlementEntryRole();
+	void refreshSettlementSummary();
 });
 
 /** 体验模式占位功能：仓储与商户进件，点击进占位页 */
@@ -284,7 +305,7 @@ const DEMO_ROUTES: Record<string, string> = {
 	expert: "/pages/user/expert",
 	datapanel: "/pages/datapanel/index",
 	my: "/pages/index/my",
-	settlement: "/pages/settlement/batches",
+	settlement: "/pages/settlement/ledgers",
 };
 
 function iconColor(tint: string) {

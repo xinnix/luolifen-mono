@@ -8,6 +8,7 @@ import {
 	dateInputToIso,
 	fenToYuanInput,
 	formatFen,
+	formatFenGrouped,
 	formatRateBps,
 	formatSettlementDate,
 	formatSettlementTime,
@@ -17,16 +18,24 @@ import {
 	normalizeSettlementBatchDetail,
 	normalizeSettlementBatchItem,
 	normalizeSettlementBatchList,
+	normalizeSettlementLedger,
+	normalizeSettlementLedgerList,
 	normalizeSettlementSummary,
 	resolveSettlementRole,
 	resolveSettlementRoleFromUserInfo,
 	resolveViewerAmountFen,
 	settlementEntrySubtitle,
+	settlementLedgerEmptyText,
+	settlementLedgerStatusLabel,
+	settlementLedgerStatusTone,
 	settlementMethodLabel,
+	settlementScopeLabel,
 	settlementSourceLabel,
 	settlementStatusLabel,
 	settlementStatusTone,
+	settlementSummaryLine,
 	sumInBatchFen,
+	sumUnsettledFen,
 	todayDateInput,
 	validateInvoiceForm,
 	viewerRoleLabel,
@@ -454,5 +463,207 @@ describe("金额/日期转换与发票表单校验", () => {
 			}).message
 		).toContain("最多上传 5 张");
 		expect(validateInvoiceForm(null).ok).toBe(false);
+	});
+});
+
+
+describe("入口金额卡：未结金额与格式化", () => {
+	it("未结金额 = 待结 + 在批", () => {
+		expect(sumUnsettledFen({ pendingAmountFen: 7960, inBatchAmountFen: 15880 })).toBe(23840);
+		expect(sumUnsettledFen({ pendingAmountFen: 0, inBatchAmountFen: 0 })).toBe(0);
+	});
+
+	it("inBatch 缺省/null/非法值按 0 兜底", () => {
+		expect(sumUnsettledFen({ pendingAmountFen: 3980, inBatchAmountFen: null })).toBe(3980);
+		expect(sumUnsettledFen({ pendingAmountFen: 3980 })).toBe(3980);
+		expect(sumUnsettledFen({ pendingAmountFen: NaN, inBatchAmountFen: 100 })).toBe(100);
+		expect(sumUnsettledFen(null)).toBe(0);
+		expect(sumUnsettledFen(undefined)).toBe(0);
+	});
+
+	it("formatFenGrouped 千分位与两位小数", () => {
+		expect(formatFenGrouped(0)).toBe("¥0.00");
+		expect(formatFenGrouped(5)).toBe("¥0.05");
+		expect(formatFenGrouped(3980)).toBe("¥39.80");
+		expect(formatFenGrouped(123456)).toBe("¥1,234.56");
+		expect(formatFenGrouped(123456789)).toBe("¥1,234,567.89");
+		expect(formatFenGrouped(null)).toBe("¥0.00");
+		expect(formatFenGrouped(undefined)).toBe("¥0.00");
+		expect(formatFenGrouped(NaN)).toBe("¥0.00");
+	});
+
+	it("四角色入口标签", () => {
+		expect(settlementScopeLabel("dealer")).toBe("本经销商");
+		expect(settlementScopeLabel("manager")).toBe("本店");
+		expect(settlementScopeLabel("employee")).toBe("本人");
+		expect(settlementScopeLabel("hq")).toBe("总部");
+		expect(settlementScopeLabel(null)).toBe("");
+	});
+
+	it("settlementSummaryLine 第二行文案", () => {
+		expect(
+			settlementSummaryLine({
+				pendingAmountFen: 7960,
+				inBatchAmountFen: 15880,
+				settledAmountFen: 3980,
+				pendingOrderCount: 2,
+			})
+		).toBe("待结 ¥79.60 · 在批 ¥158.80 · 已结 ¥39.80");
+		expect(
+			settlementSummaryLine({
+				pendingAmountFen: 0,
+				inBatchAmountFen: null,
+				settledAmountFen: 0,
+				pendingOrderCount: 0,
+			})
+		).toBe("待结 ¥0.00 · 在批 ¥0.00 · 已结 ¥0.00");
+		expect(settlementSummaryLine(null)).toBe("");
+	});
+});
+
+describe("分账明细：状态映射 / normalize / 空态", () => {
+	it("流水状态译中文（大小写不敏感、未知兜底）", () => {
+		expect(settlementLedgerStatusLabel("PENDING")).toBe("待结");
+		expect(settlementLedgerStatusLabel("IN_BATCH")).toBe("在批");
+		expect(settlementLedgerStatusLabel("SETTLED")).toBe("已结");
+		expect(settlementLedgerStatusLabel("in_batch")).toBe("在批");
+		expect(settlementLedgerStatusLabel("OTHER")).toBe("OTHER");
+		expect(settlementLedgerStatusLabel("")).toBe("—");
+		expect(settlementLedgerStatusLabel(null)).toBe("—");
+	});
+
+	it("流水状态配色按状态区分", () => {
+		expect(settlementLedgerStatusTone("PENDING").color).not.toBe(
+			settlementLedgerStatusTone("IN_BATCH").color
+		);
+		expect(settlementLedgerStatusTone("IN_BATCH").color).not.toBe(
+			settlementLedgerStatusTone("SETTLED").color
+		);
+		expect(settlementLedgerStatusTone("UNKNOWN").color).toBe("#8A8A92");
+	});
+
+	it("normalizeSettlementLedger 完整字段", () => {
+		const view = normalizeSettlementLedger({
+			id: "l1",
+			orderNo: "ML202612230001",
+			source: "miniapp",
+			status: "in_batch",
+			calcBaseFen: "39800",
+			dealerRateBps: 2000,
+			dealerAmountFen: 7960,
+			storeRateBps: 1000,
+			storeAmountFen: 3980,
+			beauticianRateBps: 500,
+			beauticianAmountFen: 1990,
+			beauticianExternalId: 1001,
+			brandAmountFen: 25870,
+			dealerName: "杭州经销商",
+			storeName: "西湖店",
+			recordedAt: "2026-12-23T02:00:00.000Z",
+			settledAt: null,
+			settleNote: "",
+			viewerRole: "dealer",
+			viewerAmountFen: 7960,
+			shareBatchId: "b1",
+			shareBatchNo: "PB20261227-0001",
+			shareSettleState: "draft",
+		});
+		expect(view).toMatchObject({
+			id: "l1",
+			orderNo: "ML202612230001",
+			source: "MINIAPP",
+			status: "IN_BATCH",
+			calcBaseFen: 39800,
+			dealerAmountFen: 7960,
+			storeAmountFen: 3980,
+			beauticianRateBps: 500,
+			beauticianAmountFen: 1990,
+			beauticianExternalId: 1001,
+			brandAmountFen: 25870,
+			dealerName: "杭州经销商",
+			storeName: "西湖店",
+			settleNote: null,
+			viewerRole: "DEALER",
+			viewerAmountFen: 7960,
+			shareBatchId: "b1",
+			shareBatchNo: "PB20261227-0001",
+			shareSettleState: "DRAFT",
+		});
+	});
+
+	it("normalizeSettlementLedger 缺省/异常兜底，shareBatchId 空串 → null", () => {
+		expect(normalizeSettlementLedger(null)).toMatchObject({
+			id: "",
+			orderNo: "",
+			source: "",
+			status: "",
+			calcBaseFen: 0,
+			viewerRole: "",
+			viewerAmountFen: null,
+			shareBatchId: null,
+			shareBatchNo: null,
+			shareSettleState: null,
+			beauticianRateBps: null,
+		});
+		const view = normalizeSettlementLedger({
+			id: 2,
+			shareBatchId: "",
+			shareBatchNo: "",
+			shareSettleState: "",
+			viewerAmountFen: "abc",
+			calcBaseFen: "bad",
+		});
+		expect(view.id).toBe("2");
+		expect(view.shareBatchId).toBeNull();
+		expect(view.shareBatchNo).toBeNull();
+		expect(view.shareSettleState).toBeNull();
+		expect(view.viewerAmountFen).toBeNull();
+		expect(view.calcBaseFen).toBe(0);
+	});
+
+	it("normalizeSettlementLedgerList 兼容对象/裸数组", () => {
+		const res = normalizeSettlementLedgerList({
+			list: [{ id: "l1", shareBatchId: "b1" }],
+			total: 3,
+			page: 2,
+			pageSize: 10,
+			summary: {
+				pendingAmountFen: 100,
+				inBatchAmountFen: 200,
+				settledAmountFen: 300,
+				pendingOrderCount: 1,
+			},
+		});
+		expect(res.list).toHaveLength(1);
+		expect(res.total).toBe(3);
+		expect(res.page).toBe(2);
+		expect(res.pageSize).toBe(10);
+		expect(res.summary).toEqual({
+			pendingAmountFen: 100,
+			inBatchAmountFen: 200,
+			settledAmountFen: 300,
+			pendingOrderCount: 1,
+		});
+
+		const arr = normalizeSettlementLedgerList([{ id: "a" }, { id: "b" }]);
+		expect(arr.list.map((x) => x.id)).toEqual(["a", "b"]);
+		expect(arr.total).toBe(2);
+		expect(arr.page).toBe(1);
+		expect(arr.summary.pendingAmountFen).toBe(0);
+
+		const empty = normalizeSettlementLedgerList(null);
+		expect(empty.list).toEqual([]);
+		expect(empty.total).toBe(0);
+		expect(empty.page).toBe(1);
+		expect(empty.pageSize).toBe(20);
+	});
+
+	it("空态文案按筛选状态区分", () => {
+		expect(settlementLedgerEmptyText("ALL")).toBe("暂无分账明细");
+		expect(settlementLedgerEmptyText("")).toBe("暂无分账明细");
+		expect(settlementLedgerEmptyText(null)).toBe("暂无分账明细");
+		expect(settlementLedgerEmptyText("PENDING")).toBe("暂无待结的分账明细");
+		expect(settlementLedgerEmptyText("IN_BATCH")).toBe("暂无在批的分账明细");
+		expect(settlementLedgerEmptyText("SETTLED")).toBe("暂无已结的分账明细");
 	});
 });
