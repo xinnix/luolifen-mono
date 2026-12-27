@@ -1,6 +1,11 @@
 import { demo } from "./store";
 import { getExperiencePersona, experience } from "./state";
 import * as F from "./fixtures";
+import {
+	mockSettlementList,
+	mockSettlementDetail,
+	mockSettlementSubmitInvoice,
+} from "../settlement";
 
 /**
  * 体验模式本地请求分发器（动态 import，仅体验态加载）。
@@ -457,6 +462,33 @@ export async function experienceMallRequest(
 	// ---- 健康度 ----
 	if (pathname === "/api/staff/health") {
 		return ok(healthPayload(Number(query.days) || 1));
+	}
+
+	// ---- 分账结算批次（员工/店长/经销商端）：按体验角色范围返回 ----
+	if (pathname === "/api/staff/settlement/batches" && m === "GET") {
+		return ok(mockSettlementList(role, query));
+	}
+	const batchInvoiceMatch = pathname.match(
+		/^\/api\/staff\/settlement\/batches\/([^/]+)\/invoice$/
+	);
+	if (batchInvoiceMatch && m === "POST") {
+		return ok(
+			mockSettlementSubmitInvoice(role, decodeURIComponent(batchInvoiceMatch[1]), {
+				invoiceNo: String(body.invoiceNo || ""),
+				invoiceAmountFen: Number(body.invoiceAmountFen) || 0,
+				invoicedAt: String(body.invoicedAt || ""),
+				invoiceRemark: body.invoiceRemark ? String(body.invoiceRemark) : undefined,
+				invoiceImageUrls: Array.isArray(body.invoiceImageUrls)
+					? body.invoiceImageUrls.map((x: any) => String(x))
+					: [],
+			})
+		);
+	}
+	const batchDetailMatch = pathname.match(/^\/api\/staff\/settlement\/batches\/([^/]+)$/);
+	if (batchDetailMatch && m === "GET") {
+		return ok(
+			mockSettlementDetail(role, decodeURIComponent(batchDetailMatch[1]))
+		);
 	}
 
 	// ---- 分账详情（item 121）：按体验角色决定 viewerRole ----

@@ -112,7 +112,15 @@ import { getMallStaff } from "/@/cool/service/mall";
 import { useStaffBadgeRefresh } from "/@/hooks/staff-badge";
 import { toast } from "/@/utils/feedback";
 import { resolveStaffForma, type StaffForma } from "/@/utils/staff-roles";
-import { experience, isExperienceActive } from "/@/mock/experience/state";
+import {
+	experience,
+	getExperiencePersona,
+	isExperienceActive,
+} from "/@/mock/experience/state";
+import {
+	resolveSettlementRole,
+	type SettlementRoleKind,
+} from "/@/utils/settlement";
 
 /** 角色形态(scope × identities 推导);null = 形态未知/总部,全量展示 */
 type Forma = StaffForma;
@@ -159,6 +167,7 @@ const TOOL_MATRIX: Record<string, Exclude<Forma, null>[]> = {
 	expertManage: ["manager"],
 	merchantApply: ["manager", "owner"],
 	myAccount: ["beautician", "trainer", "manager", "owner"],
+	settlementBatches: ["beautician", "trainer", "manager", "owner"],
 };
 
 const mock = shallowRef<typeof import("/@/mock/context") | null>(null);
@@ -199,6 +208,8 @@ const legacyTools: ToolEntry[] = [
 	{ icon: "staff", title: "美容师管理", desc: "新增、删除美容师", tint: "violet", key: "expertManage", path: "/pages/user/expert" },
 	{ icon: "grid", title: "商户进件", desc: "门店微信支付进件", tint: "blue", key: "merchantApply", path: "/pages/merchant/apply" },
 	{ icon: "user", title: "我的账户", desc: "账号、门店与退出登录", tint: "violet", key: "myAccount", path: "/pages/index/my" },
+	// 分账结算（员工/店长/经销商端入口）：按角色可见，非目标角色不显示；总部可选只读
+	{ icon: "layers", title: "分账结算", desc: "结算批次与发票", tint: "green", key: "settlementBatches", path: "/pages/settlement/batches" },
 ];
 const storeTools: ToolEntry[] = [
 	// 门店健康(H4):店长看本店、经销商看辖区,scope 感知在健康页内由服务端响应决定
@@ -214,9 +225,20 @@ const storeTools: ToolEntry[] = [
 
 // 形态来源是缓存会话,切 tab(onShow)时刷新;不在本页触发签票/换会话
 const forma = ref<Forma>(resolveForma());
+// 分账结算入口角色：经销商/店长/美容师(美导)/总部可见，其余不显示
+const settlementRole = ref<SettlementRoleKind>(null);
+function resolveSettlementEntryRole(): SettlementRoleKind {
+	if (MOCK) return "employee";
+	if (isExperienceActive()) {
+		const p = getExperiencePersona();
+		return resolveSettlementRole(p ? { scope: p.scope, identities: p.identities } : null);
+	}
+	return resolveSettlementRole(getMallStaff());
+}
 const expActive = computed(() => experience.active);
 onShow(() => {
 	forma.value = resolveForma();
+	settlementRole.value = resolveSettlementEntryRole();
 });
 
 /** 体验模式占位功能：仓储与商户进件，点击进占位页 */
@@ -229,6 +251,11 @@ function isExpPlaceholder(t: ToolEntry): boolean {
 /** 按形态过滤:形态未知/未配 key/矩阵无该项 → 展示(多看) */
 function byForma(t: ToolEntry): boolean {
 	const f = forma.value;
+	// 分账结算入口按角色精确区分：非目标角色不显示（MOCK 演示全角色可点）
+	if (t.key === "settlementBatches") {
+		if (MOCK) return true;
+		return settlementRole.value !== null;
+	}
 	// 体验模式：总部/经销商不展示「我的顾客」（与角色×页面矩阵一致）
 	if (isExperienceActive() && !t.key && t.path === "/pages/customer/list") {
 		return experience.role !== "hq" && experience.role !== "dealer";
@@ -257,6 +284,7 @@ const DEMO_ROUTES: Record<string, string> = {
 	expert: "/pages/user/expert",
 	datapanel: "/pages/datapanel/index",
 	my: "/pages/index/my",
+	settlement: "/pages/settlement/batches",
 };
 
 function iconColor(tint: string) {

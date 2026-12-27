@@ -8,6 +8,14 @@ import {
 import { isExperienceActive, getExperienceMallSession } from "/@/mock/experience/state";
 import { formatDue, type DueKind } from "/@/utils/datetime";
 import {
+	normalizeSettlementBatch,
+	normalizeSettlementBatchDetail,
+	normalizeSettlementBatchList,
+	type SettlementBatchDetail,
+	type SettlementBatchListResult,
+	type SettlementBatchView,
+} from "/@/utils/settlement";
+import {
 	CUSTOMER_NOT_FOUND_CODE,
 	EXTERNAL_USER_ID_MISSING_CODE,
 	extractCustomerUserId,
@@ -1635,6 +1643,190 @@ export async function mallStaffProfitSharingLedger(
 		"GET"
 	);
 	return unwrapMallBody<MallStaffProfitSharingLedgerDetail>(raw);
+}
+
+// ============================================
+// 分账结算批次（员工/店长/经销商端）
+// 契约（meiliclub /api/staff/settlement/**，StaffJwtGuard）：
+//   GET  /api/staff/settlement/batches?status=&page=&pageSize=
+//        → { list: StaffSettlementBatchView[], total, summary }
+//   GET  /api/staff/settlement/batches/:id → { batch, items }
+//   POST /api/staff/settlement/batches/:id/invoice
+//        body { invoiceNo, invoiceAmountFen, invoicedAt, invoiceRemark?, invoiceImageUrls }
+//   POST /api/staff/settlement/invoice-media（multipart field `file`）→ { success, data:{ url } }
+// 响应经 TransformInterceptor 包 { success, data }，统一 unwrapMallBody 拆包；
+// 视图字段防御性归一（utils/settlement normalize*）。
+// ============================================
+
+export interface MallSettlementBatchListQuery {
+	/** 批次状态筛选：DRAFT / INVOICED / EXECUTING / SETTLED / ...；空串=全部 */
+	status?: string;
+	page?: number;
+	pageSize?: number;
+}
+
+export interface MallSettlementInvoiceInput {
+	invoiceNo: string;
+	/** 价税合计（分） */
+	invoiceAmountFen: number;
+	/** ISO 时间字符串（YYYY-MM-DD 经 dateInputToIso 转换） */
+	invoicedAt: string;
+	invoiceRemark?: string;
+	invoiceImageUrls: string[];
+}
+
+/** 批次列表 + 汇总（待结/已结金额与待结订单数） */
+export async function mallGetSettlementBatches(
+	params: MallSettlementBatchListQuery = {}
+): Promise<SettlementBatchListResult> {
+	const qs: string[] = [];
+	if (params.status) qs.push(`status=${encodeURIComponent(params.status)}`);
+	if (params.page && params.page > 0) qs.push(`page=${Math.floor(params.page)}`);
+	if (params.pageSize && params.pageSize > 0) {
+		qs.push(`pageSize=${Math.floor(params.pageSize)}`);
+	}
+	const query = qs.length ? `?${qs.join("&")}` : "";
+	const raw = await mallRequest(
+		`/api/staff/settlement/batches${query}`,
+		undefined,
+		true,
+		"GET"
+	);
+	return normalizeSettlementBatchList(unwrapMallBody(raw));
+}
+
+/** 批次详情（含份额明细列表） */
+export async function mallGetSettlementBatch(id: string): Promise<SettlementBatchDetail> {
+	const raw = await mallRequest(
+		`/api/staff/settlement/batches/${encodeURIComponent(id)}`,
+		undefined,
+		true,
+		"GET"
+	);
+	return normalizeSettlementBatchDetail(unwrapMallBody(raw));
+}
+
+/** 提交批次发票（仅 DEALER/STORE 本人范围且 status=DRAFT）；返回更新后的批次 */
+export async function mallSubmitSettlementBatchInvoice(
+	id: string,
+	input: MallSettlementInvoiceInput
+): Promise<SettlementBatchView> {
+	const payload: Record<string, any> = {
+		invoiceNo: String(input.invoiceNo || "").trim(),
+		invoiceAmountFen: Number(input.invoiceAmountFen) || 0,
+		invoicedAt: input.invoicedAt,
+		invoiceImageUrls: Array.isArray(input.invoiceImageUrls) ? input.invoiceImageUrls : [],
+	};
+	if (input.invoiceRemark && String(input.invoiceRemark).trim()) {
+		payload.invoiceRemark = String(input.invoiceRemark).trim();
+	}
+	const raw = await mallRequest(
+		`/api/staff/settlement/batches/${encodeURIComponent(id)}/invoice`,
+		payload,
+		true,
+		"POST"
+	);
+	const body = unwrapMallBody<any>(raw);
+	const batch = body?.batch ?? body;
+	return normalizeSettlementBatch(batch);
+}
+
+/**
+ * 发票图片上传：uni.uploadFile 直传 /api/staff/settlement/invoice-media
+ * （FileInterceptor 'file'，5MB 内 jpg/png/webp，魔数校验）。
+ * 响应 { success, data: { url } }；401/403 清会话重签重试一次。
+ * onProgress 回调上传百分比（0–100）。
+ */
+export async function mallUploadSettlementInvoiceMedia(
+	filePath: string,
+	onProgress?: (percent: number) => void,
+	_retry = true
+): Promise<{ url: string }> {
+	// 体验模式：没有真实上传服务，直接用本地临时路径当预览地址
+	if (isExperienceActive()) {
+		try {
+			onProgress?.(100);
+		} catch (e) {
+			// ignore
+		}
+		return { url: filePath };
+	}
+	let session: MallSession;
+	try {
+		session = await ensureMallSession();
+	} catch (e: any) {
+		throw new MallApiError("服务暂不可用,请稍后再试", 0, "MALL_SESSION_UNAVAILABLE");
+	}
+	const url = `${session.mallBaseUrl.replace(/\/+$/, "")}/api/staff/settlement/invoice-media`;
+	return new Promise((resolve, reject) => {
+		const task: any = uni.uploadFile({
+			url,
+			filePath,
+			name: "file",
+			header: {
+				Authorization: `Bearer ${session.mallToken}`,
+				"x-anon-id": getOrCreateAnonId(),
+			},
+			timeout: 30000,
+			success: (res: any) => {
+				if (res.statusCode === 401 || res.statusCode === 403) {
+					if (_retry) {
+						clearMallSession();
+						mallUploadSettlementInvoiceMedia(filePath, onProgress, false).then(
+							resolve,
+							reject
+						);
+					} else {
+						reject(
+							new MallApiError("登录已过期,请重新进入", res.statusCode, "STAFF_SESSION_EXPIRED")
+						);
+					}
+					return;
+				}
+				let body: any = null;
+				try {
+					body = typeof res.data === "string" ? JSON.parse(res.data) : res.data;
+				} catch (e) {
+					// 非 JSON 响应按失败处理
+				}
+				if (res.statusCode < 200 || res.statusCode >= 300) {
+					reject(
+						new MallApiError(
+							body?.message || `上传失败(HTTP ${res.statusCode})`,
+							res.statusCode,
+							body?.errorCode || ""
+						)
+					);
+					return;
+				}
+				const data = body && body.success ? body.data : body;
+				const fileUrl = data?.url || data?.data?.url || "";
+				if (!fileUrl) {
+					reject(new MallApiError("上传响应缺少文件地址", res.statusCode, "BAD_RESPONSE"));
+					return;
+				}
+				resolve({ url: String(fileUrl) });
+			},
+			fail: (err: any) =>
+				reject(
+					new MallApiError(
+						err?.errMsg?.includes("timeout") ? "上传超时,请重试" : "上传失败,请重试",
+						0,
+						"NETWORK_ERROR"
+					)
+				),
+		});
+		if (task && typeof task.onProgressUpdate === "function") {
+			task.onProgressUpdate((res: any) => {
+				try {
+					const pct = Math.max(0, Math.min(100, Math.round(Number(res?.progress) || 0)));
+					onProgress?.(pct);
+				} catch (e) {
+					// ignore
+				}
+			});
+		}
+	});
 }
 
 // ============================================

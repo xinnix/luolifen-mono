@@ -1,4 +1,5 @@
 import { formatDateTime } from "./datetime";
+import { mapRoleLabel } from "./staff-roles";
 
 /**
  * 分账详情展示用的纯函数（金额/比例/枚举/时间）。
@@ -112,4 +113,458 @@ export function resolveViewerAmountFen(
 /** 时间格式化为 YYYY-MM-DD HH:mm（本地时区）；空值返回占位符。 */
 export function formatSettlementTime(value: unknown, fallback = "—"): string {
 	return formatDateTime(value, fallback);
+}
+
+// ============================================
+// 结算批次（分账批次）展示/校验纯函数
+// 数据来自 meiliclub：
+//   GET  /api/staff/settlement/batches?status=&page=&pageSize=
+//   GET  /api/staff/settlement/batches/:id
+//   POST /api/staff/settlement/batches/:id/invoice
+// 金额单位均为分；对后端字段做防御性归一（缺省/类型容错）。
+// ============================================
+
+export interface SettlementBatchView {
+	id: string;
+	batchNo: string;
+	beneficiaryType: string;
+	beneficiaryKey: string;
+	beneficiaryName: string;
+	periodStart: string | null;
+	periodEnd: string | null;
+	orderCount: number;
+	totalAmountFen: number;
+	status: string;
+	invoiceNo: string | null;
+	invoiceAmountFen: number | null;
+	invoicedAt: string | null;
+	invoiceRemark: string | null;
+	invoiceImageUrls: string[];
+	settlementMethod: string | null;
+	settledAt: string | null;
+	settleNote: string | null;
+	createdAt: string | null;
+	updatedAt: string | null;
+}
+
+export interface SettlementBatchItemView {
+	id: string;
+	ledgerId: string;
+	orderNo: string;
+	orderSource: string;
+	calcBaseFen: number;
+	amountFen: number;
+	recordedAt: string | null;
+	ledgerStatus: string;
+}
+
+export interface SettlementBatchSummary {
+	pendingAmountFen: number;
+	settledAmountFen: number;
+	pendingOrderCount: number;
+	/** 在批金额（分）：后端未下发时由列表在批状态汇总兜底 */
+	inBatchAmountFen: number | null;
+}
+
+export interface SettlementBatchListResult {
+	list: SettlementBatchView[];
+	total: number;
+	summary: SettlementBatchSummary;
+}
+
+export interface SettlementBatchDetail {
+	batch: SettlementBatchView;
+	items: SettlementBatchItemView[];
+}
+
+function rawText(value: unknown, fallback = ""): string {
+	if (value === null || value === undefined) return fallback;
+	return String(value);
+}
+
+function rawTextOrNull(value: unknown): string | null {
+	if (value === null || value === undefined) return null;
+	const s = String(value);
+	return s === "" ? null : s;
+}
+
+function rawNumberOrNull(value: unknown): number | null {
+	if (value === null || value === undefined || value === "") return null;
+	const n = Number(value);
+	return Number.isFinite(n) ? n : null;
+}
+
+function rawNumber(value: unknown, fallback = 0): number {
+	const n = rawNumberOrNull(value);
+	return n === null ? fallback : n;
+}
+
+function rawStringList(value: unknown): string[] {
+	if (Array.isArray(value)) {
+		return value
+			.filter((v) => v !== null && v !== undefined)
+			.map((v) => String(v))
+			.filter(Boolean);
+	}
+	if (typeof value === "string" && value.trim()) {
+		const text = value.trim();
+		if (text.startsWith("[")) {
+			try {
+				const parsed = JSON.parse(text);
+				if (Array.isArray(parsed)) return rawStringList(parsed);
+			} catch (e) {
+				// 非法 JSON 按单值处理
+			}
+		}
+		return [text];
+	}
+	return [];
+}
+
+/** 批次视图归一：兼容缺省字段/类型偏差，不抛错。 */
+export function normalizeSettlementBatch(raw: any): SettlementBatchView {
+	const r = raw && typeof raw === "object" ? raw : {};
+	return {
+		id: rawText(r.id ?? r.batchId),
+		batchNo: rawText(r.batchNo ?? r.no),
+		beneficiaryType: rawText(r.beneficiaryType).toUpperCase(),
+		beneficiaryKey: rawText(r.beneficiaryKey),
+		beneficiaryName: rawText(r.beneficiaryName ?? r.name),
+		periodStart: rawTextOrNull(r.periodStart),
+		periodEnd: rawTextOrNull(r.periodEnd),
+		orderCount: rawNumber(r.orderCount ?? r.ordersCount, 0),
+		totalAmountFen: rawNumber(
+			r.totalAmountFen ?? r.totalFen ?? r.amountFen,
+			0
+		),
+		status: rawText(r.status).toUpperCase(),
+		invoiceNo: rawTextOrNull(r.invoiceNo),
+		invoiceAmountFen: rawNumberOrNull(r.invoiceAmountFen),
+		invoicedAt: rawTextOrNull(r.invoicedAt),
+		invoiceRemark: rawTextOrNull(r.invoiceRemark),
+		invoiceImageUrls: rawStringList(r.invoiceImageUrls),
+		settlementMethod: rawTextOrNull(r.settlementMethod),
+		settledAt: rawTextOrNull(r.settledAt),
+		settleNote: rawTextOrNull(r.settleNote),
+		createdAt: rawTextOrNull(r.createdAt),
+		updatedAt: rawTextOrNull(r.updatedAt),
+	};
+}
+
+/** 批次明细归一：orderSource 兼容 ledger 详情里的 source 字段名。 */
+export function normalizeSettlementBatchItem(raw: any): SettlementBatchItemView {
+	const r = raw && typeof raw === "object" ? raw : {};
+	return {
+		id: rawText(r.id ?? r.itemId),
+		ledgerId: rawText(r.ledgerId),
+		orderNo: rawText(r.orderNo),
+		orderSource: rawText(r.orderSource ?? r.source).toUpperCase(),
+		calcBaseFen: rawNumber(r.calcBaseFen, 0),
+		amountFen: rawNumber(r.amountFen ?? r.shareAmountFen, 0),
+		recordedAt: rawTextOrNull(r.recordedAt),
+		ledgerStatus: rawText(r.ledgerStatus ?? r.status).toUpperCase(),
+	};
+}
+
+export function normalizeSettlementSummary(raw: any): SettlementBatchSummary {
+	const r = raw && typeof raw === "object" ? raw : {};
+	return {
+		pendingAmountFen: rawNumber(
+			r.pendingAmountFen ?? r.pendingFen ?? r.pendingAmount,
+			0
+		),
+		settledAmountFen: rawNumber(
+			r.settledAmountFen ?? r.settledFen ?? r.settledAmount,
+			0
+		),
+		pendingOrderCount: rawNumber(
+			r.pendingOrderCount ?? r.pendingOrders ?? r.pendingCount,
+			0
+		),
+		inBatchAmountFen: rawNumberOrNull(
+			r.inBatchAmountFen ?? r.inBatchFen ?? r.inBatchAmount
+		),
+	};
+}
+
+/** 批次列表响应归一：兼容 {list,total,summary} / 裸数组 / {items}。 */
+export function normalizeSettlementBatchList(raw: any): SettlementBatchListResult {
+	if (Array.isArray(raw)) {
+		const list = raw.map(normalizeSettlementBatch);
+		return {
+			list,
+			total: list.length,
+			summary: normalizeSettlementSummary(null),
+		};
+	}
+	const r = raw && typeof raw === "object" ? raw : {};
+	const rawList = Array.isArray(r.list)
+		? r.list
+		: Array.isArray(r.items)
+			? r.items
+			: [];
+	const list = rawList.map(normalizeSettlementBatch);
+	return {
+		list,
+		total: rawNumber(r.total, list.length),
+		summary: normalizeSettlementSummary(r.summary),
+	};
+}
+
+/** 批次详情响应归一：兼容 {batch, items} / 批次对象内嵌 items。 */
+export function normalizeSettlementBatchDetail(raw: any): SettlementBatchDetail {
+	const r = raw && typeof raw === "object" ? raw : {};
+	const batchRaw = r.batch && typeof r.batch === "object" ? r.batch : r;
+	const itemsRaw = Array.isArray(r.items)
+		? r.items
+		: Array.isArray(batchRaw.items)
+			? batchRaw.items
+			: [];
+	return {
+		batch: normalizeSettlementBatch(batchRaw),
+		items: itemsRaw.map(normalizeSettlementBatchItem),
+	};
+}
+
+export type SettlementBatchStatus =
+	| "DRAFT"
+	| "INVOICED"
+	| "EXECUTING"
+	| "SETTLED"
+	| "PARTIAL_FAILED"
+	| "CANCELLED";
+
+/** 批次状态 → 中文文案（未知值原样返回，空值占位）。 */
+export function batchStatusLabel(status: string | null | undefined): string {
+	const key = String(status || "").toUpperCase();
+	if (key === "DRAFT") return "待开票";
+	if (key === "INVOICED") return "待放行";
+	if (key === "EXECUTING") return "执行中";
+	if (key === "SETTLED") return "已结算";
+	if (key === "PARTIAL_FAILED") return "部分失败";
+	if (key === "CANCELLED") return "已取消";
+	return String(status || "—");
+}
+
+/** 批次状态 → 展示配色（前景色/背景色）；未知走灰色。 */
+export function batchStatusTone(status: string | null | undefined): {
+	color: string;
+	bg: string;
+} {
+	const key = String(status || "").toUpperCase();
+	if (key === "DRAFT") return { color: "#D97706", bg: "#FFFBEB" };
+	if (key === "INVOICED") return { color: "#2563EB", bg: "#EFF6FF" };
+	if (key === "EXECUTING") return { color: "#6E47B0", bg: "#F1EAF9" };
+	if (key === "SETTLED") return { color: "#16A34A", bg: "#ECFDF5" };
+	if (key === "PARTIAL_FAILED") return { color: "#DC2626", bg: "#FEF2F2" };
+	if (key === "CANCELLED") return { color: "#8A8A92", bg: "#F4F4F6" };
+	return { color: "#8A8A92", bg: "#F4F4F6" };
+}
+
+/** 受益方类型 → 中文；未知原样显示。 */
+export function beneficiaryTypeLabel(type: string | null | undefined): string {
+	const key = String(type || "").toUpperCase();
+	if (key === "DEALER") return "经销商";
+	if (key === "STORE") return "门店";
+	if (key === "BEAUTICIAN") return "美容师";
+	if (key === "BRAND") return "品牌";
+	return String(type || "—");
+}
+
+/** 结算方式 → 中文；未知原样显示。 */
+export function settlementMethodLabel(method: string | null | undefined): string {
+	const key = String(method || "").toUpperCase();
+	if (key === "OFFLINE") return "线下打款";
+	if (key === "WX_PROFIT_SHARING") return "微信分账";
+	return String(method || "—");
+}
+
+/** 批次卡底部发票状态文案。 */
+export function batchInvoiceSummary(batch: SettlementBatchView | null | undefined): string {
+	if (!batch) return "";
+	if (batch.invoiceNo) {
+		const amount =
+			batch.invoiceAmountFen != null ? ` · ${formatFen(batch.invoiceAmountFen)}` : "";
+		return `已开票 ${batch.invoiceNo}${amount}`;
+	}
+	const status = String(batch.status || "").toUpperCase();
+	if (status === "DRAFT") return "尚未提交发票";
+	if (status === "CANCELLED") return "批次已取消";
+	return "未登记发票";
+}
+
+/** 在批状态：占用资金但尚未到达终态。 */
+export const IN_BATCH_STATUSES = ["DRAFT", "INVOICED", "EXECUTING", "PARTIAL_FAILED"];
+
+/** 汇总在批金额（分）：列表内处于在批状态的批次合计。 */
+export function sumInBatchFen(list: SettlementBatchView[] | null | undefined): number {
+	if (!Array.isArray(list)) return 0;
+	return list.reduce((sum, b) => {
+		const status = String(b?.status || "").toUpperCase();
+		if (!IN_BATCH_STATUSES.includes(status)) return sum;
+		const n = Number(b?.totalAmountFen);
+		return sum + (Number.isFinite(n) ? n : 0);
+	}, 0);
+}
+
+/** 批次是否已有可展示的发票信息。 */
+export function hasBatchInvoiceInfo(batch: SettlementBatchView | null | undefined): boolean {
+	if (!batch) return false;
+	return !!(
+		batch.invoiceNo ||
+		batch.invoicedAt ||
+		batch.invoiceAmountFen != null ||
+		batch.invoiceRemark ||
+		(batch.invoiceImageUrls && batch.invoiceImageUrls.length)
+	);
+}
+
+/** 结算角色能力：dealer 经销商 / manager 店长 / employee 美容师·美导 / hq 总部 / null 未知。 */
+export type SettlementRoleKind = "dealer" | "manager" | "employee" | "hq" | null;
+
+/** 由会话 staff（scope × identities）推导结算角色；推导不出返回 null。 */
+export function resolveSettlementRole(
+	staff?: { scope?: string | null; identities?: unknown } | null
+): SettlementRoleKind {
+	if (!staff || !staff.scope) return null;
+	const scope = String(staff.scope).toUpperCase();
+	if (scope === "HQ") return "hq";
+	if (scope === "DEALER") return "dealer";
+	if (scope === "STORE") return "manager";
+	if (scope === "SELF") {
+		const identities = Array.isArray(staff.identities)
+			? staff.identities.map((x) => String(x))
+			: [];
+		if (identities.includes("guide") || identities.includes("expert")) return "employee";
+		return null;
+	}
+	return null;
+}
+
+/** 商城会话不可用时的角色兜底：从本仓 user.info 推一个近似角色（拿不准返回 null）。 */
+export function resolveSettlementRoleFromUserInfo(info: any): SettlementRoleKind {
+	if (!info || typeof info !== "object") return null;
+	const admin = info.admin && typeof info.admin === "object" ? info.admin : {};
+	const dealer = admin.dealer && typeof admin.dealer === "object" ? admin.dealer : {};
+	const roleName = mapRoleLabel(admin.roleName || info.roleName || "");
+	if (roleName.includes("店长")) return "manager";
+	if (roleName.includes("美导") || roleName.includes("美容师")) return "employee";
+	if (dealer.isStore === 1 || info.isStore === 1) return "employee";
+	if (admin.dealerId || info.dealerId || info.dealerName) return "dealer";
+	return null;
+}
+
+/**
+ * 是否展示「提交发票」表单：仅经销商/店长 + 批次 DRAFT + 受益方类型与角色匹配。
+ * 批次范围（是否本人）由服务端 list/detail 权限保证。
+ */
+export function canSubmitInvoice(
+	batch: { status?: string | null; beneficiaryType?: string | null } | null | undefined,
+	role: SettlementRoleKind
+): boolean {
+	if (!batch) return false;
+	if (String(batch.status || "").toUpperCase() !== "DRAFT") return false;
+	const type = String(batch.beneficiaryType || "").toUpperCase();
+	if (role === "dealer") return type === "DEALER";
+	if (role === "manager") return type === "STORE";
+	return false;
+}
+
+/** 入口副标题（按角色）：分账结算入口卡用。 */
+export function settlementEntrySubtitle(role: SettlementRoleKind): string {
+	if (role === "dealer") return "查看本经销商结算批次并提交发票";
+	if (role === "manager") return "查看本店结算批次并提交发票";
+	if (role === "employee") return "查看本人分账结算批次";
+	if (role === "hq") return "查看全部结算批次";
+	return "";
+}
+
+/** 元 → 分：仅接受最多两位小数的非负数；非法返回 null。 */
+export function yuanToFen(input: string | number | null | undefined): number | null {
+	if (input === null || input === undefined) return null;
+	const text = String(input).trim();
+	if (!/^\d+(\.\d{1,2})?$/.test(text)) return null;
+	const n = Number(text);
+	if (!Number.isFinite(n) || n < 0) return null;
+	return Math.round(n * 100);
+}
+
+/** 分 → 输入框用的元字符串（无 ¥ 符号）：12345 → "123.45"；空值返回 ""。 */
+export function fenToYuanInput(fen: number | null | undefined): string {
+	if (fen === null || fen === undefined) return "";
+	const n = Number(fen);
+	if (!Number.isFinite(n)) return "";
+	return (n / 100).toFixed(2);
+}
+
+/** 本地日期 → YYYY-MM-DD（默认今天）。 */
+export function todayDateInput(now: Date = new Date()): string {
+	const y = now.getFullYear();
+	const m = String(now.getMonth() + 1).padStart(2, "0");
+	const d = String(now.getDate()).padStart(2, "0");
+	return `${y}-${m}-${d}`;
+}
+
+/** YYYY-MM-DD → ISO 字符串（按北京时间零点解释）；非法返回 null。 */
+export function dateInputToIso(dateStr: string | null | undefined): string | null {
+	const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateStr || "").trim());
+	if (!m) return null;
+	const y = Number(m[1]);
+	const mo = Number(m[2]);
+	const d = Number(m[3]);
+	const check = new Date(Date.UTC(y, mo - 1, d));
+	if (
+		check.getUTCFullYear() !== y ||
+		check.getUTCMonth() !== mo - 1 ||
+		check.getUTCDate() !== d
+	) {
+		return null;
+	}
+	// 北京时间（UTC+8）零点 = UTC 前一日 16:00
+	return new Date(Date.UTC(y, mo - 1, d, 0, 0, 0) - 8 * 3600 * 1000).toISOString();
+}
+
+/** 日期展示 YYYY-MM-DD；空/非法返回占位符。 */
+export function formatSettlementDate(value: unknown, fallback = "—"): string {
+	const text = formatDateTime(value, "");
+	if (!text) return fallback;
+	return text.slice(0, 10);
+}
+
+export interface SettlementInvoiceFormInput {
+	invoiceNo: string;
+	invoicedAt: string;
+	amountYuan: string | number;
+	imageUrls: string[];
+}
+
+export interface SettlementInvoiceValidation {
+	ok: boolean;
+	message?: string;
+	invoiceAmountFen?: number;
+	invoicedAtIso?: string;
+}
+
+/** 发票表单校验（提交前）：发票号、开票日期、价税合计（元→分）、图片 1–5 张。 */
+export function validateInvoiceForm(
+	input: SettlementInvoiceFormInput | null | undefined
+): SettlementInvoiceValidation {
+	if (!input) return { ok: false, message: "请填写发票信息" };
+	const invoiceNo = String(input.invoiceNo || "").trim();
+	if (!invoiceNo) return { ok: false, message: "请填写发票号码" };
+	const invoicedAtIso = dateInputToIso(input.invoicedAt);
+	if (!invoicedAtIso) return { ok: false, message: "请选择开票日期" };
+	const amountFen = yuanToFen(input.amountYuan);
+	if (amountFen === null) {
+		return { ok: false, message: "请填写正确的价税合计金额（最多两位小数）" };
+	}
+	if (amountFen <= 0) {
+		return { ok: false, message: "价税合计金额需大于 0" };
+	}
+	const urls = Array.isArray(input.imageUrls)
+		? input.imageUrls.filter((u) => typeof u === "string" && u.trim())
+		: [];
+	if (urls.length < 1) return { ok: false, message: "请至少上传 1 张发票图片" };
+	if (urls.length > 5) return { ok: false, message: "发票图片最多上传 5 张" };
+	return { ok: true, invoiceAmountFen: amountFen, invoicedAtIso };
 }
