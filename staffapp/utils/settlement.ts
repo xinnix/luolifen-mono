@@ -744,6 +744,27 @@ export function settlementSummaryLine(
 	)} · 已结 ${formatFen(summary.settledAmountFen)}`;
 }
 
+/** 分账指标方格主数字：有 summary 显示未结金额，缺失返回「--」（不造 0）。 */
+export function settlementMetricAmount(
+	summary: SettlementBatchSummary | null | undefined
+): string {
+	if (!summary) return "--";
+	return formatFenGrouped(sumUnsettledFen(summary));
+}
+
+/**
+ * 分账指标方格主数字字号档位：1/3 宽指标卡内按字符长度降档，避免金额溢出。
+ * md = 默认 35rpx；sm = 28rpx（¥1,234.56 这类）；xs = 23rpx（百万级以上）。
+ */
+export function settlementMetricAmountSize(
+	text: string | null | undefined
+): "md" | "sm" | "xs" {
+	const len = Array.from(String(text ?? "")).length;
+	if (len <= 7) return "md";
+	if (len <= 10) return "sm";
+	return "xs";
+}
+
 /** 分账明细空态文案（按当前筛选状态）。 */
 export function settlementLedgerEmptyText(status: string | null | undefined): string {
 	const key = String(status || "ALL").toUpperCase();
