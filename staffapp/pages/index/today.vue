@@ -109,17 +109,13 @@
 						<ui-icon name="chev" :size="28" color="#C4C4CC" />
 					</view>
 
-					<view v-if="settlementVisible" class="lf-teaser" @tap="toSettlement">
-						<view class="lf-teaser__thumb">
-							<ui-icon name="layers" :size="56" color="#6E47B0" />
-						</view>
-						<view class="lf-teaser__main">
-							<text class="lf-teaser__badge">结算</text>
-							<text class="lf-teaser__title">分账结算</text>
-							<text class="lf-teaser__sub">{{ settlementSubtitle || "查看结算批次与发票" }}</text>
-						</view>
-						<ui-icon name="chev" :size="28" color="#C4C4CC" />
-					</view>
+					<settlement-entry-card
+						v-if="settlementVisible"
+						:role="settlementEntryRole"
+						:summary="settlementSummary"
+						:subtitle="settlementSubtitle"
+						@tap="toSettlement"
+					/>
 					<view class="lf-sec"><text class="lf-sec__title">营销与资讯</text></view>
 					<view class="lf-teaser" @tap="toMarketing">
 						<view class="lf-teaser__thumb"><ui-icon name="image" :size="56" color="#6E47B0" /></view>
@@ -278,17 +274,13 @@
 					</view>
 
 					<!-- 分账结算入口：员工(美容师/美导)/店长/经销商可见，总部可选只读；非目标角色不显示 -->
-					<view v-if="settlementVisible" class="lf-teaser" @tap="toSettlement">
-						<view class="lf-teaser__thumb">
-							<ui-icon name="layers" :size="56" color="#6E47B0" />
-						</view>
-						<view class="lf-teaser__main">
-							<text class="lf-teaser__badge">结算</text>
-							<text class="lf-teaser__title">分账结算</text>
-							<text class="lf-teaser__sub">{{ settlementSubtitle || "查看结算批次与发票" }}</text>
-						</view>
-						<ui-icon name="chev" :size="28" color="#C4C4CC" />
-					</view>
+					<settlement-entry-card
+						v-if="settlementVisible"
+						:role="settlementEntryRole"
+						:summary="settlementSummary"
+						:subtitle="settlementSubtitle"
+						@tap="toSettlement"
+					/>
 
 
 					<view class="lf-sec">
@@ -351,6 +343,7 @@
 
 <script lang="ts" setup>
 import ExperienceBar from "/@/components/experience-bar.vue";
+import SettlementEntryCard from "/@/components/settlement-entry-card.vue";
 import { computed, ref, shallowRef } from "vue";
 import AccountSwitch from "/@/components/account-switch.vue";
 import UiIcon from "/@/components/ui-icon.vue";
@@ -386,8 +379,10 @@ import { mapRoleLabel, mapScopeLabel, resolveStaffForma, type StaffForma } from 
 import {
 	resolveSettlementRole,
 	settlementEntrySubtitle,
+	type SettlementBatchSummary,
 	type SettlementRoleKind,
 } from "/@/utils/settlement";
+import { loadSettlementSummary } from "/@/utils/settlement-summary";
 import { MY_CUSTOMERS_LABEL, withMyCustomersMetric } from "/@/utils/today-metrics";
 
 const user = useUserStore();
@@ -502,15 +497,26 @@ const settlementVisible = computed(() => {
 	if (MOCK) return true;
 	return settlementRole.value !== null;
 });
-const settlementSubtitle = computed(() => {
-	if (MOCK && mock.value) {
+const settlementEntryRole = computed<SettlementRoleKind>(() => {
+	if (MOCK) {
 		const r = String(mockDemo.value?.role || "");
-		return settlementEntrySubtitle(
-			r === "dealer" ? "dealer" : r === "manager" ? "manager" : "employee"
-		);
+		return r === "dealer" ? "dealer" : r === "manager" ? "manager" : "employee";
 	}
-	return settlementEntrySubtitle(settlementRole.value);
+	return settlementRole.value;
 });
+const settlementSubtitle = computed(() =>
+	settlementEntrySubtitle(settlementEntryRole.value)
+);
+// 入口金额卡汇总：会话级缓存；失败保持 null（模板退回静态副标题）
+const settlementSummary = ref<SettlementBatchSummary | null>(null);
+async function loadSettlementEntrySummary() {
+	if (!settlementVisible.value) return;
+	const seq = requestSeq;
+	const roleKey = MOCK ? String(mockDemo.value?.role || "guide") : undefined;
+	const summary = await loadSettlementSummary({ roleKey });
+	if (seq !== requestSeq) return;
+	settlementSummary.value = summary;
+}
 const shownMetrics = computed(() =>
 	withMyCustomersMetric(today.value.metrics, staffForma.value, myCustomersTotal.value)
 );
@@ -568,6 +574,7 @@ async function loadToday() {
 		settlementRole.value = resolveSettlementRole(staff);
 		if (MOCK && mock.value) mock.value.initRole(user.info);
 		if (seq !== requestSeq) return;
+		void loadSettlementEntrySummary();
 		if (MOCK) {
 			// 演示模式保留 1204 数据，不请求 D1 接口。
 			today.value = emptyToday();
@@ -627,6 +634,7 @@ async function loadToday() {
 			guideStoresSummary.value = null;
 			myCustomersTotal.value = null;
 			settlementRole.value = null;
+			settlementSummary.value = null;
 		}
 	} finally {
 		if (seq === requestSeq) loading.value = false;
@@ -720,7 +728,7 @@ function toGuideList() {
 }
 
 function toSettlement() {
-	uni.navigateTo({ url: "/pages/settlement/batches" });
+	uni.navigateTo({ url: "/pages/settlement/ledgers" });
 }
 
 function toGuideVisit() {
@@ -731,6 +739,8 @@ function onSwitchRole(k: "guide" | "manager" | "dealer") {
 	if (!mock.value || mockDemo.value.role === k) return;
 	mock.value.switchRole(k);
 	toast("已切换到「" + roleLabel[k] + "」视角");
+	settlementSummary.value = null;
+	void loadSettlementEntrySummary();
 }
 
 function onBriefAction(a: { key: string; label: string; toast?: string }) {

@@ -812,7 +812,7 @@ export const TOOLS: Record<RoleKey, { icon: string; title: string; desc: string;
 		{ icon: "plane", title: "发货 / 退货管理", desc: "扫码发货，查看发货记录", tint: "green", action: "outBoundList" },
 		{ icon: "mic", title: "业绩登记", desc: "按住说一句话，出草稿", tint: "amber", action: "mock" },
 		{ icon: "layers", title: "库存", desc: "查本店库存和预警", tint: "violet", action: "datapanel" },
-		{ icon: "layers", title: "分账结算", desc: "结算批次与发票", tint: "green", action: "settlement" },
+		{ icon: "layers", title: "分账结算", desc: "分账明细与结算批次", tint: "green", action: "settlement" },
 	],
 	manager: [
 		{ icon: "inbox", title: "收货管理", desc: "查看和处理收货流转单", tint: "blue", action: "inBoundList" },
@@ -822,7 +822,7 @@ export const TOOLS: Record<RoleKey, { icon: string; title: string; desc: string;
 		{ icon: "staff", title: "美容师管理", desc: "新增、删除美容师", tint: "violet", action: "expert" },
 		{ icon: "layers", title: "库存", desc: "查本店库存和预警", tint: "blue", action: "datapanel" },
 		{ icon: "user", title: "我的账户", desc: "账号、门店与退出登录", tint: "violet", action: "my" },
-		{ icon: "layers", title: "分账结算", desc: "结算批次与发票", tint: "green", action: "settlement" },
+		{ icon: "layers", title: "分账结算", desc: "分账明细与结算批次", tint: "green", action: "settlement" },
 	],
 	dealer: [
 		{ icon: "inbox", title: "收货管理", desc: "查看和处理收货流转单", tint: "blue", action: "inBoundList" },
@@ -830,7 +830,7 @@ export const TOOLS: Record<RoleKey, { icon: string; title: string; desc: string;
 		{ icon: "layers", title: "库存", desc: "查仓库库存和预警", tint: "violet", action: "datapanel" },
 		{ icon: "staff", title: "门店管理", desc: "辖区门店和店长", tint: "amber", action: "mock" },
 		{ icon: "user", title: "我的账户", desc: "账号、门店与退出登录", tint: "violet", action: "my" },
-		{ icon: "layers", title: "分账结算", desc: "结算批次与发票", tint: "green", action: "settlement" },
+		{ icon: "layers", title: "分账结算", desc: "分账明细与结算批次", tint: "green", action: "settlement" },
 	],
 };
 

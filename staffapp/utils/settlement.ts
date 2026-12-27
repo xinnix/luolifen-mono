@@ -568,3 +568,187 @@ export function validateInvoiceForm(
 	if (urls.length > 5) return { ok: false, message: "发票图片最多上传 5 张" };
 	return { ok: true, invoiceAmountFen: amountFen, invoicedAtIso };
 }
+
+// ============================================
+// 入口金额卡 + 订单级分账明细（item 176，B 方案）
+// 契约（meiliclub）：
+//   GET /api/staff/settlement/ledgers?status=ALL|PENDING|IN_BATCH|SETTLED&page=&pageSize=
+//     → { list: item[], total, page, pageSize, summary }
+//   item = MallStaffProfitSharingLedgerDetail + shareBatchId: string | null
+//   summary 同批次列表 summary。
+// ============================================
+
+/** 订单级分账明细状态（列表筛选与卡片标签）。 */
+export type SettlementLedgerStatus = "PENDING" | "IN_BATCH" | "SETTLED";
+
+export interface SettlementLedgerItemView {
+	id: string;
+	orderNo: string;
+	/** 订单来源：OrderSource（MINIAPP / STORE / STORE_COUPON / KF_SESSION 等） */
+	source: string;
+	/** PENDING / IN_BATCH / SETTLED */
+	status: string;
+	/** 分账基数（分） */
+	calcBaseFen: number;
+	dealerRateBps: number;
+	dealerAmountFen: number;
+	storeRateBps: number;
+	storeAmountFen: number;
+	beauticianRateBps: number | null;
+	beauticianAmountFen: number | null;
+	beauticianExternalId: number | null;
+	brandAmountFen: number;
+	dealerName: string | null;
+	storeName: string | null;
+	recordedAt: string | null;
+	settledAt: string | null;
+	settleNote: string | null;
+	viewerRole: string;
+	viewerAmountFen: number | null;
+	/** 命中的结算批次 id；未入批为 null */
+	shareBatchId: string | null;
+	/** 命中的结算批次号（可选，后端下发则展示） */
+	shareBatchNo: string | null;
+	/** 命中的批次结算状态（可选，沿用批次状态枚举） */
+	shareSettleState: string | null;
+}
+
+export interface SettlementLedgerListResult {
+	list: SettlementLedgerItemView[];
+	total: number;
+	page: number;
+	pageSize: number;
+	summary: SettlementBatchSummary;
+}
+
+/** 分账流水归一：兼容缺省字段/类型偏差，不抛错。 */
+export function normalizeSettlementLedger(raw: any): SettlementLedgerItemView {
+	const r = raw && typeof raw === "object" ? raw : {};
+	return {
+		id: rawText(r.id ?? r.ledgerId),
+		orderNo: rawText(r.orderNo),
+		source: rawText(r.source ?? r.orderSource).toUpperCase(),
+		status: rawText(r.status ?? r.ledgerStatus).toUpperCase(),
+		calcBaseFen: rawNumber(r.calcBaseFen, 0),
+		dealerRateBps: rawNumber(r.dealerRateBps, 0),
+		dealerAmountFen: rawNumber(r.dealerAmountFen, 0),
+		storeRateBps: rawNumber(r.storeRateBps, 0),
+		storeAmountFen: rawNumber(r.storeAmountFen, 0),
+		beauticianRateBps: rawNumberOrNull(r.beauticianRateBps),
+		beauticianAmountFen: rawNumberOrNull(r.beauticianAmountFen),
+		beauticianExternalId: rawNumberOrNull(r.beauticianExternalId),
+		brandAmountFen: rawNumber(r.brandAmountFen, 0),
+		dealerName: rawTextOrNull(r.dealerName),
+		storeName: rawTextOrNull(r.storeName),
+		recordedAt: rawTextOrNull(r.recordedAt),
+		settledAt: rawTextOrNull(r.settledAt),
+		settleNote: rawTextOrNull(r.settleNote),
+		viewerRole: rawText(r.viewerRole).toUpperCase(),
+		viewerAmountFen: rawNumberOrNull(r.viewerAmountFen),
+		shareBatchId: rawTextOrNull(r.shareBatchId ?? r.batchId),
+		shareBatchNo: rawTextOrNull(r.shareBatchNo ?? r.batchNo),
+		shareSettleState: rawTextOrNull(r.shareSettleState)
+			? rawText(r.shareSettleState).toUpperCase()
+			: null,
+	};
+}
+
+/** 分账流水列表响应归一：兼容 {list,total,page,pageSize,summary} / 裸数组 / {items}。 */
+export function normalizeSettlementLedgerList(raw: any): SettlementLedgerListResult {
+	if (Array.isArray(raw)) {
+		const list = raw.map(normalizeSettlementLedger);
+		return {
+			list,
+			total: list.length,
+			page: 1,
+			pageSize: list.length || 20,
+			summary: normalizeSettlementSummary(null),
+		};
+	}
+	const r = raw && typeof raw === "object" ? raw : {};
+	const rawList = Array.isArray(r.list)
+		? r.list
+		: Array.isArray(r.items)
+			? r.items
+			: [];
+	const list = rawList.map(normalizeSettlementLedger);
+	return {
+		list,
+		total: rawNumber(r.total, list.length),
+		page: rawNumber(r.page, 1) || 1,
+		pageSize: rawNumber(r.pageSize, 20) || 20,
+		summary: normalizeSettlementSummary(r.summary),
+	};
+}
+
+/** 分账流水状态 → 中文文案：PENDING→待结 / IN_BATCH→在批 / SETTLED→已结。 */
+export function settlementLedgerStatusLabel(status: string | null | undefined): string {
+	const key = String(status || "").toUpperCase();
+	if (key === "PENDING") return "待结";
+	if (key === "IN_BATCH") return "在批";
+	if (key === "SETTLED") return "已结";
+	return String(status || "—");
+}
+
+/** 分账流水状态 → 展示配色（前景色/背景色）；未知走灰色。 */
+export function settlementLedgerStatusTone(status: string | null | undefined): {
+	color: string;
+	bg: string;
+} {
+	const key = String(status || "").toUpperCase();
+	if (key === "PENDING") return { color: "#D97706", bg: "#FFFBEB" };
+	if (key === "IN_BATCH") return { color: "#6E47B0", bg: "#F1EAF9" };
+	if (key === "SETTLED") return { color: "#16A34A", bg: "#ECFDF5" };
+	return { color: "#8A8A92", bg: "#F4F4F6" };
+}
+
+/** 未结金额（分）= 待结 + 在批；空值/非法按 0 兜底。 */
+export function sumUnsettledFen(
+	summary:
+		| { pendingAmountFen?: number | null; inBatchAmountFen?: number | null }
+		| null
+		| undefined
+): number {
+	if (!summary) return 0;
+	const pending = Number(summary.pendingAmountFen);
+	const inBatch = Number(summary.inBatchAmountFen);
+	return (Number.isFinite(pending) ? pending : 0) + (Number.isFinite(inBatch) ? inBatch : 0);
+}
+
+/** 分 → ¥x,xxx.xx（千分位分组，入口大号金额用）。非法/空值按 0 处理。 */
+export function formatFenGrouped(fen: number | null | undefined): string {
+	const n = Number(fen);
+	const safe = Number.isFinite(n) ? n : 0;
+	const negative = safe < 0;
+	const [intPart, decPart] = (Math.abs(safe) / 100).toFixed(2).split(".");
+	const grouped = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+	return `${negative ? "-" : ""}¥${grouped}.${decPart}`;
+}
+
+/** 入口角色标签：经销商「本经销商」/ 店长「本店」/ 员工「本人」/ 总部「总部」。 */
+export function settlementScopeLabel(role: SettlementRoleKind): string {
+	if (role === "dealer") return "本经销商";
+	if (role === "manager") return "本店";
+	if (role === "employee") return "本人";
+	if (role === "hq") return "总部";
+	return "";
+}
+
+/** 入口金额卡第二行：待结 ¥x · 在批 ¥x · 已结 ¥y；summary 缺失返回空串。 */
+export function settlementSummaryLine(
+	summary: SettlementBatchSummary | null | undefined
+): string {
+	if (!summary) return "";
+	return `待结 ${formatFen(summary.pendingAmountFen)} · 在批 ${formatFen(
+		summary.inBatchAmountFen
+	)} · 已结 ${formatFen(summary.settledAmountFen)}`;
+}
+
+/** 分账明细空态文案（按当前筛选状态）。 */
+export function settlementLedgerEmptyText(status: string | null | undefined): string {
+	const key = String(status || "ALL").toUpperCase();
+	if (key === "PENDING") return "暂无待结的分账明细";
+	if (key === "IN_BATCH") return "暂无在批的分账明细";
+	if (key === "SETTLED") return "暂无已结的分账明细";
+	return "暂无分账明细";
+}

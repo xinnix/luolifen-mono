@@ -3,6 +3,7 @@ import { getExperiencePersona, experience } from "./state";
 import * as F from "./fixtures";
 import {
 	mockSettlementList,
+	mockSettlementLedgers,
 	mockSettlementDetail,
 	mockSettlementSubmitInvoice,
 } from "../settlement";
@@ -489,6 +490,11 @@ export async function experienceMallRequest(
 		return ok(
 			mockSettlementDetail(role, decodeURIComponent(batchDetailMatch[1]))
 		);
+	}
+
+	// ---- 订单级分账明细列表（item 176）：按体验角色范围 + 状态筛选 ----
+	if (pathname === "/api/staff/settlement/ledgers" && m === "GET") {
+		return ok(mockSettlementLedgers(role, query));
 	}
 
 	// ---- 分账详情（item 121）：按体验角色决定 viewerRole ----

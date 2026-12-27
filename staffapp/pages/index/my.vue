@@ -157,6 +157,9 @@
 						<template #icon>
 							<cl-icon name="wallet-fill" :size="40" />
 						</template>
+						<text v-if="settlementSummary" class="my-settle-amount">{{
+							settlementUnsettledText
+						}}</text>
 					</cl-list-item>
 				</cl-list>
 			</view>
@@ -191,10 +194,14 @@ import {
 } from "/@/cool/service/mall";
 import { MOCK } from "/@/config/mock";
 import {
+	formatFenGrouped,
 	resolveSettlementRole,
 	resolveSettlementRoleFromUserInfo,
+	sumUnsettledFen,
+	type SettlementBatchSummary,
 	type SettlementRoleKind,
 } from "/@/utils/settlement";
+import { loadSettlementSummary } from "/@/utils/settlement-summary";
 
 const { router } = useCool();
 const { user } = useStore();
@@ -238,6 +245,18 @@ async function loadMyStats() {
 // 分账结算入口角色：经销商/店长/美容师(美导)/总部可见
 const settlementRole = ref<SettlementRoleKind>(null);
 const settlementVisible = computed(() => settlementRole.value !== null);
+// 分账入口右侧未结金额（会话级缓存；失败为 null 不展示，不造 0）
+const settlementSummary = ref<SettlementBatchSummary | null>(null);
+const settlementUnsettledText = computed(() =>
+	settlementSummary.value
+		? `未结 ${formatFenGrouped(sumUnsettledFen(settlementSummary.value))}`
+		: ""
+);
+async function refreshSettlementSummary() {
+	if (!settlementVisible.value) return;
+	const roleKey = MOCK ? "guide" : undefined;
+	settlementSummary.value = await loadSettlementSummary({ roleKey });
+}
 
 async function loadSettlementRole() {
 	if (MOCK) {
@@ -285,7 +304,7 @@ function toPoints() {
 }
 
 function toSettlement() {
-	router.push("/pages/settlement/batches");
+	router.push("/pages/settlement/ledgers");
 }
 
 function toEdit() {
@@ -304,13 +323,14 @@ function onExitExperience() {
 
 onPullDownRefresh(async () => {
 	await Promise.all([refresh(), loadMyStats(), loadSettlementRole()]);
+	await refreshSettlementSummary();
 	uni.stopPullDownRefresh();
 });
 
 onShow(() => {
 	refresh();
 	loadMyStats();
-	loadSettlementRole();
+	void loadSettlementRole().then(refreshSettlementSummary);
 });
 </script>
 
@@ -434,6 +454,12 @@ $gap: 24rpx;
 	.menu {
 		:deep(.cl-list-item) {
 			padding: 4rpx 6rpx 4rpx 12rpx;
+		}
+
+		.my-settle-amount {
+			font-size: 26rpx;
+			font-weight: 600;
+			color: #d97706;
 		}
 	}
 }

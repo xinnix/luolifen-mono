@@ -1,11 +1,14 @@
 import { reactive } from "vue";
 import {
 	normalizeSettlementBatch,
+	normalizeSettlementLedger,
 	normalizeSettlementSummary,
 	type SettlementBatchDetail,
 	type SettlementBatchItemView,
 	type SettlementBatchListResult,
 	type SettlementBatchView,
+	type SettlementLedgerItemView,
+	type SettlementLedgerListResult,
 } from "/@/utils/settlement";
 
 /**
@@ -442,4 +445,336 @@ export function mockSettlementSubmitInvoice(
 /** 测试/重新进入体验时清空内存覆盖态 */
 export function resetMockSettlement() {
 	for (const key of Object.keys(invoiceOverrides)) delete invoiceOverrides[key];
+}
+
+// ============================================
+// 订单级分账明细（item 176，B 方案）本地 mock
+// 契约：GET /api/staff/settlement/ledgers?status=ALL|PENDING|IN_BATCH|SETTLED&page=&pageSize=
+//   → { list, total, page, pageSize, summary }
+// 四个角色（dealer/manager/employee=guide·expert/hq）各有不同状态的流水，
+// 在批/已结流水挂上现有 mock 批次 id，便于下钻 batch-detail。
+// ============================================
+
+interface MockLedgerSeed {
+	orderNo: string;
+	source: string;
+	status: "PENDING" | "IN_BATCH" | "SETTLED";
+	calcBaseFen: number;
+	recordedAt: string;
+	shareBatchId?: string | null;
+	shareBatchNo?: string | null;
+	shareSettleState?: string | null;
+	settledAt?: string | null;
+	settleNote?: string | null;
+}
+
+const LEDGER_SEEDS: Record<MockSettlementRoleKind, MockLedgerSeed[]> = {
+	dealer: [
+		{
+			orderNo: "ML202612260031",
+			source: "MINIAPP",
+			status: "PENDING",
+			calcBaseFen: 39800,
+			recordedAt: "2026-12-26T04:00:00.000Z",
+		},
+		{
+			orderNo: "ML202612260018",
+			source: "STORE",
+			status: "PENDING",
+			calcBaseFen: 39600,
+			recordedAt: "2026-12-26T02:30:00.000Z",
+		},
+		{
+			orderNo: "ML202612230001",
+			source: "MINIAPP",
+			status: "IN_BATCH",
+			calcBaseFen: 39800,
+			recordedAt: "2026-12-23T02:00:00.000Z",
+			shareBatchId: "mock-batch-dealer-draft",
+			shareBatchNo: "PB20261227-0001",
+			shareSettleState: "DRAFT",
+		},
+		{
+			orderNo: "ML202612240012",
+			source: "STORE",
+			status: "IN_BATCH",
+			calcBaseFen: 39600,
+			recordedAt: "2026-12-24T05:20:00.000Z",
+			shareBatchId: "mock-batch-dealer-draft",
+			shareBatchNo: "PB20261227-0001",
+			shareSettleState: "DRAFT",
+		},
+		{
+			orderNo: "ML202612180003",
+			source: "MINIAPP",
+			status: "SETTLED",
+			calcBaseFen: 39800,
+			recordedAt: "2026-12-18T02:00:00.000Z",
+			shareBatchId: "mock-batch-dealer-settled",
+			shareBatchNo: "PB20261220-0003",
+			shareSettleState: "SETTLED",
+			settledAt: "2026-12-21T06:00:00.000Z",
+			settleNote: "已线下打款",
+		},
+		{
+			orderNo: "ML202612190021",
+			source: "STORE",
+			status: "SETTLED",
+			calcBaseFen: 39400,
+			recordedAt: "2026-12-19T07:30:00.000Z",
+			shareBatchId: "mock-batch-dealer-settled",
+			shareBatchNo: "PB20261220-0003",
+			shareSettleState: "SETTLED",
+			settledAt: "2026-12-21T06:00:00.000Z",
+			settleNote: "已线下打款",
+		},
+	],
+	manager: [
+		{
+			orderNo: "ML202612260005",
+			source: "STORE_COUPON",
+			status: "PENDING",
+			calcBaseFen: 39400,
+			recordedAt: "2026-12-26T03:05:00.000Z",
+		},
+		{
+			orderNo: "ML202612230001",
+			source: "MINIAPP",
+			status: "IN_BATCH",
+			calcBaseFen: 39800,
+			recordedAt: "2026-12-23T02:00:00.000Z",
+			shareBatchId: "mock-batch-store-draft",
+			shareBatchNo: "PB20261227-0002",
+			shareSettleState: "DRAFT",
+		},
+		{
+			orderNo: "ML202612240012",
+			source: "STORE",
+			status: "IN_BATCH",
+			calcBaseFen: 39600,
+			recordedAt: "2026-12-24T05:20:00.000Z",
+			shareBatchId: "mock-batch-store-draft",
+			shareBatchNo: "PB20261227-0002",
+			shareSettleState: "DRAFT",
+		},
+		{
+			orderNo: "ML202612200011",
+			source: "MINIAPP",
+			status: "IN_BATCH",
+			calcBaseFen: 39800,
+			recordedAt: "2026-12-20T02:00:00.000Z",
+			shareBatchId: "mock-batch-store-invoiced",
+			shareBatchNo: "PB20261222-0002",
+			shareSettleState: "INVOICED",
+		},
+		{
+			orderNo: "ML202612080002",
+			source: "MINIAPP",
+			status: "SETTLED",
+			calcBaseFen: 39800,
+			recordedAt: "2026-12-08T02:00:00.000Z",
+			shareBatchId: "mock-batch-store-settled",
+			shareBatchNo: "PB20261210-0004",
+			shareSettleState: "SETTLED",
+			settledAt: "2026-12-11T05:00:00.000Z",
+			settleNote: "总部线下放行",
+		},
+	],
+	employee: [
+		{
+			orderNo: "ML202612260021",
+			source: "MINIAPP",
+			status: "PENDING",
+			calcBaseFen: 39800,
+			recordedAt: "2026-12-26T05:00:00.000Z",
+		},
+		{
+			orderNo: "ML202612260009",
+			source: "KF_SESSION",
+			status: "PENDING",
+			calcBaseFen: 39800,
+			recordedAt: "2026-12-26T01:10:00.000Z",
+		},
+		{
+			orderNo: "ML202612230001",
+			source: "MINIAPP",
+			status: "IN_BATCH",
+			calcBaseFen: 39800,
+			recordedAt: "2026-12-23T02:00:00.000Z",
+			shareBatchId: "mock-batch-beauty-draft",
+			shareBatchNo: "PB20261227-0003",
+			shareSettleState: "DRAFT",
+		},
+		{
+			orderNo: "ML202612250007",
+			source: "KF_SESSION",
+			status: "IN_BATCH",
+			calcBaseFen: 39800,
+			recordedAt: "2026-12-25T08:10:00.000Z",
+			shareBatchId: "mock-batch-beauty-draft",
+			shareBatchNo: "PB20261227-0003",
+			shareSettleState: "DRAFT",
+		},
+		{
+			orderNo: "ML202612140006",
+			source: "MINIAPP",
+			status: "SETTLED",
+			calcBaseFen: 39800,
+			recordedAt: "2026-12-14T02:00:00.000Z",
+			shareBatchId: "mock-batch-beauty-settled",
+			shareBatchNo: "PB20261215-0005",
+			shareSettleState: "SETTLED",
+			settledAt: "2026-12-16T03:00:00.000Z",
+			settleNote: "门店代发",
+		},
+	],
+	hq: [
+		{
+			orderNo: "ML202612260031",
+			source: "MINIAPP",
+			status: "PENDING",
+			calcBaseFen: 39800,
+			recordedAt: "2026-12-26T04:00:00.000Z",
+		},
+		{
+			orderNo: "ML202612230001",
+			source: "MINIAPP",
+			status: "IN_BATCH",
+			calcBaseFen: 39800,
+			recordedAt: "2026-12-23T02:00:00.000Z",
+			shareBatchId: "mock-batch-dealer-draft",
+			shareBatchNo: "PB20261227-0001",
+			shareSettleState: "DRAFT",
+		},
+		{
+			orderNo: "ML202612200011",
+			source: "MINIAPP",
+			status: "IN_BATCH",
+			calcBaseFen: 39800,
+			recordedAt: "2026-12-20T02:00:00.000Z",
+			shareBatchId: "mock-batch-store-invoiced",
+			shareBatchNo: "PB20261222-0002",
+			shareSettleState: "INVOICED",
+		},
+		{
+			orderNo: "ML202612180003",
+			source: "MINIAPP",
+			status: "SETTLED",
+			calcBaseFen: 39800,
+			recordedAt: "2026-12-18T02:00:00.000Z",
+			shareBatchId: "mock-batch-dealer-settled",
+			shareBatchNo: "PB20261220-0003",
+			shareSettleState: "SETTLED",
+			settledAt: "2026-12-21T06:00:00.000Z",
+			settleNote: "已线下打款",
+		},
+		{
+			orderNo: "ML202612080002",
+			source: "MINIAPP",
+			status: "SETTLED",
+			calcBaseFen: 39800,
+			recordedAt: "2026-12-08T02:00:00.000Z",
+			shareBatchId: "mock-batch-store-settled",
+			shareBatchNo: "PB20261210-0004",
+			shareSettleState: "SETTLED",
+			settledAt: "2026-12-11T05:00:00.000Z",
+			settleNote: "总部线下放行",
+		},
+	],
+};
+
+const LEDGER_VIEWER_ROLE: Record<MockSettlementRoleKind, string> = {
+	dealer: "DEALER",
+	manager: "STORE",
+	employee: "BEAUTICIAN",
+	hq: "HQ",
+};
+
+function buildLedgerItem(kind: MockSettlementRoleKind, seed: MockLedgerSeed, idx: number): any {
+	const calcBaseFen = seed.calcBaseFen;
+	const dealerAmountFen = Math.round((calcBaseFen * 2000) / 10000);
+	const storeAmountFen = Math.round((calcBaseFen * 1000) / 10000);
+	const beauticianAmountFen = Math.round((calcBaseFen * 500) / 10000);
+	const brandAmountFen = calcBaseFen - dealerAmountFen - storeAmountFen - beauticianAmountFen;
+	const viewerRole = LEDGER_VIEWER_ROLE[kind];
+	const viewerAmountFen =
+		kind === "dealer"
+			? dealerAmountFen
+			: kind === "manager"
+				? storeAmountFen
+				: kind === "employee"
+					? beauticianAmountFen
+					: null;
+	return {
+		id: `mock-ledger-${kind}-${idx + 1}`,
+		orderNo: seed.orderNo,
+		source: seed.source,
+		status: seed.status,
+		calcBaseFen,
+		dealerRateBps: 2000,
+		dealerAmountFen,
+		storeRateBps: 1000,
+		storeAmountFen,
+		beauticianRateBps: 500,
+		beauticianAmountFen,
+		beauticianExternalId: 1001,
+		brandAmountFen,
+		dealerName: kind === "dealer" ? "杭州区域经销商（体验）" : "罗丽芬经销商（体验）",
+		storeName: kind === "manager" || kind === "employee" ? "清本美业·西湖店" : "体验门店",
+		recordedAt: seed.recordedAt,
+		settledAt: seed.settledAt ?? null,
+		settleNote: seed.settleNote ?? null,
+		viewerRole,
+		viewerAmountFen,
+		shareBatchId: seed.shareBatchId ?? null,
+		shareBatchNo: seed.shareBatchNo ?? null,
+		shareSettleState: seed.shareSettleState ?? null,
+	};
+}
+
+function ledgerSeeds(kind: MockSettlementRoleKind): any[] {
+	return LEDGER_SEEDS[kind].map((seed, idx) => buildLedgerItem(kind, seed, idx));
+}
+
+/**
+ * 流水列表的 summary 与批次列表同源（契约：summary 同批次列表 summary），
+ * 保证入口金额卡（取批次 summary）与分账明细页汇总卡数字一致。
+ */
+function ledgerSummaryOf(kind: MockSettlementRoleKind) {
+	return summaryOf(roleBatches(kind).map((s) => withOverride(s.batch)));
+}
+
+/** 订单级分账明细列表（按角色范围 + 状态筛选 + 分页；summary 始终为全量汇总） */
+export function mockSettlementLedgers(
+	roleKey: string | null | undefined,
+	params: { status?: string; page?: number; pageSize?: number } = {}
+): SettlementLedgerListResult {
+	const kind = mockSettlementRoleKind(roleKey);
+	const all = ledgerSeeds(kind);
+	const status = String(params.status || "ALL").toUpperCase();
+	const filtered =
+		status && status !== "ALL"
+			? all.filter((it) => String(it.status || "").toUpperCase() === status)
+			: all;
+	const page = Math.max(1, Number(params.page) || 1);
+	const pageSize = Math.max(1, Number(params.pageSize) || 20);
+	const start = (page - 1) * pageSize;
+	const list = filtered
+		.slice(start, start + pageSize)
+		.map((it) => normalizeSettlementLedger(it)) as SettlementLedgerItemView[];
+	return {
+		list,
+		total: filtered.length,
+		page,
+		pageSize,
+		summary: ledgerSummaryOf(kind),
+	};
+}
+
+/** 入口金额卡用：按角色返回分账明细汇总（与 mockSettlementLedgers 的 summary 同源） */
+export function mockSettlementLedgerSummary(
+	roleKey: string | null | undefined
+): ReturnType<typeof normalizeSettlementSummary> {
+	const kind = mockSettlementRoleKind(roleKey);
+	return ledgerSummaryOf(kind);
 }

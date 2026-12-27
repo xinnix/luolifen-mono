@@ -11,9 +11,11 @@ import {
 	normalizeSettlementBatch,
 	normalizeSettlementBatchDetail,
 	normalizeSettlementBatchList,
+	normalizeSettlementLedgerList,
 	type SettlementBatchDetail,
 	type SettlementBatchListResult,
 	type SettlementBatchView,
+	type SettlementLedgerListResult,
 } from "/@/utils/settlement";
 import {
 	CUSTOMER_NOT_FOUND_CODE,
@@ -1693,6 +1695,46 @@ export async function mallGetSettlementBatches(
 		"GET"
 	);
 	return normalizeSettlementBatchList(unwrapMallBody(raw));
+}
+
+// ============================================
+// 订单级分账明细列表（item 176，B 方案）
+// 契约（meiliclub，与批次接口同一 StaffJwtGuard）：
+//   GET /api/staff/settlement/ledgers?status=ALL|PENDING|IN_BATCH|SETTLED&page=&pageSize=
+//        → { list: item[], total, page, pageSize, summary }
+//   item = MallStaffProfitSharingLedgerDetail + shareBatchId: string | null
+//   summary 同批次列表 summary。
+// 响应经 TransformInterceptor 包 { success, data }，统一 unwrapMallBody 拆包。
+// ============================================
+
+export type MallSettlementLedgerStatus = "ALL" | "PENDING" | "IN_BATCH" | "SETTLED";
+
+export interface MallSettlementLedgerListQuery {
+	/** 状态筛选：ALL / PENDING / IN_BATCH / SETTLED；缺省 ALL */
+	status?: MallSettlementLedgerStatus | string;
+	page?: number;
+	pageSize?: number;
+}
+
+/** 订单级分账明细列表 + 汇总（待结/在批/已结金额与待结订单数） */
+export async function mallGetSettlementLedgers(
+	params: MallSettlementLedgerListQuery = {}
+): Promise<SettlementLedgerListResult> {
+	const qs: string[] = [];
+	const status = String(params.status || "ALL").toUpperCase();
+	qs.push(`status=${encodeURIComponent(status || "ALL")}`);
+	if (params.page && params.page > 0) qs.push(`page=${Math.floor(params.page)}`);
+	if (params.pageSize && params.pageSize > 0) {
+		qs.push(`pageSize=${Math.floor(params.pageSize)}`);
+	}
+	const query = `?${qs.join("&")}`;
+	const raw = await mallRequest(
+		`/api/staff/settlement/ledgers${query}`,
+		undefined,
+		true,
+		"GET"
+	);
+	return normalizeSettlementLedgerList(unwrapMallBody(raw));
 }
 
 /** 批次详情（含份额明细列表） */
