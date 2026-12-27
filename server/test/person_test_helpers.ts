@@ -82,6 +82,17 @@ export function createFakeRepo(initial: any[] = []) {
       return { affected };
     },
     insert: async (data: any) => repo.save(data),
+    delete: async (cond: any) => {
+      calls.update.push({ cond, data: '__delete__' });
+      let affected = 0;
+      for (let i = rows.length - 1; i >= 0; i--) {
+        if (matchesWhere(rows[i], cond)) {
+          rows.splice(i, 1);
+          affected++;
+        }
+      }
+      return { affected };
+    },
   };
   return repo;
 }

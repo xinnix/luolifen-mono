@@ -71,3 +71,57 @@ describe('open_mall_query_log 建表 SQL', () => {
     }
   });
 });
+
+describe('人员主档批 4 审计表与菜单权限 SQL', () => {
+  const sql = readSql('base_person_admin_20261227.sql');
+
+  it('审计表 base_person_op_log 幂等建表且包含实体全部列', () => {
+    expect(sql).toMatch(/CREATE TABLE IF NOT EXISTS `base_person_op_log`/);
+    const columns = [
+      'id',
+      'operatorId',
+      'operatorName',
+      'action',
+      'targetType',
+      'personId',
+      'sourceTable',
+      'sourceId',
+      'beforeJson',
+      'afterJson',
+      'remark',
+      'createTime',
+      'updateTime',
+      'tenantId',
+    ];
+    for (const col of columns) {
+      expect(sql).toContain('`' + col + '`');
+    }
+  });
+
+  it('菜单 SQL 与 base/menu.json 覆盖管理端全部权限点', () => {
+    const perms = [
+      'base:person:personPage',
+      'base:person:personDetail',
+      'base:person:conflictList',
+      'base:person:opLogs',
+      'base:person:mergePersons',
+      'base:person:unbindIdentity',
+      'base:person:bindIdentityManual',
+      'base:person:setPhoneShared',
+      'base:person:moveSourceRow',
+      'base:person:changeStatus',
+    ];
+    const menuJson = fs.readFileSync(
+      path.join(__dirname, '../src/modules/base/menu.json'),
+      'utf8'
+    );
+    for (const perm of perms) {
+      expect(sql).toContain(perm);
+      expect(menuJson).toContain(perm);
+    }
+    expect(sql).toContain("router = '/person/master'");
+    expect(sql).toContain("router = '/person/conflict'");
+    expect(menuJson).toContain('modules/base/views/person.vue');
+    expect(menuJson).toContain('modules/base/views/personConflict.vue');
+  });
+});
