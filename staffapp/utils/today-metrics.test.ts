@@ -7,6 +7,12 @@ const BASE: TodayMetricLike[] = [
 	{ v: "3", l: "今日待办回访", d: "1 位今天到店" },
 ];
 
+describe("MY_CUSTOMERS_LABEL 标签常量", () => {
+	it("与页面展示文案一致（today.vue 按该标签匹配可下钻卡片）", () => {
+		expect(MY_CUSTOMERS_LABEL).toBe("我的顾客");
+	});
+});
+
 describe("withMyCustomersMetric 美容师速览追加我的顾客卡", () => {
 	it("美容师形态追加到末尾，数量取列表 total", () => {
 		const out = withMyCustomersMetric(BASE, "beautician", 3);

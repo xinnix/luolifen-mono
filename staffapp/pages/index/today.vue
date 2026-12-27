@@ -73,11 +73,18 @@
 						<text class="lf-sec__title">{{ mockRole.mtitle }}</text>
 					</view>
 					<view class="lf-metrics">
-						<view v-for="(m, i) in mockRole.metrics" :key="i" class="lf-metric">
-							<text class="lf-metric__v">{{ m.v }}</text>
-							<text class="lf-metric__l">{{ m.l }}</text>
-							<text v-if="m.d" class="lf-metric__d">{{ m.d }}</text>
-						</view>
+						<template v-for="(m, i) in mockRole.metrics" :key="i">
+							<view v-if="m.l === MY_CUSTOMERS_LABEL" class="lf-metric" @tap="toCustomers">
+								<text class="lf-metric__v">{{ m.v }}</text>
+								<text class="lf-metric__l">{{ m.l }}</text>
+								<text v-if="m.d" class="lf-metric__d">{{ m.d }}</text>
+							</view>
+							<view v-else class="lf-metric">
+								<text class="lf-metric__v">{{ m.v }}</text>
+								<text class="lf-metric__l">{{ m.l }}</text>
+								<text v-if="m.d" class="lf-metric__d">{{ m.d }}</text>
+							</view>
+						</template>
 					</view>
 
 					<view class="lf-sec">
@@ -207,11 +214,18 @@
 						v-if="shownMetrics.length || guideStores != null"
 						class="lf-metrics"
 					>
-						<view v-for="(m, i) in shownMetrics" :key="i" class="lf-metric">
-							<text class="lf-metric__v">{{ m.v }}</text>
-							<text class="lf-metric__l">{{ m.l }}</text>
-							<text v-if="m.d" class="lf-metric__d">{{ m.d }}</text>
-						</view>
+						<template v-for="(m, i) in shownMetrics" :key="i">
+							<view v-if="m.l === MY_CUSTOMERS_LABEL" class="lf-metric" @tap="toCustomers">
+								<text class="lf-metric__v">{{ m.v }}</text>
+								<text class="lf-metric__l">{{ m.l }}</text>
+								<text v-if="m.d" class="lf-metric__d">{{ m.d }}</text>
+							</view>
+							<view v-else class="lf-metric">
+								<text class="lf-metric__v">{{ m.v }}</text>
+								<text class="lf-metric__l">{{ m.l }}</text>
+								<text v-if="m.d" class="lf-metric__d">{{ m.d }}</text>
+							</view>
+						</template>
 						<view v-if="guideStores" class="lf-metric" @tap="toGuideList">
 							<text class="lf-metric__v">{{ guideStores.summary.guideCount }}</text>
 							<text class="lf-metric__l">下辖美导</text>
@@ -344,7 +358,7 @@ import { toast } from "/@/utils/feedback";
 import { staffServiceErrorMessage } from "/@/utils/staff-errors";
 import { kindOf, toneOf } from "/@/utils/staff-view";
 import { mapRoleLabel, mapScopeLabel, resolveStaffForma, type StaffForma } from "/@/utils/staff-roles";
-import { withMyCustomersMetric } from "/@/utils/today-metrics";
+import { MY_CUSTOMERS_LABEL, withMyCustomersMetric } from "/@/utils/today-metrics";
 
 const user = useUserStore();
 const switcherVisible = ref(false);
