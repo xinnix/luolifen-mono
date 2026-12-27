@@ -79,4 +79,8 @@ export class UserExpertEntity extends BaseEntity {
 
   @Column({ comment: '是否删除', nullable: true })
   isDeleted: number;
+
+  @Index()
+  @Column({ comment: '人员主档ID(base_person.id)', nullable: true })
+  personId: number;
 }

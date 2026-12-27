@@ -78,17 +78,19 @@ import * as entity75 from './modules/coupon/entity/coupon';
 import * as entity76 from './modules/brand/entity/theme';
 import * as entity77 from './modules/brand/entity/conf';
 import * as entity78 from './modules/brand/entity/brand';
-import * as entity79 from './modules/base/entity/base';
-import * as entity80 from './modules/base/entity/sys/user_role';
-import * as entity81 from './modules/base/entity/sys/user';
-import * as entity82 from './modules/base/entity/sys/role_menu';
-import * as entity83 from './modules/base/entity/sys/role_department';
-import * as entity84 from './modules/base/entity/sys/role';
-import * as entity85 from './modules/base/entity/sys/param';
-import * as entity86 from './modules/base/entity/sys/menu';
-import * as entity87 from './modules/base/entity/sys/log';
-import * as entity88 from './modules/base/entity/sys/department';
-import * as entity89 from './modules/base/entity/sys/conf';
+import * as entity79 from './modules/base/entity/person_identity';
+import * as entity80 from './modules/base/entity/person';
+import * as entity81 from './modules/base/entity/base';
+import * as entity82 from './modules/base/entity/sys/user_role';
+import * as entity83 from './modules/base/entity/sys/user';
+import * as entity84 from './modules/base/entity/sys/role_menu';
+import * as entity85 from './modules/base/entity/sys/role_department';
+import * as entity86 from './modules/base/entity/sys/role';
+import * as entity87 from './modules/base/entity/sys/param';
+import * as entity88 from './modules/base/entity/sys/menu';
+import * as entity89 from './modules/base/entity/sys/log';
+import * as entity90 from './modules/base/entity/sys/department';
+import * as entity91 from './modules/base/entity/sys/conf';
 export const entities = [
   ...Object.values(entity0),
   ...Object.values(entity1),
@@ -180,4 +182,6 @@ export const entities = [
   ...Object.values(entity87),
   ...Object.values(entity88),
   ...Object.values(entity89),
+  ...Object.values(entity90),
+  ...Object.values(entity91),
 ];

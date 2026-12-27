@@ -1,0 +1,1449 @@
+/**
+ * 人员主档（批 1）回填纯逻辑
+ *
+ * 不依赖数据库 / TypeORM / Midway：输入各人员源表与已有 base_person /
+ * base_person_identity 快照，输出可幂等执行的计划（新建 person、回填 personId、
+ * 写身份键、人工清单）。实际读写由 scripts-debug/person-master-backfill.mjs 执行。
+ *
+ * 口径（设计已与 owner 定稿，详见调研报告 §5）：
+ *  - 手机号规范化：trim、去空白/连字符、去掉 +86/0086 前缀，校验 ^1[3-9]\d{9}$；
+ *  - 公用号判定：命中 dealer_dealer.phone，或同一手机号出现 ≥2 个不同姓名；
+ *    公用号标 phoneKind=shared，不参与自动绑定；
+ *  - 占位 unionid（admin-* / demo-* / qywx-* / 空）不参与 unionid 匹配；
+ *  - 系统内置/机器人账号（username=admin、超管角色、robot/bot/system 前缀、
+ *    名称含机器人、备注系统内置）打标排除，不建主档并进清单；
+ *    注意 guide_ / expert_ 前缀是员工端自动供给的真实员工账号，不排除；
+ *  - 只处理 personId IS NULL 的来源行，不覆盖已有值；
+ *  - 种子顺序：base_sys_user → user_guide/user_expert → staff_staff → user_info；
+ *  - user_info 仅 identity=expert/guide 或真实 unionid 对上已有 person 时回填，
+ *    普通 C 端顾客不建 person。
+ */
+export type SourceTable =
+  | 'base_sys_user'
+  | 'user_guide'
+  | 'user_expert'
+  | 'staff_staff'
+  | 'user_info';
+
+export type IdentityType =
+  | 'phone'
+  | 'wecom_userid'
+  | 'unionid'
+  | 'staff_openid'
+  | 'user_openid';
+
+export type PhoneKind = 'personal' | 'shared' | 'unknown';
+
+export type MatchRule =
+  | 'phone_unique'
+  | 'new_person_phone'
+  | 'new_person_no_phone'
+  | 'new_person_shared_phone'
+  | 'shared_phone_seed'
+  | 'admin_user_id'
+  | 'admin_id'
+  | 'qywx_unique'
+  | 'wecom_unique'
+  | 'unionid_unique'
+  | 'identity_id';
+
+export type ManualReasonCode =
+  | 'SYSTEM_ACCOUNT'
+  | 'SHARED_PHONE'
+  | 'PHONE_MULTI_MATCH'
+  | 'IDENTITY_MULTI_MATCH'
+  | 'IDENTITY_CONFLICT'
+  | 'INVALID_PHONE'
+  | 'NO_PHONE'
+  | 'NO_PHONE_NO_ADMIN'
+  | 'ORPHAN_ADMIN'
+  | 'NO_MATCH';
+
+export interface RawBaseUser {
+  id: number;
+  username?: string | null;
+  name?: string | null;
+  phone?: string | null;
+  qywxUserId?: string | null;
+  remark?: string | null;
+  status?: number | null;
+  isDeleted?: number | null;
+  /** 角色 name/label 列表（用于判定系统内置角色） */
+  roleNames?: string[] | null;
+  personId?: number | null;
+}
+
+export interface RawGuideRow {
+  id: number;
+  name?: string | null;
+  phone?: string | null;
+  adminUserId?: number | null;
+  isDeleted?: number | null;
+  personId?: number | null;
+}
+
+export interface RawExpertRow {
+  id: number;
+  name?: string | null;
+  phone?: string | null;
+  openid?: string | null;
+  adminUserId?: number | null;
+  isDeleted?: number | null;
+  personId?: number | null;
+}
+
+export interface RawStaffRow {
+  id: number;
+  phone?: string | null;
+  adminId?: number | null;
+  qywxUserId?: string | null;
+  unionid?: string | null;
+  openid?: string | null;
+  nickname?: string | null;
+  isDeleted?: number | null;
+  personId?: number | null;
+}
+
+export interface RawUserInfoRow {
+  id: number;
+  phone?: string | null;
+  unionid?: string | null;
+  identity?: string | null;
+  identityId?: number | null;
+  realName?: string | null;
+  nickName?: string | null;
+  personId?: number | null;
+}
+
+export interface ExistingPerson {
+  id: number;
+  name?: string | null;
+  phone?: string | null;
+  phoneKind?: string | null;
+  status?: number | null;
+  mergedIntoId?: number | null;
+}
+
+export interface ExistingIdentity {
+  id?: number;
+  personId: number;
+  identityType: string;
+  identityValue: string;
+  sourceTable: string;
+  sourceId: number;
+  isShared?: number | null;
+}
+
+export interface BackfillInput {
+  baseUsers?: RawBaseUser[];
+  guides?: RawGuideRow[];
+  experts?: RawExpertRow[];
+  staffs?: RawStaffRow[];
+  userInfos?: RawUserInfoRow[];
+  /** dealer_dealer.phone（全部非空值；命中即视为公用号） */
+  dealerPhones?: Array<string | null | undefined>;
+  /** 现有 base_person 快照 */
+  persons?: ExistingPerson[];
+  /** 现有 base_person_identity 快照 */
+  identities?: ExistingIdentity[];
+}
+
+export interface PlannedPerson {
+  /** 临时引用 new:<序号>，apply 时插入后映射为真实 id */
+  key: string;
+  name: string | null;
+  phone: string | null;
+  phoneKind: PhoneKind;
+  status: number;
+  mergedIntoId: number | null;
+  remark: string | null;
+}
+
+export interface PersonBinding {
+  sourceTable: SourceTable;
+  sourceId: number;
+  /** p:<现有id> 或 new:<序号> */
+  personRef: string;
+  rule: MatchRule;
+}
+
+export interface PlannedIdentity {
+  personRef: string;
+  identityType: IdentityType;
+  identityValue: string;
+  sourceTable: SourceTable;
+  sourceId: number;
+  isPrimary: number;
+  isShared: number;
+  verified: number;
+}
+
+export interface ManualItem {
+  sourceTable: SourceTable;
+  sourceId: number;
+  name: string;
+  phone: string;
+  reasonCode: ManualReasonCode;
+  /** 已存在的 personId 候选 */
+  candidatePersonIds: number[];
+  /** 候选引用（含本次计划新建的 new:<序号>） */
+  candidatePersonRefs: string[];
+  suggestedAction: string;
+}
+
+export interface BackfillStats {
+  personsCreated: number;
+  personsCreatedByPhoneKind: Record<PhoneKind, number>;
+  sourceTotal: number;
+  bound: number;
+  skippedAlreadyBound: number;
+  manualCount: number;
+  excludedSystem: number;
+  skippedOther: number;
+  byRule: Record<string, number>;
+  byReason: Record<string, number>;
+  manualBySource: Record<string, number>;
+  /** 计划写入的 identity 行数（同一来源行可多条） */
+  identityRowsPlanned: number;
+  /** 计划写入的 identity 行按身份键类型分布 */
+  identityByType: Record<string, number>;
+}
+
+export interface BackfillPlan {
+  newPersons: PlannedPerson[];
+  bindings: PersonBinding[];
+  identities: PlannedIdentity[];
+  manual: ManualItem[];
+  stats: BackfillStats;
+}
+
+// ---------------------------------------------------------------------------
+// 纯工具函数
+// ---------------------------------------------------------------------------
+
+/**
+ * 手机号规范化：trim、去空白与连字符、去掉 +86 / 0086 前缀，
+ * 校验 ^1[3-9]\d{9}$；不合法返回 null。
+ */
+export function normalizePhone(raw: string | null | undefined): string | null {
+  if (raw == null) return null;
+  let s = String(raw)
+    .trim()
+    .replace(/[\s\u3000\-－]/g, '');
+  if (s.startsWith('+86')) {
+    s = s.slice(3);
+  } else if (s.startsWith('0086')) {
+    s = s.slice(4);
+  }
+  return /^1[3-9]\d{9}$/.test(s) ? s : null;
+}
+
+/** 是否有非空手机号输入（用于区分“空”与“非空但不合法”） */
+export function hasPhoneInput(raw: string | null | undefined): boolean {
+  return raw != null && String(raw).trim() !== '';
+}
+
+/** 手机号脱敏：138****1234；无法识别时只保留首尾少量字符 */
+export function maskPhone(raw: string | null | undefined): string {
+  const s = normalizePhone(raw);
+  if (s) return `${s.slice(0, 3)}****${s.slice(-4)}`;
+  const t = String(raw ?? '').replace(/\s/g, '');
+  if (!t) return '';
+  if (t.length >= 7) return `${t.slice(0, 3)}****${t.slice(-4)}`;
+  if (t.length >= 3) return `${t.slice(0, 1)}****${t.slice(-1)}`;
+  return '****';
+}
+
+/** 占位 unionid（admin-* / demo-* / qywx-* / 空）不参与 unionid 匹配 */
+export function isRealUnionid(raw: string | null | undefined): boolean {
+  const s = String(raw ?? '').trim();
+  if (!s) return false;
+  return !/^(admin-|demo-|qywx-)/i.test(s);
+}
+
+/**
+ * 系统内置 / 机器人账号判定（返回原因文案；非系统账号返回 null）。
+ * 仓库内没有“机器人”专用字段/角色，这里基于实际可判定字段收口；
+ * 未识别的疑似内部账号会在人工清单里以 POLICY_CONFIRM 备注留给下一批口径。
+ */
+export function detectSystemAccount(user: RawBaseUser): string | null {
+  const username = String(user.username ?? '')
+    .trim()
+    .toLowerCase();
+  if (username === 'admin') return '内置超级管理员(username=admin)';
+  if (/^(robot|bot|system|sys_bot|ai_bot)([_-]|$)/.test(username)) {
+    return '机器人/系统账号(username 前缀)';
+  }
+  const roles = (user.roleNames ?? []).map(r => String(r ?? '').trim());
+  if (
+    roles.some(
+      r => r === 'admin' || r === '超管' || r.toLowerCase() === 'admin'
+    )
+  ) {
+    return '系统内置角色(超管/admin)';
+  }
+  if (String(user.remark ?? '').includes('系统内置')) return '备注标记系统内置';
+  if (String(user.name ?? '').includes('机器人')) return '名称含机器人';
+  return null;
+}
+
+function cleanText(raw: string | null | undefined): string {
+  return String(raw ?? '').trim();
+}
+
+function cleanName(raw: string | null | undefined): string {
+  return String(raw ?? '')
+    .trim()
+    .replace(/\s+/g, ' ');
+}
+
+function normalizePhoneKind(
+  raw: string | null | undefined,
+  phone: string | null
+): PhoneKind {
+  if (raw === 'personal' || raw === 'shared' || raw === 'unknown') return raw;
+  return phone ? 'personal' : 'unknown';
+}
+
+function normalizeIdentityValue(
+  type: IdentityType,
+  raw: string | null | undefined
+): string | null {
+  if (type === 'phone') return normalizePhone(raw);
+  const s = cleanText(raw);
+  if (!s) return null;
+  if (type === 'unionid' && !isRealUnionid(s)) return null;
+  return s;
+}
+
+interface PersonView {
+  name: string | null;
+  phone: string | null;
+  phoneKind: PhoneKind;
+  status: number;
+}
+
+interface KeySpec {
+  type: IdentityType;
+  value: string;
+  isShared?: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// 计划器
+// ---------------------------------------------------------------------------
+
+interface PendingSharedItem {
+  table: SourceTable;
+  id: number;
+  name: string;
+  phoneRaw: string | null | undefined;
+  phone: string;
+  ref: string;
+}
+
+class PersonBackfillPlanner {
+  private input: BackfillInput;
+  private dealerPhones = new Set<string>();
+  private phoneNameSets = new Map<string, Set<string>>();
+
+  private newPersons: PlannedPerson[] = [];
+  private bindings: PersonBinding[] = [];
+  private identities: PlannedIdentity[] = [];
+  private manual: ManualItem[] = [];
+  private stats: BackfillStats;
+
+  /** ref -> 主档视图（含已有 p:<id> 与本次新建 new:<n>） */
+  private persons = new Map<string, PersonView>();
+  /** 非公用手机号 -> 候选 person refs（自动匹配用） */
+  private phoneIndex = new Map<string, Set<string>>();
+  /** 任意手机号 -> person refs（候选清单用） */
+  private phoneAll = new Map<string, Set<string>>();
+  /** `${type}:${value}` -> person refs（自动匹配用） */
+  private identityIndex = new Map<string, Set<string>>();
+  /** `${sourceTable}:${sourceId}` -> person ref（已绑定来源行） */
+  private sourcePerson = new Map<string, string>();
+  /** 已写入 identity 的去重键 `${sourceTable}:${sourceId}:${type}:${value}`（同一来源行可多条） */
+  private identityRecorded = new Set<string>();
+
+  private baseUserRef = new Map<number, string>();
+  private guideRef = new Map<number, string>();
+  private expertRef = new Map<number, string>();
+
+  constructor(input: BackfillInput) {
+    this.input = input;
+    this.stats = {
+      personsCreated: 0,
+      personsCreatedByPhoneKind: { personal: 0, shared: 0, unknown: 0 },
+      sourceTotal:
+        (input.baseUsers?.length ?? 0) +
+        (input.guides?.length ?? 0) +
+        (input.experts?.length ?? 0) +
+        (input.staffs?.length ?? 0) +
+        (input.userInfos?.length ?? 0),
+      bound: 0,
+      skippedAlreadyBound: 0,
+      manualCount: 0,
+      excludedSystem: 0,
+      skippedOther: 0,
+      byRule: {},
+      byReason: {},
+      manualBySource: {},
+      identityRowsPlanned: 0,
+      identityByType: {},
+    };
+    this.buildSharedPhoneSets();
+    this.initExistingPersons();
+    this.initExistingIdentities();
+    this.initBoundSources();
+  }
+
+  // ---------------- 初始化 ----------------
+
+  private buildSharedPhoneSets() {
+    for (const raw of this.input.dealerPhones ?? []) {
+      const p = normalizePhone(raw);
+      if (p) this.dealerPhones.add(p);
+    }
+    const addName = (phoneRaw: string | null | undefined, nameRaw: any) => {
+      const p = normalizePhone(phoneRaw);
+      const n = cleanName(nameRaw);
+      if (!p || !n) return;
+      let set = this.phoneNameSets.get(p);
+      if (!set) {
+        set = new Set();
+        this.phoneNameSets.set(p, set);
+      }
+      set.add(n);
+    };
+    for (const u of this.input.baseUsers ?? []) {
+      if (Number(u.isDeleted) === 1) continue;
+      addName(u.phone, u.name);
+    }
+    for (const g of this.input.guides ?? []) {
+      if (Number(g.isDeleted) === 1) continue;
+      addName(g.phone, g.name);
+    }
+    for (const e of this.input.experts ?? []) {
+      if (Number(e.isDeleted) === 1) continue;
+      addName(e.phone, e.name);
+    }
+    for (const ui of this.input.userInfos ?? []) {
+      const n = cleanName(ui.realName);
+      if (n) addName(ui.phone, n);
+    }
+  }
+
+  private isSharedPhone(phone: string): boolean {
+    if (this.dealerPhones.has(phone)) return true;
+    return (this.phoneNameSets.get(phone)?.size ?? 0) >= 2;
+  }
+
+  private initExistingPersons() {
+    for (const p of this.input.persons ?? []) {
+      const ref = `p:${p.id}`;
+      const phone = normalizePhone(p.phone) ?? (cleanText(p.phone) || null);
+      const phoneKind = normalizePhoneKind(p.phoneKind, phone);
+      const status = Number(p.status ?? 1);
+      this.persons.set(ref, {
+        name: cleanText(p.name) || null,
+        phone,
+        phoneKind,
+        status,
+      });
+      if (status === 2) continue; // 已合并主档不参与匹配
+      if (phone) {
+        this.addPhoneAll(phone, ref);
+        if (phoneKind !== 'shared') this.addPhoneIndex(phone, ref);
+      }
+    }
+  }
+
+  private initExistingIdentities() {
+    for (const it of this.input.identities ?? []) {
+      const ref = `p:${it.personId}`;
+      const p = this.persons.get(ref);
+      if (!p || p.status === 2) continue;
+      const type = cleanText(it.identityType) as IdentityType;
+      if (!isKnownIdentityType(type)) continue;
+      const value = normalizeIdentityValue(type, it.identityValue);
+      if (!value) continue;
+      if (
+        type === 'phone' &&
+        (it.isShared === 1 ||
+          p.phoneKind === 'shared' ||
+          this.isSharedPhone(value))
+      ) {
+        this.addPhoneAll(value, ref);
+        continue;
+      }
+      this.registerIndexKey(type, value, ref);
+    }
+  }
+
+  private initBoundSources() {
+    const markBound = (
+      table: SourceTable,
+      id: number,
+      personId: number | null | undefined
+    ): string | null => {
+      if (personId == null || Number(personId) <= 0) return null;
+      const ref = `p:${Number(personId)}`;
+      const srcKey = `${table}:${id}`;
+      this.sourcePerson.set(srcKey, ref);
+      return ref;
+    };
+    const indexIfActive = (ref: string | null, keys: KeySpec[]) => {
+      if (!ref) return;
+      const p = this.persons.get(ref);
+      if (!p || p.status === 2) return;
+      for (const k of keys) {
+        const v = normalizeIdentityValue(k.type, k.value);
+        if (!v) continue;
+        if (k.type === 'phone') {
+          if (k.isShared || this.isSharedPhone(v)) {
+            this.addPhoneAll(v, ref);
+            continue;
+          }
+        }
+        this.registerIndexKey(k.type, v, ref);
+      }
+    };
+
+    for (const u of this.input.baseUsers ?? []) {
+      const ref = markBound('base_sys_user', u.id, u.personId);
+      if (!ref) continue;
+      this.baseUserRef.set(u.id, ref);
+      indexIfActive(ref, [
+        { type: 'phone', value: u.phone || '' },
+        { type: 'wecom_userid', value: u.qywxUserId || '' },
+      ]);
+    }
+    for (const g of this.input.guides ?? []) {
+      const ref = markBound('user_guide', g.id, g.personId);
+      if (!ref) continue;
+      this.guideRef.set(g.id, ref);
+      indexIfActive(ref, [{ type: 'phone', value: g.phone || '' }]);
+    }
+    for (const e of this.input.experts ?? []) {
+      const ref = markBound('user_expert', e.id, e.personId);
+      if (!ref) continue;
+      this.expertRef.set(e.id, ref);
+      indexIfActive(ref, [
+        { type: 'phone', value: e.phone || '' },
+        { type: 'user_openid', value: e.openid || '' },
+      ]);
+    }
+    for (const s of this.input.staffs ?? []) {
+      const ref = markBound('staff_staff', s.id, s.personId);
+      if (!ref) continue;
+      indexIfActive(ref, [
+        { type: 'phone', value: s.phone || '' },
+        { type: 'wecom_userid', value: s.qywxUserId || '' },
+        { type: 'unionid', value: s.unionid || '' },
+        { type: 'staff_openid', value: s.openid || '' },
+      ]);
+    }
+    for (const ui of this.input.userInfos ?? []) {
+      const ref = markBound('user_info', ui.id, ui.personId);
+      if (!ref) continue;
+      indexIfActive(ref, [
+        { type: 'phone', value: ui.phone || '' },
+        { type: 'unionid', value: ui.unionid || '' },
+      ]);
+    }
+  }
+
+  // ---------------- 索引与基础操作 ----------------
+
+  private addPhoneAll(phone: string, ref: string) {
+    let set = this.phoneAll.get(phone);
+    if (!set) {
+      set = new Set();
+      this.phoneAll.set(phone, set);
+    }
+    set.add(ref);
+  }
+
+  private addPhoneIndex(phone: string, ref: string) {
+    if (this.isSharedPhone(phone)) {
+      this.addPhoneAll(phone, ref);
+      return;
+    }
+    let set = this.phoneIndex.get(phone);
+    if (!set) {
+      set = new Set();
+      this.phoneIndex.set(phone, set);
+    }
+    set.add(ref);
+  }
+
+  private addIdentityIndex(type: IdentityType, value: string, ref: string) {
+    const k = `${type}:${value}`;
+    let set = this.identityIndex.get(k);
+    if (!set) {
+      set = new Set();
+      this.identityIndex.set(k, set);
+    }
+    set.add(ref);
+  }
+
+  private registerIndexKey(type: IdentityType, value: string, ref: string) {
+    if (type === 'phone') {
+      const p = this.persons.get(ref);
+      if ((p && p.phoneKind === 'shared') || this.isSharedPhone(value)) {
+        this.addPhoneAll(value, ref);
+        return;
+      }
+      this.addPhoneAll(value, ref);
+      this.addPhoneIndex(value, ref);
+      this.addIdentityIndex('phone', value, ref);
+      return;
+    }
+    this.addIdentityIndex(type, value, ref);
+  }
+
+  private getPhoneCandidates(phone: string): string[] {
+    return Array.from(this.phoneIndex.get(phone) ?? []);
+  }
+
+  private getIndexCandidates(type: IdentityType, value: string): string[] {
+    if (type === 'phone') return this.getPhoneCandidates(value);
+    return Array.from(this.identityIndex.get(`${type}:${value}`) ?? []);
+  }
+
+  private createPerson(
+    table: SourceTable,
+    sourceId: number,
+    name: string,
+    phone: string | null,
+    phoneKind: PhoneKind,
+    rule: MatchRule
+  ): string {
+    const key = `new:${this.newPersons.length + 1}`;
+    this.newPersons.push({
+      key,
+      name: name || null,
+      phone: phone || null,
+      phoneKind,
+      status: 1,
+      mergedIntoId: null,
+      remark: `人员主档回填 来源:${table}#${sourceId} 规则:${rule}`,
+    });
+    this.persons.set(key, {
+      name: name || null,
+      phone: phone || null,
+      phoneKind,
+      status: 1,
+    });
+    if (phone) {
+      this.addPhoneAll(phone, key);
+      if (phoneKind !== 'shared') this.addPhoneIndex(phone, key);
+    }
+    this.stats.personsCreated++;
+    this.stats.personsCreatedByPhoneKind[phoneKind]++;
+    return key;
+  }
+
+  private bind(
+    table: SourceTable,
+    sourceId: number,
+    ref: string,
+    rule: MatchRule
+  ) {
+    this.sourcePerson.set(`${table}:${sourceId}`, ref);
+    this.bindings.push({ sourceTable: table, sourceId, personRef: ref, rule });
+    this.stats.bound++;
+    this.stats.byRule[rule] = (this.stats.byRule[rule] ?? 0) + 1;
+    if (table === 'base_sys_user') this.baseUserRef.set(sourceId, ref);
+    if (table === 'user_guide') this.guideRef.set(sourceId, ref);
+    if (table === 'user_expert') this.expertRef.set(sourceId, ref);
+  }
+
+  private recordIdentity(
+    table: SourceTable,
+    sourceId: number,
+    ref: string,
+    type: IdentityType,
+    value: string,
+    isShared = false,
+    verified = true
+  ) {
+    const norm = normalizeIdentityValue(type, value);
+    if (!norm) return;
+    const dedupeKey = `${table}:${sourceId}:${type}:${norm}`;
+    if (this.identityRecorded.has(dedupeKey)) return;
+    this.identityRecorded.add(dedupeKey);
+    this.identities.push({
+      personRef: ref,
+      identityType: type,
+      identityValue: norm,
+      sourceTable: table,
+      sourceId,
+      isPrimary: type === 'phone' ? 1 : 0,
+      isShared: isShared ? 1 : 0,
+      verified: verified ? 1 : 0,
+    });
+    this.stats.identityRowsPlanned++;
+    this.stats.identityByType[type] =
+      (this.stats.identityByType[type] ?? 0) + 1;
+  }
+
+  /**
+   * 绑定后挂接身份键：同一来源行的所有适用外部标识都各写一条 identity
+   * （phone / wecom_userid / unionid / openid 等，按 (sourceTable, sourceId,
+   * identityType, identityValue) 去重）；先查冲突（指向其他 person 则进人工清单、
+   * 不写索引，identity 以 verified=0 记录以便审计显性化冲突）。
+   */
+  private attachKeys(
+    table: SourceTable,
+    sourceId: number,
+    ref: string,
+    keys: KeySpec[],
+    name: string,
+    phoneRaw: string | null | undefined
+  ) {
+    const seen = new Set<string>();
+    for (const spec of keys) {
+      const value = normalizeIdentityValue(spec.type, spec.value);
+      if (!value) continue;
+      const dedupe = `${spec.type}:${value}`;
+      if (seen.has(dedupe)) continue;
+      seen.add(dedupe);
+
+      if (spec.type === 'phone' && spec.isShared) {
+        // 公用号：不进自动匹配索引，仅保留候选清单可见并记录身份（isShared=1）
+        this.addPhoneAll(value, ref);
+        this.recordIdentity(table, sourceId, ref, 'phone', value, true);
+        continue;
+      }
+
+      const others = this.getIndexCandidates(spec.type, value).filter(
+        r => r !== ref
+      );
+      if (others.length > 0) {
+        this.addManual(
+          table,
+          sourceId,
+          name,
+          phoneRaw,
+          'IDENTITY_CONFLICT',
+          [ref, ...others],
+          `人工核对 ${spec.type} 身份键归属（已指向其他人员主档，本键未写入索引）`
+        );
+        this.recordIdentity(
+          table,
+          sourceId,
+          ref,
+          spec.type,
+          value,
+          false,
+          false
+        );
+        continue;
+      }
+      this.registerIndexKey(spec.type, value, ref);
+      this.recordIdentity(table, sourceId, ref, spec.type, value, false);
+    }
+  }
+
+  private refsToIds(refs: string[]): number[] {
+    const ids: number[] = [];
+    for (const r of refs) {
+      const m = /^p:(\d+)$/.exec(r);
+      if (m) ids.push(Number(m[1]));
+    }
+    return ids;
+  }
+
+  private addManual(
+    table: SourceTable,
+    sourceId: number,
+    name: string,
+    phoneRaw: string | null | undefined,
+    reasonCode: ManualReasonCode,
+    candidateRefs: string[],
+    suggestedAction: string
+  ) {
+    const refs = Array.from(new Set(candidateRefs));
+    this.manual.push({
+      sourceTable: table,
+      sourceId,
+      name: name || '',
+      phone: maskPhone(phoneRaw),
+      reasonCode,
+      candidatePersonIds: this.refsToIds(refs),
+      candidatePersonRefs: refs,
+      suggestedAction,
+    });
+    this.stats.manualCount++;
+    this.stats.byReason[reasonCode] =
+      (this.stats.byReason[reasonCode] ?? 0) + 1;
+    this.stats.manualBySource[table] =
+      (this.stats.manualBySource[table] ?? 0) + 1;
+  }
+
+  // ---------------- 各来源回填 ----------------
+
+  run(): BackfillPlan {
+    this.processBaseUsers();
+    this.processProfiles('user_guide', this.input.guides ?? []);
+    this.processProfiles('user_expert', this.input.experts ?? []);
+    this.processStaffs();
+    this.processUserInfos();
+
+    const order: Record<string, number> = {
+      base_sys_user: 0,
+      user_guide: 1,
+      user_expert: 2,
+      staff_staff: 3,
+      user_info: 4,
+    };
+    this.manual.sort(
+      (a, b) =>
+        (order[a.sourceTable] ?? 9) - (order[b.sourceTable] ?? 9) ||
+        a.sourceId - b.sourceId
+    );
+
+    return {
+      newPersons: this.newPersons,
+      bindings: this.bindings,
+      identities: this.identities,
+      manual: this.manual,
+      stats: this.stats,
+    };
+  }
+
+  private processBaseUsers() {
+    const table: SourceTable = 'base_sys_user';
+    const pendingShared: PendingSharedItem[] = [];
+
+    for (const u of this.input.baseUsers ?? []) {
+      const srcKey = `${table}:${u.id}`;
+      if (this.sourcePerson.has(srcKey)) {
+        this.stats.skippedAlreadyBound++;
+        continue;
+      }
+      const displayName = cleanName(u.name) || cleanText(u.username);
+
+      const systemReason = detectSystemAccount(u);
+      if (systemReason) {
+        this.stats.excludedSystem++;
+        this.addManual(
+          table,
+          u.id,
+          displayName,
+          u.phone,
+          'SYSTEM_ACCOUNT',
+          [],
+          `跳过（${systemReason}，不建人员主档）`
+        );
+        continue;
+      }
+
+      const phone = normalizePhone(u.phone);
+      const hasPhone = hasPhoneInput(u.phone);
+      const qywx = cleanText(u.qywxUserId);
+      let ref: string | null = null;
+
+      if (phone) {
+        if (this.isSharedPhone(phone)) {
+          // 公用号：同号异名/门店公用号，不跨账号合并；各账号独立建共享主档并进人工清单
+          ref = this.createPerson(
+            table,
+            u.id,
+            displayName,
+            phone,
+            'shared',
+            'new_person_shared_phone'
+          );
+          this.bind(table, u.id, ref, 'shared_phone_seed');
+          this.attachKeys(
+            table,
+            u.id,
+            ref,
+            [
+              { type: 'phone', value: phone, isShared: true },
+              { type: 'wecom_userid', value: qywx },
+            ],
+            displayName,
+            u.phone
+          );
+          pendingShared.push({
+            table,
+            id: u.id,
+            name: displayName,
+            phoneRaw: u.phone,
+            phone,
+            ref,
+          });
+          continue;
+        }
+
+        const cands = this.getPhoneCandidates(phone);
+        if (cands.length > 1) {
+          this.addManual(
+            table,
+            u.id,
+            displayName,
+            u.phone,
+            'PHONE_MULTI_MATCH',
+            cands,
+            '人工指定归属人员主档（同手机号命中多个主档）'
+          );
+          continue;
+        }
+        if (cands.length === 1) {
+          ref = cands[0];
+          this.bind(table, u.id, ref, 'phone_unique');
+        } else {
+          ref = this.createPerson(
+            table,
+            u.id,
+            displayName,
+            phone,
+            'personal',
+            'new_person_phone'
+          );
+          this.bind(table, u.id, ref, 'new_person_phone');
+        }
+        this.attachKeys(
+          table,
+          u.id,
+          ref,
+          [
+            { type: 'phone', value: phone },
+            { type: 'wecom_userid', value: qywx },
+          ],
+          displayName,
+          u.phone
+        );
+        continue;
+      }
+
+      if (hasPhone) {
+        // 非空但手机号不合法：优先按企微 userid 唯一命中，其余留人工修正
+        if (qywx) {
+          const wc = this.getIndexCandidates('wecom_userid', qywx);
+          if (wc.length === 1) {
+            ref = wc[0];
+            this.bind(table, u.id, ref, 'wecom_unique');
+            this.attachKeys(
+              table,
+              u.id,
+              ref,
+              [{ type: 'wecom_userid', value: qywx }],
+              displayName,
+              u.phone
+            );
+          } else if (wc.length > 1) {
+            this.addManual(
+              table,
+              u.id,
+              displayName,
+              u.phone,
+              'IDENTITY_MULTI_MATCH',
+              wc,
+              '人工核对企微 userid 与人员主档归属'
+            );
+            continue;
+          }
+        }
+        this.addManual(
+          table,
+          u.id,
+          displayName,
+          u.phone,
+          'INVALID_PHONE',
+          ref ? [ref] : [],
+          '修正为规范 11 位手机号后重跑（当前手机号不参与匹配）'
+        );
+        continue;
+      }
+
+      // 无手机号：有企微 userid 先按企微唯一命中，否则建未知手机号主档
+      if (qywx) {
+        const wc = this.getIndexCandidates('wecom_userid', qywx);
+        if (wc.length > 1) {
+          this.addManual(
+            table,
+            u.id,
+            displayName,
+            u.phone,
+            'IDENTITY_MULTI_MATCH',
+            wc,
+            '人工核对企微 userid 与人员主档归属'
+          );
+          continue;
+        }
+        if (wc.length === 1) {
+          ref = wc[0];
+          this.bind(table, u.id, ref, 'wecom_unique');
+        } else {
+          ref = this.createPerson(
+            table,
+            u.id,
+            displayName,
+            null,
+            'unknown',
+            'new_person_no_phone'
+          );
+          this.bind(table, u.id, ref, 'new_person_no_phone');
+        }
+        this.attachKeys(
+          table,
+          u.id,
+          ref,
+          [{ type: 'wecom_userid', value: qywx }],
+          displayName,
+          u.phone
+        );
+      } else {
+        ref = this.createPerson(
+          table,
+          u.id,
+          displayName,
+          null,
+          'unknown',
+          'new_person_no_phone'
+        );
+        this.bind(table, u.id, ref, 'new_person_no_phone');
+      }
+    }
+
+    // 公用号分组人工清单：列出同手机号的所有主档候选（含刚新建的）
+    for (const item of pendingShared) {
+      const cands = Array.from(this.phoneAll.get(item.phone) ?? []);
+      this.addManual(
+        item.table,
+        item.id,
+        item.name,
+        item.phoneRaw,
+        'SHARED_PHONE',
+        cands,
+        '确认公用手机号归属（命中门店/经销商电话或同号异名，未自动跨账号绑定）'
+      );
+    }
+  }
+
+  private processProfiles(
+    table: 'user_guide' | 'user_expert',
+    rows: Array<RawGuideRow | RawExpertRow>
+  ) {
+    for (const row of rows) {
+      const srcKey = `${table}:${row.id}`;
+      if (this.sourcePerson.has(srcKey)) {
+        this.stats.skippedAlreadyBound++;
+        continue;
+      }
+      const displayName = cleanName(row.name);
+      const phone = normalizePhone(row.phone);
+      const hasPhone = hasPhoneInput(row.phone);
+      let ref: string | null = null;
+
+      // 1) 直接外键 adminUserId → base_sys_user.personId
+      if (row.adminUserId) {
+        const adminRef = this.baseUserRef.get(Number(row.adminUserId));
+        if (adminRef) {
+          ref = adminRef;
+          this.bind(table, row.id, ref, 'admin_user_id');
+        }
+      }
+
+      // 2) 手机号唯一命中 / 新建 person
+      if (!ref) {
+        if (phone) {
+          if (this.isSharedPhone(phone)) {
+            this.addManual(
+              table,
+              row.id,
+              displayName,
+              row.phone,
+              'SHARED_PHONE',
+              Array.from(this.phoneAll.get(phone) ?? []),
+              '人工确认公用手机号归属（公用号不自动绑定）'
+            );
+            continue;
+          }
+          const cands = this.getPhoneCandidates(phone);
+          if (cands.length > 1) {
+            this.addManual(
+              table,
+              row.id,
+              displayName,
+              row.phone,
+              'PHONE_MULTI_MATCH',
+              cands,
+              '人工指定归属人员主档（同手机号命中多个主档）'
+            );
+            continue;
+          }
+          if (cands.length === 1) {
+            ref = cands[0];
+            this.bind(table, row.id, ref, 'phone_unique');
+          } else {
+            ref = this.createPerson(
+              table,
+              row.id,
+              displayName,
+              phone,
+              'personal',
+              'new_person_phone'
+            );
+            this.bind(table, row.id, ref, 'new_person_phone');
+          }
+        } else if (hasPhone) {
+          this.addManual(
+            table,
+            row.id,
+            displayName,
+            row.phone,
+            'INVALID_PHONE',
+            [],
+            '修正为规范 11 位手机号后重跑（当前手机号不参与匹配）'
+          );
+          continue;
+        } else {
+          this.addManual(
+            table,
+            row.id,
+            displayName,
+            row.phone,
+            'NO_PHONE',
+            [],
+            '补充手机号或在管理端人工指认管理员账号'
+          );
+          continue;
+        }
+      }
+
+      const keys: KeySpec[] = [];
+      if (phone) {
+        keys.push({
+          type: 'phone',
+          value: phone,
+          isShared: this.isSharedPhone(phone),
+        });
+      }
+      if (table === 'user_expert') {
+        const openid = cleanText((row as RawExpertRow).openid);
+        if (openid) keys.push({ type: 'user_openid', value: openid });
+      }
+      if (keys.length > 0) {
+        this.attachKeys(table, row.id, ref, keys, displayName, row.phone);
+      }
+    }
+  }
+
+  private processStaffs() {
+    const table: SourceTable = 'staff_staff';
+    for (const s of this.input.staffs ?? []) {
+      const srcKey = `${table}:${s.id}`;
+      if (this.sourcePerson.has(srcKey)) {
+        this.stats.skippedAlreadyBound++;
+        continue;
+      }
+      const displayName = cleanName(s.nickname);
+      const phone = normalizePhone(s.phone);
+      const hasPhone = hasPhoneInput(s.phone);
+      const qywx = cleanText(s.qywxUserId);
+      const unionidRaw = cleanText(s.unionid);
+      const unionid = isRealUnionid(unionidRaw) ? unionidRaw : '';
+      const openid = cleanText(s.openid);
+
+      let ref: string | null = null;
+      let rule: MatchRule | null = null;
+      let matchedKey: KeySpec | null = null;
+
+      // adminId 直接键
+      if (s.adminId != null && Number(s.adminId) > 0) {
+        const adminRef = this.baseUserRef.get(Number(s.adminId));
+        if (adminRef) {
+          ref = adminRef;
+          rule = 'admin_id';
+        } else {
+          // 指向不存在/已豁免系统账号的管理员：记录异常但仍继续走后续匹配
+          this.addManual(
+            table,
+            s.id,
+            displayName,
+            s.phone,
+            'ORPHAN_ADMIN',
+            [],
+            '人工核对 adminId（对应管理员不存在、为系统账号或未建主档）'
+          );
+        }
+      }
+
+      // 企微 userid
+      if (!ref && qywx) {
+        const cands = this.getIndexCandidates('wecom_userid', qywx);
+        if (cands.length > 1) {
+          this.addManual(
+            table,
+            s.id,
+            displayName,
+            s.phone,
+            'IDENTITY_MULTI_MATCH',
+            cands,
+            '人工核对企微 userid 与人员主档归属'
+          );
+          continue;
+        }
+        if (cands.length === 1) {
+          ref = cands[0];
+          rule = 'qywx_unique';
+          matchedKey = { type: 'wecom_userid', value: qywx };
+        }
+      }
+
+      // 真实 unionid（占位值不参与）
+      if (!ref && unionid) {
+        const cands = this.getIndexCandidates('unionid', unionid);
+        if (cands.length > 1) {
+          this.addManual(
+            table,
+            s.id,
+            displayName,
+            s.phone,
+            'IDENTITY_MULTI_MATCH',
+            cands,
+            '人工核对 unionid 与人员主档归属'
+          );
+          continue;
+        }
+        if (cands.length === 1) {
+          ref = cands[0];
+          rule = 'unionid_unique';
+          matchedKey = { type: 'unionid', value: unionid };
+        }
+      }
+
+      // 手机号唯一命中 / 新建 person
+      if (!ref) {
+        if (phone) {
+          if (this.isSharedPhone(phone)) {
+            this.addManual(
+              table,
+              s.id,
+              displayName,
+              s.phone,
+              'SHARED_PHONE',
+              Array.from(this.phoneAll.get(phone) ?? []),
+              '人工确认公用手机号归属（公用号不自动绑定）'
+            );
+            continue;
+          }
+          const cands = this.getPhoneCandidates(phone);
+          if (cands.length > 1) {
+            this.addManual(
+              table,
+              s.id,
+              displayName,
+              s.phone,
+              'PHONE_MULTI_MATCH',
+              cands,
+              '人工指定归属人员主档（同手机号命中多个主档）'
+            );
+            continue;
+          }
+          if (cands.length === 1) {
+            ref = cands[0];
+            rule = 'phone_unique';
+          } else {
+            ref = this.createPerson(
+              table,
+              s.id,
+              displayName,
+              phone,
+              'personal',
+              'new_person_phone'
+            );
+            rule = 'new_person_phone';
+          }
+        } else if (hasPhone) {
+          this.addManual(
+            table,
+            s.id,
+            displayName,
+            s.phone,
+            'INVALID_PHONE',
+            [],
+            '修正为规范 11 位手机号后重跑（当前手机号不参与匹配）'
+          );
+          continue;
+        } else {
+          const hasAdminId = s.adminId != null && Number(s.adminId) > 0;
+          this.addManual(
+            table,
+            s.id,
+            displayName,
+            s.phone,
+            hasAdminId ? 'NO_PHONE' : 'NO_PHONE_NO_ADMIN',
+            [],
+            '空手机号且无法自动命中，人工建档或绑定人员主档'
+          );
+          continue;
+        }
+      }
+
+      this.bind(table, s.id, ref, rule as MatchRule);
+
+      const keys: KeySpec[] = [];
+      if (matchedKey) keys.push(matchedKey);
+      if (phone) {
+        keys.push({
+          type: 'phone',
+          value: phone,
+          isShared: this.isSharedPhone(phone),
+        });
+      }
+      if (qywx) keys.push({ type: 'wecom_userid', value: qywx });
+      if (unionid) keys.push({ type: 'unionid', value: unionid });
+      if (openid) keys.push({ type: 'staff_openid', value: openid });
+      this.attachKeys(table, s.id, ref, keys, displayName, s.phone);
+    }
+  }
+
+  private processUserInfos() {
+    const table: SourceTable = 'user_info';
+    for (const ui of this.input.userInfos ?? []) {
+      const srcKey = `${table}:${ui.id}`;
+      if (this.sourcePerson.has(srcKey)) {
+        this.stats.skippedAlreadyBound++;
+        continue;
+      }
+      const ident = cleanText(ui.identity) || 'user';
+      const isStaffIdentity = ident === 'expert' || ident === 'guide';
+      const unionidRaw = cleanText(ui.unionid);
+      const unionid = isRealUnionid(unionidRaw) ? unionidRaw : '';
+      const phone = normalizePhone(ui.phone);
+      const hasPhone = hasPhoneInput(ui.phone);
+      const displayName = cleanName(ui.realName) || cleanText(ui.nickName);
+
+      let ref: string | null = null;
+      let rule: MatchRule | null = null;
+      let matchedKey: KeySpec | null = null;
+
+      // 1) identity=expert/guide 且 identityId 指向已回填的专家/美导档案
+      if (isStaffIdentity && ui.identityId) {
+        const target =
+          ident === 'expert'
+            ? this.expertRef.get(Number(ui.identityId))
+            : this.guideRef.get(Number(ui.identityId));
+        if (target) {
+          ref = target;
+          rule = 'identity_id';
+        }
+      }
+
+      // 2) 真实 unionid 唯一命中已存在 person（员工与普通顾客都适用）
+      if (!ref && unionid) {
+        const cands = this.getIndexCandidates('unionid', unionid);
+        if (cands.length > 1) {
+          this.addManual(
+            table,
+            ui.id,
+            displayName,
+            ui.phone,
+            'IDENTITY_MULTI_MATCH',
+            cands,
+            '人工核对 unionid 与人员主档归属'
+          );
+          continue;
+        }
+        if (cands.length === 1) {
+          ref = cands[0];
+          rule = 'unionid_unique';
+          matchedKey = { type: 'unionid', value: unionid };
+        }
+      }
+
+      // 3) 员工/导购身份：按手机号唯一命中（公用号不自动绑定）
+      if (!ref && isStaffIdentity) {
+        if (phone) {
+          if (!this.isSharedPhone(phone)) {
+            const cands = this.getPhoneCandidates(phone);
+            if (cands.length > 1) {
+              this.addManual(
+                table,
+                ui.id,
+                displayName,
+                ui.phone,
+                'PHONE_MULTI_MATCH',
+                cands,
+                '人工指定归属人员主档（同手机号命中多个主档）'
+              );
+              continue;
+            }
+            if (cands.length === 1) {
+              ref = cands[0];
+              rule = 'phone_unique';
+              matchedKey = { type: 'phone', value: phone };
+            }
+          }
+        } else if (hasPhone) {
+          this.addManual(
+            table,
+            ui.id,
+            displayName,
+            ui.phone,
+            'INVALID_PHONE',
+            [],
+            '修正为规范 11 位手机号后重跑（当前手机号不参与匹配）'
+          );
+          continue;
+        }
+      }
+
+      if (!ref) {
+        if (isStaffIdentity) {
+          this.addManual(
+            table,
+            ui.id,
+            displayName,
+            ui.phone,
+            'NO_MATCH',
+            [],
+            '人工核对 user_info.identity/identityId 与人员主档对应关系'
+          );
+        } else {
+          // 普通 C 端顾客不建 person
+          this.stats.skippedOther++;
+        }
+        continue;
+      }
+
+      this.bind(table, ui.id, ref, rule as MatchRule);
+
+      const keys: KeySpec[] = [];
+      if (matchedKey) keys.push(matchedKey);
+      if (phone) {
+        keys.push({
+          type: 'phone',
+          value: phone,
+          isShared: this.isSharedPhone(phone),
+        });
+      }
+      if (unionid) keys.push({ type: 'unionid', value: unionid });
+      this.attachKeys(table, ui.id, ref, keys, displayName, ui.phone);
+    }
+  }
+}
+
+function isKnownIdentityType(type: string): type is IdentityType {
+  return (
+    type === 'phone' ||
+    type === 'wecom_userid' ||
+    type === 'unionid' ||
+    type === 'staff_openid' ||
+    type === 'user_openid'
+  );
+}
+
+/**
+ * 入口：根据快照生成可幂等执行的回填计划（不写库）。
+ */
+export function planPersonBackfill(input: BackfillInput): BackfillPlan {
+  return new PersonBackfillPlanner(input).run();
+}

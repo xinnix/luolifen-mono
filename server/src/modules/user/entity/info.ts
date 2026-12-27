@@ -63,4 +63,11 @@ export class UserInfoEntity extends BaseEntity {
 
   @Column({ comment: '身份id', nullable: true })
   identityId: number;
+
+  @Index()
+  @Column({
+    comment: '人员主档ID(base_person.id,仅员工/导购身份时写)',
+    nullable: true,
+  })
+  personId: number;
 }
