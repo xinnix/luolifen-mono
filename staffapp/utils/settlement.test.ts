@@ -29,6 +29,8 @@ import {
 	settlementLedgerStatusLabel,
 	settlementLedgerStatusTone,
 	settlementMethodLabel,
+	settlementMetricAmount,
+	settlementMetricAmountSize,
 	settlementScopeLabel,
 	settlementSourceLabel,
 	settlementStatusLabel,
@@ -518,6 +520,38 @@ describe("入口金额卡：未结金额与格式化", () => {
 			})
 		).toBe("待结 ¥0.00 · 在批 ¥0.00 · 已结 ¥0.00");
 		expect(settlementSummaryLine(null)).toBe("");
+	});
+
+	it("settlementMetricAmount 指标方格主数字：缺失不造 0", () => {
+		expect(settlementMetricAmount(null)).toBe("--");
+		expect(settlementMetricAmount(undefined)).toBe("--");
+		expect(
+			settlementMetricAmount({
+				pendingAmountFen: 7960,
+				inBatchAmountFen: 15880,
+				settledAmountFen: 3980,
+				pendingOrderCount: 2,
+			})
+		).toBe("¥238.40");
+		expect(
+			settlementMetricAmount({
+				pendingAmountFen: 0,
+				inBatchAmountFen: 0,
+				settledAmountFen: 0,
+				pendingOrderCount: 0,
+			})
+		).toBe("¥0.00");
+	});
+
+	it("settlementMetricAmountSize 金额越长字号越小（1/3 宽不溢出）", () => {
+		expect(settlementMetricAmountSize("--")).toBe("md");
+		expect(settlementMetricAmountSize("¥0.00")).toBe("md");
+		expect(settlementMetricAmountSize("¥999.99")).toBe("md");
+		expect(settlementMetricAmountSize("¥1,234.56")).toBe("sm");
+		expect(settlementMetricAmountSize("¥12,345.67")).toBe("sm");
+		expect(settlementMetricAmountSize("¥123,456.78")).toBe("xs");
+		expect(settlementMetricAmountSize("¥1,234,567.89")).toBe("xs");
+		expect(settlementMetricAmountSize(null)).toBe("md");
 	});
 });
 

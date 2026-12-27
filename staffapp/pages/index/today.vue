@@ -85,6 +85,12 @@
 								<text v-if="m.d" class="lf-metric__d">{{ m.d }}</text>
 							</view>
 						</template>
+						<settlement-entry-card
+							v-if="settlementVisible"
+							:role="settlementEntryRole"
+							:summary="settlementSummary"
+							@tap="toSettlement"
+						/>
 					</view>
 
 					<view class="lf-sec">
@@ -109,13 +115,6 @@
 						<ui-icon name="chev" :size="28" color="#C4C4CC" />
 					</view>
 
-					<settlement-entry-card
-						v-if="settlementVisible"
-						:role="settlementEntryRole"
-						:summary="settlementSummary"
-						:subtitle="settlementSubtitle"
-						@tap="toSettlement"
-					/>
 					<view class="lf-sec"><text class="lf-sec__title">营销与资讯</text></view>
 					<view class="lf-teaser" @tap="toMarketing">
 						<view class="lf-teaser__thumb"><ui-icon name="image" :size="56" color="#6E47B0" /></view>
@@ -218,7 +217,7 @@
 					     失败/空数据整块隐藏，不影响 today 原有渲染；
 					     美容师(item 125)由 shownMetrics 在 meiliclub 三卡后追加「我的顾客」卡 -->
 					<view
-						v-if="shownMetrics.length || guideStores != null"
+						v-if="shownMetrics.length || guideStores != null || settlementVisible"
 						class="lf-metrics"
 					>
 						<template v-for="(m, i) in shownMetrics" :key="i">
@@ -255,6 +254,12 @@
 							<text class="lf-metric__v">{{ guideStores.summary.redStoreCount }}</text>
 							<text class="lf-metric__l">门店待改善</text>
 						</view>
+						<settlement-entry-card
+							v-if="settlementVisible"
+							:role="settlementEntryRole"
+							:summary="settlementSummary"
+							@tap="toSettlement"
+						/>
 					</view>
 					<view v-else class="lf-card lf-card--flat state-card">
 						<text class="state-card__text">{{ error ? "数据速览暂不可用" : "暂无数据速览" }}</text>
@@ -272,16 +277,6 @@
 						</view>
 						<ui-icon name="chev" :size="28" color="#C4C4CC" />
 					</view>
-
-					<!-- 分账结算入口：员工(美容师/美导)/店长/经销商可见，总部可选只读；非目标角色不显示 -->
-					<settlement-entry-card
-						v-if="settlementVisible"
-						:role="settlementEntryRole"
-						:summary="settlementSummary"
-						:subtitle="settlementSubtitle"
-						@tap="toSettlement"
-					/>
-
 
 					<view class="lf-sec">
 						<text class="lf-sec__title">今天的待办</text>
@@ -378,7 +373,6 @@ import { kindOf, toneOf } from "/@/utils/staff-view";
 import { mapRoleLabel, mapScopeLabel, resolveStaffForma, type StaffForma } from "/@/utils/staff-roles";
 import {
 	resolveSettlementRole,
-	settlementEntrySubtitle,
 	type SettlementBatchSummary,
 	type SettlementRoleKind,
 } from "/@/utils/settlement";
@@ -504,10 +498,7 @@ const settlementEntryRole = computed<SettlementRoleKind>(() => {
 	}
 	return settlementRole.value;
 });
-const settlementSubtitle = computed(() =>
-	settlementEntrySubtitle(settlementEntryRole.value)
-);
-// 入口金额卡汇总：会话级缓存；失败保持 null（模板退回静态副标题）
+// 入口金额卡汇总：会话级缓存；失败保持 null（模板退回 -- 与角色小字，不造 0）
 const settlementSummary = ref<SettlementBatchSummary | null>(null);
 async function loadSettlementEntrySummary() {
 	if (!settlementVisible.value) return;
