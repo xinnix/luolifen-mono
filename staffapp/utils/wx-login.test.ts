@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	QYWX_NOT_BOUND_GUIDE,
 	buildQywxOauthStartUrl,
@@ -6,11 +6,13 @@ import {
 	getLoginErrorMessage,
 	getQywxBindParams,
 	getQywxBindToken,
+	getQywxLegacyFallbackState,
 	getQywxLoginErrorMessage,
 	getQywxOauthEnabled,
 	getWxEntryLabel,
 	getWxLoginErrorMessage,
 	isQywxNotBoundError,
+	runWxLoginSequence,
 } from "./wx-login";
 
 describe("登录入口文案", () => {
@@ -144,6 +146,67 @@ describe("微信登录 code 每次重新获取", () => {
 		await expect(
 			fetchFreshWxLoginCode(async () => undefined, "登录授权失败")
 		).rejects.toMatchObject({ message: "登录授权失败" });
+	});
+});
+
+describe("企微未绑定回落不自动触发微信登录", () => {
+	it("回落状态只展示引导与手动按钮，不含自动登录动作", () => {
+		const state = getQywxLegacyFallbackState();
+		expect(state).toEqual({
+			activeTab: "wx",
+			loginStep: 1,
+			bindError: "",
+			qywxOauthPrompt: false,
+			qywxBindGuide: QYWX_NOT_BOUND_GUIDE,
+		});
+	});
+});
+
+describe("微信登录调用顺序", () => {
+	it("先同步发起 miniLogin，再取企微 code/bindToken，最后拼装参数", async () => {
+		const order: string[] = [];
+		let miniLoginInvokedSync = false;
+		const miniRes = {
+			code: "wx-code",
+			encryptedData: "enc",
+			iv: "iv",
+			signature: "sig",
+		};
+		const promise = runWxLoginSequence({
+			miniLogin: () => {
+				miniLoginInvokedSync = true;
+				order.push("miniLogin");
+				return Promise.resolve(miniRes);
+			},
+			ensureQywxCode: async () => {
+				order.push("ensureQywxCode");
+			},
+			getBindParams: () => {
+				order.push("getBindParams");
+				return { qywxBindToken: "bind-1" };
+			},
+		});
+		// miniLogin（内部 getUserProfile）必须在调用当下同步发起，保留 tap 手势上下文
+		expect(miniLoginInvokedSync).toBe(true);
+
+		const result = await promise;
+		expect(order).toEqual(["miniLogin", "ensureQywxCode", "getBindParams"]);
+		expect(result.res).toBe(miniRes);
+		expect(result.bindParams).toEqual({ qywxBindToken: "bind-1" });
+	});
+
+	it("miniLogin 失败时不继续取企微 code", async () => {
+		const ensureQywxCode = vi.fn(async () => {});
+		await expect(
+			runWxLoginSequence({
+				miniLogin: async () => {
+					throw { message: "登录授权失败" };
+				},
+				ensureQywxCode,
+				getBindParams: () => ({}),
+			})
+		).rejects.toMatchObject({ message: "登录授权失败" });
+		expect(ensureQywxCode).not.toHaveBeenCalled();
 	});
 });
 

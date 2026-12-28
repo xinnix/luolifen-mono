@@ -258,6 +258,26 @@ describe("企微 OAuth 登录状态机", () => {
 		expect(t.flow.snapshot().redirecting).toBe(true);
 	});
 
+	it("wx-fallback 仅回调 onLegacyFallback 进入引导，不自动触发二次登录", async () => {
+		const t = setupFlow({
+			loginImpl: async () =>
+				Promise.reject(notBoundError({ data: { bindToken: "bind-old", oauthEnabled: false } })),
+		});
+		await t.flow.login();
+
+		// 只回调 onLegacyFallback 更新引导状态，不触发成功/错误/授权跳转或二次 qywx 登录
+		expect(t.legacy).toEqual(["bind-old"]);
+		expect(t.successes).toEqual([]);
+		expect(t.errors).toEqual([]);
+		expect(t.redirects).toEqual([]);
+		expect(t.getCode).toHaveBeenCalledTimes(1);
+		expect(t.loginQywx).toHaveBeenCalledTimes(1);
+		const state = t.flow.snapshot();
+		expect(state.promptVisible).toBe(false);
+		expect(state.redirecting).toBe(false);
+		expect(state.busy).toBe(false);
+	});
+
 	it("oauthEnabled=false：保持旧行为，回落微信登录（onLegacyFallback）", async () => {
 		const t = setupFlow({
 			loginImpl: async () =>

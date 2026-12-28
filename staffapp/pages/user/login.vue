@@ -290,11 +290,12 @@ import { cloneDeep, isEmpty } from "lodash-es";
 import { useI18n } from "vue-i18n";
 import { warmUpMallSession } from "/@/cool/service/mall";
 import {
-	QYWX_NOT_BOUND_GUIDE,
 	QYWX_OAUTH_GUIDE,
 	getQywxBindParams,
+	getQywxLegacyFallbackState,
 	getWxEntryLabel,
 	getWxLoginErrorMessage,
+	runWxLoginSequence,
 } from "/@/utils/wx-login";
 import {
 	buildQywxOauthPageUrl,
@@ -421,15 +422,16 @@ const qywxOauthFlow = createQywxOauthFlow({
 		bindError.value = message;
 		uni.showToast({ title: message, icon: "none" });
 	},
-	onLegacyFallback: async () => {
-		// oauthEnabled=false 或缺省：保持旧行为，转入微信登录 + 手机号绑定流程
-		activeTab.value = "wx";
-		loginStep.value = 1;
-		bindError.value = "";
-		qywxOauthPrompt.value = false;
-		qywxBindGuide.value = QYWX_NOT_BOUND_GUIDE;
-		uni.showToast({ title: QYWX_NOT_BOUND_GUIDE, icon: "none" });
-		await wxLogin();
+	onLegacyFallback: () => {
+		// oauthEnabled=false 或缺省：只切到微信 Tab 并展示引导，不自动调用 wxLogin
+		// （网络回调的异步上下文里调用 getUserProfile 非用户手势，会报 can only be invoked by user TAP gesture）
+		const fallback = getQywxLegacyFallbackState();
+		activeTab.value = fallback.activeTab;
+		loginStep.value = fallback.loginStep;
+		bindError.value = fallback.bindError;
+		qywxOauthPrompt.value = fallback.qywxOauthPrompt;
+		qywxBindGuide.value = fallback.qywxBindGuide;
+		uni.showToast({ title: fallback.qywxBindGuide, icon: "none" });
 	},
 	onOauthRedirect: () => {
 		// 先写等待标记再跳转授权页，返回时 onShow 据此自动重试
@@ -603,9 +605,13 @@ async function wxLogin() {
 	const appId = uni.getAccountInfoSync().miniProgram.appId;
 
 	try {
-		// 企微内点击「使用微信登录」时先取 bindToken / qywxCode，请求携带它顺手绑定员工账号
-		await ensureQywxCode();
-		const res = await wx.miniLogin();
+		// 先同步发起 wx.miniLogin()（内部 getUserProfile 必须由本次 tap 手势触发），
+		// 拿到授权结果后再确保取到企微 code / bindToken 随请求顺手绑定员工账号
+		const { res, bindParams } = await runWxLoginSequence({
+			miniLogin: () => wx.miniLogin(),
+			ensureQywxCode,
+			getBindParams: () => getQywxBindParams(qywxBindToken.value, qywxCode.value),
+		});
 
 		// 第一步：发送微信登录请求，获取用户身份信息
 		const loginData = {
@@ -615,7 +621,7 @@ async function wxLogin() {
 			iv: res.iv,
 			signature: res.signature,
 			// 企微内自动登录未绑定后回落微信登录时，顺手把企微 userid 绑到员工行
-			...getQywxBindParams(qywxBindToken.value, qywxCode.value),
+			...bindParams,
 		};
 
 		// 调用第一步登录接口
