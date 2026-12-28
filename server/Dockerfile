@@ -50,8 +50,14 @@ COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/package.json ./package.json
 COPY --from=builder /app/bootstrap.js ./bootstrap.js
 COPY --from=builder /app/public ./public
+# 数据库自动迁移：版本化 SQL 目录 + runner（mysql2 已在生产依赖里）+ 启动入口脚本
+# 见 migrations/README.md；容器启动时先跑迁移，失败则不启动后端
+COPY migrations ./migrations
+COPY scripts/migrate.js scripts/migrate-lib.js ./scripts/
+COPY docker-entrypoint.sh ./docker-entrypoint.sh
+RUN chmod +x ./docker-entrypoint.sh
 
 EXPOSE 8001
 
 ENTRYPOINT ["dumb-init", "--"]
-CMD ["node", "bootstrap.js"]
+CMD ["./docker-entrypoint.sh"]

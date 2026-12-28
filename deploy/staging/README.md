@@ -212,6 +212,14 @@ SELECT id, keyName, name, hook, status FROM plugin_info WHERE status = 1 ORDER B
 1. **启用的插件**。库里带 `hook=upload` 的云存储插件（如 `upload-oss`）已被停用并清空配置，改用本地存储。已有图片仍然从原来的云存储地址读取（只读）。如果生产用的本来就是本地上传，需要把生产的上传文件目录拷到 `data/cool/<一串字符>/upload/` 下，再在同一个 mysql 会话里执行 `rewrite-domain.sql`（先 `SET @prod_domain = 'https://yima.luolifen.cn', @staging_domain = '<测试域名>';`），把库里的上传地址改到测试域名。
 2. **启用的定时任务**（`task_info`）。确认它们在测试环境里也适用。
 
+**重新标记录迁移表（重新同步生产 dump 后必须做）**。整库灌入会覆盖测试库里的 `schema_migrations` 表（迁移记录），不补记录的话下次启动会把已发布的迁移当新迁移重跑。在脱敏完成后、启动新容器前，在部署目录执行：
+
+```bash
+docker compose run --rm server node scripts/migrate.js --baseline all
+```
+
+它只把当前镜像里已有的迁移版本标记为已应用，不执行 SQL。若镜像拉不下来，`RUN_MIGRATIONS=false docker compose up -d server` 可先跳过迁移启动（逃生开关，见下文“数据库迁移”）。
+
 **启动**（`exit` 退出临时容器后，在部署目录里）：
 
 ```bash
@@ -238,11 +246,23 @@ VITE_APP_HOST=https://staging-yima.luolifen.cn
 
 HBuilderX 发行得到的就是测试版：接口连测试环境，底部有橙色“测试环境 · 非正式数据”标识。在小程序后台把测试域名加进 request 合法域名，上传后设为体验版。发正式版之前把这个文件删掉。
 
+## 数据库迁移（自动）
+
+server 镜像启动时会先执行 `server/migrations/` 下的新迁移，再启动后端（入口脚本 `server/docker-entrypoint.sh` → `node scripts/migrate.js`）。规范与开关详见 `server/migrations/README.md`。
+
+- **新数据库变更怎么加**：在 `server/migrations/` 新建 `<14位时间戳>_<snake_case 描述>.sql`（如 `20261228120000_add_dealer_remark_column.sql`），一文件一变更，只写新变更、幂等/可重复执行，禁止 `DELIMITER`/存储过程/破坏性脚本/数据回填（那些走 `server/sql/` 人工流程），不要修改已发布迁移文件。本地用 `node server/scripts/check-migrations.js` 自检，与代码一起提 PR 到 `next`。合并后 CI 出新的 `staging` 镜像，`docker compose pull server && docker compose up -d server` 时自动执行并记入 `schema_migrations` 表。
+- **失败即阻止启动**：迁移 SQL 报错、已应用文件 checksum 不一致、拿不到互斥锁（默认等 60 秒）或连不上库时，容器以非 0 退出、后端不会启动，原因直接看 `docker compose logs server`。修好 SQL 后 push 新提交并重新 `pull && up -d`（forward-fix）。
+- **回滚 = forward-fix**：不改已发布迁移文件；需要回退就新增一个版本文件。回滚旧镜像前先确认旧代码与新 schema 兼容（加列/加表一般兼容）。
+- **数据重新同步后要 baseline**：第 7 步的整库灌入会冲掉 `schema_migrations`，灌入脱敏后执行 `docker compose run --rm server node scripts/migrate.js --baseline all` 把镜像内已有版本标记为已应用（不执行 SQL）。首次上线现有 staging 库不需要补历史记录：历史 `server/sql/` 脚本已冻结、不进自动目录，首次启动只会建一张空的 `schema_migrations` 表。
+- **逃生开关**：`RUN_MIGRATIONS=false docker compose up -d server`（或 `.env` 设 `RUN_MIGRATIONS=false`）跳过迁移直接启动，仅在确认 schema 兼容、需要临时绕过时使用。
+- **只读预演**：`docker compose run --rm server node scripts/migrate.js --dry-run` 列出待执行迁移，不建表、不改库。
+
 ## 日常操作
 
 ```bash
 docker compose pull server admin && docker compose up -d server admin   # 更新后端与后台（CI 每次推送 next 都会出新的 staging 标签）
-docker compose logs -f server                       # 启动日志
+docker compose logs -f server                       # 启动日志（含 [migrate] 迁移日志）
+docker compose run --rm server node scripts/migrate.js --dry-run   # 预演：列出待执行迁移
 tail -f logs/server/cool-admin/common-error.log     # 请求报错只写这个文件，不进 docker logs
 docker exec -it 1Panel-mysql-a31V mysql -u luolifen_staging -p lily-staging   # 进测试库
 docker compose ps                                   # 状态
