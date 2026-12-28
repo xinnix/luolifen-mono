@@ -258,6 +258,7 @@
 			:source-person-id="mergeDefaults.sourcePersonId"
 			:target-person-id="mergeDefaults.targetPersonId"
 			:initial-persons="mergeDefaults.initialPersons"
+			:restrict-candidates="true"
 			@done="onOpDone" />
 		<bind-identity-dialog
 			v-model="bindVisible"
@@ -273,6 +274,7 @@
 			:current-person-id="moveDefaults.currentPersonId"
 			:candidate-person-ids="moveDefaults.candidatePersonIds"
 			:initial-persons="moveDefaults.initialPersons"
+			:restrict-candidates="true"
 			@done="onOpDone" />
 		<unbind-identity-dialog
 			v-model="unbindVisible"

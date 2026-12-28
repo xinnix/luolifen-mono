@@ -18,13 +18,19 @@
 				<person-select
 					v-model="form.sourcePersonId"
 					:initial-persons="initialPersons"
-					placeholder="选择需要被合并的人员主档" />
+					:restrict-candidates="restrictCandidates"
+					:placeholder="
+						restrictCandidates ? '仅可选择当前冲突相关人员主档' : '选择需要被合并的人员主档'
+					" />
 			</el-form-item>
 			<el-form-item label="目标主档（保留）" required>
 				<person-select
 					v-model="form.targetPersonId"
 					:initial-persons="initialPersons"
-					placeholder="选择合并后保留的人员主档" />
+					:restrict-candidates="restrictCandidates"
+					:placeholder="
+						restrictCandidates ? '仅可选择当前冲突相关人员主档' : '选择合并后保留的人员主档'
+					" />
 			</el-form-item>
 			<el-form-item label="备注">
 				<el-input
@@ -111,11 +117,14 @@ const props = withDefaults(
 		sourcePersonId?: number | null;
 		targetPersonId?: number | null;
 		initialPersons?: PersonOption[];
+		/** 冲突解决上下文：源/目标仅限当前冲突涉及/候选主档 */
+		restrictCandidates?: boolean;
 	}>(),
 	{
 		sourcePersonId: null,
 		targetPersonId: null,
-		initialPersons: () => []
+		initialPersons: () => [],
+		restrictCandidates: false
 	}
 );
 

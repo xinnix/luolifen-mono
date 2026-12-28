@@ -384,6 +384,31 @@ describe('BasePersonAdminService 列表与详情', () => {
     expect(paged.pagination).toMatchObject({ page: 2, size: 2, total: 5 });
   });
 
+  it('personPage：按 personIds 限定候选主档范围', async () => {
+    const { svc } = buildAdminService();
+    // 仅返回指定主档，按主档 ID 倒序
+    const scoped = await svc.personPage({
+      personIds: [1, 3],
+      page: 1,
+      size: 20,
+    });
+    expect(scoped.list.map((x: any) => x.personId)).toEqual([3, 1]);
+    expect(scoped.pagination.total).toBe(2);
+    // 逗号分隔字符串入参同样生效，可与关键词组合
+    const byKeyword = await svc.personPage({
+      personIds: '1,2',
+      keyword: '李四',
+      page: 1,
+      size: 20,
+    });
+    expect(byKeyword.list).toEqual([]);
+    expect(byKeyword.pagination.total).toBe(0);
+    // 空集合返回空列表，不退化为全量
+    const empty = await svc.personPage({ personIds: [], page: 1, size: 20 });
+    expect(empty.list).toEqual([]);
+    expect(empty.pagination.total).toBe(0);
+  });
+
   it('personPage：仅命中 DEALER_PHONE_HINT（low）的主档不计入待人工', async () => {
     const { svc } = buildAdminService({
       persons: [
