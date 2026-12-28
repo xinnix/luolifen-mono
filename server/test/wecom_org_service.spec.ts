@@ -1,11 +1,16 @@
 import 'reflect-metadata';
-import { WecomOrgSyncService } from '../src/modules/wecomorg/service/orgSync';
+import {
+  WECOM_ORG_APP_NOT_CONFIGURED_MESSAGE,
+  WecomOrgSyncService,
+} from '../src/modules/wecomorg/service/orgSync';
 import { buildWecomOrgModelFromData } from '../src/modules/wecomorg/service/model';
+import { WecomNotConfiguredError } from '../src/modules/staff/service/wecom_client';
 
 /**
  * 企微通讯录同步服务单测（内存假仓库 + 假模型服务 + 假企微客户端，不连库不触网）：
- * 配置掩码与校验（secret 留空不改/绝不回传明文）、组织概览、
- * 后台异步同步/清理任务、RUNNING 并发冲突、中断遗留 RUNNING 恢复、记录列表与详情。
+ * 凭据统一取自 GroupWecomService 系统自建应用配置（不读页面 secret；缺失时报错不触达企微）、
+ * 配置视图与 rootParentId、组织概览、后台异步同步/清理任务、RUNNING 并发冲突、
+ * 中断遗留 RUNNING 恢复、记录列表与详情。
  */
 
 function createMemoryRepo(initial: any[] = []) {
@@ -83,6 +88,9 @@ const sampleData = () => ({
 });
 
 class FakeClient {
+  async getToken() {
+    return 'FAKE_TOKEN';
+  }
   depts: any[] = [];
   users: any[] = [];
   nextId = 100;
@@ -116,15 +124,35 @@ class FakeClient {
   }
 }
 
+const DEFAULT_SYSTEM_CONFIG = {
+  corpId: 'ww_sys_corp',
+  secret: 'system_app_secret_123456',
+};
+
 function buildService(opts: {
   configs?: any[];
   logs?: any[];
   modelLoader?: () => Promise<any>;
   client?: FakeClient;
+  systemConfig?: { corpId: string; secret: string } | null | (() => Promise<any>);
+  keepCreateClient?: boolean;
 } = {}) {
   const svc = new WecomOrgSyncService();
   (svc as any).configEntity = createMemoryRepo(opts.configs ?? []);
   (svc as any).logEntity = createMemoryRepo(opts.logs ?? []);
+  const sysCfg =
+    opts.systemConfig === undefined ? DEFAULT_SYSTEM_CONFIG : opts.systemConfig;
+  (svc as any).groupWecomService = {
+    getConfig: jest.fn(async () => {
+      if (typeof sysCfg === 'function') {
+        return await sysCfg();
+      }
+      if (!sysCfg) {
+        throw new WecomNotConfiguredError();
+      }
+      return { ...sysCfg, agentId: null };
+    }),
+  };
   const model = buildWecomOrgModelFromData(sampleData());
   (svc as any).modelService = {
     loadModel: opts.modelLoader ?? (async () => model),
@@ -136,7 +164,9 @@ function buildService(opts: {
   };
   (svc as any).ctx = { admin: { userId: 7, username: 'admin' } };
   const fakeClient = opts.client ?? new FakeClient();
-  (svc as any).createClient = () => fakeClient;
+  if (!opts.keepCreateClient) {
+    (svc as any).createClient = () => fakeClient;
+  }
   return { svc, fakeClient };
 }
 
@@ -177,63 +207,152 @@ const deferred = <T>() => {
   return { promise, resolve, reject };
 };
 
-describe('配置读写与掩码', () => {
-  it('默认空配置视图；首次保存必须带 secret，校验 corpId/rootParentId/secret 格式', async () => {
-    const { svc } = buildService();
-    expect(await svc.getConfigView()).toEqual({
-      corpId: '',
+describe('配置视图与系统自建应用凭据', () => {
+  it('配置视图只读展示系统自建应用（corpId 脱敏，不含明文 secret）', async () => {
+    const { svc } = buildService({
+      configs: [
+        { id: 1, corpId: 'ww_old_page_corp', secret: 'old_page_secret_ABCD1234', rootParentId: 1 },
+      ],
+    });
+    const view = await svc.getConfigView();
+    expect(view).toEqual({
       rootParentId: 1,
-      secretConfigured: false,
-      secretMasked: '',
+      systemConfigured: true,
+      corpIdMasked: 'ww_s****corp',
       cleanupAllowed: false,
       appEnv: currentAppEnv(),
     });
-    await expect(svc.saveConfig({ corpId: 'ww123456' })).rejects.toThrow(
-      /首次保存必须填写通讯录同步 Secret/
-    );
-    await expect(
-      svc.saveConfig({ corpId: '', secret: 'abcdefgh12345678' })
-    ).rejects.toThrow(/请填写企业 ID/);
-    await expect(
-      svc.saveConfig({ corpId: 'ww 1', secret: 'abcdefgh12345678' })
-    ).rejects.toThrow(/corpid 格式不正确/);
-    await expect(
-      svc.saveConfig({ corpId: 'ww123456', secret: 'abcdefgh12345678', rootParentId: 0 })
-    ).rejects.toThrow(/根部门 ID 必须为正整数/);
-    await expect(
-      svc.saveConfig({ corpId: 'ww123456', secret: 'short' })
-    ).rejects.toThrow(/Secret 格式不正确/);
+    expect(JSON.stringify(view)).not.toContain('system_app_secret');
+    expect(JSON.stringify(view)).not.toContain('old_page_secret');
   });
 
-  it('保存后返回掩码 secret；secret 留空不改原值；绝不返回明文', async () => {
-    const { svc } = buildService({
-      configs: [{ id: 1, corpId: 'ww_old', secret: 'old_secret_ABCD1234', rootParentId: 1 }],
-    });
-    let view = await svc.getConfigView();
-    expect(view).toEqual({
-      corpId: 'ww_old',
+  it('系统自建应用未配置时配置视图标记未配置，不抛错', async () => {
+    const { svc } = buildService({ systemConfig: null });
+    expect(await svc.getConfigView()).toEqual({
       rootParentId: 1,
-      secretConfigured: true,
-      secretMasked: '****1234',
+      systemConfigured: false,
+      corpIdMasked: '',
       cleanupAllowed: false,
       appEnv: currentAppEnv(),
     });
-    expect(JSON.stringify(view)).not.toContain('old_secret');
+  });
 
-    // 留空不改 secret
-    view = await svc.saveConfig({ corpId: 'ww_new', secret: '', rootParentId: 2 });
-    expect(view.corpId).toBe('ww_new');
+  it('saveConfig 仅维护 rootParentId，保留表内旧 corpId/secret 不覆盖', async () => {
+    const { svc } = buildService({
+      configs: [
+        { id: 1, corpId: 'ww_old', secret: 'old_secret_ABCD1234', rootParentId: 1 },
+      ],
+    });
+    await expect(svc.saveConfig({ rootParentId: 0 })).rejects.toThrow(
+      /根部门 ID 必须为正整数/
+    );
+    const view = await svc.saveConfig({ rootParentId: 2 });
     expect(view.rootParentId).toBe(2);
-    expect(view.secretMasked).toBe('****1234');
-    const saved = (svc as any).configEntity._rows[0];
-    expect(saved.secret).toBe('old_secret_ABCD1234');
+    expect(view.systemConfigured).toBe(true);
+    const rows = (svc as any).configEntity._rows;
+    expect(rows).toHaveLength(1);
+    expect(rows[0].corpId).toBe('ww_old');
+    expect(rows[0].secret).toBe('old_secret_ABCD1234');
+    expect(rows[0].rootParentId).toBe(2);
 
-    // 新 secret 覆盖
-    view = await svc.saveConfig({ corpId: 'ww_new', secret: 'new_secret_WXYZ9876' });
-    expect(view.secretMasked).toBe('****9876');
-    expect((svc as any).configEntity._rows[0].secret).toBe('new_secret_WXYZ9876');
-    // 只保留单行配置
-    expect((svc as any).configEntity._rows).toHaveLength(1);
+    const { svc: emptySvc } = buildService();
+    const created = await emptySvc.saveConfig({});
+    expect(created.rootParentId).toBe(1);
+    expect((emptySvc as any).configEntity._rows).toHaveLength(1);
+  });
+
+  it('测试连接使用系统自建应用凭据（不读页面 secret），rootParentId 仍取配置表', async () => {
+    const { svc } = buildService({
+      configs: [
+        { id: 1, corpId: 'ww_page_corp', secret: 'page_secret_123456', rootParentId: 9 },
+      ],
+      systemConfig: { corpId: 'ww_system_app', secret: 'system_secret_xyz' },
+    });
+    const captured: any[] = [];
+    (svc as any).createClient = (cfg: any) => {
+      captured.push({ ...cfg });
+      return new FakeClient();
+    };
+    const res = await svc.testConnection();
+    expect(res.ok).toBe(true);
+    expect(captured).toHaveLength(1);
+    expect(captured[0]).toEqual({
+      corpId: 'ww_system_app',
+      secret: 'system_secret_xyz',
+      rootParentId: 9,
+    });
+  });
+
+  it('真实客户端取 token 时请求参数使用系统自建应用 corpId/secret', async () => {
+    const { svc } = buildService({
+      configs: [
+        { id: 1, corpId: 'ww_page_corp', secret: 'page_secret_123456', rootParentId: 1 },
+      ],
+      systemConfig: { corpId: 'ww_system_app', secret: 'system_secret_xyz' },
+      keepCreateClient: true,
+    });
+    const tokenUrls: URL[] = [];
+    const fakeFetch: any = jest.fn(async (url: string) => {
+      const parsed = new URL(url);
+      tokenUrls.push(parsed);
+      if (parsed.pathname === '/cgi-bin/gettoken') {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ errcode: 0, access_token: 'SYS_TOKEN', expires_in: 7200 }),
+        };
+      }
+      if (parsed.pathname === '/cgi-bin/department/list') {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ errcode: 0, department: [{ id: 1, name: '总部' }] }),
+        };
+      }
+      throw new Error(`unexpected ${parsed.pathname}`);
+    });
+    const originalFetch = globalThis.fetch;
+    (globalThis as any).fetch = fakeFetch;
+    try {
+      const res = await svc.testConnection();
+      expect(res.ok).toBe(true);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+    expect(tokenUrls).toHaveLength(2);
+    expect(tokenUrls[0].pathname).toBe('/cgi-bin/gettoken');
+    expect(tokenUrls[0].searchParams.get('corpid')).toBe('ww_system_app');
+    expect(tokenUrls[0].searchParams.get('corpsecret')).toBe('system_secret_xyz');
+  });
+
+  it('系统自建应用配置缺失：测试连接/预览/同步返回清晰中文错误且不触达企微', async () => {
+    const { svc } = buildService({
+      configs: [
+        { id: 1, corpId: 'ww_page_corp', secret: 'page_secret_123456', rootParentId: 1 },
+      ],
+      systemConfig: null,
+    });
+    const createClient = jest.fn(() => {
+      throw new Error('配置缺失时不应创建企微客户端');
+    });
+    const loadModel = jest.fn(async () => {
+      throw new Error('配置缺失时不应加载模型');
+    });
+    (svc as any).createClient = createClient;
+    (svc as any).modelService = { loadModel };
+
+    await expect(svc.testConnection()).rejects.toThrow(
+      WECOM_ORG_APP_NOT_CONFIGURED_MESSAGE
+    );
+    await expect(svc.preview()).rejects.toThrow(
+      /未配置集团自建应用：请设置 WX_WORK_CORP_ID \/ WX_WORK_SECRET/
+    );
+    await expect(svc.sync()).rejects.toThrow(
+      /未配置集团自建应用：请设置 WX_WORK_CORP_ID \/ WX_WORK_SECRET/
+    );
+    expect(createClient).not.toHaveBeenCalled();
+    expect(loadModel).not.toHaveBeenCalled();
+    expect((svc as any).logEntity._rows).toHaveLength(0);
   });
 });
 
