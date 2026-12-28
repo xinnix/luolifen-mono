@@ -179,8 +179,8 @@ describe("企微 OAuth2 授权响应解析与授权地址", () => {
 		expect(buildQywxOauthStartUrl("https://meiliclub.classmaster.cn/")).toBe(
 			"https://meiliclub.classmaster.cn/api/staff/qywx-oauth/start"
 		);
-		expect(buildQywxOauthStartUrl("http://127.0.0.1:3030///")).toBe(
-			"http://127.0.0.1:3030/api/staff/qywx-oauth/start"
+		expect(buildQywxOauthStartUrl("https://meiliclub-dev.classmaster.cn///")).toBe(
+			"https://meiliclub-dev.classmaster.cn/api/staff/qywx-oauth/start"
 		);
 		expect(buildQywxOauthStartUrl("")).toBe("");
 		expect(buildQywxOauthStartUrl("   ")).toBe("");
