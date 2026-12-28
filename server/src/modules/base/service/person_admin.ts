@@ -363,9 +363,10 @@ export class BasePersonAdminService extends BaseService {
       item => item.severity === 'high' || item.severity === 'medium'
     );
     const isMerged = Number(person.status) === PERSON_STATUS.MERGED;
+    // 待人工只看 high/medium 冲突；low 级提示（如 DEALER_PHONE_HINT）不参与
     const pending =
       !isMerged &&
-      (personConflicts.length > 0 ||
+      (hasConflict ||
         hasUnverified ||
         identityRows.length === 0 ||
         (adminRows.length +

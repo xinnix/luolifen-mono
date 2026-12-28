@@ -384,6 +384,153 @@ describe('BasePersonAdminService 列表与详情', () => {
     expect(paged.pagination).toMatchObject({ page: 2, size: 2, total: 5 });
   });
 
+  it('personPage：仅命中 DEALER_PHONE_HINT（low）的主档不计入待人工', async () => {
+    const { svc } = buildAdminService({
+      persons: [
+        {
+          id: 10,
+          name: '门店号',
+          phone: '13300133000',
+          phoneKind: 'personal',
+          status: 1,
+          mergedIntoId: null,
+        },
+      ],
+      identities: [
+        {
+          id: 10,
+          personId: 10,
+          identityType: 'phone',
+          identityValue: '13300133000',
+          sourceTable: 'base_sys_user',
+          sourceId: 100,
+          isPrimary: 1,
+          isShared: 0,
+          verified: 1,
+        },
+      ],
+      admins: [
+        {
+          id: 100,
+          username: 'store',
+          name: '门店号',
+          phone: '13300133000',
+          status: 1,
+          isDeleted: 0,
+          personId: 10,
+        },
+      ],
+      staffs: [],
+      guides: [],
+      experts: [],
+      dealers: [{ id: 900, phone: '13300133000' }],
+    });
+    const res = await svc.personPage({ page: 1, size: 20 });
+    expect(res.list).toHaveLength(1);
+    const view = res.list[0];
+    // 提示仍保留在身份对账冲突列表与原因统计中
+    expect(view.conflictReasons.map((r: any) => r.reasonCode)).toEqual([
+      'DEALER_PHONE_HINT',
+    ]);
+    expect(view.conflictCount).toBe(1);
+    expect(view.hasConflict).toBe(false);
+    // 仅 low 提示 → 不进入待人工
+    expect(view.pending).toBe(false);
+    expect(res.counts.pending).toBe(0);
+    expect(res.counts.conflict).toBe(0);
+    expect(res.counts.normal).toBe(1);
+    const pendingPage = await svc.personPage({
+      type: 'pending',
+      page: 1,
+      size: 20,
+    });
+    expect(pendingPage.list).toHaveLength(0);
+    // 冲突清单仍照常展示该提示
+    const conflicts = await svc.conflictList({ page: 1, size: 20 });
+    expect(conflicts.list.map((x: any) => x.reasonCode)).toContain(
+      'DEALER_PHONE_HINT'
+    );
+  });
+
+  it('personPage：存在 high 冲突时主档进入待人工', async () => {
+    const { svc } = buildAdminService();
+    const res = await svc.personPage({ page: 1, size: 20 });
+    const p1 = res.list.find((x: any) => x.personId === 1);
+    expect(p1.hasConflict).toBe(true);
+    expect(p1.pending).toBe(true);
+    expect(res.counts.pending).toBeGreaterThan(0);
+    const pendingPage = await svc.personPage({
+      type: 'pending',
+      page: 1,
+      size: 20,
+    });
+    expect(pendingPage.list.map((x: any) => x.personId)).toContain(1);
+  });
+
+  it('personPage：存在 medium 冲突时主档进入待人工', async () => {
+    const { svc } = buildAdminService({
+      persons: [
+        {
+          id: 10,
+          name: '门店号',
+          phone: '13300133000',
+          phoneKind: 'personal',
+          status: 1,
+          mergedIntoId: null,
+        },
+      ],
+      identities: [
+        {
+          id: 10,
+          personId: 10,
+          identityType: 'phone',
+          identityValue: '13300133000',
+          sourceTable: 'base_sys_user',
+          sourceId: 100,
+          isPrimary: 1,
+          isShared: 0,
+          verified: 1,
+        },
+      ],
+      admins: [
+        {
+          id: 100,
+          username: 'store',
+          name: '门店号',
+          phone: '13300133000',
+          status: 1,
+          isDeleted: 0,
+          personId: 10,
+        },
+      ],
+      staffs: [
+        {
+          id: 200,
+          phone: '13300133000',
+          adminId: 100,
+          qywxUserId: '',
+          unionid: 'admin-200',
+          openid: '',
+          nickname: '门店号',
+          status: 1,
+          isDeleted: 0,
+          personId: 10,
+        },
+      ],
+      guides: [],
+      experts: [],
+      dealers: [],
+    });
+    const res = await svc.personPage({ page: 1, size: 20 });
+    const view = res.list.find((x: any) => x.personId === 10);
+    expect(view.conflictReasons.map((r: any) => r.reasonCode)).toContain(
+      'PLACEHOLDER_UNIONID'
+    );
+    expect(view.hasConflict).toBe(true);
+    expect(view.pending).toBe(true);
+    expect(res.counts.pending).toBe(1);
+  });
+
   it('personDetail：完整标识列表、关联源表行、冲突与审计', async () => {
     const { svc } = buildAdminService();
     const detail: any = await svc.personDetail({ personId: 1 });
