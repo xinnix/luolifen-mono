@@ -504,6 +504,7 @@
 			:source-person-id="mergeDefaults.sourcePersonId"
 			:target-person-id="mergeDefaults.targetPersonId"
 			:initial-persons="mergeDefaults.initialPersons"
+			:restrict-candidates="mergeDefaults.restrictCandidates"
 			@done="onOpDone" />
 		<bind-identity-dialog
 			v-model="bindVisible"
@@ -519,6 +520,7 @@
 			:current-person-id="moveDefaults.currentPersonId"
 			:candidate-person-ids="moveDefaults.candidatePersonIds"
 			:initial-persons="moveDefaults.initialPersons"
+			:restrict-candidates="moveDefaults.restrictCandidates"
 			@done="onOpDone" />
 		<unbind-identity-dialog
 			v-model="unbindVisible"
@@ -845,20 +847,24 @@ const mergeDefaults = reactive<{
 	sourcePersonId: number | null;
 	targetPersonId: number | null;
 	initialPersons: PersonOption[];
+	restrictCandidates: boolean;
 }>({
 	sourcePersonId: null,
 	targetPersonId: null,
-	initialPersons: []
+	initialPersons: [],
+	restrictCandidates: false
 });
 
 function openMerge(opts: {
 	sourcePersonId?: number | null;
 	targetPersonId?: number | null;
 	initialPersons?: PersonOption[];
+	restrictCandidates?: boolean;
 }) {
 	mergeDefaults.sourcePersonId = opts.sourcePersonId ?? null;
 	mergeDefaults.targetPersonId = opts.targetPersonId ?? null;
 	mergeDefaults.initialPersons = opts.initialPersons || [];
+	mergeDefaults.restrictCandidates = Boolean(opts.restrictCandidates);
 	mergeVisible.value = true;
 }
 
@@ -886,6 +892,7 @@ const moveDefaults = reactive<{
 	currentPersonId: number | null;
 	candidatePersonIds: number[];
 	initialPersons: PersonOption[];
+	restrictCandidates: boolean;
 }>({
 	sourceTable: '',
 	sourceId: null,
@@ -893,7 +900,8 @@ const moveDefaults = reactive<{
 	phoneMasked: '',
 	currentPersonId: null,
 	candidatePersonIds: [],
-	initialPersons: []
+	initialPersons: [],
+	restrictCandidates: false
 });
 
 function openMove(opts: Partial<typeof moveDefaults>) {
@@ -904,6 +912,7 @@ function openMove(opts: Partial<typeof moveDefaults>) {
 	moveDefaults.currentPersonId = opts.currentPersonId ?? null;
 	moveDefaults.candidatePersonIds = opts.candidatePersonIds || [];
 	moveDefaults.initialPersons = opts.initialPersons || [];
+	moveDefaults.restrictCandidates = Boolean(opts.restrictCandidates);
 	moveVisible.value = true;
 }
 
@@ -1000,7 +1009,12 @@ function openMergeForConflict(c: Conflict) {
 		target = Number(detail.value.personId);
 		source = ids.find(id => id !== target) ?? null;
 	}
-	openMerge({ sourcePersonId: source, targetPersonId: target, initialPersons: persons });
+	openMerge({
+		sourcePersonId: source,
+		targetPersonId: target,
+		initialPersons: persons,
+		restrictCandidates: true
+	});
 }
 
 function openMoveForConflict(c: Conflict) {
@@ -1011,7 +1025,8 @@ function openMoveForConflict(c: Conflict) {
 		phoneMasked: c.phoneMasked || '',
 		currentPersonId: null,
 		candidatePersonIds: [...(c.candidatePersonIds || []), ...(c.personIds || [])].map(Number),
-		initialPersons: conflictPersons(c)
+		initialPersons: conflictPersons(c),
+		restrictCandidates: true
 	});
 }
 

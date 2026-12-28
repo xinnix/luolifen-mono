@@ -573,8 +573,9 @@ export class BasePersonAdminService extends BaseService {
 
   /**
    * 分页列表
-   * params: { page, size, keyword, status?, type? }
+   * params: { page, size, keyword, status?, type?, personIds? }
    * type: all / conflict(高危/中危冲突) / pending(待人工) / merged(已合并) / normal
+   * personIds: 可选，按主档 ID 集合限定返回范围（冲突弹窗选择器按冲突上下文取候选主档）
    */
   async personPage(params: any = {}) {
     const snapshot = await this.loadSnapshot();
@@ -586,6 +587,16 @@ export class BasePersonAdminService extends BaseService {
         ? Number(params.status)
         : null;
     const type = String(params?.type || 'all');
+    const scopePersonIds =
+      params?.personIds === undefined || params?.personIds === null
+        ? null
+        : (Array.isArray(params.personIds)
+            ? params.personIds
+            : String(params.personIds).split(',')
+          )
+            .map(v => Number(String(v).trim()))
+            .filter(v => Number.isInteger(v) && v > 0);
+    const idSet = scopePersonIds ? new Set(scopePersonIds) : null;
 
     const allViews = (snapshot.persons || [])
       .map(person => this.buildPersonView(person, snapshot, conflicts))
@@ -618,6 +629,9 @@ export class BasePersonAdminService extends BaseService {
       list = list.filter(v =>
         this.matchKeyword(v, snapshot, String(params.keyword))
       );
+    }
+    if (idSet) {
+      list = list.filter(v => idSet.has(Number(v.personId)));
     }
     const paged = paginate(list, params?.page, params?.size);
     return {

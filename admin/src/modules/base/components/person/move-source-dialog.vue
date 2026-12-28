@@ -32,9 +32,19 @@
 					<person-select
 						v-model="form.targetPersonId"
 						:initial-persons="initialPersons"
-						placeholder="输入姓名或手机号搜索目标人员主档" />
+						:restrict-candidates="restrictCandidates"
+						:placeholder="
+							restrictCandidates
+								? '仅可选择当前冲突相关人员主档'
+								: '输入姓名或手机号搜索目标人员主档'
+						" />
 					<div v-if="form.targetPersonId && form.targetPersonId === currentPersonId" class="form-tip tip-warning">
 						目标主档与当前挂接主档一致，提交后将不会产生变更（幂等）。
+					</div>
+					<div
+						v-if="restrictCandidates && initialPersons.length === 0"
+						class="form-tip tip-warning">
+						当前冲突暂无可选人员主档，请改用「新建人员主档」。
 					</div>
 				</el-form-item>
 			</template>
@@ -137,6 +147,8 @@ const props = withDefaults(
 		currentPersonId?: number | null;
 		candidatePersonIds?: number[];
 		initialPersons?: PersonOption[];
+		/** 冲突解决上下文：目标主档仅限当前冲突涉及/候选主档 */
+		restrictCandidates?: boolean;
 	}>(),
 	{
 		sourceId: null,
@@ -144,7 +156,8 @@ const props = withDefaults(
 		phoneMasked: '',
 		currentPersonId: null,
 		candidatePersonIds: () => [],
-		initialPersons: () => []
+		initialPersons: () => [],
+		restrictCandidates: false
 	}
 );
 
