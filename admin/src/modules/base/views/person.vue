@@ -52,172 +52,175 @@
 		</div>
 
 		<!-- 列表 -->
-		<el-table
-			:data="list"
-			v-loading="loading"
-			border
-			stripe
-			size="small"
-			row-key="personId"
-			class="person-table">
-			<el-table-column type="expand" width="38">
-				<template #default="{ row }">
-					<div class="expand-box">
-						<el-descriptions :column="2" size="small" border>
-							<el-descriptions-item label="外部标识">
-								<template v-if="row.wecomUserids?.length || row.unionids?.length || row.openids?.length">
-									<div v-if="row.wecomUserids?.length" class="tag-line">
-										<span class="tag-label">企微：</span>
-										<el-tag v-for="v in row.wecomUserids" :key="v" size="small" class="inline-tag">{{ v }}</el-tag>
-									</div>
-									<div v-if="row.unionids?.length" class="tag-line">
-										<span class="tag-label">unionid：</span>
-										<el-tag v-for="v in row.unionids" :key="v" size="small" type="info" class="inline-tag">{{ v }}</el-tag>
-									</div>
-									<div v-if="row.openids?.length" class="tag-line">
-										<span class="tag-label">openid：</span>
-										<el-tag v-for="v in row.openids" :key="v" size="small" type="info" class="inline-tag">{{ v }}</el-tag>
-									</div>
-								</template>
-								<span v-else class="text-muted">无外部标识</span>
-							</el-descriptions-item>
-							<el-descriptions-item label="关联档案">
-								{{ relatedSummary(row) }}
-							</el-descriptions-item>
-							<el-descriptions-item label="冲突原因" :span="2">
-								<template v-if="row.conflictReasons?.length">
-									<el-tag
-										v-for="c in row.conflictReasons"
-										:key="c.reasonCode"
-										:type="severityTag(c.severity)"
-										size="small"
-										class="inline-tag">
-										{{ c.reasonLabel }}（{{ c.count }}）
-									</el-tag>
-								</template>
-								<span v-else class="text-muted">无</span>
-							</el-descriptions-item>
-						</el-descriptions>
-						<div class="expand-actions">
-							<el-button type="primary" link size="small" @click="openDetail(row.personId)">
-								查看完整详情 / 标识与审计
-							</el-button>
+		<div class="person-table-wrap">
+			<el-table
+				:data="list"
+				v-loading="loading"
+				border
+				stripe
+				size="small"
+				row-key="personId"
+				height="100%"
+				class="person-table">
+				<el-table-column type="expand" width="38">
+					<template #default="{ row }">
+						<div class="expand-box">
+							<el-descriptions :column="2" size="small" border>
+								<el-descriptions-item label="外部标识">
+									<template v-if="row.wecomUserids?.length || row.unionids?.length || row.openids?.length">
+										<div v-if="row.wecomUserids?.length" class="tag-line">
+											<span class="tag-label">企微：</span>
+											<el-tag v-for="v in row.wecomUserids" :key="v" size="small" class="inline-tag">{{ v }}</el-tag>
+										</div>
+										<div v-if="row.unionids?.length" class="tag-line">
+											<span class="tag-label">unionid：</span>
+											<el-tag v-for="v in row.unionids" :key="v" size="small" type="info" class="inline-tag">{{ v }}</el-tag>
+										</div>
+										<div v-if="row.openids?.length" class="tag-line">
+											<span class="tag-label">openid：</span>
+											<el-tag v-for="v in row.openids" :key="v" size="small" type="info" class="inline-tag">{{ v }}</el-tag>
+										</div>
+									</template>
+									<span v-else class="text-muted">无外部标识</span>
+								</el-descriptions-item>
+								<el-descriptions-item label="关联档案">
+									{{ relatedSummary(row) }}
+								</el-descriptions-item>
+								<el-descriptions-item label="冲突原因" :span="2">
+									<template v-if="row.conflictReasons?.length">
+										<el-tag
+											v-for="c in row.conflictReasons"
+											:key="c.reasonCode"
+											:type="severityTag(c.severity)"
+											size="small"
+											class="inline-tag">
+											{{ c.reasonLabel }}（{{ c.count }}）
+										</el-tag>
+									</template>
+									<span v-else class="text-muted">无</span>
+								</el-descriptions-item>
+							</el-descriptions>
+							<div class="expand-actions">
+								<el-button type="primary" link size="small" @click="openDetail(row.personId)">
+									查看完整详情 / 标识与审计
+								</el-button>
+							</div>
 						</div>
-					</div>
-				</template>
-			</el-table-column>
-			<el-table-column prop="personId" label="主档ID" width="78" align="center" />
-			<el-table-column label="姓名" min-width="110">
-				<template #default="{ row }">
-					<el-link type="primary" :underline="false" @click="openDetail(row.personId)">
-						{{ row.name || '（无姓名）' }}
-					</el-link>
-				</template>
-			</el-table-column>
-			<el-table-column label="手机号" min-width="135">
-				<template #default="{ row }">
-					<span>{{ row.phoneMasked || '-' }}</span>
-					<el-tag
-						v-if="row.phoneKind && row.phoneKind !== 'unknown'"
-						:type="phoneKindTag(row.phoneKind)"
-						size="small"
-						class="inline-tag">
-						{{ row.phoneKindLabel }}
-					</el-tag>
-				</template>
-			</el-table-column>
-			<el-table-column label="状态" width="92" align="center">
-				<template #default="{ row }">
-					<el-tag :type="personStatusTag(row.status)" size="small">{{ row.statusLabel }}</el-tag>
-				</template>
-			</el-table-column>
-			<el-table-column label="合并指向" width="100" align="center">
-				<template #default="{ row }">
-					<el-link
-						v-if="row.mergedIntoId"
-						type="warning"
-						:underline="false"
-						@click="openDetail(row.mergedIntoId)">
-						→ #{{ row.mergedIntoId }}
-					</el-link>
-					<span v-else class="text-muted">-</span>
-				</template>
-			</el-table-column>
-			<el-table-column label="外部标识" min-width="160">
-				<template #default="{ row }">
-					<div v-if="row.wecomUserids?.length" class="id-line">
-						<span class="tag-label">企微：</span>
-						<el-tag v-for="v in row.wecomUserids.slice(0, 2)" :key="v" size="small">{{ v }}</el-tag>
-						<span v-if="row.wecomUserids.length > 2" class="text-muted">+{{ row.wecomUserids.length - 2 }}</span>
-					</div>
-					<div v-if="row.unionids?.length" class="id-line">
-						<span class="tag-label">unionid：</span>
-						<span class="mono-text" :title="row.unionids.join(', ')">{{ shortText(row.unionids[0], 14) }}</span>
-						<span v-if="row.unionids.length > 1" class="text-muted">+{{ row.unionids.length - 1 }}</span>
-					</div>
-					<div v-if="row.openids?.length" class="id-line">
-						<span class="tag-label">openid：</span>
-						<span class="mono-text" :title="row.openids.join(', ')">{{ shortText(row.openids[0], 14) }}</span>
-						<span v-if="row.openids.length > 1" class="text-muted">+{{ row.openids.length - 1 }}</span>
-					</div>
-					<span v-if="!row.wecomUserids?.length && !row.unionids?.length && !row.openids?.length" class="text-muted">
-						-
-					</span>
-				</template>
-			</el-table-column>
-			<el-table-column label="关联档案 / 账号" min-width="170">
-				<template #default="{ row }">
-					<div class="role-line">
-						<el-tag v-for="role in row.roles" :key="role" size="small" type="info" class="inline-tag">
-							{{ role }}
-						</el-tag>
-						<span v-if="!row.roles?.length" class="text-muted">无关联档案</span>
-					</div>
-					<div class="count-line">{{ relatedSummary(row) }}</div>
-				</template>
-			</el-table-column>
-			<el-table-column label="冲突 / 待人工" min-width="150">
-				<template #default="{ row }">
-					<template v-if="row.conflictReasons?.length">
+					</template>
+				</el-table-column>
+				<el-table-column prop="personId" label="主档ID" width="78" align="center" />
+				<el-table-column label="姓名" min-width="110">
+					<template #default="{ row }">
+						<el-link type="primary" :underline="false" @click="openDetail(row.personId)">
+							{{ row.name || '（无姓名）' }}
+						</el-link>
+					</template>
+				</el-table-column>
+				<el-table-column label="手机号" min-width="135">
+					<template #default="{ row }">
+						<span>{{ row.phoneMasked || '-' }}</span>
 						<el-tag
-							v-for="c in row.conflictReasons.slice(0, 2)"
-							:key="c.reasonCode"
-							:type="severityTag(c.severity)"
+							v-if="row.phoneKind && row.phoneKind !== 'unknown'"
+							:type="phoneKindTag(row.phoneKind)"
 							size="small"
 							class="inline-tag">
-							{{ c.reasonLabel }}（{{ c.count }}）
+							{{ row.phoneKindLabel }}
 						</el-tag>
-						<span v-if="row.conflictReasons.length > 2" class="text-muted">
-							等 {{ row.conflictReasons.length }} 类
+					</template>
+				</el-table-column>
+				<el-table-column label="状态" width="92" align="center">
+					<template #default="{ row }">
+						<el-tag :type="personStatusTag(row.status)" size="small">{{ row.statusLabel }}</el-tag>
+					</template>
+				</el-table-column>
+				<el-table-column label="合并指向" width="100" align="center">
+					<template #default="{ row }">
+						<el-link
+							v-if="row.mergedIntoId"
+							type="warning"
+							:underline="false"
+							@click="openDetail(row.mergedIntoId)">
+							→ #{{ row.mergedIntoId }}
+						</el-link>
+						<span v-else class="text-muted">-</span>
+					</template>
+				</el-table-column>
+				<el-table-column label="外部标识" min-width="160">
+					<template #default="{ row }">
+						<div v-if="row.wecomUserids?.length" class="id-line">
+							<span class="tag-label">企微：</span>
+							<el-tag v-for="v in row.wecomUserids.slice(0, 2)" :key="v" size="small">{{ v }}</el-tag>
+							<span v-if="row.wecomUserids.length > 2" class="text-muted">+{{ row.wecomUserids.length - 2 }}</span>
+						</div>
+						<div v-if="row.unionids?.length" class="id-line">
+							<span class="tag-label">unionid：</span>
+							<span class="mono-text" :title="row.unionids.join(', ')">{{ shortText(row.unionids[0], 14) }}</span>
+							<span v-if="row.unionids.length > 1" class="text-muted">+{{ row.unionids.length - 1 }}</span>
+						</div>
+						<div v-if="row.openids?.length" class="id-line">
+							<span class="tag-label">openid：</span>
+							<span class="mono-text" :title="row.openids.join(', ')">{{ shortText(row.openids[0], 14) }}</span>
+							<span v-if="row.openids.length > 1" class="text-muted">+{{ row.openids.length - 1 }}</span>
+						</div>
+						<span v-if="!row.wecomUserids?.length && !row.unionids?.length && !row.openids?.length" class="text-muted">
+							-
 						</span>
 					</template>
-					<el-tag v-else-if="row.pending" type="warning" size="small">待人工</el-tag>
-					<el-tag v-else-if="row.isMerged" type="info" size="small">已合并</el-tag>
-					<el-tag v-else type="success" size="small">正常</el-tag>
-				</template>
-			</el-table-column>
-			<el-table-column label="操作" width="190" fixed="right">
-				<template #default="{ row }">
-					<el-button type="primary" link size="small" @click="openDetail(row.personId)">详情</el-button>
-					<el-button
-						v-if="can('mergePersons') && !row.isMerged"
-						type="warning"
-						link
-						size="small"
-						@click="openMerge({ sourcePersonId: row.personId })">
-						合并
-					</el-button>
-					<el-button
-						v-if="can('changeStatus') && !row.isMerged"
-						:type="row.status === 1 ? 'danger' : 'success'"
-						link
-						size="small"
-						@click="doChangeStatus(row, row.status === 1 ? 0 : 1)">
-						{{ row.status === 1 ? '离职停用' : '设为在职' }}
-					</el-button>
-				</template>
-			</el-table-column>
-		</el-table>
+				</el-table-column>
+				<el-table-column label="关联档案 / 账号" min-width="170">
+					<template #default="{ row }">
+						<div class="role-line">
+							<el-tag v-for="role in row.roles" :key="role" size="small" type="info" class="inline-tag">
+								{{ role }}
+							</el-tag>
+							<span v-if="!row.roles?.length" class="text-muted">无关联档案</span>
+						</div>
+						<div class="count-line">{{ relatedSummary(row) }}</div>
+					</template>
+				</el-table-column>
+				<el-table-column label="冲突 / 待人工" min-width="150">
+					<template #default="{ row }">
+						<template v-if="row.conflictReasons?.length">
+							<el-tag
+								v-for="c in row.conflictReasons.slice(0, 2)"
+								:key="c.reasonCode"
+								:type="severityTag(c.severity)"
+								size="small"
+								class="inline-tag">
+								{{ c.reasonLabel }}（{{ c.count }}）
+							</el-tag>
+							<span v-if="row.conflictReasons.length > 2" class="text-muted">
+								等 {{ row.conflictReasons.length }} 类
+							</span>
+						</template>
+						<el-tag v-else-if="row.pending" type="warning" size="small">待人工</el-tag>
+						<el-tag v-else-if="row.isMerged" type="info" size="small">已合并</el-tag>
+						<el-tag v-else type="success" size="small">正常</el-tag>
+					</template>
+				</el-table-column>
+				<el-table-column label="操作" width="190" fixed="right">
+					<template #default="{ row }">
+						<el-button type="primary" link size="small" @click="openDetail(row.personId)">详情</el-button>
+						<el-button
+							v-if="can('mergePersons') && !row.isMerged"
+							type="warning"
+							link
+							size="small"
+							@click="openMerge({ sourcePersonId: row.personId })">
+							合并
+						</el-button>
+						<el-button
+							v-if="can('changeStatus') && !row.isMerged"
+							:type="row.status === 1 ? 'danger' : 'success'"
+							link
+							size="small"
+							@click="doChangeStatus(row, row.status === 1 ? 0 : 1)">
+							{{ row.status === 1 ? '离职停用' : '设为在职' }}
+						</el-button>
+					</template>
+				</el-table-column>
+			</el-table>
+		</div>
 
 		<div class="pager">
 			<el-pagination
@@ -1199,9 +1202,16 @@ watch(
 
 <style scoped>
 .person-page {
+	/* 框架 .app-views 是固定高度 + overflow:hidden 的容器，页面必须全高布局，否则内容超高会把分页器裁剪出可视区 */
+	height: 100%;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+	box-sizing: border-box;
 	padding: 12px;
 }
 .person-toolbar {
+	flex-shrink: 0;
 	display: flex;
 	align-items: center;
 	gap: 8px;
@@ -1221,6 +1231,7 @@ watch(
 	flex: 1;
 }
 .person-tip {
+	flex-shrink: 0;
 	margin-bottom: 10px;
 	padding: 7px 12px;
 	font-size: 12px;
@@ -1230,6 +1241,7 @@ watch(
 	border-radius: 4px;
 }
 .stat-row {
+	flex-shrink: 0;
 	display: flex;
 	gap: 10px;
 	margin-bottom: 10px;
@@ -1261,6 +1273,11 @@ watch(
 	margin-top: 2px;
 	font-size: 12px;
 	color: var(--el-text-color-secondary);
+}
+.person-table-wrap {
+	flex: 1;
+	min-height: 0;
+	overflow: hidden;
 }
 .person-table {
 	width: 100%;
@@ -1301,6 +1318,7 @@ watch(
 	color: var(--el-text-color-secondary);
 }
 .pager {
+	flex-shrink: 0;
 	display: flex;
 	justify-content: flex-end;
 	margin-top: 12px;
