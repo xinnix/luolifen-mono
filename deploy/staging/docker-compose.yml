@@ -55,6 +55,9 @@ services:
       AMAP_WEB_KEY: ${AMAP_WEB_KEY:-}
       # 本地上传的文件通过这个域名访问（测试库停用了云存储插件，见 sanitize.sql）
       UPLOAD_DOMAIN: ${STAGING_DOMAIN:?请在 .env 里设置 STAGING_DOMAIN}
+      # 数据库自动迁移（server/scripts/migrate.js，容器启动前执行，失败则不启动）。
+      # 留空=默认执行；RUN_MIGRATIONS=false 是跳过迁移直接启动的逃生开关（见 README）
+      RUN_MIGRATIONS: ${RUN_MIGRATIONS:-}
     ports:
       - "127.0.0.1:${SERVER_PORT:-8011}:8001"
     volumes:

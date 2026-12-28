@@ -54,6 +54,11 @@ jobs:
           echo "tags=${tags}" >> "$GITHUB_OUTPUT"
           echo "${tags}" | tr ',' '\n'
 
+      - name: Check server migrations
+        # 自动迁移目录护栏：文件名格式/版本唯一/DELIMITER/危险 SQL（纯 node，无需装依赖）
+        if: matrix.app == 'server'
+        run: node server/scripts/check-migrations.js
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 

@@ -67,5 +67,5 @@ pnpm pm2:start / pm2:stop
 
 - 数据字典：仓库 `docs/dev/数据字典.md`（大文档，按需搜索，勿整读）。
 - 部署：`部署指南.md`；Docker：`Dockerfile`、`docker-compose.yml`（构建服务器容器，MySQL/Redis 需外部存在）。
-- 一次性迁移 SQL 放 `sql/`。
+- 自动迁移 SQL：新 schema 变更放 `migrations/`（`<14位时间戳>_<snake_case>.sql`，容器启动时由 `scripts/migrate.js` 自动执行，规范见 `migrations/README.md`）；`pnpm test` 含 runner 单测，`node scripts/check-migrations.js` 做文件名与危险 SQL 检查（CI 同款）。历史一次性脚本在 `sql/`（已冻结，不参与自动迁移，见 `sql/README.md`）；数据回填/破坏性/人工脚本仍放 `sql/` 人工执行。
 - 私密参数只从环境变量来：员工端小程序 appid/secret（`WX_STAFF_MINI_APPID`、`WX_STAFF_MINI_SECRET`，登录用）、高德 key（`AMAP_WEB_KEY`）、数据库与 Redis 连接参数（`MYSQL_*` / `REDIS_*`，config 文件里只留非敏感默认值，密码没有代码兜底）。本地放不入库的 `.env`（模板 `.env.example`），启动时由 `src/comm/load-env.ts` 加载。不要把这些值写回代码。顾客端小程序、企微、按品牌的公众号与支付配置在数据库里，由后台界面维护。
