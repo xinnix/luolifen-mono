@@ -8,8 +8,9 @@ import {
  * 人员主档「身份对账 / 冲突清单」纯逻辑（不依赖数据库，便于单测）。
  *
  * 口径与批 1 回填脚本（person_backfill.ts）对齐：
- * - 直接复用 planPersonBackfill 的人工清单原因码（同号异名/共用号/
+ * - 直接复用 planPersonBackfill 的人工清单原因码（同号异名/
  *   空手机号无 adminId/占位 unionid/无 person 的源表行/标识重复等）；
+ *   不再把回填脚本的 SHARED_PHONE（公用号）作为独立冲突项展示；
  * - 额外补充回填脚本不覆盖的「已挂接后」全局异常：同一手机号多主档、
  *   身份标识重复（含 verified=0）、占位 unionid、员工端孤儿行、
  *   源表行仍指向已合并/不存在的主档、主档无身份键等。
@@ -29,40 +30,32 @@ export const CONFLICT_REASON_META: Record<string, ConflictReasonMeta> = {
   SAME_PHONE_DIFF_NAME: {
     label: '同号异名',
     severity: 'high',
-    description: '同一手机号在多个来源行中出现不同姓名，疑似公用号或历史换人未改号',
-    suggestedAction: '确认是否同一人：同人可合并主档；否则标记为公用号，不参与自动认领',
-    actionTypes: ['merge', 'markShared', 'moveSource'],
-  },
-  SHARED_PHONE: {
-    label: '共用手机号',
-    severity: 'medium',
-    description:
-      '手机号被判定或标记为公用号（同一手机号对应多个不同人员主档，或同号异名，或人工标记），不参与自动认领',
-    suggestedAction: '确认归属后可合并主档/改挂源表行，或恢复为个人号',
-    actionTypes: ['unmarkShared', 'merge', 'moveSource'],
+    description: '同一手机号在多个来源行中出现不同姓名，疑似历史换人未改号',
+    suggestedAction:
+      '确认是否同一人：同人可合并主档；否则改挂来源表行或解绑错误标识',
+    actionTypes: ['merge', 'moveSource'],
   },
   DEALER_PHONE_HINT: {
     label: '命中门店/经销商电话（提示）',
     severity: 'low',
     description:
-      '手机号与门店/经销商联系电话重合，仅作提示，不影响公用号（shared）判定、不影响企微自动认领',
-    suggestedAction:
-      '确认是否门店共用号；如确需禁止自动认领，可人工标记为公用号',
-    actionTypes: ['markShared'],
+      '手机号与门店/经销商联系电话重合，仅作提示，不影响企微自动认领',
+    suggestedAction: '仅作提示：确认手机号归属是否无误即可，无需特殊处理',
+    actionTypes: [],
   },
   PHONE_MULTI_MATCH: {
     label: '手机号多主档命中',
     severity: 'high',
     description: '手机号命中多个人员主档，回填不会自动选择',
     suggestedAction: '人工指定归属人员主档（保持隔离或合并）',
-    actionTypes: ['merge', 'moveSource', 'markShared'],
+    actionTypes: ['merge', 'moveSource'],
   },
   PHONE_MULTI_PERSON: {
     label: '同号多主档',
     severity: 'high',
     description: '同一手机号绑定到多个人员主档',
-    suggestedAction: '确认是否为同一人：同人合并为主档，否则标记共用号',
-    actionTypes: ['merge', 'markShared', 'unbindIdentity'],
+    suggestedAction: '确认是否为同一人：同人合并为主档，否则解绑多余标识',
+    actionTypes: ['merge', 'unbindIdentity'],
   },
   IDENTITY_DUPLICATE: {
     label: '身份标识重复',
@@ -384,6 +377,8 @@ export function detectPersonConflicts(
 
   const coveredSource = new Set<string>();
   for (const m of plan.manual || []) {
+    // 公用号本身不再作为独立冲突项展示（仅作内部防误认领口径）
+    if (m.reasonCode === 'SHARED_PHONE') continue;
     const row = lookupRow(m.sourceTable, m.sourceId);
     const meta = metaOf(m.reasonCode);
     const phone = normalizePhone(row?.phone);
@@ -616,69 +611,35 @@ export function detectPersonConflicts(
     });
   }
 
-  // ---------------- 5) 已标 shared / 命中门店电话提示 ----------------
-  const sharedSeenPhones = new Set<string>();
+  // ---------------- 5) 命中门店电话提示 ----------------
+  const dealerHintSeenPhones = new Set<string>();
   for (const p of persons) {
     const pid = Number(p.id);
     if (Number(p.status) === 2) continue;
     const phone = normalizePhone(p.phone);
-    const personIdentities = identities.filter(
-      it => Number(it.personId) === pid
-    );
-    const identityShared = personIdentities.some(
-      it => Number(it.isShared) === 1
-    );
-    if (p.phoneKind === 'shared' || identityShared) {
-      const meta = metaOf('SHARED_PHONE');
-      const key = phone || `person:${pid}`;
-      sharedSeenPhones.add(key);
-      push({
-        id: `SHARED_PHONE:${pid}`,
-        reasonCode: 'SHARED_PHONE',
-        reasonLabel: meta.label,
-        severity: meta.severity,
-        sourceTable: null,
-        sourceId: null,
-        sourceName: p.name || null,
-        phone,
-        phoneMasked: maskPhone(phone),
-        personIds: [pid],
-        candidatePersonIds: phone
-          ? Array.from(phoneToPersonIds.get(phone) ?? [])
-          : [pid],
-        detail: `主档 #${pid} ${
-          p.name ? `「${p.name}」` : ''
-        }手机号 ${maskPhone(phone) || '-'} 已标记为公用号，不参与自动认领`,
-        suggestedAction: meta.suggestedAction,
-        actionTypes: meta.actionTypes,
-      });
-      continue;
-    }
-    if (phone && dealerPhoneSet.has(phone)) {
-      // 门店/经销商电话与账号手机号重叠：仅作提示/报表信息，不影响 shared 判定与认领
-      const rows = rowsByPhone.get(phone) ?? [];
-      if (rows.length >= 1 && sharedSeenPhones.has(phone)) continue;
-      const meta = metaOf('DEALER_PHONE_HINT');
-      sharedSeenPhones.add(phone);
-      push({
-        id: `DEALER_PHONE_HINT:dealer:${phone}`,
-        reasonCode: 'DEALER_PHONE_HINT',
-        reasonLabel: meta.label,
-        severity: meta.severity,
-        sourceTable: null,
-        sourceId: null,
-        sourceName: p.name || null,
-        phone,
-        phoneMasked: maskPhone(phone),
-        personIds: [pid],
-        candidatePersonIds: Array.from(phoneToPersonIds.get(phone) ?? []),
-        detail: `提示：手机号 ${maskPhone(
-          phone
-        )} 命中门店/经销商联系电话（主档 #${pid}），仅作提示，不影响公用号判定与企微自动认领`,
-        suggestedAction: meta.suggestedAction,
-        actionTypes: meta.actionTypes,
-      });
-    }
+    if (!phone || !dealerPhoneSet.has(phone)) continue;
+    // 门店/经销商电话与账号手机号重叠：仅作提示/报表信息，不影响认领
+    if (dealerHintSeenPhones.has(phone)) continue;
+    dealerHintSeenPhones.add(phone);
+    const meta = metaOf('DEALER_PHONE_HINT');
+    push({
+      id: `DEALER_PHONE_HINT:dealer:${phone}`,
+      reasonCode: 'DEALER_PHONE_HINT',
+      reasonLabel: meta.label,
+      severity: meta.severity,
+      sourceTable: null,
+      sourceId: null,
+      sourceName: p.name || null,
+      phone,
+      phoneMasked: maskPhone(phone),
+      personIds: [pid],
+      candidatePersonIds: Array.from(phoneToPersonIds.get(phone) ?? []),
+      detail: `提示：手机号 ${maskPhone(
+        phone
+      )} 命中门店/经销商联系电话（主档 #${pid}），仅作提示，不影响企微自动认领`,
+      suggestedAction: meta.suggestedAction,
+      actionTypes: meta.actionTypes,
+    });
   }
 
   // ---------------- 6) 占位 unionid / 员工端空手机号无 adminId ----------------

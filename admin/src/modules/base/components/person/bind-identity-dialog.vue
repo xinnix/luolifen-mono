@@ -50,7 +50,6 @@
 			</el-form-item>
 			<el-form-item label="标记选项">
 				<el-checkbox v-model="form.verified">已核实（verified）</el-checkbox>
-				<el-checkbox v-model="form.isShared">公用标识（isShared）</el-checkbox>
 			</el-form-item>
 			<el-form-item label="备注">
 				<el-input
@@ -154,7 +153,6 @@ const form = reactive<{
 	sourceTable: string;
 	sourceId: number | undefined;
 	verified: boolean;
-	isShared: boolean;
 	remark: string;
 }>({
 	identityType: 'phone',
@@ -162,7 +160,6 @@ const form = reactive<{
 	sourceTable: 'manual',
 	sourceId: undefined,
 	verified: true,
-	isShared: false,
 	remark: ''
 });
 const submitting = ref(false);
@@ -182,7 +179,6 @@ function init() {
 	form.sourceTable = 'manual';
 	form.sourceId = undefined;
 	form.verified = true;
-	form.isShared = false;
 	form.remark = '';
 	conflictMessage.value = '';
 	conflicts.value = [];
@@ -243,7 +239,6 @@ async function submit() {
 			sourceTable: form.sourceTable,
 			sourceId: form.sourceTable === 'manual' ? 0 : Number(form.sourceId),
 			verified: form.verified ? 1 : 0,
-			isShared: form.isShared ? 1 : 0,
 			remark: form.remark || undefined
 		});
 		if (res?.ok) {

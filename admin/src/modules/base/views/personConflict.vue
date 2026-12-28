@@ -21,7 +21,7 @@
 		</div>
 
 		<div class="conflict-tip">
-			身份对账按批 1 回填脚本的冲突分类与已挂接后的全局异常汇总待人工处理条目（同号异名、共用号、占位 unionid、无主档源表行、标识重复等）。每条冲突均可直接指定/新建人员主档、合并、设置公用号、解绑标识、改挂源表行或离职停用；操作前二次确认，成功后自动刷新并写入审计日志。
+			身份对账按批 1 回填脚本的冲突分类与已挂接后的全局异常汇总待人工处理条目（同号异名、占位 unionid、无主档源表行、标识重复等）。每条冲突均可直接指定/新建人员主档、合并、解绑标识、改挂源表行或离职停用；操作前二次确认，成功后自动刷新并写入审计日志。
 		</div>
 
 		<div class="conflict-layout">
@@ -136,13 +136,6 @@
 											</el-link>
 											<el-tag :type="personStatusTag(p.status)" size="small" class="inline-tag">
 												{{ p.statusLabel }}
-											</el-tag>
-											<el-tag
-												v-if="p.phoneKind && p.phoneKind !== 'unknown'"
-												:type="phoneKindTag(p.phoneKind)"
-												size="small"
-												class="inline-tag">
-												{{ PHONE_KIND_LABEL[p.phoneKind] || p.phoneKind }}
 											</el-tag>
 											<el-tag v-if="p.mergedIntoId" type="info" size="small" class="inline-tag">
 												已合并 → #{{ p.mergedIntoId }}
@@ -281,12 +274,6 @@
 			:candidate-person-ids="moveDefaults.candidatePersonIds"
 			:initial-persons="moveDefaults.initialPersons"
 			@done="onOpDone" />
-		<phone-shared-dialog
-			v-model="sharedVisible"
-			:person-id="sharedDefaults.personId"
-			:persons="sharedDefaults.persons"
-			:default-shared="sharedDefaults.defaultShared"
-			@done="onOpDone" />
 		<unbind-identity-dialog
 			v-model="unbindVisible"
 			:person-id="unbindDefaults.personId"
@@ -308,16 +295,13 @@ import { useCool } from '/@/cool';
 import MergeDialog from '../components/person/merge-dialog.vue';
 import BindIdentityDialog from '../components/person/bind-identity-dialog.vue';
 import MoveSourceDialog from '../components/person/move-source-dialog.vue';
-import PhoneSharedDialog from '../components/person/phone-shared-dialog.vue';
 import UnbindIdentityDialog from '../components/person/unbind-identity-dialog.vue';
 import {
-	PHONE_KIND_LABEL,
 	SEVERITY_LABEL,
 	actionTypeLabel,
 	conflictActionAvailable,
 	personBrief,
 	personStatusTag,
-	phoneKindTag,
 	severityTag,
 	sourceTableLabel,
 	sourceTableShortLabel,
@@ -361,8 +345,9 @@ async function loadList() {
 			page: pagination.page,
 			size: pagination.size
 		});
-		list.value = res?.list || [];
-		reasons.value = res?.reasons || [];
+		// SHARED_PHONE 不再作为独立冲突项展示（后端已不产出，此处兜底过滤）
+		list.value = (res?.list || []).filter((x: any) => x.reasonCode !== 'SHARED_PHONE');
+		reasons.value = (res?.reasons || []).filter((r: any) => r.reasonCode !== 'SHARED_PHONE');
 		total.value = Number(res?.counts?.total ?? 0);
 		pagination.total = Number(res?.pagination?.total ?? 0);
 		if (list.value.length === 0 && pagination.total > 0 && pagination.page > 1) {
@@ -419,8 +404,7 @@ function conflictPersons(c: Conflict): PersonOption[] {
 				personId: Number(p.personId),
 				name: p.name,
 				phoneMasked: p.phoneMasked,
-				status: p.status != null ? Number(p.status) : undefined,
-				phoneKind: p.phoneKind
+				status: p.status != null ? Number(p.status) : undefined
 			});
 		}
 	}
@@ -439,7 +423,6 @@ function firstActivePerson(c: Conflict): any {
 
 function actionButtons(c: Conflict): Array<{ key: string; label: string; type: any; handler: () => void }> {
 	const buttons: Array<{ key: string; label: string; type: any; handler: () => void }> = [];
-	const actionTypes: string[] = c.actionTypes || [];
 	if (can('moveSourceRow') && conflictActionAvailable(c, 'moveSource')) {
 		buttons.push({
 			key: 'move',
@@ -454,18 +437,6 @@ function actionButtons(c: Conflict): Array<{ key: string; label: string; type: a
 			label: '合并',
 			type: 'warning',
 			handler: () => openMergeForConflict(c)
-		});
-	}
-	if (
-		can('setPhoneShared') &&
-		(conflictActionAvailable(c, 'markShared') || conflictActionAvailable(c, 'unmarkShared'))
-	) {
-		const unmarkOnly = actionTypes.includes('unmarkShared') && !actionTypes.includes('markShared');
-		buttons.push({
-			key: 'shared',
-			label: unmarkOnly ? '恢复个人号' : '公用号设置',
-			type: 'primary',
-			handler: () => openPhoneSharedForConflict(c)
 		});
 	}
 	if (can('unbindIdentity') && conflictActionAvailable(c, 'unbindIdentity')) {
@@ -549,28 +520,6 @@ function openMove(opts: Partial<typeof moveDefaults>) {
 	moveVisible.value = true;
 }
 
-const sharedVisible = ref(false);
-const sharedDefaults = reactive<{
-	personId: number | null;
-	persons: PersonOption[];
-	defaultShared: boolean | null;
-}>({
-	personId: null,
-	persons: [],
-	defaultShared: null
-});
-
-function openPhoneShared(opts: {
-	personId?: number | null;
-	persons?: PersonOption[];
-	defaultShared?: boolean | null;
-}) {
-	sharedDefaults.personId = opts.personId ?? null;
-	sharedDefaults.persons = opts.persons || [];
-	sharedDefaults.defaultShared = opts.defaultShared ?? null;
-	sharedVisible.value = true;
-}
-
 const unbindVisible = ref(false);
 const unbindDefaults = reactive<{
 	personId: number | null;
@@ -607,17 +556,6 @@ function openMoveForConflict(c: Conflict) {
 		currentPersonId: null,
 		candidatePersonIds: [...(c.candidatePersonIds || []), ...(c.personIds || [])].map(Number),
 		initialPersons: conflictPersons(c)
-	});
-}
-
-function openPhoneSharedForConflict(c: Conflict) {
-	const actionTypes: string[] = c.actionTypes || [];
-	const unmarkOnly = actionTypes.includes('unmarkShared') && !actionTypes.includes('markShared');
-	const persons = conflictPersons(c);
-	openPhoneShared({
-		personId: persons[0]?.personId ?? null,
-		persons,
-		defaultShared: unmarkOnly ? false : null
 	});
 }
 

@@ -119,13 +119,6 @@
 				<el-table-column label="手机号" min-width="135">
 					<template #default="{ row }">
 						<span>{{ row.phoneMasked || '-' }}</span>
-						<el-tag
-							v-if="row.phoneKind && row.phoneKind !== 'unknown'"
-							:type="phoneKindTag(row.phoneKind)"
-							size="small"
-							class="inline-tag">
-							{{ row.phoneKindLabel }}
-						</el-tag>
 					</template>
 				</el-table-column>
 				<el-table-column label="状态" width="92" align="center">
@@ -283,12 +276,6 @@
 							绑定标识
 						</el-button>
 						<el-button
-							v-if="can('setPhoneShared') && !detail.isMerged && detail.phone"
-							size="small"
-							@click="openPhoneSharedForPerson(detail)">
-							{{ detail.phoneKind === 'shared' ? '恢复个人号' : '标记公用号' }}
-						</el-button>
-						<el-button
 							v-if="can('changeStatus') && !detail.isMerged && detail.status !== 1"
 							type="success"
 							size="small"
@@ -309,13 +296,6 @@
 						<el-descriptions-item label="姓名">{{ detail.name || '（无姓名）' }}</el-descriptions-item>
 						<el-descriptions-item label="手机号">
 							{{ detail.phoneMasked || '-' }}
-							<el-tag
-								v-if="detail.phoneKind && detail.phoneKind !== 'unknown'"
-								:type="phoneKindTag(detail.phoneKind)"
-								size="small"
-								class="inline-tag">
-								{{ detail.phoneKindLabel }}
-							</el-tag>
 						</el-descriptions-item>
 						<el-descriptions-item label="状态">
 							<el-tag :type="personStatusTag(detail.status)" size="small">{{ detail.statusLabel }}</el-tag>
@@ -410,7 +390,6 @@
 								<el-table-column label="标记" width="160">
 									<template #default="{ row }">
 										<el-tag v-if="row.isPrimary" size="small" type="primary" class="inline-tag">主标识</el-tag>
-										<el-tag v-if="row.isShared" size="small" type="warning" class="inline-tag">公用</el-tag>
 										<el-tag :type="row.verified ? 'success' : 'danger'" size="small" class="inline-tag">
 											{{ row.verified ? '已验证' : '未验证' }}
 										</el-tag>
@@ -541,12 +520,6 @@
 			:candidate-person-ids="moveDefaults.candidatePersonIds"
 			:initial-persons="moveDefaults.initialPersons"
 			@done="onOpDone" />
-		<phone-shared-dialog
-			v-model="sharedVisible"
-			:person-id="sharedDefaults.personId"
-			:persons="sharedDefaults.persons"
-			:default-shared="sharedDefaults.defaultShared"
-			@done="onOpDone" />
 		<unbind-identity-dialog
 			v-model="unbindVisible"
 			:person-id="unbindDefaults.personId"
@@ -568,7 +541,6 @@ import { useCool } from '/@/cool';
 import MergeDialog from '../components/person/merge-dialog.vue';
 import BindIdentityDialog from '../components/person/bind-identity-dialog.vue';
 import MoveSourceDialog from '../components/person/move-source-dialog.vue';
-import PhoneSharedDialog from '../components/person/phone-shared-dialog.vue';
 import UnbindIdentityDialog from '../components/person/unbind-identity-dialog.vue';
 import {
 	PERSON_STATUS_OPTIONS,
@@ -578,7 +550,6 @@ import {
 	opActionLabel,
 	personBrief,
 	personStatusTag,
-	phoneKindTag,
 	prettyJson,
 	severityTag,
 	sourceTableLabel,
@@ -782,8 +753,7 @@ function detailSummary(d: Person): PersonOption {
 		personId: Number(d.personId),
 		name: d.name,
 		phoneMasked: d.phoneMasked,
-		status: Number(d.status),
-		phoneKind: d.phoneKind
+		status: Number(d.status)
 	};
 }
 
@@ -947,36 +917,6 @@ function openMoveForSource(table: string, row: any) {
 	});
 }
 
-const sharedVisible = ref(false);
-const sharedDefaults = reactive<{
-	personId: number | null;
-	persons: PersonOption[];
-	defaultShared: boolean | null;
-}>({
-	personId: null,
-	persons: [],
-	defaultShared: null
-});
-
-function openPhoneShared(opts: {
-	personId?: number | null;
-	persons?: PersonOption[];
-	defaultShared?: boolean | null;
-}) {
-	sharedDefaults.personId = opts.personId ?? null;
-	sharedDefaults.persons = opts.persons || [];
-	sharedDefaults.defaultShared = opts.defaultShared ?? null;
-	sharedVisible.value = true;
-}
-
-function openPhoneSharedForPerson(person: Person) {
-	openPhoneShared({
-		personId: Number(person.personId),
-		persons: [detailSummary(person)],
-		defaultShared: person.phoneKind === 'shared' ? false : true
-	});
-}
-
 const unbindVisible = ref(false);
 const unbindDefaults = reactive<{
 	personId: number | null;
@@ -1013,7 +953,6 @@ function conflictPersons(c: Conflict): PersonOption[] {
 
 function conflictButtons(c: Conflict): Array<{ key: string; label: string; type: any; handler: () => void }> {
 	const buttons: Array<{ key: string; label: string; type: any; handler: () => void }> = [];
-	const actionTypes: string[] = c.actionTypes || [];
 	if (can('moveSourceRow') && conflictActionAvailable(c, 'moveSource')) {
 		buttons.push({
 			key: 'move',
@@ -1028,23 +967,6 @@ function conflictButtons(c: Conflict): Array<{ key: string; label: string; type:
 			label: '合并主档',
 			type: 'warning',
 			handler: () => openMergeForConflict(c)
-		});
-	}
-	if (
-		can('setPhoneShared') &&
-		(conflictActionAvailable(c, 'markShared') || conflictActionAvailable(c, 'unmarkShared'))
-	) {
-		const sharedDefault = actionTypes.includes('unmarkShared') && !actionTypes.includes('markShared') ? false : null;
-		buttons.push({
-			key: 'shared',
-			label: actionTypes.includes('unmarkShared') && !actionTypes.includes('markShared') ? '恢复个人号' : '公用号设置',
-			type: 'primary',
-			handler: () =>
-				openPhoneShared({
-					personId: conflictPersons(c)[0]?.personId ?? null,
-					persons: conflictPersons(c),
-					defaultShared: sharedDefault
-				})
 		});
 	}
 	if (can('unbindIdentity') && conflictActionAvailable(c, 'unbindIdentity')) {
