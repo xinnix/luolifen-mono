@@ -6,7 +6,7 @@ import { createFakeRepo } from './person_test_helpers';
 /**
  * 人员主档管理端（批 4）单测（不连库）：
  * 列表筛选 / 详情 / 冲突清单 / 合并冲突拒绝与成功迁移 / 解绑 /
- * 绑定唯一性 / 标记公用号 / 改挂源表行 / 状态变更 / 审计写入。
+ * 绑定唯一性 / 标记公用号（后端兼容能力）/ 改挂源表行 / 状态变更 / 审计写入。
  */
 
 const buildFixture = () => ({
@@ -432,12 +432,24 @@ describe('BasePersonAdminService 列表与详情', () => {
 });
 
 describe('BasePersonAdminService 冲突清单', () => {
-  it('复用回填分类并补充全局冲突：同号异名/共用号/占位 unionid/空号无 admin/未挂接/标识重复', async () => {
+  it('复用回填分类并补充全局冲突：同号异名/占位 unionid/空号无 admin/未挂接/标识重复（不再产出共用手机号项）', async () => {
     const { svc } = buildAdminService();
     const res = await svc.conflictList({ page: 1, size: 100 });
     const codes = new Set(res.list.map((x: any) => x.reasonCode));
     expect(codes.has('SAME_PHONE_DIFF_NAME')).toBe(true);
-    expect(codes.has('SHARED_PHONE')).toBe(true);
+    expect(codes.has('SHARED_PHONE')).toBe(false);
+    expect(res.reasons.some((r: any) => r.reasonCode === 'SHARED_PHONE')).toBe(false);
+    expect(
+      res.list.every((x: any) => x.reasonCode !== 'SHARED_PHONE')
+    ).toBe(true);
+    // 建议动作中不再出现 markShared / unmarkShared
+    expect(
+      res.list.every(
+        (x: any) =>
+          !(x.actionTypes || []).includes('markShared') &&
+          !(x.actionTypes || []).includes('unmarkShared')
+      )
+    ).toBe(true);
     expect(codes.has('PLACEHOLDER_UNIONID')).toBe(true);
     expect(codes.has('NO_PHONE_NO_ADMIN')).toBe(true);
     expect(codes.has('UNBOUND_SOURCE')).toBe(true);
@@ -514,7 +526,11 @@ describe('BasePersonAdminService 冲突清单', () => {
     expect(hint.severity).toBe('low');
     expect(hint.phoneMasked).toBe('138****8000');
     expect(hint.detail).toContain('仅作提示');
-    expect(hint.detail).toContain('不影响公用号判定');
+    expect(hint.detail).toContain('不影响企微自动认领');
+    expect(hint.detail).not.toContain('公用号');
+    expect(hint.actionTypes).not.toEqual(
+      expect.arrayContaining(['markShared'])
+    );
     expect(res.list.filter((x: any) => x.reasonCode === 'DEALER_PHONE_HINT')).toHaveLength(1);
     // 主档标记不受 dealer 命中影响
     expect((await repos.person.findOneBy({ id: 1 })).phoneKind).toBe('personal');

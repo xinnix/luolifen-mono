@@ -8,7 +8,6 @@ export interface PersonOption {
 	name?: string;
 	phoneMasked?: string;
 	status?: number;
-	phoneKind?: string;
 }
 
 /** 人员主档状态（与 server BasePersonService PERSON_STATUS 对齐） */
@@ -27,18 +26,6 @@ export const PERSON_STATUS_LABEL: Record<number, string> = {
 export function personStatusTag(status: number): 'success' | 'danger' | 'info' {
 	if (status === 1) return 'success';
 	if (status === 0) return 'danger';
-	return 'info';
-}
-
-export const PHONE_KIND_LABEL: Record<string, string> = {
-	personal: '个人号',
-	shared: '公用号',
-	unknown: '未知'
-};
-
-export function phoneKindTag(kind?: string): 'success' | 'warning' | 'info' {
-	if (kind === 'personal') return 'success';
-	if (kind === 'shared') return 'warning';
 	return 'info';
 }
 
@@ -103,7 +90,7 @@ export const OP_ACTION_LABEL: Record<string, string> = {
 	mergePersons: '合并主档',
 	unbindIdentity: '解绑标识',
 	bindIdentity: '绑定标识',
-	setPhoneShared: '公用号设置',
+	setPhoneShared: '手机号设置',
 	moveSourceRow: '改挂源表行',
 	changeStatus: '状态变更'
 };
@@ -116,8 +103,6 @@ export function opActionLabel(action?: string): string {
 export const ACTION_TYPE_LABEL: Record<string, string> = {
 	merge: '合并主档',
 	moveSource: '指定/新建主档',
-	markShared: '标记公用号',
-	unmarkShared: '恢复个人号',
 	unbindIdentity: '解绑标识',
 	bindIdentity: '绑定标识'
 };
@@ -167,7 +152,7 @@ export function prettyJson(value: any): string {
 /**
  * 判断冲突项是否允许某动作，并按动作类型给出按钮可用性。
  * 说明：merge 至少需要两个不同主档；moveSource 需要来源表行；
- * markShared/unmarkShared/unbindIdentity 需要存在涉及主档。
+ * unbindIdentity/bindIdentity 需要存在涉及主档。
  */
 export function conflictActionAvailable(item: any, action: string): boolean {
 	const actionTypes: string[] = item?.actionTypes || [];

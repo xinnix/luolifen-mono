@@ -98,8 +98,7 @@ async function remoteSearch(keyword: string) {
 				personId: Number(row.personId),
 				name: row.name,
 				phoneMasked: row.phoneMasked,
-				status: Number(row.status),
-				phoneKind: row.phoneKind
+				status: Number(row.status)
 			}))
 			.filter(acceptOption);
 		if (!keyword) {
@@ -134,8 +133,7 @@ async function ensureOption(personId: number | null | undefined) {
 				personId: Number(preset.personId),
 				name: preset.name,
 				phoneMasked: preset.phoneMasked,
-				status: preset.status,
-				phoneKind: preset.phoneKind
+				status: preset.status
 			}
 		]);
 		return;
@@ -147,8 +145,7 @@ async function ensureOption(personId: number | null | undefined) {
 				personId: Number(detail.personId),
 				name: detail.name,
 				phoneMasked: detail.phoneMasked,
-				status: Number(detail.status),
-				phoneKind: detail.phoneKind
+				status: Number(detail.status)
 			}
 		]);
 	} catch {
@@ -182,8 +179,7 @@ watch(
 				personId: Number(p.personId),
 				name: p.name,
 				phoneMasked: p.phoneMasked,
-				status: p.status != null ? Number(p.status) : undefined,
-				phoneKind: p.phoneKind
+				status: p.status != null ? Number(p.status) : undefined
 			}))
 			.filter(p => Number.isInteger(p.personId) && p.personId > 0);
 		if (valid.length > 0) mergeOptions(valid);

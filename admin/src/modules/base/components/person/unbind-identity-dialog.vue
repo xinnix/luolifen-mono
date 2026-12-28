@@ -60,7 +60,6 @@
 			<el-table-column label="标记" width="150">
 				<template #default="{ row }">
 					<el-tag v-if="row.isPrimary" size="small" type="primary" class="flag-tag">主标识</el-tag>
-					<el-tag v-if="row.isShared" size="small" type="warning" class="flag-tag">公用</el-tag>
 					<el-tag :type="row.verified ? 'success' : 'danger'" size="small" class="flag-tag">
 						{{ row.verified ? '已验证' : '未验证' }}
 					</el-tag>
