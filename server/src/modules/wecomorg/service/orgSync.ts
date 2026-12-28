@@ -15,10 +15,6 @@ import {
 } from './model';
 import { WecomOrgApiError, WecomOrgClient, errorDetail } from './client';
 import { runOrgCleanup, runOrgSync, SyncProgress } from './sync_engine';
-import {
-  GroupWecomService,
-  WecomNotConfiguredError,
-} from '../../staff/service/wecom_client';
 
 /** 格式化为本地时间 YYYY-MM-DD HH:mm:ss */
 function formatDateTime(d: Date = new Date()): string {
@@ -54,17 +50,14 @@ interface OperatorInfo {
   operatorName: string;
 }
 
-/** 系统自建应用配置缺失时返回给管理端的统一中文提示 */
-export const WECOM_ORG_APP_NOT_CONFIGURED_MESSAGE =
-  '未配置集团自建应用：请设置 WX_WORK_CORP_ID / WX_WORK_SECRET（或在全局配置中填写企业微信凭据）';
+const CORP_ID_RE = /^[A-Za-z0-9_-]{4,64}$/;
+const SECRET_RE = /^\S{8,255}$/;
 
 /**
  * 企微通讯录同步管理端服务
  *
- * 企微凭据统一取自 GroupWecomService 的集团自建应用配置（env 逐字段优先，缺省回落
- * conf_conf），页面不再填写 corpid / Secret；配置表仅保留 rootParentId。
- * 组织概览、差异预览（只读）、后台异步同步/清理（同一时间仅允许一个任务）、
- * 同步记录分页与详情。
+ * 配置读写（secret 永不回传明文）、组织概览、差异预览（只读）、
+ * 后台异步同步/清理（同一时间仅允许一个任务）、同步记录分页与详情。
  */
 @Provide()
 export class WecomOrgSyncService extends BaseService {
@@ -76,9 +69,6 @@ export class WecomOrgSyncService extends BaseService {
 
   @Inject()
   modelService: WecomOrgModelService;
-
-  @Inject()
-  groupWecomService: GroupWecomService;
 
   @Inject()
   ctx: Context;
@@ -94,12 +84,10 @@ export class WecomOrgSyncService extends BaseService {
 
   // ==================== 配置 ====================
 
-  /** corpid 脱敏：仅保留首尾各 4 位 */
-  private maskCorpId(corpId: string): string {
-    const str = orgTrimStr(corpId);
-    if (!str) return '';
-    if (str.length <= 8) return '****';
-    return `${str.slice(0, 4)}****${str.slice(-4)}`;
+  private maskSecret(secret: string): string {
+    if (!secret) return '';
+    if (secret.length <= 4) return '****';
+    return `****${secret.slice(-4)}`;
   }
 
   private async findConfigRow(): Promise<WecomOrgSyncConfigEntity | null> {
@@ -110,40 +98,30 @@ export class WecomOrgSyncService extends BaseService {
     return rows && rows.length ? rows[0] : null;
   }
 
-  /**
-   * 读取系统自建应用凭据（复用 GroupWecomService 的 env→conf_conf 读取逻辑）；
-   * 配置缺失时返回 null，不抛错（供只读配置视图使用）。
-   */
-  private async tryGetSystemAppConfig(): Promise<{
-    corpId: string;
-    secret: string;
-  } | null> {
-    try {
-      const cfg = await this.groupWecomService.getConfig();
-      return { corpId: cfg.corpId, secret: cfg.secret };
-    } catch (e) {
-      if (e instanceof WecomNotConfiguredError) return null;
-      throw e;
-    }
-  }
-
-  /** 读取配置视图：系统自建应用只读展示（corpId 脱敏，绝不返回明文 secret） */
+  /** 读取配置视图：绝不返回明文 secret */
   async getConfigView() {
     const row = await this.findConfigRow();
-    const systemCfg = await this.tryGetSystemAppConfig();
+    const secret = row?.secret || '';
     return {
+      corpId: row?.corpId || '',
       rootParentId:
         Number(row?.rootParentId) > 0 ? Number(row?.rootParentId) : 1,
-      systemConfigured: Boolean(systemCfg),
-      corpIdMasked: systemCfg ? this.maskCorpId(systemCfg.corpId) : '',
+      secretConfigured: Boolean(secret),
+      secretMasked: this.maskSecret(secret),
     };
   }
 
-  /**
-   * 兼容旧接口保存配置：仅维护 rootParentId（corpId/secret 由系统自建应用配置提供，
-   * 表内旧值保留不覆盖）。
-   */
+  /** 保存配置：secret 留空表示不修改原 secret */
   async saveConfig(params: any = {}) {
+    const corpId = orgTrimStr(params?.corpId);
+    if (!corpId) {
+      throw new CoolCommException('请填写企业 ID（corpid）');
+    }
+    if (!CORP_ID_RE.test(corpId)) {
+      throw new CoolCommException(
+        'corpid 格式不正确（仅支持字母、数字、下划线和减号，长度 4-64 位）'
+      );
+    }
     const rootRaw =
       params?.rootParentId === undefined ||
       params?.rootParentId === null ||
@@ -153,49 +131,55 @@ export class WecomOrgSyncService extends BaseService {
     if (!Number.isInteger(rootRaw) || rootRaw <= 0) {
       throw new CoolCommException('根部门 ID 必须为正整数');
     }
+    const secretRaw =
+      params?.secret === undefined || params?.secret === null
+        ? ''
+        : String(params.secret).trim();
+    if (secretRaw && !SECRET_RE.test(secretRaw)) {
+      throw new CoolCommException(
+        '通讯录同步 Secret 格式不正确（长度 8-255 位，不能包含空白字符）'
+      );
+    }
 
     const row = await this.findConfigRow();
+    if (!secretRaw && !(row && row.secret)) {
+      throw new CoolCommException('首次保存必须填写通讯录同步 Secret');
+    }
+
     if (!row) {
       await this.configEntity.save({
-        corpId: '',
-        secret: '',
+        corpId,
+        secret: secretRaw,
         rootParentId: rootRaw,
       } as any);
     } else {
+      row.corpId = corpId;
       row.rootParentId = rootRaw;
+      if (secretRaw) row.secret = secretRaw;
       await this.configEntity.save(row);
     }
 
     this.logger?.info?.(
-      `[wecomorg] 更新通讯录同步配置 rootParentId=${rootRaw}（凭据取自系统自建应用配置）`
+      `[wecomorg] 更新通讯录同步配置 corpId=${corpId} rootParentId=${rootRaw} secretChanged=${Boolean(
+        secretRaw
+      )}`
     );
     return this.getConfigView();
   }
 
-  /**
-   * 读取同步所需配置：corpId/secret 来自系统自建应用配置，rootParentId 来自配置表
-   * （默认 1）。系统自建应用配置缺失时抛出清晰中文错误，不触达企微。
-   */
+  /** 读取原始配置（仅服务端内部使用） */
   private async getRawConfig(): Promise<RawSyncConfig> {
     const row = await this.findConfigRow();
-    const rootParentId =
-      Number(row?.rootParentId) > 0 ? Number(row?.rootParentId) : 1;
-    let systemCfg: { corpId: string; secret: string } | null;
-    try {
-      systemCfg = await this.tryGetSystemAppConfig();
-    } catch (e: any) {
+    const corpId = orgTrimStr(row?.corpId);
+    const secret = orgTrimStr(row?.secret);
+    if (!corpId || !secret) {
       throw new CoolCommException(
-        `读取集团自建应用配置失败：${e?.message || e}`
+        '尚未配置企微通讯录同步凭据，请先在「连接配置」中保存 corpid 与通讯录同步 Secret'
       );
     }
-    if (!systemCfg || !systemCfg.corpId || !systemCfg.secret) {
-      throw new CoolCommException(WECOM_ORG_APP_NOT_CONFIGURED_MESSAGE);
-    }
-    return {
-      corpId: systemCfg.corpId,
-      secret: systemCfg.secret,
-      rootParentId,
-    };
+    const rootParentId =
+      Number(row?.rootParentId) > 0 ? Number(row?.rootParentId) : 1;
+    return { corpId, secret, rootParentId };
   }
 
   /** 创建企微客户端（单测可覆盖此方法注入 mock） */

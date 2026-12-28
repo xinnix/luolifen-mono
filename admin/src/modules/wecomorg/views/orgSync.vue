@@ -15,15 +15,16 @@
 			:closable="false"
 			show-icon
 			class="tip-alert"
-			title="执行机出口 IP 需加入集团自建应用的企业可信 IP"
+			title="执行机出口 IP 需加入企微『通讯录同步』企业可信 IP"
 		>
 			<template #default>
 				<div class="tip-text">
-					本功能使用系统「集团自建应用」凭据（corpId 脱敏展示，来源为系统配置：环境变量
-					WX_WORK_CORP_ID / WX_WORK_SECRET，或在全局配置中填写企业微信凭据），无需在页面填写。
-					请在
-					<b>企微管理后台 → 应用管理 → 自建应用 → 企业可信 IP</b>
-					加入本服务执行机出口 IP，否则会报 errcode 60020 等 IP 未授权错误。
+					本功能调用企微「通讯录同步」接口，请在
+					<b>企微管理后台 → 安全与管理 → 管理工具 → 通讯录同步</b>
+					获取「通讯录同步 Secret」（不是自建应用 Secret），并在同页把本服务执行机出口 IP
+					加入
+					<b>企业可信 IP</b>，否则会报 errcode 48009 / 60020
+					等 IP 未授权错误（在通讯录同步页把执行机出口 IP 加入企业可信 IP 即可）。
 				</div>
 			</template>
 		</el-alert>
@@ -33,12 +34,10 @@
 			<template #header>
 				<div class="card-head">
 					<span class="card-title">连接配置</span>
-					<el-tag v-if="config.systemConfigured" type="success" size="small">
-						系统自建应用已配置
+					<el-tag v-if="config.secretConfigured" type="success" size="small">
+						Secret 已配置（{{ config.secretMasked }}）
 					</el-tag>
-					<el-tag v-else type="warning" size="small">
-						系统自建应用未配置
-					</el-tag>
+					<el-tag v-else type="warning" size="small">Secret 未配置</el-tag>
 				</div>
 			</template>
 
@@ -55,34 +54,47 @@
 				>
 			</el-alert>
 
-			<el-alert
-				v-else-if="!config.systemConfigured"
-				type="warning"
-				show-icon
-				:closable="false"
-				class="inline-alert"
-				title="未配置集团自建应用：请设置 WX_WORK_CORP_ID / WX_WORK_SECRET（或在全局配置中填写企业微信凭据）"
-			/>
-
-			<el-form label-width="130px" class="config-form">
-				<el-form-item label="企微应用">
-					<div class="system-app-readonly">
-						<span>使用系统自建应用（集团自建应用，来源为系统配置）</span>
-						<el-tag
-							v-if="config.corpIdMasked"
-							type="info"
-							size="small"
-						>
-							corpId：{{ config.corpIdMasked }}
-						</el-tag>
+			<el-form :model="configForm" label-width="130px" class="config-form">
+				<el-form-item label="企业 ID（corpid）" required>
+					<el-input
+						v-model="configForm.corpId"
+						placeholder="企业微信 → 我的企业 → 企业ID，例如 ww1234567890abcdef"
+						clearable
+						maxlength="64"
+					/>
+				</el-form-item>
+				<el-form-item label="通讯录同步 Secret" :required="!config.secretConfigured">
+					<el-input
+						v-model="configForm.secret"
+						type="password"
+						show-password
+						autocomplete="new-password"
+						maxlength="255"
+						:placeholder="
+							config.secretConfigured
+								? `已配置（${config.secretMasked}），留空表示不修改`
+								: '请填写企微管理后台「通讯录同步」页的 Secret'
+						"
+					/>
+					<div class="form-tip">
+						已保存的 Secret 不会回显明文；填写新值保存后会覆盖原 Secret。
 					</div>
 				</el-form-item>
 				<el-form-item label="根部门 ID">
-					<span>{{ config.rootParentId }}</span>
+					<el-input-number
+						v-model="configForm.rootParentId"
+						:min="1"
+						:step="1"
+						step-strictly
+						controls-position="right"
+					/>
 					<span class="form-tip inline">罗丽芬集团挂载的企业根部门 id，默认 1</span>
 				</el-form-item>
 				<el-form-item>
-					<el-button :loading="testing" @click="testConnection">
+					<el-button type="primary" :loading="configSaving" @click="saveConfig">
+						保存配置
+					</el-button>
+					<el-button :loading="testing" :disabled="configSaving" @click="testConnection">
 						测试连接
 					</el-button>
 					<transition name="el-fade-in">
@@ -1161,14 +1173,22 @@ async function requestApi(
 // ==================== 连接配置 ====================
 const configLoading = ref(false);
 const configError = ref('');
+const configSaving = ref(false);
 const testing = ref(false);
 const testResult = ref<{ ok: boolean; message?: string; errcode?: any; errmsg?: string } | null>(
 	null
 );
 const config = reactive({
+	corpId: '',
 	rootParentId: 1,
-	systemConfigured: false,
-	corpIdMasked: ''
+	secretConfigured: false,
+	secretMasked: ''
+});
+
+const configForm = reactive({
+	corpId: '',
+	secret: '',
+	rootParentId: 1
 });
 
 const testResultText = computed(() => {
@@ -1183,13 +1203,58 @@ async function loadConfig() {
 	configError.value = '';
 	try {
 		const res: any = await requestApi('/config');
+		config.corpId = res?.corpId || '';
 		config.rootParentId = Number(res?.rootParentId) || 1;
-		config.systemConfigured = res?.systemConfigured === true;
-		config.corpIdMasked = res?.corpIdMasked || '';
+		config.secretConfigured = Boolean(res?.secretConfigured);
+		config.secretMasked = res?.secretMasked || '';
+		configForm.corpId = config.corpId;
+		configForm.rootParentId = config.rootParentId;
+		configForm.secret = '';
 	} catch (e: any) {
 		configError.value = e?.message || '请求失败';
 	} finally {
 		configLoading.value = false;
+	}
+}
+
+async function saveConfig() {
+	const corpId = configForm.corpId.trim();
+	if (!corpId) {
+		ElMessage.warning('请填写企业 ID（corpid）');
+		return;
+	}
+	const secret = configForm.secret.trim();
+	if (!config.secretConfigured && !secret) {
+		ElMessage.warning('首次保存必须填写通讯录同步 Secret');
+		return;
+	}
+	if (!configForm.rootParentId || configForm.rootParentId <= 0) {
+		ElMessage.warning('根部门 ID 必须为正整数');
+		return;
+	}
+	configSaving.value = true;
+	try {
+		const res: any = await requestApi('/config', {
+			method: 'POST',
+			data: {
+				corpId,
+				secret,
+				rootParentId: configForm.rootParentId
+			}
+		});
+		config.corpId = res?.corpId || '';
+		config.rootParentId = Number(res?.rootParentId) || 1;
+		config.secretConfigured = Boolean(res?.secretConfigured);
+		config.secretMasked = res?.secretMasked || '';
+		configForm.corpId = config.corpId;
+		configForm.rootParentId = config.rootParentId;
+		configForm.secret = '';
+		ElMessage.success('配置已保存');
+		loadOverview();
+	} catch (e: any) {
+		ElMessage.error(e?.message || '保存配置失败');
+	} finally {
+		configSaving.value = false;
 	}
 }
 
@@ -1662,13 +1727,6 @@ onBeforeUnmount(() => {
 
 .inline-alert {
 	margin-bottom: 12px;
-}
-
-.system-app-readonly {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	flex-wrap: wrap;
 }
 
 .form-tip {

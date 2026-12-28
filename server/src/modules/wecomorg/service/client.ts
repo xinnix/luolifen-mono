@@ -15,8 +15,8 @@
  * 45009/45033 指数退避重试（最多 FREQ_RETRY_MAX_ATTEMPTS 次）；
  * 其余 errcode 直接抛出 WecomOrgApiError。
  *
- * 注意：corpId / secret 不再由管理端页面填写，由 WecomOrgSyncService 从
- * GroupWecomService 的集团自建应用配置解析后注入本客户端。
+ * 注意：本客户端使用管理端页面配置的「通讯录同步」Secret，与
+ * staff/service/wecom_client.ts 的自建应用 Secret（GroupWecomService）互不混用。
  */
 
 export const WECOM_ORG_DEFAULT_BASE_URL = 'https://qyapi.weixin.qq.com';
