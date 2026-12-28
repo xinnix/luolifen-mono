@@ -680,35 +680,57 @@ export const StaffTicketPayloadSchema = z.object({
 export type StaffTicketPayload = z.infer<typeof StaffTicketPayloadSchema>;
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 员工企微登录：mono → meiliclub 入站签名端点（2026-12-22）
-// 企微凭据与 qyapi 调用统一收进 meiliclub；mono 用同一套开放通道签名协议
-// （X-App-Id / X-Timestamp / X-Nonce / X-Sign / X-Request-Id，rawBody 即 JSON 原文）
-// 调 POST {mallBaseUrl}/api/open/staff/wecom-session，把 wx.qy.login 的 code
-// 换成企微成员 userid。字段名与 meiliclub shared 同步维护，改动两边同步提交。
+// 统一员工企微通知推送（2026-12-28，企微 1+N 分层架构）：
+// 各品牌商城经开放通道签名调用 mono POST /open/mall/notify/staff-wecom，
+// 由中台集团员工自建应用统一发送 template_card / text 消息（支持按品牌标识
+// source.desc 区分来源品牌，点击跳转唯一员工端 staffapp）。
+// 鉴权：开放通道 HMAC 签名 + 凭据 scope 须含 write:staff_notify；
+// 若传 brandId 且凭据 brandIds 不含 '*' 则校验 brandAllowed。
+// 字段名与 meiliclub shared 逐字同步维护，改动须两边同步提交。
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** 商城侧入站端点（mono → meiliclub；商城 REST 全局前缀 api） */
-export const MALL_NOTIFY_ENDPOINTS = {
-  staffWecomSession: '/api/open/staff/wecom-session',
-} as const;
+export const NOTIFY_STAFF_WECOM_ENDPOINT = '/open/mall/notify/staff-wecom';
+export const NOTIFY_STAFF_WECOM_SCOPE = 'write:staff_notify';
 
-/** 企微登录 code 换成员 userid 入参：{ code: string }（1..512） */
-export const StaffWecomSessionQuerySchema = z.object({
-  code: z.string().min(1).max(512),
+export const NotifyStaffWecomRequestSchema = z.object({
+  wecomUserId: z.string().trim().min(1).max(128),
+  msgType: z.enum(['template_card', 'text']).default('template_card'),
+  title: z.string().trim().min(1).max(128),
+  body: z.string().trim().min(1).max(1024),
+  appid: z.string().trim().min(1).max(64).optional(),
+  page: z.string().trim().max(256).optional(),
+  brandId: z.number().int().positive().optional(),
+  brandName: z.string().trim().max(32).optional(),
+  avatarUrl: z.string().trim().url().max(1024).optional(),
+  dedupeKey: z.string().trim().max(128).optional(),
 });
-export type StaffWecomSessionQuery = z.infer<
-  typeof StaffWecomSessionQuerySchema
+export type NotifyStaffWecomRequest = z.infer<
+  typeof NotifyStaffWecomRequestSchema
 >;
 
-/** 企微登录 code 换成员 userid 出参：{ userid: string, mobile?: string } */
-export const StaffWecomSessionResponseSchema = z.object({
-  userid: z.string().min(1),
-  /** 企微通讯录手机号（可选，批 3 绑定用；上游未返回时不带，向后兼容） */
-  mobile: z.string().optional(),
+export const NotifyStaffWecomResponseSchema = z.object({
+  status: z.enum(['SENT', 'SKIPPED', 'FAILED']),
+  error: z.string().max(500).optional(),
 });
-export type StaffWecomSessionResponse = z.infer<
-  typeof StaffWecomSessionResponseSchema
+export type NotifyStaffWecomResponse = z.infer<
+  typeof NotifyStaffWecomResponseSchema
 >;
+
+export const EXAMPLE_NOTIFY_STAFF_WECOM_REQUEST: NotifyStaffWecomRequest = {
+  wecomUserId: 'zhangsan',
+  msgType: 'template_card',
+  title: '您有新的待跟进任务',
+  body: '滨江银泰店顾客王女士刚刚领取了首单积分，请及时跟进回访。',
+  page: 'pages/task/detail?id=1001',
+  brandId: 1,
+  brandName: '美丽俱乐部',
+  avatarUrl: 'https://cdn.example.com/avatar/1.png',
+  dedupeKey: 'task-notify-1001',
+};
+
+export const EXAMPLE_NOTIFY_STAFF_WECOM_RESPONSE: NotifyStaffWecomResponse = {
+  status: 'SENT',
+};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 员工企微身份绑定写回（2026-12-27）：

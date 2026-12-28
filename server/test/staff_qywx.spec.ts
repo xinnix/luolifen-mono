@@ -1,5 +1,4 @@
 import 'reflect-metadata';
-import axios from 'axios';
 import * as jwt from 'jsonwebtoken';
 import { CoolCommException } from '@cool-midway/core';
 import {
@@ -9,49 +8,30 @@ import {
   QYWX_BIND_TOKEN_TTL_SECONDS,
   StaffQywxUnavailableError,
 } from '../src/modules/staff/service/qywx';
+import {
+  WecomApiError,
+  WecomNotConfiguredError,
+} from '../src/modules/staff/service/wecom_client';
 import { StaffLoginService } from '../src/modules/staff/service/login';
 import { StaffTicketService } from '../src/modules/staff/service/ticket';
-import {
-  MALL_NOTIFY_ENDPOINTS,
-  StaffTicketPayloadSchema,
-  StaffWecomSessionQuerySchema,
-  StaffWecomSessionResponseSchema,
-} from '../src/modules/mall/open_mall_contract';
+import { StaffTicketPayloadSchema } from '../src/modules/mall/open_mall_contract';
 import { AppStaffLoginController } from '../src/modules/staff/controller/app/login';
 import { QYWX_NOT_BOUND as QYWX_NOT_BOUND_CODE } from '../src/modules/staff/service/qywx';
-import { computeOpenSign } from '../src/modules/mall/service/sign';
-import { isStaging } from '../src/comm/env';
 import { createFakeRepo } from './person_test_helpers';
 
-jest.mock('axios', () => ({
-  __esModule: true,
-  default: { post: jest.fn(), get: jest.fn() },
-}));
-jest.mock('../src/comm/env', () => ({
-  __esModule: true,
-  isStaging: jest.fn(() => false),
-}));
-
-const mockedPost = axios.post as jest.Mock;
-const mockedGet = axios.get as jest.Mock;
-const mockedStaging = isStaging as jest.Mock;
-
 /**
- * 员工端企业微信登录守护（2026-12-22 改用 meiliclub 入站签名端点）：
- * 1. mono → meiliclub POST /api/open/staff/wecom-session 签名外呼（X-App-Id 等头、
- *    rawBody 逐字节一致、超时、响应包裹兼容）；
- * 2. 失败分支（未配置 / 网络 / 上游错误 / 响应缺 userid）抛可识别错误，
- *    由上层回落原登录，不缓存失败 code；staging 环境同样正常外呼；
- * 3. code2UserId 5 分钟缓存、bindStaff 失败不影响正常登录；
- * 4. userid 映射优先级（staff.qywxUserId -> admin.qywxUserId -> 其 staff 行 -> QYWX_NOT_BOUND）；
- * 5. 员工票 payload 可选带 qywxUserId，并通过两仓契约 schema。
- * 直连实例化 + mock 注入（同 staff_ticket_log.spec 惯例），不连库不连企微。
+ * 员工端企业微信登录守护（2026-12-28 企微 1+N 架构：直调 GroupWecomService）：
+ * 1. code2Session / code2UserId 直调 GroupWecomService.jscode2session + best-effort getMemberMobile；
+ * 2. 5 分钟短期缓存复用（同一 code 不重复消费企微一次性 code）；
+ * 3. 未配置 / 企微 API 错误 / 网络异常转 StaffQywxUnavailableError（不缓存失败 code、日志不漏 code 原文）；
+ * 4. 完整保留 bindToken 签发校验、bindStaff、saveStaffQywxUserId、oauthEnabled 开关；
+ * 5. userid 映射优先级与人员主档无感认领、员工票可选 qywxUserId/personExtId。
  */
 
 const buildQywxService = (
   opts: {
-    credentials?: any[];
-    brandConfs?: any[];
+    jscode2session?: jest.Mock;
+    getMemberMobile?: jest.Mock;
     staffRow?: any;
     personService?: any;
   } = {}
@@ -74,24 +54,14 @@ const buildQywxService = (
         ]
   );
   const updates = staffStaffEntity._calls.update;
+  const jscode2session =
+    opts.jscode2session ?? jest.fn(async () => ({ userid: 'zhangsan' }));
+  const getMemberMobile =
+    opts.getMemberMobile ?? jest.fn(async () => null);
   const svc = new StaffQywxService();
-  (svc as any).credentialEntity = {
-    find: async () =>
-      opts.credentials ?? [
-        {
-          appId: 'app-1',
-          appSecret: 'sec-1',
-          brandIds: ['1'],
-          remark: '美丽俱乐部',
-          status: 1,
-        },
-      ],
-  };
-  (svc as any).brandConfEntity = {
-    find: async () =>
-      opts.brandConfs ?? [
-        { brandId: 1, mallBaseUrl: 'https://mall.example.com/' },
-      ],
+  (svc as any).groupWecomService = {
+    jscode2session,
+    getMemberMobile,
   };
   (svc as any).logger = {
     warn: (msg: string) => warns.push(String(msg)),
@@ -104,266 +74,125 @@ const buildQywxService = (
     ensureStaffPerson: async () => 1,
     bindIdentity: async () => ({ ok: true }),
   };
-  return { svc, warns, infos, updates, staffStaffEntity };
+  return {
+    svc,
+    jscode2session,
+    getMemberMobile,
+    warns,
+    infos,
+    updates,
+    staffStaffEntity,
+  };
 };
 
-beforeEach(() => {
-  mockedPost.mockReset();
-  mockedGet.mockReset();
-  mockedStaging.mockReturnValue(false);
-});
-
-describe('契约常量与 schema', () => {
-  it('mono → meiliclub 端点路径与出入参 schema（字段名与 meiliclub shared 一致）', () => {
-    expect(MALL_NOTIFY_ENDPOINTS.staffWecomSession).toBe(
-      '/api/open/staff/wecom-session'
-    );
-    expect(StaffWecomSessionQuerySchema.parse({ code: 'abc' })).toEqual({
-      code: 'abc',
+describe('code2Session / code2UserId 直调 GroupWecomService 与短期缓存', () => {
+  it('成功换取 userid + 规范化 mobile，同一 code 第二次命中缓存不再调用 GroupWecomService', async () => {
+    const { svc, jscode2session, getMemberMobile } = buildQywxService({
+      jscode2session: jest.fn(async () => ({ userid: 'zhangsan' })),
+      getMemberMobile: jest.fn(async () => '+86 138-0013-8000'),
     });
-    expect(() => StaffWecomSessionQuerySchema.parse({ code: '' })).toThrow();
-    expect(() =>
-      StaffWecomSessionQuerySchema.parse({ code: 'x'.repeat(513) })
-    ).toThrow();
-    expect(
-      StaffWecomSessionResponseSchema.parse({ userid: 'zhangsan' })
-    ).toEqual({ userid: 'zhangsan' });
-    expect(() => StaffWecomSessionResponseSchema.parse({})).toThrow();
+
+    await expect(svc.code2Session('code-1')).resolves.toEqual({
+      userId: 'zhangsan',
+      mobile: '13800138000',
+    });
+    await expect(svc.code2UserId('code-1')).resolves.toBe('zhangsan');
+    await expect(svc.code2Session('code-1')).resolves.toEqual({
+      userId: 'zhangsan',
+      mobile: '13800138000',
+    });
+
+    expect(jscode2session).toHaveBeenCalledTimes(1);
+    expect(jscode2session).toHaveBeenCalledWith('code-1');
+    expect(getMemberMobile).toHaveBeenCalledTimes(1);
+    expect(getMemberMobile).toHaveBeenCalledWith('zhangsan');
   });
 
-  it('StaffWecomSessionResponseSchema 可选 mobile：旧响应不带仍可解析，带 mobile 透传', () => {
-    expect(
-      StaffWecomSessionResponseSchema.parse({
-        userid: 'zhangsan',
-        mobile: '13800138000',
-      })
-    ).toEqual({ userid: 'zhangsan', mobile: '13800138000' });
-    // 旧端只回 userid 时保持向后兼容
-    expect(StaffWecomSessionResponseSchema.parse({ userid: 'zhangsan' })).toEqual({
-      userid: 'zhangsan',
+  it('getMemberMobile 失败或返回非法手机号不阻断登录（mobile 置 null）', async () => {
+    const { svc, warns } = buildQywxService({
+      jscode2session: jest.fn(async () => ({ userid: 'lisi' })),
+      getMemberMobile: jest.fn(async () => {
+        throw new Error('no privilege');
+      }),
     });
+
+    await expect(svc.code2Session('code-err-m')).resolves.toEqual({
+      userId: 'lisi',
+      mobile: null,
+    });
+    expect(warns.some(w => w.includes('获取企微成员手机号失败'))).toBe(true);
   });
 
-});
-
-describe('resolveTarget 目标解析', () => {
-  it('取备注含「美丽俱乐部」的凭据与 brand_conf.mallBaseUrl（去尾斜杠）', async () => {
+  it('集团企微未配置（WecomNotConfiguredError）→ 抛 StaffQywxUnavailableError 且不缓存', async () => {
     const { svc } = buildQywxService({
-      credentials: [
-        { appId: 'other', appSecret: 'x', brandIds: ['1'], remark: '其他系统' },
-        {
-          appId: 'app-1',
-          appSecret: 'sec-1',
-          brandIds: ['2', '1'],
-          remark: '美丽俱乐部开放通道',
-        },
-      ],
-      brandConfs: [
-        { brandId: 1, mallBaseUrl: 'https://mall.example.com/' },
-        { brandId: 2, mallBaseUrl: '' },
-      ],
+      jscode2session: jest.fn(async () => {
+        throw new WecomNotConfiguredError();
+      }),
     });
-    await expect(svc.resolveTarget()).resolves.toEqual({
-      appId: 'app-1',
-      appSecret: 'sec-1',
-      mallBaseUrl: 'https://mall.example.com',
-    });
-  });
-
-  it('凭据缺失或 mallBaseUrl 未配返回 null（fail-closed）', async () => {
-    const noCred = buildQywxService({ credentials: [] });
-    await expect(noCred.svc.resolveTarget()).resolves.toBeNull();
-    const noUrl = buildQywxService({ brandConfs: [{ brandId: 1 }] });
-    await expect(noUrl.svc.resolveTarget()).resolves.toBeNull();
-  });
-});
-
-describe('parseWecomSession 响应解析', () => {
-  it('接受 meiliclub 全局响应包装 {success,statusCode,data}', () => {
-    const { svc } = buildQywxService();
-    expect(
-      svc.parseWecomSession({
-        success: true,
-        statusCode: 200,
-        data: { userid: 'zhangsan' },
-      })
-    ).toBe('zhangsan');
-  });
-
-  it('兼容裸 {userid} 形状', () => {
-    const { svc } = buildQywxService();
-    expect(svc.parseWecomSession({ userid: 'lisi' })).toBe('lisi');
-  });
-
-  it('缺少 userid 抛明确错误', () => {
-    const { svc } = buildQywxService();
-    expect(() => svc.parseWecomSession({ data: {} })).toThrow(
-      '获取企业微信身份失败'
-    );
-    expect(() => svc.parseWecomSession({ message: '凭据无效' })).toThrow(
-      '凭据无效'
-    );
-  });
-});
-
-describe('code2UserId 签名外呼与短期缓存', () => {
-  it('签名 POST /api/open/staff/wecom-session，同一 code 第二次命中缓存不再请求', async () => {
-    const { svc } = buildQywxService();
-    mockedPost.mockResolvedValue({
-      data: { success: true, statusCode: 200, data: { userid: 'zhangsan' } },
-    });
-
-    await expect(svc.code2UserId('code-1')).resolves.toBe('zhangsan');
-    await expect(svc.code2UserId('code-1')).resolves.toBe('zhangsan');
-
-    expect(mockedPost).toHaveBeenCalledTimes(1);
-    expect(mockedGet).not.toHaveBeenCalled();
-    const [url, body, cfg] = mockedPost.mock.calls[0] as any[];
-    expect(url).toBe('https://mall.example.com/api/open/staff/wecom-session');
-    expect(body).toBe(JSON.stringify({ code: 'code-1' }));
-    expect(cfg.headers['X-App-Id']).toBe('app-1');
-    const { 'X-Timestamp': ts, 'X-Nonce': nonce } = cfg.headers;
-    expect(cfg.headers['X-Sign']).toBe(
-      computeOpenSign('sec-1', 'app-1', ts, nonce, body)
-    );
-    expect(cfg.headers['X-Request-Id']).toBeTruthy();
-    expect(cfg.timeout).toBeGreaterThanOrEqual(5000);
-    expect(cfg.timeout).toBeLessThanOrEqual(10000);
-    // rawBody 与签名原文逐字节一致
-    expect(cfg.transformRequest[0](body)).toBe(body);
-  });
-
-  it('未配置美丽俱乐部凭据或 mallBaseUrl：抛可识别不可用错误且不外呼', async () => {
-    const { svc } = buildQywxService({ credentials: [] });
-    await expect(svc.code2UserId('code-1')).rejects.toThrow(
+    await expect(svc.code2UserId('code-unconf')).rejects.toThrow(
       StaffQywxUnavailableError
     );
-    await expect(svc.code2UserId('code-1')).rejects.toThrow(
-      '企业微信登录不可用'
-    );
-    expect(mockedPost).not.toHaveBeenCalled();
+    expect(svc['codeCache'].has('code-unconf')).toBe(false);
   });
 
-  it('staging 也正常外呼：发起请求并返回 userid', async () => {
-    mockedStaging.mockReturnValue(true);
-    const { svc } = buildQywxService();
-    mockedPost.mockResolvedValue({
-      data: { success: true, statusCode: 200, data: { userid: 'zhangsan' } },
+  it('企微 API 错误（WecomApiError）→ 抛可读 StaffQywxUnavailableError 且不泄露 code 原文', async () => {
+    const { svc, warns } = buildQywxService({
+      jscode2session: jest.fn(async () => {
+        throw new WecomApiError(40029, 'invalid code');
+      }),
     });
-    await expect(svc.code2UserId('code-1')).resolves.toBe('zhangsan');
-    expect(mockedPost).toHaveBeenCalledTimes(1);
+    await expect(svc.code2UserId('secret-raw-code-40029')).rejects.toThrow(
+      StaffQywxUnavailableError
+    );
+    await expect(svc.code2UserId('secret-raw-code-40029')).rejects.toThrow(
+      '企业微信登录凭证无效或已过期'
+    );
+    expect(warns.join('\n')).not.toContain('secret-raw-code-40029');
+    expect(svc['codeCache'].has('secret-raw-code-40029')).toBe(false);
   });
 
-  it('网络失败：抛不可用错误且不缓存失败 code（下次重试仍外呼）', async () => {
-    const { svc, warns } = buildQywxService();
-    mockedPost.mockRejectedValue(new Error('network down'));
+  it('网络异常 → 抛 StaffQywxUnavailableError 且不缓存（下次重试仍调用）', async () => {
+    const { svc, jscode2session, warns } = buildQywxService({
+      jscode2session: jest.fn(async () => {
+        throw new Error('network down');
+      }),
+    });
     await expect(svc.code2UserId('bad-code')).rejects.toThrow(
       StaffQywxUnavailableError
     );
     await expect(svc.code2UserId('bad-code')).rejects.toThrow(
       StaffQywxUnavailableError
     );
-    expect(mockedPost).toHaveBeenCalledTimes(2);
+    expect(jscode2session).toHaveBeenCalledTimes(2);
     expect(warns.length).toBeGreaterThanOrEqual(1);
+    expect(warns.join('\n')).not.toContain('bad-code');
   });
 
-  it('上游 403/错误体：透传可读 message 且不 500（转业务异常）', async () => {
-    const { svc } = buildQywxService();
-    mockedPost.mockRejectedValue({
-      response: { status: 403, data: { message: '凭据无此接口权限' } },
-    });
-    await expect(svc.code2UserId('code-1')).rejects.toThrow(
-      CoolCommException
-    );
-    await expect(svc.code2UserId('code-1')).rejects.toThrow(
-      '企业微信登录不可用：凭据无此接口权限'
-    );
-  });
-
-  it('上游响应缺 userid：抛不可用错误且不缓存', async () => {
-    const { svc } = buildQywxService();
-    mockedPost.mockResolvedValue({ data: { success: true, data: {} } });
-    await expect(svc.code2UserId('code-1')).rejects.toThrow(
-      StaffQywxUnavailableError
-    );
-    expect(svc['codeCache'].has('code-1')).toBe(false);
-  });
-
-  it('缺少 code / code 超长：明确错误且不外呼', async () => {
-    const { svc } = buildQywxService();
+  it('缺少 code / code 超长：明确业务错误且不调用 GroupWecomService', async () => {
+    const { svc, jscode2session } = buildQywxService();
     await expect(svc.code2UserId('')).rejects.toThrow('缺少企业微信登录凭证');
     await expect(svc.code2UserId('x'.repeat(513))).rejects.toThrow(
       '企业微信登录凭证不合法'
     );
-    expect(mockedPost).not.toHaveBeenCalled();
+    expect(jscode2session).not.toHaveBeenCalled();
   });
 
   it('bindStaff 换 userid 失败只记 warn，不向外抛（不影响正常登录）', async () => {
-    const { svc, warns } = buildQywxService();
-    mockedPost.mockRejectedValue(new Error('network down'));
+    const { svc, warns } = buildQywxService({
+      jscode2session: jest.fn(async () => {
+        throw new Error('network down');
+      }),
+    });
     await expect(svc.bindStaff(8, 'bad-code')).resolves.toBeUndefined();
     expect(warns.some(w => w.includes('员工 8 绑定企业微信失败'))).toBe(true);
   });
 
   it('bindStaff 成功后写入员工行 qywxUserId', async () => {
-    const { svc, updates } = buildQywxService();
-    mockedPost.mockResolvedValue({ data: { userid: 'lisi' } });
+    const { svc, updates } = buildQywxService({
+      jscode2session: jest.fn(async () => ({ userid: 'lisi' })),
+    });
     await svc.bindStaff(8, 'code-2');
     expect(updates).toEqual([{ cond: { id: 8 }, data: { qywxUserId: 'lisi' } }]);
-  });
-});
-
-describe('code2Session 解析 mobile 与缓存', () => {
-  it('返回并缓存规范化 mobile，code2UserId 保持兼容', async () => {
-    const { svc } = buildQywxService();
-    mockedPost.mockResolvedValue({
-      data: {
-        success: true,
-        statusCode: 200,
-        data: { userid: 'zhangsan', mobile: '+86 138-0013-8000' },
-      },
-    });
-    await expect(svc.code2Session('code-m')).resolves.toEqual({
-      userId: 'zhangsan',
-      mobile: '13800138000',
-    });
-    await expect(svc.code2UserId('code-m')).resolves.toBe('zhangsan');
-    await expect(svc.code2Session('code-m')).resolves.toEqual({
-      userId: 'zhangsan',
-      mobile: '13800138000',
-    });
-    expect(mockedPost).toHaveBeenCalledTimes(1);
-    expect(svc['codeCache'].get('code-m')).toMatchObject({
-      userId: 'zhangsan',
-      mobile: '13800138000',
-    });
-  });
-
-  it('mobile 非法/缺失视为 null（不阻断解析），0086/特殊符号规范化', async () => {
-    const { svc } = buildQywxService();
-    mockedPost.mockResolvedValue({
-      data: { data: { userid: 'zhangsan', mobile: '12345' } },
-    });
-    await expect(svc.code2Session('c1')).resolves.toEqual({
-      userId: 'zhangsan',
-      mobile: null,
-    });
-    mockedPost.mockResolvedValue({ data: { data: { userid: 'lisi' } } });
-    await expect(svc.code2Session('c2')).resolves.toEqual({
-      userId: 'lisi',
-      mobile: null,
-    });
-    mockedPost.mockResolvedValue({
-      data: { data: { userid: 'wangwu', mobile: '0086 138－0013－8000' } },
-    });
-    await expect(svc.code2Session('c3')).resolves.toEqual({
-      userId: 'wangwu',
-      mobile: '13800138000',
-    });
-    expect(svc.parseWecomSessionDetail({ data: { userid: 'x', mobile: 123 } })).toEqual({
-      userId: 'x',
-      mobile: null,
-    });
   });
 });
 
@@ -432,12 +261,12 @@ describe('bindToken 签发与校验', () => {
 
 describe('bindStaff bindToken 优先与旧 code 兼容', () => {
   it('有 bindToken 时直接验签绑定，不再消费 qywxCode（不调 code2UserId）', async () => {
-    const { svc } = buildQywxService();
+    const { svc, jscode2session } = buildQywxService();
     const token = svc.createBindToken('lisi', '13800138000');
     const code2UserId = jest.spyOn(svc, 'code2UserId');
     await svc.bindStaff(8, 'legacy-code', token);
     expect(code2UserId).not.toHaveBeenCalled();
-    expect(mockedPost).not.toHaveBeenCalled();
+    expect(jscode2session).not.toHaveBeenCalled();
     expect((svc as any).staffStaffEntity._rows.find((r: any) => r.id === 8).qywxUserId).toBe('lisi');
   });
 
@@ -449,10 +278,11 @@ describe('bindStaff bindToken 优先与旧 code 兼容', () => {
   });
 
   it('无 bindToken 时保留旧 qywxCode 路径兼容', async () => {
-    const { svc } = buildQywxService();
-    mockedPost.mockResolvedValue({ data: { userid: 'lisi' } });
+    const { svc, jscode2session } = buildQywxService({
+      jscode2session: jest.fn(async () => ({ userid: 'lisi' })),
+    });
     await svc.bindStaff(8, 'code-legacy');
-    expect(mockedPost).toHaveBeenCalledTimes(1);
+    expect(jscode2session).toHaveBeenCalledTimes(1);
     expect((svc as any).staffStaffEntity._rows.find((r: any) => r.id === 8).qywxUserId).toBe('lisi');
   });
 

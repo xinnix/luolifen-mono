@@ -1,39 +1,30 @@
-import { Provide } from '@midwayjs/core';
-import { BaseService, CoolCache } from '@cool-midway/core';
+import { Inject, Provide } from '@midwayjs/core';
+import { BaseService } from '@cool-midway/core';
 import axios from 'axios';
-import { InjectEntityModel } from '@midwayjs/typeorm';
-import { Repository } from 'typeorm';
-import { ConfConfEntity } from '../../globalConf/entity/conf';
 import { isStaging } from '../../../comm/env';
+import {
+  GroupWecomService,
+  WecomNotConfiguredError,
+} from '../../staff/service/wecom_client';
+
 /**
- * 微信
+ * 企微库存预警消息服务（复用集团企微客户端配置与 access_token 缓存）
  */
 @Provide()
 export class MsgQywxService extends BaseService {
-  @InjectEntityModel(ConfConfEntity)
-  confConfEntity: Repository<ConfConfEntity>;
+  @Inject()
+  groupWecomService: GroupWecomService;
 
   /**
-   * 获得企业微信access_token
-   * @param cropid
-   * @param corpsecret
+   * 获得集团企业微信 access_token（复用 GroupWecomService 缓存与 env→conf_conf 配置）
    */
-  @CoolCache(6000)
   public async getQyWxToken() {
-    const conf = await this.confConfEntity.findOne({
-      where: {},
-    });
-    const result = await axios.get(
-      ' https://qyapi.weixin.qq.com/cgi-bin/gettoken',
-      {
-        params: {
-          grant_type: 'client_credential',
-          corpid: conf.corpId,
-          corpsecret: conf.corpSecret,
-        },
-      }
+    const cfg = await this.groupWecomService.getConfig();
+    const access_token = await this.groupWecomService.getAccessToken(
+      cfg.corpId,
+      cfg.secret
     );
-    return result.data;
+    return { access_token };
   }
 
   async sendQywxMsg(userIds, msg) {
@@ -42,21 +33,27 @@ export class MsgQywxService extends BaseService {
       console.log('[staging] 已拦截企微消息，未发送', { userIds, msg });
       return { errcode: 0, errmsg: 'staging: skipped' };
     }
-    const { access_token } = await this.getQyWxToken();
-    const conf = await this.confConfEntity.findOne({
-      where: {},
-    });
+    const cfg = await this.groupWecomService.getConfig();
+    if (!cfg.agentId || !Number.isInteger(cfg.agentId) || cfg.agentId <= 0) {
+      throw new WecomNotConfiguredError('集团企业微信未配置有效的 agentId');
+    }
+    const access_token = await this.groupWecomService.getAccessToken(
+      cfg.corpId,
+      cfg.secret
+    );
     const res = await axios.post(
-      'https://qyapi.weixin.qq.com/cgi-bin/message/send?access_token=' +
-        access_token,
+      `https://qyapi.weixin.qq.com/cgi-bin/message/send?access_token=${encodeURIComponent(
+        access_token
+      )}`,
       {
         touser: userIds,
         msgtype: 'text',
-        agentid: conf.agentId,
+        agentid: cfg.agentId,
         text: {
           content: msg,
         },
-      }
+      },
+      { timeout: 5000 }
     );
     console.log('send qywx msg res.data', res.data);
     return res.data;

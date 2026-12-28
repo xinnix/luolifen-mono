@@ -53,6 +53,14 @@ services:
       WX_STAFF_MINI_SECRET: ${WX_STAFF_MINI_SECRET:?请在 .env 里设置 WX_STAFF_MINI_SECRET}
       # 高德 Web服务 key，可选；不填则后台的地址与坐标互查自动降级
       AMAP_WEB_KEY: ${AMAP_WEB_KEY:-}
+      # 集团企业微信自建应用配置（均可选，缺失不阻断启动；WX_WORK_* 优先于 conf_conf）
+      WX_WORK_CORP_ID: ${WX_WORK_CORP_ID:-}
+      WX_WORK_SECRET: ${WX_WORK_SECRET:-}
+      WX_WORK_AGENT_ID: ${WX_WORK_AGENT_ID:-}
+      STAFF_QYWX_OAUTH_ENABLED: ${STAFF_QYWX_OAUTH_ENABLED:-}
+      STAFF_OAUTH_PUBLIC_URL: ${STAFF_OAUTH_PUBLIC_URL:-}
+      STAFF_OAUTH_STATE_SECRET: ${STAFF_OAUTH_STATE_SECRET:-}
+      STAFF_WECOM_NOTIFY_DRY_RUN: ${STAFF_WECOM_NOTIFY_DRY_RUN:-}
       # 本地上传的文件通过这个域名访问（测试库停用了云存储插件，见 sanitize.sql）
       UPLOAD_DOMAIN: ${STAGING_DOMAIN:?请在 .env 里设置 STAGING_DOMAIN}
     ports:

@@ -98,6 +98,8 @@ export const OPEN_SCOPES = [
   'write:guide_stores',
   // 员工企微身份绑定写回（meiliclub 匹配后写回 mono 人员主档）
   'write:person_bind',
+  // 员工企微通知推送（各品牌商城经中台集团企微应用统一发员工消息）
+  'write:staff_notify',
 ] as const;
 
 export type OpenScope = (typeof OPEN_SCOPES)[number];
@@ -123,6 +125,7 @@ export const OPEN_SCOPE_LABELS: Record<OpenScope, string> = {
   'staff:ticket': '员工票签发',
   'write:guide_stores': '美导下辖门店调整',
   'write:person_bind': '企微身份绑定写回',
+  'write:staff_notify': '员工企微通知推送',
 };
 
 /** 作用域分组（管理端凭据页按组分区展示；由 scope 前缀派生，不手写第二份清单） */
