@@ -40,78 +40,64 @@
  * --audit-out 可选：默认 `<out 去掉扩展名>-audit.xlsx`。
  * 连接参数也支持环境变量 MYSQL_HOST / MYSQL_PORT / MYSQL_USERNAME /
  * MYSQL_PASSWORD / MYSQL_DATABASE（未传时尝试加载 server/.env）。
+ *
+ * 本文件的组织树+成员归并模型（loadData/buildDepartments/buildMembers/
+ * buildWecomOrgModel）同时被 push-wecom-org.mjs（企微 API 推送脚本）复用；
+ * 仅在作为 CLI 直接运行时才解析参数、连接数据库并导出文件。
  */
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createRequire } from 'module';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 const require = createRequire(import.meta.url);
 
-// 尝试加载 server/.env（不覆盖已有环境变量）
-try {
-  process.loadEnvFile(path.join(__dirname, '..', '.env'));
-} catch {
-  // .env 不存在时用外部环境变量/参数
-}
-
-const args = process.argv.slice(2);
-const argOf = name => {
-  const i = args.indexOf(name);
-  return i >= 0 ? args[i + 1] : undefined;
-};
-const hasFlag = name => args.includes(name);
-
-if (hasFlag('--help') || hasFlag('-h')) {
-  console.log(`用法：
-  node scripts/export-wecom-org.mjs [连接参数] [--template <模板.xlsx>] [--out <path.xlsx>] \
-    [--audit-out <path.xlsx>] [--emit-backfill-sql <path.sql>] [--dry-run]
-
-选项：
-  --host <host>                   MySQL 主机，默认 MYSQL_HOST 或 127.0.0.1
-  --port <port>                   MySQL 端口，默认 MYSQL_PORT 或 3306
-  --user <user>                   MySQL 用户，默认 MYSQL_USERNAME 或 root
-  --password <pwd>              MySQL 密码，默认 MYSQL_PASSWORD
-  --database <db>                 数据库名，默认 MYSQL_DATABASE 或 lily-dev
-  --template <path.xlsx>          企微官方「通讯录批量导入模板」路径（只读参考）；保留其
-                                  第 1-10 行须知/表头/样式，从第 11 行起写入成员；未传时
-                                  自建同结构的单 sheet「成员列表」工作簿
-  --out <path.xlsx>               导入文件路径（仅含「成员列表」sheet），
-                                  默认 ./wecom-org-export-<YYYYMMDD>.xlsx
-  --audit-out <path.xlsx>         审计文件路径（部门/问题清单/对照表/说明），
-                                  默认 <out 去掉扩展名>-audit.xlsx
-  --emit-backfill-sql <path.sql>  额外生成幂等回写 qywxUserId 的 SQL（只生成不执行）
-  --dry-run                       只打印统计/校验报告，不写文件
-  --help, -h                      显示本帮助
-
-导入方式：先在企微管理后台清理之前导错的扁平部门，再在「通讯录 → 批量导入 → 成员」
-上传 --out 文件；部门层级由成员「部门」列的完整路径（如 罗丽芬集团/经销商/门店）指定。`);
-  process.exit(0);
-}
-
-function requireArgValue(name) {
-  const v = argOf(name);
-  if (!v || v.startsWith('--')) {
-    console.error(`${name} 需要提供参数值`);
-    process.exit(1);
+/** 尝试加载 server/.env（不覆盖已有环境变量） */
+export function loadEnvFile() {
+  try {
+    process.loadEnvFile(path.join(__dirname, '..', '.env'));
+  } catch {
+    // .env 不存在时用外部环境变量/参数
   }
-  return v;
 }
 
-const DRY_RUN = hasFlag('--dry-run');
-const OUT_PATH = hasFlag('--out') ? requireArgValue('--out') : defaultOutPath();
-const TEMPLATE_PATH = hasFlag('--template') ? requireArgValue('--template') : undefined;
-const AUDIT_OUT_PATH = hasFlag('--audit-out')
-  ? requireArgValue('--audit-out')
-  : defaultAuditOutPath(OUT_PATH);
-const BACKFILL_SQL_PATH = hasFlag('--emit-backfill-sql')
-  ? requireArgValue('--emit-backfill-sql')
-  : undefined;
+/** 解析连接参数：--host --port --user --password --database，或 MYSQL_* 环境变量 */
+export function parseDbConf(argv) {
+  const argOf = name => {
+    const i = argv.indexOf(name);
+    return i >= 0 ? argv[i + 1] : undefined;
+  };
+  return {
+    host: argOf('--host') || process.env.MYSQL_HOST || process.env.DB_HOST || '127.0.0.1',
+    port: Number(argOf('--port') || process.env.MYSQL_PORT || process.env.DB_PORT || 3306),
+    user: argOf('--user') || process.env.MYSQL_USERNAME || process.env.DB_USER || 'root',
+    password:
+      argOf('--password') ||
+      process.env.MYSQL_PASSWORD ||
+      process.env.DB_PASSWORD ||
+      '',
+    database:
+      argOf('--database') ||
+      process.env.MYSQL_DATABASE ||
+      process.env.DB_NAME ||
+      'lily-dev',
+  };
+}
 
-if (TEMPLATE_PATH && !fs.existsSync(TEMPLATE_PATH)) {
-  console.error(`模板文件不存在：${TEMPLATE_PATH}`);
-  process.exit(1);
+/** 创建只读用途的 MySQL 连接（脚本只执行 SELECT） */
+export async function openDbConnection(dbConf) {
+  const mysql = require('mysql2/promise');
+  return mysql.createConnection({
+    host: dbConf.host,
+    port: dbConf.port,
+    user: dbConf.user,
+    password: dbConf.password,
+    database: dbConf.database,
+    // 本脚本只执行 SELECT，不写库；禁用多语句进一步降低误执行风险
+    multipleStatements: false,
+  });
 }
 
 function defaultAuditOutPath(outPath) {
@@ -126,23 +112,6 @@ function defaultOutPath() {
   return `./wecom-org-export-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}.xlsx`;
 }
 
-const dbConf = {
-  host: argOf('--host') || process.env.MYSQL_HOST || process.env.DB_HOST || '127.0.0.1',
-  port: Number(argOf('--port') || process.env.MYSQL_PORT || process.env.DB_PORT || 3306),
-  user: argOf('--user') || process.env.MYSQL_USERNAME || process.env.DB_USER || 'root',
-  password:
-    argOf('--password') ||
-    process.env.MYSQL_PASSWORD ||
-    process.env.DB_PASSWORD ||
-    '',
-  database:
-    argOf('--database') ||
-    process.env.MYSQL_DATABASE ||
-    process.env.DB_NAME ||
-    'lily-dev',
-};
-
-const mysql = require('mysql2/promise');
 const ExcelJS = require('exceljs');
 
 // ==================== 工具函数 ====================
@@ -198,7 +167,7 @@ const ROLE_DISPLAY = {
 const roleDisplayName = roleName => ROLE_DISPLAY[roleName] || roleName;
 
 /** 问题清单收集器 */
-class IssueList {
+export class IssueList {
   constructor() {
     this.items = [];
   }
@@ -228,7 +197,7 @@ class IssueList {
 
 // ==================== 数据读取（只读 SELECT） ====================
 
-async function loadData(conn) {
+export async function loadData(conn) {
   const [dealers] = await conn.query(
     `SELECT id, name, level, status, isStore, parentId, dealerCode, isDeleted
      FROM dealer_dealer
@@ -276,7 +245,7 @@ async function loadData(conn) {
 
 // ==================== 部门构建 ====================
 
-function buildDepartments(dealers, issues) {
+export function buildDepartments(dealers, issues) {
   // 1. 清洗名称
   const cleaned = dealers.map(d => {
     const { original, cleaned: name, changed } = cleanDeptName(d.name);
@@ -287,7 +256,7 @@ function buildDepartments(dealers, issues) {
         detail: `原名称「${original}」替换特殊字符后为「${name}」（/→／、，→、、;；→-）`,
       });
     }
-    return { ...d, baseName: name };
+    return { ...d, originalName: original, baseName: name };
   });
 
   // 2. 全局重名统计（基于清洗后的名称）
@@ -460,7 +429,7 @@ function buildDepartments(dealers, issues) {
 
 // ==================== 成员归并 ====================
 
-function buildMembers(data, deptInfo, issues) {
+export function buildMembers(data, deptInfo, issues) {
   const { exported: deptById, preorderIndex } = deptInfo;
 
   const rolesByUser = new Map();
@@ -1049,7 +1018,7 @@ function buildBackfillSql(members) {
 
 // ==================== 统计报告 ====================
 
-function printReport(data, deptInfo, members, issues) {
+function printReport(data, deptInfo, members, issues, dbConf) {
   const byType = new Map();
   for (const it of issues.sorted()) {
     byType.set(it.type, (byType.get(it.type) || 0) + 1);
@@ -1083,25 +1052,89 @@ function printReport(data, deptInfo, members, issues) {
   console.log(`校验 成员部门均存在: ${missingDept.length === 0 ? 'OK' : `FAIL(${missingDept.length})`}`);
 }
 
+// ==================== 可复用模型 ====================
+
+/**
+ * 从数据库读取并构建完整的企微组织模型（只读 SELECT）。
+ * 供 push-wecom-org.mjs 复用，规则与导出完全一致。
+ * @returns {{data: object, deptInfo: object, members: object[], issues: IssueList}}
+ */
+export async function buildWecomOrgModel(conn) {
+  const data = await loadData(conn);
+  const issues = new IssueList();
+  const deptInfo = buildDepartments(data.dealers, issues);
+  const { members } = buildMembers(data, deptInfo, issues);
+  return { data, deptInfo, members, issues };
+}
+
 // ==================== 主流程 ====================
 
-async function main() {
-  const conn = await mysql.createConnection({
-    host: dbConf.host,
-    port: dbConf.port,
-    user: dbConf.user,
-    password: dbConf.password,
-    database: dbConf.database,
-    // 本脚本只执行 SELECT，不写库；禁用多语句进一步降低误执行风险
-    multipleStatements: false,
-  });
-  try {
-    const data = await loadData(conn);
-    const issues = new IssueList();
-    const deptInfo = buildDepartments(data.dealers, issues);
-    const { members } = buildMembers(data, deptInfo, issues);
+async function main(argv) {
+  loadEnvFile();
+  const argOf = name => {
+    const i = argv.indexOf(name);
+    return i >= 0 ? argv[i + 1] : undefined;
+  };
+  const hasFlag = name => argv.includes(name);
 
-    printReport(data, deptInfo, members, issues);
+  if (hasFlag('--help') || hasFlag('-h')) {
+    console.log(`用法：
+  node scripts/export-wecom-org.mjs [连接参数] [--template <模板.xlsx>] [--out <path.xlsx>] \
+    [--audit-out <path.xlsx>] [--emit-backfill-sql <path.sql>] [--dry-run]
+
+选项：
+  --host <host>                   MySQL 主机，默认 MYSQL_HOST 或 127.0.0.1
+  --port <port>                   MySQL 端口，默认 MYSQL_PORT 或 3306
+  --user <user>                   MySQL 用户，默认 MYSQL_USERNAME 或 root
+  --password <pwd>              MySQL 密码，默认 MYSQL_PASSWORD
+  --database <db>                 数据库名，默认 MYSQL_DATABASE 或 lily-dev
+  --template <path.xlsx>          企微官方「通讯录批量导入模板」路径（只读参考）；保留其
+                                  第 1-10 行须知/表头/样式，从第 11 行起写入成员；未传时
+                                  自建同结构的单 sheet「成员列表」工作簿
+  --out <path.xlsx>               导入文件路径（仅含「成员列表」sheet），
+                                  默认 ./wecom-org-export-<YYYYMMDD>.xlsx
+  --audit-out <path.xlsx>         审计文件路径（部门/问题清单/对照表/说明），
+                                  默认 <out 去掉扩展名>-audit.xlsx
+  --emit-backfill-sql <path.sql>  额外生成幂等回写 qywxUserId 的 SQL（只生成不执行）
+  --dry-run                       只打印统计/校验报告，不写文件
+  --help, -h                      显示本帮助
+
+导入方式：先在企微管理后台清理之前导错的扁平部门，再在「通讯录 → 批量导入 → 成员」
+上传 --out 文件；部门层级由成员「部门」列的完整路径（如 罗丽芬集团/经销商/门店）指定。`);
+    return;
+  }
+
+  function requireArgValue(name) {
+    const v = argOf(name);
+    if (!v || v.startsWith('--')) {
+      console.error(`${name} 需要提供参数值`);
+      process.exit(1);
+    }
+    return v;
+  }
+
+  const DRY_RUN = hasFlag('--dry-run');
+  const OUT_PATH = hasFlag('--out') ? requireArgValue('--out') : defaultOutPath();
+  const TEMPLATE_PATH = hasFlag('--template') ? requireArgValue('--template') : undefined;
+  const AUDIT_OUT_PATH = hasFlag('--audit-out')
+    ? requireArgValue('--audit-out')
+    : defaultAuditOutPath(OUT_PATH);
+  const BACKFILL_SQL_PATH = hasFlag('--emit-backfill-sql')
+    ? requireArgValue('--emit-backfill-sql')
+    : undefined;
+
+  if (TEMPLATE_PATH && !fs.existsSync(TEMPLATE_PATH)) {
+    console.error(`模板文件不存在：${TEMPLATE_PATH}`);
+    process.exit(1);
+  }
+
+  const dbConf = parseDbConf(argv);
+
+  const conn = await openDbConnection(dbConf);
+  try {
+    const { data, deptInfo, members, issues } = await buildWecomOrgModel(conn);
+
+    printReport(data, deptInfo, members, issues, dbConf);
 
     if (DRY_RUN) {
       console.log('\n--dry-run：不写文件');
@@ -1129,7 +1162,11 @@ async function main() {
   }
 }
 
-main().catch(err => {
-  console.error(err);
-  process.exit(1);
-});
+// 仅作为 CLI 直接运行时执行；被其他脚本 import 时不执行
+const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === __filename;
+if (isDirectRun) {
+  main(process.argv.slice(2)).catch(err => {
+    console.error(err);
+    process.exit(1);
+  });
+}
