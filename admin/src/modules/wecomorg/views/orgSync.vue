@@ -804,14 +804,6 @@
 				</template>
 				<div class="danger-body">
 					<el-alert
-						v-if="!config.cleanupAllowed"
-						type="warning"
-						:closable="false"
-						show-icon
-						class="inline-alert"
-						:title="cleanupBlockedText"
-					/>
-					<el-alert
 						type="error"
 						:closable="false"
 						show-icon
@@ -841,7 +833,7 @@
 						<el-button
 							type="danger"
 							:icon="Delete"
-							:disabled="polling || startingCleanup || !config.cleanupAllowed"
+							:disabled="polling || startingCleanup"
 							@click="openCleanupDialog"
 						>
 							清理上次错导的扁平数据
@@ -1176,15 +1168,8 @@ const testResult = ref<{ ok: boolean; message?: string; errcode?: any; errmsg?: 
 const config = reactive({
 	rootParentId: 1,
 	systemConfigured: false,
-	corpIdMasked: '',
-	cleanupAllowed: false,
-	appEnv: ''
+	corpIdMasked: ''
 });
-
-// 是否允许清理只读后端返回的环境标志，前端不单独判断环境
-const cleanupBlockedText = computed(
-	() => `通讯录清理仅生产环境开放，当前环境：${config.appEnv || '-'}`
-);
 
 const testResultText = computed(() => {
 	const r = testResult.value;
@@ -1201,8 +1186,6 @@ async function loadConfig() {
 		config.rootParentId = Number(res?.rootParentId) || 1;
 		config.systemConfigured = res?.systemConfigured === true;
 		config.corpIdMasked = res?.corpIdMasked || '';
-		config.cleanupAllowed = res?.cleanupAllowed === true;
-		config.appEnv = res?.appEnv || '';
 	} catch (e: any) {
 		configError.value = e?.message || '请求失败';
 	} finally {
@@ -1431,16 +1414,11 @@ const cleanupDialogVisible = ref(false);
 const cleanupConfirmText = ref('');
 
 function openCleanupDialog() {
-	if (!config.cleanupAllowed) {
-		ElMessage.warning(cleanupBlockedText.value);
-		return;
-	}
 	cleanupConfirmText.value = '';
 	cleanupDialogVisible.value = true;
 }
 
 async function submitCleanup() {
-	if (!config.cleanupAllowed) return;
 	if (cleanupConfirmText.value.trim() !== '清理') return;
 	startingCleanup.value = true;
 	try {

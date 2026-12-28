@@ -3,7 +3,7 @@ import { Context } from '@midwayjs/koa';
 import { BaseService, CoolCommException } from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
 import { Repository } from 'typeorm';
-import { isProduction, isStaging, resolveAppEnv } from '../../../comm/env';
+import { isStaging } from '../../../comm/env';
 import { WecomOrgSyncConfigEntity } from '../entity/config';
 import { WecomOrgSyncLogEntity } from '../entity/log';
 import { WecomOrgModelService } from './model_service';
@@ -136,9 +136,6 @@ export class WecomOrgSyncService extends BaseService {
         Number(row?.rootParentId) > 0 ? Number(row?.rootParentId) : 1,
       systemConfigured: Boolean(systemCfg),
       corpIdMasked: systemCfg ? this.maskCorpId(systemCfg.corpId) : '',
-      // 前端危险区只读该标志决定是否允许清理，不在前端单独判断环境
-      cleanupAllowed: isProduction(),
-      appEnv: resolveAppEnv(),
     };
   }
 
@@ -412,25 +409,11 @@ export class WecomOrgSyncService extends BaseService {
     }
   }
 
-  /** 清理仅生产环境开放：非生产环境及环境缺失/无法识别一律 fail-closed，且不触达企微 */
-  private assertCleanupAllowed(): void {
-    if (!isProduction()) {
-      const appEnv = resolveAppEnv();
-      this.logger?.warn?.(
-        `[wecomorg] 已拦截企微通讯录清理：当前环境「${appEnv}」非生产环境`
-      );
-      throw new CoolCommException(
-        `通讯录清理仅生产环境开放，当前环境：${appEnv}`
-      );
-    }
-  }
-
   /** 危险操作：清理上次错导的扁平数据，需请求体 confirm === '清理' */
   async cleanup(params: any = {}) {
     if (orgTrimStr(params?.confirm) !== '清理') {
       throw new CoolCommException('请输入「清理」确认后，方可执行清理操作');
     }
-    this.assertCleanupAllowed();
     if (this.activeLogId !== null) {
       throw new CoolCommException(
         '已有同步/清理任务正在运行，请等待完成后再试'
