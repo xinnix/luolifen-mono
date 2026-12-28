@@ -76,6 +76,13 @@
 							<ui-icon name="phone" :size="30" color="#FFFFFF" />
 							<text>拨打</text>
 						</view>
+						<view
+							v-if="demoTask.externalUserId"
+							class="lf-btn is-ghost is-block chat-btn"
+							@tap="goChat(demoTask.externalUserId)"
+						>
+							<text>去会话</text>
+						</view>
 
 						<view class="lf-sec result-sec"><text class="lf-sec__title result-title">结果登记</text></view>
 						<view class="result-row">
@@ -175,6 +182,13 @@
 							<ui-icon name="phone" :size="30" color="#FFFFFF" />
 							<text>拨打</text>
 						</view>
+						<view
+							v-if="task.externalUserId"
+							class="lf-btn is-ghost is-block chat-btn"
+							@tap="goChat(task.externalUserId)"
+						>
+							<text>去会话</text>
+						</view>
 					</template>
 
 					<view class="lf-sec result-sec"><text class="lf-sec__title result-title">结果登记</text></view>
@@ -230,6 +244,7 @@ import {
 } from "/@/cool/service/mall";
 import { refreshStaffBadge } from "/@/state/staff-badge";
 import { copyText, toast } from "/@/utils/feedback";
+import { openCustomerChat } from "/@/utils/open-customer-chat";
 import { staffServiceErrorMessage } from "/@/utils/staff-errors";
 import { kindOf, outcomeLabel, outcomeToEnum, taskStatusLabel, TASK_RESULTS, toneOf } from "/@/utils/staff-view";
 
@@ -499,6 +514,12 @@ function goCustomer() {
 	uni.navigateTo({ url: "/pages/customer/detail?id=" + encodeURIComponent(id) });
 }
 
+/** 去会话：在企微客户端内直接打开与该顾客的企微单聊（体验/非企微等分支由 util 处理） */
+function goChat(externalUserId: string) {
+	if (!externalUserId) return;
+	void openCustomerChat(externalUserId);
+}
+
 function remember() {
 	toast(demoTask.value?.okToast || "已记下");
 }
@@ -676,6 +697,10 @@ function onPrimary() {
 	display: flex;
 	margin-top: 28rpx;
 	gap: 14rpx;
+}
+
+.chat-btn {
+	margin-top: 18rpx;
 }
 
 .result-sec {

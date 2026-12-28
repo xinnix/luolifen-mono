@@ -14,4 +14,9 @@ export function expCallToast() {
 	toast("体验模式：模拟拨号，未真实呼叫");
 }
 
+/** 体验模式下模拟打开企微会话提示 */
+export function expOpenChatToast() {
+	toast("体验模式：模拟打开企微会话，未真实跳转");
+}
+
 export { isExperienceActive };

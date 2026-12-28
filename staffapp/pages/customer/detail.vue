@@ -62,6 +62,10 @@
 					<ui-icon name="phone" :size="30" color="#FFFFFF" />
 					<text>拨打顾客电话</text>
 				</view>
+				<!-- 去会话：在企微客户端内直接打开与该顾客的企微单聊 -->
+				<view v-if="detail.externalUserId" class="lf-btn is-ghost is-block chat-btn" @tap="goChat">
+					<text>去会话</text>
+				</view>
 
 				<!-- 近期订单 -->
 				<view v-if="detail.recentOrders.length" class="lf-card">
@@ -226,6 +230,7 @@ import {
 	type MallStaffCustomerMemory,
 } from "/@/cool/service/mall";
 import { toast } from "/@/utils/feedback";
+import { openCustomerChat } from "/@/utils/open-customer-chat";
 import { staffServiceErrorMessage } from "/@/utils/staff-errors";
 import { formatNewsTime, formatDateTime } from "/@/utils/datetime";
 import { kindOf, taskStatusLabel, toneOf } from "/@/utils/staff-view";
@@ -396,6 +401,13 @@ async function callCustomer() {
 	} finally {
 		busy.value = false;
 	}
+}
+
+/** 去会话：在企微客户端内直接打开与该顾客的企微单聊（体验/非企微等分支由 util 处理） */
+function goChat() {
+	const externalUserId = detail.value?.externalUserId || "";
+	if (!externalUserId) return;
+	void openCustomerChat(externalUserId);
 }
 
 // ============================================
@@ -606,6 +618,10 @@ function goBack() {
 	display: flex;
 	margin-top: 24rpx;
 	gap: 14rpx;
+}
+
+.chat-btn {
+	margin-top: 18rpx;
 }
 
 /* 近期订单 */
