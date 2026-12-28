@@ -13,8 +13,17 @@ import {
   summarizeIssues,
   orgTrimStr,
 } from './model';
-import { WecomOrgApiError, WecomOrgClient, errorDetail } from './client';
+import {
+  WecomOrgApiError,
+  WecomOrgClient,
+  WecomOrgReadWriteClient,
+  errorDetail,
+} from './client';
 import { runOrgCleanup, runOrgSync, SyncProgress } from './sync_engine';
+import {
+  GroupWecomService,
+  WecomNotConfiguredError,
+} from '../../staff/service/wecom_client';
 
 /** 格式化为本地时间 YYYY-MM-DD HH:mm:ss */
 function formatDateTime(d: Date = new Date()): string {
@@ -45,6 +54,12 @@ interface RawSyncConfig {
   rootParentId: number;
 }
 
+/** 读凭据：集团自建应用（只读通讯录） */
+interface RawReadConfig {
+  corpId: string;
+  secret: string;
+}
+
 interface OperatorInfo {
   operatorId: number | null;
   operatorName: string;
@@ -53,10 +68,20 @@ interface OperatorInfo {
 const CORP_ID_RE = /^[A-Za-z0-9_-]{4,64}$/;
 const SECRET_RE = /^\S{8,255}$/;
 
+/** 系统自建应用读凭据缺失时返回给管理端的统一中文提示 */
+export const WECOM_ORG_READ_NOT_CONFIGURED_MESSAGE =
+  '未配置集团自建应用读取凭据：请设置 WX_WORK_CORP_ID / WX_WORK_SECRET 或在全局配置中填写企业微信凭据（用于读取现有通讯录，需可见范围覆盖根部门）';
+
 /**
  * 企微通讯录同步管理端服务
  *
- * 配置读写（secret 永不回传明文）、组织概览、差异预览（只读）、
+ * 读写凭据分离（企微文档 96079）：
+ * - 写（建/改/删部门与成员、cleanup）：使用管理端「连接配置」保存的 corpid +
+ *   通讯录同步 Secret（wecom_org_sync_config）；
+ * - 读（部门/成员读取、测试连接读取校验、预览/差异/复用匹配、清理前后读取）：
+ *   使用系统「集团自建应用」凭据（GroupWecomService：env WX_WORK_CORP_ID /
+ *   WX_WORK_SECRET 逐字段优先，缺省回落 conf_conf）。
+ * 配置读写（明文 secret 永不回传）、组织概览、差异预览（只读）、
  * 后台异步同步/清理（同一时间仅允许一个任务）、同步记录分页与详情。
  */
 @Provide()
@@ -69,6 +94,9 @@ export class WecomOrgSyncService extends BaseService {
 
   @Inject()
   modelService: WecomOrgModelService;
+
+  @Inject()
+  groupWecomService: GroupWecomService;
 
   @Inject()
   ctx: Context;
@@ -90,6 +118,14 @@ export class WecomOrgSyncService extends BaseService {
     return `****${secret.slice(-4)}`;
   }
 
+  /** corpid 脱敏：仅保留首尾各 4 位 */
+  private maskCorpId(corpId: string): string {
+    const str = orgTrimStr(corpId);
+    if (!str) return '';
+    if (str.length <= 8) return '****';
+    return `${str.slice(0, 4)}****${str.slice(-4)}`;
+  }
+
   private async findConfigRow(): Promise<WecomOrgSyncConfigEntity | null> {
     const rows = await this.configEntity.find({
       order: { id: 'ASC' },
@@ -98,16 +134,38 @@ export class WecomOrgSyncService extends BaseService {
     return rows && rows.length ? rows[0] : null;
   }
 
-  /** 读取配置视图：绝不返回明文 secret */
+  /**
+   * 读取系统集团自建应用读凭据（复用 GroupWecomService 的 env→conf_conf 逻辑）；
+   * 未配置时返回 null，不抛错（供配置视图/测试连接只读展示使用）。
+   */
+  private async tryGetSystemAppConfig(): Promise<RawReadConfig | null> {
+    try {
+      const cfg = await this.groupWecomService.getConfig();
+      if (!cfg || !cfg.corpId || !cfg.secret) return null;
+      return { corpId: cfg.corpId, secret: cfg.secret };
+    } catch (e) {
+      if (e instanceof WecomNotConfiguredError) return null;
+      throw e;
+    }
+  }
+
+  /**
+   * 读取配置视图：绝不返回明文 secret。
+   * 写凭据状态保持 #91 口径（corpId/rootParentId/secretConfigured/secretMasked）；
+   * 读凭据状态取自系统集团自建应用（systemConfigured/corpIdMasked，corpId 脱敏）。
+   */
   async getConfigView() {
     const row = await this.findConfigRow();
     const secret = row?.secret || '';
+    const systemCfg = await this.tryGetSystemAppConfig();
     return {
       corpId: row?.corpId || '',
       rootParentId:
         Number(row?.rootParentId) > 0 ? Number(row?.rootParentId) : 1,
       secretConfigured: Boolean(secret),
       secretMasked: this.maskSecret(secret),
+      systemConfigured: Boolean(systemCfg),
+      corpIdMasked: systemCfg ? this.maskCorpId(systemCfg.corpId) : '',
     };
   }
 
@@ -167,7 +225,7 @@ export class WecomOrgSyncService extends BaseService {
     return this.getConfigView();
   }
 
-  /** 读取原始配置（仅服务端内部使用） */
+  /** 读取写凭据（通讯录同步 Secret，来自页面配置） */
   private async getRawConfig(): Promise<RawSyncConfig> {
     const row = await this.findConfigRow();
     const corpId = orgTrimStr(row?.corpId);
@@ -182,7 +240,26 @@ export class WecomOrgSyncService extends BaseService {
     return { corpId, secret, rootParentId };
   }
 
-  /** 创建企微客户端（单测可覆盖此方法注入 mock） */
+  /**
+   * 读取读凭据（集团自建应用，来自 GroupWecomService）；
+   * 缺失或无效时抛出清晰中文错误，不触达企微。
+   */
+  private async getReadConfig(): Promise<RawReadConfig> {
+    let systemCfg: RawReadConfig | null;
+    try {
+      systemCfg = await this.tryGetSystemAppConfig();
+    } catch (e: any) {
+      throw new CoolCommException(
+        `读取集团自建应用凭据失败：${e?.message || e}`
+      );
+    }
+    if (!systemCfg || !systemCfg.corpId || !systemCfg.secret) {
+      throw new CoolCommException(WECOM_ORG_READ_NOT_CONFIGURED_MESSAGE);
+    }
+    return systemCfg;
+  }
+
+  /** 创建写客户端（通讯录同步 Secret，仅用于写；单测可覆盖此方法注入 mock） */
   protected createClient(cfg: RawSyncConfig): WecomOrgClient {
     return new WecomOrgClient({
       corpId: cfg.corpId,
@@ -192,34 +269,124 @@ export class WecomOrgSyncService extends BaseService {
     });
   }
 
-  /** 测试连接：gettoken + department/list（轻量只读） */
+  /** 创建读客户端（集团自建应用，仅用于读；单测可覆盖此方法注入 mock） */
+  protected createReadClient(cfg: RawReadConfig): WecomOrgClient {
+    return new WecomOrgClient({
+      corpId: cfg.corpId,
+      secret: cfg.secret,
+      sleepMs: 200,
+      warn: msg => this.logger?.warn?.(msg),
+    });
+  }
+
+  /**
+   * 创建读写分离的通讯录客户端代理：读走自建应用，写走通讯录同步 Secret。
+   * 单测可直接覆盖此方法注入假客户端。
+   */
+  protected createDirectoryClient(
+    writeCfg: RawSyncConfig,
+    readCfg: RawReadConfig
+  ): WecomOrgReadWriteClient {
+    return new WecomOrgReadWriteClient(
+      this.createReadClient(readCfg),
+      this.createClient(writeCfg)
+    );
+  }
+
+  /**
+   * 测试连接：
+   * - 写凭据 gettoken（验证通讯录同步 Secret 有效）；
+   * - 读凭据 gettoken + department/list（验证集团自建应用可读通讯录）。
+   * 两项分别校验并返回各自结果，保留现有 ok/corpId/rootParentId/
+   * departmentCount/rootParentFound/message/errcode/errmsg 字段兼容。
+   */
   async testConnection() {
     const cfg = await this.getRawConfig();
-    const client = this.createClient(cfg);
+    const readCfg = await this.getReadConfig();
+    const writeClient = this.createClient(cfg);
+    const readClient = this.createReadClient(readCfg);
+
+    let writeOk = false;
+    let writeErrcode: any;
+    let writeErrmsg = '';
     try {
-      await client.getToken();
-      const depts = await client.listDepartments();
-      const rootParentFound = depts.some(
-        d => Number(d.id) === Number(cfg.rootParentId)
-      );
-      return {
-        ok: true,
-        corpId: cfg.corpId,
-        rootParentId: cfg.rootParentId,
-        departmentCount: depts.length,
-        rootParentFound,
-        message: rootParentFound
-          ? `连接成功，读取到 ${depts.length} 个部门`
-          : `连接成功，读取到 ${depts.length} 个部门；但未找到配置的根部门（ID=${cfg.rootParentId}），请核对根部门 ID`,
-      };
+      await writeClient.getToken();
+      writeOk = true;
     } catch (e: any) {
       const detail = errorDetail(e);
-      return {
-        ok: false,
-        errcode: detail.errcode,
-        errmsg: detail.errmsg,
-      };
+      writeErrcode = detail.errcode;
+      writeErrmsg = detail.errmsg;
     }
+
+    let readOk = false;
+    let readErrcode: any;
+    let readErrmsg = '';
+    let depts: any[] = [];
+    try {
+      await readClient.getToken();
+      depts = await readClient.listDepartments();
+      readOk = true;
+    } catch (e: any) {
+      const detail = errorDetail(e);
+      readErrcode = detail.errcode;
+      readErrmsg = detail.errmsg;
+    }
+
+    const rootParentFound = readOk
+      ? depts.some(d => Number(d.id) === Number(cfg.rootParentId))
+      : false;
+    const writeMessage = writeOk
+      ? '通讯录同步 Secret 校验成功（写入凭据可用）'
+      : `通讯录同步 Secret 校验失败：errcode=${writeErrcode} ${writeErrmsg}`;
+    const readMessage = readOk
+      ? rootParentFound
+        ? `自建应用读取成功，读取到 ${depts.length} 个部门`
+        : `自建应用读取成功，读取到 ${depts.length} 个部门；但未找到配置的根部门（ID=${cfg.rootParentId}），请核对根部门 ID`
+      : `自建应用读取失败：errcode=${readErrcode} ${readErrmsg}（请确认自建应用可见范围覆盖根部门且有通讯录读取权限）`;
+
+    const ok = writeOk && readOk;
+    let message: string;
+    let errcode: any;
+    let errmsg: string;
+    if (ok) {
+      message = rootParentFound
+        ? `连接成功，读取到 ${depts.length} 个部门`
+        : `连接成功，读取到 ${depts.length} 个部门；但未找到配置的根部门（ID=${cfg.rootParentId}），请核对根部门 ID`;
+    } else if (!writeOk) {
+      message = writeMessage;
+      errcode = writeErrcode;
+      errmsg = writeErrmsg;
+    } else {
+      message = readMessage;
+      errcode = readErrcode;
+      errmsg = readErrmsg;
+    }
+
+    const result: any = {
+      ok,
+      corpId: cfg.corpId,
+      rootParentId: cfg.rootParentId,
+      departmentCount: depts.length,
+      rootParentFound,
+      writeOk,
+      writeMessage,
+      readOk,
+      readMessage,
+      message,
+    };
+    if (!writeOk) {
+      result.writeErrcode = writeErrcode;
+      result.writeErrmsg = writeErrmsg;
+    }
+    if (!readOk) {
+      result.readErrcode = readErrcode;
+      result.readErrmsg = readErrmsg;
+    }
+    if (!ok) {
+      result.errcode = errcode;
+      result.errmsg = errmsg;
+    }
+    return result;
   }
 
   // ==================== 组织概览 ====================
@@ -300,8 +467,9 @@ export class WecomOrgSyncService extends BaseService {
     }
     await this.assertIdle();
     const cfg = await this.getRawConfig();
+    const readCfg = await this.getReadConfig();
     const model = await this.modelService.loadModel();
-    const client = this.createClient(cfg);
+    const client = this.createDirectoryClient(cfg, readCfg);
     const result = await runOrgSync({
       client,
       model,
@@ -378,13 +546,16 @@ export class WecomOrgSyncService extends BaseService {
     try {
       await this.assertIdle();
       const cfg = await this.getRawConfig();
+      const readCfg = await this.getReadConfig();
       const operator = this.getOperator();
       const log = await this.createRunningLog('SYNC', operator);
       const logId = Number(log.id);
       this.activeLogId = logId;
-      this.activePromise = this.executeTask('SYNC', logId, cfg).finally(() => {
-        if (this.activeLogId === logId) this.activeLogId = null;
-      });
+      this.activePromise = this.executeTask('SYNC', logId, cfg, readCfg).finally(
+        () => {
+          if (this.activeLogId === logId) this.activeLogId = null;
+        }
+      );
       return { logId, status: 'RUNNING' };
     } catch (e) {
       this.activeLogId = null;
@@ -407,15 +578,19 @@ export class WecomOrgSyncService extends BaseService {
     try {
       await this.assertIdle();
       const cfg = await this.getRawConfig();
+      const readCfg = await this.getReadConfig();
       const operator = this.getOperator();
       const log = await this.createRunningLog('CLEANUP', operator);
       const logId = Number(log.id);
       this.activeLogId = logId;
-      this.activePromise = this.executeTask('CLEANUP', logId, cfg).finally(
-        () => {
-          if (this.activeLogId === logId) this.activeLogId = null;
-        }
-      );
+      this.activePromise = this.executeTask(
+        'CLEANUP',
+        logId,
+        cfg,
+        readCfg
+      ).finally(() => {
+        if (this.activeLogId === logId) this.activeLogId = null;
+      });
       return { logId, status: 'RUNNING' };
     } catch (e) {
       this.activeLogId = null;
@@ -428,7 +603,8 @@ export class WecomOrgSyncService extends BaseService {
   private async executeTask(
     type: 'SYNC' | 'CLEANUP',
     logId: number,
-    cfg: RawSyncConfig
+    cfg: RawSyncConfig,
+    readCfg: RawReadConfig
   ): Promise<void> {
     let finalStatus: 'SUCCESS' | 'PARTIAL' | 'FAILED' = 'FAILED';
     let summary: any = {
@@ -460,7 +636,7 @@ export class WecomOrgSyncService extends BaseService {
 
     try {
       const model = await this.modelService.loadModel();
-      const client = this.createClient(cfg);
+      const client = this.createDirectoryClient(cfg, readCfg);
 
       if (type === 'CLEANUP') {
         const result = await runOrgCleanup({
