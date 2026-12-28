@@ -1,5 +1,5 @@
 -- =============================================================================
--- 企微通讯录同步（管理端）— 表 + 菜单/权限（幂等，可重复执行）
+-- 企微通讯录同步（管理端）— 表 + 菜单/权限（自动迁移，幂等可重复执行）
 --
 -- 表：
 --   wecom_org_sync_config — 单行配置（corpid / 通讯录同步 Secret / 根部门 id）
@@ -16,8 +16,8 @@
 --   清理扁平数据：wecomorg:orgSync:cleanup
 --   回写 userid：wecomorg:orgSync:backfill / backfill:preview
 --
--- 角色授权：超管(roleId=1 走框架旁路，仍写入菜单树便于展示) 与
--- 总部管理员(label=luolifen_op) 自动获得本页全部按钮权限；
+-- 角色授权：按角色 label（admin / luolifen_op）授权，不硬编码角色 id；
+-- 全部菜单种子按 router/type 查找父目录，父目录缺失时动态报错终止迁移。
 -- SQL 直授不会刷新权限缓存，相关用户需重新登录后生效。
 -- =============================================================================
 
@@ -71,6 +71,15 @@ WHERE NOT EXISTS (
 SET @wecomDirId = (
   SELECT id FROM base_sys_menu WHERE router = '/wecom' AND type = 0 ORDER BY id LIMIT 1
 );
+-- 父目录查不到时直接报错终止迁移（不静默跳过）
+SET @wecomDirGuard = IF(
+  @wecomDirId IS NULL,
+  'SELECT 1 FROM `__missing_wecom_menu_dir__`',
+  'DO 0'
+);
+PREPARE wecom_guard_stmt FROM @wecomDirGuard;
+EXECUTE wecom_guard_stmt;
+DEALLOCATE PREPARE wecom_guard_stmt;
 
 -- ---------- 段 4：页面菜单「通讯录同步」 ----------
 INSERT INTO base_sys_menu
@@ -80,14 +89,22 @@ SELECT
   'modules/wecomorg/views/orgSync.vue', 1, 1,
   DATE_FORMAT(NOW(), '%Y-%m-%d %H:%i:%s'), DATE_FORMAT(NOW(), '%Y-%m-%d %H:%i:%s')
 FROM DUAL
-WHERE @wecomDirId IS NOT NULL
-  AND NOT EXISTS (
-    SELECT 1 FROM (SELECT id FROM base_sys_menu WHERE router = '/wecom/org-sync' AND type = 1) t
-  );
+WHERE NOT EXISTS (
+  SELECT 1 FROM (SELECT id FROM base_sys_menu WHERE router = '/wecom/org-sync' AND type = 1) t
+);
 
 SET @orgSyncMenuId = (
   SELECT id FROM base_sys_menu WHERE router = '/wecom/org-sync' AND type = 1 ORDER BY id LIMIT 1
 );
+-- 页面菜单查不到时直接报错终止迁移（不静默跳过）
+SET @orgSyncMenuGuard = IF(
+  @orgSyncMenuId IS NULL,
+  'SELECT 1 FROM `__missing_wecom_org_sync_menu__`',
+  'DO 0'
+);
+PREPARE wecom_guard_stmt FROM @orgSyncMenuGuard;
+EXECUTE wecom_guard_stmt;
+DEALLOCATE PREPARE wecom_guard_stmt;
 
 -- ---------- 段 5：页面按钮权限 ----------
 INSERT INTO base_sys_menu
@@ -98,10 +115,9 @@ SELECT
   2, NULL, 1, NULL, 1, 1,
   DATE_FORMAT(NOW(), '%Y-%m-%d %H:%i:%s'), DATE_FORMAT(NOW(), '%Y-%m-%d %H:%i:%s')
 FROM DUAL
-WHERE @orgSyncMenuId IS NOT NULL
-  AND NOT EXISTS (
-    SELECT 1 FROM (SELECT id FROM base_sys_menu WHERE perms LIKE '%wecomorg:orgSync:config%') t
-  );
+WHERE NOT EXISTS (
+  SELECT 1 FROM (SELECT id FROM base_sys_menu WHERE perms LIKE '%wecomorg:orgSync:config%') t
+);
 
 INSERT INTO base_sys_menu
   (`parentId`, `name`, `router`, `perms`, `type`, `icon`, `orderNum`, `viewPath`, `keepAlive`, `isShow`, `createTime`, `updateTime`)
@@ -111,10 +127,9 @@ SELECT
   2, NULL, 2, NULL, 1, 1,
   DATE_FORMAT(NOW(), '%Y-%m-%d %H:%i:%s'), DATE_FORMAT(NOW(), '%Y-%m-%d %H:%i:%s')
 FROM DUAL
-WHERE @orgSyncMenuId IS NOT NULL
-  AND NOT EXISTS (
-    SELECT 1 FROM (SELECT id FROM base_sys_menu WHERE parentId = @orgSyncMenuId AND perms = 'wecomorg:orgSync:preview') t
-  );
+WHERE NOT EXISTS (
+  SELECT 1 FROM (SELECT id FROM base_sys_menu WHERE parentId = @orgSyncMenuId AND perms = 'wecomorg:orgSync:preview') t
+);
 
 INSERT INTO base_sys_menu
   (`parentId`, `name`, `router`, `perms`, `type`, `icon`, `orderNum`, `viewPath`, `keepAlive`, `isShow`, `createTime`, `updateTime`)
@@ -124,10 +139,9 @@ SELECT
   2, NULL, 3, NULL, 1, 1,
   DATE_FORMAT(NOW(), '%Y-%m-%d %H:%i:%s'), DATE_FORMAT(NOW(), '%Y-%m-%d %H:%i:%s')
 FROM DUAL
-WHERE @orgSyncMenuId IS NOT NULL
-  AND NOT EXISTS (
-    SELECT 1 FROM (SELECT id FROM base_sys_menu WHERE parentId = @orgSyncMenuId AND perms = 'wecomorg:orgSync:sync') t
-  );
+WHERE NOT EXISTS (
+  SELECT 1 FROM (SELECT id FROM base_sys_menu WHERE parentId = @orgSyncMenuId AND perms = 'wecomorg:orgSync:sync') t
+);
 
 INSERT INTO base_sys_menu
   (`parentId`, `name`, `router`, `perms`, `type`, `icon`, `orderNum`, `viewPath`, `keepAlive`, `isShow`, `createTime`, `updateTime`)
@@ -137,10 +151,9 @@ SELECT
   2, NULL, 4, NULL, 1, 1,
   DATE_FORMAT(NOW(), '%Y-%m-%d %H:%i:%s'), DATE_FORMAT(NOW(), '%Y-%m-%d %H:%i:%s')
 FROM DUAL
-WHERE @orgSyncMenuId IS NOT NULL
-  AND NOT EXISTS (
-    SELECT 1 FROM (SELECT id FROM base_sys_menu WHERE parentId = @orgSyncMenuId AND perms = 'wecomorg:orgSync:cleanup') t
-  );
+WHERE NOT EXISTS (
+  SELECT 1 FROM (SELECT id FROM base_sys_menu WHERE parentId = @orgSyncMenuId AND perms = 'wecomorg:orgSync:cleanup') t
+);
 
 INSERT INTO base_sys_menu
   (`parentId`, `name`, `router`, `perms`, `type`, `icon`, `orderNum`, `viewPath`, `keepAlive`, `isShow`, `createTime`, `updateTime`)
@@ -150,10 +163,9 @@ SELECT
   2, NULL, 5, NULL, 1, 1,
   DATE_FORMAT(NOW(), '%Y-%m-%d %H:%i:%s'), DATE_FORMAT(NOW(), '%Y-%m-%d %H:%i:%s')
 FROM DUAL
-WHERE @orgSyncMenuId IS NOT NULL
-  AND NOT EXISTS (
-    SELECT 1 FROM (SELECT id FROM base_sys_menu WHERE parentId = @orgSyncMenuId AND perms = 'wecomorg:orgSync:backfill') t
-  );
+WHERE NOT EXISTS (
+  SELECT 1 FROM (SELECT id FROM base_sys_menu WHERE parentId = @orgSyncMenuId AND perms = 'wecomorg:orgSync:backfill') t
+);
 
 INSERT INTO base_sys_menu
   (`parentId`, `name`, `router`, `perms`, `type`, `icon`, `orderNum`, `viewPath`, `keepAlive`, `isShow`, `createTime`, `updateTime`)
@@ -163,12 +175,11 @@ SELECT
   2, NULL, 6, NULL, 1, 1,
   DATE_FORMAT(NOW(), '%Y-%m-%d %H:%i:%s'), DATE_FORMAT(NOW(), '%Y-%m-%d %H:%i:%s')
 FROM DUAL
-WHERE @orgSyncMenuId IS NOT NULL
-  AND NOT EXISTS (
-    SELECT 1 FROM (SELECT id FROM base_sys_menu WHERE parentId = @orgSyncMenuId AND perms = 'wecomorg:orgSync:backfill:preview') t
-  );
+WHERE NOT EXISTS (
+  SELECT 1 FROM (SELECT id FROM base_sys_menu WHERE parentId = @orgSyncMenuId AND perms = 'wecomorg:orgSync:backfill:preview') t
+);
 
--- ---------- 段 6：(可选) SQL 直授角色：超管(1) + 总部管理员(label=luolifen_op) ----------
+-- ---------- 段 6：SQL 直授角色：admin(label=admin) + 总部管理员(label=luolifen_op) ----------
 INSERT INTO base_sys_role_menu (`roleId`, `menuId`, `createTime`, `updateTime`)
 SELECT r.id, m.id,
   DATE_FORMAT(NOW(), '%Y-%m-%d %H:%i:%s'), DATE_FORMAT(NOW(), '%Y-%m-%d %H:%i:%s')
