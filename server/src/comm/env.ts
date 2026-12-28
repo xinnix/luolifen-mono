@@ -7,10 +7,18 @@
  * - staging：线上测试环境，与生产同镜像，只是环境变量不同
  * - 其它：本地开发，原样返回 NODE_ENV
  */
-const nodeEnv = process.env.NODE_ENV || 'local';
+/**
+ * 解析当前运行环境标识
+ *
+ * 每次调用都读取 process.env，便于单测切换环境；
+ * APP_ENV 缺失或无法识别时不会落到 production（除非 NODE_ENV=production 的既有口径）。
+ */
+export function resolveAppEnv(env: NodeJS.ProcessEnv = process.env): string {
+  const nodeEnv = env.NODE_ENV || 'local';
+  return env.APP_ENV || (nodeEnv === 'production' ? 'production' : nodeEnv);
+}
 
-export const APP_ENV =
-  process.env.APP_ENV || (nodeEnv === 'production' ? 'production' : nodeEnv);
+export const APP_ENV = resolveAppEnv();
 
 /**
  * 是否线上测试环境
@@ -18,7 +26,15 @@ export const APP_ENV =
  * 测试库是生产库的副本，凡是会触达真人、动钱、把数据带出系统的出口，
  * 在这里都要拦下来，只留日志。
  */
-export const isStaging = () => APP_ENV === 'staging';
+export const isStaging = () => resolveAppEnv() === 'staging';
+
+/**
+ * 是否生产环境
+ *
+ * 仅 APP_ENV（按项目既有口径解析后）严格等于 production 才为 true；
+ * 其它环境值（staging / dev / test / unittest 等）以及缺失、无法识别的情况一律返回 false（fail-closed）。
+ */
+export const isProduction = () => resolveAppEnv() === 'production';
 
 /**
  * 读取数值型环境变量（端口、Redis 库号等）
