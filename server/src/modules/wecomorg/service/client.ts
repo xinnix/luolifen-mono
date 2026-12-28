@@ -15,8 +15,12 @@
  * 45009/45033 指数退避重试（最多 FREQ_RETRY_MAX_ATTEMPTS 次）；
  * 其余 errcode 直接抛出 WecomOrgApiError。
  *
- * 注意：本客户端使用管理端页面配置的「通讯录同步」Secret，与
- * staff/service/wecom_client.ts 的自建应用 Secret（GroupWecomService）互不混用。
+ * 读写凭据分离（企微文档 96079）：
+ * - 读（department/list、user/list）：使用「集团自建应用」凭据（可见范围内只读）；
+ * - 写（department/create|update|delete、user/create|update|batchdelete）：
+ *   使用管理端页面配置的「通讯录同步」Secret。
+ * 两类凭据由两个独立的 WecomOrgClient 实例持有，token 分别缓存、绝不混用；
+ * 组合代理见文件末尾 WecomOrgReadWriteClient。
  */
 
 export const WECOM_ORG_DEFAULT_BASE_URL = 'https://qyapi.weixin.qq.com';
@@ -310,5 +314,50 @@ export class WecomOrgClient {
     return this.api('POST', '/cgi-bin/user/batchdelete', {
       body: { useridlist },
     });
+  }
+}
+
+/**
+ * 通讯录读写客户端代理（读写分离）：
+ * - 读（listDepartments / listUsers）委托给自建应用只读客户端；
+ * - 写（建/改/删部门与成员）委托给通讯录同步 Secret 客户端。
+ * 两个底层客户端各自持有不同凭据与独立 token 缓存，写请求绝不会带自建应用凭据。
+ */
+export class WecomOrgReadWriteClient {
+  constructor(
+    private readonly readClient: WecomOrgClient,
+    private readonly writeClient: WecomOrgClient
+  ) {}
+
+  async listDepartments(): Promise<WecomDepartment[]> {
+    return this.readClient.listDepartments();
+  }
+
+  async listUsers(): Promise<WecomUser[]> {
+    return this.readClient.listUsers();
+  }
+
+  async createDepartment(payload: {
+    name: string;
+    parentid: number;
+    order?: number;
+  }): Promise<any> {
+    return this.writeClient.createDepartment(payload);
+  }
+
+  async deleteDepartment(id: number): Promise<any> {
+    return this.writeClient.deleteDepartment(id);
+  }
+
+  async createUser(payload: any): Promise<any> {
+    return this.writeClient.createUser(payload);
+  }
+
+  async updateUser(payload: any): Promise<any> {
+    return this.writeClient.updateUser(payload);
+  }
+
+  async batchDeleteUsers(useridlist: string[]): Promise<any> {
+    return this.writeClient.batchDeleteUsers(useridlist);
   }
 }

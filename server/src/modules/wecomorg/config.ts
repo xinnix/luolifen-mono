@@ -3,9 +3,12 @@ import { ModuleConfig } from '@cool-midway/core';
 /**
  * 模块配置：企微通讯录同步
  *
- * 把 mono 真理源（经销商部门树 + 后台/美容师/美导成员）经企微通讯录同步 API
- * 推送到企业微信通讯录。配置（corpid + 通讯录同步 Secret + 根部门 id）保存在
- * mono 库 wecom_org_sync_config，由管理端页面维护。
+ * 把 mono 真理源（经销商部门树 + 后台/美容师/美导成员）经企微通讯录 API
+ * 推送到企业微信通讯录。读写凭据分离（企微文档 96079）：
+ * - 写（建/改/删部门与成员、清理）使用管理端页面维护的 corpid + 通讯录同步
+ *   Secret（wecom_org_sync_config 表）；
+ * - 读（现有部门/成员、差异预览、测试连接读取校验）使用系统集团自建应用凭据
+ *   （GroupWecomService：env WX_WORK_CORP_ID/WX_WORK_SECRET 优先，缺省回落 conf_conf）。
  */
 export default () => {
   return {

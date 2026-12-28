@@ -25,6 +25,8 @@
 					加入
 					<b>企业可信 IP</b>，否则会报 errcode 48009 / 60020
 					等 IP 未授权错误（在通讯录同步页把执行机出口 IP 加入企业可信 IP 即可）。
+					<br />
+					该 Secret 仅用于写入（建/改/删部门与成员、清理）；读取现有通讯录使用系统「集团自建应用」凭据（见下方「读取凭据」），请确保自建应用可见范围覆盖集团根部门。
 				</div>
 			</template>
 		</el-alert>
@@ -35,9 +37,13 @@
 				<div class="card-head">
 					<span class="card-title">连接配置</span>
 					<el-tag v-if="config.secretConfigured" type="success" size="small">
-						Secret 已配置（{{ config.secretMasked }}）
+						写凭据 Secret 已配置（{{ config.secretMasked }}）
 					</el-tag>
-					<el-tag v-else type="warning" size="small">Secret 未配置</el-tag>
+					<el-tag v-else type="warning" size="small">写凭据 Secret 未配置</el-tag>
+					<el-tag v-if="config.systemConfigured" type="success" size="small">
+						读凭据已配置（{{ config.corpIdMasked }}）
+					</el-tag>
+					<el-tag v-else type="warning" size="small">读凭据未配置</el-tag>
 				</div>
 			</template>
 
@@ -54,7 +60,24 @@
 				>
 			</el-alert>
 
+			<el-alert
+				v-if="!configLoading && !config.systemConfigured"
+				type="warning"
+				show-icon
+				:closable="false"
+				class="inline-alert"
+				title="读取凭据（集团自建应用）未配置：请设置 WX_WORK_CORP_ID / WX_WORK_SECRET 或在全局配置中填写企业微信凭据（用于读取现有通讯录，需可见范围覆盖根部门）"
+			/>
+
 			<el-form :model="configForm" label-width="130px" class="config-form">
+				<el-form-item label="写入凭据（通讯录同步）">
+					<div class="form-tip read-cred-tip">
+						管理端保存的 corpid + 「通讯录同步 Secret」<b>仅用于写入</b>
+						（创建/更新/删除部门与成员及清理）。企微自 2022-08-22
+						起对未调用过通讯录同步的新 IP 停用了该 Secret
+						的查询接口，读取现有通讯录不走它。
+					</div>
+				</el-form-item>
 				<el-form-item label="企业 ID（corpid）" required>
 					<el-input
 						v-model="configForm.corpId"
@@ -90,6 +113,21 @@
 					/>
 					<span class="form-tip inline">罗丽芬集团挂载的企业根部门 id，默认 1</span>
 				</el-form-item>
+				<el-form-item label="读取凭据（自建应用）">
+					<div class="read-cred-box">
+						<el-tag :type="config.systemConfigured ? 'success' : 'warning'" size="small">
+							{{
+								config.systemConfigured
+									? `已配置（corpid ${config.corpIdMasked}）`
+									: '未配置'
+							}}
+						</el-tag>
+						<div class="form-tip read-cred-tip">
+							只读展示，不可在本页修改：读取凭据取自集团自建应用（系统配置
+							<code>WX_WORK_CORP_ID</code> / <code>WX_WORK_SECRET</code>，缺省读取全局配置中的企业微信凭据）。预览差异、部门按名复用、成员差异对比与清理前后读取均使用该凭据，请确保自建应用<b>可见范围覆盖集团根部门</b>并具有通讯录读取权限。
+						</div>
+					</div>
+				</el-form-item>
 				<el-form-item>
 					<el-button type="primary" :loading="configSaving" @click="saveConfig">
 						保存配置
@@ -102,6 +140,33 @@
 							<el-tag :type="testResult.ok ? 'success' : 'danger'" size="large">
 								{{ testResultText }}
 							</el-tag>
+							<div
+								v-if="testResult.writeMessage || testResult.readMessage"
+								class="test-detail"
+							>
+								<div v-if="testResult.writeMessage">
+									<el-tag
+										:type="testResult.writeOk === false ? 'danger' : 'success'"
+										size="small"
+									>
+										写入凭据（通讯录同步）
+									</el-tag>
+									<span :class="{ 'test-detail-fail': testResult.writeOk === false }">
+										{{ testResult.writeMessage }}
+									</span>
+								</div>
+								<div v-if="testResult.readMessage">
+									<el-tag
+										:type="testResult.readOk === false ? 'danger' : 'success'"
+										size="small"
+									>
+										读取凭据（自建应用）
+									</el-tag>
+									<span :class="{ 'test-detail-fail': testResult.readOk === false }">
+										{{ testResult.readMessage }}
+									</span>
+								</div>
+							</div>
 						</span>
 					</transition>
 				</el-form-item>
@@ -1175,14 +1240,27 @@ const configLoading = ref(false);
 const configError = ref('');
 const configSaving = ref(false);
 const testing = ref(false);
-const testResult = ref<{ ok: boolean; message?: string; errcode?: any; errmsg?: string } | null>(
-	null
-);
+const testResult = ref<{
+	ok: boolean;
+	message?: string;
+	errcode?: any;
+	errmsg?: string;
+	writeOk?: boolean;
+	writeMessage?: string;
+	writeErrcode?: any;
+	writeErrmsg?: string;
+	readOk?: boolean;
+	readMessage?: string;
+	readErrcode?: any;
+	readErrmsg?: string;
+} | null>(null);
 const config = reactive({
 	corpId: '',
 	rootParentId: 1,
 	secretConfigured: false,
-	secretMasked: ''
+	secretMasked: '',
+	systemConfigured: false,
+	corpIdMasked: ''
 });
 
 const configForm = reactive({
@@ -1207,6 +1285,8 @@ async function loadConfig() {
 		config.rootParentId = Number(res?.rootParentId) || 1;
 		config.secretConfigured = Boolean(res?.secretConfigured);
 		config.secretMasked = res?.secretMasked || '';
+		config.systemConfigured = Boolean(res?.systemConfigured);
+		config.corpIdMasked = res?.corpIdMasked || '';
 		configForm.corpId = config.corpId;
 		configForm.rootParentId = config.rootParentId;
 		configForm.secret = '';
@@ -1246,6 +1326,8 @@ async function saveConfig() {
 		config.rootParentId = Number(res?.rootParentId) || 1;
 		config.secretConfigured = Boolean(res?.secretConfigured);
 		config.secretMasked = res?.secretMasked || '';
+		config.systemConfigured = Boolean(res?.systemConfigured);
+		config.corpIdMasked = res?.corpIdMasked || '';
 		configForm.corpId = config.corpId;
 		configForm.rootParentId = config.rootParentId;
 		configForm.secret = '';
@@ -1747,8 +1829,40 @@ onBeforeUnmount(() => {
 	max-width: 760px;
 }
 
+.read-cred-box {
+	width: 100%;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	align-items: flex-start;
+}
+
+.read-cred-tip code {
+	padding: 0 4px;
+	background: var(--el-fill-color);
+	border-radius: 3px;
+}
+
 .test-result-wrap {
 	margin-left: 12px;
+}
+
+.test-detail {
+	margin-top: 6px;
+	font-size: 12px;
+	line-height: 1.8;
+	color: var(--el-text-color-secondary);
+}
+
+.test-detail > div {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+}
+
+.test-detail-fail {
+	color: var(--el-color-danger);
 }
 
 .overview-body {
