@@ -145,6 +145,14 @@
 						<text class="lf-submark">罗丽芬经销商助手</text>
 					</view>
 
+					<!-- 企微未绑定轻提醒：本次启动内可关闭，绑定成功后自动隐藏；体验模式不显示 -->
+					<qywx-bind-hint
+						:visible="qywxBindVisible"
+						:loading="qywxBindLoading"
+						@bind="onQywxBind"
+						@dismiss="dismissQywxBind"
+					/>
+
 					<view class="lf-greet">{{ hello }}，{{ identity.name }}</view>
 					<view class="identity" @tap="onIdentityTap">
 						<view class="lf-ava identity__ava" :style="{ background: identity.bg, color: identity.fg }">
@@ -339,6 +347,7 @@
 <script lang="ts" setup>
 import ExperienceBar from "/@/components/experience-bar.vue";
 import SettlementEntryCard from "/@/components/settlement-entry-card.vue";
+import QywxBindHint from "/@/components/qywx-bind-hint.vue";
 import { computed, ref, shallowRef } from "vue";
 import AccountSwitch from "/@/components/account-switch.vue";
 import UiIcon from "/@/components/ui-icon.vue";
@@ -367,6 +376,7 @@ import {
 	getExperiencePersona,
 } from "/@/mock/experience/state";
 import { useStaffBadgeRefresh } from "/@/hooks/staff-badge";
+import { useQywxBindHint } from "/@/hooks/use-qywx-bind";
 import { toast } from "/@/utils/feedback";
 import { staffServiceErrorMessage } from "/@/utils/staff-errors";
 import { kindOf, toneOf } from "/@/utils/staff-view";
@@ -381,6 +391,15 @@ import { MY_CUSTOMERS_LABEL, withMyCustomersMetric } from "/@/utils/today-metric
 
 const user = useUserStore();
 const switcherVisible = ref(false);
+
+// 企微未绑定提示条：判定 / 去绑定（企微内直连登录绑定、普通微信内纯引导弹窗）
+const {
+	visible: qywxBindVisible,
+	binding: qywxBindLoading,
+	dismiss: dismissQywxBind,
+	onBind: onQywxBind,
+	onPageShow: onQywxBindPageShow,
+} = useQywxBindHint();
 
 // 演示上下文只在编译期开关打开时动态 import；产线不加载 demo store / 角色切换。
 const mock = shallowRef<typeof import("/@/mock/context") | null>(null);
@@ -632,7 +651,11 @@ async function loadToday() {
 	}
 }
 
-useStaffBadgeRefresh(loadToday);
+// 页面显示时先处理企微授权页返回重试（复用登录页状态机，不自动循环跳转），再刷新今日数据
+useStaffBadgeRefresh(async () => {
+	await onQywxBindPageShow();
+	await loadToday();
+});
 
 // ─── 门店健康入口(H4,按形态分流) ────────────────────────────────────────
 // 健康拉取挂在 loadToday(与 today 数据同生命周期,复用 requestSeq 防切换串号),

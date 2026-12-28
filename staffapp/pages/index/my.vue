@@ -73,6 +73,14 @@
 					</view>
 				</view>
 
+				<!-- 企微未绑定轻提醒：本次启动内可关闭，绑定成功后自动隐藏；体验模式不显示 -->
+				<qywx-bind-hint
+					:visible="qywxBindVisible"
+					:loading="qywxBindLoading"
+					@bind="onQywxBind"
+					@dismiss="dismissQywxBind"
+				/>
+
 				<!-- 工作统计卡片（GET /api/staff/stats monthly；接口失败保留 fallbackMyStats） -->
 				<view class="stats-section">
 					<view class="stats-card">
@@ -193,6 +201,7 @@ import {
 import { useI18n } from "vue-i18n";
 import Tabbar from "./components/tabbar.vue";
 import AccountSwitch from "/@/components/account-switch.vue";
+import QywxBindHint from "/@/components/qywx-bind-hint.vue";
 import { fallbackMyStats } from "./mock";
 import {
 	getMallStaff,
@@ -211,6 +220,7 @@ import {
 } from "/@/utils/settlement";
 import { loadSettlementSummary } from "/@/utils/settlement-summary";
 import { confirmLogout } from "/@/utils/logout";
+import { useQywxBindHint } from "/@/hooks/use-qywx-bind";
 
 const { router } = useCool();
 const { user } = useStore();
@@ -218,6 +228,15 @@ const { t } = useI18n();
 
 // 账号切换弹层
 const switcherVisible = ref(false);
+
+// 企微未绑定提示条：判定 / 去绑定（企微内直连登录绑定、普通微信内纯引导弹窗）
+const {
+	visible: qywxBindVisible,
+	binding: qywxBindLoading,
+	dismiss: dismissQywxBind,
+	onBind: onQywxBind,
+	onPageShow: onQywxBindPageShow,
+} = useQywxBindHint();
 
 // 体验模式：展示本地角色人设，不读写真实登录态
 const expPersona = computed(() =>
@@ -343,7 +362,8 @@ onPullDownRefresh(async () => {
 	uni.stopPullDownRefresh();
 });
 
-onShow(() => {
+onShow(async () => {
+	await onQywxBindPageShow();
 	refresh();
 	loadMyStats();
 	void loadSettlementRole().then(refreshSettlementSummary);
