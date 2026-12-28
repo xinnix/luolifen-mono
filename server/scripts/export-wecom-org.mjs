@@ -1,27 +1,43 @@
 /**
  * 导出企微通讯录导入表（一次性脚本，只读数据库）。
  *
- * 从 mono 库导出可在企业微信管理后台「通讯录 → 批量导入」使用的表格：
- * 成员 / 部门 / 问题清单 / 对照表 / 说明 五个 sheet。
+ * 严格对齐企业微信官方「通讯录批量导入」模板：
+ * - 导入文件（--out）只有一个 sheet「成员列表」：第 1-9 行填写须知，第 10 行 12 列表头
+ *   （姓名 | 账号 | 别名 | 职务 | 部门 | 性别 | 手机 | 座机 | 邮箱 | 地址 | 企业邮箱 | 视频号），
+ *   第 11 行起写成员数据；「部门」列写从最上级部门开始的完整路径，层级用 `/` 分隔，
+ *   多个部门用中文分号 `；` 分隔且第一个为主部门。
+ * - 审计文件（--audit-out）另存：部门（完整路径）、问题清单、对照表、说明，
+ *   不放进导入文件，避免企微校验失败。
+ *
+ * 正确的导入方式：
+ *   1. 先在企微管理后台清理之前导错的扁平部门/成员；
+ *   2. 管理后台「通讯录 → 批量导入 → 成员」上传本脚本的 --out 文件（成员列表）；
+ *      部门由成员模板的完整路径指定，企微会按路径建立层级；若企微要求部门先存在，
+ *      则后续走 API 方案（本脚本不调用企微 API）。
  *
  * 规则概要：
  * - 部门来自 dealer_dealer（isDeleted=0 AND status=1），总部(level0) 为根，
  *   地区经销商(level1) 挂总部，门店(isStore=1) 挂经销商；重名节点统一改名为
- *   `<原名>-<dealerCode>`，保证部门名全局唯一。
+ *   `<原名>-<dealerCode>`，名称中的 `/`→`／`、`，`→`、`、`;；`→`-`，保证路径可解析。
  * - 成员归并三类启用身份：后台管理人员 base_sys_user、美容师 user_expert、
  *   美导 user_guide；按手机号合并为一人一行，同手机号不同姓名整体不入表。
  * - 确定性 userid：有后台身份 `u<最小adminId>`，否则美容师 `e<最小expertId>`，
  *   否则美导 `g<guideId>`。
  * - staff_staff 仅作辅助对照（按手机号或 adminId 匹配已入表成员），不单独入表。
- * - 未入表/需人工确认的人与部门全部写入「问题清单」。
+ * - 未入表/需人工确认的人与部门全部写入审计文件「问题清单」。
  * - 只执行 SELECT，绝不写库。
  *
  * 用法：
  *   node scripts/export-wecom-org.mjs \
  *     --host 127.0.0.1 --port 3306 --user root --password *** --database yima-dev \
- *     --out ./wecom-org-export-20261228.xlsx \
+ *     --template /path/to/通讯录批量导入模板.xlsx \
+ *     --out ./wecom-contacts-20261228.xlsx \
+ *     --audit-out ./wecom-org-audit-20261228.xlsx \
  *     [--emit-backfill-sql ./qywx-backfill.sql] [--dry-run]
  *
+ * --template 可选：传入官方模板时保留其第 1-10 行（须知+表头+样式）原样不动，
+ * 从第 11 行起写入成员数据；未传时自建同结构的单 sheet「成员列表」工作簿。
+ * --audit-out 可选：默认 `<out 去掉扩展名>-audit.xlsx`。
  * 连接参数也支持环境变量 MYSQL_HOST / MYSQL_PORT / MYSQL_USERNAME /
  * MYSQL_PASSWORD / MYSQL_DATABASE（未传时尝试加载 server/.env）。
  */
@@ -49,7 +65,8 @@ const hasFlag = name => args.includes(name);
 
 if (hasFlag('--help') || hasFlag('-h')) {
   console.log(`用法：
-  node scripts/export-wecom-org.mjs [连接参数] [--out <path.xlsx>] [--emit-backfill-sql <path.sql>] [--dry-run]
+  node scripts/export-wecom-org.mjs [连接参数] [--template <模板.xlsx>] [--out <path.xlsx>] \
+    [--audit-out <path.xlsx>] [--emit-backfill-sql <path.sql>] [--dry-run]
 
 选项：
   --host <host>                   MySQL 主机，默认 MYSQL_HOST 或 127.0.0.1
@@ -57,10 +74,19 @@ if (hasFlag('--help') || hasFlag('-h')) {
   --user <user>                   MySQL 用户，默认 MYSQL_USERNAME 或 root
   --password <pwd>              MySQL 密码，默认 MYSQL_PASSWORD
   --database <db>                 数据库名，默认 MYSQL_DATABASE 或 lily-dev
-  --out <path.xlsx>               导出文件路径，默认 ./wecom-org-export-<YYYYMMDD>.xlsx
+  --template <path.xlsx>          企微官方「通讯录批量导入模板」路径（只读参考）；保留其
+                                  第 1-10 行须知/表头/样式，从第 11 行起写入成员；未传时
+                                  自建同结构的单 sheet「成员列表」工作簿
+  --out <path.xlsx>               导入文件路径（仅含「成员列表」sheet），
+                                  默认 ./wecom-org-export-<YYYYMMDD>.xlsx
+  --audit-out <path.xlsx>         审计文件路径（部门/问题清单/对照表/说明），
+                                  默认 <out 去掉扩展名>-audit.xlsx
   --emit-backfill-sql <path.sql>  额外生成幂等回写 qywxUserId 的 SQL（只生成不执行）
   --dry-run                       只打印统计/校验报告，不写文件
-  --help, -h                      显示本帮助`);
+  --help, -h                      显示本帮助
+
+导入方式：先在企微管理后台清理之前导错的扁平部门，再在「通讯录 → 批量导入 → 成员」
+上传 --out 文件；部门层级由成员「部门」列的完整路径（如 罗丽芬集团/经销商/门店）指定。`);
   process.exit(0);
 }
 
@@ -75,9 +101,24 @@ function requireArgValue(name) {
 
 const DRY_RUN = hasFlag('--dry-run');
 const OUT_PATH = hasFlag('--out') ? requireArgValue('--out') : defaultOutPath();
+const TEMPLATE_PATH = hasFlag('--template') ? requireArgValue('--template') : undefined;
+const AUDIT_OUT_PATH = hasFlag('--audit-out')
+  ? requireArgValue('--audit-out')
+  : defaultAuditOutPath(OUT_PATH);
 const BACKFILL_SQL_PATH = hasFlag('--emit-backfill-sql')
   ? requireArgValue('--emit-backfill-sql')
   : undefined;
+
+if (TEMPLATE_PATH && !fs.existsSync(TEMPLATE_PATH)) {
+  console.error(`模板文件不存在：${TEMPLATE_PATH}`);
+  process.exit(1);
+}
+
+function defaultAuditOutPath(outPath) {
+  const ext = path.extname(outPath);
+  const base = ext ? outPath.slice(0, -ext.length) : outPath;
+  return `${base}-audit.xlsx`;
+}
 
 function defaultOutPath() {
   const d = new Date();
@@ -107,9 +148,9 @@ const ExcelJS = require('exceljs');
 // ==================== 工具函数 ====================
 
 const PHONE_RE = /^1[0-9]{10}$/;
+// 模板须知：部门字段长度不能超过 32 个字符（按每个部门名称段与完整路径分别提示）
 const DEPT_NAME_MAX = 32;
-// 企微多部门分隔符为 `;`，部门名中不能出现分隔符/换行
-const DEPT_NAME_BAD_CHARS_RE = /[;；\r\n]+/g;
+const DEPT_PATH_TIP_MAX = 32;
 
 const trimStr = v => (v === null || v === undefined ? '' : String(v).trim());
 
@@ -121,13 +162,21 @@ function isValidPhone(p) {
   return PHONE_RE.test(p);
 }
 
-/** 部门名清洗：去除首尾空白，把 ; ； 换行 替换为空格并压缩空白 */
+/**
+ * 部门名清洗（避免破坏企微模板的路径分隔符和禁忌字符）：
+ * - `/` → 全角 `／`（层级分隔符）
+ * - `，` → `、`（模板禁止字段值含中文逗号）
+ * - `;` / `；` → `-`（多部门分隔符）
+ * - 换行/制表符 → 空格
+ */
 function cleanDeptName(raw) {
   const original = trimStr(raw);
-  const hasBadChar = /[;；\r\n]/.test(original);
-  const cleaned = hasBadChar
-    ? original.replace(DEPT_NAME_BAD_CHARS_RE, ' ').replace(/ {2,}/g, ' ').trim()
-    : original;
+  const cleaned = original
+    .replace(/\//g, '／')
+    .replace(/，/g, '、')
+    .replace(/[;；]/g, '-')
+    .replace(/[\r\n\t]+/g, ' ')
+    .trim();
   return { original, cleaned, changed: cleaned !== original };
 }
 
@@ -232,10 +281,10 @@ function buildDepartments(dealers, issues) {
   const cleaned = dealers.map(d => {
     const { original, cleaned: name, changed } = cleanDeptName(d.name);
     if (changed) {
-      issues.add('部门名称含非法分隔符已清洗', {
+      issues.add('部门名含特殊字符已替换', {
         name: original || name,
         source: `dealer#${d.id}`,
-        detail: `原名称「${original}」清洗为「${name}」`,
+        detail: `原名称「${original}」替换特殊字符后为「${name}」（/→／、，→、、;；→-）`,
       });
     }
     return { ...d, baseName: name };
@@ -379,8 +428,32 @@ function buildDepartments(dealers, issues) {
   }
   roots.forEach((r, idx) => {
     sortByNode.set(r.id, idx + 1);
+    r.parentPath = '';
+    r.path = r.finalName;
   });
   for (const r of roots) walk(r, 0);
+
+  // 完整路径：父路径 + / + 部门名称（在 walk 前已给根节点赋值；这里补齐子节点）
+  // walk 中插入顺序为先序，父节点一定先于子节点处理
+  function computePaths(node) {
+    if (node.path) return node.path;
+    const parent = byId.get(Number(node.parentId));
+    node.parentPath = parent ? computePaths(parent) : '';
+    node.path = node.parentPath ? `${node.parentPath}/${node.finalName}` : node.finalName;
+    return node.path;
+  }
+  for (const { node } of orderedNodes) computePaths(node);
+
+  // 模板须知：部门字段长度不能超过 32 个字符；超长路径仍正常导出，仅记录问题清单
+  for (const { node } of orderedNodes) {
+    if (node.path.length > DEPT_PATH_TIP_MAX) {
+      issues.add('部门路径超过32字符（模板提示上限）', {
+        name: node.finalName,
+        source: `dealer#${node.id}`,
+        detail: `部门路径「${node.path}」长度 ${node.path.length} 字符（模板提示上限 ${DEPT_PATH_TIP_MAX}）`,
+      });
+    }
+  }
 
   return { exported, orderedNodes, preorderIndex };
 }
@@ -629,6 +702,7 @@ function buildMembers(data, deptInfo, issues) {
         ...guideIds.map(id => `guide#${id}`),
       ],
       deptNames: deptIds.map(id => deptById.get(id).finalName),
+      deptPaths: deptIds.map(id => deptById.get(id).path),
       preorder: preorderIndex.get(deptIds[0]) ?? Number.MAX_SAFE_INTEGER,
     });
   }
@@ -697,19 +771,38 @@ function buildMembers(data, deptInfo, issues) {
 
 // ==================== 输出 ====================
 
-const SHEET_MEMBER_HEADERS = [
+const SHEET_MEMBER = '成员列表';
+// 企微官方「通讯录批量导入」模板第 10 行表头（固定 12 列）
+const MEMBER_HEADERS = [
   '姓名',
   '账号',
-  '手机',
-  '邮箱',
-  '部门',
-  '直属上级',
+  '别名',
   '职务',
-  '是否部门负责人',
+  '部门',
+  '性别',
+  '手机',
+  '座机',
+  '邮箱',
+  '地址',
+  '企业邮箱',
+  '视频号',
 ];
-const SHEET_DEPT_HEADERS = ['部门名称', '上级部门', '排序'];
+const SHEET_DEPT_HEADERS = ['部门路径', '部门名称', '上级部门路径', '类型', 'dealerId', 'dealerCode'];
 const SHEET_ISSUE_HEADERS = ['序号', '问题类型', '姓名', '手机号', '来源与ID', '详情'];
 const SHEET_MAP_HEADERS = ['账号', '姓名', '手机号', '身份明细', '主部门', '全部部门', '职务'];
+
+// 未传 --template 时自建的填写须知（精简版，与官方模板第 1-9 行内容一致）
+const TEMPLATE_NOTE_LINES = [
+  '填写须知：',
+  '1、不能在该Excel表中对成员信息类别进行增加、删除或修改；',
+  '2、Excel中红色字段为必填字段,黑色字段为选填字段（手机和邮箱需选其一填写），字段值里请不要填入“，”字符；',
+  '3、账号：成员的唯一标识，由1-64个字母、数字、点(.)、减号(-)或下划线(_)组成，账号相同会进行覆盖导入【账号初始设定后则不支持修改】；',
+  '4、部门：上下级部门间用‘/’隔开，且从最上级部门开始，例如"腾讯公司/微信事业群/广州研发部"。若存在属于多个部门的情况，不同部门之间用“；”隔开。第一个填写的部门默认为成员的主部门。部门若为空，则自动将成员添加到选择的目录下。部门字段长度不能超过32个字符；',
+  '5、支持国内、国际手机号（国内手机号直接输入手机号即可；国际手机号必须包含加号以及国家地区码）；',
+  '6、网页类型字段：网页名称与网页地址之间用‘；’隔开，并且网页地址以http://或https://开头；',
+  '7、企业邮箱：成员加入企业后直接可用。邮箱名由1-32个字母、数字、点(.)、减号(-)或下划线(_)组成，后缀必须填写当前企业的域名；',
+  '8、视频号：填写视频号名字，对应的视频号必须已绑定到企业微信；',
+];
 
 function styleHeader(ws) {
   ws.getRow(1).font = { bold: true };
@@ -721,56 +814,138 @@ function setCellText(cell, value) {
   cell.numFmt = '@';
 }
 
-async function writeXlsx(outPath, deptInfo, members, issues) {
+function deptTypeLabel(node) {
+  if (Number(node.level) === 0) return '总部';
+  if (Number(node.level) === 1) return '经销商';
+  if (Number(node.isStore) === 1) return '门店';
+  return `level${node.level}`;
+}
+
+/** 写入一行成员（按模板 12 列映射；部门列为完整路径，多部门用中文分号 ；分隔） */
+function writeMemberRow(row, m) {
+  const values = [
+    m.name, // 姓名
+    m.userid, // 账号
+    '', // 别名
+    m.title, // 职务
+    m.deptPaths.join('；'), // 部门（完整路径；主部门在前）
+    '', // 性别
+    m.phone, // 手机（文本）
+    '', // 座机
+    '', // 邮箱
+    '', // 地址
+    '', // 企业邮箱
+    '', // 视频号
+  ];
+  values.forEach((v, idx) => {
+    setCellText(row.getCell(idx + 1), v);
+  });
+}
+
+function writeMemberRows(ws, members) {
+  for (let i = 0; i < members.length; i++) {
+    // 第 1-10 行为须知+表头（或保留模板原样），成员从第 11 行开始
+    writeMemberRow(ws.getRow(11 + i), members[i]);
+  }
+}
+
+/**
+ * 生成导入文件：唯一 sheet「成员列表」，严格对齐企微官方通讯录批量导入模板。
+ * 传入 --template 时保留模板第 1-10 行（须知+表头+样式）原样不动，
+ * 删除模板示例数据行后从第 11 行起写入成员。
+ */
+async function writeImportXlsx(outPath, templatePath, members) {
   const wb = new ExcelJS.Workbook();
   wb.creator = 'luolifen-mono export-wecom-org';
   wb.created = new Date();
 
-  // Sheet 1 成员
-  const wsMember = wb.addWorksheet('成员');
-  wsMember.columns = SHEET_MEMBER_HEADERS.map((h, i) => ({
-    header: h,
-    key: h,
-    width: [14, 14, 14, 18, 40, 14, 24, 16][i],
-  }));
-  styleHeader(wsMember);
-  for (const m of members) {
-    const row = wsMember.addRow([]);
-    setCellText(row.getCell(1), m.name);
-    setCellText(row.getCell(2), m.userid);
-    setCellText(row.getCell(3), m.phone);
-    setCellText(row.getCell(4), ''); // 邮箱留空
-    setCellText(row.getCell(5), m.deptNames.join(';'));
-    setCellText(row.getCell(6), ''); // 直属上级留空
-    setCellText(row.getCell(7), m.title);
-    setCellText(row.getCell(8), ''); // 是否部门负责人留空
+  let ws;
+  if (templatePath) {
+    await wb.xlsx.readFile(templatePath);
+    ws = wb.getWorksheet(SHEET_MEMBER);
+    if (!ws) {
+      throw new Error(
+        `模板缺少「${SHEET_MEMBER}」sheet（实际：${wb.worksheets.map(w => w.name).join(', ')}）：${templatePath}`
+      );
+    }
+    // 校验第 10 行 12 列表头与预期一致
+    const headerRow = ws.getRow(10);
+    for (let c = 1; c <= MEMBER_HEADERS.length; c++) {
+      const actual = trimStr(headerRow.getCell(c).value);
+      if (actual !== MEMBER_HEADERS[c - 1]) {
+        throw new Error(
+          `模板第 10 行第 ${c} 列表头为「${actual}」，与预期「${MEMBER_HEADERS[c - 1]}」不一致：${templatePath}`
+        );
+      }
+    }
+    // 导入文件只保留「成员列表」这一个 sheet
+    for (const other of [...wb.worksheets]) {
+      if (other.name !== SHEET_MEMBER) wb.removeWorksheet(other.id);
+    }
+    // 删除模板自带的示例数据行（第 11 行起），保留第 1-10 行原样
+    if (ws.rowCount >= 11) {
+      ws.spliceRows(11, ws.rowCount - 10);
+    }
+    writeMemberRows(ws, members);
+  } else {
+    ws = wb.addWorksheet(SHEET_MEMBER);
+    // 第 1-9 行：填写须知 + 合并单元格 A1:L1 ... A9:L9
+    TEMPLATE_NOTE_LINES.forEach((line, idx) => {
+      const r = idx + 1;
+      const row = ws.getRow(r);
+      setCellText(row.getCell(1), line);
+      row.getCell(1).alignment = { wrapText: true, vertical: 'top' };
+      ws.mergeCells(`A${r}:L${r}`);
+    });
+    // 第 10 行：12 列表头
+    const headerRow = ws.getRow(10);
+    MEMBER_HEADERS.forEach((h, idx) => {
+      const cell = headerRow.getCell(idx + 1);
+      setCellText(cell, h);
+      cell.font = { bold: true, size: 16, name: '宋体' };
+    });
+    // 列宽对齐官方模板
+    [20, 18, 18, 18, 28, undefined, 20, 20, 28, 20, 28, 20].forEach((w, idx) => {
+      if (w) ws.getColumn(idx + 1).width = w;
+    });
+    // 第 11 行起：成员数据
+    writeMemberRows(ws, members);
   }
 
-  // Sheet 2 部门
+  await fs.promises.mkdir(path.dirname(path.resolve(outPath)), { recursive: true });
+  await wb.xlsx.writeFile(outPath);
+}
+
+/** 生成审计文件：部门 / 问题清单 / 对照表 / 说明（不进导入文件） */
+async function writeAuditXlsx(auditPath, deptInfo, members, issues) {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'luolifen-mono export-wecom-org';
+  wb.created = new Date();
+
+  // Sheet 部门：完整路径
   const wsDept = wb.addWorksheet('部门');
   wsDept.columns = SHEET_DEPT_HEADERS.map((h, i) => ({
     header: h,
     key: h,
-    width: [40, 40, 8][i],
+    width: [70, 34, 60, 10, 10, 18][i],
   }));
   styleHeader(wsDept);
-  for (const { node, sort } of deptInfo.orderedNodes) {
-    const parentName =
-      node.level === 0 || node.parentId == null
-        ? ''
-        : deptInfo.exported.get(Number(node.parentId))?.finalName || '';
+  for (const { node } of deptInfo.orderedNodes) {
     const row = wsDept.addRow([]);
-    setCellText(row.getCell(1), node.finalName);
-    setCellText(row.getCell(2), parentName);
-    setCellText(row.getCell(3), String(sort));
+    setCellText(row.getCell(1), node.path);
+    setCellText(row.getCell(2), node.finalName);
+    setCellText(row.getCell(3), node.parentPath || '');
+    setCellText(row.getCell(4), deptTypeLabel(node));
+    setCellText(row.getCell(5), String(node.id));
+    setCellText(row.getCell(6), node.dealerCode || '');
   }
 
-  // Sheet 3 问题清单
+  // Sheet 问题清单
   const wsIssue = wb.addWorksheet('问题清单');
   wsIssue.columns = SHEET_ISSUE_HEADERS.map((h, i) => ({
     header: h,
     key: h,
-    width: [8, 34, 16, 16, 34, 80][i],
+    width: [8, 36, 16, 16, 34, 80][i],
   }));
   styleHeader(wsIssue);
   issues.sorted().forEach((it, idx) => {
@@ -783,12 +958,12 @@ async function writeXlsx(outPath, deptInfo, members, issues) {
     setCellText(row.getCell(6), it.detail);
   });
 
-  // Sheet 4 对照表
+  // Sheet 对照表
   const wsMap = wb.addWorksheet('对照表');
   wsMap.columns = SHEET_MAP_HEADERS.map((h, i) => ({
     header: h,
     key: h,
-    width: [14, 16, 16, 40, 34, 60, 24][i],
+    width: [14, 16, 16, 40, 70, 90, 24][i],
   }));
   styleHeader(wsMap);
   for (const m of members) {
@@ -797,25 +972,26 @@ async function writeXlsx(outPath, deptInfo, members, issues) {
     setCellText(row.getCell(2), m.name);
     setCellText(row.getCell(3), m.phone);
     setCellText(row.getCell(4), m.identityDetailParts.join(', '));
-    setCellText(row.getCell(5), m.deptNames[0] || '');
-    setCellText(row.getCell(6), m.deptNames.join(';'));
+    setCellText(row.getCell(5), m.deptPaths[0] || '');
+    setCellText(row.getCell(6), m.deptPaths.join('；'));
     setCellText(row.getCell(7), m.title);
   }
 
-  // Sheet 5 说明
+  // Sheet 说明
   const wsNote = wb.addWorksheet('说明');
   wsNote.columns = [{ header: '说明', key: 'note', width: 120 }];
   styleHeader(wsNote);
   const notes = [
-    '1. 本文件由 luolifen-mono 的 server/scripts/export-wecom-org.mjs 从 mono 数据库只读导出，用于企业微信管理后台「通讯录 → 批量导入」。',
-    '2. 导入顺序：先导入「部门」sheet 建立组织架构，再导入「成员」sheet；企微管理后台列名如与官方模板不一致，请先下载官方模板，按列把本表内容粘贴进对应列。',
-    '3. 成员「账号」即预定的企业微信 userid（确定性生成：后台身份 u<最小adminId>，否则美容师 e<最小expertId>，否则美导 g<guideId>），导入成功后可用于回写 mono 的 qywxUserId。若同时生成了回写 SQL，请先按本表核对企微实际 userid 再手工执行。',
-    '4. 成员「部门」列多个部门以英文分号 ; 分隔，主部门在前；「部门」sheet 中以「上级部门」引用父部门最终名称。',
-    '5. 部门重名已使用 dealerCode 消歧，例如「克丽缇娜-D-HUN-074」；所有部门名称全局唯一，确保引用无歧义。',
-    '6. 手机号以文本格式保存；邮箱、直属上级、是否部门负责人本次留空。',
-    '7. 未入表或需要人工确认的人员与部门全部列在「问题清单」sheet（同手机号姓名不一致、手机号缺失或格式非法、归属部门无效、已停用/禁用、员工端账号未匹配等），请人工处理后单独导入。',
-    '8. 「对照表」用于导入后核对与回写 qywxUserId，包含账号、姓名、手机号、身份明细（如 admin#8730, expert#101, staff#99）、主部门、全部部门与职务。',
-    '9. 导出时间：' + new Date().toLocaleString('zh-CN', { hour12: false }),
+    '1. 本文件是审计文件，不用于导入企微；导入文件为 --out（只含唯一 sheet「成员列表」，对齐企微官方「通讯录批量导入」模板）。',
+    '2. 正确导入方式：先在企业微信管理后台清理之前导错的扁平部门/成员，再在「通讯录 → 批量导入 → 成员」上传 --out 文件；成员「部门」列写的是从最上级部门开始的完整路径（层级用 / 分隔，如 罗丽芬集团/长春佳人洁品化妆品有限公司/金泽堂），多个部门用中文分号 ； 分隔且第一个为主部门。若企微要求部门先存在，则后续走 API 方案。',
+    '3. 「部门」sheet 列出全部导出部门：部门路径、部门名称、上级部门路径、类型（总部/经销商/门店）、dealerId、dealerCode；可用于核对路径与排查。',
+    '4. 成员「账号」即预定企业微信 userid（后台身份 u<最小adminId>，否则美容师 e<最小expertId>，否则美导 g<guideId>）；账号相同会覆盖导入，初始设定后不可修改。若生成了回写 SQL，请先按「对照表」核对企微实际 userid 再手工执行。',
+    '5. 部门名称清洗：`/`→`／`、`，`→`、`、`;`/`；`→`-`；全局重名统一加 `-<dealerCode>` 后缀，所有部门名与路径全局唯一，改名记录见「问题清单」。',
+    '6. 企微模板提示部门字段长度不能超过 32 个字符；超长部门路径仍正常写入成员，仅在「问题清单」列出便于企微拒收时定位。',
+    '7. 手机号以文本格式写入；性别、别名、座机、邮箱、地址、企业邮箱、视频号本次留空。',
+    '8. 未入表或需要人工确认的人员与部门全部列在「问题清单」（如：部门名含特殊字符已替换、部门重名已改名、部门路径超过32字符、同手机号姓名不一致、手机号缺失或格式非法、归属部门无效、已停用/禁用、员工端账号未匹配等）。',
+    '9. 「对照表」含账号、姓名、手机号、身份明细（如 admin#8730, expert#101, staff#99）、主部门、全部部门（完整路径）与职务，用于导入后核对与回写 qywxUserId。',
+    '10. 导出时间：' + new Date().toLocaleString('zh-CN', { hour12: false }),
   ];
   for (const line of notes) {
     const row = wsNote.addRow([]);
@@ -823,8 +999,8 @@ async function writeXlsx(outPath, deptInfo, members, issues) {
     row.getCell(1).alignment = { wrapText: true, vertical: 'top' };
   }
 
-  await fs.promises.mkdir(path.dirname(path.resolve(outPath)), { recursive: true });
-  await wb.xlsx.writeFile(outPath);
+  await fs.promises.mkdir(path.dirname(path.resolve(auditPath)), { recursive: true });
+  await wb.xlsx.writeFile(auditPath);
 }
 
 function buildBackfillSql(members) {
@@ -889,6 +1065,12 @@ function printReport(data, deptInfo, members, issues) {
   console.log(`美容师启用: ${data.experts.filter(e => Number(e.status) === 1).length}`);
   console.log(`美导启用: ${data.guides.filter(g => Number(g.status) === 1).length}`);
   console.log(`员工端 staff 有效行: ${data.staffs.filter(s => Number(s.status) === 1).length}`);
+  const longPaths = deptInfo.orderedNodes.filter(d => d.node.path.length > DEPT_PATH_TIP_MAX);
+  console.log(
+    `部门完整路径超过${DEPT_PATH_TIP_MAX}字符: ${longPaths.length}${
+      longPaths.length ? `（最长 ${Math.max(...longPaths.map(d => d.node.path.length))}）` : ''
+    }`
+  );
   console.log(`成员导出: ${members.length}`);
   console.log(`问题清单: ${issues.items.length}`);
   for (const [type, count] of byType) {
@@ -931,8 +1113,10 @@ async function main() {
       return;
     }
 
-    await writeXlsx(OUT_PATH, deptInfo, members, issues);
-    console.log(`\n已导出 xlsx: ${path.resolve(OUT_PATH)}`);
+    await writeImportXlsx(OUT_PATH, TEMPLATE_PATH, members);
+    console.log(`\n已导出导入文件（成员列表）: ${path.resolve(OUT_PATH)}`);
+    await writeAuditXlsx(AUDIT_OUT_PATH, deptInfo, members, issues);
+    console.log(`已导出审计文件: ${path.resolve(AUDIT_OUT_PATH)}`);
 
     if (BACKFILL_SQL_PATH) {
       const sql = buildBackfillSql(members);
