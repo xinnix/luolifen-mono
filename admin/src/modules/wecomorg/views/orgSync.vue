@@ -1665,6 +1665,10 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .wecom-org-sync-page {
+	/* 框架 .app-views 是固定高度 + overflow:hidden 的容器；本页由多张卡片纵向堆叠，必须让页面自身可滚动，否则下方同步记录分页与危险区会被裁剪不可见 */
+	height: 100%;
+	overflow-y: auto;
+	box-sizing: border-box;
 	padding: 16px;
 }
 
