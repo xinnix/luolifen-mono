@@ -27,9 +27,9 @@ import { markQywxOauthReturned } from "/@/utils/qywx-oauth";
 
 const wx = useWx();
 
-// 授权 H5 入口：美丽俱乐部（meiliclub）对外基址 + /api/staff/qywx-oauth/start
-// （meiliclub 自行生成签名 state 并完成授权回调匹配，不再依赖 bindToken 参数）
-const startUrl = computed(() => buildQywxOauthStartUrl(config.mallHost));
+// 授权 H5 入口：归属 mono 集团员工企微应用（config.baseUrl + /app/staff/login/qywx-oauth/start）
+// （后端自行生成签名 state 并完成授权回调匹配，仍无需 bindToken 参数）
+const startUrl = computed(() => buildQywxOauthStartUrl(config.baseUrl));
 
 // 仅微信小程序 + 企微环境 + 非体验模式时拉起 web-view
 const canAuthorize = computed(

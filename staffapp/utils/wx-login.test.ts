@@ -235,15 +235,18 @@ describe("企微 OAuth2 授权响应解析与授权地址", () => {
 		expect(getQywxOauthEnabled(null)).toBe(false);
 	});
 
-	it("拼接美丽俱乐部授权 H5 入口地址，兼容尾斜杠与空值", () => {
-		expect(buildQywxOauthStartUrl("https://meiliclub.classmaster.cn")).toBe(
-			"https://meiliclub.classmaster.cn/api/staff/qywx-oauth/start"
+	it("拼接 mono 集团员工企微应用授权 H5 入口地址，兼容 dev/staging/prod、尾斜杠与空值", () => {
+		expect(buildQywxOauthStartUrl("http://127.0.0.1:8082")).toBe(
+			"http://127.0.0.1:8082/app/staff/login/qywx-oauth/start"
 		);
-		expect(buildQywxOauthStartUrl("https://meiliclub.classmaster.cn/")).toBe(
-			"https://meiliclub.classmaster.cn/api/staff/qywx-oauth/start"
+		expect(buildQywxOauthStartUrl("http://127.0.0.1:8082///")).toBe(
+			"http://127.0.0.1:8082/app/staff/login/qywx-oauth/start"
 		);
-		expect(buildQywxOauthStartUrl("https://meiliclub-dev.classmaster.cn///")).toBe(
-			"https://meiliclub-dev.classmaster.cn/api/staff/qywx-oauth/start"
+		expect(buildQywxOauthStartUrl("https://yima.classmaster.cn/api/")).toBe(
+			"https://yima.classmaster.cn/api/app/staff/login/qywx-oauth/start"
+		);
+		expect(buildQywxOauthStartUrl("  https://staging-yima.luolifen.cn/api///  ")).toBe(
+			"https://staging-yima.luolifen.cn/api/app/staff/login/qywx-oauth/start"
 		);
 		expect(buildQywxOauthStartUrl("")).toBe("");
 		expect(buildQywxOauthStartUrl("   ")).toBe("");
