@@ -214,6 +214,8 @@ export interface TaskFixture {
 	next: string;
 	canUrge?: boolean;
 	customerId?: string;
+	/** 顾客企微外部联系人 external_userid（「去会话」按钮用；空串=无关联企微） */
+	externalUserId?: string;
 	codeValue?: string;
 	expiryDate?: string;
 	taskType?: string;
@@ -229,12 +231,16 @@ export interface RoleFixture {
 	doneTasks: TaskFixture[];
 }
 
-function customerLink(name: string): { customerId?: string; phone?: string } {
-	const map: Record<string, { customerId: string; phone: string }> = {
-		王艳: { customerId: "wyy", phone: "13800000216" },
+function customerLink(name: string): {
+	customerId?: string;
+	phone?: string;
+	externalUserId?: string;
+} {
+	const map: Record<string, { customerId: string; phone: string; externalUserId?: string }> = {
+		王艳: { customerId: "wyy", phone: "13800000216", externalUserId: "wm_wangyan_demo_001" },
 		钱初: { customerId: "qc", phone: "13700008842" },
 		许棠: { customerId: "xt", phone: "15000003390" },
-		李姐: { customerId: "g1", phone: "13900003027" },
+		李姐: { customerId: "g1", phone: "13900003027", externalUserId: "wm_li_jie_demo_001" },
 		王姐: { customerId: "g2", phone: "13600007715" },
 		张阿姨: { customerId: "g3", phone: "13500006048" },
 		陈女士: { customerId: "g4", phone: "15800002210" },
@@ -243,9 +249,16 @@ function customerLink(name: string): { customerId?: string; phone?: string } {
 	return map[name] || {};
 }
 
-function withCustomer(task: Omit<TaskFixture, "phone" | "customerId">): TaskFixture {
+function withCustomer(
+	task: Omit<TaskFixture, "phone" | "customerId" | "externalUserId">
+): TaskFixture {
 	const link = customerLink(task.title);
-	return { ...task, phone: link.phone || "", customerId: link.customerId || "" };
+	return {
+		...task,
+		phone: link.phone || "",
+		customerId: link.customerId || "",
+		externalUserId: link.externalUserId || "",
+	};
 }
 
 export const ROLE_DATA: Record<string, RoleFixture> = {
@@ -1379,6 +1392,7 @@ const CUSTOMER_BASE: Record<string, any> = {
 		lastOrderAt: isoAt(-1, 17, 3),
 		boundAt: "昨天",
 		role: "expert",
+		externalUserId: "wm_wangyan_demo_001",
 		recentOrders: [
 			{
 				id: "o-wyy-1",
@@ -1507,8 +1521,9 @@ const GUIDE_CUSTOMER_SEEDS: Array<{
 	lastDays: number;
 	staff: string;
 	note: string;
+	externalUserId?: string;
 }> = [
-	{ id: "g1", name: "李姐", level: "钻致会员", phone: "139 **** 3027", points: 2640, lastDays: 45, staff: "周敏", note: "45 天前买了屏障修护精华 × 2，按每天 2 泵算，这周用完" },
+	{ id: "g1", name: "李姐", level: "钻致会员", phone: "139 **** 3027", points: 2640, lastDays: 45, staff: "周敏", note: "45 天前买了屏障修护精华 × 2，按每天 2 泵算，这周用完", externalUserId: "wm_li_jie_demo_001" },
 	{ id: "g2", name: "王姐", level: "润活会员", phone: "136 **** 7715", points: 980, lastDays: 12, staff: "周敏", note: "12 天前买了菁萃面霜 × 1；朋友是敏感肌" },
 	{ id: "g3", name: "张阿姨", level: "钻致会员", phone: "135 **** 6048", points: 4120, lastDays: 9, staff: "周敏", note: "后天生日，偏爱身体护理线" },
 	{ id: "g4", name: "陈女士", level: "润活会员", phone: "158 **** 2210", points: 300, lastDays: 3, staff: "周敏", note: "3 天前买了舒缓乳液 × 1，首次购买" },
@@ -1531,6 +1546,7 @@ for (const seed of GUIDE_CUSTOMER_SEEDS) {
 		lastOrderAt: isoAt(-seed.lastDays, 15, 0),
 		boundAt: `${seed.lastDays} 天前`,
 		role: "guide",
+		externalUserId: seed.externalUserId || null,
 		recentOrders: [
 			{
 				id: `o-${seed.id}-1`,

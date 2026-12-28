@@ -54,6 +54,8 @@ export interface Task {
 	dueKind?: "" | "warn" | "overdue";
 	/** 挂靠顾客 id（M3-F 演示「查看顾客」跳转用） */
 	customerId?: string;
+	/** 顾客企微外部联系人 external_userid（演示「去会话」按钮用） */
+	externalUserId?: string;
 	points?: string[];
 	script?: string;
 	alt?: string;
@@ -176,6 +178,7 @@ export const ROLES: Record<RoleKey, Role> = {
 				sub: "焕活精华露快用完了",
 				due: "今天",
 				customerId: "c1",
+				externalUserId: "wm_li_jie_demo_001",
 				points: [
 					"45 天前买了焕活精华露 30ml × 2，按每天 2 泵算，这周用完",
 					"累计购买 4 次，认抗初老这条线",
@@ -1194,6 +1197,8 @@ export interface CustomerDetailData {
 	tasks: CustomerTaskRow[];
 	itemcode: CustomerItemcodeRow[] | null;
 	contactLinked: boolean;
+	/** 顾客企微外部联系人 external_userid；null=未关联企微 */
+	externalUserId: string | null;
 }
 
 export const CUSTOMERS: CustomerRow[] = [
@@ -1357,6 +1362,7 @@ export const CUSTOMER_DETAIL: Record<string, CustomerDetailData> = {
 			},
 		],
 		contactLinked: true,
+		externalUserId: "wm_li_jie_demo_001",
 	},
 	c2: {
 		profile: {
@@ -1404,6 +1410,7 @@ export const CUSTOMER_DETAIL: Record<string, CustomerDetailData> = {
 		],
 		itemcode: null,
 		contactLinked: false,
+		externalUserId: null,
 	},
 	c3: {
 		profile: {
@@ -1465,5 +1472,6 @@ export const CUSTOMER_DETAIL: Record<string, CustomerDetailData> = {
 		],
 		itemcode: [],
 		contactLinked: true,
+		externalUserId: null,
 	},
 };

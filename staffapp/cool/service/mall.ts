@@ -1151,6 +1151,8 @@ export interface MallStaffTaskDetail extends MallStaffTask {
 	expiryDate: string;
 	/** 商城任务类型（copilot_tasks.taskType，如 PERFORMANCE_DEADLINE）；空串=未知 */
 	taskType: string;
+	/** 顾客企微外部联系人 external_userid；空串=无企微顾客（不显示「去会话」） */
+	externalUserId: string;
 }
 
 export interface MallStaffBriefItem {
@@ -1316,6 +1318,8 @@ function normalizeTaskDetail(raw: any, fallbackId = ""): MallStaffTaskDetail {
 		codeValue: text(payload.codeValue),
 		expiryDate: text(payload.expiryDate),
 		taskType: text(body.taskType),
+		// 企微外部联系人 external_userid（任务顾客去会话用）；空串=无关联企微顾客
+		externalUserId: text(pickFirst(body.externalUserId, body.external_userid, ""), ""),
 	};
 }
 
@@ -2819,6 +2823,8 @@ export interface MallStaffCustomerDetail {
 	tasks: MallStaffCustomerTaskRef[];
 	itemcode: MallStaffCustomerItemcode[] | null;
 	contactLinked: boolean;
+	/** 顾客企微外部联系人 external_userid；null=未关联企微（不显示「去会话」） */
+	externalUserId: string | null;
 }
 
 /** 写记忆表单的 type 选项（value=meiliclub ContactMemoryType 枚举）。
@@ -3034,6 +3040,10 @@ export async function mallStaffCustomerDetail(id: string): Promise<MallStaffCust
 			.slice(0, 20),
 		itemcode: normalizeCustomerItemcodes(pickFirst(body.itemcode, body.itemCodes, body.codes)),
 		contactLinked: body.contactLinked === true,
+		// 企微外部联系人 external_userid（顾客详情「去会话」用）；缺失/空串归一为 null
+		externalUserId: nullableText(
+			pickFirst(body.externalUserId, body.external_userid, profileRaw.externalUserId)
+		),
 	};
 }
 

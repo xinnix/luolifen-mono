@@ -86,6 +86,7 @@ function wireTask(t: F.TaskFixture, baseStatus: "PENDING" | "DONE") {
 		canUrge: !!t.canUrge,
 		userId: t.customerId || "",
 		taskType: t.taskType || "",
+		externalUserId: t.externalUserId || "",
 		payload: {
 			codeValue: t.codeValue || "",
 			expiryDate: t.expiryDate || "",
@@ -305,6 +306,7 @@ function wireCustomerDetail(base: any, id: string) {
 		tasks: base.tasks || [],
 		itemcode: base.itemcode || null,
 		contactLinked: base.contactLinked !== false,
+		externalUserId: base.externalUserId || null,
 	};
 }
 
