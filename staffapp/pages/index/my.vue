@@ -161,6 +161,13 @@
 							settlementUnsettledText
 						}}</text>
 					</cl-list-item>
+
+					<!-- 退出登录：仅真实登录态显示；体验模式走上方「退出体验」，不暴露真实登出 -->
+					<cl-list-item v-if="!expPersona" :label="t('退出登录')" @tap="onLogout">
+						<template #icon>
+							<cl-icon name="exit" :size="40" />
+						</template>
+					</cl-list-item>
 				</cl-list>
 			</view>
 		</view>
@@ -203,6 +210,7 @@ import {
 	type SettlementRoleKind,
 } from "/@/utils/settlement";
 import { loadSettlementSummary } from "/@/utils/settlement-summary";
+import { confirmLogout } from "/@/utils/logout";
 
 const { router } = useCool();
 const { user } = useStore();
@@ -320,6 +328,13 @@ function onSwitchTap() {
 function onExitExperience() {
 	exitExperience();
 	uni.reLaunch({ url: EXPERIENCE_ROLES_URL });
+}
+
+// 退出登录：二次确认后调用 store logout（清会话并 reLaunch 登录页）
+async function onLogout() {
+	if (await confirmLogout()) {
+		user.logout();
+	}
 }
 
 onPullDownRefresh(async () => {
