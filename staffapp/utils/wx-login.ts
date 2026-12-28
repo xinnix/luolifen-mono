@@ -13,6 +13,46 @@ export const QYWX_NOT_BOUND_GUIDE = "首次使用企业微信登录，请先验�
  * code 一次性且有时效，复用 onShow 缓存的旧 code 会导致服务端 jscode2session 失败，
  * 取不到 code 时抛出可读错误（由登录页统一提示）。
  */
+/**
+ * 企微未绑定员工账号且服务端未开启 OAuth 授权（或非企微环境/缺 bindToken）时，
+ * 登录页的回落状态：只切到微信 Tab 并展示引导文案，由用户手动点击「微信登录」/「账号登录」。
+ * 注意：不能在网络回调等异步上下文中自动调用 wxLogin —— getUserProfile 必须由用户 tap 手势触发。
+ */
+export function getQywxLegacyFallbackState(): {
+	activeTab: "wx";
+	loginStep: number;
+	bindError: string;
+	qywxOauthPrompt: boolean;
+	qywxBindGuide: string;
+} {
+	return {
+		activeTab: "wx",
+		loginStep: 1,
+		bindError: "",
+		qywxOauthPrompt: false,
+		qywxBindGuide: QYWX_NOT_BOUND_GUIDE,
+	};
+}
+
+/**
+ * 微信登录调用顺序：
+ * 1) 先同步发起 miniLogin（内部 wx.getUserProfile 需要 tap 手势）；
+ * 2) 拿到授权结果后再取企微 code/bindToken；
+ * 3) 拼装绑定参数随 mini 登录请求携带。
+ */
+export async function runWxLoginSequence(deps: {
+	miniLogin: () => Promise<{ code: string; [key: string]: any }>;
+	ensureQywxCode: () => Promise<void>;
+	getBindParams: () => { qywxBindToken?: string; qywxCode?: string };
+}): Promise<{
+	res: { code: string; [key: string]: any };
+	bindParams: { qywxBindToken?: string; qywxCode?: string };
+}> {
+	const res = await deps.miniLogin();
+	await deps.ensureQywxCode();
+	return { res, bindParams: deps.getBindParams() };
+}
+
 export async function fetchFreshWxLoginCode(
 	getCode: () => Promise<string | undefined | null>,
 	fallbackMessage = "微信登录失败，请重试"

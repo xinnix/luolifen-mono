@@ -42,7 +42,8 @@ export interface QywxOauthActionInput {
  * 未绑定员工账号（QYWX_NOT_BOUND）后的下一步动作：
  * - oauth：企微环境 + 服务端开启授权 + 有 bindToken，且不是刚从授权页返回 → 自动跳授权页
  * - oauth-prompt：刚从授权页返回仍未绑定 → 停留登录页展示引导与手动按钮，不再自动跳转
- * - wx-fallback：oauth 未开启/非企微环境/缺 bindToken → 保持旧行为回落微信登录
+ * - wx-fallback：oauth 未开启/非企微环境/缺 bindToken → 停留登录页展示引导与手动按钮，
+ *   不自动调用 wxLogin（网络回调里自动 getUserProfile 不是用户手势，必然失败）
  */
 export function resolveQywxNotBoundAction(input: QywxOauthActionInput): QywxNotBoundAction {
 	const { oauthEnabled, inWorkEnv, bindToken, fromOauthReturn } = input;
@@ -121,7 +122,7 @@ export interface QywxOauthFlowDeps {
 	onSuccess(result: any): void | Promise<void>;
 	/** 非未绑定类失败提示 */
 	onError(message: string): void;
-	/** oauthEnabled=false 旧行为回落（展示 qywxBindGuide 并自动 wxLogin） */
+	/** oauthEnabled=false/非企微/缺 bindToken 回落：仅展示引导与手动按钮，不自动调 wxLogin */
 	onLegacyFallback(bindToken: string): void | Promise<void>;
 	/** 跳转授权页（实现方需先写 pending 标记再 navigateTo） */
 	onOauthRedirect(bindToken: string): void;
