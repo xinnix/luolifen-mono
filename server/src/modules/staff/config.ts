@@ -43,12 +43,23 @@ export default () => {
         token: '',
       },
     },
-    // 企业微信授权开关（授权页已迁至美丽俱乐部，mono 仅透出开关）
+    // 集团企业微信自建应用配置（1+N 分层架构中的「1 个集团应用」，均可选，缺失不阻断启动；
+    // 凭据逐字段 env 优先，缺省回落数据库 conf_conf 全局配置）
     qywx: {
-      // 是否开启授权入口（默认关闭）；开启后 /app/staff/login/qywx 的
-      // QYWX_NOT_BOUND 失败体 data.oauthEnabled 为 true，员工端据此拉起
-      // 美丽俱乐部的企微授权页完成绑定
+      // 是否开启员工端首次登录 OAuth2 授权入口（默认关闭）；开启后 /app/staff/login/qywx
+      // 的 QYWX_NOT_BOUND 失败体 data.oauthEnabled 为 true，员工端据此打开 mono 侧
+      // /app/staff/login/qywx-oauth/start 完成授权绑定
       oauthEnabled: envFlag(process.env.STAFF_QYWX_OAUTH_ENABLED),
+      // 集团企微应用凭据（可选，优先于全局配置表 conf_conf）
+      corpId: process.env.WX_WORK_CORP_ID || '',
+      secret: process.env.WX_WORK_SECRET || '',
+      agentId: process.env.WX_WORK_AGENT_ID || '',
+      // OAuth2 回调对外基址（可选；线上经 nginx /api/ 反代时须含 /api，如 https://yima.classmaster.cn/api）
+      oauthPublicUrl: process.env.STAFF_OAUTH_PUBLIC_URL || '',
+      // OAuth2 state 签名密钥（可选；缺省回落 module.staff.jwt.secret）
+      oauthStateSecret: process.env.STAFF_OAUTH_STATE_SECRET || '',
+      // 员工通知推送干跑开关（可选；仅显式设为 'true' 时拦截真实发送并返回 SENT）
+      notifyDryRun: process.env.STAFF_WECOM_NOTIFY_DRY_RUN === 'true',
     },
     // jwt
     jwt: {

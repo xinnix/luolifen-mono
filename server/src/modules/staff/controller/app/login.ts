@@ -5,9 +5,11 @@ import {
   TagTypes,
   CoolTag,
 } from '@cool-midway/core';
-import { Body, Inject, Post } from '@midwayjs/core';
+import { Body, Get, Inject, Post, Query } from '@midwayjs/core';
+import { Context } from '@midwayjs/koa';
 import { StaffLoginService } from '../../service/login';
 import { QYWX_NOT_BOUND, StaffQywxService } from '../../service/qywx';
+import { StaffQywxOAuthService } from '../../service/qywx_oauth';
 
 /**
  * 登录
@@ -20,6 +22,12 @@ export class AppStaffLoginController extends BaseController {
 
   @Inject()
   staffQywxService: StaffQywxService;
+
+  @Inject()
+  staffQywxOAuthService: StaffQywxOAuthService;
+
+  @Inject()
+  ctx: Context;
 
   @CoolTag(TagTypes.IGNORE_TOKEN)
   @Post('/mini', { summary: '小程序登录' })
@@ -65,6 +73,31 @@ export class AppStaffLoginController extends BaseController {
       return failBody;
     }
     return this.ok(result);
+  }
+
+  /**
+   * 企微 OAuth2 授权页发起（公开 H5，免 staff token；直写 302 或 HTML）
+   */
+  @CoolTag(TagTypes.IGNORE_TOKEN)
+  @Get('/qywx-oauth/start', { summary: '企业微信 OAuth2 授权页发起' })
+  async qywxOAuthStart() {
+    await this.staffQywxOAuthService.handleStart(this.ctx);
+  }
+
+  /**
+   * 企微 OAuth2 授权回调（公开 H5，免 staff token；直写 HTML 结果页）
+   */
+  @CoolTag(TagTypes.IGNORE_TOKEN)
+  @Get('/qywx-oauth/callback', { summary: '企业微信 OAuth2 授权回调' })
+  async qywxOAuthCallback(
+    @Query('code') code: string,
+    @Query('state') state: string
+  ) {
+    await this.staffQywxOAuthService.handleCallback(
+      this.ctx,
+      typeof code === 'string' ? code : undefined,
+      typeof state === 'string' ? state : undefined
+    );
   }
 
   @CoolTag(TagTypes.IGNORE_TOKEN)

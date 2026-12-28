@@ -40,6 +40,14 @@ describe('开放通道凭据只读 scope 补全 SQL', () => {
     expect(sql).toContain("FIND_IN_SET('query:guide_stores', scopes)");
     expect(sql).toContain("remark LIKE '%美丽俱乐部%'");
   });
+
+  it('20261228 员工企微通知 scope 脚本幂等且仅追加启用凭据的 write:staff_notify', () => {
+    const sql = readSql('open_credential_write_staff_notify_20261228.sql');
+    expect(sql).toContain("FIND_IN_SET('write:staff_notify', scopes)");
+    expect(sql).toContain("remark LIKE '%美丽俱乐部%'");
+    expect(sql).toContain('status = 1');
+    expect(sql).toContain("'write:staff_notify'");
+  });
 });
 
 describe('open_mall_query_log 建表 SQL', () => {

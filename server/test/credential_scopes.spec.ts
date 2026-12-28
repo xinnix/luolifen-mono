@@ -34,14 +34,15 @@ describe('OPEN_SCOPES 黄金清单', () => {
       'staff:ticket',
       'write:guide_stores',
       'write:person_bind',
+      'write:staff_notify',
     ];
     expect([...OPEN_SCOPES]).toEqual(GOLDEN_OPEN_SCOPES);
   });
 });
 
 describe('OPEN_SCOPE_OPTIONS 与 OPEN_SCOPES 同源', () => {
-  it('选项数量与顺序恒等于 OPEN_SCOPES（16 项，含企微身份绑定写回作用域）', () => {
-    expect(OPEN_SCOPES).toHaveLength(16);
+  it('选项数量与顺序恒等于 OPEN_SCOPES（17 项，含员工企微通知推送作用域）', () => {
+    expect(OPEN_SCOPES).toHaveLength(17);
     expect(OPEN_SCOPE_OPTIONS).toHaveLength(OPEN_SCOPES.length);
     expect(OPEN_SCOPE_OPTIONS.map(o => o.value)).toEqual([...OPEN_SCOPES]);
   });
@@ -70,6 +71,7 @@ describe('OPEN_SCOPE_OPTIONS 与 OPEN_SCOPES 同源', () => {
     expect(labelOf('dict:read')).toBe('字典数据');
     expect(labelOf('write:guide_stores')).toBe('美导下辖门店调整');
     expect(labelOf('write:person_bind')).toBe('企微身份绑定写回');
+    expect(labelOf('write:staff_notify')).toBe('员工企微通知推送');
   });
 });
 
@@ -123,7 +125,11 @@ describe('作用域分组派生（字典分组）', () => {
       'query:guide_overview',
       'query:guide_stores',
     ]);
-    expect(byGroup('write')).toEqual(['write:guide_stores', 'write:person_bind']);
+    expect(byGroup('write')).toEqual([
+      'write:guide_stores',
+      'write:person_bind',
+      'write:staff_notify',
+    ]);
     expect(byGroup('staff')).toEqual(['staff:ticket']);
   });
 });

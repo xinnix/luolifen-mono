@@ -112,22 +112,30 @@ v-model="formData.customerServiceWechatLink" placeholder="请输入客服微信�
 					<span class="form-tip">{{ t("设置企微客服链接") }}</span>
 				</el-form-item>
 
-				<!-- 企业微信配置 -->
-				<el-divider content-position="left">{{ t("企业微信配置") }}</el-divider>
+				<!-- 集团员工企微应用配置 -->
+				<el-divider content-position="left">{{ t("集团员工企微应用配置") }}</el-divider>
+
+				<el-alert
+					:title="t('员工端登录、首次 OAuth2 授权、跨品牌通知卡片、库存预警共用此套集团企微应用配置；部署环境变量配置 WX_WORK_* 时以环境变量优先。')"
+					type="info"
+					:closable="false"
+					show-icon
+					style="margin-bottom: 20px"
+				/>
 
 				<el-form-item :label="t('企业ID')" prop="corpId">
 					<el-input v-model="formData.corpId" placeholder="请输入企业ID" style="width: 300px" />
-					<span class="form-tip">{{ t("设置企业微信的企业ID") }}</span>
+					<span class="form-tip">{{ t("集团企业微信 CorpID（环境变量 WX_WORK_CORP_ID 优先）") }}</span>
 				</el-form-item>
 
 				<el-form-item :label="t('企业密钥')" prop="corpSecret">
 					<el-input v-model="formData.corpSecret" placeholder="请输入企业密钥" show-password style="width: 300px" />
-					<span class="form-tip">{{ t("设置企业微信的企业密钥") }}</span>
+					<span class="form-tip">{{ t("集团员工自建应用 Secret（环境变量 WX_WORK_SECRET 优先）") }}</span>
 				</el-form-item>
 
 				<el-form-item :label="t('企业微信应用ID')" prop="agentId">
 					<el-input v-model="formData.agentId" placeholder="请输入企业微信应用ID" style="width: 300px" />
-					<span class="form-tip">{{ t("设置企业微信应用ID") }}</span>
+					<span class="form-tip">{{ t("集团员工自建应用 AgentId（环境变量 WX_WORK_AGENT_ID 优先）") }}</span>
 				</el-form-item>
 				<el-divider content-position="left">{{ t("商城配置") }}</el-divider>
 				<el-form-item :label="t('商城appid')" prop="shopLink">
