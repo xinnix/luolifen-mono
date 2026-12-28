@@ -54,8 +54,8 @@ export function resolveQywxNotBoundAction(input: QywxOauthActionInput): QywxNotB
 }
 
 /**
- * 授权页路径（授权页 H5 已迁至美丽俱乐部端，入口由 web-view 直接打开 mallHost 地址，
- * 小程序侧授权页不再需要携带 bindToken 查询参数）
+ * 授权页路径（授权页 H5 归属 mono 集团员工企微应用，入口由 web-view 直接打开 config.baseUrl 拼接地址，
+ * 小程序侧授权页无需携带 bindToken 查询参数）
  */
 export function buildQywxOauthPageUrl(): string {
 	return QYWX_OAUTH_PAGE_PATH;
