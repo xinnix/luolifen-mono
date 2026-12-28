@@ -140,6 +140,33 @@ function buildService(opts: {
   return { svc, fakeClient };
 }
 
+const currentAppEnv = () =>
+  process.env.APP_ENV ||
+  (process.env.NODE_ENV === 'production'
+    ? 'production'
+    : process.env.NODE_ENV || 'local');
+
+/** 临时切换环境变量，执行完恢复原值 */
+async function withEnv(
+  env: Record<string, string | undefined>,
+  fn: () => Promise<void>
+): Promise<void> {
+  const prev: Record<string, string | undefined> = {};
+  for (const key of Object.keys(env)) prev[key] = process.env[key];
+  for (const [key, value] of Object.entries(env)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+  try {
+    await fn();
+  } finally {
+    for (const [key, value] of Object.entries(prev)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+}
+
 const deferred = <T>() => {
   let resolve!: (v: T) => void;
   let reject!: (e: any) => void;
@@ -158,6 +185,8 @@ describe('配置读写与掩码', () => {
       rootParentId: 1,
       secretConfigured: false,
       secretMasked: '',
+      cleanupAllowed: false,
+      appEnv: currentAppEnv(),
     });
     await expect(svc.saveConfig({ corpId: 'ww123456' })).rejects.toThrow(
       /首次保存必须填写通讯录同步 Secret/
@@ -186,6 +215,8 @@ describe('配置读写与掩码', () => {
       rootParentId: 1,
       secretConfigured: true,
       secretMasked: '****1234',
+      cleanupAllowed: false,
+      appEnv: currentAppEnv(),
     });
     expect(JSON.stringify(view)).not.toContain('old_secret');
 
@@ -242,7 +273,6 @@ describe('后台异步同步与记录', () => {
       configs: [{ id: 1, corpId: 'ww_test', secret: 'sync_secret_123456', rootParentId: 1 }],
       modelLoader: () => gate.promise,
     });
-
     const started = await svc.sync();
     expect(started.status).toBe('RUNNING');
     expect(started.logId).toBeGreaterThan(0);
@@ -250,9 +280,10 @@ describe('后台异步同步与记录', () => {
     // 同一时间仅允许一个任务
     await expect(svc.sync()).rejects.toThrow(/正在运行/);
     await expect(svc.preview()).rejects.toThrow(/正在运行/);
-    await expect(
-      svc.cleanup({ confirm: '清理' })
-    ).rejects.toThrow(/正在运行/);
+    // 清理环境闸门只放行生产环境，这里切到生产环境验证并发拒绝
+    await withEnv({ NODE_ENV: 'production', APP_ENV: undefined }, async () => {
+      await expect(svc.cleanup({ confirm: '清理' })).rejects.toThrow(/正在运行/);
+    });
 
     const running = await svc.logDetail(started.logId);
     expect(running.status).toBe('RUNNING');
@@ -356,22 +387,112 @@ describe('清理任务', () => {
     expect((svc as any).logEntity._rows).toHaveLength(0);
   });
 
-  it('confirm=清理 启动后台清理任务并写 CLEANUP 摘要', async () => {
-    const { svc } = buildService({
-      configs: [{ id: 1, corpId: 'ww_test', secret: 'sync_secret_123456', rootParentId: 1 }],
+  it('confirm=清理 启动后台清理任务并写 CLEANUP 摘要（生产环境）', async () => {
+    await withEnv({ NODE_ENV: 'production', APP_ENV: undefined }, async () => {
+      const { svc } = buildService({
+        configs: [{ id: 1, corpId: 'ww_test', secret: 'sync_secret_123456', rootParentId: 1 }],
+      });
+      expect((await svc.getConfigView()).cleanupAllowed).toBe(true);
+      const started = await svc.cleanup({ confirm: '清理' });
+      expect(started.status).toBe('RUNNING');
+      await svc.waitForActiveTask();
+      const done = await svc.logDetail(started.logId);
+      expect(done.type).toBe('CLEANUP');
+      expect(done.status).toBe('SUCCESS');
+      expect(done.summary.kind).toBe('cleanup');
+      expect(done.summary.stats).toMatchObject({
+        deletedUsers: 0,
+        deletedDepts: 0,
+        candidateUsers: 0,
+        candidateDepts: 0,
+      });
     });
-    const started = await svc.cleanup({ confirm: '清理' });
-    expect(started.status).toBe('RUNNING');
-    await svc.waitForActiveTask();
-    const done = await svc.logDetail(started.logId);
-    expect(done.type).toBe('CLEANUP');
-    expect(done.status).toBe('SUCCESS');
-    expect(done.summary.kind).toBe('cleanup');
-    expect(done.summary.stats).toMatchObject({
-      deletedUsers: 0,
-      deletedDepts: 0,
-      candidateUsers: 0,
-      candidateDepts: 0,
+  });
+
+  it('非生产环境（staging / dev / test / 无法识别 / 缺失）调用 cleanup 一律拒绝且不触达企微客户端', async () => {
+    const cases: Array<{
+      name: string;
+      env: Record<string, string | undefined>;
+      expectEnv: string;
+    }> = [
+      {
+        name: 'staging',
+        env: { NODE_ENV: 'production', APP_ENV: 'staging' },
+        expectEnv: 'staging',
+      },
+      {
+        name: '本地开发（NODE_ENV=local，未设 APP_ENV）',
+        env: { NODE_ENV: 'local', APP_ENV: undefined },
+        expectEnv: 'local',
+      },
+      {
+        name: '测试（NODE_ENV=test，未设 APP_ENV）',
+        env: { NODE_ENV: 'test', APP_ENV: undefined },
+        expectEnv: 'test',
+      },
+      {
+        name: '无法识别的 APP_ENV',
+        env: { NODE_ENV: 'production', APP_ENV: 'prod' },
+        expectEnv: 'prod',
+      },
+      {
+        name: '环境变量缺失',
+        env: { NODE_ENV: undefined, APP_ENV: undefined },
+        expectEnv: 'local',
+      },
+    ];
+
+    for (const c of cases) {
+      await withEnv(c.env, async () => {
+        const { svc } = buildService({
+          configs: [{ id: 1, corpId: 'ww_test', secret: 'sync_secret_123456', rootParentId: 1 }],
+        });
+        const createClient = jest.fn(() => {
+          throw new Error('非生产环境不应创建企微客户端');
+        });
+        const loadModel = jest.fn(async () => {
+          throw new Error('非生产环境不应加载模型');
+        });
+        (svc as any).createClient = createClient;
+        (svc as any).modelService = { loadModel };
+
+        const view = await svc.getConfigView();
+        expect(view.cleanupAllowed).toBe(false);
+        expect(view.appEnv).toBe(c.expectEnv);
+
+        await expect(svc.cleanup({ confirm: '清理' })).rejects.toThrow(
+          `通讯录清理仅生产环境开放，当前环境：${c.expectEnv}`
+        );
+        expect(createClient).not.toHaveBeenCalled();
+        expect(loadModel).not.toHaveBeenCalled();
+        expect((svc as any).logEntity._rows).toHaveLength(0);
+      });
+    }
+  });
+
+  it('生产环境仍保留 confirm 二次确认校验', async () => {
+    await withEnv({ NODE_ENV: 'production', APP_ENV: undefined }, async () => {
+      const { svc } = buildService({
+        configs: [{ id: 1, corpId: 'ww_test', secret: 'sync_secret_123456', rootParentId: 1 }],
+      });
+      await expect(svc.cleanup({})).rejects.toThrow(/请输入「清理」/);
+      await expect(svc.cleanup({ confirm: '确认' })).rejects.toThrow(
+        /请输入「清理」/
+      );
+      expect((svc as any).logEntity._rows).toHaveLength(0);
+    });
+  });
+
+  it('生产环境仅 APP_ENV=production 放行（NODE_ENV=production 且显式 APP_ENV=production 也可）', async () => {
+    await withEnv({ NODE_ENV: 'production', APP_ENV: 'production' }, async () => {
+      const { svc, fakeClient } = buildService({
+        configs: [{ id: 1, corpId: 'ww_test', secret: 'sync_secret_123456', rootParentId: 1 }],
+      });
+      const started = await svc.cleanup({ confirm: '清理' });
+      await svc.waitForActiveTask();
+      const done = await svc.logDetail(started.logId);
+      expect(done.status).toBe('SUCCESS');
+      expect(fakeClient).toBeDefined();
     });
   });
 });
