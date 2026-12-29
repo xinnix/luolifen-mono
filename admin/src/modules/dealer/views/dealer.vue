@@ -7,6 +7,7 @@
 			<cl-add-btn />
 			<cl-multi-delete-btn />
 			-->
+			<el-button type="primary" plain @click="goWecomSync">按当前品牌同步到企微</el-button>
 			<cl-flex1 />
 			<!-- 条件搜索 -->
 			<cl-search ref="Search" />
@@ -54,12 +55,14 @@ import { useCool } from "/@/cool";
 import { useI18n } from "vue-i18n";
 import { Plugins } from "/#/crud";
 import { onMounted, reactive, ref } from "vue";
+import { useRouter } from "vue-router";
 import { useUserStore } from "/@/modules/base/store/user";
 import { ElMessage, ElMessageBox } from "element-plus";
 import MapPicker from '../components/map-picker.vue';
 import DealerUserManager from '../components/dealer-user-manager.vue';
 const { service } = useCool();
 const { t } = useI18n();
+const router = useRouter();
 const brandList = ref<any[]>([]);
 const curUserDealer = ref();
 const user = useUserStore();
@@ -75,6 +78,13 @@ function openUserManager(row: any) {
 
 // 当前选中的品牌（默认第一个可管理品牌）
 const selectedBrand = ref<number | undefined>(undefined);
+
+// 跳转到企微通讯录同步页，并带入当前品牌筛选
+function goWecomSync() {
+	const query: any = {};
+	if (selectedBrand.value) query.brandId = String(selectedBrand.value);
+	router.push({ path: "/wecom/org-sync", query });
+}
 
 // 品牌列表
 async function loadBrandList() {
