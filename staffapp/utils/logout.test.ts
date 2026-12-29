@@ -32,3 +32,42 @@ describe("confirmLogout 二次确认", () => {
 		await expect(confirmLogout()).resolves.toBe(false);
 	});
 });
+
+import { performLogout, shouldShowLogoutEntry } from "/@/utils/logout";
+
+describe("performLogout 退出流程", () => {
+	it("确认后调用 logout 并返回 true", async () => {
+		showModal.mockImplementation((opts: any) => opts.success({ confirm: true, cancel: false }));
+		const logout = vi.fn();
+		await expect(performLogout(logout)).resolves.toBe(true);
+		expect(logout).toHaveBeenCalledTimes(1);
+	});
+
+	it("取消时不调用 logout 并返回 false", async () => {
+		showModal.mockImplementation((opts: any) => opts.success({ confirm: false, cancel: true }));
+		const logout = vi.fn();
+		await expect(performLogout(logout)).resolves.toBe(false);
+		expect(logout).not.toHaveBeenCalled();
+	});
+
+	it("弹窗失败时不调用 logout 并返回 false", async () => {
+		showModal.mockImplementation((opts: any) => opts.fail({ errMsg: "showModal:fail" }));
+		const logout = vi.fn();
+		await expect(performLogout(logout)).resolves.toBe(false);
+		expect(logout).not.toHaveBeenCalled();
+	});
+});
+
+describe("shouldShowLogoutEntry 入口显隐", () => {
+	it("真实登录态显示", () => {
+		expect(shouldShowLogoutEntry({ mock: false, experienceActive: false })).toBe(true);
+	});
+
+	it("体验模式不显示", () => {
+		expect(shouldShowLogoutEntry({ mock: false, experienceActive: true })).toBe(false);
+	});
+
+	it("MOCK 演示分支不显示", () => {
+		expect(shouldShowLogoutEntry({ mock: true, experienceActive: false })).toBe(false);
+	});
+});
