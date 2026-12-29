@@ -381,6 +381,359 @@ function newsHtml(n: F.NewsFixture): string {
 }
 
 // ============================================
+// 指标详情（体验模式数据速览下钻）
+// ============================================
+
+const METRIC_DETAIL_ROLES: Record<string, string[]> = {
+	performance: ["guide"],
+	visits: ["guide", "manager"],
+	"store-sales": ["manager"],
+	"low-stock": ["manager"],
+	"today-sales": ["expert"],
+};
+
+function countVisitStatuses(records: F.VisitRecordFixture[]) {
+	const counts = { all: records.length, done: 0, pending: 0, overdue: 0 };
+	for (const r of records) counts[r.status] += 1;
+	return counts;
+}
+
+function visitRateOf(done: number, total: number): number | null {
+	return total > 0 ? Math.round((done / total) * 10000) / 10000 : null;
+}
+
+function visitMeta(counts: { done: number; all: number; pending: number; overdue: number }) {
+	return [
+		{ label: "已完成 / 应回访", value: `${counts.done} / ${counts.all}` },
+		{ label: "待回访", value: `${counts.pending} 条` },
+		{ label: "逾期", value: `${counts.overdue} 条` },
+	];
+}
+
+function buildPerformanceDetail(period: "month" | "lastMonth") {
+	const persona = currentPersona();
+	const curFen = F.sumFen(F.PERFORMANCE_RECORDS.month);
+	const prevFen = F.sumFen(F.PERFORMANCE_RECORDS.lastMonth);
+	const deltaPct = prevFen
+		? Math.round(((curFen - prevFen) / prevFen) * 1000) / 10
+		: null;
+	const deltaText = deltaPct == null ? "" : `${deltaPct >= 0 ? "+" : ""}${deltaPct.toFixed(1)}%`;
+	const rows = F.PERFORMANCE_RECORDS[period];
+	const totalAmountFen = F.sumFen(rows);
+	const totalCount = rows.length;
+	const periodLabel = period === "month" ? "本月" : "上月";
+	return {
+		type: "performance",
+		title: "登记业绩",
+		subtitle: `${persona.name} · ${persona.store} · ${periodLabel}口径`,
+		period,
+		periods: [
+			{ key: "month", label: "本月" },
+			{ key: "lastMonth", label: "上月" },
+		],
+		status: "all",
+		summary: {
+			value: F.formatYuanFen(totalAmountFen),
+			label: `${periodLabel}登记业绩`,
+			delta: period === "month" ? deltaText : "",
+			tone: period === "month" && (deltaPct ?? 0) >= 0 ? "up" : "",
+			meta: [{ label: "登记笔数", value: `${totalCount} 笔` }],
+			caption:
+				"口径：本月已登记并确认的业绩合计（含一物一码登记、口述登记与到店核销），按登记日期归属。",
+		},
+		performance: {
+			records: rows.map((r) => ({ ...r })),
+			totalAmountFen,
+			totalCount,
+		},
+		note: "数据来源：体验模式演示世界，仅用于演示登记业绩口径。",
+	};
+}
+
+function buildVisitsDetail(role: string, query: Record<string, string>) {
+	const persona = currentPersona();
+	const period = query.period === "week" ? "week" : "month";
+	const status = ["done", "pending", "overdue"].includes(query.status) ? query.status : "all";
+	const employee = (query.employee || "").trim();
+	const periodLabel = period === "week" ? "本周" : "本月";
+	const periods = [
+		{ key: "week", label: "本周" },
+		{ key: "month", label: "本月" },
+	];
+	const subtitle = `${persona.name} · ${persona.store} · ${periodLabel}口径`;
+	const caption = `口径：回访完成率 = 已完成回访 ÷ 应回访（含待回访与逾期）；统计范围：${periodLabel}（周 = 近 7 天，月 = 近 28 天）。`;
+
+	if (role === "manager") {
+		if (employee && !F.MANAGER_VISIT_EMPLOYEES.includes(employee)) {
+			unsupported("体验模式：没有找到该员工的回访数据");
+		}
+		const inPeriod = F.MANAGER_VISIT_RECORDS.filter((r) =>
+			period === "week" ? r.daysAgo <= 6 : true
+		);
+		if (employee) {
+			const empAll = inPeriod.filter((r) => r.employee === employee);
+			const counts = countVisitStatuses(empAll);
+			const rate = visitRateOf(counts.done, counts.all);
+			const records = (status === "all" ? empAll : empAll.filter((r) => r.status === status)).map(
+				(r) => ({ ...r })
+			);
+			return {
+				type: "visits",
+				title: `${employee} · 回访明细`,
+				subtitle,
+				period,
+				periods,
+				status,
+				summary: {
+					value: F.formatRatePercent(rate),
+					label: `${employee} 回访完成率`,
+					delta: counts.overdue > 0 ? `${counts.overdue} 条逾期` : "无逾期",
+					tone: counts.overdue > 0 ? "down" : "up",
+					meta: visitMeta(counts),
+					caption,
+				},
+				visits: {
+					scope: "self",
+					employeeName: employee,
+					rate,
+					done: counts.done,
+					total: counts.all,
+					pending: counts.pending,
+					overdue: counts.overdue,
+					statusCounts: counts,
+					records,
+					employees: [],
+				},
+				note: "数据来源：体验模式演示世界，仅用于演示回访口径。",
+			};
+		}
+		const counts = countVisitStatuses(inPeriod);
+		const rate = visitRateOf(counts.done, counts.all);
+		const employees = F.MANAGER_VISIT_EMPLOYEES.map((name) => {
+			const empAll = inPeriod.filter((r) => r.employee === name);
+			const c = countVisitStatuses(empAll);
+			return {
+				name,
+				sub: "美导",
+				total: c.all,
+				done: c.done,
+				pending: c.pending,
+				overdue: c.overdue,
+				rate: visitRateOf(c.done, c.all),
+				statusCounts: c,
+			};
+		});
+		return {
+			type: "visits",
+			title: "回访完成率 · 员工",
+			subtitle,
+			period,
+			periods,
+			status,
+			summary: {
+				value: F.formatRatePercent(rate),
+				label: "本店回访完成率",
+				delta: `${counts.overdue} 条逾期`,
+				tone: counts.overdue > 0 ? "down" : "up",
+				meta: visitMeta(counts),
+				caption,
+			},
+			visits: {
+				scope: "team",
+				employeeName: "",
+				rate,
+				done: counts.done,
+				total: counts.all,
+				pending: counts.pending,
+				overdue: counts.overdue,
+				statusCounts: counts,
+				records: [],
+				employees,
+			},
+			note: "数据来源：体验模式演示世界，仅用于演示回访口径。",
+		};
+	}
+
+	// 美导：个人回访记录
+	const inPeriod = F.GUIDE_VISIT_RECORDS.filter((r) =>
+		period === "week" ? r.daysAgo <= 6 : true
+	);
+	const counts = countVisitStatuses(inPeriod);
+	const rate = visitRateOf(counts.done, counts.all);
+	const records = (status === "all" ? inPeriod : inPeriod.filter((r) => r.status === status)).map(
+		(r) => ({ ...r })
+	);
+	return {
+		type: "visits",
+		title: "回访完成率",
+		subtitle,
+		period,
+		periods,
+		status,
+		summary: {
+			value: F.formatRatePercent(rate),
+			label: "回访完成率",
+			delta: counts.overdue > 0 ? `${counts.overdue} 条逾期` : `${counts.pending} 条待回访`,
+			tone: counts.overdue > 0 ? "down" : "up",
+			meta: visitMeta(counts),
+			caption,
+		},
+		visits: {
+			scope: "self",
+			employeeName: persona.name,
+			rate,
+			done: counts.done,
+			total: counts.all,
+			pending: counts.pending,
+			overdue: counts.overdue,
+			statusCounts: counts,
+			records,
+			employees: [],
+		},
+		note: "数据来源：体验模式演示世界，仅用于演示回访口径。",
+	};
+}
+
+function buildStoreSalesDetail() {
+	const persona = currentPersona();
+	const totalFen = F.sumFen(F.STORE_SALES_EMPLOYEES);
+	const prevFen = F.STORE_SALES_PREV_FEN;
+	const deltaPct = prevFen
+		? Math.round(((totalFen - prevFen) / prevFen) * 1000) / 10
+		: 0;
+	const employees = [...F.STORE_SALES_EMPLOYEES]
+		.sort((a, b) => b.amountFen - a.amountFen)
+		.map((e) => ({
+			...e,
+			sharePct: totalFen ? Math.round((e.amountFen / totalFen) * 1000) / 10 : 0,
+		}));
+	const products = [...F.STORE_SALES_PRODUCTS].sort((a, b) => b.amountFen - a.amountFen);
+	const trend = F.buildStoreSalesTrend();
+	return {
+		type: "store-sales",
+		title: "本店销售",
+		subtitle: `${persona.name} · ${persona.store} · 11 月口径`,
+		period: "month",
+		periods: [],
+		status: "all",
+		summary: {
+			value: F.formatYuanFen(totalFen),
+			label: "11 月本店销售",
+			delta: `+${deltaPct.toFixed(1)}%`,
+			tone: "up",
+			meta: [
+				{
+					label: "辖区排名",
+					value: `第 ${F.STORE_SALES_RANK} 名 / ${F.STORE_SALES_STORE_COUNT} 家`,
+				},
+				{ label: "本店会员", value: "128 位" },
+			],
+			caption:
+				"口径：11 月 1 日—11 月 30 日已支付订单金额（含到店核销），不含退款；排名按辖区 5 家门店同口径。",
+		},
+		storeSales: {
+			storeName: persona.store,
+			amountFen: totalFen,
+			prevAmountFen: prevFen,
+			deltaPct,
+			rank: F.STORE_SALES_RANK,
+			storeCount: F.STORE_SALES_STORE_COUNT,
+			employees,
+			products,
+			trend,
+			recent: F.STORE_SALES_RECENT.map((r) => ({ ...r })),
+		},
+		note: "数据来源：体验模式演示世界，仅用于演示门店销售口径。",
+	};
+}
+
+function buildLowStockDetail() {
+	const persona = currentPersona();
+	const products = F.LOW_STOCK_PRODUCTS.map((p) => ({
+		...p,
+		daysLeft: Math.max(1, Math.round(p.stock / (p.sales30 / 30))),
+	}));
+	const first = products[0];
+	return {
+		type: "low-stock",
+		title: "低库存品种",
+		subtitle: `${persona.name} · ${persona.store} · 本店口径`,
+		period: "now",
+		periods: [],
+		status: "all",
+		summary: {
+			value: String(products.length),
+			label: "低库存品种",
+			delta: first ? `${first.name} 剩 ${first.stock} ${first.unit}` : "",
+			tone: "down",
+			meta: [
+				{
+					label: "最紧急",
+					value: first ? `${first.name} · 剩 ${first.stock} ${first.unit}` : "—",
+				},
+				{ label: "安全线", value: `低于安全线 ${products.length} 项` },
+			],
+			caption:
+				"口径：当前库存低于安全线的在售品种；剩余可售天数 = 当前库存 ÷ 近 30 天日均销量。",
+		},
+		lowStock: {
+			count: products.length,
+			products,
+		},
+		note: "数据来源：体验模式演示世界，仅用于演示低库存口径。",
+	};
+}
+
+function buildTodaySalesDetail() {
+	const persona = currentPersona();
+	const records = F.TODAY_SALES_RECORDS.map((r) => ({ ...r }));
+	const totalAmountFen = F.sumFen(records);
+	const totalQuantity = records.reduce((sum, r) => sum + r.quantity, 0);
+	const avgOrderFen = records.length ? Math.round(totalAmountFen / records.length) : 0;
+	return {
+		type: "today-sales",
+		title: "本店今日售出",
+		subtitle: `${persona.name} · ${persona.store} · 今日口径`,
+		period: "today",
+		periods: [],
+		status: "all",
+		summary: {
+			value: F.formatYuanFen(totalAmountFen),
+			label: "本店今日售出",
+			delta: `${totalQuantity} 件`,
+			tone: "",
+			meta: [
+				{ label: "售出件数", value: `${totalQuantity} 件` },
+				{ label: "客单价", value: F.formatYuanFen(avgOrderFen) },
+			],
+			caption:
+				"口径：本店今日已完成支付的零售订单（含到店核销），客单价 = 今日售出金额 ÷ 订单数。",
+		},
+		todaySales: {
+			records,
+			totalAmountFen,
+			totalQuantity,
+			avgOrderFen,
+		},
+		note: "数据来源：体验模式演示世界，仅用于演示今日售出口径。",
+	};
+}
+
+function buildMetricDetail(role: string, query: Record<string, string>) {
+	const type = (query.type || "").trim();
+	const allowed = METRIC_DETAIL_ROLES[type];
+	if (!allowed) unsupported(`体验模式：不支持该指标详情（${type || "空"}）`);
+	if (!allowed.includes(role)) unsupported(`体验模式：当前角色不支持查看该指标（${type}）`);
+	if (type === "performance") {
+		return buildPerformanceDetail(query.period === "lastMonth" ? "lastMonth" : "month");
+	}
+	if (type === "visits") return buildVisitsDetail(role, query);
+	if (type === "store-sales") return buildStoreSalesDetail();
+	if (type === "low-stock") return buildLowStockDetail();
+	return buildTodaySalesDetail();
+}
+
+// ============================================
 // 商城接口路由
 // ============================================
 
@@ -398,6 +751,18 @@ export async function experienceMallRequest(
 	if (pathname === "/api/staff/today") {
 		const rd = F.ROLE_DATA[role] || F.ROLE_DATA.expert;
 		const pending = rd.tasks.map((t) => wireTask(t, "PENDING")).filter((t) => t.status === "PENDING");
+		// 方案 A：总部四张卡改由演示世界 guide-overview summary 同源派生（5 店/4 活跃美导/80%/1 待改善）
+		let metrics = rd.metrics;
+		if (role === "hq") {
+			const payload = buildGuideStores(30);
+			const redStores = payload.stores.filter(
+				(s) => s.health.grade === "RED" && s.health.totalScore != null
+			);
+			const redLabel = redStores.length
+				? redStores.map((s) => `${s.storeName} ${s.health.totalScore} 分`).join("、")
+				: "";
+			metrics = F.buildHqMetrics(payload.summary, redLabel);
+		}
 		return ok({
 			brief: {
 				headline: rd.brief.headline,
@@ -405,7 +770,7 @@ export async function experienceMallRequest(
 				generatedAt: F.isoAt(0, 8, 0),
 				ai: true,
 			},
-			metrics: rd.metrics,
+			metrics,
 			tasks: pending.slice(0, 5),
 		});
 	}
@@ -915,6 +1280,11 @@ export async function experienceMallRequest(
 		});
 	}
 
+	// ---- 指标详情（体验模式数据速览下钻） ----
+	if (pathname === "/api/staff/metric-detail" && m === "GET") {
+		return ok(buildMetricDetail(role, query));
+	}
+
 	// ---- 美导看板 ----
 	if (pathname === "/api/staff/guide-overview") {
 		const days = Math.max(Number(query.days) || 30, 1);
@@ -1224,7 +1594,7 @@ function resolveExperienceFlowMeta(role: string, flowIndex: number): ExperienceF
 					{ name: "store_health_rank", label: "查待改善门店清单", ms: 210 },
 				],
 				markdownText:
-					"### 今日全国经营大盘\n- 合作门店 `486 家`，活跃美导 `132 人`，美导到店率 **72%**\n- 当前共 **12 家门店** 处于 `待改善` 分档\n- **杭州区域** 增长最快，但 **芸之美·星光店** 仍需重点跟进",
+					"### 今日全国经营大盘\n- 合作门店 `5 家`，活跃美导 `4 人`，美导到店率 **80%**（4/5 店已有到访）\n- 当前共 **1 家门店** 处于 `待改善` 分档（芸之美·星光店 44 分）\n- **杭州区域** 整体平稳，但 **芸之美·星光店** 仍需重点跟进",
 			},
 			{
 				tools: [{ name: "store_health_rank", label: "查门店健康度排行", ms: 280 }],

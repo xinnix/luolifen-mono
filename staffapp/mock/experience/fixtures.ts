@@ -221,8 +221,17 @@ export interface TaskFixture {
 	taskType?: string;
 }
 
+export interface RoleMetric {
+	/** 数据速览指标 key（体验模式用于下钻详情；产线不下发） */
+	key?: string;
+	v: string;
+	l: string;
+	d?: string;
+	tone?: string;
+}
+
 export interface RoleFixture {
-	metrics: Array<{ v: string; l: string; d?: string; tone?: string }>;
+	metrics: RoleMetric[];
 	brief: {
 		headline: string;
 		items: Array<{ title: string; kind: string; note: string; taskId: string }>;
@@ -261,17 +270,376 @@ function withCustomer(
 	};
 }
 
+// ============================================
+// 数据速览指标详情 fixtures（所有汇总均由明细派生，保证卡片 = 头部 = 明细同源）
+// ============================================
+
+export function formatYuanFen(fen: number): string {
+	const abs = Math.abs(Math.round(Number(fen) || 0));
+	const yuan = Math.floor(abs / 100);
+	const cent = abs % 100;
+	const intStr = String(yuan).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+	const sign = fen < 0 ? "-" : "";
+	return `${sign}¥${intStr}${cent ? "." + String(cent).padStart(2, "0") : ""}`;
+}
+
+export function sumFen(rows: Array<{ amountFen: number }>): number {
+	return rows.reduce((sum, r) => sum + (Number(r.amountFen) || 0), 0);
+}
+
+export function formatRatePercent(rate: number | null): string {
+	if (rate == null || !Number.isFinite(rate)) return "—";
+	return (rate * 100).toFixed(1) + "%";
+}
+
+export interface HqMetricSummaryInput {
+	guideCount: number;
+	activeGuideCount: number;
+	visitRate: number | null;
+	visitedStoreCount: number;
+	boundStoreCount: number;
+	storeCount: number;
+	redStoreCount: number;
+}
+
+/** 总部四张数据速览卡：口径与 guide-overview summary（演示世界 5 店 / 4 活跃美导 / 80% / 1 待改善）同源 */
+export function buildHqMetrics(summary: HqMetricSummaryInput, redStoreLabel?: string): RoleMetric[] {
+	const rateText = summary.visitRate == null ? "—" : Math.round(summary.visitRate * 100) + "%";
+	return [
+		{
+			key: "store_count",
+			v: String(summary.storeCount),
+			l: "合作门店",
+			d: `杭州区域 · ${summary.boundStoreCount} 家`,
+		},
+		{
+			key: "active_guides",
+			v: String(summary.activeGuideCount),
+			l: "活跃美导",
+			d: `共 ${summary.guideCount} 位美导`,
+		},
+		{
+			key: "guide_visit_rate",
+			v: rateText,
+			l: "美导到店率",
+			d: `已到店 ${summary.visitedStoreCount}/${summary.storeCount} 店`,
+		},
+		{
+			key: "store_red",
+			v: String(summary.redStoreCount),
+			l: "门店待改善",
+			d: summary.redStoreCount > 0 ? redStoreLabel || "需重点跟进" : "暂无待改善门店",
+		},
+	];
+}
+
+/** 演示世界基准 summary（与 handlers.buildGuideStores(30).summary 一致，测试会断言同步） */
+export const HQ_SUMMARY_SEED: HqMetricSummaryInput = {
+	guideCount: 5,
+	activeGuideCount: 4,
+	visitRate: 0.8,
+	visitedStoreCount: 4,
+	boundStoreCount: 5,
+	storeCount: 5,
+	redStoreCount: 1,
+};
+
+// ---- 美导「本月登记业绩 / 登记笔数」 ----
+
+export interface PerfRecordFixture {
+	id: string;
+	date: string;
+	product: string;
+	quantity: number;
+	amountFen: number;
+	customerName: string;
+	storeName: string;
+	source: string;
+}
+
+const PERF_PRICE_FEN: Record<string, number> = {
+	舒缓面膜: 16800,
+	舒缓乳液: 25800,
+	菁萃面霜: 39800,
+	屏障修护精华: 43000,
+	焕亮精华: 45600,
+};
+
+const PERF_SPECS: Record<"month" | "lastMonth", Array<[string, number]>> = {
+	// 本月 38 笔，合计 ¥12,860
+	month: [
+		["舒缓面膜", 7],
+		["舒缓乳液", 10],
+		["菁萃面霜", 5],
+		["屏障修护精华", 7],
+		["焕亮精华", 9],
+	],
+	// 上月 34 笔，合计 ¥10,860（本月环比 +18.4%）
+	lastMonth: [
+		["舒缓面膜", 8],
+		["舒缓乳液", 8],
+		["菁萃面霜", 9],
+		["屏障修护精华", 9],
+	],
+};
+
+const PERF_CUSTOMERS = ["李姐", "王姐", "张阿姨", "陈女士", "赵先生", "郑一一", "高圆"];
+const PERF_SOURCES = ["一物一码登记", "口述登记", "到店核销"];
+
+export function buildPerformanceRecords(period: "month" | "lastMonth"): PerfRecordFixture[] {
+	const specs = PERF_SPECS[period];
+	const offsetBase = period === "month" ? 0 : 30;
+	const records: PerfRecordFixture[] = [];
+	let idx = 0;
+	for (const [product, count] of specs) {
+		for (let k = 0; k < count; k++) {
+			const daysAgo = offsetBase + (idx % 28);
+			records.push({
+				id: `perf-${period === "month" ? "cur" : "prev"}-${idx + 1}`,
+				date: dateAt(-daysAgo),
+				product,
+				quantity: 1,
+				amountFen: PERF_PRICE_FEN[product],
+				customerName: PERF_CUSTOMERS[idx % PERF_CUSTOMERS.length],
+				storeName: "清本美业·西湖店",
+				source: PERF_SOURCES[idx % PERF_SOURCES.length],
+			});
+			idx += 1;
+		}
+	}
+	return records.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+}
+
+export const PERFORMANCE_RECORDS: Record<"month" | "lastMonth", PerfRecordFixture[]> = {
+	month: buildPerformanceRecords("month"),
+	lastMonth: buildPerformanceRecords("lastMonth"),
+};
+
+// ---- 回访完成率（美导个人 / 店长按员工汇总） ----
+
+export type VisitStatus = "done" | "pending" | "overdue";
+
+export interface VisitRecordFixture {
+	id: string;
+	customerName: string;
+	customerId?: string;
+	visitType: string;
+	time: string;
+	daysAgo: number;
+	status: VisitStatus;
+	taskId?: string;
+	employee?: string;
+}
+
+const GUIDE_VISIT_CUSTOMERS: Array<[string, string]> = [
+	["李姐", "g1"],
+	["王姐", "g2"],
+	["张阿姨", "g3"],
+	["陈女士", "g4"],
+	["赵先生", "g5"],
+	["郑一一", "zyy"],
+	["高圆", "gy"],
+];
+
+const VISIT_TYPES = ["复购提醒", "售后回访", "常规回访", "生日关怀", "到店提醒"];
+
+function buildGuideVisits(): VisitRecordFixture[] {
+	const records: VisitRecordFixture[] = [];
+	// 已完成 46 条：本周（daysAgo<=6）18 条 + 更早 28 条
+	for (let i = 0; i < 46; i++) {
+		const daysAgo = i < 18 ? i % 7 : 7 + ((i - 18) % 21);
+		const [customerName, customerId] = GUIDE_VISIT_CUSTOMERS[i % GUIDE_VISIT_CUSTOMERS.length];
+		records.push({
+			id: `gv-d-${i + 1}`,
+			customerName,
+			customerId,
+			visitType: VISIT_TYPES[i % VISIT_TYPES.length],
+			time: isoAt(-daysAgo, 9 + (i % 9), (i * 7) % 60),
+			daysAgo,
+			status: "done",
+		});
+	}
+	// 未完成 4 条：本周 3 条待回访（可点进现有体验任务）+ 1 条逾期（更早）
+	const open: Array<Omit<VisitRecordFixture, "id" | "time">> = [
+		{ customerName: "李姐", customerId: "g1", visitType: "复购提醒", daysAgo: 0, status: "pending", taskId: "g1" },
+		{ customerName: "王姐", customerId: "g2", visitType: "常规回访", daysAgo: 1, status: "pending", taskId: "g2" },
+		{ customerName: "张阿姨", customerId: "g3", visitType: "生日关怀", daysAgo: 2, status: "pending", taskId: "g3" },
+		{ customerName: "陈女士", customerId: "g4", visitType: "售后回访", daysAgo: 8, status: "overdue", taskId: "g4" },
+	];
+	open.forEach((row, i) => {
+		records.push({
+			...row,
+			id: `gv-o-${i + 1}`,
+			time: isoAt(-row.daysAgo, 10 + i, (i * 13) % 60),
+		});
+	});
+	return records.sort((a, b) => new Date(b.time).getTime() - new Date(a.time).getTime());
+}
+
+export const GUIDE_VISIT_RECORDS: VisitRecordFixture[] = buildGuideVisits();
+
+// 店长视角：王倩 / 李婷 / 周敏 三人合计 47/60 = 78.3%，逾期 3+2+0 = 5 条（与 ROLE_SUMMARY.manager.rows 的 od 对齐）
+const MANAGER_VISIT_PLAN: Array<{ name: string; done: number; pending: number; overdue: number }> = [
+	{ name: "王倩", done: 17, pending: 2, overdue: 3 },
+	{ name: "李婷", done: 14, pending: 2, overdue: 2 },
+	{ name: "周敏", done: 16, pending: 4, overdue: 0 },
+];
+
+export const MANAGER_VISIT_EMPLOYEES: string[] = MANAGER_VISIT_PLAN.map((p) => p.name);
+
+function buildManagerVisits(): VisitRecordFixture[] {
+	const records: VisitRecordFixture[] = [];
+	let seq = 0;
+	for (const plan of MANAGER_VISIT_PLAN) {
+		const push = (status: VisitStatus, count: number) => {
+			for (let i = 0; i < count; i++) {
+				const daysAgo = seq % 28;
+				const [customerName, customerId] = GUIDE_VISIT_CUSTOMERS[seq % GUIDE_VISIT_CUSTOMERS.length];
+				records.push({
+					id: `mv-${seq + 1}`,
+					customerName,
+					customerId,
+					visitType: VISIT_TYPES[seq % VISIT_TYPES.length],
+					time: isoAt(-daysAgo, 9 + (seq % 9), (seq * 11) % 60),
+					daysAgo,
+					status,
+					employee: plan.name,
+				});
+				seq += 1;
+			}
+		};
+		push("done", plan.done);
+		push("pending", plan.pending);
+		push("overdue", plan.overdue);
+	}
+	return records.sort((a, b) => new Date(b.time).getTime() - new Date(a.time).getTime());
+}
+
+export const MANAGER_VISIT_RECORDS: VisitRecordFixture[] = buildManagerVisits();
+
+// ---- 店长「11 月本店销售」 ----
+
+export interface StoreSalesEmployeeFixture {
+	name: string;
+	role: string;
+	amountFen: number;
+	orders: number;
+}
+
+export const STORE_SALES_EMPLOYEES: StoreSalesEmployeeFixture[] = [
+	{ name: "王倩", role: "美导", amountFen: 2460000, orders: 68 },
+	{ name: "周敏", role: "美导", amountFen: 2220000, orders: 52 },
+	{ name: "李婷", role: "美导", amountFen: 2140000, orders: 52 },
+];
+
+export const STORE_SALES_PRODUCTS = [
+	{ name: "菁萃面霜", quantity: 35, amountFen: 1393000 },
+	{ name: "焕亮精华", quantity: 26, amountFen: 1185600 },
+	{ name: "舒缓乳液", quantity: 45, amountFen: 1161000 },
+	{ name: "到店护理套组", quantity: 11, amountFen: 968000 },
+	{ name: "修护安瓶套组", quantity: 14, amountFen: 952000 },
+	{ name: "屏障修护精华", quantity: 18, amountFen: 774000 },
+	{ name: "舒缓面膜", quantity: 23, amountFen: 386400 },
+];
+
+/** 11 月 1 日—11 月 30 日每日销售额（分），合计 ¥68,200 */
+export const STORE_SALES_TREND_FEN = [
+	150000, 202000, 254000, 163000, 255000, 307000, 176000, 228000, 280000, 189000,
+	281000, 190000, 202000, 254000, 163000, 215000, 307000, 216000, 228000, 280000,
+	189000, 241000, 190000, 242000, 254000, 163000, 215000, 267000, 216000, 303000,
+];
+
+export function buildStoreSalesTrend() {
+	return STORE_SALES_TREND_FEN.map((amountFen, i) => ({
+		date: `11-${pad(i + 1)}`,
+		amountFen,
+	}));
+}
+
+export const STORE_SALES_RECENT = [
+	{ id: "ss-r1", date: "11-29", customerName: "李姐", customerId: "g1", employee: "王倩", product: "屏障修护精华", quantity: 2, amountFen: 86000 },
+	{ id: "ss-r2", date: "11-28", customerName: "陈女士", customerId: "g4", employee: "李婷", product: "菁萃面霜", quantity: 1, amountFen: 39800 },
+	{ id: "ss-r3", date: "11-27", customerName: "郑一一", customerId: "zyy", employee: "周敏", product: "焕亮精华", quantity: 1, amountFen: 45600 },
+	{ id: "ss-r4", date: "11-26", customerName: "王姐", customerId: "g2", employee: "王倩", product: "修护安瓶套组", quantity: 1, amountFen: 68000 },
+	{ id: "ss-r5", date: "11-25", customerName: "高圆", customerId: "gy", employee: "李婷", product: "舒缓乳液", quantity: 2, amountFen: 51600 },
+	{ id: "ss-r6", date: "11-24", customerName: "张阿姨", customerId: "g3", employee: "周敏", product: "到店护理套组", quantity: 1, amountFen: 88000 },
+];
+
+export const STORE_SALES_PREV_FEN = 6507600; // 10 月 ¥65,076，11 月环比 +4.8%
+export const STORE_SALES_RANK = 3;
+export const STORE_SALES_STORE_COUNT = 5;
+
+// ---- 店长「低库存品种」 ----
+
+export interface LowStockFixture {
+	id: string;
+	name: string;
+	spec: string;
+	unit: string;
+	stock: number;
+	safetyLine: number;
+	sales30: number;
+	suggestReplenish: number;
+	note: string;
+}
+
+export const LOW_STOCK_PRODUCTS: LowStockFixture[] = [
+	{ id: "ls1", name: "菁萃礼盒", spec: "礼盒装", unit: "盒", stock: 5, safetyLine: 12, sales30: 40, suggestReplenish: 25, note: "年底送礼季动销快，这 5 盒撑不过这周" },
+	{ id: "ls2", name: "到店护理套组", spec: "单次卡", unit: "次", stock: 5, safetyLine: 8, sales30: 32, suggestReplenish: 20, note: "体验日名额已报满，护理位消耗快" },
+	{ id: "ls3", name: "焕亮精华", spec: "30ml", unit: "瓶", stock: 12, safetyLine: 15, sales30: 30, suggestReplenish: 18, note: "换季提亮需求上升，建议补至安全线以上" },
+];
+
+// ---- 美容师「本店今日售出」 ----
+
+export interface TodaySaleRecordFixture {
+	id: string;
+	time: string;
+	customerName: string;
+	customerId: string;
+	itemName: string;
+	quantity: number;
+	amountFen: number;
+}
+
+/** 今日 9 条记录，金额合计 ¥4,280、件数合计 9 */
+export const TODAY_SALES_RECORDS: TodaySaleRecordFixture[] = [
+	{ id: "ts-1", time: isoAt(0, 9, 20), customerName: "王艳", customerId: "wyy", itemName: "屏障修护精华", quantity: 1, amountFen: 43000 },
+	{ id: "ts-2", time: isoAt(0, 9, 55), customerName: "钱初", customerId: "qc", itemName: "舒缓乳液", quantity: 1, amountFen: 25800 },
+	{ id: "ts-3", time: isoAt(0, 10, 40), customerName: "许棠", customerId: "xt", itemName: "焕亮精华", quantity: 1, amountFen: 45600 },
+	{ id: "ts-4", time: isoAt(0, 11, 15), customerName: "王艳", customerId: "wyy", itemName: "到店护理套组", quantity: 1, amountFen: 88000 },
+	{ id: "ts-5", time: isoAt(0, 13, 30), customerName: "钱初", customerId: "qc", itemName: "屏障修护精华", quantity: 1, amountFen: 43000 },
+	{ id: "ts-6", time: isoAt(0, 14, 20), customerName: "许棠", customerId: "xt", itemName: "舒缓乳液", quantity: 1, amountFen: 25800 },
+	{ id: "ts-7", time: isoAt(0, 15, 40), customerName: "王艳", customerId: "wyy", itemName: "舒缓乳液", quantity: 1, amountFen: 25800 },
+	{ id: "ts-8", time: isoAt(0, 16, 25), customerName: "钱初", customerId: "qc", itemName: "到店护理套组", quantity: 1, amountFen: 88000 },
+	{ id: "ts-9", time: isoAt(0, 17, 10), customerName: "许棠", customerId: "xt", itemName: "屏障修护精华", quantity: 1, amountFen: 43000 },
+];
+
+// ---- 卡片指标与明细同源派生 ----
+
+const GUIDE_PERF_AMOUNT_FEN = sumFen(PERFORMANCE_RECORDS.month);
+const GUIDE_PERF_COUNT = PERFORMANCE_RECORDS.month.length;
+const GUIDE_PREV_AMOUNT_FEN = sumFen(PERFORMANCE_RECORDS.lastMonth);
+const GUIDE_PERF_DELTA_PCT = GUIDE_PREV_AMOUNT_FEN
+	? Math.round(((GUIDE_PERF_AMOUNT_FEN - GUIDE_PREV_AMOUNT_FEN) / GUIDE_PREV_AMOUNT_FEN) * 1000) / 10
+	: 0;
+const GUIDE_VISIT_DONE = GUIDE_VISIT_RECORDS.filter((r) => r.status === "done").length;
+const GUIDE_VISIT_TOTAL = GUIDE_VISIT_RECORDS.length;
+const MANAGER_VISIT_DONE = MANAGER_VISIT_RECORDS.filter((r) => r.status === "done").length;
+const MANAGER_VISIT_TOTAL = MANAGER_VISIT_RECORDS.length;
+const MANAGER_VISIT_OVERDUE = MANAGER_VISIT_RECORDS.filter((r) => r.status === "overdue").length;
+const STORE_SALES_TOTAL_FEN = sumFen(STORE_SALES_EMPLOYEES);
+const STORE_SALES_DELTA_PCT = STORE_SALES_PREV_FEN
+	? Math.round(((STORE_SALES_TOTAL_FEN - STORE_SALES_PREV_FEN) / STORE_SALES_PREV_FEN) * 1000) / 10
+	: 0;
+const TODAY_SALES_TOTAL_FEN = sumFen(TODAY_SALES_RECORDS);
+const TODAY_SALES_QUANTITY = TODAY_SALES_RECORDS.reduce((sum, r) => sum + r.quantity, 0);
+
 export const ROLE_DATA: Record<string, RoleFixture> = {
 	hq: {
-		metrics: [
-			{ v: "486", l: "合作门店", d: "覆盖 28 个城市" },
-			{ v: "132", l: "活跃美导", d: "近 30 天" },
-			{ v: "72%", l: "美导到店率", d: "↑ 4%" },
-			{ v: "12", l: "门店待改善", d: "较昨日 -1" },
-		],
+		metrics: buildHqMetrics(HQ_SUMMARY_SEED, "芸之美·星光店 44 分"),
 		brief: {
 			headline:
-				"今天全国大盘平稳：杭州区域增长最快，星光店仍待改善。先看跨区扫码预警和待改善门店。",
+				"今天 5 家合作门店整体平稳：4 家已有美导到店，杭州区域的星光店仍待改善。先看跨区扫码预警和待改善门店。",
 			items: [
 				{ title: "跨区扫码预警 2 起待核查", kind: "audit", note: "杭州区域 · 批次 B2611", taskId: "h1" },
 				{ title: "3 个辖区回访积压超标", kind: "manage", note: "星光店连续 6 天排第一", taskId: "h2" },
@@ -329,7 +697,7 @@ export const ROLE_DATA: Record<string, RoleFixture> = {
 				sub: "总部新内容已就绪",
 				dueAt: isoAt(0, 15),
 				dueKind: "",
-				points: ["朋友圈图文 5 张 · 文案 3 版", "覆盖全国 486 家合作门店", "已通过合规检查"],
+				points: ["朋友圈图文 5 张 · 文案 3 版", "覆盖全国 5 家合作门店", "已通过合规检查"],
 				script: "各位伙伴，换季保湿专题已经上线营销页，这周重点推锁水护理，记得按平台版本发。",
 				alt: "换季保湿专题已经派发，大家可以在营销页一键成稿，本周重点讲锁水这一步。",
 				rows: [
@@ -520,9 +888,9 @@ export const ROLE_DATA: Record<string, RoleFixture> = {
 	},
 	guide: {
 		metrics: [
-			{ v: "¥12,860", l: "本月登记业绩", d: "+18.4%", tone: "up" },
-			{ v: "38", l: "登记笔数", d: "" },
-			{ v: "92.0%", l: "回访完成率", d: "46 次" },
+			{ key: "performance_amount", v: formatYuanFen(GUIDE_PERF_AMOUNT_FEN), l: "本月登记业绩", d: `+${GUIDE_PERF_DELTA_PCT}%`, tone: "up" },
+			{ key: "performance_count", v: String(GUIDE_PERF_COUNT), l: "登记笔数", d: "" },
+			{ key: "visit_rate", v: formatRatePercent(GUIDE_VISIT_DONE / GUIDE_VISIT_TOTAL), l: "回访完成率", d: `${GUIDE_VISIT_DONE} 次` },
 		],
 		brief: {
 			headline:
@@ -670,9 +1038,9 @@ export const ROLE_DATA: Record<string, RoleFixture> = {
 	},
 	manager: {
 		metrics: [
-			{ v: "¥68,200", l: "11 月本店销售", d: "+4.8%", tone: "up" },
-			{ v: "78.3%", l: "回访完成率", d: "5 条逾期", tone: "down" },
-			{ v: "3", l: "低库存品种", d: "礼盒只剩 5 盒" },
+			{ key: "store_sales", v: formatYuanFen(STORE_SALES_TOTAL_FEN), l: "11 月本店销售", d: `+${STORE_SALES_DELTA_PCT}%`, tone: "up" },
+			{ key: "visit_rate", v: formatRatePercent(MANAGER_VISIT_DONE / MANAGER_VISIT_TOTAL), l: "回访完成率", d: `${MANAGER_VISIT_OVERDUE} 条逾期`, tone: "down" },
+			{ key: "low_stock", v: String(LOW_STOCK_PRODUCTS.length), l: "低库存品种", d: `礼盒只剩 ${LOW_STOCK_PRODUCTS[0].stock} 盒` },
 		],
 		brief: {
 			headline:
@@ -806,9 +1174,9 @@ export const ROLE_DATA: Record<string, RoleFixture> = {
 	},
 	expert: {
 		metrics: [
-			{ v: "1,260", l: "销售积分余额", d: "本月获得 460", tone: "up" },
-			{ v: "¥4,280", l: "本店今日售出", d: "9 件", tone: "" },
-			{ v: "3", l: "今日待办回访", d: "1 位今天到店", tone: "" },
+			{ key: "points_balance", v: "1,260", l: "销售积分余额", d: "本月获得 460", tone: "up" },
+			{ key: "today_sales", v: formatYuanFen(TODAY_SALES_TOTAL_FEN), l: "本店今日售出", d: `${TODAY_SALES_QUANTITY} 件`, tone: "" },
+			{ key: "visit_todo", v: "3", l: "今日待办回访", d: "1 位今天到店", tone: "" },
 		],
 		brief: {
 			headline:
@@ -1667,15 +2035,15 @@ export const CHAT_FLOWS: Record<string, Array<{ match: string[]; text: string; c
 	hq: [
 		{
 			match: ["大盘", "全国", "怎么样"],
-			text: "今天全国合作门店 486 家，活跃美导 132 人，美导到店率 72%，12 家门店待改善。杭州区域增长最快，星光店仍需重点跟进。",
+			text: "今天全国合作门店 5 家，活跃美导 4 人，美导到店率 80%（4/5 店已有到访），1 家门店待改善（芸之美·星光店 44 分）。杭州区域整体平稳，星光店仍需重点跟进。",
 			card: {
 				type: "metrics",
 				title: "全国大盘",
 				items: [
-					{ value: "486", label: "合作门店" },
-					{ value: "132", label: "活跃美导" },
-					{ value: "72%", label: "美导到店率" },
-					{ value: "12", label: "门店待改善" },
+					{ value: "5", label: "合作门店" },
+					{ value: "4", label: "活跃美导" },
+					{ value: "80%", label: "美导到店率" },
+					{ value: "1", label: "门店待改善" },
 				],
 			},
 			actionKey: "go_store_health",
