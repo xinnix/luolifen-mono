@@ -4918,6 +4918,25 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
+	interface StaffQywx {
+		/**
+		 * 刷新企业微信小程序会话
+		 */
+		session(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: { session: string };
+
+		/**
+		 * 权限状态
+		 */
+		_permission: { session: boolean };
+
+		request: Service["request"];
+	}
+
 	interface StaffTicket {
 		/**
 		 * 签发员工票(120 秒有效,10 次/分钟)
@@ -5572,6 +5591,7 @@ declare namespace Eps {
 			guide: StaffGuide;
 			info: StaffInfo;
 			login: StaffLogin;
+			qywx: StaffQywx;
 			ticket: StaffTicket;
 		};
 		swagger: Swagger;
