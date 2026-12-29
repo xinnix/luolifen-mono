@@ -110,6 +110,49 @@ export function resolveViewerAmountFen(
 	return null;
 }
 
+/** 分账详情中手续费相关字段子集（老数据可能缺省）。 */
+export interface ProfitSharingLedgerFeeLike {
+	calcBaseFen?: number | null;
+	feeRateBps?: number | null;
+	feeAmountFen?: number | null;
+}
+
+/**
+ * 手续费率 bps → 百分比：60 → "0.6%"，100 → "1%"，25 → "0.25%"。
+ * 最多保留 2 位小数并去掉多余的 0；非法/空值按 "0%" 兜底。
+ */
+export function formatFeeRateBps(bps: number | null | undefined): string {
+	const n = Number(bps);
+	if (!Number.isFinite(n)) return "0%";
+	const pct = n / 100;
+	const fixed = pct.toFixed(2).replace(/\.?0+$/, "");
+	return `${fixed}%`;
+}
+
+/** 是否展示手续费/可分配基数：手续费金额或费率大于 0（老数据缺省视为 0，不展示）。 */
+export function hasSettlementFee(
+	ledger: ProfitSharingLedgerFeeLike | null | undefined
+): boolean {
+	if (!ledger) return false;
+	const rate = Number(ledger.feeRateBps);
+	if (Number.isFinite(rate) && rate > 0) return true;
+	const amount = Number(ledger.feeAmountFen);
+	if (Number.isFinite(amount) && amount > 0) return true;
+	return false;
+}
+
+/** 可分配基数（分）= 分账基数（订单金额）- 手续费金额；缺省按 0 兼容。 */
+export function resolveDistributableBaseFen(
+	ledger: ProfitSharingLedgerFeeLike | null | undefined
+): number {
+	if (!ledger) return 0;
+	const base = Number(ledger.calcBaseFen);
+	const fee = Number(ledger.feeAmountFen);
+	const safeBase = Number.isFinite(base) ? base : 0;
+	const safeFee = Number.isFinite(fee) ? fee : 0;
+	return safeBase - safeFee;
+}
+
 /** 时间格式化为 YYYY-MM-DD HH:mm（本地时区）；空值返回占位符。 */
 export function formatSettlementTime(value: unknown, fallback = "—"): string {
 	return formatDateTime(value, fallback);
@@ -588,8 +631,12 @@ export interface SettlementLedgerItemView {
 	source: string;
 	/** PENDING / IN_BATCH / SETTLED */
 	status: string;
-	/** 分账基数（分） */
+	/** 分账基数（分）：订单金额 */
 	calcBaseFen: number;
+	/** 手续费率（bps）；老数据缺省为 null */
+	feeRateBps?: number | null;
+	/** 手续费金额（分）；老数据缺省为 null */
+	feeAmountFen?: number | null;
 	dealerRateBps: number;
 	dealerAmountFen: number;
 	storeRateBps: number;
@@ -630,6 +677,8 @@ export function normalizeSettlementLedger(raw: any): SettlementLedgerItemView {
 		source: rawText(r.source ?? r.orderSource).toUpperCase(),
 		status: rawText(r.status ?? r.ledgerStatus).toUpperCase(),
 		calcBaseFen: rawNumber(r.calcBaseFen, 0),
+		feeRateBps: rawNumberOrNull(r.feeRateBps),
+		feeAmountFen: rawNumberOrNull(r.feeAmountFen),
 		dealerRateBps: rawNumber(r.dealerRateBps, 0),
 		dealerAmountFen: rawNumber(r.dealerAmountFen, 0),
 		storeRateBps: rawNumber(r.storeRateBps, 0),

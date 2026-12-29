@@ -69,6 +69,16 @@
 						<text class="kv-row__label">分账基数</text>
 						<text class="kv-row__value">{{ formatFen(detail.calcBaseFen) }}</text>
 					</view>
+					<template v-if="showFee">
+						<view class="kv-row">
+							<text class="kv-row__label">手续费（{{ formatFeeRateBps(feeRateBps) }}）</text>
+							<text class="kv-row__value">{{ formatFen(feeAmountFen) }}</text>
+						</view>
+						<view class="kv-row">
+							<text class="kv-row__label">可分配基数</text>
+							<text class="kv-row__value">{{ formatFen(distributableBaseFen) }}</text>
+						</view>
+					</template>
 				</view>
 
 				<!-- 分账明细 -->
@@ -147,12 +157,15 @@ import {
 } from "/@/cool/service/mall";
 import {
 	formatFen,
+	formatFeeRateBps,
 	formatRateBps,
 	formatSettlementTime,
 	settlementSourceLabel,
 	settlementStatusLabel,
 	settlementStatusTone,
 	hasBeauticianShare,
+	hasSettlementFee,
+	resolveDistributableBaseFen,
 	resolveViewerAmountFen,
 	viewerRoleLabel,
 } from "/@/utils/settlement";
@@ -180,6 +193,17 @@ const viewerRoleText = computed(() => viewerRoleLabel(detail.value?.viewerRole))
 const viewerAmount = computed(() => resolveViewerAmountFen(detail.value));
 /** 仅当规则/字段存在时展示美容师分账行（老数据不展示） */
 const showBeauticianRow = computed(() => hasBeauticianShare(detail.value));
+/** 手续费/可分配基数：仅手续费或费率 > 0 时展示（老数据不新增噪音行） */
+const showFee = computed(() => hasSettlementFee(detail.value));
+const feeRateBps = computed(() => {
+	const n = Number(detail.value?.feeRateBps);
+	return Number.isFinite(n) ? n : 0;
+});
+const feeAmountFen = computed(() => {
+	const n = Number(detail.value?.feeAmountFen);
+	return Number.isFinite(n) ? n : 0;
+});
+const distributableBaseFen = computed(() => resolveDistributableBaseFen(detail.value));
 
 function classifyError(err: any): { message: string; canRetry: boolean } {
 	const status =
