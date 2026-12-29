@@ -1610,8 +1610,12 @@ export interface MallStaffProfitSharingLedgerDetail {
 	/** 订单来源：OrderSource（MINIAPP / STORE / STORE_COUPON / KF_SESSION 等） */
 	source: string;
 	status: "PENDING" | "SETTLED_OFFLINE" | "VOID";
-	/** 分账基数（分） */
+	/** 分账基数（分）：订单金额 */
 	calcBaseFen: number;
+	/** 手续费率（bps），如 60 = 0.6%；老数据缺省视为 0 */
+	feeRateBps?: number;
+	/** 手续费金额（分）；老数据缺省视为 0 */
+	feeAmountFen?: number;
 	/** 经销商比例（bps），如 2000 = 20% */
 	dealerRateBps: number;
 	/** 经销商店金额（分） */

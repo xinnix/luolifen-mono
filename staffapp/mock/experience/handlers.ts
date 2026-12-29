@@ -513,21 +513,28 @@ export async function experienceMallRequest(
 						? "BEAUTICIAN"
 						: "STORE";
 		const calcBaseFen = 39800;
+		const feeRateBps = 60;
+		const feeAmountFen = Math.round((calcBaseFen * feeRateBps) / 10000);
+		const distributableBaseFen = calcBaseFen - feeAmountFen;
 		const dealerRateBps = 2000;
 		const storeRateBps = 1000;
 		const beauticianRateBps = 500;
-		const dealerAmountFen = 7960;
-		const storeAmountFen = 3980;
-		const beauticianAmountFen = 1990;
+		const dealerAmountFen = Math.round((distributableBaseFen * dealerRateBps) / 10000);
+		const storeAmountFen = Math.round((distributableBaseFen * storeRateBps) / 10000);
+		const beauticianAmountFen = Math.round(
+			(distributableBaseFen * beauticianRateBps) / 10000
+		);
 		const beauticianExternalId = 1001;
 		const brandAmountFen =
-			calcBaseFen - dealerAmountFen - storeAmountFen - beauticianAmountFen;
+			distributableBaseFen - dealerAmountFen - storeAmountFen - beauticianAmountFen;
 		return ok({
 			id: ledgerId,
 			orderNo: "ML202612230001",
 			source: "MINIAPP",
 			status: "SETTLED_OFFLINE",
 			calcBaseFen,
+			feeRateBps,
+			feeAmountFen,
 			dealerRateBps,
 			dealerAmountFen,
 			storeRateBps,

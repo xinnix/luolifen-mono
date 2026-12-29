@@ -8,6 +8,7 @@ import {
 	dateInputToIso,
 	fenToYuanInput,
 	formatFen,
+	formatFeeRateBps,
 	formatFenGrouped,
 	formatRateBps,
 	formatSettlementDate,
@@ -21,6 +22,8 @@ import {
 	normalizeSettlementLedger,
 	normalizeSettlementLedgerList,
 	normalizeSettlementSummary,
+	hasSettlementFee,
+	resolveDistributableBaseFen,
 	resolveSettlementRole,
 	resolveSettlementRoleFromUserInfo,
 	resolveViewerAmountFen,
@@ -180,6 +183,54 @@ describe("resolveViewerAmountFen 查看人分得金额", () => {
 			resolveViewerAmountFen({ viewerRole: "STORE", viewerAmountFen: null, beauticianAmountFen: 1990 })
 		).toBeNull();
 		expect(resolveViewerAmountFen(null)).toBeNull();
+	});
+});
+
+describe("formatFeeRateBps 手续费率 bps → 百分比", () => {
+	it("60 → 0.6%，去掉多余 0", () => {
+		expect(formatFeeRateBps(60)).toBe("0.6%");
+		expect(formatFeeRateBps(100)).toBe("1%");
+		expect(formatFeeRateBps(50)).toBe("0.5%");
+		expect(formatFeeRateBps(200)).toBe("2%");
+	});
+
+	it("保留最多两位小数", () => {
+		expect(formatFeeRateBps(25)).toBe("0.25%");
+		expect(formatFeeRateBps(333)).toBe("3.33%");
+		expect(formatFeeRateBps(5)).toBe("0.05%");
+	});
+
+	it("0 / 非法 / 空值兜底 0%", () => {
+		expect(formatFeeRateBps(0)).toBe("0%");
+		expect(formatFeeRateBps(null)).toBe("0%");
+		expect(formatFeeRateBps(undefined)).toBe("0%");
+		expect(formatFeeRateBps(NaN)).toBe("0%");
+	});
+});
+
+describe("hasSettlementFee / resolveDistributableBaseFen 手续费与可分配基数", () => {
+	it("手续费金额或费率 > 0 时展示", () => {
+		expect(hasSettlementFee({ feeRateBps: 60, feeAmountFen: 239 })).toBe(true);
+		expect(hasSettlementFee({ feeRateBps: 60, feeAmountFen: 0 })).toBe(true);
+		expect(hasSettlementFee({ feeRateBps: 0, feeAmountFen: 100 })).toBe(true);
+	});
+
+	it("老数据（0/缺失/null）不展示手续费行", () => {
+		expect(hasSettlementFee({})).toBe(false);
+		expect(hasSettlementFee({ feeRateBps: 0, feeAmountFen: 0 })).toBe(false);
+		expect(hasSettlementFee({ feeRateBps: null, feeAmountFen: null })).toBe(false);
+		expect(hasSettlementFee(null)).toBe(false);
+		expect(hasSettlementFee(undefined)).toBe(false);
+	});
+
+	it("可分配基数 = 分账基数 - 手续费；缺省按 0 兼容", () => {
+		expect(
+			resolveDistributableBaseFen({ calcBaseFen: 39800, feeRateBps: 60, feeAmountFen: 239 })
+		).toBe(39561);
+		expect(resolveDistributableBaseFen({ calcBaseFen: 39800 })).toBe(39800);
+		expect(resolveDistributableBaseFen({ calcBaseFen: 39800, feeAmountFen: null })).toBe(39800);
+		expect(resolveDistributableBaseFen({ calcBaseFen: NaN, feeAmountFen: NaN })).toBe(0);
+		expect(resolveDistributableBaseFen(null)).toBe(0);
 	});
 });
 
@@ -583,6 +634,8 @@ describe("分账明细：状态映射 / normalize / 空态", () => {
 			source: "miniapp",
 			status: "in_batch",
 			calcBaseFen: "39800",
+			feeRateBps: "60",
+			feeAmountFen: "239",
 			dealerRateBps: 2000,
 			dealerAmountFen: 7960,
 			storeRateBps: 1000,
@@ -608,6 +661,8 @@ describe("分账明细：状态映射 / normalize / 空态", () => {
 			source: "MINIAPP",
 			status: "IN_BATCH",
 			calcBaseFen: 39800,
+			feeRateBps: 60,
+			feeAmountFen: 239,
 			dealerAmountFen: 7960,
 			storeAmountFen: 3980,
 			beauticianRateBps: 500,
@@ -632,6 +687,8 @@ describe("分账明细：状态映射 / normalize / 空态", () => {
 			source: "",
 			status: "",
 			calcBaseFen: 0,
+			feeRateBps: null,
+			feeAmountFen: null,
 			viewerRole: "",
 			viewerAmountFen: null,
 			shareBatchId: null,

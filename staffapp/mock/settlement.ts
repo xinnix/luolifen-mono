@@ -459,7 +459,10 @@ interface MockLedgerSeed {
 	orderNo: string;
 	source: string;
 	status: "PENDING" | "IN_BATCH" | "SETTLED";
+	/** 分账基数（分）：订单金额 */
 	calcBaseFen: number;
+	/** 手续费率（bps），缺省 = 无手续费老数据 */
+	feeRateBps?: number;
 	recordedAt: string;
 	shareBatchId?: string | null;
 	shareBatchNo?: string | null;
@@ -475,6 +478,7 @@ const LEDGER_SEEDS: Record<MockSettlementRoleKind, MockLedgerSeed[]> = {
 			source: "MINIAPP",
 			status: "PENDING",
 			calcBaseFen: 39800,
+			feeRateBps: 60,
 			recordedAt: "2026-12-26T04:00:00.000Z",
 		},
 		{
@@ -535,6 +539,7 @@ const LEDGER_SEEDS: Record<MockSettlementRoleKind, MockLedgerSeed[]> = {
 			source: "STORE_COUPON",
 			status: "PENDING",
 			calcBaseFen: 39400,
+			feeRateBps: 60,
 			recordedAt: "2026-12-26T03:05:00.000Z",
 		},
 		{
@@ -586,6 +591,7 @@ const LEDGER_SEEDS: Record<MockSettlementRoleKind, MockLedgerSeed[]> = {
 			source: "MINIAPP",
 			status: "PENDING",
 			calcBaseFen: 39800,
+			feeRateBps: 60,
 			recordedAt: "2026-12-26T05:00:00.000Z",
 		},
 		{
@@ -634,6 +640,7 @@ const LEDGER_SEEDS: Record<MockSettlementRoleKind, MockLedgerSeed[]> = {
 			source: "MINIAPP",
 			status: "PENDING",
 			calcBaseFen: 39800,
+			feeRateBps: 60,
 			recordedAt: "2026-12-26T04:00:00.000Z",
 		},
 		{
@@ -692,10 +699,15 @@ const LEDGER_VIEWER_ROLE: Record<MockSettlementRoleKind, string> = {
 
 function buildLedgerItem(kind: MockSettlementRoleKind, seed: MockLedgerSeed, idx: number): any {
 	const calcBaseFen = seed.calcBaseFen;
-	const dealerAmountFen = Math.round((calcBaseFen * 2000) / 10000);
-	const storeAmountFen = Math.round((calcBaseFen * 1000) / 10000);
-	const beauticianAmountFen = Math.round((calcBaseFen * 500) / 10000);
-	const brandAmountFen = calcBaseFen - dealerAmountFen - storeAmountFen - beauticianAmountFen;
+	const feeRateBps = seed.feeRateBps ?? 0;
+	const feeAmountFen =
+		feeRateBps > 0 ? Math.round((calcBaseFen * feeRateBps) / 10000) : 0;
+	const distributableBaseFen = calcBaseFen - feeAmountFen;
+	const dealerAmountFen = Math.round((distributableBaseFen * 2000) / 10000);
+	const storeAmountFen = Math.round((distributableBaseFen * 1000) / 10000);
+	const beauticianAmountFen = Math.round((distributableBaseFen * 500) / 10000);
+	const brandAmountFen =
+		distributableBaseFen - dealerAmountFen - storeAmountFen - beauticianAmountFen;
 	const viewerRole = LEDGER_VIEWER_ROLE[kind];
 	const viewerAmountFen =
 		kind === "dealer"
@@ -711,6 +723,8 @@ function buildLedgerItem(kind: MockSettlementRoleKind, seed: MockLedgerSeed, idx
 		source: seed.source,
 		status: seed.status,
 		calcBaseFen,
+		feeRateBps,
+		feeAmountFen,
 		dealerRateBps: 2000,
 		dealerAmountFen,
 		storeRateBps: 1000,

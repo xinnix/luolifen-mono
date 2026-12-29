@@ -34,11 +34,32 @@ describe("mockSettlementLedgers 四角色流水", () => {
 			expect(it.id).toBeTruthy();
 			expect(it.orderNo).toBeTruthy();
 			expect(Number.isFinite(it.calcBaseFen)).toBe(true);
+			expect(Number.isFinite(it.feeRateBps)).toBe(true);
+			expect(Number.isFinite(it.feeAmountFen)).toBe(true);
 			if (it.status === "PENDING") {
 				expect(it.shareBatchId).toBeNull();
 			} else {
 				expect(it.shareBatchId).toBeTruthy();
 				expect(it.shareBatchNo).toBeTruthy();
+			}
+		}
+	});
+
+	it("含手续费示例流水，份额按扣除手续费后的可分配基数计算", () => {
+		for (const { roleKey } of ROLE_EXPECT) {
+			const res = mockSettlementLedgers(roleKey, { status: "ALL", page: 1, pageSize: 50 });
+			const withFee = res.list.filter((it) => (it.feeRateBps ?? 0) > 0);
+			expect(withFee.length).toBeGreaterThan(0);
+			for (const it of withFee) {
+				expect(it.feeRateBps).toBe(60);
+				expect(it.feeAmountFen).toBe(Math.round((it.calcBaseFen * 60) / 10000));
+				expect(it.brandAmountFen).toBe(
+					it.calcBaseFen -
+						(it.feeAmountFen ?? 0) -
+						it.dealerAmountFen -
+						it.storeAmountFen -
+						(it.beauticianAmountFen ?? 0)
+				);
 			}
 		}
 	});
