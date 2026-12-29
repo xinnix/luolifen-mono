@@ -3,6 +3,7 @@ import path from "path";
 import { defineConfig, loadEnv } from "vite";
 import { cool } from "@cool-vue/vite-plugin";
 import { proxy } from "./config/proxy";
+import { buildVersionPlugin, collectBuildVersion } from "./config/build-version";
 
 function resolve(dir: string) {
 	return path.resolve(__dirname, dir);
@@ -20,10 +21,14 @@ export default defineConfig(({ mode }) => {
 		);
 	}
 
+	const appVersion = collectBuildVersion(__dirname);
+
 	return {
 		define: {
 			// 1204 演示层只在显式开启时进入运行时；产线包默认走真接口。
 			__MOCK__: JSON.stringify(env.VITE_STAFF_MOCK === "1"),
+			// 构建期版本信息（版本号 / 短 commit / 构建时间 / 是否含未提交改动）
+			__APP_VERSION__: JSON.stringify(appVersion),
 			"import.meta.env.VITE_STAFF_MOCK": JSON.stringify(env.VITE_STAFF_MOCK ?? ""),
 			"import.meta.env.VITE_APP_ENV": JSON.stringify(env.VITE_APP_ENV ?? ""),
 			"import.meta.env.VITE_APP_HOST": JSON.stringify(env.VITE_APP_HOST ?? ""),
@@ -36,6 +41,7 @@ export default defineConfig(({ mode }) => {
 					type: "app",
 					proxy,
 				}),
+				buildVersionPlugin(appVersion),
 			],
 			css: {
 				preprocessorOptions: {
