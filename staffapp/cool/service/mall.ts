@@ -1163,6 +1163,8 @@ export interface MallStaffBriefItem {
 }
 
 export interface MallStaffMetric {
+	/** 指标 key（体验模式用于数据速览下钻；产线不下发，缺省不可点） */
+	key?: string;
 	v: string;
 	l: string;
 	d?: string;
@@ -1369,12 +1371,18 @@ function normalizeToday(raw: any): MallStaffToday {
 					]
 				: [])
 	)
-		.map((m: any) => ({
-			v: text(pickFirst(m?.v, m?.value, m?.display, m?.number, "—"), "—"),
-			l: text(pickFirst(m?.l, m?.label, m?.name, "")),
-			d: text(pickFirst(m?.d, m?.delta, m?.change, "")),
-			tone: text(pickFirst(m?.tone, "")),
-		}))
+		.map((m: any) => {
+			const metric: MallStaffMetric = {
+				v: text(pickFirst(m?.v, m?.value, m?.display, m?.number, "—"), "—"),
+				l: text(pickFirst(m?.l, m?.label, m?.name, "")),
+				d: text(pickFirst(m?.d, m?.delta, m?.change, "")),
+				tone: text(pickFirst(m?.tone, "")),
+			};
+			// 透传可选 key（仅体验模式会下发；产线保持无 key，行为不变）
+			const key = text(pickFirst(m?.key, ""));
+			if (key) metric.key = key;
+			return metric;
+		})
 		.filter((m: any) => m.l || m.v !== "—")
 		.slice(0, 4);
 	const tasks = arrayFrom(pickFirst(body.todayTasks, body.todos, body.pendingTasks, body.tasks, []))
@@ -1417,6 +1425,243 @@ function normalizeOrder(raw: any): MallStaffOrder {
 export async function mallStaffToday(): Promise<MallStaffToday> {
 	const raw = await mallRequest("/api/staff/today", undefined, true, "GET");
 	return normalizeToday(raw);
+}
+
+// ============================================================
+// 指标详情（体验模式数据速览下钻）
+//   GET /api/staff/metric-detail?type=performance|visits|store-sales|low-stock|today-sales
+//     &period=&status=&employee=
+//   仅体验模式有该端点（由 experienceMallRequest 本地拦截）；产线调用走 mallRequest 正常报错。
+// ============================================================
+
+export type MallMetricDetailType =
+	| "performance"
+	| "visits"
+	| "store-sales"
+	| "low-stock"
+	| "today-sales";
+
+export interface MallMetricDetailPeriodOption {
+	key: string;
+	label: string;
+}
+
+export interface MallMetricDetailMetaItem {
+	label: string;
+	value: string;
+}
+
+export interface MallMetricDetailSummary {
+	value: string;
+	label: string;
+	delta?: string;
+	tone?: string;
+	meta?: MallMetricDetailMetaItem[];
+	caption?: string;
+}
+
+export interface MallPerformanceRecord {
+	id: string;
+	date: string;
+	product: string;
+	quantity: number;
+	amountFen: number;
+	customerName: string;
+	storeName: string;
+	source: string;
+}
+
+export interface MallPerformanceDetailData {
+	records: MallPerformanceRecord[];
+	totalAmountFen: number;
+	totalCount: number;
+}
+
+export type MallVisitStatus = "done" | "pending" | "overdue";
+
+export interface MallVisitRecord {
+	id: string;
+	customerName: string;
+	customerId?: string;
+	visitType: string;
+	time: string;
+	daysAgo: number;
+	status: MallVisitStatus;
+	taskId?: string;
+	employee?: string;
+}
+
+export interface MallVisitStatusCounts {
+	all: number;
+	done: number;
+	pending: number;
+	overdue: number;
+}
+
+export interface MallVisitEmployeeSummary {
+	name: string;
+	sub: string;
+	total: number;
+	done: number;
+	pending: number;
+	overdue: number;
+	rate: number | null;
+	statusCounts: MallVisitStatusCounts;
+}
+
+export interface MallVisitsDetailData {
+	scope: "self" | "team";
+	employeeName: string;
+	rate: number | null;
+	done: number;
+	total: number;
+	pending: number;
+	overdue: number;
+	statusCounts: MallVisitStatusCounts;
+	records: MallVisitRecord[];
+	employees: MallVisitEmployeeSummary[];
+}
+
+export interface MallStoreSalesEmployee {
+	name: string;
+	role: string;
+	amountFen: number;
+	orders: number;
+	sharePct: number;
+}
+
+export interface MallStoreSalesProduct {
+	name: string;
+	quantity: number;
+	amountFen: number;
+}
+
+export interface MallStoreSalesTrendPoint {
+	date: string;
+	amountFen: number;
+}
+
+export interface MallStoreSalesRecent {
+	id: string;
+	date: string;
+	customerName: string;
+	customerId: string;
+	employee: string;
+	product: string;
+	quantity: number;
+	amountFen: number;
+}
+
+export interface MallStoreSalesDetailData {
+	storeName: string;
+	amountFen: number;
+	prevAmountFen: number;
+	deltaPct: number;
+	rank: number;
+	storeCount: number;
+	employees: MallStoreSalesEmployee[];
+	products: MallStoreSalesProduct[];
+	trend: MallStoreSalesTrendPoint[];
+	recent: MallStoreSalesRecent[];
+}
+
+export interface MallLowStockProduct {
+	id: string;
+	name: string;
+	spec: string;
+	unit: string;
+	stock: number;
+	safetyLine: number;
+	sales30: number;
+	suggestReplenish: number;
+	note: string;
+	daysLeft: number;
+}
+
+export interface MallLowStockDetailData {
+	count: number;
+	products: MallLowStockProduct[];
+}
+
+export interface MallTodaySaleRecord {
+	id: string;
+	time: string;
+	customerName: string;
+	customerId: string;
+	itemName: string;
+	quantity: number;
+	amountFen: number;
+}
+
+export interface MallTodaySalesDetailData {
+	records: MallTodaySaleRecord[];
+	totalAmountFen: number;
+	totalQuantity: number;
+	avgOrderFen: number;
+}
+
+export interface MallMetricDetail {
+	type: MallMetricDetailType | string;
+	title: string;
+	subtitle: string;
+	period: string;
+	periods: MallMetricDetailPeriodOption[];
+	status: string;
+	summary: MallMetricDetailSummary;
+	note: string;
+	performance?: MallPerformanceDetailData;
+	visits?: MallVisitsDetailData;
+	storeSales?: MallStoreSalesDetailData;
+	lowStock?: MallLowStockDetailData;
+	todaySales?: MallTodaySalesDetailData;
+}
+
+export interface MallMetricDetailParams {
+	period?: string;
+	status?: string;
+	employee?: string;
+}
+
+/** 指标详情：按 type 取体验模式演示明细（页面仅体验态可达，产线无该端点）。 */
+export async function mallStaffMetricDetail(
+	type: MallMetricDetailType | string,
+	params: MallMetricDetailParams = {}
+): Promise<MallMetricDetail> {
+	const qs: string[] = [`type=${encodeURIComponent(type)}`];
+	if (params.period) qs.push(`period=${encodeURIComponent(params.period)}`);
+	if (params.status) qs.push(`status=${encodeURIComponent(params.status)}`);
+	if (params.employee) qs.push(`employee=${encodeURIComponent(params.employee)}`);
+	const raw = await mallRequest(`/api/staff/metric-detail?${qs.join("&")}`, undefined, true, "GET");
+	const body = unwrapMallBody<any>(raw) || {};
+	const summary = body.summary && typeof body.summary === "object" ? body.summary : {};
+	return {
+		type: text(body.type, type),
+		title: text(body.title, ""),
+		subtitle: text(body.subtitle, ""),
+		period: text(body.period, ""),
+		periods: arrayFrom(body.periods).map((p: any) => ({
+			key: text(p?.key),
+			label: text(p?.label),
+		})),
+		status: text(body.status, "all"),
+		summary: {
+			value: text(pickFirst(summary.value, "—"), "—"),
+			label: text(summary.label, ""),
+			delta: text(summary.delta, ""),
+			tone: text(summary.tone, ""),
+			meta: arrayFrom(summary.meta).map((m: any) => ({
+				label: text(m?.label),
+				value: text(m?.value),
+			})),
+			caption: text(summary.caption, ""),
+		},
+		note: text(body.note, ""),
+		performance: body.performance,
+		visits: body.visits,
+		storeSales: body.storeSales,
+		lowStock: body.lowStock,
+		todaySales: body.todaySales,
+	};
 }
 
 /** 任务列表；total 优先用服务端计数，供角标使用。 */

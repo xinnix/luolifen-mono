@@ -8,6 +8,13 @@
 			}
 		},
 		{
+			"path": "pages/metric/detail",
+			"style": {
+				"navigationStyle": "custom",
+				"enablePullDownRefresh": true
+			}
+		},
+		{
 			"path": "pages/index/tasks",
 			"style": {
 				"navigationStyle": "custom",
