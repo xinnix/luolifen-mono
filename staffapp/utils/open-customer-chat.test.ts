@@ -1,4 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+// 隔离请求封装（qy-session 静态引入 staff-qywx，其依赖链会拉起 uni 运行时）；
+// 本文件用例均注入 refreshSession，默认路径由 qy-session.test.ts 覆盖。
+vi.mock("/@/cool/service/staff-qywx", () => ({
+	staffQywxRefreshSession: vi.fn(async () => ({ ok: true, userid: "zhangsan" })),
+}));
+
 import {
 	OPEN_CHAT_ENV_UNSUPPORTED_TOAST,
 	OPEN_CHAT_FAILED_TOAST,
@@ -10,6 +17,7 @@ import {
 	hasQyOpenChatApi,
 	openCustomerChat,
 } from "./open-customer-chat";
+import { staffQywxRefreshSession } from "/@/cool/service/staff-qywx";
 
 interface QyCallRecord {
 	api: "login" | "openEnterpriseChat";
@@ -130,6 +138,21 @@ describe("企微内打开顾客单聊", () => {
 		const openAt = qy.openEnterpriseChat.mock.invocationCallOrder[0];
 		expect(loginAt).toBeLessThan(refreshAt);
 		expect(refreshAt).toBeLessThan(openAt);
+	});
+
+	it("未注入 refreshSession 时走默认封装 staffQywxRefreshSession（静态引入的真实调用路径）", async () => {
+		const refreshMock = vi.mocked(staffQywxRefreshSession);
+		refreshMock.mockResolvedValueOnce({ ok: true, userid: "zhangsan" });
+		const { wx, calls } = makeWx();
+		const deps = baseDeps();
+		delete (deps as any).refreshSession;
+
+		const result = await openCustomerChat("wm_ext_001", { ...deps, wx });
+
+		expect(result).toBe("opened");
+		expect(refreshMock).toHaveBeenCalledWith("code-1");
+		expect(calls.map((c) => c.api)).toEqual(["login", "openEnterpriseChat"]);
+		expect(deps.showModal).not.toHaveBeenCalled();
 	});
 
 	it("服务端刷新会话失败：返回 session-refresh-failed，不调用 openEnterpriseChat，弹诊断弹窗", async () => {

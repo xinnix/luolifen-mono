@@ -1,4 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
+
+// 隔离请求封装（qy-session 静态引入 staff-qywx，其依赖链会拉起 uni 运行时）；
+// 本文件用例均注入 refreshSession，默认路径由 qy-session.test.ts 覆盖。
+vi.mock("/@/cool/service/staff-qywx", () => ({
+	staffQywxRefreshSession: vi.fn(async () => ({ ok: true, userid: "zhangsan" })),
+}));
+
 import {
 	CUSTOMER_DETAIL_PATH,
 	CUSTOMER_LIST_PATH,

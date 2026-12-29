@@ -10,6 +10,10 @@
  * （服务端 StaffQywxService.code2Session → GroupWecomService.jscode2session）。
  */
 
+// 注意：小程序端不能使用运行时动态 import（uni-mp-vite 的 dynamicImportPolyfill 会把
+// import() 降级成路径字符串，调用其导出报 "xxx is not a function"），必须静态引入。
+import { staffQywxRefreshSession } from "/@/cool/service/staff-qywx";
+
 export type { StaffQywxSessionResponse } from "/@/cool/service/staff-qywx";
 
 /** 企微登录（wx.qy.login）失败兜底文案 */
@@ -109,12 +113,6 @@ export function qyLoginCode(qy: any): Promise<string> {
 	});
 }
 
-/** 默认服务端刷新实现：动态加载请求封装，避免单测/纯逻辑导入时拉起 uni 运行时 */
-async function defaultRefreshSession(code: string): Promise<any> {
-	const mod = await import("/@/cool/service/staff-qywx");
-	return mod.staffQywxRefreshSession(code);
-}
-
 /**
  * 刷新企微小程序会话：wx.qy.login 取 code → 调服务端 code2Session 建立/刷新 session_key。
  * 任一步失败抛 QySessionError（stage 区分 qy-login / session-refresh / env）。
@@ -126,7 +124,7 @@ export async function refreshQySession(
 	const qy = wxObj && typeof wxObj === "object" ? wxObj.qy : null;
 	const code = await qyLoginCode(qy);
 
-	const refresh = deps.refreshSession || defaultRefreshSession;
+	const refresh = deps.refreshSession || staffQywxRefreshSession;
 	try {
 		const res = await refresh(code);
 		if (res && res.ok === false) {
