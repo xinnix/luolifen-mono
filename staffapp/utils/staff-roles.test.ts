@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mapRoleLabel, mapScopeLabel, resolveStaffForma } from "./staff-roles";
+import { mapRoleLabel, mapScopeLabel, resolveFormaRoleLabel, resolveStaffForma } from "./staff-roles";
 
 describe("mapRoleLabel 角色键中文映射", () => {
 	it("已知机器键译中文", () => {
@@ -72,5 +72,18 @@ describe("resolveStaffForma 角色形态推导（与 meiliclub 同规则）", ()
 		expect(resolveStaffForma({})).toBeNull();
 		expect(resolveStaffForma(null)).toBeNull();
 		expect(resolveStaffForma(undefined)).toBeNull();
+	});
+});
+
+describe("resolveFormaRoleLabel 形态中文标签", () => {
+	it("四种形态各自译中文", () => {
+		expect(resolveFormaRoleLabel("beautician")).toBe("美容师");
+		expect(resolveFormaRoleLabel("trainer")).toBe("美导");
+		expect(resolveFormaRoleLabel("manager")).toBe("门店店长");
+		expect(resolveFormaRoleLabel("owner")).toBe("经销商负责人");
+	});
+
+	it("形态未知（null）返回空串，交给调用方兜底", () => {
+		expect(resolveFormaRoleLabel(null)).toBe("");
 	});
 });

@@ -380,7 +380,7 @@ import { useQywxBindHint } from "/@/hooks/use-qywx-bind";
 import { toast } from "/@/utils/feedback";
 import { staffServiceErrorMessage } from "/@/utils/staff-errors";
 import { kindOf, toneOf } from "/@/utils/staff-view";
-import { mapRoleLabel, mapScopeLabel, resolveStaffForma, type StaffForma } from "/@/utils/staff-roles";
+import { mapRoleLabel, mapScopeLabel, resolveFormaRoleLabel, resolveStaffForma, type StaffForma } from "/@/utils/staff-roles";
 import {
 	resolveSettlementRole,
 	type SettlementBatchSummary,
@@ -536,6 +536,9 @@ function toCustomers() {
 }
 
 function applyIdentity(staff: any = {}) {
+	// 徽标与速览/早报/分账入口共用同一次形态推导结果
+	const forma = resolveStaffForma(staff);
+	staffForma.value = forma;
 	// 体验模式：身份卡直接取本地角色人设
 	if (experience.active) {
 		const p = getExperiencePersona(experience.role);
@@ -558,8 +561,8 @@ function applyIdentity(staff: any = {}) {
 	identity.value = {
 		name: String(name),
 		short: String(name).slice(0, 1),
-		// roleName 可能是机器键（如 dealer_op），统一走映射译中文，scope 兜底
-		role: mapRoleLabel(admin.roleName) || mapScopeLabel(scope) || "员工",
+		// 形态优先（与速览卡同口径）；形态未知（HQ/未知）再回落 roleName / scope
+		role: resolveFormaRoleLabel(forma) || mapRoleLabel(admin.roleName) || mapScopeLabel(scope) || "员工",
 		store: staff.dealerName || admin.dealer?.name || info.dealerName || "未关联门店",
 		bg: scope === "HQ" || scope === "DEALER" ? "#ECFDF5" : "#EFF6FF",
 		fg: scope === "HQ" || scope === "DEALER" ? "#047857" : "#1D4ED8",
@@ -580,7 +583,6 @@ async function loadToday() {
 		]);
 		const staff: any = results[2] || {};
 		applyIdentity(staff);
-		staffForma.value = resolveStaffForma(staff);
 		settlementRole.value = resolveSettlementRole(staff);
 		if (MOCK && mock.value) mock.value.initRole(user.info);
 		if (seq !== requestSeq) return;
