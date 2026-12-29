@@ -3,12 +3,13 @@ import { Context } from '@midwayjs/koa';
 import { BaseService, CoolCommException } from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
 import { Repository } from 'typeorm';
-import { isStaging } from '../../../comm/env';
 import { WecomOrgSyncConfigEntity } from '../entity/config';
 import { WecomOrgSyncLogEntity } from '../entity/log';
 import { WecomOrgModelService } from './model_service';
 import {
+  DEPT_NAME_MAX,
   OrgModel,
+  collectDeptRenames,
   summarizeDepartments,
   summarizeIssues,
   orgTrimStr,
@@ -458,29 +459,89 @@ export class WecomOrgSyncService extends BaseService {
 
   // ==================== 差异预览 ====================
 
+  /**
+   * 解析预览/同步可选参数：
+   * - brandId：品牌 id，正整数；不传=全部品牌
+   * - mountParentId：本次挂载的企微父部门 id，正整数；不传=回落配置 rootParentId
+   */
+  private parseSyncOptions(params: any = {}): {
+    brandId: number | null;
+    mountParentId: number | null;
+  } {
+    const pickPositiveInt = (raw: any, label: string): number | null => {
+      if (raw === undefined || raw === null || raw === '') return null;
+      const n = Number(raw);
+      if (!Number.isInteger(n) || n <= 0) {
+        throw new CoolCommException(`${label} 必须为正整数`);
+      }
+      return n;
+    };
+    return {
+      brandId: pickPositiveInt(params?.brandId, '品牌 ID'),
+      mountParentId: pickPositiveInt(params?.mountParentId, '挂载企微节点 ID'),
+    };
+  }
+
+  /** 显式指定 mountParentId 时校验该部门存在（用读凭据拉部门列表） */
+  private async assertMountParentExists(
+    client: any,
+    mountParentId: number,
+    cfgRootParentId: number
+  ): Promise<void> {
+    const depts = await client.listDepartments();
+    const found = depts.some((d: any) => Number(d.id) === Number(mountParentId));
+    if (!found) {
+      throw new CoolCommException(
+        `挂载企微节点 ID=${mountParentId} 不存在或无读取权限（当前配置根部门为 ${cfgRootParentId}，请确认自建应用可见范围覆盖该部门）`
+      );
+    }
+  }
+
+  /** 品牌筛选无命中部门时的统一中文提示 */
+  private assertBrandMatched(model: OrgModel, brandId: number | null): void {
+    if (brandId && model.brandMatchedCount === 0) {
+      throw new CoolCommException(
+        `所选品牌（ID=${brandId}）下未找到匹配的经销商/门店部门，请确认经销商品牌配置或改选其它品牌`
+      );
+    }
+  }
+
   /** 实时读企微 + 模型，计算差异计划（不改任何数据） */
-  async preview() {
+  async preview(params: any = {}) {
     if (this.activeLogId !== null) {
       throw new CoolCommException(
         '已有同步/清理任务正在运行，请等待完成后再预览'
       );
     }
     await this.assertIdle();
+    const opts = this.parseSyncOptions(params);
     const cfg = await this.getRawConfig();
     const readCfg = await this.getReadConfig();
-    const model = await this.modelService.loadModel();
+    const mountParentId = opts.mountParentId ?? cfg.rootParentId;
+    const model = await this.modelService.loadModel({ brandId: opts.brandId });
+    this.assertBrandMatched(model, opts.brandId);
     const client = this.createDirectoryClient(cfg, readCfg);
+    if (opts.mountParentId !== null) {
+      await this.assertMountParentExists(
+        client,
+        mountParentId,
+        cfg.rootParentId
+      );
+    }
     const result = await runOrgSync({
       client,
       model,
-      rootParentId: cfg.rootParentId,
+      rootParentId: mountParentId,
       apply: false,
       sampleLimit: 100,
     });
     return {
       generatedAt: formatDateTime(),
       rootParentId: cfg.rootParentId,
+      mountParentId,
+      brandId: opts.brandId,
       model: this.modelSummary(model),
+      deptRenames: collectDeptRenames(model.deptInfo),
       deptStats: result.deptStats,
       memberStats: result.memberStats,
       plan: result.plan,
@@ -503,7 +564,8 @@ export class WecomOrgSyncService extends BaseService {
 
   private async createRunningLog(
     type: 'SYNC' | 'CLEANUP',
-    operator: OperatorInfo
+    operator: OperatorInfo,
+    meta: any = {}
   ): Promise<WecomOrgSyncLogEntity> {
     const now = formatDateTime();
     const saved = await this.logEntity.save({
@@ -513,6 +575,7 @@ export class WecomOrgSyncService extends BaseService {
       operatorName: operator.operatorName,
       summary: {
         kind: type === 'CLEANUP' ? 'cleanup' : 'sync',
+        ...meta,
         progress: { phase: 'starting', message: '任务已启动' },
       },
       errors: [],
@@ -522,41 +585,44 @@ export class WecomOrgSyncService extends BaseService {
     return saved;
   }
 
-  private assertNotStaging(label: string): void {
-    if (isStaging()) {
-      this.logger?.warn?.(
-        `[staging] 已拦截企微通讯录${label}：测试环境不写外部通讯录`
-      );
-      throw new CoolCommException(
-        `测试环境禁止执行企微通讯录${label}（仅生产环境开放）`
-      );
-    }
-  }
-
   /** 启动后台异步同步任务：立即返回 logId，同时间仅允许一个任务运行 */
-  async sync() {
-    this.assertNotStaging('同步');
+  async sync(params: any = {}) {
     if (this.activeLogId !== null) {
       throw new CoolCommException(
         '已有同步/清理任务正在运行，请等待完成后再试'
       );
     }
+    const opts = this.parseSyncOptions(params);
     // 同步预占，防止并发请求同时通过空闲检查
     this.activeLogId = -1;
     try {
       await this.assertIdle();
       const cfg = await this.getRawConfig();
       const readCfg = await this.getReadConfig();
+      const mountParentId = opts.mountParentId ?? cfg.rootParentId;
+      if (opts.mountParentId !== null) {
+        const checkClient = this.createDirectoryClient(cfg, readCfg);
+        await this.assertMountParentExists(
+          checkClient,
+          mountParentId,
+          cfg.rootParentId
+        );
+      }
       const operator = this.getOperator();
-      const log = await this.createRunningLog('SYNC', operator);
+      const log = await this.createRunningLog('SYNC', operator, {
+        brandId: opts.brandId,
+        mountParentId,
+        rootParentId: cfg.rootParentId,
+      });
       const logId = Number(log.id);
       this.activeLogId = logId;
-      this.activePromise = this.executeTask('SYNC', logId, cfg, readCfg).finally(
-        () => {
-          if (this.activeLogId === logId) this.activeLogId = null;
-        }
-      );
-      return { logId, status: 'RUNNING' };
+      this.activePromise = this.executeTask('SYNC', logId, cfg, readCfg, {
+        ...opts,
+        mountParentId,
+      }).finally(() => {
+        if (this.activeLogId === logId) this.activeLogId = null;
+      });
+      return { logId, status: 'RUNNING', brandId: opts.brandId, mountParentId };
     } catch (e) {
       this.activeLogId = null;
       this.activePromise = null;
@@ -604,13 +670,24 @@ export class WecomOrgSyncService extends BaseService {
     type: 'SYNC' | 'CLEANUP',
     logId: number,
     cfg: RawSyncConfig,
-    readCfg: RawReadConfig
+    readCfg: RawReadConfig,
+    opts: {
+      brandId?: number | null;
+      mountParentId?: number | null;
+    } = {}
   ): Promise<void> {
     let finalStatus: 'SUCCESS' | 'PARTIAL' | 'FAILED' = 'FAILED';
+    const brandId = opts.brandId ?? null;
+    const mountParentId = opts.mountParentId ?? cfg.rootParentId;
     let summary: any = {
       kind: type === 'CLEANUP' ? 'cleanup' : 'sync',
       progress: { phase: 'starting', message: '任务已启动' },
     };
+    if (type === 'SYNC') {
+      summary.brandId = brandId;
+      summary.mountParentId = mountParentId;
+      summary.rootParentId = cfg.rootParentId;
+    }
     let errors: any[] = [];
     let lastProgressAt = 0;
 
@@ -635,7 +712,8 @@ export class WecomOrgSyncService extends BaseService {
     };
 
     try {
-      const model = await this.modelService.loadModel();
+      const model = await this.modelService.loadModel({ brandId });
+      if (type === 'SYNC') this.assertBrandMatched(model, brandId);
       const client = this.createDirectoryClient(cfg, readCfg);
 
       if (type === 'CLEANUP') {
@@ -670,13 +748,17 @@ export class WecomOrgSyncService extends BaseService {
         const result = await runOrgSync({
           client,
           model,
-          rootParentId: cfg.rootParentId,
+          rootParentId: mountParentId,
           apply: true,
           onProgress: persistProgress,
         });
         summary = {
           kind: 'sync',
+          brandId,
+          mountParentId,
+          rootParentId: cfg.rootParentId,
           model: this.modelSummary(model),
+          deptRenames: collectDeptRenames(model.deptInfo),
           deptStats: result.deptStats,
           memberStats: result.memberStats,
           plan: result.plan,
@@ -740,6 +822,297 @@ export class WecomOrgSyncService extends BaseService {
     if (this.activePromise) {
       await this.activePromise;
     }
+  }
+
+  // ==================== 企微组织管理 ====================
+
+  /**
+   * 读取企微组织树（读凭据：集团自建应用）
+   * 仅返回自建应用可见范围内部门；同时返回配置根部门与受保护节点信息。
+   */
+  async getWecomTree() {
+    const readCfg = await this.getReadConfig();
+    const row = await this.findConfigRow();
+    const rootParentId =
+      Number(row?.rootParentId) > 0 ? Number(row?.rootParentId) : 1;
+    const readClient = this.createReadClient(readCfg);
+    const depts = await readClient.listDepartments();
+
+    // 成员数（可选信息，读取失败不影响组织树返回）
+    const memberCountById = new Map<number, number>();
+    try {
+      const users = await readClient.listUsers();
+      for (const u of users) {
+        const ids = Array.isArray(u.department)
+          ? u.department.map(Number)
+          : [];
+        for (const id of ids) {
+          memberCountById.set(id, (memberCountById.get(id) || 0) + 1);
+        }
+      }
+    } catch (e: any) {
+      this.logger?.warn?.(
+        `[wecomorg] 读取企微成员数失败（忽略）：${e?.message || e}`
+      );
+    }
+
+    const nodeMap = new Map<number, any>();
+    for (const d of depts) {
+      const id = Number(d.id);
+      nodeMap.set(id, {
+        id,
+        name: orgTrimStr(d.name),
+        parentid: Number(d.parentid),
+        order:
+          d.order === undefined || d.order === null ? null : Number(d.order),
+        memberCount: memberCountById.get(id) || 0,
+        children: [],
+      });
+    }
+    const nodes = [...nodeMap.values()].sort((a, b) => {
+      const ao = a.order ?? Number.MAX_SAFE_INTEGER;
+      const bo = b.order ?? Number.MAX_SAFE_INTEGER;
+      return ao !== bo ? ao - bo : a.id - b.id;
+    });
+    const tree: any[] = [];
+    for (const node of nodes) {
+      const parent = nodeMap.get(node.parentid);
+      if (parent && parent.id !== node.id) parent.children.push(node);
+      else tree.push(node);
+    }
+    return {
+      rootParentId,
+      rootParentFound: nodeMap.has(rootParentId),
+      total: nodeMap.size,
+      tree,
+      protectedIds: Array.from(new Set([1, rootParentId])),
+      notice: '仅显示自建应用可见范围内部门，需覆盖根部门才能看全',
+    };
+  }
+
+  /** 新建企微部门（写凭据：通讯录同步 Secret；名称/上级校验后调用 department/create） */
+  async createDepartment(params: any = {}) {
+    const name = orgTrimStr(params?.name);
+    if (!name) {
+      throw new CoolCommException('部门名称不能为空');
+    }
+    if (name.length > DEPT_NAME_MAX) {
+      throw new CoolCommException(
+        `部门名称长度不能超过 ${DEPT_NAME_MAX} 个字符（当前 ${name.length} 个字符）`
+      );
+    }
+    if (/[\\/:*?"<>|，]/.test(name)) {
+      throw new CoolCommException(
+        '部门名称不能包含以下特殊字符：\\ / : * ? " < > | ，'
+      );
+    }
+    if (/[\r\n\t]/.test(name)) {
+      throw new CoolCommException('部门名称不能包含换行或制表符');
+    }
+    const parentRaw = params?.parentid;
+    const parentid = Number(parentRaw);
+    if (
+      parentRaw === undefined ||
+      parentRaw === null ||
+      parentRaw === '' ||
+      !Number.isInteger(parentid) ||
+      parentid <= 0
+    ) {
+      throw new CoolCommException('上级部门 ID 必须为正整数');
+    }
+    let order: number | undefined;
+    if (
+      params?.order !== undefined &&
+      params?.order !== null &&
+      params?.order !== ''
+    ) {
+      const o = Number(params.order);
+      if (!Number.isInteger(o) || o < 0) {
+        throw new CoolCommException('排序号必须为非负整数');
+      }
+      order = o;
+    }
+
+    const readCfg = await this.getReadConfig();
+    const readClient = this.createReadClient(readCfg);
+    const depts = await readClient.listDepartments();
+    if (!depts.some(d => Number(d.id) === parentid)) {
+      throw new CoolCommException(
+        `上级部门不存在（ID=${parentid}），请确认部门 ID 或自建应用可见范围`
+      );
+    }
+
+    const cfg = await this.getRawConfig();
+    const writeClient = this.createClient(cfg);
+    let res: any;
+    try {
+      res = await writeClient.createDepartment({ name, parentid, order });
+    } catch (e: any) {
+      const detail = errorDetail(e);
+      throw new CoolCommException(
+        `创建企微部门失败：errcode=${detail.errcode} ${detail.errmsg}`
+      );
+    }
+    const id = Number(res?.id);
+    this.logger?.info?.(
+      `[wecomorg] 企微新增部门 id=${id} name=${name} parentid=${parentid}`
+    );
+    return { id, name, parentid, order: order ?? null };
+  }
+
+  /**
+   * 批量删除企微部门：
+   * - 企微没有部门批量删除 API，预检后用写凭据逐条调用 department/delete；
+   * - 禁止删除根部门(id=1)、当前配置 rootParentId、仍有子部门的节点、仍有成员的节点；
+   * - 返回逐条结果 {id, ok, errcode?, errmsg?} 与汇总。
+   */
+  async batchDeleteDepartments(params: any = {}) {
+    const rawIds = params?.ids;
+    if (!Array.isArray(rawIds) || rawIds.length === 0) {
+      throw new CoolCommException('请选择要删除的部门');
+    }
+    const ids: number[] = [];
+    for (const raw of rawIds) {
+      const n = Number(raw);
+      if (!Number.isInteger(n) || n <= 0) {
+        throw new CoolCommException(`部门 ID 非法：${raw}`);
+      }
+      if (!ids.includes(n)) ids.push(n);
+    }
+    if (ids.length > 200) {
+      throw new CoolCommException('单次批量删除部门数量不能超过 200 个');
+    }
+
+    const cfg = await this.getRawConfig();
+    const readCfg = await this.getReadConfig();
+    const readClient = this.createReadClient(readCfg);
+    const writeClient = this.createClient(cfg);
+    const depts = await readClient.listDepartments();
+    const users = await readClient.listUsers();
+
+    const byId = new Map<number, any>(depts.map(d => [Number(d.id), d]));
+    const childrenByParent = new Map<number, any[]>();
+    for (const d of depts) {
+      const pid = Number(d.parentid);
+      if (!childrenByParent.has(pid)) childrenByParent.set(pid, []);
+      (childrenByParent.get(pid) as any[]).push(d);
+    }
+    const membersByDept = new Map<number, any[]>();
+    for (const u of users) {
+      const deptIds = Array.isArray(u.department)
+        ? u.department.map(Number)
+        : [];
+      for (const did of deptIds) {
+        if (!membersByDept.has(did)) membersByDept.set(did, []);
+        (membersByDept.get(did) as any[]).push(u);
+      }
+    }
+
+    const results: {
+      id: number;
+      name: string;
+      ok: boolean;
+      errcode?: any;
+      errmsg?: string;
+    }[] = [];
+    for (const id of ids) {
+      const dept = byId.get(id);
+      const name = dept ? orgTrimStr(dept.name) : '';
+      if (!dept) {
+        results.push({
+          id,
+          name,
+          ok: false,
+          errcode: 'NOT_FOUND',
+          errmsg: '部门不存在或无读取权限',
+        });
+        continue;
+      }
+      if (id === 1) {
+        results.push({
+          id,
+          name,
+          ok: false,
+          errcode: 'PROTECTED',
+          errmsg: '根部门（ID=1）禁止删除',
+        });
+        continue;
+      }
+      if (id === cfg.rootParentId) {
+        results.push({
+          id,
+          name,
+          ok: false,
+          errcode: 'PROTECTED',
+          errmsg: `当前配置的根部门（ID=${cfg.rootParentId}）禁止删除`,
+        });
+        continue;
+      }
+      const children = childrenByParent.get(id) || [];
+      if (children.length > 0) {
+        results.push({
+          id,
+          name,
+          ok: false,
+          errcode: 'HAS_CHILDREN',
+          errmsg: `存在 ${children.length} 个子部门（${children
+            .slice(0, 5)
+            .map(c => `${c.name}#${c.id}`)
+            .join('、')}${children.length > 5 ? ' 等' : ''}），请先删除子部门`,
+        });
+        continue;
+      }
+      const members = membersByDept.get(id) || [];
+      if (members.length > 0) {
+        results.push({
+          id,
+          name,
+          ok: false,
+          errcode: 'HAS_MEMBERS',
+          errmsg: `仍有 ${members.length} 个成员（${members
+            .slice(0, 5)
+            .map(u => orgTrimStr(u.userid))
+            .join(',')}${members.length > 5 ? ' 等' : ''}），请先迁移或删除成员`,
+        });
+        continue;
+      }
+      try {
+        await writeClient.deleteDepartment(id);
+        results.push({ id, name, ok: true });
+      } catch (e: any) {
+        const detail = errorDetail(e);
+        results.push({
+          id,
+          name,
+          ok: false,
+          errcode: detail.errcode,
+          errmsg: detail.errmsg,
+        });
+      }
+    }
+    const deleted = results.filter(r => r.ok).length;
+    const protectedCount = results.filter(
+      r =>
+        !r.ok &&
+        ['PROTECTED', 'HAS_CHILDREN', 'HAS_MEMBERS', 'NOT_FOUND'].includes(
+          String(r.errcode)
+        )
+    ).length;
+    this.logger?.info?.(
+      `[wecomorg] 企微批量删除部门 请求=${ids.length} 成功=${deleted} 失败=${
+        results.length - deleted
+      }`
+    );
+    return {
+      results,
+      summary: {
+        total: results.length,
+        deleted,
+        failed: results.length - deleted,
+        protected: protectedCount,
+        skipped: protectedCount,
+      },
+    };
   }
 
   // ==================== 同步记录 ====================

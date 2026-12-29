@@ -99,6 +99,8 @@ class FakeClient {
   users: any[] = [];
   nextId = 100;
   createDeptCalls: any[] = [];
+  deleteDeptCalls: number[] = [];
+  deleteDeptErrorIds: number[] = [];
   createUserCalls: any[] = [];
   async listDepartments() {
     return this.depts.map(d => ({ ...d }));
@@ -112,7 +114,15 @@ class FakeClient {
     this.depts.push({ id, ...payload });
     return { errcode: 0, id };
   }
-  async deleteDepartment() {
+  async deleteDepartment(id: number) {
+    this.deleteDeptCalls.push(Number(id));
+    if (this.deleteDeptErrorIds.includes(Number(id))) {
+      throw new WecomOrgApiError(`删除失败：${id}`, {
+        errcode: 60003,
+        errmsg: 'no privilege to delete department',
+      });
+    }
+    this.depts = this.depts.filter(d => Number(d.id) !== Number(id));
     return { errcode: 0 };
   }
   async createUser(payload: any) {
@@ -1013,5 +1023,442 @@ describe('同步/清理路径读写凭据分离', () => {
       '/cgi-bin/user/batchdelete',
     ];
     expect(calls.some(c => writePaths.includes(c.url.pathname))).toBe(false);
+  });
+});
+
+describe('需求1：企微组织树与部门增删', () => {
+  const PAGE_CONFIG = {
+    id: 1,
+    corpId: 'ww_page_corp',
+    secret: 'sync_secret_123456',
+    rootParentId: 10,
+  };
+  const SYSTEM_CONFIG = {
+    corpId: 'ww_system_app',
+    secret: 'system_secret_xyz',
+  };
+
+  function buildOrgService(opts: {
+    configs?: any[];
+    depts?: any[];
+    users?: any[];
+    modelLoader?: (options?: any) => Promise<any>;
+  } = {}) {
+    const built = buildService({
+      configs: opts.configs ?? [PAGE_CONFIG],
+      systemConfig: SYSTEM_CONFIG,
+      modelLoader: opts.modelLoader,
+    });
+    const { svc } = built;
+    const readClient: any = new FakeClient();
+    readClient.depts = opts.depts ?? [];
+    readClient.users = opts.users ?? [];
+    const writeClient: any = new FakeClient();
+    writeClient.depts = readClient.depts;
+    writeClient.users = readClient.users;
+    (svc as any).createReadClient = jest.fn(() => readClient);
+    (svc as any).createClient = jest.fn(() => writeClient);
+    return { svc, readClient, writeClient };
+  }
+
+  it('getWecomTree 用读凭据拉 department/list（含成员数可选）构建树并返回配置根部门/受保护节点/可见范围提示', async () => {
+    const { svc, readClient, writeClient } = buildOrgService({
+      configs: [PAGE_CONFIG],
+      depts: [
+        { id: 1, name: '总部', parentid: 0, order: 1 },
+        { id: 10, name: '罗丽芬', parentid: 1, order: 2 },
+        { id: 20, name: '区域A', parentid: 10, order: 2 },
+        { id: 21, name: '区域B', parentid: 10, order: 1 },
+        { id: 30, name: '门店甲', parentid: 20, order: 1 },
+      ],
+      users: [
+        { userid: 'u1', department: [30] },
+        { userid: 'u2', department: [20, 30] },
+      ],
+    });
+    const res = await svc.getWecomTree();
+    expect(res.rootParentId).toBe(10);
+    expect(res.rootParentFound).toBe(true);
+    expect(res.total).toBe(5);
+    expect(res.protectedIds).toEqual([1, 10]);
+    expect(res.notice).toContain('仅显示自建应用可见范围内部门');
+    expect(res.tree).toHaveLength(1);
+    expect(res.tree[0]).toMatchObject({ id: 1, name: '总部', parentid: 0 });
+    const root10 = res.tree[0].children[0];
+    expect(root10).toMatchObject({ id: 10, name: '罗丽芬' });
+    // 兄弟节点按 order 升序：区域B(order=1) 在 区域A(order=2) 前
+    expect(root10.children.map((c: any) => c.id)).toEqual([21, 20]);
+    const dept30 = root10.children[1].children[0];
+    expect(dept30).toMatchObject({ id: 30, name: '门店甲', memberCount: 2 });
+    expect((svc as any).createReadClient).toHaveBeenCalledTimes(1);
+    expect((svc as any).createClient).not.toHaveBeenCalled();
+    expect(readClient.createDeptCalls).toHaveLength(0);
+    expect(writeClient.deleteDeptCalls).toHaveLength(0);
+  });
+
+  it('createDepartment 参数校验：名称必填/trim/长度<=32/非法字符，parentid 正整数且必须存在，order 非负整数', async () => {
+    const { svc, readClient, writeClient } = buildOrgService({
+      depts: [
+        { id: 1, name: '总部', parentid: 0 },
+        { id: 10, name: '罗丽芬', parentid: 1 },
+      ],
+    });
+    await expect(svc.createDepartment({ name: '   ', parentid: 10 })).rejects.toThrow(
+      /部门名称不能为空/
+    );
+    await expect(
+      svc.createDepartment({ name: 'a'.repeat(33), parentid: 10 })
+    ).rejects.toThrow(/部门名称长度不能超过 32 个字符/);
+    await expect(
+      svc.createDepartment({ name: '研发/测试', parentid: 10 })
+    ).rejects.toThrow(/部门名称不能包含以下特殊字符/);
+    await expect(
+      svc.createDepartment({ name: '研发，测试', parentid: 10 })
+    ).rejects.toThrow(/部门名称不能包含以下特殊字符/);
+    await expect(
+      svc.createDepartment({ name: '研发', parentid: 0 })
+    ).rejects.toThrow(/上级部门 ID 必须为正整数/);
+    await expect(
+      svc.createDepartment({ name: '研发', parentid: 'abc' })
+    ).rejects.toThrow(/上级部门 ID 必须为正整数/);
+    await expect(
+      svc.createDepartment({ name: '研发', parentid: 10, order: -1 })
+    ).rejects.toThrow(/排序号必须为非负整数/);
+    await expect(
+      svc.createDepartment({ name: '研发', parentid: 10, order: 1.5 })
+    ).rejects.toThrow(/排序号必须为非负整数/);
+    await expect(
+      svc.createDepartment({ name: '研发', parentid: 999 })
+    ).rejects.toThrow(/上级部门不存在（ID=999）/);
+    expect(writeClient.createDeptCalls).toHaveLength(0);
+    expect(readClient.listDepartments).toBeTruthy();
+
+    // 校验通过：trim 后写入，使用写凭据调 department/create 并返回新部门 id
+    const res = await svc.createDepartment({
+      name: '  新品部  ',
+      parentid: 10,
+      order: 2,
+    });
+    expect(res).toEqual({ id: 100, name: '新品部', parentid: 10, order: 2 });
+    expect(writeClient.createDeptCalls).toEqual([
+      { name: '新品部', parentid: 10, order: 2 },
+    ]);
+    expect((svc as any).createReadClient).toHaveBeenCalled();
+    expect((svc as any).createClient).toHaveBeenCalled();
+  });
+
+  it('createDepartment 企微写接口失败时返回清晰中文错误', async () => {
+    const { svc, writeClient } = buildOrgService({
+      depts: [{ id: 10, name: '罗丽芬', parentid: 1 }],
+    });
+    writeClient.createDepartment = jest.fn(async () => {
+      throw new WecomOrgApiError('fail', {
+        errcode: 60011,
+        errmsg: 'no privilege',
+      });
+    });
+    await expect(
+      svc.createDepartment({ name: '研发', parentid: 10 })
+    ).rejects.toThrow(/创建企微部门失败：errcode=60011 no privilege/);
+  });
+
+  it('batchDeleteDepartments 逐条预检保护（根/配置根/有子部门/有成员/不存在）并只对可删节点调写凭据 delete', async () => {
+    const { svc, readClient, writeClient } = buildOrgService({
+      configs: [PAGE_CONFIG],
+      depts: [
+        { id: 1, name: '总部', parentid: 0 },
+        { id: 10, name: '罗丽芬', parentid: 1 },
+        { id: 20, name: '区域A', parentid: 10 },
+        { id: 30, name: '可删子部门', parentid: 20 },
+        { id: 40, name: '有成员部门', parentid: 10 },
+        { id: 50, name: '可删部门', parentid: 10 },
+        { id: 60, name: '删除失败部门', parentid: 10 },
+      ],
+      users: [{ userid: 'u1', name: '张三', department: [40, 50] }],
+    });
+    // 50 虽然有成员 u1？改为 u1 仅在 40，测试可删；见下方修正
+    readClient.users = [{ userid: 'u1', name: '张三', department: [40] }];
+    writeClient.deleteDeptErrorIds = [60];
+
+    const res = await svc.batchDeleteDepartments({
+      ids: [1, 10, 20, 40, 50, 60, 30, 999],
+    });
+    const byId = new Map(res.results.map((r: any) => [r.id, r]));
+    expect(byId.get(1)).toMatchObject({ ok: false, errcode: 'PROTECTED' });
+    expect(byId.get(1).errmsg).toContain('根部门（ID=1）禁止删除');
+    expect(byId.get(10)).toMatchObject({ ok: false, errcode: 'PROTECTED' });
+    expect(byId.get(10).errmsg).toContain('当前配置的根部门（ID=10）禁止删除');
+    expect(byId.get(20)).toMatchObject({ ok: false, errcode: 'HAS_CHILDREN' });
+    expect(byId.get(20).errmsg).toContain('存在 1 个子部门');
+    expect(byId.get(40)).toMatchObject({ ok: false, errcode: 'HAS_MEMBERS' });
+    expect(byId.get(40).errmsg).toContain('仍有 1 个成员');
+    expect(byId.get(999)).toMatchObject({ ok: false, errcode: 'NOT_FOUND' });
+    expect(byId.get(50)).toMatchObject({ ok: true, name: '可删部门' });
+    expect(byId.get(30)).toMatchObject({ ok: true });
+    expect(byId.get(60)).toMatchObject({
+      ok: false,
+      errcode: 60003,
+      errmsg: 'no privilege to delete department',
+    });
+    // 受保护/预检失败节点不调企微删除接口
+    expect(writeClient.deleteDeptCalls.sort((a, b) => a - b)).toEqual([30, 50, 60]);
+    expect(readClient.deleteDeptCalls).toHaveLength(0);
+    expect(res.summary).toEqual({
+      total: 8,
+      deleted: 2,
+      failed: 6,
+      protected: 5,
+      skipped: 5,
+    });
+
+    await expect(svc.batchDeleteDepartments({ ids: [] })).rejects.toThrow(
+      /请选择要删除的部门/
+    );
+    await expect(svc.batchDeleteDepartments({})).rejects.toThrow(
+      /请选择要删除的部门/
+    );
+    await expect(svc.batchDeleteDepartments({ ids: ['x'] })).rejects.toThrow(
+      /部门 ID 非法/
+    );
+    await expect(
+      svc.batchDeleteDepartments({ ids: [0] })
+    ).rejects.toThrow(/部门 ID 非法/);
+  });
+
+  it('非生产环境（staging / 本地开发 / 测试）新建与批量删除部门同样放行，不再按环境拦截', async () => {
+    const cases: Array<{
+      name: string;
+      env: Record<string, string | undefined>;
+    }> = [
+      { name: 'staging', env: { NODE_ENV: 'production', APP_ENV: 'staging' } },
+      {
+        name: '本地开发（NODE_ENV=local，未设 APP_ENV）',
+        env: { NODE_ENV: 'local', APP_ENV: undefined },
+      },
+      {
+        name: '测试（NODE_ENV=test，未设 APP_ENV）',
+        env: { NODE_ENV: 'test', APP_ENV: undefined },
+      },
+    ];
+    for (const c of cases) {
+      await withEnv(c.env, async () => {
+        const { svc, writeClient } = buildOrgService({
+          depts: [
+            { id: 1, name: '总部', parentid: 0 },
+            { id: 10, name: '罗丽芬', parentid: 1 },
+            { id: 20, name: '可删部门', parentid: 10 },
+          ],
+        });
+        const created = await svc.createDepartment({
+          name: '新品部',
+          parentid: 10,
+        });
+        expect(created.id).toBe(100);
+        const del = await svc.batchDeleteDepartments({ ids: [20] });
+        expect(del.summary.deleted).toBe(1);
+        expect(del.results[0]).toMatchObject({ id: 20, ok: true });
+        expect(writeClient.createDeptCalls).toHaveLength(1);
+        expect(writeClient.deleteDeptCalls).toEqual([20]);
+      });
+    }
+  });
+});
+
+describe('需求2：预览/同步按品牌筛选与挂载节点参数', () => {
+  const PAGE_CONFIG = {
+    id: 1,
+    corpId: 'ww_page_corp',
+    secret: 'sync_secret_123456',
+    rootParentId: 1,
+  };
+  const SYSTEM_CONFIG = {
+    corpId: 'ww_system_app',
+    secret: 'system_secret_xyz',
+  };
+
+  const brandData = () => ({
+    dealers: [
+      { id: 1, name: '总部', level: 0, status: 1, isStore: 0, parentId: null, dealerCode: 'HQ', brandIds: [7, 8] },
+      { id: 2, name: '品牌7经销商', level: 1, status: 1, isStore: 0, parentId: 1, dealerCode: 'D2', brandIds: '7' },
+      { id: 3, name: '品牌8经销商', level: 1, status: 1, isStore: 0, parentId: 1, dealerCode: 'D3', brandIds: [8] },
+      { id: 4, name: '品牌7门店', level: 2, status: 1, isStore: 1, parentId: 2, dealerCode: 'S4', brandIds: [7] },
+    ],
+    admins: [
+      { id: 10, name: '张三', phone: '13800138000', dealerId: 4, status: 1, isDeleted: 0 },
+      { id: 11, name: '李四', phone: '13900139000', dealerId: 3, status: 1, isDeleted: 0 },
+    ],
+    adminRoles: [],
+    experts: [],
+    guides: [],
+    staffs: [],
+  });
+
+  function buildParamService(opts: { depts?: any[] } = {}) {
+    const { svc, fakeClient } = buildService({
+      configs: [PAGE_CONFIG],
+      systemConfig: SYSTEM_CONFIG,
+    });
+    fakeClient.depts = opts.depts ?? [
+      { id: 1, name: '总部', parentid: 0 },
+      { id: 10, name: '罗丽芬', parentid: 1 },
+      { id: 20, name: '华东区', parentid: 10 },
+    ];
+    const loadModel = jest.fn(async (options: any = {}) =>
+      buildWecomOrgModelFromData(brandData() as any, options)
+    );
+    (svc as any).modelService = { loadModel };
+    return { svc, fakeClient, loadModel };
+  }
+
+  it('preview 传入 brandId 与 mountParentId：模型按品牌过滤、挂载节点替换根部门、结果体现参数', async () => {
+    const { svc, fakeClient, loadModel } = buildParamService();
+    const res = await svc.preview({ brandId: 7, mountParentId: 10 });
+    expect(loadModel).toHaveBeenCalledWith({ brandId: 7 });
+    expect(res.brandId).toBe(7);
+    expect(res.mountParentId).toBe(10);
+    expect(res.rootParentId).toBe(1);
+    // 仅品牌 7 的部门（总部 + 品牌7经销商 + 品牌7门店）挂到 mountParentId=10 下
+    expect(res.model.departments.total).toBe(3);
+    expect(res.model.members).toBe(1);
+    expect(res.deptStats.wouldCreate).toBe(3);
+    expect(res.plan.deptCreate[0]).toContain('parentid=10');
+    expect(fakeClient.createDeptCalls).toHaveLength(0);
+
+    // 不传参数：全部品牌，挂载到配置 rootParentId
+    const all = await svc.preview();
+    expect(loadModel).toHaveBeenLastCalledWith({ brandId: null });
+    expect(all.brandId).toBeNull();
+    expect(all.mountParentId).toBe(1);
+    expect(all.rootParentId).toBe(1);
+    expect(all.model.departments.total).toBe(4);
+    expect(all.model.members).toBe(2);
+    expect(all.plan.deptCreate[0]).toContain('parentid=1');
+  });
+
+  it('preview 参数校验：非正整数 brandId/mountParentId 报错；mountParentId 不存在报错；品牌无命中给出清晰中文提示', async () => {
+    const { svc } = buildParamService();
+    await expect(svc.preview({ brandId: 0 })).rejects.toThrow(
+      /品牌 ID 必须为正整数/
+    );
+    await expect(svc.preview({ brandId: 'abc' })).rejects.toThrow(
+      /品牌 ID 必须为正整数/
+    );
+    await expect(svc.preview({ brandId: 1.5 })).rejects.toThrow(
+      /品牌 ID 必须为正整数/
+    );
+    await expect(svc.preview({ mountParentId: -1 })).rejects.toThrow(
+      /挂载企微节点 ID 必须为正整数/
+    );
+    await expect(svc.preview({ mountParentId: 'x' })).rejects.toThrow(
+      /挂载企微节点 ID 必须为正整数/
+    );
+    await expect(svc.preview({ mountParentId: 99 })).rejects.toThrow(
+      /挂载企微节点 ID=99 不存在或无读取权限/
+    );
+    await expect(svc.preview({ brandId: 999 })).rejects.toThrow(
+      /所选品牌（ID=999）下未找到匹配的经销商\/门店部门/
+    );
+  });
+
+  it('sync 传入 brandId 与 mountParentId：部门创建挂到所选节点，日志/结果记录 brandId、mountParentId 与改名明细', async () => {
+    const { svc, fakeClient, loadModel } = buildParamService();
+    const started = await svc.sync({ brandId: 7, mountParentId: 10 });
+    expect(started.status).toBe('RUNNING');
+    expect(started.brandId).toBe(7);
+    expect(started.mountParentId).toBe(10);
+    await svc.waitForActiveTask();
+    const done = await svc.logDetail(started.logId);
+    expect(done.status).toBe('SUCCESS');
+    expect(done.summary.brandId).toBe(7);
+    expect(done.summary.mountParentId).toBe(10);
+    expect(done.summary.rootParentId).toBe(1);
+    expect(done.summary.model.departments.total).toBe(3);
+    expect(Array.isArray(done.summary.deptRenames)).toBe(true);
+    expect(loadModel).toHaveBeenCalledWith({ brandId: 7 });
+    // 总部节点挂在 mountParentId=10 下（不再挂配置根部门 1）
+    expect(fakeClient.createDeptCalls[0]).toMatchObject({
+      name: '总部',
+      parentid: 10,
+    });
+    expect(fakeClient.createUserCalls.map(u => u.userid)).toEqual(['u10']);
+
+    // 默认无参同步仍挂配置根部门
+    fakeClient.depts = [
+      { id: 1, name: '总部', parentid: 0 },
+      { id: 10, name: '罗丽芬', parentid: 1 },
+    ];
+    fakeClient.createDeptCalls = [];
+    const started2 = await svc.sync();
+    await svc.waitForActiveTask();
+    const done2 = await svc.logDetail(started2.logId);
+    expect(done2.summary.brandId).toBeNull();
+    expect(done2.summary.mountParentId).toBe(1);
+    expect(fakeClient.createDeptCalls[0]).toMatchObject({
+      name: '总部',
+      parentid: 1,
+    });
+  });
+
+  it('sync 参数非法/挂载节点不存在时立即报错且不产生日志', async () => {
+    const { svc } = buildParamService();
+    await expect(svc.sync({ brandId: -2 })).rejects.toThrow(
+      /品牌 ID 必须为正整数/
+    );
+    await expect(svc.sync({ mountParentId: 99 })).rejects.toThrow(
+      /挂载企微节点 ID=99 不存在或无读取权限/
+    );
+    expect((svc as any).logEntity._rows).toHaveLength(0);
+  });
+
+  it('cleanup 行为保持不变：仍按配置 rootParentId 清理，不受品牌/挂载参数影响', async () => {
+    const { svc, fakeClient } = buildParamService({
+      depts: [
+        { id: 1, name: '总部', parentid: 0 },
+        { id: 50, name: '总部', parentid: 1 },
+      ],
+    });
+    const started = await svc.cleanup({ confirm: '清理' });
+    await svc.waitForActiveTask();
+    const done = await svc.logDetail(started.logId);
+    expect(done.status).toBe('SUCCESS');
+    // 仅 parentid 等于配置 rootParentId 的 top-level 同名部门进入候选并删除
+    expect(fakeClient.deleteDeptCalls).toContain(50);
+    expect(fakeClient.deleteDeptCalls).not.toContain(1);
+  });
+});
+
+describe('wecomorg 非生产环境不再拦截写操作', () => {
+  it('staging 环境下 sync 同样放行并正常完成（不再拦截）', async () => {
+    const cases: Array<{
+      name: string;
+      env: Record<string, string | undefined>;
+    }> = [
+      { name: 'staging', env: { NODE_ENV: 'production', APP_ENV: 'staging' } },
+      {
+        name: '本地开发（NODE_ENV=local，未设 APP_ENV）',
+        env: { NODE_ENV: 'local', APP_ENV: undefined },
+      },
+      {
+        name: '测试（NODE_ENV=test，未设 APP_ENV）',
+        env: { NODE_ENV: 'test', APP_ENV: undefined },
+      },
+    ];
+    for (const c of cases) {
+      await withEnv(c.env, async () => {
+        const { svc, fakeClient } = buildService({
+          configs: [
+            { id: 1, corpId: 'ww_test', secret: 'sync_secret_123456', rootParentId: 1 },
+          ],
+        });
+        const started = await svc.sync();
+        expect(started.status).toBe('RUNNING');
+        await svc.waitForActiveTask();
+        const done = await svc.logDetail(started.logId);
+        expect(done.status).toBe('SUCCESS');
+        expect(done.errorCount).toBe(0);
+        expect(fakeClient.createDeptCalls.length).toBeGreaterThan(0);
+        expect(fakeClient.createUserCalls.length).toBeGreaterThan(0);
+      });
+    }
   });
 });

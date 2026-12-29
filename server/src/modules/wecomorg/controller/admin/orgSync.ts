@@ -11,9 +11,12 @@ import { WecomOrgBackfillService } from '../../service/backfill';
  * - wecomorg:orgSync:config          GET/POST /config
  * - wecomorg:orgSync:test-connection POST /test-connection
  * - wecomorg:orgSync:overview        GET /overview
- * - wecomorg:orgSync:preview         POST /preview
- * - wecomorg:orgSync:sync            POST /sync
+ * - wecomorg:orgSync:preview         POST /preview（可选 brandId / mountParentId）
+ * - wecomorg:orgSync:sync            POST /sync（可选 brandId / mountParentId）
  * - wecomorg:orgSync:cleanup         POST /cleanup
+ * - wecomorg:orgSync:wecom-tree      GET /wecom-tree（企微组织树，读凭据）
+ * - wecomorg:orgSync:departments     POST /departments（新建企微部门，写凭据）
+ * - wecomorg:orgSync:departments:batch-delete POST /departments/batch-delete（批量删除企微部门，逐条结果）
  * - wecomorg:orgSync:backfill:preview POST /backfill/preview（只读预览回写）
  * - wecomorg:orgSync:backfill         POST /backfill（确认执行回写）
  * - wecomorg:orgSync:logs            GET /logs（携带 id 时返回详情）、GET /logs/:id
@@ -51,14 +54,35 @@ export class AdminWecomorgOrgSyncController extends BaseController {
     return this.ok(await this.wecomOrgSyncService.overview());
   }
 
-  @Post('/preview', { summary: '预览与企微通讯录的差异计划' })
-  async preview() {
-    return this.ok(await this.wecomOrgSyncService.preview());
+  @Post('/preview', {
+    summary: '预览与企微通讯录的差异计划（可选 brandId / mountParentId）',
+  })
+  async preview(@Body() body: any) {
+    return this.ok(await this.wecomOrgSyncService.preview(body));
   }
 
-  @Post('/sync', { summary: '启动后台异步同步任务' })
-  async sync() {
-    return this.ok(await this.wecomOrgSyncService.sync());
+  @Post('/sync', {
+    summary: '启动后台异步同步任务（可选 brandId / mountParentId）',
+  })
+  async sync(@Body() body: any) {
+    return this.ok(await this.wecomOrgSyncService.sync(body));
+  }
+
+  @Get('/wecom-tree', { summary: '读取企微组织树（自建应用可见范围）' })
+  async wecomTree() {
+    return this.ok(await this.wecomOrgSyncService.getWecomTree());
+  }
+
+  @Post('/departments', { summary: '新建企微部门' })
+  async createDepartment(@Body() body: any) {
+    return this.ok(await this.wecomOrgSyncService.createDepartment(body));
+  }
+
+  @Post('/departments/batch-delete', { summary: '批量删除企微部门（逐条结果）' })
+  async batchDeleteDepartments(@Body() body: any) {
+    return this.ok(
+      await this.wecomOrgSyncService.batchDeleteDepartments(body)
+    );
   }
 
   @Post('/cleanup', { summary: '启动后台异步清理扁平数据任务' })

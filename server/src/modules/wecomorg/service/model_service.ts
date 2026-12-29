@@ -55,6 +55,7 @@ export class WecomOrgModelService {
         'isStore',
         'parentId',
         'dealerCode',
+        'brandIds',
         'isDeleted',
       ],
       where: { isDeleted: 0, status: 1 },
@@ -120,9 +121,9 @@ export class WecomOrgModelService {
     };
   }
 
-  /** 读取数据并构建完整组织模型 */
-  async loadModel(): Promise<OrgModel> {
+  /** 读取数据并构建完整组织模型（可传 brandId 按品牌筛选） */
+  async loadModel(options: { brandId?: number | null } = {}): Promise<OrgModel> {
     const data = await this.loadData();
-    return buildWecomOrgModelFromData(data);
+    return buildWecomOrgModelFromData(data, options);
   }
 }

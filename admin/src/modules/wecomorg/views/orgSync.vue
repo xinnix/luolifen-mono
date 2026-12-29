@@ -243,6 +243,223 @@
 			</div>
 		</el-card>
 
+		<!-- ========== 企微组织 ========== -->
+		<el-card shadow="never" class="section-card">
+			<template #header>
+				<div class="card-head">
+					<span class="card-title">企微组织</span>
+					<span class="card-sub"
+						>查看企微组织结构，支持新增部门与批量删除部门（读取用自建应用凭据，写入用通讯录同步 Secret）</span
+					>
+					<div class="flex-spacer" />
+					<el-button size="small" :loading="wecomTreeLoading" @click="loadWecomTree">
+						刷新
+					</el-button>
+				</div>
+			</template>
+
+			<el-alert
+				type="info"
+				show-icon
+				:closable="false"
+				class="inline-alert"
+				:title="wecomTree?.notice || '仅显示自建应用可见范围内部门，需覆盖根部门才能看全'"
+			/>
+
+			<el-alert
+				v-if="wecomTreeError"
+				type="error"
+				show-icon
+				:closable="false"
+				class="inline-alert"
+				:title="`读取企微组织树失败：${wecomTreeError}`"
+			>
+				<el-button size="small" :loading="wecomTreeLoading" @click="loadWecomTree">
+					重试
+				</el-button>
+			</el-alert>
+
+			<div class="org-toolbar">
+				<el-input
+					v-model="wecomTreeKeyword"
+					placeholder="搜索部门名称或 ID"
+					clearable
+					size="small"
+					style="width: 220px"
+				/>
+				<el-button
+					type="primary"
+					plain
+					size="small"
+					:icon="Plus"
+					:disabled="!wecomTree || wecomTreeLoading"
+					@click="openCreateDeptDialog(selectedDeptId || config.rootParentId)"
+				>
+					新增子部门
+				</el-button>
+				<el-button
+					type="danger"
+					plain
+					size="small"
+					:icon="Delete"
+					:loading="deletingDepts"
+					:disabled="!checkedDeptIds.length || wecomTreeLoading || deletingDepts"
+					@click="confirmBatchDeleteDepts"
+				>
+					批量删除已选（{{ checkedDeptIds.length }}）
+				</el-button>
+				<span class="action-tip">
+					受保护节点（根部门 / 配置根部门 ID {{ config.rootParentId }} / 有子部门 /
+					有成员）不会被删除
+				</span>
+			</div>
+
+			<div v-loading="wecomTreeLoading" class="org-tree-wrap">
+				<el-tree
+					ref="wecomTreeRef"
+					:data="wecomTreeNodes"
+					node-key="id"
+					:props="{ label: 'name', children: 'children' }"
+					show-checkbox
+					check-strictly
+					default-expand-all
+					highlight-current
+					:expand-on-click-node="false"
+					:filter-node-method="filterWecomTreeNode"
+					@node-click="handleDeptNodeClick"
+					@check="handleDeptCheck"
+				>
+					<template #default="{ data }">
+						<span class="org-tree-node">
+							<span class="org-node-name">{{ data.name }}</span>
+							<span class="org-node-id">ID:{{ data.id }}</span>
+							<span class="org-node-id">上级:{{ data.parentid }}</span>
+							<el-tag v-if="data.memberCount" size="small" type="info" effect="plain">
+								成员 {{ data.memberCount }}
+							</el-tag>
+							<el-tag
+								v-if="config.rootParentId === data.id"
+								size="small"
+								type="success"
+								effect="plain"
+							>
+								配置根部门
+							</el-tag>
+							<el-tag
+								v-if="isProtectedDept(data.id)"
+								size="small"
+								type="warning"
+								effect="plain"
+							>
+								受保护
+							</el-tag>
+						</span>
+					</template>
+				</el-tree>
+				<el-empty
+					v-if="!wecomTreeLoading && !wecomTreeNodes.length"
+					description="暂无可见部门"
+					:image-size="60"
+				/>
+			</div>
+			<div v-if="selectedDept" class="org-selected-tip">
+				当前选中：<b>{{ selectedDept.name }}</b>（ID: {{ selectedDept.id }}，上级 ID:
+				{{ selectedDept.parentid }}）
+				<el-button
+					size="small"
+					link
+					type="primary"
+					@click="openCreateDeptDialog(selectedDept.id)"
+				>
+					在此节点下新增子部门
+				</el-button>
+			</div>
+
+			<div v-if="deptDeleteResult" class="preview-panel">
+				<div class="preview-head">
+					<span class="card-title">批量删除结果</span>
+					<span class="card-sub">
+						共 {{ deptDeleteResult.summary?.total ?? 0 }} 个 · 成功
+						{{ deptDeleteResult.summary?.deleted ?? 0 }} · 失败/跳过
+						{{ deptDeleteResult.summary?.failed ?? 0 }}
+					</span>
+					<div class="flex-spacer" />
+					<el-button size="small" text @click="deptDeleteResult = null">收起</el-button>
+				</div>
+				<el-table
+					:data="deptDeleteResult.results || []"
+					size="small"
+					border
+					max-height="260"
+				>
+					<el-table-column prop="id" label="部门 ID" width="100" />
+					<el-table-column prop="name" label="部门名称" min-width="160" />
+					<el-table-column label="结果" width="90" align="center">
+						<template #default="{ row }">
+							<el-tag :type="row.ok ? 'success' : 'danger'" size="small">
+								{{ row.ok ? '已删除' : '失败' }}
+							</el-tag>
+						</template>
+					</el-table-column>
+					<el-table-column prop="errcode" label="errcode" width="120" />
+					<el-table-column prop="errmsg" label="原因" min-width="240" />
+				</el-table>
+			</div>
+		</el-card>
+
+		<!-- ========== 新增部门弹窗 ========== -->
+		<el-dialog
+			v-model="createDeptVisible"
+			title="新增企微部门"
+			width="520px"
+			append-to-body
+		>
+			<el-form label-width="96px">
+				<el-form-item label="上级部门" required>
+					<el-tree-select
+						v-model="createDeptForm.parentid"
+						:data="orgTreeOptions"
+						node-key="id"
+						:props="{ label: 'label', children: 'children' }"
+						check-strictly
+						default-expand-all
+						filterable
+						placeholder="选择上级部门"
+						style="width: 100%"
+					/>
+				</el-form-item>
+				<el-form-item label="部门名称" required>
+					<el-input
+						v-model="createDeptForm.name"
+						maxlength="32"
+						show-word-limit
+						placeholder="1-32 个字符，不能包含斜杠、冒号、星号、问号、尖括号与中文逗号"
+					/>
+				</el-form-item>
+				<el-form-item label="排序号">
+					<el-input-number
+						v-model="createDeptForm.order"
+						:min="0"
+						:step="1"
+						step-strictly
+						controls-position="right"
+					/>
+					<span class="form-tip inline">可选，数字越小越靠前</span>
+				</el-form-item>
+			</el-form>
+			<template #footer>
+				<el-button @click="createDeptVisible = false">取消</el-button>
+				<el-button
+					type="primary"
+					:loading="creatingDept"
+					:disabled="creatingDept"
+					@click="submitCreateDept"
+				>
+					确认新增
+				</el-button>
+			</template>
+		</el-dialog>
+
 		<!-- ========== 同步操作 ========== -->
 		<el-card shadow="never" class="section-card">
 			<template #header>
@@ -254,6 +471,60 @@
 				</div>
 			</template>
 
+			<div class="sync-params">
+				<el-form :inline="true" class="param-form">
+					<el-form-item label="品牌">
+						<el-select
+							v-model="syncParams.brandId"
+							clearable
+							filterable
+							placeholder="全部品牌"
+							style="width: 200px"
+							@change="handleSyncParamChange"
+						>
+							<el-option label="全部品牌" value="" />
+							<el-option
+								v-for="b in brandList"
+								:key="b.id"
+								:label="b.name"
+								:value="Number(b.id)"
+							/>
+						</el-select>
+					</el-form-item>
+					<el-form-item label="挂载企微节点">
+						<el-tree-select
+							v-model="syncParams.mountParentId"
+							:data="orgTreeOptions"
+							node-key="id"
+							:props="{ label: 'label', children: 'children' }"
+							check-strictly
+							default-expand-all
+							filterable
+							clearable
+							placeholder="默认使用配置根部门"
+							style="width: 340px"
+							@change="handleMountParentChange"
+						/>
+					</el-form-item>
+				</el-form>
+				<div class="sync-scope-tip">
+					当前同步范围：品牌
+					<el-tag size="small">{{ syncBrandText }}</el-tag>
+					，将挂载到
+					<el-tag size="small" type="success">{{ mountParentText }}</el-tag>
+					<span v-if="syncStale" class="stale-hint">
+						参数已变更，请重新预览差异后再同步
+					</span>
+				</div>
+				<el-alert
+					v-if="mountParentMissing"
+					type="warning"
+					show-icon
+					:closable="false"
+					class="inline-alert"
+					:title="`配置的根部门 ID=${config.rootParentId} 不在当前企微组织树可见范围内，请确认自建应用可见范围覆盖根部门，或手动选择挂载节点`"
+				/>
+			</div>
 			<div class="action-row">
 				<el-button
 					type="primary"
@@ -269,13 +540,13 @@
 					type="primary"
 					:icon="Upload"
 					:loading="startingSync"
-					:disabled="polling || previewLoading || startingSync"
+					:disabled="polling || previewLoading || startingSync || !canSync"
 					@click="confirmSync"
 				>
 					同步到企微
 				</el-button>
 				<span class="action-tip"
-					>预览为只读操作；同步会真实创建/更新企微部门与成员，约需数分钟。</span
+					>{{ canSync ? '预览为只读操作；同步会真实创建/更新企微部门与成员，约需数分钟。' : '请先按当前品牌与挂载节点「预览差异」，确认无误后再同步。' }}</span
 				>
 			</div>
 
@@ -369,6 +640,12 @@
 
 				<template v-if="activeLog.status !== 'RUNNING'">
 					<div v-if="activeLog.type === 'SYNC'" class="result-stats">
+						<div v-if="activeLog.summary?.mountParentId" class="result-line">
+							<span class="result-label">同步参数：</span>
+							品牌 {{ activeLog.summary.brandId ?? '全部品牌' }} · 挂载节点 ID
+							{{ activeLog.summary.mountParentId }}（配置根部门 ID
+							{{ activeLog.summary.rootParentId ?? config.rootParentId }}）
+						</div>
 						<div class="result-line">
 							<span class="result-label">部门：</span>
 							新建 {{ activeLog.summary?.deptStats?.created ?? 0 }} · 复用
@@ -618,9 +895,11 @@
 				<div class="preview-head">
 					<span class="card-title">差异预览结果</span>
 					<span class="card-sub">
-						生成时间：{{ previewResult.generatedAt }} · 根部门 ID：{{
-							previewResult.rootParentId
-						}}
+						生成时间：{{ previewResult.generatedAt }} · 品牌：{{
+							previewResult.brandId ?? '全部品牌'
+						}} · 挂载节点 ID：{{
+							previewResult.mountParentId ?? previewResult.rootParentId
+						}}（配置根部门 ID：{{ previewResult.rootParentId }}）
 					</span>
 					<div class="flex-spacer" />
 					<el-button size="small" text @click="previewResult = null">收起</el-button>
@@ -659,6 +938,20 @@
 						</div>
 						<div class="preview-label">手机号冲突</div>
 					</div>
+				</div>
+
+				<div v-if="previewResult.deptRenames?.length" class="preview-section">
+					<div class="section-label">
+						部门命名调整（{{ previewResult.deptRenames.length }}，原名 →
+						最终名）
+					</div>
+					<el-table :data="previewResult.deptRenames" size="small" border max-height="240">
+						<el-table-column prop="id" label="dealer ID" width="100" />
+						<el-table-column prop="original" label="原名" min-width="150" />
+						<el-table-column prop="finalName" label="最终名称" min-width="150" />
+						<el-table-column prop="path" label="路径" min-width="200" />
+						<el-table-column prop="reason" label="原因" width="150" />
+					</el-table>
 				</div>
 
 				<div v-if="previewResult.conflicts?.length" class="preview-section">
@@ -1209,13 +1502,23 @@ defineOptions({
 	name: 'wecomorg-org-sync'
 });
 
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import {
+	computed,
+	nextTick,
+	onBeforeUnmount,
+	onMounted,
+	reactive,
+	ref,
+	watch
+} from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { Delete, Upload, View } from '@element-plus/icons-vue';
+import { Delete, Plus, Upload, View } from '@element-plus/icons-vue';
 import dayjs from 'dayjs';
+import { useRoute } from 'vue-router';
 import { useCool } from '/@/cool';
 
 const { service } = useCool();
+const route = useRoute();
 
 const API = '/admin/wecomorg/orgSync';
 
@@ -1333,6 +1636,7 @@ async function saveConfig() {
 		configForm.secret = '';
 		ElMessage.success('配置已保存');
 		loadOverview();
+		loadWecomTree();
 	} catch (e: any) {
 		ElMessage.error(e?.message || '保存配置失败');
 	} finally {
@@ -1353,6 +1657,339 @@ async function testConnection() {
 		ElMessage.error(e?.message || '测试连接失败');
 	} finally {
 		testing.value = false;
+	}
+}
+
+// ==================== 企微组织 / 品牌与挂载节点 ====================
+const brandList = ref<any[]>([]);
+const wecomTree = ref<any>(null);
+const wecomTreeNodes = computed<any[]>(() => wecomTree.value?.tree || []);
+const wecomTreeLoading = ref(false);
+const wecomTreeError = ref('');
+const wecomTreeKeyword = ref('');
+const wecomTreeRef = ref<any>(null);
+const selectedDeptId = ref<number | null>(null);
+const checkedDeptIds = ref<number[]>([]);
+const deptDeleteResult = ref<any>(null);
+const deletingDepts = ref(false);
+const createDeptVisible = ref(false);
+const creatingDept = ref(false);
+const createDeptForm = reactive<{
+	name: string;
+	parentid: number | null;
+	order: number | undefined;
+}>({
+	name: '',
+	parentid: null,
+	order: undefined
+});
+
+const syncParams = reactive<{
+	brandId: number | '';
+	mountParentId: number | null;
+}>({
+	brandId: '',
+	mountParentId: null
+});
+
+const orgTreeOptions = computed(() => {
+	const mapNode = (n: any): any => ({
+		id: Number(n.id),
+		label: `${n.name}（ID:${n.id}）`,
+		name: n.name,
+		parentid: n.parentid,
+		children: (n.children || []).map(mapNode)
+	});
+	return wecomTreeNodes.value.map(mapNode);
+});
+
+function findDeptNode(id: number | null | undefined): any {
+	if (id === null || id === undefined) return null;
+	let found: any = null;
+	const walk = (nodes: any[]) => {
+		for (const n of nodes) {
+			if (Number(n.id) === Number(id)) {
+				found = n;
+				return;
+			}
+			walk(n.children || []);
+			if (found) return;
+		}
+	};
+	walk(wecomTreeNodes.value);
+	return found;
+}
+
+function findDeptPathLabel(
+	id: number | null | undefined,
+	nodes?: any[],
+	prefix: string[] = []
+): string {
+	const list = nodes || wecomTreeNodes.value;
+	for (const n of list) {
+		const chain = [...prefix, n.name];
+		if (Number(n.id) === Number(id)) {
+			return `${chain.join(' / ')}（ID:${n.id}）`;
+		}
+		const sub = findDeptPathLabel(id, n.children || [], chain);
+		if (sub) return sub;
+	}
+	return '';
+}
+
+const selectedDept = computed(() => findDeptNode(selectedDeptId.value));
+
+const wecomProtectedIds = computed<number[]>(() => {
+	if (Array.isArray(wecomTree.value?.protectedIds)) {
+		return wecomTree.value.protectedIds.map(Number);
+	}
+	const ids = [1];
+	if (config.rootParentId) ids.push(Number(config.rootParentId));
+	return ids;
+});
+
+function isProtectedDept(id: number): boolean {
+	return (
+		wecomProtectedIds.value.includes(Number(id)) ||
+		(findDeptNode(id)?.children?.length || 0) > 0
+	);
+}
+
+const syncBrandText = computed(() => {
+	if (syncParams.brandId === '' || syncParams.brandId === null) return '全部品牌';
+	const hit = brandList.value.find(
+		(b: any) => Number(b.id) === Number(syncParams.brandId)
+	);
+	return hit ? hit.name : `品牌 ID ${syncParams.brandId}`;
+});
+
+const mountParentText = computed(() => {
+	const mid = syncParams.mountParentId ?? config.rootParentId;
+	const path = findDeptPathLabel(mid);
+	return path || `ID:${mid}（未在可见组织树中找到）`;
+});
+
+const mountParentMissing = computed(() => {
+	if (!wecomTree.value) return false;
+	const mid = syncParams.mountParentId ?? config.rootParentId;
+	return (
+		Number(mid) === Number(config.rootParentId) &&
+		!findDeptNode(config.rootParentId)
+	);
+});
+
+const previewKey = ref('');
+const currentSyncKey = () =>
+	`${syncParams.brandId || 'all'}:${
+		syncParams.mountParentId ?? config.rootParentId
+	}`;
+const syncStale = computed(
+	() => Boolean(previewResult.value) && previewKey.value !== currentSyncKey()
+);
+const canSync = computed(
+	() => Boolean(previewResult.value) && previewKey.value === currentSyncKey()
+);
+
+function clearPreview() {
+	previewResult.value = null;
+	previewError.value = '';
+	previewKey.value = '';
+}
+
+function buildSyncPayload() {
+	const payload: any = {};
+	if (syncParams.brandId !== '' && syncParams.brandId !== null) {
+		const n = Number(syncParams.brandId);
+		if (Number.isInteger(n) && n > 0) payload.brandId = n;
+	}
+	const mid = syncParams.mountParentId;
+	if (mid && findDeptNode(mid)) payload.mountParentId = Number(mid);
+	return payload;
+}
+
+const MOUNT_STORAGE_PREFIX = 'wecom-org-sync-mount:';
+function mountStorageKey(): string {
+	return `${MOUNT_STORAGE_PREFIX}${syncParams.brandId || 'all'}`;
+}
+function storedMountParentId(): number | null {
+	try {
+		const raw = localStorage.getItem(mountStorageKey());
+		const n = Number(raw);
+		return Number.isInteger(n) && n > 0 ? n : null;
+	} catch {
+		return null;
+	}
+}
+function saveMountParentId(id: number | null) {
+	try {
+		if (id) localStorage.setItem(mountStorageKey(), String(id));
+		else localStorage.removeItem(mountStorageKey());
+	} catch {
+		// localStorage 不可用时忽略
+	}
+}
+
+function applyMountForBrand() {
+	const rootId = Number(config.rootParentId) || 1;
+	const stored = storedMountParentId();
+	syncParams.mountParentId = stored && findDeptNode(stored) ? stored : rootId;
+}
+
+function handleSyncParamChange() {
+	clearPreview();
+	applyMountForBrand();
+}
+
+function handleMountParentChange(val: any) {
+	clearPreview();
+	saveMountParentId(val ? Number(val) : null);
+}
+
+watch(wecomTreeKeyword, val => {
+	wecomTreeRef.value?.filter?.(String(val || '').trim());
+});
+
+function filterWecomTreeNode(value: string, data: any): boolean {
+	if (!value) return true;
+	const kw = value.toLowerCase();
+	return (
+		String(data.name || '')
+			.toLowerCase()
+			.includes(kw) || String(data.id).includes(kw)
+	);
+}
+
+function handleDeptNodeClick(data: any) {
+	selectedDeptId.value = Number(data.id);
+}
+
+function handleDeptCheck() {
+	const checked = wecomTreeRef.value?.getCheckedKeys?.() || [];
+	checkedDeptIds.value = checked.map(Number);
+}
+
+async function loadBrands() {
+	try {
+		const res: any = await service.brand.brand.list();
+		brandList.value = Array.isArray(res) ? res : [];
+	} catch (e: any) {
+		console.error('加载品牌列表失败', e);
+	}
+}
+
+let mountInitialized = false;
+
+async function loadWecomTree() {
+	wecomTreeLoading.value = true;
+	wecomTreeError.value = '';
+	try {
+		const res: any = await requestApi('/wecom-tree');
+		wecomTree.value = res;
+		if (selectedDeptId.value && !findDeptNode(selectedDeptId.value)) {
+			selectedDeptId.value = null;
+		}
+		if (!mountInitialized) {
+			mountInitialized = true;
+			applyMountForBrand();
+		}
+		await nextTick();
+		handleDeptCheck();
+		if (wecomTreeKeyword.value) {
+			wecomTreeRef.value?.filter?.(wecomTreeKeyword.value.trim());
+		}
+	} catch (e: any) {
+		wecomTreeError.value = e?.message || '请求失败';
+		wecomTree.value = null;
+	} finally {
+		wecomTreeLoading.value = false;
+	}
+}
+
+function openCreateDeptDialog(parentid?: number | null) {
+	const rootId = Number(config.rootParentId) || 1;
+	createDeptForm.name = '';
+	createDeptForm.parentid = parentid || selectedDeptId.value || rootId;
+	createDeptForm.order = undefined;
+	createDeptVisible.value = true;
+}
+
+async function submitCreateDept() {
+	const name = (createDeptForm.name || '').trim();
+	if (!name) {
+		ElMessage.warning('请填写部门名称');
+		return;
+	}
+	if (!createDeptForm.parentid) {
+		ElMessage.warning('请选择上级部门');
+		return;
+	}
+	creatingDept.value = true;
+	try {
+		const data: any = { name, parentid: Number(createDeptForm.parentid) };
+		if (createDeptForm.order !== undefined && createDeptForm.order !== null) {
+			data.order = createDeptForm.order;
+		}
+		const res: any = await requestApi('/departments', {
+			method: 'POST',
+			data
+		});
+		ElMessage.success(`部门已创建（ID: ${res?.id ?? '-'}）`);
+		createDeptVisible.value = false;
+		if (res?.id) selectedDeptId.value = Number(res.id);
+		await loadWecomTree();
+	} catch (e: any) {
+		ElMessage.error(e?.message || '创建部门失败');
+	} finally {
+		creatingDept.value = false;
+	}
+}
+
+async function confirmBatchDeleteDepts() {
+	const ids = [...checkedDeptIds.value];
+	if (!ids.length) {
+		ElMessage.warning('请先勾选要删除的部门');
+		return;
+	}
+	const items = ids.map(id => {
+		const node = findDeptNode(id);
+		return `ID:${id}${node ? `（${node.name}）` : ''}`;
+	});
+	try {
+		await ElMessageBox.confirm(
+			`将删除以下 ${ids.length} 个企微部门节点：${items
+				.slice(0, 10)
+				.join('、')}${
+				ids.length > 10 ? ' 等' : ''
+			}。根部门/配置根部门/有子部门/有成员的节点会被自动跳过并返回原因；删除不可恢复，确认继续？`,
+			'批量删除企微部门',
+			{
+				type: 'warning',
+				confirmButtonText: '确认删除',
+				cancelButtonText: '取消'
+			}
+		);
+	} catch {
+		return;
+	}
+	deletingDepts.value = true;
+	deptDeleteResult.value = null;
+	try {
+		const res: any = await requestApi('/departments/batch-delete', {
+			method: 'POST',
+			data: { ids }
+		});
+		deptDeleteResult.value = res;
+		const ok = res?.summary?.deleted ?? 0;
+		const fail = res?.summary?.failed ?? 0;
+		if (fail === 0) ElMessage.success(`批量删除完成，成功 ${ok} 个`);
+		else ElMessage.warning(`批量删除完成：成功 ${ok} 个，失败/跳过 ${fail} 个`);
+		wecomTreeRef.value?.setCheckedKeys?.([]);
+		checkedDeptIds.value = [];
+		await loadWecomTree();
+	} catch (e: any) {
+		ElMessage.error(e?.message || '批量删除失败');
+	} finally {
+		deletingDepts.value = false;
 	}
 }
 
@@ -1404,13 +2041,19 @@ const previewResult = ref<any>(null);
 
 async function runPreview() {
 	if (polling.value) return;
+	const key = currentSyncKey();
 	previewLoading.value = true;
 	previewError.value = '';
 	try {
-		previewResult.value = await requestApi('/preview', { method: 'POST', data: {} });
+		previewResult.value = await requestApi('/preview', {
+			method: 'POST',
+			data: buildSyncPayload()
+		});
+		previewKey.value = key;
 	} catch (e: any) {
 		previewError.value = e?.message || '请求失败';
 		previewResult.value = null;
+		previewKey.value = '';
 	} finally {
 		previewLoading.value = false;
 	}
@@ -1528,9 +2171,13 @@ async function pollLog(id: number) {
 
 async function confirmSync() {
 	if (polling.value) return;
+	if (!canSync.value) {
+		ElMessage.warning('参数已变更或尚未预览，请先点击「预览差异」后再同步');
+		return;
+	}
 	try {
 		await ElMessageBox.confirm(
-			'将按 mono 真理源在企微通讯录中创建/更新部门与成员（幂等：已有部门复用、仅差异更新成员）。数据量较大时约需数分钟，期间请勿关闭页面。确认开始同步？',
+			`将按 mono 真理源在企微通讯录中创建/更新部门与成员：品牌「${syncBrandText.value}」，挂载节点「${mountParentText.value}」。幂等：已有部门复用、仅差异更新成员；数据量较大时约需数分钟，期间请勿关闭页面。确认开始同步？`,
 			'同步到企微',
 			{
 				type: 'warning',
@@ -1543,9 +2190,13 @@ async function confirmSync() {
 	}
 	startingSync.value = true;
 	try {
-		const res: any = await requestApi('/sync', { method: 'POST', data: {} });
+		const res: any = await requestApi('/sync', {
+			method: 'POST',
+			data: buildSyncPayload()
+		});
 		ElMessage.info('同步任务已启动，正在后台执行…');
 		previewResult.value = null;
+		previewKey.value = '';
 		loadLogs();
 		pollFailCount = 0;
 		pollLog(res.logId);
@@ -1736,10 +2387,16 @@ function openLogDetail(row: any) {
 	reloadDetail();
 }
 
-onMounted(() => {
-	loadConfig();
+onMounted(async () => {
+	const qBrand = Number(route.query.brandId);
+	if (Number.isInteger(qBrand) && qBrand > 0) {
+		syncParams.brandId = qBrand;
+	}
+	loadBrands();
 	loadOverview();
 	loadLogs({ resume: true });
+	await loadConfig();
+	loadWecomTree();
 });
 
 onBeforeUnmount(() => {
@@ -2189,5 +2846,72 @@ onBeforeUnmount(() => {
 	.preview-columns {
 		grid-template-columns: 1fr;
 	}
+}
+
+.org-toolbar {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	flex-wrap: wrap;
+	margin-bottom: 10px;
+}
+
+.org-tree-wrap {
+	min-height: 80px;
+	max-height: 460px;
+	overflow: auto;
+	padding: 6px 4px;
+	border: 1px solid var(--el-border-color-lighter);
+	border-radius: 6px;
+	background: var(--el-fill-color-extra-light);
+}
+
+.org-tree-node {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+.org-node-name {
+	font-weight: 500;
+	color: var(--el-text-color-primary);
+}
+
+.org-node-id {
+	font-size: 12px;
+	color: var(--el-text-color-secondary);
+}
+
+.org-selected-tip {
+	margin-top: 8px;
+	font-size: 13px;
+	color: var(--el-text-color-regular);
+}
+
+.sync-params {
+	margin-bottom: 12px;
+	padding-bottom: 10px;
+	border-bottom: 1px dashed var(--el-border-color-lighter);
+}
+
+.param-form {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 8px;
+}
+
+.sync-scope-tip {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+	font-size: 12px;
+	color: var(--el-text-color-secondary);
+}
+
+.stale-hint {
+	color: var(--el-color-warning);
+	font-weight: 500;
 }
 </style>

@@ -178,6 +178,63 @@ export interface OrgModel {
   deptInfo: DeptInfo;
   members: OrgMember[];
   issues: IssueList;
+  /** 按品牌筛选时使用的品牌 id（null 表示未按品牌筛选，全部品牌） */
+  brandId?: number | null;
+  /** 按品牌筛选时命中 brandId 的部门数（用于判断无命中） */
+  brandMatchedCount?: number;
+}
+
+/** 解析经销商 brandIds：兼容 simple-array 字符串数组、逗号分隔字符串与数字数组 */
+export function parseBrandIds(v: any): number[] {
+  const raw: any[] = Array.isArray(v)
+    ? v
+    : v === null || v === undefined
+    ? []
+    : String(v).split(',');
+  const out: number[] = [];
+  for (const item of raw) {
+    const n = Number(String(item).trim());
+    if (Number.isInteger(n) && n > 0 && !out.includes(n)) out.push(n);
+  }
+  return out;
+}
+
+/**
+ * 按品牌筛选经销商/门店部门：
+ * - 保留 brandIds 含 brandId 的经销商/门店；
+ * - 连同其祖先链路（parentId 向上）与总部(level 0) 一起保留；
+ * - matchedCount 为命中 brandId 的部门数（0 表示无命中，调用方不应静默同步全部）。
+ */
+export function filterDealersByBrand(
+  dealers: any[],
+  brandId: number
+): { dealers: any[]; matchedCount: number } {
+  const byId = new Map<number, any>();
+  for (const d of dealers) byId.set(Number(d.id), d);
+  const keep = new Set<number>();
+  let matchedCount = 0;
+  for (const d of dealers) {
+    if (!parseBrandIds(d.brandIds).includes(brandId)) continue;
+    matchedCount++;
+    let cur: any = d;
+    const seen = new Set<number>();
+    while (cur) {
+      const cid = Number(cur.id);
+      if (seen.has(cid) || keep.has(cid)) break;
+      seen.add(cid);
+      keep.add(cid);
+      const pid =
+        cur.parentId === null || cur.parentId === undefined
+          ? null
+          : Number(cur.parentId);
+      cur = pid === null ? null : byId.get(pid) || null;
+    }
+  }
+  if (matchedCount === 0) return { dealers: [], matchedCount: 0 };
+  for (const d of dealers) {
+    if (Number(d.level) === 0) keep.add(Number(d.id));
+  }
+  return { dealers: dealers.filter(d => keep.has(Number(d.id))), matchedCount };
 }
 
 // ==================== 部门构建 ====================
@@ -389,7 +446,8 @@ export function buildDepartments(dealers: any[], issues: IssueList): DeptInfo {
 export function buildMembers(
   data: OrgSourceData,
   deptInfo: DeptInfo,
-  issues: IssueList
+  issues: IssueList,
+  opts: { suppressInvalidDeptIssue?: boolean } = {}
 ): { members: OrgMember[] } {
   const { exported: deptById, preorderIndex } = deptInfo;
 
@@ -614,16 +672,19 @@ export function buildMembers(
     for (const idt of orderedForDept) pushDept(idt.deptId);
 
     if (deptIds.length === 0) {
-      issues.add('归属部门已停用或不存在', {
-        name,
-        phone,
-        source: list
-          .map(
-            i => `${i.kind}#${i.id}(${kindLabel[i.kind]},dealer#${i.deptId})`
-          )
-          .join(','),
-        detail: '该人没有任何有效归属部门，未入表',
-      });
+      // 品牌筛选场景：归属部门不在本次筛选范围内的人员静默跳过，不写入问题清单
+      if (!opts.suppressInvalidDeptIssue) {
+        issues.add('归属部门已停用或不存在', {
+          name,
+          phone,
+          source: list
+            .map(
+              i => `${i.kind}#${i.id}(${kindLabel[i.kind]},dealer#${i.deptId})`
+            )
+            .join(','),
+          detail: '该人没有任何有效归属部门，未入表',
+        });
+      }
       continue;
     }
 
@@ -746,12 +807,76 @@ export function buildMembers(
 
 // ==================== 模型装配 ====================
 
-/** 从已加载的数据构建完整模型（纯函数） */
-export function buildWecomOrgModelFromData(data: OrgSourceData): OrgModel {
+/**
+ * 从已加载的数据构建完整模型（纯函数）
+ * - options.brandId 传入时按品牌筛选经销商/门店（连同祖先链路与总部），
+ *   部门重名统计/同名消歧基于过滤后的集合，成员只保留归属部门在过滤结果内的人员。
+ */
+export function buildWecomOrgModelFromData(
+  data: OrgSourceData,
+  options: { brandId?: number | null } = {}
+): OrgModel {
   const issues = new IssueList();
-  const deptInfo = buildDepartments(data.dealers, issues);
-  const { members } = buildMembers(data, deptInfo, issues);
-  return { data, deptInfo, members, issues };
+  const brandId =
+    options.brandId === null || options.brandId === undefined
+      ? null
+      : Number(options.brandId);
+  let dealers = data.dealers;
+  let brandMatchedCount: number | undefined;
+  if (brandId && Number.isInteger(brandId) && brandId > 0) {
+    const filtered = filterDealersByBrand(data.dealers, brandId);
+    dealers = filtered.dealers;
+    brandMatchedCount = filtered.matchedCount;
+  }
+  const scopedData: OrgSourceData = { ...data, dealers };
+  const deptInfo = buildDepartments(dealers, issues);
+  const { members } = buildMembers(scopedData, deptInfo, issues, {
+    suppressInvalidDeptIssue: Boolean(brandId),
+  });
+  return {
+    data: scopedData,
+    deptInfo,
+    members,
+    issues,
+    brandId: brandId || null,
+    brandMatchedCount,
+  };
+}
+
+/** 收集部门改名/截断明细（原名 → 最终名），供预览/同步结果展示 */
+export function collectDeptRenames(deptInfo: DeptInfo): {
+  id: number;
+  original: string;
+  finalName: string;
+  path: string;
+  reason: string;
+}[] {
+  const out: {
+    id: number;
+    original: string;
+    finalName: string;
+    path: string;
+    reason: string;
+  }[] = [];
+  for (const { node } of deptInfo.orderedNodes) {
+    const original = node.originalName ?? node.baseName ?? '';
+    const finalName = node.finalName ?? '';
+    if (!finalName || finalName === original) continue;
+    const reasons: string[] = [];
+    if (original !== (node.baseName ?? original)) reasons.push('特殊字符已替换');
+    const base = node.baseName ?? '';
+    if (base !== finalName) {
+      if (base.length > 0 && finalName !== base) reasons.push('重名加编号/超长截断');
+    }
+    out.push({
+      id: Number(node.id),
+      original,
+      finalName,
+      path: node.path || finalName,
+      reason: reasons.join('、') || '已改名',
+    });
+  }
+  return out;
 }
 
 /** 问题清单分类统计（概览用） */
