@@ -5,6 +5,7 @@ import {
 	OPEN_CHAT_FAIL_MODAL_TITLE,
 	OPEN_CHAT_LOGIN_FAILED_TOAST,
 	OPEN_CHAT_NO_EXTERNAL_USER_TOAST,
+	OPEN_CHAT_SESSION_REFRESH_FAILED_TOAST,
 	buildOpenChatDiagnostic,
 	hasQyOpenChatApi,
 	openCustomerChat,
@@ -62,6 +63,10 @@ const baseDeps = () => ({
 	showModal: vi.fn(),
 	setClipboardData: vi.fn((opts: any) => opts?.success?.()),
 	systemInfo: vi.fn(fakeSystemInfo),
+	refreshSession: vi.fn(async (_code: string) => ({
+		ok: true,
+		userid: "zhangsan",
+	})),
 });
 
 /** 取出最近一次 showModal 的配置对象 */
@@ -108,6 +113,87 @@ describe("企微内打开顾客单聊", () => {
 		expect(deps.toast).not.toHaveBeenCalled();
 		expect(deps.experienceToast).not.toHaveBeenCalled();
 		expect(deps.warn).not.toHaveBeenCalled();
+	});
+
+	it("调用顺序严格为 wx.qy.login → 服务端刷新会话 → openEnterpriseChat", async () => {
+		const { wx, calls, qy } = makeWx();
+		const deps = baseDeps();
+
+		const result = await openCustomerChat("wm_ext_001", { ...deps, wx });
+
+		expect(result).toBe("opened");
+		expect(deps.refreshSession).toHaveBeenCalledTimes(1);
+		expect(deps.refreshSession).toHaveBeenCalledWith("code-1");
+		expect(calls.map((c) => c.api)).toEqual(["login", "openEnterpriseChat"]);
+		const loginAt = qy.login.mock.invocationCallOrder[0];
+		const refreshAt = (deps.refreshSession as any).mock.invocationCallOrder[0];
+		const openAt = qy.openEnterpriseChat.mock.invocationCallOrder[0];
+		expect(loginAt).toBeLessThan(refreshAt);
+		expect(refreshAt).toBeLessThan(openAt);
+	});
+
+	it("服务端刷新会话失败：返回 session-refresh-failed，不调用 openEnterpriseChat，弹诊断弹窗", async () => {
+		const { wx, calls, qy } = makeWx();
+		const deps = baseDeps();
+		deps.refreshSession = vi.fn(async () => {
+			throw { message: "企业微信登录凭证无效或已过期，请重试" };
+		});
+
+		const result = await openCustomerChat("wm_ext_001", { ...deps, wx });
+
+		expect(result).toBe("session-refresh-failed");
+		expect(calls.map((c) => c.api)).toEqual(["login"]);
+		expect(qy.openEnterpriseChat).not.toHaveBeenCalled();
+		expect(deps.showModal).toHaveBeenCalledTimes(1);
+		const modal = lastModalOptions(deps);
+		expect(modal.title).toBe(OPEN_CHAT_FAIL_MODAL_TITLE);
+		expect(modal.confirmText).toBe("复制");
+		expect(modal.cancelText).toBe("关闭");
+		expect(modal.content).toContain("刷新企微会话（服务端 code2Session）");
+		expect(modal.content).toContain("企业微信登录凭证无效或已过期，请重试");
+		expect(modal.content).toContain("wm_ext_001");
+		expect(modal.content).toContain("login=有");
+		expect(modal.content).toContain("openEnterpriseChat=有");
+		expect(modal.content).toContain("系统信息：");
+		expect(modal.content).toContain("environment=wxwork");
+		expect(deps.warn).toHaveBeenCalled();
+		expect(String(deps.warn.mock.calls[0].join(" "))).toContain(
+			"企业微信登录凭证无效或已过期，请重试"
+		);
+	});
+
+	it("服务端刷新返回 ok:false 也按 session-refresh-failed 处理，不打开会话", async () => {
+		const { wx, qy } = makeWx();
+		const deps = baseDeps();
+		deps.refreshSession = vi.fn(async () => ({ ok: false }));
+
+		const result = await openCustomerChat("wm_ext_001", { ...deps, wx });
+
+		expect(result).toBe("session-refresh-failed");
+		expect(qy.openEnterpriseChat).not.toHaveBeenCalled();
+		expect(deps.showModal).toHaveBeenCalledTimes(1);
+		expect(lastModalOptions(deps).content).toContain("刷新企微会话");
+	});
+
+	it("wx.qy.login 成功但未返回 code：按 login-failed 处理，不调刷新与打开会话", async () => {
+		const calls: string[] = [];
+		const wx = {
+			qy: {
+				login: vi.fn((opts: any) => {
+					calls.push("login");
+					opts.success?.({});
+				}),
+				openEnterpriseChat: vi.fn(() => calls.push("open")),
+			},
+		};
+		const deps = baseDeps();
+
+		const result = await openCustomerChat("wm_ext_001", { ...deps, wx });
+
+		expect(result).toBe("login-failed");
+		expect(calls).toEqual(["login"]);
+		expect(deps.refreshSession).not.toHaveBeenCalled();
+		expect(lastModalOptions(deps).content).toContain("企业微信登录未返回凭证");
 	});
 
 	it("externalUserId 前后空白会裁掉后再传给企微", async () => {
@@ -317,6 +403,20 @@ describe("失败诊断弹窗内容与复制", () => {
 		const openRes = await openCustomerChat("wm_ext_001", { ...openDeps, wx: openWx.wx });
 		expect(openRes).toBe("open-failed");
 		expect(openDeps.toast).toHaveBeenCalledWith(OPEN_CHAT_FAILED_TOAST);
+
+		const refreshDeps = baseDeps();
+		refreshDeps.refreshSession = vi.fn(async () => {
+			throw new Error("refresh-boom");
+		});
+		refreshDeps.showModal = vi.fn((opts: any) => opts?.fail?.({ errMsg: "showModal:fail" }));
+		const refreshRes = await openCustomerChat("wm_ext_001", {
+			...refreshDeps,
+			wx: makeWx().wx,
+		});
+		expect(refreshRes).toBe("session-refresh-failed");
+		expect(refreshDeps.toast).toHaveBeenCalledWith(
+			OPEN_CHAT_SESSION_REFRESH_FAILED_TOAST
+		);
 	});
 
 	it("体验模式 / 非企微环境 / externalUserId 为空 / in-flight 均不弹诊断弹窗", async () => {

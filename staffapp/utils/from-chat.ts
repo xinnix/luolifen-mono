@@ -1,10 +1,13 @@
 /**
  * 「企微聊天工具栏 → 当前聊天顾客」入口页纯逻辑（便于单测）。
  *
- * 流程：wx.qy.login（建立 session_key）→ wx.qy.getCurExternalContact 取 external_userid
+ * 流程：wx.qy.login 取 code → 服务端刷新企微会话（code2Session 建立/刷新 session_key）
+ * → wx.qy.getCurExternalContact 取 external_userid
  * → meiliclub GET /api/staff/customers/by-external/:externalUserId 解析小程序顾客 id
  * → redirectTo 现有顾客详情页。
  */
+
+import { currentWx, refreshQySession } from "/@/utils/qy-session";
 
 /** 服务端 by-external 找不到顾客（404）时统一错误码（mall.ts 抛出，页面按码识别） */
 export const CUSTOMER_NOT_FOUND_CODE = "CUSTOMER_NOT_FOUND";
@@ -76,6 +79,64 @@ function errorText(err: any): string {
 	if (!err) return "";
 	if (typeof err === "string") return err;
 	return String(err.errMsg || err.message || err.msg || "");
+}
+
+export interface ResolveChatContactDeps {
+	/** 微信小程序全局 wx（默认取 MP-WEIXIN 全局对象；单测可注入） */
+	wx?: any;
+	/** 服务端刷新企微会话（默认员工端接口；单测可注入） */
+	refreshSession?: (code: string) => Promise<any>;
+	/** 失败日志（默认 console.warn；单测可注入） */
+	warn?: (...args: any[]) => void;
+}
+
+/**
+ * 取当前聊天外部联系人 external_userid：
+ * 先 wx.qy.login 取 code 并送服务端刷新企微会话（否则 getCurExternalContact
+ * 会报 no session or expired），成功后再调 wx.qy.getCurExternalContact。
+ * 失败 reject：刷新会话失败为 QySessionError（stage=qy-login/session-refresh），
+ * 聊天上下文缺失为 { stage: "context", errMsg }。
+ */
+export async function resolveChatExternalUserId(
+	deps: ResolveChatContactDeps = {}
+): Promise<string> {
+	const wxObj = deps.wx !== undefined ? deps.wx : currentWx();
+	const qy = wxObj && typeof wxObj === "object" ? wxObj.qy : null;
+	if (!qy || typeof qy.getCurExternalContact !== "function") {
+		throw { stage: "env", message: "当前环境不支持获取聊天客户" };
+	}
+	await refreshQySession({
+		wx: wxObj,
+		refreshSession: deps.refreshSession,
+		warn: deps.warn,
+	});
+	return new Promise((resolve, reject) => {
+		try {
+			qy.getCurExternalContact({
+				success: (res: any) => {
+					const userId = res && res.userId ? String(res.userId).trim() : "";
+					if (userId) {
+						resolve(userId);
+					} else {
+						reject({
+							stage: "context",
+							errMsg: "未获取到当前聊天客户，请从客户聊天工具栏打开",
+						});
+					}
+				},
+				fail: (err: any) =>
+					reject({
+						stage: "context",
+						errMsg: err?.errMsg || "without context of external contact",
+					}),
+			});
+		} catch (err: any) {
+			reject({
+				stage: "context",
+				errMsg: err?.message || "未获取到当前聊天客户，请从客户聊天工具栏打开",
+			});
+		}
+	});
 }
 
 /** 是否「不在企微客户聊天上下文」（getCurExternalContact 不可用 / without context of external contact） */

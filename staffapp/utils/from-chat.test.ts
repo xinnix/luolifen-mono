@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	CUSTOMER_DETAIL_PATH,
 	CUSTOMER_LIST_PATH,
@@ -10,7 +10,9 @@ import {
 	hasQyChatToolbarApi,
 	isCustomerNotFoundError,
 	isExternalContactContextError,
+	resolveChatExternalUserId,
 } from "./from-chat";
+import { QySessionError } from "./qy-session";
 
 describe("hasQyChatToolbarApi 运行环境判定", () => {
 	it("wx.qy 同时具备 login 与 getCurExternalContact 才可用", () => {
@@ -146,5 +148,108 @@ describe("fromChatView 页面文案与按钮", () => {
 	it("未登录：引导去登录", () => {
 		const v = fromChatView("need-login");
 		expect(v.primaryAction).toBe("login");
+	});
+});
+
+describe("resolveChatExternalUserId 刷新会话后取当前聊天客户", () => {
+	/** 构造可控 wx.qy 假对象：记录调用顺序并可配置各步失败 */
+	function makeWx(
+		options: {
+			loginFail?: any;
+			loginRes?: any;
+			contactFail?: any;
+			contactUserId?: string;
+		} = {}
+	) {
+		const order: string[] = [];
+		const qy = {
+			login: vi.fn((opts: any) => {
+				order.push("login");
+				if (options.loginFail) opts.fail?.(options.loginFail);
+				else opts.success?.(options.loginRes ?? { code: "code-1" });
+			}),
+			getCurExternalContact: vi.fn((opts: any) => {
+				order.push("getCurExternalContact");
+				if (options.contactFail) opts.fail?.(options.contactFail);
+				else opts.success?.({ userId: options.contactUserId ?? "wm_ext_001" });
+			}),
+		};
+		return { wx: { qy }, qy, order };
+	}
+
+	it("顺序为 wx.qy.login → 服务端刷新会话 → getCurExternalContact，返回 external_userid", async () => {
+		const { wx, order, qy } = makeWx();
+		const refreshSession = vi.fn(async (_code: string) => {
+			order.push("refresh");
+			return { ok: true, userid: "zhangsan" };
+		});
+
+		await expect(
+			resolveChatExternalUserId({ wx, refreshSession })
+		).resolves.toBe("wm_ext_001");
+		expect(order).toEqual(["login", "refresh", "getCurExternalContact"]);
+		expect(refreshSession).toHaveBeenCalledWith("code-1");
+		expect(qy.getCurExternalContact).toHaveBeenCalledTimes(1);
+	});
+
+	it("服务端刷新会话失败：抛 session-refresh 阶段可读错误，不调用 getCurExternalContact", async () => {
+		const { wx, qy } = makeWx();
+		const refreshSession = vi.fn(async () => {
+			throw { message: "企业微信登录凭证无效或已过期，请重试" };
+		});
+
+		const err: any = await resolveChatExternalUserId({
+			wx,
+			refreshSession,
+			warn: vi.fn(),
+		}).catch((e) => e);
+
+		expect(err).toBeInstanceOf(QySessionError);
+		expect(err.stage).toBe("session-refresh");
+		expect(err.errMsg).toContain("企业微信登录凭证无效或已过期，请重试");
+		expect(qy.getCurExternalContact).not.toHaveBeenCalled();
+		expect(classifyFromChatError(err)).toBe("other");
+	});
+
+	it("服务端刷新返回 ok:false 同样失败，给出可读兜底文案且不取联系人", async () => {
+		const { wx, qy } = makeWx();
+		const err: any = await resolveChatExternalUserId({
+			wx,
+			refreshSession: vi.fn(async () => ({ ok: false })),
+			warn: vi.fn(),
+		}).catch((e) => e);
+
+		expect(err.stage).toBe("session-refresh");
+		expect(err.errMsg).toBe("刷新企业微信会话失败，请稍后重试");
+		expect(qy.getCurExternalContact).not.toHaveBeenCalled();
+	});
+
+	it("wx.qy.login 失败：抛 qy-login 阶段错误，不调刷新与 getCurExternalContact", async () => {
+		const { wx, qy } = makeWx({
+			loginFail: { errMsg: "qy.login:fail system error" },
+		});
+		const refreshSession = vi.fn();
+
+		const err: any = await resolveChatExternalUserId({
+			wx,
+			refreshSession,
+		}).catch((e) => e);
+
+		expect(err.stage).toBe("qy-login");
+		expect(err.errMsg).toBe("qy.login:fail system error");
+		expect(refreshSession).not.toHaveBeenCalled();
+		expect(qy.getCurExternalContact).not.toHaveBeenCalled();
+	});
+
+	it("刷新成功后 getCurExternalContact 上下文缺失仍归为 context", async () => {
+		const { wx } = makeWx({
+			contactFail: { errMsg: "getCurExternalContact:fail without context of external contact" },
+		});
+		const err: any = await resolveChatExternalUserId({
+			wx,
+			refreshSession: vi.fn(async () => ({ ok: true })),
+		}).catch((e) => e);
+
+		expect(classifyFromChatError(err)).toBe("context");
 	});
 });

@@ -173,6 +173,17 @@ export class StaffQywxService extends BaseService {
     return { userId: userid, mobile };
   }
 
+  /**
+   * 刷新员工端小程序企微会话：校验 code 非空与长度上限后经 code2Session
+   * （→ GroupWecomService.jscode2session）建立/刷新 session_key，
+   * 供 wx.qy.openEnterpriseChat / getCurExternalContact 使用。
+   * 不签发员工 token；严禁将 code / session_key 写入日志或落库。
+   */
+  async refreshSession(code: string): Promise<{ ok: true; userid: string }> {
+    const session = await this.code2Session(code);
+    return { ok: true, userid: session.userId };
+  }
+
   /** 企微 OAuth 授权页开关（STAFF_QYWX_OAUTH_ENABLED，默认关闭） */
   isWecomOAuthEnabled(): boolean {
     const cfg = (this as any).qywxConfig;
