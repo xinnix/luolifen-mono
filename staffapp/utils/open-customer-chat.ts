@@ -23,6 +23,23 @@ export const OPEN_CHAT_LOGIN_FAILED_TOAST = "企业微信会话获取失败，�
 /** 打开企微会话失败提示 */
 export const OPEN_CHAT_FAILED_TOAST = "打开企微会话失败，请稍后重试";
 
+/** 失败诊断弹窗标题 */
+export const OPEN_CHAT_FAIL_MODAL_TITLE = "去会话失败";
+
+/** 失败阶段：企微登录 / 打开会话 */
+export type OpenChatFailStage = "login" | "open";
+
+/** 系统信息中采集展示的字段（能取到多少展示多少） */
+const SYSTEM_INFO_FIELDS = [
+	"environment",
+	"brand",
+	"model",
+	"system",
+	"version",
+	"SDKVersion",
+	"platform",
+];
+
 /** openCustomerChat 结果（便于调用方/单测判定分支） */
 export type OpenCustomerChatOutcome =
 	| "opened"
@@ -44,6 +61,12 @@ export interface OpenCustomerChatDeps {
 	experienceToast?: () => void;
 	/** 失败日志（默认 console.warn；单测可注入） */
 	warn?: (...args: any[]) => void;
+	/** 失败诊断弹窗（默认 uni.showModal；单测可注入） */
+	showModal?: (options: any) => void;
+	/** 系统信息读取（默认 wx.getSystemInfoSync；单测可注入） */
+	systemInfo?: () => any;
+	/** 写剪贴板（默认 uni.setClipboardData；单测可注入） */
+	setClipboardData?: (options: any) => void;
 }
 
 /** 微信小程序全局 wx（非 MP-WEIXIN 构建恒为 null） */
@@ -105,6 +128,139 @@ function qyOpenEnterpriseChat(qy: any, externalUserId: string): Promise<void> {
 	});
 }
 
+/** 默认弹窗实现（uni.showModal） */
+function defaultShowModal(options: any) {
+	// #ifdef MP-WEIXIN
+	if (typeof uni !== "undefined" && typeof uni.showModal === "function") {
+		uni.showModal(options);
+	}
+	// #endif
+}
+
+/** 默认剪贴板写入（uni.setClipboardData） */
+function defaultSetClipboardData(options: any) {
+	// #ifdef MP-WEIXIN
+	if (typeof uni !== "undefined" && typeof uni.setClipboardData === "function") {
+		uni.setClipboardData(options);
+	}
+	// #endif
+}
+
+/** 失败阶段的可读描述（同时带阶段名与企微 API 名，便于排查） */
+export function describeOpenChatFailStage(stage: OpenChatFailStage): string {
+	return stage === "login"
+		? "企微登录 wx.qy.login"
+		: "打开会话 wx.qy.openEnterpriseChat";
+}
+
+/** 读取系统信息文本（任何异常都不向外抛） */
+function readSystemInfoText(wxObj: any, injected?: () => any): string {
+	try {
+		let info: any;
+		if (injected) {
+			info = injected();
+		} else if (wxObj && typeof wxObj.getSystemInfoSync === "function") {
+			info = wxObj.getSystemInfoSync();
+		} else if (typeof wx !== "undefined" && typeof wx.getSystemInfoSync === "function") {
+			// #ifdef MP-WEIXIN
+			info = wx.getSystemInfoSync();
+			// #endif
+		}
+		if (!info || typeof info !== "object") return "读取失败（无返回）";
+		const parts = SYSTEM_INFO_FIELDS.filter(
+			(key) => info[key] !== undefined && info[key] !== null && info[key] !== ""
+		).map((key) => `${key}=${info[key]}`);
+		return parts.length ? parts.join("，") : "读取失败（无可用字段）";
+	} catch (err) {
+		return `读取失败（${errorText(err) || "未知错误"}）`;
+	}
+}
+
+/**
+ * 拼装失败诊断信息：阶段、原始 errMsg、externalUserId、体验模式状态、
+ * wx.qy 能力情况、企微/系统信息。
+ */
+export function buildOpenChatDiagnostic(params: {
+	stage: OpenChatFailStage;
+	err: any;
+	externalUserId: string;
+	wxObj: any;
+	experience: boolean;
+	systemInfo?: () => any;
+}): string {
+	const rawError = errorText(params.err) || "（空）";
+	const qy = params.wxObj && typeof params.wxObj === "object" ? params.wxObj.qy : null;
+	const hasLogin = !!(qy && typeof qy.login === "function");
+	const hasOpen = !!(qy && typeof qy.openEnterpriseChat === "function");
+	const systemText = readSystemInfoText(params.wxObj, params.systemInfo);
+	return [
+		`【去会话失败诊断】`,
+		`失败阶段：${describeOpenChatFailStage(params.stage)}`,
+		`原始错误：${rawError}`,
+		`externalUserId：${params.externalUserId || "（空）"}`,
+		`体验模式：${params.experience ? "是" : "否"}`,
+		`wx.qy 能力：login=${hasLogin ? "有" : "无"}，openEnterpriseChat=${hasOpen ? "有" : "无"}`,
+		`系统信息：${systemText}`,
+	].join("\n");
+}
+
+/** 弹出失败诊断弹窗（确认「复制」把整段诊断写入剪贴板，取消「关闭」） */
+function showFailureDiagnostic(params: {
+	stage: OpenChatFailStage;
+	err: any;
+	externalUserId: string;
+	wxObj: any;
+	experience: boolean;
+	deps: OpenCustomerChatDeps;
+	showToast: (title: string) => void;
+	warn: (...args: any[]) => void;
+	fallbackToast: string;
+}) {
+	const diagnostic = buildOpenChatDiagnostic({
+		stage: params.stage,
+		err: params.err,
+		externalUserId: params.externalUserId,
+		wxObj: params.wxObj,
+		experience: params.experience,
+		systemInfo: params.deps.systemInfo,
+	});
+	const showModal = params.deps.showModal || defaultShowModal;
+	const setClipboard = params.deps.setClipboardData || defaultSetClipboardData;
+	try {
+		showModal({
+			title: OPEN_CHAT_FAIL_MODAL_TITLE,
+			content: diagnostic,
+			confirmText: "复制",
+			cancelText: "关闭",
+			success: (res: any) => {
+				if (!res || !res.confirm) return;
+				try {
+					setClipboard({
+						data: diagnostic,
+						success: () => {
+							try {
+								params.showToast("已复制");
+							} catch {}
+						},
+						fail: () => {
+							// 复制失败静默，不阻塞关闭流程
+						},
+					});
+				} catch (err) {
+					params.warn("[open-customer-chat] 写入剪贴板失败:", errorText(err) || err);
+				}
+			},
+			fail: (err: any) => {
+				params.warn("[open-customer-chat] 诊断弹窗打开失败:", errorText(err) || err);
+				params.showToast(params.fallbackToast);
+			},
+		});
+	} catch (err) {
+		params.warn("[open-customer-chat] 诊断弹窗打开异常:", errorText(err) || err);
+		params.showToast(params.fallbackToast);
+	}
+}
+
 /** 防重复点击互斥标记（同一时刻只允许一次 登录→打开会话 流程） */
 let inFlight = false;
 
@@ -124,7 +280,8 @@ export async function openCustomerChat(
 	const warn = deps.warn || ((...args: any[]) => console.warn(...args));
 
 	// 体验模式：本地演示态，不触碰企微 API
-	if (experienceActive()) {
+	const experience = experienceActive();
+	if (experience) {
 		experienceToast();
 		return "experience";
 	}
@@ -150,7 +307,17 @@ export async function openCustomerChat(
 			await qyLogin(qy);
 		} catch (err: any) {
 			warn("[open-customer-chat] wx.qy.login 失败:", errorText(err) || err);
-			showToast(OPEN_CHAT_LOGIN_FAILED_TOAST);
+			showFailureDiagnostic({
+				stage: "login",
+				err,
+				externalUserId: externalId,
+				wxObj,
+				experience,
+				deps,
+				showToast,
+				warn,
+				fallbackToast: OPEN_CHAT_LOGIN_FAILED_TOAST,
+			});
 			return "login-failed";
 		}
 		try {
@@ -160,7 +327,17 @@ export async function openCustomerChat(
 				"[open-customer-chat] wx.qy.openEnterpriseChat 失败:",
 				errorText(err) || err
 			);
-			showToast(OPEN_CHAT_FAILED_TOAST);
+			showFailureDiagnostic({
+				stage: "open",
+				err,
+				externalUserId: externalId,
+				wxObj,
+				experience,
+				deps,
+				showToast,
+				warn,
+				fallbackToast: OPEN_CHAT_FAILED_TOAST,
+			});
 			return "open-failed";
 		}
 		return "opened";
