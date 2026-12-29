@@ -2,8 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	OPEN_CHAT_ENV_UNSUPPORTED_TOAST,
 	OPEN_CHAT_FAILED_TOAST,
+	OPEN_CHAT_FAIL_MODAL_TITLE,
 	OPEN_CHAT_LOGIN_FAILED_TOAST,
 	OPEN_CHAT_NO_EXTERNAL_USER_TOAST,
+	buildOpenChatDiagnostic,
 	hasQyOpenChatApi,
 	openCustomerChat,
 } from "./open-customer-chat";
@@ -41,12 +43,31 @@ function makeWx(options: {
 	return { wx: { qy }, calls, qy };
 }
 
+const fakeSystemInfo = () => ({
+	environment: "wxwork",
+	brand: "iPhone",
+	model: "iPhone 13",
+	system: "iOS 17.0",
+	version: "8.0.50",
+	SDKVersion: "3.4.0",
+	platform: "ios",
+	windowWidth: 390,
+});
+
 const baseDeps = () => ({
 	toast: vi.fn(),
 	isExperience: () => false,
 	experienceToast: vi.fn(),
 	warn: vi.fn(),
+	showModal: vi.fn(),
+	setClipboardData: vi.fn((opts: any) => opts?.success?.()),
+	systemInfo: vi.fn(fakeSystemInfo),
 });
+
+/** 取出最近一次 showModal 的配置对象 */
+function lastModalOptions(deps: ReturnType<typeof baseDeps>): any {
+	return deps.showModal.mock.calls[0]?.[0];
+}
 
 afterEach(() => {
 	vi.restoreAllMocks();
@@ -99,7 +120,7 @@ describe("企微内打开顾客单聊", () => {
 		expect(calls[1].options.externalUserIds).toBe("wm_ext_002");
 	});
 
-	it("login 失败：提示可读错误、记录 warn、不调用打开会话、不抛错", async () => {
+	it("login 失败：弹诊断弹窗（含阶段与 errMsg）、记录 warn、不调用打开会话、不抛错", async () => {
 		const { wx, calls } = makeWx({
 			loginFail: { errMsg: "qy.login:fail session expired" },
 		});
@@ -109,14 +130,22 @@ describe("企微内打开顾客单聊", () => {
 
 		expect(result).toBe("login-failed");
 		expect(calls.map((c) => c.api)).toEqual(["login"]);
-		expect(deps.toast).toHaveBeenCalledWith(OPEN_CHAT_LOGIN_FAILED_TOAST);
+		expect(deps.toast).not.toHaveBeenCalled();
+		expect(deps.showModal).toHaveBeenCalledTimes(1);
+		const modal = lastModalOptions(deps);
+		expect(modal.title).toBe(OPEN_CHAT_FAIL_MODAL_TITLE);
+		expect(modal.confirmText).toBe("复制");
+		expect(modal.cancelText).toBe("关闭");
+		expect(modal.content).toContain("wx.qy.login");
+		expect(modal.content).toContain("qy.login:fail session expired");
+		expect(modal.content).toContain("wm_ext_001");
 		expect(deps.warn).toHaveBeenCalled();
 		expect(String(deps.warn.mock.calls[0].join(" "))).toContain(
 			"qy.login:fail session expired"
 		);
 	});
 
-	it("openEnterpriseChat 失败：提示可读错误、记录 warn、不抛错", async () => {
+	it("openEnterpriseChat 失败：弹诊断弹窗（含阶段与 errMsg）、记录 warn、不抛错", async () => {
 		const { wx, calls } = makeWx({
 			openFail: { errMsg: "openEnterpriseChat:fail no permission" },
 		});
@@ -126,27 +155,35 @@ describe("企微内打开顾客单聊", () => {
 
 		expect(result).toBe("open-failed");
 		expect(calls.map((c) => c.api)).toEqual(["login", "openEnterpriseChat"]);
-		expect(deps.toast).toHaveBeenCalledWith(OPEN_CHAT_FAILED_TOAST);
+		expect(deps.toast).not.toHaveBeenCalled();
+		expect(deps.showModal).toHaveBeenCalledTimes(1);
+		const modal = lastModalOptions(deps);
+		expect(modal.title).toBe(OPEN_CHAT_FAIL_MODAL_TITLE);
+		expect(modal.content).toContain("wx.qy.openEnterpriseChat");
+		expect(modal.content).toContain("openEnterpriseChat:fail no permission");
+		expect(modal.content).toContain("wm_ext_001");
 		expect(deps.warn).toHaveBeenCalled();
 		expect(String(deps.warn.mock.calls[0].join(" "))).toContain(
 			"openEnterpriseChat:fail no permission"
 		);
 	});
 
-	it("wx.qy API 同步抛错也不崩，按对应阶段失败处理", async () => {
+	it("wx.qy API 同步抛错也不崩，按对应阶段失败处理并弹诊断弹窗", async () => {
 		const loginThrowWx = makeWx({ loginThrow: new Error("boom-login") });
 		const deps1 = baseDeps();
 		expect(
 			await openCustomerChat("wm_ext_001", { ...deps1, wx: loginThrowWx.wx })
 		).toBe("login-failed");
-		expect(deps1.toast).toHaveBeenCalledWith(OPEN_CHAT_LOGIN_FAILED_TOAST);
+		expect(deps1.showModal).toHaveBeenCalledTimes(1);
+		expect(lastModalOptions(deps1).content).toContain("boom-login");
 
 		const openThrowWx = makeWx({ openThrow: new Error("boom-open") });
 		const deps2 = baseDeps();
 		expect(
 			await openCustomerChat("wm_ext_001", { ...deps2, wx: openThrowWx.wx })
 		).toBe("open-failed");
-		expect(deps2.toast).toHaveBeenCalledWith(OPEN_CHAT_FAILED_TOAST);
+		expect(deps2.showModal).toHaveBeenCalledTimes(1);
+		expect(lastModalOptions(deps2).content).toContain("boom-open");
 	});
 
 	it("并发重复点击：第二次直接返回 in-flight，不重复调企微 API", async () => {
@@ -163,6 +200,155 @@ describe("企微内打开顾客单聊", () => {
 		expect(await first).toBe("opened");
 		expect(qy.login).toHaveBeenCalledTimes(1);
 		expect(qy.openEnterpriseChat).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe("失败诊断弹窗内容与复制", () => {
+	it("弹窗内容包含阶段、errMsg、externalUserId、体验模式、wx.qy 能力与系统信息", async () => {
+		const { wx } = makeWx({
+			loginFail: { errMsg: "qy.login:fail session expired" },
+		});
+		const deps = baseDeps();
+
+		await openCustomerChat("wm_ext_009", { ...deps, wx });
+
+		const modal = lastModalOptions(deps);
+		expect(modal.title).toBe(OPEN_CHAT_FAIL_MODAL_TITLE);
+		expect(modal.content).toContain("企微登录 wx.qy.login");
+		expect(modal.content).toContain("qy.login:fail session expired");
+		expect(modal.content).toContain("wm_ext_009");
+		expect(modal.content).toContain("体验模式：否");
+		expect(modal.content).toContain("login=有");
+		expect(modal.content).toContain("openEnterpriseChat=有");
+		expect(modal.content).toContain("environment=wxwork");
+		expect(modal.content).toContain("brand=iPhone");
+		expect(modal.content).toContain("model=iPhone 13");
+		expect(modal.content).toContain("system=iOS 17.0");
+		expect(modal.content).toContain("version=8.0.50");
+		expect(modal.content).toContain("SDKVersion=3.4.0");
+		expect(modal.content).toContain("platform=ios");
+		expect(deps.systemInfo).toHaveBeenCalled();
+	});
+
+	it("点「复制」把整段诊断信息写入剪贴板并 toast 已复制；点「关闭」不复制", async () => {
+		const { wx } = makeWx({
+			openFail: { errMsg: "openEnterpriseChat:fail no permission" },
+		});
+		const deps = baseDeps();
+
+		await openCustomerChat("wm_ext_001", { ...deps, wx });
+		const modal = lastModalOptions(deps);
+
+		// 点取消（关闭）：不写剪贴板
+		modal.success?.({ confirm: false, cancel: true });
+		expect(deps.setClipboardData).not.toHaveBeenCalled();
+
+		// 点确认（复制）：写入完整诊断并 toast 已复制
+		modal.success?.({ confirm: true, cancel: false });
+		expect(deps.setClipboardData).toHaveBeenCalledTimes(1);
+		const clipboardArg = deps.setClipboardData.mock.calls[0][0];
+		expect(clipboardArg.data).toContain("打开会话 wx.qy.openEnterpriseChat");
+		expect(clipboardArg.data).toContain("openEnterpriseChat:fail no permission");
+		expect(clipboardArg.data).toContain("wm_ext_001");
+		expect(deps.toast).toHaveBeenCalledWith("已复制");
+	});
+
+	it("复制失败静默不阻塞，不 toast 也不抛错", async () => {
+		const { wx } = makeWx({ loginFail: { errMsg: "qy.login:fail" } });
+		const deps = baseDeps();
+		deps.setClipboardData = vi.fn((opts: any) => opts?.fail?.({ errMsg: "clipboard:fail" }));
+
+		await openCustomerChat("wm_ext_001", { ...deps, wx });
+		expect(() => lastModalOptions(deps).success?.({ confirm: true })).not.toThrow();
+		expect(deps.setClipboardData).toHaveBeenCalledTimes(1);
+		expect(deps.toast).not.toHaveBeenCalled();
+	});
+
+	it("errMsg 规范化支持 {errMsg} / {message} / {msg} / 字符串", () => {
+		const { wx } = makeWx();
+		const base = {
+			stage: "login" as const,
+			externalUserId: "wm_ext_001",
+			wxObj: wx,
+			experience: false,
+			systemInfo: fakeSystemInfo,
+		};
+		expect(buildOpenChatDiagnostic({ ...base, err: { errMsg: "e-errMsg" } })).toContain(
+			"原始错误：e-errMsg"
+		);
+		expect(buildOpenChatDiagnostic({ ...base, err: { message: "e-message" } })).toContain(
+			"原始错误：e-message"
+		);
+		expect(buildOpenChatDiagnostic({ ...base, err: { msg: "e-msg" } })).toContain(
+			"原始错误：e-msg"
+		);
+		expect(buildOpenChatDiagnostic({ ...base, err: "e-string" })).toContain(
+			"原始错误：e-string"
+		);
+	});
+
+	it("系统信息读取异常不崩，诊断中降级显示", async () => {
+		const { wx } = makeWx({ loginFail: { errMsg: "qy.login:fail" } });
+		const deps = baseDeps();
+		deps.systemInfo = vi.fn(() => {
+			throw new Error("sysinfo-boom");
+		});
+
+		const result = await openCustomerChat("wm_ext_001", { ...deps, wx });
+
+		expect(result).toBe("login-failed");
+		expect(lastModalOptions(deps).content).toContain("系统信息：读取失败");
+	});
+
+	it("弹窗本身无法打开时降级回原 toast，不阻塞返回结果", async () => {
+		const { wx } = makeWx({ loginFail: { errMsg: "qy.login:fail" } });
+		const deps = baseDeps();
+		deps.showModal = vi.fn((opts: any) => opts?.fail?.({ errMsg: "showModal:fail" }));
+
+		const loginRes = await openCustomerChat("wm_ext_001", { ...deps, wx });
+		expect(loginRes).toBe("login-failed");
+		expect(deps.toast).toHaveBeenCalledWith(OPEN_CHAT_LOGIN_FAILED_TOAST);
+
+		const openWx = makeWx({ openFail: { errMsg: "openEnterpriseChat:fail" } });
+		const openDeps = baseDeps();
+		openDeps.showModal = vi.fn(() => {
+			throw new Error("showModal-throw");
+		});
+		const openRes = await openCustomerChat("wm_ext_001", { ...openDeps, wx: openWx.wx });
+		expect(openRes).toBe("open-failed");
+		expect(openDeps.toast).toHaveBeenCalledWith(OPEN_CHAT_FAILED_TOAST);
+	});
+
+	it("体验模式 / 非企微环境 / externalUserId 为空 / in-flight 均不弹诊断弹窗", async () => {
+		// 体验模式
+		const expDeps = { ...baseDeps(), isExperience: () => true };
+		expect(
+			await openCustomerChat("wm_ext_001", { ...expDeps, wx: makeWx().wx })
+		).toBe("experience");
+		expect(expDeps.showModal).not.toHaveBeenCalled();
+
+		// 非企微环境
+		const envDeps = baseDeps();
+		expect(await openCustomerChat("wm_ext_001", { ...envDeps, wx: null })).toBe(
+			"env-unsupported"
+		);
+		expect(envDeps.showModal).not.toHaveBeenCalled();
+
+		// externalUserId 为空
+		const emptyDeps = baseDeps();
+		expect(
+			await openCustomerChat("  ", { ...emptyDeps, wx: makeWx().wx })
+		).toBe("missing-external-id");
+		expect(emptyDeps.showModal).not.toHaveBeenCalled();
+
+		// in-flight
+		const { wx, qy } = makeWx({ loginPending: true });
+		const flightDeps = baseDeps();
+		const first = openCustomerChat("wm_ext_001", { ...flightDeps, wx });
+		expect(await openCustomerChat("wm_ext_001", { ...flightDeps, wx })).toBe("in-flight");
+		expect(flightDeps.showModal).not.toHaveBeenCalled();
+		qy.login.mock.calls[0][0].success?.({ code: "code-1" });
+		expect(await first).toBe("opened");
 	});
 });
 
