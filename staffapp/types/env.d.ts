@@ -6,6 +6,14 @@
 /** vite.config.ts 注入：VITE_STAFF_MOCK=1 时为 true，默认 false。 */
 declare const __MOCK__: boolean;
 
+/** vite.config.ts 注入：构建期版本信息（见 utils/app-version.ts 的 AppVersion）。 */
+declare const __APP_VERSION__: {
+	version: string;
+	sha: string;
+	builtAt: string;
+	dirty: boolean;
+};
+
 /** 微信小程序宿主全局；H5/编译时仅做 typeof 判断，不影响产线类型。 */
 declare const wx: any;
 

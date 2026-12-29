@@ -178,6 +178,11 @@
 					</cl-list-item>
 				</cl-list>
 			</view>
+
+			<!-- 构建版本号：真实登录态与体验模式都显示，点击查看完整详情 -->
+			<view class="version-line" @tap="onShowVersion">
+				<text class="version-text">{{ versionLine }}</text>
+			</view>
 		</view>
 
 		<!-- 账号切换弹层 -->
@@ -220,6 +225,11 @@ import {
 } from "/@/utils/settlement";
 import { loadSettlementSummary } from "/@/utils/settlement-summary";
 import { confirmLogout } from "/@/utils/logout";
+import {
+	APP_VERSION,
+	formatVersionDetail,
+	formatVersionLine,
+} from "/@/utils/app-version";
 import { useQywxBindHint } from "/@/hooks/use-qywx-bind";
 
 const { router } = useCool();
@@ -228,6 +238,18 @@ const { t } = useI18n();
 
 // 账号切换弹层
 const switcherVisible = ref(false);
+
+// 构建期版本信息（v1.0.<N> · 构建时间 · 短 commit；dirty 显示 -dev）
+const versionLine = formatVersionLine(APP_VERSION);
+
+function onShowVersion() {
+	uni.showModal({
+		title: "版本信息",
+		content: formatVersionDetail(APP_VERSION),
+		showCancel: false,
+		confirmText: "知道了",
+	});
+}
 
 // 企微未绑定提示条：判定 / 去绑定（企微内直连登录绑定、普通微信内纯引导弹窗）
 const {
@@ -496,6 +518,16 @@ $gap: 24rpx;
 			font-size: 26rpx;
 			font-weight: 600;
 			color: #d97706;
+		}
+	}
+
+	.version-line {
+		margin-top: 32rpx;
+		text-align: center;
+
+		.version-text {
+			font-size: 22rpx;
+			color: $lf-mute;
 		}
 	}
 }
