@@ -94,6 +94,8 @@ location ^~ /api/admin/ {
 
 保存后验证：浏览器打开 `https://<测试域名>/api/admin/base/open/captcha` 应当先要密码。
 
+> **转发头要求**：外层 1Panel 站点（负责 HTTPS）反代到 `127.0.0.1:8082` 时必须带 `X-Forwarded-Proto $scheme`（外层是 HTTPS 时应为 `https`）和 `Host $host`；容器里的 `nginx.conf` 会优先透传外层的 `X-Forwarded-Proto` / `X-Forwarded-Host`，只有外层没带时才回落本层的 `$scheme` / `$host`。后端 `resolvePublicBaseUrl` 按 `STAFF_OAUTH_PUBLIC_URL → APP_BASE_URL → x-forwarded-proto / x-forwarded-host / host` 的顺序拼对外基址，外层漏传会把企微 OAuth 回调地址拼成 `http://`。
+
 ### 5. 在共享实例里建专用库、选 Redis DB 号
 
 MySQL：建专用库和专用账号。root 密码在 1Panel 数据库界面可查，也可以直接在那个界面里建（库名、账号同下，主机要允许 `%`——server 容器是从别的容器连过来的）：
@@ -141,6 +143,12 @@ cp .env.example .env && chmod 600 .env
 - `WX_STAFF_MINI_APPID`、`WX_STAFF_MINI_SECRET`：员工端小程序的 AppID 和 AppSecret，登录用。代码里没有这两项，缺了后端拒绝启动；测试版是同一个小程序的体验版，值与生产相同
 - `STAGING_ADMIN_PASSWORD`：同步后所有后台账号都用这个密码登录
 - `STAGING_DOMAIN`：和第 3 步的站点地址一致，上传的文件通过它访问
+
+启用企微 OAuth2 授权登录时还要检查（缺失不阻断启动，但回调地址会错）：
+
+- `STAFF_QYWX_OAUTH_ENABLED`：设为 `true` 才开启员工端未绑定企微的 OAuth2 授权入口，默认关闭
+- `STAFF_OAUTH_PUBLIC_URL`：OAuth2 回调对外基址，格式 `https://<mono对外域>/api`（必须带 `/api`，因为 /api/ 由 nginx 剥掉前缀再转给后端，例如 `https://staging-yima.luolifen.cn/api`）；填了它就不依赖转发头
+- `APP_BASE_URL`：可选兜底基址（同上需带 `/api` 路径前缀时以实际反代规则为准），仅在未填 `STAFF_OAUTH_PUBLIC_URL` 时生效；两者都没填才回落到 `X-Forwarded-Proto` / `X-Forwarded-Host` / `Host` 请求头，此时务必确认第 4 步的外层反代透传了 `X-Forwarded-Proto`
 
 `MYSQL_HOST`、`REDIS_HOST` 默认填的是共享实例的容器名，和第 5 步实际的对一下（`docker network inspect 1panel-network` 可查）。
 
