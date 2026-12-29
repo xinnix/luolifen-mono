@@ -44,6 +44,22 @@ export function resolveStaffForma(
 	return null;
 }
 
+/** 角色形态 → 中文显示名（与 resolveStaffForma 同口径，首页身份卡徽标用） */
+export function resolveFormaRoleLabel(forma: StaffForma): string {
+	switch (forma) {
+		case "beautician":
+			return "美容师";
+		case "trainer":
+			return "美导";
+		case "manager":
+			return "门店店长";
+		case "owner":
+			return "经销商负责人";
+		default:
+			return "";
+	}
+}
+
 /** 机器角色键 → 中文显示名 */
 export const ROLE_LABELS: Record<string, string> = {
 	admin: "管理员",
