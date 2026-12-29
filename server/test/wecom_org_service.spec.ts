@@ -1224,6 +1224,44 @@ describe('需求1：企微组织树与部门增删', () => {
       svc.batchDeleteDepartments({ ids: [0] })
     ).rejects.toThrow(/部门 ID 非法/);
   });
+
+  it('非生产环境（staging / 本地开发 / 测试）新建与批量删除部门同样放行，不再按环境拦截', async () => {
+    const cases: Array<{
+      name: string;
+      env: Record<string, string | undefined>;
+    }> = [
+      { name: 'staging', env: { NODE_ENV: 'production', APP_ENV: 'staging' } },
+      {
+        name: '本地开发（NODE_ENV=local，未设 APP_ENV）',
+        env: { NODE_ENV: 'local', APP_ENV: undefined },
+      },
+      {
+        name: '测试（NODE_ENV=test，未设 APP_ENV）',
+        env: { NODE_ENV: 'test', APP_ENV: undefined },
+      },
+    ];
+    for (const c of cases) {
+      await withEnv(c.env, async () => {
+        const { svc, writeClient } = buildOrgService({
+          depts: [
+            { id: 1, name: '总部', parentid: 0 },
+            { id: 10, name: '罗丽芬', parentid: 1 },
+            { id: 20, name: '可删部门', parentid: 10 },
+          ],
+        });
+        const created = await svc.createDepartment({
+          name: '新品部',
+          parentid: 10,
+        });
+        expect(created.id).toBe(100);
+        const del = await svc.batchDeleteDepartments({ ids: [20] });
+        expect(del.summary.deleted).toBe(1);
+        expect(del.results[0]).toMatchObject({ id: 20, ok: true });
+        expect(writeClient.createDeptCalls).toHaveLength(1);
+        expect(writeClient.deleteDeptCalls).toEqual([20]);
+      });
+    }
+  });
 });
 
 describe('需求2：预览/同步按品牌筛选与挂载节点参数', () => {
@@ -1386,5 +1424,41 @@ describe('需求2：预览/同步按品牌筛选与挂载节点参数', () => {
     // 仅 parentid 等于配置 rootParentId 的 top-level 同名部门进入候选并删除
     expect(fakeClient.deleteDeptCalls).toContain(50);
     expect(fakeClient.deleteDeptCalls).not.toContain(1);
+  });
+});
+
+describe('wecomorg 非生产环境不再拦截写操作', () => {
+  it('staging 环境下 sync 同样放行并正常完成（不再拦截）', async () => {
+    const cases: Array<{
+      name: string;
+      env: Record<string, string | undefined>;
+    }> = [
+      { name: 'staging', env: { NODE_ENV: 'production', APP_ENV: 'staging' } },
+      {
+        name: '本地开发（NODE_ENV=local，未设 APP_ENV）',
+        env: { NODE_ENV: 'local', APP_ENV: undefined },
+      },
+      {
+        name: '测试（NODE_ENV=test，未设 APP_ENV）',
+        env: { NODE_ENV: 'test', APP_ENV: undefined },
+      },
+    ];
+    for (const c of cases) {
+      await withEnv(c.env, async () => {
+        const { svc, fakeClient } = buildService({
+          configs: [
+            { id: 1, corpId: 'ww_test', secret: 'sync_secret_123456', rootParentId: 1 },
+          ],
+        });
+        const started = await svc.sync();
+        expect(started.status).toBe('RUNNING');
+        await svc.waitForActiveTask();
+        const done = await svc.logDetail(started.logId);
+        expect(done.status).toBe('SUCCESS');
+        expect(done.errorCount).toBe(0);
+        expect(fakeClient.createDeptCalls.length).toBeGreaterThan(0);
+        expect(fakeClient.createUserCalls.length).toBeGreaterThan(0);
+      });
+    }
   });
 });

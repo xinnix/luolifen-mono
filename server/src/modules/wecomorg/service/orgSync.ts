@@ -3,7 +3,6 @@ import { Context } from '@midwayjs/koa';
 import { BaseService, CoolCommException } from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
 import { Repository } from 'typeorm';
-import { isStaging } from '../../../comm/env';
 import { WecomOrgSyncConfigEntity } from '../entity/config';
 import { WecomOrgSyncLogEntity } from '../entity/log';
 import { WecomOrgModelService } from './model_service';
@@ -586,20 +585,8 @@ export class WecomOrgSyncService extends BaseService {
     return saved;
   }
 
-  private assertNotStaging(label: string): void {
-    if (isStaging()) {
-      this.logger?.warn?.(
-        `[staging] 已拦截企微通讯录${label}：测试环境不写外部通讯录`
-      );
-      throw new CoolCommException(
-        `测试环境禁止执行企微通讯录${label}（仅生产环境开放）`
-      );
-    }
-  }
-
   /** 启动后台异步同步任务：立即返回 logId，同时间仅允许一个任务运行 */
   async sync(params: any = {}) {
-    this.assertNotStaging('同步');
     if (this.activeLogId !== null) {
       throw new CoolCommException(
         '已有同步/清理任务正在运行，请等待完成后再试'
@@ -905,7 +892,6 @@ export class WecomOrgSyncService extends BaseService {
 
   /** 新建企微部门（写凭据：通讯录同步 Secret；名称/上级校验后调用 department/create） */
   async createDepartment(params: any = {}) {
-    this.assertNotStaging('新增部门');
     const name = orgTrimStr(params?.name);
     if (!name) {
       throw new CoolCommException('部门名称不能为空');
@@ -981,7 +967,6 @@ export class WecomOrgSyncService extends BaseService {
    * - 返回逐条结果 {id, ok, errcode?, errmsg?} 与汇总。
    */
   async batchDeleteDepartments(params: any = {}) {
-    this.assertNotStaging('删除部门');
     const rawIds = params?.ids;
     if (!Array.isArray(rawIds) || rawIds.length === 0) {
       throw new CoolCommException('请选择要删除的部门');
