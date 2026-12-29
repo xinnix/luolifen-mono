@@ -388,6 +388,11 @@ import {
 } from "/@/utils/settlement";
 import { loadSettlementSummary } from "/@/utils/settlement-summary";
 import { MY_CUSTOMERS_LABEL, withMyCustomersMetric } from "/@/utils/today-metrics";
+import {
+	runGuardedRequest,
+	shouldLoadGuideStores,
+	shouldLoadStoreHealth,
+} from "/@/utils/today-requests";
 
 const user = useUserStore();
 const switcherVisible = ref(false);
@@ -603,16 +608,36 @@ async function loadToday() {
 						if (seq === requestSeq) myCustomersTotal.value = null;
 					});
 			}
-			// 门店健康(H4):与 today 同生命周期,复用 requestSeq 防串号;失败静默
-			void mallStaffStoreHealth(undefined, 1).then((res) => {
-				if (seq !== requestSeq) return;
-				applyStoreHealth(res);
-			});
-			// 经销商看板数据(item 113):独立 ref,失败/scope!=DEALER 隐藏
-			void mallStaffGuideStores(30).then((res) => {
-				if (seq !== requestSeq) return;
-				applyGuideStores(res);
-			});
+			// 门店健康(H4):仅店长/美导形态请求本店健康摘要卡,复用 requestSeq 防串号;失败静默置空
+			if (shouldLoadStoreHealth(staffForma.value)) {
+				void runGuardedRequest({
+					seq,
+					getCurrentSeq: () => requestSeq,
+					request: () => mallStaffStoreHealth(undefined, 1),
+					onSuccess: (res) => applyStoreHealth(res),
+					onFailure: () => {
+						storeHealth.value = null;
+						storeHealthDate.value = "";
+					},
+				});
+			} else {
+				storeHealth.value = null;
+				storeHealthDate.value = "";
+			}
+			// 经销商看板数据(item 113):仅经销商负责人形态请求,失败/空隐藏,复用 requestSeq 防串号
+			if (shouldLoadGuideStores(staffForma.value)) {
+				void runGuardedRequest({
+					seq,
+					getCurrentSeq: () => requestSeq,
+					request: () => mallStaffGuideStores(30),
+					onSuccess: (res) => applyGuideStores(res),
+					onFailure: () => {
+						guideStores.value = null;
+					},
+				});
+			} else {
+				guideStores.value = null;
+			}
 			// 美导本人巡店签到入口摘要:非美导身份会报错,静默隐藏
 			void staffGuideStores()
 				.then((res) => {
