@@ -49,15 +49,18 @@ import {
 	detailUrlForCustomer,
 	fromChatView,
 	hasQyChatToolbarApi,
+	resolveChatExternalUserId,
 	type FromChatAction,
 	type FromChatPhase,
 } from "/@/utils/from-chat";
+import { currentWx } from "/@/utils/qy-session";
 
 /**
  * 企微聊天工具栏入口页（页面路径 pages/customer/from-chat）。
  *
  * 员工在企业微信客户聊天里从工具栏打开本页：
- * wx.qy.login 建立 session_key → wx.qy.getCurExternalContact 取 external_userid
+ * wx.qy.login 取 code → 服务端刷新企微会话（code2Session）→
+ * wx.qy.getCurExternalContact 取 external_userid
  * → mallStaffCustomerByExternal 解析小程序顾客 id → redirectTo 顾客详情页。
  * 非企微环境 / 无聊天上下文 / 顾客未匹配时给出文案与「去顾客列表」出口。
  */
@@ -71,84 +74,6 @@ const view = computed(() => fromChatView(phase.value, errorMessage.value));
 let inFlight = false;
 let requestSeq = 0;
 let loginPrompted = false;
-
-/** 微信小程序全局 wx / wx.qy（非 MP-WEIXIN 构建恒为 null） */
-function currentWx(): any {
-	// #ifdef MP-WEIXIN
-	// @ts-ignore
-	return typeof wx !== "undefined" ? wx : null;
-	// #endif
-	// #ifndef MP-WEIXIN
-	return null;
-	// #endif
-}
-
-function currentQy(): any {
-	const w = currentWx();
-	return w && w.qy ? w.qy : null;
-}
-
-/** 调 wx.qy.login 确保本会话取过登录态（否则 getCurExternalContact 报错） */
-function qyLogin(): Promise<void> {
-	return new Promise((resolve, reject) => {
-		const qy = currentQy();
-		if (!qy || typeof qy.login !== "function") {
-			reject({ stage: "env", message: "当前环境不支持企业微信会话" });
-			return;
-		}
-		try {
-			qy.login({
-				success: () => resolve(),
-				fail: (err: any) =>
-					reject({
-						stage: "qy-login",
-						errMsg: err?.errMsg || "企业微信会话获取失败，请重试",
-					}),
-			});
-		} catch (err: any) {
-			reject({
-				stage: "qy-login",
-				errMsg: err?.message || "企业微信会话获取失败，请重试",
-			});
-		}
-	});
-}
-
-/** 取当前聊天外部联系人 external_userid；仅聊天工具栏等入口可用 */
-function getCurExternalContact(): Promise<string> {
-	return new Promise((resolve, reject) => {
-		const qy = currentQy();
-		if (!qy || typeof qy.getCurExternalContact !== "function") {
-			reject({ stage: "env", message: "当前环境不支持获取聊天客户" });
-			return;
-		}
-		try {
-			qy.getCurExternalContact({
-				success: (res: any) => {
-					const userId = res && res.userId ? String(res.userId).trim() : "";
-					if (userId) {
-						resolve(userId);
-					} else {
-						reject({
-							stage: "context",
-							errMsg: "未获取到当前聊天客户，请从客户聊天工具栏打开",
-						});
-					}
-				},
-				fail: (err: any) =>
-					reject({
-						stage: "context",
-						errMsg: err?.errMsg || "without context of external contact",
-					}),
-			});
-		} catch (err: any) {
-			reject({
-				stage: "context",
-				errMsg: err?.message || "未获取到当前聊天客户，请从客户聊天工具栏打开",
-			});
-		}
-	});
-}
 
 /** 去现有顾客列表页：redirectTo 替换入口页，返回逻辑沿用列表既有实现 */
 function goList() {
@@ -184,9 +109,8 @@ async function run() {
 			phase.value = "env-unsupported";
 			return;
 		}
-		// 必须先建立企微登录态，再取当前聊天外部联系人
-		await qyLogin();
-		const externalUserId = await getCurExternalContact();
+		// 必须先 wx.qy.login 取 code 并送服务端刷新企微会话，再取当前聊天外部联系人
+		const externalUserId = await resolveChatExternalUserId();
 		const res = await mallStaffCustomerByExternal(externalUserId);
 		const detailUrl = detailUrlForCustomer(res.userId);
 		// redirectTo 避免页面栈堆叠；详情页返回兜底到顾客列表
