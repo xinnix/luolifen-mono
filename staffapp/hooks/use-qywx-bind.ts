@@ -57,7 +57,9 @@ export function useQywxBindHint() {
 	const flow = createQywxOauthFlow({
 		inWorkEnv: () => wx.isWorkEnv(),
 		getCode: () => wx.qyLoginCode(),
-		loginQywx: (code: string) => service.staff.login.qywx({ code }),
+		getWxCode: () => wx.wxLoginCode(),
+		loginQywx: (code: string, wxCode?: string) =>
+			service.staff.login.qywx({ code, wxCode }),
 		onSuccess: async (result: any) => {
 			user.setToken(result);
 			await user.get();

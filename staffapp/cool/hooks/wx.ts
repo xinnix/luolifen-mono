@@ -38,6 +38,26 @@ export function useWx() {
 		});
 	}
 
+	// 小程序普通微信登录 code（仅 MP-WEIXIN；不调 getUserProfile，失败返回空串不阻断）
+	function wxLoginCode(): Promise<string> {
+		return new Promise<string>((resolve) => {
+			// #ifdef MP-WEIXIN
+			uni.login({
+				provider: "weixin",
+				success: (res: any) => {
+					resolve(res?.code || "");
+				},
+				fail: () => {
+					resolve("");
+				},
+			});
+			// #endif
+			// #ifndef MP-WEIXIN
+			resolve("");
+			// #endif
+		});
+	}
+
 	// 是否微信浏览器
 	function isWxBrowser() {
 		// #ifdef H5
@@ -326,6 +346,7 @@ export function useWx() {
 	return {
 		code,
 		getCode,
+		wxLoginCode,
 		isWxBrowser,
 		hasApp,
 		downloadApp,

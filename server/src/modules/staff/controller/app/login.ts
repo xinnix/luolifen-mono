@@ -59,6 +59,7 @@ export class AppStaffLoginController extends BaseController {
   async qywx(@Body() body) {
     const result: any = await this.staffLoginService.qywxLogin({
       code: body?.code,
+      wxCode: body?.wxCode,
     });
     if (result?.code === QYWX_NOT_BOUND) {
       // 保持 HTTP 200 + 业务码 QYWX_NOT_BOUND 约定；附带短时 bindToken 供后续

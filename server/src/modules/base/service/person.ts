@@ -5,8 +5,12 @@ import { In, Repository } from 'typeorm';
 import { CachingFactory, MidwayCache } from '@midwayjs/cache-manager';
 import { BasePersonEntity } from '../entity/person';
 import { BasePersonIdentityEntity } from '../entity/person_identity';
+import { BasePersonOpLogEntity } from '../entity/person_op_log';
 import { BaseSysUserEntity } from '../entity/sys/user';
 import { StaffStaffEntity } from '../../staff/entity/staff';
+import { UserGuideEntity } from '../../user/entity/guide';
+import { UserExpertEntity } from '../../user/entity/expert';
+import { UserInfoEntity } from '../../user/entity/info';
 import { DealerDealerEntity } from '../../dealer/entity/dealer';
 import { MallOutboxService } from '../../mall/service/outbox';
 import { OUTBOX_EVENT_TYPES } from '../../mall/open_mall_contract';
@@ -69,6 +73,34 @@ export interface SetPersonStatusResult {
   emittedStaffIds: number[];
 }
 
+/** 微信身份（openid + 真实 unionid；无真实 unionid 时为 null） */
+export interface StaffWxIdentity {
+  openid?: string | null;
+  unionid?: string | null;
+}
+
+export interface RepointEmptyStaffPersonResult {
+  repointed: boolean;
+  personId?: number;
+  reason?: string;
+}
+
+/**
+ * staff_staff.unionid 是否为真实 unionid：排除空、占位（admin-/demo-/qywx-）
+ * 以及历史用 openid 顶替的值（unionid 与 openid 相同）
+ */
+export function isRealStaffUnionid(
+  unionid: any,
+  openid?: any
+): boolean {
+  const u = String(unionid ?? '').trim();
+  if (!isRealUnionid(u)) {
+    return false;
+  }
+  const o = String(openid ?? '').trim();
+  return !(o && u === o);
+}
+
 const KNOWN_IDENTITY_TYPES: PersonIdentityType[] = [
   'phone',
   'wecom_userid',
@@ -103,6 +135,18 @@ export class BasePersonService extends BaseService {
 
   @InjectEntityModel(DealerDealerEntity)
   dealerDealerEntity: Repository<DealerDealerEntity>;
+
+  @InjectEntityModel(UserGuideEntity)
+  userGuideEntity: Repository<UserGuideEntity>;
+
+  @InjectEntityModel(UserExpertEntity)
+  userExpertEntity: Repository<UserExpertEntity>;
+
+  @InjectEntityModel(UserInfoEntity)
+  userInfoEntity: Repository<UserInfoEntity>;
+
+  @InjectEntityModel(BasePersonOpLogEntity)
+  personOpLogEntity: Repository<BasePersonOpLogEntity>;
 
   @InjectClient(CachingFactory, 'default')
   midwayCache: MidwayCache;
@@ -504,6 +548,321 @@ export class BasePersonService extends BaseService {
   }
 
   /**
+   * 写 staff 来源的微信身份键到其人员主档：staff_openid（有 openid 即写）+
+   * unionid（仅真实 unionid，空/占位/openid 顶替值不写）；复用 bindIdentity 唯一性与冲突日志，
+   * 冲突不覆盖只记 warn。无 personId 时不写（由调用方先挂接）。
+   */
+  async bindStaffWxIdentity(
+    staff: Partial<StaffStaffEntity> & { id?: number; personId?: number },
+    wxIdentity?: StaffWxIdentity | null
+  ): Promise<void> {
+    const staffId = Number(staff?.id);
+    const personId = Number(staff?.personId);
+    if (
+      !Number.isFinite(staffId) ||
+      staffId <= 0 ||
+      !Number.isFinite(personId) ||
+      personId <= 0
+    ) {
+      return;
+    }
+    const openid = String(wxIdentity?.openid ?? staff.openid ?? '').trim();
+    const wxUnionid = wxIdentity?.unionid;
+    const rawUnionid = isRealStaffUnionid(wxUnionid, openid)
+      ? wxUnionid
+      : staff.unionid;
+    const unionid = isRealStaffUnionid(rawUnionid, openid)
+      ? String(rawUnionid).trim()
+      : null;
+
+    if (openid) {
+      try {
+        const res = await this.bindIdentity({
+          personId,
+          identityType: 'staff_openid',
+          identityValue: openid,
+          sourceTable: 'staff_staff',
+          sourceId: staffId,
+          verified: 1,
+        });
+        if (!res.ok) {
+          this.logger?.warn?.(
+            `staff_staff#${staffId} 写 staff_openid 身份键失败: ${res.reason} ${(
+              res.conflictPersonIds || []
+            ).join(',')}`
+          );
+        }
+      } catch (err: any) {
+        this.logger?.warn?.(
+          `staff_staff#${staffId} 写 staff_openid 身份键异常: ${
+            err?.message || err
+          }`
+        );
+      }
+    }
+    if (unionid) {
+      try {
+        const res = await this.bindIdentity({
+          personId,
+          identityType: 'unionid',
+          identityValue: unionid,
+          sourceTable: 'staff_staff',
+          sourceId: staffId,
+          verified: 1,
+        });
+        if (!res.ok) {
+          this.logger?.warn?.(
+            `staff_staff#${staffId} 写 unionid 身份键失败: ${res.reason} ${(
+              res.conflictPersonIds || []
+            ).join(',')}`
+          );
+        }
+      } catch (err: any) {
+        this.logger?.warn?.(
+          `staff_staff#${staffId} 写 unionid 身份键异常: ${err?.message || err}`
+        );
+      }
+    }
+  }
+
+  /**
+   * 判断人员主档是否为「仅因该员工自动创建的空主档」：
+   * - 在职未合并；
+   * - 无手机号（phone 为空且 phoneKind 为 unknown/空）；
+   * - remark 为 ensureStaffPerson 自动建档且来源指向该 staff；
+   * - 无其他来源行引用（其他 staff_staff / base_sys_user / user_guide / user_expert / user_info）；
+   * - 身份行仅允许属于该 staff 的非 phone 身份（如 staff_openid/unionid），其余一律视为非空。
+   */
+  async isEmptyAutoCreatedStaffPerson(
+    person: Partial<BasePersonEntity> & { id?: number },
+    staffId: number
+  ): Promise<boolean> {
+    const pid = Number(person?.id);
+    const sid = Number(staffId);
+    if (
+      !Number.isFinite(pid) ||
+      pid <= 0 ||
+      !Number.isFinite(sid) ||
+      sid <= 0 ||
+      !person
+    ) {
+      return false;
+    }
+    if (
+      this.isPersonMerged(person as BasePersonEntity) ||
+      Number(person.status) !== PERSON_STATUS.ACTIVE
+    ) {
+      return false;
+    }
+    const phone =
+      normalizePhone(person.phone) || String(person.phone ?? '').trim();
+    if (phone) {
+      return false;
+    }
+    const kind = String(person.phoneKind ?? '').trim();
+    if (kind && kind !== 'unknown') {
+      return false;
+    }
+    const remark = String(person.remark ?? '');
+    if (!remark.includes('人员主档自动建')) {
+      return false;
+    }
+    if (!new RegExp(`来源:staff_staff#${sid}(\\D|$)`).test(remark)) {
+      return false;
+    }
+    const staffRows =
+      ((await this.staffStaffEntity.find({ where: { personId: pid } })) ||
+        []) as StaffStaffEntity[];
+    if (staffRows.some(row => Number(row.id) !== sid)) {
+      return false;
+    }
+    if (this.baseSysUserEntity) {
+      const admins =
+        (await this.baseSysUserEntity.find({ where: { personId: pid } })) || [];
+      if (admins.length > 0) {
+        return false;
+      }
+    }
+    for (const repo of [
+      this.userGuideEntity,
+      this.userExpertEntity,
+      this.userInfoEntity,
+    ]) {
+      if (!repo) {
+        continue;
+      }
+      const rows = (await repo.find({ where: { personId: pid } })) || [];
+      if (rows.length > 0) {
+        return false;
+      }
+    }
+    const identities = await this.identityEntity.find({
+      where: { personId: pid },
+    });
+    const others = (identities || []).filter(
+      it =>
+        !(
+          it.sourceTable === 'staff_staff' &&
+          Number(it.sourceId) === sid &&
+          it.identityType !== 'phone'
+        )
+    );
+    return others.length === 0;
+  }
+
+  /**
+   * bindPhone 冲突回指：当前 staff 挂的 person P1 是自动创建的空主档，而新手机号
+   * 已唯一绑定到有效在职未合并的 person P2 时：
+   * - 把 staff 改挂 P2，迁移本员工在 P1 上的身份行到 P2，写 phone/staff_openid/unionid 身份；
+   * - 按 mergePersons 口径把 P1 标记已合并（status=2、mergedIntoId=P2，不物理删除），
+   *   目标 P2 空字段（name）补齐；
+   * - P1 非空或手机号命中 shared/multi/inactive 时不自动合并，只记 warn 保留冲突。
+   */
+  async tryRepointEmptyStaffPerson(
+    staff: Partial<StaffStaffEntity> & { id?: number; personId?: number },
+    rawPhone: any
+  ): Promise<RepointEmptyStaffPersonResult> {
+    const staffId = Number(staff?.id);
+    const fromPersonId = Number(staff?.personId);
+    if (
+      !Number.isFinite(staffId) ||
+      staffId <= 0 ||
+      !Number.isFinite(fromPersonId) ||
+      fromPersonId <= 0
+    ) {
+      return { repointed: false, reason: 'NO_PERSON' };
+    }
+    const phone = normalizePhone(rawPhone);
+    if (!phone) {
+      return { repointed: false, reason: 'INVALID_PHONE' };
+    }
+    const resolved = await this.resolvePersonByPhone(phone);
+    if (resolved.reason !== 'ok' || !resolved.person) {
+      this.logger?.warn?.(
+        `员工 ${staffId} 绑定手机号回指跳过：手机号 ${phone} 解析结果 ${resolved.reason}，保留冲突`
+      );
+      return { repointed: false, reason: resolved.reason };
+    }
+    const targetPersonId = Number(resolved.person.id);
+    if (targetPersonId === fromPersonId) {
+      return { repointed: false, reason: 'SAME_PERSON' };
+    }
+    const source = await this.personEntity.findOneBy({ id: fromPersonId });
+    if (!source) {
+      return { repointed: false, reason: 'SOURCE_NOT_FOUND' };
+    }
+    if (
+      this.isPersonMerged(source) ||
+      Number(source.status) !== PERSON_STATUS.ACTIVE
+    ) {
+      this.logger?.warn?.(
+        `员工 ${staffId} 绑定手机号回指跳过：原人员主档 ${fromPersonId} 非在职或已合并，保留冲突`
+      );
+      return { repointed: false, reason: 'SOURCE_INACTIVE' };
+    }
+    const empty = await this.isEmptyAutoCreatedStaffPerson(source, staffId);
+    if (!empty) {
+      this.logger?.warn?.(
+        `员工 ${staffId} 绑定手机号回指跳过：原人员主档 ${fromPersonId} 非空或非本员工自动创建，手机号命中主档 ${targetPersonId} 保留冲突`
+      );
+      return { repointed: false, reason: 'SOURCE_NOT_EMPTY' };
+    }
+
+    // 1) staff 改挂 P2
+    await this.staffStaffEntity.update(
+      { id: staffId },
+      { personId: targetPersonId }
+    );
+    // 2) 迁移本员工在 P1 上的身份行到 P2（空主档只允许有本员工的非 phone 身份）
+    const ownIdentities = ((await this.identityEntity.find({
+      where: { personId: fromPersonId },
+    })) || []).filter(
+      it =>
+        it.sourceTable === 'staff_staff' && Number(it.sourceId) === staffId
+    );
+    if (ownIdentities.length > 0) {
+      await this.identityEntity.update(
+        { personId: fromPersonId, sourceTable: 'staff_staff', sourceId: staffId },
+        { personId: targetPersonId }
+      );
+    }
+    // 3) 写 phone 身份键到 P2（冲突只记 warn，不覆盖）
+    const phoneRes = await this.bindIdentity({
+      personId: targetPersonId,
+      identityType: 'phone',
+      identityValue: phone,
+      sourceTable: 'staff_staff',
+      sourceId: staffId,
+      isPrimary: 1,
+      verified: 1,
+    });
+    if (!phoneRes.ok) {
+      this.logger?.warn?.(
+        `员工 ${staffId} 绑定手机号回指写 phone 身份键失败: ${
+          phoneRes.reason
+        } ${(phoneRes.conflictPersonIds || []).join(',')}`
+      );
+    }
+    // 4) 写 staff_openid / 真实 unionid 身份
+    await this.bindStaffWxIdentity(
+      { ...(staff as any), id: staffId, personId: targetPersonId, phone },
+      null
+    );
+    // 5) P1 按 mergePersons 口径标记合并进 P2（不物理删除），目标空字段补齐
+    const targetPatch: any = {};
+    if (!resolved.person.name && source.name) {
+      targetPatch.name = source.name;
+    }
+    if (Object.keys(targetPatch).length > 0) {
+      try {
+        await this.personEntity.update(
+          { id: targetPersonId },
+          targetPatch
+        );
+      } catch (err: any) {
+        this.logger?.warn?.(
+          `回指合并补齐目标主档 ${targetPersonId} 字段失败: ${err?.message || err}`
+        );
+      }
+    }
+    await this.personEntity.update(
+      { id: fromPersonId },
+      { status: PERSON_STATUS.MERGED, mergedIntoId: targetPersonId }
+    );
+    // 6) 写审计日志（无 opLog 仓库时跳过）
+    if (this.personOpLogEntity) {
+      try {
+        await this.personOpLogEntity.save({
+          operatorId: null,
+          operatorName: 'system:bindPhone',
+          action: 'mergePersons',
+          targetType: 'person',
+          personId: targetPersonId,
+          sourceTable: 'staff_staff',
+          sourceId: staffId,
+          beforeJson: JSON.stringify({
+            sourcePersonId: fromPersonId,
+            sourceStatus: Number(source.status),
+            targetPersonId,
+          }),
+          afterJson: JSON.stringify({
+            mergedIntoId: targetPersonId,
+            sourceStatus: PERSON_STATUS.MERGED,
+            staffId,
+            repointed: true,
+          }),
+          remark: `bindPhone 空主档自动回指：staff_staff#${staffId} person#${fromPersonId} → person#${targetPersonId}`,
+        } as any);
+      } catch (err: any) {
+        this.logger?.warn?.(
+          `回指合并写审计日志失败（不影响绑定）: ${err?.message || err}`
+        );
+      }
+    }
+    return { repointed: true, personId: targetPersonId };
+  }
+
+  /**
    * 幂等确保 staff_staff 行挂接 personId：
    * 1) 已有 personId → 直接返回；
    * 2) adminId → base_sys_user.personId；
@@ -520,6 +879,8 @@ export class BasePersonService extends BaseService {
     }
     const staffId = Number(staff.id);
     if (staff.personId && Number(staff.personId) > 0) {
+      // 已有 personId 也补写 staff_openid / 真实 unionid 身份键（冲突只记 warn）
+      await this.bindStaffWxIdentity(staff as any);
       return Number(staff.personId);
     }
 
@@ -555,7 +916,7 @@ export class BasePersonService extends BaseService {
       }
     }
 
-    if (!personId && isRealUnionid(staff.unionid)) {
+    if (!personId && isRealStaffUnionid(staff.unionid, staff.openid)) {
       const resolved = await this.resolvePersonByIdentity(
         'unionid',
         staff.unionid
@@ -595,23 +956,11 @@ export class BasePersonService extends BaseService {
         );
       }
     }
-    if (isRealUnionid(staff.unionid)) {
-      const res = await this.bindIdentity({
-        personId,
-        identityType: 'unionid',
-        identityValue: staff.unionid,
-        sourceTable: 'staff_staff',
-        sourceId: staffId,
-        verified: 1,
-      });
-      if (!res.ok) {
-        this.logger?.warn?.(
-          `staff_staff#${staffId} 写 unionid 身份键失败: ${res.reason} ${(
-            res.conflictPersonIds || []
-          ).join(',')}`
-        );
-      }
-    }
+    // 写 staff_openid + 真实 unionid 身份键（唯一性校验，冲突只记 warn）
+    await this.bindStaffWxIdentity(
+      { ...(staff as any), id: staffId, personId },
+      null
+    );
     return personId;
   }
 
