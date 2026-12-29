@@ -621,7 +621,12 @@ function goBack() {
 }
 
 .chat-btn {
-	margin-top: 18rpx;
+	margin: 20rpx 0 24rpx;
+}
+
+/* 无「去会话」按钮时，拨打按钮与下方卡片的间距 */
+.call-btn + .lf-card {
+	margin-top: 24rpx;
 }
 
 /* 近期订单 */

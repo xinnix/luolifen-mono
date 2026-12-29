@@ -700,7 +700,7 @@ function onPrimary() {
 }
 
 .chat-btn {
-	margin-top: 18rpx;
+	margin-top: 20rpx;
 }
 
 .result-sec {
