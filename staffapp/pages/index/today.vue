@@ -234,31 +234,66 @@
 								<text class="lf-metric__l">{{ m.l }}</text>
 								<text v-if="m.d" class="lf-metric__d">{{ m.d }}</text>
 							</view>
+							<view
+								v-else-if="drillOf(m)"
+								class="lf-metric is-tappable"
+								hover-class="lf-metric--hover"
+								@tap="onMetricTap(m)"
+							>
+								<ui-icon class="lf-metric__chev" name="chev" :size="24" color="#A5A5AD" />
+								<text class="lf-metric__v">{{ m.v }}</text>
+								<text class="lf-metric__l">{{ m.l }}</text>
+								<text v-if="m.d" class="lf-metric__d">{{ m.d }}</text>
+							</view>
 							<view v-else class="lf-metric">
 								<text class="lf-metric__v">{{ m.v }}</text>
 								<text class="lf-metric__l">{{ m.l }}</text>
 								<text v-if="m.d" class="lf-metric__d">{{ m.d }}</text>
 							</view>
 						</template>
-						<view v-if="guideStores" class="lf-metric" @tap="toGuideList">
+						<view
+							v-if="guideStores"
+							class="lf-metric is-tappable"
+							hover-class="lf-metric--hover"
+							@tap="toGuideList"
+						>
+							<ui-icon class="lf-metric__chev" name="chev" :size="24" color="#A5A5AD" />
 							<text class="lf-metric__v">{{ guideStores.summary.guideCount }}</text>
 							<text class="lf-metric__l">下辖美导</text>
 						</view>
-						<view v-if="guideStores" class="lf-metric" @tap="toGuideList">
+						<view
+							v-if="guideStores"
+							class="lf-metric is-tappable"
+							hover-class="lf-metric--hover"
+							@tap="toGuideList"
+						>
+							<ui-icon class="lf-metric__chev" name="chev" :size="24" color="#A5A5AD" />
 							<text class="lf-metric__v">{{ guideVisitRateText }}</text>
 							<text class="lf-metric__l">美导到店率</text>
 							<text class="lf-metric__d">
 								活跃 {{ guideStores.summary.activeGuideCount }}/{{ guideStores.summary.guideCount }} 人
 							</text>
 						</view>
-						<view v-if="guideStores" class="lf-metric" @tap="toStoreHealth">
+						<view
+							v-if="guideStores"
+							class="lf-metric is-tappable"
+							hover-class="lf-metric--hover"
+							@tap="toStoreHealth"
+						>
+							<ui-icon class="lf-metric__chev" name="chev" :size="24" color="#A5A5AD" />
 							<text class="lf-metric__v">{{ guideStores.summary.storeCount }}</text>
 							<text class="lf-metric__l">下辖门店</text>
 							<text v-if="guideStores.summary.redStoreCount > 0" class="lf-metric__d">
 								待改善 {{ guideStores.summary.redStoreCount }} 家
 							</text>
 						</view>
-						<view v-if="guideStores" class="lf-metric" @tap="toStoreHealthRed">
+						<view
+							v-if="guideStores"
+							class="lf-metric is-tappable"
+							hover-class="lf-metric--hover"
+							@tap="toStoreHealthRed"
+						>
+							<ui-icon class="lf-metric__chev" name="chev" :size="24" color="#A5A5AD" />
 							<text class="lf-metric__v">{{ guideStores.summary.redStoreCount }}</text>
 							<text class="lf-metric__l">门店待改善</text>
 						</view>
@@ -368,6 +403,7 @@ import {
 	type MallStaffBriefItem,
 	type MallStaffHealth,
 	type MallStaffHealthItem,
+	type MallStaffMetric,
 	type MallStaffToday,
 } from "/@/cool/service/mall";
 import { staffGuideStores } from "/@/cool/service/staff-guide";
@@ -388,6 +424,7 @@ import {
 } from "/@/utils/settlement";
 import { loadSettlementSummary } from "/@/utils/settlement-summary";
 import { MY_CUSTOMERS_LABEL, withMyCustomersMetric } from "/@/utils/today-metrics";
+import { resolveMetricDrill, type MetricDrillTarget } from "/@/utils/metric-drill";
 import {
 	runGuardedRequest,
 	shouldLoadGuideStores,
@@ -538,6 +575,20 @@ const shownMetrics = computed(() =>
 
 function toCustomers() {
 	uni.navigateTo({ url: "/pages/customer/list" });
+}
+
+// ─── 体验模式数据速览下钻 ────────────────────────────────────────────────
+// 仅体验态且指标带 key 且能解析出目标时才可点；产线真实接口不下发 key，行为不变。
+function drillOf(m: MallStaffMetric): MetricDrillTarget | null {
+	if (!experience.active || !m?.key) return null;
+	return resolveMetricDrill(experience.role, m.key);
+}
+
+function onMetricTap(m: MallStaffMetric) {
+	const target = drillOf(m);
+	if (!target) return;
+	if (target.relaunch) uni.reLaunch({ url: target.url });
+	else uni.navigateTo({ url: target.url });
 }
 
 function applyIdentity(staff: any = {}) {
@@ -1093,4 +1144,25 @@ function openNews(id: string) {
 .guide-teaser {
 	margin-top: 23rpx;
 }
+
+/* 可下钻指标卡：右上角 chevron + 按压反馈（不可点卡片保持原样） */
+.lf-metric.is-tappable {
+	position: relative;
+	padding-right: 38rpx;
+	transition: opacity 0.12s ease, transform 0.12s ease;
+}
+
+.lf-metric.is-tappable:active,
+.lf-metric--hover {
+	opacity: 0.78;
+	transform: scale(0.985);
+}
+
+.lf-metric__chev {
+	position: absolute;
+	top: 14rpx;
+	right: 12rpx;
+	opacity: 0.8;
+}
+
 </style>
