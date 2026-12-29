@@ -7,9 +7,9 @@
 				<text class="lf-page-head__desc">到店核销、收发货、库存这些照常在这里办</text>
 			</view>
 
-			<!-- 1204 演示层：VITE_STAFF_MOCK=1 才动态加载 /@/mock/* -->
-			<template v-if="MOCK && mock">
-				<view class="lf-body tools-body">
+			<view class="lf-body tools-body">
+				<!-- 1204 演示层：VITE_STAFF_MOCK=1 才动态加载 /@/mock/* -->
+				<template v-if="MOCK && mock">
 					<view class="tools-grid">
 						<view v-for="(t, i) in demoTools" :key="i" class="tool" @tap="onTool(t)">
 							<view class="tool__ico" :class="'is-' + t.tint">
@@ -23,12 +23,10 @@
 						<text class="note__title">原有能力保留</text>
 						<text class="note__text">收货、发货、退货、库存仍在这里办理。完整仓储流程沿用现有能力，本页是入口，不改变原有收发货页面。</text>
 					</view>
-				</view>
-			</template>
+				</template>
 
-			<!-- 产线入口清单：到店核销真接口 + 旧货页面 + B-X 灰置 -->
-			<template v-else>
-				<view class="lf-body tools-body">
+				<!-- 产线入口清单：到店核销真接口 + 旧货页面 + B-X 灰置 -->
+				<template v-else>
 					<template v-if="primaryToolsView.length">
 						<view class="lf-sec tools-sec"><text class="lf-sec__title">到店服务</text></view>
 						<view class="tools-grid">
@@ -101,8 +99,22 @@
 						</view>
 						<text class="logout__text">退出登录</text>
 					</view>
+				</template>
+
+				<!-- 关于我们：只读版本信息，不涉及登录态；体验模式/未登录同样可进入 -->
+				<view v-if="footer.aboutVisible" class="about" @tap="onAbout">
+					<view class="about__ico">
+						<ui-icon name="news" :size="34" color="#8A8A92" />
+					</view>
+					<text class="about__text">{{ footer.aboutTitle }}</text>
+					<ui-icon name="right" :size="26" color="#B4B4BC" />
 				</view>
-			</template>
+
+				<!-- 当前版本一行：与「我的」页底部共用 formatVersionLine 口径，点击查看详情 -->
+				<view class="version-line" @tap="onShowVersion">
+					<text class="version-text">{{ footer.versionLine }}</text>
+				</view>
+			</view>
 
 			<tabbar current="tools" />
 		</view>
@@ -113,7 +125,7 @@
 import ExperienceBar from "/@/components/experience-bar.vue";
 import { computed, ref, shallowRef } from "vue";
 import { onShow } from "@dcloudio/uni-app";
-import { useStore } from "/@/cool";
+import { useCool, useStore } from "/@/cool";
 import UiIcon from "/@/components/ui-icon.vue";
 import Tabbar from "./components/tabbar.vue";
 import { MOCK } from "/@/config/mock";
@@ -135,6 +147,8 @@ import {
 } from "/@/utils/settlement";
 import { loadSettlementSummary } from "/@/utils/settlement-summary";
 import { performLogout, shouldShowLogoutEntry } from "/@/utils/logout";
+import { resolveToolsFooter } from "/@/utils/tools-footer";
+import { APP_VERSION, formatVersionDetail } from "/@/utils/app-version";
 
 /** 角色形态(scope × identities 推导);null = 形态未知/总部,全量展示 */
 type Forma = StaffForma;
@@ -324,12 +338,35 @@ function iconColor(tint: string) {
 
 useStaffBadgeRefresh();
 
+const { router } = useCool();
 const { user } = useStore();
 
 /** 退出登录入口显隐：体验模式与 MOCK 演示分支不显示真实登出 */
 const showLogoutEntry = computed(() =>
 	shouldShowLogoutEntry({ mock: MOCK, experienceActive: experience.active })
 );
+
+/** 底部「关于我们」入口与当前版本一行（关于页只读，不依赖登录态） */
+const footer = computed(() =>
+	resolveToolsFooter({
+		mock: MOCK,
+		experienceActive: experience.active,
+		loggedIn: !!user.info,
+	})
+);
+
+function onAbout() {
+	router.push(footer.value.aboutRoute);
+}
+
+function onShowVersion() {
+	uni.showModal({
+		title: "版本信息",
+		content: formatVersionDetail(APP_VERSION),
+		showCancel: false,
+		confirmText: "知道了",
+	});
+}
 
 /** 退出登录：二次确认后调用 store logout（与 my.vue 完全同口径：清会话并 reLaunch 登录页） */
 async function onLogout() {
@@ -491,6 +528,44 @@ function onTool(t: ToolEntry) {
 
 .logout__text {
 	font-size: 25rpx;
+	color: #8a8a92;
+}
+
+.about {
+	margin-top: 24rpx;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 12rpx;
+	padding: 28rpx;
+	border-radius: 35rpx;
+	background: #fff;
+	border: 1rpx solid #e6e6ec;
+}
+
+.about:active {
+	transform: scale(0.98);
+	opacity: 0.94;
+}
+
+.about__ico {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.about__text {
+	font-size: 25rpx;
+	color: #2a2a2e;
+}
+
+.version-line {
+	margin-top: 32rpx;
+	text-align: center;
+}
+
+.version-text {
+	font-size: 22rpx;
 	color: #8a8a92;
 }
 </style>
