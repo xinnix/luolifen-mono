@@ -395,9 +395,10 @@ function clearQywxOauthState() {
 const qywxOauthFlow = createQywxOauthFlow({
 	inWorkEnv: () => inWorkEnv.value,
 	getCode: () => wx.qyLoginCode(),
-	loginQywx: async (code: string) => {
+	getWxCode: () => wx.wxLoginCode(),
+	loginQywx: async (code: string, wxCode?: string) => {
 		qywxCode.value = code;
-		return service.staff.login.qywx({ code });
+		return service.staff.login.qywx({ code, wxCode });
 	},
 	onBindToken: (token: string) => {
 		qywxBindToken.value = token;

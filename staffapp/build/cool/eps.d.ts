@@ -3621,6 +3621,25 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
+	interface OpenMallNotify {
+		/**
+		 * staffwecom
+		 */
+		staffwecom(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: { staffwecom: string };
+
+		/**
+		 * 权限状态
+		 */
+		_permission: { staffwecom: boolean };
+
+		request: Service["request"];
+	}
+
 	interface OpenMallQuery {
 		/**
 		 * customer_activity
@@ -3696,6 +3715,25 @@ declare namespace Eps {
 			overview: boolean;
 			products: boolean;
 		};
+
+		request: Service["request"];
+	}
+
+	interface OpenMallStaff {
+		/**
+		 * bind_wecom_identity
+		 */
+		bind_wecom_identity(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: { bind_wecom_identity: string };
+
+		/**
+		 * 权限状态
+		 */
+		_permission: { bind_wecom_identity: boolean };
 
 		request: Service["request"];
 	}
@@ -4824,6 +4862,16 @@ declare namespace Eps {
 
 	interface StaffLogin {
 		/**
+		 * 企业微信 OAuth2 授权回调
+		 */
+		callback(data?: any): Promise<any>;
+
+		/**
+		 * 企业微信 OAuth2 授权页发起
+		 */
+		start(data?: any): Promise<any>;
+
+		/**
 		 * 刷新token
 		 */
 		refreshToken(data?: any): Promise<any>;
@@ -4846,12 +4894,26 @@ declare namespace Eps {
 		/**
 		 * 权限标识
 		 */
-		permission: { refreshToken: string; account: string; mini: string; qywx: string };
+		permission: {
+			callback: string;
+			start: string;
+			refreshToken: string;
+			account: string;
+			mini: string;
+			qywx: string;
+		};
 
 		/**
 		 * 权限状态
 		 */
-		_permission: { refreshToken: boolean; account: boolean; mini: boolean; qywx: boolean };
+		_permission: {
+			callback: boolean;
+			start: boolean;
+			refreshToken: boolean;
+			account: boolean;
+			mini: boolean;
+			qywx: boolean;
+		};
 
 		request: Service["request"];
 	}
@@ -5490,7 +5552,9 @@ declare namespace Eps {
 				code: OpenMallCode;
 				dict: OpenMallDict;
 				guide: OpenMallGuide;
+				notify: OpenMallNotify;
 				query: OpenMallQuery;
+				staff: OpenMallStaff;
 			};
 		};
 		dict: { info: DictInfo };

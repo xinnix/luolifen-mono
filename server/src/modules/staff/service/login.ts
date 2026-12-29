@@ -13,7 +13,11 @@ import { v1 as uuid } from 'uuid';
 import * as md5 from 'md5';
 import { PluginService } from '../../plugin/service/info';
 import { QYWX_NOT_BOUND, QywxSessionResult, StaffQywxService } from './qywx';
-import { BasePersonService } from '../../base/service/person';
+import {
+  BasePersonService,
+  StaffWxIdentity,
+  isRealStaffUnionid,
+} from '../../base/service/person';
 import { StaffProvisionService } from './provision';
 import { normalizePhone } from '../../base/person_backfill';
 
@@ -35,6 +39,8 @@ export type WecomClaimMatchedBy = 'wecom' | 'expert' | 'guide' | 'phone';
 export interface WecomClaimOptions {
   matchedExpertId?: number;
   matchedGuideId?: number;
+  /** 企微登录并发解析出的微信身份（openid + 真实 unionid），用于写 openid/unionid 与新占位行 */
+  wxIdentity?: StaffWxIdentity | null;
 }
 
 export type WecomClaimResult =
@@ -101,17 +107,194 @@ export class StaffLoginService extends BaseService {
    * @returns
    */
   async saveWxInfo(wxUserInfo) {
-    const find: any = { openid: wxUserInfo.openid };
+    const openid = String(wxUserInfo?.openid ?? '').trim();
+    const find: any = { openid };
     let wxInfo: any = await this.staffStaffEntity.findOneBy(find);
     if (wxInfo) {
       wxUserInfo.id = wxInfo.id;
     }
+    // unionid 列非空：优先真实 unionid，其次沿用已有值，再退回 openid（历史口径）
+    const wxIdentity = this.extractWxIdentity(wxUserInfo);
+    const existingUnion = String(wxInfo?.unionid ?? '').trim();
+    const storedUnionid =
+      wxIdentity?.unionid ||
+      existingUnion ||
+      wxIdentity?.openid ||
+      openid ||
+      String(wxUserInfo?.unionid ?? '').trim();
     return this.staffStaffEntity.save({
       ...wxUserInfo,
+      unionid: storedUnionid,
       // 实体 isDeleted 无默认值，新建必须显式置 0，否则落库为 NULL，
       // 后续按 isDeleted=0 的查询（如账号登录按手机号合并）会匹配不到
       isDeleted: wxInfo?.isDeleted ?? 0,
     });
+  }
+
+  /** 从微信用户信息提取微信身份（真实 unionid；为空/占位/与 openid 相同均视为无 unionid） */
+  private extractWxIdentity(wxUserInfo: any): StaffWxIdentity | null {
+    if (!wxUserInfo) {
+      return null;
+    }
+    const openid = String(wxUserInfo.openid ?? '').trim();
+    const rawUnionid = String(wxUserInfo.unionid ?? '').trim();
+    const unionid =
+      rawUnionid && isRealStaffUnionid(rawUnionid, openid)
+        ? rawUnionid
+        : null;
+    if (!openid && !unionid) {
+      return null;
+    }
+    return { openid: openid || null, unionid };
+  }
+
+  /**
+   * 微信登录查找员工行：先 staff_staff.openid=openid，再 stock unionid
+   * （真实 unionid / 历史 unionid 列存 openid 的兜底）
+   */
+  private async findStaffByWxInfo(
+    wxUserInfo: any
+  ): Promise<StaffStaffEntity | null> {
+    const wxIdentity = this.extractWxIdentity(wxUserInfo);
+    const openid = wxIdentity?.openid || '';
+    if (openid) {
+      const hit = await this.staffStaffEntity.findOneBy({ openid });
+      if (hit && Number(hit.isDeleted ?? 0) !== 1) {
+        return hit;
+      }
+    }
+    const unionKeys: string[] = [];
+    if (wxIdentity?.unionid) unionKeys.push(wxIdentity.unionid);
+    const legacyUnion = String(wxUserInfo?.unionid ?? '').trim();
+    if (legacyUnion && !unionKeys.includes(legacyUnion)) {
+      unionKeys.push(legacyUnion);
+    }
+    if (openid && !unionKeys.includes(openid)) {
+      unionKeys.push(openid);
+    }
+    for (const key of unionKeys) {
+      const hit = await this.staffStaffEntity.findOneBy({ unionid: key });
+      if (hit && Number(hit.isDeleted ?? 0) !== 1) {
+        return hit;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * 企微登录并发解析微信 code（wxCode）→ 微信身份：
+   * - 未传/服务不支持/解析失败只记 warn 返回 null，绝不阻断企微登录；
+   * - 校验微信 errcode（在 miniIdentityByCode 内），并过滤占位/非真实 unionid。
+   */
+  private async resolveWxIdentityByCode(
+    wxCode?: string
+  ): Promise<StaffWxIdentity | null> {
+    const trimmed = typeof wxCode === 'string' ? wxCode.trim() : '';
+    if (!trimmed) {
+      return null;
+    }
+    if (
+      typeof (this.staffWxService as any)?.miniIdentityByCode !== 'function'
+    ) {
+      return null;
+    }
+    try {
+      const identity: any = await this.staffWxService.miniIdentityByCode(
+        trimmed
+      );
+      const openid = String(identity?.openid ?? '').trim();
+      const rawUnionid = String(identity?.unionid ?? '').trim();
+      const unionid =
+        rawUnionid && isRealStaffUnionid(rawUnionid, openid)
+          ? rawUnionid
+          : null;
+      if (!openid && !unionid) {
+        return null;
+      }
+      return { openid: openid || null, unionid };
+    } catch (err: any) {
+      this.logger?.warn?.(
+        `企微登录解析微信 code 失败（不阻断企微登录）: ${err?.message || err}`
+      );
+      return null;
+    }
+  }
+
+  /**
+   * 统一回写微信身份到员工行与人员主档：
+   * - staff_staff.openid 为空则填（冲突只 warn 不覆盖）；
+   * - staff_staff.unionid 为空或占位（qywx- / admin- / demo- 前缀或 openid 顶替）则填 unionid ?? openid；
+   * - 已有 personId 时写 base_person_identity：staff_openid（始终）+ unionid（仅真实 unionid）。
+   */
+  private async applyWxIdentityToStaff(
+    staff: StaffStaffEntity,
+    wxIdentity?: StaffWxIdentity | null
+  ): Promise<void> {
+    if (!staff?.id) {
+      return;
+    }
+    const openid = String(wxIdentity?.openid ?? '').trim();
+    const realUnionid =
+      wxIdentity?.unionid &&
+      isRealStaffUnionid(wxIdentity.unionid, wxIdentity.openid)
+        ? String(wxIdentity.unionid).trim()
+        : null;
+    if (wxIdentity) {
+      const patch: any = {};
+      const curOpenid = String(staff.openid ?? '').trim();
+      if (openid) {
+        if (!curOpenid) {
+          patch.openid = openid;
+        } else if (curOpenid !== openid) {
+          this.logger?.warn?.(
+            `员工 ${staff.id} 微信 openid 冲突：已有 ${curOpenid}，新 ${openid}，不覆盖`
+          );
+        }
+      }
+      const effectiveOpenid = curOpenid || openid;
+      const curUnionid = String(staff.unionid ?? '').trim();
+      const nextUnionid = realUnionid || openid;
+      if (
+        nextUnionid &&
+        !isRealStaffUnionid(curUnionid, effectiveOpenid)
+      ) {
+        if (curUnionid !== nextUnionid) {
+          patch.unionid = nextUnionid;
+        }
+      } else if (realUnionid && curUnionid && curUnionid !== realUnionid) {
+        this.logger?.warn?.(
+          `员工 ${staff.id} 微信 unionid 冲突：已有 ${curUnionid}，新 ${realUnionid}，不覆盖`
+        );
+      }
+      if (Object.keys(patch).length > 0) {
+        await this.staffStaffEntity.update({ id: staff.id }, patch);
+        Object.assign(staff, patch);
+      }
+    }
+    if (
+      staff.personId &&
+      Number(staff.personId) > 0 &&
+      this.basePersonService &&
+      typeof (this.basePersonService as any).bindStaffWxIdentity === 'function'
+    ) {
+      try {
+        await (this.basePersonService as any).bindStaffWxIdentity(
+          staff,
+          wxIdentity
+            ? {
+                openid: openid || null,
+                unionid: realUnionid,
+              }
+            : null
+        );
+      } catch (err: any) {
+        this.logger?.warn?.(
+          `员工 ${staff.id} 写微信身份键失败（不影响登录）: ${
+            err?.message || err
+          }`
+        );
+      }
+    }
   }
 
   /**
@@ -166,10 +349,8 @@ export class StaffLoginService extends BaseService {
   async wxLoginWithBind(wxUserInfo, qywxCode?: string, qywxBindToken?: string) {
     const result = await this.wxLoginToken(wxUserInfo);
     if (qywxBindToken || qywxCode) {
-      const unionid = wxUserInfo.unionid
-        ? wxUserInfo.unionid
-        : wxUserInfo.openid;
-      const staff = await this.staffStaffEntity.findOneBy({ unionid });
+      // 与 wxLoginToken 同一查找口径（先 openid 再 unionid），确保绑定同一 staff.id
+      const staff = await this.findStaffByWxInfo(wxUserInfo);
       if (staff) {
         await this.staffQywxService.bindStaff(
           staff.id,
@@ -187,16 +368,12 @@ export class StaffLoginService extends BaseService {
    * 均未命中且 mobile 合法时按人员主档唯一手机号自动认领（含创建占位 staff 行）；
    * 仍不命中返回 QYWX_NOT_BOUND 业务码 + 短时 bindToken，不签发 token。
    */
-  async qywxLogin(params: { code: string }) {
-    let session: QywxSessionResult;
-    if (typeof (this.staffQywxService as any).code2Session === 'function') {
-      session = await this.staffQywxService.code2Session(params?.code);
-    } else {
-      session = {
-        userId: await this.staffQywxService.code2UserId(params?.code),
-        mobile: null,
-      };
-    }
+  async qywxLogin(params: { code: string; wxCode?: string }) {
+    // 先并行解析企微 code 与微信 code（wxCode 解析失败置空，绝不阻断企微登录）
+    const [session, wxIdentity] = await Promise.all([
+      this.resolveQywxSession(params?.code),
+      this.resolveWxIdentityByCode(params?.wxCode),
+    ]);
     const userid = session.userId;
     const mobile = normalizePhone(session.mobile) || null;
 
@@ -224,9 +401,38 @@ export class StaffLoginService extends BaseService {
       }
     }
 
-    // 3、两级映射均未命中：按人员主档唯一手机号无感认领（与开放绑定写回共用）
+    // 3、按微信身份（openid / 真实 unionid / unionid 身份键 → 人员主档 → 员工行）命中
+    if (!staff && wxIdentity) {
+      const matched = await this.findStaffByWxIdentity(wxIdentity, userid);
+      if (matched) {
+        staff = matched;
+        // 把 userid 落到员工行并写 wecom_userid 身份键，后续直接按员工行命中
+        if (typeof this.staffQywxService.saveStaffQywxUserId === 'function') {
+          await this.staffQywxService.saveStaffQywxUserId(staff.id, userid);
+        } else {
+          await this.staffStaffEntity.update(
+            { id: staff.id },
+            { qywxUserId: userid }
+          );
+          staff.qywxUserId = userid;
+        }
+        // 重新读取员工行，避免 saveStaffQywxUserId 内已挂接 personId 后在本地对象上丢失
+        const refreshed = await this.staffStaffEntity.findOneBy({
+          id: staff.id,
+        });
+        if (refreshed) {
+          staff = refreshed;
+        }
+      }
+    }
+
+    // 4、仍未命中：按人员主档唯一手机号无感认领（与开放绑定写回共用，带 wxIdentity 写身份）
     if (!staff && mobile) {
-      const claim: any = await this.claimWecomIdentity(userid, mobile);
+      const claim: any = await this.claimWecomIdentity(
+        userid,
+        mobile,
+        wxIdentity ? { wxIdentity } : undefined
+      );
       if (claim.ok && claim.staff) {
         staff = claim.staff;
       } else if (claim.reason === 'STAFF_DISABLED') {
@@ -234,18 +440,23 @@ export class StaffLoginService extends BaseService {
       }
     }
 
+    // 5、仍未命中：返回未绑定业务码 + bindToken
     if (!staff) {
       return this.qywxNotBoundResult(userid, mobile);
     }
-    if (staff.status === 0) {
+    if (Number(staff.status) === 0) {
       throw new CoolCommException('该账号已被禁用，请联系管理员');
     }
+    // 统一回写微信身份到员工行（openid / 占位 unionid 补写）
+    await this.applyWxIdentityToStaff(staff, wxIdentity);
     // 确保员工行已挂人员主档（员工票 personExtId 依赖）
     if (!staff.personId && this.basePersonService) {
       try {
         const personId = await this.basePersonService.ensureStaffPerson(staff);
         if (personId) {
           staff.personId = personId;
+          // 挂接后补写 base_person_identity（staff_openid / 真实 unionid）
+          await this.applyWxIdentityToStaff(staff, wxIdentity);
         }
       } catch (err: any) {
         this.logger?.warn?.(
@@ -257,6 +468,149 @@ export class StaffLoginService extends BaseService {
     }
 
     return await this.qywxLoginResult(staff);
+  }
+
+  /** 解析企微登录 code → { userId, mobile }（保留旧 code2UserId 兼容分支） */
+  private async resolveQywxSession(code: string): Promise<QywxSessionResult> {
+    if (typeof (this.staffQywxService as any).code2Session === 'function') {
+      return await this.staffQywxService.code2Session(code);
+    }
+    return {
+      userId: await this.staffQywxService.code2UserId(code),
+      mobile: null,
+    };
+  }
+
+  /**
+   * 按微信身份匹配已有员工行：
+   * - staff_staff.openid=openid；
+   * - 真实 unionid：staff_staff.unionid=unionid，
+   *   或 base_person_identity(unionid) 唯一命中有效 person → findStaffUnderPerson；
+   * - 多条命中/身份键多命中只 warn 跳过；员工已绑定其他 qywxUserId 不认领。
+   */
+  private async findStaffByWxIdentity(
+    wxIdentity: StaffWxIdentity,
+    userid: string
+  ): Promise<StaffStaffEntity | null> {
+    if (!wxIdentity) {
+      return null;
+    }
+    const openid = String(wxIdentity.openid ?? '').trim();
+    if (openid) {
+      const rows = (
+        ((await this.staffStaffEntity.find({ where: { openid } })) ||
+          []) as StaffStaffEntity[]
+      ).filter(row => Number(row.isDeleted ?? 0) !== 1);
+      if (rows.length > 1) {
+        this.logger?.warn?.(
+          `企业微信登录按微信 openid 命中多条 staff_staff(${rows
+            .map(r => r.id)
+            .join(',')})，跳过`
+        );
+      } else if (rows.length === 1) {
+        const checked = this.ensureNotBoundToOtherQywx(
+          rows[0],
+          userid,
+          `openid=${openid}`
+        );
+        if (checked) {
+          return checked;
+        }
+      }
+    }
+    const unionid = String(wxIdentity.unionid ?? '').trim();
+    if (!unionid) {
+      return null;
+    }
+    const unionRows = (
+      ((await this.staffStaffEntity.find({ where: { unionid } })) ||
+        []) as StaffStaffEntity[]
+    ).filter(row => Number(row.isDeleted ?? 0) !== 1);
+    if (unionRows.length > 1) {
+      this.logger?.warn?.(
+        `企业微信登录按真实 unionid 命中多条 staff_staff(${unionRows
+          .map(r => r.id)
+          .join(',')})，跳过`
+      );
+      return null;
+    }
+    if (unionRows.length === 1) {
+      return this.ensureNotBoundToOtherQywx(
+        unionRows[0],
+        userid,
+        `unionid=${unionid}`
+      );
+    }
+    // staff_staff 未命中：按 base_person_identity(unionid) 唯一命中 person → 其下员工行
+    if (
+      this.basePersonService &&
+      typeof this.basePersonService.resolvePersonByIdentity === 'function'
+    ) {
+      try {
+        const personRes = await this.basePersonService.resolvePersonByIdentity(
+          'unionid',
+          unionid
+        );
+        if (personRes?.reason === 'multi') {
+          this.logger?.warn?.(
+            `企业微信登录按真实 unionid 命中多个人员主档(${(
+              personRes.personIds || []
+            ).join(',')})，跳过`
+          );
+          return null;
+        }
+        if (personRes?.reason === 'ok' && personRes.person) {
+          const personId = Number(personRes.person.id);
+          // 唯一命中该 person 下仅一条有效员工行才认领；多条只 warn 跳过
+          const activeStaffs = (
+            ((await this.staffStaffEntity.find({
+              where: { personId },
+            })) || []) as StaffStaffEntity[]
+          ).filter(row => Number(row.isDeleted ?? 0) !== 1);
+          if (activeStaffs.length > 1) {
+            this.logger?.warn?.(
+              `企业微信登录按真实 unionid 命中的员工人员主档(${personId})存在多条 staff_staff(${activeStaffs
+                .map(r => r.id)
+                .join(',')})，跳过`
+            );
+            return null;
+          }
+          if (activeStaffs.length === 1) {
+            return this.ensureNotBoundToOtherQywx(
+              activeStaffs[0],
+              userid,
+              `personId=${personId}`
+            );
+          }
+        } else {
+          this.logger?.warn?.(
+            `企业微信登录按真实 unionid 未唯一命中有效人员主档（reason=${personRes?.reason}），跳过`
+          );
+        }
+      } catch (err: any) {
+        this.logger?.warn?.(
+          `企业微信登录按真实 unionid 查询人员主档失败（跳过）: ${
+            err?.message || err
+          }`
+        );
+      }
+    }
+    return null;
+  }
+
+  /** 校验命中的员工行未被其他企微 userid 占用（占用则 warn 跳过） */
+  private ensureNotBoundToOtherQywx(
+    staff: StaffStaffEntity,
+    userid: string,
+    source: string
+  ): StaffStaffEntity | null {
+    if (staff.qywxUserId && String(staff.qywxUserId) !== String(userid)) {
+      this.logger?.warn?.(
+        `企业微信登录按微信身份命中员工 ${staff.id}(${source}) 已绑定其他企微 userid ${staff.qywxUserId}，跳过`
+      );
+      return null;
+    }
+    return staff;
   }
 
   /** 未绑定业务返回（携带短时 bindToken，保持 code=QYWX_NOT_BOUND 约定） */
@@ -476,9 +830,21 @@ export class StaffLoginService extends BaseService {
         staff = await this.findStaffByAdmins([Number(provision.adminId)]);
       }
       if (!staff) {
+        // 有微信身份时新占位行写真实 openid/unionid（unionid 缺失用 openid），无则保持原占位
+        const wxIdentity = options?.wxIdentity || null;
+        const placeholderOpenid = wxIdentity
+          ? String(wxIdentity.openid ?? '').trim()
+          : '';
+        const placeholderRealUnionid =
+          wxIdentity && wxIdentity.unionid
+            ? String(wxIdentity.unionid).trim()
+            : '';
+        const placeholderUnionid = wxIdentity
+          ? placeholderRealUnionid || placeholderOpenid || `qywx-${userid}`
+          : `qywx-${userid}`;
         const created = await this.staffStaffEntity.save({
-          openid: '',
-          unionid: `qywx-${userid}`,
+          openid: placeholderOpenid,
+          unionid: placeholderUnionid,
           nickname: person?.name || '',
           avatar: '',
           gender: 0,
@@ -492,7 +858,7 @@ export class StaffLoginService extends BaseService {
         staff = created;
         if (!staff?.id) {
           staff = await this.staffStaffEntity.findOneBy({
-            unionid: `qywx-${userid}`,
+            unionid: placeholderUnionid,
           });
         }
         if (!staff) {
@@ -556,6 +922,11 @@ export class StaffLoginService extends BaseService {
       );
     }
     await this.staffQywxService.saveStaffQywxUserId(staff.id, userid);
+
+    // 带上微信身份时补写 staff_openid / 真实 unionid 身份（冲突不覆盖）
+    if (options?.wxIdentity) {
+      await this.applyWxIdentityToStaff(staff, options.wxIdentity);
+    }
 
     return { ok: true, staff, personId, matchedBy };
   }
@@ -874,17 +1245,22 @@ export class StaffLoginService extends BaseService {
    * @returns
    */
   async wxLoginToken(wxUserInfo) {
-    const unionid = wxUserInfo.unionid ? wxUserInfo.unionid : wxUserInfo.openid;
-    let userInfo: any = await this.staffStaffEntity.findOneBy({ unionid });
+    const wxIdentity = this.extractWxIdentity(wxUserInfo);
+    let userInfo: any = await this.findStaffByWxInfo(wxUserInfo);
     if (!userInfo) {
       // const file = await this.pluginService.getInstance('upload');
       // const avatarUrl = await file.downAndUpload(
       //   wxUserInfo.avatarUrl,
       //   uuid() + '.png'
       // );
+      const storedUnionid =
+        wxIdentity?.unionid ||
+        wxIdentity?.openid ||
+        String(wxUserInfo?.unionid ?? '').trim() ||
+        String(wxUserInfo?.openid ?? '').trim();
       userInfo = await this.staffStaffEntity.save({
-        unionid,
-        openid: wxUserInfo.openid,
+        unionid: storedUnionid,
+        openid: wxIdentity?.openid || String(wxUserInfo?.openid ?? '').trim(),
         nickname: wxUserInfo.nickName,
         avatar: wxUserInfo.avatarUrl,
         gender: wxUserInfo.gender,
@@ -893,6 +1269,8 @@ export class StaffLoginService extends BaseService {
     } else if (userInfo.status === 0) {
       throw new CoolCommException('该账号已被禁用，请联系管理员');
     }
+    // 命中后补写微信身份（staff_staff.openid/unionid 占位回填 + 人员主档身份键）
+    await this.applyWxIdentityToStaff(userInfo, wxIdentity);
     // 挂接人员主档：按真实 unionid 唯一命中或 phone 唯一命中，否则新建（失败不影响登录）
     if (!userInfo.personId && this.basePersonService) {
       try {
@@ -901,6 +1279,7 @@ export class StaffLoginService extends BaseService {
         );
         if (personId) {
           userInfo.personId = personId;
+          await this.applyWxIdentityToStaff(userInfo, wxIdentity);
         }
       } catch (err: any) {
         this.logger?.warn?.(

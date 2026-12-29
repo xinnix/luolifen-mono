@@ -114,8 +114,10 @@ export interface QywxOauthFlowDeps {
 	inWorkEnv(): boolean;
 	/** 获取一次性企微登录 code（wx.qy.login） */
 	getCode(): Promise<string>;
-	/** 调用企业微信登录接口（POST /app/staff/login/qywx） */
-	loginQywx(code: string): Promise<any>;
+	/** 获取普通小程序微信登录 code（uni.login，用于企微登录时统一微信身份；失败置空不阻断） */
+	getWxCode?(): Promise<string>;
+	/** 调用企业微信登录接口（POST /app/staff/login/qywx），wxCode 可选 */
+	loginQywx(code: string, wxCode?: string): Promise<any>;
 	/** bindToken 变化同步（供登录页保存/清理，并清掉旧 qywxCode） */
 	onBindToken?(bindToken: string): void;
 	/** 登录成功（setToken / user.get / checkAdminBinding / finishLogin） */
@@ -193,11 +195,19 @@ export function createQywxOauthFlow(deps: QywxOauthFlowDeps) {
 			setBindToken("");
 		}
 		try {
+			// 并发获取企微 code 与普通微信 code；wxCode 失败置空不阻断企微登录
+			const wxCodePromise = deps.getWxCode
+				? Promise.resolve()
+						.then(() => deps.getWxCode!())
+						.then((code) => (typeof code === "string" ? code.trim() : ""))
+						.catch(() => "")
+				: Promise.resolve("");
 			const code = await deps.getCode();
 			if (!code) {
 				throw { message: "企业微信登录失败，请重试" };
 			}
-			const result = await deps.loginQywx(code);
+			const wxCode = await wxCodePromise;
+			const result = await deps.loginQywx(code, wxCode || undefined);
 			clear();
 			await deps.onSuccess(result);
 		} catch (err: any) {

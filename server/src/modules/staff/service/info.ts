@@ -58,10 +58,28 @@ export class StaffStaffService extends BaseService {
         });
         if (staff) {
           const target = { ...staff, phone: phone.phoneNumber };
-          const personId =
+          let personId =
             target.personId && Number(target.personId) > 0
               ? Number(target.personId)
-              : await this.basePersonService.ensureStaffPerson(target);
+              : null;
+          // 冲突回指：原挂空自动主档 P1 而新手机号唯一命中有效主档 P2 时，改挂 P2 并把 P1 标记合并
+          if (
+            personId &&
+            typeof (this.basePersonService as any).tryRepointEmptyStaffPerson ===
+              'function'
+          ) {
+            const repoint = await (
+              this.basePersonService as any
+            ).tryRepointEmptyStaffPerson(target, phone.phoneNumber);
+            if (repoint?.repointed && repoint.personId) {
+              personId = Number(repoint.personId);
+              target.personId = personId;
+            }
+          }
+          if (!personId) {
+            // 无 personId（或未改挂）：ensureStaffPerson 直接用新手机号解析唯一主档
+            personId = await this.basePersonService.ensureStaffPerson(target);
+          }
           if (personId) {
             const res = await this.basePersonService.bindIdentity({
               personId,
@@ -78,6 +96,16 @@ export class StaffStaffService extends BaseService {
                   res.reason
                 } ${(res.conflictPersonIds || []).join(',')}`
               );
+            }
+            // 同时补写 staff_openid / 真实 unionid 身份键（冲突只 warn）
+            if (
+              typeof (this.basePersonService as any).bindStaffWxIdentity ===
+              'function'
+            ) {
+              await (this.basePersonService as any).bindStaffWxIdentity({
+                ...target,
+                personId,
+              });
             }
           }
         }

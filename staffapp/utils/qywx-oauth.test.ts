@@ -40,9 +40,11 @@ function createFakeStorage(): QywxOauthStorage & { map: Map<string, any> } {
 }
 
 function setupFlow(options: {
-	loginImpl: (code: string) => Promise<any>;
+	loginImpl: (code: string, wxCode?: string) => Promise<any>;
 	inWorkEnv?: boolean;
 	now?: () => number;
+	getWxCode?: () => Promise<string>;
+	getCode?: () => Promise<string>;
 }) {
 	let clock = 1000;
 	let codeSeq = 0;
@@ -51,11 +53,12 @@ function setupFlow(options: {
 	const errors: string[] = [];
 	const legacy: string[] = [];
 	const bindTokens: string[] = [];
-	const getCode = vi.fn(async () => `code-${++codeSeq}`);
+	const getCode = vi.fn(options.getCode ?? (async () => `code-${++codeSeq}`));
 	const loginQywx = vi.fn(options.loginImpl);
 	const deps: QywxOauthFlowDeps = {
 		inWorkEnv: () => options.inWorkEnv ?? true,
 		getCode,
+		getWxCode: options.getWxCode,
 		loginQywx,
 		now: options.now || (() => clock),
 		onBindToken: (t) => bindTokens.push(t),
@@ -349,5 +352,58 @@ describe("企微 OAuth 登录状态机", () => {
 		expect(state.promptVisible).toBe(false);
 		expect(state.redirecting).toBe(false);
 		expect(t.bindTokens[t.bindTokens.length - 1]).toBe("");
+	});
+});
+
+describe("企微登录并发获取普通微信 code（wxCode）", () => {
+	it("login 并发取企微 code 与微信 code，并透传 wxCode 给 loginQywx", async () => {
+		const order: string[] = [];
+		const t = setupFlow({
+			getCode: async () => {
+				order.push("qy-code-start");
+				await new Promise((r) => setTimeout(r, 0));
+				order.push("qy-code-end");
+				return "qy-code-1";
+			},
+			getWxCode: async () => {
+				order.push("wx-code-start");
+				await new Promise((r) => setTimeout(r, 0));
+				order.push("wx-code-end");
+				return "  wx-code-1  ";
+			},
+			loginImpl: async () => ({ token: "ok" }),
+		});
+		await t.flow.login();
+		// 并发发起：两个 code 的 start 都先于任一个 end
+		expect(order.slice(0, 2).sort()).toEqual(["qy-code-start", "wx-code-start"]);
+		expect(t.loginQywx).toHaveBeenCalledWith("qy-code-1", "wx-code-1");
+		expect(t.successes).toEqual([{ token: "ok" }]);
+	});
+
+	it("wxCode 获取失败或返回空串不阻断企微登录（wxCode 为 undefined）", async () => {
+		const fail = setupFlow({
+			getWxCode: async () => {
+				throw new Error("uni.login:fail");
+			},
+			loginImpl: async () => ({ token: "ok-fail" }),
+		});
+		await fail.flow.login();
+		expect(fail.loginQywx).toHaveBeenCalledWith("code-1", undefined);
+		expect(fail.successes).toEqual([{ token: "ok-fail" }]);
+		expect(fail.errors).toEqual([]);
+
+		const empty = setupFlow({
+			getWxCode: async () => "   ",
+			loginImpl: async () => ({ token: "ok-empty" }),
+		});
+		await empty.flow.login();
+		expect(empty.loginQywx).toHaveBeenCalledWith("code-1", undefined);
+		expect(empty.successes).toEqual([{ token: "ok-empty" }]);
+	});
+
+	it("未注入 getWxCode 时保持旧调用兼容（wxCode 为 undefined）", async () => {
+		const t = setupFlow({ loginImpl: async () => ({ token: "ok" }) });
+		await t.flow.login();
+		expect(t.loginQywx).toHaveBeenCalledWith("code-1", undefined);
 	});
 });
