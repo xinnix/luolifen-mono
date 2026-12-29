@@ -93,6 +93,14 @@
 						<text class="note__title">原有能力保留</text>
 						<text class="note__text">收货、发货、退货、扫码、库存和美容师管理沿用现有页面；本页只做入口，不改动原有流程。</text>
 					</view>
+
+					<!-- 退出登录：仅真实登录态显示；体验模式/MOCK 演示不暴露真实登出（与 my 页口径一致） -->
+					<view v-if="showLogoutEntry" class="logout" @tap="onLogout">
+						<view class="logout__ico">
+							<ui-icon name="exit" :size="34" color="#8A8A92" />
+						</view>
+						<text class="logout__text">退出登录</text>
+					</view>
 				</view>
 			</template>
 
@@ -105,6 +113,7 @@
 import ExperienceBar from "/@/components/experience-bar.vue";
 import { computed, ref, shallowRef } from "vue";
 import { onShow } from "@dcloudio/uni-app";
+import { useStore } from "/@/cool";
 import UiIcon from "/@/components/ui-icon.vue";
 import Tabbar from "./components/tabbar.vue";
 import { MOCK } from "/@/config/mock";
@@ -125,6 +134,7 @@ import {
 	type SettlementRoleKind,
 } from "/@/utils/settlement";
 import { loadSettlementSummary } from "/@/utils/settlement-summary";
+import { performLogout, shouldShowLogoutEntry } from "/@/utils/logout";
 
 /** 角色形态(scope × identities 推导);null = 形态未知/总部,全量展示 */
 type Forma = StaffForma;
@@ -314,6 +324,20 @@ function iconColor(tint: string) {
 
 useStaffBadgeRefresh();
 
+const { user } = useStore();
+
+/** 退出登录入口显隐：体验模式与 MOCK 演示分支不显示真实登出 */
+const showLogoutEntry = computed(() =>
+	shouldShowLogoutEntry({ mock: MOCK, experienceActive: experience.active })
+);
+
+/** 退出登录：二次确认后调用 store logout（与 my.vue 完全同口径：清会话并 reLaunch 登录页） */
+async function onLogout() {
+	// 体验模式绝不走 logout（会清掉真实登录态）；MOCK 演示也不触发真实登出
+	if (MOCK || isExperienceActive()) return;
+	await performLogout(() => user.logout());
+}
+
 function onTool(t: ToolEntry) {
 	if (MOCK && mock.value) {
 		const url = t.action ? DEMO_ROUTES[t.action] : t.path;
@@ -439,6 +463,34 @@ function onTool(t: ToolEntry) {
 	display: block;
 	font-size: 22rpx;
 	line-height: 1.55;
+	color: #8a8a92;
+}
+
+.logout {
+	margin-top: 24rpx;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 12rpx;
+	padding: 28rpx;
+	border-radius: 35rpx;
+	background: #fff;
+	border: 1rpx solid #e6e6ec;
+}
+
+.logout:active {
+	transform: scale(0.98);
+	opacity: 0.94;
+}
+
+.logout__ico {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.logout__text {
+	font-size: 25rpx;
 	color: #8a8a92;
 }
 </style>
