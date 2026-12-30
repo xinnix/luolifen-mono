@@ -219,6 +219,10 @@ export interface TaskFixture {
 	codeValue?: string;
 	expiryDate?: string;
 	taskType?: string;
+	/** 任务分类（可选；缺省由 wireTask 按 kind/taskType 推导） */
+	category?: "CUSTOMER" | "GOODS" | "PERFORMANCE" | "GENERIC";
+	/** 语义跳转键（可选；缺省由 wireTask 按 kind 推导） */
+	actionKey?: string;
 }
 
 export interface RoleMetric {
