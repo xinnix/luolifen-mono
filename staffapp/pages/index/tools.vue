@@ -101,15 +101,6 @@
 					</view>
 				</template>
 
-				<!-- 关于我们：只读版本信息，不涉及登录态；体验模式/未登录同样可进入 -->
-				<view v-if="footer.aboutVisible" class="about" @tap="onAbout">
-					<view class="about__ico">
-						<ui-icon name="news" :size="34" color="#8A8A92" />
-					</view>
-					<text class="about__text">{{ footer.aboutTitle }}</text>
-					<ui-icon name="right" :size="26" color="#B4B4BC" />
-				</view>
-
 				<!-- 当前版本一行：与「我的」页底部共用 formatVersionLine 口径，点击查看详情 -->
 				<view class="version-line" @tap="onShowVersion">
 					<text class="version-text">{{ footer.versionLine }}</text>
@@ -125,7 +116,7 @@
 import ExperienceBar from "/@/components/experience-bar.vue";
 import { computed, ref, shallowRef } from "vue";
 import { onShow } from "@dcloudio/uni-app";
-import { useCool, useStore } from "/@/cool";
+import { useStore } from "/@/cool";
 import UiIcon from "/@/components/ui-icon.vue";
 import Tabbar from "./components/tabbar.vue";
 import { MOCK } from "/@/config/mock";
@@ -338,7 +329,6 @@ function iconColor(tint: string) {
 
 useStaffBadgeRefresh();
 
-const { router } = useCool();
 const { user } = useStore();
 
 /** 退出登录入口显隐：体验模式与 MOCK 演示分支不显示真实登出 */
@@ -346,18 +336,8 @@ const showLogoutEntry = computed(() =>
 	shouldShowLogoutEntry({ mock: MOCK, experienceActive: experience.active })
 );
 
-/** 底部「关于我们」入口与当前版本一行（关于页只读，不依赖登录态） */
-const footer = computed(() =>
-	resolveToolsFooter({
-		mock: MOCK,
-		experienceActive: experience.active,
-		loggedIn: !!user.info,
-	})
-);
-
-function onAbout() {
-	router.push(footer.value.aboutRoute);
-}
+/** 底部当前版本一行（与「我的」页底部同口径） */
+const footer = resolveToolsFooter();
 
 function onShowVersion() {
 	uni.showModal({
@@ -529,34 +509,6 @@ function onTool(t: ToolEntry) {
 .logout__text {
 	font-size: 25rpx;
 	color: #8a8a92;
-}
-
-.about {
-	margin-top: 24rpx;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	gap: 12rpx;
-	padding: 28rpx;
-	border-radius: 35rpx;
-	background: #fff;
-	border: 1rpx solid #e6e6ec;
-}
-
-.about:active {
-	transform: scale(0.98);
-	opacity: 0.94;
-}
-
-.about__ico {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-}
-
-.about__text {
-	font-size: 25rpx;
-	color: #2a2a2e;
 }
 
 .version-line {
