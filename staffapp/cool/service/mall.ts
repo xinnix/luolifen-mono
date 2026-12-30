@@ -22,6 +22,7 @@ import {
 	EXTERNAL_USER_ID_MISSING_CODE,
 	extractCustomerUserId,
 } from "/@/utils/from-chat";
+import { collectCustomerNames, sanitizeDisplayText } from "/@/utils/display-text";
 
 /**
  * 美丽俱乐部会话助手(拆分方案 §6:人的事走 meiliclub)
@@ -1238,13 +1239,38 @@ function stringsFrom(value: any): string[] {
 	return arrayFrom(value).map((item) => text(item)).filter(Boolean);
 }
 
+/** 后端任务类型枚举（STAFF_TASK_TYPES / CopilotTaskType）→ 前端 kind 键。 */
+const TASK_TYPE_KIND: Record<string, string> = {
+	REPURCHASE: "repurchase",
+	FOLLOW_UP: "follow",
+	ESCALATION: "manage",
+	RECEPTION_PREP: "reception_prep",
+	AFTERSALE_VISIT: "after",
+	RECEIVE_PENDING: "receive",
+	RECEIVE_AUTO_SOON: "receive",
+	RECEIPT_ABNORMAL: "exception",
+	RETURN_VISIT: "after",
+	RETURN_ESCALATION: "exception",
+	STOCK_WARNING: "stock",
+	STOCK_MIXED_CHECK: "audit",
+	STAFF_FOLLOW_UP: "follow",
+	NEW_CUSTOMER_VISIT: "follow",
+	REPURCHASE_REMIND: "repurchase",
+	PERFORMANCE_VISIT: "audit",
+	PERFORMANCE_DEADLINE: "audit",
+	SKIN_TEST_VISIT: "follow",
+	SHIPMENT_FOLLOWUP: "receive",
+};
+
 function kindFrom(raw: any): string {
-	const key = text(raw, "follow").toUpperCase();
+	const original = text(raw, "follow");
+	const key = original.trim().toUpperCase().replace(/[\s-]+/g, "_");
+	if (TASK_TYPE_KIND[key]) return TASK_TYPE_KIND[key];
 	if (key.includes("REPURCHASE")) return "repurchase";
 	if (key.includes("BIRTHDAY")) return "birthday";
 	if (key.includes("AFTER") || key.includes("RETURN_VISIT")) return "after";
 	if (key.includes("RECEIVE") || key.includes("TRANSFER") || key.includes("INBOUND")) return "receive";
-	if (key.includes("EXCEPTION")) return "exception";
+	if (key.includes("EXCEPTION") || key.includes("ABNORMAL")) return "exception";
 	if (key.includes("STOCK") || key.includes("WARNING")) return "stock";
 	if (key.includes("URGE") || key.includes("MANAGE") || key.includes("SUPERVISE")) return "manage";
 	if (key.includes("AUDIT") || key.includes("CHECK")) return "audit";
@@ -1255,7 +1281,9 @@ function kindFrom(raw: any): string {
 	if (key.includes("PERFORMANCE") || key.includes("DEADLINE")) return "audit";
 	if (key.includes("SKIN")) return "follow";
 	if (key.includes("SHIPMENT")) return "receive";
-	return text(raw, "follow").toLowerCase();
+	if (key.includes("RECEPTION")) return "reception_prep";
+	if (key.includes("ESCALAT")) return "manage";
+	return original.toLowerCase();
 }
 
 /** wire 任务类型 → 前端 kind 键（顾客详情任务历史等只读列表复用） */
@@ -1264,18 +1292,20 @@ export function mallTaskKind(raw: string): string {
 }
 
 /** Task 兼容 D1 的 camelCase / 现有 copilot_tasks 字段名。 */
-function normalizeTask(raw: any, fallbackId = ""): MallStaffTask | null {
+function normalizeTask(raw: any, fallbackId = "", names?: Record<string, string>): MallStaffTask | null {
 	if (!raw || typeof raw !== "object") return null;
 	const id = text(pickFirst(raw.id, raw.taskId, raw._id, fallbackId));
 	if (!id) return null;
+	// 任务标题/副标题可能由顾客名模板生成，无昵称时后端可能直接落原始 id——展示层统一兜底
+	const nameMap = names || collectCustomerNames(raw);
 	const dueRaw = pickFirst(raw.dueAt, raw.dueDate, raw.due, raw.triggerAt, raw.deadline, "");
 	const due = formatDue(dueRaw, raw.dueKind);
 	const status = text(pickFirst(raw.status, "PENDING"), "PENDING").toUpperCase();
 	return {
 		id,
 		kind: kindFrom(pickFirst(raw.kind, raw.taskType, raw.type, raw.subjectType, "follow")),
-		title: text(pickFirst(raw.title, raw.subject, raw.name, "任务"), "任务"),
-		sub: text(pickFirst(raw.sub, raw.subtitle, raw.description, raw.note, raw.summary, "")),
+		title: sanitizeDisplayText(text(pickFirst(raw.title, raw.subject, raw.name, "任务"), "任务"), nameMap) || "任务",
+		sub: sanitizeDisplayText(text(pickFirst(raw.sub, raw.subtitle, raw.description, raw.note, raw.summary, "")), nameMap),
 		due: due.label || (status === "EXPIRED" ? "已过期" : ""),
 		dueKind: due.dueKind || (status === "EXPIRED" ? "overdue" : ""),
 		status,
@@ -1300,15 +1330,22 @@ function normalizeTaskDetail(raw: any, fallbackId = ""): MallStaffTaskDetail {
 		status: "PENDING",
 	};
 	const payload = body.payload && typeof body.payload === "object" ? body.payload : {};
+	const nameMap = collectCustomerNames(body, payload);
+	const points = stringsFrom(pickFirst(body.points, body.customerPoints, body.highlights, payload.points, payload.notes, [])).map(
+		(p) => sanitizeDisplayText(p, nameMap)
+	);
+	const rows = rowsFrom(pickFirst(body.rows, body.details, payload.rows, [])).map(
+		(row) => [sanitizeDisplayText(row[0], nameMap), sanitizeDisplayText(row[1], nameMap)] as [string, string]
+	);
 	return {
 		...base,
-		points: stringsFrom(pickFirst(body.points, body.customerPoints, body.highlights, payload.points, payload.notes, [])),
-		script: text(pickFirst(body.script, body.suggestedScript, body.scriptText, payload.suggestText, "")),
-		alt: text(pickFirst(body.alt, body.scriptAlt, body.alternativeScript, "")),
-		rows: rowsFrom(pickFirst(body.rows, body.details, payload.rows, [])),
-		tip: text(pickFirst(body.tip, body.notice, payload.note, "")),
+		points,
+		script: sanitizeDisplayText(text(pickFirst(body.script, body.suggestedScript, body.scriptText, payload.suggestText, "")), nameMap),
+		alt: sanitizeDisplayText(text(pickFirst(body.alt, body.scriptAlt, body.alternativeScript, "")), nameMap),
+		rows,
+		tip: sanitizeDisplayText(text(pickFirst(body.tip, body.notice, payload.note, "")), nameMap),
 		phone: text(pickFirst(body.phone, body.customerPhone, body.phoneNumber, "")),
-		next: text(pickFirst(body.next, body.suggestion, "")),
+		next: sanitizeDisplayText(text(pickFirst(body.next, body.suggestion, "")), nameMap),
 		canUrge: body.canUrge === true || body.urgeable === true,
 		// 顾客标识：商城 User id（copilot_tasks.userId 顶层优先，payload 兜底；
 		// 仅 contactId 时顾客页无对应 id，不当作有标识）
@@ -1327,6 +1364,9 @@ function normalizeTaskDetail(raw: any, fallbackId = ""): MallStaffTaskDetail {
 
 function normalizeToday(raw: any): MallStaffToday {
 	const body = unwrapMallBody<any>(raw) || {};
+	// 早报正文/todos 里可能夹带微信 openid 或用户原始 id：先收集 id→名字映射，
+	// 展示文本统一走 sanitizeDisplayText（有名字显名字，无名字替换「顾客」）。
+	const nameMap = collectCustomerNames(body, body.todos, body.todayTasks, body.brief, body.items, body.brief?.items);
 	// meiliclub D1 实装形态:{ briefing: string, degraded, todos, glance, cached };
 	// brief/morningBrief 等对象形态是早期草案 key,保留兼容。
 	const briefRaw =
@@ -1338,12 +1378,12 @@ function normalizeToday(raw: any): MallStaffToday {
 	const brief = typeof briefRaw === "string" ? { headline: briefRaw } : briefRaw || {};
 	const items = arrayFrom(pickFirst(brief.items, brief.top3, brief.priorities, brief.plan, []))
 		.map((it: any) => {
-			if (typeof it === "string") return { title: it, kind: "", note: "" };
-			const task = normalizeTask(it);
+			if (typeof it === "string") return { title: sanitizeDisplayText(it, nameMap), kind: "", note: "" };
+			const task = normalizeTask(it, "", nameMap);
 			return {
-				title: text(pickFirst(it?.title, it?.name, task?.title, "")),
-				kind: text(pickFirst(it?.kind, it?.type, task?.kind, "")),
-				note: text(pickFirst(it?.note, it?.reason, it?.description, task?.sub, "")),
+				title: sanitizeDisplayText(text(pickFirst(it?.title, it?.name, task?.title, "")), nameMap),
+				kind: text(pickFirst(it?.kind, it?.type, it?.taskType, task?.kind, "")),
+				note: sanitizeDisplayText(text(pickFirst(it?.note, it?.reason, it?.description, task?.sub, "")), nameMap),
 				taskId: text(pickFirst(it?.taskId, it?.id, task?.id, "")),
 			};
 		})
@@ -1386,12 +1426,15 @@ function normalizeToday(raw: any): MallStaffToday {
 		.filter((m: any) => m.l || m.v !== "—")
 		.slice(0, 4);
 	const tasks = arrayFrom(pickFirst(body.todayTasks, body.todos, body.pendingTasks, body.tasks, []))
-		.map((t: any) => normalizeTask(t))
+		.map((t: any) => normalizeTask(t, "", nameMap))
 		.filter((t: MallStaffTask | null): t is MallStaffTask => !!t)
 		.slice(0, 5);
 	return {
 		brief: {
-			headline: text(pickFirst(brief.headline, brief.text, brief.summary, brief.content, body.headline, "")),
+			headline: sanitizeDisplayText(
+				text(pickFirst(brief.headline, brief.text, brief.summary, brief.content, body.headline, "")),
+				nameMap
+			),
 			items,
 			generatedAt: text(pickFirst(brief.generatedAt, body.generatedAt, "")),
 			ai: brief.ai !== false && body.ai !== false,
