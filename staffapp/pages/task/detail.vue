@@ -182,6 +182,7 @@ import {
 	inferTaskCategory,
 	isResultProcessed,
 	maskPhone,
+	resolveActiveScript,
 	resolveTaskActionPath,
 	statusAfterResult,
 	taskOutcomeSummary,
@@ -486,7 +487,8 @@ async function generateScript(shift: boolean) {
 	busy.value = true;
 	try {
 		const res = await mallStaffTaskScript(task.value.id, { shift });
-		const shown = res.script || (res.active === "alt" ? res.alt : "");
+		// 契约：script 恒主版、alt 恒备版，active 表示当前应展示哪一版
+		const shown = resolveActiveScript(res);
 		if (shown) {
 			scriptText.value = shown;
 		}

@@ -12,7 +12,10 @@ import {
 	normalizeTaskRows,
 	normalizeTaskScriptResult,
 	payloadFallbackRows,
+	resolveActiveScript,
+	resolveInitialScript,
 	resolveTaskActionPath,
+	resolveTaskDetailScript,
 	resultLabelOf,
 	statusAfterResult,
 	taskOutcomeSummary,
@@ -327,5 +330,93 @@ describe("话术换一版请求/响应", () => {
 			cached: false,
 			degraded: false,
 		});
+	});
+
+	it("按 active 取展示话术：script 恒主版、alt 恒备版", () => {
+		// 换一版切到备版：必须展示 alt
+		expect(resolveActiveScript({ script: "主话术", alt: "备选话术", active: "alt" })).toBe(
+			"备选话术"
+		);
+		expect(resolveActiveScript({ script: "主话术", alt: "备选话术", active: "main" })).toBe(
+			"主话术"
+		);
+		// active 缺省/大小写归一
+		expect(resolveActiveScript({ script: "主话术", alt: "备选话术" })).toBe("主话术");
+		expect(resolveActiveScript({ script: "主话术", alt: "备选话术", active: " ALT " })).toBe(
+			"备选话术"
+		);
+		// 对应版本为空时互相兜底
+		expect(resolveActiveScript({ script: "主话术", alt: "", active: "alt" })).toBe("主话术");
+		expect(resolveActiveScript({ script: "", alt: "备选话术", active: "main" })).toBe(
+			"备选话术"
+		);
+	});
+
+	it("初始话术按 payload.suggestActive 取激活版本", () => {
+		expect(
+			resolveInitialScript({
+				suggestText: "主话术",
+				suggestAlt: "备选话术",
+				suggestActive: "alt",
+			})
+		).toBe("备选话术");
+		expect(
+			resolveInitialScript({
+				suggestText: "主话术",
+				suggestAlt: "",
+				suggestActive: "alt",
+			})
+		).toBe("主话术");
+		expect(
+			resolveInitialScript({
+				suggestText: "主话术",
+				suggestAlt: "备选话术",
+				suggestActive: "main",
+			})
+		).toBe("主话术");
+		// 旧缓存无 suggestActive 走主版
+		expect(resolveInitialScript({ suggestText: "主话术", suggestAlt: "备选话术" })).toBe(
+			"主话术"
+		);
+		expect(resolveInitialScript({})).toBe("");
+		expect(resolveInitialScript(null)).toBe("");
+	});
+});
+
+describe("normalizeTaskDetail 初始话术取数（纯逻辑）", () => {
+	it("初始话术优先按 payload.suggestActive 取激活版本，旧缓存走 suggestText", () => {
+		expect(
+			resolveTaskDetailScript({
+				payload: {
+					suggestText: "payload 主话术",
+					suggestAlt: "payload 备选话术",
+					suggestActive: "alt",
+				},
+				script: "主话术（顶层）",
+			})
+		).toBe("payload 备选话术");
+
+		expect(
+			resolveTaskDetailScript({
+				payload: { suggestText: "payload 主话术", suggestAlt: "payload 备选话术" },
+			})
+		).toBe("payload 主话术");
+
+		expect(
+			resolveTaskDetailScript({
+				payload: { suggestText: "payload 主话术", suggestAlt: "", suggestActive: "alt" },
+			})
+		).toBe("payload 主话术");
+	});
+
+	it("payload 无 suggestText 时回退顶层 script/旧字段", () => {
+		expect(resolveTaskDetailScript({ payload: {}, script: "顶层旧话术" })).toBe("顶层旧话术");
+		expect(
+			resolveTaskDetailScript({ payload: {}, suggestedScript: "suggestedScript 话术" })
+		).toBe("suggestedScript 话术");
+		expect(resolveTaskDetailScript({ scriptText: "scriptText 话术" })).toBe(
+			"scriptText 话术"
+		);
+		expect(resolveTaskDetailScript({})).toBe("");
 	});
 });

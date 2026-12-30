@@ -142,6 +142,10 @@ function wireTask(t: F.TaskFixture, baseStatus: "PENDING" | "DONE") {
 		payload: {
 			codeValue: t.codeValue || "",
 			expiryDate: t.expiryDate || "",
+			// 详情初始话术按 suggestActive 取激活版本（与 meiliclub 契约一致）
+			suggestText: t.script || "",
+			suggestAlt: t.alt || "",
+			suggestActive: demo.scripted[t.id] ? "alt" : "main",
 		},
 	};
 }
@@ -884,8 +888,9 @@ export async function experienceMallRequest(
 			const active = shift ? (wasAlt ? "main" : "alt") : "main";
 			demo.scripted[id] = active === "alt";
 			return ok({
-				script: active === "alt" ? hit.task.alt : hit.task.script,
-				alt: active === "alt" ? hit.task.script : hit.task.alt,
+				// 契约：script 恒主版、alt 恒备版，active 表示当前应展示哪一版
+				script: hit.task.script,
+				alt: hit.task.alt,
 				active,
 				cached: false,
 				degraded: false,

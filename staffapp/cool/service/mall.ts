@@ -32,6 +32,7 @@ import {
 	normalizeTaskRows,
 	normalizeTaskScriptResult,
 	payloadFallbackRows,
+	resolveTaskDetailScript,
 	type TaskAllowedActions,
 	type TaskCategory,
 	type TaskResultOption,
@@ -1353,8 +1354,16 @@ export function normalizeTaskDetail(raw: any, fallbackId = ""): MallStaffTaskDet
 			value: sanitizeDisplayText(row.value, nameMap),
 		}));
 	}
+	// 初始话术按 payload.suggestActive 取当前激活版本（alt 且备版非空取 suggestAlt，否则 suggestText）
 	const script = sanitizeDisplayText(
-		text(pickFirst(body.script, body.suggestedScript, body.scriptText, payload.suggestText, "")),
+		text(
+			resolveTaskDetailScript({
+				payload,
+				script: body.script,
+				suggestedScript: body.suggestedScript,
+				scriptText: body.scriptText,
+			})
+		),
 		nameMap
 	);
 	const customerId = text(

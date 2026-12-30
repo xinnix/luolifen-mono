@@ -436,6 +436,57 @@ export function buildTaskScriptBody(opts?: { shift?: boolean }): { shift: boolea
 	return { shift: !!opts?.shift };
 }
 
+/** 按 active 选当前应展示的话术（契约：script 恒主版、alt 恒备版） */
+export function resolveActiveScript(res: {
+	script?: unknown;
+	alt?: unknown;
+	active?: unknown;
+}): string {
+	const main = String(res?.script ?? "");
+	const alt = String(res?.alt ?? "");
+	const active = String(res?.active ?? "")
+		.trim()
+		.toLowerCase();
+	return active === "alt" ? alt || main : main || alt;
+}
+
+/**
+ * 任务详情初始话术：payload.suggestActive === "alt" 且 suggestAlt 非空取备版，
+ * 否则取主版 suggestText（旧缓存无 suggestActive 走主版）。
+ */
+export function resolveInitialScript(payload: unknown): string {
+	if (!payload || typeof payload !== "object") return "";
+	const src = payload as Record<string, unknown>;
+	const active = String(src.suggestActive ?? "")
+		.trim()
+		.toLowerCase();
+	const main = String(src.suggestText ?? "").trim();
+	const alt = String(src.suggestAlt ?? "").trim();
+	if (active === "alt" && alt) return alt;
+	return main;
+}
+
+/** 任务详情初始话术取数：payload 激活版本优先，缺省回退顶层 script 等旧字段 */
+export function resolveTaskDetailScript(input: {
+	payload?: unknown;
+	script?: unknown;
+	suggestedScript?: unknown;
+	scriptText?: unknown;
+}): string {
+	const candidates = [
+		resolveInitialScript(input.payload),
+		input.script,
+		input.suggestedScript,
+		input.scriptText,
+	];
+	for (const value of candidates) {
+		if (value === undefined || value === null) continue;
+		const text = String(value);
+		if (text) return text;
+	}
+	return "";
+}
+
 export interface TaskScriptResult {
 	script: string;
 	alt: string;
