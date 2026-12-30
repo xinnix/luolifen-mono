@@ -23,6 +23,20 @@ import {
 	extractCustomerUserId,
 } from "/@/utils/from-chat";
 import { collectCustomerNames, sanitizeDisplayText } from "/@/utils/display-text";
+import {
+	buildTaskScriptBody,
+	inferTaskCategory,
+	maskPhone,
+	normalizeAllowedActions,
+	normalizeResultOptions,
+	normalizeTaskRows,
+	normalizeTaskScriptResult,
+	payloadFallbackRows,
+	type TaskAllowedActions,
+	type TaskCategory,
+	type TaskResultOption,
+	type TaskRow,
+} from "/@/utils/task-detail";
 
 /**
  * 美丽俱乐部会话助手(拆分方案 §6:人的事走 meiliclub)
@@ -1136,14 +1150,24 @@ export interface MallStaffTask {
 }
 
 export interface MallStaffTaskDetail extends MallStaffTask {
+	/** 任务分类（契约 StaffTaskDetail.category）；按分类渲染页面模板 */
+	category: TaskCategory;
 	points: string[];
 	script: string;
 	alt: string;
-	rows: [string, string][];
+	rows: TaskRow[];
 	tip: string;
 	phone: string;
+	/** 顾客手机号掩码（仅展示；真号走 mallStaffCustomerPhone） */
+	phoneMasked: string | null;
+	/** 顾客姓名（CUSTOMER 任务；缺省 null） */
+	customerName: string | null;
 	next: string;
 	canUrge: boolean;
+	/** 按钮显隐（契约 allowedActions）；缺字段时按分类兜底 */
+	allowedActions: TaskAllowedActions;
+	/** 结果登记选项（契约 resultOptions）；缺省按分类兜底 */
+	resultOptions: TaskResultOption[];
 	/** 挂靠顾客的商城 User id（任务顶层 userId/payload 兜底）；空串=无顾客标识，页面不显示「查看顾客」 */
 	customerId: string;
 	/** 业绩登记码（payload.codeValue，M4-C 任务详情跳业绩登记页预填）；空串=无码 */
@@ -1217,22 +1241,6 @@ function arrayFrom(value: any): any[] {
 	if (Array.isArray(value)) return value;
 	if (!value || typeof value !== "object") return [];
 	return arrayFrom(pickFirst(value.items, value.list, value.tasks, value.rows, value.data));
-}
-
-function rowsFrom(value: any): [string, string][] {
-	if (Array.isArray(value)) {
-		return value
-			.map((row: any) => {
-				if (Array.isArray(row)) return [text(row[0]), text(row[1])] as [string, string];
-				if (!row || typeof row !== "object") return ["", ""] as [string, string];
-				return [text(pickFirst(row.label, row.key, row.name, row.k)), text(pickFirst(row.value, row.v, row.text))] as [string, string];
-			})
-			.filter((row) => row[0] || row[1]);
-	}
-	if (value && typeof value === "object") {
-		return Object.keys(value).map((key) => [key, text(value[key])] as [string, string]);
-	}
-	return [];
 }
 
 function stringsFrom(value: any): string[] {
@@ -1318,7 +1326,7 @@ function normalizeTask(raw: any, fallbackId = "", names?: Record<string, string>
 	};
 }
 
-function normalizeTaskDetail(raw: any, fallbackId = ""): MallStaffTaskDetail {
+export function normalizeTaskDetail(raw: any, fallbackId = ""): MallStaffTaskDetail {
 	const body = raw?.task && typeof raw.task === "object" ? { ...raw.task, ...raw } : raw || {};
 	const base = normalizeTask(body, fallbackId) || {
 		id: fallbackId,
@@ -1331,34 +1339,84 @@ function normalizeTaskDetail(raw: any, fallbackId = ""): MallStaffTaskDetail {
 	};
 	const payload = body.payload && typeof body.payload === "object" ? body.payload : {};
 	const nameMap = collectCustomerNames(body, payload);
-	const points = stringsFrom(pickFirst(body.points, body.customerPoints, body.highlights, payload.points, payload.notes, [])).map(
-		(p) => sanitizeDisplayText(p, nameMap)
+	const points = stringsFrom(
+		pickFirst(body.points, body.customerPoints, body.highlights, payload.points, payload.notes, [])
+	).map((p) => sanitizeDisplayText(p, nameMap));
+	let rows = normalizeTaskRows(pickFirst(body.rows, body.details, payload.rows, [])).map((row) => ({
+		label: sanitizeDisplayText(row.label, nameMap),
+		value: sanitizeDisplayText(row.value, nameMap),
+	}));
+	// 无 rows 时回退 payload 里有值的关键字段，避免明细卡空白
+	if (!rows.length) {
+		rows = payloadFallbackRows(payload).map((row) => ({
+			label: row.label,
+			value: sanitizeDisplayText(row.value, nameMap),
+		}));
+	}
+	const script = sanitizeDisplayText(
+		text(pickFirst(body.script, body.suggestedScript, body.scriptText, payload.suggestText, "")),
+		nameMap
 	);
-	const rows = rowsFrom(pickFirst(body.rows, body.details, payload.rows, [])).map(
-		(row) => [sanitizeDisplayText(row[0], nameMap), sanitizeDisplayText(row[1], nameMap)] as [string, string]
+	const customerId = text(
+		pickFirst(body.userId, body.customerId, payload.userId, payload.customerId, payload.customerUserId, ""),
+		""
 	);
+	const externalUserId = text(pickFirst(body.externalUserId, body.external_userid, ""), "");
+	const phone = text(pickFirst(body.phone, body.customerPhone, body.phoneNumber, ""));
+	const actionKey = text(pickFirst(body.actionKey, body.action, body.linkKey, ""));
+	const taskType = text(body.taskType);
+	const canUrge = body.canUrge === true || body.urgeable === true;
+	const category = inferTaskCategory({
+		category: pickFirst(body.category, body.taskCategory, payload.category),
+		kind: base.kind,
+		taskType,
+		actionKey,
+		customerId,
+		hasRows: rows.length > 0,
+		hasScript: !!script,
+		hasPoints: points.length > 0,
+	});
+	const customerNameRaw = sanitizeDisplayText(
+		text(pickFirst(body.customerName, body.customerNickname, payload.customerName, body.customer?.name, "")),
+		nameMap
+	);
+	const phoneMaskedRaw = text(pickFirst(body.phoneMasked, payload.phoneMasked, ""));
 	return {
 		...base,
+		category,
 		points,
-		script: sanitizeDisplayText(text(pickFirst(body.script, body.suggestedScript, body.scriptText, payload.suggestText, "")), nameMap),
+		script,
 		alt: sanitizeDisplayText(text(pickFirst(body.alt, body.scriptAlt, body.alternativeScript, "")), nameMap),
 		rows,
 		tip: sanitizeDisplayText(text(pickFirst(body.tip, body.notice, payload.note, "")), nameMap),
-		phone: text(pickFirst(body.phone, body.customerPhone, body.phoneNumber, "")),
+		phone,
+		phoneMasked: phoneMaskedRaw || (phone ? maskPhone(phone) : null),
+		customerName: customerNameRaw || null,
 		next: sanitizeDisplayText(text(pickFirst(body.next, body.suggestion, "")), nameMap),
-		canUrge: body.canUrge === true || body.urgeable === true,
+		canUrge,
+		allowedActions: normalizeAllowedActions(
+			pickFirst(body.allowedActions, payload.allowedActions),
+			{
+				category,
+				canUrge,
+				hasPhone: !!phone || !!phoneMaskedRaw,
+				hasExternalUserId: !!externalUserId,
+				isSelf: getMallStaff()?.scope === "SELF",
+			}
+		),
+		resultOptions: normalizeResultOptions(
+			pickFirst(body.resultOptions, body.result_options, payload.resultOptions),
+			category
+		),
 		// 顾客标识：商城 User id（copilot_tasks.userId 顶层优先，payload 兜底；
 		// 仅 contactId 时顾客页无对应 id，不当作有标识）
-		customerId: text(
-			pickFirst(body.userId, body.customerId, payload.userId, payload.customerId, payload.customerUserId, ""),
-			""
-		),
+		customerId,
 		// 业绩登记码（payload.codeValue，M4-C）：任务详情「去处理」跳业绩登记页预填
 		codeValue: text(payload.codeValue),
 		expiryDate: text(payload.expiryDate),
-		taskType: text(body.taskType),
+		taskType,
 		// 企微外部联系人 external_userid（任务顾客去会话用）；空串=无关联企微顾客
-		externalUserId: text(pickFirst(body.externalUserId, body.external_userid, ""), ""),
+		externalUserId,
 	};
 }
 
@@ -1755,13 +1813,24 @@ export function mallStaffTaskReschedule(id: string, dueAt: string) {
 	return mallStaffTaskAction(id, "reschedule", { triggerAt: dueAt });
 }
 
-export async function mallStaffTaskScript(id: string): Promise<{ script: string; alt: string }> {
-	const body = await mallStaffTaskAction(id, "script", {});
+/**
+ * 生成/换一版话术（客户任务）。
+ * 契约：入参 { shift?: boolean }；响应 { script, alt, active, cached, degraded }；
+ * 非 CUSTOMER 任务后端返回 422（页面不展示话术入口）。
+ */
+export async function mallStaffTaskScript(
+	id: string,
+	opts?: { shift?: boolean }
+): Promise<{
+	script: string;
+	alt: string;
+	active: "main" | "alt";
+	cached: boolean;
+	degraded: boolean;
+}> {
+	const body = await mallStaffTaskAction(id, "script", buildTaskScriptBody(opts));
 	const data = unwrapMallBody<any>(body);
-	return {
-		script: text(pickFirst(data?.script, data?.scriptText, data?.text, "")),
-		alt: text(pickFirst(data?.alt, data?.scriptAlt, data?.alternativeScript, "")),
-	};
+	return normalizeTaskScriptResult(data);
 }
 
 export function mallStaffTaskUrge(id: string) {

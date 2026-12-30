@@ -9,216 +9,143 @@
 				<view class="lf-nav__main"><text class="lf-nav__title">{{ navTitle }}</text></view>
 			</view>
 
-			<!-- 1204 演示层：VITE_STAFF_MOCK=1 才动态加载 /@/mock/* -->
-			<template v-if="MOCK && mock">
-				<view v-if="demoTask" class="lf-body detail-body">
-					<view class="meta">
-						<text class="lf-kind" :class="'is-' + toneOf(demoTask.kind)">{{ kindOf(demoTask.kind) }}</text>
-						<text class="meta__text">{{ demoTask.due }} · {{ demoTask.sub }}</text>
-					</view>
+			<view v-if="loading && !view" class="lf-empty">正在加载任务详情…</view>
+			<view v-else-if="error" class="lf-body detail-body">
+				<view class="lf-card lf-card--flat state-card">
+					<text class="state-card__title">任务详情暂不可用</text>
+					<text class="state-card__text">{{ error }}</text>
+					<view class="lf-btn is-ghost is-sm retry" @tap="loadDetail">重新加载</view>
+				</view>
+			</view>
 
-					<view v-if="demoTask._batch" class="lf-card">
-						<text class="batch-text">这是小芬刚建的 12 条批量回访，明天上午开始逐条排。到时会把每位顾客的话术先写好。</text>
-					</view>
+			<view v-else-if="view" class="lf-body detail-body">
+				<view class="meta">
+					<text class="lf-kind" :class="'is-' + toneOf(view.kind)">{{ kindOf(view.kind) }}</text>
+					<text class="meta__text">{{ view.metaText }}</text>
+					<text v-if="statusBadge" class="meta__status">{{ statusBadge }}</text>
+				</view>
 
-					<template v-else-if="isGoods">
-						<view class="lf-card">
-							<view class="rows">
-								<view v-for="(r, i) in demoTask.rows" :key="i" class="rows__row">
-									<text class="rows__k">{{ r[0] }}</text>
-									<text class="rows__v">{{ r[1] }}</text>
-								</view>
+				<!-- 1204 演示层：小芬刚建的批量回访 -->
+				<view v-if="view.isBatch" class="lf-card">
+					<text class="batch-text">这是小芬刚建的 12 条批量回访，明天上午开始逐条排。到时会把每位顾客的话术先写好。</text>
+				</view>
+
+				<!-- 1) CUSTOMER 顾客跟进/回访 -->
+				<template v-else-if="category === 'CUSTOMER'">
+					<view class="lf-card">
+						<text class="card__title">顾客要点</text>
+						<view v-if="view.points.length" class="points">
+							<view v-for="(p, i) in view.points" :key="i" class="points__item">
+								<view class="points__dot"></view>
+								<text>{{ p }}</text>
 							</view>
-							<text v-if="demoTask.tip" class="lf-tip">{{ demoTask.tip }}</text>
 						</view>
-						<view class="goods-actions">
+						<text v-else class="state-card__text">暂无顾客要点。</text>
+						<view v-if="view.customerId" class="view-customer-row" @tap="goCustomer">
+							<text class="view-customer">查看顾客资料</text>
+							<ui-icon name="right" :size="22" color="#6E47B0" />
+						</view>
+					</view>
+
+					<view class="lf-card script-card">
+						<view class="script__tools">
+							<view class="script__ai">
+								<ui-icon name="spark" :size="24" color="#6E47B0" />
+								<text>小芬写的 · 发送前可以改</text>
+							</view>
+							<text class="script__alt" @tap="toggleAlt">换一版</text>
+						</view>
+						<view class="script__box" :class="{ 'is-empty': !view.script }">
+							<text>{{ view.script || "暂无话术，点「生成话术」让小芬写一版。" }}</text>
+						</view>
+						<view class="script__actions">
+							<view class="lf-btn is-ghost is-sm" @tap="copyScript">复制</view>
+							<view class="lf-btn is-ghost is-sm" @tap="generateScript(false)">生成话术</view>
+							<text class="script__note">去微信粘贴发送，系统不代发</text>
+						</view>
+					</view>
+
+					<view v-if="actions.dial" class="lf-btn is-block call-btn" @tap="call">
+						<ui-icon name="phone" :size="30" color="#FFFFFF" />
+						<text>{{ dialLabel }}</text>
+					</view>
+					<view
+						v-if="actions.chat || view.externalUserId"
+						class="lf-btn is-ghost is-block chat-btn"
+						@tap="goChat"
+					>
+						<text>去会话</text>
+					</view>
+				</template>
+
+				<!-- 2/3/4) GOODS / PERFORMANCE / GENERIC：键值明细卡 -->
+				<template v-else>
+					<view class="lf-card">
+						<view v-if="displayRows.length" class="rows">
+							<view v-for="(r, i) in displayRows" :key="i" class="rows__row">
+								<text class="rows__k">{{ r.label }}</text>
+								<text class="rows__v">{{ r.value }}</text>
+							</view>
+						</view>
+						<text v-else class="state-card__text">暂无更多任务明细。</text>
+						<text v-if="view.tip" class="lf-tip">{{ view.tip }}</text>
+					</view>
+
+					<!-- 1204 演示层的自定义按钮 -->
+					<template v-if="view.isMock">
+						<view v-if="demoTask && (demoTask.primary || demoTask.secondary)" class="goods-actions">
 							<view v-if="demoTask.primary" class="lf-btn is-block" @tap="onPrimary">
 								{{ primaryDone && demoTask.primary.draft ? demoTask.primary.draft : demoTask.primary.label }}
 							</view>
-							<view v-if="demoTask.secondary" class="lf-btn is-ghost is-block" @tap="toast(demoTask.secondary.toast)">
+							<view v-if="demoTask.secondary" class="lf-btn is-ghost is-block" @tap="toastSecondary">
 								{{ demoTask.secondary.label }}
 							</view>
 						</view>
 					</template>
+					<view v-else-if="showPrimaryAction" class="goods-actions">
+						<view class="lf-btn is-block" @tap="goAction">{{ primaryLabel }}</view>
+					</view>
+				</template>
 
-					<template v-else>
-						<view class="lf-card">
-							<text class="card__title">顾客要点</text>
-							<view v-if="demoTask.points && demoTask.points.length" class="points">
-								<view v-for="(p, i) in demoTask.points" :key="i" class="points__item">
-									<view class="points__dot"></view>
-									<text>{{ p }}</text>
-								</view>
-							</view>
-							<text v-else class="state-card__text">暂无顾客要点。</text>
-							<view v-if="demoTask.customerId" class="view-customer-row" @tap="goCustomer">
-								<text class="view-customer">查看顾客资料</text>
-								<ui-icon name="right" :size="22" color="#6E47B0" />
-							</view>
-						</view>
-
-						<view class="lf-card script-card">
-							<view class="script__tools">
-								<view class="script__ai">
-									<ui-icon name="spark" :size="24" color="#6E47B0" />
-									<text>小芬写的 · 发送前可以改</text>
-								</view>
-								<text class="script__alt" @tap="toggleAlt">换一版</text>
-							</view>
-							<view class="script__box"><text>{{ script }}</text></view>
-							<view class="script__actions">
-								<view class="lf-btn is-ghost is-sm" @tap="copyScript">复制</view>
-								<text class="script__note">去微信粘贴发送，系统不代发</text>
-							</view>
-						</view>
-
-						<view class="lf-btn is-block call-btn" @tap="call">
-							<ui-icon name="phone" :size="30" color="#FFFFFF" />
-							<text>拨打</text>
-						</view>
-						<view
-							v-if="demoTask.externalUserId"
-							class="lf-btn is-ghost is-block chat-btn"
-							@tap="goChat(demoTask.externalUserId)"
-						>
-							<text>去会话</text>
-						</view>
-
-						<view class="lf-sec result-sec"><text class="lf-sec__title result-title">结果登记</text></view>
-						<view class="result-row">
-							<view
-								v-for="r in TASK_RESULTS"
-								:key="r"
-								class="result"
-								:class="{ 'is-on': currentResult === r }"
-								@tap="setResult(demoTask.id, r)"
-							>
-								{{ r }}
-							</view>
-						</view>
-
-						<view v-if="currentResult === '已联系' && demoTask.next" class="lf-card lf-card--lilac next">
-							<view class="next__head">
-								<view class="next__spark"><ui-icon name="spark" :size="26" color="#2A2A2E" /></view>
-								<text class="next__title">小芬建议</text>
-							</view>
-							<text class="next__text">{{ demoTask.next }}</text>
-							<view class="lf-btn is-sm" @tap="remember">好，帮我记上</view>
-						</view>
-					</template>
-				</view>
-			</template>
-
-			<!-- 产线：GET /api/staff/tasks/:id + complete/reschedule/script/urge -->
-			<template v-else>
-				<view v-if="loading && !task" class="lf-empty">正在加载任务详情…</view>
-				<view v-else-if="error" class="lf-body detail-body">
-					<view class="lf-card lf-card--flat state-card">
-						<text class="state-card__title">任务详情暂不可用</text>
-						<text class="state-card__text">{{ error }}</text>
-						<view class="lf-btn is-ghost is-sm retry" @tap="loadDetail">重新加载</view>
+				<template v-if="!view.isBatch">
+				<!-- 结果登记：按 category 渲染 resultOptions -->
+				<view class="lf-sec result-sec">
+					<view class="result-head">
+						<text class="lf-sec__title result-title">结果登记</text>
+						<text v-if="resultSummary" class="result-state">{{ resultSummary }}</text>
 					</view>
 				</view>
-
-				<view v-else-if="task" class="lf-body detail-body">
-					<view class="meta">
-						<text class="lf-kind" :class="'is-' + toneOf(task.kind)">{{ kindOf(task.kind) }}</text>
-						<text class="meta__text">
-							{{ task.due || taskStatusLabel(task.status) }}{{ task.sub ? " · " + task.sub : "" }}
-						</text>
-					</view>
-
-					<template v-if="isGoods">
-						<view class="lf-card">
-							<view v-if="task.rows.length" class="rows">
-								<view v-for="(r, i) in task.rows" :key="i" class="rows__row">
-									<text class="rows__k">{{ r[0] }}</text>
-									<text class="rows__v">{{ r[1] }}</text>
-								</view>
-							</view>
-							<text v-else class="state-card__text">暂无更多任务明细。</text>
-							<text v-if="task.tip" class="lf-tip">{{ task.tip }}</text>
-						</view>
-						<view v-if="task.actionKey" class="goods-actions">
-							<view class="lf-btn is-block" @tap="goAction">去处理</view>
-						</view>
-					</template>
-
-					<template v-else>
-						<view class="lf-card">
-							<text class="card__title">顾客要点</text>
-							<view v-if="task.points.length" class="points">
-								<view v-for="(p, i) in task.points" :key="i" class="points__item">
-									<view class="points__dot"></view>
-									<text>{{ p }}</text>
-								</view>
-							</view>
-							<text v-else class="state-card__text">暂无顾客要点。</text>
-							<!-- 任务挂了顾客标识（copilot_tasks.userId）时给一条到顾客详情的通路 -->
-							<view v-if="task.customerId" class="view-customer-row" @tap="goCustomer">
-								<text class="view-customer">查看顾客资料</text>
-								<ui-icon name="right" :size="22" color="#6E47B0" />
-							</view>
-						</view>
-
-						<view class="lf-card script-card">
-							<view class="script__tools">
-								<view class="script__ai">
-									<ui-icon name="spark" :size="24" color="#6E47B0" />
-									<text>小芬写的 · 发送前可以改</text>
-								</view>
-								<text class="script__alt" @tap="toggleAlt">换一版</text>
-							</view>
-							<view class="script__box" :class="{ 'is-empty': !script }">
-								<text>{{ script || "暂无话术，点「生成话术」让小芬写一版。" }}</text>
-							</view>
-							<view class="script__actions">
-								<view class="lf-btn is-ghost is-sm" @tap="copyScript">复制</view>
-								<view class="lf-btn is-ghost is-sm" @tap="generateScript(false)">生成话术</view>
-							</view>
-						</view>
-
-						<view v-if="task.phone" class="lf-btn is-block call-btn" @tap="call">
-							<ui-icon name="phone" :size="30" color="#FFFFFF" />
-							<text>拨打</text>
-						</view>
-						<view
-							v-if="task.externalUserId"
-							class="lf-btn is-ghost is-block chat-btn"
-							@tap="goChat(task.externalUserId)"
-						>
-							<text>去会话</text>
-						</view>
-					</template>
-
-					<view class="lf-sec result-sec"><text class="lf-sec__title result-title">结果登记</text></view>
-					<view class="result-row">
-						<view
-							v-for="r in TASK_RESULTS"
-							:key="r"
-							class="result"
-							:class="{ 'is-on': currentResult === r }"
-							@tap="setResult(task.id, r)"
-						>
-							{{ r }}
-						</view>
-					</view>
-
-					<view v-if="task.next" class="lf-card lf-card--lilac next">
-						<view class="next__head">
-							<view class="next__spark"><ui-icon name="spark" :size="26" color="#2A2A2E" /></view>
-							<text class="next__title">小芬建议</text>
-						</view>
-						<text class="next__text">{{ task.next }}</text>
-					</view>
-
-					<view class="detail-actions">
-						<view class="lf-btn is-ghost is-sm" @tap="reschedule">改期</view>
-						<view class="lf-btn is-ghost is-sm" @tap="generateScript(false)">生成话术</view>
-						<view class="lf-btn is-ghost is-sm" @tap="urge">催办</view>
+				<view v-if="!resultLocked" class="result-row">
+					<view
+						v-for="opt in resultOptions"
+						:key="opt.value"
+						class="result"
+						:class="{ 'is-on': selectedOutcome === opt.value }"
+						@tap="chooseResult(opt)"
+					>
+						{{ opt.label }}
 					</view>
 				</view>
-			</template>
+				<view v-else class="lf-card lf-card--flat result-done">
+					<text class="result-done__text">已处理：{{ resultSummary }}</text>
+				</view>
+
+				<!-- 小芬建议：后端下发 next 才展示 -->
+				<view v-if="view.next" class="lf-card lf-card--lilac next">
+					<view class="next__head">
+						<view class="next__spark"><ui-icon name="spark" :size="26" color="#2A2A2E" /></view>
+						<text class="next__title">小芬建议</text>
+					</view>
+					<text class="next__text">{{ view.next }}</text>
+					<view v-if="view.isMock" class="lf-btn is-sm" @tap="remember">好，帮我记上</view>
+				</view>
+
+				<view v-if="actions.reschedule || actions.urge" class="detail-actions">
+					<view v-if="actions.reschedule" class="lf-btn is-ghost is-sm" @tap="reschedule">改期</view>
+					<view v-if="actions.urge" class="lf-btn is-ghost is-sm" @tap="urge">催办</view>
+				</view>
+				</template>
+			</view>
 
 			<view v-if="busy" class="lf-loading"><view class="lf-loading__box">处理中…</view></view>
 			<tabbar current="tasks" />
@@ -235,6 +162,7 @@ import UiIcon from "/@/components/ui-icon.vue";
 import Tabbar from "/@/pages/index/components/tabbar.vue";
 import { MOCK } from "/@/config/mock";
 import {
+	mallStaffCustomerPhone,
 	mallStaffTask,
 	mallStaffTaskComplete,
 	mallStaffTaskReschedule,
@@ -246,7 +174,22 @@ import { refreshStaffBadge } from "/@/state/staff-badge";
 import { copyText, toast } from "/@/utils/feedback";
 import { openCustomerChat } from "/@/utils/open-customer-chat";
 import { staffServiceErrorMessage } from "/@/utils/staff-errors";
-import { kindOf, outcomeLabel, outcomeToEnum, taskStatusLabel, TASK_RESULTS, toneOf } from "/@/utils/staff-view";
+import { kindOf, outcomeToEnum, taskStatusLabel, toneOf } from "/@/utils/staff-view";
+import {
+	customerDetailPath,
+	defaultAllowedActions,
+	defaultResultOptions,
+	inferTaskCategory,
+	isResultProcessed,
+	maskPhone,
+	resolveTaskActionPath,
+	statusAfterResult,
+	taskOutcomeSummary,
+	type TaskAllowedActions,
+	type TaskCategory,
+	type TaskResultOption,
+	type TaskRow,
+} from "/@/utils/task-detail";
 
 const taskId = ref("");
 const primaryDone = ref(false);
@@ -266,52 +209,227 @@ async function ensureMock() {
 }
 
 const task = ref<MallStaffTaskDetail | null>(null);
-const loading = ref(false);
+const loading = ref(!!MOCK);
 const error = ref("");
 const busy = ref(false);
-const resultValue = ref("");
 const scriptText = ref("");
-const altText = ref("");
-const useAlt = ref(false);
 let requestSeq = 0;
 
 const demoTask = computed<any>(() => {
 	if (!MOCK || !mock.value) return null;
 	return mock.value.findTask(taskId.value) || mock.value.roleData().tasks[0] || null;
 });
-const currentResult = computed(() =>
-	MOCK && mock.value ? mock.value.demo.result[taskId.value] || "" : resultValue.value
-);
-const isGoods = computed(() => {
-	if (MOCK && mock.value) return !!demoTask.value && !demoTask.value.script && !demoTask.value._batch;
-	if (!task.value) return false;
-	// M3-C 真链路回访任务详情接口不回 points/script（话术由前端现场生成），
-	// 按「两者皆空即货物任务」的启发式会误判——挂了顾客标识或回访族任务一律走顾客要点分支
-	if (task.value.customerId) return false;
-	const followKinds = ["follow", "repurchase", "after", "birthday", "store_visit"];
-	if (followKinds.includes(task.value.kind)) return false;
-	return (
-		task.value.rows.length > 0 ||
-		!!task.value.actionKey ||
-		(!task.value.script && !task.value.points.length)
-	);
+
+/** 页面统一视图：产线/体验模式来自 MallStaffTaskDetail，1204 演示层由 demoTask 适配 */
+interface TaskView {
+	id: string;
+	kind: string;
+	title: string;
+	sub: string;
+	metaText: string;
+	status: string;
+	outcome: string;
+	category: TaskCategory;
+	rows: TaskRow[];
+	points: string[];
+	script: string;
+	alt: string;
+	tip: string;
+	next: string;
+	customerId: string;
+	customerName: string | null;
+	phoneMasked: string | null;
+	externalUserId: string;
+	actionKey: string;
+	codeValue: string;
+	taskType: string;
+	allowedActions: TaskAllowedActions;
+	resultOptions: TaskResultOption[];
+	isBatch: boolean;
+	isMock: boolean;
+}
+
+/** 1204 演示层结果标签（中文）→ 枚举值 */
+function mockOutcomeOf(
+	category: TaskCategory,
+	options: TaskResultOption[],
+	resultLabel: string
+): string {
+	if (!resultLabel) return "";
+	const hit = options.find((opt) => opt.label === resultLabel || opt.value === resultLabel);
+	if (hit) return hit.value;
+	return category === "CUSTOMER" ? outcomeToEnum(resultLabel) : resultLabel;
+}
+
+const mockView = computed<TaskView | null>(() => {
+	if (!MOCK || !mock.value) return null;
+	const t = demoTask.value;
+	if (!t) return null;
+	const isBatch = !!t._batch;
+	const customerLike =
+		!isBatch &&
+		(!!t.script ||
+			(Array.isArray(t.points) && t.points.length > 0) ||
+			inferTaskCategory({ kind: t.kind, customerId: t.customerId }) === "CUSTOMER");
+	const category: TaskCategory = isBatch ? "GENERIC" : customerLike ? "CUSTOMER" : "GOODS";
+	const resultOptions = defaultResultOptions(category);
+	const storedResult = String(mock.value.demo.result[t.id] || "");
+	const status = mock.value.demo.done[t.id] ? "DONE" : "PENDING";
+	return {
+		id: t.id,
+		kind: t.kind,
+		title: t.title || "任务详情",
+		sub: t.sub || "",
+		metaText: [t.due, t.sub].filter(Boolean).join(" · "),
+		status,
+		outcome: mockOutcomeOf(category, resultOptions, storedResult),
+		category,
+		rows: (t.rows || []).map((r: any) => ({
+			label: Array.isArray(r) ? String(r[0] ?? "") : String(r?.label ?? ""),
+			value: Array.isArray(r) ? String(r[1] ?? "") : String(r?.value ?? ""),
+		})),
+		points: Array.isArray(t.points) ? t.points : [],
+		script: mock.value.demo.scriptAlt[t.id] ? t.alt || "" : t.script || "",
+		alt: t.alt || "",
+		tip: t.tip || "",
+		next: t.next || "",
+		customerId: t.customerId || "",
+		customerName: category === "CUSTOMER" ? t.title || null : null,
+		phoneMasked: t.phone ? maskPhone(t.phone) : null,
+		externalUserId: t.externalUserId || "",
+		actionKey: "",
+		codeValue: "",
+		taskType: "",
+		allowedActions: {
+			complete: true,
+			reschedule: true,
+			urge: true,
+			script: category === "CUSTOMER",
+			dial: category === "CUSTOMER",
+			chat: !!t.externalUserId,
+		},
+		resultOptions,
+		isBatch,
+		isMock: true,
+	};
 });
+
+const realView = computed<TaskView | null>(() => {
+	const t = task.value;
+	if (!t) return null;
+	return {
+		id: t.id,
+		kind: t.kind,
+		title: t.title,
+		sub: t.sub,
+		metaText: `${t.due || taskStatusLabel(t.status)}${t.sub ? " · " + t.sub : ""}`,
+		status: t.status,
+		outcome: t.outcome || "",
+		category: t.category,
+		rows: t.rows,
+		points: t.points,
+		script: scriptText.value || t.script,
+		alt: t.alt,
+		tip: t.tip,
+		next: t.next,
+		customerId: t.customerId,
+		customerName: t.customerName,
+		phoneMasked: t.phoneMasked,
+		externalUserId: t.externalUserId,
+		actionKey: t.actionKey || "",
+		codeValue: t.codeValue,
+		taskType: t.taskType,
+		allowedActions: t.allowedActions,
+		resultOptions: t.resultOptions,
+		isBatch: false,
+		isMock: false,
+	};
+});
+
+const view = computed<TaskView | null>(() => (MOCK ? mockView.value : realView.value));
+
+const category = computed<TaskCategory>(() => view.value?.category || "CUSTOMER");
+const actions = computed<TaskAllowedActions>(
+	() => view.value?.allowedActions || defaultAllowedActions({ category: category.value })
+);
+const resultOptions = computed<TaskResultOption[]>(() =>
+	view.value?.resultOptions?.length ? view.value.resultOptions : defaultResultOptions(category.value)
+);
+
+/** 当前选中结果：task.outcome 匹配 resultOptions.value（兼容中文标签/大小写） */
+const selectedOutcome = computed(() => {
+	const raw = String(view.value?.outcome || "").trim();
+	if (!raw) return "";
+	const upper = raw.toUpperCase();
+	const hit = resultOptions.value.find(
+		(opt) => opt.value.toUpperCase() === upper || opt.label === raw
+	);
+	if (hit) return hit.value;
+	if (category.value === "CUSTOMER") return outcomeToEnum(raw);
+	return upper;
+});
+
+const resultSummary = computed(() =>
+	taskOutcomeSummary(category.value, view.value?.status, selectedOutcome.value, resultOptions.value)
+);
+
+/** 非 CUSTOMER 任务已完成/已取消：显示已处理态并隐藏结果按钮 */
+const resultLocked = computed(
+	() =>
+		category.value !== "CUSTOMER" &&
+		isResultProcessed(category.value, selectedOutcome.value, view.value?.status)
+);
+
+const statusBadge = computed(() => {
+	const v = view.value;
+	if (!v) return "";
+	if (v.status && v.status.toUpperCase() !== "PENDING") return taskStatusLabel(v.status);
+	if (resultSummary.value && resultLocked.value) return resultSummary.value;
+	return "";
+});
+
+/** GOODS/PERFORMANCE/GENERIC 明细：rows 为空时回退说明/占位 */
+const displayRows = computed<TaskRow[]>(() => {
+	const v = view.value;
+	if (!v) return [];
+	if (v.rows.length) return v.rows;
+	if (v.category === "GENERIC" && v.sub) return [{ label: "说明", value: v.sub }];
+	return [];
+});
+
+const actionPath = computed(() => {
+	const v = view.value;
+	if (!v) return "";
+	const key =
+		v.category === "PERFORMANCE" && !v.actionKey ? "go_performance" : v.actionKey;
+	return resolveTaskActionPath(key, {
+		customerId: v.customerId,
+		codeValue: v.codeValue,
+		taskType: v.taskType,
+	});
+});
+
+const showPrimaryAction = computed(() => {
+	const v = view.value;
+	if (!v || v.isMock) return false;
+	if (v.category === "PERFORMANCE") return true;
+	if (v.category === "GOODS") return !!(v.actionKey || actionPath.value);
+	return false;
+});
+
+const primaryLabel = computed(() => (category.value === "PERFORMANCE" ? "去登记" : "去处理"));
+
+const dialLabel = computed(() => {
+	const masked = view.value?.phoneMasked ? " " + view.value.phoneMasked : "";
+	return "拨打" + masked;
+});
+
 const navTitle = computed(() => {
-	if (MOCK && mock.value) {
+	if (view.value?.isMock && demoTask.value) {
 		const t = demoTask.value;
-		if (!t) return "任务详情";
 		return t.script ? "回访" + t.title : t.title;
 	}
-	return task.value?.title || "任务详情";
-});
-const script = computed(() => {
-	if (MOCK && mock.value) {
-		const t = demoTask.value;
-		if (!t) return "";
-		return mock.value.demo.scriptAlt[t.id] ? t.alt || "" : t.script || "";
-	}
-	if (!task.value) return "";
-	return useAlt.value ? altText.value || scriptText.value : scriptText.value || task.value.script;
+	return view.value?.title || task.value?.title || "任务详情";
 });
 
 async function loadDetail() {
@@ -326,11 +444,7 @@ async function loadDetail() {
 		const detail = await mallStaffTask(taskId.value);
 		if (seq !== requestSeq) return;
 		task.value = detail;
-		// 后端 outcome 是枚举（CONTACTED），结果行选项是中文标签，展示前转换
-		resultValue.value = outcomeLabel(detail.outcome);
 		scriptText.value = detail.script;
-		altText.value = detail.alt;
-		useAlt.value = false;
 	} catch (err: any) {
 		if (seq === requestSeq) {
 			error.value = staffServiceErrorMessage(err);
@@ -343,8 +457,13 @@ async function loadDetail() {
 
 onLoad((options: any) => {
 	taskId.value = options?.id ? String(options.id) : MOCK ? "g1" : "";
-	if (MOCK) void ensureMock();
-	else void loadDetail();
+	if (MOCK) {
+		void ensureMock().finally(() => {
+			loading.value = false;
+		});
+	} else {
+		void loadDetail();
+	}
 });
 
 function goBack() {
@@ -359,28 +478,22 @@ function toggleAlt() {
 		if (t) mock.value.demo.scriptAlt[t.id] = !mock.value.demo.scriptAlt[t.id];
 		return;
 	}
-	if (altText.value && scriptText.value) {
-		useAlt.value = !useAlt.value;
-		return;
-	}
 	void generateScript(true);
 }
 
-async function generateScript(preferAlt: boolean) {
+async function generateScript(shift: boolean) {
 	if (MOCK || !task.value || busy.value) return;
 	busy.value = true;
 	try {
-		const res = await mallStaffTaskScript(task.value.id);
-		if (res.script) {
-			if (preferAlt && res.alt) {
-				altText.value = res.alt;
-				useAlt.value = true;
-			} else {
-				scriptText.value = res.script;
-				useAlt.value = false;
-				if (res.alt) altText.value = res.alt;
-			}
-			toast(preferAlt && res.alt ? "已换一版" : "话术已更新");
+		const res = await mallStaffTaskScript(task.value.id, { shift });
+		const shown = res.script || (res.active === "alt" ? res.alt : "");
+		if (shown) {
+			scriptText.value = shown;
+		}
+		if (res.degraded) {
+			toast("AI 暂不可用，已用通用模板");
+		} else if (shown) {
+			toast(shift ? "已换一版" : "话术已更新");
 		} else {
 			toast("暂时没有生成话术，请稍后重试");
 		}
@@ -392,25 +505,32 @@ async function generateScript(preferAlt: boolean) {
 }
 
 function copyScript() {
-	copyText(script.value, "已复制，去微信粘贴发送");
+	copyText(view.value?.script || "", "已复制，去微信粘贴发送");
 }
 
-async function setResult(id: string, result: string) {
+async function chooseResult(option: TaskResultOption) {
+	const v = view.value;
+	if (!v || busy.value) return;
+	if (resultLocked.value) return;
 	if (MOCK && mock.value) {
-		mock.value.setResult(id, result);
-		toast("已记下：" + result);
+		mock.value.setResult(v.id, option.label);
+		if (v.category !== "CUSTOMER") {
+			if (option.value === "COMPLETED" || option.value === "CANCELLED") {
+				mock.value.markDone(v.id, option.label);
+			} else {
+				mock.value.demo.done[v.id] = false;
+			}
+		}
+		toast("已记下：" + option.label);
 		return;
 	}
-	if (busy.value) return;
+	if (!task.value) return;
 	busy.value = true;
 	try {
-		// 契约：outcome 必须传后端枚举（CONTACTED），中文标签只用于展示
-		await mallStaffTaskComplete(id, outcomeToEnum(result));
-		resultValue.value = result;
-		if (task.value) {
-			task.value = { ...task.value, status: "DONE", outcome: outcomeToEnum(result) };
-		}
-		writeToast("已登记：" + result);
+		await mallStaffTaskComplete(task.value.id, option.value);
+		const next = statusAfterResult(v.category, option.value);
+		task.value = { ...task.value, status: next.status, outcome: next.outcome };
+		writeToast("已登记：" + option.label);
 		void refreshStaffBadge();
 	} catch (err: any) {
 		toast(staffServiceErrorMessage(err));
@@ -424,7 +544,8 @@ function reschedule() {
 		toast("演示：已改期");
 		return;
 	}
-	if (!task.value || busy.value) return;
+	const v = view.value;
+	if (!v || busy.value) return;
 	uni.showActionSheet({
 		itemList: ["明天 10:00", "后天 10:00", "下周一 10:00"],
 		success: async (res) => {
@@ -434,7 +555,7 @@ function reschedule() {
 			due.setHours(10, 0, 0, 0);
 			busy.value = true;
 			try {
-				await mallStaffTaskReschedule(task.value!.id, due.toISOString());
+				await mallStaffTaskReschedule(v.id, due.toISOString());
 				writeToast("已改期");
 				await loadDetail();
 			} catch (err: any) {
@@ -451,10 +572,11 @@ async function urge() {
 		toast("演示：已催办");
 		return;
 	}
-	if (!task.value || busy.value) return;
+	const v = view.value;
+	if (!v || busy.value) return;
 	busy.value = true;
 	try {
-		await mallStaffTaskUrge(task.value.id);
+		await mallStaffTaskUrge(v.id);
 		writeToast("已催办");
 	} catch (err: any) {
 		toast(staffServiceErrorMessage(err));
@@ -463,35 +585,19 @@ async function urge() {
 	}
 }
 
-const ACTION_ROUTES: Record<string, string> = {
-	RECEIVE: "/pages/transfer/inBoundList",
-	TRANSFER: "/pages/transfer/outBoundList",
-	EXCEPTION: "/pages/transfer/returnList",
-	STOCK: "/pages/datapanel/index",
-	STORE_VISIT: "/pages/tools/store-visit",
-	// M4-C：业绩登记到期任务「去处理」跳业绩登记页
-	GO_PERFORMANCE: "/pages/performance/register",
-};
-
+/** GOODS 去处理 / PERFORMANCE 去登记 */
 function goAction() {
-	const t = task.value;
-	if (!t) return;
-	const key = (t.actionKey || "").toUpperCase();
-	// 业绩登记到期任务：带码跳业绩登记页（新任务 actionKey=go_performance；
-	// 存量任务 actionKey 仍是 go_customer，按 taskType 兜底，码缺失也能到页）
-	if (key === "GO_PERFORMANCE" || t.taskType === "PERFORMANCE_DEADLINE") {
-		const url = t.codeValue
-			? `/pages/performance/register?code=${encodeURIComponent(t.codeValue)}`
-			: "/pages/performance/register";
-		uni.navigateTo({ url });
+	const v = view.value;
+	if (!v) return;
+	if (actionPath.value) {
+		uni.navigateTo({ url: actionPath.value });
 		return;
 	}
-	const path = key ? ACTION_ROUTES[key] : "";
-	if (path) uni.navigateTo({ url: path });
-	else toast("请从工具页处理");
+	toast("请从工具页处理");
 }
 
-function call() {
+/** CUSTOMER 拨号：走顾客取号接口拿真号，绝不用任务详情明文号 */
+async function call() {
 	if (MOCK) {
 		toast("演示：这里会调起拨号");
 		return;
@@ -500,28 +606,48 @@ function call() {
 		expCallToast();
 		return;
 	}
-	if (!task.value?.phone) {
+	const v = view.value;
+	if (!v) return;
+	if (!v.customerId) {
 		toast("暂无可拨号码");
 		return;
 	}
-	uni.makePhoneCall({ phoneNumber: task.value.phone });
+	if (busy.value) return;
+	busy.value = true;
+	try {
+		const phone = await mallStaffCustomerPhone(v.customerId);
+		uni.makePhoneCall({
+			phoneNumber: phone,
+			fail: () => toast("未完成拨号"),
+		});
+	} catch (err: any) {
+		toast(staffServiceErrorMessage(err));
+	} finally {
+		busy.value = false;
+	}
 }
 
 /** 任务带顾客标识时跳顾客详情（M3-F） */
 function goCustomer() {
-	const id = task.value?.customerId || demoTask.value?.customerId || "";
-	if (!id) return;
-	uni.navigateTo({ url: "/pages/customer/detail?id=" + encodeURIComponent(id) });
+	const url = customerDetailPath(view.value?.customerId || "");
+	if (url) uni.navigateTo({ url });
 }
 
 /** 去会话：在企微客户端内直接打开与该顾客的企微单聊（体验/非企微等分支由 util 处理） */
-function goChat(externalUserId: string) {
+function goChat() {
+	const externalUserId = view.value?.externalUserId || "";
 	if (!externalUserId) return;
 	void openCustomerChat(externalUserId);
 }
 
 function remember() {
 	toast(demoTask.value?.okToast || "已记下");
+}
+
+function toastSecondary() {
+	const t = demoTask.value;
+	if (!t?.secondary) return;
+	toast(t.secondary.toast || t.secondary.label);
 }
 
 function onPrimary() {
@@ -559,6 +685,16 @@ function onPrimary() {
 .meta__text {
 	font-size: 22rpx;
 	color: #8a8a92;
+}
+
+.meta__status {
+	font-size: 21rpx;
+	font-weight: 500;
+	color: #6e47b0;
+	background: #efe8f7;
+	border-radius: 999rpx;
+	padding: 6rpx 16rpx;
+	line-height: 1;
 }
 
 .card__title {
@@ -691,6 +827,12 @@ function onPrimary() {
 	align-items: center;
 	gap: 18rpx;
 	margin-top: 20rpx;
+	flex-wrap: wrap;
+}
+
+.script__note {
+	font-size: 21rpx;
+	color: #8a8a92;
 }
 
 .call-btn {
@@ -707,8 +849,21 @@ function onPrimary() {
 	margin: 38rpx 0 16rpx;
 }
 
+.result-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16rpx;
+}
+
 .result-title {
 	font-size: 30rpx;
+}
+
+.result-state {
+	font-size: 22rpx;
+	font-weight: 500;
+	color: #6e47b0;
 }
 
 .result-row {
@@ -731,6 +886,17 @@ function onPrimary() {
 .result.is-on {
 	background: #efe8f7;
 	border-color: #d2c2e8;
+	color: #6e47b0;
+}
+
+.result-done {
+	padding: 26rpx 30rpx;
+}
+
+.result-done__text {
+	display: block;
+	font-size: 25rpx;
+	font-weight: 500;
 	color: #6e47b0;
 }
 

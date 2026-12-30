@@ -2,6 +2,14 @@ import { demo } from "./store";
 import { getExperiencePersona, experience } from "./state";
 import * as F from "./fixtures";
 import {
+	defaultResultOptions,
+	inferTaskCategory,
+	maskPhone,
+	normalizeTaskCategory,
+	statusAfterResult,
+	type TaskCategory,
+} from "/@/utils/task-detail";
+import {
 	mockSettlementList,
 	mockSettlementLedgers,
 	mockSettlementDetail,
@@ -59,9 +67,41 @@ function taskBaseList(role: string): { pending: F.TaskFixture[]; done: F.TaskFix
 	return { pending: data.tasks, done: data.doneTasks };
 }
 
+function fixtureCategory(t: F.TaskFixture): TaskCategory {
+	const explicit = normalizeTaskCategory(t.category);
+	if (explicit) return explicit;
+	// 体验 fixtures 没有显式 category 时按 kind/taskType/actionKey 推导，
+	// 只传结构字段，避免把 manage/material 的演示话术误判成顾客任务
+	return inferTaskCategory({
+		kind: t.kind,
+		taskType: t.taskType,
+		actionKey: t.actionKey,
+		customerId: t.customerId,
+	});
+}
+
+/** 体验 fixtures 的货物类任务补一个语义 actionKey，演示「去处理」跳转 */
+function fixtureActionKey(t: F.TaskFixture): string {
+	if (t.actionKey) return t.actionKey;
+	const kind = String(t.kind || "").toLowerCase();
+	if (kind === "receive" || kind === "receive_pending" || kind === "receive_auto_soon") {
+		return "go_transfer";
+	}
+	if (kind === "exception" || kind === "receipt_abnormal") return "go_exception";
+	if (kind === "stock" || kind === "stock_warning") return "go_stock";
+	if (kind === "audit" || kind === "stock_mixed_check") return "go_exception";
+	return "";
+}
+
 function wireTask(t: F.TaskFixture, baseStatus: "PENDING" | "DONE") {
 	const over = demo.tasks[t.id];
 	const status = over?.status || baseStatus;
+	const outcome = over?.outcome || null;
+	const category = fixtureCategory(t);
+	const rows = (t.rows || []).map(([label, value]) => ({ label, value }));
+	const persona = currentPersona();
+	const isSelf = persona?.scope === "SELF";
+	const actionKey = fixtureActionKey(t);
 	return {
 		id: t.id,
 		kind: t.kind,
@@ -70,20 +110,32 @@ function wireTask(t: F.TaskFixture, baseStatus: "PENDING" | "DONE") {
 		dueAt: over?.dueAt || t.dueAt,
 		dueKind: t.dueKind,
 		status,
-		outcome: over?.outcome || null,
-		actionKey: "",
+		outcome,
+		actionKey,
 		subjectType: "",
 		sourceType: "",
 		priority: null,
-		// 详情字段（normalizeTask 忽略，normalizeTaskDetail 读取）
+		// 任务详情契约字段（normalizeTaskDetail 读取）
+		category,
 		points: t.points,
 		script: t.script,
 		alt: t.alt,
-		rows: t.rows,
+		rows,
 		tip: t.tip,
 		phone: t.phone,
+		phoneMasked: t.phone ? maskPhone(t.phone) : null,
+		customerName: category === "CUSTOMER" ? t.title : null,
 		next: t.next,
 		canUrge: !!t.canUrge,
+		allowedActions: {
+			complete: true,
+			reschedule: !isSelf,
+			urge: !isSelf && !!t.canUrge,
+			script: category === "CUSTOMER",
+			dial: category === "CUSTOMER" && !!t.phone,
+			chat: category === "CUSTOMER" && !!t.externalUserId,
+		},
+		resultOptions: defaultResultOptions(category),
 		userId: t.customerId || "",
 		taskType: t.taskType || "",
 		externalUserId: t.externalUserId || "",
@@ -802,12 +854,17 @@ export async function experienceMallRequest(
 			return ok(wireTask(hit.task, hit.baseStatus));
 		}
 		if (action === "complete") {
+			const category = fixtureCategory(hit.task);
+			const outcome = String(
+				body.outcome || (category === "CUSTOMER" ? "CONTACTED" : "COMPLETED")
+			);
+			const next = statusAfterResult(category, outcome);
 			demo.tasks[id] = {
 				...demo.tasks[id],
-				status: "DONE",
-				outcome: String(body.outcome || "CONTACTED"),
+				status: next.status,
+				outcome: next.outcome,
 			};
-			return ok({ ok: true, status: "DONE" });
+			return ok({ ok: true, status: next.status, outcome: next.outcome });
 		}
 		if (action === "reschedule") {
 			demo.tasks[id] = {
@@ -818,8 +875,21 @@ export async function experienceMallRequest(
 			return ok({ ok: true });
 		}
 		if (action === "script") {
-			demo.scripted[id] = true;
-			return ok({ script: hit.task.script, alt: hit.task.alt });
+			const category = fixtureCategory(hit.task);
+			if (category !== "CUSTOMER") {
+				unsupported("非顾客任务不支持生成话术");
+			}
+			const shift = !!body.shift;
+			const wasAlt = !!demo.scripted[id];
+			const active = shift ? (wasAlt ? "main" : "alt") : "main";
+			demo.scripted[id] = active === "alt";
+			return ok({
+				script: active === "alt" ? hit.task.alt : hit.task.script,
+				alt: active === "alt" ? hit.task.script : hit.task.alt,
+				active,
+				cached: false,
+				degraded: false,
+			});
 		}
 		if (action === "urge") {
 			demo.urged[id] = true;
