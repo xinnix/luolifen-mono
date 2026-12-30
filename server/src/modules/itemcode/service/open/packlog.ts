@@ -58,6 +58,14 @@ export class ItemCodePackLogOpenService extends BaseService {
   logger: ILogger;
 
   /**
+   * 字符串去首尾空白（null/undefined 返回空串）
+   */
+  private trimStr(value: any): string {
+    if (value === undefined || value === null) return '';
+    return String(value).trim();
+  }
+
+  /**
    * 第一步：接收并存储封箱信息
    */
   async savePackLog(params: CodeRelationRequestDTO) {
@@ -98,10 +106,10 @@ export class ItemCodePackLogOpenService extends BaseService {
       `接收到封箱信息，仓库号: ${warehouseno}, 批次号: ${storageno}, 产品货号: ${productno}, 数据条数: ${coderelationData.length}`
     );
 
-    // 获取箱码和产品码（过滤掉缺 productCode 的空项）
-    const boxCode = coderelationData[0]?.bigserialnumber;
+    // 获取箱码和产品码（过滤掉缺 productCode 的空项；统一 trim 去首尾空白）
+    const boxCode = this.trimStr(coderelationData[0]?.bigserialnumber);
     const productCodes = coderelationData
-      .map(item => item?.smallserialnumber)
+      .map(item => this.trimStr(item?.smallserialnumber))
       .filter((code: string) => code);
 
     // 箱码不能为空
@@ -115,9 +123,9 @@ export class ItemCodePackLogOpenService extends BaseService {
     }
 
     const packlog = new ItemCodePackLogEntity();
-    packlog.warehouseNo = warehouseno;
-    packlog.storageNo = storageno;
-    packlog.productNo = productno;
+    packlog.warehouseNo = this.trimStr(warehouseno);
+    packlog.storageNo = this.trimStr(storageno);
+    packlog.productNo = this.trimStr(productno);
     packlog.boxCode = boxCode;
     packlog.productCodes = productCodes;
     packlog.productQuantity = productCodes.length;
@@ -192,15 +200,27 @@ export class ItemCodePackLogOpenService extends BaseService {
       }
 
       //查找产品信息
-      const product = await this.productProductEntity.findOne({
+      // 货号两侧残留空白会导致精确匹配落空（MySQL 8 的 utf8mb4_0900_ai_ci 为 NO PAD 规则，
+      // '=' 不忽略尾随空格）：产线上传值与产品建档值都可能带空格，统一 trim 后匹配
+      const productNo = this.trimStr(packLog.productNo);
+      let product = await this.productProductEntity.findOne({
         // where: { productno: packLog.productNo },
-        where: { catNumber: packLog.productNo },
+        where: { catNumber: productNo },
       });
+      // 产品表历史货号也可能带尾随空格（如 'MS3-002-6 '），精确匹配不中时用 TRIM 兜底
+      if (!product && productNo) {
+        product = await this.productProductEntity
+          .createQueryBuilder('p')
+          .where('TRIM(p.catNumber) = :catNumber', { catNumber: productNo })
+          .getOne();
+      }
 
       if (!product) {
         this.logger.error(`未找到产品信息: ${packLog.productNo}`);
         throw new Error('未找到对应产品信息');
       }
+      // 回写归一化后的货号，避免历史带空格数据继续扩散
+      packLog.productNo = productNo;
 
       packLog.productId = product.id;
       packLog.productName = product.name;
