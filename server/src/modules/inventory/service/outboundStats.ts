@@ -238,7 +238,8 @@ export class InventoryOutboundStatsService extends BaseService {
         a.id,
         a.transferOrderNumber,
         a.fromDealerId,
-        a.fromDealerName,
+        /* 历史单/异常数据可能存在 fromDealerName 为空,用关联经销商名称兜底 */
+        COALESCE(NULLIF(a.fromDealerName, ''), fd.name) AS fromDealerName,
         fd.dealerCode AS fromDealerCode,
         a.toDealerId,
         a.toDealerName,
