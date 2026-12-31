@@ -161,7 +161,7 @@ function voiceStart() {
 }
 
 function voiceStop() {
-	if (!holding.value) return;
+	// 未真正起录（权限预检窗口 / onStart 前松手）也交给 voice.stop() 静默复位
 	voice.stop();
 }
 

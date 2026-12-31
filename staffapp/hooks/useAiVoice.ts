@@ -95,7 +95,7 @@ export function useAiVoice(options: UseAiVoiceOptions) {
 		{ canStart: () => !options.sending.value }
 	);
 
-	const { supported, recording, transcribing, simulated, elapsed } = voice;
+	const { supported, recording, starting, transcribing, simulated, elapsed } = voice;
 
 	const maxSeconds = Math.floor(MAX_VOICE_MS / 1000);
 
@@ -126,17 +126,18 @@ export function useAiVoice(options: UseAiVoiceOptions) {
 		return `按住说话松手直发（最长 ${maxSeconds} 秒，上滑取消 · 右滑转文字）`;
 	});
 
-	/** 进入语音模式：收起键盘（inputFocus=false） */
+	/** 进入语音模式：收起键盘（inputFocus=false），并触发统一录音权限预检 */
 	function enterVoiceMode() {
 		if (!supported.value || voiceMode.value) return;
 		voiceMode.value = true;
 		options.inputFocus.value = false;
 		options.onEnterVoice?.();
+		void voice.precheckPermission();
 	}
 
-	/** 退出语音模式：录音中先取消；可选重新聚焦输入框（切回文字模式） */
+	/** 退出语音模式：录音/预检中先取消；可选重新聚焦输入框（切回文字模式） */
 	function exitVoiceMode(focusInput = true) {
-		if (recording.value) cancelRecording();
+		cancelRecording();
 		voiceMode.value = false;
 		if (focusInput) {
 			options.inputFocus.value = false;
@@ -161,8 +162,8 @@ export function useAiVoice(options: UseAiVoiceOptions) {
 		gesture.value = "send";
 		releaseAction = "send";
 		const started = voice.start();
-		// 仅在真正起录成功时振动一次：起录失败/重复按下不会多振
-		if (started) triggerVoiceHaptic();
+		// 仅在真正起录成功时振动一次：权限预检等待/起录失败/重复按下不会多振
+		if (started && recording.value) triggerVoiceHaptic();
 		return started;
 	}
 
@@ -202,7 +203,11 @@ export function useAiVoice(options: UseAiVoiceOptions) {
 		gesture.value = "send";
 		pressStartX = null;
 		pressStartY = null;
-		if (!recording.value) return;
+		if (!recording.value) {
+			// 权限预检窗口松手：静默复位，不进入录音态、不提示
+			if (starting.value) voice.stop();
+			return;
+		}
 		if (action === "cancel") {
 			voice.cancel();
 			return;
@@ -211,12 +216,13 @@ export function useAiVoice(options: UseAiVoiceOptions) {
 		voice.stop();
 	}
 
-	/** 主动取消录音 */
+	/** 主动取消录音/尚未起录的预检态 */
 	function cancelRecording() {
 		gesture.value = "send";
 		pressStartX = null;
 		pressStartY = null;
 		if (recording.value) voice.cancel();
+		else if (starting.value) voice.stop();
 	}
 
 	/** 关闭弹层/离页时取消进行中的录音 */
@@ -237,6 +243,7 @@ export function useAiVoice(options: UseAiVoiceOptions) {
 		gesture,
 		supported,
 		recording,
+		starting,
 		transcribing,
 		simulated,
 		elapsed,

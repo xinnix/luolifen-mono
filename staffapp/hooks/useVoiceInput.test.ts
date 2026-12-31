@@ -17,7 +17,7 @@ import { MAX_VOICE_MS, useVoiceInput } from "./useVoiceInput";
 import { __resetExperienceStateForTest, startExperience } from "/@/mock/experience/state";
 
 async function flushPromises() {
-	for (let i = 0; i < 6; i++) await Promise.resolve();
+	for (let i = 0; i < 30; i++) await Promise.resolve();
 }
 
 function createRecorderStub(autoStart = true) {
@@ -50,8 +50,8 @@ function createRecorderStub(autoStart = true) {
 		emitStop(tempFilePath?: string) {
 			stopCb?.({ tempFilePath });
 		},
-		emitError(errMsg: string) {
-			errorCb?.({ errMsg });
+		emitError(errMsg: string, errno?: number) {
+			(errorCb as any)?.({ errMsg, errno });
 		},
 	};
 }
@@ -79,7 +79,31 @@ beforeEach(() => {
 
 afterEach(() => {
 	vi.useRealTimers();
+	vi.restoreAllMocks();
+	delete (globalThis as any).wx;
 });
+
+/** 为 uniMock 注入权限 API（getSetting / authorize） */
+function setupPermissionApis(options: {
+	record?: boolean;
+	authorizeSuccess?: boolean;
+	authorizeErrMsg?: string;
+}) {
+	uniMock.getSetting = vi.fn(
+		({ success }: { success: (res: { authSetting: Record<string, unknown> }) => void }) => {
+			success({
+				authSetting:
+					options.record === undefined ? {} : { "scope.record": options.record },
+			});
+		}
+	);
+	uniMock.authorize = vi.fn(
+		({ success, fail }: { success: () => void; fail: (err: { errMsg: string }) => void }) => {
+			if (options.authorizeSuccess) success();
+			else fail({ errMsg: options.authorizeErrMsg ?? "authorize:fail auth deny" });
+		}
+	);
+}
 
 describe("useVoiceInput 按住说话与 ASR 回落", () => {
 	it("录音能力不可用时 supported=false 且不起录", () => {
@@ -269,5 +293,211 @@ describe("useVoiceInput 按住说话与 ASR 回落", () => {
 		voice.stop();
 		await flushPromises();
 		expect(onTranscribed).toHaveBeenCalledWith("小芬，我今天最该先回访谁？");
+	});
+
+	it("体验模式即使存在权限 API 也不做预检，直接起录不阻断演示", () => {
+		startExperience("manager");
+		setupPermissionApis({ record: undefined, authorizeSuccess: false });
+		const voice = useVoiceInput(vi.fn());
+		expect(voice.start()).toBe(true);
+		expect(voice.recording.value).toBe(true);
+		expect(recorder.start).toHaveBeenCalledTimes(1);
+		expect(uniMock.showModal).not.toHaveBeenCalled();
+		expect(uniMock.authorize).not.toHaveBeenCalled();
+	});
+});
+
+describe("useVoiceInput 起录前录音权限预检", () => {
+	it("已授权（scope.record=true）：预加载后保持按住即录的同步体验，不弹窗不调 authorize", async () => {
+		setupPermissionApis({ record: true });
+		const voice = useVoiceInput(vi.fn());
+		await flushPromises();
+
+		expect(voice.start()).toBe(true);
+		expect(voice.recording.value).toBe(true);
+		expect(recorder.start).toHaveBeenCalledTimes(1);
+		expect(uniMock.showModal).not.toHaveBeenCalled();
+		expect(uniMock.authorize).not.toHaveBeenCalled();
+	});
+
+	it("未授权按压不起录不进入录音态：说明弹窗确认后 authorize 成功，提示再次按住；再次按压正常起录", async () => {
+		setupPermissionApis({ record: undefined, authorizeSuccess: true });
+		const voice = useVoiceInput(vi.fn());
+		await flushPromises();
+
+		expect(voice.start()).toBe(true);
+		await flushPromises();
+		// 未授权：不调用 recorder.start、不进入录音态
+		expect(recorder.start).not.toHaveBeenCalled();
+		expect(voice.recording.value).toBe(false);
+		expect(uniMock.showModal).toHaveBeenCalledTimes(1);
+		const confirmModal = uniMock.showModal.mock.calls[0][0];
+		expect(confirmModal.confirmText).toBe("去授权");
+		expect(confirmModal.content).toContain("语音输入需要使用麦克风");
+
+		// 用户点击「去授权」后才触发 uni.authorize
+		expect(uniMock.authorize).not.toHaveBeenCalled();
+		confirmModal.success({ confirm: true });
+		await flushPromises();
+
+		expect(uniMock.authorize).toHaveBeenCalledWith(
+			expect.objectContaining({ scope: "scope.record" })
+		);
+		expect(toastMock).toHaveBeenCalledWith("已开启麦克风权限，请再次按住说话");
+		// 授权成功后不自动起录，仍需用户再次按住
+		expect(recorder.start).not.toHaveBeenCalled();
+		expect(voice.recording.value).toBe(false);
+
+		// 再次按压：已授权缓存命中，同步起录
+		expect(voice.start()).toBe(true);
+		expect(voice.recording.value).toBe(true);
+		expect(recorder.start).toHaveBeenCalledTimes(1);
+	});
+
+	it("说明弹窗点「暂不」不起录、不调 authorize", async () => {
+		setupPermissionApis({ record: undefined, authorizeSuccess: true });
+		const voice = useVoiceInput(vi.fn());
+		await flushPromises();
+
+		voice.start();
+		await flushPromises();
+		expect(voice.starting.value).toBe(true);
+		uniMock.showModal.mock.calls[0][0].success({ confirm: false });
+		await flushPromises();
+
+		expect(uniMock.authorize).not.toHaveBeenCalled();
+		expect(recorder.start).not.toHaveBeenCalled();
+		expect(voice.recording.value).toBe(false);
+		expect(voice.starting.value).toBe(false);
+	});
+
+	it("authorize 拒绝（auth deny）→ 引导去设置页 openSetting，不起录", async () => {
+		setupPermissionApis({
+			record: undefined,
+			authorizeSuccess: false,
+			authorizeErrMsg: "authorize:fail auth deny",
+		});
+		const voice = useVoiceInput(vi.fn());
+		await flushPromises();
+
+		voice.start();
+		await flushPromises();
+		uniMock.showModal.mock.calls[0][0].success({ confirm: true });
+		await flushPromises();
+
+		expect(recorder.start).not.toHaveBeenCalled();
+		expect(voice.recording.value).toBe(false);
+		expect(voice.starting.value).toBe(false);
+		expect(uniMock.showModal).toHaveBeenCalledTimes(2);
+		const settingModal = uniMock.showModal.mock.calls[1][0];
+		expect(settingModal.confirmText).toBe("去设置");
+		settingModal.success({ confirm: true });
+		expect(uniMock.openSetting).toHaveBeenCalledTimes(1);
+	});
+
+	it("弹窗/预检期间松手静默复位：不误报失败、不自动起录、不卡态", async () => {
+		setupPermissionApis({ record: undefined, authorizeSuccess: true });
+		const voice = useVoiceInput(vi.fn());
+		await flushPromises();
+
+		voice.start();
+		await flushPromises();
+		expect(uniMock.showModal).toHaveBeenCalledTimes(1);
+		// 弹窗期间松手：静默复位
+		voice.stop();
+		expect(voice.starting.value).toBe(false);
+		expect(voice.recording.value).toBe(false);
+
+		// 随后用户点「去授权」：即使授权成功也不自动起录，仅提示再次按住
+		uniMock.showModal.mock.calls[0][0].success({ confirm: true });
+		await flushPromises();
+		expect(recorder.start).not.toHaveBeenCalled();
+		expect(voice.recording.value).toBe(false);
+		expect(toastMock).toHaveBeenCalledWith("已开启麦克风权限，请再次按住说话");
+		expect(toastMock).not.toHaveBeenCalledWith("录音失败，请重试");
+		expect(toastMock).not.toHaveBeenCalledWith("说话时间太短，请再说一次");
+
+		// 静默复位后可以再次按压并正常起录
+		expect(voice.start()).toBe(true);
+		expect(voice.recording.value).toBe(true);
+		expect(recorder.start).toHaveBeenCalledTimes(1);
+	});
+
+	it("隐私授权拒绝 → 提示同意隐私保护指引，不进入 scope 检查", async () => {
+		setupPermissionApis({ record: undefined, authorizeSuccess: true });
+		(globalThis as any).wx = {
+			getPrivacySetting: vi.fn(({ success }: any) =>
+				success({ needAuthorization: true })
+			),
+			requirePrivacyAuthorize: vi.fn(({ fail }: any) =>
+				fail({ errMsg: "privacy permission is not authorized" })
+			),
+		};
+		const voice = useVoiceInput(vi.fn());
+		await flushPromises();
+
+		voice.start();
+		await flushPromises();
+		expect(recorder.start).not.toHaveBeenCalled();
+		expect(voice.recording.value).toBe(false);
+		expect(uniMock.authorize).not.toHaveBeenCalled();
+		const modal = uniMock.showModal.mock.calls[0][0];
+		expect(modal.title).toBe("需要同意隐私保护指引");
+	});
+});
+
+describe("useVoiceInput 录音错误精确分类", () => {
+	it("errno 112 / privacy agreement → 隐私协议未声明：提示服务暂不可用，不弹 openSetting", () => {
+		const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+		const voice = useVoiceInput(vi.fn());
+		voice.start();
+		recorder.emitError(
+			"operateRecorder:fail api scope is not declared in the privacy agreement",
+			112
+		);
+
+		expect(voice.recording.value).toBe(false);
+		expect(toastMock).toHaveBeenCalledWith("语音服务暂不可用，请稍后再试");
+		expect(uniMock.showModal).not.toHaveBeenCalled();
+		expect(uniMock.openSetting).not.toHaveBeenCalled();
+		expect(errorSpy).toHaveBeenCalled();
+	});
+
+	it("privacy permission is not authorized → 提示同意隐私保护指引，不误判为 scope 拒绝", () => {
+		const voice = useVoiceInput(vi.fn());
+		voice.start();
+		recorder.emitError("privacy permission is not authorized");
+
+		expect(toastMock).not.toHaveBeenCalledWith("录音失败，请重试");
+		expect(uniMock.showModal).toHaveBeenCalledTimes(1);
+		const modal = uniMock.showModal.mock.calls[0][0];
+		expect(modal.title).toBe("需要同意隐私保护指引");
+		expect(modal.confirmText).toBe("去同意");
+		// 不引导 openSetting
+		modal.success({ confirm: true });
+		expect(uniMock.openSetting).not.toHaveBeenCalled();
+	});
+
+	it("auth deny 类 → 现有「去设置」弹窗引导 openSetting", () => {
+		const voice = useVoiceInput(vi.fn());
+		voice.start();
+		recorder.emitError("operateRecorder:fail auth deny");
+
+		expect(uniMock.showModal).toHaveBeenCalledTimes(1);
+		const modal = uniMock.showModal.mock.calls[0][0];
+		expect(modal.confirmText).toBe("去设置");
+		modal.success({ confirm: true });
+		expect(uniMock.openSetting).toHaveBeenCalledTimes(1);
+	});
+
+	it("其他错误 → 录音失败，请重试，不弹窗", () => {
+		const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+		const voice = useVoiceInput(vi.fn());
+		voice.start();
+		recorder.emitError("operateRecorder:fail system error");
+
+		expect(toastMock).toHaveBeenCalledWith("录音失败，请重试");
+		expect(uniMock.showModal).not.toHaveBeenCalled();
+		expect(errorSpy).toHaveBeenCalled();
 	});
 });

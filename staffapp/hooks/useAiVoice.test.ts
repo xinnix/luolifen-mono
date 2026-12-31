@@ -17,7 +17,7 @@ vi.mock("/@/utils/feedback", () => ({
 import { CANCEL_SLIDE_PX, EDIT_SLIDE_PX, formatVoiceDuration, useAiVoice } from "./useAiVoice";
 
 async function flushPromises() {
-	for (let i = 0; i < 6; i++) await Promise.resolve();
+	for (let i = 0; i < 12; i++) await Promise.resolve();
 }
 
 function createRecorderStub(autoStart = true) {
@@ -75,7 +75,31 @@ beforeEach(() => {
 afterEach(() => {
 	vi.useRealTimers();
 	vi.unstubAllGlobals();
+	delete (globalThis as any).wx;
 });
+
+function setupPermissionApis(options: {
+	record?: boolean;
+	authorizeSuccess?: boolean;
+	authorizeErrMsg?: string;
+}) {
+	const uniMock = (globalThis as any).uni;
+	uniMock.getSetting = vi.fn(
+		({ success }: { success: (res: { authSetting: Record<string, unknown> }) => void }) => {
+			success({
+				authSetting:
+					options.record === undefined ? {} : { "scope.record": options.record },
+			});
+		}
+	);
+	uniMock.authorize = vi.fn(
+		({ success, fail }: { success: () => void; fail: (err: { errMsg: string }) => void }) => {
+			if (options.authorizeSuccess) success();
+			else fail({ errMsg: options.authorizeErrMsg ?? "authorize:fail auth deny" });
+		}
+	);
+	return uniMock;
+}
 
 function setup(extra?: { onToText?: (text: string) => void }) {
 	const input = ref("");
@@ -226,6 +250,96 @@ describe("useAiVoice 瘦身语音手势（松手直发 / 上滑取消 / 右滑�
 		expect(ai.onVoicePressStart()).toBe(false);
 		expect(ai.recording.value).toBe(false);
 		expect(ai.voiceButtonLabel.value).toBe("小芬回复中…");
+	});
+});
+
+describe("useAiVoice 起录前录音权限预检", () => {
+	it("进入语音模式触发预检；未授权按压不起录，授权成功后再次按压正常起录", async () => {
+		const uniMock = setupPermissionApis({ record: undefined, authorizeSuccess: true });
+		const { ai, send } = setup();
+		await flushPromises();
+
+		ai.toggleVoiceMode();
+		await flushPromises();
+		expect(uniMock.showModal).toHaveBeenCalledTimes(1);
+		const enterModal = uniMock.showModal.mock.calls[0][0];
+		expect(enterModal.confirmText).toBe("去授权");
+		// 语音模式入口预检点「暂不」：不调用 authorize
+		enterModal.success({ confirm: false });
+		await flushPromises();
+		expect(uniMock.authorize).not.toHaveBeenCalled();
+
+		// 未授权按压：不起录、不进入录音态、不振动
+		expect(ai.onVoicePressStart({ touches: [{ clientX: 160, clientY: 600 }] })).toBe(true);
+		await flushPromises();
+		expect(ai.recording.value).toBe(false);
+		expect(ai.starting.value).toBe(true);
+		expect(recorder.start).not.toHaveBeenCalled();
+		expect(uniMock.vibrateShort).not.toHaveBeenCalled();
+
+		// 用户点「去授权」→ authorize 成功 → 提示再次按住，不自动起录
+		const pressModal = uniMock.showModal.mock.calls[1][0];
+		expect(pressModal.content).toContain("语音输入需要使用麦克风");
+		pressModal.success({ confirm: true });
+		await flushPromises();
+		expect(uniMock.authorize).toHaveBeenCalledWith(
+			expect.objectContaining({ scope: "scope.record" })
+		);
+		expect(toastMock).toHaveBeenCalledWith("已开启麦克风权限，请再次按住说话");
+		expect(recorder.start).not.toHaveBeenCalled();
+		expect(ai.recording.value).toBe(false);
+		expect(ai.starting.value).toBe(false);
+
+		// 再次按压：已授权缓存命中，同步起录并振动一次
+		expect(ai.onVoicePressStart({ touches: [{ clientX: 160, clientY: 600 }] })).toBe(true);
+		expect(ai.recording.value).toBe(true);
+		expect(recorder.start).toHaveBeenCalledTimes(1);
+		expect(uniMock.vibrateShort).toHaveBeenCalledTimes(1);
+
+		vi.advanceTimersByTime(1200);
+		ai.onVoicePressEnd({ changedTouches: [{ clientX: 160, clientY: 600 }] });
+		mallUploadMock.mockResolvedValue({ data: { text: "帮我查库存" } });
+		recorder.emitStop("/tmp/after-auth.mp3");
+		await flushPromises();
+		expect(send).toHaveBeenCalledWith("帮我查库存");
+	});
+
+	it("预检/弹窗期间松手静默复位：不自动起录、不误报、不卡态", async () => {
+		const uniMock = setupPermissionApis({ record: undefined, authorizeSuccess: true });
+		const { ai } = setup();
+		await flushPromises();
+
+		ai.onVoicePressStart({ touches: [{ clientX: 160, clientY: 600 }] });
+		await flushPromises();
+		expect(uniMock.showModal).toHaveBeenCalledTimes(1);
+		expect(ai.recording.value).toBe(false);
+		expect(ai.starting.value).toBe(true);
+
+		// 弹窗期间松手：静默复位
+		ai.onVoicePressEnd({ changedTouches: [{ clientX: 160, clientY: 600 }] });
+		expect(ai.starting.value).toBe(false);
+		expect(ai.recording.value).toBe(false);
+
+		uniMock.showModal.mock.calls[0][0].success({ confirm: true });
+		await flushPromises();
+		expect(recorder.start).not.toHaveBeenCalled();
+		expect(ai.recording.value).toBe(false);
+		expect(toastMock).not.toHaveBeenCalledWith("录音失败，请重试");
+		expect(toastMock).toHaveBeenCalledWith("已开启麦克风权限，请再次按住说话");
+	});
+
+	it("已授权（scope.record=true）：按住即录同步起录，不弹窗", async () => {
+		const uniMock = setupPermissionApis({ record: true });
+		const { ai } = setup();
+		await flushPromises();
+
+		ai.toggleVoiceMode();
+		await flushPromises();
+		expect(uniMock.showModal).not.toHaveBeenCalled();
+		expect(ai.onVoicePressStart({ touches: [{ clientX: 160, clientY: 600 }] })).toBe(true);
+		expect(ai.recording.value).toBe(true);
+		expect(recorder.start).toHaveBeenCalledTimes(1);
+		expect(uniMock.authorize).not.toHaveBeenCalled();
 	});
 });
 

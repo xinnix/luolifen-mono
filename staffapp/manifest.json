@@ -160,6 +160,9 @@
         "permission" : {
             "scope.userLocation" : {
                 "desc" : "你的位置信息将用于业绩登记的门店距离核验"
+            },
+            "scope.record" : {
+                "desc" : "用于语音输入，将你的语音转为文字"
             }
         },
         "requiredPrivateInfos" : ["getLocation"]
