@@ -296,6 +296,10 @@ describe('M3-R 顾客类事件样例键集守护（按 emit 代码逐字段构�
       brandId: 1,
       staffExtId: 301,
       phone: '13700000001',
+      // P1 美容师离职交接：可选身份键（旧消费方无感知）
+      personExtId: 88,
+      expertExtIds: [41, 42],
+      wecomUserids: ['wx_staff_301', 'wx_admin_5'],
     },
   };
 
@@ -303,6 +307,24 @@ describe('M3-R 顾客类事件样例键集守护（按 emit 代码逐字段构�
     for (const [type, payload] of Object.entries(customerSamples)) {
       expect(isContractClean(payload, type)).toEqual([]);
     }
+  });
+
+  it('staff.deactivated 契约登记 P1 可选身份键且旧三键保留', () => {
+    expect(OUTBOX_PAYLOAD_CONTRACT[OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED]).toEqual([
+      'brandId',
+      'staffExtId',
+      'phone',
+      'personExtId',
+      'expertExtIds',
+      'wecomUserids',
+    ]);
+    // 兼容旧形状：仅旧三键也 ⊆ 契约声明键
+    expect(
+      isContractClean(
+        { brandId: 1, staffExtId: 301, phone: '13700000001' },
+        OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED
+      )
+    ).toEqual([]);
   });
 
   it('isFirst 恒为 boolean（商城契约声明 z.boolean()）', () => {

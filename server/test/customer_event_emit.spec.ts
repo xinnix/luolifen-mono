@@ -195,6 +195,7 @@ describe('员工停用埋点（staff.deactivated）', () => {
     (svc as any).dealerDealerEntity = {
       findOneBy: jest.fn(async () => ({ id: 88, brandIds: ['1'] })),
     };
+    (svc as any).userExpertEntity = { find: jest.fn(async () => []) };
     (svc as any).updateUserRole = jest.fn(async () => undefined);
 
     await svc.update({ id: 5, status: 0 });
@@ -207,7 +208,79 @@ describe('员工停用埋点（staff.deactivated）', () => {
       staffExtId: 301,
       phone: '13700000001',
     });
+    // admin 无 personId → 省略 personExtId；无关联美容师/企微 → 空数组
+    expect(emitParams.payload).not.toHaveProperty('personExtId');
+    expect(emitParams.payload.expertExtIds).toEqual([]);
+    expect(emitParams.payload.wecomUserids).toEqual([]);
     expect(emitParams.dedupeKey).toMatch(/^staff-deactivated-301-\d+$/);
     expect(contractDeclared(emitParams.type, emitParams.payload)).toEqual([]);
+  });
+
+  it('update status=0：payload 补 personExtId / expertExtIds / wecomUserids（去重）', async () => {
+    const emits: any[] = [];
+    const svc: any = new BaseSysUserService();
+    (svc as any).mallOutboxService = {
+      emit: jest.fn(async (p: any) => {
+        emits.push(p);
+      }),
+    };
+    (svc as any).midwayCache = { del: jest.fn(async () => undefined) };
+    (svc as any).staffStaffEntity = {
+      find: jest.fn(async () => [
+        {
+          id: 301,
+          phone: '13700000001',
+          adminId: 5,
+          qywxUserId: 'wx_staff_301',
+        },
+        {
+          id: 302,
+          phone: '13700000002',
+          adminId: 5,
+          qywxUserId: 'wx_admin_5', // 与管理员重复
+        },
+      ]),
+    };
+    (svc as any).baseSysUserEntity = {
+      findOneBy: jest.fn(async () => ({
+        id: 5,
+        dealerId: 88,
+        phone: '13600000001',
+        personId: 88,
+        qywxUserId: 'wx_admin_5',
+      })),
+      save: jest.fn(async (v: any) => v),
+    };
+    (svc as any).dealerDealerEntity = {
+      findOneBy: jest.fn(async () => ({ id: 88, brandIds: ['1'] })),
+    };
+    (svc as any).userExpertEntity = {
+      find: jest.fn(async () => [
+        { id: 42, personId: 88, adminUserId: null, isDeleted: 0 },
+        { id: 31, personId: null, adminUserId: 5, isDeleted: 0 },
+        { id: 33, personId: 88, adminUserId: null, isDeleted: null },
+        { id: 60, personId: 88, adminUserId: null, isDeleted: 1 },
+      ]),
+    };
+    (svc as any).updateUserRole = jest.fn(async () => undefined);
+
+    await svc.update({ id: 5, status: 0 });
+
+    expect(emits).toHaveLength(2);
+    for (const emitParams of emits) {
+      expect(emitParams.type).toBe(OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED);
+      expect(emitParams.payload).toMatchObject({
+        brandId: 1,
+        personExtId: 88,
+        expertExtIds: [31, 33, 42],
+        wecomUserids: ['wx_staff_301', 'wx_admin_5'],
+      });
+      expect(contractDeclared(emitParams.type, emitParams.payload)).toEqual([]);
+    }
+    expect(emits.find(e => e.relatedId === 301).payload.phone).toBe('13700000001');
+    expect(emits.find(e => e.relatedId === 302).payload.phone).toBe('13700000002');
+    expect(svc.userExpertEntity.find).toHaveBeenCalledWith({
+      where: [{ personId: 88 }, { adminUserId: 5 }],
+    });
   });
 });

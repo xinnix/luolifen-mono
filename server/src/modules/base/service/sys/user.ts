@@ -12,8 +12,13 @@ import { CachingFactory, MidwayCache } from '@midwayjs/cache-manager';
 import { BaseSysRoleEntity } from '../../entity/sys/role';
 import { DealerDealerEntity } from '../../../dealer/entity/dealer';
 import { StaffStaffEntity } from '../../../staff/entity/staff';
+import { UserExpertEntity } from '../../../user/entity/expert';
 import { MallOutboxService } from '../../../mall/service/outbox';
 import { OUTBOX_EVENT_TYPES } from '../../../mall/open_mall_contract';
+import {
+  collectStaffDeactivatedWecomUserids,
+  queryActiveExpertExtIds,
+} from '../person';
 
 /**
  * 系统用户
@@ -42,6 +47,8 @@ export class BaseSysUserService extends BaseService {
   dealerDealerEntity: Repository<DealerDealerEntity>;
   @InjectEntityModel(StaffStaffEntity)
   staffStaffEntity: Repository<StaffStaffEntity>;
+  @InjectEntityModel(UserExpertEntity)
+  userExpertEntity: Repository<UserExpertEntity>;
 
   @Inject()
   mallOutboxService: MallOutboxService;
@@ -371,6 +378,21 @@ export class BaseSysUserService extends BaseService {
       const brandId = (dealer?.brandIds || [])
         .map(e => parseInt(e, 10))
         .find(e => !isNaN(e));
+      // P1 离职交接身份键（可选扩展）：personExtId 取管理员行 personId（无则省略），
+      // expertExtIds / wecomUserids 口径与 BasePersonService.setPersonStatus 一致。
+      const personExtIdRaw = Number(admin?.personId);
+      const personExtId =
+        Number.isFinite(personExtIdRaw) && personExtIdRaw > 0
+          ? personExtIdRaw
+          : null;
+      const expertExtIds = await queryActiveExpertExtIds(
+        this.userExpertEntity,
+        { personId: personExtId, adminIds: [Number(adminUserId)] }
+      );
+      const wecomUserids = collectStaffDeactivatedWecomUserids(
+        staffRows,
+        admin ? [admin] : []
+      );
       for (const staff of staffRows) {
         await this.mallOutboxService.emit({
           type: OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED,
@@ -378,6 +400,9 @@ export class BaseSysUserService extends BaseService {
             brandId: brandId ?? 0,
             staffExtId: staff.id,
             phone: staff.phone || admin?.phone || '',
+            ...(personExtId ? { personExtId } : {}),
+            expertExtIds,
+            wecomUserids,
           },
           brandId: brandId ?? 0,
           relatedType: 'staff_staff',
