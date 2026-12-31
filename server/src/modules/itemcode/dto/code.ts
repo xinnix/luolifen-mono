@@ -15,7 +15,7 @@ export interface CodeRelationItemDTO {
  * 处理结果响应
  */
 export interface CodeRelationErrorDTO {
-  code: string;
+  Code: string;
   smallSerialNumber: string;
   msg: string;
 }
