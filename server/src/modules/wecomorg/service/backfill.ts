@@ -5,9 +5,15 @@ import { InjectDataSource, InjectEntityModel } from '@midwayjs/typeorm';
 import { DataSource, In, Repository } from 'typeorm';
 import { BaseSysUserEntity } from '../../base/entity/sys/user';
 import { StaffStaffEntity } from '../../staff/entity/staff';
+import {
+  BasePersonService,
+  BindIdentityInput,
+  BindIdentityResult,
+} from '../../base/service/person';
 import { WecomOrgSyncLogEntity } from '../entity/log';
 import { WecomOrgModelService } from './model_service';
 import { OrgMember, OrgModel, orgNormalizePhone, orgTrimStr } from './model';
+import type { MemberBackfillOutcome } from './sync_engine';
 
 /** 格式化为本地时间 YYYY-MM-DD HH:mm:ss */
 function formatDateTime(d: Date = new Date()): string {
@@ -19,7 +25,7 @@ function formatDateTime(d: Date = new Date()): string {
 
 /** 冲突条目（原值非空且与模型 userid 不同 → 跳过不覆盖） */
 export interface BackfillConflict {
-  scope: 'base_sys_user' | 'staff_staff';
+  scope: 'base_sys_user' | 'staff_staff' | 'base_person_identity';
   target: string;
   name: string;
   phone: string;
@@ -313,6 +319,395 @@ export function planOrgBackfill(
   return plan;
 }
 
+/** 企微 userid 身份键写入计划项（base_person_identity） */
+export interface MemberIdentityWrite {
+  personId: number;
+  userid: string;
+  sourceTable: 'base_sys_user' | 'staff_staff';
+  sourceId: number;
+  name: string;
+  phone: string;
+}
+
+/** 单个成员的回填计划（成员写企微成功后立即执行） */
+export interface OrgMemberBackfillPlan {
+  adminUpdates: AdminQywxUpdate[];
+  adminUnchanged: number;
+  staffUpdates: StaffQywxUpdate[];
+  staffUnchanged: number;
+  staffCreates: StaffPlaceholderCreate[];
+  conflicts: BackfillConflict[];
+  failures: BackfillFailure[];
+  identities: MemberIdentityWrite[];
+}
+
+/**
+ * 纯逻辑：计算单个成员的自动回填计划（口径与 planOrgBackfill 完全一致）
+ *
+ * 与 planOrgBackfill 的差异仅为按单成员过滤：
+ * - adminRows 只需传入该成员 adminIds 的行；
+ * - staffRows 只需传入手机号/adminId/userid 相关的行（含冲突行）；
+ * - 成员关联多个 personId 时记冲突跳过写身份键，不猜。
+ */
+export function planMemberBackfill(
+  model: Pick<OrgModel, 'members'>,
+  member: OrgMember,
+  adminRows: any[],
+  staffRows: any[]
+): OrgMemberBackfillPlan {
+  const plan: OrgMemberBackfillPlan = {
+    adminUpdates: [],
+    adminUnchanged: 0,
+    staffUpdates: [],
+    staffUnchanged: 0,
+    staffCreates: [],
+    conflicts: [],
+    failures: [],
+    identities: [],
+  };
+
+  const adminById = new Map<number, any>();
+  for (const row of adminRows || []) {
+    adminById.set(Number(row.id), row);
+  }
+  const activeStaff = (staffRows || [])
+    .filter(s => Number(s.isDeleted ?? 0) !== 1)
+    .sort((a, b) => Number(a.id) - Number(b.id));
+
+  const members: OrgMember[] = model.members || [];
+  const phoneToMember = new Map<string, OrgMember>();
+  const adminIdToMember = new Map<number, OrgMember>();
+  for (const m of members) {
+    if (m.phone) phoneToMember.set(m.phone, m);
+    for (const id of m.adminIds || []) {
+      adminIdToMember.set(Number(id), m);
+    }
+  }
+
+  // 员工行归属：仅保留唯一命中当前成员的行；交叉命中多个成员记冲突
+  const linked: any[] = [];
+  let memberHasAnyStaff = false;
+  for (const s of activeStaff) {
+    const phone = orgNormalizePhone(s.phone);
+    const candidates = new Set<OrgMember>();
+    if (phone && phoneToMember.has(phone)) {
+      candidates.add(phoneToMember.get(phone) as OrgMember);
+    }
+    const aid = s.adminId == null ? null : Number(s.adminId);
+    if (aid != null && adminIdToMember.has(aid)) {
+      candidates.add(adminIdToMember.get(aid) as OrgMember);
+    }
+    if (candidates.size === 1) {
+      const m = [...candidates][0];
+      if (m.userid === member.userid) {
+        memberHasAnyStaff = true;
+        linked.push(s);
+      }
+    } else if (candidates.size > 1) {
+      const list = [...candidates];
+      if (list.some(m => m.userid === member.userid)) {
+        plan.conflicts.push({
+          scope: 'staff_staff',
+          target: `staff_staff#${s.id}`,
+          name: list.map(m => m.name).join('/'),
+          phone: orgTrimStr(s.phone),
+          userid: list.map(m => m.userid).join('/'),
+          current: orgTrimStr(s.qywxUserId),
+          reason:
+            '员工行同时匹配多个成员（手机号与 adminId 分属不同成员），跳过不写',
+        });
+      }
+    }
+  }
+
+  // a) base_sys_user
+  for (const aidInput of member.adminIds || []) {
+    const aid = Number(aidInput);
+    const row = adminById.get(aid);
+    if (!row) {
+      plan.failures.push({
+        scope: 'base_sys_user',
+        target: `base_sys_user#${aid}`,
+        errcode: 'ROW_MISSING',
+        errmsg: '管理员行不存在（可能已被删除）',
+      });
+      continue;
+    }
+    const current = orgTrimStr(row.qywxUserId);
+    if (!current) {
+      plan.adminUpdates.push({
+        adminId: aid,
+        userid: member.userid,
+        name: member.name,
+        phone: member.phone,
+        previous: '',
+      });
+    } else if (current === member.userid) {
+      plan.adminUnchanged++;
+    } else {
+      plan.conflicts.push({
+        scope: 'base_sys_user',
+        target: `base_sys_user#${aid}`,
+        name: member.name,
+        phone: member.phone,
+        userid: member.userid,
+        current,
+        reason: 'base_sys_user.qywxUserId 已有不同值，跳过不覆盖',
+      });
+    }
+  }
+
+  // b) staff_staff：成员关联员工端行
+  for (const s of linked) {
+    const current = orgTrimStr(s.qywxUserId);
+    if (!current) {
+      plan.staffUpdates.push({
+        staffId: Number(s.id),
+        userid: member.userid,
+        name: member.name,
+        phone: member.phone,
+        previous: '',
+      });
+    } else if (current === member.userid) {
+      plan.staffUnchanged++;
+    } else {
+      plan.conflicts.push({
+        scope: 'staff_staff',
+        target: `staff_staff#${s.id}`,
+        name: member.name,
+        phone: member.phone,
+        userid: member.userid,
+        current,
+        reason: 'staff_staff.qywxUserId 已有不同值，跳过不覆盖',
+      });
+    }
+  }
+
+  // c) 无关联员工行 → 补建占位行（与 planOrgBackfill 一致）
+  if (!memberHasAnyStaff) {
+    const occupied = activeStaff.find(
+      s => orgTrimStr(s.qywxUserId) === member.userid
+    );
+    if (occupied) {
+      plan.conflicts.push({
+        scope: 'staff_staff',
+        target: `staff_staff#${occupied.id}`,
+        name: member.name,
+        phone: member.phone,
+        userid: member.userid,
+        current: orgTrimStr(occupied.qywxUserId),
+        reason: '企微 userid 已被其他员工行占用，跳过新建占位行',
+      });
+    } else {
+      const adminIds = (member.adminIds || [])
+        .map(id => Number(id))
+        .filter(id => Number.isFinite(id) && id > 0);
+      const primaryAdminId = adminIds.length ? Math.min(...adminIds) : null;
+      let personId: number | null = null;
+      if (primaryAdminId != null) {
+        const primary = adminById.get(primaryAdminId);
+        if (primary && Number(primary.personId) > 0) {
+          personId = Number(primary.personId);
+        } else {
+          for (const aid of adminIds) {
+            const row = adminById.get(aid);
+            if (row && Number(row.personId) > 0) {
+              personId = Number(row.personId);
+              break;
+            }
+          }
+        }
+      }
+      const data = {
+        openid: '',
+        unionid: `qywx-${member.userid}`,
+        nickname: member.name || '',
+        avatar: '',
+        gender: 0,
+        phone: member.phone,
+        adminId: primaryAdminId,
+        personId,
+        qywxUserId: member.userid,
+        status: 1,
+        isDeleted: 0,
+      };
+      plan.staffCreates.push({
+        userid: member.userid,
+        name: member.name,
+        phone: member.phone,
+        adminId: primaryAdminId,
+        data,
+      });
+    }
+  }
+
+  // d) base_person_identity(wecom_userid)：仅当 personId 唯一可确定时写
+  const personIdSet = new Set<number>();
+  for (const aidInput of member.adminIds || []) {
+    const row = adminById.get(Number(aidInput));
+    if (row && Number(row.personId) > 0) {
+      personIdSet.add(Number(row.personId));
+    }
+  }
+  for (const s of linked) {
+    if (Number(s.personId) > 0) personIdSet.add(Number(s.personId));
+  }
+  const personIdList = Array.from(personIdSet).sort((a, b) => a - b);
+  let targetPersonId: number | null = null;
+  if (personIdList.length === 1) {
+    targetPersonId = personIdList[0];
+  } else if (personIdList.length > 1) {
+    plan.conflicts.push({
+      scope: 'base_person_identity',
+      target: `person:${member.userid}`,
+      name: member.name,
+      phone: member.phone,
+      userid: member.userid,
+      current: personIdList.join(','),
+      reason: '成员关联多个人员主档，跳过写 wecom_userid 身份键',
+    });
+  }
+  if (targetPersonId != null) {
+    const pushIdentity = (
+      sourceTable: 'base_sys_user' | 'staff_staff',
+      sourceId: number,
+      rowPersonId: any
+    ) => {
+      const bound = Number(rowPersonId);
+      if (Number.isFinite(bound) && bound > 0 && bound !== targetPersonId) {
+        plan.conflicts.push({
+          scope: 'base_person_identity',
+          target: `${sourceTable}#${sourceId}`,
+          name: member.name,
+          phone: member.phone,
+          userid: member.userid,
+          current: String(bound),
+          reason: `来源行已绑定其他人员主档（${bound}），跳过写 wecom_userid 身份键`,
+        });
+        return;
+      }
+      plan.identities.push({
+        personId: targetPersonId as number,
+        userid: member.userid,
+        sourceTable,
+        sourceId,
+        name: member.name,
+        phone: member.phone,
+      });
+    };
+    for (const aidInput of member.adminIds || []) {
+      const aid = Number(aidInput);
+      const row = adminById.get(aid);
+      if (!row) continue;
+      pushIdentity('base_sys_user', aid, row.personId);
+    }
+    for (const s of linked) {
+      pushIdentity('staff_staff', Number(s.id), s.personId);
+    }
+  }
+
+  return plan;
+}
+
+/** 单成员回填落库（逐条失败/冲突不中断；身份键写入走 BasePersonService.bindIdentity 唯一性校验） */
+async function applyOrgMemberBackfill(
+  plan: OrgMemberBackfillPlan,
+  adminRepo: Repository<BaseSysUserEntity>,
+  staffRepo: Repository<StaffStaffEntity>,
+  bindIdentity?: (input: BindIdentityInput) => Promise<BindIdentityResult>
+): Promise<MemberBackfillOutcome> {
+  let adminUpdated = 0;
+  let staffUpdated = 0;
+  let staffCreated = 0;
+  const conflicts: BackfillConflict[] = [...plan.conflicts];
+  const failures: BackfillFailure[] = [...plan.failures];
+
+  for (const item of plan.adminUpdates) {
+    try {
+      await adminRepo.update({ id: item.adminId }, { qywxUserId: item.userid });
+      adminUpdated++;
+    } catch (e: any) {
+      failures.push({
+        scope: 'base_sys_user',
+        target: `base_sys_user#${item.adminId}`,
+        errcode: 'UPDATE_FAILED',
+        errmsg: e?.message || String(e),
+      });
+    }
+  }
+  for (const item of plan.staffUpdates) {
+    try {
+      await staffRepo.update({ id: item.staffId }, { qywxUserId: item.userid });
+      staffUpdated++;
+    } catch (e: any) {
+      failures.push({
+        scope: 'staff_staff',
+        target: `staff_staff#${item.staffId}`,
+        errcode: 'UPDATE_FAILED',
+        errmsg: e?.message || String(e),
+      });
+    }
+  }
+  for (const item of plan.staffCreates) {
+    try {
+      await staffRepo.save({ ...item.data } as any);
+      staffCreated++;
+    } catch (e: any) {
+      failures.push({
+        scope: 'staff_staff',
+        target: `placeholder:${item.userid}`,
+        errcode: 'CREATE_FAILED',
+        errmsg: e?.message || String(e),
+      });
+    }
+  }
+
+  if (bindIdentity) {
+    for (const item of plan.identities) {
+      const target = `${item.sourceTable}#${item.sourceId}`;
+      try {
+        const res = await bindIdentity({
+          personId: item.personId,
+          identityType: 'wecom_userid',
+          identityValue: item.userid,
+          sourceTable: item.sourceTable,
+          sourceId: item.sourceId,
+          verified: 1,
+        });
+        if (!res.ok) {
+          if (res.reason === 'CONFLICT') {
+            conflicts.push({
+              scope: 'base_person_identity',
+              target,
+              name: item.name,
+              phone: item.phone,
+              userid: item.userid,
+              current: (res.conflictPersonIds || []).join(','),
+              reason: `wecom_userid ${item.userid} 已绑定其他人员主档，跳过不写`,
+            });
+          } else {
+            failures.push({
+              scope: 'base_person_identity',
+              target,
+              errcode: res.reason || 'INVALID',
+              errmsg: '写 wecom_userid 身份键参数不合法',
+            });
+          }
+        }
+      } catch (e: any) {
+        failures.push({
+          scope: 'base_person_identity',
+          target,
+          errcode: 'UPDATE_FAILED',
+          errmsg: e?.message || String(e),
+        });
+      }
+    }
+  }
+
+  return { adminUpdated, staffUpdated, staffCreated, conflicts, failures };
+}
+
 /** 将回写计划落库（逐条只写 qywxUserId 或插入占位行，任何失败记入 failures 不中断其它成员） */
 async function applyOrgBackfill(
   plan: OrgBackfillPlan,
@@ -446,6 +841,9 @@ export class WecomOrgBackfillService extends BaseService {
   modelService: WecomOrgModelService;
 
   @Inject()
+  basePersonService: BasePersonService;
+
+  @Inject()
   ctx: Context;
 
   @Logger()
@@ -490,6 +888,75 @@ export class WecomOrgBackfillService extends BaseService {
       orgTrimStr(admin.username) ||
       (operatorId ? `user#${operatorId}` : 'system');
     return { operatorId, operatorName };
+  }
+
+  /**
+   * 创建「成员写企微成功后立即回填」执行器：
+   * - 口径复用 planOrgBackfill（仅空值/同值写，不同值记冲突跳过并写日志）；
+   * - 额外写 base_person_identity(wecom_userid)（personId 唯一可确定时，经 bindIdentity 唯一性校验）；
+   * - 每次调用只查该成员相关行，幂等可重复执行；任何冲突/失败汇总返回，不抛错。
+   */
+  createMemberBackfiller(model: Pick<OrgModel, 'members'>) {
+    return async (
+      member: OrgMember,
+      action: 'created' | 'updated'
+    ): Promise<MemberBackfillOutcome> => {
+      const adminIds = Array.from(
+        new Set(
+          (member.adminIds || [])
+            .map(id => Number(id))
+            .filter(id => Number.isFinite(id) && id > 0)
+        )
+      );
+      const adminRows = adminIds.length
+        ? await this.adminEntity.find({ where: { id: In(adminIds) } })
+        : [];
+      const where: any[] = [{ qywxUserId: member.userid }];
+      if (member.phone) where.push({ phone: member.phone });
+      if (adminIds.length) where.push({ adminId: In(adminIds) });
+      const staffRows = await this.staffEntity.find({
+        where,
+        order: { id: 'ASC' },
+      } as any);
+      const plan = planMemberBackfill(
+        model,
+        member,
+        adminRows as any[],
+        staffRows as any[]
+      );
+      const bindIdentity = this.basePersonService?.bindIdentity
+        ? (input: BindIdentityInput) =>
+            this.basePersonService.bindIdentity(input)
+        : undefined;
+      const outcome = await applyOrgMemberBackfill(
+        plan,
+        this.adminEntity,
+        this.staffEntity,
+        bindIdentity
+      );
+      for (const c of outcome.conflicts || []) {
+        this.logger?.warn?.(
+          `[wecomorg] 自动回填冲突跳过：${c.scope} ${c.target || ''} userid=${
+            c.userid
+          } 现值=${c.current} ${c.reason || ''}`
+        );
+      }
+      for (const f of outcome.failures || []) {
+        this.logger?.warn?.(
+          `[wecomorg] 自动回填失败：${f.scope} ${f.target} ${f.errcode} ${f.errmsg}`
+        );
+      }
+      this.logger?.info?.(
+        `[wecomorg] 自动回填(${action}) ${member.userid} ${
+          member.name
+        }：adminUpdate=${outcome.adminUpdated || 0} staffUpdate=${
+          outcome.staffUpdated || 0
+        } staffCreate=${outcome.staffCreated || 0} conflicts=${
+          (outcome.conflicts || []).length
+        } failures=${(outcome.failures || []).length}`
+      );
+      return outcome;
+    };
   }
 
   /** 预览回写：只读计算将更新/新建/冲突的数量与清单，不改库 */

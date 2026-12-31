@@ -3687,6 +3687,11 @@ declare namespace Eps {
 		products(data?: any): Promise<any>;
 
 		/**
+		 * person_map
+		 */
+		person_map(data?: any): Promise<any>;
+
+		/**
 		 * 权限标识
 		 */
 		permission: {
@@ -3699,6 +3704,7 @@ declare namespace Eps {
 			transfers: string;
 			overview: string;
 			products: string;
+			person_map: string;
 		};
 
 		/**
@@ -3714,6 +3720,7 @@ declare namespace Eps {
 			transfers: boolean;
 			overview: boolean;
 			products: boolean;
+			person_map: boolean;
 		};
 
 		request: Service["request"];

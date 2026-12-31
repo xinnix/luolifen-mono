@@ -31,6 +31,7 @@ describe('OPEN_SCOPES 黄金清单', () => {
       'query:store_metrics',
       'query:guide_overview',
       'query:guide_stores',
+      'query:person_map',
       'staff:ticket',
       'write:guide_stores',
       'write:person_bind',
@@ -41,8 +42,8 @@ describe('OPEN_SCOPES 黄金清单', () => {
 });
 
 describe('OPEN_SCOPE_OPTIONS 与 OPEN_SCOPES 同源', () => {
-  it('选项数量与顺序恒等于 OPEN_SCOPES（17 项，含员工企微通知推送作用域）', () => {
-    expect(OPEN_SCOPES).toHaveLength(17);
+  it('选项数量与顺序恒等于 OPEN_SCOPES（18 项，含人员主档映射只读查询）', () => {
+    expect(OPEN_SCOPES).toHaveLength(18);
     expect(OPEN_SCOPE_OPTIONS).toHaveLength(OPEN_SCOPES.length);
     expect(OPEN_SCOPE_OPTIONS.map(o => o.value)).toEqual([...OPEN_SCOPES]);
   });
@@ -68,6 +69,7 @@ describe('OPEN_SCOPE_OPTIONS 与 OPEN_SCOPES 同源', () => {
     expect(labelOf('query:store_metrics')).toBe('只读查询·门店指标');
     expect(labelOf('query:guide_overview')).toBe('只读查询·美导巡店');
     expect(labelOf('query:guide_stores')).toBe('只读查询·美导服务门店');
+    expect(labelOf('query:person_map')).toBe('只读查询·人员主档映射');
     expect(labelOf('dict:read')).toBe('字典数据');
     expect(labelOf('write:guide_stores')).toBe('美导下辖门店调整');
     expect(labelOf('write:person_bind')).toBe('企微身份绑定写回');
@@ -124,6 +126,7 @@ describe('作用域分组派生（字典分组）', () => {
       'query:store_metrics',
       'query:guide_overview',
       'query:guide_stores',
+      'query:person_map',
     ]);
     expect(byGroup('write')).toEqual([
       'write:guide_stores',

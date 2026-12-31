@@ -18,6 +18,7 @@ describe('开放通道凭据只读 scope 补全 SQL', () => {
     const scripts = [
       readSql('open_credential_default_readonly_scopes_20261222.sql'),
       readSql('open_credential_guide_stores_scope_20261224.sql'),
+      readSql('open_credential_person_map_scope_20261231.sql'),
     ].join('\n');
     const appended = new Set<string>();
     const re = /CONCAT_WS\([^)]*?(?:NULLIF\(scopes,\s*''\)|scopes),\s*'([^']+)'\)/g;
@@ -39,6 +40,13 @@ describe('开放通道凭据只读 scope 补全 SQL', () => {
     const sql = readSql('open_credential_guide_stores_scope_20261224.sql');
     expect(sql).toContain("FIND_IN_SET('query:guide_stores', scopes)");
     expect(sql).toContain("remark LIKE '%美丽俱乐部%'");
+  });
+
+  it('20261231 person_map scope 脚本幂等且仅追加 query:person_map', () => {
+    const sql = readSql('open_credential_person_map_scope_20261231.sql');
+    expect(sql).toContain("FIND_IN_SET('query:person_map', scopes)");
+    expect(sql).toContain("remark LIKE '%美丽俱乐部%'");
+    expect(sql).toContain("'query:person_map'");
   });
 
   it('20261228 员工企微通知 scope 脚本幂等且仅追加启用凭据的 write:staff_notify', () => {

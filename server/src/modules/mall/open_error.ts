@@ -78,7 +78,7 @@ export interface OpenCredential {
 
 /**
  * 可调用接口 scope（凭据 scopes 字段的合法取值，simple-array 存储；
- * 字典/码四项 + 员工端只读查询九项 + 员工票 + 美导下辖关系写入一项 + 企微身份绑定写回一项,
+ * 字典/码四项 + 员工端只读查询十项 + 员工票 + 美导下辖关系写入一项 + 企微身份绑定写回一项,
  * 与 open_mall_contract 同源）
  *
  * 契约约定：
@@ -122,6 +122,7 @@ export const OPEN_SCOPE_LABELS: Record<OpenScope, string> = {
   'query:store_metrics': '只读查询·门店指标',
   'query:guide_overview': '只读查询·美导巡店',
   'query:guide_stores': '只读查询·美导服务门店',
+  'query:person_map': '只读查询·人员主档映射',
   'staff:ticket': '员工票签发',
   'write:guide_stores': '美导下辖门店调整',
   'write:person_bind': '企微身份绑定写回',

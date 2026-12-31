@@ -123,6 +123,7 @@ describe('store_metrics 契约注册', () => {
         'inventory',
         'overview',
         'performance',
+        'person_map',
         'products',
         'store_metrics',
         'transfers',
