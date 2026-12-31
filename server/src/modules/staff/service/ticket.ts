@@ -1,10 +1,13 @@
 import { Provide, Inject, Logger, ILogger } from '@midwayjs/core';
+import { CoolCommException } from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
 import { Repository, Like, Equal } from 'typeorm';
 import * as jwt from 'jsonwebtoken';
 import { randomUUID } from 'crypto';
 import { Context } from '@midwayjs/koa';
 import { StaffScopeService, StaffScope } from './scope';
+import { StaffIdentityService } from './identity';
+import { StaffLoginService } from './login';
 import { OpenAppCredentialEntity } from '../../mall/entity/credential';
 import { BrandBrandEntity } from '../../brand/entity/brand';
 import { BrandConfEntity } from '../../brand/entity/conf';
@@ -27,6 +30,16 @@ export interface StaffTicketResult {
   brand: { id: number; name: string };
   /** 有效秒数 */
   expiresIn: number;
+  /**
+   * 切换身份时附带的员工会话凭据(仅当传入的 staffId 与当前登录员工不同时返回)；
+   * 结构同登录接口的 token 结果，员工端用它写入新身份的登录态。
+   */
+  staffSession?: {
+    token: string;
+    expire: number;
+    refreshToken: string;
+    refreshExpire: number;
+  };
 }
 
 /**
@@ -61,6 +74,12 @@ export class StaffTicketService {
   @Inject()
   staffScopeService: StaffScopeService;
 
+  @Inject()
+  staffIdentityService: StaffIdentityService;
+
+  @Inject()
+  staffLoginService: StaffLoginService;
+
   /** 签发凭据候选,进程内 60 秒缓存;按员工品牌在候选里挑覆盖者(支持多凭据分品牌) */
   private issuerCache: {
     candidates: {
@@ -81,8 +100,9 @@ export class StaffTicketService {
 
   /**
    * 签发员工票
+   * @param staffId 可选：切换到同人名下另一员工身份(to staff_staff.id)；不传时行为与原逻辑一致
    */
-  async issue(): Promise<StaffTicketResult> {
+  async issue(staffId?: number): Promise<StaffTicketResult> {
     const staffUserId = this.ctx.staff?.id;
     if (!staffUserId) {
       throw new Error('登录态缺失');
@@ -91,14 +111,36 @@ export class StaffTicketService {
     // 1. 限流(10 次/分钟,防刷)
     this.checkRateLimit(staffUserId);
 
+    // 1.5 切换目标校验:必须属于当前登录员工的同人身份集合,禁止跨人切票
+    let targetStaffId: number = staffUserId;
+    if (staffId !== undefined && staffId !== null) {
+      const parsed = Number(staffId);
+      if (!Number.isInteger(parsed) || parsed <= 0) {
+        throw new CoolCommException('身份参数不合法', 400);
+      }
+      if (parsed !== Number(staffUserId)) {
+        const allowed = await this.staffIdentityService.canSwitchTo(
+          Number(staffUserId),
+          parsed
+        );
+        if (!allowed) {
+          this.logger.warn(
+            `员工票签发失败 staffUserId=${staffUserId} targetStaffId=${parsed} reason=IDENTITY_FORBIDDEN 目标身份不属于本人`
+          );
+          throw new CoolCommException('不能切换到非本人身份', 403);
+        }
+        targetStaffId = parsed;
+      }
+    }
+
     // 2. 范围解析(状态校验在解析内部;解析不到即账号不可用)
     const scope = await this.staffScopeService.resolveByStaffUserId(
-      staffUserId
+      targetStaffId
     );
     if (!scope) {
       // 生产加固(2026-12-11):失败分支留诊断日志,文案与 throw 行为不变
       this.logger.warn(
-        `员工票签发失败 staffUserId=${staffUserId} reason=ACCOUNT_UNAVAILABLE 范围解析失败,账号不可用`
+        `员工票签发失败 staffUserId=${targetStaffId} reason=ACCOUNT_UNAVAILABLE 范围解析失败,账号不可用`
       );
       throw new Error('账号不可用,请联系管理员');
     }
@@ -159,12 +201,25 @@ export class StaffTicketService {
       }
     );
 
-    return {
+    const result: StaffTicketResult = {
       ticket,
       mallBaseUrl: conf.mallBaseUrl,
       brand: { id: brand.id, name: brand.name },
       expiresIn: STAFF_TICKET_TTL_SECONDS,
     };
+
+    // 7. 切换身份:附带目标身份的员工会话凭据,便于员工端同步切换登录态
+    if (targetStaffId !== Number(staffUserId)) {
+      const session = await this.staffLoginService.token({ id: targetStaffId });
+      result.staffSession = {
+        token: session.token,
+        expire: session.expire,
+        refreshToken: session.refreshToken,
+        refreshExpire: session.refreshExpire,
+      };
+    }
+
+    return result;
   }
 
   /**
