@@ -20,6 +20,8 @@ import { OrgProjectionService } from '../../service/projection';
  * - wecomorg:orgSync:departments:batch-delete POST /departments/batch-delete（批量删除企微部门，逐条结果）
  * - wecomorg:orgSync:backfill:preview POST /backfill/preview（只读预览回写）
  * - wecomorg:orgSync:backfill         POST /backfill（确认执行回写）
+ * - wecomorg:orgSync:projection:full   POST /projection/full（手动触发全量组织投影）
+ * - wecomorg:orgSync:projection:status GET /projection/status（组织投影水位/版本状态）
  * - wecomorg:orgSync:logs            GET /logs（携带 id 时返回详情）、GET /logs/:id
  * 注意：权限中间件按 URL 精确匹配，非超管访问 GET /logs/:id 会因动态段无法匹配；
  * 前端详情统一走 GET /logs?id=<id>，/logs/:id 保留给 API 语义与超管调用。
