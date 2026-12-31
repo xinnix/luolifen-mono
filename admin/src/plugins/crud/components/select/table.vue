@@ -30,7 +30,11 @@
 		</template>
 
 		<template v-else>
-			<div class="cl-select-table__picker-inner" @click="open">
+			<div
+				class="cl-select-table__picker-inner"
+				:class="{ 'is-disabled': disabled }"
+				@click="onPickerClick"
+			>
 				<span v-if="isEmpty(data)" class="placeholder">{{
 					placeholder || $t('请选择')
 				}}</span>
@@ -59,7 +63,7 @@
 					</template>
 				</template>
 
-				<el-icon v-if="!isEmpty(data)" @click.stop="remove()">
+				<el-icon v-if="!isEmpty(data) && !disabled" @click.stop="remove()">
 					<circle-close />
 				</el-icon>
 			</div>
@@ -183,6 +187,11 @@ const props = defineProps({
 		type: Boolean,
 		default: true
 	},
+	// 是否禁用（禁用时不可打开选择弹窗、不可移除已选）
+	disabled: {
+		type: Boolean,
+		default: false
+	},
 	// 列
 	columns: {
 		type: Array as PropType<ClTable.Column[]>,
@@ -301,8 +310,15 @@ function onSelectionChange(arr: Item[]) {
 	selection.value = selection.value.filter(e => !ids.includes(e[dict.id]!)).concat(...arr);
 }
 
+// 点击选择器
+function onPickerClick() {
+	if (props.disabled) return;
+	open();
+}
+
 // 打开选择弹窗
 function open() {
+	if (props.disabled) return;
 	visible.value = true;
 
 	// 清空数据

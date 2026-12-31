@@ -407,6 +407,57 @@ export class BaseSysUserService extends BaseService {
   }
 
   /**
+   * 按管理员账号停用（供美容师离职等无人员主档场景复用）：
+   * 停用 base_sys_user、名下 staff_staff，并发送 staff.deactivated。
+   * 幂等：已停用的行不重复写；任何异常不阻断调用方主流程。
+   */
+  async deactivateByAdminId(adminUserId: number): Promise<void> {
+    const id = Number(adminUserId);
+    if (!Number.isFinite(id) || id <= 0) {
+      return;
+    }
+    try {
+      const admin = await this.baseSysUserEntity.findOneBy({ id });
+      if (admin && Number(admin.status) !== 0) {
+        await this.baseSysUserEntity.update({ id }, { status: 0 });
+      }
+      try {
+        await this.midwayCache?.del?.(`admin:token:${id}`);
+      } catch (err: any) {
+        console.warn(
+          `[员工停用] 清理管理员 ${id} token 缓存失败（不阻断停用）`,
+          err?.message || err
+        );
+      }
+      const staffRows = await this.staffStaffEntity.find({
+        where: { adminId: id },
+      });
+      for (const staff of staffRows || []) {
+        if (Number(staff.status) === 0) {
+          continue;
+        }
+        try {
+          await this.staffStaffEntity.update(
+            { id: Number(staff.id) },
+            { status: 0 }
+          );
+        } catch (err: any) {
+          console.warn(
+            `[员工停用] 停用员工 ${staff.id} 失败（不阻断停用）`,
+            err?.message || err
+          );
+        }
+      }
+    } catch (err: any) {
+      console.warn(
+        `[员工停用] 按管理员 ${id} 停用失败（不阻断停用）`,
+        err?.message || err
+      );
+    }
+    await this.emitStaffDeactivated(id);
+  }
+
+  /**
    * M3-R 停用事件：adminId 反查名下员工小程序行，逐行发 staff.deactivated；
    * 无 staff_staff 行（纯后台/专家/美导身份）时也发一条，省略 staffExtId，
    * 身份键走 personExtId/expertExtIds/wecomUserids。

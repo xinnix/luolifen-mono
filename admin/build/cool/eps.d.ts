@@ -9193,6 +9193,11 @@ declare namespace Eps {
 		importExperts(data?: any): Promise<any>;
 
 		/**
+		 * storeHistory
+		 */
+		storeHistory(data?: any): Promise<any>;
+
+		/**
 		 * syncDealerId
 		 */
 		syncDealerId(data?: any): Promise<any>;
@@ -9244,6 +9249,7 @@ declare namespace Eps {
 			bindCandidates: string;
 			bindAdminUser: string;
 			importExperts: string;
+			storeHistory: string;
 			syncDealerId: string;
 			migrate: string;
 			delete: string;
@@ -9262,6 +9268,7 @@ declare namespace Eps {
 			bindCandidates: boolean;
 			bindAdminUser: boolean;
 			importExperts: boolean;
+			storeHistory: boolean;
 			syncDealerId: boolean;
 			migrate: boolean;
 			delete: boolean;

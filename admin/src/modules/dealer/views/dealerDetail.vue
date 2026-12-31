@@ -142,7 +142,10 @@
 						<el-table-column label="操作" width="220" fixed="right">
 							<template #default="{ row }">
 								<el-button type="primary" link size="small" @click="openExpertDialog(row)">编辑</el-button>
-								<el-button type="warning" link size="small" @click="openExpertMigrate(row)">迁移</el-button>
+								<el-tooltip v-if="Number(row.status) === 1" content="请先办理离职后再入职新门店" placement="top">
+									<span><el-button type="warning" link size="small" disabled>迁移</el-button></span>
+								</el-tooltip>
+								<el-button v-else type="warning" link size="small" @click="openExpertMigrate(row)">迁移</el-button>
 								<el-button type="danger" link size="small" @click="deleteExpert(row)">删除</el-button>
 							</template>
 						</el-table-column>
@@ -555,9 +558,15 @@ async function submitExpert() {
 	if (!valid) return;
 	expertDlg.submitting = true;
 	try {
-		const d: any = { ...expertDlg.form, dealerId: dealerId.value, dealerName: dealerInfo.value?.name || '' };
-		if (expertDlg.isEdit) await service.user.expert.update(d);
-		else await service.user.expert.add(d);
+		const d: any = { ...expertDlg.form };
+		if (expertDlg.isEdit) {
+			// 编辑仅提交表单字段，避免携带 dealerName 等触发在职门店不可变校验
+			await service.user.expert.update(d);
+		} else {
+			d.dealerId = dealerId.value;
+			d.dealerName = dealerInfo.value?.name || '';
+			await service.user.expert.add(d);
+		}
 		ElMessage.success(expertDlg.isEdit ? '更新成功' : '新增成功');
 		expertDlg.visible = false; await fetchExpertList();
 	} catch (err: any) { ElMessage.error(err.message || '操作失败'); } finally { expertDlg.submitting = false; }
@@ -589,6 +598,10 @@ const expertMigrateDlg = reactive({
 });
 
 async function openExpertMigrate(row: any) {
+	if (Number(row?.status) === 1) {
+		ElMessage.warning('请先办理离职后再入职新门店');
+		return;
+	}
 	expertMigrateDlg.visible = true;
 	expertMigrateDlg.expertId = row.id;
 	expertMigrateDlg.expertName = row.name || '';
