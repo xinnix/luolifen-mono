@@ -1,7 +1,9 @@
 import {
   ClaimResultSchema,
   EXAMPLE_CLAIM_RESULT,
+  EXAMPLE_ORG_PROJECTION_PAYLOAD,
   ExpertDictSchema,
+  OrgProjectionPayloadSchema,
   OUTBOX_EVENT_TYPES,
   OUTBOX_PAYLOAD_CONTRACT,
   WARNING_KIND_MAP,
@@ -29,9 +31,10 @@ const isContractClean = (payload: Record<string, unknown>, type: string) => {
 };
 
 describe('OUTBOX_PAYLOAD_CONTRACT 覆盖', () => {
-  it('覆盖全部 14 个事件类型（8 货 + 5 顾客类 M3-R + 1 员工积分 D5-A）', () => {
+  it('覆盖全部 15 个事件类型（8 货 + 5 顾客类 M3-R + 1 员工积分 D5-A + 1 组织投影）', () => {
     const types = Object.values(OUTBOX_EVENT_TYPES);
-    expect(types).toHaveLength(14);
+    expect(types).toHaveLength(15);
+    expect(OUTBOX_EVENT_TYPES.ORG_PROJECTION).toBe('org.projection');
     expect(Object.keys(OUTBOX_PAYLOAD_CONTRACT).sort()).toEqual([...types].sort());
   });
 });
@@ -343,6 +346,58 @@ describe('M3-R 顾客类事件样例键集守护（按 emit 代码逐字段构�
     expect(main).not.toEqual(first);
     expect(main.startsWith('points-claimed-')).toBe(true);
     expect(first.startsWith('points-claimed-first-')).toBe(true);
+  });
+});
+
+describe('item 232 P1 组织/人员投影事件契约（org.projection）', () => {
+  it('OUTBOX_PAYLOAD_CONTRACT 声明 4 键且示例过 schema', () => {
+    expect(OUTBOX_PAYLOAD_CONTRACT[OUTBOX_EVENT_TYPES.ORG_PROJECTION]).toEqual([
+      'revision',
+      'generatedAt',
+      'full',
+      'members',
+    ]);
+    const res = OrgProjectionPayloadSchema.safeParse(EXAMPLE_ORG_PROJECTION_PAYLOAD);
+    expect(res.success).toBe(true);
+  });
+
+  it('成员载荷键齐全、无多余键（与 meiliclub 侧逐字段对齐）', () => {
+    const members: Record<string, unknown>[] = [
+      {
+        personExtId: 500,
+        name: '张三',
+        phone: '13800138000',
+        wecomUserid: 'u10',
+        title: '美容师',
+        roles: ['expert', 'guide'],
+        status: 1,
+        expertExtIds: [30, 31],
+        guideExtIds: [40],
+        staffExtIds: [1, 2],
+        baseUserIds: [10],
+        storeExternalIds: [88],
+        dealerExternalIds: [25, 88],
+        wecomDeptIds: ['88'],
+      },
+    ];
+    expect(
+      isContractClean(
+        {
+          revision: EXAMPLE_ORG_PROJECTION_PAYLOAD.revision,
+          generatedAt: EXAMPLE_ORG_PROJECTION_PAYLOAD.generatedAt,
+          full: EXAMPLE_ORG_PROJECTION_PAYLOAD.full,
+          members,
+        },
+        OUTBOX_EVENT_TYPES.ORG_PROJECTION
+      )
+    ).toEqual([]);
+    expect(Object.keys(members[0]).sort()).toEqual(
+      [
+        'personExtId', 'name', 'phone', 'wecomUserid', 'title', 'roles',
+        'status', 'expertExtIds', 'guideExtIds', 'staffExtIds', 'baseUserIds',
+        'storeExternalIds', 'dealerExternalIds', 'wecomDeptIds',
+      ].sort()
+    );
   });
 });
 

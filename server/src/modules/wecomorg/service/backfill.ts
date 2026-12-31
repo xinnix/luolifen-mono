@@ -14,6 +14,7 @@ import { WecomOrgSyncLogEntity } from '../entity/log';
 import { WecomOrgModelService } from './model_service';
 import { OrgMember, OrgModel, orgNormalizePhone, orgTrimStr } from './model';
 import type { MemberBackfillOutcome } from './sync_engine';
+import { OrgProjectionService } from './projection';
 
 /** 格式化为本地时间 YYYY-MM-DD HH:mm:ss */
 function formatDateTime(d: Date = new Date()): string {
@@ -844,6 +845,9 @@ export class WecomOrgBackfillService extends BaseService {
   basePersonService: BasePersonService;
 
   @Inject()
+  orgProjectionService: OrgProjectionService;
+
+  @Inject()
   ctx: Context;
 
   @Logger()
@@ -1062,6 +1066,14 @@ export class WecomOrgBackfillService extends BaseService {
     this.logger?.info?.(
       `[wecomorg] 回写企微 userid 完成：adminUpdate=${result.stats.adminUpdate} staffUpdate=${result.stats.staffUpdate} staffCreate=${result.stats.staffCreate} conflicts=${result.stats.conflicts} failures=${result.stats.failures} status=${status}`
     );
+    // 回写成功后主动触发一次组织人员投影（增量；失败不影响回写结果）
+    try {
+      await this.orgProjectionService?.triggerAfterOrgSync?.();
+    } catch (e: any) {
+      this.logger?.warn?.(
+        `[wecomorg] 回写后触发组织投影失败（忽略）：${e?.message || e}`
+      );
+    }
     return { logId, status, ...result };
   }
 }

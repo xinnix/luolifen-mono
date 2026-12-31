@@ -1,0 +1,50 @@
+{
+  "description": "item 232 P1 组织/人员投影事件（org.projection）黄金载荷：与 mall/open_mall_contract OrgProjectionPayloadSchema 与 OUTBOX_PAYLOAD_CONTRACT 同步；字段名与 meiliclub shared 逐字一致，不可改。members 成员聚合以 base_person 为主（一人多身份合并一条；无主档来源行按手机号/企微 userid 归并或 personExtId=null 单独成条）。",
+  "examples": {
+    "FULL": {
+      "revision": "2026-12-31 10:00:00#1",
+      "generatedAt": "2026-12-31T02:00:00.000Z",
+      "full": true,
+      "members": [
+        {
+          "personExtId": 500,
+          "name": "张三",
+          "phone": "13800138000",
+          "wecomUserid": "u10",
+          "title": "美容师",
+          "roles": ["expert", "guide"],
+          "status": 1,
+          "expertExtIds": [30, 31],
+          "guideExtIds": [40],
+          "staffExtIds": [1, 2],
+          "baseUserIds": [10],
+          "storeExternalIds": [88],
+          "dealerExternalIds": [25, 88],
+          "wecomDeptIds": ["88"]
+        },
+        {
+          "personExtId": null,
+          "name": "无主档员工",
+          "phone": "13700137000",
+          "wecomUserid": null,
+          "title": "员工",
+          "roles": [],
+          "status": 1,
+          "expertExtIds": [],
+          "guideExtIds": [],
+          "staffExtIds": [9],
+          "baseUserIds": [],
+          "storeExternalIds": [],
+          "dealerExternalIds": [25],
+          "wecomDeptIds": []
+        }
+      ]
+    },
+    "INCREMENTAL": {
+      "revision": "2026-12-31 10:05:00#1",
+      "generatedAt": "2026-12-31T02:05:00.000Z",
+      "full": false,
+      "members": []
+    }
+  }
+}

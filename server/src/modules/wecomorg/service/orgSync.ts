@@ -24,6 +24,7 @@ import {
   errorDetail,
 } from './client';
 import { runOrgCleanup, runOrgSync, SyncProgress } from './sync_engine';
+import { OrgProjectionService } from './projection';
 import {
   GroupWecomService,
   WecomNotConfiguredError,
@@ -107,6 +108,9 @@ export class WecomOrgSyncService extends BaseService {
 
   @Inject()
   groupWecomService: GroupWecomService;
+
+  @Inject()
+  orgProjectionService: OrgProjectionService;
 
   @Inject()
   ctx: Context;
@@ -838,6 +842,19 @@ export class WecomOrgSyncService extends BaseService {
       this.logger?.error?.(
         `[wecomorg] 写入任务 #${logId} 结束状态失败：${e?.message || e}`
       );
+    }
+
+    // 同步/清理完成后主动触发一次组织人员投影（增量；失败不影响同步结果）
+    if (finalStatus !== 'FAILED') {
+      try {
+        await this.orgProjectionService?.triggerAfterOrgSync?.();
+      } catch (e: any) {
+        this.logger?.warn?.(
+          `[wecomorg] 任务 #${logId} 完成后触发组织投影失败（忽略）：${
+            e?.message || e
+          }`
+        );
+      }
     }
   }
 

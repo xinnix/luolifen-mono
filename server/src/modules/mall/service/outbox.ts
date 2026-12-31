@@ -11,6 +11,7 @@ import { BrandConfEntity } from '../../brand/entity/conf';
 import { computeOpenSign } from './sign';
 import {
   OutboxEventType,
+  OUTBOX_EVENT_TYPES,
   OUTBOX_PAYLOAD_CONTRACT,
 } from '../open_mall_contract';
 import { isStaging } from '../../../comm/env';
@@ -130,7 +131,37 @@ export class MallOutboxService {
         `[事件发件箱] 品牌 ${params.brandId} 未完成美丽俱乐部凭据/地址配置，事件 ${params.type} 将进入重试或死信`
       );
     }
+    await this.enqueueRow(params, resolved);
+  }
 
+  /**
+   * 集团级事件入队（如 org.projection）：载荷不带 brandId、跨品牌不按品牌过滤。
+   * 取启用且备注含「美丽俱乐部」的凭据（优先 brandIds 含 '*' 者），并取该凭据
+   * 品牌对应的 brand_conf.mallBaseUrl（无命中则取任一配置了 mallBaseUrl 的品牌）。
+   */
+  async emitGroup(params: Omit<OutboxEmitParams, 'brandId'>): Promise<void> {
+    let resolved: OutboxTarget = { appId: null, target: null };
+    try {
+      resolved = await this.resolveGroupTarget();
+    } catch (e) {
+      this.logger.warn(
+        `[事件发件箱] 集团级事件 ${params.type} 目标解析失败，事件仍落库`,
+        e
+      );
+    }
+    if (!resolved.appId || !resolved.target) {
+      this.logger.warn(
+        `[事件发件箱] 集团级事件 ${params.type} 未完成美丽俱乐部凭据/地址配置，将进入重试或死信`
+      );
+    }
+    await this.enqueueRow(params, resolved);
+  }
+
+  /** 组装发件箱行、做契约漂移告警并幂等落库（emit / emitGroup 共用） */
+  private async enqueueRow(
+    params: Omit<OutboxEmitParams, 'brandId'> & { brandId?: number },
+    resolved: OutboxTarget
+  ): Promise<void> {
     const row: Partial<OpenNotifyOutboxEntity> = {
       eventId: params.dedupeKey || `${params.type}-${crypto.randomUUID()}`,
       type: params.type,
@@ -235,27 +266,39 @@ export class MallOutboxService {
       return true; // 已投递/死信不重复投递
     }
     try {
-      if (!row.targetAppId) {
+      // 集团级事件（org.projection）载荷不带 brandId：若落行时凭据尚未配置，
+      // 投递时按集团凭据口径补解析一次，避免配置补齐后旧行仍永久失败。
+      let targetAppId = row.targetAppId;
+      let groupTarget: string | null = null;
+      if (!targetAppId && row.type === OUTBOX_EVENT_TYPES.ORG_PROJECTION) {
+        const group = await this.resolveGroupTarget();
+        targetAppId = group.appId;
+        groupTarget = group.target;
+      }
+      if (!targetAppId) {
         throw new Error('目标商城凭据 AppId 未配置');
       }
-      const cached = this.credentialCache.get(row.targetAppId);
+      const cached = this.credentialCache.get(targetAppId);
       let appSecret = cached?.appSecret;
       if (!cached || cached.expireAt < Date.now()) {
         const cred = await this.credentialEntity.findOneBy({
-          appId: row.targetAppId,
+          appId: targetAppId,
           status: 1,
         });
         if (!cred) {
-          throw new Error(`投递凭据 ${row.targetAppId} 不存在或已禁用`);
+          throw new Error(`投递凭据 ${targetAppId} 不存在或已禁用`);
         }
         appSecret = cred.appSecret;
-        this.credentialCache.set(row.targetAppId, {
+        this.credentialCache.set(targetAppId, {
           appSecret,
           expireAt: Date.now() + MallOutboxService.CREDENTIAL_TTL_MS,
         });
       }
 
-      const target = await this.resolveDeliveryTarget(row);
+      let target = groupTarget || (await this.resolveDeliveryTarget(row));
+      if (!target && row.type === OUTBOX_EVENT_TYPES.ORG_PROJECTION) {
+        target = (await this.resolveGroupTarget()).target;
+      }
       if (!target) {
         throw new Error(
           `品牌 ${row.payload?.brandId || '未知'} 未配置美丽俱乐部地址`
@@ -276,14 +319,14 @@ export class MallOutboxService {
       const nonce = crypto.randomUUID().replace(/-/g, '');
       const sign = computeOpenSign(
         appSecret,
-        row.targetAppId,
+        targetAppId,
         timestamp,
         nonce,
         body
       );
       const headers = {
         'Content-Type': 'application/json',
-        'X-App-Id': row.targetAppId,
+        'X-App-Id': targetAppId,
         'X-Timestamp': timestamp,
         'X-Nonce': nonce,
         'X-Sign': sign,
@@ -416,6 +459,42 @@ export class MallOutboxService {
         lastError: null,
       }
     );
+  }
+
+  /**
+   * 集团级目标解析（不按品牌过滤，口径与 P0 person_map 一致）：
+   * 启用凭据中优先 remark 含「美丽俱乐部」且 brandIds 含 '*' 的凭据，
+   * 其次含任意品牌的；再取对应（或任一已配置）brand_conf.mallBaseUrl。
+   */
+  async resolveGroupTarget(): Promise<OutboxTarget> {
+    const creds =
+      (await this.credentialEntity.find({
+        where: { status: 1 },
+        order: { id: 'ASC' },
+      })) || [];
+    const candidates = creds.filter(e =>
+      (e.remark || '').includes('美丽俱乐部')
+    );
+    if (candidates.length === 0) return { appId: null, target: null };
+    const match =
+      candidates.find(e => (e.brandIds || []).includes('*')) ||
+      candidates.find(e => (e.brandIds || []).length > 0) ||
+      candidates[0];
+    const numericBrandIds = (match.brandIds || [])
+      .map(v => Number(v))
+      .filter(n => Number.isFinite(n) && n > 0);
+    const confs =
+      (await this.brandConfEntity.find({ order: { id: 'ASC' } })) || [];
+    let conf = confs.find(
+      c =>
+        numericBrandIds.includes(Number(c.brandId)) &&
+        buildEventTarget(c.mallBaseUrl)
+    );
+    if (!conf) conf = confs.find(c => buildEventTarget(c.mallBaseUrl));
+    return {
+      appId: match.appId || null,
+      target: buildEventTarget(conf?.mallBaseUrl),
+    };
   }
 
   /** 品牌 → 美丽俱乐部凭据 appId + 事件端点完整 URL */
