@@ -7,6 +7,7 @@ import {
 } from '@cool-midway/core';
 import { ILogger } from '@midwayjs/logger';
 import { MallOpenQueryService } from '../../service/open/query';
+import { MallOpenPersonMapService } from '../../service/open/person_map';
 import {
   OpenCredential,
   requireScope,
@@ -21,7 +22,8 @@ import { QueryType } from '../../open_mall_contract';
  * performance→query:performance、overview→query:overview、products→query:products、
  * customer_activity→query:customer_activity(M3-C 顾客活动摘要)、
  * guide_overview→query:guide_overview(美导巡店与下辖门店总览)、
- * guide_stores→query:guide_stores(美导服务门店只读查询,凭据 scope 即授权/无员工操作人)
+ * guide_stores→query:guide_stores(美导服务门店只读查询,凭据 scope 即授权/无员工操作人)、
+ * person_map→query:person_map(人员主档映射增量查询,凭据 scope 即授权/无员工操作人)
  * 数据范围 = 服务端解析的操作人范围 ∩ 凭据品牌;每次调用落审计日志
  */
 @CoolController({
@@ -30,6 +32,9 @@ import { QueryType } from '../../open_mall_contract';
 export class OpenMallQueryController extends BaseController {
   @Inject()
   mallOpenQueryService: MallOpenQueryService;
+
+  @Inject()
+  mallOpenPersonMapService: MallOpenPersonMapService;
 
   @Logger()
   logger: ILogger;
@@ -168,6 +173,24 @@ export class OpenMallQueryController extends BaseController {
   async guideStores() {
     try {
       return await this.doQuery('guide_stores');
+    } catch (e) {
+      respondOpenError((this as any).baseCtx, e, this.logger);
+    }
+  }
+
+  /**
+   * GET /open/mall/query/person_map —— 人员主档映射增量查询(item 232)
+   * 凭据 scope=query:person_map 即授权全量；since/cursor/limit 见契约
+   */
+  @CoolTag(TagTypes.IGNORE_TOKEN)
+  @Get('/person_map')
+  async personMap() {
+    try {
+      requireScope(this.credential, 'query:person_map');
+      return await this.mallOpenPersonMapService.personMap(
+        this.credential,
+        (this as any).baseCtx.query
+      );
     } catch (e) {
       respondOpenError((this as any).baseCtx, e, this.logger);
     }

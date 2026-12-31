@@ -1,10 +1,15 @@
 import { Provide } from '@midwayjs/core';
 import { BaseService } from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
-import { Repository, SelectQueryBuilder } from 'typeorm';
+import { In, Repository, SelectQueryBuilder } from 'typeorm';
 import { DealerDealerEntity } from '../../../dealer/entity/dealer';
 import { UserExpertEntity } from '../../../user/entity/expert';
 import { ProductProductEntity } from '../../../product/entity/product';
+import { BasePersonIdentityEntity } from '../../../base/entity/person_identity';
+import { BaseSysUserEntity } from '../../../base/entity/sys/user';
+import { StaffStaffEntity } from '../../../staff/entity/staff';
+import { WecomOrgDeptMapEntity } from '../../../wecomorg/entity/dept_map';
+import { loadDeptMapForDealers } from '../../../wecomorg/service/dept_map';
 import {
   DictQuerySchema,
   DealerDict,
@@ -33,6 +38,18 @@ export class MallOpenDictService extends BaseService {
 
   @InjectEntityModel(ProductProductEntity)
   productProductEntity: Repository<ProductProductEntity>;
+
+  @InjectEntityModel(WecomOrgDeptMapEntity)
+  deptMapEntity: Repository<WecomOrgDeptMapEntity>;
+
+  @InjectEntityModel(BasePersonIdentityEntity)
+  personIdentityEntity: Repository<BasePersonIdentityEntity>;
+
+  @InjectEntityModel(StaffStaffEntity)
+  staffEntity: Repository<StaffStaffEntity>;
+
+  @InjectEntityModel(BaseSysUserEntity)
+  adminEntity: Repository<BaseSysUserEntity>;
 
   /**
    * 解析字典查询参数（GET query 为字符串，先归一再走契约 schema）
@@ -112,8 +129,15 @@ export class MallOpenDictService extends BaseService {
       q.cursorId,
       q.pageSize
     );
+    // 企微部门 id 映射：按本页 dealerId 一次查询，避免 N+1
+    const deptMap = this.deptMapEntity
+      ? await loadDeptMapForDealers(
+          this.deptMapEntity,
+          rows.map(row => Number(row.id))
+        )
+      : new Map<number, number>();
     return {
-      items: rows.map(row => this.mapDealer(row)),
+      items: rows.map(row => this.mapDealer(row, deptMap.get(Number(row.id)))),
       hasMore,
     };
   }
@@ -135,10 +159,88 @@ export class MallOpenDictService extends BaseService {
       q.cursorId,
       q.pageSize
     );
+    // 企微 userid：按本页 personId 批量解析（身份键优先，缺失回落员工行/管理员行）
+    const wecomMap = await this.loadExpertWecomMap(rows);
     return {
-      items: rows.map(row => this.mapExpert(row)),
+      items: rows.map(row =>
+        this.mapExpert(row, wecomMap.get(Number(row.personId)))
+      ),
       hasMore,
     };
+  }
+
+  /**
+   * 解析一组美容师对应 person 的企微 userid：
+   * 优先 base_person_identity(identityType=wecom_userid)，
+   * 缺失时回落 staff_staff.qywxUserId（id 升序首个非空）→ base_sys_user.qywxUserId
+   * （id 升序首个非空）；无 personId 或均无值则不在 map 中（不猜）。
+   */
+  private async loadExpertWecomMap(
+    rows: UserExpertEntity[]
+  ): Promise<Map<number, string>> {
+    const map = new Map<number, string>();
+    const personIds = Array.from(
+      new Set(
+        rows
+          .map(row => Number(row.personId))
+          .filter(id => Number.isFinite(id) && id > 0)
+      )
+    );
+    if (personIds.length === 0) return map;
+
+    const [identities, staffs, admins] = await Promise.all([
+      this.personIdentityEntity
+        ? this.personIdentityEntity.find({
+            where: { identityType: 'wecom_userid', personId: In(personIds) },
+          })
+        : Promise.resolve([]),
+      this.staffEntity
+        ? this.staffEntity.find({ where: { personId: In(personIds) } })
+        : Promise.resolve([]),
+      this.adminEntity
+        ? this.adminEntity.find({ where: { personId: In(personIds) } })
+        : Promise.resolve([]),
+    ]);
+
+    const pick = (rows: any[]) => {
+      for (const row of [...rows].sort((a, b) => Number(a.id) - Number(b.id))) {
+        const value = String(row?.qywxUserId ?? '').trim();
+        if (value) return value;
+      }
+      return '';
+    };
+    const identityByPerson = new Map<number, string>();
+    for (const it of [...(identities as any[])].sort(
+      (a, b) => Number(a.id) - Number(b.id)
+    )) {
+      const pid = Number(it.personId);
+      const value = String(it.identityValue ?? '').trim();
+      if (pid > 0 && value && !identityByPerson.has(pid)) {
+        identityByPerson.set(pid, value);
+      }
+    }
+    const staffByPerson = new Map<number, any[]>();
+    for (const s of (staffs as any[]) || []) {
+      const pid = Number(s.personId);
+      if (!(pid > 0)) continue;
+      if (!staffByPerson.has(pid)) staffByPerson.set(pid, []);
+      (staffByPerson.get(pid) as any[]).push(s);
+    }
+    const adminByPerson = new Map<number, any[]>();
+    for (const u of (admins as any[]) || []) {
+      const pid = Number(u.personId);
+      if (!(pid > 0)) continue;
+      if (!adminByPerson.has(pid)) adminByPerson.set(pid, []);
+      (adminByPerson.get(pid) as any[]).push(u);
+    }
+    for (const pid of personIds) {
+      const value =
+        identityByPerson.get(pid) ||
+        pick(staffByPerson.get(pid) || []) ||
+        pick(adminByPerson.get(pid) || []);
+      if (value) map.set(pid, value);
+    }
+    return map;
   }
 
   /**
@@ -179,7 +281,7 @@ export class MallOpenDictService extends BaseService {
     return Number.isFinite(num) ? num : null;
   }
 
-  private mapDealer(row: DealerDealerEntity): DealerDict {
+  private mapDealer(row: DealerDealerEntity, wecomDeptId?: number): DealerDict {
     const [lat, lng] = row.coordinates || [];
     return {
       externalId: row.id,
@@ -199,11 +301,14 @@ export class MallOpenDictService extends BaseService {
       latitude: this.parseCoord(lat),
       longitude: this.parseCoord(lng),
       status: String(row.status),
+      ...(Number.isFinite(Number(wecomDeptId)) && Number(wecomDeptId) > 0
+        ? { wecomDeptId: String(Number(wecomDeptId)) }
+        : {}),
       updateTime: row.updateTime as unknown as string,
     };
   }
 
-  private mapExpert(row: UserExpertEntity): ExpertDict {
+  private mapExpert(row: UserExpertEntity, wecomUserid?: string): ExpertDict {
     return {
       externalId: row.id,
       salerCode: row.salerCode ?? null,
@@ -212,6 +317,7 @@ export class MallOpenDictService extends BaseService {
       dealerExternalId: row.dealerId ?? null,
       storeName: row.storeName ?? null,
       ...(row.personId ? { personExtId: Number(row.personId) } : {}),
+      ...(wecomUserid ? { wecomUserid } : {}),
       status: String(row.status ?? 0),
       updateTime: row.updateTime as unknown as string,
     };

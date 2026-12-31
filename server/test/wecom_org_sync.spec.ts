@@ -28,6 +28,7 @@ class FakeWecomClient {
   updateCalls: any[] = [];
   createUserCalls: any[] = [];
   createDeptCalls: any[] = [];
+  updateDeptCalls: any[] = [];
   failCreateDeptNames = new Set<string>();
   failCreateUserIds = new Set<string>();
 
@@ -60,6 +61,16 @@ class FakeWecomClient {
     const id = this.nextDeptId++;
     this.depts.push({ id, name, parentid });
     return { errcode: 0, id };
+  }
+
+  async updateDepartment(payload: any) {
+    this.updateDeptCalls.push(payload);
+    const hit = this.depts.find(d => Number(d.id) === Number(payload.id));
+    if (hit) {
+      if (payload.name !== undefined) hit.name = payload.name;
+      if (payload.parentid !== undefined) hit.parentid = payload.parentid;
+    }
+    return { errcode: 0 };
   }
 
   async deleteDepartment(id: number) {
@@ -319,6 +330,311 @@ describe('runOrgSync 同步差异与执行', () => {
       target: 'g201 钱七',
       errcode: 60111,
     });
+  });
+});
+
+function makeDeptMapAdapter(initial: Record<number, number> = {}) {
+  const map = new Map<number, number>(
+    Object.entries(initial).map(([k, v]) => [Number(k), Number(v)])
+  );
+  const adapter: any = {
+    map,
+    upsertCalls: [] as Array<[number, number]>,
+    removeCalls: [] as number[][],
+    async load() {
+      return new Map(map);
+    },
+    async upsert(dealerId: number, wecomDeptId: number) {
+      adapter.upsertCalls.push([dealerId, wecomDeptId]);
+      map.set(Number(dealerId), Number(wecomDeptId));
+    },
+    async removeByWecomDeptIds(ids: number[]) {
+      adapter.removeCalls.push([...ids]);
+      for (const [d, w] of Array.from(map.entries())) {
+        if (ids.map(Number).includes(Number(w))) map.delete(d);
+      }
+    },
+  };
+  return adapter;
+}
+
+describe('部门 id 持久化映射（wecom_org_dept_map）', () => {
+  const existingDepts = [
+    { id: 1, name: '根', parentid: 0 },
+    { id: 10, name: '总部', parentid: 1 },
+  ];
+  const existingUsers = [
+    {
+      userid: 'u10',
+      name: '张三',
+      mobile: '13800138000',
+      position: '运营',
+      department: [10],
+      main_department: 10,
+    },
+    {
+      userid: 'e103',
+      name: '赵六',
+      mobile: '13500135000',
+      position: '美容师',
+      department: [102],
+      main_department: 102,
+    },
+    {
+      userid: 'owner1',
+      name: '王五',
+      mobile: '13900139000',
+      position: '老板',
+      department: [1],
+      main_department: 1,
+    },
+  ];
+
+  it('新建部门成功后立刻落库 dealerId → wecomDeptId 映射', async () => {
+    const model = buildWecomOrgModelFromData(baseData());
+    const client = new FakeWecomClient(existingDepts, existingUsers);
+    const deptMap = makeDeptMapAdapter();
+    const result = await runOrgSync({
+      client,
+      model,
+      rootParentId: 1,
+      apply: true,
+      deptMap,
+    });
+    expect(result.deptStats.created).toBe(2);
+    expect(deptMap.map.get(2)).toBe(101);
+    expect(deptMap.map.get(3)).toBe(102);
+    expect(deptMap.upsertCalls).toEqual([
+      [1, 10],
+      [2, 101],
+      [3, 102],
+    ]);
+  });
+
+  it('二次同步优先按已存 wecomDeptId 定位（改名用 id 更新不重建）', async () => {
+    const data: any = baseData();
+    data.dealers[1].name = '经销商新名';
+    const model = buildWecomOrgModelFromData(data);
+    const client = new FakeWecomClient(
+      [
+        ...existingDepts,
+        { id: 101, name: '经销商', parentid: 10 },
+        { id: 102, name: '门店一', parentid: 101 },
+      ],
+      existingUsers
+    );
+    const deptMap = makeDeptMapAdapter({ 2: 101, 3: 102 });
+    const result = await runOrgSync({
+      client,
+      model,
+      rootParentId: 1,
+      apply: true,
+      deptMap,
+    });
+    expect(client.createDeptCalls).toEqual([]);
+    expect(client.updateDeptCalls).toEqual([
+      { id: 101, name: '经销商新名', parentid: 10, order: 2 },
+    ]);
+    expect(deptMap.map.get(2)).toBe(101);
+    expect(deptMap.map.get(3)).toBe(102);
+    expect(result.deptStats.created).toBe(0);
+    expect(result.deptStats.reused).toBe(3);
+    expect(
+      result.plan.deptReuse.some(x => x.includes('按映射复用 id=101'))
+    ).toBe(true);
+    // 子部门父 id 跟随映射，不再新建
+    expect(client.depts.find(d => d.id === 102).parentid).toBe(101);
+  });
+
+  it('映射缺失时回落 (parentid,name) 匹配并补写映射', async () => {
+    const model = buildWecomOrgModelFromData(baseData());
+    const client = new FakeWecomClient(
+      [
+        ...existingDepts,
+        { id: 201, name: '经销商', parentid: 10 },
+        { id: 202, name: '门店一', parentid: 201 },
+      ],
+      existingUsers
+    );
+    const deptMap = makeDeptMapAdapter();
+    const result = await runOrgSync({
+      client,
+      model,
+      rootParentId: 1,
+      apply: true,
+      deptMap,
+    });
+    expect(client.createDeptCalls).toEqual([]);
+    expect(result.deptStats.reused).toBe(3);
+    expect(deptMap.upsertCalls).toEqual([
+      [1, 10],
+      [2, 201],
+      [3, 202],
+    ]);
+  });
+
+  it('预览（apply=false）不写映射', async () => {
+    const model = buildWecomOrgModelFromData(baseData());
+    const client = new FakeWecomClient(existingDepts, existingUsers);
+    const deptMap = makeDeptMapAdapter();
+    await runOrgSync({
+      client,
+      model,
+      rootParentId: 1,
+      apply: false,
+      deptMap,
+    });
+    expect(deptMap.upsertCalls).toEqual([]);
+    expect(deptMap.map.size).toBe(0);
+  });
+
+  it('cleanup 删除部门后清理对应映射，未删部门映射保留', async () => {
+    const data: any = baseData();
+    data.dealers.push({
+      id: 4,
+      name: '旧名/门店',
+      level: 1,
+      status: 1,
+      isStore: 0,
+      parentId: 1,
+      dealerCode: 'D4',
+    });
+    const model = buildWecomOrgModelFromData({
+      ...data,
+      experts: [],
+      guides: [],
+      admins: [data.admins[0]],
+    });
+    const client = new FakeWecomClient(
+      [
+        { id: 1, name: '根', parentid: 0 },
+        { id: 10, name: '总部', parentid: 1 },
+        { id: 11, name: '旧名/门店', parentid: 1 },
+        { id: 13, name: '无关部门', parentid: 1 },
+      ],
+      []
+    );
+    const deptMap = makeDeptMapAdapter({ 4: 11, 1: 1 });
+    const res = await runOrgCleanup({
+      client,
+      model,
+      rootParentId: 1,
+      apply: true,
+      yes: true,
+      deptMap,
+    });
+    // 总部(id=10) 与 旧名/门店(id=11) 均为 top-level 候选并删除
+    expect(res.stats.deletedDepts).toBe(2);
+    expect(deptMap.removeCalls).toEqual([[10, 11]]);
+    expect(deptMap.map.has(4)).toBe(false);
+    // 未被删除的根部门映射保留
+    expect(deptMap.map.get(1)).toBe(1);
+  });
+});
+
+describe('成员写企微成功后自动回填回调', () => {
+  const existingDepts = [
+    { id: 1, name: '根', parentid: 0 },
+    { id: 10, name: '总部', parentid: 1 },
+  ];
+  const existingUsers = [
+    {
+      userid: 'u10',
+      name: '张三',
+      mobile: '13800138000',
+      position: '运营',
+      department: [10],
+      main_department: 10,
+    },
+    {
+      userid: 'e103',
+      name: '赵六',
+      mobile: '13500135000',
+      position: '美容师',
+      department: [102],
+      main_department: 102,
+    },
+    {
+      userid: 'owner1',
+      name: '王五',
+      mobile: '13900139000',
+      position: '老板',
+      department: [1],
+      main_department: 1,
+    },
+  ];
+
+  it('create/update 成功立即触发回填；失败/跳过/预览不触发', async () => {
+    const model = buildWecomOrgModelFromData(baseData());
+    const client = new FakeWecomClient(existingDepts, existingUsers);
+    const calls: Array<{ userid: string; action: string }> = [];
+    const result = await runOrgSync({
+      client,
+      model,
+      rootParentId: 1,
+      apply: true,
+      onMemberSynced: async (m, action) => {
+        calls.push({ userid: m.userid, action });
+        if (m.userid === 'g201') {
+          return {
+            conflicts: [
+              {
+                scope: 'staff_staff',
+                target: 'staff_staff#9',
+                userid: m.userid,
+                current: 'legacy',
+                reason: '测试冲突',
+              },
+            ],
+          };
+        }
+      },
+    });
+    // u10 部门变化→update；g201 新建→created；e103 无变化不触发；e104 手机号冲突不触发
+    expect(calls).toEqual(
+      expect.arrayContaining([
+        { userid: 'u10', action: 'updated' },
+        { userid: 'g201', action: 'created' },
+      ])
+    );
+    expect(calls).toHaveLength(2);
+    expect(result.report.conflicts).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ userid: 'g201', existing: 'legacy' }),
+      ])
+    );
+
+    const applyFalseCalls: string[] = [];
+    await runOrgSync({
+      client: new FakeWecomClient(existingDepts, existingUsers),
+      model,
+      rootParentId: 1,
+      apply: false,
+      onMemberSynced: async m => {
+        applyFalseCalls.push(m.userid);
+      },
+    });
+    expect(applyFalseCalls).toEqual([]);
+  });
+
+  it('回填回调抛错记入 failures 但不影响成员创建成功', async () => {
+    const model = buildWecomOrgModelFromData(baseData());
+    const client = new FakeWecomClient(existingDepts, existingUsers);
+    const result = await runOrgSync({
+      client,
+      model,
+      rootParentId: 1,
+      apply: true,
+      onMemberSynced: async () => {
+        throw new Error('db down');
+      },
+    });
+    expect(result.memberStats.created).toBe(1);
+    expect(result.report.failures).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ scope: 'backfill', errcode: 'ERROR' }),
+      ])
+    );
   });
 });
 

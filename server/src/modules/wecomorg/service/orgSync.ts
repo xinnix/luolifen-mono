@@ -5,7 +5,10 @@ import { InjectEntityModel } from '@midwayjs/typeorm';
 import { Repository } from 'typeorm';
 import { WecomOrgSyncConfigEntity } from '../entity/config';
 import { WecomOrgSyncLogEntity } from '../entity/log';
+import { WecomOrgDeptMapEntity } from '../entity/dept_map';
 import { WecomOrgModelService } from './model_service';
+import { createDeptMapAdapter } from './dept_map';
+import { WecomOrgBackfillService } from './backfill';
 import {
   DEPT_NAME_MAX,
   OrgModel,
@@ -93,8 +96,14 @@ export class WecomOrgSyncService extends BaseService {
   @InjectEntityModel(WecomOrgSyncLogEntity)
   logEntity: Repository<WecomOrgSyncLogEntity>;
 
+  @InjectEntityModel(WecomOrgDeptMapEntity)
+  deptMapEntity: Repository<WecomOrgDeptMapEntity>;
+
   @Inject()
   modelService: WecomOrgModelService;
+
+  @Inject()
+  wecomOrgBackfillService: WecomOrgBackfillService;
 
   @Inject()
   groupWecomService: GroupWecomService;
@@ -294,6 +303,12 @@ export class WecomOrgSyncService extends BaseService {
     );
   }
 
+  /** 企微部门 id 映射适配器（单测未注入仓库时缺省 no-op） */
+  private buildDeptMapAdapter() {
+    if (!this.deptMapEntity) return undefined;
+    return createDeptMapAdapter(this.deptMapEntity);
+  }
+
   /**
    * 测试连接：
    * - 写凭据 gettoken（验证通讯录同步 Secret 有效）；
@@ -489,7 +504,9 @@ export class WecomOrgSyncService extends BaseService {
     cfgRootParentId: number
   ): Promise<void> {
     const depts = await client.listDepartments();
-    const found = depts.some((d: any) => Number(d.id) === Number(mountParentId));
+    const found = depts.some(
+      (d: any) => Number(d.id) === Number(mountParentId)
+    );
     if (!found) {
       throw new CoolCommException(
         `挂载企微节点 ID=${mountParentId} 不存在或无读取权限（当前配置根部门为 ${cfgRootParentId}，请确认自建应用可见范围覆盖该部门）`
@@ -534,6 +551,7 @@ export class WecomOrgSyncService extends BaseService {
       rootParentId: mountParentId,
       apply: false,
       sampleLimit: 100,
+      deptMap: this.buildDeptMapAdapter(),
     });
     return {
       generatedAt: formatDateTime(),
@@ -723,6 +741,7 @@ export class WecomOrgSyncService extends BaseService {
           rootParentId: cfg.rootParentId,
           apply: true,
           yes: true,
+          deptMap: this.buildDeptMapAdapter(),
           onProgress: persistProgress,
         });
         summary = {
@@ -745,11 +764,16 @@ export class WecomOrgSyncService extends BaseService {
         else if (successOps > 0) finalStatus = 'PARTIAL';
         else finalStatus = 'FAILED';
       } else {
+        const memberBackfiller = this.wecomOrgBackfillService
+          ? this.wecomOrgBackfillService.createMemberBackfiller(model)
+          : undefined;
         const result = await runOrgSync({
           client,
           model,
           rootParentId: mountParentId,
           apply: true,
+          deptMap: this.buildDeptMapAdapter(),
+          onMemberSynced: memberBackfiller,
           onProgress: persistProgress,
         });
         summary = {
@@ -843,9 +867,7 @@ export class WecomOrgSyncService extends BaseService {
     try {
       const users = await readClient.listUsers();
       for (const u of users) {
-        const ids = Array.isArray(u.department)
-          ? u.department.map(Number)
-          : [];
+        const ids = Array.isArray(u.department) ? u.department.map(Number) : [];
         for (const id of ids) {
           memberCountById.set(id, (memberCountById.get(id) || 0) + 1);
         }
@@ -1072,7 +1094,9 @@ export class WecomOrgSyncService extends BaseService {
           errmsg: `仍有 ${members.length} 个成员（${members
             .slice(0, 5)
             .map(u => orgTrimStr(u.userid))
-            .join(',')}${members.length > 5 ? ' 等' : ''}），请先迁移或删除成员`,
+            .join(',')}${
+            members.length > 5 ? ' 等' : ''
+          }），请先迁移或删除成员`,
         });
         continue;
       }

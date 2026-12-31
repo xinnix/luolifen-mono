@@ -9,9 +9,46 @@
  */
 
 import { BATCH_DELETE_SIZE, WecomOrgApiError, errorDetail } from './client';
-import { OrgModel, orgTrimStr } from './model';
+import { OrgMember, OrgModel, orgTrimStr } from './model';
 
 export const MODEL_USERID_RE = /^[ueg]\d+$/;
+
+/** 企微部门 id 持久化适配器（dealerId ↔ wecomDeptId） */
+export interface DeptMapAdapter {
+  /** 读取全量映射：dealerId → 企微部门 id */
+  load(): Promise<Map<number, number>>;
+  /** 幂等写入/更新映射 */
+  upsert(dealerId: number, wecomDeptId: number): Promise<void>;
+  /** cleanup 删除企微部门后按企微部门 id 清理映射 */
+  removeByWecomDeptIds(wecomDeptIds: number[]): Promise<void>;
+}
+
+/** 成员写企微成功后自动回填的冲突条目 */
+export interface MemberBackfillConflict {
+  scope: string;
+  target?: string;
+  userid: string;
+  name?: string;
+  current: string;
+  reason?: string;
+}
+
+/** 成员写企微成功后自动回填的失败条目 */
+export interface MemberBackfillFailure {
+  scope: string;
+  target: string;
+  errcode: number | string;
+  errmsg: string;
+}
+
+/** 成员写企微成功后自动回填结果（由调用方汇总进同步报告） */
+export interface MemberBackfillOutcome {
+  adminUpdated?: number;
+  staffUpdated?: number;
+  staffCreated?: number;
+  conflicts?: MemberBackfillConflict[];
+  failures?: MemberBackfillFailure[];
+}
 
 export interface FailureEntry {
   scope: string;
@@ -78,6 +115,12 @@ export interface WecomDirectoryClientLike {
   createDepartment(payload: {
     name: string;
     parentid: number;
+    order?: number;
+  }): Promise<any>;
+  updateDepartment?(payload: {
+    id: number;
+    name?: string;
+    parentid?: number;
     order?: number;
   }): Promise<any>;
   deleteDepartment(id: number): Promise<any>;
@@ -174,6 +217,13 @@ export async function runOrgSync(opts: {
   rootParentId: number;
   apply: boolean;
   sampleLimit?: number;
+  /** 企微部门 id 持久化适配器（可选；缺省不读写映射） */
+  deptMap?: DeptMapAdapter;
+  /** 成员 create/update 成功后的回调（可选；用于立即回填 mono 企微 userid/身份键） */
+  onMemberSynced?: (
+    member: OrgMember,
+    action: 'created' | 'updated'
+  ) => void | MemberBackfillOutcome | Promise<void | MemberBackfillOutcome>;
   onProgress?: (p: SyncProgress) => void | Promise<void>;
 }): Promise<OrgSyncResult> {
   const { client, model, rootParentId, apply, onProgress } = opts;
@@ -181,6 +231,34 @@ export async function runOrgSync(opts: {
   const report = new SyncReport();
   const depts = await client.listDepartments();
   const users = await client.listUsers();
+
+  // 企微部门 id 映射：读取失败不阻塞同步，退回 (parentid,name) 匹配
+  const deptMap = new Map<number, number>();
+  if (opts.deptMap) {
+    try {
+      const loaded = await opts.deptMap.load();
+      for (const [dealerId, wecomDeptId] of loaded || []) {
+        const d = Number(dealerId);
+        const w = Number(wecomDeptId);
+        if (Number.isFinite(d) && d > 0 && Number.isFinite(w) && w > 0) {
+          deptMap.set(d, w);
+        }
+      }
+    } catch (e) {
+      report.fail('dept_map/load', '', e);
+    }
+  }
+
+  // 仅 apply=true 时写映射；写失败记入 failures 但不中断企微同步
+  const persistDeptMap = async (dealerId: number, wecomDeptId: number) => {
+    deptMap.set(Number(dealerId), Number(wecomDeptId));
+    if (!apply || !opts.deptMap) return;
+    try {
+      await opts.deptMap.upsert(Number(dealerId), Number(wecomDeptId));
+    } catch (e) {
+      report.fail('dept_map/upsert', `dealer#${dealerId}`, e);
+    }
+  };
 
   const deptStats = { created: 0, wouldCreate: 0, reused: 0, failed: 0 };
   const memberStats = {
@@ -218,9 +296,14 @@ export async function runOrgSync(opts: {
 
   // ---------- 1. 部门（先序：总部→经销商→门店） ----------
   const byParentName = new Map<string, any>();
+  const deptById = new Map<number, any>();
   for (const d of [...depts].sort((a, b) => Number(a.id) - Number(b.id))) {
     const key = `${Number(d.parentid)}\u0000${orgTrimStr(d.name)}`;
     if (!byParentName.has(key)) byParentName.set(key, d);
+    const id = Number(d.id);
+    if (Number.isFinite(id) && id > 0 && !deptById.has(id)) {
+      deptById.set(id, d);
+    }
   }
   const dealerPlan = new Map<
     number,
@@ -270,6 +353,62 @@ export async function runOrgSync(opts: {
       parentWecomId = pp.wecomId;
     }
 
+    // 优先按已持久化的 wecomDeptId 定位（改名/移动用 id 定位并更新，不重建）
+    const storedId = deptMap.get(nodeId);
+    const mappedDept =
+      storedId != null && Number.isFinite(storedId)
+        ? deptById.get(Number(storedId))
+        : null;
+    if (mappedDept) {
+      const wid = Number(mappedDept.id);
+      const nameMismatch = orgTrimStr(mappedDept.name) !== node.finalName;
+      const parentMismatch =
+        Number(mappedDept.parentid) !== Number(parentWecomId);
+      let updateFailed = false;
+      if (nameMismatch || parentMismatch) {
+        if (apply && typeof client.updateDepartment === 'function') {
+          try {
+            await client.updateDepartment({
+              id: wid,
+              name: node.finalName as string,
+              parentid: parentWecomId as number,
+              order: nodeId,
+            });
+          } catch (e) {
+            updateFailed = true;
+            deptStats.failed++;
+            report.fail(
+              'department/update',
+              `${node.path} (dealer#${nodeId})`,
+              e
+            );
+          }
+        }
+        if (!updateFailed) {
+          mappedDept.name = node.finalName;
+          mappedDept.parentid = parentWecomId;
+          byParentName.set(
+            `${Number(parentWecomId)}\u0000${node.finalName}`,
+            mappedDept
+          );
+        }
+      }
+      dealerPlan.set(nodeId, { wecomId: wid, status: 'reuse' });
+      deptStats.reused++;
+      if (plan.deptReuse.length < sampleLimit) {
+        const suffix =
+          nameMismatch || parentMismatch
+            ? updateFailed
+              ? '（按映射定位，更新失败）'
+              : apply
+              ? '（按映射定位并更新名称/上级）'
+              : '（按映射定位，计划更新名称/上级）'
+            : '';
+        plan.deptReuse.push(`${node.path} → 按映射复用 id=${wid}${suffix}`);
+      }
+      continue;
+    }
+
     const existing = byParentName.get(
       `${Number(parentWecomId)}\u0000${node.finalName}`
     );
@@ -277,6 +416,8 @@ export async function runOrgSync(opts: {
       const wid = Number(existing.id);
       dealerPlan.set(nodeId, { wecomId: wid, status: 'reuse' });
       deptStats.reused++;
+      // 回落 (parentid,name) 命中：补写映射（仅 apply 时落库）
+      await persistDeptMap(nodeId, wid);
       if (plan.deptReuse.length < sampleLimit) {
         plan.deptReuse.push(`${node.path} → 复用 id=${wid}`);
       }
@@ -307,6 +448,13 @@ export async function runOrgSync(opts: {
         name: node.finalName,
         parentid: parentWecomId,
       });
+      deptById.set(wid, {
+        id: wid,
+        name: node.finalName,
+        parentid: parentWecomId,
+      });
+      // 建部门成功后立即持久化 dealerId → wecomDeptId 映射
+      await persistDeptMap(nodeId, wid);
       deptStats.created++;
       if (plan.deptCreate.length < sampleLimit) {
         plan.deptCreate.push(
@@ -341,6 +489,36 @@ export async function runOrgSync(opts: {
   });
 
   // ---------- 2. 成员 ----------
+  // 成员 create/update 成功后的自动回填：冲突/失败汇总进同步报告，不影响建/改成员本身
+  const notifyMemberBackfill = async (
+    member: OrgMember,
+    action: 'created' | 'updated'
+  ) => {
+    if (!apply || !opts.onMemberSynced) return;
+    try {
+      const outcome = await opts.onMemberSynced(member, action);
+      if (!outcome) return;
+      for (const c of outcome.conflicts || []) {
+        report.conflict({
+          userid: c.userid || member.userid,
+          name: c.name || member.name,
+          mobile: member.phone,
+          existing: c.current || '',
+        });
+      }
+      for (const f of outcome.failures || []) {
+        report.failures.push({
+          scope: f.scope,
+          target: orgTrimStr(f.target),
+          errcode: f.errcode,
+          errmsg: f.errmsg,
+        });
+      }
+    } catch (e) {
+      report.fail('backfill', `${member.userid} ${member.name}`, e);
+    }
+  };
+
   const userByUserid = new Map<string, any>();
   const usersByMobile = new Map<string, any[]>();
   for (const u of users) {
@@ -411,6 +589,7 @@ export async function runOrgSync(opts: {
             `${m.userid} ${m.name} 差异字段=${diffs.join('/')}`
           );
         }
+        await notifyMemberBackfill(m, 'updated');
       } catch (e) {
         memberStats.failed++;
         report.fail('user/update', `${m.userid} ${m.name}`, e);
@@ -515,6 +694,7 @@ export async function runOrgSync(opts: {
           }`
         );
       }
+      await notifyMemberBackfill(m, 'created');
     } catch (e) {
       memberStats.failed++;
       report.fail('user/create', `${m.userid} ${m.name}`, e);
@@ -633,6 +813,8 @@ export async function runOrgCleanup(opts: {
   apply: boolean;
   yes: boolean;
   sampleLimit?: number;
+  /** 企微部门 id 持久化适配器（可选；删除部门后按 wecomDeptId 清理映射） */
+  deptMap?: DeptMapAdapter;
   onProgress?: (p: SyncProgress) => void | Promise<void>;
 }): Promise<OrgCleanupResult> {
   const { client, model, rootParentId, apply, yes, onProgress } = opts;
@@ -743,6 +925,7 @@ export async function runOrgCleanup(opts: {
     (childrenByParent.get(pid) as any[]).push(d);
   }
 
+  const deletedDeptIds: number[] = [];
   for (let i = 0; i < latestCandDepts.length; i++) {
     const dept = latestCandDepts[i];
     const id = Number(dept.id);
@@ -778,6 +961,7 @@ export async function runOrgCleanup(opts: {
     try {
       await client.deleteDepartment(id);
       stats.deletedDepts++;
+      deletedDeptIds.push(id);
     } catch (e) {
       stats.failed++;
       report.fail('cleanup department/delete', `部门 ${name}(id=${id})`, e);
@@ -789,6 +973,19 @@ export async function runOrgCleanup(opts: {
       message: '正在删除候选部门',
       stats,
     });
+  }
+
+  // 3. 清理已删除企微部门对应的持久化映射（避免残留脏映射）
+  if (deletedDeptIds.length > 0 && opts.deptMap) {
+    try {
+      await opts.deptMap.removeByWecomDeptIds(deletedDeptIds);
+    } catch (e) {
+      report.fail(
+        'dept_map/cleanup',
+        `wecomDeptIds=${deletedDeptIds.join(',')}`,
+        e
+      );
+    }
   }
 
   return { stats, report, dryRun: false, candidates };

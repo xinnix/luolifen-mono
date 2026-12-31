@@ -6,6 +6,7 @@
  * - GET  /cgi-bin/department/list        读取现有部门树
  * - GET  /cgi-bin/user/list              读取现有全量成员
  * - POST /cgi-bin/department/create      创建部门
+ * - POST /cgi-bin/department/update      更新部门（改名/移动，按 id 定位）
  * - GET  /cgi-bin/department/delete      删除部门（逐个删）
  * - POST /cgi-bin/user/create            创建成员
  * - POST /cgi-bin/user/update            更新成员
@@ -298,6 +299,22 @@ export class WecomOrgClient {
     });
   }
 
+  async updateDepartment({
+    id,
+    name,
+    parentid,
+    order,
+  }: {
+    id: number;
+    name?: string;
+    parentid?: number;
+    order?: number;
+  }): Promise<any> {
+    return this.api('POST', '/cgi-bin/department/update', {
+      body: { id, name, parentid, order },
+    });
+  }
+
   async deleteDepartment(id: number): Promise<any> {
     return this.api('GET', '/cgi-bin/department/delete', { query: { id } });
   }
@@ -343,6 +360,15 @@ export class WecomOrgReadWriteClient {
     order?: number;
   }): Promise<any> {
     return this.writeClient.createDepartment(payload);
+  }
+
+  async updateDepartment(payload: {
+    id: number;
+    name?: string;
+    parentid?: number;
+    order?: number;
+  }): Promise<any> {
+    return this.writeClient.updateDepartment(payload);
   }
 
   async deleteDepartment(id: number): Promise<any> {

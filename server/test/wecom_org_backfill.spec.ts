@@ -566,3 +566,141 @@ describe('企微 userid 回写：执行与幂等', () => {
     );
   });
 });
+
+describe('成员写企微成功后自动回填（createMemberBackfiller）', () => {
+  function buildBackfiller(overrides: {
+    admins?: any[];
+    staffs?: any[];
+    bindResult?: (input: any) => any;
+  } = {}) {
+    const model = buildWecomOrgModelFromData(sampleData());
+    const adminRepo = createMemoryRepo(overrides.admins ?? adminRows());
+    const staffRepo = createMemoryRepo(overrides.staffs ?? staffRows(), 100);
+    const bindCalls: any[] = [];
+    const warns: string[] = [];
+    const svc = new WecomOrgBackfillService();
+    (svc as any).adminEntity = adminRepo;
+    (svc as any).staffEntity = staffRepo;
+    (svc as any).basePersonService = {
+      bindIdentity: jest.fn(async (input: any) => {
+        bindCalls.push(input);
+        return overrides.bindResult
+          ? overrides.bindResult(input)
+          : { ok: true };
+      }),
+    };
+    (svc as any).logger = {
+      info: () => undefined,
+      warn: (msg: string) => warns.push(String(msg)),
+      error: () => undefined,
+    };
+    const backfiller = (svc as any).createMemberBackfiller(model);
+    return { model, adminRepo, staffRepo, bindCalls, warns, backfiller };
+  }
+
+  it('回填 admin/staff qywxUserId 并写 base_person_identity(wecom_userid)，幂等可重复执行', async () => {
+    const { model, adminRepo, staffRepo, bindCalls, backfiller } =
+      buildBackfiller();
+    const memberU10 = model.members.find((m: any) => m.userid === 'u10');
+    const first = await backfiller(memberU10, 'created');
+    expect(first.conflicts).toEqual([]);
+    expect(first.failures).toEqual([]);
+    expect(adminRepo._rows.find((r: any) => r.id === 10).qywxUserId).toBe('u10');
+    expect(adminRepo._rows.find((r: any) => r.id === 11).qywxUserId).toBe('u10');
+    expect(staffRepo._rows.find((r: any) => r.id === 1).qywxUserId).toBe('u10');
+    expect(staffRepo._rows.find((r: any) => r.id === 2).qywxUserId).toBe('u10');
+    // 冲突行（不同值）不覆盖
+    expect(adminRepo._rows.find((r: any) => r.id === 20).qywxUserId).toBe(
+      'legacy_x'
+    );
+    expect(bindCalls).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          personId: 500,
+          identityType: 'wecom_userid',
+          identityValue: 'u10',
+          sourceTable: 'base_sys_user',
+          sourceId: 10,
+        }),
+        expect.objectContaining({
+          personId: 500,
+          identityType: 'wecom_userid',
+          identityValue: 'u10',
+          sourceTable: 'staff_staff',
+          sourceId: 1,
+        }),
+      ])
+    );
+
+    // 幂等：第二次不产生 update，只做幂等身份键绑定
+    adminRepo.update.mockClear();
+    staffRepo.update.mockClear();
+    const second = await backfiller(memberU10, 'updated');
+    expect(second.adminUpdated).toBe(0);
+    expect(second.staffUpdated).toBe(0);
+    expect(adminRepo.update).not.toHaveBeenCalled();
+    expect(staffRepo.update).not.toHaveBeenCalled();
+  });
+
+  it('qywxUserId 已有不同值：冲突跳过不覆盖并写 warn 日志', async () => {
+    const { model, adminRepo, staffRepo, warns, backfiller } =
+      buildBackfiller();
+    const memberU20 = model.members.find((m: any) => m.userid === 'u20');
+    const res = await backfiller(memberU20, 'updated');
+    expect(adminRepo._rows.find((r: any) => r.id === 20).qywxUserId).toBe(
+      'legacy_x'
+    );
+    expect(res.conflicts).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          scope: 'base_sys_user',
+          target: 'base_sys_user#20',
+          userid: 'u20',
+          current: 'legacy_x',
+        }),
+      ])
+    );
+    expect(warns.some(w => w.includes('自动回填冲突跳过'))).toBe(true);
+  });
+
+  it('base_person_identity 冲突：跳过并记冲突，不覆盖', async () => {
+    const { model, warns, backfiller } = buildBackfiller({
+      bindResult: () => ({
+        ok: false,
+        reason: 'CONFLICT',
+        conflictPersonIds: [999],
+      }),
+    });
+    const memberU12 = model.members.find((m: any) => m.userid === 'u12');
+    const res = await backfiller(memberU12, 'created');
+    expect(res.conflicts).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          scope: 'base_person_identity',
+          userid: 'u12',
+          current: '999',
+        }),
+      ])
+    );
+    expect(warns.some(w => w.includes('自动回填冲突跳过'))).toBe(true);
+  });
+
+  it('成员关联多个人员主档：跳过写身份键并记冲突', async () => {
+    const admins = adminRows().map(r =>
+      r.id === 11 ? { ...r, personId: 501 } : { ...r }
+    );
+    const { model, bindCalls, backfiller } = buildBackfiller({ admins });
+    const memberU10 = model.members.find((m: any) => m.userid === 'u10');
+    const res = await backfiller(memberU10, 'updated');
+    expect(bindCalls).toEqual([]);
+    expect(res.conflicts).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          scope: 'base_person_identity',
+          userid: 'u10',
+          current: '500,501',
+        }),
+      ])
+    );
+  });
+});

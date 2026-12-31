@@ -99,6 +99,8 @@ export const DealerDictSchema = z.object({
   longitude: z.number().nullable(),
   /** 启用状态（中台 status：1 启用 / 0 停用，以实现方枚举为准透传） */
   status: z.string(),
+  /** 企微部门 id（wecom_org_dept_map 持久化映射；无映射时不带，向后兼容） */
+  wecomDeptId: z.string().optional(),
   updateTime: sourceTimeSchema,
 });
 export type DealerDict = z.infer<typeof DealerDictSchema>;
@@ -115,6 +117,8 @@ export const ExpertDictSchema = z.object({
   storeName: z.string().nullable(),
   /** 人员主档ID（= user_expert.personId；为空/未回填时不带，向后兼容） */
   personExtId: z.number().int().positive().optional(),
+  /** 企微成员 userid（base_person_identity wecom_userid，缺失按人员主档/staff_staff 关联兜底；确定不了不带） */
+  wecomUserid: z.string().optional(),
   status: z.string(),
   updateTime: sourceTimeSchema,
 });
@@ -481,6 +485,11 @@ export const QUERY_ENDPOINTS = {
   guide_overview: '/open/mall/query/guide_overview',
   /** 美导服务门店只读查询（item 124，2026-12-23；与 meiliclub shared 同步维护） */
   guide_stores: '/open/mall/query/guide_stores',
+  /**
+   * 人员主档映射增量查询（item 232，2026-12-31；服务端对服务端只读，
+   * 取代人工导出文件，与 meiliclub shared 同步维护；schema 见 PersonMap*）
+   */
+  person_map: '/open/mall/query/person_map',
 } as const;
 export type QueryType = keyof typeof QUERY_ENDPOINTS;
 
@@ -508,6 +517,7 @@ export const QUERY_SCOPES: Record<QueryType, string> = {
   store_metrics: 'query:store_metrics',
   guide_overview: 'query:guide_overview',
   guide_stores: 'query:guide_stores',
+  person_map: 'query:person_map',
 };
 
 /** 员工票作用域与签名域分离前缀(验签密钥 = appSecret + '|' + STAFF_TICKET_KEY_SUFFIX) */
@@ -1272,4 +1282,92 @@ export const EXAMPLE_GUIDE_SET_GUIDES_RESPONSE: GuideSetGuidesResponse = {
   ok: true,
   storeExtId: 88,
   guideExtIds: [11, 12],
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 人员主档映射增量查询（item 232，2026-12-31；GET /open/mall/query/person_map，
+// 与 meiliclub 侧 infra/shared/src/itemcode/open-mall-contract.ts 同步维护）
+//
+// 服务端对服务端只读：凭据 scope=query:person_map 即授权，不要求 staffUserId，
+// 不按品牌过滤（人员主档是跨系统唯一真理源）。字段口径对齐
+// base/person_backfill.ts#buildPersonExport：wecomUserid 优先
+// staff_staff.qywxUserId（staffIds 升序首个非空）→ base_sys_user.qywxUserId
+// （baseUserIds 升序首个非空）→ base_person_identity.identityType=wecom_userid。
+// 增量语义：
+//   - 排序恒为 (updatedAt asc, personId asc)，updatedAt 取人员及其绑定来源行/
+//     身份键的最大更新时间（'YYYY-MM-DD HH:mm:ss'，字典序即时间序）；
+//   - since 支持 ISO 时间或 'YYYY-MM-DD HH:mm:ss'，含边界（>=），可重复拉取幂等；
+//   - cursor 为不透明分页游标（携带 updatedAt + personId 平手-break），优先于 since；
+//   - 返回含离职/已合并人员（status/mergedIntoId 透出，由消费方决定处理）。
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const PERSON_MAP_SCOPE = 'query:person_map';
+
+export const PersonMapQuerySchema = z.object({
+  /** 增量起点（ISO 时间或 'YYYY-MM-DD HH:mm:ss'，含边界）；全量遍历时省略 */
+  since: z.string().trim().min(1).optional(),
+  /** 不透明分页游标（上一页 nextCursor；优先于 since） */
+  cursor: z.string().trim().min(1).optional(),
+  /** 每页条数，默认 200，上限 500 */
+  limit: z.coerce.number().int().min(1).max(500).default(200),
+});
+export type PersonMapQuery = z.infer<typeof PersonMapQuerySchema>;
+
+export const PersonMapItemSchema = z.object({
+  /** 人员主档ID（base_person.id） */
+  personId: z.number().int().positive(),
+  /** 姓名（空串表示无姓名） */
+  personName: z.string(),
+  /** 主手机号（规范化 11 位；无则为 null） */
+  phone: z.string().nullable(),
+  /** 首选企微成员 userid（口径见上）；无则为 null */
+  wecomUserid: z.string().nullable(),
+  /** 该人员已知的全部企微 userid（去重、升序，含首选；无已知值时不带） */
+  wecomUserids: z.array(z.string()).optional(),
+  expertIds: z.array(z.number().int()),
+  guideIds: z.array(z.number().int()),
+  staffIds: z.array(z.number().int()),
+  baseUserIds: z.array(z.number().int()),
+  /** 人员状态：1在职 0离职 2已合并 */
+  status: z.number().int(),
+  /** 已合并时指向保留的 base_person.id */
+  mergedIntoId: z.number().int().nullable(),
+  /** 该人员条目的有效更新时间（'YYYY-MM-DD HH:mm:ss'） */
+  updatedAt: sourceTimeSchema,
+});
+export type PersonMapItem = z.infer<typeof PersonMapItemSchema>;
+
+export const PersonMapResponseSchema = z.object({
+  /** 响应结构版本（增量语义/字段兼容变更时递增） */
+  version: z.literal(1),
+  items: z.array(PersonMapItemSchema),
+  /** 下一页游标（items 为空时为 null；hasMore=false 时无需继续翻页） */
+  nextCursor: z.string().nullable(),
+  hasMore: z.boolean(),
+  /** 服务端当前时间（ISO 8601；可作为下次 since 起点） */
+  serverTime: z.string(),
+});
+export type PersonMapResponse = z.infer<typeof PersonMapResponseSchema>;
+
+export const EXAMPLE_PERSON_MAP_RESPONSE: PersonMapResponse = {
+  version: 1,
+  items: [
+    {
+      personId: 500,
+      personName: '张三',
+      phone: '13800138000',
+      wecomUserid: 'u10',
+      wecomUserids: ['u10'],
+      expertIds: [],
+      guideIds: [],
+      staffIds: [1, 2],
+      baseUserIds: [10, 11],
+      status: 1,
+      mergedIntoId: null,
+      updatedAt: '2026-12-31 10:00:00',
+    },
+  ],
+  nextCursor: 'MjAyNi0xMi0zMSAxMDowMDowMHw1MDA',
+  hasMore: false,
+  serverTime: '2026-12-31T02:00:00.000Z',
 };
