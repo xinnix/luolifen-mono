@@ -93,6 +93,7 @@
 						</button>
 						<button
 							class="skip-btn wx-fallback-btn"
+							v-if="!qywxWxNotBound"
 							@click="useWxLogin"
 							:disabled="loading"
 						>
@@ -110,12 +111,22 @@
 						<button class="login-btn" @click="qywxLogin" :disabled="loading">
 							{{ loading ? "登录中..." : "企业微信登录" }}
 						</button>
+						<!-- 成员未绑定个人微信时隐藏「使用微信登录」，改为直接引导账号登录 -->
 						<button
+							v-if="!qywxWxNotBound"
 							class="skip-btn wx-fallback-btn"
 							@click="wxLogin"
 							:disabled="loading"
 						>
 							使用微信登录
+						</button>
+						<button
+							v-else
+							class="skip-btn wx-fallback-btn"
+							@click="selectTab('account')"
+							:disabled="loading"
+						>
+							账号登录
 						</button>
 					</template>
 					<button v-else class="login-btn" @click="wxLogin" :disabled="loading">
@@ -293,6 +304,7 @@ import {
 	QYWX_OAUTH_GUIDE,
 	getQywxBindParams,
 	getQywxLegacyFallbackState,
+	getQywxWxNotBoundFallbackState,
 	getWxEntryLabel,
 	getWxLoginErrorMessage,
 	runWxLoginSequence,
@@ -303,6 +315,7 @@ import {
 	consumeQywxOauthReturn,
 	createQywxOauthFlow,
 	markQywxOauthPending,
+	type QywxLegacyFallbackMeta,
 } from "/@/utils/qywx-oauth";
 
 const { service, router, refs, setRefs, storage, upload } = useCool();
@@ -377,6 +390,9 @@ const qywxBindGuide = ref("");
 // 从授权页返回仍未绑定时的停留态（展示引导 + 重新授权手机号 / 使用微信登录 / 账号登录）
 const qywxOauthPrompt = ref(false);
 
+// 企业微信成员未绑定个人微信（wx.login 失败/取不到 code）：隐藏「使用微信登录」，引导账号登录
+const qywxWxNotBound = ref(false);
+
 // 清空企微绑定状态（登录成功后调用，避免旧凭证跨会话复用）
 function clearQywxBindState() {
 	qywxBindToken.value = "";
@@ -386,6 +402,7 @@ function clearQywxBindState() {
 // 清空企微 OAuth 授权相关状态与一次性返回标记
 function clearQywxOauthState() {
 	qywxOauthPrompt.value = false;
+	qywxWxNotBound.value = false;
 	qywxOauthFlow.clear();
 	qywxBindGuide.value = "";
 	clearQywxOauthMarkers(storage);
@@ -413,6 +430,7 @@ const qywxOauthFlow = createQywxOauthFlow({
 		await user.get();
 		clearQywxBindState();
 		qywxOauthPrompt.value = false;
+		qywxWxNotBound.value = false;
 		qywxBindGuide.value = "";
 		clearQywxOauthMarkers(storage);
 		uni.showToast({ title: "企业微信登录成功", icon: "none" });
@@ -423,10 +441,13 @@ const qywxOauthFlow = createQywxOauthFlow({
 		bindError.value = message;
 		uni.showToast({ title: message, icon: "none" });
 	},
-	onLegacyFallback: () => {
+	onLegacyFallback: (_token: string, meta?: QywxLegacyFallbackMeta) => {
 		// oauthEnabled=false 或缺省：只切到微信 Tab 并展示引导，不自动调用 wxLogin
-		// （网络回调的异步上下文里调用 getUserProfile 非用户手势，会报 can only be invoked by user TAP gesture）
-		const fallback = getQywxLegacyFallbackState();
+		// （网络回调的异步上下文里调用 getUserProfile 非用户手势，会报 can only be invoked by user TAP gesture）；
+		// 成员未绑定个人微信时不得引导微信登录，改为引导「账号登录」
+		const fallback = meta?.wxNotBound
+			? getQywxWxNotBoundFallbackState()
+			: getQywxLegacyFallbackState();
 		activeTab.value = fallback.activeTab;
 		loginStep.value = fallback.loginStep;
 		bindError.value = fallback.bindError;
@@ -446,6 +467,7 @@ function syncQywxOauthState() {
 	const state = qywxOauthFlow.snapshot();
 	qywxBindToken.value = state.bindToken;
 	qywxOauthPrompt.value = state.promptVisible;
+	qywxWxNotBound.value = state.wxNotBound;
 	if (state.promptVisible) {
 		bindError.value = "";
 		qywxBindGuide.value = QYWX_OAUTH_GUIDE;

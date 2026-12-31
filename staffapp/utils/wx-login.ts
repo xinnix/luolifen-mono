@@ -8,6 +8,10 @@ export const QYWX_NOT_BOUND_CODE = "QYWX_NOT_BOUND";
 /** 企微未绑定后转入微信登录 + 手机号绑定的引导文案 */
 export const QYWX_NOT_BOUND_GUIDE = "首次使用企业微信登录，请先验证手机号完成账号绑定";
 
+/** 企业微信成员未绑定个人微信时的引导文案：跳过微信登录回落，直接引导账号登录 */
+export const QYWX_WX_NOT_BOUND_GUIDE =
+	"当前企业微信账号未绑定个人微信，请使用账号登录";
+
 /**
  * 每次发起微信登录都重新取一次 uni.login code：
  * code 一次性且有时效，复用 onShow 缓存的旧 code 会导致服务端 jscode2session 失败，
@@ -31,6 +35,26 @@ export function getQywxLegacyFallbackState(): {
 		bindError: "",
 		qywxOauthPrompt: false,
 		qywxBindGuide: QYWX_NOT_BOUND_GUIDE,
+	};
+}
+
+/**
+ * 企微未绑定员工账号 + 成员未绑定个人微信（wx.login 失败/取不到 code）时的回落状态：
+ * 不得走任何微信登录回落（页面同时隐藏「使用微信登录」按钮），改为引导使用「账号登录」。
+ */
+export function getQywxWxNotBoundFallbackState(): {
+	activeTab: "wx";
+	loginStep: number;
+	bindError: string;
+	qywxOauthPrompt: boolean;
+	qywxBindGuide: string;
+} {
+	return {
+		activeTab: "wx",
+		loginStep: 1,
+		bindError: "",
+		qywxOauthPrompt: false,
+		qywxBindGuide: QYWX_WX_NOT_BOUND_GUIDE,
 	};
 }
 

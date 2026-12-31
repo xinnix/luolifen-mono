@@ -8,13 +8,18 @@ import {
 	resolveQywxBindEntryAction,
 	shouldShowQywxBindHint,
 } from "/@/utils/qywx-bind-status";
-import { QYWX_NOT_BOUND_GUIDE, QYWX_OAUTH_GUIDE } from "/@/utils/wx-login";
+import {
+	QYWX_NOT_BOUND_GUIDE,
+	QYWX_OAUTH_GUIDE,
+	QYWX_WX_NOT_BOUND_GUIDE,
+} from "/@/utils/wx-login";
 import {
 	buildQywxOauthPageUrl,
 	clearQywxOauthMarkers,
 	consumeQywxOauthReturn,
 	createQywxOauthFlow,
 	markQywxOauthPending,
+	type QywxLegacyFallbackMeta,
 } from "/@/utils/qywx-oauth";
 
 // 本次启动内暂时收起（仅内存态，冷启动后恢复提示直到绑定完成）
@@ -68,8 +73,11 @@ export function useQywxBindHint() {
 		onError: (message: string) => {
 			uni.showToast({ title: message, icon: "none" });
 		},
-		onLegacyFallback: () => {
-			showGuideModal(QYWX_NOT_BOUND_GUIDE);
+		onLegacyFallback: (_token: string, meta?: QywxLegacyFallbackMeta) => {
+			// 成员未绑定个人微信时不得引导微信登录，改为弹窗引导使用账号登录
+			showGuideModal(
+				meta?.wxNotBound ? QYWX_WX_NOT_BOUND_GUIDE : QYWX_NOT_BOUND_GUIDE
+			);
 		},
 		onOauthRedirect: () => {
 			markQywxOauthPending(storage);

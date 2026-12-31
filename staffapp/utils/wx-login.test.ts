@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
 	QYWX_NOT_BOUND_GUIDE,
+	QYWX_WX_NOT_BOUND_GUIDE,
 	buildQywxOauthStartUrl,
 	fetchFreshWxLoginCode,
 	getLoginErrorMessage,
@@ -9,6 +10,7 @@ import {
 	getQywxLegacyFallbackState,
 	getQywxLoginErrorMessage,
 	getQywxOauthEnabled,
+	getQywxWxNotBoundFallbackState,
 	getWxEntryLabel,
 	getWxLoginErrorMessage,
 	isQywxNotBoundError,
@@ -159,6 +161,19 @@ describe("企微未绑定回落不自动触发微信登录", () => {
 			qywxOauthPrompt: false,
 			qywxBindGuide: QYWX_NOT_BOUND_GUIDE,
 		});
+	});
+
+	it("成员未绑定个人微信：回落状态改为引导账号登录，不提示微信登录", () => {
+		const state = getQywxWxNotBoundFallbackState();
+		expect(state).toEqual({
+			activeTab: "wx",
+			loginStep: 1,
+			bindError: "",
+			qywxOauthPrompt: false,
+			qywxBindGuide: QYWX_WX_NOT_BOUND_GUIDE,
+		});
+		expect(QYWX_WX_NOT_BOUND_GUIDE).toContain("未绑定个人微信");
+		expect(QYWX_WX_NOT_BOUND_GUIDE).toContain("账号登录");
 	});
 });
 
