@@ -160,6 +160,7 @@
 						</view>
 						<view class="identity__meta">
 							<text class="identity__role">{{ identity.role }}</text>
+							<text class="identity__current">当前身份：{{ identity.role }}</text>
 							<text class="identity__store">{{ identity.store }}</text>
 						</view>
 						<ui-icon class="identity__chev" name="down" :size="24" color="#8A8A92" />
@@ -938,6 +939,15 @@ function openNews(id: string) {
 	font-size: 20rpx;
 	font-weight: 500;
 	line-height: 1.25;
+}
+
+.identity__current {
+	font-size: 21rpx;
+	color: #6e47b0;
+	font-weight: 500;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .identity__store {

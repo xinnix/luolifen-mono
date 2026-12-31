@@ -82,6 +82,13 @@ interface StaffTicket {
 	mallBaseUrl: string;
 	brand: { id: number; name: string };
 	expiresIn: number;
+	/** 切换身份时后端附带的目标身份员工会话凭据（普通签发不返回） */
+	staffSession?: {
+		token: string;
+		expire: number;
+		refreshToken: string;
+		refreshExpire: number;
+	};
 }
 
 // 并发合并:进行中的换会话 promise
@@ -107,6 +114,12 @@ function getSession(): MallSession | null {
 /** 写本地会话 */
 function setSession(s: MallSession) {
 	uni.setStorageSync(MALL_SESSION_KEY, s);
+}
+
+/** 写入已换取好的商城会话（切换身份流程复用；同时作废在途换会话） */
+export function applyMallSession(s: MallSession) {
+	setSession(s);
+	pendingExchange = null;
 }
 
 /**
@@ -248,17 +261,45 @@ function getOrCreateAnonId(): string {
 
 /**
  * 签员工票(员工 token 鉴权,本仓接口)
+ * @param staffId 可选：切换到同人名下另一员工身份；不传保持原行为
  */
-async function issueTicket(): Promise<StaffTicket> {
+export async function issueTicket(staffId?: number): Promise<StaffTicket> {
 	// 走 EPS 标准 service 调用(接口已入元数据)。勿手写带前导斜杠的 url:
 	// base.ts 无条件 `baseUrl + "/" + url`,手写 /app/... 会拼成 //app/... 双斜杠 404
-	return (await service.staff.ticket.issue({})) as StaffTicket;
+	const body = staffId == null ? {} : { staffId };
+	return (await service.staff.ticket.issue(body)) as StaffTicket;
+}
+
+/** 当前登录员工名下可切换的员工身份（mono GET /app/staff/identity/list） */
+export interface MallStaffIdentityItem {
+	staffId: number;
+	adminId?: number;
+	name: string;
+	roleLabel: string;
+	scopeType: string;
+	orgName: string;
+	isCurrent?: boolean;
+}
+
+/**
+ * 拉取当前员工名下身份列表；失败/旧 server(404)/空一律返回空列表，不弹错。
+ */
+export async function mallStaffIdentities(): Promise<MallStaffIdentityItem[]> {
+	try {
+		const res: any = await service.staff.identity.list({});
+		const list = Array.isArray(res?.list) ? res.list : Array.isArray(res) ? res : [];
+		return list.filter(
+			(item: any) => item && typeof item === "object" && Number(item.staffId) > 0
+		) as MallStaffIdentityItem[];
+	} catch (e) {
+		return [];
+	}
 }
 
 /**
  * 票换商城会话;商城侧未就绪(404/5xx/网络不通)抛静默错误
  */
-async function exchangeSession(ticket: string, mallBaseUrl: string): Promise<MallSession> {
+export async function exchangeSession(ticket: string, mallBaseUrl: string): Promise<MallSession> {
 	const res = await rawRequest(
 		`${mallBaseUrl.replace(/\/+$/, "")}/api/staff/auth/exchange`,
 		"POST",

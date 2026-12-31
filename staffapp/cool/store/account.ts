@@ -5,7 +5,12 @@ import { router } from "../router";
 import { service } from "../service";
 import { useUserStore } from "./user";
 import { cancelPendingRefresh } from "../service/request";
-import { clearMallSession } from "../service/mall";
+import {
+	clearMallSession,
+	issueTicket,
+	exchangeSession,
+	applyMallSession,
+} from "../service/mall";
 import { resetStaffBadge } from "/@/state/staff-badge";
 import { resetNewsBadge } from "/@/state/news-badge";
 
@@ -246,6 +251,93 @@ const useAccountStore = defineStore("account", function () {
 		}
 	}
 
+	/**
+	 * 切换到同人名下的另一员工身份（免密，凭当前员工会话向服务端换目标身份会话）
+	 * @param staffId 目标身份 staff_staff.id
+	 * @param redirect 可选：切换成功后跳转的页面（如分账详情页）；不传回首页
+	 * 失败提示错误并完整恢复原会话（员工 token / 用户信息 / 商城会话均不动）。
+	 */
+	async function switchIdentity(staffId: number, redirect?: string): Promise<boolean> {
+		if (!staffId || Number(staffId) === Number(user.info?.id)) {
+			return false;
+		}
+
+		// 1、取消排队中的静默刷新，防旧会话结果串写
+		cancelPendingRefresh();
+
+		// 2、快照原会话凭据，失败时完整回滚
+		const prevToken = storage.get("token") || "";
+		const prevRefresh = storage.get("refreshToken") || "";
+		const prevTokenExp = uni.getStorageSync("token_deadtime") || 0;
+		const prevRefreshExp = uni.getStorageSync("refreshToken_deadtime") || 0;
+		const prevInfo = storage.get("userInfo");
+		let prevMall: any = null;
+		try {
+			prevMall = uni.getStorageSync("mall_session");
+		} catch (e) {
+			prevMall = null;
+		}
+
+		try {
+			// 3、用当前员工 token 为目标身份签票（服务端校验同人关系）+ 换目标身份商城会话
+			const ticketResult = await issueTicket(staffId);
+			if (!ticketResult?.staffSession) {
+				throw new Error("当前版本不支持切换身份，请更新后重试");
+			}
+			const session = await exchangeSession(
+				ticketResult.ticket,
+				ticketResult.mallBaseUrl
+			);
+
+			// 4、提交：写入目标身份员工会话、商城会话，清角标缓存
+			user.setToken(ticketResult.staffSession);
+			applyMallSession(session);
+			resetStaffBadge();
+			resetNewsBadge();
+
+			// 5、拉取目标身份的用户信息（失败会回滚）
+			const info = await service.staff.info.person();
+			if (info) {
+				user.set(info);
+			}
+
+			// 6、写入账号快照并记录登录方式
+			storage.set("loginType", "mini");
+			syncCurrent("mini");
+
+			// 7、跳转：指定 redirect 时回原页（如分账详情），否则回首页
+			if (redirect) {
+				uni.redirectTo({
+					url: redirect,
+					fail: () => uni.reLaunch({ url: redirect }),
+				});
+			} else {
+				uni.reLaunch({ url: router.pages.home });
+			}
+			return true;
+		} catch (err: any) {
+			// 回滚原会话（员工凭据 + 用户信息 + 商城会话）
+			user.setCredentials(prevToken, prevRefresh, prevTokenExp, prevRefreshExp);
+			if (prevInfo) {
+				user.set(prevInfo);
+			}
+			try {
+				if (prevMall) {
+					uni.setStorageSync("mall_session", prevMall);
+				} else {
+					uni.removeStorageSync("mall_session");
+				}
+			} catch (e) {
+				// ignore
+			}
+			uni.showToast({
+				title: err?.message || "切换身份失败，请重试",
+				icon: "none",
+			});
+			return false;
+		}
+	}
+
 	return {
 		slots,
 		list,
@@ -253,6 +345,7 @@ const useAccountStore = defineStore("account", function () {
 		upsertFromLogin,
 		remove,
 		switchTo,
+		switchIdentity,
 	};
 });
 

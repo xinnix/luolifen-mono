@@ -12,6 +12,28 @@
 				</view>
 			</view>
 
+			<!-- 当前查看身份（来自商城会话 scope × identities） -->
+			<view v-if="currentIdentityLabel" class="identity-chip">
+				<text class="identity-chip__text">当前身份：{{ currentIdentityLabel }}</text>
+			</view>
+
+			<!-- 推送链接身份不匹配：先提示，再引导切换，不直接发详情请求 -->
+			<view v-if="guidePrompt" class="lf-card guide-card">
+				<text class="guide-card__text">{{ guidePrompt.message }}</text>
+				<view class="guide-card__actions">
+					<button
+						class="guide-btn primary"
+						:disabled="switching"
+						@tap="onSwitchIdentity"
+					>
+						{{ switching ? "切换中..." : guidePrompt.switchText }}
+					</button>
+					<button class="guide-btn ghost" @tap="onContinueCurrent">
+						{{ guidePrompt.continueText }}
+					</button>
+				</view>
+			</view>
+
 			<!-- 加载中 / 失败：任何情况都保持页面骨架，不白屏 -->
 			<view v-if="loading" class="lf-card state-card">
 				<text class="state-card__text">加载中…</text>
@@ -150,11 +172,25 @@ import ExperienceBar from "/@/components/experience-bar.vue";
 import { computed, ref } from "vue";
 import { onLoad, onPullDownRefresh, onShow } from "@dcloudio/uni-app";
 import UiIcon from "/@/components/ui-icon.vue";
+import { useAccountStore } from "/@/cool/store/account";
 import {
 	MallApiError,
+	getMallStaff,
+	mallStaffIdentities,
+	mallStaffIdentity,
 	mallStaffProfitSharingLedger,
 	type MallStaffProfitSharingLedgerDetail,
 } from "/@/cool/service/mall";
+import {
+	buildIdentityMismatchPrompt,
+	matchesCurrentIdentity,
+	parseRoleAs,
+	resolveCurrentIdentityLabel,
+	resolveTargetIdentity,
+	type IdentityMismatchPrompt,
+	type SettlementRoleAs,
+	type StaffIdentityLike,
+} from "/@/utils/settlement-identity";
 import {
 	formatFen,
 	formatFeeRateBps,
@@ -177,6 +213,8 @@ import {
  * 403 无权查看 / 404 记录不存在 / 401 会话过期分别给明确文案，不重试、不吞错。
  */
 
+const account = useAccountStore();
+
 const ledgerId = ref("");
 const loading = ref(true);
 const error = ref("");
@@ -184,6 +222,17 @@ const error = ref("");
 const retryable = ref(false);
 const detail = ref<MallStaffProfitSharingLedgerDetail | null>(null);
 let requestSeq = 0;
+
+/** 推送链接携带的目标角色 as（DEALER|STORE|BEAUTICIAN），无/非法为 null */
+const requiredAs = ref<SettlementRoleAs | null>(null);
+/** 当前登录身份（商城会话 staff 的 scope × identities） */
+const currentStaff = ref<StaffIdentityLike | null>(getMallStaff());
+const currentIdentityLabel = computed(() =>
+	resolveCurrentIdentityLabel(currentStaff.value)
+);
+/** 身份不匹配时的引导态文案（非空即展示引导卡，不发详情请求） */
+const guidePrompt = ref<IdentityMismatchPrompt | null>(null);
+const switching = ref(false);
 
 const statusText = computed(() => settlementStatusLabel(detail.value?.status));
 const statusTone = computed(() => settlementStatusTone(detail.value?.status));
@@ -224,6 +273,17 @@ function classifyError(err: any): { message: string; canRetry: boolean } {
 	};
 }
 
+async function refreshCurrentStaff() {
+	try {
+		const staff: any = await mallStaffIdentity();
+		if (staff && staff.scope) {
+			currentStaff.value = staff;
+		}
+	} catch (e) {
+		// 静默：身份拿不到时保持现有展示
+	}
+}
+
 async function load() {
 	const id = ledgerId.value;
 	if (!id) {
@@ -237,7 +297,10 @@ async function load() {
 	loading.value = true;
 	error.value = "";
 	retryable.value = false;
+	guidePrompt.value = null;
 	try {
+		await refreshCurrentStaff();
+		if (seq !== requestSeq) return;
 		const res = await mallStaffProfitSharingLedger(id);
 		if (seq !== requestSeq) return;
 		detail.value = res;
@@ -250,6 +313,95 @@ async function load() {
 		retryable.value = classified.canRetry;
 		loading.value = false;
 	}
+}
+
+/**
+ * 推送落地身份检查：
+ * - 无 as：完全按原逻辑加载；
+ * - 有 as 且当前身份匹配：正常加载；
+ * - 有 as 且不匹配：先不发详情请求，展示引导态卡片。
+ */
+async function checkIdentityAndLoad() {
+	if (!ledgerId.value) {
+		await load();
+		return;
+	}
+	const as = requiredAs.value;
+	if (!as) {
+		guidePrompt.value = null;
+		await load();
+		return;
+	}
+	// 先确保商城会话已建立（首次进入可能还在预热），拿到当前身份再判断
+	let staff: StaffIdentityLike | null = getMallStaff() || currentStaff.value;
+	if (!staff || !staff.scope) {
+		try {
+			const fetched: any = await mallStaffIdentity();
+			staff = fetched && fetched.scope ? fetched : null;
+		} catch (e) {
+			staff = null;
+		}
+	}
+	if (staff && staff.scope) {
+		currentStaff.value = staff;
+	}
+	if (!staff || !staff.scope) {
+		// 会话尚不可用：交给原加载流程走既有错误态兜底
+		guidePrompt.value = null;
+		await load();
+		return;
+	}
+	if (matchesCurrentIdentity(as, staff)) {
+		guidePrompt.value = null;
+		await load();
+		return;
+	}
+	requestSeq++;
+	loading.value = false;
+	error.value = "";
+	retryable.value = false;
+	detail.value = null;
+	guidePrompt.value = buildIdentityMismatchPrompt(as, staff);
+}
+
+function buildDetailUrl(id: string, as: SettlementRoleAs | null) {
+	const query = `id=${encodeURIComponent(id)}${as ? `&as=${encodeURIComponent(as)}` : ""}`;
+	return `/pages/settlement/detail?${query}`;
+}
+
+/** 主按钮：拉身份列表找目标身份 → 免密切换 → 切完回到本页重新加载详情 */
+async function onSwitchIdentity() {
+	const as = requiredAs.value;
+	if (!as || switching.value) return;
+	const prompt =
+		guidePrompt.value || buildIdentityMismatchPrompt(as, currentStaff.value);
+	const targetLabel = prompt?.targetLabel || "目标";
+	switching.value = true;
+	uni.showLoading({ title: "切换中...", mask: true });
+	try {
+		const list = await mallStaffIdentities();
+		const target = resolveTargetIdentity(list, as);
+		if (!target) {
+			uni.showToast({
+				title: `未找到你的${targetLabel}身份`,
+				icon: "none",
+			});
+			return;
+		}
+		await account.switchIdentity(
+			Number(target.staffId),
+			buildDetailUrl(ledgerId.value, as)
+		);
+	} finally {
+		uni.hideLoading();
+		switching.value = false;
+	}
+}
+
+/** 次按钮：继续以当前身份查看（按原逻辑加载，多半 403 走既有错误态文案） */
+function onContinueCurrent() {
+	guidePrompt.value = null;
+	load();
 }
 
 function onErrorTap() {
@@ -267,14 +419,15 @@ onLoad((options: any) => {
 		}
 	};
 	ledgerId.value = dec(options?.id);
+	requiredAs.value = parseRoleAs(dec(options?.as));
 });
 
 onShow(() => {
-	load();
+	checkIdentityAndLoad();
 });
 
 onPullDownRefresh(async () => {
-	await load();
+	await checkIdentityAndLoad();
 	uni.stopPullDownRefresh();
 });
 
@@ -326,6 +479,74 @@ function goBack() {
 	border-radius: 24rpx;
 	padding: 32rpx;
 	margin-bottom: 24rpx;
+}
+
+/* 当前身份小 chip */
+.identity-chip {
+	display: inline-flex;
+	align-self: flex-start;
+	padding: 8rpx 22rpx;
+	margin-bottom: 20rpx;
+	border-radius: 999rpx;
+	background: #f1eaf9;
+}
+
+.identity-chip__text {
+	font-size: 22rpx;
+	font-weight: 600;
+	color: #6e47b0;
+}
+
+/* 推送身份不匹配引导卡 */
+.guide-card {
+	display: flex;
+	flex-direction: column;
+	gap: 28rpx;
+	align-items: center;
+	padding: 48rpx 32rpx;
+}
+
+.guide-card__text {
+	font-size: 28rpx;
+	line-height: 1.6;
+	color: #2a2a2e;
+	text-align: center;
+}
+
+.guide-card__actions {
+	width: 100%;
+	display: flex;
+	flex-direction: column;
+	gap: 16rpx;
+}
+
+.guide-btn {
+	width: 100%;
+	height: 84rpx;
+	line-height: 84rpx;
+	border-radius: 42rpx;
+	font-size: 28rpx;
+	font-weight: 600;
+	border: none;
+
+	&::after {
+		border: none;
+	}
+
+	&.primary {
+		color: #ffffff;
+		background: linear-gradient(135deg, #6e47b0 0%, #5b37a0 100%);
+
+		&[disabled] {
+			opacity: 0.7;
+			color: #ffffff;
+		}
+	}
+
+	&.ghost {
+		color: #6e47b0;
+		background: #f1eaf9;
+	}
 }
 
 /* 状态卡（加载/失败） */
