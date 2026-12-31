@@ -488,7 +488,7 @@ export class ItemCodePackLogOpenService extends BaseService {
         return_code: '1',
         return_data: [
           {
-            code: '1',
+            Code: '1',
             smallSerialNumber: '',
             msg: '保存封箱信息出错: ' + msg,
           },
@@ -509,7 +509,7 @@ export class ItemCodePackLogOpenService extends BaseService {
         return_code: '1',
         return_data: [
           {
-            code: '1',
+            Code: '1',
             smallSerialNumber: '',
             msg,
           },
