@@ -28,7 +28,11 @@ export const QYWX_OAUTH_RETURNED_KEY = "qywx_oauth_returned";
 export const QYWX_BIND_TOKEN_TTL_MS = 10 * 60 * 1000;
 export const QYWX_BIND_TOKEN_REFRESH_MARGIN_MS = 30 * 1000;
 
-export type QywxNotBoundAction = "oauth" | "oauth-prompt" | "wx-fallback";
+export type QywxNotBoundAction =
+	| "oauth"
+	| "oauth-prompt"
+	| "wx-fallback"
+	| "wx-not-bound-account";
 
 export interface QywxOauthActionInput {
 	oauthEnabled: boolean;
@@ -36,6 +40,12 @@ export interface QywxOauthActionInput {
 	bindToken: string;
 	/** 本次 qywxLogin 是否由「刚从授权页返回」触发 */
 	fromOauthReturn: boolean;
+	/**
+	 * 本次登录获取普通微信 code 是否失败（视为该企业微信成员未绑定个人微信）：
+	 * wx.login 被企微拦截/取不到 code 时置 true，此时不得走微信登录回落。
+	 * 缺省按 false 兼容旧调用。
+	 */
+	wxNotBound?: boolean;
 }
 
 /**
@@ -44,11 +54,13 @@ export interface QywxOauthActionInput {
  * - oauth-prompt：刚从授权页返回仍未绑定 → 停留登录页展示引导与手动按钮，不再自动跳转
  * - wx-fallback：oauth 未开启/非企微环境/缺 bindToken → 停留登录页展示引导与手动按钮，
  *   不自动调用 wxLogin（网络回调里自动 getUserProfile 不是用户手势，必然失败）
+ * - wx-not-bound-account：同上但成员未绑定个人微信（wxNotBound=true）→ 不得回落微信登录引导，
+ *   改为引导使用「账号登录」（账号登录同样携带 qywxCode/bindToken 顺手绑定企微 userid）
  */
 export function resolveQywxNotBoundAction(input: QywxOauthActionInput): QywxNotBoundAction {
-	const { oauthEnabled, inWorkEnv, bindToken, fromOauthReturn } = input;
+	const { oauthEnabled, inWorkEnv, bindToken, fromOauthReturn, wxNotBound } = input;
 	if (!oauthEnabled || !inWorkEnv || !bindToken) {
-		return "wx-fallback";
+		return wxNotBound ? "wx-not-bound-account" : "wx-fallback";
 	}
 	return fromOauthReturn ? "oauth-prompt" : "oauth";
 }
@@ -107,6 +119,18 @@ export interface QywxOauthFlowState {
 	redirecting: boolean;
 	/** 请求进行中（防重入） */
 	busy: boolean;
+	/**
+	 * 成员未绑定个人微信（wx.login 失败/取不到 code）：
+	 * 页面据此隐藏「使用微信登录」按钮，避免引导其从未绑定的微信登录。
+	 * 每次企微登录重新探测后刷新，登录成功 clear() 时复位。
+	 */
+	wxNotBound: boolean;
+}
+
+/** 回落引导附加信息：调用方据此区分「微信登录引导」与「账号登录引导」 */
+export interface QywxLegacyFallbackMeta {
+	/** 本次登录探测到成员未绑定个人微信：不得走任何微信登录回落逻辑 */
+	wxNotBound: boolean;
 }
 
 export interface QywxOauthFlowDeps {
@@ -124,8 +148,11 @@ export interface QywxOauthFlowDeps {
 	onSuccess(result: any): void | Promise<void>;
 	/** 非未绑定类失败提示 */
 	onError(message: string): void;
-	/** oauthEnabled=false/非企微/缺 bindToken 回落：仅展示引导与手动按钮，不自动调 wxLogin */
-	onLegacyFallback(bindToken: string): void | Promise<void>;
+	/**
+	 * oauthEnabled=false/非企微/缺 bindToken 回落：仅展示引导与手动按钮，不自动调 wxLogin。
+	 * meta.wxNotBound=true 时调用方不得引导微信登录，应改为引导「账号登录」。
+	 */
+	onLegacyFallback(bindToken: string, meta?: QywxLegacyFallbackMeta): void | Promise<void>;
 	/** 跳转授权页（实现方需先写 pending 标记再 navigateTo） */
 	onOauthRedirect(bindToken: string): void;
 	/** 当前时间（单测可注入） */
@@ -147,9 +174,10 @@ export function createQywxOauthFlow(deps: QywxOauthFlowDeps) {
 	let promptVisible = false;
 	let redirecting = false;
 	let busy = false;
+	let wxNotBound = false;
 
 	function snapshot(): QywxOauthFlowState {
-		return { bindToken, bindTokenAt, promptVisible, redirecting, busy };
+		return { bindToken, bindTokenAt, promptVisible, redirecting, busy, wxNotBound };
 	}
 
 	function setBindToken(token: string, at = now()) {
@@ -163,6 +191,7 @@ export function createQywxOauthFlow(deps: QywxOauthFlowDeps) {
 		promptVisible = false;
 		redirecting = false;
 		busy = false;
+		wxNotBound = false;
 	}
 
 	function isBindTokenFresh(): boolean {
@@ -195,19 +224,28 @@ export function createQywxOauthFlow(deps: QywxOauthFlowDeps) {
 			setBindToken("");
 		}
 		try {
-			// 并发获取企微 code 与普通微信 code；wxCode 失败置空不阻断企微登录
-			const wxCodePromise = deps.getWxCode
+			// 并发获取企微 code 与普通微信 code；wxCode 失败置空不阻断企微登录，
+			// 同时记为「未绑定个人微信」（wxNotBound），供未绑定员工账号时跳过微信登录回落
+			const hasWxProbe = !!deps.getWxCode;
+			const wxProbe: Promise<{ code: string; notBound: boolean }> = hasWxProbe
 				? Promise.resolve()
 						.then(() => deps.getWxCode!())
-						.then((code) => (typeof code === "string" ? code.trim() : ""))
-						.catch(() => "")
-				: Promise.resolve("");
+						.then((raw) => {
+							const code = typeof raw === "string" ? raw.trim() : "";
+							return { code, notBound: !code };
+						})
+						.catch(() => ({ code: "", notBound: true }))
+				: Promise.resolve({ code: "", notBound: false });
 			const code = await deps.getCode();
 			if (!code) {
 				throw { message: "企业微信登录失败，请重试" };
 			}
-			const wxCode = await wxCodePromise;
-			const result = await deps.loginQywx(code, wxCode || undefined);
+			const wxResult = await wxProbe;
+			// 每次登录重新探测并刷新 wxNotBound（未注入 getWxCode 的旧调用保持原值）
+			if (hasWxProbe) {
+				wxNotBound = wxResult.notBound;
+			}
+			const result = await deps.loginQywx(code, wxResult.code || undefined);
 			clear();
 			await deps.onSuccess(result);
 		} catch (err: any) {
@@ -221,6 +259,7 @@ export function createQywxOauthFlow(deps: QywxOauthFlowDeps) {
 					inWorkEnv: deps.inWorkEnv(),
 					bindToken: token,
 					fromOauthReturn,
+					wxNotBound,
 				});
 				if (action === "oauth") {
 					await redirectToOauth(token);
@@ -230,7 +269,11 @@ export function createQywxOauthFlow(deps: QywxOauthFlowDeps) {
 				} else {
 					redirecting = false;
 					promptVisible = false;
-					await deps.onLegacyFallback(token);
+					// wx-fallback / wx-not-bound-account 均通过 onLegacyFallback 通知调用方，
+					// 由 meta.wxNotBound 区分是否允许展示微信登录回落
+					await deps.onLegacyFallback(token, {
+						wxNotBound: action === "wx-not-bound-account",
+					});
 				}
 			} else {
 				redirecting = false;

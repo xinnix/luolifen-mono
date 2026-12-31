@@ -52,6 +52,7 @@ function setupFlow(options: {
 	const successes: any[] = [];
 	const errors: string[] = [];
 	const legacy: string[] = [];
+	const legacyMetas: any[] = [];
 	const bindTokens: string[] = [];
 	const getCode = vi.fn(options.getCode ?? (async () => `code-${++codeSeq}`));
 	const loginQywx = vi.fn(options.loginImpl);
@@ -66,8 +67,9 @@ function setupFlow(options: {
 			successes.push(r);
 		},
 		onError: (m) => errors.push(m),
-		onLegacyFallback: (t) => {
+		onLegacyFallback: (t, meta) => {
 			legacy.push(t);
+			legacyMetas.push(meta);
 		},
 		onOauthRedirect: (t) => redirects.push(t),
 	};
@@ -79,6 +81,7 @@ function setupFlow(options: {
 		successes,
 		errors,
 		legacy,
+		legacyMetas,
 		bindTokens,
 		getCode,
 		loginQywx,
@@ -121,6 +124,68 @@ describe("未绑定动作判定", () => {
 				inWorkEnv: true,
 				bindToken: "",
 				fromOauthReturn: false,
+			})
+		).toBe("wx-fallback");
+	});
+
+	it("成员未绑定个人微信：oauth 可用时行为不变，oauth 不可用时改为账号登录引导", () => {
+		// OAuth 可用：即使 wxNotBound 仍先跳授权页 / 返回后停留态
+		expect(
+			resolveQywxNotBoundAction({
+				oauthEnabled: true,
+				inWorkEnv: true,
+				bindToken: "bind-1",
+				fromOauthReturn: false,
+				wxNotBound: true,
+			})
+		).toBe("oauth");
+		expect(
+			resolveQywxNotBoundAction({
+				oauthEnabled: true,
+				inWorkEnv: true,
+				bindToken: "bind-1",
+				fromOauthReturn: true,
+				wxNotBound: true,
+			})
+		).toBe("oauth-prompt");
+
+		// OAuth 不可用：wxNotBound=true 不再回落微信登录，改走账号登录引导
+		expect(
+			resolveQywxNotBoundAction({
+				oauthEnabled: false,
+				inWorkEnv: true,
+				bindToken: "bind-1",
+				fromOauthReturn: false,
+				wxNotBound: true,
+			})
+		).toBe("wx-not-bound-account");
+		expect(
+			resolveQywxNotBoundAction({
+				oauthEnabled: true,
+				inWorkEnv: false,
+				bindToken: "bind-1",
+				fromOauthReturn: false,
+				wxNotBound: true,
+			})
+		).toBe("wx-not-bound-account");
+		expect(
+			resolveQywxNotBoundAction({
+				oauthEnabled: true,
+				inWorkEnv: true,
+				bindToken: "",
+				fromOauthReturn: false,
+				wxNotBound: true,
+			})
+		).toBe("wx-not-bound-account");
+
+		// wxNotBound=false 保持旧回落
+		expect(
+			resolveQywxNotBoundAction({
+				oauthEnabled: false,
+				inWorkEnv: true,
+				bindToken: "bind-1",
+				fromOauthReturn: false,
+				wxNotBound: false,
 			})
 		).toBe("wx-fallback");
 	});
@@ -391,6 +456,8 @@ describe("企微登录并发获取普通微信 code（wxCode）", () => {
 		expect(fail.loginQywx).toHaveBeenCalledWith("code-1", undefined);
 		expect(fail.successes).toEqual([{ token: "ok-fail" }]);
 		expect(fail.errors).toEqual([]);
+		// 登录成功 clear() 后 wxNotBound 复位
+		expect(fail.flow.snapshot().wxNotBound).toBe(false);
 
 		const empty = setupFlow({
 			getWxCode: async () => "   ",
@@ -399,11 +466,122 @@ describe("企微登录并发获取普通微信 code（wxCode）", () => {
 		await empty.flow.login();
 		expect(empty.loginQywx).toHaveBeenCalledWith("code-1", undefined);
 		expect(empty.successes).toEqual([{ token: "ok-empty" }]);
+		expect(empty.flow.snapshot().wxNotBound).toBe(false);
 	});
 
 	it("未注入 getWxCode 时保持旧调用兼容（wxCode 为 undefined）", async () => {
 		const t = setupFlow({ loginImpl: async () => ({ token: "ok" }) });
 		await t.flow.login();
 		expect(t.loginQywx).toHaveBeenCalledWith("code-1", undefined);
+		expect(t.flow.snapshot().wxNotBound).toBe(false);
+	});
+});
+
+describe("企微成员未绑定个人微信（wx.login 失败）", () => {
+	it("wx.login 抛错/返回空串：记下 wxNotBound，仍以 wxCode undefined 继续企微登录", async () => {
+		for (const getWxCode of [
+			async () => {
+				throw new Error("login:fail not bound");
+			},
+			async () => "",
+			async () => undefined as any,
+		]) {
+			const t = setupFlow({
+				getWxCode,
+				loginImpl: async () => Promise.reject(notBoundError()),
+			});
+			await t.flow.login();
+			expect(t.loginQywx).toHaveBeenCalledWith("code-1", undefined);
+			// oauth 可用时行为不变：仍自动跳授权页
+			expect(t.redirects).toEqual(["bind-1"]);
+			expect(t.legacy).toEqual([]);
+			expect(t.flow.snapshot().wxNotBound).toBe(true);
+		}
+	});
+
+	it("授权页返回后仍未匹配 + wxNotBound：进入停留态（页面据此隐藏微信登录按钮）", async () => {
+		const t = setupFlow({
+			getWxCode: async () => {
+				throw new Error("login:fail");
+			},
+			loginImpl: async () => Promise.reject(notBoundError()),
+		});
+		await t.flow.login();
+		expect(t.redirects).toEqual(["bind-1"]);
+
+		await t.flow.handleOauthReturn();
+		const state = t.flow.snapshot();
+		expect(state.promptVisible).toBe(true);
+		expect(state.wxNotBound).toBe(true);
+		expect(t.redirects).toEqual(["bind-1"]);
+		expect(t.legacy).toEqual([]);
+	});
+
+	it("oauth 不可用 + wxNotBound：走账号登录引导（onLegacyFallback meta.wxNotBound=true），不回落微信登录", async () => {
+		const t = setupFlow({
+			getWxCode: async () => "",
+			loginImpl: async () =>
+				Promise.reject(notBoundError({ data: { bindToken: "bind-old", oauthEnabled: false } })),
+		});
+		await t.flow.login();
+
+		expect(t.redirects).toEqual([]);
+		expect(t.legacy).toEqual(["bind-old"]);
+		expect(t.legacyMetas).toEqual([{ wxNotBound: true }]);
+		expect(t.successes).toEqual([]);
+		expect(t.errors).toEqual([]);
+		const state = t.flow.snapshot();
+		expect(state.wxNotBound).toBe(true);
+		expect(state.promptVisible).toBe(false);
+		expect(state.redirecting).toBe(false);
+	});
+
+	it("oauth 不可用但已绑定微信：保持旧 wx-fallback（meta.wxNotBound=false）", async () => {
+		const t = setupFlow({
+			getWxCode: async () => "wx-code-1",
+			loginImpl: async () =>
+				Promise.reject(notBoundError({ data: { bindToken: "bind-old", oauthEnabled: false } })),
+		});
+		await t.flow.login();
+
+		expect(t.loginQywx).toHaveBeenCalledWith("code-1", "wx-code-1");
+		expect(t.legacyMetas).toEqual([{ wxNotBound: false }]);
+		expect(t.flow.snapshot().wxNotBound).toBe(false);
+	});
+
+	it("登录成功后 wxNotBound 复位，之后未绑定时重新探测并按新结果判定", async () => {
+		let attempt = 0;
+		const t = setupFlow({
+			getWxCode: async () => {
+				throw new Error("login:fail");
+			},
+			loginImpl: async () => {
+				attempt++;
+				if (attempt === 1) {
+					return Promise.reject(
+						notBoundError({ data: { bindToken: "bind-old", oauthEnabled: false } })
+					);
+				}
+				return { token: "ok" };
+			},
+		});
+		await t.flow.login();
+		expect(t.flow.snapshot().wxNotBound).toBe(true);
+
+		// 重新授权按钮触发再次登录并成功 → wxNotBound 复位
+		t.setClock(QYWX_BIND_TOKEN_TTL_MS + 1);
+		await t.flow.reauthorize();
+		expect(t.successes).toEqual([{ token: "ok" }]);
+		expect(t.flow.snapshot().wxNotBound).toBe(false);
+	});
+
+	it("未注入 getWxCode 时不置 wxNotBound，保持旧回落", async () => {
+		const t = setupFlow({
+			loginImpl: async () =>
+				Promise.reject(notBoundError({ data: { bindToken: "bind-old", oauthEnabled: false } })),
+		});
+		await t.flow.login();
+		expect(t.legacyMetas).toEqual([{ wxNotBound: false }]);
+		expect(t.flow.snapshot().wxNotBound).toBe(false);
 	});
 });
