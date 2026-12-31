@@ -19,6 +19,7 @@ const buildPersonService = (
     admins?: any[];
     staffs?: any[];
     dealers?: any[];
+    experts?: any[];
   } = {}
 ) => {
   const svc = new BasePersonService();
@@ -27,6 +28,7 @@ const buildPersonService = (
   const adminRepo = createFakeRepo(opts.admins ?? []);
   const staffRepo = createFakeRepo(opts.staffs ?? []);
   const dealerRepo = createFakeRepo(opts.dealers ?? []);
+  const expertRepo = createFakeRepo(opts.experts ?? []);
   const emits: any[] = [];
   const cacheDels: string[] = [];
   const warns: string[] = [];
@@ -35,6 +37,7 @@ const buildPersonService = (
   (svc as any).baseSysUserEntity = adminRepo;
   (svc as any).staffStaffEntity = staffRepo;
   (svc as any).dealerDealerEntity = dealerRepo;
+  (svc as any).userExpertEntity = expertRepo;
   (svc as any).mallOutboxService = {
     emit: async (p: any) => {
       emits.push(p);
@@ -57,6 +60,7 @@ const buildPersonService = (
     adminRepo,
     staffRepo,
     dealerRepo,
+    expertRepo,
     emits,
     cacheDels,
     warns,
@@ -473,12 +477,107 @@ describe('BasePersonService.setPersonStatus 联动', () => {
       payload: { brandId: 1, staffExtId: 9, phone: '13800138000' },
     });
     const e10 = emits.find(e => e.relatedId === 10);
+    // 旧字段不变；新可选身份键：personExtId=主档 id，无关联美容师/企微时为空数组
     expect(e10.payload).toEqual({
       brandId: 1,
       staffExtId: 10,
       phone: '13900139000',
+      personExtId: 20,
+      expertExtIds: [],
+      wecomUserids: [],
     });
     expect(e9.dedupeKey).toContain('staff-deactivated-9-');
+  });
+
+  it('置离职(0)：payload 补 personExtId / expertExtIds(两条来源,去重升序,排除已删除) / wecomUserids(staff+admin 去重)', async () => {
+    const { svc, emits } = buildPersonService({
+      persons: [{ id: 20, status: 1 }],
+      admins: [
+        {
+          id: 5,
+          personId: 20,
+          status: 1,
+          dealerId: 7,
+          phone: '13800138000',
+          qywxUserId: 'wx_admin_5',
+        },
+      ],
+      dealers: [{ id: 7, brandIds: ['1'] }],
+      staffs: [
+        {
+          id: 9,
+          personId: 20,
+          adminId: 5,
+          status: 1,
+          phone: '13800138000',
+          qywxUserId: 'wx_staff_9',
+        },
+        {
+          id: 10,
+          personId: null,
+          adminId: 5,
+          status: 1,
+          phone: '13900139000',
+          qywxUserId: 'wx_admin_5', // 与管理员重复
+        },
+      ],
+      experts: [
+        // 来源一：personId 命中（两条，乱序 id 验证升序）
+        { id: 42, personId: 20, adminUserId: null, isDeleted: 0 },
+        { id: 31, personId: 20, adminUserId: null, isDeleted: null },
+        // 来源二：adminUserId 命中
+        { id: 50, personId: null, adminUserId: 5, isDeleted: 0 },
+        // 已删除：排除
+        { id: 60, personId: 20, adminUserId: null, isDeleted: 1 },
+        { id: 61, personId: null, adminUserId: 5, isDeleted: 1 },
+        // 无关人员：排除
+        { id: 70, personId: 99, adminUserId: 66, isDeleted: 0 },
+      ],
+    });
+    const res = await svc.setPersonStatus(20, 0);
+    expect(res.emittedStaffIds.sort((a, b) => a - b)).toEqual([9, 10]);
+    expect(emits).toHaveLength(2);
+    for (const e of emits) {
+      expect(e.type).toBe(OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED);
+      expect(e.payload).toMatchObject({
+        brandId: 1,
+        personExtId: 20,
+        expertExtIds: [31, 42, 50],
+        wecomUserids: ['wx_staff_9', 'wx_admin_5'],
+      });
+    }
+    // 旧字段保持不变
+    expect(emits.find(e => e.relatedId === 9).payload).toMatchObject({
+      brandId: 1,
+      staffExtId: 9,
+      phone: '13800138000',
+    });
+    expect(emits.find(e => e.relatedId === 10).payload).toMatchObject({
+      brandId: 1,
+      staffExtId: 10,
+      phone: '13900139000',
+    });
+  });
+
+  it('置离职(0)：无关联美容师/企微成员时新身份键安全为空数组', async () => {
+    const { svc, emits } = buildPersonService({
+      persons: [{ id: 20, status: 1 }],
+      admins: [{ id: 5, personId: 20, status: 1 }],
+      staffs: [{ id: 9, personId: 20, adminId: 5, status: 1, phone: '' }],
+      experts: [
+        { id: 42, personId: 99, adminUserId: 66, isDeleted: 0 },
+      ],
+    });
+    await svc.setPersonStatus(20, 0);
+    expect(emits).toHaveLength(1);
+    expect(emits[0].payload).toEqual({
+      brandId: 0,
+      staffExtId: 9,
+      phone: '',
+      personExtId: 20,
+      expertExtIds: [],
+      wecomUserids: [],
+    });
   });
 
   it('事件发送失败不阻断停用', async () => {

@@ -101,6 +101,69 @@ export function isRealStaffUnionid(
   return !(o && u === o);
 }
 
+/**
+ * 查询人员名下未删除的一物一码美容师 user_expert.id（去重升序）。
+ * 口径：user_expert.personId = personId 或 user_expert.adminUserId in adminIds，
+ * 且 isDeleted 为空或 0（库中字段实际语义：NULL 与 0 均视为未删除）。
+ */
+export async function queryActiveExpertExtIds(
+  expertRepo: Repository<UserExpertEntity>,
+  opts: { personId?: number | null; adminIds?: number[] }
+): Promise<number[]> {
+  if (!expertRepo) {
+    return [];
+  }
+  const pid = Number(opts.personId);
+  const conds: any[] = [];
+  if (Number.isFinite(pid) && pid > 0) {
+    conds.push({ personId: pid });
+  }
+  const adminIds = Array.from(
+    new Set(
+      (opts.adminIds || [])
+        .map(id => Number(id))
+        .filter(id => Number.isFinite(id) && id > 0)
+    )
+  );
+  for (const adminId of adminIds) {
+    conds.push({ adminUserId: adminId });
+  }
+  if (conds.length === 0) {
+    return [];
+  }
+  const rows =
+    ((await expertRepo.find({ where: conds })) || []) as UserExpertEntity[];
+  return Array.from(
+    new Set(
+      rows
+        .filter(
+          row => row.isDeleted === null || row.isDeleted === undefined || Number(row.isDeleted) === 0
+        )
+        .map(row => Number(row.id))
+        .filter(id => Number.isFinite(id) && id > 0)
+    )
+  ).sort((a, b) => a - b);
+}
+
+/**
+ * 收集 staff.deactivated 载荷的 wecomUserids：
+ * staff_staff.qywxUserId 与对应 base_sys_user.qywxUserId 的非空去重值
+ * （先 staff 行后管理员行，保持稳定顺序）。
+ */
+export function collectStaffDeactivatedWecomUserids(
+  staffRows: any[],
+  admins: any[]
+): string[] {
+  const set = new Set<string>();
+  for (const row of [...(staffRows || []), ...(admins || [])]) {
+    const id = String(row?.qywxUserId ?? '').trim();
+    if (id) {
+      set.add(id);
+    }
+  }
+  return Array.from(set);
+}
+
 const KNOWN_IDENTITY_TYPES: PersonIdentityType[] = [
   'phone',
   'wecom_userid',
@@ -1060,6 +1123,28 @@ export class BasePersonService extends BaseService {
     }
 
     // 3、发 staff.deactivated 事件（失败不阻断停用）
+    // P1 离职交接身份键：personExtId + 一物一码美容师 expertExtIds + 企微成员 wecomUserids
+    // （全部可选扩展字段，旧消费方无感知；同一 person 多次发出内容相同，消费端幂等）。
+    let expertExtIds: number[] = [];
+    if (staffRows.length > 0) {
+      try {
+        expertExtIds = await queryActiveExpertExtIds(this.userExpertEntity, {
+          personId: pid,
+          adminIds,
+        });
+      } catch (err: any) {
+        // 查询失败不阻断停用，事件仍发（expertExtIds 退化为空数组）
+        this.logger?.warn?.(
+          `查询人员 ${pid} 名下美容师身份键失败（不阻断停用）: ${
+            err?.message || err
+          }`
+        );
+      }
+    }
+    const wecomUserids = collectStaffDeactivatedWecomUserids(
+      staffRows,
+      admins
+    );
     for (const staff of staffRows) {
       try {
         const admin = staff.adminId
@@ -1078,6 +1163,9 @@ export class BasePersonService extends BaseService {
             brandId: brandId ?? 0,
             staffExtId: Number(staff.id),
             phone: staff.phone || admin?.phone || '',
+            personExtId: pid,
+            expertExtIds,
+            wecomUserids,
           },
           brandId: brandId ?? 0,
           relatedType: 'staff_staff',

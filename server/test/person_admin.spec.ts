@@ -292,6 +292,7 @@ const buildAdminService = (overrides: any = {}) => {
   (core as any).baseSysUserEntity = repos.admin;
   (core as any).staffStaffEntity = repos.staff;
   (core as any).dealerDealerEntity = repos.dealer;
+  (core as any).userExpertEntity = repos.expert;
   (core as any).mallOutboxService = {
     emit: async (p: any) => {
       emits.push(p);

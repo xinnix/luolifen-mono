@@ -632,8 +632,14 @@ export const OUTBOX_PAYLOAD_CONTRACT: Record<OutboxEventType, readonly string[]>
     // M4-C：码值随事件进商城任务 payload，staffapp 任务详情跳业绩登记页预填
     'codeValue',
   ],
+  // P1 美容师离职交接（2026-12-31）：在既有的 brandId/staffExtId/phone 之外追加
+  // 可选身份键，旧消费方无感知：
+  // - personExtId：人员主档 base_person.id（明确对应人员时携带，否则省略/不传）
+  // - expertExtIds：该人员名下未删除的一物一码美容师 user_expert.id，去重升序（无则 []）
+  // - wecomUserids：staff_staff.qywxUserId 与对应 base_sys_user.qywxUserId 的非空去重值（无则 []）
   [OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED]: [
     'brandId', 'staffExtId', 'phone',
+    'personExtId', 'expertExtIds', 'wecomUserids',
   ],
   // ─── D5-A 员工积分(契约键表为两仓 SSOT,一字不差;商城 ItemcodeEventPayloadSchema
   //      同键声明。销售积分判定→美丽俱乐部入账/扣回,幂等键=credentialId 凭证 id。
