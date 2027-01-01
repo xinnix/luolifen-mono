@@ -4809,6 +4809,25 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
+	interface StaffIdentity {
+		/**
+		 * 当前登录员工名下可切换的员工身份列表
+		 */
+		list(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: { list: string };
+
+		/**
+		 * 权限状态
+		 */
+		_permission: { list: boolean };
+
+		request: Service["request"];
+	}
+
 	interface StaffInfo {
 		/**
 		 * 查询手机号可关联的管理员账号列表
@@ -5596,6 +5615,7 @@ declare namespace Eps {
 		staff: {
 			bx: StaffBx;
 			guide: StaffGuide;
+			identity: StaffIdentity;
 			info: StaffInfo;
 			login: StaffLogin;
 			qywx: StaffQywx;

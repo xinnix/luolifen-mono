@@ -1,5 +1,5 @@
 import { CoolController, BaseController } from '@cool-midway/core';
-import { Inject, Post } from '@midwayjs/core';
+import { Body, Inject, Post } from '@midwayjs/core';
 import { StaffTicketService } from '../../service/ticket';
 
 /**
@@ -11,7 +11,13 @@ export class AppStaffTicketController extends BaseController {
   staffTicketService: StaffTicketService;
 
   @Post('/issue', { summary: '签发员工票(120 秒有效,10 次/分钟)' })
-  async issue() {
-    return this.ok(await this.staffTicketService.issue());
+  async issue(@Body() body) {
+    // 可选 staffId：切换到同人名下另一员工身份；不传时行为与原逻辑一致
+    const staffId = body?.staffId;
+    return this.ok(
+      await this.staffTicketService.issue(
+        staffId === undefined || staffId === null ? undefined : staffId
+      )
+    );
   }
 }

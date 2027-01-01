@@ -46,7 +46,7 @@
 			<!-- 列表视图 -->
 			<template v-if="view === 'list'">
 				<view class="header">
-					<text class="title">切换账号</text>
+					<text class="title">切换身份</text>
 					<text class="tip">长按可移除已记忆的账号</text>
 				</view>
 
@@ -81,6 +81,29 @@
 					</view>
 
 					<cl-empty v-if="account.list.length === 0" text="暂无已记忆的账号" />
+
+					<!-- 我的其它身份：服务端枚举的同人名下员工账号，接口空/失败整块静默不显示 -->
+					<view v-if="otherIdentities.length > 0" class="other-section">
+						<view class="other-title">
+							<text class="other-title__text">我的其它身份</text>
+							<text class="other-title__tip">同人名下可免密切换</text>
+						</view>
+						<view
+							class="item"
+							v-for="item in otherIdentities"
+							:key="item.staffId"
+							@tap="onPickIdentity(item)"
+						>
+							<view class="exp-ava identity-ava">{{ (item.name || "员").slice(0, 1) }}</view>
+							<view class="info">
+								<view class="name-row">
+									<text class="name">{{ item.roleLabel }} · {{ item.name }}</text>
+								</view>
+								<text class="dealer">{{ item.orgName || "未关联组织" }}</text>
+							</view>
+							<cl-icon name="chev" :size="28" color="#C4C4CC" />
+						</view>
+					</view>
 				</scroll-view>
 
 				<view class="footer">
@@ -133,6 +156,10 @@ import { useCool, useStore } from "/@/cool";
 import { mapRoleLabel } from "/@/utils/staff-roles";
 import type { AccountSlot } from "/@/cool/store/account";
 import {
+	mallStaffIdentities,
+	type MallStaffIdentityItem,
+} from "/@/cool/service/mall";
+import {
 	EXPERIENCE_PERSONAS,
 	EXPERIENCE_ROLE_ORDER,
 	EXPERIENCE_ROLES_URL,
@@ -148,7 +175,7 @@ const props = defineProps({
 
 const emit = defineEmits(["update:modelValue"]);
 
-const { account } = useStore();
+const { account, user } = useStore();
 const { service } = useCool();
 
 const visible = computed({
@@ -178,6 +205,27 @@ function exitExp() {
 	uni.reLaunch({ url: EXPERIENCE_ROLES_URL });
 }
 
+// 「我的其它身份」列表（服务端按同人关系返回）
+const otherIdentities = ref<MallStaffIdentityItem[]>([]);
+const identitySwitching = ref(false);
+
+// 拉取可切换的其它身份：过滤当前身份与已在本地槽位中的账号，失败静默清空
+async function loadOtherIdentities() {
+	try {
+		const list = await mallStaffIdentities();
+		const currentId = Number(user.info?.id);
+		const slotIds = new Set(account.list.map((s) => Number(s.staffId)));
+		otherIdentities.value = list.filter(
+			(item) =>
+				!item.isCurrent &&
+				Number(item.staffId) !== currentId &&
+				!slotIds.has(Number(item.staffId))
+		);
+	} catch (e) {
+		otherIdentities.value = [];
+	}
+}
+
 // 添加账号表单
 const addForm = reactive({
 	username: "",
@@ -198,11 +246,13 @@ function openAdd() {
 	view.value = "add";
 }
 
-// 打开弹层时回到列表视图并清空表单
+// 打开弹层时回到列表视图并清空表单，同时刷新「我的其它身份」
 watch(visible, (value) => {
 	if (value) {
 		view.value = "list";
 		resetAddForm();
+		otherIdentities.value = [];
+		loadOtherIdentities();
 	}
 });
 
@@ -220,6 +270,22 @@ async function onPick(slot: AccountSlot & { isCurrent: boolean }) {
 		await account.switchTo(slot.staffId);
 	} finally {
 		uni.hideLoading();
+	}
+}
+
+// 点选其它身份：免密切换到目标员工身份
+async function onPickIdentity(item: MallStaffIdentityItem) {
+	if (identitySwitching.value) {
+		return;
+	}
+	visible.value = false;
+	identitySwitching.value = true;
+	uni.showLoading({ title: "切换中...", mask: true });
+	try {
+		await account.switchIdentity(item.staffId);
+	} finally {
+		uni.hideLoading();
+		identitySwitching.value = false;
 	}
 }
 
@@ -404,6 +470,34 @@ async function submitAdd() {
 				flex-shrink: 0;
 				margin-left: 12rpx;
 			}
+		}
+	}
+
+	.other-section {
+		margin-top: 16rpx;
+		border-top: 1rpx solid #f3f4f6;
+
+		.other-title {
+			display: flex;
+			align-items: baseline;
+			justify-content: space-between;
+			padding: 20rpx 16rpx 8rpx;
+
+			&__text {
+				font-size: 26rpx;
+				font-weight: 600;
+				color: #1f2937;
+			}
+
+			&__tip {
+				font-size: 22rpx;
+				color: #9ca3af;
+			}
+		}
+
+		.identity-ava {
+			background: #eff6ff;
+			color: #1d4ed8;
 		}
 	}
 
