@@ -563,6 +563,8 @@ export const OUTBOX_EVENT_TYPES = {
   STAFF_DEACTIVATED: 'staff.deactivated',
   // ─── D5-A 员工积分事件(2026-12-09;契约键表见 OUTBOX_PAYLOAD_CONTRACT)───
   STAFF_POINTS_CHANGED: 'staff.points_changed',
+  // ─── item 232 P1 组织/人员投影事件(2026-12-31;契约键表见 OUTBOX_PAYLOAD_CONTRACT)───
+  ORG_PROJECTION: 'org.projection',
 } as const;
 export type OutboxEventType =
   (typeof OUTBOX_EVENT_TYPES)[keyof typeof OUTBOX_EVENT_TYPES];
@@ -659,6 +661,14 @@ export const OUTBOX_PAYLOAD_CONTRACT: Record<OutboxEventType, readonly string[]>
   [OUTBOX_EVENT_TYPES.STAFF_POINTS_CHANGED]: [
     'brandId', 'identityType', 'identityExtId', 'credentialId', 'amount',
     'sourceType', 'sourceId', 'dealerExternalId', 'dealerPath',
+  ],
+  // ─── item 232 P1 组织/人员投影（mono 是组织/人员唯一真理源；集团级跨品牌数据，
+  //      载荷不带 brandId。与 meiliclub shared 同步维护，字段名不可改：
+  //      revision 单调版本（'YYYY-MM-DD HH:mm:ss#seq'），meiliclub 丢弃 <= 已应用版本；
+  //      full=true 全量快照 / false 自上次水位以来的增量成员；
+  //      单批成员 >200 时分片为多个事件（同 revision，eventId=org-proj:<revision>:<chunk>）。───
+  [OUTBOX_EVENT_TYPES.ORG_PROJECTION]: [
+    'revision', 'generatedAt', 'full', 'members',
   ],
 };
 
@@ -1370,4 +1380,88 @@ export const EXAMPLE_PERSON_MAP_RESPONSE: PersonMapResponse = {
   nextCursor: 'MjAyNi0xMi0zMSAxMDowMDowMHw1MDA',
   hasMore: false,
   serverTime: '2026-12-31T02:00:00.000Z',
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 组织/人员投影事件（item 232 P1，2026-12-31；事件类型 org.projection）
+//
+// mono 是组织/人员唯一真理源；每次生成一份投影批次经 open_notify_outbox
+// 推到美丽俱乐部 /api/open/itemcode/events（HMAC 同 itemcode 凭据）。
+// 字段名与 meiliclub shared 逐字一致，不可改：
+// - revision：单调版本（'YYYY-MM-DD HH:mm:ss#seq' 或等价单调串），消费方丢弃
+//   <= 已应用版本的旧事件；
+// - full：true=全量快照（首次/人工全量），false=自上次水位变更的成员增量；
+// - members：成员聚合以 base_person 为主，把 user_expert / user_guide /
+//   staff_staff / base_sys_user / base_person_identity 按 personId 归并；
+//   无主档来源行按手机号/企微 userid 归并或 personExtId=null 单独成条（不丢人）。
+// - roles 值域：'admin' | 'expert' | 'guide'（可多身份）；
+// - status：1 在职，0 离职/停用/已合并；
+// - wecomDeptIds：来自 wecom_org_dept_map 映射（字符串数组，无则 []）。
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const OrgProjectionMemberSchema = z.object({
+  /** 人员主档ID（base_person.id）；无主档时为 null */
+  personExtId: z.number().int().positive().nullable(),
+  /** 姓名（空串表示无姓名） */
+  name: z.string(),
+  /** 规范化手机号（无则 null） */
+  phone: z.string().nullable(),
+  /** 首选企微 userid（staff_staff → base_sys_user → 身份键）；无则 null */
+  wecomUserid: z.string().nullable(),
+  /** 岗位/角色中文名（美容师/美导/管理员/员工） */
+  title: z.string().nullable(),
+  /** 角色：'admin' | 'expert' | 'guide'（可多身份） */
+  roles: z.array(z.enum(['admin', 'expert', 'guide'])),
+  /** 1 在职，0 离职/停用 */
+  status: z.union([z.literal(0), z.literal(1)]),
+  /** 美容师 user_expert.id（去重升序） */
+  expertExtIds: z.array(z.number().int()),
+  /** 美导 user_guide.id（去重升序） */
+  guideExtIds: z.array(z.number().int()),
+  /** 员工端账号 staff_staff.id（去重升序） */
+  staffExtIds: z.array(z.number().int()),
+  /** 后台账号 base_sys_user.id（去重升序） */
+  baseUserIds: z.array(z.number().int()),
+  /** 归属门店 dealer_dealer.id（去重升序） */
+  storeExternalIds: z.array(z.number().int()),
+  /** 归属经销商 dealer_dealer.id（去重升序） */
+  dealerExternalIds: z.array(z.number().int()),
+  /** 对应企微部门 id（wecom_org_dept_map 映射，字符串数组，无则 []） */
+  wecomDeptIds: z.array(z.string()),
+});
+export type OrgProjectionMember = z.infer<typeof OrgProjectionMemberSchema>;
+
+export const OrgProjectionPayloadSchema = z.object({
+  /** 单调版本（'YYYY-MM-DD HH:mm:ss#seq'） */
+  revision: z.string().min(1),
+  /** 生成时间（ISO 8601） */
+  generatedAt: z.string().min(1),
+  /** true=全量快照；false=增量 */
+  full: z.boolean(),
+  members: z.array(OrgProjectionMemberSchema),
+});
+export type OrgProjectionPayload = z.infer<typeof OrgProjectionPayloadSchema>;
+
+export const EXAMPLE_ORG_PROJECTION_PAYLOAD: OrgProjectionPayload = {
+  revision: '2026-12-31 10:00:00#1',
+  generatedAt: '2026-12-31T02:00:00.000Z',
+  full: true,
+  members: [
+    {
+      personExtId: 500,
+      name: '张三',
+      phone: '13800138000',
+      wecomUserid: 'u10',
+      title: '美容师',
+      roles: ['expert', 'guide'],
+      status: 1,
+      expertExtIds: [30, 31],
+      guideExtIds: [40],
+      staffExtIds: [1, 2],
+      baseUserIds: [10],
+      storeExternalIds: [88],
+      dealerExternalIds: [25, 88],
+      wecomDeptIds: ['88'],
+    },
+  ],
 };

@@ -58,6 +58,19 @@ describe('开放通道凭据只读 scope 补全 SQL', () => {
   });
 });
 
+describe('wecomorg 组织投影管理端权限点 SQL', () => {
+  const sql = readSql('wecom_org_projection_perms_20261231.sql');
+
+  it('声明两个新权限点且与原 orgSync 页面菜单同挂载、带幂等判重', () => {
+    expect(sql).toContain("'wecomorg:orgSync:projection:status'");
+    expect(sql).toContain("'wecomorg:orgSync:projection:full'");
+    expect(sql).toContain("router = '/wecom/org-sync'");
+    expect(sql).toContain('WHERE @orgSyncMenuId IS NOT NULL');
+    expect(sql).toContain('NOT EXISTS');
+    expect(sql).toContain("r.label IN ('admin', 'luolifen_op')");
+  });
+});
+
 describe('open_mall_query_log 建表 SQL', () => {
   const sql = readSql('open_mall_query_log_20261224.sql');
 
