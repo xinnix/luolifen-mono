@@ -6,6 +6,7 @@ import {
   OrgProjectionPayloadSchema,
   OUTBOX_EVENT_TYPES,
   OUTBOX_PAYLOAD_CONTRACT,
+  STAFF_DEACTIVATED_IDENTITY_KEYS,
   WARNING_KIND_MAP,
 } from '../src/modules/mall/open_mall_contract';
 import { MallOpenCodeService } from '../src/modules/mall/service/open/code';
@@ -312,11 +313,17 @@ describe('M3-R 顾客类事件样例键集守护（按 emit 代码逐字段构�
     }
   });
 
-  it('staff.deactivated 契约登记 P1 可选身份键且旧三键保留', () => {
+  it('staff.deactivated 契约登记身份键（staffExtId 可选）且旧三键保留', () => {
     expect(OUTBOX_PAYLOAD_CONTRACT[OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED]).toEqual([
       'brandId',
       'staffExtId',
       'phone',
+      'personExtId',
+      'expertExtIds',
+      'wecomUserids',
+    ]);
+    expect([...STAFF_DEACTIVATED_IDENTITY_KEYS]).toEqual([
+      'staffExtId',
       'personExtId',
       'expertExtIds',
       'wecomUserids',
@@ -328,6 +335,20 @@ describe('M3-R 顾客类事件样例键集守护（按 emit 代码逐字段构�
         OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED
       )
     ).toEqual([]);
+    // 无 staff_staff 行的离职事件：省略 staffExtId，身份键走 personExtId/expertExtIds/wecomUserids
+    const personOnly = {
+      brandId: 1,
+      phone: '13700000001',
+      personExtId: 88,
+      expertExtIds: [41, 42],
+      wecomUserids: ['wx_admin_5'],
+    };
+    expect(
+      isContractClean(personOnly, OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED)
+    ).toEqual([]);
+    expect('staffExtId' in personOnly).toBe(false);
+    const identityHit = STAFF_DEACTIVATED_IDENTITY_KEYS.some(k => k in personOnly);
+    expect(identityHit).toBe(true);
   });
 
   it('isFirst 恒为 boolean（商城契约声明 z.boolean()）', () => {

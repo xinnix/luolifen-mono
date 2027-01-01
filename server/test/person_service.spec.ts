@@ -20,6 +20,8 @@ const buildPersonService = (
     staffs?: any[];
     dealers?: any[];
     experts?: any[];
+    guides?: any[];
+    wecomMemberDisableService?: any;
   } = {}
 ) => {
   const svc = new BasePersonService();
@@ -29,6 +31,7 @@ const buildPersonService = (
   const staffRepo = createFakeRepo(opts.staffs ?? []);
   const dealerRepo = createFakeRepo(opts.dealers ?? []);
   const expertRepo = createFakeRepo(opts.experts ?? []);
+  const guideRepo = createFakeRepo(opts.guides ?? []);
   const emits: any[] = [];
   const cacheDels: string[] = [];
   const warns: string[] = [];
@@ -38,6 +41,10 @@ const buildPersonService = (
   (svc as any).staffStaffEntity = staffRepo;
   (svc as any).dealerDealerEntity = dealerRepo;
   (svc as any).userExpertEntity = expertRepo;
+  (svc as any).userGuideEntity = guideRepo;
+  if (opts.wecomMemberDisableService) {
+    (svc as any).wecomMemberDisableService = opts.wecomMemberDisableService;
+  }
   (svc as any).mallOutboxService = {
     emit: async (p: any) => {
       emits.push(p);
@@ -61,6 +68,7 @@ const buildPersonService = (
     staffRepo,
     dealerRepo,
     expertRepo,
+    guideRepo,
     emits,
     cacheDels,
     warns,
@@ -597,6 +605,215 @@ describe('BasePersonService.setPersonStatus 联动', () => {
     expect(adminRepo._rows[0].status).toBe(0);
     expect(staffRepo._rows[0].status).toBe(0);
     expect(res.emittedStaffIds).toEqual([]);
+  });
+
+  it('置离职(0)：无 staff_staff 行也发一条 staff.deactivated（省略 staffExtId，带身份键）', async () => {
+    const { svc, emits } = buildPersonService({
+      persons: [{ id: 20, status: 1 }],
+      admins: [
+        {
+          id: 5,
+          personId: 20,
+          status: 1,
+          dealerId: 7,
+          phone: '13800138000',
+          qywxUserId: 'wx_admin_5',
+        },
+      ],
+      dealers: [{ id: 7, brandIds: ['2', '3'] }],
+      staffs: [],
+      experts: [
+        { id: 42, personId: 20, adminUserId: null, isDeleted: 0 },
+        { id: 50, personId: null, adminUserId: 5, isDeleted: 0 },
+        { id: 60, personId: 20, adminUserId: null, isDeleted: 1 },
+      ],
+    });
+    const res = await svc.setPersonStatus(20, 0);
+    expect(res.emittedStaffIds).toEqual([]);
+    expect(emits).toHaveLength(1);
+    expect(emits[0]).toMatchObject({
+      type: OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED,
+      brandId: 2,
+      relatedType: 'base_person',
+      relatedId: 20,
+    });
+    expect(emits[0].dedupeKey).toMatch(/^staff-deactivated-person-20-\d+$/);
+    expect(emits[0].payload).toEqual({
+      brandId: 2,
+      phone: '13800138000',
+      personExtId: 20,
+      expertExtIds: [42, 50],
+      wecomUserids: ['wx_admin_5'],
+    });
+    expect(emits[0].payload).not.toHaveProperty('staffExtId');
+  });
+
+  it('置离职(0)：空身份人员（无 admin/staff/expert/guide）也发一条事件且不报错', async () => {
+    const { svc, emits } = buildPersonService({
+      persons: [{ id: 30, status: 1 }],
+    });
+    const res = await svc.setPersonStatus(30, 0);
+    expect(res.status).toBe(0);
+    expect(res.adminIds).toEqual([]);
+    expect(res.staffIds).toEqual([]);
+    expect(emits).toHaveLength(1);
+    expect(emits[0]).toMatchObject({
+      type: OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED,
+      brandId: 0,
+      relatedType: 'base_person',
+      relatedId: 30,
+    });
+    expect(emits[0].payload).toEqual({
+      brandId: 0,
+      phone: '',
+      personExtId: 30,
+      expertExtIds: [],
+      wecomUserids: [],
+    });
+    expect(emits[0].payload).not.toHaveProperty('staffExtId');
+  });
+
+  it('置离职(0)：停用企微成员 enable=0 并汇总成功/失败，失败不阻断离职', async () => {
+    const calls: any[] = [];
+    const wecomMock = {
+      disableMembers: jest.fn(async (userids: string[]) => {
+        calls.push(userids);
+        return {
+          disabled: ['wx_staff_9'],
+          failures: [
+            { userid: 'wx_admin_5', reason: 'errcode=60111 errmsg=userid not found', errcode: 60111 },
+          ],
+        };
+      }),
+    };
+    const { svc, personRepo, adminRepo, staffRepo, emits } =
+      buildPersonService({
+        persons: [{ id: 20, status: 1 }],
+        admins: [
+          {
+            id: 5,
+            personId: 20,
+            status: 1,
+            dealerId: 7,
+            phone: '13800138000',
+            qywxUserId: 'wx_admin_5',
+          },
+        ],
+        dealers: [{ id: 7, brandIds: ['1'] }],
+        staffs: [
+          {
+            id: 9,
+            personId: 20,
+            adminId: 5,
+            status: 1,
+            phone: '13800138000',
+            qywxUserId: 'wx_staff_9',
+          },
+        ],
+        wecomMemberDisableService: wecomMock,
+      });
+    const res = await svc.setPersonStatus(20, 0);
+    expect(calls).toEqual([['wx_staff_9', 'wx_admin_5']]);
+    expect(res.wecomDisabledUserids).toEqual(['wx_staff_9']);
+    expect(res.wecomDisableFailures).toEqual([
+      { userid: 'wx_admin_5', reason: 'errcode=60111 errmsg=userid not found', errcode: 60111 },
+    ]);
+    // 本地离职仍完成
+    expect(personRepo._rows[0].status).toBe(0);
+    expect(adminRepo._rows[0].status).toBe(0);
+    expect(staffRepo._rows[0].status).toBe(0);
+    expect(emits).toHaveLength(1);
+  });
+
+  it('置离职(0)：企微停用抛异常不阻断本地离职，失败汇总到返回字段', async () => {
+    const wecomMock = {
+      disableMembers: jest.fn(async () => {
+        throw new Error('wecom down');
+      }),
+    };
+    const { svc, personRepo, adminRepo, staffRepo } = buildPersonService({
+      persons: [{ id: 20, status: 1 }],
+      admins: [
+        {
+          id: 5,
+          personId: 20,
+          status: 1,
+          phone: '13800138000',
+          qywxUserId: 'wx_admin_5',
+        },
+      ],
+      staffs: [
+        {
+          id: 9,
+          personId: 20,
+          adminId: 5,
+          status: 1,
+          phone: '13800138000',
+          qywxUserId: 'wx_staff_9',
+        },
+      ],
+      wecomMemberDisableService: wecomMock,
+    });
+    const res = await svc.setPersonStatus(20, 0);
+    expect(res.status).toBe(0);
+    expect(res.wecomDisabledUserids).toEqual([]);
+    expect(res.wecomDisableFailures).toHaveLength(2);
+    expect(res.wecomDisableFailures.map((x: any) => x.userid).sort()).toEqual([
+      'wx_admin_5',
+      'wx_staff_9',
+    ]);
+    expect(personRepo._rows[0].status).toBe(0);
+    expect(adminRepo._rows[0].status).toBe(0);
+    expect(staffRepo._rows[0].status).toBe(0);
+  });
+
+  it('置离职(0)：user_expert/user_guide status=0 且刷新 updateTime（personId 与 adminUserId 两条路径，排除已删除）', async () => {
+    const { svc, expertRepo, guideRepo } = buildPersonService({
+      persons: [{ id: 20, status: 1 }],
+      admins: [
+        { id: 5, personId: 20, status: 1, dealerId: 7, phone: '13800138000' },
+      ],
+      dealers: [{ id: 7, brandIds: ['1'] }],
+      staffs: [{ id: 9, personId: 20, adminId: 5, status: 1, phone: '' }],
+      experts: [
+        { id: 31, personId: 20, adminUserId: null, status: 1, isDeleted: null, updateTime: '2026-01-01 00:00:00' },
+        { id: 42, personId: null, adminUserId: 5, status: 1, isDeleted: 0, updateTime: '2026-01-01 00:00:00' },
+        { id: 60, personId: 20, adminUserId: null, status: 1, isDeleted: 1, updateTime: '2026-01-01 00:00:00' },
+        { id: 70, personId: 99, adminUserId: 66, status: 1, isDeleted: 0, updateTime: '2026-01-01 00:00:00' },
+      ],
+      guides: [
+        { id: 11, personId: 20, adminUserId: null, status: 1, isDeleted: 0, updateTime: '2026-01-01 00:00:00' },
+        { id: 12, personId: null, adminUserId: 5, status: 1, isDeleted: null, updateTime: '2026-01-01 00:00:00' },
+        { id: 13, personId: 20, adminUserId: null, status: 1, isDeleted: 1, updateTime: '2026-01-01 00:00:00' },
+        { id: 14, personId: 88, adminUserId: 77, status: 1, isDeleted: 0, updateTime: '2026-01-01 00:00:00' },
+      ],
+    });
+    await svc.setPersonStatus(20, 0);
+    const e31 = expertRepo._rows.find((r: any) => r.id === 31);
+    const e42 = expertRepo._rows.find((r: any) => r.id === 42);
+    expect(e31.status).toBe(0);
+    expect(e42.status).toBe(0);
+    expect(e31.updateTime).toBeInstanceOf(Date);
+    expect(e42.updateTime).toBeInstanceOf(Date);
+    expect(e31.updateTime.toISOString()).not.toBe(
+      new Date('2026-01-01 00:00:00').toISOString()
+    );
+    // 已删除与无关行不变
+    expect(expertRepo._rows.find((r: any) => r.id === 60).status).toBe(1);
+    expect(expertRepo._rows.find((r: any) => r.id === 70).status).toBe(1);
+    const g11 = guideRepo._rows.find((r: any) => r.id === 11);
+    const g12 = guideRepo._rows.find((r: any) => r.id === 12);
+    expect(g11.status).toBe(0);
+    expect(g12.status).toBe(0);
+    expect(g11.updateTime).toBeInstanceOf(Date);
+    expect(g12.updateTime).toBeInstanceOf(Date);
+    expect(guideRepo._rows.find((r: any) => r.id === 13).status).toBe(1);
+    expect(guideRepo._rows.find((r: any) => r.id === 14).status).toBe(1);
+    // 再次离职幂等：状态仍为 0，不报错
+    const res2 = await svc.setPersonStatus(20, 0);
+    expect(res2.status).toBe(0);
+    expect(expertRepo._rows.find((r: any) => r.id === 31).status).toBe(0);
+    expect(guideRepo._rows.find((r: any) => r.id === 11).status).toBe(0);
   });
 });
 

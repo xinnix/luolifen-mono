@@ -14,6 +14,7 @@ import { UserInfoEntity } from '../../user/entity/info';
 import { DealerDealerEntity } from '../../dealer/entity/dealer';
 import { MallOutboxService } from '../../mall/service/outbox';
 import { OUTBOX_EVENT_TYPES } from '../../mall/open_mall_contract';
+import { WecomMemberDisableService } from '../../wecomorg/service/member_disable';
 import { isRealUnionid, normalizePhone } from '../person_backfill';
 
 /** 人员主档状态：1 在职 / 0 离职(停用) / 2 已合并 */
@@ -71,6 +72,14 @@ export interface SetPersonStatusResult {
   adminIds: number[];
   staffIds: number[];
   emittedStaffIds: number[];
+  /** 离职时已成功停用（enable=0）的企微成员 userid（可选汇总） */
+  wecomDisabledUserids?: string[];
+  /** 离职时停用失败的企微成员明细（可选汇总，失败不阻断离职） */
+  wecomDisableFailures?: Array<{
+    userid: string;
+    reason: string;
+    errcode?: number | string;
+  }>;
 }
 
 /** 微信身份（openid + 真实 unionid；无真实 unionid 时为 null） */
@@ -164,6 +173,107 @@ export function collectStaffDeactivatedWecomUserids(
   return Array.from(set);
 }
 
+/**
+ * 离职/停用联动：把该人员关联的 user_expert（美容师）与 user_guide（美导）
+ * 字典状态置 0 并刷新 updateTime（字典开放接口按 updateTime 增量下发，
+ * 必须刷新才能让消费方看到 status 变化）。按 personId 或 adminUserId 命中，
+ * 仅处理未删除行（isDeleted 为空或 0）；统一 update 保证幂等，不物理删除。
+ * 失败只记 warn，不向外抛错（不阻断离职）。
+ */
+export async function disableExpertAndGuideStatus(
+  expertRepo: Repository<UserExpertEntity> | undefined,
+  guideRepo: Repository<UserGuideEntity> | undefined,
+  opts: {
+    personId?: number | null;
+    adminIds?: number[];
+    warn?: (message: string) => void;
+  }
+): Promise<{ expertIds: number[]; guideIds: number[] }> {
+  const result: { expertIds: number[]; guideIds: number[] } = {
+    expertIds: [],
+    guideIds: [],
+  };
+  const pid = Number(opts?.personId);
+  const conds: any[] = [];
+  if (Number.isFinite(pid) && pid > 0) {
+    conds.push({ personId: pid });
+  }
+  const adminIds = Array.from(
+    new Set(
+      (opts?.adminIds || [])
+        .map(id => Number(id))
+        .filter(id => Number.isFinite(id) && id > 0)
+    )
+  );
+  for (const adminId of adminIds) {
+    conds.push({ adminUserId: adminId });
+  }
+  if (conds.length === 0) {
+    return result;
+  }
+
+  const disableRepo = async (
+    repo: any,
+    key: 'expertIds' | 'guideIds',
+    label: string
+  ): Promise<void> => {
+    if (!repo) {
+      return;
+    }
+    try {
+      const rows = ((await repo.find({ where: conds })) || []) as any[];
+      const ids = Array.from(
+        new Set(
+          rows
+            .filter(
+              row =>
+                row?.isDeleted === null ||
+                row?.isDeleted === undefined ||
+                Number(row.isDeleted) === 0
+            )
+            .map(row => Number(row.id))
+            .filter(id => Number.isFinite(id) && id > 0)
+        )
+      ).sort((a, b) => a - b);
+      if (ids.length === 0) {
+        return;
+      }
+      await repo.update({ id: In(ids) }, { status: 0, updateTime: new Date() });
+      result[key] = ids;
+    } catch (err: any) {
+      opts?.warn?.(
+        `停用 ${label} 字典状态失败（不阻断停用）: ${err?.message || err}`
+      );
+    }
+  };
+
+  await disableRepo(expertRepo, 'expertIds', 'user_expert');
+  await disableRepo(guideRepo, 'guideIds', 'user_guide');
+  return result;
+}
+
+/**
+ * 从管理员行对应的经销商 brandIds 取首个数字品牌 id；取不到返回 undefined。
+ * （仅用于无 staff_staff 行的 staff.deactivated 事件 brandId 尽力解析）
+ */
+export async function resolveAdminBrandId(
+  admin: any,
+  dealerRepo: Repository<DealerDealerEntity>
+): Promise<number | undefined> {
+  if (!admin?.dealerId || !dealerRepo) {
+    return undefined;
+  }
+  try {
+    const dealer = await dealerRepo.findOneBy({ id: admin.dealerId });
+    const brandIds = Array.isArray(dealer?.brandIds) ? dealer.brandIds : [];
+    return brandIds
+      .map((e: any) => parseInt(String(e), 10))
+      .find((e: number) => !isNaN(e));
+  } catch {
+    return undefined;
+  }
+}
+
 const KNOWN_IDENTITY_TYPES: PersonIdentityType[] = [
   'phone',
   'wecom_userid',
@@ -216,6 +326,9 @@ export class BasePersonService extends BaseService {
 
   @Inject()
   mallOutboxService: MallOutboxService;
+
+  @Inject()
+  wecomMemberDisableService: WecomMemberDisableService;
 
   @Logger()
   logger: ILogger;
@@ -1122,29 +1235,111 @@ export class BasePersonService extends BaseService {
       }
     }
 
-    // 3、发 staff.deactivated 事件（失败不阻断停用）
-    // P1 离职交接身份键：personExtId + 一物一码美容师 expertExtIds + 企微成员 wecomUserids
-    // （全部可选扩展字段，旧消费方无感知；同一 person 多次发出内容相同，消费端幂等）。
+    // 3、收集离职交接身份键（P1）：一物一码美容师 expertExtIds + 企微成员 wecomUserids
+    // （无论是否有 staff_staff 行都要收集，纯 admin/expert/guide 身份人员同样需要）
     let expertExtIds: number[] = [];
-    if (staffRows.length > 0) {
+    try {
+      expertExtIds = await queryActiveExpertExtIds(this.userExpertEntity, {
+        personId: pid,
+        adminIds,
+      });
+    } catch (err: any) {
+      // 查询失败不阻断停用，事件仍发（expertExtIds 退化为空数组）
+      this.logger?.warn?.(
+        `查询人员 ${pid} 名下美容师身份键失败（不阻断停用）: ${
+          err?.message || err
+        }`
+      );
+    }
+    const wecomUserids = collectStaffDeactivatedWecomUserids(staffRows, admins);
+
+    // 4、停用该 person 关联的企微成员（enable=0，写凭据走通讯录同步 Secret）。
+    // 凭据未配置 / 成员不存在等失败只记 warn 并汇总到返回字段，不阻断本地离职。
+    if (wecomUserids.length > 0 && this.wecomMemberDisableService) {
       try {
-        expertExtIds = await queryActiveExpertExtIds(this.userExpertEntity, {
+        const disableRes = await this.wecomMemberDisableService.disableMembers(
+          wecomUserids
+        );
+        result.wecomDisabledUserids = disableRes?.disabled || [];
+        result.wecomDisableFailures = disableRes?.failures || [];
+      } catch (err: any) {
+        const reason = `停用企微成员异常: ${err?.message || err}`;
+        result.wecomDisabledUserids = [];
+        result.wecomDisableFailures = wecomUserids.map(userid => ({
+          userid,
+          reason,
+        }));
+        this.logger?.warn?.(
+          `人员 ${pid} 停用企微成员失败（不阻断离职）: ${err?.message || err}`
+        );
+      }
+    }
+
+    // 5、一物一码专家/美导字典状态联动（status=0 + 刷新 updateTime）
+    try {
+      await disableExpertAndGuideStatus(
+        this.userExpertEntity,
+        this.userGuideEntity,
+        {
           personId: pid,
           adminIds,
+          warn: msg => this.logger?.warn?.(msg),
+        }
+      );
+    } catch (err: any) {
+      this.logger?.warn?.(
+        `人员 ${pid} 专家/美导字典状态联动失败（不阻断停用）: ${
+          err?.message || err
+        }`
+      );
+    }
+
+    // 6、发 staff.deactivated 事件（失败不阻断停用）
+    // P1 离职交接身份键：personExtId + 一物一码美容师 expertExtIds + 企微成员 wecomUserids
+    // （全部可选扩展字段，旧消费方无感知；同一 person 多次发出内容相同，消费端幂等）。
+    if (staffRows.length === 0) {
+      // 无 staff_staff 行（纯 admin/expert/guide 身份人员）：也发一条 staff.deactivated，
+      // 省略 staffExtId（不伪造员工 id），身份键走 personExtId/expertExtIds/wecomUserids。
+      try {
+        let personBrandId: number | undefined;
+        for (const admin of admins) {
+          personBrandId = await resolveAdminBrandId(
+            admin,
+            this.dealerDealerEntity
+          );
+          if (personBrandId !== undefined) {
+            break;
+          }
+        }
+        const personPhone =
+          (admins || [])
+            .map(item => String(item?.phone ?? '').trim())
+            .find(phone => Boolean(phone)) || '';
+        await this.mallOutboxService.emit({
+          type: OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED,
+          payload: {
+            brandId: personBrandId ?? 0,
+            phone: personPhone,
+            personExtId: pid,
+            expertExtIds,
+            wecomUserids,
+          },
+          brandId: personBrandId ?? 0,
+          relatedType: 'base_person',
+          relatedId: pid,
+          dedupeKey: `staff-deactivated-person-${pid}-${Math.floor(
+            Date.now() / 1000
+          )}`,
         });
       } catch (err: any) {
-        // 查询失败不阻断停用，事件仍发（expertExtIds 退化为空数组）
         this.logger?.warn?.(
-          `查询人员 ${pid} 名下美容师身份键失败（不阻断停用）: ${
+          `staff.deactivated 埋点失败 person=${pid}（不阻断停用）: ${
             err?.message || err
           }`
         );
       }
+      return result;
     }
-    const wecomUserids = collectStaffDeactivatedWecomUserids(
-      staffRows,
-      admins
-    );
     for (const staff of staffRows) {
       try {
         const admin = staff.adminId

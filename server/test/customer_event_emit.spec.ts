@@ -6,6 +6,7 @@ import {
 import { UserAccountService } from '../src/modules/user/service/account';
 import { UserGuidePerformanceService } from '../src/modules/user/service/performance';
 import { BaseSysUserService } from '../src/modules/base/service/sys/user';
+import { createFakeRepo } from './person_test_helpers';
 
 /**
  * M3-R 顾客类事件埋点单测（与业务同事务 + 契约键集）：
@@ -282,5 +283,121 @@ describe('员工停用埋点（staff.deactivated）', () => {
     expect(svc.userExpertEntity.find).toHaveBeenCalledWith({
       where: [{ personId: 88 }, { adminUserId: 5 }],
     });
+  });
+
+  const buildSysUserService = (opts: {
+    admins?: any[];
+    staffs?: any[];
+    experts?: any[];
+    guides?: any[];
+    dealers?: any[];
+  }) => {
+    const emits: any[] = [];
+    const warns: string[] = [];
+    const svc: any = new BaseSysUserService();
+    const adminRepo = createFakeRepo(opts.admins ?? []);
+    const staffRepo = createFakeRepo(opts.staffs ?? []);
+    const expertRepo = createFakeRepo(opts.experts ?? []);
+    const guideRepo = createFakeRepo(opts.guides ?? []);
+    const dealerRepo = createFakeRepo(opts.dealers ?? []);
+    (svc as any).baseSysUserEntity = adminRepo;
+    (svc as any).staffStaffEntity = staffRepo;
+    (svc as any).userExpertEntity = expertRepo;
+    (svc as any).userGuideEntity = guideRepo;
+    (svc as any).dealerDealerEntity = dealerRepo;
+    (svc as any).mallOutboxService = {
+      emit: jest.fn(async (p: any) => {
+        emits.push(p);
+      }),
+    };
+    (svc as any).midwayCache = { del: jest.fn(async () => undefined) };
+    (svc as any).updateUserRole = jest.fn(async () => undefined);
+    (svc as any).logger = {
+      warn: (...args: any[]) => warns.push(args.map(String).join(' ')),
+      info: () => undefined,
+      error: () => undefined,
+    };
+    return { svc, adminRepo, staffRepo, expertRepo, guideRepo, emits, warns };
+  };
+
+  it('update status=0 且无 staff_staff 行：也发一条 staff.deactivated（省略 staffExtId），并联动专家/美导状态', async () => {
+    const { svc, adminRepo, expertRepo, guideRepo, emits } =
+      buildSysUserService({
+        admins: [
+          {
+            id: 5,
+            username: 'zhangsan',
+            status: 1,
+            phone: '13600000001',
+            dealerId: 88,
+            personId: 88,
+            qywxUserId: 'wx_admin_5',
+          },
+        ],
+        dealers: [{ id: 88, brandIds: ['1'] }],
+        staffs: [],
+        experts: [
+          { id: 42, personId: 88, adminUserId: null, status: 1, isDeleted: 0, updateTime: '2026-01-01 00:00:00' },
+          { id: 31, personId: null, adminUserId: 5, status: 1, isDeleted: null, updateTime: '2026-01-01 00:00:00' },
+          { id: 60, personId: 88, adminUserId: null, status: 1, isDeleted: 1, updateTime: '2026-01-01 00:00:00' },
+        ],
+        guides: [
+          { id: 11, personId: 88, adminUserId: null, status: 1, isDeleted: 0, updateTime: '2026-01-01 00:00:00' },
+          { id: 12, personId: null, adminUserId: 5, status: 1, isDeleted: 0, updateTime: '2026-01-01 00:00:00' },
+        ],
+      });
+
+    await svc.update({ id: 5, status: 0 });
+
+    expect(adminRepo._rows.find((r: any) => r.id === 5).status).toBe(0);
+    expect(emits).toHaveLength(1);
+    const emitParams = emits[0];
+    expect(emitParams.type).toBe(OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED);
+    expect(emitParams.relatedType).toBe('base_sys_user');
+    expect(emitParams.relatedId).toBe(5);
+    expect(emitParams.dedupeKey).toMatch(/^staff-deactivated-admin-5-\d+$/);
+    expect(emitParams.payload).toEqual({
+      brandId: 1,
+      phone: '13600000001',
+      personExtId: 88,
+      expertExtIds: [31, 42],
+      wecomUserids: ['wx_admin_5'],
+    });
+    expect(emitParams.payload).not.toHaveProperty('staffExtId');
+    expect(contractDeclared(emitParams.type, emitParams.payload)).toEqual([]);
+    // 专家/美导字典状态置 0 且刷新 updateTime（已删除行排除）
+    for (const id of [31, 42]) {
+      const row = expertRepo._rows.find((r: any) => r.id === id);
+      expect(row.status).toBe(0);
+      expect(row.updateTime).toBeInstanceOf(Date);
+    }
+    expect(expertRepo._rows.find((r: any) => r.id === 60).status).toBe(1);
+    for (const id of [11, 12]) {
+      const row = guideRepo._rows.find((r: any) => r.id === id);
+      expect(row.status).toBe(0);
+      expect(row.updateTime).toBeInstanceOf(Date);
+    }
+  });
+
+  it('update status=0 且空身份（无 admin/staff/expert/guide）：也发一条事件且不报错', async () => {
+    const { svc, emits, warns } = buildSysUserService({});
+    await svc.update({ id: 99, status: 0 });
+    expect(emits).toHaveLength(1);
+    expect(emits[0]).toMatchObject({
+      type: OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED,
+      brandId: 0,
+      relatedType: 'base_sys_user',
+      relatedId: 99,
+    });
+    expect(emits[0].payload).toEqual({
+      brandId: 0,
+      phone: '',
+      expertExtIds: [],
+      wecomUserids: [],
+    });
+    expect(emits[0].payload).not.toHaveProperty('staffExtId');
+    expect(emits[0].payload).not.toHaveProperty('personExtId');
+    expect(contractDeclared(emits[0].type, emits[0].payload)).toEqual([]);
+    expect(warns).toEqual([]);
   });
 });
