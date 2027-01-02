@@ -22,6 +22,7 @@ import {
   queryActiveExpertExtIds,
   resolveAdminBrandId,
 } from '../person';
+import { BaseIdentityService } from '../identity';
 
 /**
  * 系统用户
@@ -57,6 +58,9 @@ export class BaseSysUserService extends BaseService {
 
   @Inject()
   mallOutboxService: MallOutboxService;
+
+  @Inject()
+  baseIdentityService: BaseIdentityService;
 
   @Logger()
   logger: ILogger;
@@ -141,36 +145,85 @@ export class BaseSysUserService extends BaseService {
     if (!info) {
       throw new CoolCommException('用户不存在');
     }
+
+    // 统一身份上下文（来自 token）：有 identityId 时按当前身份投影作用域字段
+    const tokenAdmin: any = this.ctx?.admin || {};
+    const currentIdentityId =
+      tokenAdmin.identityScoped && tokenAdmin.identityId != null
+        ? Number(tokenAdmin.identityId)
+        : null;
+    const identityRows = await this.baseIdentityService.listRows(userId);
+    const identities =
+      identityRows.length > 0
+        ? await this.baseIdentityService.buildItems(userId, currentIdentityId)
+        : [];
+    const currentIdentity = currentIdentityId
+      ? identities.find(i => i.id === currentIdentityId) || null
+      : null;
+
+    // 当前身份 / legacy 的经销商归属
+    let effectiveDealerId = Number(info.dealerId) || 0;
+    if (currentIdentity) {
+      // HQ 身份 dealerId=0，投影为总部 dealerId=1（后台「dealerId == 1」总部判定口径）
+      effectiveDealerId =
+        currentIdentity.dealerId > 0
+          ? currentIdentity.dealerId
+          : currentIdentity.identityType === 'HQ'
+          ? 1
+          : effectiveDealerId;
+    }
     const dealer = await this.dealerDealerEntity.findOneBy({
-      id: info.dealerId,
+      id: effectiveDealerId,
       isDeleted: 0,
     });
 
-    // 获取用户角色信息
-    const userRoles = await this.nativeQuery(
-      'select a.roleId from base_sys_user_role a where a.userId = ?',
-      [userId]
-    );
-    const roles = await this.baseSysRoleEntity.find({});
+    if (currentIdentity) {
+      // per-identity 投影：dealerId/dealerName/brandIds/roleIdList/roleName
+      const roleIds = currentIdentity.roleId ? [currentIdentity.roleId] : [];
+      const roles = roleIds.length
+        ? await this.baseSysRoleEntity.find({
+            where: { id: In(roleIds) },
+          })
+        : [];
+      info.roleIdList = roleIds;
+      info.roleLabels = roles.map(e => e.label);
+      info.roleName = roles.map(e => e.label || e.name).join(',');
+      info.dealerId = effectiveDealerId;
+      info.dealerName = dealer?.name || info.dealerName;
+      if (currentIdentity.brandId > 0) {
+        info.brandIds = [String(currentIdentity.brandId)];
+      }
+    } else {
+      // legacy / 待选身份：保持原 union 角色信息
+      const userRoles = await this.nativeQuery(
+        'select a.roleId from base_sys_user_role a where a.userId = ?',
+        [userId]
+      );
+      const roles = await this.baseSysRoleEntity.find({});
 
-    if (userRoles && userRoles.length > 0) {
-      info.roleIdList = userRoles.map(e => {
-        return parseInt(e.roleId);
-      });
-      info.roleLabels = roles
-        .filter(e => info.roleIdList.includes(e.id))
-        .map(e => e.label);
-      // 员工端展示与中文判断(如「店长」)都依赖 label,故 roleName 输出 label,name 兜底
-      info.roleName = roles
-        .filter(e => info.roleIdList.includes(e.id))
-        .map(e => e.label || e.name)
-        .join(',');
+      if (userRoles && userRoles.length > 0) {
+        info.roleIdList = userRoles.map(e => {
+          return parseInt(e.roleId);
+        });
+        info.roleLabels = roles
+          .filter(e => info.roleIdList.includes(e.id))
+          .map(e => e.label);
+        // 员工端展示与中文判断(如「店长」)都依赖 label,故 roleName 输出 label,name 兜底
+        info.roleName = roles
+          .filter(e => info.roleIdList.includes(e.id))
+          .map(e => e.label || e.name)
+          .join(',');
+      }
     }
 
     delete info?.password;
     return {
       ...info,
       dealer,
+      // 当前身份对象（单身份自动选中/已选身份）；legacy / 待选为 null
+      identity: currentIdentity,
+      // 该账号全部启用身份摘要（legacy 账号为空数组）
+      identities,
     };
   }
 

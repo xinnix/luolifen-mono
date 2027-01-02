@@ -7,6 +7,7 @@ import { Context } from '@midwayjs/koa';
 import { CachingFactory, MidwayCache } from '@midwayjs/cache-manager';
 import { BaseSysRoleEntity } from '../../entity/sys/role';
 import { In, Repository } from 'typeorm';
+import * as _ from 'lodash';
 import { InjectEntityModel } from '@midwayjs/typeorm';
 
 /**
@@ -65,11 +66,13 @@ export class BaseSysPermsService extends BaseService {
    * @param roleIds
    */
   async permmenu(roleIds: number[]) {
+    const isAdmin = this.ctx.admin?.username === 'admin';
+    // 待选身份 / 身份无后台角色：返回空菜单，避免空 roleIds 进 IN 查询
+    if (_.isEmpty(roleIds) && !isAdmin) {
+      return { perms: [], menus: [] };
+    }
     const perms = await this.baseSysMenuService.getPerms(roleIds);
-    const menus = await this.baseSysMenuService.getMenus(
-      roleIds,
-      this.ctx.admin.username === 'admin'
-    );
+    const menus = await this.baseSysMenuService.getMenus(roleIds, isAdmin);
     return { perms, menus };
   }
 

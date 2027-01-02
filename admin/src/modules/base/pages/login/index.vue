@@ -103,13 +103,31 @@ async function toLogin() {
 
 	try {
 		// 登录
-		await service.base.open.login(form).then(user.setToken);
+		const res: any = await service.base.open.login(form);
 
-		// token 事件
-		await Promise.all(app.events.hasToken.map(e => e()));
+		// 保存登录态与身份信息
+		user.setToken(res);
+		user.setIdentities(res.identities || []);
+		user.setIdentity(res.identity || null);
 
 		// 设置缓存
 		storage.set('username', form.username);
+
+		// 需要先改密或选择身份
+		if (res.mustChangePassword) {
+			router.push('/change-password');
+			saving.value = false;
+			return;
+		}
+
+		if (!res.legacy && !res.identity && (res.identities?.length || 0) > 1) {
+			router.push('/select-identity');
+			saving.value = false;
+			return;
+		}
+
+		// token 事件
+		await Promise.all(app.events.hasToken.map(e => e()));
 
 		// 跳转首页
 		router.push('/');

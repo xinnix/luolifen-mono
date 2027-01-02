@@ -82,6 +82,9 @@ describe('StaffIdentityService 身份列表', () => {
         scopeType: 'SELF_EXPERT',
         orgName: '桥水雁塔区门店',
         isCurrent: true,
+        identityId: null,
+        identityType: null,
+        label: '美容师',
       },
       {
         staffId: 106,
@@ -91,6 +94,9 @@ describe('StaffIdentityService 身份列表', () => {
         scopeType: 'STORE',
         orgName: '另一门店',
         isCurrent: false,
+        identityId: null,
+        identityType: null,
+        label: '门店店长',
       },
     ]);
   });

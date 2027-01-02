@@ -100,49 +100,113 @@ export class StaffTicketService {
 
   /**
    * 签发员工票
-   * @param staffId 可选：切换到同人名下另一员工身份(to staff_staff.id)；不传时行为与原逻辑一致
+   * @param target 可选：
+   *   - 数字 / { staffId }：切换到同人名下另一员工身份(legacy staff_staff 行)；
+   *   - { identityId }：按业务身份(base_user_identity.id)签票；
+   *   - 不传：按当前登录态(若 token 带 identityId 则按该身份)签发。
    */
-  async issue(staffId?: number): Promise<StaffTicketResult> {
+  async issue(
+    target?: number | { staffId?: number; identityId?: number }
+  ): Promise<StaffTicketResult> {
     const staffUserId = this.ctx.staff?.id;
     if (!staffUserId) {
       throw new Error('登录态缺失');
     }
+    const opts =
+      typeof target === 'object' && target !== null
+        ? target
+        : { staffId: target as number | undefined };
+    const staffIdParam = opts.staffId;
+    const identityIdParam = (opts as any).identityId;
 
     // 1. 限流(10 次/分钟,防刷)
     this.checkRateLimit(staffUserId);
 
-    // 1.5 切换目标校验:必须属于当前登录员工的同人身份集合,禁止跨人切票
-    let targetStaffId: number = staffUserId;
-    if (staffId !== undefined && staffId !== null) {
-      const parsed = Number(staffId);
+    const currentIdentityId =
+      this.ctx.staff?.identityId != null
+        ? Number(this.ctx.staff.identityId)
+        : null;
+    let targetStaffId = Number(staffUserId);
+    let targetIdentityId: number | null = currentIdentityId;
+    let identitySelection = false;
+    let scope: StaffScope | null = null;
+
+    if (identityIdParam !== undefined && identityIdParam !== null) {
+      // 1.5 按业务身份选身份/切身份：校验属于本人且启用
+      const parsed = Number(identityIdParam);
       if (!Number.isInteger(parsed) || parsed <= 0) {
         throw new CoolCommException('身份参数不合法', 400);
       }
-      if (parsed !== Number(staffUserId)) {
-        const allowed = await this.staffIdentityService.canSwitchTo(
-          Number(staffUserId),
-          parsed
-        );
-        if (!allowed) {
-          this.logger.warn(
-            `员工票签发失败 staffUserId=${staffUserId} targetStaffId=${parsed} reason=IDENTITY_FORBIDDEN 目标身份不属于本人`
-          );
-          throw new CoolCommException('不能切换到非本人身份', 403);
-        }
-        targetStaffId = parsed;
-      }
-    }
-
-    // 2. 范围解析(状态校验在解析内部;解析不到即账号不可用)
-    const scope = await this.staffScopeService.resolveByStaffUserId(
-      targetStaffId
-    );
-    if (!scope) {
-      // 生产加固(2026-12-11):失败分支留诊断日志,文案与 throw 行为不变
-      this.logger.warn(
-        `员工票签发失败 staffUserId=${targetStaffId} reason=ACCOUNT_UNAVAILABLE 范围解析失败,账号不可用`
+      const allowed = await this.staffIdentityService.canSelectIdentity(
+        Number(staffUserId),
+        parsed
       );
-      throw new Error('账号不可用,请联系管理员');
+      if (!allowed) {
+        this.logger.warn(
+          `员工票签发失败 staffUserId=${staffUserId} targetIdentityId=${parsed} reason=IDENTITY_FORBIDDEN 目标身份不属于本人`
+        );
+        throw new CoolCommException('不能切换到非本人身份', 403);
+      }
+      scope = await this.staffScopeService.resolveByIdentity(
+        Number(staffUserId),
+        parsed
+      );
+      if (!scope) {
+        this.logger.warn(
+          `员工票签发失败 staffUserId=${staffUserId} identityId=${parsed} reason=ACCOUNT_UNAVAILABLE 范围解析失败,账号不可用`
+        );
+        throw new Error('账号不可用,请联系管理员');
+      }
+      targetIdentityId = parsed;
+      identitySelection = true;
+    } else {
+      // 1.5 切换目标校验(legacy)：必须属于当前登录员工的同人身份集合,禁止跨人切票
+      if (staffIdParam !== undefined && staffIdParam !== null) {
+        const parsed = Number(staffIdParam);
+        if (!Number.isInteger(parsed) || parsed <= 0) {
+          throw new CoolCommException('身份参数不合法', 400);
+        }
+        if (parsed !== Number(staffUserId)) {
+          const allowed = await this.staffIdentityService.canSwitchTo(
+            Number(staffUserId),
+            parsed
+          );
+          if (!allowed) {
+            this.logger.warn(
+              `员工票签发失败 staffUserId=${staffUserId} targetStaffId=${parsed} reason=IDENTITY_FORBIDDEN 目标身份不属于本人`
+            );
+            throw new CoolCommException('不能切换到非本人身份', 403);
+          }
+          targetStaffId = parsed;
+          targetIdentityId = null;
+        }
+      }
+      // 2. 范围解析(状态校验在解析内部;解析不到即账号不可用)
+      if (targetStaffId !== Number(staffUserId)) {
+        scope = await this.staffScopeService.resolveByStaffUserId(
+          targetStaffId
+        );
+      } else if (
+        currentIdentityId != null &&
+        typeof this.staffScopeService.resolveByIdentity === 'function'
+      ) {
+        // 当前 token 已选业务身份 → 按该身份解析 scope（去掉 guide 优先硬编码歧义）
+        scope = await this.staffScopeService.resolveByIdentity(
+          Number(staffUserId),
+          currentIdentityId
+        );
+      } else {
+        scope = await this.staffScopeService.resolveByStaffUserId(
+          targetStaffId
+        );
+      }
+      if (!scope) {
+        // 生产加固(2026-12-11):失败分支留诊断日志,文案与 throw 行为不变
+        this.logger.warn(
+          `员工票签发失败 staffUserId=${targetStaffId} reason=ACCOUNT_UNAVAILABLE 范围解析失败,账号不可用`
+        );
+        throw new Error('账号不可用,请联系管理员');
+      }
     }
 
     // 3. 找签发凭据候选:美丽俱乐部的启用凭据,须含 staff:ticket 作用域
@@ -209,8 +273,14 @@ export class StaffTicketService {
     };
 
     // 7. 切换身份:附带目标身份的员工会话凭据,便于员工端同步切换登录态
-    if (targetStaffId !== Number(staffUserId)) {
-      const session = await this.staffLoginService.token({ id: targetStaffId });
+    const needsSession =
+      targetStaffId !== Number(staffUserId) || identitySelection;
+    if (needsSession) {
+      const sessionInfo: any = { id: targetStaffId };
+      if (targetIdentityId != null) {
+        sessionInfo.identityId = targetIdentityId;
+      }
+      const session = await this.staffLoginService.token(sessionInfo);
       result.staffSession = {
         token: session.token,
         expire: session.expire,

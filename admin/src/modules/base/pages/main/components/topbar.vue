@@ -27,7 +27,17 @@
 				@command="onCommand"
 			>
 				<div class="app-topbar__user">
-					<el-text class="mr-[10px]">{{ user.info.nickName }}</el-text>
+					<div class="app-topbar__user-info">
+						<el-text>{{ user.info.nickName }}</el-text>
+
+						<el-text v-if="currentIdentity" size="small" type="info" class="identity">
+							{{ identityLabel(currentIdentity) }}
+							<template v-if="currentIdentity.dealerName">
+								· {{ currentIdentity.dealerName }}
+							</template>
+						</el-text>
+					</div>
+
 					<cl-avatar :size="26" :src="user.info.headImg" />
 				</div>
 
@@ -42,6 +52,24 @@
 					</div>
 
 					<el-dropdown-menu>
+						<!-- 统一身份：多身份切换 -->
+						<template v-if="identities.length > 0">
+							<div class="identity-title">{{ t('当前身份') }}</div>
+
+							<el-dropdown-item
+								v-for="item in identities"
+								:key="item.id"
+								:disabled="switching"
+								@click="switchIdentity(item)"
+							>
+								<cl-svg name="my" />
+								<span class="identity-item" :class="{ active: item.id === currentIdentity?.id }">
+									{{ identityLabel(item) }}
+									<em v-if="item.dealerName">{{ item.dealerName }}</em>
+								</span>
+							</el-dropdown-item>
+						</template>
+
 						<el-dropdown-item command="my">
 							<cl-svg name="my" />
 							<span>{{ t('个人中心') }}</span>
@@ -62,18 +90,58 @@ defineOptions({
 	name: 'app-topbar'
 });
 
-import { computed, markRaw, onMounted, reactive } from 'vue';
+import { computed, markRaw, onMounted, reactive, ref } from 'vue';
 import { isFunction, orderBy } from 'lodash-es';
 import { useBase } from '/$/base';
 import { module, useCool } from '/@/cool';
-import { ElMessageBox } from 'element-plus';
+import { ElMessage, ElMessageBox } from 'element-plus';
 import { useI18n } from 'vue-i18n';
 import RouteNav from './route-nav.vue';
 import AMenu from './amenu.vue';
+import { identityLabel } from '/$/base/utils/identity';
 
 const { router, service, browser } = useCool();
-const { user, app } = useBase();
+const { user, app, menu, process } = useBase();
 const { t } = useI18n();
+
+// 当前身份与可选身份
+const currentIdentity = computed(() => user.identity);
+const identities = computed(() => user.identities || []);
+const switching = ref(false);
+
+// 切换身份：换新 token → 重新加载用户信息/菜单 → 清空动态路由并回首页
+async function switchIdentity(item: any) {
+	if (switching.value || item.id === currentIdentity.value?.id) {
+		return;
+	}
+
+	switching.value = true;
+
+	try {
+		const res: any = await service.base.identity.select({
+			identityId: item.id
+		});
+
+		user.setToken(res);
+		user.setIdentity(res.identity);
+		user.setIdentities(
+			identities.value.map((e: any) => ({
+				...e,
+				isCurrent: e.id === item.id
+			}))
+		);
+
+		await Promise.all([user.get(), menu.get()]);
+
+		process.clear();
+		(router as any).clear();
+		await router.push('/');
+	} catch (err: any) {
+		ElMessage.error(err?.message || t('切换身份失败'));
+	}
+
+	switching.value = false;
+}
 
 // 命令事件
 async function onCommand(name: string) {
@@ -188,6 +256,18 @@ onMounted(() => {
 		&:hover {
 			background-color: var(--el-fill-color-light);
 		}
+
+		&-info {
+			display: flex;
+			flex-direction: column;
+			align-items: flex-end;
+			margin-right: 10px;
+			line-height: 1.2;
+
+			.identity {
+				font-size: 11px;
+			}
+		}
 	}
 
 	:deep(.cl-comm__icon) {
@@ -217,6 +297,29 @@ onMounted(() => {
 			margin-left: 10px;
 			flex: 1;
 			font-size: 12px;
+		}
+	}
+
+	.identity-title {
+		padding: 6px 12px 4px;
+		font-size: 12px;
+		color: var(--el-color-info);
+	}
+
+	.identity-item {
+		display: inline-flex;
+		flex-direction: column;
+		line-height: 1.3;
+
+		em {
+			font-style: normal;
+			font-size: 11px;
+			color: var(--el-color-info);
+		}
+
+		&.active {
+			color: var(--el-color-primary);
+			font-weight: bold;
 		}
 	}
 

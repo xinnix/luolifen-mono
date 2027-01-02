@@ -3,6 +3,7 @@ import { InjectEntityModel } from '@midwayjs/typeorm';
 import { Equal, In, Repository } from 'typeorm';
 import { StaffStaffEntity } from '../entity/staff';
 import { BaseSysUserEntity } from '../../base/entity/sys/user';
+import { BaseUserIdentityEntity } from '../../base/entity/sys/user_identity';
 import { StaffScopeService, StaffScope } from './scope';
 
 /**
@@ -21,8 +22,14 @@ export interface StaffIdentityItem {
   scopeType: StaffScope['scopeType'];
   /** 所属组织/门店名(dealerName) */
   orgName: string;
-  /** 是否当前登录员工 */
+  /** 是否当前身份 */
   isCurrent: boolean;
+  /** 业务身份 id(base_user_identity.id)；legacy 行为 null */
+  identityId: number | null;
+  /** 业务身份类型(HQ/DEALER/STORE/GUIDE/EXPERT)；legacy 行为 null */
+  identityType: string | null;
+  /** 身份展示名(identity.label 优先,缺失回落 roleLabel) */
+  label: string;
 }
 
 /** 范围类型 → 角色中文标签(未知回落「员工」) */
@@ -44,12 +51,12 @@ export function identityRoleLabel(scopeType: string): string {
 }
 
 /**
- * 当前登录员工名下可切换身份枚举(一人两条及以上 staff_staff 行)。
+ * 当前登录员工名下可切换身份枚举。
  *
- * 同人判定优先级：
- * 1. staff_staff.personId 非空且相同(base_person 人员主档，首选)；
- * 2. 同一 adminId 的多条有效 staff_staff；
- * 3. 当前登录员工已验证身份键(qywxUserId/openid/unionid，非空)命中的其它 staff_staff 行。
+ * P1：以 base_user_identity（该员工对应 adminId / 同人 staff 行 adminId 的启用身份）为主，
+ * 兼容旧数据把现有基于同 personId/同 adminId/身份键的多 staff_staff 行枚举结果合并去重：
+ * - 有 identity 行的账号 → 每行一个身份项(identityId = base_user_identity.id)；
+ * - 无 identity 行的 legacy 账号 → 保持 staffId 切换项(identityId = null)。
  * 最终过滤：status=1、未删除、关联 base_sys_user 启用，并能被范围解析成功。
  * 只读，不写库。
  */
@@ -61,13 +68,21 @@ export class StaffIdentityService {
   @InjectEntityModel(BaseSysUserEntity)
   sysUserEntity: Repository<BaseSysUserEntity>;
 
+  @InjectEntityModel(BaseUserIdentityEntity)
+  userIdentityEntity: Repository<BaseUserIdentityEntity>;
+
   @Inject()
   staffScopeService: StaffScopeService;
 
   /**
-   * 枚举当前员工名下全部可用身份(按 staffId 升序去重)
+   * 枚举当前员工名下全部可用身份
+   * @param staffUserId 当前登录员工 staff_staff.id
+   * @param currentIdentityId 当前已选身份 id（标记 isCurrent；未选/legacy 传空）
    */
-  async listByStaffUserId(staffUserId: number): Promise<StaffIdentityItem[]> {
+  async listByStaffUserId(
+    staffUserId: number,
+    currentIdentityId?: number | null
+  ): Promise<StaffIdentityItem[]> {
     const current = await this.staffEntity.findOneBy({
       id: Equal(staffUserId),
     });
@@ -143,7 +158,91 @@ export class StaffIdentityService {
       }
     }
 
+    const activeStaffRows = allRows.filter(
+      row =>
+        this.isActiveStaff(row) &&
+        row.adminId &&
+        enabledAdminIds.has(Number(row.adminId))
+    );
+    const currentId = Number(current.id);
+    // 某 adminId 对应的员工行：优先当前行，否则 id 最小
+    const pickStaffRow = (adminId: number): StaffStaffEntity | null => {
+      const rows = activeStaffRows
+        .filter(r => Number(r.adminId) === Number(adminId))
+        .sort((a, b) => {
+          if (Number(a.id) === currentId) return -1;
+          if (Number(b.id) === currentId) return 1;
+          return Number(a.id) - Number(b.id);
+        });
+      return rows[0] || null;
+    };
+
+    // 业务身份行（该员工同人账号下的全部启用身份）
+    let identityRows: BaseUserIdentityEntity[] = [];
+    if (
+      this.userIdentityEntity &&
+      adminIds.length > 0 &&
+      typeof this.userIdentityEntity.find === 'function'
+    ) {
+      const rows =
+        (await this.userIdentityEntity.find({
+          where: { userId: In(adminIds) },
+        })) || [];
+      identityRows = rows
+        .filter(r => Number(r.status ?? 1) === 1)
+        .sort((a, b) => {
+          const sa = Number(a.sort || 0);
+          const sb = Number(b.sort || 0);
+          if (sa !== sb) return sa - sb;
+          return Number(a.id) - Number(b.id);
+        });
+    }
+
     const items: StaffIdentityItem[] = [];
+    const adminWithIdentity = new Set<number>();
+    const curIdentityId =
+      currentIdentityId != null && Number(currentIdentityId) > 0
+        ? Number(currentIdentityId)
+        : null;
+
+    for (const identity of identityRows) {
+      const adminId = Number(identity.userId);
+      if (!enabledAdminIds.has(adminId)) {
+        continue;
+      }
+      const staffRow = pickStaffRow(adminId);
+      if (!staffRow) {
+        continue;
+      }
+      if (typeof this.staffScopeService.resolveByIdentity !== 'function') {
+        continue;
+      }
+      const scope = await this.staffScopeService.resolveByIdentity(
+        Number(staffRow.id),
+        Number(identity.id)
+      );
+      if (!scope) {
+        continue;
+      }
+      adminWithIdentity.add(adminId);
+      const roleLabel = identityRoleLabel(scope.scopeType);
+      items.push({
+        staffId: Number(staffRow.id),
+        adminId,
+        name: scope.name,
+        roleLabel,
+        scopeType: scope.scopeType,
+        orgName: scope.dealerName,
+        isCurrent:
+          curIdentityId != null && Number(identity.id) === curIdentityId,
+        identityId: Number(identity.id),
+        identityType: String(identity.identityType || ''),
+        label: String(identity.label || '') || roleLabel,
+      });
+    }
+
+    // legacy 行：无业务身份行的账号保持按 staffId 切换
+    const legacyItems: StaffIdentityItem[] = [];
     const seen = new Set<number>();
     for (const row of allRows) {
       const staffId = Number(row.id);
@@ -157,24 +256,33 @@ export class StaffIdentityService {
       if (!row.adminId || !enabledAdminIds.has(Number(row.adminId))) {
         continue;
       }
+      // 该账号已有业务身份项 → 不再重复出 legacy 项
+      if (adminWithIdentity.has(Number(row.adminId))) {
+        continue;
+      }
       // 范围解析失败的跳过
       const scope = await this.staffScopeService.resolveByStaffUserId(staffId);
       if (!scope) {
         continue;
       }
       seen.add(staffId);
-      items.push({
+      const roleLabel = identityRoleLabel(scope.scopeType);
+      legacyItems.push({
         staffId,
         adminId: scope.adminId,
         name: scope.name,
-        roleLabel: identityRoleLabel(scope.scopeType),
+        roleLabel,
         scopeType: scope.scopeType,
         orgName: scope.dealerName,
-        isCurrent: staffId === Number(current.id),
+        isCurrent: curIdentityId == null && staffId === currentId,
+        identityId: null,
+        identityType: null,
+        label: roleLabel,
       });
     }
+    legacyItems.sort((a, b) => a.staffId - b.staffId);
 
-    return items.sort((a, b) => a.staffId - b.staffId);
+    return [...items, ...legacyItems];
   }
 
   /**
@@ -186,6 +294,23 @@ export class StaffIdentityService {
     }
     const list = await this.listByStaffUserId(currentStaffUserId);
     return list.some(item => item.staffId === targetStaffId);
+  }
+
+  /**
+   * 校验目标 identityId 是否属于当前登录员工（启用且可解析）
+   */
+  async canSelectIdentity(
+    currentStaffUserId: number,
+    identityId: number
+  ): Promise<boolean> {
+    const target = Number(identityId);
+    if (!Number.isInteger(target) || target <= 0) {
+      return false;
+    }
+    const list = await this.listByStaffUserId(currentStaffUserId, target);
+    return list.some(
+      item => item.identityId != null && Number(item.identityId) === target
+    );
   }
 
   private isActiveStaff(row: StaffStaffEntity): boolean {

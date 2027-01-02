@@ -25,9 +25,14 @@ export class AppStaffIdentityController extends BaseController {
     if (!this.ctx?.staff?.id) {
       throw new CoolCommException('登录失效~', 401);
     }
+    const currentIdentityId =
+      this.ctx.staff.identityId != null
+        ? Number(this.ctx.staff.identityId)
+        : null;
     return this.ok({
       list: await this.staffIdentityService.listByStaffUserId(
-        Number(this.ctx.staff.id)
+        Number(this.ctx.staff.id),
+        currentIdentityId
       ),
     });
   }

@@ -5198,6 +5198,11 @@ declare namespace Eps {
 		logout(data?: any): Promise<any>;
 
 		/**
+		 * 修改密码（强制改密/个人改密）
+		 */
+		changePassword(data?: any): Promise<any>;
+
+		/**
 		 * 权限标识
 		 */
 		permission: {
@@ -5208,6 +5213,7 @@ declare namespace Eps {
 			person: string;
 			upload: string;
 			logout: string;
+			changePassword: string;
 		};
 
 		/**
@@ -5221,6 +5227,37 @@ declare namespace Eps {
 			person: boolean;
 			upload: boolean;
 			logout: boolean;
+			changePassword: boolean;
+		};
+
+		request: Service["request"];
+	}
+
+	interface BaseIdentity {
+		/**
+		 * 当前账号启用身份列表
+		 */
+		list(data?: any): Promise<any>;
+
+		/**
+		 * 选择/切换登录身份
+		 */
+		select(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			list: string;
+			select: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			list: boolean;
+			select: boolean;
 		};
 
 		request: Service["request"];
@@ -9752,6 +9789,7 @@ declare namespace Eps {
 		base: {
 			coding: BaseCoding;
 			comm: BaseComm;
+			identity: BaseIdentity;
 			open: BaseOpen;
 			person: BasePerson;
 			sys: {

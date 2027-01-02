@@ -301,6 +301,10 @@ import { cloneDeep, isEmpty } from "lodash-es";
 import { useI18n } from "vue-i18n";
 import { warmUpMallSession } from "/@/cool/service/mall";
 import {
+	needsIdentitySelection,
+	normalizeLoginIdentities,
+} from "/@/utils/identity";
+import {
 	QYWX_OAUTH_GUIDE,
 	getQywxBindParams,
 	getQywxLegacyFallbackState,
@@ -371,6 +375,43 @@ const loginStep = ref(1);
 
 // 微信登录返回的临时数据
 const wxLoginData = ref<any>(null);
+// 微信首次登录（需绑定手机号）时暂存登录结果，绑定后仍可判断是否需要选身份
+const pendingWxLoginResult = ref<any>(null);
+
+// 统一身份 P1：暂存待完成的登录（选身份 / 强制改密页消费）
+function savePendingLogin(
+	result: any,
+	loginType: "account" | "mini",
+	username?: string
+) {
+	storage.set("login_pending", {
+		loginType,
+		username: username || "",
+		phone: result?.phone || result?.admin?.phone || "",
+		staffId: result?.staffId ?? result?.id ?? null,
+		identities: normalizeLoginIdentities(result),
+	});
+}
+
+// 多身份：去选身份页（暂不写登录快照，选身份成功后再落盘）
+function goSelectIdentity(
+	result: any,
+	loginType: "account" | "mini",
+	username?: string
+) {
+	savePendingLogin(result, loginType, username);
+	uni.navigateTo({ url: "/pages/user/select-identity" });
+}
+
+// 强制改密：先去改密页（账号登录 mustChangePassword=1）
+function goChangePassword(
+	result: any,
+	loginType: "account" | "mini",
+	username?: string
+) {
+	savePendingLogin(result, loginType, username);
+	uni.navigateTo({ url: "/pages/user/change-password" });
+}
 
 // 是否企业微信客户端环境（仅微信小程序；非 MP-WEIXIN 构建恒为 false）
 const inWorkEnv = ref(wx.isWorkEnv());
@@ -427,12 +468,17 @@ const qywxOauthFlow = createQywxOauthFlow({
 	onSuccess: async (result: any) => {
 		// 设置token（与普通登录成功后的状态写入一致）
 		user.setToken(result);
-		await user.get();
 		clearQywxBindState();
 		qywxOauthPrompt.value = false;
 		qywxWxNotBound.value = false;
 		qywxBindGuide.value = "";
 		clearQywxOauthMarkers(storage);
+		await user.get();
+		// 统一身份 P1：多身份先去选身份页（企微登录不强制改密）
+		if (needsIdentitySelection(result)) {
+			goSelectIdentity(result, "mini");
+			return;
+		}
 		uni.showToast({ title: "企业微信登录成功", icon: "none" });
 		checkAdminBinding();
 	},
@@ -565,6 +611,8 @@ const accountForm = reactive({
 
 // 登录完成统一出口：快照落盘 + 跳转
 function finishLogin(loginType: "account" | "mini", username?: string) {
+	// 登录完成：清掉待完成的登录暂存
+	storage.remove("login_pending");
 	// 企微绑定引导已完成，清空引导状态与一次性绑定凭证
 	clearQywxBindState();
 	clearQywxOauthState();
@@ -591,7 +639,7 @@ async function accountLogin() {
 	try {
 		// 企微内账号登录同样携带 bindToken / qywxCode 顺手绑定企微 userid
 		await ensureQywxCode();
-		const result = await service.staff.login.account({
+		const result: any = await service.staff.login.account({
 			username: accountForm.username,
 			password: accountForm.password,
 			...getQywxBindParams(qywxBindToken.value, qywxCode.value),
@@ -600,6 +648,18 @@ async function accountLogin() {
 		user.setToken(result);
 		// 获取用户信息（含 dealerId/dealerName/admin）
 		await user.get();
+		// 统一身份 P1：账号登录遇到 mustChangePassword=1 先去改密
+		if (result.mustChangePassword) {
+			clearQywxBindState();
+			goChangePassword(result, "account", accountForm.username);
+			return;
+		}
+		// 统一身份 P1：多身份先去选择身份
+		if (needsIdentitySelection(result)) {
+			clearQywxBindState();
+			goSelectIdentity(result, "account", accountForm.username);
+			return;
+		}
 		uni.showToast({ title: "登录成功", icon: "none" });
 		// 记录登录方式并跳转（快照随 finishLogin 落盘）
 		finishLogin("account", accountForm.username);
@@ -648,7 +708,8 @@ async function wxLogin() {
 		};
 
 		// 调用第一步登录接口
-		const result = await service.staff.login.mini(loginData);
+		const result: any = await service.staff.login.mini(loginData);
+		pendingWxLoginResult.value = result;
 
 		// 绑定凭证已随登录请求消费，清空避免跨会话复用
 		clearQywxBindState();
@@ -664,6 +725,12 @@ async function wxLogin() {
 		const userHasPhone = !!user.info?.phone;
 
 		if (userHasPhone) {
+			// 统一身份 P1：多身份先去选身份页
+			if (needsIdentitySelection(result)) {
+				goSelectIdentity(result, "mini");
+				loading.value = false;
+				return;
+			}
 			uni.showToast({ title: "微信授权成功，正在自动登录...", icon: "none" });
 			// 已有手机号，企微 bind 已完成，清空引导提示
 			qywxBindGuide.value = "";
@@ -728,6 +795,15 @@ async function getPhoneNumber(e: any) {
 
 		// 重新获取用户信息
 		await user.get();
+
+		// 统一身份 P1：多身份先去选身份页
+		if (
+			pendingWxLoginResult.value &&
+			needsIdentitySelection(pendingWxLoginResult.value)
+		) {
+			goSelectIdentity(pendingWxLoginResult.value, "mini");
+			return;
+		}
 
 		// 检查是否需要关联管理员账号
 		checkAdminBinding();

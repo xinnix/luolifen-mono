@@ -261,12 +261,27 @@ function getOrCreateAnonId(): string {
 
 /**
  * 签员工票(员工 token 鉴权,本仓接口)
- * @param staffId 可选：切换到同人名下另一员工身份；不传保持原行为
+ * @param target 可选：
+ *   - 数字：切换到同人名下另一员工身份(legacy staffId)；
+ *   - { identityId }：按业务身份(base_user_identity.id)选身份/签票；
+ *   - { staffId }：legacy 员工身份；
+ *   - 不传：按当前登录态签发。
  */
-export async function issueTicket(staffId?: number): Promise<StaffTicket> {
+export async function issueTicket(
+	target?: number | { staffId?: number; identityId?: number }
+): Promise<StaffTicket> {
 	// 走 EPS 标准 service 调用(接口已入元数据)。勿手写带前导斜杠的 url:
 	// base.ts 无条件 `baseUrl + "/" + url`,手写 /app/... 会拼成 //app/... 双斜杠 404
-	const body = staffId == null ? {} : { staffId };
+	let body: { staffId?: number; identityId?: number } = {};
+	if (typeof target === "number") {
+		body = { staffId: target };
+	} else if (target && typeof target === "object") {
+		if (target.identityId != null) {
+			body = { identityId: Number(target.identityId) };
+		} else if (target.staffId != null) {
+			body = { staffId: Number(target.staffId) };
+		}
+	}
 	return (await service.staff.ticket.issue(body)) as StaffTicket;
 }
 
@@ -279,6 +294,12 @@ export interface MallStaffIdentityItem {
 	scopeType: string;
 	orgName: string;
 	isCurrent?: boolean;
+	/** 业务身份 id（base_user_identity.id）；legacy 行为 null */
+	identityId?: number | null;
+	/** 业务身份类型（HQ/DEALER/STORE/GUIDE/EXPERT）；legacy 行为 null */
+	identityType?: string | null;
+	/** 身份展示名（label 优先，缺失回落 roleLabel） */
+	label?: string;
 }
 
 /**
@@ -289,7 +310,10 @@ export async function mallStaffIdentities(): Promise<MallStaffIdentityItem[]> {
 		const res: any = await service.staff.identity.list({});
 		const list = Array.isArray(res?.list) ? res.list : Array.isArray(res) ? res : [];
 		return list.filter(
-			(item: any) => item && typeof item === "object" && Number(item.staffId) > 0
+			(item: any) =>
+				item &&
+				typeof item === "object" &&
+				(Number(item.staffId) > 0 || Number(item.identityId) > 0)
 		) as MallStaffIdentityItem[];
 	} catch (e) {
 		return [];

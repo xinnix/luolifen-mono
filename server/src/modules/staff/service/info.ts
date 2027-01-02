@@ -11,6 +11,7 @@ import { BaseSysUserEntity } from '../../base/entity/sys/user';
 import { BaseSysUserService } from '../../base/service/sys/user';
 import { StaffProvisionService } from './provision';
 import { BasePersonService } from '../../base/service/person';
+import { StaffScopeService } from './scope';
 
 /**
  * 用户信息
@@ -37,6 +38,12 @@ export class StaffStaffService extends BaseService {
 
   @Inject()
   basePersonService: BasePersonService;
+
+  @Inject()
+  staffScopeService: StaffScopeService;
+
+  @Inject()
+  ctx;
 
   /**
    * 绑定小程序手机号（同时统一写入人员主档 phone 身份键，失败不阻断旧流程）
@@ -65,8 +72,8 @@ export class StaffStaffService extends BaseService {
           // 冲突回指：原挂空自动主档 P1 而新手机号唯一命中有效主档 P2 时，改挂 P2 并把 P1 标记合并
           if (
             personId &&
-            typeof (this.basePersonService as any).tryRepointEmptyStaffPerson ===
-              'function'
+            typeof (this.basePersonService as any)
+              .tryRepointEmptyStaffPerson === 'function'
           ) {
             const repoint = await (
               this.basePersonService as any
@@ -136,11 +143,40 @@ export class StaffStaffService extends BaseService {
       // this.bindAdmin(id);
     }
 
+    // 已选业务身份：按当前身份投影 dealerId/dealerName（legacy 保持原口径）
+    const identityId = this.ctx?.staff?.identityId;
+    let identityScope: any = null;
+    if (
+      identityId != null &&
+      this.staffScopeService &&
+      typeof this.staffScopeService.resolveByIdentity === 'function'
+    ) {
+      try {
+        identityScope = await this.staffScopeService.resolveByIdentity(
+          Number(id),
+          Number(identityId)
+        );
+      } catch (err) {
+        identityScope = null;
+      }
+    }
+
     return {
       ...info,
-      dealerId: admin?.dealerId,
-      dealerName: admin?.dealerName,
-      admin: admin,
+      dealerId: identityScope?.dealerId ?? admin?.dealerId,
+      dealerName: identityScope?.dealerName ?? admin?.dealerName,
+      ...(identityId != null ? { identityId: Number(identityId) } : {}),
+      admin: admin
+        ? {
+            ...admin,
+            ...(identityScope
+              ? {
+                  dealerId: identityScope.dealerId,
+                  dealerName: identityScope.dealerName,
+                }
+              : {}),
+          }
+        : admin,
     };
   }
 
