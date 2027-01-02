@@ -87,15 +87,16 @@ import * as entity84 from './modules/base/entity/person_identity';
 import * as entity85 from './modules/base/entity/person';
 import * as entity86 from './modules/base/entity/base';
 import * as entity87 from './modules/base/entity/sys/user_role';
-import * as entity88 from './modules/base/entity/sys/user';
-import * as entity89 from './modules/base/entity/sys/role_menu';
-import * as entity90 from './modules/base/entity/sys/role_department';
-import * as entity91 from './modules/base/entity/sys/role';
-import * as entity92 from './modules/base/entity/sys/param';
-import * as entity93 from './modules/base/entity/sys/menu';
-import * as entity94 from './modules/base/entity/sys/log';
-import * as entity95 from './modules/base/entity/sys/department';
-import * as entity96 from './modules/base/entity/sys/conf';
+import * as entity88 from './modules/base/entity/sys/user_identity';
+import * as entity89 from './modules/base/entity/sys/user';
+import * as entity90 from './modules/base/entity/sys/role_menu';
+import * as entity91 from './modules/base/entity/sys/role_department';
+import * as entity92 from './modules/base/entity/sys/role';
+import * as entity93 from './modules/base/entity/sys/param';
+import * as entity94 from './modules/base/entity/sys/menu';
+import * as entity95 from './modules/base/entity/sys/log';
+import * as entity96 from './modules/base/entity/sys/department';
+import * as entity97 from './modules/base/entity/sys/conf';
 export const entities = [
   ...Object.values(entity0),
   ...Object.values(entity1),
@@ -194,4 +195,5 @@ export const entities = [
   ...Object.values(entity94),
   ...Object.values(entity95),
   ...Object.values(entity96),
+  ...Object.values(entity97),
 ];

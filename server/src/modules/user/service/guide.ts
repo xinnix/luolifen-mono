@@ -17,6 +17,11 @@ import { UserGuidePerformanceRecordEntity } from '../entity/guidePerformanceReco
 import { BrandBrandEntity } from '../../brand/entity/brand';
 import { StaffProvisionService } from '../../staff/service/provision';
 import { StaffScopeService } from '../../staff/service/scope';
+import {
+  PersonIdentityService,
+  UserIdentityInput,
+  normalizeIdentityPhone,
+} from '../../base/service/person_identity';
 
 /*
  * 描述
@@ -58,6 +63,9 @@ export class UserGuideService extends BaseService {
 
   @Inject()
   staffScopeService: StaffScopeService;
+
+  @Inject()
+  personIdentityService: PersonIdentityService;
 
   async add(param: any) {
     if (Array.isArray(param)) {
@@ -553,20 +561,27 @@ export class UserGuideService extends BaseService {
    * - 归属品牌：brandId 必传，整批美导统一归属该品牌（brandId/brandName 落到美导自身）；
    * - 行内校验：姓名/手机号必填、手机号格式、批内手机号/编号重复；
    * - 重复处理（按业务员编号匹配更新）：编号非空且库内存在同编号美导 →
-   *   仅更新该美导的 brandId/brandName（其余字段以库内为准不覆盖），计 updatedCount；
-   *   编号为空且手机号已存在、或编号未匹配到但手机号被占用 → 拦截进 failList（无编号
-   *   无法定位更新目标/编号与库内不一致，静默覆盖有风险）；
+   *   更新白名单字段（name/phone/dealerId/dealerName/brandId/brandName/status），
+   *   保留 adminUserId/personId 等其余字段，计 updatedCount；编号未匹配且手机号已绑定同表
+   *   其他美导、或编号为空且手机号已存在 → 拦截进 failList（无编号无法定位更新目标）；
    * - 归属：美导均归属总部，导入时统一指定 dealerId=1（不按行匹配经销商）；
-   * - 库内校验（新增路径）：美导手机号重复、美容师身份冲突；
+   * - 库内校验（新增路径）：仅拦截手机号已绑定同表其他美导；与美容师不再互斥（同一手机号
+   *   可兼任多身份，共用 base_person + 统一账号）；人员主档冲突（同号异名/多人员）拦截进
+   *   failList 并带 mergedTo，不自动合并；
+   * - 统一身份：通过 PersonIdentityService 解析/创建人员主档与统一账号，写 GUIDE 身份行
+   *   （sourceTable=user_guide），并保留 staffProvisionService.tryProvision；
+   * - dryRun：只做校验与人员/账号冲突预检返回 successList/failList，不写档案/账号/身份；
    * - 编号为空自动生成（guideCode 有唯一索引，多行空串会撞 ER_DUP_ENTRY 变 500）；
-   * - 通过的行入库，失败的行连同原因返回 failList，由前端汇总导出失败清单 Excel。
+   * - 通过的行入库，失败的行连同原因返回 failList（含 personId/userId/identityId/mergedTo），
+   *   由前端汇总导出失败清单 Excel。
    * rowNo 由前端按 Excel 行号传入（首行为表头），用于失败清单定位。
    */
-  async importGuides(param: { list?: any[]; brandId?: number }) {
+  async importGuides(param: { list?: any[]; brandId?: number; dryRun?: boolean }) {
     const list = param?.list;
     if (!Array.isArray(list) || list.length === 0) {
       throw new CoolCommException('没有要导入的数据');
     }
+    const dryRun = param?.dryRun === true;
 
     // ===== 归属品牌校验：整批美导必须归属同一品牌，品牌无效则整体拒绝 =====
     const brandId = Number(param?.brandId);
@@ -588,6 +603,10 @@ export class UserGuideService extends BaseService {
       name: string;
       phone: string;
       reason: string;
+      personId?: number | null;
+      userId?: number | null;
+      identityId?: number | null;
+      mergedTo?: number | null;
     }[] = [];
     const rows: { rowNo: number; data: any }[] = [];
 
@@ -595,16 +614,32 @@ export class UserGuideService extends BaseService {
       rowNo: number,
       name: string,
       phone: string,
-      reason: string
+      reason: string,
+      extra: {
+        personId?: number | null;
+        userId?: number | null;
+        identityId?: number | null;
+        mergedTo?: number | null;
+      } = {}
     ) => {
-      failList.push({ row: rowNo, name, phone, reason });
+      failList.push({
+        row: rowNo,
+        name,
+        phone,
+        reason,
+        personId: extra.personId ?? null,
+        userId: extra.userId ?? null,
+        identityId: extra.identityId ?? null,
+        mergedTo: extra.mergedTo ?? null,
+      });
     };
 
     // ===== 行内校验 + 规范化 =====
     list.forEach((item: any, i: number) => {
       const rowNo = Number(item?.rowNo) || i + 2;
       const name = String(item?.name ?? '').trim();
-      const phone = String(item?.phone ?? '').trim();
+      const rawPhone = String(item?.phone ?? '').trim();
+      const phone = normalizeIdentityPhone(rawPhone) || rawPhone;
       const guideCode = String(item?.guideCode ?? '').trim();
 
       if (!name) {
@@ -659,47 +694,59 @@ export class UserGuideService extends BaseService {
       }
     }
 
-    let validRows: { rowNo: number; data: any }[] = [];
-    const updateRows: { id: number; guideCode: string; rowNo: number }[] = [];
-
-    // ===== 库内批量查重 → 编号匹配更新 / 新增 / 冲突拦截（一次批量查询，避免逐行查库） =====
+    // ===== 库内批量查重 → 按 guideCode upsert / 冲突拦截（一次批量查询，避免逐行查库） =====
+    // 去掉 guide↔expert 手机号互斥：同一手机号可同时是美导与美容师（一人一账号）。
+    const upsertRows: {
+      rowNo: number;
+      data: any;
+      existing: UserGuideEntity | null;
+    }[] = [];
     if (rows.length > 0) {
       const phones = rows.map(r => r.data.phone);
       const codes = rows.map(r => r.data.guideCode).filter(Boolean);
-      const [existGuides, existExperts, existCodes] = await Promise.all([
+      const [existGuides, existCodes] = await Promise.all([
         this.userGuideEntity.find({
           where: { phone: In(phones) },
-          select: ['phone'],
-        }),
-        this.userExpertEntity.find({
-          where: { phone: In(phones) },
-          select: ['phone'],
         }),
         codes.length
           ? this.userGuideEntity.find({
               where: { guideCode: In(codes) },
-              select: ['id', 'guideCode'],
             })
           : Promise.resolve([] as UserGuideEntity[]),
       ]);
-      const guidePhones = new Set(existGuides.map(x => x.phone));
-      const expertPhones = new Set(existExperts.map(x => x.phone));
+      const phoneOwners = new Map<string, UserGuideEntity[]>();
+      for (const g of existGuides) {
+        const key = String(g.phone ?? '');
+        if (!phoneOwners.has(key)) phoneOwners.set(key, []);
+        phoneOwners.get(key).push(g);
+      }
       const existByCode = new Map(
         existCodes.map(x => [x.guideCode, x] as [string, UserGuideEntity])
       );
 
       for (const row of rows) {
-        // 按业务员编号匹配到已有美导 → 仅更新品牌字段（其余以库内为准不覆盖）
+        const owners = phoneOwners.get(row.data.phone) || [];
+        // 按业务员编号匹配到已有美导 → 更新白名单字段（保留 adminUserId/personId 等）
         const byCode = row.data.guideCode
           ? existByCode.get(row.data.guideCode)
           : null;
         if (byCode) {
-          updateRows.push({
-            id: byCode.id,
-            guideCode: row.data.guideCode,
+          const other = owners.find(o => Number(o.id) !== Number(byCode.id));
+          if (other) {
+            fail(
+              row.rowNo,
+              row.data.name,
+              row.data.phone,
+              `该手机号已绑定其他美导（编号 ${other.guideCode || '-'}），不能重复绑定`
+            );
+            continue;
+          }
+          upsertRows.push({
             rowNo: row.rowNo,
+            data: row.data,
+            existing: byCode,
           });
-        } else if (guidePhones.has(row.data.phone)) {
+        } else if (owners.length > 0) {
           fail(
             row.rowNo,
             row.data.name,
@@ -708,44 +755,180 @@ export class UserGuideService extends BaseService {
               ? `编号 ${row.data.guideCode} 库内不存在，且手机号已被绑定为美导（编号与库内不一致，请核对）`
               : '该手机号已被绑定为美导，编号为空无法按编号更新，请补充编号'
           );
-        } else if (expertPhones.has(row.data.phone)) {
-          fail(
-            row.rowNo,
-            row.data.name,
-            row.data.phone,
-            '该手机号已绑定美容师，该用户只能拥有一种身份'
-          );
         } else {
-          validRows.push(row);
+          upsertRows.push({ rowNo: row.rowNo, data: row.data, existing: null });
         }
       }
 
-      // ===== 更新落库：只动品牌字段 =====
-      for (const u of updateRows) {
-        await this.userGuideEntity.update(u.id, {
-          brandId: brand.id,
-          brandName: brand.name,
+      // ===== 落库：按 guideCode upsert + 统一人员/账号/GUIDE 身份 =====
+      let roleId: number | null = null;
+      try {
+        if (!dryRun && this.staffProvisionService?.ensureRoles) {
+          const roleMap = await this.staffProvisionService.ensureRoles();
+          roleId = roleMap.get('self_guide') ?? null;
+        } else if (this.personIdentityService?.findRoleId) {
+          roleId = await this.personIdentityService.findRoleId({
+            name: 'self_guide',
+          });
+        }
+      } catch {
+        roleId = null;
+      }
+
+      const successList: any[] = [];
+      let createCount = 0;
+      let updateCount = 0;
+      const usedCodes = new Set<string>(seenCodes.keys());
+      for (const row of upsertRows) {
+        const { data, existing } = row;
+        if (!data.guideCode && !existing) {
+          // 编号为空自动生成（防多行空串撞 guideCode 唯一索引）
+          data.guideCode = await this.generateUniqueGuideCode(usedCodes);
+          usedCodes.add(data.guideCode);
+        } else if (data.guideCode) {
+          usedCodes.add(data.guideCode);
+        }
+
+        const identity: UserIdentityInput = {
+          identityType: 'GUIDE',
+          roleId,
+          dealerId: Number(data.dealerId) || 1,
+          brandId: Number(data.brandId) || 0,
+          sourceTable: 'user_guide',
+          sourceId: existing ? Number(existing.id) : 0,
+          label: '美导',
+        };
+
+        // 预检人员/账号冲突（dryRun），冲突不写库直接进 failList
+        const pre = await this.personIdentityService.ensurePersonAndAccount({
+          phone: data.phone,
+          name: data.name,
+          identity,
+          dealerName: data.dealerName,
+          isImport: 1,
+          dryRun: true,
+        });
+        if (pre.conflict) {
+          fail(
+            row.rowNo,
+            data.name,
+            data.phone,
+            `人员/账号冲突（${pre.reason}），未自动合并`,
+            { mergedTo: pre.mergedTo ?? null }
+          );
+          continue;
+        }
+
+        if (dryRun) {
+          successList.push({
+            row: row.rowNo,
+            id: existing ? Number(existing.id) : null,
+            action: existing ? 'update' : 'create',
+            guideCode: data.guideCode,
+            name: data.name,
+            phone: data.phone,
+            personId: pre.personId ?? null,
+            userId: pre.userId ?? null,
+            identityId: pre.identityId ?? null,
+            mergedTo: null,
+          });
+          if (existing) updateCount++;
+          else createCount++;
+          continue;
+        }
+
+        let guideId: number;
+        let existingPersonId: number | null = null;
+        try {
+          if (existing) {
+            const patch: any = {
+              name: data.name,
+              phone: data.phone,
+              dealerId: data.dealerId,
+              dealerName: data.dealerName,
+              brandId: data.brandId,
+              brandName: data.brandName,
+              status: data.status,
+            };
+            await this.userGuideEntity.update(existing.id, patch);
+            guideId = Number(existing.id);
+            existingPersonId = existing.personId ?? null;
+            updateCount++;
+          } else {
+            const saved = await this.userGuideEntity.save(data);
+            guideId = Number(saved.id);
+            existingPersonId = saved.personId ?? null;
+            createCount++;
+          }
+        } catch (e: any) {
+          fail(row.rowNo, data.name, data.phone, e?.message || '美导保存失败');
+          continue;
+        }
+
+        const link = await this.personIdentityService.ensurePersonAndAccount({
+          phone: data.phone,
+          name: data.name,
+          identity: { ...identity, sourceId: guideId },
+          dealerName: data.dealerName,
+          isImport: 1,
+        });
+        if (link.conflict) {
+          fail(
+            row.rowNo,
+            data.name,
+            data.phone,
+            `人员/账号冲突（${link.reason}），未自动合并`,
+            { mergedTo: link.mergedTo ?? null }
+          );
+          continue;
+        }
+        if (
+          link.personId &&
+          (!existingPersonId || Number(existingPersonId) <= 0)
+        ) {
+          try {
+            await this.userGuideEntity.update(guideId, {
+              personId: link.personId,
+            });
+          } catch {
+            // 回填 personId 失败不阻断导入结果
+          }
+        }
+        // 同步预建员工端可关联账号(失败静默,登录时会兜底;禁用行由供给侧 status 过滤跳过)
+        await this.staffProvisionService.tryProvision(data.phone);
+        successList.push({
+          row: row.rowNo,
+          id: guideId,
+          action: existing ? 'update' : 'create',
+          guideCode: data.guideCode,
+          name: data.name,
+          phone: data.phone,
+          personId: link.personId ?? null,
+          userId: link.userId ?? null,
+          identityId: link.identityId ?? null,
+          mergedTo: null,
         });
       }
 
-      // ===== 新增落库：编号为空自动生成（防多行空串撞 guideCode 唯一索引） =====
-      const usedCodes = new Set<string>(seenCodes.keys());
-      for (const row of validRows) {
-        if (!row.data.guideCode) {
-          row.data.guideCode = await this.generateUniqueGuideCode(usedCodes);
-        }
-        usedCodes.add(row.data.guideCode);
-        await this.userGuideEntity.save(row.data);
-        // 同步预建员工端可关联账号(失败静默,登录时会兜底;禁用行由供给侧 status 过滤跳过)
-        await this.staffProvisionService.tryProvision(row.data.phone);
-      }
+      return {
+        successCount: createCount,
+        updatedCount: updateCount,
+        totalSuccess: successList.length,
+        failCount: failList.length,
+        failList,
+        successList,
+        dryRun,
+      };
     }
 
     return {
-      successCount: validRows.length,
-      updatedCount: updateRows.length,
+      successCount: 0,
+      updatedCount: 0,
+      totalSuccess: 0,
       failCount: failList.length,
       failList,
+      successList: [],
+      dryRun,
     };
   }
 

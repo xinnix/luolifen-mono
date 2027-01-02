@@ -952,8 +952,79 @@ describe('绑定路径写人员主档身份键', () => {
     expect(adminRepo._rows).toHaveLength(1);
   });
 
-  it('provisionByPhone 已有同手机号账号直接返回（不重复建号）', async () => {
-    const { svc, adminRepo } = buildProvisionService();
+  it('provisionByPhone 已有同手机号账号：不重复建号，但回填档案 adminUserId/personId 并写 GUIDE 身份', async () => {
+    const { svc, adminRepo, guideRepo } = buildProvisionService();
+    adminRepo._rows.push({
+      id: 50,
+      username: 'exist',
+      phone: '13800138000',
+      isDeleted: 0,
+      status: 1,
+    });
+    const ensured: any[] = [];
+    (svc as any).basePersonService = {
+      ensurePersonForBaseUser: async (admin: any, phone: string) => {
+        ensured.push({ admin, phone });
+        await adminRepo.update({ id: admin.id }, { personId: 20 });
+        return 20;
+      },
+    };
+    const identityCalls: any[] = [];
+    (svc as any).personIdentityService = {
+      upsertIdentity: async (userId: number, input: any) => {
+        identityCalls.push({ userId, input });
+        return { identityId: 301 };
+      },
+    };
+    await expect(svc.provisionByPhone('13800138000')).resolves.toMatchObject({
+      adminId: 50,
+      created: false,
+    });
+    // 早退 bug 修复：命中已有账号也须回填 person（挂接人员主档）与档案字段
+    expect(ensured).toHaveLength(1);
+    expect(ensured[0].admin).toMatchObject({ id: 50 });
+    expect(adminRepo._rows).toHaveLength(1);
+    expect(guideRepo._rows[0].adminUserId).toBe(50);
+    expect(guideRepo._rows[0].personId).toBe(20);
+    // 写/补 GUIDE 业务身份行
+    expect(identityCalls).toHaveLength(1);
+    expect(identityCalls[0].userId).toBe(50);
+    expect(identityCalls[0].input).toMatchObject({
+      identityType: 'GUIDE',
+      sourceTable: 'user_guide',
+      sourceId: 1,
+      dealerId: 2,
+      label: '美导',
+    });
+  });
+
+  it('provisionByPhone 已有账号且档案已人工指认：不覆盖 adminUserId（仅空写）', async () => {
+    const { svc, adminRepo, guideRepo } = buildProvisionService();
+    adminRepo._rows.push({
+      id: 50,
+      username: 'exist',
+      phone: '13800138000',
+      isDeleted: 0,
+      status: 1,
+    });
+    guideRepo._rows[0].adminUserId = 77;
+    (svc as any).basePersonService = {
+      ensurePersonForBaseUser: async (admin: any) => {
+        await adminRepo.update({ id: admin.id }, { personId: 20 });
+        return 20;
+      },
+    };
+    (svc as any).personIdentityService = {
+      upsertIdentity: async () => ({ identityId: 301 }),
+    };
+    await svc.provisionByPhone('13800138000');
+    expect(guideRepo._rows[0].adminUserId).toBe(77);
+    expect(guideRepo._rows[0].personId).toBe(20);
+  });
+
+  it('provisionByPhone 已有账号且无启用档案：保持直接返回、不建号不挂人', async () => {
+    const { svc, adminRepo, guideRepo } = buildProvisionService();
+    guideRepo._rows[0].status = 0; // 档案禁用
     adminRepo._rows.push({
       id: 50,
       username: 'exist',
@@ -973,6 +1044,54 @@ describe('绑定路径写人员主档身份键', () => {
       created: false,
     });
     expect(ensured).toBe(0);
+    expect(adminRepo._rows).toHaveLength(1);
+  });
+
+  it('provisionByPhone 新建账号：mustChangePassword=1 且写 EXPERT 身份并回填档案 personId/adminUserId', async () => {
+    const { svc, adminRepo, guideRepo } = buildProvisionService();
+    guideRepo._rows.length = 0; // 无美导
+    const expertRepo = (svc as any).expertEntity;
+    expertRepo._rows.push({
+      id: 9,
+      salerCode: 'E009',
+      name: '美容师一',
+      phone: '13800138000',
+      status: 1,
+      isDeleted: 0,
+      dealerId: 3,
+      dealerName: '二号店',
+      adminUserId: null,
+      personId: null,
+    });
+    (svc as any).basePersonService = {
+      ensurePersonForBaseUser: async (admin: any) => {
+        await adminRepo.update({ id: admin.id }, { personId: 21 });
+        return 21;
+      },
+    };
+    const identityCalls: any[] = [];
+    (svc as any).personIdentityService = {
+      upsertIdentity: async (userId: number, input: any) => {
+        identityCalls.push({ userId, input });
+        return { identityId: 302 };
+      },
+    };
+    const res = await svc.provisionByPhone('+86 138-0013-8000');
+    expect(res).toMatchObject({ created: true, source: 'expert' });
+    const admin = adminRepo._rows.find(r => r.id === res.adminId);
+    expect(admin.mustChangePassword).toBe(1);
+    expect(admin.personId).toBe(21);
+    const expert = expertRepo._rows.find(r => r.id === 9);
+    expect(expert.adminUserId).toBe(res.adminId);
+    expect(expert.personId).toBe(21);
+    expect(identityCalls).toHaveLength(1);
+    expect(identityCalls[0].input).toMatchObject({
+      identityType: 'EXPERT',
+      sourceTable: 'user_expert',
+      sourceId: 9,
+      dealerId: 3,
+      label: '美容师',
+    });
   });
 });
 

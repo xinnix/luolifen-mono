@@ -29,6 +29,9 @@ export class BaseSysUserEntity extends BaseEntity {
   })
   passwordV: number;
 
+  @Column({ comment: '是否需强制改密 0否 1是', default: 0 })
+  mustChangePassword: number;
+
   @Column({ comment: '昵称', nullable: true })
   nickName: string;
 
