@@ -13,6 +13,11 @@ import { BasePersonService } from '../../base/service/person';
 import { UserGuideEntity } from '../entity/guide';
 import { StaffProvisionService } from '../../staff/service/provision';
 import { StaffScopeService } from '../../staff/service/scope';
+import {
+  PersonIdentityService,
+  UserIdentityInput,
+  normalizeIdentityPhone,
+} from '../../base/service/person_identity';
 
 /** 在职美容师禁止调整门店的统一提示 */
 const STORE_IMMUTABLE_MSG =
@@ -54,6 +59,9 @@ export class UserExpertService extends BaseService {
 
   @Inject()
   staffScopeService: StaffScopeService;
+
+  @Inject()
+  personIdentityService: PersonIdentityService;
 
   @Inject()
   basePersonService: BasePersonService;
@@ -517,16 +525,24 @@ export class UserExpertService extends BaseService {
    * - 所属门店校验：须为"门店名称-门店编号"（编号本身含"-"，如 D-HuB-012，
    *   故不做 split 解析，用 CONCAT(name,'-',dealerCode) 整串精确反查，该组合库内唯一）；
    *   匹配到门店后据此回填 dealerId/dealerName/area/address（口径同 add/migrate）；
-   * - 库内校验：美容师手机号重复、美导身份冲突、编号已存在；
+   * - 库内校验：按 salerCode 命中已有美容师则更新（白名单字段，保留 adminUserId/personId 等），
+   *   未命中时仅拦截「手机号已绑定同表其他美容师」；与美导不再互斥（同一手机号可兼任多身份，
+   *   共用 base_person + 统一账号）；人员主档冲突（同号异名/多人员）拦截进 failList 并带
+   *   mergedTo，不自动合并；
+   * - 统一身份：通过 PersonIdentityService 解析/创建人员主档与统一账号，写 EXPERT 身份行
+   *   （sourceTable=user_expert），并保留 staffProvisionService.tryProvision；
+   * - dryRun：只做校验与人员/账号冲突预检返回 successList/failList，不写档案/账号/身份；
    * - 编号为空自动生成（salerCode 有唯一索引，多行空串会撞 ER_DUP_ENTRY 变 500）；
-   * - 通过的行入库，失败的行连同原因返回 failList，由前端汇总导出失败清单 Excel。
+   * - 通过的行入库，失败的行连同原因返回 failList（含 personId/userId/identityId/mergedTo），
+   *   由前端汇总导出失败清单 Excel。
    * rowNo 由前端按 Excel 行号传入（首行为表头），用于失败清单定位。
    */
-  async importExperts(param: { list?: any[] }) {
+  async importExperts(param: { list?: any[]; dryRun?: boolean }) {
     const list = param?.list;
     if (!Array.isArray(list) || list.length === 0) {
       throw new CoolCommException('没有要导入的数据');
     }
+    const dryRun = param?.dryRun === true;
 
     const seenPhones = new Map<string, number>();
     const seenCodes = new Map<string, number>();
@@ -535,6 +551,10 @@ export class UserExpertService extends BaseService {
       name: string;
       phone: string;
       reason: string;
+      personId?: number | null;
+      userId?: number | null;
+      identityId?: number | null;
+      mergedTo?: number | null;
     }[] = [];
     const rows: { rowNo: number; data: any }[] = [];
 
@@ -542,16 +562,32 @@ export class UserExpertService extends BaseService {
       rowNo: number,
       name: string,
       phone: string,
-      reason: string
+      reason: string,
+      extra: {
+        personId?: number | null;
+        userId?: number | null;
+        identityId?: number | null;
+        mergedTo?: number | null;
+      } = {}
     ) => {
-      failList.push({ row: rowNo, name, phone, reason });
+      failList.push({
+        row: rowNo,
+        name,
+        phone,
+        reason,
+        personId: extra.personId ?? null,
+        userId: extra.userId ?? null,
+        identityId: extra.identityId ?? null,
+        mergedTo: extra.mergedTo ?? null,
+      });
     };
 
     // ===== 行内校验 + 规范化 =====
     list.forEach((item: any, i: number) => {
       const rowNo = Number(item?.rowNo) || i + 2;
       const name = String(item?.name ?? '').trim();
-      const phone = String(item?.phone ?? '').trim();
+      const rawPhone = String(item?.phone ?? '').trim();
+      const phone = normalizeIdentityPhone(rawPhone) || rawPhone;
       const salerCode = String(item?.salerCode ?? '').trim();
 
       if (!name) {
@@ -604,8 +640,6 @@ export class UserExpertService extends BaseService {
         },
       });
     });
-
-    let validRows: { rowNo: number; data: any }[] = [];
 
     // ===== 所属门店匹配：格式须为"门店名称-门店编号"，据此定位并回填经销商 =====
     if (rows.length > 0) {
@@ -702,83 +736,271 @@ export class UserExpertService extends BaseService {
       rows.push(...storeValidRows);
     }
 
-    // ===== 库内批量查重 → 过滤冲突行（一次批量查询，避免逐行查库） =====
+    // ===== 库内批量查重 → 按 salerCode upsert / 冲突拦截（一次批量查询，避免逐行查库） =====
+    // 去掉 expert↔guide 手机号互斥：同一手机号可同时是美容师与美导（一人一账号）。
+    const validRows: {
+      rowNo: number;
+      data: any;
+      existing: UserExpertEntity | null;
+    }[] = [];
     if (rows.length > 0) {
       const phones = rows.map(r => r.data.phone);
       const codes = rows.map(r => r.data.salerCode).filter(Boolean);
-      const [existExperts, existGuides, existCodes] = await Promise.all([
+      const [existExperts, existByCodes] = await Promise.all([
         this.userExpertEntity.find({
           where: { phone: In(phones) },
-          select: ['phone'],
-        }),
-        this.userGuideEntity.find({
-          where: { phone: In(phones) },
-          select: ['phone'],
         }),
         codes.length
           ? this.userExpertEntity.find({
               where: { salerCode: In(codes) },
-              select: ['salerCode'],
             })
           : Promise.resolve([] as UserExpertEntity[]),
       ]);
-      const expertPhones = new Set(existExperts.map(x => x.phone));
-      const guidePhones = new Set(existGuides.map(x => x.phone));
-      const existCodesSet = new Set(existCodes.map(x => x.salerCode));
+      const phoneOwners = new Map<string, UserExpertEntity[]>();
+      for (const e of existExperts) {
+        const key = String(e.phone ?? '');
+        if (!phoneOwners.has(key)) phoneOwners.set(key, []);
+        phoneOwners.get(key).push(e);
+      }
+      const existByCode = new Map(
+        existByCodes.map(e => [e.salerCode, e] as [string, UserExpertEntity])
+      );
 
       for (const row of rows) {
-        if (expertPhones.has(row.data.phone)) {
-          fail(
-            row.rowNo,
-            row.data.name,
-            row.data.phone,
-            '手机号已存在（美容师），不能通过导入调整归属门店'
-          );
-        } else if (guidePhones.has(row.data.phone)) {
-          fail(
-            row.rowNo,
-            row.data.name,
-            row.data.phone,
-            '该手机号已绑定美导，该用户只能拥有一种身份'
-          );
-        } else if (
-          row.data.salerCode &&
-          existCodesSet.has(row.data.salerCode)
-        ) {
-          fail(
-            row.rowNo,
-            row.data.name,
-            row.data.phone,
-            `编号 ${row.data.salerCode} 已存在`
-          );
+        const byCode = row.data.salerCode
+          ? existByCode.get(row.data.salerCode)
+          : null;
+        const owners = phoneOwners.get(row.data.phone) || [];
+        if (byCode) {
+          // 按编号命中 → 更新白名单字段；手机号不能占用同表另一条美容师
+          const other = owners.find(o => Number(o.id) !== Number(byCode.id));
+          if (other) {
+            fail(
+              row.rowNo,
+              row.data.name,
+              row.data.phone,
+              `该手机号已绑定其他美容师（编号 ${other.salerCode || '-'}），不能重复绑定`
+            );
+            continue;
+          }
+          validRows.push({ rowNo: row.rowNo, data: row.data, existing: byCode });
         } else {
-          validRows.push(row);
+          if (owners.length > 0) {
+            fail(
+              row.rowNo,
+              row.data.name,
+              row.data.phone,
+              row.data.salerCode
+                ? `该手机号已绑定其他美容师（编号 ${
+                    owners[0].salerCode || '-'
+                  }），不能重复绑定`
+                : '手机号已存在（美容师），不能通过导入调整归属门店'
+            );
+            continue;
+          }
+          validRows.push({ rowNo: row.rowNo, data: row.data, existing: null });
         }
       }
 
-      // ===== 落库：编号为空自动生成（防多行空串撞 salerCode 唯一索引） =====
+      // ===== 落库：按 salerCode upsert + 统一人员/账号/EXPERT 身份 =====
+      let roleId: number | null = null;
+      try {
+        if (!dryRun && this.staffProvisionService?.ensureRoles) {
+          const roleMap = await this.staffProvisionService.ensureRoles();
+          roleId = roleMap.get('self_expert') ?? null;
+        } else if (this.personIdentityService?.findRoleId) {
+          roleId = await this.personIdentityService.findRoleId({
+            name: 'self_expert',
+          });
+        }
+      } catch {
+        roleId = null;
+      }
+
+      const successList: any[] = [];
+      let createCount = 0;
+      let updateCount = 0;
       const usedCodes = new Set<string>(seenCodes.keys());
       for (const row of validRows) {
-        if (!row.data.salerCode) {
-          row.data.salerCode = await this.generateUniqueSalerCode(usedCodes);
+        const { data, existing } = row;
+        if (!data.salerCode && !existing) {
+          // 编号为空自动生成（防多行空串撞 salerCode 唯一索引）
+          data.salerCode = await this.generateUniqueSalerCode(usedCodes);
+          usedCodes.add(data.salerCode);
+        } else if (data.salerCode) {
+          usedCodes.add(data.salerCode);
         }
-        usedCodes.add(row.data.salerCode);
-        const saved = await this.userExpertEntity.save(row.data);
-        // 记录初始门店归属
-        await this.recordStoreHistory(saved.id, 'INIT', null, {
-          dealerId: saved.dealerId,
-          storeId: saved.storeId,
-          storeName: saved.storeName,
+
+        const identity: UserIdentityInput = {
+          identityType: 'EXPERT',
+          roleId,
+          dealerId: Number(data.dealerId) || 0,
+          brandId: 0,
+          sourceTable: 'user_expert',
+          sourceId: existing ? Number(existing.id) : 0,
+          label: '美容师',
+        };
+
+        // 预检人员/账号冲突（dryRun），冲突不写库直接进 failList
+        const pre = await this.personIdentityService.ensurePersonAndAccount({
+          phone: data.phone,
+          name: data.name,
+          identity,
+          dealerName: data.dealerName,
+          isImport: 1,
+          dryRun: true,
         });
+        if (pre.conflict) {
+          fail(
+            row.rowNo,
+            data.name,
+            data.phone,
+            `人员/账号冲突（${pre.reason}），未自动合并`,
+            { mergedTo: pre.mergedTo ?? null }
+          );
+          continue;
+        }
+
+        if (dryRun) {
+          successList.push({
+            row: row.rowNo,
+            id: existing ? Number(existing.id) : null,
+            action: existing ? 'update' : 'create',
+            salerCode: data.salerCode,
+            name: data.name,
+            phone: data.phone,
+            personId: pre.personId ?? null,
+            userId: pre.userId ?? null,
+            identityId: pre.identityId ?? null,
+            mergedTo: null,
+          });
+          if (existing) updateCount++;
+          else createCount++;
+          continue;
+        }
+
+        let expertId: number;
+        let existingPersonId: number | null = null;
+        try {
+          if (existing) {
+            // 在职美容师门店不可变（离职→再入职才能改店）；离职态/本次转为离职允许改店并记历史
+            if (
+              Number(existing.status) === 1 &&
+              Number(data.status) === 1 &&
+              this.hasStoreFieldDiff(existing, data)
+            ) {
+              fail(row.rowNo, data.name, data.phone, STORE_IMMUTABLE_MSG);
+              continue;
+            }
+            // 按编号命中 → 仅更新白名单字段，保留 adminUserId/personId 等
+            const patch: any = {
+              name: data.name,
+              phone: data.phone,
+              dealerId: data.dealerId,
+              dealerName: data.dealerName,
+              storeId: data.storeId,
+              storeName: data.storeName,
+              area: data.area,
+              address: data.address,
+              status: data.status,
+            };
+            await this.userExpertEntity.update(existing.id, patch);
+            expertId = Number(existing.id);
+            existingPersonId = existing.personId ?? null;
+            if (this.hasStoreFieldDiff(existing, data)) {
+              await this.recordStoreHistory(expertId, 'OFFBOARD_MIGRATE', existing, {
+                dealerId: data.dealerId,
+                storeId: data.storeId,
+                storeName: data.storeName,
+              });
+            }
+            updateCount++;
+          } else {
+            const saved = await this.userExpertEntity.save(data);
+            expertId = Number(saved.id);
+            existingPersonId = saved.personId ?? null;
+            // 记录初始门店归属
+            await this.recordStoreHistory(saved.id, 'INIT', null, {
+              dealerId: saved.dealerId,
+              storeId: saved.storeId,
+              storeName: saved.storeName,
+            });
+            createCount++;
+          }
+        } catch (e: any) {
+          fail(
+            row.rowNo,
+            data.name,
+            data.phone,
+            e?.message || '美容师保存失败'
+          );
+          continue;
+        }
+
+        const link = await this.personIdentityService.ensurePersonAndAccount({
+          phone: data.phone,
+          name: data.name,
+          identity: { ...identity, sourceId: expertId },
+          dealerName: data.dealerName,
+          isImport: 1,
+        });
+        if (link.conflict) {
+          fail(
+            row.rowNo,
+            data.name,
+            data.phone,
+            `人员/账号冲突（${link.reason}），未自动合并`,
+            { mergedTo: link.mergedTo ?? null }
+          );
+          continue;
+        }
+        if (
+          link.personId &&
+          (!existingPersonId || Number(existingPersonId) <= 0)
+        ) {
+          try {
+            await this.userExpertEntity.update(expertId, {
+              personId: link.personId,
+            });
+          } catch {
+            // 回填 personId 失败不阻断导入结果
+          }
+        }
         // 同步预建员工端可关联账号(失败静默,登录时会兜底;禁用行由供给侧 status 过滤跳过)
-        await this.staffProvisionService.tryProvision(row.data.phone);
+        await this.staffProvisionService.tryProvision(data.phone);
+        successList.push({
+          row: row.rowNo,
+          id: expertId,
+          action: existing ? 'update' : 'create',
+          salerCode: data.salerCode,
+          name: data.name,
+          phone: data.phone,
+          personId: link.personId ?? null,
+          userId: link.userId ?? null,
+          identityId: link.identityId ?? null,
+          mergedTo: null,
+        });
       }
+
+      return {
+        successCount: successList.length,
+        createCount,
+        updateCount,
+        failCount: failList.length,
+        failList,
+        successList,
+        dryRun,
+      };
     }
 
     return {
-      successCount: validRows.length,
+      successCount: 0,
+      createCount: 0,
+      updateCount: 0,
       failCount: failList.length,
       failList,
+      successList: [],
+      dryRun,
     };
   }
 

@@ -22,6 +22,46 @@ import { UserGuideEntity } from '../../user/entity/guide';
 import { UserExpertEntity } from '../../user/entity/expert';
 import { UserExpertService } from '../../user/service/expert';
 import { UserGuideService } from '../../user/service/guide';
+import {
+  PersonIdentityService,
+  UserIdentityInput,
+  buildIdentityLabel,
+  normalizeIdentityPhone,
+} from '../../base/service/person_identity';
+
+/** 导入行管理账号 / 身份绑定结果（随成功/失败行返回，供前端与人工核对） */
+export interface DealerAdminIdentityResult {
+  personId: number | null;
+  userId: number | null;
+  identityId: number | null;
+  mergedTo: number | null;
+}
+
+/** 带 mergedTo 的业务冲突错误（import 逐行捕获后落入 failList） */
+function conflictError(message: string, mergedTo?: number | null): Error {
+  const err: any = new Error(message);
+  err.mergedTo = mergedTo ?? null;
+  return err;
+}
+
+/**
+ * 取品牌 ids 首个数字品牌 id（brandIds 可能为数组或逗号字符串）
+ */
+function firstBrandIdOf(brandIds: any): number {
+  const list = Array.isArray(brandIds)
+    ? brandIds.map(String)
+    : String(brandIds ?? '')
+        .split(',')
+        .map(s => s.trim())
+        .filter(Boolean);
+  for (const v of list) {
+    const n = parseInt(v, 10);
+    if (Number.isFinite(n) && n > 0) {
+      return n;
+    }
+  }
+  return 0;
+}
 
 /** 经销商最大层级：0 总部 / 1 地区 / 2 门店 */
 const MAX_DEALER_LEVEL = 2;
@@ -66,6 +106,9 @@ export class DealerDealerService extends BaseService {
 
   @Inject()
   userGuideService: UserGuideService;
+
+  @Inject()
+  personIdentityService: PersonIdentityService;
 
   @Config('module.dealer.amap')
   amapConfig: { webKey?: string };
@@ -852,12 +895,17 @@ export class DealerDealerService extends BaseService {
    */
   async import(param: any) {
     const { data, type } = param;
+    const dryRun = param?.dryRun === true;
     const successList: any[] = [];
     const failList: {
       row: number;
       name: string;
       dealerCode: string;
       reason: string;
+      personId?: number | null;
+      userId?: number | null;
+      identityId?: number | null;
+      mergedTo?: number | null;
     }[] = [];
     const seenCodes = new Set<string>();
     // 新增条数 / 覆盖条数
@@ -922,34 +970,45 @@ export class DealerDealerService extends BaseService {
           where: { dealerCode: item.dealerCode, isDeleted: 0 },
         });
 
+        let link: DealerAdminIdentityResult | null = null;
         if (existing) {
           // 已存在 → 覆盖：保留已有 id 及未由 Excel 提供的字段（如 registerCode、salesArea 等），
-          // 仅更新导入列对应的字段内容
+          // 仅更新导入列对应的字段内容，并同步管理员身份行（改派时停用旧身份）
           if (type === 'dealer') {
-            await this.overwriteDealer(item, existing);
+            link = await this.overwriteDealer(item, existing, dryRun);
           } else {
-            await this.overwriteStore(item, existing);
+            link = await this.overwriteStore(item, existing, dryRun);
           }
           seenCodes.add(item.dealerCode);
           updateCount++;
-          successList.push(item);
         } else {
           // 4. 不存在 → 新增
           if (type === 'dealer') {
-            await this.addDealer(item);
+            link = await this.addDealer(item, dryRun);
           } else {
-            await this.addStore(item);
+            link = await this.addStore(item, dryRun);
           }
           seenCodes.add(item.dealerCode);
           addCount++;
-          successList.push(item);
         }
+        // 每行返回人员/账号/身份结果（冲突时 mergedTo 指向候选人员主档，不自动合并）
+        successList.push({
+          ...item,
+          personId: link?.personId ?? null,
+          userId: link?.userId ?? null,
+          identityId: link?.identityId ?? null,
+          mergedTo: link?.mergedTo ?? null,
+        });
       } catch (error: any) {
         failList.push({
           row: rowNumber,
           name: item.name || '',
           dealerCode: item.dealerCode || '',
           reason: error.message || '未知错误',
+          personId: null,
+          userId: null,
+          identityId: null,
+          mergedTo: error?.mergedTo ?? null,
         });
       }
     }
@@ -960,13 +1019,20 @@ export class DealerDealerService extends BaseService {
       updateCount,
       failCount: failList.length,
       failList,
+      successList,
+      dryRun,
     };
   }
 
   /**
-   * 覆盖单个经销商：保持已有 id 及未由 Excel 提供的字段，仅更新导入列对应字段
+   * 覆盖单个经销商：保持已有 id 及未由 Excel 提供的字段，仅更新导入列对应字段；
+   * 同步管理员人员/账号/身份行（手机号或 adminUsername 改派时旧身份停用）。
    */
-  private async overwriteDealer(data: any, existing: DealerDealerEntity) {
+  private async overwriteDealer(
+    data: any,
+    existing: DealerDealerEntity,
+    dryRun = false
+  ): Promise<DealerAdminIdentityResult | null> {
     // 上级：按 parentDealerCode 解析（与新增逻辑一致，未指定时保持不变）
     let parentId: number = existing.parentId ?? 1;
     if (data.parentDealerCode) {
@@ -992,7 +1058,7 @@ export class DealerDealerService extends BaseService {
       data.address
     );
 
-    await this.dealerDealerEntity.save({
+    const merged: any = {
       ...existing,
       name: data.name ?? existing.name,
       level: data.level ?? existing.level ?? 1,
@@ -1013,13 +1079,35 @@ export class DealerDealerService extends BaseService {
       isChainStore: data.isChainStore ?? existing.isChainStore,
       chainStoreName: data.chainStoreName ?? existing.chainStoreName,
       isImport: 1,
-    });
+    };
+    if (!dryRun) {
+      await this.dealerDealerEntity.save(merged);
+    }
+    return this.syncDealerAdminIdentity(
+      merged,
+      {
+        ...data,
+        phone: merged.phone,
+        contact: merged.contact,
+        adminUsername: data.adminUsername,
+      },
+      {
+        isStore: Number(merged.isStore) === 1,
+        brandIds: String(brandIds || ''),
+        dryRun,
+      }
+    );
   }
 
   /**
-   * 覆盖单个门店：保持已有 id 及未由 Excel 提供的字段，仅更新导入列对应字段
+   * 覆盖单个门店：保持已有 id 及未由 Excel 提供的字段，仅更新导入列对应字段；
+   * 同步门店管理员人员/账号/身份行（手机号或 adminUsername 改派时旧身份停用）。
    */
-  private async overwriteStore(data: any, existing: DealerDealerEntity) {
+  private async overwriteStore(
+    data: any,
+    existing: DealerDealerEntity,
+    dryRun = false
+  ): Promise<DealerAdminIdentityResult | null> {
     // 上级：按 parentDealerCode 解析（与新增逻辑一致，未指定时保持不变）
     let parentId: number | undefined = existing.parentId;
     if (data.parentDealerCode) {
@@ -1045,7 +1133,7 @@ export class DealerDealerService extends BaseService {
       data.address
     );
 
-    await this.dealerDealerEntity.save({
+    const merged: any = {
       ...existing,
       name: data.name ?? existing.name,
       level: data.level ?? existing.level ?? 2,
@@ -1066,15 +1154,36 @@ export class DealerDealerService extends BaseService {
       isChainStore: data.isChainStore ?? existing.isChainStore,
       chainStoreName: data.chainStoreName ?? existing.chainStoreName,
       isImport: 1,
-    });
+    };
+    if (!dryRun) {
+      await this.dealerDealerEntity.save(merged);
+    }
+    return this.syncDealerAdminIdentity(
+      merged,
+      {
+        ...data,
+        phone: merged.phone,
+        contact: merged.contact,
+        adminUsername: data.adminUsername,
+      },
+      {
+        isStore: Number(merged.isStore) === 1,
+        brandIds: String(brandIds || ''),
+        dryRun,
+      }
+    );
   }
 
   /**
-   * 导入单个经销商
+   * 导入单个经销商（走统一人员账号/身份服务，不再直接建重复 base_sys_user）
    */
-  private async addDealer(data: any) {
+  @CoolTransaction({ isolation: 'SERIALIZABLE' })
+  private async addDealer(
+    data: any,
+    dryRun = false,
+    queryRunner?: QueryRunner
+  ): Promise<DealerAdminIdentityResult | null> {
     // 自动查找或创建上级
-    let dealerName = data.name || '';
     let parentId = 1; // 默认挂载到总部
 
     if (data.parentDealerCode) {
@@ -1088,27 +1197,92 @@ export class DealerDealerService extends BaseService {
       }
     }
 
+    if (
+      !normalizeIdentityPhone(data.phone) &&
+      !String(data.adminUsername || '').trim()
+    ) {
+      throw new Error('缺少手机号，无法创建管理账号');
+    }
+
+    // 校验经销商编号唯一（并发由唯一索引兜底）
+    if (data.dealerCode) {
+      const dup = await this.dealerDealerEntity.findOne({
+        where: { dealerCode: data.dealerCode, isDeleted: 0 },
+      });
+      if (dup) {
+        throw new Error(
+          `经销商编号 "${data.dealerCode}" 已存在（${dup.name}），请更换编号`
+        );
+      }
+    }
+
     const brandIds = Array.isArray(data.brandIds)
       ? data.brandIds.join(',')
       : data.brandIds || '';
 
-    // 调用新增
-    await this.add({
-      ...data,
-      brandIds,
-      parentId,
-      level: 1,
-      isImport: 1,
-    });
+    const dealer = new DealerDealerEntity();
+    dealer.name = data.name;
+    dealer.level = 1;
+    dealer.status = data.status ?? 1;
+    dealer.contact = data.contact;
+    dealer.province = data.province;
+    dealer.city = data.city;
+    dealer.district = data.district;
+    dealer.address = data.address;
+    dealer.coordinates = await this.normalizeCoordinates(
+      data.coordinates,
+      data.province,
+      data.city,
+      data.district,
+      data.address
+    );
+    dealer.phone = data.phone;
+    dealer.parentId = parentId;
+    dealer.brandIds = brandIds;
+    dealer.isStore = data.isStore ?? 0;
+    dealer.isImport = 1;
+    dealer.isCoManaged = data.isCoManaged || 0;
+    dealer.isStrategicStore = data.isStrategicStore || 0;
+    dealer.isChainStore = data.isChainStore || 0;
+    dealer.chainStoreName = data.chainStoreName;
+    dealer.dealerCode = data.dealerCode;
+    dealer.registerCode = await this.generateUniqueRegisterCode();
+    dealer.isDeleted = 0;
+
+    let dealerInfo: DealerDealerEntity = dealer;
+    if (!dryRun) {
+      try {
+        dealerInfo = queryRunner?.manager
+          ? await queryRunner.manager.save(DealerDealerEntity, dealer)
+          : await this.dealerDealerEntity.save(dealer as any);
+      } catch (error: any) {
+        if (isDuplicateEntryError(error)) {
+          throw new Error(
+            `经销商编号 "${data.dealerCode}" 已存在，请更换编号`
+          );
+        }
+        throw error;
+      }
+    }
+
+    return this.syncDealerAdminIdentity(
+      dealerInfo,
+      data,
+      { isStore: Number(dealerInfo.isStore) === 1, brandIds, dryRun }
+    );
   }
 
   /**
-   * 导入单个门店
-   * 事务保护：先落门店再建账号（显式绑定 dealerId），账号创建失败时门店回滚，
-   * 避免中途失败残留「挂总部默认值」或悬空的管理账号
+   * 导入单个门店（走统一人员账号/身份服务，不再直接建重复 base_sys_user）
+   * 事务保护：先落门店再绑账号/身份（显式绑定 dealerId），身份冲突失败时门店回滚，
+   * 避免中途失败残留「挂总部默认值」或悬空的管理账号。
    */
   @CoolTransaction({ isolation: 'SERIALIZABLE' })
-  private async addStore(data: any, queryRunner?: QueryRunner) {
+  private async addStore(
+    data: any,
+    dryRun = false,
+    queryRunner?: QueryRunner
+  ): Promise<DealerAdminIdentityResult | null> {
     // 查找上级（按编号）
     let parentId: number | undefined;
     if (data.parentDealerCode) {
@@ -1122,17 +1296,26 @@ export class DealerDealerService extends BaseService {
       }
     }
 
+    if (
+      !normalizeIdentityPhone(data.phone) &&
+      !String(data.adminUsername || '').trim()
+    ) {
+      throw new Error('缺少手机号，无法创建管理账号');
+    }
+
+    // 校验门店编号唯一（并发由唯一索引兜底）
+    if (data.dealerCode) {
+      const dup = await this.dealerDealerEntity.findOne({
+        where: { dealerCode: data.dealerCode, isDeleted: 0 },
+      });
+      if (dup) {
+        throw new Error(`门店编号 "${data.dealerCode}" 已存在（${dup.name}），请更换编号`);
+      }
+    }
+
     const brandIds = Array.isArray(data.brandIds)
       ? data.brandIds.join(',')
       : data.brandIds || '';
-
-    // 先生成管理账号用户名（导入 Excel 指定优先，未指定走手机号/品牌前缀规则；
-    // 门店用小写前缀）。用户名冲突时报错，不产生任何写入
-    const username = await this.resolveDealerUsername({
-      ...data,
-      brandIds,
-      lowerPrefix: true,
-    });
 
     // 创建门店
     const store = new DealerDealerEntity();
@@ -1162,31 +1345,292 @@ export class DealerDealerService extends BaseService {
     store.chainStoreName = data.chainStoreName;
     store.dealerCode = data.dealerCode;
     store.registerCode = await this.generateUniqueRegisterCode();
+    store.isDeleted = 0;
 
-    const storeInfo = await queryRunner.manager.save(DealerDealerEntity, store);
+    let storeInfo: DealerDealerEntity = store;
+    if (!dryRun) {
+      try {
+        storeInfo = queryRunner?.manager
+          ? await queryRunner.manager.save(DealerDealerEntity, store)
+          : await this.dealerDealerEntity.save(store as any);
+      } catch (error: any) {
+        if (isDuplicateEntryError(error)) {
+          throw new Error(`门店编号 "${data.dealerCode}" 已存在，请更换编号`);
+        }
+        throw error;
+      }
+    }
 
-    // 创建用户（门店已落库，显式绑定 dealerId/dealerName；
-    // 账号创建失败时事务回滚门店，不会残留悬空账号）
+    return this.syncDealerAdminIdentity(
+      storeInfo,
+      data,
+      { isStore: true, brandIds, dryRun }
+    );
+  }
+
+  /**
+   * 按用户名查未删除账号（优先走列排序规则 ai_ci，与 resolveDealerUsername 口径一致）
+   */
+  private async findSysUserByUsername(
+    username: string
+  ): Promise<BaseSysUserEntity | null> {
+    const repo: any = this.baseSysUserEntity;
+    if (typeof repo.createQueryBuilder === 'function') {
+      return (
+        (await repo
+          .createQueryBuilder('user')
+          .where('user.username = :username', { username })
+          .andWhere('user.isDeleted = 0')
+          .getOne()) || null
+      );
+    }
+    const rows = (await repo.find({ where: {} })) || [];
+    return (
+      rows.find(
+        (u: any) =>
+          Number(u.isDeleted) !== 1 &&
+          String(u.username ?? '').toLowerCase() === username.toLowerCase()
+      ) || null
+    );
+  }
+
+  /**
+   * 同步经销商/门店管理员的人员主档 → 统一账号 → 业务身份行。
+   *
+   * - 有手机号：走 ensurePersonAndAccount（person → 统一账号 → DEALER/STORE 身份）；
+   * - 指定 adminUsername：用户名已存在 → 绑定到该人员（已属其他 person / 手机号不一致
+   *   → 冲突不合并，抛带 mergedTo 的错误），不存在 → 用该用户名建号；
+   * - 无手机号且无指定用户名：返回 null（无账号可同步，仅更新经销商行）。
+   */
+  private async syncDealerAdminIdentity(
+    dealer: DealerDealerEntity,
+    data: any,
+    opts: { isStore: boolean; brandIds: string; dryRun?: boolean }
+  ): Promise<DealerAdminIdentityResult | null> {
+    const dryRun = !!opts.dryRun;
+    const identityType = opts.isStore ? 'STORE' : 'DEALER';
+    const roleLabel = opts.isStore ? 'store_manager' : 'dealer_op';
+    const roleName = opts.isStore ? '店长' : '经销商管理员';
+    const role = await this.baseSysRoleService.getRoleByLabel(roleLabel);
+    const roleId = role?.id ? Number(role.id) : null;
+    const phone = normalizeIdentityPhone(data.phone);
+    const name = String(data.contact || data.name || '').trim();
+    const adminUsername = String(data.adminUsername || '').trim();
+    const brandIds = opts.brandIds || '';
+    const dealerId = dealer?.id ? Number(dealer.id) : 0;
+    const identity: UserIdentityInput = {
+      identityType,
+      roleId,
+      dealerId,
+      brandId: firstBrandIdOf(brandIds),
+      brandIds,
+      sourceTable: 'dealer_dealer',
+      sourceId: dealerId,
+      label: buildIdentityLabel(dealer?.name || data.name || '', roleName),
+    };
+
+    if (!phone && !adminUsername) {
+      return null;
+    }
+
+    // 1) 指定 adminUsername：已存在账号 → 绑定到该人员（属于不同 person 记冲突不合并）
+    if (adminUsername) {
+      const existUser = await this.findSysUserByUsername(adminUsername);
+      if (existUser) {
+        let personId: number | null =
+          existUser.personId && Number(existUser.personId) > 0
+            ? Number(existUser.personId)
+            : null;
+        if (phone) {
+          // 先 dry-run 解析人员冲突，避免冲突行留下孤儿人员主档（不自动合并）
+          const pre = await this.personIdentityService.ensurePersonByPhone(
+            phone,
+            name,
+            { sourceTable: 'dealer_dealer', sourceId: dealerId, dryRun: true }
+          );
+          if (pre.conflict) {
+            const mergedTo =
+              (pre.candidates || []).find((c: any) => c?.id != null)?.id ??
+              null;
+            throw conflictError(
+              `管理账号 "${adminUsername}" 对应手机号 ${phone} 人员主档冲突（${pre.reason}），未自动合并`,
+              mergedTo
+            );
+          }
+          if (personId && personId !== pre.personId) {
+            throw conflictError(
+              `管理账号 "${adminUsername}" 已归属其他人员（person#${personId}），与手机号 ${phone} 的人员不一致，未自动合并`,
+              personId
+            );
+          }
+          if (!personId) {
+            const existPhone = normalizeIdentityPhone(existUser.phone);
+            if (existPhone && existPhone !== phone) {
+              throw conflictError(
+                `管理账号 "${adminUsername}" 已绑定其他手机号，未自动合并`,
+                null
+              );
+            }
+          }
+          let resolvedPersonId = pre.personId ?? null;
+          if (!resolvedPersonId && !dryRun) {
+            const real = await this.personIdentityService.ensurePersonByPhone(
+              phone,
+              name,
+              { sourceTable: 'dealer_dealer', sourceId: dealerId }
+            );
+            if (real.conflict) {
+              const mergedTo =
+                (real.candidates || []).find((c: any) => c?.id != null)?.id ??
+                null;
+              throw conflictError(
+                `管理账号 "${adminUsername}" 对应手机号 ${phone} 人员主档冲突（${real.reason}），未自动合并`,
+                mergedTo
+              );
+            }
+            resolvedPersonId = real.personId ?? null;
+          }
+          if (!personId) {
+            personId = resolvedPersonId;
+            if (!dryRun && personId) {
+              try {
+                await this.baseSysUserEntity.update(
+                  { id: existUser.id },
+                  { personId, updateTime: new Date() }
+                );
+              } catch (e: any) {
+                this.baseCtx?.logger?.warn?.(
+                  `回填 base_sys_user#${existUser.id} personId=${personId} 失败: ${
+                    e?.message || e
+                  }`
+                );
+              }
+            }
+          }
+        }
+        const identityRes = await this.personIdentityService.upsertIdentity(
+          existUser.id,
+          identity,
+          { dryRun }
+        );
+        if (identityRes.conflict) {
+          throw conflictError(`写入管理身份失败（${identityRes.reason}）`, null);
+        }
+        return {
+          personId,
+          userId: Number(existUser.id),
+          identityId: identityRes.identityId ?? null,
+          mergedTo: null,
+        };
+      }
+      // 用户名不存在：有手机号走统一建号（显式用户名）；无手机号走旧用户名规则兜底
+      if (phone) {
+        const res = await this.personIdentityService.ensurePersonAndAccount({
+          phone,
+          name,
+          identity,
+          username: adminUsername,
+          dealerName: dealer?.name || data.name || '',
+          isImport: 1,
+          dryRun,
+        });
+        if (res.conflict) {
+          throw conflictError(
+            `管理账号 "${adminUsername}" 绑定失败（${res.reason}），未自动合并`,
+            res.mergedTo
+          );
+        }
+        return {
+          personId: res.personId ?? null,
+          userId: res.userId ?? null,
+          identityId: res.identityId ?? null,
+          mergedTo: null,
+        };
+      }
+      return this.createLegacyDealerAdmin(
+        dealer,
+        data,
+        identity,
+        roleId,
+        adminUsername,
+        brandIds,
+        dryRun
+      );
+    }
+
+    // 2) 未指定 adminUsername：按手机号建/找人员与统一账号
+    const res = await this.personIdentityService.ensurePersonAndAccount({
+      phone,
+      name,
+      identity,
+      dealerName: dealer?.name || data.name || '',
+      isImport: 1,
+      dryRun,
+    });
+    if (res.conflict) {
+      throw conflictError(
+        `手机号 ${phone} 人员/账号冲突（${res.reason}），未自动合并`,
+        res.mergedTo
+      );
+    }
+    return {
+      personId: res.personId ?? null,
+      userId: res.userId ?? null,
+      identityId: res.identityId ?? null,
+      mergedTo: null,
+    };
+  }
+
+  /**
+   * 无手机号行兜底：沿用旧用户名规则（指定用户名/品牌前缀）创建管理账号并保留旧角色分配，
+   * 同时写入业务身份行（无人员主档）。
+   */
+  private async createLegacyDealerAdmin(
+    dealer: DealerDealerEntity,
+    data: any,
+    identity: UserIdentityInput,
+    roleId: number | null,
+    username: string,
+    brandIds: string,
+    dryRun: boolean
+  ): Promise<DealerAdminIdentityResult> {
+    const exists = await this.findSysUserByUsername(username);
+    if (exists) {
+      throw conflictError(
+        `管理账号 "${username}" 已存在，请更换用户名或留空由系统生成`,
+        null
+      );
+    }
+    if (dryRun) {
+      return { personId: null, userId: null, identityId: null, mergedTo: null };
+    }
     const userId = await this.baseSysUserService.add({
       username,
-      password: data.phone.substring(5),
-      name: data.contact,
-      nickName: data.contact,
-      phone: data.phone,
+      password: '',
+      name: data.contact || data.name,
+      nickName: data.contact || data.name,
+      phone: '',
       isImport: 1,
       departmentId: 1,
-      dealerId: storeInfo.id,
-      dealerName: storeInfo.name,
+      dealerId: dealer.id,
+      dealerName: dealer.name,
       brandIds,
       status: 1,
+      roleIdList: roleId ? [roleId] : undefined,
     });
-
-    // 分配门店管理角色
-    const role = await this.baseSysRoleService.getRoleByLabel('store_manager');
-    await this.baseSysUserService.updateUserRole({
-      id: userId,
-      roleIdList: [role.id],
-    });
+    const identityRes = await this.personIdentityService.upsertIdentity(
+      userId,
+      identity
+    );
+    if (identityRes.conflict) {
+      throw conflictError(`写入管理身份失败（${identityRes.reason}）`, null);
+    }
+    return {
+      personId: null,
+      userId,
+      identityId: identityRes.identityId ?? null,
+      mergedTo: null,
+    };
   }
 
   /**
