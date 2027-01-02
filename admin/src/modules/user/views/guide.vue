@@ -354,11 +354,11 @@ const Table = useTable({
 			buttons: [
 				{
 					label: "改归属",
-					onClick: (row: any) => openDealerDialog(row),
+					onClick: ({ scope }: any) => openDealerDialog(scope.row),
 				},
 				{
 					label: "下辖门店",
-					onClick: (row: any) => openStoresDialog(row),
+					onClick: ({ scope }: any) => openStoresDialog(scope.row),
 				},
 				"edit",
 				"delete",

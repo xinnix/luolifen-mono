@@ -87,12 +87,17 @@ export class StaffScopeService {
    * 按小程序用户 id 解析范围;登录态失效或账号停用时返回 null(调用方决定报错口径)
    */
   async resolveByStaffUserId(staffUserId: number): Promise<StaffScope | null> {
-    const hit = this.cache.get(staffUserId);
+    const sid = Number(staffUserId);
+    // 非法 id（undefined/NaN/非正数）直接视为解析失败，禁止带进 SQL 查询
+    if (!Number.isInteger(sid) || sid <= 0) {
+      return null;
+    }
+    const hit = this.cache.get(sid);
     if (hit && hit.expireAt > Date.now()) {
       return hit.scope;
     }
-    const scope = await this.doResolve(staffUserId);
-    this.cache.set(staffUserId, {
+    const scope = await this.doResolve(sid);
+    this.cache.set(sid, {
       scope,
       expireAt: Date.now() + StaffScopeService.CACHE_TTL_MS,
     });
@@ -109,12 +114,20 @@ export class StaffScopeService {
     staffUserId: number,
     identityId: number
   ): Promise<StaffScope | null> {
-    const key = `${Number(staffUserId)}:${Number(identityId)}`;
+    const sid = Number(staffUserId);
+    const iid = Number(identityId);
+    if (!Number.isInteger(sid) || sid <= 0) {
+      return null;
+    }
+    if (!Number.isInteger(iid) || iid <= 0) {
+      return null;
+    }
+    const key = `${sid}:${iid}`;
     const hit = this.cache.get(key);
     if (hit && hit.expireAt > Date.now()) {
       return hit.scope;
     }
-    const scope = await this.doResolveByIdentity(staffUserId, identityId);
+    const scope = await this.doResolveByIdentity(sid, iid);
     this.cache.set(key, {
       scope,
       expireAt: Date.now() + StaffScopeService.CACHE_TTL_MS,

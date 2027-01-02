@@ -183,7 +183,7 @@ const Table = useTable({
 			align: "left",
 			headerAlign: "left",
 			buttons: [
-				{ label: "门店历史", onClick: (row: any) => openStoreHistory(row) },
+				{ label: "门店历史", onClick: ({ scope }: any) => openStoreHistory(scope.row) },
 				"delete",
 			],
 		},

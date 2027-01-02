@@ -106,11 +106,15 @@ export class UserEvent {
   async handleExpertAdd(params: any) {
     //新增美容师后，查找用户表的手机号，如果一致则把身份同步给用户
     const { id, phone } = params;
-    const expert = await this.userExpertEntity.findOne({
-      where: {
-        id,
-      },
-    });
+    const expertId = Number(id);
+    const expert =
+      Number.isInteger(expertId) && expertId > 0
+        ? await this.userExpertEntity.findOne({
+            where: {
+              id: expertId,
+            },
+          })
+        : null;
     const user = await this.userInfoEntity.findOne({
       where: {
         phone,

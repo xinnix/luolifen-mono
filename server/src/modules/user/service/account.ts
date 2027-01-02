@@ -961,14 +961,20 @@ export class UserAccountService extends BaseService {
       const userInfo = await manager.findOne(UserInfoEntity, {
         where: { id: params.userId },
       });
-      if (!userInfo || userInfo.identity !== 'expert' || !userInfo.identityId) {
+      const expertId = Number(userInfo?.identityId);
+      if (
+        !userInfo ||
+        userInfo.identity !== 'expert' ||
+        !Number.isInteger(expertId) ||
+        expertId <= 0
+      ) {
         console.warn(
           `[员工积分事件] 用户 ${params.userId} 非美容师档案，跳过事件 ${params.dedupeKey}`
         );
         return;
       }
       const expert = await manager.findOne(UserExpertEntity, {
-        where: { id: userInfo.identityId },
+        where: { id: expertId },
       });
       await this.mallOutboxService.emit({
         type: OUTBOX_EVENT_TYPES.STAFF_POINTS_CHANGED,
@@ -1678,13 +1684,16 @@ export class UserAccountService extends BaseService {
     // 销售奖励仅限美容师领取（前端仅美容师显示按钮，此处为后端兜底，防绕过前端直调接口）。
     // 门店归属限制：电商产品码不经过门店流转，美容师均可领取，不受归属门店限制；
     // 非电商产品仅限自家门店（码当前归属经销商），门店不一致（含码未归属门店）时拒绝
-    if (userInfo.identity !== 'expert' || !userInfo.identityId) {
+    const expertId = Number(userInfo.identityId);
+    if (
+      userInfo.identity !== 'expert' ||
+      !Number.isInteger(expertId) ||
+      expertId <= 0
+    ) {
       throw new CoolCommException('仅美容师可领取销售奖励');
     }
     if (!product.isEcommerce) {
-      const expert = await this.userExpertEntity.findOneBy({
-        id: userInfo.identityId,
-      });
+      const expert = await this.userExpertEntity.findOneBy({ id: expertId });
       if (!expert?.dealerId || expert.dealerId !== itemCode.currentDealerId) {
         throw new CoolCommException('仅可领取自家门店产品的销售奖励');
       }

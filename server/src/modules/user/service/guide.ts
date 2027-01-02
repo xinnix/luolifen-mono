@@ -235,16 +235,30 @@ export class UserGuideService extends BaseService {
   }
 
   /**
+   * 严格正整数 ID 校验：非法值（undefined/null/空串/非数字/NaN）直接抛业务错误，
+   * 避免把 NaN 带进 TypeORM 查询条件（如 `WHERE id = NaN`）。
+   */
+  private requirePositiveId(value: any, label: string): number {
+    const n = Number(value);
+    if (!Number.isInteger(n) || n <= 0) {
+      throw new CoolCommException(`${label}不正确`);
+    }
+    return n;
+  }
+
+  /**
    * 后台人工指认关联管理员账号(优先于自动供给与回填 SQL)
    * 校验管理员手机号与美导档案一致,防错绑;变更后清范围解析缓存即时生效
    */
   async bindAdminUser(id: number, adminUserId: number) {
-    const guide = await this.userGuideEntity.findOneBy({ id });
+    const guideId = this.requirePositiveId(id, '美导ID');
+    const targetAdminId = this.requirePositiveId(adminUserId, '管理员账号ID');
+    const guide = await this.userGuideEntity.findOneBy({ id: guideId });
     if (!guide) {
       throw new CoolCommException('美导不存在');
     }
     const admin = await this.baseSysUserEntity.findOneBy({
-      id: adminUserId,
+      id: targetAdminId,
       isDeleted: 0,
     });
     if (!admin) {
@@ -253,7 +267,7 @@ export class UserGuideService extends BaseService {
     if ((admin.phone || '') !== (guide.phone || '')) {
       throw new CoolCommException('该账号手机号与美导档案不一致，不能指认');
     }
-    await this.userGuideEntity.update(id, { adminUserId });
+    await this.userGuideEntity.update(guideId, { adminUserId: targetAdminId });
     // 60s TTL 短缓存,全清代价可接受,保证指认即时生效
     this.staffScopeService.clearCache();
   }
@@ -262,11 +276,12 @@ export class UserGuideService extends BaseService {
    * 解除关联(adminUserId 置 0,与回填 SQL「空值或 0 可回填」口径一致)
    */
   async unbindAdminUser(id: number) {
-    const guide = await this.userGuideEntity.findOneBy({ id });
+    const guideId = this.requirePositiveId(id, '美导ID');
+    const guide = await this.userGuideEntity.findOneBy({ id: guideId });
     if (!guide) {
       throw new CoolCommException('美导不存在');
     }
-    await this.userGuideEntity.update(id, { adminUserId: 0 });
+    await this.userGuideEntity.update(guideId, { adminUserId: 0 });
     this.staffScopeService.clearCache();
   }
 
@@ -274,7 +289,8 @@ export class UserGuideService extends BaseService {
    * 指认弹窗数据:同手机号的启用管理员账号(脱敏,标记当前已关联)
    */
   async bindCandidates(id: number) {
-    const guide = await this.userGuideEntity.findOneBy({ id });
+    const guideId = this.requirePositiveId(id, '美导ID');
+    const guide = await this.userGuideEntity.findOneBy({ id: guideId });
     if (!guide?.phone) {
       return [];
     }
@@ -576,7 +592,11 @@ export class UserGuideService extends BaseService {
    *   由前端汇总导出失败清单 Excel。
    * rowNo 由前端按 Excel 行号传入（首行为表头），用于失败清单定位。
    */
-  async importGuides(param: { list?: any[]; brandId?: number; dryRun?: boolean }) {
+  async importGuides(param: {
+    list?: any[];
+    brandId?: number;
+    dryRun?: boolean;
+  }) {
     const list = param?.list;
     if (!Array.isArray(list) || list.length === 0) {
       throw new CoolCommException('没有要导入的数据');
@@ -737,7 +757,9 @@ export class UserGuideService extends BaseService {
               row.rowNo,
               row.data.name,
               row.data.phone,
-              `该手机号已绑定其他美导（编号 ${other.guideCode || '-'}），不能重复绑定`
+              `该手机号已绑定其他美导（编号 ${
+                other.guideCode || '-'
+              }），不能重复绑定`
             );
             continue;
           }
