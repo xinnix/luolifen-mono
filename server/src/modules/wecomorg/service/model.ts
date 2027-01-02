@@ -74,6 +74,50 @@ const ROLE_DISPLAY: Record<string, string> = {
 export const roleDisplayName = (roleName: string): string =>
   ROLE_DISPLAY[roleName] || roleName;
 
+/** 业务身份类型 → 默认职务名（身份行无角色名/标签时兜底） */
+const IDENTITY_DEFAULT_TITLE: Record<string, string> = {
+  HQ: '总部管理员',
+  DEALER: '经销商管理员',
+  STORE: '门店店长',
+  GUIDE: '美导',
+  EXPERT: '美容师',
+};
+
+/** 同义角色名（避免身份派生职务与既有角色名重复，如 店长 / 门店店长） */
+const TITLE_ALIAS_GROUPS: string[][] = [
+  ['门店店长', '店长'],
+  ['经销商管理员', '经销商负责人'],
+  ['总部管理员', '总部'],
+];
+export function sameRoleTitle(a: string, b: string): boolean {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  return TITLE_ALIAS_GROUPS.some(g => g.includes(a) && g.includes(b));
+}
+
+/** 从一条启用身份行派生职务名（角色名优先，其次标签尾段，最后身份类型默认名） */
+export function identityTitleOf(
+  identity: any,
+  roleNameById?: Map<number, string>
+): string {
+  const type = orgTrimStr(identity?.identityType).toUpperCase();
+  if (type === 'GUIDE') return '美导';
+  if (type === 'EXPERT') return '美容师';
+  const roleId = Number(identity?.roleId || 0);
+  const roleName =
+    roleId > 0 && roleNameById
+      ? orgTrimStr(roleNameById.get(roleId))
+      : '';
+  if (roleName) return roleDisplayName(roleName);
+  const label = orgTrimStr(identity?.label);
+  if (label) {
+    const idx = label.lastIndexOf('·');
+    const tail = (idx >= 0 ? label.slice(idx + 1) : label).trim();
+    if (tail && tail.length <= 20) return tail;
+  }
+  return IDENTITY_DEFAULT_TITLE[type] || '';
+}
+
 export interface IssueItem {
   type: string;
   name: string;
@@ -131,6 +175,11 @@ export interface OrgSourceData {
   experts: any[];
   guides: any[];
   staffs: any[];
+  /**
+   * 业务身份行（base_user_identity，统一身份 P2）：按 userId 关联后台账号；
+   * 缺省为空数组（旧数据/旧单测口径保持不变）。
+   */
+  userIdentities?: any[];
 }
 
 export interface DeptNode {
@@ -461,6 +510,33 @@ export function buildMembers(
     });
   }
 
+  // 统一身份 P2：启用业务身份行按 userId 归组（账号名下全部启用身份，按 sort/id 升序）
+  const identitiesByUserId = new Map<number, any[]>();
+  for (const it of data.userIdentities || []) {
+    if (!it) continue;
+    if (Number(it.status ?? 1) !== 1) continue;
+    const uid = Number(it.userId || 0);
+    if (!(uid > 0)) continue;
+    if (!identitiesByUserId.has(uid)) identitiesByUserId.set(uid, []);
+    (identitiesByUserId.get(uid) as any[]).push(it);
+  }
+  for (const list of identitiesByUserId.values()) {
+    list.sort((a, b) => {
+      const sa = Number(a.sort || 0);
+      const sb = Number(b.sort || 0);
+      if (sa !== sb) return sa - sb;
+      return Number(a.id || 0) - Number(b.id || 0);
+    });
+  }
+  // 角色 id → 角色名（身份行 roleId 优先取角色名）
+  const roleNameById = new Map<number, string>();
+  for (const r of data.adminRoles) {
+    const rid = Number(r.roleId);
+    if (!(rid > 0) || roleNameById.has(rid)) continue;
+    const name = orgTrimStr(r.roleName);
+    if (name) roleNameById.set(rid, name);
+  }
+
   // 收集启用身份 + 非删除但停用的身份（用于问题清单）
   const identities: any[] = [];
   const inactiveIdentities: any[] = [];
@@ -487,6 +563,7 @@ export function buildMembers(
       name: orgTrimStr(u.name),
       phone: orgNormalizePhone(u.phone),
       deptId: Number(u.dealerId),
+      userIdentities: identitiesByUserId.get(Number(u.id)) || [],
     });
   }
 
@@ -659,7 +736,7 @@ export function buildMembers(
     // 部门归属：美容师 storeId → 后台 dealerId → 美导 dealerId
     const deptIds: number[] = [];
     const pushDept = (deptId: number) => {
-      if (!Number.isFinite(deptId)) return;
+      if (!Number.isFinite(deptId) || !(deptId > 0)) return;
       if (!deptById.has(deptId)) return;
       if (!deptIds.includes(deptId)) deptIds.push(deptId);
     };
@@ -670,6 +747,13 @@ export function buildMembers(
       ...list.filter(i => i.kind === 'guide').sort((a, b) => a.id - b.id),
     ];
     for (const idt of orderedForDept) pushDept(idt.deptId);
+    // 统一身份 P2：汇总账号名下全部启用 base_user_identity 的 dealerId 映射部门（去重；旧来源兜底保留）
+    for (const idt of orderedForDept) {
+      if (idt.kind !== 'admin') continue;
+      for (const ui of idt.userIdentities || []) {
+        pushDept(Number(ui?.dealerId || 0));
+      }
+    }
 
     if (deptIds.length === 0) {
       // 品牌筛选场景：归属部门不在本次筛选范围内的人员静默跳过，不写入问题清单
@@ -688,10 +772,11 @@ export function buildMembers(
       continue;
     }
 
-    // 职务：美容师/美导 + 后台角色名，去重
+    // 职务：美容师/美导 + 后台角色名 + 启用业务身份派生，去重（同义角色名不重复）
     const titles: string[] = [];
     const addTitle = (t: string) => {
-      if (t && !titles.includes(t)) titles.push(t);
+      if (!t) return;
+      if (!titles.some(x => sameRoleTitle(x, t))) titles.push(t);
     };
     if (expertIds.length) addTitle('美容师');
     if (guideIds.length) addTitle('美导');
@@ -706,6 +791,13 @@ export function buildMembers(
       )
       .sort((a: any, b: any) => a.roleId - b.roleId);
     for (const r of adminRolePairs) addTitle(r.name);
+    // 统一身份 P2：启用业务身份行派生职务（角色名 > 标签尾段 > 身份类型默认名）
+    for (const idt of orderedForDept) {
+      if (idt.kind !== 'admin') continue;
+      for (const ui of idt.userIdentities || []) {
+        addTitle(identityTitleOf(ui, roleNameById));
+      }
+    }
 
     // 确定性 userid
     let userid: string;

@@ -14,9 +14,13 @@ import type { OrgProjectionMember } from '../../mall/open_mall_contract';
  * - wecomUserid 优先级对齐 P0 person_map：
  *   staff_staff.qywxUserId → base_sys_user.qywxUserId → base_person_identity(wecom_userid)；
  * - storeExternalIds 归属门店：expert.storeId / 来源 dealerId 且该 dealer 为门店 /
- *   管理员所属门店；dealerExternalIds 归属经销商：各来源 dealerId 及所属门店的上级经销商；
- * - wecomDeptIds：取成员归属部门（expert.storeId / admin.dealerId / guide.dealerId，
- *   与 wecomorg 组织模型一致）经 wecom_org_dept_map 映射成字符串数组。
+ *   管理员所属门店 / 启用 base_user_identity.dealerId（isStore=1）；
+ *   dealerExternalIds 归属经销商：各来源 dealerId 及所属门店的上级经销商；
+ * - wecomDeptIds：取成员归属部门（expert.storeId / admin.dealerId / guide.dealerId +
+ *   全部启用 base_user_identity.dealerId，与 wecomorg 组织模型一致）经 wecom_org_dept_map
+ *   映射成字符串数组；
+ * - roles：来源行判断 + 启用 base_user_identity（HQ/DEALER/STORE→admin、GUIDE→guide、
+ *   EXPERT→expert）并集去重。
  */
 
 export interface OrgProjectionSnapshot {
@@ -29,6 +33,8 @@ export interface OrgProjectionSnapshot {
   guideStores: any[];
   dealers: any[];
   deptMaps: any[];
+  /** 业务身份行（base_user_identity，统一身份 P2）；缺省为空数组 */
+  userIdentities?: any[];
 }
 
 interface SourceBucket {
@@ -155,9 +161,20 @@ interface MemberInput {
   staffs: any[];
   admins: any[];
   identities: any[];
+  /** 账号维度的业务身份行（base_user_identity） */
+  userIdentities?: any[];
   dealerById: Map<number, any>;
   deptMapByDealer: Map<number, number>;
 }
+
+/** 身份类型 → 投影角色口径 */
+const IDENTITY_ROLE_MAP: Record<string, 'admin' | 'expert' | 'guide'> = {
+  HQ: 'admin',
+  DEALER: 'admin',
+  STORE: 'admin',
+  GUIDE: 'guide',
+  EXPERT: 'expert',
+};
 
 function buildMember(input: MemberInput): OrgProjectionMember {
   const { person, dealerById, deptMapByDealer } = input;
@@ -183,11 +200,39 @@ function buildMember(input: MemberInput): OrgProjectionMember {
   const baseUserIds = uniqSortedIds(admins);
   const sourceRows = [...admins, ...experts, ...guides, ...staffs];
 
-  // 角色（固定顺序 admin / expert / guide）
+  // 统一身份 P2：该成员名下账号的全部启用业务身份行（按身份表派生 roles / 归属）
+  const adminIdSet = new Set<number>();
+  for (const u of admins) {
+    const id = positiveInt(u?.id);
+    if (id) adminIdSet.add(id);
+  }
+  const activeUserIdentities = (input.userIdentities || [])
+    .filter(row => {
+      if (!row) return false;
+      if (Number(row.status ?? 1) !== 1) return false;
+      const uid = positiveInt(row.userId);
+      return uid != null && adminIdSet.has(uid);
+    })
+    .sort((a, b) => {
+      const sa = Number(a.sort || 0);
+      const sb = Number(b.sort || 0);
+      if (sa !== sb) return sa - sb;
+      return (positiveInt(a.id) ?? 0) - (positiveInt(b.id) ?? 0);
+    });
+
+  // 角色（固定顺序 admin / expert / guide）：来源行 + 启用业务身份并集去重
+  const roleSet = new Set<'admin' | 'expert' | 'guide'>();
+  if (admins.length > 0) roleSet.add('admin');
+  if (experts.length > 0) roleSet.add('expert');
+  if (guides.length > 0) roleSet.add('guide');
+  for (const it of activeUserIdentities) {
+    const mapped = IDENTITY_ROLE_MAP[cleanText(it.identityType).toUpperCase()];
+    if (mapped) roleSet.add(mapped);
+  }
   const roles: Array<'admin' | 'expert' | 'guide'> = [];
-  if (admins.length > 0) roles.push('admin');
-  if (experts.length > 0) roles.push('expert');
-  if (guides.length > 0) roles.push('guide');
+  if (roleSet.has('admin')) roles.push('admin');
+  if (roleSet.has('expert')) roles.push('expert');
+  if (roleSet.has('guide')) roles.push('guide');
 
   // 岗位中文名：美容师 > 美导 > 管理员 > 员工（与 wecomorg 模型标题顺序一致）
   let title: string | null = null;
@@ -290,6 +335,8 @@ function buildMember(input: MemberInput): OrgProjectionMember {
   }
   for (const g of guides) addDealerId(g?.dealerId);
   for (const u of admins) addDealerId(u?.dealerId);
+  // 统一身份 P2：汇总全部启用身份行的 dealerId（按 dealer.isStore 区分门店/经销商）
+  for (const it of activeUserIdentities) addDealerId(it?.dealerId);
 
   // 企微部门：与 wecomorg 组织模型一致的归属部门（expert.storeId / admin.dealerId / guide.dealerId）
   const deptSet = new Set<number>();
@@ -301,6 +348,8 @@ function buildMember(input: MemberInput): OrgProjectionMember {
   for (const e of experts) addDept(e?.storeId);
   for (const g of guides) addDept(g?.dealerId);
   for (const u of admins) addDept(u?.dealerId);
+  // 统一身份 P2：全部启用身份行的 dealerId 一并映射企微部门
+  for (const it of activeUserIdentities) addDept(it?.dealerId);
   const wecomDeptIds: string[] = [];
   for (const dealerId of deptSet) {
     const wecomDeptId = deptMapByDealer.get(dealerId);
@@ -358,6 +407,7 @@ export function buildOrgProjectionMembers(
   const guides = snapshot.guides || [];
   const dealers = snapshot.dealers || [];
   const deptMaps = snapshot.deptMaps || [];
+  const userIdentities = snapshot.userIdentities || [];
 
   const dealerById = new Map<number, any>();
   for (const d of dealers) {
@@ -482,6 +532,7 @@ export function buildOrgProjectionMembers(
         staffs: bucket.staffs,
         admins: bucket.admins,
         identities: identitiesByPerson.get(pid) || [],
+        userIdentities,
         dealerById,
         deptMapByDealer,
       })
@@ -498,6 +549,7 @@ export function buildOrgProjectionMembers(
         staffs: bucket.staffs,
         admins: bucket.admins,
         identities: [],
+        userIdentities,
         dealerById,
         deptMapByDealer,
       })
@@ -566,6 +618,25 @@ export function collectOrgProjectionDirty(
   }
   for (const row of snapshot.baseUsers || []) {
     if (changed(row)) markSource('admin', row, dirty.baseUserIds);
+  }
+  // 统一身份 P2：业务身份行变化（新增/停用/改 dealerId）→ 对应账号/人员/经销商脏标记
+  const adminPersonIdByUserId = new Map<number, number>();
+  for (const row of snapshot.baseUsers || []) {
+    const uid = positiveInt(row?.id);
+    const pid = positiveInt(row?.personId);
+    if (uid && pid) adminPersonIdByUserId.set(uid, pid);
+  }
+  for (const row of snapshot.userIdentities || []) {
+    if (!changed(row)) continue;
+    const uid = positiveInt(row?.userId);
+    if (uid) {
+      dirty.baseUserIds.add(uid);
+      dirty.orphanSourceKeys.add(`admin:${uid}`);
+      const pid = adminPersonIdByUserId.get(uid);
+      if (pid) dirty.personIds.add(pid);
+    }
+    const did = positiveInt(row?.dealerId);
+    if (did) dirty.dealerIds.add(did);
   }
   for (const row of snapshot.guideStores || []) {
     if (!changed(row)) continue;

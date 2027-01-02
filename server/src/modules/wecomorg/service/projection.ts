@@ -5,6 +5,7 @@ import { ILogger } from '@midwayjs/logger';
 import { BasePersonEntity } from '../../base/entity/person';
 import { BasePersonIdentityEntity } from '../../base/entity/person_identity';
 import { BaseSysUserEntity } from '../../base/entity/sys/user';
+import { BaseUserIdentityEntity } from '../../base/entity/sys/user_identity';
 import { BaseSysConfEntity } from '../../base/entity/sys/conf';
 import { StaffStaffEntity } from '../../staff/entity/staff';
 import { UserExpertEntity } from '../../user/entity/expert';
@@ -148,6 +149,9 @@ export class OrgProjectionService {
   @InjectEntityModel(BaseSysUserEntity)
   adminEntity: Repository<BaseSysUserEntity>;
 
+  @InjectEntityModel(BaseUserIdentityEntity)
+  userIdentityEntity: Repository<BaseUserIdentityEntity>;
+
   @InjectEntityModel(UserExpertEntity)
   expertEntity: Repository<UserExpertEntity>;
 
@@ -218,6 +222,7 @@ export class OrgProjectionService {
       guideStores,
       dealers,
       deptMaps,
+      userIdentities,
     ] = await Promise.all([
       this.personEntity.find(),
       this.identityEntity.find(),
@@ -228,6 +233,9 @@ export class OrgProjectionService {
       this.guideStoreEntity.find(),
       this.dealerEntity.find(),
       this.deptMapEntity.find(),
+      this.userIdentityEntity?.find
+        ? this.userIdentityEntity.find()
+        : Promise.resolve([]),
     ]);
     return {
       persons: persons || [],
@@ -239,6 +247,7 @@ export class OrgProjectionService {
       guideStores: guideStores || [],
       dealers: dealers || [],
       deptMaps: deptMaps || [],
+      userIdentities: userIdentities || [],
     };
   }
 

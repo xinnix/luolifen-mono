@@ -18,6 +18,8 @@ import * as svgCaptcha from 'svg-captcha';
 import { BaseIdentityService, IdentityItem } from '../identity';
 import { BaseUserIdentityEntity } from '../../entity/sys/user_identity';
 import { validateNewPassword } from '../../password_policy';
+import { BaseSmsService, smsVerifyMessage } from '../sms';
+import { normalizePhone } from '../../person_backfill';
 
 /**
  * 登录
@@ -41,6 +43,9 @@ export class BaseSysLoginService extends BaseService {
 
   @Inject()
   baseIdentityService: BaseIdentityService;
+
+  @Inject()
+  baseSmsService: BaseSmsService;
 
   @Inject()
   ctx: Context;
@@ -78,6 +83,18 @@ export class BaseSysLoginService extends BaseService {
     }
 
     // 统一身份：有 base_user_identity 行 → 身份登录；无任何身份行 → legacy 兜底保持原行为
+    return this.issueLogin(user);
+  }
+
+  /**
+   * 按账号身份行签发后台登录结果（密码登录 / 短信登录共用）
+   * @param user 签发 token 的账号
+   * @param opts.bypassMustChange 短信登录视为已证明手机号，不强制改密
+   */
+  private async issueLogin(
+    user: BaseSysUserEntity,
+    opts: { bypassMustChange?: boolean } = {}
+  ) {
     const allRows = await this.baseIdentityService.listRows(user.id);
     const legacy = allRows.length === 0;
     const identityScoped = !legacy;
@@ -112,6 +129,30 @@ export class BaseSysLoginService extends BaseService {
       }
     }
 
+    return this.finalizeLogin(user, {
+      legacy,
+      identityScoped,
+      roleIds,
+      selectedIdentity,
+      identities,
+      bypassMustChange: !!opts.bypassMustChange,
+    });
+  }
+
+  /** 生成 token、写缓存并返回登录结果（密码登录 / 短信登录 / 多旧账号合并登录共用） */
+  private async finalizeLogin(
+    user: BaseSysUserEntity,
+    ctx: {
+      legacy: boolean;
+      identityScoped: boolean;
+      roleIds: number[];
+      selectedIdentity?: BaseUserIdentityEntity | null;
+      identities: IdentityItem[];
+      bypassMustChange?: boolean;
+    }
+  ) {
+    const { legacy, identityScoped, roleIds, identities } = ctx;
+    const selectedIdentity = ctx.selectedIdentity || null;
     const selectedIdentityId = identityScoped
       ? selectedIdentity
         ? Number(selectedIdentity.id)
@@ -151,9 +192,12 @@ export class BaseSysLoginService extends BaseService {
       `admin:token:refresh:${user.id}`,
       result.refreshToken
     );
+    const mustChangePassword = ctx.bypassMustChange
+      ? false
+      : Number(user.mustChangePassword) === 1;
     await this.baseIdentityService.setMustChangePassword(
       user.id,
-      Number(user.mustChangePassword) === 1
+      mustChangePassword
     );
 
     return {
@@ -165,8 +209,129 @@ export class BaseSysLoginService extends BaseService {
         ? identities.find(i => i.id === Number(selectedIdentity.id)) || null
         : null,
       legacy,
-      mustChangePassword: Number(user.mustChangePassword) === 1,
+      mustChangePassword,
     };
+  }
+
+  /** 按规范化手机号查启用账号（短信登录用，id 升序） */
+  private async findActiveAccountsByPhone(
+    normalizedPhone: string
+  ): Promise<BaseSysUserEntity[]> {
+    if (!normalizedPhone) return [];
+    // 手机号落库格式可能不统一（带空格/连字符/+86），按规范化结果全量匹配
+    const rows = (await this.baseSysUserEntity.find({})) || [];
+    return rows
+      .filter(
+        r =>
+          Number(r.isDeleted ?? 0) !== 1 &&
+          Number(r.status) !== 0 &&
+          normalizePhone(r.phone) === normalizedPhone
+      )
+      .sort((a, b) => Number(a.id) - Number(b.id));
+  }
+
+  /**
+   * 发送后台登录短信验证码（公开接口）
+   * - 手机号格式非法直接报错；对应不到任何可登录账号时仍返回成功（不暴露账号是否存在，也不真发短信）；
+   * - IP 维度限流 + 同手机号 60s 一条 / 每日上限 / 5 分钟有效（BaseSmsService）。
+   */
+  async sendLoginSms(rawPhone: any, ip?: string) {
+    const phone = normalizePhone(rawPhone);
+    if (!phone) {
+      throw new CoolCommException('手机号格式不正确');
+    }
+    await this.baseSmsService?.assertIpLimit?.(
+      'admin-login-send',
+      String(ip || ''),
+      20,
+      600
+    );
+    const accounts = await this.findActiveAccountsByPhone(phone);
+    await this.baseSmsService.sendCode('login', phone, {
+      deliver: accounts.length > 0,
+    });
+    return { sent: true };
+  }
+
+  /**
+   * 后台短信验证码登录（公开接口）：
+   * - 校验码通过后按规范化手机号匹配 base_sys_user（启用、未删除）；
+   * - 唯一账号 → 同普通登录流程出 identities/token；
+   * - 多个旧重复账号：全部同属同一人员主档（personId>0 相同）→ 身份并集并返回 identities 让人选；
+   *   无法归并 → 取 min(id) 账号；
+   * - 短信登录视为已证明手机号：不强制改密（mustChangePassword 不拦），但多身份仍需选身份。
+   */
+  async smsLogin(rawPhone: any, code: any) {
+    const phone = normalizePhone(rawPhone);
+    if (!phone) {
+      throw new CoolCommException('请输入正确的手机号');
+    }
+    const verify = await this.baseSmsService.verifyCode('login', phone, code);
+    if (!verify.ok) {
+      throw new CoolCommException(smsVerifyMessage(verify));
+    }
+    const accounts = await this.findActiveAccountsByPhone(phone);
+    if (accounts.length === 0) {
+      throw new CoolCommException('账号不存在或已停用');
+    }
+    if (accounts.length === 1) {
+      return this.issueLogin(accounts[0], { bypassMustChange: true });
+    }
+    const firstPersonId = Number(accounts[0].personId || 0);
+    const mergeable =
+      firstPersonId > 0 &&
+      accounts.every(a => Number(a.personId || 0) === firstPersonId);
+    if (mergeable) {
+      return this.issueMergedLogin(accounts);
+    }
+    // 无法按 personId 归并（不同人员/无人员主档）→ 取 min(id) 账号
+    return this.issueLogin(accounts[0], { bypassMustChange: true });
+  }
+
+  /** 同一人员主档下多个旧账号的短信合并登录：身份并集，默认 token 归属主账号且必须选身份 */
+  private async issueMergedLogin(accounts: BaseSysUserEntity[]) {
+    const ids = accounts.map(a => Number(a.id));
+    // 短信登录视为已证明手机号：同人主档下全部旧账号本次会话不强制改密（不改 DB 原值）
+    for (const id of ids) {
+      await this.baseIdentityService.setMustChangePassword(id, false);
+    }
+    const activeRows = await this.baseIdentityService.listActiveRowsForUsers(
+      ids
+    );
+    if (activeRows.length === 0) {
+      // 无业务身份行 → 按 min(id) 账号走 legacy 兜底
+      return this.issueLogin(accounts[0], { bypassMustChange: true });
+    }
+    const adminCapable = activeRows.filter(r => Number(r.roleId) > 0);
+    if (adminCapable.length === 0) {
+      throw new CoolCommException('该用户未设置任何角色，无法登录~');
+    }
+    const identities = await this.baseIdentityService.buildItemsForUsers(
+      ids,
+      null
+    );
+    let selectedIdentity: BaseUserIdentityEntity | null = null;
+    let tokenUser = accounts[0];
+    if (activeRows.length === 1) {
+      // 单身份自动选中：token 归属该身份所在账号，保证后续鉴权一致
+      selectedIdentity = activeRows[0];
+      tokenUser =
+        accounts.find(
+          a => Number(a.id) === Number(selectedIdentity.userId)
+        ) || accounts[0];
+      await this.baseIdentityService.cacheIdentitySession(
+        Number(tokenUser.id),
+        selectedIdentity
+      );
+    }
+    return this.finalizeLogin(tokenUser, {
+      legacy: false,
+      identityScoped: true,
+      roleIds: selectedIdentity ? [Number(selectedIdentity.roleId)] : [],
+      selectedIdentity,
+      identities,
+      bypassMustChange: true,
+    });
   }
 
   /**
@@ -183,20 +348,49 @@ export class BaseSysLoginService extends BaseService {
     if (!Number.isInteger(iid) || iid <= 0) {
       throw new CoolCommException('身份参数不合法', 400);
     }
-    const identity = await this.baseIdentityService.getActiveIdentityForUser(
-      userId,
-      iid
-    );
+    const identity = await this.baseIdentityService.getActiveIdentityById(iid);
     if (!identity) {
       throw new CoolCommException('身份不存在或已停用', 403);
     }
-    const user = await this.baseSysUserEntity.findOneBy({ id: userId });
-    if (!user || Number(user.isDeleted) === 1 || Number(user.status) === 0) {
+    const currentUser = await this.baseSysUserEntity.findOneBy({ id: userId });
+    if (
+      !currentUser ||
+      Number(currentUser.isDeleted) === 1 ||
+      Number(currentUser.status) === 0
+    ) {
       throw new CoolCommException('账号不存在或已禁用~', 401);
     }
 
+    // 身份属于本账号直接用；属于同人员主档（personId 相同且 >0）的其他旧账号时
+    //（短信合并登录选身份），token 改签为该身份所属账号，保证后续鉴权与权限缓存一致。
+    let user = currentUser;
+    if (Number(identity.userId) !== userId) {
+      const owner = await this.baseSysUserEntity.findOneBy({
+        id: Number(identity.userId),
+      });
+      const samePerson =
+        Number(currentUser.personId) > 0 &&
+        !!owner &&
+        Number(owner.personId) === Number(currentUser.personId);
+      if (!samePerson) {
+        throw new CoolCommException('身份不存在或已停用', 403);
+      }
+      if (
+        !owner ||
+        Number(owner.isDeleted) === 1 ||
+        Number(owner.status) === 0
+      ) {
+        throw new CoolCommException('账号不存在或已禁用~', 401);
+      }
+      user = owner;
+    }
+    const effectiveUserId = Number(user.id);
+
     const roleIds = this.baseIdentityService.identityRoleIds(identity);
-    await this.baseIdentityService.cacheIdentitySession(userId, identity);
+    await this.baseIdentityService.cacheIdentitySession(
+      effectiveUserId,
+      identity
+    );
 
     const { expire, refreshExpire } = this.coolConfig.jwt.token;
     const tokenOpts = { identityScoped: true, identityId: iid };
@@ -214,10 +408,20 @@ export class BaseSysLoginService extends BaseService {
       true,
       tokenOpts
     );
-    await this.midwayCache.set(`admin:token:${userId}`, token);
-    await this.midwayCache.set(`admin:token:refresh:${userId}`, refreshToken);
+    await this.midwayCache.set(`admin:token:${effectiveUserId}`, token);
+    await this.midwayCache.set(
+      `admin:token:refresh:${effectiveUserId}`,
+      refreshToken
+    );
+    if (effectiveUserId !== userId) {
+      await this.midwayCache.del(`admin:token:${userId}`);
+      await this.midwayCache.del(`admin:token:refresh:${userId}`);
+    }
 
-    const items = await this.baseIdentityService.buildItems(userId, iid);
+    const items = await this.baseIdentityService.buildItems(
+      effectiveUserId,
+      iid
+    );
     const item = items.find(i => i.id === iid) || null;
     return {
       expire,

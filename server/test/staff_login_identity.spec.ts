@@ -784,3 +784,45 @@ describe('bindPhone 冲突回指合并', () => {
     ).toBe(true);
   });
 });
+
+describe('qywxLogin 返回统一身份列表（P1 链路）', () => {
+  it('单身份自动带入 identityId；多身份不自动选中', async () => {
+    const single = [
+      { staffId: 20, adminId: 10, identityId: 7, identityType: 'GUIDE', label: '美导', isCurrent: false },
+    ];
+    const env = buildEnv({
+      staffs: [
+        {
+          id: 20,
+          openid: '',
+          unionid: 'qywx-zhangsan',
+          qywxUserId: 'zhangsan',
+          phone: '',
+          status: 1,
+          isDeleted: 0,
+          personId: 40,
+        },
+      ],
+      persons: [{ id: 40, name: '张三', status: 1 }],
+    });
+    (env.login as any).staffIdentityService = {
+      listByStaffUserId: async () => single,
+    };
+    const res: any = await env.login.qywxLogin({ code: 'qy-code-id1' });
+    expect(res.staffId).toBe(20);
+    expect(res.identities).toEqual(single);
+    expect(res.identityId).toBe(7);
+    expect(res.mustChangePassword).toBe(false);
+
+    const multi = [
+      { staffId: 20, adminId: 10, identityId: 7, identityType: 'GUIDE', label: '美导', isCurrent: false },
+      { staffId: 20, adminId: 10, identityId: 8, identityType: 'EXPERT', label: '美容师', isCurrent: false },
+    ];
+    (env.login as any).staffIdentityService = {
+      listByStaffUserId: async () => multi,
+    };
+    const res2: any = await env.login.qywxLogin({ code: 'qy-code-id2' });
+    expect(res2.identities).toEqual(multi);
+    expect(res2.identityId).toBeNull();
+  });
+});

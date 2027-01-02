@@ -107,6 +107,27 @@ export class AppStaffLoginController extends BaseController {
     return this.ok(await this.staffLoginService.accountLogin(body));
   }
 
+  @CoolTag(TagTypes.IGNORE_TOKEN)
+  @Post('/sms/send', { summary: '发送员工端登录短信验证码' })
+  async send(@Body() body) {
+    return this.ok(
+      await this.staffLoginService.sendLoginSms(body?.phone, this.ctx.ip)
+    );
+  }
+
+  @CoolTag(TagTypes.IGNORE_TOKEN)
+  @Post('/sms', { summary: '员工端短信验证码登录' })
+  async sms(@Body() body) {
+    return this.ok(
+      await this.staffLoginService.smsLogin({
+        phone: body?.phone,
+        code: body?.code,
+        qywxCode: body?.qywxCode,
+        qywxBindToken: body?.qywxBindToken,
+      })
+    );
+  }
+
   /**
    * 修改密码（需员工 token；账号登录 mustChangePassword=1 强制改密用）
    */

@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { BaseSysUserEntity } from '../src/modules/base/entity/sys/user';
 import { StaffStaffEntity } from '../src/modules/staff/entity/staff';
-import { WecomOrgBackfillService } from '../src/modules/wecomorg/service/backfill';
+import { WecomOrgBackfillService, planOrgBackfill } from '../src/modules/wecomorg/service/backfill';
 import { buildWecomOrgModelFromData } from '../src/modules/wecomorg/service/model';
 
 /**
@@ -699,6 +699,143 @@ describe('成员写企微成功后自动回填（createMemberBackfiller）', () 
           scope: 'base_person_identity',
           userid: 'u10',
           current: '500,501',
+        }),
+      ])
+    );
+  });
+});
+
+
+describe('统一身份 P2：多旧账号回写主干优先', () => {
+  it('同一成员多个 base_sys_user：主干（min id）排在首位先写必成功，其他旧账号空/相同写、不同冲突', () => {
+    const members: any[] = [
+      {
+        name: '张三',
+        phone: '13800138000',
+        userid: 'u10',
+        deptIds: [2],
+        primaryDeptId: 2,
+        titles: ['经销商管理员'],
+        title: '经销商管理员',
+        adminIds: [15, 10, 12],
+        expertIds: [],
+        guideIds: [],
+        staffIds: [],
+        identityDetailParts: [],
+        deptNames: [],
+        deptPaths: [],
+        preorder: 0,
+      },
+    ];
+    const adminRows = [
+      { id: 10, qywxUserId: '', personId: 100 },
+      { id: 12, qywxUserId: 'old-other', personId: 100 },
+      { id: 15, qywxUserId: '', personId: null },
+    ];
+    const plan = planOrgBackfill({ members }, adminRows, []);
+    // 主干 min(id)=10 排第一，空值写；15 空值写；12 冲突不覆盖
+    expect(plan.adminUpdates.map(u => u.adminId)).toEqual([10, 15]);
+    expect(plan.adminUpdates.every(u => u.userid === 'u10')).toBe(true);
+    expect(plan.conflicts).toHaveLength(1);
+    expect(plan.conflicts[0]).toMatchObject({
+      scope: 'base_sys_user',
+      target: 'base_sys_user#12',
+      current: 'old-other',
+    });
+    // 仅新建一条占位员工行（不因多旧账号重复建行），adminId 取主账号 min id
+    expect(plan.staffCreates).toHaveLength(1);
+    expect(plan.staffCreates[0].adminId).toBe(10);
+    expect(plan.staffCreates[0].data.personId).toBe(100);
+    expect(plan.staffCreates[0].data.qywxUserId).toBe('u10');
+  });
+
+  it('主账号（min id）缺失或已有不同值冲突时，跳过同成员其余旧账号回写', () => {
+    const member: any = {
+      name: '张三',
+      phone: '13800138000',
+      userid: 'u10',
+      deptIds: [2],
+      primaryDeptId: 2,
+      titles: [],
+      title: '',
+      adminIds: [15, 10],
+      expertIds: [],
+      guideIds: [],
+      staffIds: [],
+      identityDetailParts: [],
+      deptNames: [],
+      deptPaths: [],
+      preorder: 0,
+    };
+    // 主账号 10 已有不同值 → 记冲突，15 空值也不写
+    const conflictPlan = planOrgBackfill(
+      { members: [member] },
+      [
+        { id: 10, qywxUserId: 'legacy_u10', personId: 100 },
+        { id: 15, qywxUserId: '', personId: 100 },
+      ],
+      []
+    );
+    expect(conflictPlan.adminUpdates).toEqual([]);
+    expect(conflictPlan.conflicts).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          scope: 'base_sys_user',
+          target: 'base_sys_user#10',
+        }),
+      ])
+    );
+    // 主账号 10 行缺失 → 记 ROW_MISSING，15 空值也不写
+    const missingPlan = planOrgBackfill(
+      { members: [member] },
+      [{ id: 15, qywxUserId: '', personId: 100 }],
+      []
+    );
+    expect(missingPlan.adminUpdates).toEqual([]);
+    expect(missingPlan.failures).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          scope: 'base_sys_user',
+          target: 'base_sys_user#10',
+          errcode: 'ROW_MISSING',
+        }),
+      ])
+    );
+  });
+
+  it('全量回写同步写入 base_person_identity(wecom_userid)（personId 唯一可确定时）', async () => {
+    const { svc } = buildService();
+    const calls: any[] = [];
+    (svc as any).basePersonService = {
+      bindIdentity: jest.fn(async (input: any) => {
+        calls.push(input);
+        return { ok: true };
+      }),
+    };
+    const res: any = await svc.backfill({ confirm: true });
+    expect(res.status).toBe('SUCCESS');
+    expect(calls).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          personId: 500,
+          identityType: 'wecom_userid',
+          identityValue: 'u10',
+          sourceTable: 'base_sys_user',
+          sourceId: 10,
+        }),
+        expect.objectContaining({
+          personId: 500,
+          identityType: 'wecom_userid',
+          identityValue: 'u10',
+          sourceTable: 'staff_staff',
+          sourceId: 1,
+        }),
+        expect.objectContaining({
+          personId: 600,
+          identityType: 'wecom_userid',
+          identityValue: 'u12',
+          sourceTable: 'base_sys_user',
+          sourceId: 12,
         }),
       ])
     );
