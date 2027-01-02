@@ -979,11 +979,15 @@ export class StaffLoginService extends BaseService {
   private async lookupExpertClue(
     id: number
   ): Promise<ResolvedWecomClue | null> {
+    // 非法 id（undefined/NaN/非正数）不查库，直接视为线索失效
+    if (!Number.isInteger(Number(id)) || Number(id) <= 0) {
+      return null;
+    }
     if (!this.userExpertEntity) {
       this.logger?.warn?.('企微身份绑定专家线索不可用：缺少 userExpertEntity');
       return null;
     }
-    const row = await this.userExpertEntity.findOneBy({ id });
+    const row = await this.userExpertEntity.findOneBy({ id: Number(id) });
     if (!row || Number(row.isDeleted ?? 0) === 1) {
       this.logger?.warn?.(
         `企微身份绑定专家线索失效：user_expert#${id} 不存在或已删除，回落手机号规则`
@@ -1006,11 +1010,15 @@ export class StaffLoginService extends BaseService {
 
   /** 美导线索：user_guide.id → personId */
   private async lookupGuideClue(id: number): Promise<ResolvedWecomClue | null> {
+    // 非法 id（undefined/NaN/非正数）不查库，直接视为线索失效
+    if (!Number.isInteger(Number(id)) || Number(id) <= 0) {
+      return null;
+    }
     if (!this.userGuideEntity) {
       this.logger?.warn?.('企微身份绑定美导线索不可用：缺少 userGuideEntity');
       return null;
     }
-    const row = await this.userGuideEntity.findOneBy({ id });
+    const row = await this.userGuideEntity.findOneBy({ id: Number(id) });
     if (!row || Number(row.isDeleted ?? 0) === 1) {
       this.logger?.warn?.(
         `企微身份绑定美导线索失效：user_guide#${id} 不存在或已删除，回落手机号规则`

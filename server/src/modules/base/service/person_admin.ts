@@ -1396,6 +1396,12 @@ export class BasePersonAdminService extends BaseService {
     table: string,
     id: number
   ): Promise<any> {
+    // 非法来源行 id（undefined/NaN/非正整数）直接视为不存在，禁止带进 SQL 查询
+    const sourceRowId = Number(id);
+    if (!Number.isInteger(sourceRowId) || sourceRowId <= 0) {
+      return null;
+    }
+    id = sourceRowId;
     if (table === 'base_sys_user') {
       return await repos.baseSysUser.findOneBy({ id });
     }

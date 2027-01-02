@@ -47,12 +47,16 @@ export class AppUserExpertController extends BaseController {
   async dealer() {
     const userId = this.ctx.user.id;
     const userInfo = await this.userInfoEntity.findOneBy({ id: userId });
-    if (!userInfo || userInfo.identity !== 'expert' || !userInfo.identityId) {
+    const expertId = Number(userInfo?.identityId);
+    if (
+      !userInfo ||
+      userInfo.identity !== 'expert' ||
+      !Number.isInteger(expertId) ||
+      expertId <= 0
+    ) {
       return this.ok(null);
     }
-    const expert = await this.userExpertEntity.findOneBy({
-      id: userInfo.identityId,
-    });
+    const expert = await this.userExpertEntity.findOneBy({ id: expertId });
     if (!expert) {
       return this.ok(null);
     }

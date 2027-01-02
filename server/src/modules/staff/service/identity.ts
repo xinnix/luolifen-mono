@@ -83,8 +83,13 @@ export class StaffIdentityService {
     staffUserId: number,
     currentIdentityId?: number | null
   ): Promise<StaffIdentityItem[]> {
+    const sid = Number(staffUserId);
+    // 非法 staffId（undefined/NaN/非正数）直接返回空列表，禁止带进 SQL 查询
+    if (!Number.isInteger(sid) || sid <= 0) {
+      return [];
+    }
     const current = await this.staffEntity.findOneBy({
-      id: Equal(staffUserId),
+      id: Equal(sid),
     });
     if (!current || !this.isActiveStaff(current)) {
       return [];

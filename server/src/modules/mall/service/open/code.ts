@@ -282,9 +282,14 @@ export class MallOpenCodeService extends BaseService {
 
     // 应发美容师销售积分凭证：电商产品 + 传入绑定美容师才产生；一物一码只留凭证，商城按凭证入账
     let expertBonus: ItemCodeClaimEntity['expertBonus'] = null;
-    if (product.isEcommerce === 1 && body.boundExpertExternalId) {
+    const boundExpertId = Number(body.boundExpertExternalId);
+    if (
+      product.isEcommerce === 1 &&
+      Number.isInteger(boundExpertId) &&
+      boundExpertId > 0
+    ) {
       const expert = await this.userExpertEntity.findOneBy({
-        id: body.boundExpertExternalId,
+        id: boundExpertId,
       });
       if (expert) {
         expertBonus = {

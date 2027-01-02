@@ -297,11 +297,11 @@ const Table = useTable({
 			buttons: [
 				{
 					label: "门店历史",
-					onClick: (row: any) => openStoreHistory(row)
+					onClick: ({ scope }: any) => openStoreHistory(scope.row)
 				},
 				{
 					label: "指认账号",
-					onClick: (row: any) => openBindDialog(row)
+					onClick: ({ scope }: any) => openBindDialog(scope.row)
 				},
 				"delete"
 			]

@@ -75,6 +75,18 @@ export class UserExpertService extends BaseService {
   }
 
   /**
+   * 严格正整数 ID 校验：非法值（undefined/null/空串/非数字/NaN）直接抛业务错误，
+   * 避免把 NaN 带进 TypeORM 查询条件（如 `WHERE id = NaN`）。
+   */
+  private requirePositiveId(value: any, label: string): number {
+    const n = Number(value);
+    if (!Number.isInteger(n) || n <= 0) {
+      throw new CoolCommException(`${label}不正确`);
+    }
+    return n;
+  }
+
+  /**
    * 入参是否包含与现值不同的门店相关字段（dealerId/storeId/storeName/dealerName）
    */
   private hasStoreFieldDiff(expert: UserExpertEntity, param: any): boolean {
@@ -463,12 +475,14 @@ export class UserExpertService extends BaseService {
    * 校验管理员手机号与美容师档案一致,防错绑;变更后清范围解析缓存即时生效
    */
   async bindAdminUser(id: number, adminUserId: number) {
-    const expert = await this.userExpertEntity.findOneBy({ id });
+    const expertId = this.requirePositiveId(id, '美容师ID');
+    const targetAdminId = this.requirePositiveId(adminUserId, '管理员账号ID');
+    const expert = await this.userExpertEntity.findOneBy({ id: expertId });
     if (!expert) {
       throw new CoolCommException('美容师不存在');
     }
     const admin = await this.baseSysUserEntity.findOneBy({
-      id: adminUserId,
+      id: targetAdminId,
       isDeleted: 0,
     });
     if (!admin) {
@@ -477,7 +491,9 @@ export class UserExpertService extends BaseService {
     if ((admin.phone || '') !== (expert.phone || '')) {
       throw new CoolCommException('该账号手机号与美容师档案不一致，不能指认');
     }
-    await this.userExpertEntity.update(id, { adminUserId });
+    await this.userExpertEntity.update(expertId, {
+      adminUserId: targetAdminId,
+    });
     // 60s TTL 短缓存,全清代价可接受,保证指认即时生效
     this.staffScopeService.clearCache();
   }
@@ -486,11 +502,12 @@ export class UserExpertService extends BaseService {
    * 解除关联(adminUserId 置 0,与回填 SQL「空值或 0 可回填」口径一致)
    */
   async unbindAdminUser(id: number) {
-    const expert = await this.userExpertEntity.findOneBy({ id });
+    const expertId = this.requirePositiveId(id, '美容师ID');
+    const expert = await this.userExpertEntity.findOneBy({ id: expertId });
     if (!expert) {
       throw new CoolCommException('美容师不存在');
     }
-    await this.userExpertEntity.update(id, { adminUserId: 0 });
+    await this.userExpertEntity.update(expertId, { adminUserId: 0 });
     this.staffScopeService.clearCache();
   }
 
@@ -498,7 +515,8 @@ export class UserExpertService extends BaseService {
    * 指认弹窗数据:同手机号的启用管理员账号(脱敏,标记当前已关联)
    */
   async bindCandidates(id: number) {
-    const expert = await this.userExpertEntity.findOneBy({ id });
+    const expertId = this.requirePositiveId(id, '美容师ID');
+    const expert = await this.userExpertEntity.findOneBy({ id: expertId });
     if (!expert?.phone) {
       return [];
     }
@@ -1028,10 +1046,22 @@ export class UserExpertService extends BaseService {
 
   async update(param: any): Promise<void> {
     const single = param && typeof param === 'object' && !Array.isArray(param);
-    const expert =
-      single && param.id
-        ? await this.userExpertEntity.findOneBy({ id: Number(param.id) })
-        : null;
+    // id 存在时必须是正整数：非法值（如 "abc"/NaN）直接报业务错误，禁止把 NaN 带进查询
+    let expertId: number | null = null;
+    if (
+      single &&
+      param.id !== undefined &&
+      param.id !== null &&
+      param.id !== ''
+    ) {
+      expertId = this.requirePositiveId(param.id, '美容师ID');
+    }
+    const expert = expertId
+      ? await this.userExpertEntity.findOneBy({ id: expertId })
+      : null;
+    if (expertId) {
+      param.id = expertId;
+    }
 
     let historyPlan: {
       action: 'REHIRE' | 'OFFBOARD_MIGRATE';
@@ -1149,15 +1179,21 @@ export class UserExpertService extends BaseService {
    */
   async migrate(param: any) {
     const { id, toDealerId } = param || {};
-    if (!id || !toDealerId) {
+    if (
+      id === undefined ||
+      id === null ||
+      id === '' ||
+      toDealerId === undefined ||
+      toDealerId === null ||
+      toDealerId === ''
+    ) {
       throw new CoolCommException('缺少必要参数');
     }
-    if (Number(toDealerId) <= 0) {
-      throw new CoolCommException('目标门店不合法');
-    }
+    const expertId = this.requirePositiveId(id, '美容师ID');
+    const targetDealerId = this.requirePositiveId(toDealerId, '目标门店ID');
     const expert = await this.userExpertEntity.findOne({
       where: {
-        id,
+        id: expertId,
       },
     });
     if (!expert) {
@@ -1167,10 +1203,10 @@ export class UserExpertService extends BaseService {
     if (Number(expert.status) === 1) {
       throw new CoolCommException(STORE_IMMUTABLE_MSG);
     }
-    if (Number(expert.dealerId) === Number(toDealerId)) {
+    if (Number(expert.dealerId) === targetDealerId) {
       throw new CoolCommException('目标门店与原门店相同，无需迁移');
     }
-    const target = await this.findTargetStore(toDealerId);
+    const target = await this.findTargetStore(targetDealerId);
     const fields = await this.buildStoreFields(target);
     await this.userExpertEntity.update(expert.id, fields);
     await this.recordStoreHistory(

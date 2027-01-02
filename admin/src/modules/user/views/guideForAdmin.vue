@@ -239,7 +239,7 @@ const Table = useTable({
 			buttons: [
 				{
 					label: "指认账号",
-					onClick: (row: any) => openBindDialog(row)
+					onClick: ({ scope }: any) => openBindDialog(scope.row)
 				},
 				"edit",
 				"delete"
