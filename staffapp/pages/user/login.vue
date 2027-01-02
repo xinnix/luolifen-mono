@@ -19,35 +19,76 @@
 		<!-- 底部操作区域 -->
 		<view class="bottom-section">
 			<!-- #ifdef APP-PLUS || H5 -->
-			<!-- 安卓 App / H5：账号密码登录 -->
+			<!-- 安卓 App / H5：账号密码 / 短信验证码登录 -->
 			<view class="account-login">
-				<view class="field">
-					<text class="field-label">账号</text>
-					<input
-						v-model="accountForm.username"
-						class="field-input"
-						placeholder="请输入手机号或账号"
-						placeholder-class="field-placeholder"
-					/>
-				</view>
-				<view class="field">
-					<text class="field-label">密码</text>
-					<input
-						v-model="accountForm.password"
-						class="field-input"
-						password
-						placeholder="请输入密码"
-						placeholder-class="field-placeholder"
-						@confirm="accountLogin"
-					/>
-				</view>
+				<template v-if="accountMode === 'password'">
+					<view class="field">
+						<text class="field-label">账号</text>
+						<input
+							v-model="accountForm.username"
+							class="field-input"
+							placeholder="请输入手机号或账号"
+							placeholder-class="field-placeholder"
+						/>
+					</view>
+					<view class="field">
+						<text class="field-label">密码</text>
+						<input
+							v-model="accountForm.password"
+							class="field-input"
+							password
+							placeholder="请输入密码"
+							placeholder-class="field-placeholder"
+							@confirm="accountLogin"
+						/>
+					</view>
+				</template>
+				<template v-else>
+					<view class="field">
+						<text class="field-label">手机号</text>
+						<input
+							v-model="smsForm.phone"
+							class="field-input"
+							type="number"
+							maxlength="11"
+							placeholder="请输入手机号"
+							placeholder-class="field-placeholder"
+						/>
+					</view>
+					<view class="field">
+						<text class="field-label">验证码</text>
+						<view class="sms-code-row">
+							<input
+								v-model="smsForm.code"
+								class="field-input"
+								type="number"
+								maxlength="6"
+								placeholder="请输入短信验证码"
+								placeholder-class="field-placeholder"
+								@confirm="smsLogin"
+							/>
+							<button
+								class="sms-send-btn"
+								:disabled="smsSending || smsCountdown > 0"
+								@tap="sendSmsCode"
+							>
+								{{ smsCountdown > 0 ? `${smsCountdown}s` : "获取验证码" }}
+							</button>
+						</view>
+					</view>
+				</template>
 				<button
 					class="login-btn account-btn"
 					:disabled="accountLoading"
-					@click="accountLogin"
+					@click="accountMode === 'password' ? accountLogin() : smsLogin()"
 				>
 					{{ accountLoading ? "登录中..." : "登录" }}
 				</button>
+				<view class="sms-switch" @tap="toggleAccountMode">
+					<text class="sms-switch-text">
+						{{ accountMode === "password" ? "短信验证码登录" : "账号密码登录" }}
+					</text>
+				</view>
 
 				<!-- 体验模式：无需登录，走本地演示数据 -->
 				<button class="skip-btn exp-btn" @click="goExperience">先逛逛 · 体验模式</button>
@@ -216,35 +257,76 @@
 				</view>
 			</view>
 
-			<!-- 账号密码登录（与 App/H5 表单共用 accountLogin 逻辑） -->
+			<!-- 账号登录（密码 / 短信验证码，与 App/H5 表单共用登录结果处理） -->
 			<view v-else class="account-login">
-				<view class="field">
-					<text class="field-label">账号</text>
-					<input
-						v-model="accountForm.username"
-						class="field-input"
-						placeholder="请输入手机号或账号"
-						placeholder-class="field-placeholder"
-					/>
-				</view>
-				<view class="field">
-					<text class="field-label">密码</text>
-					<input
-						v-model="accountForm.password"
-						class="field-input"
-						password
-						placeholder="请输入密码"
-						placeholder-class="field-placeholder"
-						@confirm="accountLogin"
-					/>
-				</view>
+				<template v-if="accountMode === 'password'">
+					<view class="field">
+						<text class="field-label">账号</text>
+						<input
+							v-model="accountForm.username"
+							class="field-input"
+							placeholder="请输入手机号或账号"
+							placeholder-class="field-placeholder"
+						/>
+					</view>
+					<view class="field">
+						<text class="field-label">密码</text>
+						<input
+							v-model="accountForm.password"
+							class="field-input"
+							password
+							placeholder="请输入密码"
+							placeholder-class="field-placeholder"
+							@confirm="accountLogin"
+						/>
+					</view>
+				</template>
+				<template v-else>
+					<view class="field">
+						<text class="field-label">手机号</text>
+						<input
+							v-model="smsForm.phone"
+							class="field-input"
+							type="number"
+							maxlength="11"
+							placeholder="请输入手机号"
+							placeholder-class="field-placeholder"
+						/>
+					</view>
+					<view class="field">
+						<text class="field-label">验证码</text>
+						<view class="sms-code-row">
+							<input
+								v-model="smsForm.code"
+								class="field-input"
+								type="number"
+								maxlength="6"
+								placeholder="请输入短信验证码"
+								placeholder-class="field-placeholder"
+								@confirm="smsLogin"
+							/>
+							<button
+								class="sms-send-btn"
+								:disabled="smsSending || smsCountdown > 0"
+								@tap="sendSmsCode"
+							>
+								{{ smsCountdown > 0 ? `${smsCountdown}s` : "获取验证码" }}
+							</button>
+						</view>
+					</view>
+				</template>
 				<button
 					class="login-btn account-btn"
 					:disabled="accountLoading"
-					@click="accountLogin"
+					@click="accountMode === 'password' ? accountLogin() : smsLogin()"
 				>
 					{{ accountLoading ? "登录中..." : "登录" }}
 				</button>
+				<view class="sms-switch" @tap="toggleAccountMode">
+					<text class="sms-switch-text">
+						{{ accountMode === "password" ? "短信验证码登录" : "账号密码登录" }}
+					</text>
+				</view>
 
 				<!-- 体验模式：无需登录，走本地演示数据 -->
 				<button class="skip-btn exp-btn" @click="goExperience">先逛逛 · 体验模式</button>
@@ -293,7 +375,7 @@
 
 <script lang="ts" setup>
 import { ctx } from "virtual:ctx";
-import { computed, reactive, ref } from "vue";
+import { computed, onUnmounted, reactive, ref } from "vue";
 import { onShow } from "@dcloudio/uni-app";
 import { useApp, useCool, useStore, useWx } from "/@/cool";
 import { config } from "/@/config";
@@ -607,6 +689,101 @@ const accountLoading = ref(false);
 const accountForm = reactive({
 	username: "",
 	password: "",
+});
+
+// 账号登录方式：password 账号密码 / sms 短信验证码
+const accountMode = ref<"password" | "sms">("password");
+const smsForm = reactive({
+	phone: "",
+	code: "",
+});
+const smsSending = ref(false);
+const smsCountdown = ref(0);
+let smsTimer: any = null;
+
+function toggleAccountMode() {
+	if (accountLoading.value) return;
+	accountMode.value = accountMode.value === "password" ? "sms" : "password";
+}
+
+function isValidPhone(phone: string) {
+	return /^1[3-9]\d{9}$/.test(String(phone || "").trim());
+}
+
+// 发送员工端登录短信验证码
+async function sendSmsCode() {
+	const phone = String(smsForm.phone || "").trim();
+	if (!isValidPhone(phone)) {
+		uni.showToast({ title: "请输入正确的手机号", icon: "none" });
+		return;
+	}
+	if (smsSending.value || smsCountdown.value > 0) return;
+	smsSending.value = true;
+	try {
+		// 多段路径接口：EPS 运行时方法名为去掉首个斜杠后的原始路径
+		await (service.staff.login as any)["sms/send"]({ phone });
+		uni.showToast({ title: "验证码已发送", icon: "none" });
+		smsCountdown.value = 60;
+		smsTimer = setInterval(() => {
+			smsCountdown.value -= 1;
+			if (smsCountdown.value <= 0) {
+				clearInterval(smsTimer);
+				smsTimer = null;
+				smsCountdown.value = 0;
+			}
+		}, 1000);
+	} catch (err: any) {
+		uni.showToast({ title: err.message || "发送失败，请重试", icon: "none" });
+	} finally {
+		smsSending.value = false;
+	}
+}
+
+// 短信验证码登录（视为已证明手机号，不强制改密；多身份仍需选身份）
+async function smsLogin() {
+	const phone = String(smsForm.phone || "").trim();
+	const code = String(smsForm.code || "").trim();
+	if (!isValidPhone(phone)) {
+		uni.showToast({ title: "请输入正确的手机号", icon: "none" });
+		return;
+	}
+	if (!code) {
+		uni.showToast({ title: "请输入短信验证码", icon: "none" });
+		return;
+	}
+	if (!agree.value) {
+		uni.showToast({ title: "请先同意协议", icon: "none" });
+		return;
+	}
+	accountLoading.value = true;
+	try {
+		await ensureQywxCode();
+		const result: any = await service.staff.login.sms({
+			phone,
+			code,
+			...getQywxBindParams(qywxBindToken.value, qywxCode.value),
+		});
+		user.setToken(result);
+		await user.get();
+		if (needsIdentitySelection(result)) {
+			clearQywxBindState();
+			goSelectIdentity(result, "account", phone);
+			return;
+		}
+		uni.showToast({ title: "登录成功", icon: "none" });
+		finishLogin("account", phone);
+	} catch (err: any) {
+		uni.showToast({ title: err.message || "登录失败，请重试", icon: "none" });
+	} finally {
+		accountLoading.value = false;
+	}
+}
+
+onUnmounted(() => {
+	if (smsTimer) {
+		clearInterval(smsTimer);
+		smsTimer = null;
+	}
 });
 
 // 登录完成统一出口：快照落盘 + 跳转
@@ -1331,6 +1508,49 @@ function goExperience() {
 
 	.account-btn {
 		margin-top: 16rpx;
+	}
+
+	.sms-code-row {
+		flex: 1;
+		display: flex;
+		align-items: center;
+		min-width: 0;
+
+		.field-input {
+			flex: 1;
+			min-width: 0;
+		}
+	}
+
+	.sms-send-btn {
+		flex-shrink: 0;
+		margin: 0 0 0 12rpx;
+		padding: 0 22rpx;
+		height: 60rpx;
+		line-height: 60rpx;
+		font-size: 24rpx;
+		color: #fff;
+		background: $lf-cta;
+		border-radius: 999rpx;
+		border: none;
+
+		&::after {
+			border: none;
+		}
+
+		&[disabled] {
+			opacity: 0.5;
+		}
+	}
+
+	.sms-switch {
+		margin-top: 20rpx;
+		text-align: center;
+
+		.sms-switch-text {
+			font-size: 26rpx;
+			color: $lf-purple;
+		}
 	}
 }
 

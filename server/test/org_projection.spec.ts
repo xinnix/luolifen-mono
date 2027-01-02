@@ -351,6 +351,7 @@ function buildService(snapshot: any, state: any = null) {
   svc.guideStoreEntity = repo(() => snapshot.guideStores);
   svc.dealerEntity = repo(() => snapshot.dealers);
   svc.deptMapEntity = repo(() => snapshot.deptMaps);
+  svc.userIdentityEntity = repo(() => snapshot.userIdentities || []);
   svc.confEntity = {
     findOneBy: jest.fn(async (where: any) =>
       confRows.find(r => r.cKey === where.cKey) || null
@@ -563,5 +564,130 @@ describe('MallOutboxService.emitGroup 集团级凭据选择', () => {
       relatedType: 'org_projection',
     });
     expect(rows).toHaveLength(1);
+  });
+});
+
+
+describe('统一身份 P2：组织投影从 base_user_identity 派生', () => {
+  it('legacy（无身份行）与空数组身份行输出完全一致', () => {
+    const legacy = SNAPSHOT();
+    const withEmpty = { ...SNAPSHOT(), userIdentities: [] };
+    expect(buildOrgProjectionMembers(withEmpty as any)).toEqual(
+      buildOrgProjectionMembers(legacy as any)
+    );
+  });
+
+  it('双门店/多经销商身份：store/dealer/wecomDeptIds/roles 并集去重', () => {
+    const snap: any = SNAPSHOT();
+    snap.deptMaps.push(
+      { id: 3, dealerId: 89, wecomDeptId: 889, updateTime: '2026-12-30 10:00:00' }
+    );
+    snap.dealers.push({
+      id: 90,
+      name: '华南',
+      parentId: 1,
+      isStore: 0,
+      status: 1,
+      isDeleted: 0,
+      updateTime: '2026-12-30 10:00:00',
+    });
+    // 人员 1 名下账号 10 追加两个启用门店身份 + 一个启用经销商身份 + 一个停用身份
+    snap.userIdentities = [
+      { id: 1, userId: 10, identityType: 'STORE', dealerId: 89, status: 1, sort: 1, updateTime: '2026-12-30 10:00:00' },
+      { id: 2, userId: 10, identityType: 'HQ', dealerId: 0, status: 1, sort: 2, updateTime: '2026-12-30 10:00:00' },
+      { id: 3, userId: 10, identityType: 'GUIDE', dealerId: 25, status: 1, sort: 3, updateTime: '2026-12-30 10:00:00' },
+      { id: 4, userId: 10, identityType: 'STORE', dealerId: 90, status: 0, sort: 4, updateTime: '2026-12-30 10:00:00' },
+      { id: 5, userId: 999, identityType: 'EXPERT', dealerId: 90, status: 1, sort: 1, updateTime: '2026-12-30 10:00:00' },
+    ];
+    const p1 = buildOrgProjectionMembers(snap).find(
+      m => m.personExtId === 1
+    ) as any;
+    // 原有专家门店 88/89 + 身份门店 89 去重；停用身份 90 忽略
+    expect(p1.storeExternalIds).toEqual([88, 89]);
+    expect(p1.dealerExternalIds).toEqual([25, 88, 89]);
+    expect(p1.wecomDeptIds).toEqual(['250', '888', '889']);
+    expect(p1.roles).toEqual(['admin', 'expert', 'guide']);
+    // title 保持现有优先级（美容师 > 美导 > 管理员 > 员工）
+    expect(p1.title).toBe('美容师');
+  });
+
+  it('仅身份行存在（无 expert/guide 来源行）也能派生 roles/归属；title 保持管理员', () => {
+    const snap: any = SNAPSHOT();
+    snap.deptMaps.push(
+      { id: 3, dealerId: 89, wecomDeptId: 889, updateTime: '2026-12-30 10:00:00' }
+    );
+    snap.persons.push({
+      id: 7,
+      name: '双店店长',
+      phone: '13500135000',
+      status: 1,
+      mergedIntoId: null,
+      updateTime: '2026-12-30 10:00:00',
+    });
+    snap.baseUsers.push({
+      id: 17,
+      personId: 7,
+      name: '双店店长',
+      phone: '13500135000',
+      dealerId: 25,
+      status: 1,
+      isDeleted: 0,
+      updateTime: '2026-12-30 10:00:00',
+    });
+    snap.userIdentities = [
+      { id: 11, userId: 17, identityType: 'STORE', dealerId: 88, status: 1, sort: 1, updateTime: '2026-12-30 10:00:00' },
+      { id: 12, userId: 17, identityType: 'STORE', dealerId: 89, status: 1, sort: 2, updateTime: '2026-12-30 10:00:00' },
+      { id: 13, userId: 17, identityType: 'EXPERT', dealerId: 88, status: 1, sort: 3, updateTime: '2026-12-30 10:00:00' },
+    ];
+    const m = buildOrgProjectionMembers(snap).find(
+      x => x.personExtId === 7
+    ) as any;
+    expect(m.roles).toEqual(['admin', 'expert']);
+    expect(m.storeExternalIds).toEqual([88, 89]);
+    expect(m.dealerExternalIds).toEqual([25, 88, 89]);
+    expect(m.wecomDeptIds).toEqual(['250', '888', '889']);
+    expect(m.title).toBe('管理员');
+  });
+
+  it('身份行变更（新增/停用/dealerId 变化）进入脏标记并可命中成员', () => {
+    const snap: any = SNAPSHOT();
+    snap.userIdentities = [
+      { id: 1, userId: 10, identityType: 'STORE', dealerId: 88, status: 1, sort: 1, updateTime: '2026-12-31 10:00:00' },
+      { id: 2, userId: 10, identityType: 'STORE', dealerId: 89, status: 1, sort: 2, updateTime: '2026-12-20 00:00:00' },
+      { id: 3, userId: 11, identityType: 'STORE', dealerId: 25, status: 1, sort: 1, updateTime: '2026-12-20 00:00:00' },
+    ];
+    const dirty = collectOrgProjectionDirty(snap, '2026-12-31 00:00:00');
+    expect(dirty.baseUserIds.has(10)).toBe(true);
+    expect(dirty.personIds.has(1)).toBe(true);
+    expect(dirty.dealerIds.has(88)).toBe(true);
+    expect(dirty.orphanSourceKeys.has('admin:10')).toBe(true);
+    expect(dirty.baseUserIds.has(11)).toBe(false);
+
+    const members = buildOrgProjectionMembers(snap);
+    expect(
+      memberMatchesDirty(members.find(m => m.personExtId === 1) as any, dirty)
+    ).toBe(true);
+    expect(
+      memberMatchesDirty(members.find(m => m.personExtId === 2) as any, dirty)
+    ).toBe(false);
+  });
+
+  it('OrgProjectionService.loadSnapshot 读取 base_user_identity 并用于投影输出', async () => {
+    const snap: any = SNAPSHOT();
+    snap.deptMaps.push(
+      { id: 3, dealerId: 89, wecomDeptId: 889, updateTime: '2026-12-30 10:00:00' }
+    );
+    snap.userIdentities = [
+      { id: 1, userId: 10, identityType: 'STORE', dealerId: 89, status: 1, sort: 1, updateTime: '2026-12-30 10:00:00' },
+    ];
+    const { svc, emits } = buildService(snap);
+    const res = await svc.runOnce({ trigger: 'test' });
+    expect(res.full).toBe(true);
+    expect(emits).toHaveLength(1);
+    const p1 = emits[0].payload.members.find(
+      (m: any) => m.personExtId === 1
+    );
+    expect(p1.storeExternalIds).toEqual([88, 89]);
+    expect(p1.wecomDeptIds).toEqual(['250', '888', '889']);
   });
 });

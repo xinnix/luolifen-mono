@@ -238,6 +238,9 @@ describe('WecomOrgModelService.loadData 查询口径（停用/软删过滤）', 
       expert: [{ id: 101, name: '张三', phone: '13800138000', storeId: 1, dealerId: 1, adminUserId: 10, status: 1, isDeleted: null }],
       guide: [{ id: 201, name: '钱七', phone: '13300133000', dealerId: 1, adminUserId: null, status: 1, isDeleted: 0 }],
       staff: [{ id: 301, phone: '13800138000', adminId: null, nickname: '张三', status: 1, isDeleted: null }],
+      identity: [
+        { id: 1, userId: 10, identityType: 'STORE', roleId: 0, dealerId: 1, label: '门店店长', status: 1, sort: 0 },
+      ],
     };
     const makeRepo = (key: string) => ({
       find: jest.fn(async (opts: any) => {
@@ -259,6 +262,7 @@ describe('WecomOrgModelService.loadData 查询口径（停用/软删过滤）', 
     (svc as any).expertEntity = makeRepo('expert');
     (svc as any).guideEntity = makeRepo('guide');
     (svc as any).staffEntity = makeRepo('staff');
+    (svc as any).userIdentityEntity = makeRepo('identity');
     (svc as any).userRoleEntity = {
       createQueryBuilder: jest.fn(() => queryBuilder),
     };
@@ -273,6 +277,7 @@ describe('WecomOrgModelService.loadData 查询口径（停用/软删过滤）', 
     expect(calls.staff.where).toHaveLength(2);
     expect(queryBuilder.innerJoin).toHaveBeenCalled();
     expect(data.adminRoles).toEqual(roleRows);
+    expect(data.userIdentities).toEqual(rowSet.identity);
 
     const model = await svc.loadModel();
     expect(model.deptInfo.orderedNodes.map(x => x.node.id)).toEqual([1]);
@@ -463,5 +468,68 @@ describe('需求2：按品牌筛选经销商体系', () => {
     const all = buildWecomOrgModelFromData(data as any);
     expect(all.brandId).toBeNull();
     expect(all.deptInfo.orderedNodes.map(x => x.node.id)).toEqual([1, 2, 4, 6, 3, 5, 7]);
+  });
+});
+
+describe('统一身份 P2：成员部门/职务从 base_user_identity 派生', () => {
+  const dealers = () => [
+    { id: 1, name: '总部', level: 0, status: 1, isStore: 0, parentId: null, dealerCode: 'HQ', isDeleted: 0 },
+    { id: 2, name: '华东', level: 1, status: 1, isStore: 0, parentId: 1, dealerCode: 'D2', isDeleted: 0 },
+    { id: 3, name: '门店A', level: 2, status: 1, isStore: 1, parentId: 2, dealerCode: 'S3', isDeleted: 0 },
+    { id: 4, name: '门店B', level: 2, status: 1, isStore: 1, parentId: 2, dealerCode: 'S4', isDeleted: 0 },
+  ];
+  const base = () => ({
+    dealers: dealers(),
+    admins: [
+      { id: 10, name: '多店管家', phone: '13800138000', dealerId: 1, status: 1, isDeleted: 0 },
+    ],
+    adminRoles: [{ userId: 10, roleId: 5, roleName: '店长' }],
+    experts: [],
+    guides: [],
+    staffs: [],
+  });
+
+  it('无身份行时（legacy）输出与旧口径完全一致', () => {
+    const model = buildWecomOrgModelFromData(base());
+    const m = model.members[0];
+    expect(m.userid).toBe('u10'); // 单账号 → u<adminId> 不变
+    expect(m.deptIds).toEqual([1]);
+    expect(m.titles).toEqual(['店长']);
+  });
+
+  it('聚合启用身份的 dealerId 去重（停用身份忽略），并派生职务去重', () => {
+    const data: any = base();
+    data.userIdentities = [
+      // 经销商管理员：角色名优先
+      { id: 1, userId: 10, identityType: 'DEALER', roleId: 7, dealerId: 2, status: 1, sort: 1 },
+      // 门店店长（dealerId 3）：与 adminRole 的「店长」同义去重
+      { id: 2, userId: 10, identityType: 'STORE', roleId: 5, dealerId: 3, status: 1, sort: 2 },
+      // 第二家门店：角色名缺失，标签「门店B·门店店长」取尾段
+      { id: 3, userId: 10, identityType: 'STORE', roleId: 0, dealerId: 4, label: '门店B·门店店长', status: 1, sort: 3 },
+      // 美导身份
+      { id: 4, userId: 10, identityType: 'GUIDE', roleId: 0, dealerId: 2, status: 1, sort: 4 },
+      // 停用身份：不参与部门/职务
+      { id: 5, userId: 10, identityType: 'HQ', roleId: 8, dealerId: 0, status: 0, sort: 5 },
+    ];
+    data.adminRoles.push({ userId: 99, roleId: 7, roleName: '经销商管理员' });
+    const model = buildWecomOrgModelFromData(data);
+    expect(model.members).toHaveLength(1);
+    const m = model.members[0];
+    expect(m.userid).toBe('u10');
+    // 旧来源 admin.dealerId=1 保留在前，再按身份 sort/id 追加 2、3、4，去重
+    expect(m.deptIds).toEqual([1, 2, 3, 4]);
+    // 「门店店长」与已有「店长」同义去重，不重复出现
+    expect(m.titles).toEqual(['店长', '经销商管理员', '美导']);
+    expect(m.title).toBe('店长/经销商管理员/美导');
+  });
+
+  it('身份行 userId 不匹配 / 停用账号不派生', () => {
+    const data: any = base();
+    data.userIdentities = [
+      { id: 1, userId: 999, identityType: 'STORE', roleId: 5, dealerId: 3, status: 1, sort: 1 },
+    ];
+    const model = buildWecomOrgModelFromData(data);
+    expect(model.members[0].deptIds).toEqual([1]);
+    expect(model.members[0].titles).toEqual(['店长']);
   });
 });

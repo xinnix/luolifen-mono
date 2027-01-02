@@ -22,6 +22,7 @@ import { StaffProvisionService } from './provision';
 import { normalizePhone } from '../../base/person_backfill';
 import { StaffIdentityService, StaffIdentityItem } from './identity';
 import { validateNewPassword } from '../../base/password_policy';
+import { BaseSmsService, smsVerifyMessage } from '../../base/service/sms';
 import { Context } from '@midwayjs/koa';
 
 /** 企业微信无感认领失败原因（qywxLogin / 开放绑定写回共用） */
@@ -96,6 +97,9 @@ export class StaffLoginService extends BaseService {
 
   @Inject()
   staffIdentityService: StaffIdentityService;
+
+  @Inject()
+  baseSmsService: BaseSmsService;
 
   @Inject()
   ctx: Context;
@@ -1210,6 +1214,27 @@ export class StaffLoginService extends BaseService {
       throw new CoolCommException('账户或密码不正确');
     }
 
+    return this.completeAccountLogin(user, {
+      fallbackNickname: params.username,
+      qywxCode: params.qywxCode,
+      qywxBindToken: params.qywxBindToken,
+      bypassMustChange: false,
+    });
+  }
+
+  /**
+   * 账号登录后段（密码登录 / 短信登录共用）：
+   * 找/建员工行并绑定 adminId → 企微绑定（可选）→ 签发 staff token + 身份列表。
+   */
+  private async completeAccountLogin(
+    user: BaseSysUserEntity,
+    opts: {
+      fallbackNickname?: string;
+      qywxCode?: string;
+      qywxBindToken?: string;
+      bypassMustChange?: boolean;
+    }
+  ) {
     // 2、找/建 staff 记录并绑定 adminId（决策：登录时自动创建）
     let staff = await this.staffStaffEntity.findOneBy({
       adminId: user.id,
@@ -1265,11 +1290,11 @@ export class StaffLoginService extends BaseService {
     }
 
     // 2.5、若从企微环境回落而来，顺手绑定企业微信 userid（优先 bindToken，失败不影响登录）
-    if (params.qywxBindToken || params.qywxCode) {
+    if (opts.qywxBindToken || opts.qywxCode) {
       await this.staffQywxService.bindStaff(
         staff.id,
-        params.qywxCode,
-        params.qywxBindToken
+        opts.qywxCode,
+        opts.qywxBindToken
       );
     }
 
@@ -1285,14 +1310,95 @@ export class StaffLoginService extends BaseService {
       ...data,
       staffId: staff.id,
       adminId: user.id,
-      nickname: user.name || user.nickName || staff.nickname || params.username,
+      nickname:
+        user.name ||
+        user.nickName ||
+        staff.nickname ||
+        opts.fallbackNickname ||
+        '',
       avatar: user.headImg || staff.avatar || '',
       dealerName: user.dealerName || '',
       phone: user.phone || staff.phone || '',
       identities,
       identityId: single ? single.identityId : null,
-      mustChangePassword: Number(user.mustChangePassword) === 1,
+      // 短信登录视为已证明手机号：不强制改密（不改 DB 原值）
+      mustChangePassword: opts.bypassMustChange
+        ? false
+        : Number(user.mustChangePassword) === 1,
     };
+  }
+
+  /** 按规范化手机号查启用账号（与账号登录手机号匹配同口径，id 升序） */
+  private async findActiveAccountsByPhone(normalizedPhone: string) {
+    if (!normalizedPhone) return [];
+    // 手机号落库格式可能不统一（带空格/连字符/+86），按规范化结果全量匹配
+    const rows = await this.baseSysUserEntity.find({});
+    return (rows || [])
+      .filter(
+        a =>
+          Number(a.isDeleted ?? 0) !== 1 &&
+          Number(a.status) !== 0 &&
+          normalizePhone(a.phone) === normalizedPhone
+      )
+      .sort((a, b) => Number(a.id) - Number(b.id));
+  }
+
+  /**
+   * 发送员工端登录短信验证码（公开接口）
+   * 账号不存在也返回成功且不真发短信，避免暴露账号是否存在。
+   */
+  async sendLoginSms(rawPhone: any, ip?: string) {
+    const phone = normalizePhone(rawPhone);
+    if (!phone) {
+      throw new CoolCommException('手机号格式不正确');
+    }
+    await this.baseSmsService?.assertIpLimit?.(
+      'staff-login-send',
+      String(ip || ''),
+      20,
+      600
+    );
+    const accounts = await this.findActiveAccountsByPhone(phone);
+    await this.baseSmsService.sendCode('staffLogin', phone, {
+      deliver: accounts.length > 0,
+    });
+    return { sent: true };
+  }
+
+  /**
+   * 员工端短信验证码登录（公开接口）
+   * 复用账号登录的账号匹配（同手机号多旧账号取 min(id)）+ 员工行 + 身份列表返回结构；
+   * 短信登录视为已证明手机号，不触发 mustChangePassword 强制改密。
+   */
+  async smsLogin(params: {
+    phone: string;
+    code: string;
+    qywxCode?: string;
+    qywxBindToken?: string;
+  }) {
+    const phone = normalizePhone(params?.phone);
+    if (!phone) {
+      throw new CoolCommException('请输入正确的手机号');
+    }
+    const verify = await this.baseSmsService.verifyCode(
+      'staffLogin',
+      phone,
+      params?.code
+    );
+    if (!verify.ok) {
+      throw new CoolCommException(smsVerifyMessage(verify));
+    }
+    const accounts = await this.findActiveAccountsByPhone(phone);
+    if (accounts.length === 0) {
+      throw new CoolCommException('账号不存在或已停用');
+    }
+    const user = accounts[0];
+    return this.completeAccountLogin(user, {
+      fallbackNickname: user.username,
+      qywxCode: params?.qywxCode,
+      qywxBindToken: params?.qywxBindToken,
+      bypassMustChange: true,
+    });
   }
 
   /**

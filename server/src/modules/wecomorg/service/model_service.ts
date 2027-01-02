@@ -8,6 +8,7 @@ import { BaseSysRoleEntity } from '../../base/entity/sys/role';
 import { UserExpertEntity } from '../../user/entity/expert';
 import { UserGuideEntity } from '../../user/entity/guide';
 import { StaffStaffEntity } from '../../staff/entity/staff';
+import { BaseUserIdentityEntity } from '../../base/entity/sys/user_identity';
 import { OrgModel, OrgSourceData, buildWecomOrgModelFromData } from './model';
 
 /**
@@ -20,6 +21,7 @@ import { OrgModel, OrgSourceData, buildWecomOrgModelFromData } from './model';
  * - user_expert：(isDeleted=0 OR isDeleted IS NULL)，含停用
  * - user_guide：isDeleted=0，含停用
  * - staff_staff：(isDeleted=0 OR isDeleted IS NULL)，含停用
+ * - base_user_identity：全部（启用行在 buildMembers 中按 status=1 过滤，统一身份 P2）
  */
 @Provide()
 export class WecomOrgModelService {
@@ -43,6 +45,9 @@ export class WecomOrgModelService {
 
   @InjectEntityModel(StaffStaffEntity)
   staffEntity: Repository<StaffStaffEntity>;
+
+  @InjectEntityModel(BaseUserIdentityEntity)
+  userIdentityEntity: Repository<BaseUserIdentityEntity>;
 
   /** 读取模型所需原始数据（只读） */
   async loadData(): Promise<OrgSourceData> {
@@ -111,6 +116,23 @@ export class WecomOrgModelService {
       order: { id: 'ASC' },
     });
 
+    const userIdentities = await this.userIdentityEntity.find({
+      select: [
+        'id',
+        'userId',
+        'identityType',
+        'roleId',
+        'dealerId',
+        'brandId',
+        'sourceTable',
+        'sourceId',
+        'label',
+        'status',
+        'sort',
+      ],
+      order: { id: 'ASC' },
+    });
+
     return {
       dealers: dealers as any[],
       admins: admins as any[],
@@ -118,6 +140,7 @@ export class WecomOrgModelService {
       experts: experts as any[],
       guides: guides as any[],
       staffs: staffs as any[],
+      userIdentities: userIdentities as any[],
     };
   }
 

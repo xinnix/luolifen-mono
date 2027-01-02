@@ -306,6 +306,11 @@ declare namespace Eps {
 		passwordV?: number;
 
 		/**
+		 * 是否需强制改密 0否 1是
+		 */
+		mustChangePassword?: number;
+
+		/**
 		 * 昵称
 		 */
 		nickName?: string;
@@ -5163,6 +5168,11 @@ declare namespace Eps {
 
 	interface BaseComm {
 		/**
+		 * 修改密码
+		 */
+		changePassword(data?: any): Promise<any>;
+
+		/**
 		 * 修改个人信息
 		 */
 		personUpdate(data?: any): Promise<any>;
@@ -5198,14 +5208,10 @@ declare namespace Eps {
 		logout(data?: any): Promise<any>;
 
 		/**
-		 * 修改密码（强制改密/个人改密）
-		 */
-		changePassword(data?: any): Promise<any>;
-
-		/**
 		 * 权限标识
 		 */
 		permission: {
+			changePassword: string;
 			personUpdate: string;
 			uploadMode: string;
 			permmenu: string;
@@ -5213,13 +5219,13 @@ declare namespace Eps {
 			person: string;
 			upload: string;
 			logout: string;
-			changePassword: string;
 		};
 
 		/**
 		 * 权限状态
 		 */
 		_permission: {
+			changePassword: boolean;
 			personUpdate: boolean;
 			uploadMode: boolean;
 			permmenu: boolean;
@@ -5227,7 +5233,6 @@ declare namespace Eps {
 			person: boolean;
 			upload: boolean;
 			logout: boolean;
-			changePassword: boolean;
 		};
 
 		request: Service["request"];
@@ -5235,30 +5240,48 @@ declare namespace Eps {
 
 	interface BaseIdentity {
 		/**
-		 * 当前账号启用身份列表
-		 */
-		list(data?: any): Promise<any>;
-
-		/**
-		 * 选择/切换登录身份
+		 * 选择/切换身份并重新签发 token
 		 */
 		select(data?: any): Promise<any>;
 
 		/**
+		 * 当前登录人可用身份列表
+		 */
+		list(data?: any): Promise<any[]>;
+
+		/**
 		 * 权限标识
 		 */
-		permission: {
-			list: string;
-			select: string;
-		};
+		permission: { select: string; list: string };
 
 		/**
 		 * 权限状态
 		 */
-		_permission: {
-			list: boolean;
-			select: boolean;
-		};
+		_permission: { select: boolean; list: boolean };
+
+		request: Service["request"];
+	}
+
+	interface BaseLogin {
+		/**
+		 * 发送登录短信验证码
+		 */
+		send(data?: any): Promise<any>;
+
+		/**
+		 * 短信验证码登录
+		 */
+		sms(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: { send: string; sms: string };
+
+		/**
+		 * 权限状态
+		 */
+		_permission: { send: boolean; sms: boolean };
 
 		request: Service["request"];
 	}
@@ -9768,6 +9791,130 @@ declare namespace Eps {
 		request: Service["request"];
 	}
 
+	interface WecomorgOrgSync {
+		/**
+		 * 批量删除企微部门（逐条结果）
+		 */
+		batchdelete(data?: any): Promise<any>;
+
+		/**
+		 * 组织人员投影状态（水位/版本/最近一次摘要）
+		 */
+		status(data?: any): Promise<any>;
+
+		/**
+		 * 预览回写企微 userid 到 mono（只读）
+		 */
+		preview(data?: any): Promise<any>;
+
+		/**
+		 * 手动触发全量组织人员投影事件（org.projection full=true）
+		 */
+		full(data?: any): Promise<any>;
+
+		/**
+		 * 测试企微通讯录连接
+		 */
+		testconnection(data?: any): Promise<any>;
+
+		/**
+		 * 新建企微部门
+		 */
+		departments(data?: any): Promise<any>;
+
+		/**
+		 * 读取企微组织树（自建应用可见范围）
+		 */
+		wecomtree(data?: any): Promise<any>;
+
+		/**
+		 * mono 组织概览
+		 */
+		overview(data?: any): Promise<any>;
+
+		/**
+		 * 确认执行回写企微 userid 到 mono
+		 */
+		backfill(data?: any): Promise<any>;
+
+		/**
+		 * 预览与企微通讯录的差异计划（可选 brandId / mountParentId）
+		 */
+		preview(data?: any): Promise<any>;
+
+		/**
+		 * 启动后台异步清理扁平数据任务
+		 */
+		cleanup(data?: any): Promise<any>;
+
+		/**
+		 * 读取通讯录同步配置（secret 掩码）
+		 */
+		config(data?: any): Promise<any>;
+
+		/**
+		 * 保存通讯录同步配置（secret 留空不改）
+		 */
+		config(data?: any): Promise<any>;
+
+		/**
+		 * 启动后台异步同步任务（可选 brandId / mountParentId）
+		 */
+		sync(data?: any): Promise<any>;
+
+		/**
+		 * 同步记录分页（带 id 时返回详情）
+		 */
+		logs(data?: any): Promise<any>;
+
+		/**
+		 * 同步记录详情
+		 */
+		id(data?: any): Promise<any>;
+
+		/**
+		 * 权限标识
+		 */
+		permission: {
+			batchdelete: string;
+			status: string;
+			preview: string;
+			full: string;
+			testconnection: string;
+			departments: string;
+			wecomtree: string;
+			overview: string;
+			backfill: string;
+			cleanup: string;
+			config: string;
+			sync: string;
+			logs: string;
+			id: string;
+		};
+
+		/**
+		 * 权限状态
+		 */
+		_permission: {
+			batchdelete: boolean;
+			status: boolean;
+			preview: boolean;
+			full: boolean;
+			testconnection: boolean;
+			departments: boolean;
+			wecomtree: boolean;
+			overview: boolean;
+			backfill: boolean;
+			cleanup: boolean;
+			config: boolean;
+			sync: boolean;
+			logs: boolean;
+			id: boolean;
+		};
+
+		request: Service["request"];
+	}
+
 	type Service = {
 		/**
 		 * 基础请求
@@ -9790,6 +9937,7 @@ declare namespace Eps {
 			coding: BaseCoding;
 			comm: BaseComm;
 			identity: BaseIdentity;
+			login: BaseLogin;
 			open: BaseOpen;
 			person: BasePerson;
 			sys: {
@@ -9859,6 +10007,7 @@ declare namespace Eps {
 			wx: UserWx;
 		};
 		warning: { warning: WarningWarning };
+		wecomorg: { orgSync: WecomorgOrgSync };
 	};
 
 	type DictKey = string;

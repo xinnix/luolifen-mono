@@ -3667,6 +3667,11 @@ declare namespace Eps {
 		performance(data?: any): Promise<any>;
 
 		/**
+		 * person_map
+		 */
+		person_map(data?: any): Promise<any>;
+
+		/**
 		 * inventory
 		 */
 		inventory(data?: any): Promise<any>;
@@ -3687,11 +3692,6 @@ declare namespace Eps {
 		products(data?: any): Promise<any>;
 
 		/**
-		 * person_map
-		 */
-		person_map(data?: any): Promise<any>;
-
-		/**
 		 * 权限标识
 		 */
 		permission: {
@@ -3700,11 +3700,11 @@ declare namespace Eps {
 			store_metrics: string;
 			guide_stores: string;
 			performance: string;
+			person_map: string;
 			inventory: string;
 			transfers: string;
 			overview: string;
 			products: string;
-			person_map: string;
 		};
 
 		/**
@@ -3716,11 +3716,11 @@ declare namespace Eps {
 			store_metrics: boolean;
 			guide_stores: boolean;
 			performance: boolean;
+			person_map: boolean;
 			inventory: boolean;
 			transfers: boolean;
 			overview: boolean;
 			products: boolean;
-			person_map: boolean;
 		};
 
 		request: Service["request"];
@@ -4813,7 +4813,7 @@ declare namespace Eps {
 		/**
 		 * 当前登录员工名下可切换的员工身份列表
 		 */
-		list(data?: any): Promise<any>;
+		list(data?: any): Promise<StaffStaffEntity[]>;
 
 		/**
 		 * 权限标识
@@ -4898,6 +4898,16 @@ declare namespace Eps {
 		start(data?: any): Promise<any>;
 
 		/**
+		 * 发送员工端登录短信验证码
+		 */
+		send(data?: any): Promise<any>;
+
+		/**
+		 * 修改密码（强制改密）
+		 */
+		changePassword(data?: any): Promise<any>;
+
+		/**
 		 * 刷新token
 		 */
 		refreshToken(data?: any): Promise<any>;
@@ -4918,9 +4928,9 @@ declare namespace Eps {
 		qywx(data?: any): Promise<any>;
 
 		/**
-		 * 修改密码（强制改密）
+		 * 员工端短信验证码登录
 		 */
-		changePassword(data?: any): Promise<any>;
+		sms(data?: any): Promise<any>;
 
 		/**
 		 * 权限标识
@@ -4928,11 +4938,13 @@ declare namespace Eps {
 		permission: {
 			callback: string;
 			start: string;
+			send: string;
+			changePassword: string;
 			refreshToken: string;
 			account: string;
 			mini: string;
 			qywx: string;
-			changePassword: string;
+			sms: string;
 		};
 
 		/**
@@ -4941,11 +4953,13 @@ declare namespace Eps {
 		_permission: {
 			callback: boolean;
 			start: boolean;
+			send: boolean;
+			changePassword: boolean;
 			refreshToken: boolean;
 			account: boolean;
 			mini: boolean;
 			qywx: boolean;
-			changePassword: boolean;
+			sms: boolean;
 		};
 
 		request: Service["request"];

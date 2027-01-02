@@ -107,12 +107,67 @@ export class BaseIdentityService extends BaseService {
     return Number.isFinite(roleId) && roleId > 0 ? [roleId] : [];
   }
 
+  /** 某批账号启用的业务身份（按 sort 升序、id 升序；短信多旧账号合并登录用） */
+  async listActiveRowsForUsers(
+    userIds: number[]
+  ): Promise<BaseUserIdentityEntity[]> {
+    const ids = Array.from(
+      new Set(
+        (userIds || [])
+          .map(id => Number(id))
+          .filter(id => Number.isFinite(id) && id > 0)
+      )
+    );
+    if (ids.length === 0) return [];
+    const rows =
+      (await this.userIdentityEntity.find({ where: { userId: In(ids) } })) ||
+      [];
+    return rows
+      .filter(r => Number(r.status ?? 1) === 1)
+      .sort((a, b) => {
+        const sa = Number(a.sort || 0);
+        const sb = Number(b.sort || 0);
+        if (sa !== sb) return sa - sb;
+        return Number(a.id) - Number(b.id);
+      });
+  }
+
+  /** 按身份 id 取启用身份行（不校验归属，供 selectIdentity 做同人账号校验） */
+  async getActiveIdentityById(
+    identityId: number
+  ): Promise<BaseUserIdentityEntity | null> {
+    const iid = Number(identityId);
+    if (!Number.isFinite(iid) || iid <= 0) return null;
+    const row = await this.userIdentityEntity.findOneBy({ id: iid });
+    if (!row) return null;
+    if (Number(row.status ?? 1) !== 1) return null;
+    return row;
+  }
+
   /** 组装后台身份展示项（补 dealerName/brandName/roleName/isDefault/isCurrent） */
   async buildItems(
     userId: number,
     currentIdentityId?: number | null
   ): Promise<IdentityItem[]> {
     const rows = await this.listActiveRows(userId);
+    return this.buildItemsFromRows(rows, currentIdentityId);
+  }
+
+  /**
+   * 组装多个账号的身份展示项（短信登录命中同人多个旧账号时取并集）
+   */
+  async buildItemsForUsers(
+    userIds: number[],
+    currentIdentityId?: number | null
+  ): Promise<IdentityItem[]> {
+    const rows = await this.listActiveRowsForUsers(userIds);
+    return this.buildItemsFromRows(rows, currentIdentityId);
+  }
+
+  private async buildItemsFromRows(
+    rows: BaseUserIdentityEntity[],
+    currentIdentityId?: number | null
+  ): Promise<IdentityItem[]> {
     if (rows.length === 0) return [];
 
     const dealerIds = Array.from(
