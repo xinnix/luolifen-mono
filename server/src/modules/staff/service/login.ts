@@ -20,6 +20,9 @@ import {
 } from '../../base/service/person';
 import { StaffProvisionService } from './provision';
 import { normalizePhone } from '../../base/person_backfill';
+import { StaffIdentityService, StaffIdentityItem } from './identity';
+import { validateNewPassword } from '../../base/password_policy';
+import { Context } from '@midwayjs/koa';
 
 /** 企业微信无感认领失败原因（qywxLogin / 开放绑定写回共用） */
 export type WecomClaimFailureReason =
@@ -91,6 +94,12 @@ export class StaffLoginService extends BaseService {
   @Inject()
   staffProvisionService: StaffProvisionService;
 
+  @Inject()
+  staffIdentityService: StaffIdentityService;
+
+  @Inject()
+  ctx: Context;
+
   @Config('module.staff.jwt')
   jwtConfig;
 
@@ -139,9 +148,7 @@ export class StaffLoginService extends BaseService {
     const openid = String(wxUserInfo.openid ?? '').trim();
     const rawUnionid = String(wxUserInfo.unionid ?? '').trim();
     const unionid =
-      rawUnionid && isRealStaffUnionid(rawUnionid, openid)
-        ? rawUnionid
-        : null;
+      rawUnionid && isRealStaffUnionid(rawUnionid, openid) ? rawUnionid : null;
     if (!openid && !unionid) {
       return null;
     }
@@ -254,10 +261,7 @@ export class StaffLoginService extends BaseService {
       const effectiveOpenid = curOpenid || openid;
       const curUnionid = String(staff.unionid ?? '').trim();
       const nextUnionid = realUnionid || openid;
-      if (
-        nextUnionid &&
-        !isRealStaffUnionid(curUnionid, effectiveOpenid)
-      ) {
+      if (nextUnionid && !isRealStaffUnionid(curUnionid, effectiveOpenid)) {
         if (curUnionid !== nextUnionid) {
           patch.unionid = nextUnionid;
         }
@@ -1112,7 +1116,12 @@ export class StaffLoginService extends BaseService {
     const admin = staff.adminId
       ? await this.baseSysUserEntity.findOneBy({ id: staff.adminId })
       : null;
-    const data = await this.token({ id: staff.id });
+    const identities = await this.resolveLoginIdentities(staff);
+    const single = this.pickSingleIdentity(identities);
+    const data = await this.token({
+      id: staff.id,
+      ...(single ? { identityId: single.identityId } : {}),
+    });
     return {
       ...data,
       staffId: staff.id,
@@ -1121,7 +1130,46 @@ export class StaffLoginService extends BaseService {
       avatar: admin?.headImg || staff.avatar || '',
       dealerName: admin?.dealerName || '',
       phone: admin?.phone || staff.phone || '',
+      identities,
+      identityId: single ? single.identityId : null,
+      // 企微登录不强制改密
+      mustChangePassword: false,
     };
+  }
+
+  /** 登录响应附带的可选身份列表（失败不影响登录） */
+  private async resolveLoginIdentities(
+    staff: StaffStaffEntity,
+    currentIdentityId?: number | null
+  ): Promise<StaffIdentityItem[]> {
+    if (
+      !this.staffIdentityService ||
+      typeof this.staffIdentityService.listByStaffUserId !== 'function'
+    ) {
+      return [];
+    }
+    try {
+      return await this.staffIdentityService.listByStaffUserId(
+        Number(staff.id),
+        currentIdentityId ?? null
+      );
+    } catch (err: any) {
+      this.logger?.warn?.(
+        `员工 ${staff.id} 拉取身份列表失败（不影响登录）: ${
+          err?.message || err
+        }`
+      );
+      return [];
+    }
+  }
+
+  /** 唯一业务身份（单身份自动进） */
+  private pickSingleIdentity(
+    identities: StaffIdentityItem[]
+  ): StaffIdentityItem | null {
+    if (identities.length !== 1) return null;
+    const item = identities[0];
+    return item && item.identityId != null ? item : null;
   }
 
   /**
@@ -1225,8 +1273,13 @@ export class StaffLoginService extends BaseService {
       );
     }
 
-    // 3、签发 staff token（现有通用方法）
-    const data = await this.token({ id: staff.id });
+    // 3、签发 staff token（现有通用方法）+ 统一身份列表
+    const identities = await this.resolveLoginIdentities(staff);
+    const single = this.pickSingleIdentity(identities);
+    const data = await this.token({
+      id: staff.id,
+      ...(single ? { identityId: single.identityId } : {}),
+    });
     // 附带账号展示信息，供小程序多账号快照直接入列，无需二次请求
     return {
       ...data,
@@ -1236,7 +1289,61 @@ export class StaffLoginService extends BaseService {
       avatar: user.headImg || staff.avatar || '',
       dealerName: user.dealerName || '',
       phone: user.phone || staff.phone || '',
+      identities,
+      identityId: single ? single.identityId : null,
+      mustChangePassword: Number(user.mustChangePassword) === 1,
     };
+  }
+
+  /**
+   * 员工端修改密码（账号登录遇到 mustChangePassword=1 时强制先改密）：
+   * 校验旧密码、新密码强度（与后台同规则）、不能与原密码/初始密码相同；
+   * 写新密码 + passwordV+1 + mustChangePassword=0。
+   */
+  async changePassword(params: { oldPassword: string; newPassword: string }) {
+    const staffId = Number(this.ctx?.staff?.id);
+    if (!Number.isFinite(staffId) || staffId <= 0) {
+      throw new CoolCommException('登录失效~', 401);
+    }
+    const staff = await this.staffStaffEntity.findOneBy({ id: staffId });
+    if (!staff || Number(staff.status) === 0) {
+      throw new CoolCommException('该账号已被禁用，请联系管理员');
+    }
+    if (!staff.adminId) {
+      throw new CoolCommException('该账号未关联登录账号，无法修改密码');
+    }
+    const user = await this.baseSysUserEntity.findOneBy({
+      id: staff.adminId,
+    });
+    if (!user || Number(user.isDeleted) === 1) {
+      throw new CoolCommException('关联账号不存在');
+    }
+    const oldPassword = params?.oldPassword;
+    const newPassword = params?.newPassword;
+    if (
+      !oldPassword ||
+      md5(String(oldPassword)) !== String(user.password || '')
+    ) {
+      throw new CoolCommException('原密码错误');
+    }
+    const policyErr = validateNewPassword(newPassword, {
+      oldPassword: String(oldPassword),
+      phone: user.phone || staff.phone,
+    });
+    if (policyErr) {
+      throw new CoolCommException(policyErr);
+    }
+    const newPasswordV = Number(user.passwordV || 1) + 1;
+    await this.baseSysUserEntity.update(
+      { id: user.id },
+      {
+        password: md5(String(newPassword)),
+        passwordV: newPasswordV,
+        mustChangePassword: 0,
+        updateTime: new Date(),
+      }
+    );
+    return { mustChangePassword: false };
   }
 
   /**
@@ -1289,7 +1396,18 @@ export class StaffLoginService extends BaseService {
         );
       }
     }
-    return this.token({ id: userInfo.id });
+    const identities = await this.resolveLoginIdentities(userInfo);
+    const single = this.pickSingleIdentity(identities);
+    const data = await this.token({
+      id: userInfo.id,
+      ...(single ? { identityId: single.identityId } : {}),
+    });
+    return {
+      ...data,
+      identities,
+      identityId: single ? single.identityId : null,
+      mustChangePassword: false,
+    };
   }
 
   /**
@@ -1308,7 +1426,12 @@ export class StaffLoginService extends BaseService {
       if (!userInfo || userInfo.status === 0) {
         throw new CoolCommException('该账号已被禁用，请联系管理员');
       }
-      return this.token({ id: userInfo.id });
+      // 保留已选业务身份
+      const tokenInfo: any = { id: userInfo.id };
+      if (info['identityId'] !== undefined && info['identityId'] !== null) {
+        tokenInfo.identityId = Number(info['identityId']);
+      }
+      return this.token(tokenInfo);
     } catch (e) {
       throw new CoolCommException(
         '刷新token失败，请检查refreshToken是否正确或过期'

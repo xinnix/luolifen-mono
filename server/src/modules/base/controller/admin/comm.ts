@@ -55,6 +55,19 @@ export class BaseCommController extends BaseController {
   }
 
   /**
+   * 修改密码（强制改密 / 个人改密共用；校验旧密码与强度，passwordV+1 踢旧 token 并返回新 token）
+   */
+  @Post('/changePassword', { summary: '修改密码' })
+  async changePassword(
+    @Body('oldPassword') oldPassword: string,
+    @Body('newPassword') newPassword: string
+  ) {
+    return this.ok(
+      await this.baseSysLoginService.changePassword(oldPassword, newPassword)
+    );
+  }
+
+  /**
    * 权限菜单
    */
   @Get('/permmenu', { summary: '权限与菜单' })

@@ -44,7 +44,35 @@ export const useUserStore = defineStore('user', function () {
 	}
 
 	// 用户信息
-	const info = ref<Eps.BaseSysUserEntity | null>(data.userInfo);
+	const info = ref<any>(data.userInfo);
+
+	// 当前登录身份（统一身份 P1；legacy 账号为空）
+	const identity = ref<any>(storage.get('base.identity') || null);
+
+	// 当前账号可选身份列表
+	const identities = ref<any[]>(storage.get('base.identities') || []);
+
+	// 设置当前身份
+	function setIdentity(value: any) {
+		identity.value = value || null;
+
+		if (value) {
+			storage.set('base.identity', value);
+		} else {
+			storage.remove('base.identity');
+		}
+	}
+
+	// 设置身份列表
+	function setIdentities(list: any[]) {
+		identities.value = Array.isArray(list) ? list : [];
+
+		if (identities.value.length > 0) {
+			storage.set('base.identities', identities.value);
+		} else {
+			storage.remove('base.identities');
+		}
+	}
 
 	// 设置用户信息
 	function set(value: any) {
@@ -56,8 +84,12 @@ export const useUserStore = defineStore('user', function () {
 	function clear() {
 		storage.remove('userInfo');
 		storage.remove('token');
+		storage.remove('base.identity');
+		storage.remove('base.identities');
 		token.value = '';
 		info.value = null;
+		identity.value = null;
+		identities.value = [];
 	}
 
 	// 退出
@@ -78,11 +110,15 @@ export const useUserStore = defineStore('user', function () {
 	return {
 		token,
 		info,
+		identity,
+		identities,
 		get,
 		set,
 		logout,
 		clear,
 		setToken,
+		setIdentity,
+		setIdentities,
 		refreshToken
 	};
 });

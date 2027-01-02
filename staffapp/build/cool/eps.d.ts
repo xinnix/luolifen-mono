@@ -4918,6 +4918,11 @@ declare namespace Eps {
 		qywx(data?: any): Promise<any>;
 
 		/**
+		 * 修改密码（强制改密）
+		 */
+		changePassword(data?: any): Promise<any>;
+
+		/**
 		 * 权限标识
 		 */
 		permission: {
@@ -4927,6 +4932,7 @@ declare namespace Eps {
 			account: string;
 			mini: string;
 			qywx: string;
+			changePassword: string;
 		};
 
 		/**
@@ -4939,6 +4945,7 @@ declare namespace Eps {
 			account: boolean;
 			mini: boolean;
 			qywx: boolean;
+			changePassword: boolean;
 		};
 
 		request: Service["request"];

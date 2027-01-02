@@ -107,6 +107,19 @@ export class AppStaffLoginController extends BaseController {
     return this.ok(await this.staffLoginService.accountLogin(body));
   }
 
+  /**
+   * 修改密码（需员工 token；账号登录 mustChangePassword=1 强制改密用）
+   */
+  @Post('/changePassword', { summary: '修改密码（强制改密）' })
+  async changePassword(@Body() body) {
+    return this.ok(
+      await this.staffLoginService.changePassword({
+        oldPassword: body?.oldPassword,
+        newPassword: body?.newPassword,
+      })
+    );
+  }
+
   @CoolTag(TagTypes.IGNORE_TOKEN)
   @Post('/refreshToken', { summary: '刷新token' })
   public async refreshToken(@Body('refreshToken') refreshToken) {

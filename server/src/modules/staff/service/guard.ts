@@ -24,9 +24,15 @@ export class StaffGuardService {
     if (!staffUserId) {
       throw new CoolCommException('登录失效~', 401);
     }
-    const scope = await this.staffScopeService.resolveByStaffUserId(
-      staffUserId
-    );
+    const identityId = this.ctx.staff?.identityId;
+    const scope =
+      identityId != null &&
+      typeof this.staffScopeService.resolveByIdentity === 'function'
+        ? await this.staffScopeService.resolveByIdentity(
+            Number(staffUserId),
+            Number(identityId)
+          )
+        : await this.staffScopeService.resolveByStaffUserId(staffUserId);
     if (!scope) {
       throw new CoolCommException('账号不可用,请联系管理员');
     }

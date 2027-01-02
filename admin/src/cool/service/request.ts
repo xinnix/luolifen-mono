@@ -126,6 +126,21 @@ request.interceptors.response.use(
 			return res.data; // 返回数据
 		}
 
+		// 统一身份：强制改密 / 待选身份 → 跳转对应页面，静默挂起请求（避免重复弹窗）
+		if (code == 'PASSWORD_CHANGE_REQUIRED') {
+			if (router.currentRoute.value.path != '/change-password') {
+				router.push('/change-password');
+			}
+			return new Promise(() => {});
+		}
+
+		if (code == 'IDENTITY_SELECT_REQUIRED') {
+			if (router.currentRoute.value.path != '/select-identity') {
+				router.push('/select-identity');
+			}
+			return new Promise(() => {});
+		}
+
 		switch (code) {
 			case 1000:
 				return data; // 成功返回数据

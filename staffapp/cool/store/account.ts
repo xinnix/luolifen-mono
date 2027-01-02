@@ -253,13 +253,45 @@ const useAccountStore = defineStore("account", function () {
 
 	/**
 	 * 切换到同人名下的另一员工身份（免密，凭当前员工会话向服务端换目标身份会话）
-	 * @param staffId 目标身份 staff_staff.id
+	 * @param target staffId（legacy）或 { identityId, staffId }（统一身份 P1）
 	 * @param redirect 可选：切换成功后跳转的页面（如分账详情页）；不传回首页
+	 * @param opts 登录期选身份传 force + loginType/username（跳过当前身份判断并记录登录方式）
 	 * 失败提示错误并完整恢复原会话（员工 token / 用户信息 / 商城会话均不动）。
 	 */
-	async function switchIdentity(staffId: number, redirect?: string): Promise<boolean> {
-		if (!staffId || Number(staffId) === Number(user.info?.id)) {
+	async function switchIdentity(
+		target: number | { staffId?: number; identityId?: number | null },
+		redirect?: string,
+		opts?: {
+			loginType?: "account" | "mini";
+			username?: string;
+			force?: boolean;
+		}
+	): Promise<boolean> {
+		const obj =
+			typeof target === "object" && target !== null
+				? target
+				: { staffId: target as number };
+		const identityIdNum = Number(obj.identityId);
+		const hasIdentity = Number.isFinite(identityIdNum) && identityIdNum > 0;
+		const staffId = Number(obj.staffId);
+
+		if (!hasIdentity && (!staffId || staffId <= 0)) {
 			return false;
+		}
+
+		if (!opts?.force) {
+			if (hasIdentity) {
+				const curIdentityId = Number((user.info as any)?.identityId);
+				if (
+					Number.isFinite(curIdentityId) &&
+					curIdentityId > 0 &&
+					curIdentityId === identityIdNum
+				) {
+					return false;
+				}
+			} else if (staffId === Number(user.info?.id)) {
+				return false;
+			}
 		}
 
 		// 1、取消排队中的静默刷新，防旧会话结果串写
@@ -280,7 +312,9 @@ const useAccountStore = defineStore("account", function () {
 
 		try {
 			// 3、用当前员工 token 为目标身份签票（服务端校验同人关系）+ 换目标身份商城会话
-			const ticketResult = await issueTicket(staffId);
+			const ticketResult = await issueTicket(
+				hasIdentity ? { identityId: identityIdNum } : staffId
+			);
 			if (!ticketResult?.staffSession) {
 				throw new Error("当前版本不支持切换身份，请更新后重试");
 			}
@@ -302,8 +336,9 @@ const useAccountStore = defineStore("account", function () {
 			}
 
 			// 6、写入账号快照并记录登录方式
-			storage.set("loginType", "mini");
-			syncCurrent("mini");
+			const loginType = opts?.loginType || "mini";
+			storage.set("loginType", loginType);
+			syncCurrent(loginType, opts?.username);
 
 			// 7、跳转：指定 redirect 时回原页（如分账详情），否则回首页
 			if (redirect) {

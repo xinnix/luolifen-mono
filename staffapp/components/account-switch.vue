@@ -43,8 +43,40 @@
 				</view>
 			</template>
 			<template v-else>
+			<!-- 选择身份视图（登录时多身份选择，复用身份卡片交互） -->
+			<template v-if="mode === 'select'">
+				<view class="header">
+					<text class="title">选择身份</text>
+					<text class="tip">当前账号有多个可用身份，请选择本次登录使用的身份</text>
+				</view>
+
+				<scroll-view class="list" scroll-y>
+					<view
+						class="item"
+						v-for="item in identities"
+						:key="identityKey(item)"
+						@tap="onSelectIdentity(item)"
+					>
+						<view class="exp-ava identity-ava">
+							{{ (item.name || "员").slice(0, 1) }}
+						</view>
+						<view class="info">
+							<view class="name-row">
+								<text class="name">{{ identityLabel(item) }}</text>
+								<text v-if="item.isCurrent" class="badge current">当前</text>
+							</view>
+							<text class="dealer">{{ item.orgName || "未关联组织" }}</text>
+							<text class="meta" v-if="item.name">{{ item.name }}</text>
+						</view>
+						<cl-icon name="chev" :size="28" color="#C4C4CC" />
+					</view>
+
+					<cl-empty v-if="identities.length === 0" text="暂无可用身份" />
+				</scroll-view>
+			</template>
+
 			<!-- 列表视图 -->
-			<template v-if="view === 'list'">
+			<template v-else-if="view === 'list'">
 				<view class="header">
 					<text class="title">切换身份</text>
 					<text class="tip">长按可移除已记忆的账号</text>
@@ -91,13 +123,13 @@
 						<view
 							class="item"
 							v-for="item in otherIdentities"
-							:key="item.staffId"
+							:key="identityKey(item)"
 							@tap="onPickIdentity(item)"
 						>
 							<view class="exp-ava identity-ava">{{ (item.name || "员").slice(0, 1) }}</view>
 							<view class="info">
 								<view class="name-row">
-									<text class="name">{{ item.roleLabel }} · {{ item.name }}</text>
+									<text class="name">{{ identityLabel(item) }} · {{ item.name }}</text>
 								</view>
 								<text class="dealer">{{ item.orgName || "未关联组织" }}</text>
 							</view>
@@ -151,7 +183,7 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, reactive, ref, watch } from "vue";
+import { computed, reactive, ref, watch, type PropType } from "vue";
 import { useCool, useStore } from "/@/cool";
 import { mapRoleLabel } from "/@/utils/staff-roles";
 import type { AccountSlot } from "/@/cool/store/account";
@@ -159,6 +191,7 @@ import {
 	mallStaffIdentities,
 	type MallStaffIdentityItem,
 } from "/@/cool/service/mall";
+import { identityKey, identityLabel } from "/@/utils/identity";
 import {
 	EXPERIENCE_PERSONAS,
 	EXPERIENCE_ROLE_ORDER,
@@ -171,9 +204,19 @@ import {
 
 const props = defineProps({
 	modelValue: Boolean,
+	// switch=切换身份弹层（默认）；select=登录时选择身份视图
+	mode: {
+		type: String as PropType<"switch" | "select">,
+		default: "switch",
+	},
+	// select 模式下展示的身份列表
+	identities: {
+		type: Array as PropType<MallStaffIdentityItem[]>,
+		default: () => [],
+	},
 });
 
-const emit = defineEmits(["update:modelValue"]);
+const emit = defineEmits(["update:modelValue", "select"]);
 
 const { account, user } = useStore();
 const { service } = useCool();
@@ -214,13 +257,21 @@ async function loadOtherIdentities() {
 	try {
 		const list = await mallStaffIdentities();
 		const currentId = Number(user.info?.id);
+		const currentIdentityId = Number((user.info as any)?.identityId) || null;
 		const slotIds = new Set(account.list.map((s) => Number(s.staffId)));
-		otherIdentities.value = list.filter(
-			(item) =>
-				!item.isCurrent &&
+		otherIdentities.value = list.filter((item) => {
+			if (item.isCurrent) {
+				return false;
+			}
+			// 统一身份：按 identityId 判当前身份（同一 staff 行可能有多个身份）
+			if (Number(item.identityId) > 0) {
+				return !(currentIdentityId && Number(item.identityId) === currentIdentityId);
+			}
+			return (
 				Number(item.staffId) !== currentId &&
 				!slotIds.has(Number(item.staffId))
-		);
+			);
+		});
 	} catch (e) {
 		otherIdentities.value = [];
 	}
@@ -252,7 +303,9 @@ watch(visible, (value) => {
 		view.value = "list";
 		resetAddForm();
 		otherIdentities.value = [];
-		loadOtherIdentities();
+		if (props.mode !== "select") {
+			loadOtherIdentities();
+		}
 	}
 });
 
@@ -282,11 +335,21 @@ async function onPickIdentity(item: MallStaffIdentityItem) {
 	identitySwitching.value = true;
 	uni.showLoading({ title: "切换中...", mask: true });
 	try {
-		await account.switchIdentity(item.staffId);
+		await account.switchIdentity(
+			Number(item.identityId) > 0
+				? { identityId: Number(item.identityId), staffId: item.staffId }
+				: item.staffId
+		);
 	} finally {
 		uni.hideLoading();
 		identitySwitching.value = false;
 	}
+}
+
+// 登录选身份模式：点选后交由页面执行签票/换会话/回首页
+function onSelectIdentity(item: MallStaffIdentityItem) {
+	visible.value = false;
+	emit("select", item);
 }
 
 // 长按移除：当前登录账号不可移除，其余经 ActionSheet 确认

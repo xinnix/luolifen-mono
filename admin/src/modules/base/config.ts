@@ -32,6 +32,20 @@ export default (): ModuleConfig => {
 				path: '/login',
 				component: () => import('./pages/login/index.vue')
 			},
+			{
+				path: '/change-password',
+				meta: {
+					process: false
+				},
+				component: () => import('./pages/change-password/index.vue')
+			},
+			{
+				path: '/select-identity',
+				meta: {
+					process: false
+				},
+				component: () => import('./pages/select-identity/index.vue')
+			},
 			...['401', '403', '404', '500', '502'].map(code => {
 				return {
 					path: `/${code}`,

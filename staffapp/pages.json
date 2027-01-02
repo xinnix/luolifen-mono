@@ -349,6 +349,18 @@
 					}
 				},
 				{
+					"path": "change-password",
+					"style": {
+						"navigationStyle": "custom"
+					}
+				},
+				{
+					"path": "select-identity",
+					"style": {
+						"navigationStyle": "custom"
+					}
+				},
+				{
 					"path": "qywx-oauth",
 					"style": {
 						"navigationBarTitleText": "企业微信授权"
