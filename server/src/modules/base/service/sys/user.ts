@@ -1,4 +1,4 @@
-import { Inject, InjectClient, Provide } from '@midwayjs/core';
+import { Inject, InjectClient, ILogger, Logger, Provide } from '@midwayjs/core';
 import { BaseService, CoolCommException } from '@cool-midway/core';
 import { InjectEntityModel } from '@midwayjs/typeorm';
 import { Equal, In, Repository } from 'typeorm';
@@ -13,11 +13,14 @@ import { BaseSysRoleEntity } from '../../entity/sys/role';
 import { DealerDealerEntity } from '../../../dealer/entity/dealer';
 import { StaffStaffEntity } from '../../../staff/entity/staff';
 import { UserExpertEntity } from '../../../user/entity/expert';
+import { UserGuideEntity } from '../../../user/entity/guide';
 import { MallOutboxService } from '../../../mall/service/outbox';
 import { OUTBOX_EVENT_TYPES } from '../../../mall/open_mall_contract';
 import {
   collectStaffDeactivatedWecomUserids,
+  disableExpertAndGuideStatus,
   queryActiveExpertExtIds,
+  resolveAdminBrandId,
 } from '../person';
 
 /**
@@ -49,9 +52,14 @@ export class BaseSysUserService extends BaseService {
   staffStaffEntity: Repository<StaffStaffEntity>;
   @InjectEntityModel(UserExpertEntity)
   userExpertEntity: Repository<UserExpertEntity>;
+  @InjectEntityModel(UserGuideEntity)
+  userGuideEntity: Repository<UserGuideEntity>;
 
   @Inject()
   mallOutboxService: MallOutboxService;
+
+  @Logger()
+  logger: ILogger;
 
   @Inject()
   ctx;
@@ -342,7 +350,9 @@ export class BaseSysUserService extends BaseService {
       // M3-R 停用事件：管理账号禁用 → 该账号名下员工小程序（staff_staff.adminId）
       // 全部即时失效商城侧会话。scope 解析第 2 步校验 admin.status=1，停用后中台
       // 不再签票；事件让美丽俱乐部按 staffExtId 标停用并作废活跃会话（不等 2 小时）。
-      await this.emitStaffDeactivated(param.id);
+      // 同时联动停用该管理员关联的一物一码专家/美导字典状态（不调企微停用，
+      // 企微成员停用仅在人员主档离职 BasePersonService.setPersonStatus 做）。
+      await this.handleAdminDeactivated(param.id);
     }
     await this.baseSysUserEntity.save(param);
     await this.updateUserRole(param);
@@ -356,28 +366,69 @@ export class BaseSysUserService extends BaseService {
     await this.midwayCache.del(`admin:token:${userId}`);
   }
 
+  private warnLog(message: string, ...args: any[]): void {
+    if (this.logger?.warn) {
+      this.logger.warn(message, ...args);
+    } else {
+      console.warn(message, ...args);
+    }
+  }
+
   /**
-   * M3-R 停用事件：adminId 反查名下员工小程序行，逐行发 staff.deactivated
+   * 管理员停用联动（不阻断停用）：
+   * 1) 停用该管理员关联的 user_expert / user_guide 字典状态（status=0 + 刷新 updateTime），
+   *    口径与 BasePersonService.setPersonStatus 一致；
+   * 2) 发 staff.deactivated 事件（有 staff_staff 行逐行发，无行也发一条省略 staffExtId）。
+   */
+  private async handleAdminDeactivated(adminUserId: number): Promise<void> {
+    let admin: BaseSysUserEntity | null = null;
+    try {
+      admin = await this.baseSysUserEntity.findOneBy({
+        id: Equal(adminUserId),
+      });
+    } catch (e) {
+      this.warnLog('[员工停用] 查询管理员失败（不阻断停用）', e);
+    }
+    const personId = Number(admin?.personId);
+    try {
+      await disableExpertAndGuideStatus(
+        this.userExpertEntity,
+        this.userGuideEntity,
+        {
+          personId: Number.isFinite(personId) && personId > 0 ? personId : null,
+          adminIds: [Number(adminUserId)],
+          warn: msg => this.warnLog(msg),
+        }
+      );
+    } catch (e) {
+      this.warnLog('[员工停用] 专家/美导身份状态联动失败（不阻断停用）', e);
+    }
+    await this.emitStaffDeactivated(adminUserId, admin);
+  }
+
+  /**
+   * M3-R 停用事件：adminId 反查名下员工小程序行，逐行发 staff.deactivated；
+   * 无 staff_staff 行（纯后台/专家/美导身份）时也发一条，省略 staffExtId，
+   * 身份键走 personExtId/expertExtIds/wecomUserids。
    * （契约键表见 mall/open_mall_contract OUTBOX_PAYLOAD_CONTRACT；emit 失败不阻断停用）。
    * 软删（delete → isDeleted=1）不属「停用流程」，本批不发，PR 已注明。
    */
-  private async emitStaffDeactivated(adminUserId: number): Promise<void> {
+  private async emitStaffDeactivated(
+    adminUserId: number,
+    adminRow?: BaseSysUserEntity | null
+  ): Promise<void> {
     try {
-      const staffRows = await this.staffStaffEntity.find({
-        where: { adminId: adminUserId },
-      });
-      if (staffRows.length === 0) {
-        return;
-      }
-      const admin = await this.baseSysUserEntity.findOneBy({
-        id: Equal(adminUserId),
-      });
-      const dealer = admin?.dealerId
-        ? await this.dealerDealerEntity.findOneBy({ id: admin.dealerId })
-        : null;
-      const brandId = (dealer?.brandIds || [])
-        .map(e => parseInt(e, 10))
-        .find(e => !isNaN(e));
+      const staffRows =
+        (await this.staffStaffEntity.find({
+          where: { adminId: adminUserId },
+        })) || [];
+      const admin =
+        adminRow !== undefined
+          ? adminRow
+          : await this.baseSysUserEntity.findOneBy({
+              id: Equal(adminUserId),
+            });
+      const brandId = await resolveAdminBrandId(admin, this.dealerDealerEntity);
       // P1 离职交接身份键（可选扩展）：personExtId 取管理员行 personId（无则省略），
       // expertExtIds / wecomUserids 口径与 BasePersonService.setPersonStatus 一致。
       const personExtIdRaw = Number(admin?.personId);
@@ -393,6 +444,26 @@ export class BaseSysUserService extends BaseService {
         staffRows,
         admin ? [admin] : []
       );
+      if (staffRows.length === 0) {
+        // 无 staff_staff 行也发一条：省略 staffExtId（不伪造员工 id）
+        await this.mallOutboxService.emit({
+          type: OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED,
+          payload: {
+            brandId: brandId ?? 0,
+            phone: admin?.phone || '',
+            ...(personExtId ? { personExtId } : {}),
+            expertExtIds,
+            wecomUserids,
+          },
+          brandId: brandId ?? 0,
+          relatedType: 'base_sys_user',
+          relatedId: Number(adminUserId),
+          dedupeKey: `staff-deactivated-admin-${adminUserId}-${Math.floor(
+            Date.now() / 1000
+          )}`,
+        });
+        return;
+      }
       for (const staff of staffRows) {
         await this.mallOutboxService.emit({
           type: OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED,
@@ -414,7 +485,10 @@ export class BaseSysUserService extends BaseService {
       }
     } catch (e) {
       // 停用主流程不受事件失败影响（outbox.emit 自吞落行错误，这里兜查询异常）
-      console.warn('[员工停用事件] staff.deactivated 埋点失败（不阻断停用）', e);
+      this.warnLog(
+        '[员工停用事件] staff.deactivated 埋点失败（不阻断停用）',
+        e
+      );
     }
   }
 

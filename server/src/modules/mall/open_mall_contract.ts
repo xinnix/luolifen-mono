@@ -586,6 +586,15 @@ export const WARNING_KIND_MAP: Record<string, 'LOW' | 'HIGH' | 'MIXED_SELL'> = {
   CROSS_AREA: 'MIXED_SELL',
 };
 
+/** staff.deactivated 身份键全集：payload 至少携带其中一项（staffExtId 可选，
+ * 无 staff_staff 行的 person/admin 级事件省略 staffExtId，走 personExtId/expertExtIds/wecomUserids） */
+export const STAFF_DEACTIVATED_IDENTITY_KEYS = [
+  'staffExtId',
+  'personExtId',
+  'expertExtIds',
+  'wecomUserids',
+] as const;
+
 /** 各事件载荷的声明键全集（= 商城 ItemcodeEventPayloadSchema 声明键的子集；键名以商城字典为准）。
  * 发件箱运行时据此告警键漂移，jest 守护测试据此断言。 */
 export const OUTBOX_PAYLOAD_CONTRACT: Record<OutboxEventType, readonly string[]> = {
@@ -644,8 +653,11 @@ export const OUTBOX_PAYLOAD_CONTRACT: Record<OutboxEventType, readonly string[]>
     // M4-C：码值随事件进商城任务 payload，staffapp 任务详情跳业绩登记页预填
     'codeValue',
   ],
-  // P1 美容师离职交接（2026-12-31）：在既有的 brandId/staffExtId/phone 之外追加
-  // 可选身份键，旧消费方无感知：
+  // 离职/停用事件（2026-12-31 P1 补身份键；2027-01 补无 staff_staff 行场景）：
+  // 旧三键 brandId/phone 保留；身份键 staffExtId/personExtId/expertExtIds/wecomUserids
+  // 四者至少携带一项（见 STAFF_DEACTIVATED_IDENTITY_KEYS）：
+  // - staffExtId：员工端 staff_staff.id（有 staff_staff 行时逐行携带；无行时
+  //   person/admin 级事件省略该键，不伪造员工 id）
   // - personExtId：人员主档 base_person.id（明确对应人员时携带，否则省略/不传）
   // - expertExtIds：该人员名下未删除的一物一码美容师 user_expert.id，去重升序（无则 []）
   // - wecomUserids：staff_staff.qywxUserId 与对应 base_sys_user.qywxUserId 的非空去重值（无则 []）
