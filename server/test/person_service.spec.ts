@@ -975,3 +975,34 @@ describe('绑定路径写人员主档身份键', () => {
     expect(ensured).toBe(0);
   });
 });
+
+describe('BasePersonService.setPersonStatus 联动美容师档案', () => {
+  it('置离职(0)时同步把 personId / adminUserId 命中的 user_expert.status 置 0（排除已删除）', async () => {
+    const { svc, expertRepo } = buildPersonService({
+      persons: [{ id: 20, status: 1 }],
+      admins: [{ id: 5, personId: 20, status: 1, dealerId: 7 }],
+      staffs: [{ id: 9, personId: 20, adminId: 5, status: 1 }],
+      experts: [
+        { id: 1, personId: 20, status: 1, isDeleted: 0 },
+        { id: 2, personId: null, adminUserId: 5, status: 1, isDeleted: 1 },
+        { id: 3, personId: 99, adminUserId: 88, status: 1, isDeleted: 0 },
+      ],
+    });
+    await svc.setPersonStatus(20, 0);
+    expect(expertRepo._rows.find(r => r.id === 1).status).toBe(0);
+    // 已删除行不参与停用
+    expect(expertRepo._rows.find(r => r.id === 2).status).toBe(1);
+    // 无关联的美容师不被影响
+    expect(expertRepo._rows.find(r => r.id === 3).status).toBe(1);
+  });
+
+  it('置在职(1)不反向启用 user_expert', async () => {
+    const { svc, expertRepo } = buildPersonService({
+      persons: [{ id: 20, status: 0 }],
+      admins: [{ id: 5, personId: 20, status: 0 }],
+      experts: [{ id: 1, personId: 20, status: 0, isDeleted: 0 }],
+    });
+    await svc.setPersonStatus(20, 1);
+    expect(expertRepo._rows[0].status).toBe(0);
+  });
+});

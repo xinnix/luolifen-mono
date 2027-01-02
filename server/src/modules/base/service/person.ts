@@ -1237,6 +1237,8 @@ export class BasePersonService extends BaseService {
 
     // 3、收集离职交接身份键（P1）：一物一码美容师 expertExtIds + 企微成员 wecomUserids
     // （无论是否有 staff_staff 行都要收集，纯 admin/expert/guide 身份人员同样需要）
+    // 注：user_expert 置 0 已统一由下方 5、disableExpertAndGuideStatus 处理
+    // （personId/adminUserId 命中、排除已删、刷新 updateTime、幂等）。
     let expertExtIds: number[] = [];
     try {
       expertExtIds = await queryActiveExpertExtIds(this.userExpertEntity, {

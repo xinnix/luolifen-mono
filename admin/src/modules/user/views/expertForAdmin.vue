@@ -73,6 +73,25 @@
 				</div>
 			</template>
 		</el-dialog>
+
+		<!-- 门店归属变更历史 -->
+		<el-dialog v-model="storeHistoryDlg.visible" :title="`门店归属历史（${storeHistoryDlg.expertName}）`" width="780px">
+			<el-table :data="storeHistoryDlg.list" v-loading="storeHistoryDlg.loading" size="small" max-height="420">
+				<el-table-column label="时间" prop="createdAt" min-width="160" />
+				<el-table-column label="动作" prop="action" min-width="110">
+					<template #default="{ row }">{{ storeHistoryActionText(row.action) }}</template>
+				</el-table-column>
+				<el-table-column label="变更前门店" min-width="150">
+					<template #default="{ row }">{{ row.fromStoreName || (row.fromStoreId ? `#${row.fromStoreId}` : '-') }}</template>
+				</el-table-column>
+				<el-table-column label="变更后门店" min-width="150">
+					<template #default="{ row }">{{ row.toStoreName || (row.toStoreId ? `#${row.toStoreId}` : '-') }}</template>
+				</el-table-column>
+				<el-table-column label="操作人" min-width="110">
+					<template #default="{ row }">{{ row.operatorName || row.operatorId || '-' }}</template>
+				</el-table-column>
+			</el-table>
+		</el-dialog>
 	</cl-crud>
 </template>
 
@@ -85,7 +104,7 @@ import { useCrud, useTable, useUpsert, useSearch } from "@cool-vue/crud";
 import { useCool } from "/@/cool";
 import { useI18n } from "vue-i18n";
 import { ElMessage } from 'element-plus';
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, reactive } from 'vue';
 import * as XLSX from 'xlsx';
 import { useUserStore } from '/@/modules/base/store/user';
 import StoreSelect from '../components/store-select.vue';
@@ -164,6 +183,38 @@ async function doBind(item: any) {
 // 经销商列表
 const dealerList = ref<any[]>([]);
 const dealerLoading = ref(false);
+
+// 门店归属变更历史
+const storeHistoryDlg = reactive({
+	visible: false,
+	loading: false,
+	expertName: '',
+	list: [] as any[],
+});
+
+function storeHistoryActionText(action: string) {
+	const map: Record<string, string> = {
+		INIT: '建档',
+		OFFBOARD_MIGRATE: '离职态迁移',
+		REHIRE: '再入职',
+	};
+	return map[action] || action || '-';
+}
+
+async function openStoreHistory(row: any) {
+	storeHistoryDlg.visible = true;
+	storeHistoryDlg.expertName = row?.name || '';
+	storeHistoryDlg.list = [];
+	storeHistoryDlg.loading = true;
+	try {
+		storeHistoryDlg.list =
+			(await (service.user.expert as any).storeHistory({ expertId: row?.id })) || [];
+	} catch (err: any) {
+		ElMessage.error(err?.message || '获取门店历史失败');
+	} finally {
+		storeHistoryDlg.loading = false;
+	}
+}
 
 // cl-upsert
 const Upsert = useUpsert({
@@ -244,6 +295,10 @@ const Table = useTable({
 			align: "left",
 			headerAlign: "left",
 			buttons: [
+				{
+					label: "门店历史",
+					onClick: (row: any) => openStoreHistory(row)
+				},
 				{
 					label: "指认账号",
 					onClick: (row: any) => openBindDialog(row)

@@ -6,10 +6,20 @@ import { UserInfoEntity } from '../entity/info';
 import { DealerDealerEntity } from '../../dealer/entity/dealer';
 import { UserWxEntity } from '../entity/wx';
 import { UserExpertEntity } from '../entity/expert';
+import { UserExpertStoreHistoryEntity } from '../entity/expert_store_history';
 import { BaseSysUserEntity } from '../../base/entity/sys/user';
+import { BaseSysUserService } from '../../base/service/sys/user';
+import { BasePersonService } from '../../base/service/person';
 import { UserGuideEntity } from '../entity/guide';
 import { StaffProvisionService } from '../../staff/service/provision';
 import { StaffScopeService } from '../../staff/service/scope';
+
+/** 在职美容师禁止调整门店的统一提示 */
+const STORE_IMMUTABLE_MSG =
+  '在职美容师不能调整门店，请先办理离职，再入职时选择新门店';
+
+/** 门店归属变更历史动作 */
+type StoreHistoryAction = 'INIT' | 'OFFBOARD_MIGRATE' | 'REHIRE';
 /**
  * 描述
  */
@@ -27,6 +37,9 @@ export class UserExpertService extends BaseService {
   @InjectEntityModel(UserExpertEntity)
   userExpertEntity: Repository<UserExpertEntity>;
 
+  @InjectEntityModel(UserExpertStoreHistoryEntity)
+  expertStoreHistoryEntity: Repository<UserExpertStoreHistoryEntity>;
+
   @InjectEntityModel(UserGuideEntity)
   userGuideEntity: Repository<UserGuideEntity>;
 
@@ -41,6 +54,211 @@ export class UserExpertService extends BaseService {
 
   @Inject()
   staffScopeService: StaffScopeService;
+
+  @Inject()
+  basePersonService: BasePersonService;
+
+  @Inject()
+  baseSysUserService: BaseSysUserService;
+
+  private toPositiveId(value: any): number | null {
+    const n = Number(value);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  }
+
+  /**
+   * 入参是否包含与现值不同的门店相关字段（dealerId/storeId/storeName/dealerName）
+   */
+  private hasStoreFieldDiff(expert: UserExpertEntity, param: any): boolean {
+    if (!param || typeof param !== 'object' || Array.isArray(param)) {
+      return false;
+    }
+    for (const key of ['dealerId', 'storeId']) {
+      if (param[key] !== undefined) {
+        const nextVal = this.toPositiveId(param[key]) || 0;
+        const curVal = this.toPositiveId(expert[key]) || 0;
+        if (nextVal !== curVal) {
+          return true;
+        }
+      }
+    }
+    for (const key of ['storeName', 'dealerName']) {
+      if (param[key] !== undefined) {
+        if (String(param[key] ?? '') !== String(expert[key] ?? '')) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /**
+   * 从入参/现值的 storeId、dealerId 中解析目标门店 id：
+   * 优先取相对现值发生变化的 storeId，其次变化的 dealerId，最后回退现有值。
+   */
+  private pickTargetStoreId(
+    expert: UserExpertEntity,
+    param: any
+  ): number | null {
+    const ps = this.toPositiveId(param?.storeId);
+    const pd = this.toPositiveId(param?.dealerId);
+    const es = this.toPositiveId(expert.storeId);
+    const ed = this.toPositiveId(expert.dealerId);
+    if (ps && ps !== es) return ps;
+    if (pd && pd !== ed) return pd;
+    return ps || pd || es || ed || null;
+  }
+
+  /**
+   * 校验目标门店：须存在，且为门店（isStore=1）或口径同 migrate 的 level>=2
+   */
+  private async findTargetStore(targetId: number): Promise<DealerDealerEntity> {
+    const target = await this.dealerDealerEntity.findOne({
+      where: { id: targetId },
+    });
+    if (!target) {
+      throw new CoolCommException('目标门店不存在');
+    }
+    if (Number(target.isStore) !== 1 && Number(target.level) < 2) {
+      throw new CoolCommException('目标必须是门店');
+    }
+    return target;
+  }
+
+  /**
+   * 按目标门店统一推导美容师门店相关字段（口径同 migrate）
+   */
+  private async buildStoreFields(target: DealerDealerEntity) {
+    const parent = target.parentId
+      ? await this.dealerDealerEntity.findOne({
+          where: { id: target.parentId },
+        })
+      : null;
+    return {
+      dealerId: target.id,
+      storeId: Number(target.isStore) === 1 ? target.id : null,
+      storeName: target.name + '-' + target.dealerCode,
+      dealerName: parent
+        ? parent.name + '-' + parent.dealerCode
+        : target.name + '-' + target.dealerCode,
+      area: [target.province, target.city, target.district]
+        .filter(Boolean)
+        .join('/'),
+      address: target.address,
+    };
+  }
+
+  /**
+   * 解析当前操作人（员工端取绑定的管理员，管理端取自身，口径同 add 的 operatorId）
+   */
+  private async resolveOperator(): Promise<{
+    operatorId: string | null;
+    operatorName: string | null;
+  }> {
+    const staff = this.ctx?.staff;
+    const admin = this.ctx?.admin;
+    const id =
+      this.toPositiveId(staff?.adminId) || this.toPositiveId(admin?.userId);
+    if (!id) {
+      return { operatorId: null, operatorName: null };
+    }
+    let name = staff?.adminName || admin?.name || admin?.username || null;
+    if (!name) {
+      try {
+        const row = await this.baseSysUserEntity.findOne({
+          where: { id },
+          select: ['id', 'name', 'username'],
+        });
+        name = row?.name || row?.username || null;
+      } catch (_) {
+        // 操作人姓名查询失败不影响历史写入
+      }
+    }
+    return { operatorId: String(id), operatorName: name };
+  }
+
+  /**
+   * 写入门店归属变更历史；同店（dealerId 与 storeId 均未变）不写，写失败不阻断主流程
+   */
+  private async recordStoreHistory(
+    expertId: number,
+    action: StoreHistoryAction,
+    from: { dealerId?: any; storeId?: any; storeName?: any } | null,
+    to: { dealerId?: any; storeId?: any; storeName?: any }
+  ): Promise<void> {
+    const fromDealerId = this.toPositiveId(from?.dealerId);
+    const fromStoreId = this.toPositiveId(from?.storeId);
+    const toDealerId = this.toPositiveId(to?.dealerId);
+    const toStoreId = this.toPositiveId(to?.storeId);
+    if (
+      action !== 'INIT' &&
+      fromDealerId === toDealerId &&
+      fromStoreId === toStoreId
+    ) {
+      return;
+    }
+    try {
+      const operator = await this.resolveOperator();
+      await this.expertStoreHistoryEntity.save({
+        expertId: Number(expertId),
+        fromDealerId,
+        fromStoreId,
+        fromStoreName: from?.storeName ?? null,
+        toDealerId,
+        toStoreId,
+        toStoreName: to?.storeName ?? null,
+        action,
+        operatorId: operator.operatorId,
+        operatorName: operator.operatorName,
+        createdAt: new Date(),
+      });
+    } catch (err: any) {
+      console.warn(
+        `[美容师门店历史] 写入失败 expert=${expertId}: ${err?.message || err}`
+      );
+    }
+  }
+
+  /**
+   * 美容师离职（status 1→0）统一停用链路：
+   * - 行有 personId：走 BasePersonService.setPersonStatus(personId, 0)
+   *   （停用 admin/staff、user_expert 并发送 staff.deactivated）；
+   * - 否则对 adminUserId 关联的 admin/staff 停用并发送 staff.deactivated；
+   * - 找不到关联时仅保留 user_expert.status 更新，不报错。
+   */
+  private async deactivateOnLeave(expert: UserExpertEntity): Promise<void> {
+    const personId = this.toPositiveId(expert.personId);
+    const adminUserId = this.toPositiveId(expert.adminUserId);
+    try {
+      if (personId) {
+        await this.basePersonService.setPersonStatus(personId, 0);
+        return;
+      }
+      if (adminUserId) {
+        await this.baseSysUserService.deactivateByAdminId(adminUserId);
+      }
+    } catch (err: any) {
+      console.warn(
+        `[美容师离职] 停用链路执行失败 expert=${expert.id}: ${
+          err?.message || err
+        }`
+      );
+    }
+  }
+
+  /**
+   * 查询美容师门店归属变更历史（按 createdAt 倒序）
+   */
+  async storeHistory(param: any) {
+    const expertId = this.toPositiveId(param?.expertId);
+    if (!expertId) {
+      throw new CoolCommException('缺少美容师ID');
+    }
+    return this.expertStoreHistoryEntity.find({
+      where: { expertId },
+      order: { createdAt: 'DESC', id: 'DESC' },
+    });
+  }
 
   async add(param) {
     //判断是 param 是数据还是单条数据
@@ -134,6 +352,12 @@ export class UserExpertService extends BaseService {
       status: 1,
     });
     this.coolEventManager.emit('expert.add', expert);
+    // 记录初始门店归属
+    await this.recordStoreHistory(expert.id, 'INIT', null, {
+      dealerId: expert.dealerId,
+      storeId: expert.storeId,
+      storeName: expert.storeName,
+    });
     // 同步预建员工端可关联账号(失败静默,登录时会兜底)
     await this.staffProvisionService.tryProvision(phone);
     return expert;
@@ -508,7 +732,7 @@ export class UserExpertService extends BaseService {
             row.rowNo,
             row.data.name,
             row.data.phone,
-            '该手机号已绑定美容师，请联系管理员'
+            '手机号已存在（美容师），不能通过导入调整归属门店'
           );
         } else if (guidePhones.has(row.data.phone)) {
           fail(
@@ -539,7 +763,13 @@ export class UserExpertService extends BaseService {
           row.data.salerCode = await this.generateUniqueSalerCode(usedCodes);
         }
         usedCodes.add(row.data.salerCode);
-        await this.userExpertEntity.save(row.data);
+        const saved = await this.userExpertEntity.save(row.data);
+        // 记录初始门店归属
+        await this.recordStoreHistory(saved.id, 'INIT', null, {
+          dealerId: saved.dealerId,
+          storeId: saved.storeId,
+          storeName: saved.storeName,
+        });
         // 同步预建员工端可关联账号(失败静默,登录时会兜底;禁用行由供给侧 status 过滤跳过)
         await this.staffProvisionService.tryProvision(row.data.phone);
       }
@@ -575,9 +805,82 @@ export class UserExpertService extends BaseService {
   }
 
   async update(param: any): Promise<void> {
-    console.log(param);
-    // 在变更状态时要同步更新用户的角色
+    const single = param && typeof param === 'object' && !Array.isArray(param);
+    const expert =
+      single && param.id
+        ? await this.userExpertEntity.findOneBy({ id: Number(param.id) })
+        : null;
 
+    let historyPlan: {
+      action: 'REHIRE' | 'OFFBOARD_MIGRATE';
+      from: { dealerId: any; storeId: any; storeName: any };
+      to: { dealerId: any; storeId: any; storeName: any };
+    } | null = null;
+    let shouldDeactivate = false;
+
+    if (expert) {
+      const currentStatus = Number(expert.status);
+      const nextStatus =
+        param.status !== undefined ? Number(param.status) : currentStatus;
+      const storeDiff = this.hasStoreFieldDiff(expert, param);
+
+      if (currentStatus === 1) {
+        // 在职：任何门店字段变更都拒绝（即使同一请求顺带把 status 改成 0）
+        if (storeDiff) {
+          throw new CoolCommException(STORE_IMMUTABLE_MSG);
+        }
+        // 在职 → 离职/停用：主更新后走统一停用链路
+        if (nextStatus === 0) {
+          shouldDeactivate = true;
+        }
+      } else if (nextStatus === 1) {
+        // 再入职（0→1）：校验门店并统一重算门店字段
+        const targetId = this.pickTargetStoreId(expert, param);
+        if (!targetId) {
+          throw new CoolCommException('再入职必须选择归属门店');
+        }
+        const target = await this.findTargetStore(targetId);
+        const fields = await this.buildStoreFields(target);
+        Object.assign(param, fields);
+        historyPlan = {
+          action: 'REHIRE',
+          from: {
+            dealerId: expert.dealerId ?? null,
+            storeId: expert.storeId ?? null,
+            storeName: expert.storeName ?? null,
+          },
+          to: {
+            dealerId: fields.dealerId,
+            storeId: fields.storeId,
+            storeName: fields.storeName,
+          },
+        };
+      } else if (storeDiff) {
+        // 离职/停用态下调整门店：统一重算门店字段并记 OFFBOARD_MIGRATE
+        const targetId = this.pickTargetStoreId(expert, param);
+        if (!targetId) {
+          throw new CoolCommException('目标门店不存在');
+        }
+        const target = await this.findTargetStore(targetId);
+        const fields = await this.buildStoreFields(target);
+        Object.assign(param, fields);
+        historyPlan = {
+          action: 'OFFBOARD_MIGRATE',
+          from: {
+            dealerId: expert.dealerId ?? null,
+            storeId: expert.storeId ?? null,
+            storeName: expert.storeName ?? null,
+          },
+          to: {
+            dealerId: fields.dealerId,
+            storeId: fields.storeId,
+            storeName: fields.storeName,
+          },
+        };
+      }
+    }
+
+    // 在变更状态时要同步更新用户的角色
     const user = await this.userInfoEntity.findOne({
       where: {
         identityId: param.id,
@@ -588,7 +891,20 @@ export class UserExpertService extends BaseService {
       await this.userInfoEntity.save(user);
     }
 
-    return super.update(param);
+    const result = await super.update(param);
+
+    if (expert && historyPlan) {
+      await this.recordStoreHistory(
+        expert.id,
+        historyPlan.action,
+        historyPlan.from,
+        historyPlan.to
+      );
+    }
+    if (expert && shouldDeactivate) {
+      await this.deactivateOnLeave(expert);
+    }
+    return result;
   }
 
   async delete(ids: any): Promise<void> {
@@ -625,42 +941,30 @@ export class UserExpertService extends BaseService {
     if (!expert) {
       throw new CoolCommException('美容师不存在');
     }
+    // 在职美容师禁止调整门店（唯一变更路径：离职 → 再入职）
+    if (Number(expert.status) === 1) {
+      throw new CoolCommException(STORE_IMMUTABLE_MSG);
+    }
     if (Number(expert.dealerId) === Number(toDealerId)) {
       throw new CoolCommException('目标门店与原门店相同，无需迁移');
     }
-    const target = await this.dealerDealerEntity.findOne({
-      where: {
-        id: toDealerId,
+    const target = await this.findTargetStore(toDealerId);
+    const fields = await this.buildStoreFields(target);
+    await this.userExpertEntity.update(expert.id, fields);
+    await this.recordStoreHistory(
+      expert.id,
+      'OFFBOARD_MIGRATE',
+      {
+        dealerId: expert.dealerId ?? null,
+        storeId: expert.storeId ?? null,
+        storeName: expert.storeName ?? null,
       },
-    });
-    if (!target) {
-      throw new CoolCommException('目标门店不存在');
-    }
-    // 美容师归属门店，目标必须是门店
-    if (target.isStore !== 1 && target.level < 2) {
-      throw new CoolCommException('目标必须是门店');
-    }
-    // 上级经销商（dealerName 为冗余字段，同步改）
-    const parent = target.parentId
-      ? await this.dealerDealerEntity.findOne({
-          where: {
-            id: target.parentId,
-          },
-        })
-      : null;
-    await this.userExpertEntity.update(expert.id, {
-      dealerId: target.id,
-      // 迁移目标必为门店,归属门店随之更新
-      storeId: target.isStore === 1 ? target.id : null,
-      storeName: target.name + '-' + target.dealerCode,
-      dealerName: parent
-        ? parent.name + '-' + parent.dealerCode
-        : target.name + '-' + target.dealerCode,
-      area: [target.province, target.city, target.district]
-        .filter(Boolean)
-        .join('/'),
-      address: target.address,
-    });
+      {
+        dealerId: fields.dealerId,
+        storeId: fields.storeId,
+        storeName: fields.storeName,
+      }
+    );
     return this.userExpertEntity.findOne({
       where: {
         id: expert.id,
